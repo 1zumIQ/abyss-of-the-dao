@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
 
 import {
   WorkshopRegistryError,
@@ -51,7 +52,7 @@ describe('Workshop Registry HTTP handlers', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('public, s-maxage=31536000');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('public, s-maxage=31536000');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(listPackages).toHaveBeenCalledWith(
       expect.any(Request),
@@ -397,8 +398,10 @@ describe('published Registry cache policy', () => {
       const response = await call();
       expect(response.status).toBe(200);
       expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
-      expect(response.headers.get('vercel-cdn-cache-control')).toBe('public, s-maxage=31536000');
-      expect(response.headers.get('vercel-cache-tag')).toBe('workshop-registry-public:v1:preview');
+      expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('public, s-maxage=31536000');
+      expect(response.headers.get('cache-tag')).toBe(
+        encodeCloudflareCacheTag('workshop-registry-public:v1:preview'),
+      );
     }
   });
 });

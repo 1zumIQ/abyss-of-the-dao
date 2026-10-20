@@ -8,10 +8,7 @@ import { useSWRConfig } from 'swr';
 import {
   packageReleaseGovernanceRoute,
 } from '@/modules/administration/routes';
-import {
-  shouldWithdrawWorkshopData,
-  workshopDataInvalidations,
-} from '@/modules/client-data';
+import { workshopDataInvalidations } from '@/modules/client-data';
 import type {
   ListWorkshopPackageReleaseGovernanceQueryV1,
 } from '@/modules/moderation/domain';
@@ -19,11 +16,7 @@ import { useCursorPages } from '@/modules/shell/ui/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
 import { ReleaseGovernance } from '../release-governance';
-import {
-  AdministrationDataFailure,
-  AdministrationDataLoading,
-  AdministrationStaleData,
-} from './AdministrationDataState';
+import { AdministrationDataState } from './AdministrationDataState';
 import { useAdministrationPackageReleases } from './hooks';
 
 export function AdministrationPackageReleasesData({
@@ -55,20 +48,16 @@ export function AdministrationPackageReleasesData({
       section="packages"
       title={translateCopy("administrationpackagereleasesdata.versionManagement")}
     >
-      {shouldWithdrawWorkshopData(state.error) ? (
-        <AdministrationDataFailure
-          error={state.error}
-          notFoundWhenMissing
-          reset={() => { void state.mutate(); }}
-          returnTo={returnTo}
-        />
-      ) : state.data ? (
-        <AdministrationStaleData
-          error={state.error}
-          reset={() => { void state.mutate(); }}
-        >
+      <AdministrationDataState
+        loadingDescription={translateCopy("administrationpackagereleasesdata.loadingVersionStatusAndPublicationTimes")}
+        loadingTitle={translateCopy("administrationpackagereleasesdata.loadingPublishedVersions")}
+        notFoundWhenMissing
+        returnTo={returnTo}
+        state={state}
+      >
+        {(releases, actionsDisabled) => (
           <ReleaseGovernance
-            actionsDisabled={Boolean(state.error)}
+            actionsDisabled={actionsDisabled}
             onReadModelChanged={() => Promise.all(
               workshopDataInvalidations.administrationPackageReleaseChanged(
                 packageRecordId,
@@ -76,25 +65,13 @@ export function AdministrationPackageReleasesData({
               ).map((key) => mutate(key)),
             )}
             pager={pages.pager('releases', {
-              nextCursor: state.data?.nextCursor,
+              nextCursor: releases.nextCursor,
               pending: state.isLoading,
             })}
-            releases={state.data}
+            releases={releases}
           />
-        </AdministrationStaleData>
-      ) : state.error ? (
-        <AdministrationDataFailure
-          error={state.error}
-          notFoundWhenMissing
-          reset={() => { void state.mutate(); }}
-          returnTo={returnTo}
-        />
-      ) : (
-        <AdministrationDataLoading
-          title={translateCopy("administrationpackagereleasesdata.loadingPublishedVersions")}
-          description={translateCopy("administrationpackagereleasesdata.loadingVersionStatusAndPublicationTimes")}
-        />
-      )}
+        )}
+      </AdministrationDataState>
     </AdministrationPage>
   );
 }

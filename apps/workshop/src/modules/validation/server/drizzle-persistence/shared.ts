@@ -1,0 +1,126 @@
+import 'server-only';
+
+import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { compareBinaryText } from '@/modules/resolution/domain';
+import {
+  submissionContentCodec,
+  type ValidationSnapshotDataV2,
+  type WorkshopValidationErrorCode,
+} from '@/modules/validation/domain';
+
+import {
+  decodeValidationSnapshotWithLineage,
+  sha256CanonicalJson,
+} from '../canonical';
+import type {
+  ValidationReleaseAuthoringSnapshotDecoder,
+} from '../inherited-release-source';
+import type {
+  EncodedSubmissionContent,
+  ValidationPersistenceResult,
+} from '../persistence';
+import {
+  encodeValidatedSnapshotSubmissionCandidate,
+} from '../submission-projection';
+
+export type DrizzleWorkshopValidationPersistenceOptions = Readonly<{
+  blobEnvironment: 'preview' | 'production';
+  releaseAuthoringSnapshotDecoder: ValidationReleaseAuthoringSnapshotDecoder;
+}>;
+
+export const failure = <Value = never>(
+  code: WorkshopValidationErrorCode,
+  retryAfterSeconds?: number,
+): ValidationPersistenceResult<Value> => ({
+  ok: false,
+  code,
+  ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
+});
+
+export function success<Value>(value: Value): ValidationPersistenceResult<Value> {
+  return { ok: true, value };
+}
+
+export function exactCanonicalValue(left: unknown, right: unknown): boolean {
+  try {
+    return requireCanonicalJson(left) === requireCanonicalJson(right);
+  } catch {
+    return false;
+  }
+}
+
+export function verifyEncodedSubmissionContent(
+  encoded: EncodedSubmissionContent,
+): Readonly<{
+  content: ReturnType<typeof submissionContentCodec.decode>['data'];
+  encoded: EncodedSubmissionContent;
+}> | null {
+  try {
+    const persistedIdentity = sha256CanonicalJson(encoded.envelope);
+    if (
+      persistedIdentity.sha256 !== encoded.contentHash
+      || new TextEncoder().encode(persistedIdentity.canonicalJson).byteLength
+        !== encoded.payloadBytes
+    ) {
+      return null;
+    }
+    const content = submissionContentCodec.decode(encoded.envelope).data;
+    const assetIds = Object.keys(content.assets).sort(compareBinaryText);
+    if (
+      assetIds.length !== encoded.assetIds.length
+      || assetIds.some((assetId, index) => assetId !== encoded.assetIds[index])
+    ) {
+      return null;
+    }
+    return Object.freeze({ content, encoded });
+  } catch {
+    return null;
+  }
+}
+
+type ValidationSnapshotPersistenceRow = Readonly<{
+  contentEnvelope: unknown;
+  payloadBytes: number;
+  snapshotHash: string;
+  packageRecordId: string;
+  workItemId: string;
+  draftId: string;
+  revision: number;
+  sourceDraftHash: string;
+}>;
+
+export function decodeSnapshotRow(
+  row: ValidationSnapshotPersistenceRow,
+): ValidationSnapshotDataV2 {
+  return decodeValidationSnapshotWithLineage(row.contentEnvelope, {
+    snapshotHash: row.snapshotHash,
+    payloadBytes: row.payloadBytes,
+    packageRecordId: row.packageRecordId,
+    workItemId: row.workItemId,
+    draftId: row.draftId,
+    revision: row.revision,
+    sourceDraftHash: row.sourceDraftHash,
+  }).envelope.data;
+}
+
+type ProjectedSubmissionCandidate = Extract<
+  ReturnType<typeof encodeValidatedSnapshotSubmissionCandidate>,
+  { success: true }
+>;
+
+export function verifySubmissionCandidateProjection(
+  candidate: EncodedSubmissionContent,
+  projection: ProjectedSubmissionCandidate,
+): ReturnType<typeof verifyEncodedSubmissionContent> {
+  const verified = verifyEncodedSubmissionContent(candidate);
+  return verified !== null
+    && candidate.contentHash === projection.contentHash
+    && candidate.payloadBytes === projection.payloadBytes
+    && candidate.assetIds.length === projection.assetIds.length
+    && candidate.assetIds.every(
+      (assetId, index) => assetId === projection.assetIds[index],
+    )
+    && exactCanonicalValue(candidate.envelope, projection.envelope)
+    ? verified
+    : null;
+}

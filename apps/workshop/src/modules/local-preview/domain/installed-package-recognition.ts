@@ -1,3 +1,5 @@
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+
 import type { LocalSnapshotV1 } from './local-snapshot';
 import {
   safeParsePackageReleaseMarker,
@@ -283,12 +285,6 @@ function createRegistryReleaseKey(packageId: string, version: string): string {
   return `${packageId}\u0000${version}`;
 }
 
-function compareBinaryText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
-
 function compareSources(
   left: InstalledPackageMarkerSourceV1,
   right: InstalledPackageMarkerSourceV1,
@@ -301,9 +297,9 @@ function compareGroups(
   left: MutableRecognitionGroup,
   right: MutableRecognitionGroup,
 ): number {
-  return compareBinaryText(left.identity.packageId, right.identity.packageId)
-    || compareBinaryText(left.identity.version, right.identity.version)
-    || compareBinaryText(
+  return compareUtf16CodeUnits(left.identity.packageId, right.identity.packageId)
+    || compareUtf16CodeUnits(left.identity.version, right.identity.version)
+    || compareUtf16CodeUnits(
       left.identity.artifactSha256Prefix,
       right.identity.artifactSha256Prefix,
     );
@@ -437,7 +433,7 @@ function materializeEntries(
   group: MutableRecognitionGroup,
 ): readonly InstalledPackageEntryClaimV1[] {
   const entries = [...group.entries.entries()]
-    .sort(([left], [right]) => compareBinaryText(left, right))
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([entryId, unsortedSources]) => {
       const sources = Object.freeze([...unsortedSources].sort(compareSources));
       if (sources.length > 1) {

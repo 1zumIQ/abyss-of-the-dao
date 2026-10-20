@@ -15,12 +15,12 @@ import {
   cardComponentIdSchemaV1,
   packageIdSchemaV1,
   packageTypeSchemaV1,
-} from '@/modules/resolution/domain';
+} from '@/modules/resolution/domain/contracts';
 import {
   compareBinaryText,
   findSelectedDependencyPathToCore,
   type SelectedResolutionNode,
-} from '@/modules/resolution/domain';
+} from '@/modules/resolution/domain/graph';
 
 import {
   boundedReleaseRelationsSchemaV1,

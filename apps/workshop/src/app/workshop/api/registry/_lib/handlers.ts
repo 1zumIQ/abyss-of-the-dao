@@ -38,7 +38,7 @@ import {
   type RegistryTargetsQueryV1,
   type RegistryTargetsResponseDataV1,
 } from '@/modules/registry/domain';
-import { packageIdSchemaV1 } from '@/modules/resolution/domain';
+import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 import {
   encodeWorkshopBrowserJson,
   workshopBrowserJsonResponse,

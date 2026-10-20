@@ -2,6 +2,8 @@
 
 > Asset five-hour eligibility and 24-hour grace from the Cron era are superseded by [immediate cleanup](../compose/spec/workshop-immediate-cleanup-rebaseline.md). Current Asset lifecycle uses an absolute three-minute deadline and immediate Queue progress; two-hour Cron is reconciliation fallback only.
 >
+> The readiness logging rule in Decision §4 is superseded by [exceptions in Workers Logs](../operations/observability.md#exceptions-in-workers-logs): probe failures record the original provider exception, while tokens and signatures stay excluded. Readiness bodies remain empty.
+>
 > Status: Accepted. Code, deployment, L1, and status-page migration implemented; remote L3 frequency reduction awaited Better Stack MCP support.
 >
 > Date: 2026-07-28.

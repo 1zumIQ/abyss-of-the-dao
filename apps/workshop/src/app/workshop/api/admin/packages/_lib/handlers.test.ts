@@ -140,7 +140,7 @@ describe('Workshop moderation HTTP handlers', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
@@ -219,6 +219,18 @@ describe('Workshop moderation HTTP handlers', () => {
     expect(deniedResponse.status).toBe(404);
     expect(evaluateMutationRequest).toHaveBeenCalledTimes(1);
     expect(getRequestService).not.toHaveBeenCalled();
+
+    const deniedMalformedResponse = await enabled.restorePackage(
+      request(
+        `/workshop/api/admin/packages/${packageRecordId}/restore?unexpected=1`,
+        { malformed: true },
+        'POST',
+        'https://foreign.example',
+      ),
+      params,
+    );
+    expect(deniedMalformedResponse.status).toBe(404);
+    expect(evaluateMutationRequest).toHaveBeenCalledTimes(2);
   });
 
   it('fails closed for future versions, empty reasons, and path/body mismatches', async () => {
@@ -310,7 +322,7 @@ describe('Workshop moderation HTTP handlers', () => {
       schemaVersion: 1,
       data: {
         code: 'MUTATION_ID_CONFLICT',
-        message: expect.any(String),
+        message: 'The Workshop package moderation mutation ID is already in use',
       },
     });
   });

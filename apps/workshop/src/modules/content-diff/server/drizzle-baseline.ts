@@ -1,25 +1,17 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import {
   packageReleaseAuthoringSnapshotCodec,
 } from '@/modules/publication/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import { canonicalJsonSha256 } from '@/platform/canonical-hash';
 import {
   workshopPackageReleaseAuthoringSnapshots,
   workshopPackageReleaseLineage,
 } from '@/platform/database/schema';
 import { and, eq } from 'drizzle-orm';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import type { ContentDiffBaselinePort } from './persistence';
-
-function hashPersistedEnvelope(value: unknown): string {
-  return createHash('sha256')
-    .update(requireCanonicalJson(value), 'utf8')
-    .digest('hex');
-}
 
 /**
  * Resolves a review baseline only from the immutable authoring snapshot that
@@ -64,7 +56,7 @@ ContentDiffBaselinePort<WorkshopDatabaseTransaction> {
 
       try {
         if (
-          row.snapshotHash !== hashPersistedEnvelope(row.snapshotEnvelope)
+          row.snapshotHash !== canonicalJsonSha256(row.snapshotEnvelope)
           || row.sourceSubmissionId !== row.releaseSubmissionId
           || row.sourceContentHash !== row.releaseContentHash
         ) {

@@ -15,7 +15,7 @@ import {
 } from '@daoyuan/notifications/contracts';
 import { isAuthenticWorkshopIdentityError } from '@/modules/identity/domain/contracts';
 import { workshopBrowserJsonResponse, WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@/platform/browser-json';
-import { reportWorkshopHttpFailure } from '@/platform/observability';
+import { reportWorkshopHttpFailure, type SanitizedWorkshopError } from '@/platform/observability';
 import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 import type { z } from 'zod';
@@ -58,6 +58,28 @@ function notificationAdministrationError(code: NotificationErrorCode): Response 
 }
 
 type NotificationAdministrationOperation = 'list' | 'get' | 'create' | 'edit' | 'remove';
+type StoredResultCodec = Readonly<{ currentSchema: z.ZodType; decode(value: unknown): unknown }>;
+
+const invalidRequest = () => notificationAdministrationError('INVALID_REQUEST');
+
+/** Reports a storage failure with its classification and, as the cause, the original failure. */
+function reportStorageFailure(
+  request: Request,
+  operation: NotificationAdministrationOperation,
+  code: NotificationErrorCode,
+  errorProjection: SanitizedWorkshopError,
+  cause?: unknown,
+): Response {
+  const response = notificationAdministrationError(code);
+  return reportWorkshopHttpFailure(
+    reportWorkshopFailure,
+    new Error('Notification administration storage failed', cause === undefined ? undefined : { cause }),
+    'administration',
+    `notifications_${operation}`,
+    { response, status: response.status, code, errorProjection },
+    request,
+  );
+}
 
 function projectFailure(
   error: unknown,
@@ -67,110 +89,87 @@ function projectFailure(
   if (isAuthenticWorkshopIdentityError(error)) {
     return notificationAdministrationError(error.code === 'AUTHENTICATION_REQUIRED' ? 'UNAUTHENTICATED' : 'FORBIDDEN');
   }
-  // A transient recipient ID can be in an input validation error. Never serialize
-  // or log raw command errors from this administration boundary: report only the
-  // allowlisted classification and runtime flags of the storage RPC failure.
-  const response = notificationAdministrationError('UNAVAILABLE');
-  return reportWorkshopHttpFailure(
-    reportWorkshopFailure,
-    new Error('Notification administration storage failed'),
-    'administration',
-    `notifications_${operation}`,
-    {
-      response,
-      status: response.status,
-      code: 'UNAVAILABLE',
-      errorProjection: { kind: 'NotificationStorageError', ...readWorkshopFailurePhase(error) },
-    },
-    request,
-  );
+  return reportStorageFailure(request, operation, 'UNAVAILABLE', {
+    kind: 'NotificationStorageError', ...readWorkshopFailurePhase(error),
+  }, error);
 }
 
-function notificationResponse(
+function storedResponse(
   raw: unknown,
-  codec: Readonly<{ currentSchema: z.ZodType; decode(value: unknown): unknown }>,
+  codec: StoredResultCodec,
   request: Request,
   operation: NotificationAdministrationOperation,
 ): Response {
   const error = notificationErrorCodec.safeDecode(raw);
-  if (error.success) {
-    const code = error.data.data.code;
-    const response = notificationAdministrationError(code);
-    // Domain rejections are expected; storage-reported 5xx outcomes are failures.
-    return response.status < 500 ? response : reportWorkshopHttpFailure(
-      reportWorkshopFailure,
-      new Error('Notification administration storage rejected the command'),
-      'administration',
-      `notifications_${operation}`,
-      { response, status: response.status, code, errorProjection: { kind: 'NotificationStorageResult', code } },
-      request,
-    );
+  if (!error.success) {
+    return workshopBrowserJsonResponse(codec.currentSchema, codec.decode(raw), { headers: noStoreHeaders });
   }
-  return workshopBrowserJsonResponse(codec.currentSchema, codec.decode(raw), { headers: noStoreHeaders });
+  const code = error.data.data.code;
+  // Domain rejections are expected; storage-reported 5xx outcomes are failures.
+  return NOTIFICATION_ERROR_HTTP_STATUS[code] < 500
+    ? notificationAdministrationError(code)
+    : reportStorageFailure(request, operation, code, { kind: 'NotificationStorageResult', code });
 }
 
 /** One owning HTTP adapter for notification administration; no domain service chain. */
 export function createNotificationAdministrationHandlers(dependencies: Dependencies) {
-  async function guard(request: Request, mutation: boolean): Promise<Response | null> {
-    if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') return notificationAdministrationError('NOT_FOUND');
-    if (mutation) {
-      const boundary = dependencies.evaluateMutation(request, dependencies.environment);
-      if (!boundary.ok) return notificationAdministrationError(boundary.reason === 'CONFIGURATION_INVALID' ? 'UNAVAILABLE' : 'NOT_FOUND');
+  const { environment, backend } = dependencies;
+
+  /** Zone flag, mutation Origin, then administrator access, before any input is read. */
+  async function execute(
+    request: Request,
+    operation: NotificationAdministrationOperation,
+    run: (respond: (raw: unknown, codec: StoredResultCodec) => Response) => Promise<Response>,
+  ): Promise<Response> {
+    try {
+      if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') return notificationAdministrationError('NOT_FOUND');
+      if (operation !== 'list' && operation !== 'get') {
+        const boundary = dependencies.evaluateMutation(request, environment);
+        if (!boundary.ok) return notificationAdministrationError(boundary.reason === 'CONFIGURATION_INVALID' ? 'UNAVAILABLE' : 'NOT_FOUND');
+      }
+      await dependencies.requireAccess(request, environment);
+      return await run((raw, codec) => storedResponse(raw, codec, request, operation));
+    } catch (error) {
+      return projectFailure(error, request, operation);
     }
-    await dependencies.requireAccess(request, dependencies.environment);
-    return null;
   }
 
+  async function readCommand<Value>(request: Request, schema: z.ZodType<Value>, maxBytes: number): Promise<Value | null> {
+    if (!hasNoQueryParameters(request)) return null;
+    const parsed = await dependencies.parseJson(request, schema, { maxBytes });
+    return parsed.ok ? parsed.value : null;
+  }
+
+  const isNotificationId = (id: string) => notificationIdSchema.safeParse(id).success;
+
   return {
-    async list(request: Request): Promise<Response> {
-      try {
-        const denied = await guard(request, false);
-        if (denied) return denied;
-        const search = new URL(request.url).searchParams;
-        if (!hasNoRequestBody(request) || search.getAll('page').length > 1 || [...search.keys()].some((key) => key !== 'page')) return notificationAdministrationError('INVALID_REQUEST');
-        const query = notificationListQuerySchema.safeParse({ page: search.get('page') ?? undefined });
-        if (!query.success) return notificationAdministrationError('INVALID_REQUEST');
-        return notificationResponse(await dependencies.backend.list(query.data.page), adminNotificationListCodec, request, 'list');
-      } catch (error) { return projectFailure(error, request, 'list'); }
-    },
-    async get(request: Request, id: string): Promise<Response> {
-      try {
-        const denied = await guard(request, false);
-        if (denied) return denied;
-        if (!notificationIdSchema.safeParse(id).success || !hasNoQueryParameters(request) || !hasNoRequestBody(request)) return notificationAdministrationError('INVALID_REQUEST');
-        return notificationResponse(await dependencies.backend.get(id), adminNotificationCodec, request, 'get');
-      } catch (error) { return projectFailure(error, request, 'get'); }
-    },
-    async create(request: Request): Promise<Response> {
-      try {
-        const denied = await guard(request, true);
-        if (denied) return denied;
-        if (!hasNoQueryParameters(request)) return notificationAdministrationError('INVALID_REQUEST');
-        const parsed = await dependencies.parseJson(request, createNotificationCommandCodec.currentSchema, { maxBytes: NOTIFICATION_ADMIN_JSON_MAX_BYTES });
-        if (!parsed.ok) return notificationAdministrationError('INVALID_REQUEST');
-        const command = parsed.value;
-        return notificationResponse(await dependencies.backend.create(command.data.notificationId, command), adminNotificationCodec, request, 'create');
-      } catch (error) { return projectFailure(error, request, 'create'); }
-    },
-    async edit(request: Request, id: string): Promise<Response> {
-      try {
-        const denied = await guard(request, true);
-        if (denied) return denied;
-        if (!notificationIdSchema.safeParse(id).success || !hasNoQueryParameters(request)) return notificationAdministrationError('INVALID_REQUEST');
-        const parsed = await dependencies.parseJson(request, editNotificationCommandCodec.currentSchema, { maxBytes: NOTIFICATION_ADMIN_JSON_MAX_BYTES });
-        if (!parsed.ok) return notificationAdministrationError('INVALID_REQUEST');
-        return notificationResponse(await dependencies.backend.edit(id, parsed.value), adminNotificationCodec, request, 'edit');
-      } catch (error) { return projectFailure(error, request, 'edit'); }
-    },
-    async remove(request: Request, id: string): Promise<Response> {
-      try {
-        const denied = await guard(request, true);
-        if (denied) return denied;
-        if (!notificationIdSchema.safeParse(id).success || !hasNoQueryParameters(request)) return notificationAdministrationError('INVALID_REQUEST');
-        const parsed = await dependencies.parseJson(request, deleteNotificationCommandCodec.currentSchema, { maxBytes: 1024 });
-        if (!parsed.ok) return notificationAdministrationError('INVALID_REQUEST');
-        return notificationResponse(await dependencies.backend.remove(id, parsed.value), deleteNotificationResultCodec, request, 'remove');
-      } catch (error) { return projectFailure(error, request, 'remove'); }
-    },
+    list: (request: Request) => execute(request, 'list', async (respond) => {
+      const search = new URL(request.url).searchParams;
+      if (!hasNoRequestBody(request) || search.getAll('page').length > 1 || [...search.keys()].some((key) => key !== 'page')) return invalidRequest();
+      const query = notificationListQuerySchema.safeParse({ page: search.get('page') ?? undefined });
+      if (!query.success) return invalidRequest();
+      return respond(await backend.list(query.data.page), adminNotificationListCodec);
+    }),
+    get: (request: Request, id: string) => execute(request, 'get', async (respond) => {
+      if (!isNotificationId(id) || !hasNoQueryParameters(request) || !hasNoRequestBody(request)) return invalidRequest();
+      return respond(await backend.get(id), adminNotificationCodec);
+    }),
+    create: (request: Request) => execute(request, 'create', async (respond) => {
+      const command = await readCommand(request, createNotificationCommandCodec.currentSchema, NOTIFICATION_ADMIN_JSON_MAX_BYTES);
+      if (!command) return invalidRequest();
+      return respond(await backend.create(command.data.notificationId, command), adminNotificationCodec);
+    }),
+    edit: (request: Request, id: string) => execute(request, 'edit', async (respond) => {
+      if (!isNotificationId(id)) return invalidRequest();
+      const command = await readCommand(request, editNotificationCommandCodec.currentSchema, NOTIFICATION_ADMIN_JSON_MAX_BYTES);
+      if (!command) return invalidRequest();
+      return respond(await backend.edit(id, command), adminNotificationCodec);
+    }),
+    remove: (request: Request, id: string) => execute(request, 'remove', async (respond) => {
+      if (!isNotificationId(id)) return invalidRequest();
+      const command = await readCommand(request, deleteNotificationCommandCodec.currentSchema, 1024);
+      if (!command) return invalidRequest();
+      return respond(await backend.remove(id, command), deleteNotificationResultCodec);
+    }),
   };
 }

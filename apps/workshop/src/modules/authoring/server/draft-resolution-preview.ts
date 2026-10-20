@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+
 import {
   workshopDraftIdSchema,
   workshopDraftResolutionPreviewSchemaV1,
@@ -60,10 +62,6 @@ export type WorkshopDraftResolutionPreviewRequestService = Readonly<{
   ): Promise<WorkshopDraftResolutionPreviewV1 | null>;
 }>;
 
-function compareBinaryText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
-
 function projectDraftVersion(
   value: string,
 ): WorkshopDraftResolutionPreviewVersionV1 {
@@ -96,7 +94,7 @@ function parseResolutionCandidate(
     dependencies: source.draft.dependencies,
     conflicts: source.draft.conflicts,
     entries: Object.entries(source.draft.entries)
-      .sort(([left], [right]) => compareBinaryText(left, right))
+      .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
       .map(([entryId, entry]) => ({
         entryId,
         kind: entry.type,

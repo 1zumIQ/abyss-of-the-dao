@@ -344,7 +344,7 @@ describe('Workshop validation HTTP handlers', () => {
     expect(response.status).toBe(202);
     expect(response.headers.get('location')).toBe(validationRunPath);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
       data: projectWorkshopAuthorValidationRunTransport(queuedRun),

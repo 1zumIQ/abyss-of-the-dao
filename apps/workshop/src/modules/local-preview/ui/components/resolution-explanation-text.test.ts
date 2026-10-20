@@ -2,7 +2,7 @@ import { translate, type Locale } from '@daoyuan/i18n/core';
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
 import { describe, expect, it } from 'vitest';
 
-import type { LocalPreviewResolutionExplanationV1 } from '@/modules/local-preview/ui/view-model';
+import type { LocalPreviewResolutionExplanationV1 } from '@/modules/local-preview/view-model';
 
 import { localPreviewGraphMessages } from './graph-messages';
 import { localPreviewResolutionExplanationText } from './resolution-explanation-text';

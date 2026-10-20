@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { translate } from '@daoyuan/i18n/core';
 
-import type { LocalPreviewGraphEdgeViewModelV1 } from '@/modules/local-preview/ui/view-model';
+import type { LocalPreviewGraphEdgeViewModelV1 } from '@/modules/local-preview/view-model';
 
 import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
 import type { DependencyGraphEdgeData } from './dependency-graph-layout';

@@ -19,7 +19,7 @@ import {
 } from '@/modules/dymod/domain';
 import {
   trustedCatalogSnapshotEnvelopeSchemaV1,
-} from '@/modules/resolution/domain';
+} from '@/modules/resolution/domain/contracts';
 
 import {
   releasePublicationInputDataSchemaV1,

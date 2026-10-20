@@ -15,7 +15,7 @@ const enabledEnvironment = Object.freeze({
 
 function expectPrivateNoStoreHeaders(response: Response): void {
   expect(response.headers.get('cache-control')).toBe('private, no-store');
-  expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+  expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
   expect(response.headers.get('x-content-type-options')).toBe('nosniff');
   expect(response.headers.get('x-robots-tag')).toBe(
     'noindex, nofollow, noarchive',

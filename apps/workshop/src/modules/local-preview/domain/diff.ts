@@ -1,3 +1,5 @@
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+
 import {
   deepFreezeLocalPreviewValue,
   localPreviewRuntimeStatusV1,
@@ -88,12 +90,6 @@ type ComparableNode = Readonly<{
   }> | null;
 }>;
 
-function compareBinaryText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
-
 function nodeKey(node: Pick<ComparableNode, 'kind' | 'id'>): string {
   return `${node.kind}\u0000${node.id}`;
 }
@@ -175,7 +171,7 @@ function entryDiff(
 ): readonly LocalPreviewEntryDiffV1[] {
   const before = new Map(beforeEntries.map((entry) => [entry.entryId, entry] as const));
   const after = new Map(afterEntries.map((entry) => [entry.entryId, entry] as const));
-  const ids = [...new Set([...before.keys(), ...after.keys()])].sort(compareBinaryText);
+  const ids = [...new Set([...before.keys(), ...after.keys()])].sort(compareUtf16CodeUnits);
   return Object.freeze(ids.map((entryId): LocalPreviewEntryDiffV1 => {
     const beforeEntry = before.get(entryId);
     const afterEntry = after.get(entryId);
@@ -215,7 +211,7 @@ function replacementEntryDiff(
     [entry.entryId, entry] as const
   )));
   return Object.freeze([...afterNode.entries]
-    .sort((left, right) => compareBinaryText(left.entryId, right.entryId))
+    .sort((left, right) => compareUtf16CodeUnits(left.entryId, right.entryId))
     .map((afterEntry): LocalPreviewEntryDiffV1 => {
       const beforeEntry = beforeEntries.get(afterEntry.entryId)
         ?? (afterEntry.implementationPeerEntryId === null
@@ -243,7 +239,7 @@ export function createLocalPreviewDiffV1(
   const pins = new Set(state.hardPins.map(({ packageId }) => packageId));
   const exclusions = new Set(state.hardExclusions);
   const keys = [...new Set([...before.keys(), ...after.keys()])]
-    .sort(compareBinaryText);
+    .sort(compareUtf16CodeUnits);
   const nodes = Object.freeze(keys.map((key): LocalPreviewNodeDiffV1 => {
     const beforeNode = before.get(key);
     const afterNode = after.get(key);

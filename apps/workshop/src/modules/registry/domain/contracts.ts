@@ -39,8 +39,8 @@ import {
   packageIdSchemaV1,
   packageTypeSchemaV1,
   resolutionNodeIdSchemaV1,
-} from '@/modules/resolution/domain';
-import { compareBinaryText } from '@/modules/resolution/domain';
+} from '@/modules/resolution/domain/contracts';
+import { compareBinaryText } from '@/modules/resolution/domain/graph';
 
 import {
   registryArtifactDownloadPathSchemaV1,

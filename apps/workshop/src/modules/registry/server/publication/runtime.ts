@@ -37,10 +37,8 @@ import {
   createWorkshopRegistryMaintenanceService,
   type WorkshopRegistryMaintenanceService,
 } from './maintenance';
-import {
-  createWorkshopRegistryPublicationService,
-  type WorkshopRegistryPublicationBusinessPort,
-} from './service';
+import type { WorkshopRegistryPublicationBusinessPort } from './publication-context';
+import { createWorkshopRegistryPublicationService } from './service';
 
 export type WorkshopRegistryPublicationRuntime = Readonly<{
   stepService: WorkshopRegistryPublicationWorkflowStepService;

@@ -5,9 +5,7 @@ import {
   type RuntimeEnvironment,
 } from '@daoyuan/schema/runtime-environment';
 
-export type WorkshopRuntimeEnvironmentVariable =
-  | 'DAOYUAN_ENVIRONMENT'
-  | 'VERCEL_ENV';
+export type WorkshopRuntimeEnvironmentVariable = 'DAOYUAN_ENVIRONMENT';
 
 const WORKSHOP_PUBLIC_SITE_ORIGIN_VARIABLE = 'PUBLIC_SITE_ORIGIN' as const;
 

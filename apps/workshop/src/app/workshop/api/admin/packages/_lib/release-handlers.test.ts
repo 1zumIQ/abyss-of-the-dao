@@ -6,7 +6,6 @@ import {
 } from '@/modules/moderation/domain';
 import type {
   WorkshopPackageReleaseModerationRequestService,
-  WorkshopPackageReleaseReadRequestService,
 } from '@/modules/moderation/server';
 
 import {
@@ -87,10 +86,6 @@ function service(): WorkshopPackageReleaseModerationRequestService {
   };
 }
 
-const readService: WorkshopPackageReleaseReadRequestService = {
-  readPackageReleases: vi.fn(async () => null),
-};
-
 function handlers(
   routeService = service(),
   overrides: Partial<
@@ -100,8 +95,7 @@ function handlers(
   return {
     routeService,
     http: createWorkshopPackageReleaseHttpHandlers({
-      getModerationRequestService: () => routeService,
-      getReadRequestService: () => readService,
+      getRequestService: () => routeService,
       evaluateMutationRequest: () => ({ ok: true }),
       environment,
       ...overrides,
@@ -123,7 +117,7 @@ describe('Workshop PackageRelease moderation HTTP handlers', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
@@ -153,7 +147,7 @@ describe('Workshop PackageRelease moderation HTTP handlers', () => {
   it('fails closed before service composition for zone, future schema, and IDs', async () => {
     const getRequestService = vi.fn(() => service());
     const disabled = handlers(service(), {
-      getModerationRequestService: getRequestService,
+      getRequestService,
       environment: { ...environment, DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
     }).http;
     await expect(disabled.yankRelease(request(command()), params))
@@ -193,6 +187,25 @@ describe('Workshop PackageRelease moderation HTTP handlers', () => {
     await expect(response.json()).resolves.toMatchObject({
       schemaVersion: 1,
       data: { code: publicCode },
+    });
+  });
+
+  it('maps release mutation ID reuse with the release-family message', async () => {
+    const routeService = service();
+    vi.mocked(routeService.yankRelease).mockRejectedValueOnce(
+      new WorkshopReleaseModerationError('MUTATION_ID_CONFLICT', 'private detail'),
+    );
+    const response = await handlers(routeService).http.yankRelease(
+      request(command()),
+      params,
+    );
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: {
+        code: 'MUTATION_ID_CONFLICT',
+        message: 'The Workshop moderation mutation ID is already in use',
+      },
     });
   });
 });

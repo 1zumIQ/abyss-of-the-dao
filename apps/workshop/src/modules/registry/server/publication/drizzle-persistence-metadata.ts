@@ -7,7 +7,7 @@ import {
   inArray,
 } from 'drizzle-orm';
 
-import { compareBinaryText } from '@/modules/resolution/domain';
+import { compareBinaryText } from '@/modules/resolution/domain/graph';
 import {
   workshopPackageReleases,
   workshopPackages,

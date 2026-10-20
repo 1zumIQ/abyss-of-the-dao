@@ -24,7 +24,7 @@ import type {
   LocalPreviewInteractionNodeV1,
   LocalPreviewInteractionPackageContentActionV1,
   LocalPreviewInteractionSwitchActionV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
 
 import {

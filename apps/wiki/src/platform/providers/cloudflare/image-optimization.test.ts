@@ -109,7 +109,7 @@ describe('Cloudflare Wiki image optimization', () => {
     expect(response?.headers.get('X-Daoyuan-Zone')).toBe('wiki');
   });
 
-  it('records the failing image stage without the asset path while a missing source stays silent', async () => {
+  it('records the failing image stage, asset and original exception while a missing source stays silent', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const provider = imageEnvironment();
     const source = () => new Response(new Uint8Array([1]), { headers: { 'Content-Type': 'image/webp' } });
@@ -120,18 +120,25 @@ describe('Cloudflare Wiki image optimization', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 503 })));
     expect((await handleWikiImageOptimization(imageRequest({ width: '750' }), provider.environment))?.status).toBe(502);
     vi.stubGlobal('fetch', vi.fn(async () => source()));
-    provider.output.mockRejectedValueOnce(Object.assign(new Error('private transform detail'), { code: 9412 }));
+    provider.output.mockRejectedValueOnce(Object.assign(new Error('Image transformation rejected the source'), { code: 9412 }));
     expect((await handleWikiImageOptimization(imageRequest({ width: '750' }), provider.environment))?.status).toBe(502);
 
     const records = errors.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown);
+    const image = {
+      assetPath: '/characters/images/v1/%E6%9E%97%E8%8B%A5%E6%82%A0.image.0123456789.webp',
+      width: 750,
+    };
     expect(records).toEqual([
-      { event: 'wiki_image_failure', stage: 'source_response', providerStatus: 503 },
+      { event: 'wiki_image_failure', stage: 'source_response', ...image, providerStatus: 503 },
       {
-        event: 'wiki_image_failure', stage: 'transform', providerCode: 9412, errorType: 'Error',
+        event: 'wiki_image_failure', stage: 'transform', ...image, providerCode: 9412, errorType: 'Error',
+        exception: {
+          name: 'Error', message: 'Image transformation rejected the source', stack: expect.any(String),
+          properties: { code: 9412 },
+        },
         phase: 'wiki.image.transform', durationMs: expect.any(Number),
       },
     ]);
-    expect(JSON.stringify(records)).not.toMatch(/private|characters|assets\.example/u);
     errors.mockRestore();
   });
 

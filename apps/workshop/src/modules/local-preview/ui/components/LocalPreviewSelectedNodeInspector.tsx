@@ -12,7 +12,7 @@ import {
   type LocalPreviewInteractionNodeV1,
   type LocalPreviewInteractionPackageContentActionV1,
   type LocalPreviewInteractionSwitchActionV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 import type {
   LocalPreviewEntryContentDetailRequestV1,

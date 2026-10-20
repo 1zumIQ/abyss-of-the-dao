@@ -4,9 +4,8 @@ import { dirname } from 'node:path';
 
 import { z } from 'zod';
 
-import { platformProviderSchema } from '@daoyuan/schema/platform-provider';
-
-export const workshopPlatformProviderSchema = platformProviderSchema;
+/** Cloudflare is Workshop's only platform; the explicit argument stays fail-closed. */
+export const workshopPlatformProviderSchema = z.enum(['cloudflare']);
 export const workshopDeploymentTargetSchema = z.enum([
   'preview',
   'production',

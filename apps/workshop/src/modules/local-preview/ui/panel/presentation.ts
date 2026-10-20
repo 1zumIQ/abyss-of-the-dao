@@ -5,7 +5,7 @@ import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
 import {
   localPreviewOverlayCopyStateV1,
   type LocalPreviewOverlayToneV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import type { LocalPreviewGraphHeaderStatId } from '@/modules/local-preview/ui/components/LocalPreviewGraph';
 

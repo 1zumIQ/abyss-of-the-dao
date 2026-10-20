@@ -12,7 +12,7 @@ import { resolveCloudflareFlagshipAppId } from './tooling/environment/cloudflare
 
 import { readRegistryBuildTrustRoot } from './registry-build-trust-root.mjs';
 import workshopPackage from './package.json' with { type: 'json' };
-import { findStaticClosureModule, isBundledPackage } from '@daoyuan/verification/static-chunk-closure';
+import { findStaticClosureModule } from '@daoyuan/verification/static-chunk-closure';
 import { workshopCloudflareClientBoundaries } from './tooling/performance/cloudflare-build-boundaries';
 import {
   WORKSHOP_DEVELOPMENT_ASSET_BASE,
@@ -114,13 +114,14 @@ function inlineRegistryBuildTrustRoot(): Plugin {
 }
 
 function cloudflareProviderTarget(target: unknown): string | null {
+  if (typeof target === 'string') return target;
   if (typeof target !== 'object' || target === null || Array.isArray(target)) {
     return null;
   }
   const variants = target as Readonly<Record<string, unknown>>;
   const selected = isCloudflareDevelopment
-    ? variants['cloudflare-development'] ?? variants.cloudflare
-    : variants.cloudflare;
+    ? variants['cloudflare-development'] ?? variants.default
+    : variants.default;
   return typeof selected === 'string' ? selected : null;
 }
 
@@ -157,12 +158,6 @@ function enforceCloudflareBundleBoundaries(): Plugin {
             `Cloudflare bundle ${output.fileName} contains Node-native Sharp`,
             `Node-native module: ${nodeNativeSharpModule}`,
           ].join('\n'));
-        }
-        const vercelWorkflowModule = cleanModuleIds.find(moduleId => (
-          isBundledPackage(moduleId, 'workflow') || isBundledPackage(moduleId, '@workflow')
-        ));
-        if (vercelWorkflowModule !== undefined) {
-          throw new Error(`Cloudflare bundle contains Vercel Workflow: ${vercelWorkflowModule}`);
         }
         if (!isCloudflareDevelopment) {
           const bundledDevelopmentModule = cleanModuleIds.find(

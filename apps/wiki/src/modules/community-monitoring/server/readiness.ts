@@ -17,8 +17,8 @@ type WikiReadinessFailure =
     }>;
 
 class WikiReadinessError extends Error {
-  constructor(readonly failure: WikiReadinessFailure) {
-    super('Wiki community readiness failed');
+  constructor(readonly failure: WikiReadinessFailure, options: ErrorOptions) {
+    super('Wiki community readiness failed', options);
     this.name = 'WikiReadinessError';
   }
 }
@@ -38,8 +38,8 @@ export async function probeWikiCommunityReadiness(
   try {
     readApplauseRuntimeConfig(environment);
     redisConfig = readRedisRestConfig(environment);
-  } catch {
-    throw new WikiReadinessError({ stage: 'config', reason: 'invalid-config' });
+  } catch (error) {
+    throw new WikiReadinessError({ stage: 'config', reason: 'invalid-config' }, { cause: error });
   }
 
   try {
@@ -51,14 +51,14 @@ export async function probeWikiCommunityReadiness(
       enableTelemetry: false,
     });
   } catch (error) {
-    // The Redis client's functional AbortSignal preserves native abort errors.
-    // Upstash/provider messages may include private URLs or commands: never parse them.
+    // The Redis client's functional AbortSignal preserves native abort errors;
+    // classification uses the error name and the original error stays the cause.
     const name = error instanceof Error || error instanceof DOMException ? error.name : null;
     const mapped = new WikiReadinessError({
       stage: 'redis-probe',
       reason: name === 'TimeoutError' ? 'timeout'
         : name === 'AbortError' ? 'aborted' : 'provider-unavailable',
-    });
+    }, { cause: error });
     transferFailurePhase(error, mapped);
     throw mapped;
   }

@@ -2578,6 +2578,71 @@ describe('Workshop Tavern controller', () => {
     )).toEqual(retainedRegexBefore);
   });
 
+  it.each(['partial', 'reordered'] as const)(
+    'rejects a zero-evidence target with a %s captured ledger inventory',
+    async (shape) => {
+      const harness = createHarness();
+      const initialSnapshot = await capture(harness);
+      const firstPlan = plan(initialSnapshot.snapshotId);
+      const firstPackage = firstPlan.target.packages[0]!;
+      registerSignedEntry(firstPackage.release, managedRegexEntryIds[0], {
+        entryId: managedRegexEntryIds[0],
+        kind: 'regex',
+        defaultEnabled: true,
+        content: signedRegex(0, '1.0.0'),
+      });
+      await apply(harness, workshopTavernApplyPlanSchemaV1.parse({
+        ...firstPlan,
+        target: {
+          ...firstPlan.target,
+          packages: [{
+            ...firstPackage,
+            entries: [...firstPackage.entries, {
+              entryId: managedRegexEntryIds[0],
+              kind: 'regex',
+              enabled: true,
+              body: { mode: 'restore-signed' },
+            }],
+          }],
+        },
+      }), `action_apply_zero_evidence_${shape}_install_01`, [{
+        ...artifactTransfer(firstPlan),
+        release: clone(firstPlan.evidence[0]!),
+      }]);
+      const installedLedger = managedLedger(harness.adapter);
+      expect(installedLedger.packages[0]?.entries).toHaveLength(2);
+
+      const preserveSnapshot = await capture(harness);
+      const preserveAll = removalPlan(preserveSnapshot.snapshotId, []);
+      const retained = preserveAll.target.packages[0]!;
+      await harness.send({
+        ...frameBase(),
+        type: 'prepare-apply',
+        actionId: `action_prepare_zero_evidence_${shape}_01`,
+        plan: {
+          ...preserveAll,
+          target: {
+            ...preserveAll.target,
+            packages: [{
+              ...retained,
+              entries: shape === 'partial'
+                ? retained.entries.slice(0, 1)
+                : [...retained.entries].reverse(),
+            }],
+          },
+        },
+        registrySnapshot: registrySnapshotTransfer(),
+        artifacts: [],
+      });
+
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure',
+        code: 'verification-failed',
+      });
+      expect(managedLedger(harness.adapter)).toEqual(installedLedger);
+    },
+  );
+
   it('rejects a source plan that omits a present physical ledger entry', async () => {
     const harness = createHarness();
     const initialSnapshot = await capture(harness);

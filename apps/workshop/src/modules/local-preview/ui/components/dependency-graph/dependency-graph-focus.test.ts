@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 import {
   focusNeighborhood,
