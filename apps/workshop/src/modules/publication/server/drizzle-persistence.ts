@@ -22,12 +22,14 @@ import {
   recordPublishedObject,
 } from './drizzle-persistence/object-planning';
 import {
-  completeFinalization,
-  finalizeReleasePostCas,
   lockCurrentEligibility,
   lockFinalization,
-  materializeRelease,
   readFinalization,
+} from './drizzle-persistence/finalization-read';
+import {
+  completeFinalization,
+  finalizeReleasePostCas,
+  materializeRelease,
 } from './drizzle-persistence/release-finalization';
 import { readStatementTimestamp } from './drizzle-persistence/shared';
 
