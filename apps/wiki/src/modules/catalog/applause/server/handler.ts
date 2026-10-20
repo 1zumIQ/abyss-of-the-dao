@@ -1,5 +1,10 @@
 import 'server-only';
-import { readFailurePhase, type FailurePhase } from '@daoyuan/monitoring/failure-phase';
+import {
+  readFailurePhase,
+  readRuntimeFailureFacts,
+  type FailurePhase,
+  type RuntimeFailureFacts,
+} from '@daoyuan/monitoring/failure-phase';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 import {
@@ -46,7 +51,7 @@ type FailureStage =
   | 'write-limit'
   | 'write-store';
 
-export type ApplauseFailureLog = Partial<FailurePhase> & {
+export type ApplauseFailureLog = Partial<FailurePhase> & Partial<RuntimeFailureFacts> & {
   event: 'applause_api_failure';
   environment: ApplauseEnvironment | 'invalid';
   route: ApplauseRouteName;
@@ -170,6 +175,7 @@ function report(
     stage,
     errorCode,
     ...(reason ? { reason } : {}),
+    ...(error === undefined ? {} : readRuntimeFailureFacts(error)),
     ...readFailurePhase(error),
   };
   if (errorCode === 'SERVICE_UNAVAILABLE' && !deps.allowServiceFailureLog(record)) return;
@@ -203,8 +209,8 @@ function getServices(
 ): ApplauseRuntimeServices | Response {
   try {
     return deps.getRuntimeServices();
-  } catch {
-    return serviceUnavailable(deps, undefined, route, method, 'config', head);
+  } catch (error) {
+    return serviceUnavailable(deps, undefined, route, method, 'config', head, undefined, error);
   }
 }
 
@@ -254,11 +260,11 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
         };
       }
       return { ok: true, identifier: account.identifier };
-    } catch {
+    } catch (error) {
       return {
         ok: false,
         response: serviceUnavailable(
-          deps, services, route, request.method, 'authentication', head, 'authentication-failed',
+          deps, services, route, request.method, 'authentication', head, 'authentication-failed', error,
         ),
       };
     }

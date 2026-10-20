@@ -54,15 +54,18 @@ export async function GET(request: NextRequest) {
   let config: ReturnType<typeof readDiscordOAuthRuntimeConfig>;
   try {
     config = readDiscordOAuthRuntimeConfig();
-  } catch {
-    console.error(JSON.stringify({ event: 'oauth_callback_failure', stage: 'config', reason: 'invalid-config' }));
+  } catch (error) {
+    console.error(JSON.stringify({
+      event: 'oauth_callback_failure', stage: 'config', reason: 'invalid-config', ...readRuntimeFailureFacts(error),
+    }));
     return authServiceUnavailable();
   }
   const context = await readOAuthCallbackContext(request, config);
   if (!context) return createOAuthRecoveryResponse(config);
   const { cookieName, query, state } = context;
-  // The shipped `failed` result cannot identify which operation failed. Keep
-  // stage diagnostics local; never log the code, state, tokens or exception text.
+  // The shipped `failed` result cannot identify which operation failed, so the
+  // log carries the stage and original exception. The authorization code, state
+  // and tokens are credentials and are never logged.
   function reportFailure(
     stage: CallbackFailureStage,
     reason: 'operation-failed' | 'attempt-unavailable' = 'operation-failed',

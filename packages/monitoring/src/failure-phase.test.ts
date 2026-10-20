@@ -9,6 +9,7 @@ import {
   recordFailurePhase,
   runFailurePhase,
   runFailurePhaseSync,
+  serializeFailure,
   transferFailurePhase,
 } from '@daoyuan/monitoring/failure-phase';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
@@ -75,20 +76,78 @@ describe('shared failure-phase diagnostics', () => {
     expect(readFailurePhase(error)).toBeUndefined();
   });
 
-  it('projects documented runtime flags from the original failure without its message', () => {
-    const remote = Object.assign(new Error('private Durable Object state'), {
+  it('projects documented runtime flags and the original exception with its cause chain', () => {
+    const remote = Object.assign(new Error('Durable Object storage state'), {
       retryable: true, overloaded: false, remote: true,
     });
     const mapped = new Error('Notification storage is unavailable', { cause: remote });
     recordFailurePhase(mapped, 'notifications.read', 3);
-    const facts = readRuntimeFailureFacts(new Error('owner mapping', { cause: mapped }));
-    expect(facts).toEqual({ errorType: 'Error', retryable: true, overloaded: false, remote: true });
-    expect(readRuntimeFailureFacts(new DOMException('aborted', 'AbortError')))
-      .toEqual({ errorType: 'AbortError' });
-    expect(readRuntimeFailureFacts(Object.assign(new Error('x'), { name: 'secret-token' })))
-      .toEqual({ errorType: 'other' });
-    expect(readRuntimeFailureFacts('private')).toEqual({ errorType: 'non_error' });
-    expect(JSON.stringify(facts)).not.toContain('private');
+    expect(readRuntimeFailureFacts(new Error('owner mapping', { cause: mapped }))).toEqual({
+      errorType: 'Error', retryable: true, overloaded: false, remote: true,
+      exception: {
+        name: 'Error', message: 'owner mapping', stack: expect.any(String),
+        cause: {
+          name: 'Error', message: 'Notification storage is unavailable', stack: expect.any(String),
+          cause: {
+            name: 'Error', message: 'Durable Object storage state', stack: expect.any(String),
+            properties: { retryable: true, overloaded: false, remote: true },
+          },
+        },
+      },
+    });
+    expect(readRuntimeFailureFacts(new DOMException('aborted', 'AbortError'))).toMatchObject({
+      errorType: 'AbortError', exception: { name: 'AbortError', message: 'aborted' },
+    });
+    expect(readRuntimeFailureFacts(Object.assign(new Error('x'), { name: 'ProviderError' })).errorType)
+      .toBe('ProviderError');
+    expect(readRuntimeFailureFacts('timeout')).toEqual({
+      errorType: 'non_error', exception: { name: 'string', message: 'timeout' },
+    });
+  });
+
+  it('serializes the original failure behind an owner mapping without credentials or getters', () => {
+    const original = Object.assign(new Error(
+      'Internal error in Durable Object storage caused object to be reset; reference = v3t0s5c1qe58cc5uuetkleu8',
+    ), {
+      retryable: true,
+      providerStatus: 503,
+      request: { url: 'https://provider.example/v1/items', headers: { Authorization: 'Bearer provider-token' } },
+      accessToken: 'provider-token',
+    });
+    const getter = vi.fn(() => 'application getter');
+    Object.defineProperty(original, 'detail', { enumerable: true, get: getter });
+    recordFailurePhase(original, 'registry.read', 4);
+    const mapped = new Error('Registry read failed');
+    transferFailurePhase(original, mapped);
+
+    expect(serializeFailure(mapped)).toEqual({
+      name: 'Error', message: 'Registry read failed', stack: expect.any(String),
+      origin: {
+        name: 'Error', message: original.message, stack: expect.any(String),
+        properties: {
+          retryable: true,
+          providerStatus: 503,
+          request: { url: 'https://provider.example/v1/items', headers: { Authorization: '[Redacted]' } },
+          accessToken: '[Redacted]',
+        },
+      },
+    });
+    expect(JSON.stringify(serializeFailure(mapped))).not.toContain('provider-token');
+    // Neither the error text nor its properties come from an application getter.
+    expect(serializeFailure(Object.defineProperties({}, {
+      message: { get: getter }, detail: { get: getter, enumerable: true },
+    }))).toEqual({ name: 'Object', message: '' });
+    expect(getter).not.toHaveBeenCalled();
+  });
+
+  it('bounds circular causes and serializes primitive throws', () => {
+    const first = new Error('first');
+    const second = new Error('second', { cause: first });
+    Object.assign(first, { cause: second });
+    expect(serializeFailure(second)).toMatchObject({
+      message: 'second', cause: { message: 'first', cause: { name: 'Circular' } },
+    });
+    expect(serializeFailure(undefined)).toEqual({ name: 'undefined', message: 'undefined' });
   });
 
   it('treats framework navigation as control flow rather than a failed phase', async () => {

@@ -241,9 +241,10 @@ describe('notification deletion', () => {
     expect(adminNotificationListCodec.decode(await feed.adminList(0)).data.items).toEqual([]);
     expect(referenceExistsCodec.decode(await inbox.contains(lookup)).data).toBe(false);
     expect(await ownerState.storage.getAlarm()).toBeNull();
-    expect(recoveries()).toEqual(Array.from({ length: 2 }, () => ({
+    expect(recoveries()).toEqual(['Temporary discovery failure', 'Discovery is still unavailable'].map(message => ({
       event: 'notification_failure', surface: 'actor', operation: 'remove_discovery',
-      outcome: 'rescheduled', errorType: 'Error',
+      outcome: 'rescheduled', notificationId: create.data.notificationId, errorType: 'Error',
+      exception: { name: 'Error', message, stack: expect.any(String) },
     })));
   });
 

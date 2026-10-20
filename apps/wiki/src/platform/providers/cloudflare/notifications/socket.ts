@@ -18,16 +18,21 @@ export async function handleNotificationSocket(request: Request, environment: Cl
   }
   if (!hasNotificationOrigin(request) || url.search) return new Response(null, { status: 403 });
   const operation = global ? 'socket_global' : account ? 'socket_account' : 'socket_detail';
+  let accountKey: string | undefined;
+  let notificationId: string | undefined;
   try {
     const session = await runFailurePhase('wiki.notifications.session', () => readNotificationSession(request));
     if (!session) return new Response(null, { status: 401 });
     const feed = environment.SharedFeedActor.getByName(NOTIFICATION_SHARED_FEED_NAME);
-    const inbox = environment.InboxActor.getByName(notificationInboxName(session.subject));
+    const inboxId = environment.InboxActor.idFromName(notificationInboxName(session.subject));
+    accountKey = inboxId.toString();
+    const inbox = environment.InboxActor.get(inboxId);
     // The upgrade is one RPC to the owning Actor; the platform traces it natively.
     if (global) return await runFailurePhase('wiki.notifications.socket_upgrade', () => feed.fetch(request));
     if (account) return await runFailurePhase('wiki.notifications.socket_upgrade', () => inbox.fetch(request));
     const id = notificationIdSchema.safeParse(detailMatch?.[1]);
     if (!id.success) return new Response(null, { status: 404 });
+    notificationId = id.data;
     const visible = await runFailurePhase('wiki.notifications.visibility', () => (
       hasVisibleNotificationReference(feed, inbox, id.data)
     ));
@@ -36,7 +41,7 @@ export async function handleNotificationSocket(request: Request, environment: Cl
       environment.NotificationActor.getByName(id.data).fetch(request)
     ));
   } catch (error) {
-    logNotificationFailure({ surface: 'socket', operation, status: 503 }, error);
+    logNotificationFailure({ surface: 'socket', operation, status: 503, accountKey, notificationId }, error);
     return new Response(null, { status: 503, headers: { 'Cache-Control': 'private, no-store' } });
   }
 }

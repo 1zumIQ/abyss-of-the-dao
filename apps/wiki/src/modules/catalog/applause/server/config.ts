@@ -21,7 +21,8 @@ export type ApplauseRuntimeConfig = {
 };
 
 export class ApplauseConfigError extends Error {
-  constructor() {
+  /** Names of the missing or malformed variables; values are never kept. */
+  constructor(readonly invalidVariables: readonly string[]) {
     super('Applause runtime is unavailable');
     this.name = 'ApplauseConfigError';
   }
@@ -30,8 +31,8 @@ export class ApplauseConfigError extends Error {
 export function readApplauseRuntimeConfig(
   env: Record<string, string | undefined> = process.env,
 ): ApplauseRuntimeConfig {
-  const owned = parseApplauseRuntimeConfigSchema(env).config;
-  if (!owned) throw new ApplauseConfigError();
+  const { config: owned, invalidVariables } = parseApplauseRuntimeConfigSchema(env);
+  if (!owned) throw new ApplauseConfigError(invalidVariables);
   return {
     environment: owned.environment,
     ipHmacSecret: owned.ipHmacSecret,
