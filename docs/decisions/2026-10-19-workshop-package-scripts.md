@@ -8,6 +8,10 @@
 >
 > Evidence: DaoYuan `610684b61ad53d88131455a0ac7e28f5d31de868` and local
 > JS-Slash-Runner `333e8a13dfabca359d0105cd0f3c90e9d341ea52`.
+>
+> Clarified on 2026-10-20: installation confirmation, native ID changes and
+> advisory review timing. Native behavior rechecked at DaoYuan `3138d12b7`
+> and local JS-Slash-Runner `4dd4b873f191accb5dd933089ddf36b846458585`.
 
 ## Context
 
@@ -24,6 +28,12 @@ are ordered by script ID, not Workshop dependency order, and collection updates
 do not synchronously confirm persistent character writes. The specification
 links the inspected source owners.
 
+An enabled script can change its own `data` or buttons as soon as it starts.
+Helper can also rewrite native IDs when character/preset scripts conflict with
+another scope. Installation confirmation therefore needs a durable write
+boundary before activation, and ownership cannot depend on a permanently stable
+native ID alone.
+
 The agreed feature is deliberately limited to character scripts, bundled code,
 single-script JSON import and existing package behavior. In particular, version
 changes replace `data` instead of adding a separate local-state preservation or
@@ -37,7 +47,9 @@ migration policy.
 2. Install only into the current character's native script collection. Extend
    the existing Scripts adapter, controller and installation ledger. Existing
    ownership evidence determines which entries may be updated or removed;
-   ordinary scripts are not adopted by name or imported ID.
+   ordinary scripts are not adopted by name or imported ID. A native ID that no
+   longer matches the ledger follows existing ownership/source-conflict handling,
+   without heuristic adoption or automatic deletion.
 3. Publish self-contained, directly executable JavaScript with the package.
    Authors bundle dependencies; native Helper APIs remain available. Remote
    code loading is outside the publishing contract. Validation checks normal
@@ -52,7 +64,10 @@ migration policy.
 6. Apply the existing content rules: first installation and version changes use
    verified release content; same-release switch changes preserve current
    content. Upgrade, downgrade and explicit restoration replace `data` along
-   with the rest of the authored script. Uninstall removes the managed entry,
+   with the rest of the authored script. Confirm replacement content in durable
+   storage before exposing it to native execution; subsequent startup changes
+   are local changes and do not invalidate that write confirmation. Keep this
+   ordering in the existing apply owner. Uninstall removes the managed entry,
    not arbitrary effects it previously produced elsewhere.
 7. Let Tavern Helper own execution and lifecycle. Package dependencies select
    installed content; they do not schedule startup or wait for script readiness.
@@ -62,6 +77,15 @@ migration policy.
    Preserve shipped readers and original signed bytes under
    [schema evolution](../architecture/schema-evolution.md). Deliver readers
    before new writers; older peers must not silently drop the new entry kind.
+9. Add advisory analysis of each frozen script-bearing submission through the
+   existing Workflow dispatch, storage and review owners. While analysis is
+   pending/running, reviewers can inspect it but must wait to approve or reject.
+   Completed or failed analysis restores both actions; model risk never decides
+   approval. Individual tool failures preserve evidence and still attempt Agent
+   review when its source and runtime are available. The decision records the
+   specific analysis attempt/report and state, which later retries cannot
+   rewrite. The [security review spec](../compose/spec/workshop-script-security-review.md)
+   owns the detailed processing and failure rules.
 
 ## Alternatives and tradeoffs
 
@@ -73,6 +97,7 @@ migration policy.
 | Preserve or merge `data` across versions | Introduces field-specific state and migration behavior. Complete replacement follows the current release-restoration model, at the cost of resetting local script values. |
 | Native folder import | Adds batch/folder semantics that are not needed for the agreed individual-script workflow. |
 | Workshop execution scheduler or sandbox | Duplicates native execution ownership and materially expands the feature. Scripts coordinate their own initialization when needed. |
+| Human decisions while analysis is still running | Makes the normal review evidence depend on timing. Waiting for completion or bounded failure keeps one decision path; analysis failure still permits human approval. |
 
 The consequences are intentional: authors must prebundle code; an upgrade or
 downgrade can reset script configuration and progress; a disabled host master
@@ -85,6 +110,12 @@ Preserve existing trust, target identity and durable write confirmation at their
 actual owners. Additional guards or recovery mechanisms require a demonstrated
 failure in the real integration, rather than being added preemptively.
 
+Server-side analysis runs in a Sandbox with recorded tool versions, Worker-held
+model credentials and restricted outbound access. It does not change Tavern's
+native runtime. Tool failures and model findings remain visible evidence for
+the existing human review, with deterministic publishing rules retaining their
+authority.
+
 ## Acceptance criteria
 
 The [specification](../compose/spec/workshop-package-scripts.md#acceptance-and-delivery)
@@ -93,7 +124,10 @@ script with a button and initial variables must complete import, authoring,
 publication, preview, installation, switching, upgrade/downgrade and uninstall.
 Prove `data` replacement on version changes, preservation on same-release switch
 changes, respect for the native master switch, and preservation of unrelated
-scripts. Verify persistence and execution against the real native contract.
+scripts. Verify a startup variable change and a native ID conflict against the
+real host contract. The linked security review spec also requires recoverable
+analysis dispatch, remaining-stage attempts after individual tool failures,
+decision timing and immutable contemporaneous audit evidence.
 
 This ADR records the agreed direction, not implementation or deployment
 completion. Existing architecture and shipped compatibility specifications
