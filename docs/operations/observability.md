@@ -2,9 +2,9 @@
 
 Sentry owns application errors. Cloudflare Workers owns runtime logs, invocation
 metrics, platform traces and Workers Issues. Keep these destinations separate:
-the Workshop server, browser and Tavern Sentry clients disable Sentry Logs,
-transactions and trace propagation. Browser and Tavern reporting keeps its
-existing user opt-in. Do not add a second tracing SDK or export Workers logs
+the Workshop server, Workshop and Wiki browser, and Tavern Sentry clients
+disable Sentry Logs, transactions and trace propagation. Browser and Tavern
+reporting keeps its existing user opt-in. Do not add a second tracing SDK or export Workers logs
 and traces to Sentry.
 
 ## Consented Sentry diagnostics
@@ -13,6 +13,18 @@ Sentry error events preserve the SDK's exception chain, complete stack frames,
 source context, Debug IDs, error properties, contexts and attached diagnostic
 files. The Workshop failure projection adds correlation tags and grouping; it
 does not replace the original error or act as an event-field whitelist.
+
+Workshop and the Wiki share one browser reporter in `@daoyuan/monitoring`:
+`browser-sentry-loader` keeps the SDK out of the entry and starts it only after
+opt-in, `browser-sentry` owns the error-only SDK configuration and the consent
+checks in `beforeSend` and the transport, and `error-reporting-preference` stores
+the single opt-in. Both apps share an origin, so one choice in Settings >
+Diagnostics (`@daoyuan/ui/error-reporting-settings`) applies to both. Each app
+passes its own `@sentry/nextjs` module and event processing: Workshop adds its
+failure projection; Wiki events carry `daoyuan.app: wiki`, and Wiki route error
+pages add `wiki.failure_id` and `wiki.operation`. The Wiki uses the Workshop
+Sentry project and DSN with its own build flag,
+`NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED`.
 
 Browser and Tavern events share client context: user agent, reported engine
 version, viewport, secure/embedded state and relevant runtime capabilities.
@@ -36,7 +48,7 @@ and cause. They do not publish those exceptions through the Tavern wire protocol
 or persist them in exported configurations.
 
 Signed URLs carry credentials in their query string. Before delivery, the
-Workshop server and browser `beforeSend` replace the query of every `http(s)`
+Workshop server and the Workshop and Wiki browser `beforeSend` replace the query of every `http(s)`
 URL with `?[Redacted]` in the event message, exception values (including
 LinkedErrors causes), breadcrumb messages and data, extra data and contexts
 (where ExtraErrorData puts error properties). The origin and path stay intact,
@@ -215,7 +227,8 @@ success (for example an ambiguous Registry pointer result): the dependency did
 fail, and the run's successful outcome shows the recovery.
 Workflow recovery records each restart as a `recover_*_restarted` warning.
 
-Wiki has no Sentry client. Its unexpected failures are single JSON console
+The Wiki server has no Sentry client; only its consented browser reporter
+sends to Sentry. Its unexpected server failures are single JSON console
 records (`notification_failure`, `wiki_image_failure`, `oauth_callback_failure`,
 `applause_api_failure`, `wiki_readiness_failure`) with stage/operation labels,
 runtime facts including the `exception`, and failure phase. Notification records

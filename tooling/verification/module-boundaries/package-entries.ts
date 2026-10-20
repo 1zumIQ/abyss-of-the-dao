@@ -180,7 +180,8 @@ const sources: ExportSource[] = [
     packageJsonPath: 'packages/monitoring/package.json',
     idPrefix: 'monitoring',
     importPrefix: '@daoyuan/monitoring',
-    runtimeKind: (key) => key === './sentry' || key === './redaction' ? 'browser-safe' : 'server',
+    runtimeKind: (key) => key === './sentry' || key === './redaction' ? 'browser-safe'
+      : key.startsWith('./browser-sentry') || key === './error-reporting-preference' ? 'client' : 'server',
     grouping: 'file',
   },
   {

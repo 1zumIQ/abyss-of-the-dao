@@ -18,8 +18,8 @@ import {
   workshopTavernReportingMessageCodec,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern-reporting';
 import type { EmbedTheme } from '@daoyuan/catalog/embed/protocol/theme';
+import { readBrowserSentryDsn } from '@daoyuan/monitoring/sentry';
 
-import { readWorkshopBrowserSentryDsn } from '@/platform/observability';
 import {
   cancelGlobalTimeout,
   scheduleGlobalTimeout,
@@ -38,9 +38,9 @@ import {
   type WorkshopTavernClientFailureOperation,
 } from './tavern-diagnostics';
 import {
-  readWorkshopErrorReportingPreference,
-  subscribeWorkshopErrorReportingPreference,
-} from '@/platform/observability/client/error-reporting-preference';
+  readErrorReportingPreference,
+  subscribeErrorReportingPreference,
+} from '@daoyuan/monitoring/error-reporting-preference';
 
 export {
   WorkshopTavernBridgeActionError,
@@ -242,9 +242,11 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   }
 
   function synchronizeReportingConsent(): void {
-    const available = process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED === 'true'
-      && readWorkshopBrowserSentryDsn('true', process.env.NEXT_PUBLIC_SENTRY_DSN) !== null;
-    sendReportingConsent(available && readWorkshopErrorReportingPreference().enabled);
+    const available = readBrowserSentryDsn(
+      process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED,
+      process.env.NEXT_PUBLIC_SENTRY_DSN,
+    ) !== null;
+    sendReportingConsent(available && readErrorReportingPreference().enabled);
   }
 
   function publish(next: WorkshopTavernBridgeState): void {
@@ -992,7 +994,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         );
         options.targetWindow.addEventListener('keydown', receiveKeyDown);
         options.targetWindow.addEventListener('pagehide', onPageHide);
-        stopReportingPreferenceSubscription = subscribeWorkshopErrorReportingPreference(
+        stopReportingPreferenceSubscription = subscribeErrorReportingPreference(
           synchronizeReportingConsent,
         );
         if (options.targetWindow.parent === options.targetWindow) {

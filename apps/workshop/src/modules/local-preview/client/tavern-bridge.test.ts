@@ -19,8 +19,8 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  writeWorkshopErrorReportingPreference,
-} from '@/platform/observability/client/error-reporting-preference';
+  writeErrorReportingPreference,
+} from '@daoyuan/monitoring/error-reporting-preference';
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
@@ -461,7 +461,7 @@ describe('Workshop Tavern iframe bridge', () => {
     startReadyHost(channel);
     const consentMessages = () => parentMessageCalls(harness, workshopTavernReportingMessageCodec);
 
-    expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
+    expect(writeErrorReportingPreference(true)).toBe(true);
     expect(consentMessages()).toEqual([]);
     harness.dispatch('message', {
       source: harness.parent,
@@ -486,13 +486,13 @@ describe('Workshop Tavern iframe bridge', () => {
       consentMessage(true), 'https://tavern.example',
     ]);
 
-    expect(writeWorkshopErrorReportingPreference(false)).toBe(true);
+    expect(writeErrorReportingPreference(false)).toBe(true);
     expect(consentMessages().at(-1)).toEqual([
       consentMessage(false), 'https://tavern.example',
     ]);
     expect(bridge.getSnapshot().status).toBe('ready');
 
-    expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
+    expect(writeErrorReportingPreference(true)).toBe(true);
     expect(consentMessages().at(-1)).toEqual([
       consentMessage(true), 'https://tavern.example',
     ]);
@@ -511,7 +511,7 @@ describe('Workshop Tavern iframe bridge', () => {
     vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://public@example.ingest.sentry.io/1');
     const harness = createWindowHarness();
     vi.stubGlobal('window', harness.target);
-    expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
+    expect(writeErrorReportingPreference(true)).toBe(true);
     const { bridge, disconnect, channel } = createBridgeHarness(harness);
     startReadyHost(channel);
     harness.dispatch('message', {
