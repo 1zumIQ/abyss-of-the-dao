@@ -12,6 +12,7 @@ import {
 } from '@/modules/validation/server/author-transport';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import {
+  WORKSHOP_API_NO_STORE_HEADERS,
   parseWorkshopJson,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
@@ -31,7 +32,6 @@ import type {
 
 import {
   WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
-  WORKSHOP_VALIDATION_NO_STORE_HEADERS,
   hasNoQueryParameters,
   projectWorkshopValidationHttpError,
   workshopSubmitDraftHttpResponse,
@@ -121,7 +121,7 @@ export function createWorkshopValidationHttpHandlers(
       }, {
         status: run.status === 'queued' || run.status === 'running' ? 202 : 200,
         headers: {
-          ...WORKSHOP_VALIDATION_NO_STORE_HEADERS,
+          ...WORKSHOP_API_NO_STORE_HEADERS,
           ...(run.status === 'queued' || run.status === 'running'
             ? {
                 Location:

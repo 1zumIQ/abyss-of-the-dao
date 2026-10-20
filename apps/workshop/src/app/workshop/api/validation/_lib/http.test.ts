@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { WorkshopValidationError } from '@/modules/validation/domain';
 import { WorkshopValidationAdmissionError } from '@/modules/validation/server/admission-error';
+import { WORKSHOP_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
 
 import {
-  WORKSHOP_VALIDATION_NO_STORE_HEADERS,
   projectWorkshopValidationHttpError,
   workshopValidationHttpError,
   workshopValidationHttpErrorSchemaV1,
@@ -18,7 +18,7 @@ describe('Workshop validation HTTP errors', () => {
     expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(response.headers.get('x-robots-tag')).toBe(
-      WORKSHOP_VALIDATION_NO_STORE_HEADERS['X-Robots-Tag'],
+      WORKSHOP_API_NO_STORE_HEADERS['X-Robots-Tag'],
     );
     expect(workshopValidationHttpErrorSchemaV1.parse(
       await response.json(),
