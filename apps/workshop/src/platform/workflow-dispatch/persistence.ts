@@ -1,8 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   and,
   asc,
@@ -24,7 +21,10 @@ import {
   validationExecutionReportDataSchemaV1,
   validationSnapshotCodec,
 } from '@/modules/validation/domain';
-import { canonicalJsonSha256 } from '@/platform/canonical-hash';
+import {
+  canonicalJsonIdentity,
+  canonicalJsonSha256,
+} from '@/platform/canonical-hash';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import {
   workshopPublicationAttempts,
@@ -308,11 +308,10 @@ async function failValidation(
 
   let reportEnvelope: ReturnType<typeof validationExecutionReportCodec.encode>;
   try {
-    const canonicalSnapshot = requireCanonicalJson(identity.contentEnvelope);
+    const canonicalSnapshot = canonicalJsonIdentity(identity.contentEnvelope);
     if (
-      createHash('sha256').update(canonicalSnapshot, 'utf8').digest('hex')
-        !== identity.snapshotHash
-      || Buffer.byteLength(canonicalSnapshot, 'utf8') !== identity.payloadBytes
+      canonicalSnapshot.sha256 !== identity.snapshotHash
+      || canonicalSnapshot.payloadBytes !== identity.payloadBytes
     ) return false;
     const snapshot = validationSnapshotCodec.decode(identity.contentEnvelope).data;
     if (
