@@ -3,7 +3,7 @@ import 'server-only';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { packageIdSchemaV1 } from '@/modules/resolution/domain';
+import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 import {
   workshopPackageReleases,
   workshopPackages,

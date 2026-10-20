@@ -8,7 +8,7 @@ import {
   assertRegistrySnapshotDescriptorFreshAtV1,
   registryArtifactIdentitySchemaV1,
 } from '@/modules/registry/domain';
-import { packageIdSchemaV1 } from '@/modules/resolution/domain';
+import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 
 import { createMaterializedRegistryQuery } from './materialized-query';
 import type {

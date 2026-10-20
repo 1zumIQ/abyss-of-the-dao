@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { errors, Redis } from '@upstash/redis';
 import { z } from 'zod';
 
-import { packageIdSchemaV1 } from '@/modules/resolution/domain';
+import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 import { packageVersionSchema, sha256Schema } from '@/modules/content/domain';
 import {
   ARTIFACT_REDIS_DEADLINE_MS,

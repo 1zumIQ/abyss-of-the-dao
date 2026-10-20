@@ -4,7 +4,7 @@ import {
   trustedPackageSchemaV1,
   type TrustedPackageReleaseV1,
   type TrustedPackageV1,
-} from '@/modules/resolution/domain';
+} from '@/modules/resolution/domain/contracts';
 
 export interface WorkshopTrustedPackageCatalogReadPort<Transaction> {
   loadTrustedPackages(transaction: Transaction): Promise<readonly TrustedPackageV1[]>;

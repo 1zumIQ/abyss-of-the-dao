@@ -34,7 +34,7 @@ import {
   type ReleaseDocument,
 } from '@/modules/registry/domain';
 import { createPublicReleaseReadmePreview } from '@/modules/registry/domain/readme-preview';
-import { compareBinaryText } from '@/modules/resolution/domain';
+import { compareBinaryText } from '@/modules/resolution/domain/graph';
 
 import { createMaterializedRegistryQuery } from './materialized-query';
 import {
