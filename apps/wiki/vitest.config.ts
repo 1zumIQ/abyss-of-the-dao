@@ -22,9 +22,9 @@ const browserTests = [
   'src/modules/catalog/modal/client/modal-history.test.ts',
   'src/modules/catalog/modal/routes/index.test.ts',
   'src/modules/catalog/sharing/modal-opening/share-modal-handoff.test.ts',
-  'tooling/platform/vinext-browser-route-manifest.test.ts',
-  'tooling/platform/vinext-interception-ownership.test.ts',
-  'tooling/platform/vinext-prefetch-cache.test.ts',
+  'tooling/vinext/browser-route-manifest.test.ts',
+  'tooling/vinext/interception-ownership.test.ts',
+  'tooling/vinext/prefetch-cache.test.ts',
 ];
 
 export default defineConfig({

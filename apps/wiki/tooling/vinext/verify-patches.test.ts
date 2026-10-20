@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { verifyVinextPatches } from './verify-vinext-patches';
+import { verifyVinextPatches } from './verify-patches';
 
 let temporaryDirectory: string | undefined;
 
