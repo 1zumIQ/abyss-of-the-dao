@@ -65,9 +65,17 @@ for (const { label, viewport, theme } of [
     await expect(toast).not.toContainText('6bff2d41-52c7-4ef8-b604-ff6c8168d75d');
     await expectReachable(retry);
     await expectReachable(copy);
+    const [retryBox, copyBox] = await Promise.all([retry.boundingBox(), copy.boundingBox()]);
+    if (label === 'mobile') {
+      for (const box of [retryBox!, copyBox!]) {
+        expect(Math.min(box.width, box.height), 'mobile toast actions keep touch targets').toBeGreaterThanOrEqual(44);
+      }
+    } else {
+      expect(copyBox!.height, 'desktop toast actions share one control height').toBe(retryBox!.height);
+    }
     await copy.click();
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('DIRECTORY_UNAVAILABLE');
-    const copied = toast.getByRole('button', { name: 'Copied', exact: true, includeHidden: true });
+    const copied = toast.getByRole('button', { name: /^Copied/u, includeHidden: true });
     await expect(copied).toBeVisible();
     await expectReachable(copied);
     await retry.click();
