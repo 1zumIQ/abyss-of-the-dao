@@ -36,10 +36,64 @@ const INTERNAL_FAILURE = Object.freeze({
   level: 'error',
 });
 
+const MAX_LOGGED_EXCEPTION_DEPTH = 5;
+const MAX_LOGGED_TEXT_LENGTH = 4_096;
+const LOGGED_EXCEPTION_KEYS = [
+  'name', 'message', 'code', 'status', 'retryable', 'overloaded', 'remote', 'stack',
+] as const;
+
+type LoggedException = Partial<Record<
+  typeof LOGGED_EXCEPTION_KEYS[number],
+  string | number | boolean
+>>;
+
+type WorkshopFailureLog = SanitizedWorkshopFailure & Readonly<{
+  exception?: readonly LoggedException[];
+}>;
+
+function readErrorProperty(error: object, key: string): unknown {
+  try {
+    return Reflect.get(error, key);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Signed URLs carry credentials in their query; the rest is diagnostic. */
+function loggedText(value: string): string {
+  return value
+    .replace(/(https?:\/\/[^\s?#]*)\?[^\s#]*/gu, '$1?[redacted]')
+    .slice(0, MAX_LOGGED_TEXT_LENGTH);
+}
+
+/**
+ * The reported error and its causes: identity, provider code/status and the
+ * documented Workers retry flags. Other properties and request data are not read.
+ */
+function describeLoggedException(error: Error): LoggedException[] {
+  const chain: LoggedException[] = [];
+  const seen = new Set<object>();
+  for (
+    let current: unknown = error;
+    isErrorObject(current) && !seen.has(current) && seen.size < MAX_LOGGED_EXCEPTION_DEPTH;
+    current = readErrorProperty(current, 'cause')
+  ) {
+    seen.add(current);
+    const entry: LoggedException = {};
+    for (const key of LOGGED_EXCEPTION_KEYS) {
+      const value = readErrorProperty(current, key);
+      if (typeof value === 'string') entry[key] = loggedText(value);
+      else if (typeof value === 'boolean' || Number.isSafeInteger(value)) entry[key] = value as number | boolean;
+    }
+    chain.push(entry);
+  }
+  return chain;
+}
+
 function writeJson(
   output: SafeConsole,
   level: LogRecord['level'],
-  value: SanitizedWorkshopFailure,
+  value: WorkshopFailureLog,
 ): void {
   try {
     const serialized = JSON.stringify(value);
@@ -66,7 +120,10 @@ export function createWorkshopSafeConsoleSink(
         output.error(JSON.stringify(INTERNAL_FAILURE));
         return;
       }
-      writeJson(output, record.level, parsed.data);
+      const exception = record.properties.exception;
+      writeJson(output, record.level, isErrorObject(exception)
+        ? { ...parsed.data, exception: describeLoggedException(exception) }
+        : parsed.data);
     } catch {
       try {
         output.error(JSON.stringify(INTERNAL_FAILURE));

@@ -263,9 +263,10 @@ describe('download count failure tracing', () => {
 
   function captureFailures() {
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    return () => output.mock.calls.map(([serialized]) => (
-      sanitizedWorkshopFailureSchema.parse(JSON.parse(serialized as string))
-    ));
+    return () => output.mock.calls.map(([serialized]) => {
+      const { exception, ...failure } = JSON.parse(serialized as string) as Record<string, unknown>;
+      return { ...sanitizedWorkshopFailureSchema.parse(failure), exception };
+    });
   }
 
   function countsRequest() {
@@ -338,7 +339,7 @@ describe('download count failure tracing', () => {
     const handlers = createAuthorityHandlers({
       evaluate,
       loadRegistry: async () => {
-        throw Object.assign(new Error('https://private-host.example/private-token SQL private-body'), {
+        throw Object.assign(new Error('https://provider.example/current.json?token=signed-secret unavailable'), {
           code: 'WORKSHOP_REGISTRY_CURRENT_UNAVAILABLE',
         });
       },
@@ -356,9 +357,13 @@ describe('download count failure tracing', () => {
         code: 'WORKSHOP_REGISTRY_CURRENT_UNAVAILABLE',
         durationMs: expect.any(Number),
       }),
+      exception: [expect.objectContaining({
+        message: 'https://provider.example/current.json?[redacted] unavailable',
+        code: 'WORKSHOP_REGISTRY_CURRENT_UNAVAILABLE',
+      })],
     })]);
-    expect(JSON.stringify(failures())).not.toMatch(/private-host|private-token|private-body|private-cookie|SQL/u);
-    expect(await response.text()).not.toMatch(/private-host|private-token|private-body|private-cookie|SQL/u);
+    expect(JSON.stringify(failures())).not.toMatch(/signed-secret|private-host|private-token|private-cookie/u);
+    expect(await response.text()).not.toMatch(/provider\.example|signed-secret|private-host|private-token|private-cookie/u);
     expect(evaluate).not.toHaveBeenCalled();
   });
 

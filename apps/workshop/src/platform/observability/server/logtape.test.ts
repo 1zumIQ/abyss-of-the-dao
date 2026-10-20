@@ -40,7 +40,7 @@ function record(properties: Record<string, unknown>): LogRecord {
 }
 
 describe('Workshop LogTape safe console sink', () => {
-  it('serializes only the validated failure property', () => {
+  it('serializes the validated failure with only the original exception chain', () => {
     const output = { error: vi.fn(), warn: vi.fn() };
     const failure = createSanitizedWorkshopFailure(
       Object.assign(new Error('provider credential secret'), {
@@ -61,13 +61,35 @@ describe('Workshop LogTape safe console sink', () => {
 
     sink(record({
       failure,
-      exception: new Error('exception secret'),
+      exception: new Error('get failed: https://r2.example/current.json?X-Amz-Signature=signature-secret', {
+        cause: Object.assign(new TypeError('Network connection lost.'), {
+          code: 10001,
+          retryable: true,
+          detail: 'row secret',
+        }),
+      }),
       request: { headers: { cookie: 'cookie secret' } },
     }));
 
     const serialized = output.error.mock.calls[0]?.[0] as string;
-    expect(JSON.parse(serialized)).toEqual(failure);
-    expect(serialized).not.toMatch(/credential|exception|cookie|raw template/u);
+    expect(JSON.parse(serialized)).toEqual({
+      ...failure,
+      exception: [
+        {
+          name: 'Error',
+          message: 'get failed: https://r2.example/current.json?[redacted]',
+          stack: expect.stringContaining('https://r2.example/current.json?[redacted]'),
+        },
+        {
+          name: 'TypeError',
+          message: 'Network connection lost.',
+          code: 10001,
+          retryable: true,
+          stack: expect.stringContaining('TypeError: Network connection lost.'),
+        },
+      ],
+    });
+    expect(serialized).not.toMatch(/credential|secret|cookie|raw template/u);
     expect(output.warn).not.toHaveBeenCalled();
   });
 
@@ -86,7 +108,7 @@ describe('Workshop LogTape safe console sink', () => {
 
   it('enriches framework reports and deduplicates the same exception', () => {
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const error = Object.assign(new Error('private framework detail'), { code: '08006' });
+    const error = Object.assign(new Error('connection terminated unexpectedly'), { code: '08006' });
     recordFailurePhase(error, 'database_connect', 21);
     configureWorkshopServerObservability();
     const context = {
@@ -99,12 +121,14 @@ describe('Workshop LogTape safe console sink', () => {
     });
     expect(reportWorkshopServerFailure(error, 'next-node', context)).toBeNull();
     expect(output).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(output.mock.calls)).not.toContain('private framework detail');
+    expect(JSON.parse(String(output.mock.calls[0]?.[0])).exception).toEqual([{
+      name: 'Error', message: 'connection terminated unexpectedly', code: '08006', stack: expect.any(String),
+    }]);
   });
 
   it('preserves owner diagnostics through the installed server reporter', () => {
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const error = Object.assign(new Error('private SQL text'), { code: '40001' });
+    const error = Object.assign(new Error('could not serialize access'), { code: '40001' });
     recordFailurePhase(error, 'transaction_commit', 15);
     installWorkshopFailureReporter((reported, context) => (
       reportWorkshopServerFailure(reported, 'cloudflare-worker', context)
@@ -127,7 +151,9 @@ describe('Workshop LogTape safe console sink', () => {
       },
     });
     expect(output).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(output.mock.calls)).not.toContain('private SQL text');
+    expect(JSON.parse(String(output.mock.calls[0]?.[0])).exception).toEqual([{
+      name: 'Error', message: 'could not serialize access', code: '40001', stack: expect.any(String),
+    }]);
   });
 
   it.each(['next-node', 'cloudflare-worker'] as const)(

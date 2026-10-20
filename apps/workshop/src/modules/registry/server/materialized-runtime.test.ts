@@ -205,7 +205,7 @@ describe('Workshop materialized Registry SSR runtime', () => {
       code: 'MATERIALIZED_REGISTRY_READ_FAILED',
     });
     expect(readWorkshopFailurePhase(error)).toMatchObject({
-      phase: 'registry_current_read',
+      phase: 'registry_current_body_read',
       code: 'WORKSHOP_BLOB_READ_LIMIT_EXCEEDED',
     });
     expect(fetchImplementation).not.toHaveBeenCalled();
@@ -219,8 +219,10 @@ describe('Workshop materialized Registry SSR runtime', () => {
     });
 
     const error = await runtime.loadSnapshot().catch((caught: unknown) => caught);
-    expect(error).toMatchObject({ code: 'MATERIALIZED_REGISTRY_READ_FAILED' });
-    expect(error).not.toHaveProperty('cause');
+    expect(error).toMatchObject({
+      code: 'MATERIALIZED_REGISTRY_READ_FAILED',
+      cause: { code: 'WORKSHOP_REGISTRY_CURRENT_UNAVAILABLE' },
+    });
     expect(readWorkshopFailurePhase(error)).toMatchObject({
       phase: 'registry_current_read',
       classification: 'provider_response',
@@ -379,6 +381,7 @@ describe('Workshop materialized Registry SSR runtime', () => {
     const error = await runtime.loadSnapshot().catch((caught: unknown) => caught);
     expect(error).toMatchObject({
       code: 'MATERIALIZED_REGISTRY_READ_FAILED',
+      cause: { status: 503 },
     });
     expect(readWorkshopFailurePhase(error)).toMatchObject({
       phase: 'registry_index_read',

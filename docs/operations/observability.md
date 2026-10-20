@@ -37,8 +37,9 @@ or persist them in exported configurations.
 
 Consent is checked at capture and delivery. Attachments accompany an approved
 error event; standalone SDK telemetry and replayed envelopes remain blocked.
-Revoking consent also blocks queued diagnostic attachments. This richer Sentry
-path does not widen the safe operational format used by Workers Logs.
+Revoking consent also blocks queued diagnostic attachments. Consented browser
+and Tavern diagnostics do not enter Workers Logs; Workshop server records carry
+only the bounded exception chain described below.
 
 ## Workers configuration
 
@@ -89,8 +90,9 @@ safe report projection; those business rules are not part of the shared tracker.
 The operation names contain no request, package, draft, Redis key or asset IDs:
 
 - Workshop keeps existing diagnostic phases such as `registry_read`,
-  `registry_current_read`, `registry_index_read`, `download_counts_snapshot`,
-  database, identity, draft, validation and submission phases.
+  `registry_current_read`, `registry_current_body_read`, `registry_index_read`,
+  `download_counts_snapshot`, database, identity, draft, validation and
+  submission phases.
 - Publication uses `publication.register_attempt`, `publication.publish_assets`,
   `publication.build_artifact`, `publication.prepare_registry_publication` and
   `publication.publish_registry_snapshot`. These wrap actual operation attempts;
@@ -103,7 +105,11 @@ The operation names contain no request, package, draft, Redis key or asset IDs:
   present; their sampling, rate limiting and response contracts are unchanged.
 
 Platform fetch, R2, Hyperdrive and framework spans still own individual platform
-calls. The application spans identify business work across those calls.
+calls. The application spans identify business work across those calls. R2
+binding spans already record `cloudflare.r2.error.code` and `.message`, so the
+Registry adds no span around `get`. The object body streams after that call
+settles; `registry_current_body_read` covers its bounded read as a child of
+`registry_current_read`.
 
 There is no separate `workshop.failure` span around console writes. Such a span
 measured logging time, not the failed operation. Failure IDs, safe classifications
@@ -126,8 +132,18 @@ log. Correlate that log with operation spans using its invocation and trace IDs.
   `error.durationMs` describes only the deepest annotated failed phase. None is a
   substitute for the others.
 
-Workshop console records retain the existing strict `workshop.failure` format.
-Its identity fields are not interchangeable:
+Workshop console records keep the strict `workshop.failure` fields. Error and
+fatal records add `exception`: the error passed to the owning reporter followed
+by up to four `cause` errors. Each entry has `name`, `message`, `stack`, a
+provider `code` or `status`, and the Workers `retryable`, `overloaded` and
+`remote` flags when present. URL query strings are redacted and each text is
+capped at 4 KiB. Other error properties, request headers and bodies are not read.
+Warnings omit `exception`. The Registry reader, Registry readiness, download-count
+snapshot and artifact download step mappings keep the original error as `cause`
+behind their fixed public message, so the chain, and Sentry's LinkedErrors, show
+the provider failure while HTTP responses stay unchanged. An owner that must
+withhold a raw error (notification administration) reports a synthetic one.
+The identity fields are not interchangeable:
 
 | Field | Meaning |
 | --- | --- |
