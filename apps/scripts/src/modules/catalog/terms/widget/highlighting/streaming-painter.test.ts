@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { compileScanRules, DEFAULT_AUTO_INSTALL_SCAN_RULES } from './scan-rules';
 import { extractNormalizedTextSnapshot } from './normalized-text-snapshot';
-import { createStreamingHighlightPainter } from './streaming-highlight-painter';
+import { createStreamingHighlightPainter } from './streaming-painter';
 
 const scanRules = compileScanRules({
   roots: [{ match: { type: 'selector', value: '.mes_text' }, eligibility: 'any' }],
