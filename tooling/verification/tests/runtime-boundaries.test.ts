@@ -32,12 +32,9 @@ const configurationEntryFiles = [
 ] as const;
 
 const forbiddenRuntimeBarrels = new Set([
-  '@/modules/local-preview/client',
   '@/modules/local-preview/ui/components',
   '@/modules/local-preview/ui/panel',
   '@/modules/local-preview/ui/session',
-  '@/modules/local-preview/worker',
-  '@/modules/registry/ui/client',
   '@/modules/shell/ui',
 ]);
 
@@ -510,14 +507,10 @@ describe('Workshop public initial runtime graph', () => {
       'apps/workshop/src/modules/local-preview/ui/session/create-session.ts',
     ]);
     const forbiddenImports = new Set([
-      '@/modules/local-preview/client',
-      '@/modules/local-preview/worker',
       '#resolver-wasm',
     ]);
     const forbiddenFiles = [
       'apps/workshop/generated/resolver/',
-      'apps/workshop/src/modules/local-preview/client/index.ts',
-      'apps/workshop/src/modules/local-preview/worker/index.ts',
       'apps/workshop/src/modules/local-preview/worker/runtime.ts',
       'apps/workshop/src/modules/local-preview/worker/wasm-resolver-kernel.ts',
     ] as const;

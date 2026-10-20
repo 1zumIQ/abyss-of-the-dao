@@ -96,11 +96,13 @@ vi.mock('@/modules/local-preview/client/tavern-bridge', async (importOriginal) =
 import {
   WorkshopPreviewActionSupersededError,
   WorkshopPreviewBootstrapError,
-  WorkshopPreviewSession,
   WorkshopPreviewWorkerActionError,
+} from '@/modules/local-preview/client/errors';
+import {
+  WorkshopPreviewSession,
   type WorkshopPreviewRegistrySnapshotSourceV1,
   type WorkshopPreviewWorkerLike,
-} from '@/modules/local-preview/client';
+} from '@/modules/local-preview/client/session';
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
@@ -126,7 +128,7 @@ import {
   workshopPreviewWorkerCurrentViewStateSchema,
   type WorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerViewState,
-} from '@/modules/local-preview/worker';
+} from '@/modules/local-preview/worker/protocol';
 import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewProjectionV1,

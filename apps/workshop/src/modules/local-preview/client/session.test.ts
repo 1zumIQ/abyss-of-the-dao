@@ -14,20 +14,24 @@ import {
 } from '@/modules/local-preview/view-model';
 import {
   decodeWorkshopLocalPreviewDetailRequest,
-  decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopLocalPreviewDetailResponse,
-  encodeWorkshopPreviewWorkerResponse,
-  workshopTavernApplyWorkerRequestCodec,
-  workshopTavernApplyWorkerResponseCodec,
   type WorkshopLocalPreviewDetailRequest,
   type WorkshopLocalPreviewDetailResponse,
-  type WorkshopTavernApplyWorkerRequestV1,
-  type WorkshopTavernApplyWorkerResponseV1,
+} from '@/modules/local-preview/worker/detail-protocol';
+import {
+  decodeWorkshopPreviewWorkerRequest,
+  encodeWorkshopPreviewWorkerResponse,
   workshopPreviewWorkerCurrentViewStateSchema,
   type WorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerViewState,
-} from '@/modules/local-preview/worker';
+} from '@/modules/local-preview/worker/protocol';
+import {
+  workshopTavernApplyWorkerRequestCodec,
+  workshopTavernApplyWorkerResponseCodec,
+  type WorkshopTavernApplyWorkerRequestV1,
+  type WorkshopTavernApplyWorkerResponseV1,
+} from '@/modules/local-preview/worker/tavern-apply-protocol';
 
 import {
   WorkshopPreviewActionSupersededError,
