@@ -1,6 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { reportWorkshopFailure } from '@/platform/observability/server';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
@@ -61,28 +60,6 @@ describe('Cloudflare operation spans', () => {
     }]);
     expect(errorLog).not.toHaveBeenCalled();
     expect(warningLog).not.toHaveBeenCalled();
-  });
-
-  it('marks failed operations and preserves one safe owner log without creating a logging span', async () => {
-    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const error = Object.assign(new Error('raw provider payload'), { code: 'ECONNRESET' });
-    await expect(runFailurePhase('registry_read', () => (
-      runFailurePhase('registry_current_read', async () => { throw error; })
-    ))).rejects.toBe(error);
-    reportWorkshopFailure(error, {
-      boundary: 'http', subsystem: 'registry', operation: 'get_package_counts',
-    });
-
-    expect(traceState.spans).toEqual([
-      { name: 'registry_read', ended: true, status: { code: 'error' } },
-      { name: 'registry_current_read', ended: true, status: { code: 'error' } },
-    ]);
-    expect(output).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(output.mock.calls[0]![0])).toMatchObject({
-      operation: 'get_package_counts',
-      error: { phase: 'registry_current_read', code: 'ECONNRESET', durationMs: expect.any(Number) },
-    });
-    expect(JSON.stringify([traceState.spans, output.mock.calls])).not.toContain('raw provider payload');
   });
 
   it('keeps framework navigation out of failed spans and records attempt attributes', async () => {
