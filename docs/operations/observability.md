@@ -66,13 +66,24 @@ selecting Cloudflare app adapters alone does not load Worker-only APIs into Node
 Business modules do not import providers or native Span types.
 Rejected Cloudflare operations set span status to `error`; tracing does not log,
 classify exceptions, copy raw errors into attributes or install another SDK.
+Next.js navigation control flow (`redirect()`, `notFound()`, `forbidden()`,
+`unauthorized()` and dynamic-rendering bailouts, recognised by their stable
+`digest`) is not a failure: it leaves the span status unset and records no
+failure phase. An optional third argument sets fixed attributes known before the
+operation starts; currently only `daoyuan.attempt` for Queue deliveries and
+publication step attempts.
 
 `@daoyuan/monitoring/failure-phase` composes tracing with optional failure-phase
 diagnostics: first/deepest phase, bounded elapsed time, safe cause traversal and
 transfer through an owner's error mapping. It preserves the originating error for
 application classifiers while exposing only phase/time through `readFailurePhase`.
 The synchronous helper records diagnostics without creating spans for small
-synchronous operations. Workshop retains its allowlisted error classification and
+synchronous operations. `readRuntimeFailureFacts` projects only a fixed error-type
+label (`AbortError`, `TimeoutError`, `TypeError`, `ZodError`, `Error`, `other`…)
+and the documented Workers/Durable Object exception flags `retryable`,
+`overloaded` and `remote`; it never reads messages, stacks or other properties.
+Workshop uses it as the fallback classification (`cancelled`, `network_timeout`,
+`provider_capacity`, `provider_transient`) when no allowlisted code matches. Workshop retains its allowlisted error classification and
 safe report projection; those business rules are not part of the shared tracker.
 
 The operation names contain no request, package, draft, Redis key or asset IDs:
@@ -116,6 +127,20 @@ log. Correlate that log with operation spans using its invocation and trace IDs.
   substitute for the others.
 
 Workshop console records retain the existing strict `workshop.failure` format.
+Its identity fields are not interchangeable:
+
+| Field | Meaning |
+| --- | --- |
+| `failureId` | Application report identity; also `X-Workshop-Failure-Id` and the Sentry `workshop.failure_id` tag |
+| `requestId` | Cloudflare Ray ID of the HTTP request only |
+| `executionId` | Provider execution: the Workflow instance ID |
+| `workItemId` | Durable application work item: publication/registry request or validation run |
+| `attempt` | 1-based Workflow step attempt or Queue delivery attempt |
+
+Workers Logs adds the invocation (`$workers.requestId`), script version
+(`$workers.scriptVersion.id`) and, for sampled invocations, trace and span IDs.
+The Sentry `release` is the same Worker version ID (`CF_VERSION_METADATA.id`).
+Background records written before this format used `requestId` for business IDs.
 Filter by its structured subsystem, operation, phase and failure ID. Warning-level
 records remain warnings; error/fatal records use `console.error`. Sentry still
 receives only the existing filtered application-error events, with the same
@@ -126,6 +151,26 @@ and error logs. Detection does not require trace sampling, but related logs and
 traces are only available when captured. Issues begins with new traffic and does
 not backfill historical failures. Its Worker-level issue lifecycle is separate
 from Sentry's application-error lifecycle.
+
+Publication step attempts report the original exception inside the attempt that
+observed it (`retry_<phase>` warning, `fail_<phase>` or `classify_<phase>`
+error), because only the classified failure survives the durable step boundary.
+The workflow-level `run_publication_workflow` record for a classified terminal
+outcome is therefore a warning; unclassified runtime failures remain errors. A
+`fail_<phase>` error remains when later failure recording reconciles the run to
+success (for example an ambiguous Registry pointer result): the dependency did
+fail, and the run's successful outcome shows the recovery.
+Workflow recovery records each restart as a `recover_*_restarted` warning.
+
+Wiki has no Sentry client. Its unexpected failures are single JSON console
+records (`notification_failure`, `wiki_image_failure`, `oauth_callback_failure`,
+`applause_api_failure`, `wiki_readiness_failure`) with fixed stage/operation
+labels, runtime facts and failure phase. Expected domain rejections and missing
+images write nothing; client cancellation and recovered work are `console.warn`
+so Workers Issues tracks only `console.error` failures.
+
+See the [workflow coverage matrix](./observability-coverage.md) for per-workflow
+stages, remaining gaps and query examples.
 
 ## Source maps and release behavior
 
