@@ -32,7 +32,7 @@
       ]
     },
     "test:unit": {
-      "dependsOn": ["^typecheck"],
+      "dependsOn": ["transit"],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -40,7 +40,7 @@
       ]
     },
     "test:workflow:cloudflare": {
-      "dependsOn": ["^typecheck"],
+      "dependsOn": ["transit"],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",

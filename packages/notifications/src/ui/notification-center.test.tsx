@@ -166,6 +166,10 @@ describe('Notification center', () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(json(snapshot(url, item)))));
     render(<Center />);
     await connectFeeds();
+    // Load the lazy surface on real timers; only the deadline runs on fake time.
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
+    await screen.findByRole('button', { name: /^Dismiss notification:/ });
+    fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
     vi.useFakeTimers();
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
     await act(() => vi.advanceTimersByTimeAsync(0));
