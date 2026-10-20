@@ -1166,14 +1166,9 @@ const monitoringEntries: PublicEntryDefinition[] = [
   {
     id: 'workshop.monitoring.server',
     sourceRoot: 'apps/workshop/src/modules/monitoring/server',
-    entryFile: 'apps/workshop/src/modules/monitoring/server/index.ts',
-    importPath: '@/modules/monitoring/server',
+    entryFile: 'apps/workshop/src/modules/monitoring/server/enablement.ts',
+    importPath: '@/modules/monitoring/server/enablement',
     additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/monitoring/server/enablement.ts',
-        importPath: '@/modules/monitoring/server/enablement',
-      },
       {
         entryFile:
           'apps/workshop/src/modules/monitoring/server/registry-readiness.ts',
@@ -1941,14 +1936,9 @@ const workshopEntries: PublicEntryDefinition[] = [
   {
     id: 'workshop.administration.server',
     sourceRoot: 'apps/workshop/src/modules/administration/server',
-    entryFile: 'apps/workshop/src/modules/administration/server/index.ts',
-    importPath: '@/modules/administration/server',
+    entryFile: 'apps/workshop/src/modules/administration/server/access-policy.ts',
+    importPath: '@/modules/administration/server/access-policy',
     additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/administration/server/access-policy.ts',
-        importPath: '@/modules/administration/server/access-policy',
-      },
       {
         entryFile:
           'apps/workshop/src/modules/administration/server/card-manifest.ts',
@@ -2153,15 +2143,9 @@ const workshopEntries: PublicEntryDefinition[] = [
   {
     id: 'workshop.local-preview.worker',
     sourceRoot: 'apps/workshop/src/modules/local-preview/worker',
-    entryFile: 'apps/workshop/src/modules/local-preview/worker/index.ts',
-    importPath: '@/modules/local-preview/worker',
+    entryFile: 'apps/workshop/src/modules/local-preview/worker/protocol.ts',
+    importPath: '@/modules/local-preview/worker/protocol',
     additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/worker/protocol.ts',
-        importPath:
-          '@/modules/local-preview/worker/protocol',
-      },
       {
         entryFile:
           'apps/workshop/src/modules/local-preview/worker/workshop-preview.worker.ts',
@@ -2186,15 +2170,9 @@ const workshopEntries: PublicEntryDefinition[] = [
   {
     id: 'workshop.local-preview.client',
     sourceRoot: 'apps/workshop/src/modules/local-preview/client',
-    entryFile: 'apps/workshop/src/modules/local-preview/client/index.ts',
-    importPath: '@/modules/local-preview/client',
+    entryFile: 'apps/workshop/src/modules/local-preview/client/session-runtime.ts',
+    importPath: '@/modules/local-preview/client/session-runtime',
     additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/client/session-runtime.ts',
-        importPath:
-          '@/modules/local-preview/client/session-runtime',
-      },
       {
         entryFile:
           'apps/workshop/src/modules/local-preview/client/private-artifact-fetch.ts',
@@ -2411,14 +2389,9 @@ const workshopEntries: PublicEntryDefinition[] = [
   {
     id: 'workshop.moderation.server',
     sourceRoot: 'apps/workshop/src/modules/moderation/server',
-    entryFile: 'apps/workshop/src/modules/moderation/server/index.ts',
-    importPath: '@/modules/moderation/server',
+    entryFile: 'apps/workshop/src/modules/moderation/server/package-governance.ts',
+    importPath: '@/modules/moderation/server/package-governance',
     additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/moderation/server/package-governance.ts',
-        importPath: '@/modules/moderation/server/package-governance',
-      },
       {
         entryFile:
           'apps/workshop/src/modules/moderation/server/package-moderation.ts',
@@ -2955,13 +2928,9 @@ const workshopEntries: PublicEntryDefinition[] = [
   {
     id: 'workshop.registry.ui.client',
     sourceRoot: 'apps/workshop/src/modules/registry/ui/client',
-    entryFile: 'apps/workshop/src/modules/registry/ui/client/index.ts',
-    importPath: '@/modules/registry/ui/client',
+    entryFile: 'apps/workshop/src/modules/registry/ui/client/directory/VirtualizedPackageMasonry.tsx',
+    importPath: '@/modules/registry/ui/client/directory/VirtualizedPackageMasonry',
     additionalEntries: [
-      {
-        entryFile: 'apps/workshop/src/modules/registry/ui/client/directory/VirtualizedPackageMasonry.tsx',
-        importPath: '@/modules/registry/ui/client/directory/VirtualizedPackageMasonry',
-      },
       { entryFile: 'apps/workshop/src/modules/registry/ui/client/OpeningDirectoryBridge.tsx', importPath: '@/modules/registry/ui/client/OpeningDirectoryBridge' },
       {
         entryFile:
@@ -3069,16 +3038,9 @@ const workshopEntries: PublicEntryDefinition[] = [
   {
     id: 'workshop.registry.session',
     sourceRoot: 'apps/workshop/src/modules/registry/ui/client/session',
-    entryFile:
-      'apps/workshop/src/modules/registry/ui/client/session/index.ts',
-    importPath: '@/modules/registry/ui/client/session',
+    entryFile: 'apps/workshop/src/modules/registry/ui/client/session/WorkshopConsumerRegistryContext.ts',
+    importPath: '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext',
     additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/client/session/WorkshopConsumerRegistryContext.ts',
-        importPath:
-          '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext',
-      },
       {
         entryFile:
           'apps/workshop/src/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider.tsx',
@@ -3984,14 +3946,9 @@ const workshopEntries: PublicEntryDefinition[] = [
   {
     id: 'workshop.providers.client',
     sourceRoot: 'apps/workshop/src/platform/providers/client',
-    entryFile: 'apps/workshop/src/platform/providers/client/index.ts',
-    importPath: '@/platform/providers/client',
+    entryFile: 'apps/workshop/src/platform/providers/client/cloudflare/image.ts',
+    importPath: '#workshop/provider/image',
     additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/client/cloudflare/image.ts',
-        importPath: '#workshop/provider/image',
-      },
       {
         entryFile:
           'apps/workshop/src/platform/providers/client/cloudflare/preview-worker.ts',
@@ -4199,6 +4156,21 @@ const privateAreas: PrivateAreaDefinition[] = [
 ];
 
 const testSupportEntries: TestSupportEntryDefinition[] = [
+  {
+    id: 'workshop.test.local-preview-worker-runtime',
+    entryFile: 'apps/workshop/src/modules/local-preview/worker/runtime.ts',
+    importPath: '@/modules/local-preview/worker/runtime',
+  },
+  {
+    id: 'workshop.test.local-preview-detail-protocol',
+    entryFile: 'apps/workshop/src/modules/local-preview/worker/detail-protocol.ts',
+    importPath: '@/modules/local-preview/worker/detail-protocol',
+  },
+  {
+    id: 'workshop.test.local-preview-tavern-apply-protocol',
+    entryFile: 'apps/workshop/src/modules/local-preview/worker/tavern-apply-protocol.ts',
+    importPath: '@/modules/local-preview/worker/tavern-apply-protocol',
+  },
   { id: 'workshop.test.vinext-cdn-admission', entryFile: 'apps/workshop/tooling/testing/vinext-cdn-admission.ts', importPath: '#test/vinext-cdn-admission' },
   {
     id: 'workshop.test.dymod-archive-fixtures',
