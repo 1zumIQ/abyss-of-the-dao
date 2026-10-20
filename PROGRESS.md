@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `160266d5c`).
 
-Iteration: 15
+Iteration: 16
 
 ## Baseline
 
@@ -75,7 +75,7 @@ leads are unverified until promoted to a task.
 12. [x] Workshop access gate and proxy — reviewed, no substantiated problem: the static `config.matcher` literal must stay literal for Next/vinext and `W/proxy.test.ts:584-605,713-716` cross-checks it against the route classifiers; the duplicated `.md` path pair is a low-value 3-file change — `W/modules/access`, `W/proxy.ts`.
 13. [x] Workshop cleanup lanes and assets → T14 (DONE) — `W/modules/cleanup`, `W/modules/assets/server`,
     publication `cleanup-service.ts`. Lead: dead `updateLockedUsage`.
-14. [ ] Notifications across Wiki and package → T15 — `packages/notifications`,
+14. [x] Notifications across Wiki and package → T15 (DONE) — `packages/notifications`,
     `apps/wiki/src/modules/notifications`. Lead: reminder ordering implemented twice.
 15. [ ] Wiki and package auth → T16 — `packages/auth/src`, `apps/wiki/src/modules/auth`.
     Lead: test-only `getConsumerPolicy`, redundant persistent DPoP policy guard.
@@ -457,11 +457,25 @@ leads are unverified until promoted to a task.
   references remain; the lock-order contract stays documented; full suite green.
   Result: 5 files, net −40 lines; lock-order doc now on
   `RegistryPublicationPersistence.lockPackageWithdrawalReservation`; full suite green.
-- T15 (item 14, TODO) — notification reminder ordering written in
-  `apps/wiki/src/modules/notifications/server/rules.ts:208-228` and
-  `packages/notifications/src/ui/use-notifications.ts:32-43` (same tiers/tiebreak;
-  tier inputs equal by the content schema invariant). Repair: one comparator in
-  `@daoyuan/notifications/contracts`. 4 files.
+- T15 (item 14, DONE — `25ca507b1`) — anti-pattern 1. The reminder order "open polls, other
+  unread, then read; reminder time (deadline once closed) descending; id ascending" is
+  implemented in `apps/wiki/src/modules/notifications/server/rules.ts:210-228`
+  (`compareNotificationReminders`, used by `consumer.ts:159` for discovery) and
+  `packages/notifications/src/ui/use-notifications.ts:32-43` (`compareNotificationSummaries`,
+  used at :452 for the client list shared by Wiki and Workshop). Inputs differ only in
+  derivation: server `voting = closesAt !== null`, client `voting = pollCount > 0`
+  (equal under `notificationContentSchema`'s poll/deadline invariant); server
+  `unread = lastReadStage < stage`, client uses the server-computed `unread`. Costly
+  change today: re-tiering reminders (e.g. surfacing closed polls) needs two edits in two
+  workspaces or the badge list and discovery disagree. Repair: export
+  `compareNotificationReminderFacts` over neutral facts from
+  `@daoyuan/notifications/contracts` (already imported by both); each side keeps its own
+  fact derivation. Acceptance: one tier/tiebreak implementation; `rules.test.ts`,
+  `consumer.test.ts`, `use-notifications.test.tsx`, discovery ordering tests and full
+  suite green.
+  Result: one comparator in the package; the server wrapper and client hook only map
+  their data to facts. 35 Wiki notification tests, 72 package tests and the full suite
+  green. The SQL `ORDER BY` in the discovery actor stays separate (different realm).
 - T16 (item 15, TODO) — test-only `getConsumerPolicy` and a persistent-policy wrapper
   re-checking Zod-decoded enum ids (`apps/wiki/src/modules/auth/dpop-consumer/server`).
   6 files.
