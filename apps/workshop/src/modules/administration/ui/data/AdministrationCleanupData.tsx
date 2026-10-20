@@ -11,7 +11,10 @@ import type {
   ListWorkshopUploadCleanupQueryV1,
 } from '@/modules/administration/domain';
 import { cleanupAdministrationRoute } from '@/modules/administration/routes';
-import { workshopDataInvalidations } from '@/modules/client-data';
+import {
+  shouldWithdrawWorkshopData,
+  workshopDataInvalidations,
+} from '@/modules/client-data';
 import { useCursorPages } from '@/modules/shell/ui/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
@@ -20,7 +23,10 @@ import {
   PublicationCleanupSection,
   UploadCleanupSection,
 } from '../cleanup-administration';
-import { AdministrationDataState } from './AdministrationDataState';
+import {
+  AdministrationDataFailure,
+  AdministrationDataState,
+} from './AdministrationDataState';
 import {
   useAdministrationPrivateObjectCleanup,
   useAdministrationPublicationCleanup,
@@ -74,6 +80,12 @@ export function AdministrationCleanupData({
     publicationCursor: pages.cursors.publications,
   };
   const returnTo = cleanupAdministrationRoute(routeQuery);
+  // Lanes share one session and role, so an access failure withdraws the whole page once.
+  const withdrawal = [
+    uploads.error,
+    privateObjects.error,
+    publications.error,
+  ].find(shouldWithdrawWorkshopData);
 
   return (
     <AdministrationPage
@@ -81,76 +93,88 @@ export function AdministrationCleanupData({
       section="cleanup"
       title={translateCopy("administrationcleanupdata.cleanupIssues")}
     >
-      <div className="l-stack l-stack--lg">
-        <AdministrationDataState
-          loadingDescription={translateCopy("administrationcleanupdata.loadingStalledUploadCleanup")}
-          loadingTitle={translateCopy("administrationcleanupdata.loadingExpiredUploadCleanup")}
+      {withdrawal ? (
+        <AdministrationDataFailure
+          error={withdrawal}
+          reset={() => {
+            void uploads.mutate();
+            void privateObjects.mutate();
+            void publications.mutate();
+          }}
           returnTo={returnTo}
-          state={uploads}
-        >
-          {(data, actionsDisabled) => (
-            <UploadCleanupSection
-              actionsDisabled={actionsDisabled}
-              items={data.items}
-              onReadModelChanged={() => Promise.all(
-                workshopDataInvalidations.administrationUploadCleanupChanged(
-                  currentQueries.uploads,
-                ).map((key) => mutate(key)),
-              )}
-              pager={pages.pager('uploads', {
-                nextCursor: data.nextCursor,
-                pending: uploads.isLoading,
-              })}
-            />
-          )}
-        </AdministrationDataState>
+        />
+      ) : (
+        <div className="l-stack l-stack--lg">
+          <AdministrationDataState
+            loadingDescription={translateCopy("administrationcleanupdata.loadingStalledUploadCleanup")}
+            loadingTitle={translateCopy("administrationcleanupdata.loadingExpiredUploadCleanup")}
+            returnTo={returnTo}
+            state={uploads}
+          >
+            {(data, actionsDisabled) => (
+              <UploadCleanupSection
+                actionsDisabled={actionsDisabled}
+                items={data.items}
+                onReadModelChanged={() => Promise.all(
+                  workshopDataInvalidations.administrationUploadCleanupChanged(
+                    currentQueries.uploads,
+                  ).map((key) => mutate(key)),
+                )}
+                pager={pages.pager('uploads', {
+                  nextCursor: data.nextCursor,
+                  pending: uploads.isLoading,
+                })}
+              />
+            )}
+          </AdministrationDataState>
 
-        <AdministrationDataState
-          loadingDescription={translateCopy("administrationcleanupdata.loadingStalledPrivateAssetReclamation")}
-          loadingTitle={translateCopy("administrationcleanupdata.loadingPrivateAssetReclamation")}
-          returnTo={returnTo}
-          state={privateObjects}
-        >
-          {(data, actionsDisabled) => (
-            <PrivateObjectCleanupSection
-              actionsDisabled={actionsDisabled}
-              items={data.items}
-              onReadModelChanged={() => Promise.all(
-                workshopDataInvalidations.administrationPrivateObjectCleanupChanged(
-                  currentQueries.privateObjects,
-                ).map((key) => mutate(key)),
-              )}
-              pager={pages.pager('privateObjects', {
-                nextCursor: data.nextCursor,
-                pending: privateObjects.isLoading,
-              })}
-            />
-          )}
-        </AdministrationDataState>
+          <AdministrationDataState
+            loadingDescription={translateCopy("administrationcleanupdata.loadingStalledPrivateAssetReclamation")}
+            loadingTitle={translateCopy("administrationcleanupdata.loadingPrivateAssetReclamation")}
+            returnTo={returnTo}
+            state={privateObjects}
+          >
+            {(data, actionsDisabled) => (
+              <PrivateObjectCleanupSection
+                actionsDisabled={actionsDisabled}
+                items={data.items}
+                onReadModelChanged={() => Promise.all(
+                  workshopDataInvalidations.administrationPrivateObjectCleanupChanged(
+                    currentQueries.privateObjects,
+                  ).map((key) => mutate(key)),
+                )}
+                pager={pages.pager('privateObjects', {
+                  nextCursor: data.nextCursor,
+                  pending: privateObjects.isLoading,
+                })}
+              />
+            )}
+          </AdministrationDataState>
 
-        <AdministrationDataState
-          loadingDescription={translateCopy("administrationcleanupdata.loadingStalledPublicationAssetCleanup")}
-          loadingTitle={translateCopy("administrationcleanupdata.loadingPublicationAssetCleanup")}
-          returnTo={returnTo}
-          state={publications}
-        >
-          {(data, actionsDisabled) => (
-            <PublicationCleanupSection
-              actionsDisabled={actionsDisabled}
-              items={data.items}
-              onReadModelChanged={() => Promise.all(
-                workshopDataInvalidations.administrationPublicationCleanupChanged(
-                  currentQueries.publications,
-                ).map((key) => mutate(key)),
-              )}
-              pager={pages.pager('publications', {
-                nextCursor: data.nextCursor,
-                pending: publications.isLoading,
-              })}
-            />
-          )}
-        </AdministrationDataState>
-      </div>
+          <AdministrationDataState
+            loadingDescription={translateCopy("administrationcleanupdata.loadingStalledPublicationAssetCleanup")}
+            loadingTitle={translateCopy("administrationcleanupdata.loadingPublicationAssetCleanup")}
+            returnTo={returnTo}
+            state={publications}
+          >
+            {(data, actionsDisabled) => (
+              <PublicationCleanupSection
+                actionsDisabled={actionsDisabled}
+                items={data.items}
+                onReadModelChanged={() => Promise.all(
+                  workshopDataInvalidations.administrationPublicationCleanupChanged(
+                    currentQueries.publications,
+                  ).map((key) => mutate(key)),
+                )}
+                pager={pages.pager('publications', {
+                  nextCursor: data.nextCursor,
+                  pending: publications.isLoading,
+                })}
+              />
+            )}
+          </AdministrationDataState>
+        </div>
+      )}
     </AdministrationPage>
   );
 }
