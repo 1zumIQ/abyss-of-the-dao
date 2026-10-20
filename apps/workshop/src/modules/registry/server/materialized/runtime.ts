@@ -5,15 +5,15 @@ import { cache } from 'react';
 import {
   createMaterializedRegistryQuery,
   type MaterializedRegistryQuery,
-} from './materialized-query';
+} from './query';
 import {
   loadWorkshopMaterializedRegistrySnapshot,
-} from './materialized-read-runtime';
+} from './read-runtime';
 import type {
   MaterializedRegistrySnapshot,
-} from './materialized-registry-reader';
+} from './registry-reader';
 
-export * from './materialized-read-runtime';
+export * from './read-runtime';
 
 export type WorkshopMaterializedRegistryContext = Readonly<{
   snapshot: MaterializedRegistrySnapshot;

@@ -6,12 +6,12 @@ import { authorizeConsumerPreview, type ConsumerPreviewAuthorizer } from './cons
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
 import { readWorkshopRuntimeEnvironment } from '#workshop/provider/runtime-environment';
 import { publicRegistryReadHeaders } from './public-cache-policy';
-import { getWorkshopMaterializedRegistryRuntime } from './materialized-read-runtime';
+import { getWorkshopMaterializedRegistryRuntime } from './materialized/read-runtime';
 import {
   createMaterializedOpeningDirectoryReader,
   MaterializedOpeningDirectoryReadError,
   type MaterializedOpeningDirectoryReader,
-} from './materialized-opening-directory';
+} from './materialized/opening-directory';
 
 const privateHeaders = () => ({
   'Content-Type': 'application/json; charset=utf-8',

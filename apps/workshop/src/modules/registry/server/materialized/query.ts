@@ -5,7 +5,7 @@ import {
   type PublicIndexQuery,
 } from '@/modules/registry/domain';
 
-import type { MaterializedRegistrySnapshot } from './materialized-registry-reader';
+import type { MaterializedRegistrySnapshot } from './registry-reader';
 
 export type MaterializedRegistryQuery = PublicIndexQuery;
 

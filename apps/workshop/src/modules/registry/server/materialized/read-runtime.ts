@@ -38,7 +38,7 @@ import {
 
 import {
   type MaterializedReleaseDocumentByteFetcher,
-} from './materialized-release-document';
+} from './release-document';
 import {
   createMaterializedRegistryReader,
   type MaterializedRegistryByteFetcher,
@@ -46,9 +46,9 @@ import {
   type MaterializedRegistryReader,
   type MaterializedRegistryReaderOptions,
   type MaterializedRegistrySnapshot,
-} from './materialized-registry-reader';
+} from './registry-reader';
 
-import type { MaterializedOpeningDirectoryByteFetcher } from './materialized-opening-directory';
+import type { MaterializedOpeningDirectoryByteFetcher } from './opening-directory';
 
 const REGISTRY_CURRENT_BODY_TIMEOUT_MILLISECONDS = 30_000;
 const REGISTRY_IMMUTABLE_OBJECT_TIMEOUT_MILLISECONDS = 30_000;

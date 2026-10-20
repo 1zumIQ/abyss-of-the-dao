@@ -10,4 +10,4 @@ export {
 } from './download-rankings';
 export {
   getWorkshopMaterializedRegistryRuntime,
-} from './materialized-runtime';
+} from './materialized/runtime';

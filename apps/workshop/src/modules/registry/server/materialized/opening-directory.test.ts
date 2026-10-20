@@ -9,8 +9,8 @@ import {
   registrySnapshotDescriptorWireSchemaV1,
 } from '@/modules/registry/domain/snapshot-descriptor';
 import { encodeRegistryCanonicalJson } from '@/modules/registry/domain/snapshot-codec';
-import { createWorkshopMaterializedRegistryRuntime } from './materialized-read-runtime';
-import { createMaterializedOpeningDirectoryReader } from './materialized-opening-directory';
+import { createWorkshopMaterializedRegistryRuntime } from './read-runtime';
+import { createMaterializedOpeningDirectoryReader } from './opening-directory';
 import type { WorkshopBlobReadStorePort } from '@/platform/blob';
 
 const origin = 'https://opening-content.example';
