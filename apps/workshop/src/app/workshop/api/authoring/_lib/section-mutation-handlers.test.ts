@@ -16,8 +16,8 @@ import { installWorkshopFailureReporter } from '@/platform/observability/server/
 import {
   WORKSHOP_README_COMMAND_JSON_MAX_BYTES,
   WORKSHOP_TAVERN_IMPORT_COMMAND_JSON_MAX_BYTES,
-} from './authoring-mutation-http';
-import { createWorkshopSectionMutationHttpHandlers } from './authoring-section-mutation-handlers';
+} from './mutation-http';
+import { createWorkshopSectionMutationHttpHandlers } from './section-mutation-handlers';
 
 const operations = vi.hoisted(() => ({
   updateBasic: vi.fn<typeof import('@/modules/authoring/server/section-mutations').updateWorkshopDraftBasic>(),

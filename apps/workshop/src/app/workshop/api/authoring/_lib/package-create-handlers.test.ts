@@ -7,7 +7,7 @@ import { reportWorkshopServerFailure } from '@/platform/observability/server';
 import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
-import { createWorkshopPackageCreateHttpHandlers } from './authoring-package-create-handlers';
+import { createWorkshopPackageCreateHttpHandlers } from './package-create-handlers';
 
 const origin = 'https://daoyuan.example';
 const environment = Object.freeze({

@@ -15,7 +15,7 @@ import {
   encodeWorkshopBrowserJson,
 } from '@/platform/browser-json';
 
-import { createWorkshopAuthoringDiffHttpHandlers } from './authoring-diff-handlers';
+import { createWorkshopAuthoringDiffHttpHandlers } from './diff-handlers';
 
 const origin = 'https://daoyuan.example';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abe';

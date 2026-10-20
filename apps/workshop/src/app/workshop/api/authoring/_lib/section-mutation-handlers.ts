@@ -73,7 +73,7 @@ import {
   workshopAuthoringHttpError,
   workshopCreatedDraftEntryHttpResponseSchemaV1,
   workshopSavedAuthoringDraftHttpResponseSchemaV1,
-} from './authoring-http';
+} from './http';
 import {
   assembleAuthoringCommand,
   readAuthoringCommand,
@@ -85,12 +85,12 @@ import {
   type AuthoringMutationBody,
   type DynamicParameters,
   type WorkshopEnvironment,
-} from './authoring-mutation-http';
+} from './mutation-http';
 import {
   WORKSHOP_API_JSON_MAX_BYTES,
   WORKSHOP_API_NO_STORE_HEADERS,
   readWorkshopRouteParameters,
-} from './http';
+} from '../../_lib/http';
 
 const draftParametersSchema = z.strictObject({ draftId: workshopDraftIdSchema });
 const entryParametersSchema = z.strictObject({

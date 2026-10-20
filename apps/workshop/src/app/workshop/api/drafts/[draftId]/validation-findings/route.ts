@@ -1,6 +1,6 @@
 import {
   getWorkshopAuthoringValidationFindings,
-} from '../../../_lib/authoring-validation-findings-handler';
+} from '../../../authoring/_lib/validation-findings-handler';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

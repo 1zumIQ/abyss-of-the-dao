@@ -7,7 +7,7 @@ import {
 
 import {
   createWorkshopAuthoringResolutionPreviewHttpHandlers,
-} from './authoring-resolution-preview-handlers';
+} from './resolution-preview-handlers';
 
 const origin = 'https://daoyuan.example';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abe';

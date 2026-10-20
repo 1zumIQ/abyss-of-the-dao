@@ -17,7 +17,7 @@ vi.mock('@/modules/authoring/server/section-read-query', () => ({ readAuthoringO
 vi.mock('@/modules/authoring/server/section-mutations', () => ({ updateWorkshopDraftOpeningPresets: dependencies.update }));
 
 import { GET, PUT } from '../drafts/[draftId]/opening-presets/route';
-import { WORKSHOP_OPENING_PRESETS_COMMAND_JSON_MAX_BYTES } from './authoring-mutation-http';
+import { WORKSHOP_OPENING_PRESETS_COMMAND_JSON_MAX_BYTES } from '../authoring/_lib/mutation-http';
 
 const origin = 'https://daoyuan.example';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abe';
