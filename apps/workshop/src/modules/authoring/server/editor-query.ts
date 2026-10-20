@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
 import {
   WORKSHOP_EDITOR_VALIDATION_FINDINGS_PAGE_SIZE,
   workshopAuthoringEditorReadModelSchemaV1,
@@ -685,7 +686,7 @@ export async function readAuthoringEditorShell(
 
 function editorPageSelection(
   request: Exclude<WorkshopAuthoringEditorPageRequest, { section: 'shell' }>,
-  authoringMode: 'full' | 'single_character',
+  authoringMode: WorkshopAuthoringMode,
 ): AuthoringDraftReadSelection {
   switch (request.section) {
     case 'basic':

@@ -9,7 +9,11 @@ import {
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
-  workshopApiJsonErrorCodeSchema,
+  workshopApiErrorMapping,
+  workshopApiIdentityErrorCode,
+  workshopApiTransportErrorCodeSchema,
+  workshopApiTransportErrors,
+  type WorkshopApiErrorMapping,
 } from '@/app/workshop/api/_lib/http';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -20,18 +24,8 @@ import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
 export const WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION =
   WorkshopReviewProtocolSchemaVersion;
 
-const workshopReviewTransportErrorCodeSchema = z.union([
-  workshopApiJsonErrorCodeSchema,
-  z.enum([
-    'AUTHENTICATION_REQUIRED',
-    'FORBIDDEN',
-    'NOT_FOUND',
-    'SERVICE_UNAVAILABLE',
-  ]),
-]);
-
 const workshopReviewHttpErrorCodeSchema = z.union([
-  workshopReviewTransportErrorCodeSchema,
+  workshopApiTransportErrorCodeSchema,
   workshopReviewErrorCodeSchema,
 ]);
 
@@ -48,46 +42,9 @@ export type WorkshopReviewHttpErrorCode = z.infer<
   typeof workshopReviewHttpErrorCodeSchema
 >;
 
-type ErrorMapping = Readonly<{
-  message: string;
-  status: number;
-}>;
+const transportErrors = workshopApiTransportErrors('review');
 
-const transportErrors: Readonly<Record<
-  z.infer<typeof workshopReviewTransportErrorCodeSchema>,
-  ErrorMapping
->> = Object.freeze({
-  INVALID_REQUEST: {
-    message: 'The Workshop review request is invalid',
-    status: 400,
-  },
-  PAYLOAD_TOO_LARGE: {
-    message: 'The Workshop review request is too large',
-    status: 413,
-  },
-  UNSUPPORTED_MEDIA_TYPE: {
-    message: 'The Workshop review request media type is not supported',
-    status: 415,
-  },
-  AUTHENTICATION_REQUIRED: {
-    message: 'A verified Discord session is required',
-    status: 401,
-  },
-  FORBIDDEN: {
-    message: 'The Workshop review operation is not permitted',
-    status: 403,
-  },
-  NOT_FOUND: {
-    message: 'The requested Workshop review endpoint does not exist',
-    status: 404,
-  },
-  SERVICE_UNAVAILABLE: {
-    message: 'The Workshop review service is temporarily unavailable',
-    status: 503,
-  },
-});
-
-const reviewErrors: Readonly<Record<WorkshopReviewErrorCode, ErrorMapping>> =
+const reviewErrors: Readonly<Record<WorkshopReviewErrorCode, WorkshopApiErrorMapping>> =
   Object.freeze({
     SUBMISSION_NOT_FOUND: {
       message: 'The requested Workshop submission does not exist',
@@ -135,11 +92,9 @@ const reviewErrors: Readonly<Record<WorkshopReviewErrorCode, ErrorMapping>> =
     },
   });
 
-export const WORKSHOP_REVIEW_NO_STORE_HEADERS = WORKSHOP_API_NO_STORE_HEADERS;
-
 export const WORKSHOP_REVIEW_RAW_JSON_STREAM_CHUNK_BYTES = 64 * 1024;
 const WORKSHOP_REVIEW_RAW_JSON_SECURITY_HEADERS = Object.freeze({
-  ...WORKSHOP_REVIEW_NO_STORE_HEADERS,
+  ...WORKSHOP_API_NO_STORE_HEADERS,
   'Content-Security-Policy': "default-src 'none'; sandbox",
   'Cross-Origin-Resource-Policy': 'same-origin',
 } satisfies Readonly<Record<string, string>>);
@@ -213,13 +168,7 @@ export function workshopReviewHttpError(
   status?: number,
   outcomeUnknown = false,
 ): Response {
-  const mapping = (
-    reviewErrors as Readonly<Partial<
-      Record<WorkshopReviewHttpErrorCode, ErrorMapping>
-    >>
-  )[code]
-    ?? transportErrors[code as keyof typeof transportErrors]
-    ?? transportErrors.SERVICE_UNAVAILABLE;
+  const mapping = workshopApiErrorMapping(code, reviewErrors, transportErrors);
   return workshopBrowserJsonResponse(workshopReviewHttpErrorSchemaV1, {
     schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
     data: {
@@ -229,7 +178,7 @@ export function workshopReviewHttpError(
     },
   }, {
     status: status ?? mapping.status,
-    headers: WORKSHOP_REVIEW_NO_STORE_HEADERS,
+    headers: WORKSHOP_API_NO_STORE_HEADERS,
   });
 }
 
@@ -243,12 +192,7 @@ export function projectWorkshopReviewHttpError(
     if (parsedCode.success) code = parsedCode.data;
   }
   else if (error instanceof WorkshopIdentityError) {
-    if (error.code === 'AUTHENTICATION_REQUIRED') {
-      code = 'AUTHENTICATION_REQUIRED';
-    }
-    else if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
-      code = 'FORBIDDEN';
-    }
+    code = workshopApiIdentityErrorCode(error.code) ?? code;
   }
   const response = workshopReviewHttpError(code, undefined, outcomeUnknown);
   return Object.freeze({ response, code, status: response.status });

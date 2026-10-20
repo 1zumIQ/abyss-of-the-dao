@@ -5,6 +5,7 @@ import {
 } from '@/app/workshop/_lib/request-identity-runtime';
 import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
+  WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
   parseWorkshopJson,
   readWorkshopRouteParameters,
@@ -24,7 +25,6 @@ import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
-  WORKSHOP_REVIEW_NO_STORE_HEADERS,
   projectWorkshopReviewHttpError,
   workshopReviewHttpError,
 } from '../../review/_lib/http';
@@ -71,7 +71,7 @@ export async function createAuthorRejectedRevisionHttpHandler(
       data: mutation.result.value,
     }, {
       status: mutation.result.changed ? 201 : 200,
-      headers: WORKSHOP_REVIEW_NO_STORE_HEADERS,
+      headers: WORKSHOP_API_NO_STORE_HEADERS,
     });
   } catch (error) {
     return mapAndReportWorkshopHttpFailure(

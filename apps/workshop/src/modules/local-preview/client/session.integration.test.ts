@@ -5,7 +5,7 @@ import type { LocalPreviewSolverKernelV1 } from '@/modules/local-preview/domain'
 import {
   WorkshopPreviewWorkerRuntime,
   type WorkshopPreviewWorkerTimer,
-} from '@/modules/local-preview/worker';
+} from '@/modules/local-preview/worker/runtime';
 import {
   WORKSHOP_REGISTRY_BUILD_TRUST_ENVIRONMENT_VARIABLES,
   acceptWorkshopRegistrySnapshotBytes,

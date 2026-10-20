@@ -6,7 +6,7 @@ import {
 } from '@/modules/moderation/domain';
 import type {
   WorkshopPackageReleaseModerationRequestService,
-} from '@/modules/moderation/server';
+} from '@/modules/moderation/server/release-moderation';
 
 import {
   createWorkshopPackageReleaseHttpHandlers,

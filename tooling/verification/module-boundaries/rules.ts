@@ -27,6 +27,7 @@ export type BoundaryRuleId =
   | 'deep-import'
   | 'disallowed-entry-edge'
   | 'unused-entry-edge'
+  | 'unused-public-entry'
   | 'owned-source-imports-unowned'
   | 'private-area-import'
   | 'runtime-boundary';
@@ -84,9 +85,15 @@ const routeConventionNames = new Set([
   'default',
 ]);
 
+/**
+ * `toolingGraph` holds non-deployed app tooling. The import policy holds it to
+ * public entries, so its imports keep entries in use, but its sources are not
+ * themselves checked.
+ */
 export function evaluateModuleBoundaries(
   graph: ImportGraph,
   config: ModuleBoundaryConfig,
+  toolingGraph?: ImportGraph,
 ): BoundaryReport {
   const issues: BoundaryIssue[] = [];
   const configIssues = validateConfig(graph, config);
@@ -99,6 +106,10 @@ export function evaluateModuleBoundaries(
   if (configIssues.length === 0) {
     issues.push(...findStrictArchitectureIssues(graph, config));
     issues.push(...findUnusedEntryEdges(graph, config));
+    issues.push(...findUnusedPublicEntries(
+      toolingGraph ? [graph, toolingGraph] : [graph],
+      config,
+    ));
   }
 
   return {
@@ -592,6 +603,46 @@ function findUnusedEntryEdges(
       to,
       message: `Allowed edge ${from} -> ${to} has no production import; remove it.`,
     }));
+}
+
+/**
+ * A public entry that no import outside its area reaches still grants future
+ * permission, so it must be removed. Tests are not in the graph, so a barrel
+ * kept alive only by tests is reported; a leaf that only unit tests from other
+ * scopes import belongs in testSupportEntries. Package exports are exempt:
+ * they are consumer surfaces owned by package.json and also reached from CSS,
+ * tests and tooling outside this graph.
+ */
+function findUnusedPublicEntries(
+  graphs: readonly ImportGraph[],
+  config: ModuleBoundaryConfig,
+): BoundaryIssue[] {
+  const areas = createSourceAreas(config);
+  const reachedFiles = new Set<string>();
+  for (const graph of graphs) {
+    for (const node of graph.nodes.values()) {
+      const sourceArea = findArea(projectRelativePath(graph, node.file), areas);
+      for (const edge of node.imports) {
+        if (!edge.to) continue;
+        const targetPath = projectRelativePath(graph, edge.to);
+        if (findArea(targetPath, areas)?.id !== sourceArea?.id) reachedFiles.add(targetPath);
+      }
+    }
+  }
+  return config.publicEntries.flatMap((entry) => publicEntriesOf(entry)
+    .filter(({ entryFile, importPath }) => (
+      !isPackageExportSpecifier(importPath)
+      && !reachedFiles.has(normalizeProjectPath(entryFile))
+    ))
+    .map(({ entryFile }) => ({
+      rule: 'unused-public-entry' as const,
+      from: entryFile,
+      message: `Public entry of ${entry.id} has no import from outside its area; remove it.`,
+    })));
+}
+
+function isPackageExportSpecifier(importPath: string): boolean {
+  return !importPath.startsWith('@/') && !importPath.startsWith('#');
 }
 
 function createSourceAreas(config: ModuleBoundaryConfig): SourceArea[] {

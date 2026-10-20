@@ -85,7 +85,7 @@ const FIXTURE_FILES: Record<string, string> = {
     'external embed attempt state v2 (created/completed variants)',
   'apps/wiki/src/modules/catalog/applause/client/quota.ts':
     'quota session v2-v4 and broadcast v2-v4',
-  'apps/wiki/src/modules/catalog/applause/server/redis/account-day-state.ts':
+  'apps/wiki/tooling/testing/applause-account-day-state.ts':
     'account-day legacy tuple + v2',
   'apps/wiki/src/modules/catalog/applause/server/redis/scripts/state-codecs.ts':
     'global/source limiter legacy tuple + v2',

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="robots" content="noindex,nofollow" />
+  <title>DaoYuan · Error pages fixture</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root { color-scheme: dark; font: 14px/1.5 system-ui,sans-serif; background: #121315; color: #edeae4; }
+    body { margin: 0; }
+    button,select,a { font: inherit; }
+    button,select { color: inherit; background: #242529; border: 1px solid #3b3b3f; border-radius: 9px; padding: 7px 12px; cursor: pointer; }
+    button:hover,button[aria-pressed="true"] { border-color: #d6b778; background: #393020; }
+    a { color: #ddc18b; }
+    header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 16px; padding: 16px 24px; background: #17181bf2; border-bottom: 1px solid #343437; backdrop-filter: blur(14px); }
+    h1 { font-size: 18px; margin: 0; letter-spacing: -.02em; }
+    header p { margin: 2px 0 0; color: #aaa7a0; font-size: 12px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-left: auto; }
+    .layout { display: grid; grid-template-columns: 255px minmax(0,1fr); }
+    nav { position: sticky; top: 88px; height: calc(100dvh - 88px); overflow: auto; padding: 20px 12px; border-right: 1px solid #343437; }
+    nav h2 { margin: 18px 12px 6px; color: #ddc18b; font-size: 14px; }
+    nav h3 { margin: 12px 12px 4px; color: #a5a29b; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; }
+    nav button { display: block; width: 100%; text-align: left; background: transparent; border-color: transparent; padding: 7px 12px; font-size: 12px; }
+    main { min-width: 0; padding: 24px; scroll-margin-top: 100px; }
+    .intro { display: flex; flex-wrap: wrap; align-items: start; gap: 12px; margin-bottom: 20px; }
+    .intro h2 { font-size: 22px; margin: 0; font-weight: 550; }
+    .intro p { margin: 4px 0 0; color: #aaa7a0; max-width: 72ch; }
+    .intro a { margin-left: auto; }
+    .gallery { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,420px),1fr)); gap: 20px; }
+    article { overflow: hidden; border: 1px solid #363638; border-radius: 13px; background: #191a1d; }
+    .caption { padding: 13px 16px; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; border-bottom: 1px solid #363638; }
+    .caption strong { font-size: 13px; }
+    .caption span { font-size: 11px; color: #b7b1a4; }
+    .caption button { margin-left: auto; font-size: 11px; padding: 3px 9px; }
+    iframe { display: block; width: 100%; height: 500px; border: 0; background: #171717; }
+    .single { margin-inline: auto; max-width: 1440px; }
+    .single iframe { height: max(650px,calc(100dvh - 230px)); }
+    .single.phone { max-width: 390px; }
+    .single.phone iframe { height: 844px; }
+    .source { display: block; padding: 10px 16px; overflow-wrap: anywhere; color: #8f8c85; font: 10px/1.5 ui-monospace,monospace; }
+    .empty { color: #aaa7a0; }
+    @media(max-width:800px) { .layout { grid-template-columns: 1fr; } nav { position: static; height: auto; max-height: 210px; border-bottom: 1px solid #343437; } main { padding: 16px; } header { padding: 14px 16px; } .controls { margin-left: 0; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div><h1>DaoYuan · Error pages</h1><p id="count">Loading fixture cases…</p></div>
+    <div class="controls">
+      <select id="app" aria-label="Application"><option value="all">Wiki + Workshop</option><option value="wiki">Wiki</option><option value="workshop">Workshop</option></select>
+      <select id="locale" aria-label="Interface language"><option value="zh">中文</option><option value="en">English</option></select>
+      <select id="theme" aria-label="Theme"><option value="dark">Dark</option><option value="light">Light</option></select>
+      <button id="overview" type="button">All pages</button>
+      <button id="phone" type="button" aria-pressed="false">Phone · 390px</button>
+    </div>
+  </header>
+  <div class="layout"><nav aria-label="Error page cases"></nav><main></main></div>
+  <script type="module">
+    const cases = await fetch('/cases.json').then(response => response.json());
+    const parameters = new URLSearchParams(location.search);
+    const controls = Object.fromEntries(['app','locale','theme'].map(id => [id,document.getElementById(id)]));
+    for (const [id,control] of Object.entries(controls)) if (parameters.has(id)) control.value = parameters.get(id);
+    let selected = parameters.get('case');
+    let phone = parameters.get('phone') === 'true';
+    const main = document.querySelector('main');
+    const nav = document.querySelector('nav');
+    function previewUrl(item) { return `/${item.app}/?${new URLSearchParams({ case:item.id,locale:controls.locale.value,theme:controls.theme.value })}`; }
+    function create(tag,text,className) { const node=document.createElement(tag); if(text) node.textContent=text; if(className) node.className=className; return node; }
+    function select(id) { selected=id; render(); main.scrollIntoView({block:'start'}); }
+    function card(item,single) {
+      const article=create('article',null,single ? `single${phone?' phone':''}` : '');
+      const caption=create('div',null,'caption');
+      caption.append(create('strong',item.label),create('span',`${item.app === 'wiki'?'Wiki':'Workshop'} · ${item.group}`));
+      if(!single) { const button=create('button','Inspect'); button.onclick=()=>select(item.id); caption.append(button); }
+      const frame=create('iframe'); frame.title=`${item.app}: ${item.label}`; frame.loading=single?'eager':'lazy'; frame.src=previewUrl(item);
+      frame.allow='clipboard-write'; frame.style.colorScheme=controls.theme.value;
+      article.append(caption,frame,create('code',item.source,'source'));
+      return article;
+    }
+    function render() {
+      const visible=cases.filter(item=>controls.app.value==='all'||item.app===controls.app.value);
+      const active=visible.find(item=>item.id===selected);
+      if(!active) selected=null;
+      document.getElementById('count').textContent=`${cases.length} scenarios · Real components and application styles · Local fixture`;
+      document.getElementById('overview').setAttribute('aria-pressed',String(!selected));
+      document.getElementById('phone').setAttribute('aria-pressed',String(phone));
+      nav.replaceChildren();
+      for(const app of ['wiki','workshop']) {
+        const items=visible.filter(item=>item.app===app); if(!items.length) continue;
+        nav.append(create('h2',app==='wiki'?'Wiki':'Workshop'));
+        for(const group of new Set(items.map(item=>item.group))) {
+          nav.append(create('h3',group));
+          for(const item of items.filter(item=>item.group===group)) { const button=create('button',item.label); button.setAttribute('aria-pressed',String(item.id===selected)); button.onclick=()=>select(item.id); nav.append(button); }
+        }
+      }
+      const intro=create('div',null,'intro');
+      const text=create('div'); text.append(create('h2',active?active.label:'All error pages'),create('p',active?(active.description||'Inspect the real page component in an isolated viewport.'):'Browse every route error, missing-content page and representative data failure. Select Inspect for a full-size view. Retry actions stay inside this fixture.'));
+      intro.append(text);
+      if(active) { const link=create('a','Open page ↗'); link.href=previewUrl(active); link.target='_blank'; link.rel='noopener'; intro.append(link); }
+      main.replaceChildren(intro);
+      if(active) main.append(card(active,true)); else { const gallery=create('div',null,'gallery'); gallery.append(...visible.map(item=>card(item,false))); main.append(gallery); }
+      const query=new URLSearchParams({app:controls.app.value,locale:controls.locale.value,theme:controls.theme.value}); if(selected)query.set('case',selected); if(phone)query.set('phone','true'); history.replaceState(null,'',`/?${query}`);
+    }
+    for(const control of Object.values(controls)) control.onchange=render;
+    document.getElementById('overview').onclick=()=>{selected=null;render();};
+    document.getElementById('phone').onclick=()=>{phone=!phone;if(!selected)selected=cases.find(item=>controls.app.value==='all'||item.app===controls.app.value).id;render();};
+    render();
+  </script>
+</body>
+</html>
