@@ -4,7 +4,7 @@ import type { ComponentProps } from 'react';
 
 import { ConsumerNotFoundRecovery } from '@/modules/registry/ui/client/ConsumerNotFoundRecovery';
 
-import { WORKSHOP_PREVIEW_REGISTRY_ACTION_SLOTS } from './workshop-preview-registry-action-slots';
+import { WORKSHOP_PREVIEW_REGISTRY_ACTION_SLOTS } from './registry-action-slots';
 
 type NotFoundRecoveryProps = Omit<
   ComponentProps<typeof ConsumerNotFoundRecovery>,

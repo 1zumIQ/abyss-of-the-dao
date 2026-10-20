@@ -136,7 +136,7 @@ external services or other resources outside its managed entry.
 | --- | --- |
 | Authored content and import | [Draft entries](../../../apps/workshop/src/modules/content/domain/draft.ts), [entry mutations](../../../apps/workshop/src/modules/authoring/domain/entry-mutations.ts), [Tavern JSON import](../../../apps/workshop/src/modules/authoring/domain/tavern-json-import.ts), existing authoring editor/WebMCP. |
 | Publication and compiled artifact | [Build plan](../../../apps/workshop/src/modules/publication/domain/build-plan.ts), [content compiler](../../../apps/workshop/src/modules/dymod/server/content-compiler.ts), existing validation/review/Registry projections. |
-| Shared signed and host contracts | [`.dymod` contracts](../../../packages/catalog/src/embed/protocol/workshop-dymod/contracts.ts), [Tavern protocol](../../../packages/catalog/src/embed/protocol/workshop-tavern.ts), their existing verifier/projector/ledger codecs. |
+| Shared signed and host contracts | [`.dymod` contracts](../../../packages/catalog/src/embed/protocol/workshop-dymod/contracts.ts), [Tavern protocol](../../../packages/catalog/src/embed/protocol/workshop-tavern/contracts.ts), their existing verifier/projector/ledger codecs. |
 | Local configuration | [Local snapshot](../../../apps/workshop/src/modules/local-preview/domain/local-snapshot.ts), [Tavern apply plan](../../../apps/workshop/src/modules/local-preview/worker/tavern-apply-plan.ts), existing Worker and preview UI. |
 | Native installation | [Scripts adapter](../../../apps/scripts/src/modules/workshop/tavern/adapters/silly-tavern.ts), [controller](../../../apps/scripts/src/modules/workshop/tavern/controller/controller.ts), existing durable-state owner. |
 

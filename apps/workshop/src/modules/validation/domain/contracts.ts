@@ -202,6 +202,27 @@ export const validationSnapshotCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => ({ ...persisted.data, draft: authoringDraftCodec.decode(persisted.data.draft) }),
 });
 
+/** The snapshot row's own lineage columns, of which the envelope carries a copy. */
+export type ValidationSnapshotRelationalLineage = Readonly<{
+  packageRecordId: string;
+  workItemId: string;
+  draftId: string;
+  revision: number;
+  sourceDraftHash: string;
+}>;
+
+/** Whether a snapshot envelope's identity copies equal its own row's lineage. */
+export function validationSnapshotMatchesRowLineage(
+  identity: ValidationSnapshotRelationalLineage,
+  lineage: ValidationSnapshotRelationalLineage,
+): boolean {
+  return identity.packageRecordId === lineage.packageRecordId
+    && identity.workItemId === lineage.workItemId
+    && identity.draftId === lineage.draftId
+    && identity.revision === lineage.revision
+    && identity.sourceDraftHash === lineage.sourceDraftHash;
+}
+
 export const validationRuleFindingSchemaV1 = z.strictObject({
   code: z.string().regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u),
   message: normalizedTextSchema.min(1).max(1_000),

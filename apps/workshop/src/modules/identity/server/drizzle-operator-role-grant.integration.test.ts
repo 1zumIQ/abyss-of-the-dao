@@ -7,7 +7,7 @@ import {
 
 import {
   createDrizzleWorkshopOperatorRoleGrantPersistence,
-} from './drizzle-publisher-administration';
+} from './publisher-administration/drizzle-persistence';
 import {
   createWorkshopOperatorRoleGrantService,
   WORKSHOP_OPERATOR_ROLE_GRANT_REASON,

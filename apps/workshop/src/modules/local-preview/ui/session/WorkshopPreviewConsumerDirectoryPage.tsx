@@ -2,9 +2,9 @@
 
 import type { ComponentProps } from 'react';
 
-import { ConsumerDirectoryPage } from '@/modules/registry/ui/client/ConsumerDirectoryPage';
+import { ConsumerDirectoryPage } from '@/modules/registry/ui/client/directory/ConsumerDirectoryPage';
 
-import { WORKSHOP_PREVIEW_REGISTRY_ACTION_SLOTS } from './workshop-preview-registry-action-slots';
+import { WORKSHOP_PREVIEW_REGISTRY_ACTION_SLOTS } from './registry-action-slots';
 import { useInstalledPackageIds, usePackageUpdateAvailability } from './use-installed-package-ids';
 
 type DirectoryPageProps = Omit<

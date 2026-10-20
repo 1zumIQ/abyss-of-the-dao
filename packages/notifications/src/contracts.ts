@@ -229,6 +229,32 @@ export type AdminNotificationList = z.infer<typeof adminNotificationListSchema>;
 export type NotificationErrorCode = z.infer<typeof notificationErrorCodeSchema>;
 export type NotificationReadStage = z.infer<typeof notificationReadStageSchema>;
 
+/** Facts that place a notification in reminder order; each reader derives its own. */
+export type NotificationReminderFacts = Readonly<{
+  id: string;
+  voting: boolean;
+  stage: NotificationReadStage;
+  unread: boolean;
+  publishedAt: number;
+  closesAt: number | null;
+}>;
+
+/** Open polls, other unread, then read; reminder time and ID order each tier. */
+export function compareNotificationReminderFacts(
+  left: NotificationReminderFacts,
+  right: NotificationReminderFacts,
+): number {
+  const rank = (facts: NotificationReminderFacts) => ({
+    tier: facts.voting && facts.stage === 1 ? 0 : facts.unread ? 1 : 2,
+    reminderAt: facts.stage === 2 ? facts.closesAt ?? facts.publishedAt : facts.publishedAt,
+  });
+  const leftRank = rank(left);
+  const rightRank = rank(right);
+  return leftRank.tier - rightRank.tier
+    || rightRank.reminderAt - leftRank.reminderAt
+    || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+}
+
 /** Durable Object name of the site-wide feed; Wiki owns it and Workshop binds it externally. */
 export const NOTIFICATION_SHARED_FEED_NAME = 'site';
 

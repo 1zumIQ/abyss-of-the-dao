@@ -28,7 +28,7 @@ import {
   resetApplauseRuntimeForTests,
   type ApplauseFailureLog,
 } from '@/modules/catalog/applause/server';
-import { RedisDpopSecurityRepository } from './redis/redis-dpop-security-repository';
+import { RedisDpopSecurityRepository } from './redis/security-repository';
 
 const NOW = new Date('2026-07-23T08:00:00.000Z');
 const CONFIG = {

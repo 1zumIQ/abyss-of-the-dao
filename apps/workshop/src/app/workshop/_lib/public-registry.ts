@@ -19,7 +19,7 @@ import {
 } from '@/modules/registry/domain';
 import {
   loadWorkshopMaterializedRegistryContext,
-} from '@/modules/registry/server/materialized-runtime';
+} from '@/modules/registry/server/materialized/runtime';
 import { parseWorkshopBrowserJsonForRsc } from '@/platform/browser-json';
 
 function registryContext() {

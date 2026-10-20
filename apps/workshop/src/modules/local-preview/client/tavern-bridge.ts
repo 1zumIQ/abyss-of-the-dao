@@ -31,7 +31,7 @@ import {
   WorkshopTavernBridgeTransportError,
   WorkshopTavernSessionTerminatedError,
   type WorkshopTavernBridgeOperation,
-} from './workshop-preview-errors';
+} from './errors';
 import {
   reportWorkshopTavernClientFailure,
   WorkshopTavernClientRuntimeError,
@@ -47,7 +47,7 @@ export {
   WorkshopTavernBridgeTransportError,
   type WorkshopTavernBridgeOperation,
   type WorkshopTavernBridgeTransportFailure,
-} from './workshop-preview-errors';
+} from './errors';
 
 export type WorkshopTavernBridgeState =
   | Readonly<{ status: 'unavailable' | 'connecting' }>

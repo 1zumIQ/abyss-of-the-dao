@@ -14,7 +14,7 @@ import {
   type WorkshopTavernRegexV2,
   type WorkshopTavernWorldbookEntryV1,
   type WorkshopTavernWorldbookEntryV2,
-} from '../workshop-tavern';
+} from '../workshop-tavern/contracts';
 import {
   regexEntrySchemaV1 as workshopDymodRegexEntrySchemaV1,
   worldbookEntrySchemaV1 as workshopDymodWorldbookEntrySchemaV1,

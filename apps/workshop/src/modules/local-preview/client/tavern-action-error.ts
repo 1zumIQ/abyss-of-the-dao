@@ -9,7 +9,7 @@ import {
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernSessionTerminatedError,
-} from './workshop-preview-errors';
+} from './errors';
 
 export type WorkshopTavernAction =
   | 'capture'

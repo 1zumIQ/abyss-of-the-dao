@@ -4,7 +4,7 @@ import { messages } from '@/modules/review/ui/data/messages';
 
 
 import { ReleaseImageGallery } from '@/modules/registry/ui/client/ReleaseImageGallery';
-import { ConsumerReleaseInventoryPager } from '@/modules/registry/ui/client/ConsumerReleaseInventoryPager';
+import { ConsumerReleaseInventoryPager } from '@/modules/registry/ui/client/release/ConsumerReleaseInventoryPager';
 
 import {
   ReviewShowcaseEmptyNote,

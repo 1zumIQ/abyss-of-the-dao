@@ -17,18 +17,18 @@ export {
   type WorkshopCleanupAdministrationRequestService,
   type WorkshopCleanupReprocessOutcome,
   type CreateWorkshopCleanupAdministrationRequestServiceOptions,
-} from './cleanup-request-service';
+} from './cleanup/request-service';
 export {
   createDrizzleWorkshopCleanupAdministrationPersistence,
   readOldestOverduePrivateObjectCleanupIssue,
   readOldestOverduePublicationCleanupIssue,
   readOldestOverdueUploadCleanupIssue,
-} from './drizzle-cleanup-administration';
+} from './cleanup/drizzle-persistence';
 export {
   createWorkshopCleanupAdministrationRuntime,
-} from './cleanup-runtime';
+} from './cleanup/runtime';
 export type {
   WorkshopCleanupAdministrationEnvironment,
   WorkshopCleanupAdministrationPersistence,
   WorkshopCleanupReprocessRegistration,
-} from './cleanup-administration-persistence';
+} from './cleanup/persistence';

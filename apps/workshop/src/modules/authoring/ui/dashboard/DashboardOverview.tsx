@@ -67,8 +67,6 @@ export function getDashboardStatItems(locale: Locale = DEFAULT_LOCALE): Readonly
 ];
 }
 
-export const DASHBOARD_STAT_ITEMS = getDashboardStatItems();
-
 export interface DashboardOverviewProps {
   activeStat: DashboardStatFilter | null;
   dashboard: WorkshopAuthoringDashboardV1;

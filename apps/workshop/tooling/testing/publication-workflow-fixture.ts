@@ -104,14 +104,6 @@ export function installPublicationWorkflowTestContext(options: Readonly<{
         recovery: 'committed' as const,
       };
     }),
-    publishRegistrySnapshot: vi.fn(async () => {
-      order.push('publish_registry_snapshot');
-      return {
-        releaseId: publicationWorkflowTestReleaseId,
-        changed: true,
-        recovery: 'committed' as const,
-      };
-    }),
     classifyFailure: vi.fn(() => publicationWorkflowTestRetryableFailure),
     recordExecutionFailure: vi.fn(async () => {
       order.push('record_execution_failure');

@@ -2,7 +2,7 @@
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { presentWorkshopTavernActionError } from '@/modules/local-preview/client/tavern-action-error';
-import { presentWorkshopPreviewUiMessage } from '@/modules/local-preview/ui/session/workshop-preview-failure-messages';
+import { presentWorkshopPreviewUiMessage } from '@/modules/local-preview/ui/session/failure-messages';
 import { tavernSnapshotMessages } from '@/modules/local-preview/ui/panel/tavern-snapshot-messages';
 
 import { useEffect, useState } from 'react';

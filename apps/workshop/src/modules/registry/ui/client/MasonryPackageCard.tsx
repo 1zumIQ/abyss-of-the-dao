@@ -3,7 +3,7 @@
 import { memo } from 'react';
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
 import { PackageCard } from './PackageCard';
-import type { PackageGridProps } from './package-grid-props';
+import type { PackageGridProps } from './directory/package-grid-props';
 
 type Props<Item extends PublicPackageListItemV1> = Pick<PackageGridProps<Item>,
   'showPublisher' | 'renderAction' | 'renderStatus'> & {

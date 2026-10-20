@@ -128,7 +128,7 @@ type RegistryReleaseRecognitionFact = Readonly<{
   artifactSha256: string;
 }>;
 
-const diagnosticEffects = {
+export const installedPackageReleaseRecognitionDiagnosticEffects = {
   PACKAGE_RELEASE_NOT_IN_SNAPSHOT: 'no-verdict',
   PACKAGE_RELEASE_ARTIFACT_MISMATCH: 'blocking',
   PACKAGE_RELEASE_PACKAGE_CONTRADICTION: 'blocking',
@@ -452,7 +452,7 @@ function materializeDiagnostics(
 ): readonly InstalledPackageReleaseRecognitionDiagnostic[] {
   return Object.freeze([...codes]
     .sort((left, right) => diagnosticOrder.get(left)! - diagnosticOrder.get(right)!)
-    .map((code) => Object.freeze({ code, effect: diagnosticEffects[code] })));
+    .map((code) => Object.freeze({ code, effect: installedPackageReleaseRecognitionDiagnosticEffects[code] })));
 }
 
 function isRecognizedReleaseCoveredByLedgerPackage(
