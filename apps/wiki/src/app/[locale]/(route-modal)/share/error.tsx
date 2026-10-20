@@ -12,7 +12,7 @@ export default function ShareError({
 }) {
   const t = useTranslations(messages);
   return (
-    <main className="l-app-shell">
+    <main className="l-app-shell l-app-shell--standalone">
       <div className="c-state-view c-state-view--error">
         <p>{t('shareUnavailable')}</p>
         <PillButton type="button" onClick={() => unstable_retry()}>
