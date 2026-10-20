@@ -1,5 +1,6 @@
 'use client';
 import { LockKeyhole } from 'lucide-react';
+import { EmbedStatus } from '@daoyuan/catalog/embed/ui/status';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { OpeningDirectoryBridge } from '@/modules/registry/ui/client/OpeningDirectoryBridge';
 
@@ -7,9 +8,6 @@ import {
   WorkshopAccessGateRefreshBridge,
   workshopAccessMessages as messages,
 } from '@/modules/access/ui';
-import {
-  WorkshopEmbedStatus,
-} from '@/modules/registry/ui/client/WorkshopEmbedStatus';
 import {
   WorkshopLoginAction,
 } from '@/modules/shell/ui/WorkshopLoginAction';
@@ -60,7 +58,7 @@ export function WorkshopEmbedAccessGate({
     <WorkshopBrowserAuthProvider>
       <WorkshopAccessGateRefreshBridge />
       {openingDirectory && <OpeningDirectoryBridge accessError={state === 'denied' ? 'forbidden' : state} />}
-      <WorkshopEmbedStatus
+      <EmbedStatus
         icon={<LockKeyhole strokeWidth={1.5} />}
         presentation={openingDirectory ? 'page' : 'modal'}
         canonicalPath={canonicalPath}

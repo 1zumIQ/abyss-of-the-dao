@@ -5,6 +5,7 @@ import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
 /* eslint-disable daoyuan-boundaries/path-imports -- This isolated fixture renders actual route boundaries without adding production exports. */
+import GlobalError from '@/app/global-error';
 import ShareError from '@/app/[locale]/(route-modal)/share/error';
 import EmbedError from '@/app/[locale]/embed/error';
 import PageNotFound from '@/app/[locale]/not-found';
@@ -82,6 +83,8 @@ function renderCase(id: WikiErrorCaseId, reportAction: (action: string) => void)
   const reload = () => reportAction('Refresh page');
 
   switch (id) {
+    case 'wiki-global':
+      return null;
     case 'wiki-share-error':
       return <ShareError error={fixtureError} unstable_retry={retry} />;
     case 'wiki-embed-error':
@@ -186,4 +189,22 @@ function Fixture() {
   );
 }
 
-createRoot(document.getElementById('root')!).render(<Fixture />);
+// The root error component owns <html>, so it replaces the whole fixture document.
+function GlobalDocumentFixture() {
+  const stylesheetHref = document.querySelector<HTMLLinkElement>('link[rel="stylesheet"]')!.href;
+  useEffect(() => {
+    document.documentElement.dataset.theme = parameters.get('theme') === 'light' ? 'light' : 'dark';
+    const stylesheet = document.createElement('link');
+    stylesheet.rel = 'stylesheet';
+    stylesheet.href = stylesheetHref;
+    document.head.appendChild(stylesheet);
+    return () => stylesheet.remove();
+  }, [stylesheetHref]);
+  return <GlobalError error={fixtureError} reset={() => undefined} />;
+}
+
+if (selectedCase.id === 'wiki-global') {
+  createRoot(document).render(<GlobalDocumentFixture />);
+} else {
+  createRoot(document.getElementById('root')!).render(<Fixture />);
+}

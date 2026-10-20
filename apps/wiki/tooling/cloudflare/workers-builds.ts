@@ -1,8 +1,15 @@
 import { spawn } from 'node:child_process';
-import { readFile, stat } from 'node:fs/promises';
+import { readFile, rm, stat } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import {
+  prepareSentrySourceMaps,
+  readSentryUploadConfiguration,
+  SENTRY_SOURCE_MAPS_ENV,
+  uploadSentrySourceMaps,
+} from '@daoyuan/cli/sentry';
+import { readBrowserSentryDsn } from '@daoyuan/monitoring/sentry';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
 
@@ -10,6 +17,7 @@ import { runWikiBuild } from '../platform/run-build';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');
+const sentryArtifactDirectory = resolve(projectRoot, '.sentry-sourcemaps');
 const actionSchema = z.enum(['prepare', 'deploy', 'upload']);
 const targetSchema = z.enum(['preview', 'production']);
 const bareHttpsOriginSchema = z.url().superRefine((value, context) => {
@@ -33,6 +41,8 @@ const buildInputSchema = z.strictObject({
   NEXT_PUBLIC_LEGACY_ORIGINS: z.literal(''),
   APPLAUSE_ALLOWED_ORIGINS: z.literal(''),
   CLOUDFLARE_WEB_ANALYTICS_TOKEN: z.string().min(1),
+  NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED: z.string().optional(),
+  NEXT_PUBLIC_SENTRY_DSN: z.string().optional(),
 });
 const generatedConfigSchema = z.looseObject({
   name: z.string(),
@@ -53,6 +63,8 @@ const applicationVariablePrefixes = Object.freeze([
   'KV_',
   'NEXT_PUBLIC_',
   'SCRIPTS_',
+  // The source-map upload token stays out of the application compiler.
+  'SENTRY_',
   'VERCEL_',
   'WORKSHOP_',
 ]);
@@ -80,6 +92,14 @@ export function parseWikiWorkersBuildInput(
   return parsed.data;
 }
 
+/** An enabled browser reporter requires uploaded source maps, as Workshop releases do. */
+export function wikiBrowserSentryEnabled(input: WorkersBuildInput): boolean {
+  return readBrowserSentryDsn(
+    input.NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED,
+    input.NEXT_PUBLIC_SENTRY_DSN,
+  ) !== null;
+}
+
 export function wikiWorkersBuildEnvironment(
   source: Readonly<NodeJS.ProcessEnv>,
   input: WorkersBuildInput,
@@ -94,6 +114,7 @@ export function wikiWorkersBuildEnvironment(
     CLOUDFLARE_ENV: input.DAOYUAN_ENVIRONMENT === 'preview' ? 'preview' : '',
     CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
     CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+    ...(wikiBrowserSentryEnabled(input) ? { [SENTRY_SOURCE_MAPS_ENV]: 'true' } : {}),
   });
 }
 
@@ -176,9 +197,15 @@ async function runCommand(
 }
 
 async function prepare(
-  target: WorkersBuildTarget,
+  input: WorkersBuildInput,
   environment: NodeJS.ProcessEnv,
 ): Promise<void> {
+  const target = input.DAOYUAN_ENVIRONMENT;
+  const sentryEnabled = wikiBrowserSentryEnabled(input);
+  if (sentryEnabled) {
+    await readSentryUploadConfiguration(monorepoRoot, target);
+    await rm(sentryArtifactDirectory, { recursive: true, force: true });
+  }
   await runCommand(
     resolve(monorepoRoot, 'node_modules/.bin/turbo'),
     wikiWorkersBuildCheckArguments(),
@@ -187,6 +214,12 @@ async function prepare(
   );
   await runWikiBuild(environment);
   await assertWikiWorkersBuildArtifact(target);
+  if (sentryEnabled) {
+    await prepareSentrySourceMaps(
+      resolve(projectRoot, 'dist/client'),
+      resolve(sentryArtifactDirectory, 'client'),
+    );
+  }
 }
 
 export function wikiWorkersBuildCheckArguments(): readonly string[] {
@@ -208,9 +241,16 @@ export function wikiWorkersDeployArguments(
 
 async function publish(
   action: 'deploy' | 'upload',
-  target: WorkersBuildTarget,
+  input: WorkersBuildInput,
 ): Promise<void> {
+  const target = input.DAOYUAN_ENVIRONMENT;
   await assertWikiWorkersBuildArtifact(target);
+  if (wikiBrowserSentryEnabled(input)) {
+    await uploadSentrySourceMaps(
+      sentryArtifactDirectory,
+      await readSentryUploadConfiguration(monorepoRoot, target),
+    );
+  }
   await runCommand(
     resolve(projectRoot, 'node_modules/.bin/wrangler'),
     wikiWorkersDeployArguments(action),
@@ -228,8 +268,8 @@ async function main(): Promise<void> {
   const action = actionSchema.parse(process.argv[2]);
   const input = parseWikiWorkersBuildInput(process.env);
   const environment = wikiWorkersBuildEnvironment(process.env, input);
-  if (action === 'prepare') await prepare(input.DAOYUAN_ENVIRONMENT, environment);
-  else await publish(action, input.DAOYUAN_ENVIRONMENT);
+  if (action === 'prepare') await prepare(input, environment);
+  else await publish(action, input);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

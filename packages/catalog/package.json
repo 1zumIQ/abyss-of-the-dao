@@ -32,6 +32,8 @@
     "./embed/protocol/workshop-character-regex-contract": "./src/embed/protocol/workshop-character-regex-contract.ts",
     "./embed/ui/theme-bootstrap": "./src/embed/ui/embed-theme-bootstrap.tsx",
     "./embed/ui/modal-bridge": "./src/embed/ui/modal-bridge/index.tsx",
+    "./embed/ui/status": "./src/embed/ui/status/index.tsx",
+    "./embed/ui/status.css": "./src/embed/ui/status/status.css",
     "./embed/protocol/workshop-crypto": "./src/embed/protocol/workshop-crypto.ts",
     "./embed/protocol/workshop-tavern": "./src/embed/protocol/workshop-tavern/contracts.ts",
     "./embed/protocol/workshop-tavern-reporting": "./src/embed/protocol/workshop-tavern/reporting.ts",

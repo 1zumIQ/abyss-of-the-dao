@@ -28,11 +28,3 @@ export function readWorkshopSentryDsn(
   if (environment.DAOYUAN_WORKSHOP_SENTRY_ENABLED !== 'true') return null;
   return parseSentryDsn(environment.SENTRY_DSN);
 }
-
-export function readWorkshopBrowserSentryDsn(
-  enabled: string | undefined,
-  dsn: string | undefined,
-): string | null {
-  if (enabled !== 'true') return null;
-  return parseSentryDsn(dsn);
-}

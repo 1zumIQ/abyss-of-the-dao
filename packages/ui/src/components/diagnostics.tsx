@@ -1,0 +1,109 @@
+'use client';
+
+import { defineMessages } from '@daoyuan/i18n/core';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { Check, ChevronDown, CircleAlert, Copy } from 'lucide-react';
+import { useState } from 'react';
+
+import { Button } from '@daoyuan/ui/button';
+
+const diagnosticsMessages = defineMessages({
+  en: {
+    diagnostics: 'Diagnostics',
+    copyDiagnostics: 'Copy diagnostics',
+    copyError: 'Copy error',
+    copied: 'Copied',
+    copiedCopyAgain: 'Copied. {action} again.',
+    copyFailedTryAgain: 'Copy failed. Try again.',
+    copiedIncludeWhenReporting: 'Copied. Include this information when reporting the issue.',
+    copyManually: 'Automatic copying failed. Select the information above to copy it manually.',
+  },
+  zh: {
+    diagnostics: '诊断信息',
+    copyDiagnostics: '复制诊断信息',
+    copyError: '复制报错',
+    copied: '已复制',
+    copiedCopyAgain: '已复制，再次{action}',
+    copyFailedTryAgain: '复制失败，请重试',
+    copiedIncludeWhenReporting: '已复制，可在反馈问题时一并提供。',
+    copyManually: '未能自动复制，请选择上方信息手动复制。',
+  },
+});
+
+/** Copies an app-formatted diagnostic report; renders nothing when the report is empty. */
+export function CopyDiagnosticsButton({ report, label: idleLabel, failureHint }: Readonly<{
+  report: string;
+  label?: string;
+  failureHint?: string;
+}>) {
+  const t = useTranslations(diagnosticsMessages);
+  const [copyResult, setCopyResult] = useState<Readonly<{
+    report: string;
+    status: 'copied' | 'failed';
+  }> | null>(null);
+  if (!report) return null;
+
+  const status = copyResult?.report === report ? copyResult.status : null;
+  const actionLabel = idleLabel ?? t('copyError');
+  const label = status === 'copied'
+    ? t('copied')
+    : status === 'failed'
+      ? t('copyFailedTryAgain')
+      : actionLabel;
+  const hint = status === 'copied'
+    ? t('copiedIncludeWhenReporting')
+    : status === 'failed'
+      ? failureHint ?? label
+      : label;
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(report);
+      setCopyResult({ report, status: 'copied' });
+    } catch {
+      setCopyResult({ report, status: 'failed' });
+    }
+  }
+
+  return (
+    <>
+      <Button
+        type="button"
+        size="sm"
+        variant="outline"
+        className="c-diagnostics-copy"
+        data-state={status ?? 'idle'}
+        aria-label={status === 'copied' ? t('copiedCopyAgain', { action: actionLabel }) : undefined}
+        title={hint}
+        onClick={() => { void copy(); }}
+      >
+        {status === 'copied' ? <Check aria-hidden="true" /> : status === 'failed' ? <CircleAlert aria-hidden="true" /> : <Copy aria-hidden="true" />}
+        {label}
+      </Button>
+      <span className={status === 'failed' && failureHint ? 'c-diagnostics-copy__failure' : 'sr-only'} role="status">
+        {status ? hint : null}
+      </span>
+    </>
+  );
+}
+
+/** Collapsed diagnostic report with a copy action; renders nothing when the report is empty. */
+export function DiagnosticsDisclosure({ report }: Readonly<{ report: string }>) {
+  const t = useTranslations(diagnosticsMessages);
+  if (!report) return null;
+
+  return (
+    <details className="c-diagnostics">
+      <summary className="c-diagnostics__summary">
+        <ChevronDown className="c-diagnostics__chevron" aria-hidden="true" />
+        {t('diagnostics')}
+      </summary>
+      <pre className="c-diagnostics__report">{report}</pre>
+      <CopyDiagnosticsButton
+        report={report}
+        label={t('copyDiagnostics')}
+        failureHint={t('copyManually')}
+      />
+    </details>
+  );
+}
