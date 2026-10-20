@@ -1,4 +1,5 @@
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import {
   projectWorkshopDymodRegexObservableV2,
   projectWorkshopDymodWorldbookObservableV2,
@@ -412,12 +413,6 @@ function isLocalJsonObject(value: unknown): value is LocalJsonObject {
   return isRecord(value);
 }
 
-function compareBinaryText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
-
 function pickFields<
   Value extends Readonly<Record<string, unknown>>,
   const Keys extends readonly (keyof Value)[],
@@ -744,7 +739,7 @@ export function createLocalPreviewPackageContentStateV1(input: Readonly<{
     [claim.entryId, claim] as const
   )));
   const entries = Object.entries(document.entries)
-    .sort(([left], [right]) => compareBinaryText(left, right))
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([entryId, definition]) => createEntryState(
       input.snapshot,
       claims,

@@ -1,3 +1,5 @@
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+
 import {
   analyzeLocalPreviewHistoricalRelationsV1,
   createLocalPreviewDiffV1,
@@ -115,7 +117,7 @@ function createTavernApplyCapability(
   ) return null;
 
   const removePackageIds = [...input.packageIntents.keys()].sort(
-    compareBinaryText,
+    compareUtf16CodeUnits,
   );
   const actualPackageIds = new Set(actual.packages.map(({ id }) => id));
   const installedPackageIds = new Set(input.tavernInstallationPackageIds);
@@ -137,12 +139,6 @@ function createTavernApplyCapability(
   });
 }
 
-function compareBinaryText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
-
 function createPackageSelections(
   state: LocalPreviewProposalStateV1,
   packageIntents: LocalPreviewProjectionInputV1['packageIntents'],
@@ -158,7 +154,7 @@ function createPackageSelections(
     ...actualPackages.keys(),
     ...proposedPackages.keys(),
     ...packageIntents.keys(),
-  ])].sort(compareBinaryText);
+  ])].sort(compareUtf16CodeUnits);
   assertLocalPreviewViewModelProfileV1('packageSelections', packageIds.length);
 
   return packageIds.map((packageId) => {
@@ -269,7 +265,7 @@ function createDirectProposalState(
   const hardExclusions = new Set(base.hardExclusions);
 
   for (const [packageId, intent] of [...input.packageIntents]
-    .sort(([left], [right]) => compareBinaryText(left, right))) {
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right))) {
     if (intent.operation === 'remove') {
       packagesById.delete(packageId);
       hardPins.delete(packageId);
@@ -313,9 +309,9 @@ function createDirectProposalState(
     components: base.components,
     packages: [...packagesById.values()],
     hardPins: [...hardPins].sort(([left], [right]) => (
-      compareBinaryText(left, right)
+      compareUtf16CodeUnits(left, right)
     )).map(([packageId, version]) => ({ packageId, version })),
-    hardExclusions: [...hardExclusions].sort(compareBinaryText),
+    hardExclusions: [...hardExclusions].sort(compareUtf16CodeUnits),
     componentExclusions: base.componentExclusions,
     resolution: base.resolution,
     sessionRevision: Math.max(input.sessionRevision, base.sessionRevision),
