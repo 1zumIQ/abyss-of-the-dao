@@ -140,7 +140,7 @@ type FailureClassifier<Phase> = Readonly<{
 async function executeOperation<Value, Phase extends PublicationWorkflowOperationPhase>(
   service: FailureClassifier<Phase>,
   phase: Phase,
-  attempt: number,
+  { attempt, workflowRunId }: PublicationWorkflowOperationContext,
   valueSchema: z.ZodType<Value>,
   operation: () => Promise<unknown>,
 ): Promise<PublicationWorkflowStepOutcome<Value>> {
@@ -150,6 +150,7 @@ async function executeOperation<Value, Phase extends PublicationWorkflowOperatio
     valueSchema,
     operation,
     attempt,
+    workflowRunId,
     maxRetries: PUBLICATION_WORKFLOW_STEP_MAX_RETRIES,
   });
   if (execution.status === 'retry') {
@@ -171,7 +172,7 @@ async function executeOperation<Value, Phase extends PublicationWorkflowOperatio
 
 async function executeRegistryQueueOperation<Value>(
   service: FailureClassifier<'publish_registry_snapshot'>,
-  attempt: number,
+  { attempt, workflowRunId }: PublicationWorkflowOperationContext,
   valueSchema: z.ZodType<Value>,
   operation: () => Promise<unknown>,
 ): Promise<PublicationWorkflowStepOutcome<Value> | PublicationWorkflowRegistryWaitResult> {
@@ -181,6 +182,7 @@ async function executeRegistryQueueOperation<Value>(
     valueSchema,
     operation,
     attempt,
+    workflowRunId,
     maxRetries: PUBLICATION_WORKFLOW_STEP_MAX_RETRIES,
     waitingFailureCode: REGISTRY_PUBLICATION_QUEUE_BUSY,
   });
@@ -203,7 +205,7 @@ export async function registerPublicationAttemptOperation(
   const outcome = await executeOperation(
     service,
     'register_attempt',
-    context.attempt,
+    context,
     publicationWorkflowClaimResultSchema,
     () => service.registerAndClaimAttempt({ ...address, workflowRunId }),
   );
@@ -221,7 +223,7 @@ export async function listUnverifiedPublicationAssetsOperation(
   const outcome = await executeOperation(
     service,
     'publish_assets',
-    context.attempt,
+    context,
     publicationWorkflowAssetWorkResultSchema,
     () => service.listUnverifiedAssetObjectIds(executionFence),
   );
@@ -240,7 +242,7 @@ export async function publishPublicationAssetOperation(
   const outcome = await executeOperation(
     service,
     'publish_assets',
-    context.attempt,
+    context,
     publicationWorkflowAssetResultSchema,
     () => service.publishAsset(executionFence, objectId),
   );
@@ -258,7 +260,7 @@ export async function buildPublicationArtifactOperation(
   const outcome = await executeOperation(
     service,
     'build_artifact',
-    context.attempt,
+    context,
     publicationWorkflowArtifactResultSchema,
     () => service.buildAndPublishArtifact(executionFence),
   );
@@ -276,7 +278,7 @@ export async function prepareRegistryPublicationOperation(
   const outcome = await executeOperation(
     service,
     'prepare_registry_publication',
-    context.attempt,
+    context,
     publicationWorkflowPrepareRegistryResultSchema,
     async () => Object.freeze({
       fence: executionFence,
@@ -300,7 +302,7 @@ export async function publishRegistrySnapshotOperation(
   const service = getWorkshopRegistryPublicationWorkflowStepService();
   const outcome = await executeRegistryQueueOperation(
     service,
-    context.attempt,
+    context,
     publicationWorkflowPublishRegistryResultSchema,
     () => service.publishRegistrySnapshot(input),
   );
@@ -321,7 +323,7 @@ export async function sealRegistrySnapshotOperation(
   const service = getWorkshopRegistryPublicationWorkflowStepService();
   const outcome = await executeRegistryQueueOperation(
     service,
-    context.attempt,
+    context,
     z.null(),
     async () => {
       await service.sealRegistrySnapshot(input);
@@ -345,7 +347,7 @@ export async function commitRegistrySnapshotOperation(
   const service = getWorkshopRegistryPublicationWorkflowStepService();
   const outcome = await executeRegistryQueueOperation(
     service,
-    context.attempt,
+    context,
     publicationWorkflowPublishRegistryResultSchema,
     () => service.commitRegistrySnapshot(input),
   );

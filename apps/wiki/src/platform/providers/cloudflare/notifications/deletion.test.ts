@@ -41,6 +41,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** Recovered cross-Actor failures are intentional warnings, never error records. */
+function captureRecoveries() {
+  const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  return () => warnings.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+}
+
 function identity(name: string) {
   return { toString: () => name, equals: (other: { toString(): string }) => other.toString() === name };
 }
@@ -218,6 +224,7 @@ describe('notification deletion', () => {
 
   it.each(['feed', 'inbox'] as const)('repairs a failed %s removal after reconstruction without a client retry', async (failure) => {
     const { owner, ownerState, feed, inbox, create, fireAlarm } = setup('personal');
+    const recoveries = captureRecoveries();
     await owner.create(create);
     const removal = vi.spyOn(failure === 'feed' ? feed : inbox, 'remove');
     removal.mockRejectedValueOnce(new Error('Temporary discovery failure'));
@@ -234,6 +241,10 @@ describe('notification deletion', () => {
     expect(adminNotificationListCodec.decode(await feed.adminList(0)).data.items).toEqual([]);
     expect(referenceExistsCodec.decode(await inbox.contains(lookup)).data).toBe(false);
     expect(await ownerState.storage.getAlarm()).toBeNull();
+    expect(recoveries()).toEqual(Array.from({ length: 2 }, () => ({
+      event: 'notification_failure', surface: 'actor', operation: 'remove_discovery',
+      outcome: 'rescheduled', errorType: 'Error',
+    })));
   });
 
   it('keeps a live poll deadline when its alarm arrives before the current cutoff', async () => {
@@ -246,6 +257,7 @@ describe('notification deletion', () => {
 
   it.each(['create', 'edit'] as const)('repairs a committed ordinary-notice %s after the administrator leaves', async (operation) => {
     const { ownerState, feed, create, mutate, fireAlarm } = setup('global', { polls: [], closesAt: null });
+    const recoveries = captureRecoveries();
     if (operation === 'edit') await mutate.create();
     vi.spyOn(feed, 'upsert').mockRejectedValueOnce(new Error('Discovery is unavailable'));
     const result = await mutate[operation]();
@@ -256,10 +268,12 @@ describe('notification deletion', () => {
       { id, title: operation === 'create' ? create.data.title : 'Updated title', audience: 'global' },
     ]);
     expect(await ownerState.storage.getAlarm()).toBeNull();
+    expect(recoveries().map(record => record.operation)).toEqual([`${operation}_discovery`]);
   });
 
   it('preserves deletion recovery when an older publication completes later', async () => {
     const { owner, ownerState, feed, create, fireAlarm } = setup();
+    const recoveries = captureRecoveries();
     const delayed = delayNextUpsert(feed);
     const publication = owner.create(create);
     await delayed.entered;
@@ -271,10 +285,12 @@ describe('notification deletion', () => {
     await fireAlarm();
     expect(adminNotificationListCodec.decode(await feed.adminList(0)).data.items).toEqual([]);
     expect(await ownerState.storage.getAlarm()).toBeNull();
+    expect(recoveries().map(record => record.operation)).toEqual(['remove_discovery']);
   });
 
   it('preserves recovery for a newer failed edit when an older edit finishes', async () => {
     const { owner, ownerState, feed, create, fireAlarm } = setup('global', { polls: [], closesAt: null });
+    const recoveries = captureRecoveries();
     await owner.create(create);
     const delayed = delayNextUpsert(feed);
     delayed.mutation.mockRejectedValueOnce(new Error('Discovery is unavailable'));
@@ -288,6 +304,7 @@ describe('notification deletion', () => {
     await fireAlarm();
     expect(adminNotificationListCodec.decode(await feed.adminList(0)).data.items[0]?.title).toBe('Latest edit');
     expect(await ownerState.storage.getAlarm()).toBeNull();
+    expect(recoveries().map(record => record.operation)).toEqual(['edit_discovery']);
   });
 
   it('does not let a delayed pre-delete publication recreate discovery', async () => {

@@ -1,0 +1,31 @@
+import 'server-only';
+
+/**
+ * Fixed, low-cardinality facts known before the operation starts, such as a
+ * delivery attempt. Never request, user, package or provider payload values.
+ */
+export type OperationAttributes = Readonly<Record<string, string | number | boolean>>;
+
+/**
+ * Next.js signals redirects, `notFound()`/`forbidden()`/`unauthorized()` and
+ * dynamic-rendering bailouts by throwing errors with these stable digests.
+ * They are expected navigation, not failed operations.
+ */
+const FRAMEWORK_CONTROL_FLOW_DIGESTS = [
+  'NEXT_REDIRECT',
+  'NEXT_HTTP_ERROR_FALLBACK;',
+  'NEXT_NOT_FOUND',
+  'DYNAMIC_SERVER_USAGE',
+  'BAILOUT_TO_CLIENT_SIDE_RENDERING',
+] as const;
+
+export function isFrameworkControlFlow(error: unknown): boolean {
+  try {
+    if (typeof error !== 'object' || error === null) return false;
+    const digest: unknown = Object.getOwnPropertyDescriptor(error, 'digest')?.value;
+    return typeof digest === 'string'
+      && FRAMEWORK_CONTROL_FLOW_DIGESTS.some(prefix => digest.startsWith(prefix));
+  } catch {
+    return false;
+  }
+}

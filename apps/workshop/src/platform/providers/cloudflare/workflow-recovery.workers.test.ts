@@ -80,7 +80,15 @@ it('restarts the exact errored publication after its durable recovery claim', as
   expect(mocks.claimPublication).toHaveBeenCalledWith(candidate);
   expect(publication.restart).toHaveBeenCalledOnce();
   expect(validation.restart).not.toHaveBeenCalled();
-  expect(mocks.report).not.toHaveBeenCalled();
+  expect(mocks.report).toHaveBeenCalledExactlyOnceWith(expect.any(Error), {
+    level: 'warning',
+    boundary: 'scheduled',
+    subsystem: 'publication',
+    operation: 'recover_registry_head_restarted',
+    retryable: true,
+    workItemId: candidate.requestId,
+    executionId: candidate.workflowRunId,
+  });
 });
 
 it('leaves active work alone and settles an exhausted validation through its owner', async () => {
@@ -154,9 +162,11 @@ it('identifies the overdue validation when its Workflow state requires investiga
     expect.any(Error),
     expect.objectContaining({
       operation: 'recover_validation_provider_mismatch',
-      requestId: validationRunId,
+      workItemId: validationRunId,
+      executionId: candidate.workflowRunId,
     }),
   );
+  expect(mocks.report.mock.calls[0]![1]).not.toHaveProperty('requestId');
 });
 
 it('continues to the next validation after a provider status failure', async () => {
@@ -191,7 +201,18 @@ it('continues to the next validation after a provider status failure', async () 
     expect.any(Error),
     expect.objectContaining({
       operation: 'recover_validation_instance',
-      requestId: validationRunId,
+      workItemId: validationRunId,
+      executionId: first.workflowRunId,
+    }),
+  );
+  // The restart is a recovery outcome of the second run, not a new failure.
+  expect(mocks.report).toHaveBeenCalledWith(
+    expect.any(Error),
+    expect.objectContaining({
+      level: 'warning',
+      operation: 'recover_validation_restarted',
+      workItemId: nextRunId,
+      executionId: second.workflowRunId,
     }),
   );
 });

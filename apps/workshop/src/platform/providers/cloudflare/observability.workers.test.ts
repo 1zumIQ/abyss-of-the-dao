@@ -6,7 +6,12 @@ import { readWorkshopFailurePhase } from '@/platform/observability/server/failur
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 import { registerWorkshopObservability } from './observability-server';
 
-type TraceRecord = { name: string; ended: boolean; status?: { code: 'error' } };
+type TraceRecord = {
+  name: string;
+  ended: boolean;
+  status?: { code: 'error' };
+  attributes?: Readonly<Record<string, string | number | boolean>>;
+};
 const traceState = vi.hoisted(() => ({ spans: [] as TraceRecord[] }));
 
 vi.mock('cloudflare:workers', () => ({
@@ -14,10 +19,14 @@ vi.mock('cloudflare:workers', () => ({
   tracing: {
     enterSpan(name: string, callback: (span: {
       setStatus(status: { code: 'error' }): void;
+      setAttributes(attributes: TraceRecord['attributes']): void;
     }) => Promise<unknown>): Promise<unknown> {
       const span: TraceRecord = { name, ended: false };
       traceState.spans.push(span);
-      return callback({ setStatus(status) { span.status = status; } })
+      return callback({
+        setStatus(status) { span.status = status; },
+        setAttributes(attributes) { span.attributes = attributes; },
+      })
         .finally(() => { span.ended = true; });
     },
   },
@@ -74,5 +83,19 @@ describe('Cloudflare operation spans', () => {
       error: { phase: 'registry_current_read', code: 'ECONNRESET', durationMs: expect.any(Number) },
     });
     expect(JSON.stringify([traceState.spans, output.mock.calls])).not.toContain('raw provider payload');
+  });
+
+  it('keeps framework navigation out of failed spans and records attempt attributes', async () => {
+    const notFound = Object.assign(new Error('NEXT_HTTP_ERROR_FALLBACK;404'), {
+      digest: 'NEXT_HTTP_ERROR_FALLBACK;404',
+    });
+    await expect(runFailurePhase('draft_read', async () => { throw notFound; })).rejects.toBe(notFound);
+    await traceOperation('workshop.cleanup.asset_gc', async () => undefined, { 'daoyuan.attempt': 3 });
+
+    expect(traceState.spans).toEqual([
+      { name: 'draft_read', ended: true },
+      { name: 'workshop.cleanup.asset_gc', ended: true, attributes: { 'daoyuan.attempt': 3 } },
+    ]);
+    expect(readWorkshopFailurePhase(notFound)).not.toHaveProperty('phase');
   });
 });
