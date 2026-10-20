@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `61443a891`).
 
-Iteration: 19
+Iteration: 20
 
 ## Baseline
 
@@ -86,7 +86,7 @@ leads are unverified until promoted to a task.
     `apps/wiki/src/modules/catalog/lore`. Lead: uncontrolled `LoreDirectory` path used only by tests.
 18. [x] Wiki preferences, gallery and modal → T18 (DONE) — `apps/wiki/src/modules/catalog/{gallery,modal,preferences}`,
     `packages/catalog/src/modal`. Lead: preference re-sanitising effects.
-19. [ ] Embed protocol and Scripts Workshop integration → T19 — `packages/catalog/src/embed`,
+19. [x] Embed protocol and Scripts Workshop integration → T19 (DONE) — `packages/catalog/src/embed`,
     `apps/scripts/src/modules/workshop`, `apps/scripts/src/platform`.
 20. [x] Applause — reviewed, no substantiated problem (route `methodNotAllowed` wrappers delegate to one handler; the two `retryAfterSeconds` functions parse vs compute) — `apps/wiki/src/modules/catalog/applause`, `packages/catalog/src/applause`,
     Scripts applause widget (Redis/Lua contracts are review-only).
@@ -543,9 +543,23 @@ leads are unverified until promoted to a task.
   Result: two effects, one helper, one re-sanitisation and one domain function removed
   (3 files); 188 preference/gallery tests — including "repairs corrupt favorites" and
   "normalizes corrupt version storage" — and the full suite green.
-- T19 (item 19, TODO) — identical origin normaliser in
-  `apps/scripts/src/platform/embedded/external-auth-host.ts:36-44` and the applause
-  widget runtime `:649-656`. 3 files.
+- T19 (item 19, DONE — `afae76987`) — anti-pattern 1. The Scripts rule "an app origin is the
+  origin of an `http:`/`https:` URL" is implemented twice:
+  `apps/scripts/src/platform/embedded/external-auth-host.ts:36-44` (`normalizedHttpOrigin`,
+  null on failure; used at :73 and :121 for the external Auth bridge and start-URL
+  allowlist) and `apps/scripts/src/modules/catalog/applause/widget/runtime/index.ts:649-656`
+  (`normalizeApplauseOrigin`, undefined on failure; used by runtime :114, element :65 and
+  entrypoint :43, each followed by `?? DEFAULT_APPLAUSE_APP_ORIGIN`). Neither is in the
+  public Widget barrel (`applause/widget/index.ts`), and the applause runtime already
+  imports `@/platform/embedded`. Costly change today: tightening which app origins a
+  Tavern-hosted widget accepts (e.g. HTTPS-only outside loopback) must be mirrored, or
+  the applause surface and its external Auth bridge disagree about the same origin.
+  Repair: export one `normalizeHttpOrigin` from the platform embedded module; the
+  applause callers use it with their existing default (`??` treats null like
+  undefined). Acceptance: one origin normaliser; external-auth and applause widget tests
+  and full suite green.
+  Result: one exported `normalizeHttpOrigin` (5 files); 31 embedded/applause tests, the
+  Scripts build within `build:cloudflare`, and the full suite green.
 - T20 (item 25, TODO) — `normalizeProjectPath` duplicated inside module-boundaries
   tooling; `colorDistance`/`pixelIndexes` copied from `display-analysis.ts` into two
   e2e files. 4 files.
