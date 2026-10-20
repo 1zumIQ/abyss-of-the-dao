@@ -14,8 +14,8 @@ reads the target Registry metadata Queue, then sends one
 `card_manifest_reconciliation` message after `wrangler deploy` succeeds.
 `cloudflare-builds:upload` uploads an isolated version without activation or a
 Registry message. Local `workshop:deploy:publish:cloudflare:*` and
-`workshop:deploy:cloudflare:*` share the hook. Prepare, checks/dry-runs, builds and
-Vercel paths do not invoke it.
+`workshop:deploy:cloudflare:*` share the hook. Prepare, checks/dry-runs and builds
+do not invoke it.
 
 Each environment has one Registry metadata Queue. The existing publication
 request ledger owns FIFO, writer leases, failure facts and generation/CAS.
@@ -48,7 +48,9 @@ It warms `/workshop` to `CF-Cache-Status: HIT`, sends the message and requires
 `HIT -> (MISS|EXPIRED) -> HIT` from the same Cloudflare data center. Queue acceptance,
 consumer `204` or another data center's cold cache alone is insufficient.
 
-Use root `pnpm dev:workshop:cloudflare` or `pnpm dev:workshop:vercel`. Branches,
+Use root `pnpm dev:workshop:cloudflare`. Cloudflare is Workshop's only platform;
+the Vercel target and its Workflow DevKit path are
+[retired](../../docs/decisions/2026-10-20-retire-workshop-vercel-target.md). Branches,
 variables, watched paths and releases belong to the
 [Workers Builds runtime](../../docs/architecture/cloudflare-workers-builds-runtime.md).
 

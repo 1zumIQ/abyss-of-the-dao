@@ -12,16 +12,12 @@ afterEach(() => {
 describe('Workshop embed document boundary', () => {
   it('allows framing only for embed documents and always disables indexing', async () => {
     vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'false');
-    vi.stubEnv('DAOYUAN_WORKSHOP_PLATFORM_PROVIDER', 'vercel');
+    vi.stubEnv('DAOYUAN_WORKSHOP_PLATFORM_PROVIDER', 'cloudflare');
     const configModuleUrl = new URL('../../../../../../next.config.mjs', import.meta.url);
     configModuleUrl.searchParams.set('embed-document-security', String(Date.now()));
-    const configModule = await import(configModuleUrl.href) as {
-      default: (
-        phase: string,
-        context: object,
-      ) => Promise<{ headers(): Promise<readonly HeaderRule[]> }>;
+    const { default: config } = await import(configModuleUrl.href) as {
+      default: { headers(): Promise<readonly HeaderRule[]> };
     };
-    const config = await configModule.default('phase-test', {});
     const rules = await config.headers();
     const embed = rules.find((rule) => rule.source === '/workshop/embed/:path*');
 

@@ -36,7 +36,7 @@ live under its fresh `daoyuan-opening-tavern-*` temporary directory. Port 8000 a
 project preview ports 3000–3002 are not used.
 
 Start the separate signed-directory bridge fixture from `apps/workshop` with
-`NODE_OPTIONS=--conditions=react-server ./node_modules/.bin/tsx tooling/testing/opening-directory-browser-fixture.ts`.
+`NODE_OPTIONS='--conditions=react-server --import=./tooling/testing/register-cloudflare-workers-stub.mjs' ./node_modules/.bin/tsx tooling/testing/opening-directory-browser-fixture.ts`.
 It listens only on `127.0.0.1:18766`; its cookie gate and signed publication data
 are local fixtures, while its bridge runtime and HTTP handler are production code.
 Then build the real creator Regex and seed its full JSON into the disposable cards:
@@ -129,8 +129,8 @@ Discord OAuth or contact a remote access provider.
 
 ```sh
 # From apps/workshop, replace the existing signed-directory fixture process:
-NODE_OPTIONS=--conditions=react-server ./node_modules/.bin/tsx \
-  tooling/testing/opening-directory-browser-fixture.ts --auth
+NODE_OPTIONS='--conditions=react-server --import=./tooling/testing/register-cloudflare-workers-stub.mjs' \
+  ./node_modules/.bin/tsx tooling/testing/opening-directory-browser-fixture.ts --auth
 
 # From apps/scripts, in another terminal:
 OPENING_TAVERN_FIXTURE=/absolute/path/to/fixture.json \

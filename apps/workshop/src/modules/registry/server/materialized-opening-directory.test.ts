@@ -65,7 +65,7 @@ async function fixture(name: string | null = '初见') {
   });
   const runtime = createWorkshopMaterializedRegistryRuntime({
     environment: {
-      VERCEL_ENV: 'development', DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: origin,
+      DAOYUAN_ENVIRONMENT: 'development', DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: origin,
       DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: JSON.stringify({ schemaVersion: 1, data: { trustDomain: 'preview', keys: { [keyId]: { algorithm: 'Ed25519', format: 'raw', encoding: 'base64url', value: rawKey } } } }),
     },
     currentPointerStore: { access: 'private', get }, fetch,

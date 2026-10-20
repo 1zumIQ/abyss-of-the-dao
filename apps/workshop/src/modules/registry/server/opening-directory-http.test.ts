@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
 import type { WorkshopAccessResult } from '@/modules/access/server/policy';
 import { createWorkshopOpeningDirectoryHttpHandler } from './opening-directory-http';
 import { MaterializedOpeningDirectoryReadError } from './materialized-opening-directory';
@@ -14,7 +15,7 @@ function handler(access: WorkshopAccessResult) {
 }
 function expectNoStore(response: Response) {
   expect(response.headers.get('cache-control')).toBe('private, no-store');
-  expect(response.headers.get('vercel-cdn-cache-control') ?? response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
+  expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
   expect(response.headers.get('access-control-allow-origin')).toBeNull();
 }
 
@@ -22,12 +23,12 @@ describe('protected opening directory HTTP operation', () => {
   it.each(['GET', 'HEAD'])('serves only the published Production directory without a grant for %s', async method => {
     const authorize = vi.fn();
     const get = createWorkshopOpeningDirectoryHttpHandler({
-      environment: { ...enabled, VERCEL_ENV: 'production', DAOYUAN_ENVIRONMENT: 'production' }, authorize, loadDirectory: async () => directory,
+      environment: { ...enabled, DAOYUAN_ENVIRONMENT: 'production' }, authorize, loadDirectory: async () => directory,
     });
     const response = await get(new Request(request(), { method }));
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
-    expect(response.headers.get('cache-tag') ?? response.headers.get('vercel-cache-tag')).toBe('workshop-registry-public:v1:production');
+    expect(response.headers.get('cache-tag')).toBe(encodeCloudflareCacheTag('workshop-registry-public:v1:production'));
     expect(response.headers.get('set-cookie')).toBeNull();
     expect(await response.text()).toBe(method === 'HEAD' ? '' : directory);
     expect(authorize).not.toHaveBeenCalled();

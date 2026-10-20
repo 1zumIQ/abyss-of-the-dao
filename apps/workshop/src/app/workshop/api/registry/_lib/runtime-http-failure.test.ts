@@ -83,7 +83,7 @@ describe('Registry HTTP bootstrap failure correlation', () => {
     expect(response.status).toBe(503);
     expect(response.body).toBeNull();
     expect(response.headers.get('cache-control')).toBe(cacheControl);
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('retry-after')).toBe('5');
     if (cacheControl === 'private, no-store') {
       expect(response.headers.get('referrer-policy')).toBe('no-referrer');

@@ -68,7 +68,7 @@ function environment(
   lookupSecret = Buffer.alloc(32, 1),
 ): Readonly<Record<string, string>> {
   return {
-    VERCEL_ENV: 'development',
+    DAOYUAN_ENVIRONMENT: 'development',
     DAOYUAN_AUTH_SESSION_SECRET: sessionSecret.toString('base64'),
     [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring]: JSON.stringify({
       schemaVersion: 1,
@@ -426,7 +426,7 @@ describe('Workshop request identity composition', () => {
       new Request('http://127.0.0.1:3001/workshop/api/drafts'),
       async () => commitWorkshopProfileMutation('unused'),
       {
-        VERCEL_ENV: 'development',
+        DAOYUAN_ENVIRONMENT: 'development',
         DAOYUAN_AUTH_SESSION_SECRET: sessionSecret.toString('base64'),
       },
     )).rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
@@ -487,7 +487,7 @@ describe('Workshop request identity composition', () => {
     const requestIdentity = createWorkshopRequestIdentity(fake.service);
 
     const result = requestIdentity.readActor(request, {
-      VERCEL_ENV: configEnvironment.VERCEL_ENV,
+      DAOYUAN_ENVIRONMENT: configEnvironment.DAOYUAN_ENVIRONMENT,
       DAOYUAN_AUTH_SESSION_SECRET: configEnvironment.DAOYUAN_AUTH_SESSION_SECRET,
     });
     await expect(result).rejects.toBeInstanceOf(WorkshopIdentityKeyConfigurationError);

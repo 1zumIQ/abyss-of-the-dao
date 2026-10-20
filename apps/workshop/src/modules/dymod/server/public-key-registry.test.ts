@@ -35,10 +35,10 @@ function registryJson(
 
 function environment(
   registry: string | null = registryJson(),
-  vercelEnvironment = 'preview',
+  runtimeEnvironment = 'preview',
 ): Readonly<Record<string, string | undefined>> {
   return {
-    VERCEL_ENV: vercelEnvironment,
+    DAOYUAN_ENVIRONMENT: runtimeEnvironment,
     [WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.trustedPublicKeyRegistry]:
       registry ?? undefined,
   };
@@ -100,7 +100,7 @@ describe('Workshop public .dymod key registry reader', () => {
     expect(readDymodPublicKeyRegistry(guardedEnvironment).data.trustDomain)
       .toBe('preview');
     expect([...accessed]).toEqual([
-      'VERCEL_ENV',
+      'DAOYUAN_ENVIRONMENT',
       WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.trustedPublicKeyRegistry,
     ]);
   });
@@ -165,7 +165,7 @@ describe('Workshop public .dymod key registry reader', () => {
       throw new Error('Expected public registry configuration to fail');
     } catch (error) {
       expect(error).toBeInstanceOf(WorkshopDymodKeyConfigurationError);
-      expect(error).toMatchObject({ variableName: 'VERCEL_ENV' });
+      expect(error).toMatchObject({ variableName: 'DAOYUAN_ENVIRONMENT' });
       expect(String(error)).not.toContain(marker);
     }
   });

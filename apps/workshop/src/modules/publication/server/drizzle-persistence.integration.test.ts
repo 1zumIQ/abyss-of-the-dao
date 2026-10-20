@@ -652,6 +652,9 @@ let testDatabase: WorkshopPGliteTestDatabase;
 const dispatchRuntime = vi.hoisted(() => ({
   current: undefined as WorkshopWorkflowDispatchService | undefined,
 }));
+// Node tests verify frozen bytes with the Sharp reference verifier; Workers
+// verify them through the Images binding.
+vi.mock('#workshop/provider/publication-image-verifier', () => import('./image-verifier'));
 vi.mock('@/platform/workflow-dispatch/runtime', () => ({
   getWorkshopWorkflowDispatchService: () => {
     if (!dispatchRuntime.current) throw new Error('Workflow dispatch is not configured');
