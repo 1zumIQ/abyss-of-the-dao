@@ -5,6 +5,9 @@
   "type": "module",
   "exports": {
     "./sentry": "./src/sentry.ts",
+    "./browser-sentry": "./src/browser-sentry.ts",
+    "./browser-sentry-loader": "./src/browser-sentry-loader.ts",
+    "./error-reporting-preference": "./src/error-reporting-preference.ts",
     "./server": "./src/server.ts",
     "./tracing": "./src/tracing/index.ts",
     "./failure-phase": "./src/failure-phase.ts",
@@ -17,6 +20,8 @@
   },
   "dependencies": {
     "@daoyuan/schema": "workspace:*",
+    "@sentry/browser": "catalog:",
+    "@sentry/core": "catalog:",
     "server-only": "catalog:",
     "zod": "catalog:"
   },
@@ -24,6 +29,7 @@
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "jsdom": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "@cloudflare/workers-types": "catalog:"

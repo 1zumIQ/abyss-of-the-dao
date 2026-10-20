@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   parseWikiWorkersBuildInput,
   resolveWikiWorkersBuildArtifactPath,
+  wikiBrowserSentryEnabled,
   wikiWorkersBuildCheckArguments,
   wikiWorkersBuildEnvironment,
   wikiWorkersDeployArguments,
@@ -53,6 +54,28 @@ describe('Wiki Workers Builds boundary', () => {
     expect(environment).not.toHaveProperty('DAOYUAN_AUTH_SESSION_SECRET');
     expect(environment).not.toHaveProperty('KV_REST_API_TOKEN');
     expect(environment).not.toHaveProperty('VERCEL_ENV');
+  });
+
+  it('builds hidden source maps only for an enabled browser reporter and keeps the upload token out', () => {
+    const disabled = wikiWorkersBuildEnvironment({ NODE_ENV: 'production', PATH: '/bin', SENTRY_AUTH_TOKEN: 'must-not-survive' }, BUILD_INPUT);
+    expect(disabled).not.toHaveProperty('SENTRY_AUTH_TOKEN');
+    expect(disabled).not.toHaveProperty('DAOYUAN_SENTRY_SOURCE_MAPS');
+
+    const input = parseWikiWorkersBuildInput({
+      ...BUILD_INPUT,
+      NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED: 'true',
+      NEXT_PUBLIC_SENTRY_DSN: 'https://public_key@sentry.example/42',
+    });
+    expect(wikiBrowserSentryEnabled(input)).toBe(true);
+    const enabled = wikiWorkersBuildEnvironment({ NODE_ENV: 'production', PATH: '/bin', SENTRY_AUTH_TOKEN: 'must-not-survive' }, input);
+    expect(enabled).toMatchObject({
+      DAOYUAN_SENTRY_SOURCE_MAPS: 'true',
+      NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED: 'true',
+      NEXT_PUBLIC_SENTRY_DSN: 'https://public_key@sentry.example/42',
+    });
+    expect(enabled).not.toHaveProperty('SENTRY_AUTH_TOKEN');
+    expect(wikiBrowserSentryEnabled({ ...input, NEXT_PUBLIC_SENTRY_DSN: 'invalid' })).toBe(false);
+    expect(wikiBrowserSentryEnabled({ ...input, NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED: 'false' })).toBe(false);
   });
 
   it('preserves dashboard runtime bindings for deploys and preview uploads', () => {

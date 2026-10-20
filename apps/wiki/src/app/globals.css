@@ -15,7 +15,6 @@
 @import "@daoyuan/catalog/modal/portrait-controls.css";
 @import "../modules/catalog/modal/embed/embed.css";
 @import "../modules/catalog/applause/embed/applause-embed.css";
-@import "../modules/catalog/modal/embed/close-surface.css";
 @import "../shared/styles/base.css";
 @import "../shared/ui/icon-button.css";
 @import "../shared/ui/pill-button.css";
@@ -59,6 +58,9 @@
 @import "@daoyuan/notifications/notification-center.css";
 @import "@daoyuan/ui/account-settings-dialog.css";
 @import "@daoyuan/ui/legal-consent.css";
+@import "@daoyuan/ui/state-panel.css";
+@import "@daoyuan/ui/diagnostics.css";
+@import "@daoyuan/catalog/embed/ui/status.css";
 @import "../modules/auth/ui/auth.css";
 @import "@daoyuan/ui/mobile-shell.css";
 @import "./composition/wiki-mobile-shell.css";
