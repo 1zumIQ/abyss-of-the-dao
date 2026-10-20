@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `61443a891`).
 
-Iteration: 12
+Iteration: 13
 
 ## Baseline
 
@@ -403,11 +403,27 @@ leads are unverified until promoted to a task.
   validation-specific dispatch writes move behind a validation-owned port.
   Result: one lineage comparison (was two); 220 validation/dispatch/editor-query tests
   and the full suite green.
-- T12 (item 9, TODO) — moderation package and release persistence repeat the
-  "read hint, lock owner profile, lock package, re-check owner/type" sequence
-  (`drizzle-persistence.ts:107-165`, `drizzle-release-persistence.ts:101-149`) with
-  different result mappings. Repair: one lock helper returning found/not_found/integrity;
-  each caller keeps its mapping. 3 files.
+- T12 (item 9, DONE — `fe4025f7b`) — anti-pattern 1. `W/modules/moderation/server/drizzle-persistence.ts:107-165`
+  (package soft-delete/restore, only caller `mutatePackage`) and
+  `drizzle-release-persistence.ts:101-149` (release yank/restore, only caller at :408)
+  each implement "read hint → reject impossible owner shape → lock owner profile →
+  lock package row → re-check published, type and owner under the lock". The
+  owner-before-package order is the cross-mutation deadlock contract. Differences are
+  caller policy: the package path maps owner/type drift to an integrity failure and
+  additionally requires one release row; the release path maps every miss to not
+  found and needs only `packageId`; the package copy also carries one provably
+  unreachable clause. Costly change today: changing lock order or the consistency
+  re-check means editing two copies that must stay in step to avoid deadlocks.
+  Repair: `published-package-row.ts` owns the row projection/type and one
+  `lockPublishedPackage` returning found/not_found/integrity; the package caller keeps
+  its release probe and mapping, the release caller maps anything but found to not
+  found and compares `row.packageId`. Acceptance: one lock sequence; each caller's
+  outcomes, query order and lock order unchanged (the release path's lock select now
+  reads the full moderation row — same lock, more columns); moderation integration
+  tests and full suite green.
+  Result: one lock sequence (was two, already drifting in projection and an
+  unreachable clause); 124 moderation tests including both PGlite integration
+  suites and the full suite green.
 - T13 (item 11, TODO) — `ARTIFACT_CONSUMER_LIMIT` (120) and the window (60 s) are
   mirrored as literals in the download-metrics Lua script
   (`W/modules/registry/server/artifact-download-metrics.ts:15,70-77`); the script is not
