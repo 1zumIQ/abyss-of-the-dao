@@ -13,6 +13,7 @@ import {
   type WorkshopAuthoringBasicValueV1,
   type WorkshopAuthoringAssetsReadModelV1,
   type WorkshopAuthoringEditorBasicV1,
+  type WorkshopAuthoringMode,
 } from '@/modules/authoring/domain';
 import {
   WORKSHOP_PACKAGE_TAG_MAX_COUNT,
@@ -44,7 +45,7 @@ export interface BasicInformationFormProps {
   initial: WorkshopAuthoringEditorBasicV1;
   initialAssets: WorkshopAuthoringAssetsReadModelV1;
   editable: boolean;
-  variant?: 'full' | 'single_character';
+  variant?: WorkshopAuthoringMode;
   focusPointer?: string | null;
 }
 

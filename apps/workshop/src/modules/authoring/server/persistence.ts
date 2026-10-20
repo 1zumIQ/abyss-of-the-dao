@@ -14,7 +14,7 @@ import {
 import type { ReadonlyAuthoringDraftDataV2 } from '@/modules/content/domain/draft';
 import type { AuthoringDraftSliceAddressV2 } from '@/modules/content/domain/draft-slices';
 import type { EncodedAuthoringDraft } from '@/modules/content/server/draft-storage';
-import type { WorkshopAuthoringMode } from '@/modules/authoring/domain/quick-character-contracts';
+import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 
 export type PersistenceFailure = Readonly<{

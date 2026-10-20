@@ -26,6 +26,7 @@ import {
   projectAuthorSubmissionRejectionTransport,
 } from '@/modules/review/server/transport';
 import {
+  WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
@@ -35,7 +36,6 @@ import { z } from 'zod';
 
 import {
   WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
-  WORKSHOP_REVIEW_NO_STORE_HEADERS,
   projectWorkshopReviewHttpError,
   workshopReviewHeadResponse,
   workshopReviewHttpError,
@@ -57,14 +57,14 @@ const submissionStyleParametersSchema = z.object({
 }));
 
 const REVIEW_README_HEADERS = Object.freeze({
-  ...WORKSHOP_REVIEW_NO_STORE_HEADERS,
+  ...WORKSHOP_API_NO_STORE_HEADERS,
   'Content-Type': 'text/markdown; charset=utf-8',
   'Content-Disposition': `inline; filename="README.md"; filename*=UTF-8''README.md`,
   'Content-Security-Policy': "default-src 'none'; sandbox",
   'Cross-Origin-Resource-Policy': 'same-origin',
 } satisfies Readonly<Record<string, string>>);
 const REVIEW_SOURCE_HEADERS = Object.freeze({
-  ...WORKSHOP_REVIEW_NO_STORE_HEADERS,
+  ...WORKSHOP_API_NO_STORE_HEADERS,
   'Content-Security-Policy': "default-src 'none'; sandbox",
   'Cross-Origin-Resource-Policy': 'same-origin',
 } satisfies Readonly<Record<string, string>>);
@@ -175,7 +175,7 @@ const environment: WorkshopEnvironment = process.env;
       return workshopBrowserJsonResponse(reviewQueueTransportResponseSchemaV1, {
         schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
         data: queue,
-      }, { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
+      }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
         error,
@@ -211,7 +211,7 @@ const environment: WorkshopEnvironment = process.env;
         ),
         environment,
       );
-      return workshopBrowserJsonResponse(reviewSubmissionDetailTransportResponseSchemaV3, reviewSubmissionDetailTransportCodec.encode(detail), { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
+      return workshopBrowserJsonResponse(reviewSubmissionDetailTransportResponseSchemaV3, reviewSubmissionDetailTransportCodec.encode(detail), { headers: WORKSHOP_API_NO_STORE_HEADERS });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
         error,
@@ -247,7 +247,7 @@ const environment: WorkshopEnvironment = process.env;
       return workshopBrowserJsonResponse(
         reviewSubmissionSectionTransportResponseSchemaV2,
         reviewSubmissionSectionTransportCodec.encode(section),
-        { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS },
+        { headers: WORKSHOP_API_NO_STORE_HEADERS },
       );
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
@@ -410,7 +410,7 @@ const environment: WorkshopEnvironment = process.env;
       return workshopBrowserJsonResponse(reviewDiffDataTransportResponseSchemaV1, {
         schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
         data: diff,
-      }, { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
+      }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
         error,
@@ -446,7 +446,7 @@ const environment: WorkshopEnvironment = process.env;
       return workshopBrowserJsonResponse(authorSubmissionRejectionTransportResponseSchemaV1, {
         schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
         data: rejection,
-      }, { headers: WORKSHOP_REVIEW_NO_STORE_HEADERS });
+      }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
         error,

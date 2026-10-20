@@ -33,6 +33,7 @@ import {
 import type {
   EditorTextPosition,
   WorkshopAuthoringAssetDescriptorV1,
+  WorkshopAuthoringMode,
 } from '@/modules/authoring/domain';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
@@ -513,7 +514,7 @@ function AdvancedSettingsGroup({ children, description, extension, fields, title
 export interface WorldbookFieldsProps {
   assets?: readonly WorkshopAuthoringAssetDescriptorV1[];
   content: WorldbookDraft;
-  variant?: 'full' | 'single_character';
+  variant?: WorkshopAuthoringMode;
   disabled: boolean;
   idPrefix: string;
   onChange: (content: WorldbookDraft) => void;

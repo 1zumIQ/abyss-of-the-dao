@@ -42,8 +42,6 @@ const errorMappings = Object.freeze({
   readonly [message: string, status: number]
 >>);
 
-export const WORKSHOP_REGISTRY_NO_STORE_HEADERS = WORKSHOP_API_NO_STORE_HEADERS;
-
 export function workshopRegistryHttpError(
   code: WorkshopRegistryHttpErrorCode,
   headers?: HeadersInit,
@@ -55,7 +53,7 @@ export function workshopRegistryHttpError(
   }, {
     status,
     headers: {
-      ...WORKSHOP_REGISTRY_NO_STORE_HEADERS,
+      ...WORKSHOP_API_NO_STORE_HEADERS,
       ...Object.fromEntries(new Headers(headers)),
     },
   });

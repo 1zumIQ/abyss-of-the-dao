@@ -70,6 +70,7 @@
     "deploy:check-ip": "pnpm --filter @daoyuan/check-ip cf:deploy",
     "deploy:check-ip:check": "pnpm --filter @daoyuan/check-ip cf:check",
     "preview": "pnpm --filter @daoyuan/wiki preview",
+    "preview:error-pages": "tsx tooling/dev/error-pages-preview.ts",
     "test": "turbo run test:unit test:resolver-wasm test:workflow:cloudflare --output-logs=new-only --concurrency=1",
     "test:applause:redis": "pnpm --filter @daoyuan/wiki test:redis:provider",
     "test:redis:provider": "pnpm --filter @daoyuan/wiki test:redis:provider",

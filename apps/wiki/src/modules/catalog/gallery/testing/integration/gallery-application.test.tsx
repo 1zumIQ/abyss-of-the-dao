@@ -4,8 +4,8 @@ import { renderWithNotificationOwner as render } from '@/tooling/testing/notific
 import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
-import {
-  GalleryClient, GalleryClientProvider, } from '@/modules/catalog/gallery/client';
+import { GalleryClient } from '@/modules/catalog/gallery/client/GalleryClient';
+import { GalleryClientProvider } from '@/modules/catalog/gallery/client/gallery-client-context';
 import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';

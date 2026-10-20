@@ -5,7 +5,7 @@ import {
   createAccountDayState,
   legacyAccountDayStateSchema,
   migrateAccountDayState,
-} from './account-day-state';
+} from './applause-account-day-state';
 
 describe('account-day persistence schema', () => {
   const dayBucket = 20_280;

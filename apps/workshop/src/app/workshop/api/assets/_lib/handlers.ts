@@ -38,6 +38,7 @@ import type {
 import { assetIdSchema } from '@/modules/content/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import {
+  WORKSHOP_API_NO_STORE_HEADERS,
   WORKSHOP_API_RESPONSE_SECURITY_HEADERS,
   hasNoRequestBody,
   parseWorkshopJson,
@@ -49,7 +50,6 @@ import { reportWorkshopHttpFailure } from '@/platform/observability';
 import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 import {
-  WORKSHOP_ASSET_NO_STORE_HEADERS,
   WORKSHOP_ASSET_PREVIEW_CACHE_HEADERS,
   hasNoQueryParameters,
   projectWorkshopAssetError,
@@ -331,7 +331,7 @@ export function createWorkshopAssetUploadHttpHandlers(
       );
       return workshopBrowserJsonResponse(begunImageUploadSchemaV1, result, {
         status: 201,
-        headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
+        headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
     } catch (error) {
       return reportAssetFailure(dependencies, request, error, 'begin_upload');
@@ -372,7 +372,7 @@ export function createWorkshopAssetNormalizationHttpHandler(
         dependencies.environment,
       );
       return workshopBrowserJsonResponse(normalizedImageUploadSchemaV1, result, {
-        headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
+        headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
     } catch (error) {
       if (error instanceof WorkshopAssetFramingRejection) return error.response;
@@ -416,7 +416,7 @@ export function createWorkshopAssetAttachmentHttpHandlers(
         dependencies.environment,
       );
       return workshopBrowserJsonResponse(attachedNormalizedImageSchemaV1, result, {
-        headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
+        headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
     } catch (error) {
       return reportAssetFailure(dependencies, request, error, 'attach_image');
@@ -448,7 +448,7 @@ export function createWorkshopAssetAttachmentHttpHandlers(
         dependencies.environment,
       );
       return workshopBrowserJsonResponse(cancelledImageUploadSchemaV1, result, {
-        headers: WORKSHOP_ASSET_NO_STORE_HEADERS,
+        headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
     } catch (error) {
       return reportAssetFailure(dependencies, request, error, 'cancel_upload');

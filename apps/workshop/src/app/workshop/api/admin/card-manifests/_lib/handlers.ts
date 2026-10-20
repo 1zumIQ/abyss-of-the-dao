@@ -15,9 +15,9 @@ import {
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
+import { WORKSHOP_ADMIN_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
 
 import {
-  WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS,
   projectWorkshopPublisherAdminHttpError,
   workshopPublisherAdminHttpError,
 } from '../../_lib/http';
@@ -65,7 +65,7 @@ export function createWorkshopCardManifestAdminHttpHandlers(
         return workshopBrowserJsonResponse(
           cardManifestAdministrationResponseCodec.currentSchema,
           cardManifestAdministrationResponseCodec.encode(view),
-          { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS },
+          { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
         );
       } catch (error) {
         return mapAndReportWorkshopHttpFailure(

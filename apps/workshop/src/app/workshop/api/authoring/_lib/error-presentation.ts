@@ -5,6 +5,10 @@ import {
   type WorkshopAuthoringErrorCode,
 } from '@/modules/authoring/domain';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
+import {
+  WORKSHOP_API_TRANSPORT_ERROR_STATUSES,
+  workshopApiIdentityErrorCode,
+} from '@/app/workshop/api/_lib/http';
 
 export const workshopAuthoringErrorPresentation = {
   DRAFT_NOT_FOUND: { status: 404, message: 'The requested Workshop draft does not exist' },
@@ -45,12 +49,8 @@ export function classifyWorkshopAuthoringError(error: unknown): Readonly<{
     return { code: error.code, status: workshopAuthoringErrorPresentation[error.code].status };
   }
   if (error instanceof WorkshopIdentityError) {
-    if (error.code === 'AUTHENTICATION_REQUIRED') {
-      return { code: 'AUTHENTICATION_REQUIRED', status: 401 };
-    }
-    if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
-      return { code: 'FORBIDDEN', status: 403 };
-    }
+    const code = workshopApiIdentityErrorCode(error.code);
+    if (code) return { code, status: WORKSHOP_API_TRANSPORT_ERROR_STATUSES[code] };
   }
   return { code: 'SERVICE_UNAVAILABLE', status: 503 };
 }

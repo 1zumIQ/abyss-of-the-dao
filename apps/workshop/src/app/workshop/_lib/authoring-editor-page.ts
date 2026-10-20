@@ -1,8 +1,9 @@
 import 'server-only';
 
-import { unstable_rethrow } from 'next/navigation';
+import { redirect, unstable_rethrow } from 'next/navigation';
 import { cache } from 'react';
 
+import { authoringModeSection, workshopDraftEditorPath } from '@/modules/authoring/domain';
 import { readAuthoringEditorPageBundle } from '@/modules/authoring/server/editor-query';
 import {
   projectWorkshopAuthoringReadModelError,
@@ -12,6 +13,7 @@ import {
 } from '@/modules/authoring/server/read-model';
 import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { publicPageRoute } from '@/platform/navigation/public-page-route';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
 import { privateWorkshopPageLoader } from './private-page-loader';
@@ -50,14 +52,31 @@ const loadSelectedEditorPage = privateWorkshopPageLoader(
   }),
 );
 
-export function loadEditorPageBundle<Section extends WorkshopAuthoringEditorPageSection>(
+/**
+ * Loads one editor page and redirects a section the draft's authoring mode does
+ * not show to the section that does. `redirectSearchParams` travel with that
+ * redirect.
+ */
+export async function loadEditorPageBundle<Section extends WorkshopAuthoringEditorPageSection>(
   draftId: string,
   section: Section,
   selection?: string,
+  redirectSearchParams?: Readonly<Record<string, string | string[] | undefined>>,
 ): Promise<WorkshopAuthoringEditorPageBundle<Section> | null> {
   // Scalar cache arguments preserve request-local reuse. The query returns
   // exactly the selected page; this keeps that relation after React.cache.
-  return loadSelectedEditorPage(draftId, section, selection) as Promise<
-    WorkshopAuthoringEditorPageBundle<Section> | null
-  >;
+  const bundle = await loadSelectedEditorPage(draftId, section, selection) as
+    WorkshopAuthoringEditorPageBundle<Section> | null;
+  if (bundle && section !== 'shell') {
+    const destination = authoringModeSection(bundle.authoringMode, section);
+    if (destination !== section) {
+      const search = new URLSearchParams();
+      for (const [key, value] of Object.entries(redirectSearchParams ?? {})) {
+        if (typeof value === 'string') search.set(key, value);
+      }
+      const query = search.size > 0 ? `?${search.toString()}` : '';
+      redirect(publicPageRoute(`${workshopDraftEditorPath(draftId, destination)}${query}`));
+    }
+  }
+  return bundle;
 }
