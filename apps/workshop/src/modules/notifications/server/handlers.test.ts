@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { adminNotificationCodec, createNotificationCommandCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
 import { WorkshopIdentityError } from '@/modules/identity/domain/contracts';
 import type { SanitizedWorkshopFailure } from '@/platform/observability';
-import { reportWorkshopServerFailure } from '@/platform/observability/server';
+import { configureWorkshopServerObservability, reportWorkshopServerFailure } from '@/platform/observability/server';
 import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 import { createNotificationAdministrationHandlers } from './handlers';
 
@@ -76,10 +76,11 @@ describe('notification administration HTTP boundary', () => {
     expect((await handlers.remove(deleteRequest(), id)).status).toBe(403);
     expect(backend.remove).not.toHaveBeenCalled();
   });
-  it('reports storage failures with safe runtime facts while expected rejections stay silent', async () => {
+  it('reports storage failures with the original RPC exception while expected rejections stay silent', async () => {
     const reports: SanitizedWorkshopFailure[] = [];
     const exceptions: unknown[] = [];
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    configureWorkshopServerObservability();
     installWorkshopFailureReporter((error, context) => {
       exceptions.push(error);
       const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
@@ -112,7 +113,14 @@ describe('notification administration HTTP boundary', () => {
       }),
     ]);
     expect(failed.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
-    expect(exceptions).not.toContain(rpcFailure);
-    expect(JSON.stringify(reports)).not.toContain('123456789012345678');
+    expect((exceptions[0] as Error).cause).toBe(rpcFailure);
+    expect(JSON.parse(String(output.mock.calls[0]![0]))).toMatchObject({
+      failureId: reports[0]!.failureId,
+      exception: {
+        message: 'Notification administration storage failed',
+        cause: { message: 'Recipient 123456789012345678 unavailable', properties: { retryable: true, remote: true } },
+      },
+    });
+    expect(await failed.text()).not.toContain('123456789012345678');
   });
 });
