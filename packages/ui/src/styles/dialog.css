@@ -87,6 +87,13 @@
   }
 }
 
+@media (max-width: 40rem) {
+  .c-dialog__close {
+    min-inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .c-dialog__overlay,
   .c-dialog__content {
