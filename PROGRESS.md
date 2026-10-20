@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `160266d5c`).
 
-Iteration: 11
+Iteration: 12
 
 ## Baseline
 
@@ -60,7 +60,7 @@ leads are unverified until promoted to a task.
 7. [x] Workshop local preview → T10 (DONE) — `W/modules/local-preview` (202 files). Lead:
    `PACKAGE_RELEASE_*` diagnostic severities defined in both
    `domain/installed-package-recognition.ts` and `domain/actual-state.ts`.
-8. [ ] Workshop validation and workflow dispatch → T11 — `W/modules/validation`,
+8. [x] Workshop validation and workflow dispatch → T11 (DONE, first step; remainder noted) — `W/modules/validation`,
    `W/platform/workflow-dispatch`. Lead: `workflow-dispatch/persistence.ts:311-323`
    re-implements the validation snapshot lineage check.
 9. [ ] Workshop review, moderation, content and content-diff → T12, T14 — `W/modules/{review,moderation,content,content-diff}`.
@@ -383,9 +383,26 @@ leads are unverified until promoted to a task.
   other. Acceptance: one declaration; actual-state's code array and effect map
   element-for-element identical (verified at runtime against the previous commit with
   a temporary test, then removed); 1,017 local-preview tests and full suite green.
-- T11 (item 8, TODO) — `W/platform/workflow-dispatch/persistence.ts:310-323` re-implements
-  the snapshot lineage comparison of `W/modules/validation/server/canonical.ts:97-140`.
-  Repair: a pure validation-domain lineage predicate used by both (no new edge). 3 files.
+- T11 (item 8, DONE — `e6701470a`) — anti-pattern 1 (and 6). `W/platform/workflow-dispatch/persistence.ts:310-323`
+  (`failValidation`) re-implements the snapshot checks of
+  `W/modules/validation/server/canonical.ts` (hash, byte length, catalog hash, and the
+  five-field row-lineage comparison owned by `assertValidationSnapshotIdentityMatchesRow`,
+  used by validation persistence, run reads, submission and authoring editor query).
+  Platform may not depend on `validation.server` (no platform area depends on a module's
+  server area; the dispatch singleton is shared with publication), and the hash checks
+  need server-only crypto, so moving the whole failure writer into validation is a
+  larger redesign. First step: the lineage rule — the part that changes when a lineage
+  field is added — moves to a pure `validationSnapshotMatchesRowLineage` predicate in
+  `validation/domain` (an allowed edge for workflow-dispatch); the server assertion and
+  the dispatch check both call it. Costly change today: adding a lineage field
+  (e.g. base release) silently leaves dispatch's copy checking the old set.
+  Acceptance: one definition of the lineage comparison; check order and results
+  unchanged (catalog hash before lineage in dispatch; same error code in the server
+  assertion); canonical tests, validation integration tests and full suite green.
+  Remaining (not done): hash/byte/catalog checks stay duplicated in platform until
+  validation-specific dispatch writes move behind a validation-owned port.
+  Result: one lineage comparison (was two); 220 validation/dispatch/editor-query tests
+  and the full suite green.
 - T12 (item 9, TODO) — moderation package and release persistence repeat the
   "read hint, lock owner profile, lock package, re-check owner/type" sequence
   (`drizzle-persistence.ts:107-165`, `drizzle-release-persistence.ts:101-149`) with
