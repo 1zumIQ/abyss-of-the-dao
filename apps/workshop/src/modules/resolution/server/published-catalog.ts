@@ -8,13 +8,13 @@ import {
 import semver from 'semver';
 
 import {
-  compareBinaryText,
   trustedCardManifestSchemaV1,
   trustedCatalogSnapshotDataSchemaV1,
   type TrustedCardManifestV1,
   type TrustedCatalogSnapshotDataV1,
   type TrustedPackageV1,
-} from '@/modules/resolution/domain';
+} from '@/modules/resolution/domain/contracts';
+import { compareBinaryText } from '@/modules/resolution/domain/graph';
 
 import type { WorkshopTrustedPackageCatalogReadPort } from './trusted-package-catalog';
 

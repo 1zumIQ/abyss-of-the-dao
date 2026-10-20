@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain';
+import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain/contracts';
 import { WorkshopValidationError } from '@/modules/validation/domain';
 
 import { deepFreeze } from './deep-freeze';
