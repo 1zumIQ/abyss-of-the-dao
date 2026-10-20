@@ -1,7 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   eq,
@@ -11,6 +9,7 @@ import {
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
+import { canonicalJsonSha256 } from '@/platform/canonical-hash';
 import {
   workshopBlobCleanupRuns,
   workshopPublicationAttempts,
@@ -228,9 +227,8 @@ function isExactObject(
 
 function exactSourceMatches(request: AdoptionRows['requests'][number], candidate: WorkshopRegistryHistoryAdoptionCandidate): boolean {
   try {
-    const hash = (envelope: unknown) => createHash('sha256').update(requireCanonicalJson(envelope)).digest('hex');
-    return hash(request.sourceEnvelope) === request.sourceHash
-      && hash(candidate.sourceEnvelope) === candidate.sourceHash
+    return canonicalJsonSha256(request.sourceEnvelope) === request.sourceHash
+      && canonicalJsonSha256(candidate.sourceEnvelope) === candidate.sourceHash
       && canonicalEqual(registrySnapshotPublicationSourceCodec.decode(request.sourceEnvelope).data,
         registrySnapshotPublicationSourceCodec.decode(candidate.sourceEnvelope).data);
   } catch { return false; }
