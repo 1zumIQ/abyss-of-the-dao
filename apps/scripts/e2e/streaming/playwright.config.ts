@@ -5,8 +5,8 @@ import { defineConfig, devices } from '@playwright/test';
  * Used by `pnpm test:e2e:streaming-perf`.
  */
 export default defineConfig({
-  testDir: './e2e',
-  testMatch: 'streaming-perf-harness.spec.ts',
+  testDir: '.',
+  testMatch: 'perf-harness.spec.ts',
   outputDir: '/tmp/daoyuan-playwright-streaming-perf-results',
   timeout: 180_000,
   expect: {
