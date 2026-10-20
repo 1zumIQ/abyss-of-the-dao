@@ -160,9 +160,9 @@
 [data-slot="sheet-close"].c-workshop-overlay__close {
   top: var(--space-4);
   right: var(--space-4);
-  width: 2.75rem;
-  height: 2.75rem;
-  min-height: 2.75rem;
+  /* Same as the shared .c-dialog__close; the Workshop touch-target rule enlarges it on mobile. */
+  width: 2.25rem;
+  height: 2.25rem;
   padding: 0;
   border: 0.0625rem solid transparent;
   border-radius: var(--radius-md);

@@ -1,0 +1,31 @@
+/* Embedded status dialog or page around the shared state panel. Load after
+   @daoyuan/ui/state-panel.css so the embedded spacing wins. */
+.c-embed-status {
+  inline-size: min(32rem, 100%);
+}
+
+/* The modal is centered, so an expandable report gets a fixed dialog height and
+   scrolls inside the panel; opening it never re-centers the summary. */
+.c-embed-status:has(.c-state-panel__details) {
+  block-size: min(40rem, calc(100dvh - clamp(1.5rem, 6vw, 3rem)));
+}
+
+.c-embed-status__panel {
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(4.5rem, 12vw, 5.25rem) clamp(1.25rem, 5vw, 2rem) 2rem;
+}
+
+.c-embed-status--page {
+  inline-size: 100%;
+  min-block-size: 100dvh;
+  color: var(--text);
+  background: var(--panel-strong);
+}
+
+.c-embed-status--page .c-embed-status__panel {
+  overflow: visible;
+  padding: clamp(3rem, 12dvh, 7rem) clamp(1rem, 4vw, 1.5rem) 3rem;
+}

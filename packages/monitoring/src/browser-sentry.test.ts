@@ -4,13 +4,14 @@ import type { Envelope, ErrorEvent } from '@sentry/core';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  WORKSHOP_ERROR_REPORTING_STORAGE_KEY,
-  writeWorkshopErrorReportingPreference,
-} from './error-reporting-preference';
+  guardConsentedBrowserTransport,
+  sanitizeConsentedBrowserSentryEvent,
+} from '@daoyuan/monitoring/browser-sentry';
 import {
-  guardWorkshopBrowserTransport,
-  sanitizeConsentedWorkshopBrowserSentryEvent,
-} from './sentry-privacy';
+  ERROR_REPORTING_STORAGE_KEY,
+  writeErrorReportingPreference,
+} from '@daoyuan/monitoring/error-reporting-preference';
+import { redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
 
 function envelope(event: ErrorEvent, attachment?: string): Envelope {
   return [{}, [
@@ -20,13 +21,15 @@ function envelope(event: ErrorEvent, attachment?: string): Envelope {
 }
 
 beforeEach(() => {
-  writeWorkshopErrorReportingPreference(false);
+  writeErrorReportingPreference(false);
   window.localStorage.clear();
 });
 
-describe('Workshop browser error privacy', () => {
+const sanitize = (event: ErrorEvent) => redactSentryEventUrlQueries(event);
+
+describe('consented browser Sentry delivery', () => {
   it('retains consented exception context and browser capabilities', () => {
-    writeWorkshopErrorReportingPreference(true);
+    writeErrorReportingPreference(true);
     const secret = 'private content outside the exception';
     const error = new TypeError('role error');
     const frame = { filename: 'https://example.test/error.js?details=private', function: 'apply', lineno: 17 };
@@ -46,7 +49,7 @@ describe('Workshop browser error privacy', () => {
         stacktrace: { frames: [{ ...frame, context_line: secret, vars: { secret } }] },
       }] },
     };
-    const sent = sanitizeConsentedWorkshopBrowserSentryEvent(event, { originalException: error });
+    const sent = sanitizeConsentedBrowserSentryEvent(event, { originalException: error }, sanitize);
 
     expect(sent).toMatchObject(event);
     expect(sent?.contexts?.client).toMatchObject({ userAgent: navigator.userAgent });
@@ -54,17 +57,17 @@ describe('Workshop browser error privacy', () => {
 
   it('sends approved errors with attachments and rechecks consent when sending', async () => {
     const delivered: Envelope[] = [];
-    const transport = guardWorkshopBrowserTransport({
+    const transport = guardConsentedBrowserTransport({
       send: async value => { delivered.push(value); return {}; },
       flush: async () => true,
     });
     const error = new Error('reportable error');
     const event: ErrorEvent = { type: undefined, exception: { values: [{ type: error.name, value: error.message }] } };
-    const prepare = () => sanitizeConsentedWorkshopBrowserSentryEvent(event, { originalException: error })!;
+    const prepare = () => sanitizeConsentedBrowserSentryEvent(event, { originalException: error }, sanitize)!;
     expect(prepare()).toBeNull();
-    writeWorkshopErrorReportingPreference(true);
+    writeErrorReportingPreference(true);
     const hint = { originalException: error, attachments: [{ filename: 'private.txt', data: 'private' }] };
-    const sanitized = sanitizeConsentedWorkshopBrowserSentryEvent(event, hint)!;
+    const sanitized = sanitizeConsentedBrowserSentryEvent(event, hint, sanitize)!;
     expect(hint.attachments).toEqual([{ filename: 'private.txt', data: 'private' }]);
     await transport.send(envelope(event));
     await transport.send(envelope(sanitized, 'private attachment'));
@@ -75,13 +78,13 @@ describe('Workshop browser error privacy', () => {
     await transport.send(envelope(allowed));
 
     for (const revoke of [
-      () => writeWorkshopErrorReportingPreference(false),
-      () => window.localStorage.setItem(WORKSHOP_ERROR_REPORTING_STORAGE_KEY, '{'),
+      () => writeErrorReportingPreference(false),
+      () => window.localStorage.setItem(ERROR_REPORTING_STORAGE_KEY, '{'),
     ]) {
       const queued = prepare();
       revoke();
       await transport.send(envelope(queued));
-      writeWorkshopErrorReportingPreference(true);
+      writeErrorReportingPreference(true);
       await transport.send(envelope(queued));
     }
     expect(delivered).toHaveLength(2);

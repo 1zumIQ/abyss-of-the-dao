@@ -901,10 +901,6 @@ a.c-pub-byline:hover strong {
   text-underline-offset: 0.2em;
 }
 
-.c-pub-missing {
-  margin-block: var(--space-8);
-}
-
 .c-pub-markdown-image-note {
   display: inline-flex;
   padding: var(--space-2) var(--space-3);

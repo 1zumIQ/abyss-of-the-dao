@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseSentryDsn, redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
+import { parseSentryDsn, readEnabledSentryDsn, redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
 
 describe('public Sentry destinations', () => {
   it('accepts a canonical public HTTPS DSN', () => {
@@ -21,6 +21,14 @@ describe('public Sentry destinations', () => {
     'https://public_key@sentry.example/42#',
   ])('rejects an invalid or noncanonical destination: %s', (dsn) => {
     expect(parseSentryDsn(dsn)).toBeNull();
+  });
+
+  it.each(['false', 'TRUE', undefined])('keeps a browser reporter disabled with flag %s', (enabled) => {
+    expect(readEnabledSentryDsn(enabled, 'https://public_key@sentry.example/42')).toBeNull();
+  });
+
+  it.each(['https://public_key@sentry.example/42', 'invalid'])('applies the destination policy when a browser reporter is enabled: %s', (dsn) => {
+    expect(readEnabledSentryDsn('true', dsn)).toBe(dsn === 'invalid' ? null : dsn);
   });
 });
 

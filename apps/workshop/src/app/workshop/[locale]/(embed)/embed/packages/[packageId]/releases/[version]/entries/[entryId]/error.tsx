@@ -6,10 +6,12 @@ import { messages } from '@/modules/shell/application-messages';
 import { useEffect } from 'react';
 
 import { postEmbedError } from '@daoyuan/catalog/embed/ui/modal-bridge';
+import { EmbedStatus } from '@daoyuan/catalog/embed/ui/status';
+import { Button } from '@daoyuan/ui/button';
+import { CircleAlert } from 'lucide-react';
 
-import {
-  WorkshopEmbedStatus,
-} from '@/modules/registry/ui/client/WorkshopEmbedStatus';
+import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
+import { useWorkshopRouteFailureId } from '@/modules/shell/ui/WorkshopRouteError';
 
 export default function WorkshopModalEntryEmbedError({
   error,
@@ -19,24 +21,23 @@ export default function WorkshopModalEntryEmbedError({
   unstable_retry: () => void;
 }>) {
   const translateCopy = useTranslations(messages);
+  const failureId = useWorkshopRouteFailureId(error, 'registry', 'render_embed_entry');
   useEffect(() => {
-    console.error(error);
     postEmbedError('Workshop embed failed', '/workshop/embed/error');
   }, [error]);
 
   return (
-    <WorkshopEmbedStatus
+    <EmbedStatus
       canonicalPath="/workshop/embed/error"
+      icon={<CircleAlert strokeWidth={1.5} />}
       title={translateCopy("workshopmodalentryembederror.thisWorkshopEntryCouldNotBeOpened")}
       description={translateCopy("workshopmodalentryembederror.youCanContinueBrowsingTheOriginalPage")}
       action={(
-        <button
-          className="c-workshop-embed-status__action"
-          type="button"
-          onClick={unstable_retry}
-        >
-          {translateCopy("workshopembedaccessgate.tryAgain")}</button>
+        <Button type="button" onClick={unstable_retry}>
+          {translateCopy("workshopembedaccessgate.tryAgain")}
+        </Button>
       )}
+      details={<WorkshopFailureDetails failureId={failureId} operation="render_embed_entry" />}
     />
   );
 }
