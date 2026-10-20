@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
 import type { SavedAuthoringDraft } from '@/modules/authoring/domain/contracts';
 import { requireWorkshopAuthoringChangedSliceSizes } from '@/modules/authoring/domain/section-size';
 import {
@@ -93,7 +94,7 @@ export type LockedEditableDraft = Readonly<{
   workItemId: string;
   packageRecordId: string;
   packageType: 'dlc' | 'mod';
-  authoringMode: 'full' | 'single_character';
+  authoringMode: WorkshopAuthoringMode;
   revision: number;
   updatedAt: Date;
   draft: ReadonlyAuthoringDraftDataV2;
