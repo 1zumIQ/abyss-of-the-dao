@@ -17,13 +17,15 @@ import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 import { packageVersionSchema } from '@/modules/content/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
-import { readWorkshopRouteParameters } from '@/app/workshop/api/_lib/http';
+import {
+  WORKSHOP_API_NO_STORE_HEADERS,
+  readWorkshopRouteParameters,
+} from '@/app/workshop/api/_lib/http';
 
 import {
   WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS,
 } from './contracts';
 import {
-  WORKSHOP_REGISTRY_NO_STORE_HEADERS,
   projectWorkshopRegistryHttpError,
   workshopRegistryHttpError,
 } from './http';
@@ -38,7 +40,7 @@ const artifactParametersSchema = z.strictObject({
 
 function privateHeaders(): Headers {
   return new Headers({
-    ...WORKSHOP_REGISTRY_NO_STORE_HEADERS,
+    ...WORKSHOP_API_NO_STORE_HEADERS,
     'Referrer-Policy': 'no-referrer',
   });
 }

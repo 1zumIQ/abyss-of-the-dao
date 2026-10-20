@@ -24,6 +24,7 @@ import type {
 import { publisherIdSchema } from '@/modules/content/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import {
+  WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
   parseWorkshopJson,
   readWorkshopRouteParameters,
@@ -45,7 +46,6 @@ import {
 } from '@/app/workshop/_lib/request-identity-runtime';
 
 import {
-  WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS,
   projectWorkshopPublisherAdminHttpError,
   workshopPublisherAdminHttpError,
 } from './http';
@@ -240,7 +240,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
       return workshopBrowserJsonResponse(workshopPublisherListResponseSchemaV1, {
         schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
         data: model,
-      }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
+      }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_publishers', projectWorkshopPublisherAdminHttpError, request);
     }
@@ -268,7 +268,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
       return workshopBrowserJsonResponse(workshopPublisherDetailResponseSchemaV1, {
         schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
         data: model,
-      }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
+      }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'administration', 'get_publisher', projectWorkshopPublisherAdminHttpError, request);
     }
@@ -296,7 +296,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
       return workshopBrowserJsonResponse(workshopPublisherPunishmentHistoryResponseSchemaV1, {
         schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
         data: model,
-      }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
+      }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_punishments', projectWorkshopPublisherAdminHttpError, request);
     }
@@ -324,7 +324,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
       return workshopBrowserJsonResponse(workshopPublisherReleaseHistoryResponseSchemaV1, {
         schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
         data: model,
-      }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
+      }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_releases', projectWorkshopPublisherAdminHttpError, request);
     }
@@ -352,7 +352,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
       return workshopBrowserJsonResponse(workshopPublisherRoleHistoryResponseSchemaV1, {
         schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
         data: model,
-      }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
+      }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_role_history', projectWorkshopPublisherAdminHttpError, request);
     }
@@ -390,7 +390,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
       return workshopBrowserJsonResponse(workshopPublisherAdminMutationResponseSchemaV1, {
         schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
         data: result,
-      }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
+      }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'administration', 'set_publisher_status', projectWorkshopPublisherAdminHttpError, request);
     }
@@ -440,7 +440,7 @@ export function createWorkshopPublisherAdminHttpHandlers(
       return workshopBrowserJsonResponse(workshopPublisherAdminMutationResponseSchemaV1, {
         schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
         data: result,
-      }, { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS });
+      }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
         error,

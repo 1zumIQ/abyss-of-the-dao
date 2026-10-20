@@ -29,6 +29,7 @@ import {
   unwrapReviewPersistence,
 } from '@/modules/review/server/review-access';
 import {
+  WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
@@ -37,7 +38,6 @@ import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
 import { z } from 'zod';
 
 import {
-  WORKSHOP_REVIEW_NO_STORE_HEADERS,
   projectWorkshopReviewHttpError,
   workshopReviewHttpError,
 } from './http';
@@ -59,7 +59,7 @@ const previewResultSchema = z.strictObject({
 });
 
 const REVIEW_PREVIEW_HEADERS = Object.freeze({
-  ...WORKSHOP_REVIEW_NO_STORE_HEADERS,
+  ...WORKSHOP_API_NO_STORE_HEADERS,
   'Content-Security-Policy': "default-src 'none'; sandbox",
   'Cross-Origin-Resource-Policy': 'same-origin',
 } satisfies Readonly<Record<string, string>>);

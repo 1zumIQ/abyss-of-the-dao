@@ -18,7 +18,11 @@ import { WorkshopIdentityError } from '@/modules/identity/domain';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
-  workshopApiJsonErrorCodeSchema,
+  workshopApiErrorMapping,
+  workshopApiIdentityErrorCode,
+  workshopApiTransportErrorCodeSchema,
+  workshopApiTransportErrors,
+  type WorkshopApiErrorMapping,
 } from '@/app/workshop/api/_lib/http';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -31,18 +35,8 @@ import type {
 export const WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION =
   WorkshopValidationProtocolSchemaVersion;
 
-const workshopValidationTransportErrorCodeSchema = z.union([
-  workshopApiJsonErrorCodeSchema,
-  z.enum([
-    'AUTHENTICATION_REQUIRED',
-    'FORBIDDEN',
-    'NOT_FOUND',
-    'SERVICE_UNAVAILABLE',
-  ]),
-]);
-
 const workshopValidationHttpErrorCodeSchema = z.union([
-  workshopValidationTransportErrorCodeSchema,
+  workshopApiTransportErrorCodeSchema,
   workshopValidationErrorCodeSchema,
 ]);
 
@@ -58,48 +52,11 @@ export type WorkshopValidationHttpErrorCode = z.infer<
   typeof workshopValidationHttpErrorCodeSchema
 >;
 
-type ErrorMapping = Readonly<{
-  message: string;
-  status: number;
-}>;
-
-const transportErrors: Readonly<Record<
-  z.infer<typeof workshopValidationTransportErrorCodeSchema>,
-  ErrorMapping
->> = Object.freeze({
-  INVALID_REQUEST: {
-    message: 'The Workshop validation request is invalid',
-    status: 400,
-  },
-  PAYLOAD_TOO_LARGE: {
-    message: 'The Workshop validation request is too large',
-    status: 413,
-  },
-  UNSUPPORTED_MEDIA_TYPE: {
-    message: 'The Workshop validation request media type is not supported',
-    status: 415,
-  },
-  AUTHENTICATION_REQUIRED: {
-    message: 'A verified Discord session is required',
-    status: 401,
-  },
-  FORBIDDEN: {
-    message: 'The Workshop validation operation is not permitted',
-    status: 403,
-  },
-  NOT_FOUND: {
-    message: 'The requested Workshop validation endpoint does not exist',
-    status: 404,
-  },
-  SERVICE_UNAVAILABLE: {
-    message: 'The Workshop validation service is temporarily unavailable',
-    status: 503,
-  },
-});
+const transportErrors = workshopApiTransportErrors('validation');
 
 const validationErrors: Readonly<Record<
   WorkshopValidationErrorCode,
-  ErrorMapping
+  WorkshopApiErrorMapping
 >> = Object.freeze({
   DRAFT_NOT_FOUND: {
     message: 'The requested Workshop draft does not exist',
@@ -163,8 +120,6 @@ const validationErrors: Readonly<Record<
   },
 });
 
-export const WORKSHOP_VALIDATION_NO_STORE_HEADERS = WORKSHOP_API_NO_STORE_HEADERS;
-
 export function workshopSubmitDraftHttpResponse(
   outcome: SubmitDraftOutcomeV1,
 ): Response {
@@ -178,7 +133,7 @@ export function workshopSubmitDraftHttpResponse(
       response,
       {
       status: outcome.submission.changed ? 201 : 200,
-      headers: WORKSHOP_VALIDATION_NO_STORE_HEADERS,
+      headers: WORKSHOP_API_NO_STORE_HEADERS,
       },
     );
   }
@@ -188,7 +143,7 @@ export function workshopSubmitDraftHttpResponse(
       response,
       {
       status: 422,
-      headers: WORKSHOP_VALIDATION_NO_STORE_HEADERS,
+      headers: WORKSHOP_API_NO_STORE_HEADERS,
       },
     );
   }
@@ -198,7 +153,7 @@ export function workshopSubmitDraftHttpResponse(
       response,
       {
       status: 503,
-      headers: WORKSHOP_VALIDATION_NO_STORE_HEADERS,
+      headers: WORKSHOP_API_NO_STORE_HEADERS,
       },
     );
   }
@@ -208,7 +163,7 @@ export function workshopSubmitDraftHttpResponse(
     {
     status: 202,
     headers: {
-      ...WORKSHOP_VALIDATION_NO_STORE_HEADERS,
+      ...WORKSHOP_API_NO_STORE_HEADERS,
       Location: `/workshop/api/validation-runs/${outcome.run.validationRunId}`,
     },
     },
@@ -219,13 +174,7 @@ export function workshopValidationHttpError(
   code: WorkshopValidationHttpErrorCode,
   status?: number,
 ): Response {
-  const mapping = (
-    validationErrors as Readonly<Partial<
-      Record<WorkshopValidationHttpErrorCode, ErrorMapping>
-    >>
-  )[code]
-    ?? transportErrors[code as keyof typeof transportErrors]
-    ?? transportErrors.SERVICE_UNAVAILABLE;
+  const mapping = workshopApiErrorMapping(code, validationErrors, transportErrors);
   return workshopBrowserJsonResponse(workshopValidationHttpErrorSchemaV1, {
     schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
     data: {
@@ -234,7 +183,7 @@ export function workshopValidationHttpError(
     },
   }, {
     status: status ?? mapping.status,
-    headers: WORKSHOP_VALIDATION_NO_STORE_HEADERS,
+    headers: WORKSHOP_API_NO_STORE_HEADERS,
   });
 }
 
@@ -276,7 +225,7 @@ export function projectWorkshopValidationHttpError(
     const candidate = String(error.code);
     const parsedCode = workshopValidationHttpErrorCodeSchema.safeParse(candidate);
     const mapping = (
-      validationErrors as Readonly<Record<string, ErrorMapping | undefined>>
+      validationErrors as Readonly<Record<string, WorkshopApiErrorMapping | undefined>>
     )[candidate];
     if (parsedCode.success && mapping) {
       code = parsedCode.data;
@@ -284,12 +233,7 @@ export function projectWorkshopValidationHttpError(
     }
   }
   else if (error instanceof WorkshopIdentityError) {
-    if (error.code === 'AUTHENTICATION_REQUIRED') {
-      code = 'AUTHENTICATION_REQUIRED';
-    }
-    else if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
-      code = 'FORBIDDEN';
-    }
+    code = workshopApiIdentityErrorCode(error.code) ?? code;
   }
   const response = workshopValidationHttpError(code, status);
   return Object.freeze({

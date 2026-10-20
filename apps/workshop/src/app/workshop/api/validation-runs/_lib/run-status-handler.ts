@@ -16,12 +16,12 @@ import {
   workshopReadOnlyRequestIdentity,
 } from '@/modules/identity/server/read-only-request-identity';
 import {
+  WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import {
   WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
-  WORKSHOP_VALIDATION_NO_STORE_HEADERS,
   projectWorkshopValidationHttpError,
   workshopValidationHttpError,
 } from '@/app/workshop/api/validation/_lib/http';
@@ -75,7 +75,7 @@ export async function handleWorkshopValidationRunStatus(
         schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
         data: projectWorkshopAuthorValidationRunTransport(outcome.result),
       },
-      { headers: WORKSHOP_VALIDATION_NO_STORE_HEADERS },
+      { headers: WORKSHOP_API_NO_STORE_HEADERS },
     );
   }
   catch (error) {

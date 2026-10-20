@@ -8,7 +8,12 @@ import {
   workshopAuthoringHttpError,
   workshopAuthoringHttpFailure,
 } from './http';
-import { hasNoQueryParameters, hasNoRequestBody } from '../../_lib/http';
+import {
+  WORKSHOP_API_TRANSPORT_ERROR_STATUSES,
+  hasNoQueryParameters,
+  hasNoRequestBody,
+  workshopApiIdentityErrorCode,
+} from '../../_lib/http';
 
 export type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 export type DynamicParameters = Readonly<Record<string, string | readonly string[]>>;
@@ -33,11 +38,9 @@ export function preflightAuthoringRead(
 
 function mapAuthoringReadError(error: unknown) {
   if (error instanceof WorkshopIdentityError) {
-    if (error.code === 'AUTHENTICATION_REQUIRED') {
-      return workshopAuthoringHttpFailure('AUTHENTICATION_REQUIRED', 401);
-    }
-    if (error.code === 'PROFILE_BANNED' || error.code === 'FORBIDDEN') {
-      return workshopAuthoringHttpFailure('FORBIDDEN', 403);
+    const code = workshopApiIdentityErrorCode(error.code);
+    if (code) {
+      return workshopAuthoringHttpFailure(code, WORKSHOP_API_TRANSPORT_ERROR_STATUSES[code]);
     }
   }
   if (error instanceof WorkshopAuthoringReadModelError) {
