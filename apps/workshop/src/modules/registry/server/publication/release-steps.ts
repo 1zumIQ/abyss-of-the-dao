@@ -303,7 +303,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
 
   async function claimReleaseRequest(
     input: Parameters<WorkshopRegistryPublicationWorkflowStepService[
-      'publishRegistrySnapshot'
+      'commitRegistrySnapshot'
     ]>[0],
   ) {
     const publicationFence = publicationBusiness.parseExecutionFence(input.fence);
@@ -477,15 +477,6 @@ export function createRegistryReleasePublicationSteps<Transaction>(
     );
   }
 
-  async function publishRegistrySnapshot(
-    input: Parameters<WorkshopRegistryPublicationWorkflowStepService[
-      'publishRegistrySnapshot'
-    ]>[0],
-  ): Promise<PublicationWorkflowPublishRegistryResult> {
-    await sealRegistrySnapshot(input);
-    return commitRegistrySnapshot(input);
-  }
-
   async function recordExecutionFailure(
     rawRecord: Parameters<WorkshopRegistryPublicationWorkflowStepService[
       'recordExecutionFailure'
@@ -600,7 +591,6 @@ export function createRegistryReleasePublicationSteps<Transaction>(
     prepareRegistryPublication,
     sealRegistrySnapshot,
     commitRegistrySnapshot,
-    publishRegistrySnapshot,
     recordExecutionFailure,
   });
 }
