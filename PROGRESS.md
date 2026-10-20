@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `61443a891`).
 
-Iteration: 8
+Iteration: 9
 
 ## Baseline
 
@@ -50,7 +50,7 @@ leads are unverified until promoted to a task.
 5. [x] Admin query/URL codecs — reviewed, no substantiated problem: page URLs and the shipped API URLs are separate contracts with different strictness (API accepts `limit`/`schemaVersion`; pages pin `limit` 50 and reject repeated keys); the page codecs changed once since 2026-07-01, so sharing one codec would couple two contracts for a change cost that has not occurred. — `W/modules/administration/{routes,ui/data}`,
    `W/app/workshop/[locale]/(site)/(private)/admin/_lib`, `W/modules/client-data/domain/keys.ts`.
    Lead: each list query encoded/decoded in four places.
-6. [ ] Workshop authoring (package-id split → T7 DONE; remaining leads pending) — `W/modules/authoring` (272 files). Leads: package-id split
+6. [ ] Workshop authoring (package-id split → T7 DONE; mutation failure rule → T8 DONE; draft-tool API and dead constants pending) — `W/modules/authoring` (272 files). Leads: package-id split
    (`mod:<publisher>.<name>`) re-implemented in `authoring/server/draft-diff.ts:57-77`,
    `validation/domain/submission-content.ts:315-333`, `review/server/transport.ts:120-127`
    (grammar owner `content/domain/manifest.ts`); mutation-failure classification
@@ -322,6 +322,33 @@ leads are unverified until promoted to a task.
   slicing outside `content/domain/manifest.ts`. 381 focused tests (validation
   domain, review server, Registry domain, content domain, draft diff), module
   boundaries and the full suite green.
+
+### T8 — One classifier for uncertain vs definitive mutation failures
+
+- Status: DONE — `3df0ab564`
+- Anti-pattern: 1 (duplicated client rule with drifting spelling).
+- Paths: `W/modules/authoring/ui/api/request.ts:65-67,142-150` (owner of mutation HTTP
+  classification), `W/modules/authoring/ui/api/image-upload.ts:155-164`.
+- Evidence: both decide "a 5xx response leaves the mutation outcome uncertain
+  (`DraftMutationRequestError(..., uncertain=true)`) unless the code is the definitive
+  `NORMALIZATION_PROVIDER_UNAVAILABLE`; otherwise raise `WorkshopAuthoringApiError`".
+  `request.ts` names the rule `isCommittedMutationFailure`; the XHR upload path inlines
+  `code !== 'NORMALIZATION_PROVIDER_UNAVAILABLE'`. Callers: every authoring mutation
+  through `requestDecodedData`, and `normalizeImageUpload` (raw XHR for progress).
+  The uncertain flag drives save-result confirmation in
+  `state/draft-mutation-coordinator.ts:416,579` and `failures.ts:110`.
+- Costly change today: declaring another definitive server failure (or changing the
+  5xx rule) must be mirrored in the upload path, otherwise uploads ask the user to
+  confirm an outcome the server already reported as failed (or vice versa).
+- Repair: export `mutationFailureError(status, code, message, failureId, retryAfter)`
+  from `request.ts`; both paths throw/reject its result. The upload path keeps passing
+  no Retry-After (null), exactly as before.
+- Acceptance: the definitive-failure rule exists once; error classes, `uncertain`,
+  `code`, `failureId` and `retryAfterMilliseconds` unchanged for every status/code;
+  authoring UI API tests and full suite green.
+- Result: one exported classifier replaces the private `isCommittedMutationFailure`
+  helper and the inline upload copy (2 files, net −4 lines). 467 authoring UI tests
+  and the full suite green.
 
 ## Decisions needed
 
