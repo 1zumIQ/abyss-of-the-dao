@@ -12,7 +12,7 @@ import {
   datasetLoreIndexCodec,
   type DatasetLoreIndex,
 } from '@daoyuan/catalog-data/artifacts';
-import { MAX_TERM_SUMMARY_CHARS, TERM_SUMMARY_PROMPT_VERSION } from './term-summary-prompt';
+import { MAX_TERM_SUMMARY_CHARS, TERM_SUMMARY_PROMPT_VERSION } from './prompt';
 import {
   decodeOpenAiCompatibleSummaryResponse,
   decodeTermSummaryFile,
@@ -31,7 +31,7 @@ import {
   writeTermSummaryFile,
   type TermSummaryFile,
   type TermSummaryLlmClient,
-} from './generate-term-summaries';
+} from './generate';
 
 const fixtureNow = new Date('2026-07-07T00:00:00.000Z');
 

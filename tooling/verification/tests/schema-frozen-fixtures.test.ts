@@ -129,7 +129,7 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/catalog/src/terms/index/term-index-codec.ts': 'term index flat v1/v2 + envelope v3',
   'packages/catalog-data/src/applause/applause-character-registry.ts':
     'public registry flat v1 + v2',
-  'packages/catalog-data/src/terms/term-summary-contract.ts': 'term summary flat v1 + v2',
+  'packages/catalog-data/src/term-summaries/contracts.ts': 'term summary flat v1 + v2',
   'packages/catalog-data/src/workshop/card-manifests/definition/contracts.ts':
     'card manifest v1 envelope',
   // apps/workshop
