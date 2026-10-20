@@ -15,12 +15,12 @@ import {
 
 import {
   createMaterializedRegistryPublicReader,
-} from './materialized-public-reader';
+} from './public-reader';
 import {
   MaterializedReleaseDocumentReadError,
   type MaterializedReleaseDocumentByteFetcher,
-} from './materialized-release-document';
-import type { MaterializedRegistrySnapshot } from './materialized-registry-reader';
+} from './release-document';
+import type { MaterializedRegistrySnapshot } from './registry-reader';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.public_reader`;

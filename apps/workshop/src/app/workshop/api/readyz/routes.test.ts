@@ -20,7 +20,7 @@ vi.mock('@/modules/monitoring/server/readiness', () => ({
   probeWorkshopDownloadsReadiness: readinessProbes.downloads,
 }));
 
-import { MaterializedRegistryReadError } from '@/modules/registry/server/materialized-registry-reader';
+import { MaterializedRegistryReadError } from '@/modules/registry/server/materialized/registry-reader';
 import {
   configureWorkshopServerObservability,
   installWorkshopFailureReporter,

@@ -13,7 +13,7 @@ import type {
 import type {
   MaterializedArtifactAdmissionLoader,
   MaterializedArtifactAdmissionV1,
-} from './materialized-artifact';
+} from './materialized/artifact';
 import type {
   PrivateArtifactFactV1,
 } from './private-artifact-fact';

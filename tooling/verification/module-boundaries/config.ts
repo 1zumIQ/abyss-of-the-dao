@@ -2754,9 +2754,9 @@ const workshopEntries: PublicEntryDefinition[] = [
     importPath: '@/modules/registry/server',
     additionalEntries: [
       { entryFile: 'apps/workshop/src/modules/registry/server/publication/signer.ts', importPath: '@/modules/registry/server/publication/signer' },
-      { entryFile: 'apps/workshop/src/modules/registry/server/materialized-opening-directory.ts', importPath: '@/modules/registry/server/materialized-opening-directory' },
-      { entryFile: 'apps/workshop/src/modules/registry/server/materialized-registry-reader.ts', importPath: '@/modules/registry/server/materialized-registry-reader' },
-      { entryFile: 'apps/workshop/src/modules/registry/server/materialized-artifact.ts', importPath: '@/modules/registry/server/materialized-artifact' },
+      { entryFile: 'apps/workshop/src/modules/registry/server/materialized/opening-directory.ts', importPath: '@/modules/registry/server/materialized/opening-directory' },
+      { entryFile: 'apps/workshop/src/modules/registry/server/materialized/registry-reader.ts', importPath: '@/modules/registry/server/materialized/registry-reader' },
+      { entryFile: 'apps/workshop/src/modules/registry/server/materialized/artifact.ts', importPath: '@/modules/registry/server/materialized/artifact' },
       { entryFile: 'apps/workshop/src/modules/registry/server/artifact-download-service.ts', importPath: '@/modules/registry/server/artifact-download-service' },
       { entryFile: 'apps/workshop/src/modules/registry/server/opening-directory-http.ts', importPath: '@/modules/registry/server/opening-directory-http' },
       {
@@ -2818,14 +2818,14 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/server/materialized-runtime.ts',
-        importPath: '@/modules/registry/server/materialized-runtime',
+          'apps/workshop/src/modules/registry/server/materialized/runtime.ts',
+        importPath: '@/modules/registry/server/materialized/runtime',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/server/materialized-public-reader.ts',
+          'apps/workshop/src/modules/registry/server/materialized/public-reader.ts',
         importPath:
-          '@/modules/registry/server/materialized-public-reader',
+          '@/modules/registry/server/materialized/public-reader',
       },
       {
         entryFile:
@@ -2856,8 +2856,8 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/registry/server/consumer-preview-access',
       },
       {
-        entryFile: 'apps/workshop/src/modules/registry/server/materialized-release-document.ts',
-        importPath: '@/modules/registry/server/materialized-release-document',
+        entryFile: 'apps/workshop/src/modules/registry/server/materialized/release-document.ts',
+        importPath: '@/modules/registry/server/materialized/release-document',
       },
       {
         entryFile: 'apps/workshop/src/modules/registry/server/entry-preview-http.ts',

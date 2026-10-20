@@ -18,7 +18,7 @@ import {
 import type {
   MaterializedRegistryReader,
   MaterializedRegistrySnapshot,
-} from './materialized-registry-reader';
+} from './registry-reader';
 
 export type MaterializedOpeningDirectoryByteFetcher = (
   url: string,

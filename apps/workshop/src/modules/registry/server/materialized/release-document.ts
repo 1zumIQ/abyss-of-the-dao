@@ -20,7 +20,7 @@ import type {
 import {
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
 } from '@/modules/registry/domain/snapshot-verification';
-import type { MaterializedRegistrySnapshot } from './materialized-registry-reader';
+import type { MaterializedRegistrySnapshot } from './registry-reader';
 
 export type MaterializedReleaseDocumentFetchOptions = Readonly<{
   cache: 'force-cache';

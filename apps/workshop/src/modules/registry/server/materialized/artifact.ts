@@ -10,11 +10,11 @@ import {
 } from '@/modules/registry/domain';
 import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 
-import { createMaterializedRegistryQuery } from './materialized-query';
+import { createMaterializedRegistryQuery } from './query';
 import type {
   MaterializedRegistryReader,
   MaterializedRegistrySnapshot,
-} from './materialized-registry-reader';
+} from './registry-reader';
 
 export const materializedArtifactAdmissionSchemaV1 = z.strictObject({
   packageId: packageIdSchemaV1,
