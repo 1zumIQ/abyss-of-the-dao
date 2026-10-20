@@ -4,7 +4,7 @@ import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components
 
 import type {
   LocalPreviewGraphNodeViewModelV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 type MessageTranslator = (key: keyof typeof localPreviewGraphMessages.en, params?: MessageParameters) => string;
 const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewGraphMessages, DEFAULT_LOCALE, key, params);

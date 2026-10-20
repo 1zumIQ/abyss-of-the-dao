@@ -23,7 +23,7 @@ import {
   type LocalPreviewDiagnosticOverlayViewModelV1,
   type LocalPreviewGraphNodeViewModelV1,
   type LocalPreviewGraphViewModelV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 import {
   localPreviewDiagnosticCategoryMessageKeys,

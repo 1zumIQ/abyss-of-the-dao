@@ -1031,13 +1031,6 @@ const localPreviewPackageSelectionsSchemaV1 = boundedArray(
   });
 });
 
-export const localPreviewProjectionKindsV1 = [
-  'empty',
-  'actual-only',
-  'intent-overlay',
-  'resolved',
-] as const;
-
 const localPreviewRemovalPackageIdsSchemaV1 = boundedArray(
   ownerIdSchema,
   localPreviewViewModelProfileV1.packageSelections,

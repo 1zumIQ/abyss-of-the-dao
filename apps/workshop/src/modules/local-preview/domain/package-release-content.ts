@@ -165,20 +165,6 @@ export type LocalPreviewPackageBodyIntentProjectionV1 = Readonly<{
   }>[];
 }>;
 
-export type LocalPreviewPackageContentEntryDetailV1 = Readonly<{
-  detailId: string;
-  entryId: string;
-  kind: ReleaseDocumentEntryV1['type'];
-  actualContentStatus: LocalPreviewPackageContentStatusV1;
-  proposedContentStatus: LocalPreviewPackageContentStatusV1;
-  contentChangedFromActual: boolean;
-  actualEnabled: boolean | null;
-  proposedEnabled: boolean | null;
-  defaultEnabled: boolean;
-  switchChangedFromActual: boolean;
-  diagnostics: readonly LocalPreviewPackageContentDiagnosticV1[];
-}>;
-
 const packageContentDiagnosticSchemaV1 = z.object({
   code: z.enum(localPreviewPackageContentDiagnosticCodes),
   effect: z.enum(['warning', 'blocking']),
@@ -353,10 +339,6 @@ export const localPreviewPackageContentEntrySelectionSchemaV1 = z.object({
   entryId: entryIdSchema,
 });
 
-export type LocalPreviewPackageContentEntrySelectionV1 = z.infer<
-  typeof localPreviewPackageContentEntrySelectionSchemaV1
->;
-
 export const localPreviewPackageContentOperationSchemaV1 = z.discriminatedUnion(
   'kind',
   [
@@ -372,7 +354,7 @@ export const localPreviewPackageContentOperationSchemaV1 = z.discriminatedUnion(
   ],
 );
 
-export const localPreviewPackageContentSwitchesSchemaV1 = z.array(
+const localPreviewPackageContentSwitchesSchemaV1 = z.array(
   z.strictObject({
     entryId: entryIdSchema,
     enabled: z.boolean().nullable(),
@@ -386,10 +368,6 @@ export const localPreviewPackageContentSwitchesSchemaV1 = z.array(
     });
   }
 });
-
-export type LocalPreviewPackageContentSwitchesV1 = z.infer<
-  typeof localPreviewPackageContentSwitchesSchemaV1
->;
 
 export type LocalPreviewPackageContentOperationV1 = z.infer<
   typeof localPreviewPackageContentOperationSchemaV1
@@ -950,34 +928,6 @@ export function applyLocalPreviewPackageContentOperationV1(
   );
 }
 
-export function restoreLocalPreviewPackageEntryOriginalV1(
-  state: LocalPreviewPackageContentStateV1,
-  entryId: string,
-): LocalPreviewPackageContentStateV1 {
-  return applyLocalPreviewPackageContentOperationV1(state, {
-    kind: 'restore-entry-original',
-    entryId,
-  });
-}
-
-export function restoreAllLocalPreviewPackageContentV1(
-  state: LocalPreviewPackageContentStateV1,
-): LocalPreviewPackageContentStateV1 {
-  return applyLocalPreviewPackageContentOperationV1(state, {
-    kind: 'restore-package-original',
-  });
-}
-
-export function resetLocalPreviewPackageEntrySwitchDefaultV1(
-  state: LocalPreviewPackageContentStateV1,
-  entryId: string,
-): LocalPreviewPackageContentStateV1 {
-  return applyLocalPreviewPackageContentOperationV1(state, {
-    kind: 'reset-entry-switch-default',
-    entryId,
-  });
-}
-
 function rawEntryEnabled(
   kind: ReleaseDocumentEntryV1['type'],
   raw: LocalJsonObject,
@@ -1192,13 +1142,6 @@ export function hasLocalPreviewPackageWorkspaceChangesV1(
     contentChangedFromActual,
     switchChangedFromActual,
   }) => contentChangedFromActual || switchChangedFromActual);
-}
-
-/** @deprecated Prefer `projectLocalPreviewPackageContentInventoryV1`. */
-export function projectLocalPreviewPackageContentDetailsV1(
-  state: LocalPreviewPackageContentStateV1,
-): LocalPreviewPackageContentDetailsV1 {
-  return projectLocalPreviewPackageContentInventoryV1(state);
 }
 
 type ContentFieldDescriptor = Readonly<{

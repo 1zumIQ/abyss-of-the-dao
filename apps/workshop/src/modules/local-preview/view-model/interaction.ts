@@ -467,14 +467,3 @@ export function createLocalPreviewInteractionProjectionV1(
   return freezeLocalPreviewViewModel(projection);
 }
 
-export function createEmptyLocalPreviewInteractionProjectionV1(
-  readOnly = false,
-): LocalPreviewInteractionProjectionV1 {
-  return freezeLocalPreviewViewModel(
-    localPreviewInteractionProjectionSchemaV1.parse({
-      schemaVersion: 1,
-      readOnly,
-      nodes: [],
-    }),
-  );
-}

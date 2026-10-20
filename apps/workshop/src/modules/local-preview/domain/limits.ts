@@ -5,9 +5,6 @@ export const LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 = Object.freeze({
   localEntries: 4_096,
 });
 
-export type LocalSnapshotResourceLimitsV1 =
-  typeof LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1;
-
 export const localSnapshotResourceNames = [
   'utf8-bytes',
   'json-depth',

@@ -1,20 +1,16 @@
 'use client';
 
 import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPackageStoreContext,
-  type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewReleaseSelections, type WorkshopPreviewDirectSwitchAction, type WorkshopPreviewSelectComponent, type WorkshopPreviewPackageContentAction, type WorkshopPreviewActions, type WorkshopPreviewTavernOperation, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot, type WorkshopTavernFailure
+  type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewReleaseSelections, type WorkshopPreviewDirectSwitchAction, type WorkshopPreviewSelectComponent, type WorkshopPreviewPackageContentAction, type WorkshopPreviewActions, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
 } from './WorkshopPreviewContexts';
 export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, WorkshopPreviewReleaseSelections, WorkshopPreviewDirectSwitchAction, WorkshopPreviewSelectComponent, WorkshopPreviewPackageContentAction, WorkshopPreviewActions, WorkshopPreviewTavernOperation, WorkshopPreviewTavernState, WorkshopLocalPreviewDetailsClient, WorkshopPreviewContextValue, WorkshopPreviewRegistryAvailability, WorkshopPreviewClient } from './WorkshopPreviewContexts';
 
-import {
-  isWorkshopTavernApplyPhaseDismissible,
-  type WorkshopTavernArtifactTransferV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import { isWorkshopTavernApplyPhaseDismissible } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   type ConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
 import type { BrowserAuthFacade } from '@daoyuan/auth/browser';
-import pMap from 'p-map';
 import {
   useCallback,
   useContext,
@@ -25,26 +21,7 @@ import {
   type ReactNode,
 } from 'react';
 
-import type {
-  WorkshopArtifactCapabilityFetch,
-  WorkshopPrivateArtifactClient,
-} from '@/modules/local-preview/client/private-artifact-fetch';
-import type {
-  WorkshopTavernApplyResultV1,
-  WorkshopTavernBridgeClient,
-  WorkshopTavernBridgeState,
-  WorkshopTavernCapturedSnapshotV1,
-  WorkshopTavernPreparedApplyV1,
-} from '@/modules/local-preview/client/tavern-bridge';
-import {
-  shouldReportWorkshopTavernActionError,
-  type WorkshopTavernAction,
-} from '@/modules/local-preview/client/tavern-action-error';
-import {
-  reportWorkshopTavernClientFailure,
-  describeWorkshopTavernClientFailure,
-  type WorkshopTavernClientFailureOperation,
-} from '@/modules/local-preview/client/tavern-diagnostics';
+import type { WorkshopTavernCapturedSnapshotV1 } from '@/modules/local-preview/client/tavern-bridge';
 import type {
   WorkshopPreviewCardFile,
   WorkshopPreviewRegistrySnapshotSourceV1,
@@ -54,11 +31,6 @@ import {
   WorkshopPreviewActionSupersededError,
   WorkshopPreviewBootstrapError,
   WorkshopPreviewSessionTerminatedError,
-  WorkshopPreviewWorkerProtocolError,
-  WorkshopTavernBridgeActionError,
-  WorkshopTavernBridgeTransportError,
-  WorkshopTavernSessionTerminatedError,
-  type WorkshopTavernTransportDiagnostic,
 } from '@/modules/local-preview/client/workshop-preview-errors';
 import {
   localPreviewClosureWatermarksV1,
@@ -68,7 +40,7 @@ import type {
 } from '@/modules/local-preview/worker/protocol';
 import {
   createEmptyLocalPreviewProjectionV1,
-} from '@/modules/local-preview/ui/view-model/empty-projection';
+} from '@/modules/local-preview/view-model/empty-projection';
 import {
   useWorkshopConsumerRegistry,
 } from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext';
@@ -79,7 +51,6 @@ import {
   reportWorkshopClientFailure,
   reportWorkshopClientWatermark,
 } from '@/platform/observability/client';
-import type { WorkshopFailureDetailsData } from '@/platform/observability/support';
 import {
   loadBrowserWorkshopPreviewSession,
 } from './load-workshop-preview-session';
@@ -91,78 +62,22 @@ import {
 } from './package-selection';
 import {
   classifyWorkshopPreviewFailure,
-  WORKSHOP_PREVIEW_UI_ERRORS as UI_ERRORS,
   type WorkshopPreviewFailureUi,
   type WorkshopPreviewUiError,
 } from './workshop-preview-failure-policy';
+import {
+  INITIAL_TAVERN_STATE,
+  WorkshopTavernApplyController,
+  type WorkshopPreviewArtifactAuthorizationPort,
+} from './workshop-tavern-apply-controller';
 
 export type {
   WorkshopPreviewUiError,
   WorkshopPreviewUiErrorCode,
 } from './workshop-preview-failure-policy';
 export { isWorkshopTavernApplyPhaseDismissible };
+export type { WorkshopPreviewArtifactAuthorizationPort };
 
-type TavernFailureOperation = Extract<
-  WorkshopTavernClientFailureOperation,
-  `tavern_${string}`
->;
-
-const TAVERN_APPLY_PREPARATION_DEADLINE_MS = 240_000;
-// Four concurrent downloads overlap the capability and artifact round trips
-// while keeping in-flight buffers small and far from the per-consumer
-// download limiter (120 capability requests per minute).
-const TAVERN_ARTIFACT_DOWNLOAD_CONCURRENCY = 4;
-
-function tavernPreparationAbortReason(signal: AbortSignal): Error {
-  return signal.reason instanceof Error
-    ? signal.reason
-    : new WorkshopPreviewActionSupersededError();
-}
-
-function settleBeforeTavernPreparationAbort<T>(
-  operation: PromiseLike<T>,
-  signal: AbortSignal,
-): Promise<T> {
-  if (signal.aborted) {
-    return Promise.reject(tavernPreparationAbortReason(signal));
-  }
-  return new Promise<T>((resolve, reject) => {
-    let settled = false;
-    const finish = (
-      settle: (value: T | PromiseLike<T>) => void,
-      value: T | PromiseLike<T>,
-    ) => {
-      if (settled) return;
-      settled = true;
-      signal.removeEventListener('abort', onAbort);
-      settle(value);
-    };
-    const fail = (error: unknown) => {
-      if (settled) return;
-      settled = true;
-      signal.removeEventListener('abort', onAbort);
-      reject(error instanceof Error
-        ? error
-        : new Error('Workshop Tavern preparation failed', { cause: error }));
-    };
-    const onAbort = () => fail(tavernPreparationAbortReason(signal));
-    signal.addEventListener('abort', onAbort, { once: true });
-    Promise.resolve(operation).then(
-      (value) => finish(resolve, value),
-      fail,
-    );
-  });
-}
-
-const TAVERN_FAILURE_OPERATIONS: Record<
-  WorkshopTavernAction,
-  TavernFailureOperation
-> = {
-  apply: 'tavern_apply_prepared',
-  cancel: 'tavern_cancel_prepared',
-  capture: 'tavern_capture_snapshot',
-  prepare: 'tavern_prepare_apply',
-};
 
 type WorkshopPreviewSessionPort = Readonly<{
   getSnapshot(): WorkshopPreviewWorkerViewState;
@@ -211,10 +126,6 @@ type WorkshopPreviewSessionPort = Readonly<{
 export type WorkshopPreviewSessionFactory =
   () => WorkshopPreviewSessionPort | Promise<WorkshopPreviewSessionPort>;
 
-export type WorkshopPreviewArtifactAuthorizationPort = Readonly<{
-  require(): Promise<boolean>;
-  fetchCapability: WorkshopArtifactCapabilityFetch;
-}>;
 
 export type WorkshopPreviewPageLifecycleTarget = Readonly<{
   addEventListener(
@@ -273,14 +184,6 @@ type ActivePackageIntentCommand = Readonly<{
   packageId: string;
 }>;
 
-type WorkshopTavernStoredPreparation = Readonly<{
-  preview: WorkshopTavernPreparedApplyV1;
-  baselineEpoch: number;
-  sessionRevision: number;
-  bridgeReleaseId: string;
-  bridgeGeneration: number;
-  bridge: WorkshopTavernBridgeClient;
-}>;
 
 const IDLE_REGISTRY_AVAILABILITY: WorkshopPreviewRegistryAvailability =
   Object.freeze({
@@ -289,15 +192,6 @@ const IDLE_REGISTRY_AVAILABILITY: WorkshopPreviewRegistryAvailability =
     error: null,
   });
 
-const UNAVAILABLE_TAVERN_BRIDGE_STATE: WorkshopTavernBridgeState =
-  Object.freeze({ status: 'unavailable' });
-const IDLE_TAVERN_OPERATION: WorkshopPreviewTavernOperation =
-  Object.freeze({ status: 'idle' });
-const INITIAL_TAVERN_STATE: WorkshopPreviewTavernState = Object.freeze({
-  bridge: UNAVAILABLE_TAVERN_BRIDGE_STATE,
-  operation: IDLE_TAVERN_OPERATION,
-  snapshotAvailable: false,
-});
 
 const INITIAL_REACT_SNAPSHOT: WorkshopPreviewReactSnapshot = Object.freeze({
   state: INITIAL_PREVIEW_STATE,
@@ -320,8 +214,6 @@ const INITIAL_SERVER_PACKAGE_SNAPSHOT: WorkshopPreviewPackageStoreSnapshot =
 
 class WorkshopPreviewReactStore {
   readonly #createSession: WorkshopPreviewSessionFactory;
-  readonly #artifactAuthorization:
-    WorkshopPreviewArtifactAuthorizationPort | null;
   readonly #lifecycleTarget: WorkshopPreviewPageLifecycleTarget | null;
   readonly #listeners = new Set<() => void>();
   readonly #packageListeners = new Map<string, Set<() => void>>();
@@ -335,7 +227,6 @@ class WorkshopPreviewReactStore {
   >();
   #actionGeneration = 0;
   #activePackageCommand: ActivePackageIntentCommand | null = null;
-  #tavernActionGeneration = 0;
   #documentActive = true;
   #mounted = false;
   #pageActive = false;
@@ -348,16 +239,7 @@ class WorkshopPreviewReactStore {
   #reportedProfileWatermarks = new Set<string>();
   #packageSelections = new Map<string, WorkshopPreviewPackageSelection>();
   #unsupportedCard = false;
-  #tavernSnapshotId: string | null = null;
-  #tavernBaselineEpoch = 0;
-  #tavernPrepared: WorkshopTavernStoredPreparation | null = null;
-  #activeTavernBridge: WorkshopTavernBridgeClient | null = null;
-  #tavernBridgePromise: Promise<WorkshopTavernBridgeClient> | null = null;
-  #tavernBridgeClient: WorkshopTavernBridgeClient | null = null;
-  #disconnectTavernBridge: (() => void) | null = null;
-  #unsubscribeTavernBridge: (() => void) | null = null;
-  #artifactAbortController: AbortController | null = null;
-  #artifactClient: WorkshopPrivateArtifactClient | null = null;
+  readonly #tavern: WorkshopTavernApplyController<WorkshopPreviewSessionPort>;
   readonly actions: WorkshopPreviewActions;
   readonly localDetails: WorkshopLocalPreviewDetailsClient;
 
@@ -367,19 +249,31 @@ class WorkshopPreviewReactStore {
     lifecycleTarget: WorkshopPreviewPageLifecycleTarget | null,
   ) {
     this.#createSession = createSession;
-    this.#artifactAuthorization = artifactAuthorization;
     this.#lifecycleTarget = lifecycleTarget;
+    this.#tavern = new WorkshopTavernApplyController({
+      isActive: () => this.#mounted && this.#pageActive,
+      isDocumentActive: () => this.#documentActive,
+      getSession: () => this.#getSession(),
+      currentSession: () => this.#session,
+      isSessionWritable: (session) => this.#isSessionWritable(session),
+      clearActionError: () => this.#setActionError(null),
+      reportFailure: (error, operation) => this.#reportFailure(error, operation),
+      publish: (tavern) => {
+        this.#snapshot = Object.freeze({ ...this.#snapshot, tavern });
+        this.#notify();
+      },
+    }, artifactAuthorization);
     this.actions = Object.freeze({
-      activateTavernBridge: () => this.#activateTavernBridge(),
+      activateTavernBridge: () => this.#tavern.activateBridge(),
       start: () => this.#runAction('start', (session) => session.start()),
       importCardFile: (file) => {
-        this.#setTavernSnapshotId(null);
+        this.#tavern.clearSnapshot();
         return this.#runAction(
           'import_card',
           (session) => session.importCardFile(file),
         );
       },
-      captureTavernSnapshot: () => this.#captureTavernSnapshot(),
+      captureTavernSnapshot: () => this.#tavern.capture(),
       setPackageIntent: (packageId, intent) => this.#runAction(
         'set_package_intent',
         (session) => session.setPackageIntent(packageId, intent),
@@ -410,9 +304,9 @@ class WorkshopPreviewReactStore {
           operation,
         ),
       ),
-      prepareTavernApply: () => this.#prepareTavernApply(),
-      applyTavernPrepared: (previewId) => this.#applyTavernPrepared(previewId),
-      cancelTavernPrepared: () => this.#cancelTavernPrepared(),
+      prepareTavernApply: () => this.#tavern.prepare(),
+      applyTavernPrepared: (previewId) => this.#tavern.apply(previewId),
+      cancelTavernPrepared: () => this.#tavern.cancel(),
     });
     this.localDetails = Object.freeze({
       loadNode: async (input, options) => (
@@ -509,12 +403,8 @@ class WorkshopPreviewReactStore {
     this.#documentActive = false;
     this.#pageActive = false;
     this.#actionGeneration += 1;
-    this.#tavernActionGeneration += 1;
-    this.#scrubTavernStateInBackground({
-      clearSnapshot: true,
-      cancelPrepared: true,
-    });
-    this.#releaseTavernBridge();
+    this.#tavern.invalidate({ clearSnapshot: true });
+    this.#tavern.releaseBridge();
   };
 
   connect(): () => void {
@@ -534,12 +424,8 @@ class WorkshopPreviewReactStore {
       const unmountGeneration = ++this.#mountGeneration;
       this.#lifecycleTarget?.removeEventListener('pagehide', this.#onPageHide);
       this.#actionGeneration += 1;
-      this.#tavernActionGeneration += 1;
-      this.#scrubTavernStateInBackground({
-        clearSnapshot: true,
-        cancelPrepared: true,
-      });
-      this.#releaseTavernBridge();
+      this.#tavern.invalidate({ clearSnapshot: true });
+      this.#tavern.releaseBridge();
       this.#disconnectSession?.();
       this.#disconnectSession = null;
       globalThis.queueMicrotask(() => {
@@ -553,77 +439,6 @@ class WorkshopPreviewReactStore {
     };
   }
 
-  async #activateTavernBridge(
-    operation?: WorkshopTavernAction,
-  ): Promise<void> {
-    try {
-      const bridge = await this.#getActivatedTavernBridge();
-      if (!this.#mounted || !this.#pageActive) return;
-      if (
-        this.#tavernBridgeClient === bridge
-        && this.#disconnectTavernBridge !== null
-      ) return;
-
-      this.#releaseTavernBridge();
-      this.#tavernBridgeClient = bridge;
-      try {
-        this.#unsubscribeTavernBridge = bridge.subscribe(() => {
-          if (this.#tavernBridgeClient !== bridge) return;
-          this.#setTavernBridgeState(bridge.getSnapshot());
-        });
-        this.#disconnectTavernBridge = bridge.connect();
-        this.#setTavernBridgeState(bridge.getSnapshot());
-      } catch (error) {
-        this.#releaseTavernBridge();
-        throw error;
-      }
-    } catch (error) {
-      if (
-        operation !== undefined
-        && !(error instanceof WorkshopTavernBridgeTransportError)
-        && !(error instanceof WorkshopTavernBridgeActionError)
-        && !(error instanceof WorkshopTavernSessionTerminatedError)
-      ) {
-        throw new WorkshopTavernBridgeTransportError(
-          operation,
-          'unavailable',
-          error,
-        );
-      }
-      throw error;
-    }
-  }
-
-  #releaseTavernBridge(): void {
-    this.#unsubscribeTavernBridge?.();
-    this.#unsubscribeTavernBridge = null;
-    this.#disconnectTavernBridge?.();
-    this.#disconnectTavernBridge = null;
-    this.#tavernBridgeClient = null;
-    this.#setTavernBridgeState(UNAVAILABLE_TAVERN_BRIDGE_STATE);
-  }
-
-  async #getActivatedTavernBridge(): Promise<WorkshopTavernBridgeClient> {
-    if (this.#tavernBridgePromise) return this.#tavernBridgePromise;
-
-    const bridgePromise = import(
-      '@/modules/local-preview/client/tavern-bridge'
-    ).then((tavernBridge) => {
-      if (this.#documentActive) {
-        tavernBridge.activateBrowserWorkshopTavernBridgeForDocument();
-      }
-      return tavernBridge.getBrowserWorkshopTavernBridgeClient();
-    });
-    this.#tavernBridgePromise = bridgePromise;
-    try {
-      return await bridgePromise;
-    } catch (error) {
-      if (this.#tavernBridgePromise === bridgePromise) {
-        this.#tavernBridgePromise = null;
-      }
-      throw error;
-    }
-  }
 
   #getSession(): Promise<WorkshopPreviewSessionPort> {
     if (this.#session) return Promise.resolve(this.#session);
@@ -781,11 +596,7 @@ class WorkshopPreviewReactStore {
 
   #invalidateTerminalSession(): void {
     this.#actionGeneration += 1;
-    this.#tavernActionGeneration += 1;
-    this.#scrubTavernStateInBackground({
-      clearSnapshot: true,
-      cancelPrepared: true,
-    });
+    this.#tavern.invalidate({ clearSnapshot: true });
   }
 
   #assertActionCurrent(
@@ -816,73 +627,6 @@ class WorkshopPreviewReactStore {
     this.#notify();
   }
 
-  #setTavernBridgeState(bridge: WorkshopTavernBridgeState): void {
-    if (this.#snapshot.tavern.bridge === bridge) return;
-    this.#snapshot = Object.freeze({
-      ...this.#snapshot,
-      tavern: Object.freeze({
-        ...this.#snapshot.tavern,
-        bridge,
-      }),
-    });
-    this.#notify();
-
-    const prepared = this.#tavernPrepared;
-    if (!prepared || this.#snapshot.tavern.operation.status === 'applying') {
-      return;
-    }
-    if (
-      bridge.status === 'ready'
-      && bridge.releaseId === prepared.bridgeReleaseId
-      && bridge.generation === prepared.bridgeGeneration
-    ) return;
-    this.#tavernActionGeneration += 1;
-    this.#scrubTavernStateInBackground({
-      clearSnapshot: false,
-      cancelPrepared: true,
-    });
-  }
-
-  #setTavernOperation(operation: WorkshopPreviewTavernOperation): void {
-    if (this.#snapshot.tavern.operation === operation) return;
-    this.#snapshot = Object.freeze({
-      ...this.#snapshot,
-      tavern: Object.freeze({
-        ...this.#snapshot.tavern,
-        operation,
-      }),
-    });
-    this.#notify();
-  }
-
-  #setTavernSnapshotId(snapshotId: string | null): void {
-    const available = snapshotId !== null;
-    if (
-      this.#tavernSnapshotId === snapshotId
-      && this.#snapshot.tavern.snapshotAvailable === available
-    ) return;
-    this.#tavernBaselineEpoch += 1;
-    this.#tavernSnapshotId = snapshotId;
-    this.#snapshot = Object.freeze({
-      ...this.#snapshot,
-      tavern: Object.freeze({
-        ...this.#snapshot.tavern,
-        snapshotAvailable: available,
-      }),
-    });
-    this.#notify();
-  }
-
-  #invalidatePreparedTavernBaseline(
-    prepared: WorkshopTavernStoredPreparation,
-  ): boolean {
-    if (
-      this.#tavernBaselineEpoch !== prepared.baselineEpoch
-      || this.#tavernSnapshotId !== prepared.preview.snapshotId
-    ) return false;
-    this.#setTavernSnapshotId(null);
-    return true;
-  }
 
   #setRegistryUnavailable(error: WorkshopPreviewUiError): void {
     this.#snapshot = Object.freeze({
@@ -988,56 +732,10 @@ class WorkshopPreviewReactStore {
     }
   }
 
-  #handleTavernActionFailure(
-    error: unknown,
-    action: WorkshopTavernAction,
-    operation: string,
-    tavernGeneration: number,
-  ): void {
-    const isTavernFailure = error instanceof WorkshopTavernBridgeActionError
-      || error instanceof WorkshopTavernBridgeTransportError
-      || error instanceof WorkshopTavernSessionTerminatedError;
-    let failure: WorkshopTavernFailure | null;
-    let diagnostic: WorkshopFailureDetailsData | undefined;
-    if (isTavernFailure) {
-      let failureId: string | null = null;
-      if (shouldReportWorkshopTavernActionError(error)) {
-        failureId = reportWorkshopTavernClientFailure(
-          error,
-          TAVERN_FAILURE_OPERATIONS[action],
-        );
-      }
-      failure = { error };
-      diagnostic = {
-        ...describeWorkshopTavernClientFailure(error),
-        failureId,
-        operation: TAVERN_FAILURE_OPERATIONS[action],
-      };
-    } else {
-      const reported = this.#reportFailure(error, operation)?.error;
-      failure = reported ? { message: reported.message } : null;
-      if (reported) diagnostic = { failureId: reported.failureId, code: reported.diagnosticCode ?? reported.code, stage: reported.stage, operation };
-    }
-    if (
-      this.#mounted
-      && this.#pageActive
-      && this.#tavernActionGeneration === tavernGeneration
-    ) {
-      if (failure !== null) {
-        this.#setTavernFailure(action, failure, diagnostic);
-      } else {
-        this.#setTavernOperation(IDLE_TAVERN_OPERATION);
-      }
-    }
-  }
-
-  #setTavernFailure(action: WorkshopTavernAction, failure: WorkshopTavernFailure, diagnostic?: WorkshopFailureDetailsData): void {
-    this.#setTavernOperation(Object.freeze({ status: 'failed', action, ...failure, ...(diagnostic ? { diagnostic } : {}) }));
-  }
 
   #beginAction(): number {
     this.#cancelActivePackageCommand();
-    this.#invalidateCancellableTavernOperationForPreviewAction();
+    this.#tavern.invalidateForPreviewAction();
     const generation = ++this.#actionGeneration;
     if (this.#mounted && this.#pageActive) this.#setActionError(null);
     return generation;
@@ -1160,596 +858,6 @@ class WorkshopPreviewReactStore {
     }
   }
 
-  async #captureTavernSnapshot(): Promise<boolean> {
-    const currentOperation = this.#snapshot.tavern.operation;
-    if (
-      currentOperation.status === 'capturing'
-      || currentOperation.status === 'preparing'
-      || currentOperation.status === 'applying'
-    ) return false;
-    const cancellations = this.#scrubTavernState({
-      // A reread starts a new baseline transaction. Keeping the previous
-      // baseline available while that transaction is in flight would allow a
-      // failed reread to expose an apply action for state the user explicitly
-      // asked us to replace.
-      clearSnapshot: true,
-      cancelPrepared: true,
-    });
-    const tavernGeneration = ++this.#tavernActionGeneration;
-    if (!this.#mounted || !this.#pageActive) return false;
-    this.#setActionError(null);
-    this.#setTavernOperation(Object.freeze({ status: 'capturing' }));
-
-    try {
-      const [session] = await Promise.all([
-        this.#getSession(),
-        this.#activateTavernBridge('capture'),
-        this.#requireTavernCancellations(cancellations),
-      ]);
-      const bridge = this.#tavernBridgeClient;
-      if (!bridge) throw new WorkshopPreviewActionSupersededError();
-      const sessionRevision = session.getRevision();
-      this.#assertTavernActionCurrent(
-        tavernGeneration,
-        session,
-        sessionRevision,
-      );
-      const bridgeState = bridge.getSnapshot();
-      if (bridgeState.status !== 'ready') {
-        throw new WorkshopTavernBridgeTransportError(
-          'capture',
-          'unavailable',
-        );
-      }
-      this.#assertTavernPreSendCurrent(
-        tavernGeneration,
-        session,
-        sessionRevision,
-        bridge,
-        bridgeState,
-      );
-      const captured = await bridge.captureSnapshot();
-      this.#assertTavernPreSendCurrent(
-        tavernGeneration,
-        session,
-        sessionRevision,
-        bridge,
-        bridgeState,
-      );
-      const snapshot = Object.freeze({
-        snapshotId: captured.snapshotId,
-        snapshotBytes: captured.snapshotBytes,
-      });
-      await session.importTavernSnapshot(snapshot);
-      this.#assertTavernPreSendCurrent(
-        tavernGeneration,
-        session,
-        null,
-        bridge,
-        bridgeState,
-      );
-      this.#setTavernSnapshotId(snapshot.snapshotId);
-      this.#setTavernOperation(IDLE_TAVERN_OPERATION);
-      return true;
-    } catch (error) {
-      this.#handleTavernActionFailure(
-        error,
-        'capture',
-        'capture_tavern_snapshot',
-        tavernGeneration,
-      );
-      return false;
-    }
-  }
-
-  async #prepareTavernApply():
-    Promise<WorkshopTavernPreparedApplyV1 | null> {
-    const currentOperation = this.#snapshot.tavern.operation;
-    if (
-      currentOperation.status === 'capturing'
-      || currentOperation.status === 'preparing'
-      || currentOperation.status === 'prepared'
-      || currentOperation.status === 'applying'
-    ) return null;
-    const cancellations = this.#scrubTavernState({
-      clearSnapshot: false,
-      cancelPrepared: true,
-    });
-    const tavernGeneration = ++this.#tavernActionGeneration;
-    const snapshotId = this.#tavernSnapshotId;
-    if (!snapshotId) {
-      this.#setTavernOperation(IDLE_TAVERN_OPERATION);
-      if (this.#mounted && this.#pageActive) {
-        this.#setTavernFailure('prepare', { message: UI_ERRORS.checkIncomplete.message });
-      }
-      return null;
-    }
-    if (!this.#mounted || !this.#pageActive) return null;
-    this.#setActionError(null);
-    this.#setTavernOperation(Object.freeze({ status: 'preparing' }));
-    const controller = new AbortController();
-    this.#artifactAbortController = controller;
-    const preparationStartedAt = performance.now();
-    let preparationStage: WorkshopTavernTransportDiagnostic['stage'] = 'session-activation';
-    const preparationDeadline = setTimeout(() => {
-      controller.abort(new WorkshopTavernBridgeTransportError(
-        'prepare',
-        'timeout',
-        undefined,
-        {
-          stage: preparationStage,
-          durationMs: Math.max(0, Math.round(performance.now() - preparationStartedAt)),
-          budgetMs: TAVERN_APPLY_PREPARATION_DEADLINE_MS,
-        },
-      ));
-    }, TAVERN_APPLY_PREPARATION_DEADLINE_MS);
-    const signal = controller.signal;
-    let bridge: WorkshopTavernBridgeClient | null = null;
-    try {
-      const [
-        session,
-        ,
-        { createWorkshopTavernApplyPreparation },
-      ] = await settleBeforeTavernPreparationAbort(Promise.all([
-        this.#getSession(),
-        this.#activateTavernBridge('prepare'),
-        import('@/modules/local-preview/client/tavern-apply-client'),
-        this.#requireTavernCancellations(cancellations),
-      ]), signal);
-      const sessionRevision = session.getRevision();
-      this.#assertTavernActionCurrent(
-        tavernGeneration,
-        session,
-        sessionRevision,
-      );
-      bridge = this.#tavernBridgeClient;
-      if (!bridge) throw new WorkshopPreviewActionSupersededError();
-      this.#activeTavernBridge = bridge;
-      const bridgeState = bridge.getSnapshot();
-      if (bridgeState.status !== 'ready') {
-        throw new WorkshopTavernBridgeTransportError(
-          'prepare',
-          'unavailable',
-        );
-      }
-      this.#assertTavernPreSendCurrent(
-        tavernGeneration,
-        session,
-        sessionRevision,
-        bridge,
-        bridgeState,
-      );
-      preparationStage = 'plan-generation';
-      const draft = await settleBeforeTavernPreparationAbort(
-        session.createTavernApplyPlan(snapshotId),
-        signal,
-      );
-      this.#assertTavernPreSendCurrent(
-        tavernGeneration,
-        session,
-        sessionRevision,
-        bridge,
-        bridgeState,
-      );
-      const preparation = createWorkshopTavernApplyPreparation(draft);
-      let artifactClient: WorkshopPrivateArtifactClient | null = null;
-      if (preparation.downloads.length > 0) {
-        const artifactAuthorization = this.#artifactAuthorization;
-        if (!artifactAuthorization) {
-          this.#setTavernOperation(IDLE_TAVERN_OPERATION);
-          return null;
-        }
-        preparationStage = 'authorization';
-        const authorized = await settleBeforeTavernPreparationAbort(
-          artifactAuthorization.require(),
-          signal,
-        );
-        this.#assertTavernPreSendCurrent(
-          tavernGeneration,
-          session,
-          sessionRevision,
-          bridge,
-          bridgeState,
-        );
-        if (!authorized) {
-          this.#setTavernOperation(IDLE_TAVERN_OPERATION);
-          return null;
-        }
-        preparationStage = 'artifact-download';
-        const { createWorkshopPrivateArtifactClient } =
-          await settleBeforeTavernPreparationAbort(
-            import('@/modules/local-preview/client/private-artifact-fetch'),
-            signal,
-          );
-        this.#assertTavernPreSendCurrent(
-          tavernGeneration,
-          session,
-          sessionRevision,
-          bridge,
-          bridgeState,
-        );
-        artifactClient = this.#artifactClient;
-        if (!artifactClient) {
-          artifactClient = createWorkshopPrivateArtifactClient({
-            fetchCapability: artifactAuthorization.fetchCapability,
-          });
-          this.#artifactClient = artifactClient;
-        }
-      }
-      this.#assertTavernPreSendCurrent(
-        tavernGeneration,
-        session,
-        sessionRevision,
-        bridge,
-        bridgeState,
-      );
-      let artifacts: WorkshopTavernArtifactTransferV1[];
-      try {
-        // pMap's signal contract rejects with `signal.reason`, which the
-        // documented embed browser baseline (Chrome 111+/Safari 16.4+) provides.
-        artifacts = await settleBeforeTavernPreparationAbort(pMap(
-          preparation.downloads,
-          async (download) => {
-            if (!artifactClient || !bridge) {
-              throw new WorkshopPreviewWorkerProtocolError();
-            }
-            const artifact = await artifactClient.download({
-              ...download,
-              signal,
-            });
-            this.#assertTavernPreSendCurrent(
-              tavernGeneration,
-              session,
-              sessionRevision,
-              bridge,
-              bridgeState,
-            );
-            return artifact;
-          },
-          { concurrency: TAVERN_ARTIFACT_DOWNLOAD_CONCURRENCY, signal },
-        ), signal);
-      } catch (error) {
-        // pMap abandons already-started downloads on the first failure; abort
-        // the shared signal so they stop instead of finishing discarded.
-        controller.abort(error);
-        throw error;
-      }
-      preparationStage = 'controller-prepare';
-      const preview = await settleBeforeTavernPreparationAbort(
-        bridge.prepareApply(
-          preparation.plan,
-          preparation.registrySnapshot,
-          artifacts,
-        ),
-        signal,
-      );
-      this.#assertTavernPreSendCurrent(
-        tavernGeneration,
-        session,
-        sessionRevision,
-        bridge,
-        bridgeState,
-      );
-      if (preview.snapshotId !== snapshotId) {
-        throw new WorkshopPreviewWorkerProtocolError();
-      }
-      this.#tavernPrepared = Object.freeze({
-        preview,
-        baselineEpoch: this.#tavernBaselineEpoch,
-        sessionRevision,
-        bridgeReleaseId: bridgeState.releaseId,
-        bridgeGeneration: bridgeState.generation,
-        bridge,
-      });
-      this.#setTavernOperation(Object.freeze({
-        status: 'prepared',
-        preview,
-      }));
-      return preview;
-    } catch (error) {
-      if (bridge) {
-        void bridge.cancelPrepared().catch(() => undefined);
-      }
-      this.#handleTavernActionFailure(
-        error,
-        'prepare',
-        'prepare_tavern_apply',
-        tavernGeneration,
-      );
-      return null;
-    } finally {
-      clearTimeout(preparationDeadline);
-      if (this.#artifactAbortController === controller) {
-        this.#artifactAbortController = null;
-      }
-      if (this.#activeTavernBridge === bridge) {
-        this.#activeTavernBridge = null;
-      }
-    }
-  }
-
-  async #applyTavernPrepared(previewId: string): Promise<boolean> {
-    const operation = this.#snapshot.tavern.operation;
-    if (
-      operation.status !== 'prepared'
-      || operation.preview.previewId !== previewId
-    ) return false;
-    const tavernGeneration = ++this.#tavernActionGeneration;
-    const prepared = this.#tavernPrepared;
-    const session = this.#session;
-    if (
-      !prepared
-      || !session
-      || prepared.preview.previewId !== previewId
-      || session.getRevision() !== prepared.sessionRevision
-      || !this.#isSessionWritable(session)
-      || !this.#mounted
-      || !this.#pageActive
-    ) {
-      this.#scrubTavernStateInBackground({
-        clearSnapshot: false,
-        cancelPrepared: true,
-      });
-      if (this.#mounted && this.#pageActive) {
-        this.#setTavernFailure('apply', { message: UI_ERRORS.checkIncomplete.message });
-      }
-      return false;
-    }
-    this.#setActionError(null);
-    const bridge = prepared.bridge;
-    this.#activeTavernBridge = bridge;
-    this.#setTavernOperation(Object.freeze({
-      status: 'applying',
-      preview: prepared.preview,
-      state: null,
-    }));
-    try {
-      const bridgeState = bridge.getSnapshot();
-      let result: WorkshopTavernApplyResultV1;
-      try {
-        if (
-          bridgeState.status !== 'ready'
-          || bridgeState.releaseId !== prepared.bridgeReleaseId
-          || bridgeState.generation !== prepared.bridgeGeneration
-        ) {
-          throw new WorkshopTavernBridgeTransportError(
-            'apply',
-            'unavailable',
-          );
-        }
-        this.#assertTavernPreSendCurrent(
-          tavernGeneration,
-          session,
-          prepared.sessionRevision,
-          bridge,
-          bridgeState,
-          prepared,
-        );
-        result = await bridge.applyPrepared(
-          previewId,
-          (state) => {
-            try {
-              this.#assertTavernPreSendCurrent(
-                tavernGeneration,
-                session,
-                prepared.sessionRevision,
-                bridge,
-                bridgeState,
-                prepared,
-              );
-              this.#setTavernOperation(Object.freeze({
-                status: 'applying',
-                preview: prepared.preview,
-                state,
-              }));
-            } catch {
-              // A stale apply must not publish progress into a new UI lifetime.
-            }
-          },
-        );
-      } catch (error) {
-        if (this.#tavernPrepared === prepared) {
-          this.#tavernPrepared = null;
-        }
-        void bridge.cancelPrepared().catch(() => undefined);
-        this.#invalidatePreparedTavernBaseline(prepared);
-        this.#handleTavernActionFailure(
-          error,
-          'apply',
-          'apply_tavern_prepared',
-          tavernGeneration,
-        );
-        return false;
-      }
-
-      try {
-        this.#assertTavernActionCurrent(
-          tavernGeneration,
-          session,
-          prepared.sessionRevision,
-          prepared,
-        );
-        if (result.sourceSnapshotId !== prepared.preview.snapshotId) {
-          throw new WorkshopPreviewWorkerProtocolError();
-        }
-        await session.importTavernSnapshot(Object.freeze({
-          snapshotId: result.snapshotId,
-          snapshotBytes: result.snapshotBytes,
-        }));
-        this.#assertTavernActionCurrent(
-          tavernGeneration,
-          session,
-          null,
-          prepared,
-        );
-      } catch (error) {
-        this.#handleAppliedTavernBaselineFailure(
-          error,
-          tavernGeneration,
-          session,
-          prepared,
-        );
-        return true;
-      }
-      this.#tavernPrepared = null;
-      this.#setTavernSnapshotId(result.snapshotId);
-      this.#setTavernOperation(IDLE_TAVERN_OPERATION);
-      return true;
-    } finally {
-      if (this.#activeTavernBridge === bridge) {
-        this.#activeTavernBridge = null;
-      }
-    }
-  }
-
-  #handleAppliedTavernBaselineFailure(
-    error: unknown,
-    tavernGeneration: number,
-    session: WorkshopPreviewSessionPort,
-    prepared: WorkshopTavernStoredPreparation,
-  ): void {
-    if (this.#tavernPrepared === prepared) this.#tavernPrepared = null;
-    if (this.#tavernActionGeneration === tavernGeneration) {
-      this.#setTavernOperation(IDLE_TAVERN_OPERATION);
-    }
-    const failure = this.#reportFailure(
-      error,
-      'refresh_applied_tavern_snapshot',
-    );
-    if (
-      !this.#mounted
-      || !this.#pageActive
-      || this.#session !== session
-    ) return;
-    if (!this.#invalidatePreparedTavernBaseline(prepared)) return;
-    this.#setTavernFailure('apply', { message: UI_ERRORS.tavernBaselineRefreshRequired.message }, {
-      failureId: failure?.error.failureId,
-      code: failure?.error.diagnosticCode ?? failure?.error.code,
-      stage: failure?.error.stage,
-      operation: 'refresh_applied_tavern_snapshot',
-    });
-  }
-
-  async #cancelTavernPrepared(): Promise<void> {
-    const operation = this.#snapshot.tavern.operation;
-    const cancellable = operation.status === 'prepared'
-      || (
-        operation.status === 'applying'
-        && (
-          operation.state === null
-          || isWorkshopTavernApplyPhaseDismissible(operation.state.state)
-        )
-      );
-    if (!cancellable) return;
-    const tavernGeneration = ++this.#tavernActionGeneration;
-    const cancellations = this.#scrubTavernState({
-      clearSnapshot: false,
-      cancelPrepared: true,
-    });
-    try {
-      await this.#requireTavernCancellations(cancellations);
-    } catch (error) {
-      this.#handleTavernActionFailure(
-        error,
-        'cancel',
-        'cancel_tavern_prepared',
-        tavernGeneration,
-      );
-    }
-  }
-
-  async #requireTavernCancellations(
-    cancellations: readonly Promise<void>[],
-  ): Promise<void> {
-    const settled = await Promise.allSettled(cancellations);
-    const failure = settled.find(
-      (result): result is PromiseRejectedResult => result.status === 'rejected',
-    );
-    if (failure) throw failure.reason;
-  }
-
-  #scrubTavernState(options: Readonly<{
-    clearSnapshot: boolean;
-    cancelPrepared: boolean;
-  }>): readonly Promise<void>[] {
-    this.#artifactAbortController?.abort(
-      new WorkshopPreviewActionSupersededError(),
-    );
-    this.#artifactAbortController = null;
-    const bridges = new Set<WorkshopTavernBridgeClient>();
-    if (options.cancelPrepared) {
-      if (this.#activeTavernBridge) bridges.add(this.#activeTavernBridge);
-      if (this.#tavernPrepared) bridges.add(this.#tavernPrepared.bridge);
-    }
-    this.#activeTavernBridge = null;
-    this.#tavernPrepared = null;
-    this.#setTavernOperation(IDLE_TAVERN_OPERATION);
-    if (options.clearSnapshot) this.#setTavernSnapshotId(null);
-    return [...bridges].map((bridge) => bridge.cancelPrepared());
-  }
-
-  #scrubTavernStateInBackground(options: Readonly<{
-    clearSnapshot: boolean;
-    cancelPrepared: boolean;
-  }>): void {
-    void Promise.allSettled(this.#scrubTavernState(options));
-  }
-
-  #invalidateCancellableTavernOperationForPreviewAction(): void {
-    if (this.#snapshot.tavern.operation.status === 'applying') return;
-    this.#tavernActionGeneration += 1;
-    this.#scrubTavernStateInBackground({
-      clearSnapshot: false,
-      cancelPrepared: true,
-    });
-  }
-
-  #assertTavernActionCurrent(
-    generation: number,
-    session: WorkshopPreviewSessionPort,
-    sessionRevision: number | null,
-    expectedPrepared?: WorkshopTavernStoredPreparation,
-  ): void {
-    if (
-      !this.#mounted
-      || !this.#pageActive
-      || this.#tavernActionGeneration !== generation
-      || this.#session !== session
-      || (sessionRevision !== null && session.getRevision() !== sessionRevision)
-      || !this.#isSessionWritable(session)
-      || (expectedPrepared && this.#tavernPrepared !== expectedPrepared)
-    ) {
-      throw new WorkshopPreviewActionSupersededError();
-    }
-  }
-
-  #assertTavernPreSendCurrent(
-    generation: number,
-    session: WorkshopPreviewSessionPort,
-    sessionRevision: number | null,
-    bridge: WorkshopTavernBridgeClient,
-    expectedBridge: Readonly<{
-      status: 'ready';
-      releaseId: string;
-      generation: number;
-    }>,
-    expectedPrepared?: WorkshopTavernStoredPreparation,
-  ): void {
-    this.#assertTavernActionCurrent(
-      generation,
-      session,
-      sessionRevision,
-      expectedPrepared,
-    );
-    const currentBridge = bridge.getSnapshot();
-    if (
-      currentBridge.status !== 'ready'
-      || currentBridge.releaseId !== expectedBridge.releaseId
-      || currentBridge.generation !== expectedBridge.generation
-    ) {
-      throw new WorkshopPreviewActionSupersededError();
-    }
-  }
 }
 
 type WorkshopPreviewSessionBoundaryProps = Readonly<{

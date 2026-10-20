@@ -11,7 +11,7 @@ import { WorkshopRegistrySnapshotUnavailableError } from '@/modules/registry/cli
 import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewProjectionV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 import {
   decodeWorkshopLocalPreviewDetailRequest,
   decodeWorkshopPreviewWorkerRequest,
