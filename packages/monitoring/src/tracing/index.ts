@@ -8,4 +8,3 @@ import 'server-only';
  */
 export { traceOperation } from '#monitoring/tracing-provider';
 export { isFrameworkControlFlow, type OperationAttributes } from '#monitoring/control-flow';
-export { redactUrlQueries } from '#monitoring/redaction';

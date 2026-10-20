@@ -1,3 +1,5 @@
+import { redactUrlQueries } from '@daoyuan/monitoring/redaction';
+
 /** Canonical public HTTPS destination accepted by all Sentry reporting boundaries. */
 export function parseSentryDsn(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 2_048) return null;
@@ -47,5 +49,62 @@ export function readBrowserDiagnosticContext(target: Window): Record<string, unk
       messageChannel: 'MessageChannel' in target,
       cryptoSubtle: target.crypto?.subtle !== undefined,
     },
+  };
+}
+
+/** The error text a Sentry event carries; stack frames hold code locations, not error text. */
+export type SentryEventText = {
+  message?: string;
+  logentry?: object;
+  exception?: { values?: ReadonlyArray<{ value?: string }> };
+  breadcrumbs?: ReadonlyArray<{ message?: string; data?: object }>;
+  extra?: object;
+  contexts?: object;
+};
+
+const MAX_REDACTION_DEPTH = 16;
+
+function redactValue(value: unknown, ancestors: readonly object[]): unknown {
+  if (typeof value === 'string') return redactUrlQueries(value);
+  if (typeof value !== 'object' || value === null || ancestors.includes(value)) return value;
+  if (ancestors.length >= MAX_REDACTION_DEPTH) return '[Truncated]';
+  const nested = [...ancestors, value];
+  if (Array.isArray(value)) return value.map(item => redactValue(item, nested));
+  if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactValue(item, nested)]));
+}
+
+function redacted<T>(value: T): T {
+  return redactValue(value, []) as T;
+}
+
+/**
+ * Replaces every http(s) URL query in an event's error text — messages, exception
+ * values including linked causes, breadcrumbs, extra data and contexts — with
+ * `?[Redacted]`, because signed URLs carry credentials there.
+ */
+export function redactSentryEventUrlQueries<T extends SentryEventText>(event: T): T {
+  const values = event.exception?.values;
+  return {
+    ...event,
+    ...(event.message === undefined ? {} : { message: redactUrlQueries(event.message) }),
+    ...(event.logentry === undefined ? {} : { logentry: redacted(event.logentry) }),
+    ...(values === undefined ? {} : {
+      exception: {
+        ...event.exception,
+        values: values.map(exception => exception.value === undefined
+          ? exception
+          : { ...exception, value: redactUrlQueries(exception.value) }),
+      },
+    }),
+    ...(event.breadcrumbs === undefined ? {} : {
+      breadcrumbs: event.breadcrumbs.map(breadcrumb => ({
+        ...breadcrumb,
+        ...(breadcrumb.message === undefined ? {} : { message: redactUrlQueries(breadcrumb.message) }),
+        ...(breadcrumb.data === undefined ? {} : { data: redacted(breadcrumb.data) }),
+      })),
+    }),
+    ...(event.extra === undefined ? {} : { extra: redacted(event.extra) }),
+    ...(event.contexts === undefined ? {} : { contexts: redacted(event.contexts) }),
   };
 }
