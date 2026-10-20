@@ -25,17 +25,17 @@ import {
   workshopCreatedNextVersionDraftHttpResponseSchemaV1,
   workshopDeletedUnpublishedPackageHttpResponseSchemaV1,
   workshopSavedAuthoringDraftHttpResponseSchemaV1,
-} from './authoring-http';
+} from './http';
 import {
   assembleAuthoringCommand,
   readAuthoringCommand,
   type DynamicParameters,
   type WorkshopEnvironment,
-} from './authoring-mutation-http';
+} from './mutation-http';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   readWorkshopRouteParameters,
-} from './http';
+} from '../../_lib/http';
 import {
   createWorkshopAuthoringRequestRuntime,
 } from '@/modules/authoring/server/runtime';

@@ -4,7 +4,7 @@ import { WorkshopAuthoringError } from '@/modules/authoring/domain/contracts';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 
-import { createWorkshopQuickCharacterHttpHandler } from './authoring-quick-character-handler';
+import { createWorkshopQuickCharacterHttpHandler } from './quick-character-handler';
 
 const origin = 'https://daoyuan.example';
 const environment = { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', PUBLIC_SITE_ORIGIN: origin };

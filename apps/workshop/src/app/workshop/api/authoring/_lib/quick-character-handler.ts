@@ -13,9 +13,9 @@ import {
   WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
   projectWorkshopAuthoringHttpError,
   workshopCreatedPackageDraftHttpResponseSchemaV1,
-} from './authoring-http';
-import { readAuthoringCommand, type WorkshopEnvironment } from './authoring-mutation-http';
-import { WORKSHOP_API_NO_STORE_HEADERS } from './http';
+} from './http';
+import { readAuthoringCommand, type WorkshopEnvironment } from './mutation-http';
+import { WORKSHOP_API_NO_STORE_HEADERS } from '../../_lib/http';
 
 export function createWorkshopQuickCharacterHttpHandler(dependencies: Readonly<{
   requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>;

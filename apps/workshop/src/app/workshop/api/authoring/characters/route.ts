@@ -1,4 +1,4 @@
-import { workshopQuickCharacterHttpHandler } from '../../_lib/authoring-quick-character-handler';
+import { workshopQuickCharacterHttpHandler } from '../_lib/quick-character-handler';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

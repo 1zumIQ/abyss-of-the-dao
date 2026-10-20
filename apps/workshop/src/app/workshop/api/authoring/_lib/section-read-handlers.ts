@@ -29,17 +29,17 @@ import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
 import type { WorkshopActor } from '@/modules/identity/domain/contracts';
 import { z } from 'zod';
-import { readWorkshopRouteParameters } from './http';
+import { readWorkshopRouteParameters } from '../../_lib/http';
 
 import {
   workshopAuthoringDataResponse,
   workshopAuthoringHttpError,
-} from './authoring-http';
+} from './http';
 import {
   preflightAuthoringRead,
   reportAuthoringReadError,
   type DynamicParameters,
-} from './authoring-read-http';
+} from './read-http';
 
 const draftParametersSchema = z.strictObject({ draftId: workshopDraftIdSchema });
 const entryParametersSchema = z.strictObject({

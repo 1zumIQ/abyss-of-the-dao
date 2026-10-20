@@ -15,8 +15,8 @@ import {
   workshopAuthoringDataResponse,
   workshopAuthoringHttpFailure,
   workshopAuthoringHttpError,
-} from './authoring-http';
-import { hasNoQueryParameters, hasNoRequestBody } from './http';
+} from './http';
+import { hasNoQueryParameters, hasNoRequestBody } from '../../_lib/http';
 import {
   createWorkshopAuthoringResolutionPreviewRuntime,
 } from '@/modules/authoring/server/resolution-preview-runtime';

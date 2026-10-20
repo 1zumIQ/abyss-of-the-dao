@@ -13,7 +13,7 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 | Workflow | Entry → owner | Stages (span / phase) | Terminal records | Remaining gaps |
 | --- | --- | --- | --- | --- |
 | Session, identity | Route Handlers → `modules/identity` | `profile_prepare`, session phases, `database_close` | `subsystem: identity/session`, `X-Workshop-Failure-Id` | — |
-| Authoring reads/mutations | `api/_lib/authoring-*` → `modules/authoring` | `request_decode`, `draft_read`, `draft_projection`, `draft_persistence` | `subsystem: authoring`, HTTP status/code | Per-section mutation internals share one phase |
+| Authoring reads/mutations | `api/authoring/_lib` → `modules/authoring` | `request_decode`, `draft_read`, `draft_projection`, `draft_persistence` | `subsystem: authoring`, HTTP status/code | Per-section mutation internals share one phase |
 | Validation request | `api/validation` → `modules/validation` | `validation_admission`, `validation_snapshot`, `catalog_snapshot`, `workflow_dispatch`, submission phases | `subsystem: validation` | — |
 | Validation Workflow | `WorkshopValidationWorkflow.run` | Workflows are not natively traced; step code inherits phases | `run_validation_workflow` + `executionId`, `attempt`; `retry_*_validation` warnings + `executionId` | Retry warnings lack `attempt` (operation signature carries only the run ID) |
 | Publication Workflow | `WorkshopReleasePublicationWorkflow.run` → `modules/publication/workflow` | `publication.<phase>` per attempt with `daoyuan.attempt`; durable waits outside spans | `retry_/fail_/classify_<phase>` with original exception, `executionId`, `attempt`, classified code; terminal `run_publication_workflow` warning | Vercel Workflow adapter has no native spans |

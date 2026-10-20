@@ -37,11 +37,11 @@ vi.mock('@/modules/authoring/server/section-read-query', () => ({
   readAuthoringStyleList: vi.fn(),
 }));
 
-import { getWorkshopAuthoringDashboard } from './authoring-dashboard-read-handler';
-import { workshopAuthoringSectionReadHandlers } from './authoring-section-read-handlers';
+import { getWorkshopAuthoringDashboard } from './dashboard-read-handler';
+import { workshopAuthoringSectionReadHandlers } from './section-read-handlers';
 import {
   getWorkshopAuthoringValidationFindings,
-} from './authoring-validation-findings-handler';
+} from './validation-findings-handler';
 
 const origin = 'https://daoyuan.example';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abe';
