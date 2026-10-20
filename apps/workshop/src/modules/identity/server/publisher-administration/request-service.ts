@@ -17,10 +17,10 @@ import {
   type WorkshopPublisherRoleHistoryReadModelV1,
 } from '@/modules/identity/domain';
 
-import type { WorkshopRequestIdentity } from './request-actor';
+import type { WorkshopRequestIdentity } from '../request-actor';
 import type {
   WorkshopPublisherAdministrationService,
-} from './publisher-administration-service';
+} from './service';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 

@@ -2027,15 +2027,15 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/identity/server/publisher-administration-request-service.ts',
+          'apps/workshop/src/modules/identity/server/publisher-administration/request-service.ts',
         importPath:
-          '@/modules/identity/server/publisher-administration-request-service',
+          '@/modules/identity/server/publisher-administration/request-service',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/identity/server/publisher-administration-runtime.ts',
+          'apps/workshop/src/modules/identity/server/publisher-administration/runtime.ts',
         importPath:
-          '@/modules/identity/server/publisher-administration-runtime',
+          '@/modules/identity/server/publisher-administration/runtime',
       },
       {
         entryFile:
