@@ -18,6 +18,7 @@ import type {
 } from '@/modules/local-preview/domain';
 import {
   analyzeLocalPreviewHistoricalRelationsV1,
+  localPreviewPackageContentKeyV1,
   localPreviewRuntimeStatusV1,
 } from '@/modules/local-preview/domain';
 
@@ -1069,7 +1070,9 @@ export function createLocalPreviewGraphViewModelV1(
     const representative = proposed ?? actual!;
     const packageContent = diff.kind === 'package'
       && diff.beforeVersion !== null
-      ? input.packageContent?.get(`${diff.id}\u0000${diff.beforeVersion}`)
+      ? input.packageContent?.get(
+        localPreviewPackageContentKeyV1(diff.id, diff.beforeVersion),
+      )
       : undefined;
     const contentChangedEntryIds = packageContent
       ?.entries.filter(({ contentChangedFromActual }) => contentChangedFromActual)
