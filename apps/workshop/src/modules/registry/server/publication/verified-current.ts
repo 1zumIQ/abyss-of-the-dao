@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { createHash, type JsonWebKey, type KeyObject } from 'node:crypto';
+import { type JsonWebKey, type KeyObject } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
@@ -31,6 +31,7 @@ import {
   serviceError,
   signingConfigurationInvalid,
 } from './service-failure';
+import { canonicalJsonSha256 } from '@/platform/canonical-hash';
 
 export type CurrentPointerObservation = Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
@@ -39,10 +40,6 @@ export type CurrentPointerObservation = Readonly<{
   bytes: Uint8Array;
   etag: string;
 }>;
-
-export function canonicalSha256(value: unknown): string {
-  return createHash('sha256').update(requireCanonicalJson(value), 'utf8').digest('hex');
-}
 
 export function exactCanonical(left: unknown, right: unknown): boolean {
   return requireCanonicalJson(left) === requireCanonicalJson(right);
@@ -77,7 +74,7 @@ export function pointerMatchesDescriptor(
     descriptor,
   );
   return pointer.canonicalJson === encoded.canonicalJson
-    && pointer.descriptorHash === canonicalSha256(descriptor)
+    && pointer.descriptorHash === canonicalJsonSha256(descriptor)
     && (expectedEtag === undefined || pointer.etag === expectedEtag);
 }
 
@@ -220,7 +217,7 @@ export function createVerifiedRegistryReader<Transaction>(
       || descriptor.indexPath !== snapshot.indexPathname
       || descriptor.indexSha256 !== snapshot.indexSha256
       || descriptor.indexByteLength !== snapshot.indexByteLength
-      || snapshot.descriptorHash !== canonicalSha256(descriptor)
+      || snapshot.descriptorHash !== canonicalJsonSha256(descriptor)
     ) {
       throw invalid();
     }
