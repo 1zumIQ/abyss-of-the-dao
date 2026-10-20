@@ -6,7 +6,6 @@ import {
   listWorkshopAdminHistoryQuerySchemaV1,
   listWorkshopPublisherReleasesQuerySchemaV1,
   listWorkshopPublishersQuerySchemaV1,
-  requireWorkshopCapability,
   revokeWorkshopPublisherRoleCommandSchemaV1,
   setWorkshopPublisherStatusCommandSchemaV1,
   workshopPublisherAdminMutationResultSchemaV1,
@@ -42,22 +41,21 @@ function currentTime(now: WorkshopPublisherAdministrationClock): Date {
   return new Date(value);
 }
 
+/**
+ * Persistence re-reads the actor inside each transaction and owns the
+ * `manage_roles` check for every read and mutation.
+ */
 export function createWorkshopPublisherAdministrationService<Transaction>(
   persistence: WorkshopPublisherAdministrationPersistence<Transaction>,
   generateId: WorkshopPublisherAdministrationIdGenerator = uuidV7,
   now: WorkshopPublisherAdministrationClock = () => new Date(),
 ) {
-  function authorize(actor: WorkshopActor): void {
-    requireWorkshopCapability(actor, 'manage_roles');
-  }
-
   return Object.freeze({
     async listPublishers(
       actor: WorkshopActor,
       transaction: Transaction,
       input: unknown,
     ): Promise<WorkshopPublisherListReadModelV1> {
-      authorize(actor);
       const query = listWorkshopPublishersQuerySchemaV1.parse(input);
       return workshopPublisherListReadModelSchemaV1.parse(
         await persistence.listPublishers(transaction, actor.profileId, query),
@@ -69,7 +67,6 @@ export function createWorkshopPublisherAdministrationService<Transaction>(
       transaction: Transaction,
       rawPublisherId: unknown,
     ): Promise<WorkshopPublisherDetailReadModelV1> {
-      authorize(actor);
       const publisherId = publisherIdSchema.parse(rawPublisherId);
       const publisher = await persistence.getPublisher(
         transaction,
@@ -91,7 +88,6 @@ export function createWorkshopPublisherAdministrationService<Transaction>(
       rawPublisherId: unknown,
       rawQuery: unknown,
     ): Promise<WorkshopPublisherPunishmentHistoryReadModelV1> {
-      authorize(actor);
       const publisherId = publisherIdSchema.parse(rawPublisherId);
       const query = listWorkshopAdminHistoryQuerySchemaV1.parse(rawQuery);
       const history = await persistence.listPunishments(
@@ -115,7 +111,6 @@ export function createWorkshopPublisherAdministrationService<Transaction>(
       rawPublisherId: unknown,
       rawQuery: unknown,
     ): Promise<WorkshopPublisherReleaseHistoryReadModelV1> {
-      authorize(actor);
       const publisherId = publisherIdSchema.parse(rawPublisherId);
       const query = listWorkshopPublisherReleasesQuerySchemaV1.parse(rawQuery);
       const history = await persistence.listReleases(
@@ -139,7 +134,6 @@ export function createWorkshopPublisherAdministrationService<Transaction>(
       rawPublisherId: unknown,
       rawQuery: unknown,
     ): Promise<WorkshopPublisherRoleHistoryReadModelV1> {
-      authorize(actor);
       const publisherId = publisherIdSchema.parse(rawPublisherId);
       const query = listWorkshopAdminHistoryQuerySchemaV1.parse(rawQuery);
       const history = await persistence.listRoleHistory(
