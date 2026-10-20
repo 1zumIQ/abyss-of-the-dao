@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `61443a891`).
 
-Iteration: 3
+Iteration: 4
 
 ## Baseline
 
@@ -30,7 +30,7 @@ Paths are relative to the repository root; `W` = `apps/workshop/src`. Ordered by
 priority (breadth of use, recurring change cost, competing ownership). Survey
 leads are unverified until promoted to a task.
 
-1. [ ] Publication ↔ Registry publication seam (T1 done, T2) — `W/modules/publication/server`,
+1. [x] Publication ↔ Registry publication seam — issues → T1, T2, T3 (all DONE) — `W/modules/publication/server`,
    `W/modules/registry/server/publication`. Leads: obsolete `publishRegistrySnapshot`
    (→ T1); duplicated runtime-component resolution in
    `publication/server/runtime-configuration.ts:47-79` and
@@ -166,6 +166,30 @@ leads are unverified until promoted to a task.
   difference is the message text of the misconfiguration `Error` ("Workshop
   publication runtime environment isolation is invalid"). Module boundaries and the
   full baseline suite are green.
+
+### T3 — Remove superseded publication port declarations
+
+- Status: DONE — `b82987220`
+- Anti-pattern: 8 (dead/superseded declarations competing with the live contract).
+- Paths: `W/modules/publication/server/persistence.ts:349-427`.
+- Evidence: `WorkshopPackageReleaseReadPort`, `WorkshopPublicationCleanupHandoffPort`
+  (+ `PublicationCleanupHandoffRecord`, `PublicationCleanupHandoffResult`),
+  `WorkshopPublicationCleanupPersistence` (+ `ClaimPublicationCleanupResult`) have no
+  implementer, importer or test reference anywhere in `apps`, `packages`, `tooling`,
+  `e2e` or `docs` (`git grep -w`); they are reachable only through the
+  `publication/server/index.ts` `export *` barrel. They date from the original
+  publication commit `c67b6fe0d` (2026-07-19). The live cleanup contract is
+  `WorkshopPublicationCleanupRuntimePersistence` (`cleanup-service.ts:103`),
+  implemented by `drizzle-cleanup-persistence.ts`.
+- Costly change today: a reader changing cleanup persistence finds two interfaces
+  with the same method names (`claimBatch`, `freezeItemDestination`) but different
+  shapes and must discover which one is real; the barrel exports both.
+- Repair: delete the six unused declarations and any imports left unused.
+- Acceptance: publication server declares one cleanup persistence contract;
+  `git grep -w` for each removed name returns nothing; typecheck/lint/tests green.
+- Result: before — two cleanup persistence interfaces and two never-implemented
+  ports exported from the publication server barrel; after — one live contract.
+  80 lines and three now-unused type imports removed; full baseline suite green.
 
 ## Decisions needed
 
