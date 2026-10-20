@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+
 import {
   trustedPackageSchemaV1,
   type TrustedPackageReleaseV1,
@@ -48,10 +50,6 @@ export class WorkshopTrustedPackageCatalogIntegrityError extends Error {
   }
 }
 
-function compareBinaryText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
-
 function projectRelease(release: WorkshopCatalogReleaseRecord): TrustedPackageReleaseV1 {
   const dependencies: Record<string, string> = {};
   const conflicts: Record<string, string> = {};
@@ -67,7 +65,7 @@ function projectRelease(release: WorkshopCatalogReleaseRecord): TrustedPackageRe
     availability: release.yankedAt === null ? 'available' : 'yanked',
     version: release.version,
     artifactSha256: release.artifactSha256,
-    blobIds: [...release.blobIds].sort(compareBinaryText),
+    blobIds: [...release.blobIds].sort(compareUtf16CodeUnits),
     dependencies,
     conflicts,
     entries: release.entries.map(({ entryId, kind, defaultEnabled }) => ({
@@ -86,8 +84,8 @@ export function projectTrustedPackage(input: Readonly<{
   const { packageRecord, releases } = input;
   const sortedReleases = [...releases].sort((left, right) => (
     left.publishedAt.getTime() - right.publishedAt.getTime()
-      || compareBinaryText(left.version, right.version)
-      || compareBinaryText(left.releaseId, right.releaseId)
+      || compareUtf16CodeUnits(left.version, right.version)
+      || compareUtf16CodeUnits(left.releaseId, right.releaseId)
   ));
   const firstRelease = sortedReleases[0];
   const hasPublishedMarker = packageRecord.firstPublishedAt !== null;
