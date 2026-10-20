@@ -42,13 +42,13 @@ import type {
 } from '../persistence';
 import {
   decodePersistedPublicationFailure,
+  publicationCanonicalHash,
 } from '../canonical';
 import {
   publicationAttemptRetryAvailableAt,
   publicationRetryAvailableAt,
 } from '../retry-availability';
 import {
-  canonicalHash,
   decodePlan,
   exactFence,
   failure,
@@ -415,7 +415,7 @@ export async function registerManualRetry(
         ? publicationAttemptLeaseExpiredFailureV1
         : publicationAttemptSupersededFailureV1,
     );
-    const activeFailureHash = canonicalHash(activeFailureEnvelope);
+    const activeFailureHash = publicationCanonicalHash(activeFailureEnvelope);
     if (active.status === 'running') {
       const [expired] = await transaction.select({
         attemptId: workshopPublicationAttempts.attemptId,

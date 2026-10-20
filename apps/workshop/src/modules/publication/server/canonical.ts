@@ -63,6 +63,11 @@ export function publicationCanonicalIdentity(value: unknown): Readonly<{
   });
 }
 
+/** The persisted identity hash every publication writer and verifier shares. */
+export function publicationCanonicalHash(value: unknown): string {
+  return publicationCanonicalIdentity(value).sha256;
+}
+
 function requireHash(
   value: unknown,
   expectedHash: string,
