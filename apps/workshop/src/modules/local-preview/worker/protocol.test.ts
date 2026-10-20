@@ -13,7 +13,7 @@ import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@/modules/registry/domain';
-import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
+import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/view-model';
 
 import {
   WorkshopPreviewWorkerMessageSchemaVersion,

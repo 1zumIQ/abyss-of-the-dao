@@ -34,7 +34,7 @@ import {
   createEmptyLocalPreviewProjectionV1,
   localPreviewProfileViolationSchemaV1,
   localPreviewProjectionSchemaV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 import {
   localPreviewNoVerdictReasons,
   type LocalPreviewNoVerdictReason,

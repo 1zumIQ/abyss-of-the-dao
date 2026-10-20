@@ -27,7 +27,6 @@ import {
 import {
   applyLocalPreviewPackageContentOperationV1,
   createLocalPreviewPackageContentStateV1,
-  projectLocalPreviewPackageContentEntryDetailV1,
   projectLocalPreviewPackageContentInventoryV1,
   synchronizeLocalPreviewPackageContentSwitchesV1,
   LocalPreviewPackageContentInvariantError,
@@ -58,7 +57,6 @@ import {
   hydratedReleaseDocumentClosuresEquivalentV1,
   ReleaseDocumentClosureHydrationError,
   type HydratedReleaseDocumentClosureV1,
-  type LocalPreviewClosureBudgetNameV1,
 } from '@/modules/local-preview/domain/release-document-closure';
 import {
   createLocalPreviewResolverV1,
@@ -75,7 +73,6 @@ import type {
   VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain/pinned-registry';
 import {
-  RegistryClientProfileLimitExceededError,
   RegistrySnapshotFreshnessError,
   type RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain';
@@ -84,11 +81,9 @@ import {
   createLocalPreviewEffectiveProposalStateV1,
   createLocalPreviewInteractionProjectionV1,
   createLocalPreviewProjectionV1,
-  LocalPreviewViewModelProfileError,
   type LocalPreviewInteractionProjectionV1,
-  type LocalPreviewProfileViolationV1,
   type LocalPreviewProjectionV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 import {
   reportCaughtWorkshopBrowserFailure,
 } from '@/platform/observability';
@@ -96,7 +91,6 @@ import {
 import {
   decodeWorkshopLocalPreviewDetailRequest,
   encodeWorkshopLocalPreviewDetailResponse,
-  type WorkshopLocalPreviewDetailErrorCodeV1,
   type WorkshopLocalPreviewDetailRequest,
   type WorkshopLocalPreviewDetailResponse,
 } from './local-preview-detail-protocol';
@@ -125,9 +119,12 @@ import {
   type WorkshopPreviewPackageIntentUndo,
 } from './runtime-package-intents';
 import {
+  profileViolationForError,
+  respondToLocalPreviewDetailRequest,
+} from './runtime-local-preview-detail';
+import { respondToTavernApplyRequest } from './runtime-tavern-apply';
+import {
   canCreateWorkshopTavernApplySourceV1,
-  createWorkshopTavernApplyPlanDraft,
-  WorkshopTavernApplyPlanFailure,
   type WorkshopTavernApplySourceInputV1,
 } from './tavern-apply-plan';
 import {
@@ -259,42 +256,6 @@ export type WorkshopPreviewWorkerTimer = Readonly<{
   set(callback: () => void, delayMilliseconds: number): unknown;
   clear(handle: unknown): void;
 }>;
-
-/** The closure error speaks the registry protocol's budget names. */
-const closureBudgetNameByRegistryName = Object.freeze({
-  previewReleases: 'releases',
-  previewEntries: 'entries',
-  previewReleaseDocumentBytes: 'releaseDocumentBytes',
-} as const satisfies Readonly<Record<
-  RegistryClientProfileLimitExceededError['budget'],
-  LocalPreviewClosureBudgetNameV1
->>);
-
-/**
- * The one place a thrown limit becomes the reported dimension: the action
- * failure carries it as a diagnostic, and the node-detail channel uses it to
- * answer with the same failure code. Null means the error is not a profile
- * limit at all.
- */
-function profileViolationForError(
-  error: unknown,
-): LocalPreviewProfileViolationV1 | null {
-  if (error instanceof RegistryClientProfileLimitExceededError) {
-    return Object.freeze({
-      budget: closureBudgetNameByRegistryName[error.budget],
-      actual: error.actual,
-      limit: error.limit,
-    });
-  }
-  if (error instanceof LocalPreviewViewModelProfileError) {
-    return Object.freeze({
-      budget: error.profile,
-      actual: error.actual,
-      limit: error.limit,
-    });
-  }
-  return null;
-}
 
 const MAX_TIMER_DELAY = 2_147_483_647;
 const defaultTimer: WorkshopPreviewWorkerTimer = Object.freeze({
@@ -542,122 +503,19 @@ export class WorkshopPreviewWorkerRuntime {
   ): boolean {
     if (this.#disposed) return false;
     this.#expireIfNecessary(true);
-    const registry = this.#registry;
-    const snapshot = this.#snapshot;
-    if (
-      this.#readOnly
-      || request.sessionRevision !== this.#latestRevision
-      || registry === null
-      || snapshot === null
-      || snapshot.format !== 'workshop-tavern-snapshot'
-      || snapshot.tavern?.snapshotId !== request.snapshotId
-    ) {
-      this.#emitTavernApply({
-        source: request.source,
-        type: 'error',
-        requestId: request.requestId,
-        sessionRevision: request.sessionRevision,
-        code: request.sessionRevision === this.#latestRevision
-          ? 'not-ready'
-          : 'snapshot-invalid',
-      });
-      return true;
-    }
-
-    try {
-      const capability = this.#createProjection().capabilities.tavernApply;
-      if (capability === null) {
-        this.#emitTavernApply({
-          source: request.source,
-          type: 'error',
-          requestId: request.requestId,
-          sessionRevision: request.sessionRevision,
-          code: 'not-valid',
-        });
-        return true;
-      }
-      const recognition = this.#recognition;
-      if (recognition === null) {
-        this.#emitTavernApply({
-          source: request.source,
-          type: 'error',
-          requestId: request.requestId,
-          sessionRevision: request.sessionRevision,
-          code: 'not-ready',
-        });
-        return true;
-      }
-      let response: WorkshopTavernApplyWorkerResponseV1;
-      if (capability.mode === 'package-removal') {
-        response = createWorkshopTavernApplyPlanDraft({
-          mode: 'remove-packages',
-          requestId: request.requestId,
-          snapshotId: request.snapshotId,
-          sessionRevision: request.sessionRevision,
-          descriptor: registry.descriptor,
-          index: registry.index.current,
-          snapshot,
-          recognition,
-          evidenceClosure: this.#evidenceClosure,
-          removePackageIds: capability.removePackageIds,
-        });
-      } else {
-        const binding = this.#binding;
-        const proposal = this.#proposalState;
-        if (
-          binding === null
-          || proposal === null
-          || this.#evidenceClosure === null
-        ) {
-          this.#emitTavernApply({
-            source: request.source,
-            type: 'error',
-            requestId: request.requestId,
-            sessionRevision: request.sessionRevision,
-            code: 'not-ready',
-          });
-          return true;
-        }
-        response = createWorkshopTavernApplyPlanDraft({
-          mode: 'proposal',
-          requestId: request.requestId,
-          snapshotId: request.snapshotId,
-          sessionRevision: request.sessionRevision,
-          descriptor: registry.descriptor,
-          index: registry.index.current,
-          snapshot,
-          binding,
-          recognition,
-          proposal,
-          evidenceClosure: this.#evidenceClosure,
-          packageContent: this.#packageContent,
-        });
-      }
-      this.#emitTavernApply(
-        response,
-        response.releaseDocuments.map(({ bytes }) => bytes.buffer)
-          .filter((buffer): buffer is ArrayBuffer => (
-            buffer instanceof ArrayBuffer
-          )),
-      );
-    } catch (error) {
-      if (!(error instanceof WorkshopTavernApplyPlanFailure)) {
-        reportCaughtWorkshopBrowserFailure(error, {
-          subsystem: 'tavern',
-          operation: 'worker apply planning',
-        });
-      }
-      this.#emitTavernApply({
-        source: request.source,
-        type: 'error',
-        requestId: request.requestId,
-        sessionRevision: request.sessionRevision,
-        code: 'plan-invalid',
-        reason: error instanceof WorkshopTavernApplyPlanFailure
-          ? error.reason
-          : 'plan-contract-invalid',
-      });
-    }
+    const { response, transfer } = respondToTavernApplyRequest(request, {
+      readOnly: this.#readOnly,
+      latestRevision: this.#latestRevision,
+      registry: this.#registry,
+      snapshot: this.#snapshot,
+      recognition: this.#recognition,
+      binding: this.#binding,
+      proposal: this.#proposalState,
+      evidenceClosure: this.#evidenceClosure,
+      packageContent: this.#packageContent,
+      createProjection: () => this.#createProjection(),
+    });
+    this.#emitTavernApply(response, transfer);
     return true;
   }
 
@@ -666,83 +524,13 @@ export class WorkshopPreviewWorkerRuntime {
   ): boolean {
     if (this.#disposed) return false;
     this.#expireIfNecessary(true);
-    if (request.sessionRevision !== this.#latestRevision) {
-      this.#emitLocalPreviewDetail({
-        channel: 'local-preview-detail',
-        requestId: request.requestId,
-        sessionRevision: request.sessionRevision,
-        status: 'stale',
-      });
-      return true;
-    }
-
-    try {
-      if (request.kind === 'node') {
-        const interaction = this.#createInteractionProjection();
-        const node = interaction.nodes.find((candidate) => (
-          candidate.kind === request.nodeKind
-          && candidate.ownerId === request.ownerId
-        ));
-        if (!node) {
-          this.#emitLocalPreviewDetailError(request, 'PREVIEW_NOT_READY');
-          return true;
-        }
-        this.#emitLocalPreviewDetail({
-          channel: 'local-preview-detail',
-          requestId: request.requestId,
-          sessionRevision: request.sessionRevision,
-          status: 'success',
-          result: { kind: 'node', node },
-        });
-        return true;
-      }
-
-      const content = this.#packageContent.get(localPreviewPackageContentKey(
-        request.packageId,
-        request.version,
-      ));
-      if (!content) {
-        this.#emitLocalPreviewDetailError(request, 'PACKAGE_NOT_FOUND');
-        return true;
-      }
-      const inventory = projectLocalPreviewPackageContentInventoryV1(content);
-      const entry = inventory.entries.find((candidate) => (
-        candidate.entryId === request.entryId
-      ));
-      if (!entry) {
-        this.#emitLocalPreviewDetailError(request, 'ENTRY_NOT_FOUND');
-        return true;
-      }
-      if (entry.actualContentStatus === 'unverified') {
-        this.#emitLocalPreviewDetailError(request, 'CONTENT_UNVERIFIED');
-        return true;
-      }
-      this.#emitLocalPreviewDetail({
-        channel: 'local-preview-detail',
-        requestId: request.requestId,
-        sessionRevision: request.sessionRevision,
-        status: 'success',
-        result: {
-          kind: 'package-entry-content',
-          detail: projectLocalPreviewPackageContentEntryDetailV1(
-            content,
-            request.entryId,
-          ),
-        },
-      });
-    } catch (error) {
-      const profileViolation = profileViolationForError(error);
-      if (profileViolation === null) {
-        reportCaughtWorkshopBrowserFailure(error, {
-          subsystem: 'local-preview',
-          operation: 'worker detail projection',
-        });
-      }
-      this.#emitLocalPreviewDetailError(
-        request,
-        profileViolation === null ? 'INTERNAL' : 'CLIENT_PROFILE_LIMIT_EXCEEDED',
-      );
-    }
+    this.#emitLocalPreviewDetail(respondToLocalPreviewDetailRequest(request, {
+      latestRevision: this.#latestRevision,
+      createInteractionProjection: () => this.#createInteractionProjection(),
+      readPackageContent: (packageId, version) => this.#packageContent.get(
+        localPreviewPackageContentKey(packageId, version),
+      ),
+    }));
     return true;
   }
 
@@ -2066,18 +1854,6 @@ export class WorkshopPreviewWorkerRuntime {
     );
   }
 
-  #emitLocalPreviewDetailError(
-    request: WorkshopLocalPreviewDetailRequest,
-    code: WorkshopLocalPreviewDetailErrorCodeV1,
-  ): void {
-    this.#emitLocalPreviewDetail({
-      channel: 'local-preview-detail',
-      requestId: request.requestId,
-      sessionRevision: request.sessionRevision,
-      status: 'error',
-      code,
-    });
-  }
 }
 
 class RegistryNotReadyError extends Error {}

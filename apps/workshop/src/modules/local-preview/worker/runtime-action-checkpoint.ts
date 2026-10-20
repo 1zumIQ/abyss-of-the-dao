@@ -21,7 +21,7 @@ import type {
 } from '@/modules/local-preview/domain/local-snapshot';
 import type {
   LocalPreviewProjectionV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 import {
   type WorkshopPreviewPackageIntentCheckpoint,

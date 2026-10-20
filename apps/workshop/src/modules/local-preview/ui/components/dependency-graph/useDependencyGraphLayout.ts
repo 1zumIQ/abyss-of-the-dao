@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import type { LocalPreviewGraphViewModelV1 } from '@/modules/local-preview/ui/view-model';
+import type { LocalPreviewGraphViewModelV1 } from '@/modules/local-preview/view-model';
 
 import {
   layoutDependencyGraph,

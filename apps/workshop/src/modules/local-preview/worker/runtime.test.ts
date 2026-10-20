@@ -27,7 +27,7 @@ import {
 } from '@/modules/local-preview/domain';
 import {
   localPreviewViewModelProfileV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
