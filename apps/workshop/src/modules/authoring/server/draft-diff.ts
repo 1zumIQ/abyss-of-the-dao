@@ -5,6 +5,10 @@ import {
   type WorkshopAuthoringDraftDiffReadModelV1,
 } from '@/modules/authoring/domain';
 import {
+  packageNameFromId,
+  publisherIdFromModPackageId,
+} from '@/modules/content/domain';
+import {
   createReviewDiffFromProjections,
   projectContentForReviewDiff,
   projectSubmissionForReviewDiff,
@@ -55,7 +59,7 @@ export type WorkshopAuthoringDraftDiffRequestService = Readonly<{
 }>;
 
 function packageProjection(source: WorkshopAuthoringCurrentDraftSource) {
-  const name = source.packageId.slice(source.packageType === 'dlc' ? 'dlc:'.length : 'mod:'.length);
+  const name = packageNameFromId(source.packageId);
   return source.packageType === 'dlc'
     ? {
         type: 'dlc' as const,
@@ -72,7 +76,7 @@ function packageProjection(source: WorkshopAuthoringCurrentDraftSource) {
         name,
         version: source.draft.version,
         displayName: source.draft.displayName,
-        publisherId: name.split('.', 1)[0] ?? '',
+        publisherId: publisherIdFromModPackageId(source.packageId),
         summary: source.draft.summary,
         tags: source.draft.tags,
       };
