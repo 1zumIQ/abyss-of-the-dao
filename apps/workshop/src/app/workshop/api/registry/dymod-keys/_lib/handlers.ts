@@ -15,6 +15,7 @@ import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { hasNoQueryParameters } from '@/app/workshop/api/_lib/http';
 import {
   createDrizzlePublishedSigningKeyIdReader,
 } from '@/modules/registry/server/drizzle-published-signing-key-id-reader';
@@ -48,10 +49,6 @@ export type WorkshopDymodKeyRegistryHttpHandlerDependencies = Readonly<{
     environment: WorkshopEnvironment,
   ) => DymodPublicKeyRegistryDocument;
 }>;
-
-function hasNoQueryParameters(request: Request): boolean {
-  return new URL(request.url).searchParams.size === 0;
-}
 
 function emptyResponse(status: 400 | 404 | 503): Response {
   return new Response(null, {
