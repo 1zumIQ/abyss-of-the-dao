@@ -3,7 +3,9 @@ import 'server-only';
 import { z } from 'zod';
 
 import {
-  requireWorkshopRuntimeEnvironmentVariable,
+  WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
+  requireWorkshopDeploymentEnvironment,
+  type WorkshopRuntimeEnvironmentVariable,
 } from '@/platform/runtime-environment';
 import {
   WorkshopBlobProviderConfigurationError,
@@ -29,7 +31,7 @@ const VARIABLES = Object.freeze({
 } as const);
 
 export type WorkshopR2ConfigurationVariable =
-  | 'DAOYUAN_ENVIRONMENT'
+  | WorkshopRuntimeEnvironmentVariable
   | typeof VARIABLES[keyof typeof VARIABLES];
 
 const accountIdSchema = z.string().regex(/^[a-f0-9]{32}$/u);
@@ -78,18 +80,12 @@ function required<Value>(
 export function resolveWorkshopR2RuntimeConfig(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopR2RuntimeConfig {
-  let runtimeEnvironment;
+  let target: WorkshopR2Environment;
   try {
-    runtimeEnvironment = requireWorkshopRuntimeEnvironmentVariable(
-      environment,
-      'DAOYUAN_ENVIRONMENT',
-    );
+    target = requireWorkshopDeploymentEnvironment(environment);
   } catch {
-    throw new WorkshopR2ConfigurationError('DAOYUAN_ENVIRONMENT');
+    throw new WorkshopR2ConfigurationError(WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE);
   }
-  const target: WorkshopR2Environment = runtimeEnvironment === 'production'
-    ? 'production'
-    : 'preview';
   const prefix = target === 'production'
     ? 'daoyuan-workshop'
     : 'daoyuan-workshop-preview';

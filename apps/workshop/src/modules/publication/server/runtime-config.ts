@@ -6,7 +6,7 @@ import {
 } from '@/modules/publication/domain/shared';
 import {
   WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
-  resolveWorkshopRuntimeEnvironment,
+  requireWorkshopDeploymentEnvironment,
 } from '#workshop/provider/runtime-environment';
 import type {
   WorkshopRuntimeEnvironmentVariable,
@@ -45,17 +45,14 @@ export class WorkshopPublicationRuntimeConfigurationError extends Error {
 export function resolveWorkshopPublicationRuntimeConfiguration(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopPublicationRuntimeConfiguration {
-  let runtimeEnvironment;
+  let target: PublicationEnvironment;
   try {
-    runtimeEnvironment = resolveWorkshopRuntimeEnvironment(environment);
+    target = requireWorkshopDeploymentEnvironment(environment);
   } catch {
     throw new WorkshopPublicationRuntimeConfigurationError(
       WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
     );
   }
-  const target: PublicationEnvironment = runtimeEnvironment === 'production'
-    ? 'production'
-    : 'preview';
   const variableName = WORKSHOP_PUBLICATION_RUNTIME_ENVIRONMENT_VARIABLES.publicBlobOrigin;
   const publicOrigin = publicationPublicOriginSchema.safeParse(
     environment[variableName],
