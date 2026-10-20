@@ -6,6 +6,9 @@
 >
 > Source baseline: DaoYuan `610684b61ad53d88131455a0ac7e28f5d31de868`;
 > local JS-Slash-Runner `333e8a13dfabca359d0105cd0f3c90e9d341ea52`.
+>
+> Installation lifecycle clarified on 2026-10-20 against DaoYuan `3138d12b7`
+> and local JS-Slash-Runner `4dd4b873f191accb5dd933089ddf36b846458585`.
 
 ## Purpose and agreed scope
 
@@ -83,6 +86,11 @@ script JSON, including code and initial values. Code changes require a new
 package release. Tavern Helper and its provided APIs retain their own lifecycle;
 they are not vendored into each package or frozen by its signature.
 
+The [script security review](./workshop-script-security-review.md) adds advisory
+analysis of the frozen submission before a human decision. It owns analysis
+timing, tool failures and audit evidence; deterministic publishing validation
+retains its existing authority.
+
 ## Preview, installation and local state
 
 Show scripts in the existing package entry inventory, configuration selection
@@ -111,6 +119,12 @@ it. Matching a name or an imported ID alone is not ownership proof. Preserve
 unrelated native scripts and folders; do not turn pre-existing card scripts into
 Workshop-managed entries.
 
+Helper may rewrite a character script's native ID when it conflicts with a
+global or preset script. Treat a ledger locator that no longer resolves as an
+existing ownership/source conflict. Do not infer a replacement by name, code or
+similarity, or automatically adopt or delete the unrecognized script. Use the
+existing conflict and recovery flow; installation remains character-scoped.
+
 Retain prepare, fresh-source comparison, current-character fencing, bounded
 writes, durable readback and partial-apply handling from the existing owner.
 Script writes join that workflow. Inspect actual native persistence and
@@ -118,12 +132,24 @@ activation behavior before choosing their write point: the Helper collection
 setter returns synchronously while character settings persistence is asynchronous.
 Returning from that setter alone is not durable installation success.
 
-Installation success confirms the managed write result, not completion of script
-initialization or every effect of arbitrary JavaScript. Native script execution
-may subsequently change its own variables or other host content. Such changes
-are local changes under the existing model; Workshop does not continuously
-restore signed defaults. Verify the interaction between native startup, durable
-readback and subsequent capture with the real host contract.
+Confirm the operation's target content and enabled state from durable storage
+before exposing its changes to Helper's runtime. First installation and content
+replacement use the complete release content, including initial `data` and
+buttons; same-release switch changes use `preserve-current`. Use the existing
+native write, readback and refresh owner within the same apply operation. The
+final enabled state remains the user's reviewed target; the character master
+switch is left under host/user control. Verify the concrete write/refresh order
+with the real host rather than treating the collection setter as the persistence
+boundary.
+
+After activation, script variable and button APIs may immediately change the
+installed entry. Capture these as local changes; final capture must not require
+`data` and buttons to remain equal to the pre-activation target or invalidate an
+already confirmed write solely because startup changed them. Keep persistence,
+character identity, ownership and refresh checks at their existing owners,
+including partial-apply handling for actual write or refresh failures.
+Installation success does not wait for script readiness or confirm every effect
+of arbitrary JavaScript. Workshop does not continuously restore signed defaults.
 
 There is no variable merge or migration on version changes. The normal content
 diff must make the replacement of `data` visible. Disabling or removing a script
@@ -151,6 +177,8 @@ Native evidence at the recorded checkout is
 [character persistence](../../../third-party/JS-Slash-Runner/src/store/settings/character.ts),
 [script variables](../../../third-party/JS-Slash-Runner/src/function/variables.ts)
 and [runtime construction](../../../third-party/JS-Slash-Runner/src/store/iframe_runtimes/script.ts).
+The later checkout also supplies the
+[native ID conflict handling](../../../third-party/JS-Slash-Runner/src/panel/script/use_resolve_id_conflict.ts).
 In particular, native runtime ordering is by script ID, and script `data` is the
 backing value for script-scoped variable APIs. Native fixtures must model those
 contracts rather than adding convenient behavior absent from the host.
@@ -196,14 +224,20 @@ Extend the narrowest existing tests that demonstrate each distinct behavior:
    verify durable native storage, code execution and a visible button through
    the actual Helper/host contract. Preserve unrelated scripts and folders.
 5. Exercise author defaults, preview overrides and a disabled character-script
-   master switch. Same-release enable/disable preserves current `data`.
+   master switch. Same-release enable/disable preserves current `data` at the
+   write boundary; enabling may subsequently run the script's own updates.
 6. Change `data` locally, then upgrade and downgrade: code, buttons and `data`
-   match the selected release after installation. Uninstall removes only owned
-   entries; later runtime changes are not an automatic restoration trigger.
+   match the selected release at durable readback before activation. A script
+   that changes its own `data` or buttons on startup still installs successfully;
+   subsequent capture shows those local changes. Uninstall removes only owned
+   entries; runtime changes are not an automatic restoration trigger.
 7. Extend existing character-change, source-drift, persistence-failure and mixed
    protocol-version cases for the new kind. Unsupported peers fail before a
    partial script-bearing installation; native startup/readback behavior is
    exercised rather than assumed from synchronous mocks.
+8. A native ID rewritten by Helper is reported through existing ownership/source
+   conflict handling. It does not cause automatic adoption or deletion of an
+   unrecognized script.
 
 Implementation crosses Workshop, shared contracts and Scripts. Run focused
 checks first, then the README-required `pnpm check`, `pnpm build:cloudflare` and
