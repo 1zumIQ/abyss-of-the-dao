@@ -15,8 +15,6 @@ import {
   VERSION_STORAGE_KEY,
   buildDefaultVersionCookie,
   readCookieValue,
-  sanitizeFavoriteList,
-  sanitizeStoredVersion,
   writeDefaultPortraitCookie,
   writeDefaultVersionCookie,
   encodeFavoriteListPreference,
@@ -64,12 +62,6 @@ type UserPreferencesContextValue = {
 
 const UserPreferencesContext = createContext<UserPreferencesContextValue | null>(null);
 
-function hasSameStringItems(value: unknown, expected: string[]): value is string[] {
-  return Array.isArray(value)
-    && value.length === expected.length
-    && value.every((item, index) => typeof item === 'string' && item === expected[index]);
-}
-
 function restoreLocalStorageValue(key: string, value: string | null): void {
   try {
     if (value === null) {
@@ -98,12 +90,12 @@ export function UserPreferencesProvider({
   children: ReactNode;
   initialVersion: VersionKey;
 }) {
-  const [storedFavoriteList, setStoredFavoriteList, isFavoriteListHydrated] = useLocalStorageState(
+  const [favoriteList, setStoredFavoriteList, isFavoriteListHydrated] = useLocalStorageState(
     FAVORITES_STORAGE_KEY,
     [],
     favoriteListStorageCodec,
   );
-  const [storedVersion, setStoredVersion, isVersionHydrated] = useLocalStorageState(
+  const [defaultVersion, setStoredVersion, isVersionHydrated] = useLocalStorageState(
     VERSION_STORAGE_KEY,
     initialVersion,
     versionStorageCodec,
@@ -118,23 +110,10 @@ export function UserPreferencesProvider({
     DEFAULT_IMAGE_PREFERENCES,
     imagePreferencesStorageCodec,
   );
-  const favoriteList = useMemo(() => sanitizeFavoriteList(storedFavoriteList), [storedFavoriteList]);
+  // The storage codecs and hook own normalization and corrupt-value repair.
   const favoriteNames = useMemo(() => new Set(favoriteList), [favoriteList]);
-  const defaultVersion = sanitizeStoredVersion(storedVersion, initialVersion);
   const portraitPreferences = storedPortrait;
   const imagePreferences = storedImagePreferences;
-
-  useEffect(() => {
-    if (!hasSameStringItems(storedFavoriteList, favoriteList)) {
-      setStoredFavoriteList(favoriteList);
-    }
-  }, [favoriteList, setStoredFavoriteList, storedFavoriteList]);
-
-  useEffect(() => {
-    if (storedVersion !== defaultVersion) {
-      setStoredVersion(defaultVersion);
-    }
-  }, [defaultVersion, setStoredVersion, storedVersion]);
 
   useEffect(() => {
     writeDefaultVersionCookie(defaultVersion);
@@ -227,15 +206,13 @@ export function UserPreferencesProvider({
   }, [favoriteList, setStoredFavoriteList, setStoredVersion]);
 
   // The favorite toggle is a memoized card prop; creating it inside the context memo
-  // would rerender the whole grid after each favorite change. Sanitized names stay
-  // authoritative, while the preceding effect normalizes storage.
+  // would rerender the whole grid after each favorite change.
   const toggleFavorite = useCallback((name: string) => {
-    setStoredFavoriteList((previous) => {
-      const list = sanitizeFavoriteList(previous);
-      return list.includes(name)
-        ? list.filter((item) => item !== name)
-        : [...list, name];
-    });
+    setStoredFavoriteList((previous) => (
+      previous.includes(name)
+        ? previous.filter((item) => item !== name)
+        : [...previous, name]
+    ));
   }, [setStoredFavoriteList]);
 
   const value = useMemo<UserPreferencesContextValue>(() => ({
