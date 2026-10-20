@@ -14,6 +14,7 @@ import type {
   WorkshopAuthoringStyleListV1,
   WorkshopAuthoringStyleReadModelV1,
 } from '@/modules/authoring/domain/editor-read-model';
+import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
 import { MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES } from '@/platform/browser-json';
 
 // Every authoring read projection shares the browser/RSC response ceiling.
@@ -117,6 +118,6 @@ export type WorkshopAuthoringEditorPageBundle<
 > = {
   [Key in Section]: Readonly<{
     section: Key;
-    authoringMode?: 'full' | 'single_character';
+    authoringMode: WorkshopAuthoringMode;
   }> & EditorPageContent[Key];
 }[Section];

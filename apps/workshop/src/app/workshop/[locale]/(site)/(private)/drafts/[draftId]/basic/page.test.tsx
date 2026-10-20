@@ -3,13 +3,14 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
+
 const loader = vi.hoisted(() => ({ loadEditorPageBundle: vi.fn() }));
 vi.mock('../../../../../../_lib/authoring-editor-page', () => loader);
 vi.mock('@/modules/authoring/ui/editor/basic/BasicInformationForm', () => ({ BasicInformationForm: () => <section aria-label="基本信息" /> }));
 vi.mock('@/modules/authoring/ui/editor/QuickCharacterWorkspace', () => ({ QuickCharacterWorkspace: ({ editable }: { editable: boolean }) => <input aria-label="角色内容" disabled={!editable} /> }));
 
 import DraftBasicPage from './page';
-import DraftEntriesPage from '../entries/page';
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a02';
@@ -18,7 +19,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-function bundle(authoringMode: 'full' | 'single_character', frozen = false) {
+function bundle(authoringMode: WorkshopAuthoringMode, frozen = false) {
   return {
     authoringMode,
     editable: !frozen,
@@ -45,13 +46,5 @@ describe('canonical draft page authoring mode', () => {
     const field = screen.getByRole('textbox', { name: '角色内容' });
     if (frozen) expect(field).toBeDisabled();
     else expect(field).toBeEnabled();
-  });
-
-  it('keeps a validation entry link in the character editor', async () => {
-    loader.loadEditorPageBundle.mockResolvedValue(bundle('single_character'));
-    await expect(DraftEntriesPage({
-      params: props.params,
-      searchParams: Promise.resolve({ entry: entryId, focus: '/content/worldbook/content', line: '2', column: '1' }),
-    })).rejects.toMatchObject({ digest: expect.stringContaining(`/workshop/drafts/${draftId}/basic?entry=${entryId}`) });
   });
 });

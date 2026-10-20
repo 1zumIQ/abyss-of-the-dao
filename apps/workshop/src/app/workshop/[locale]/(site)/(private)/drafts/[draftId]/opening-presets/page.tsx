@@ -1,10 +1,9 @@
 import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
-import { publicPageRoute } from '@/platform/navigation/public-page-route';
 
 import type { Metadata } from 'next';
 
 import { messages } from '@/modules/shell/application-messages';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 
 import { decodeEditorNavigationSearchParams } from '@/modules/authoring/domain/editor-navigation';
 import { OpeningPresetsWorkspace } from '@/modules/authoring/ui/editor/opening-presets/OpeningPresetsWorkspace';
@@ -32,9 +31,6 @@ export default async function DraftOpeningPresetsPage({ params, searchParams }: 
   const navigation = decodeEditorNavigationSearchParams(navigationParams);
   const bundle = await loadEditorPageBundle(draftId, 'opening-presets');
   if (!bundle) notFound();
-  if (bundle.authoringMode === 'single_character') {
-    redirect(publicPageRoute(`/workshop/drafts/${encodeURIComponent(draftId)}/basic`));
-  }
   const basic = bundle.basic;
   const props = assertWorkshopBrowserJsonSize({
     initial: bundle.openingPresets,
