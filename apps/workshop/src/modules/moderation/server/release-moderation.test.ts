@@ -5,12 +5,10 @@ import {
   yankWorkshopPackageReleaseCommandCodec,
 } from '@/modules/moderation/domain';
 
-import type {
-  WorkshopPackageReleaseModerationPersistence,
-} from './release-persistence';
 import {
   createWorkshopPackageReleaseModerationService,
-} from './release-service';
+} from './release-moderation';
+import type { WorkshopPackageReleaseModerationPersistence } from './persistence';
 
 const ids = {
   mutation: '019b1022-8a8e-7a86-96e8-3d458ac39701',
