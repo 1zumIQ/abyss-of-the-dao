@@ -62,17 +62,18 @@ type StoredResultCodec = Readonly<{ currentSchema: z.ZodType; decode(value: unkn
 
 const invalidRequest = () => notificationAdministrationError('INVALID_REQUEST');
 
-/** Reports a storage failure with only safe projected facts, never the command error. */
+/** Reports a storage failure with its classification and, as the cause, the original failure. */
 function reportStorageFailure(
   request: Request,
   operation: NotificationAdministrationOperation,
   code: NotificationErrorCode,
   errorProjection: SanitizedWorkshopError,
+  cause?: unknown,
 ): Response {
   const response = notificationAdministrationError(code);
   return reportWorkshopHttpFailure(
     reportWorkshopFailure,
-    new Error('Notification administration storage failed'),
+    new Error('Notification administration storage failed', cause === undefined ? undefined : { cause }),
     'administration',
     `notifications_${operation}`,
     { response, status: response.status, code, errorProjection },
@@ -88,12 +89,9 @@ function projectFailure(
   if (isAuthenticWorkshopIdentityError(error)) {
     return notificationAdministrationError(error.code === 'AUTHENTICATION_REQUIRED' ? 'UNAUTHENTICATED' : 'FORBIDDEN');
   }
-  // A transient recipient ID can be in an input validation error. Never serialize
-  // or log raw command errors from this administration boundary: report only the
-  // allowlisted classification and runtime flags of the storage RPC failure.
   return reportStorageFailure(request, operation, 'UNAVAILABLE', {
     kind: 'NotificationStorageError', ...readWorkshopFailurePhase(error),
-  });
+  }, error);
 }
 
 function storedResponse(
