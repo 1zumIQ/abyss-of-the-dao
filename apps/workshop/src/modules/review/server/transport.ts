@@ -2,7 +2,10 @@ import 'server-only';
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 
-import { publisherIdSchema } from '@/modules/content/domain';
+import {
+  publisherIdFromModPackageId,
+  publisherIdSchema,
+} from '@/modules/content/domain';
 import type { ReviewDiffDataV1 } from '@/modules/content-diff/domain';
 import { ResolverVersion } from '@/modules/resolution/domain';
 import {
@@ -119,9 +122,8 @@ export function projectAuthorRejectedRevisionTransport(
 
 function projectOwner(item: ReviewQueueItemV1): ReviewSubmissionOwnerTransportV1 {
   if (item.packageType === 'dlc') return Object.freeze({ kind: 'official' });
-  const separator = item.packageId.indexOf('.', 'mod:'.length);
   const publisherId = publisherIdSchema.parse(
-    separator === -1 ? '' : item.packageId.slice('mod:'.length, separator),
+    publisherIdFromModPackageId(item.packageId),
   );
   return Object.freeze({ kind: 'community', publisherId });
 }
