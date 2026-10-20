@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `160266d5c`).
 
-Iteration: 5
+Iteration: 6
 
 ## Baseline
 
@@ -42,7 +42,7 @@ leads are unverified until promoted to a task.
    `W/modules/registry/server/materialized-read-runtime.ts`, `W/modules/dymod/server/key-environment.ts`.
    Leads: one-member `WorkshopRuntimeEnvironmentVariable` parameter; environment→trust
    mapping and public Blob origin parsing written three times.
-3. [ ] Admin route gate pipelines — `W/app/workshop/api/admin/**`, `W/modules/administration/server`,
+3. [x] Admin route gate pipelines — issues → T5 (DONE), D1 (decision: gate order). Zone flag `=== 'true'` repeated at ~37 entry points is a fixed fail-closed contract re-checked on purpose; not a task. — `W/app/workshop/api/admin/**`, `W/modules/administration/server`,
    `W/modules/notifications/server/handlers.ts`, `W/app/workshop/api/_lib`. Lead: five
    gate copies with differing step order (order change is externally visible).
 4. [ ] Workshop identity and publisher administration — `W/modules/identity/{server,domain}`.
@@ -231,6 +231,42 @@ leads are unverified until promoted to a task.
   validation; the Vite build adapter `shared-runtime-environment.ts` serves shared
   packages and is a separate contract.
 
+### T5 — Route handlers reuse the shared request-shape predicates
+
+- Status: DONE — `4d4b2c010`
+- Anti-pattern: 1 (duplicated HTTP request-shape rule).
+- Paths: `W/app/workshop/api/_lib/http.ts:172-182` (owner, 25 importers),
+  `W/app/workshop/api/registry/dymod-keys/_lib/handlers.ts:52`,
+  `W/app/workshop/api/review/publications/_lib/read-handlers.ts:46`.
+- Evidence: the dymod-keys handler re-implements `hasNoQueryParameters`
+  (`searchParams.size === 0`, same accept set as the shared `max(0)` schema) and the
+  review publications read handler re-implements `hasNoRequestBody` byte-for-byte
+  while already importing other helpers from `@/app/workshop/api/_lib/http`. The
+  shared module's imports (zod, browser-json, cache-headers) are already in both
+  routes' closures. `modules/notifications/server/handlers.ts` keeps its copies:
+  a module may not import route `_lib` code, and no platform owner exists yet.
+- Costly change today: tightening the "no query / no body" request contract (for
+  example rejecting a bare `?` or chunked empty bodies) silently misses these copies.
+- Repair: delete the two local functions and import the shared ones.
+- Acceptance: route code under `W/app/workshop/api` has one definition of each
+  predicate; behaviour unchanged; focused route tests and full suite green.
+- Result: route code has one definition of each predicate (was two each); the
+  notifications module copy remains for the dependency-direction reason above.
+  Full suite (including module boundaries) green.
+
 ## Decisions needed
 
-(none yet)
+### D1 — Unify the admin request gate order (checklist item 3)
+
+Five admin route families run the same gate steps in different orders:
+publisher administration (`W/app/workshop/api/admin/_lib/handlers.ts:364-369`) is
+zone → primary session → mutation boundary (Origin); cleanup administration
+(`admin/_lib/cleanup-handlers.ts:279-283`) is zone → mutation boundary → session;
+moderation (`admin/packages/_lib/http.ts:263-352`), notifications administration
+(`W/modules/notifications/server/handlers.ts:118-135`) and card manifests
+(`admin/card-manifests/_lib/handlers.ts:51-62`) differ again. A cross-origin,
+unauthenticated mutation therefore receives 401 from some families and 404 from
+others, and tests pin each order. One shared gate would remove five copies, but
+choosing the order changes externally visible HTTP status codes, so it needs an
+owner decision (security preference is usually boundary-before-session so
+cross-origin probes learn nothing about session state). Not changed.
