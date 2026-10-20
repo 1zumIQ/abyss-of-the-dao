@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `160266d5c`).
 
-Iteration: 20
+Iteration: 21
 
 ## Baseline
 
@@ -95,7 +95,7 @@ leads are unverified until promoted to a task.
 23. [x] Wiki providers and platform — reviewed, not taken: the empty `platform/providers/index.ts` exists as a registered boundary `entryFile`; removing it is a 2-file config shuffle with no behavioural payoff; condition variants are real — `apps/wiki/src/platform`.
 24. [x] Deployment tooling — duplicated Workers Builds helpers → D3 — `apps/{wiki,check-ip}/tooling/cloudflare/workers-builds.ts`,
     `W/../tooling/{database,deployment}` (compatibility guards are review-only).
-25. [ ] Verification tooling and e2e → T20 — `tooling/verification`, `tooling/dev`, `e2e/`.
+25. [x] Verification tooling and e2e → T20 (DONE) — `tooling/verification`, `tooling/dev`, `e2e/`.
 
 ## Tasks
 
@@ -560,9 +560,25 @@ leads are unverified until promoted to a task.
   and full suite green.
   Result: one exported `normalizeHttpOrigin` (5 files); 31 embedded/applause tests, the
   Scripts build within `build:cloudflare`, and the full suite green.
-- T20 (item 25, TODO) — `normalizeProjectPath` duplicated inside module-boundaries
-  tooling; `colorDistance`/`pixelIndexes` copied from `display-analysis.ts` into two
-  e2e files. 4 files.
+- T20 (item 25, DONE — `4fe5c89f6`) — anti-pattern 1 (tooling). `tooling/verification/module-boundaries/rules.ts:661-663`
+  keeps a private `normalizeProjectPath` identical to the exported one in
+  `import-policy.ts:309-311`, although `rules.ts` already imports that module; boundary
+  config normalization and rule checks must normalize paths identically or the
+  validator mismatches areas. `colorDistance` (RGB max-channel distance) and
+  `pixelIndexes` (box interior with a 2 px inset) are private in
+  `tooling/verification/android-modal/display-analysis.ts:122-130,158-169` and copied
+  verbatim into `e2e/android/modal-display-runner.ts:236-244,270-281` and
+  `e2e/modal-paint-stability.spec.ts:334-346`, whose thresholds (18/24/40/48) are tuned
+  to that same metric; both e2e files already import types from display-analysis.
+  Costly change today: changing the pixel metric or inset in the analyser silently
+  leaves the Android runner and paint spec measuring something else. Repair: rules.ts
+  imports `normalizeProjectPath`; display-analysis exports the two pixel helpers and the
+  e2e copies are deleted (the spec's `expect`-based `assertCompatibleFrames` and the
+  runner's two-index `colorDistanceAt` differ and stay). Acceptance: one definition of
+  each helper; verification tests, e2e typecheck/lint and full suite green (browser
+  e2e runs are outside the baseline).
+  Result: four copies removed (4 files); 149 verification tests, e2e typecheck/lint and
+  the full suite green. Not run: the Android/Playwright browser suites themselves.
 
 ## Decisions needed
 
