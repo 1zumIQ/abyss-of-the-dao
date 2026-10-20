@@ -10,7 +10,7 @@ Recorded 2026-10-20 on a clean tree (README "Core checks"):
 
 | Command | Result |
 | --- | --- |
-| `pnpm check` (typecheck, lint, `validate:module-boundaries`, `test:unit`, `test:resolver-wasm`, `test:workflow:cloudflare`) | pass — 35/35 Turbo tasks |
+| `pnpm check` (typecheck, lint, `validate:module-boundaries`, `test:unit`, `test:resolver-wasm`, `test:workflow:cloudflare`) | pass — 43/43 (static) and 35/35 (tests) Turbo tasks |
 | `pnpm build:cloudflare` | pass — 5/5 Turbo tasks |
 | `pnpm validate:catalog-versions` | pass |
 | `pnpm peers check` | pass — no peer issues |
@@ -679,7 +679,7 @@ Dead or obsolete paths:
 
 | Command | Baseline (160266d5c) | Final (HEAD) |
 | --- | --- | --- |
-| `pnpm check` | pass, 35/35 + typecheck/lint/boundaries | pass, 43/43 and 35/35 Turbo tasks |
+| `pnpm check` | pass, 43/43 and 35/35 Turbo tasks | pass, 43/43 and 35/35 Turbo tasks |
 | `pnpm build:cloudflare` | pass, 5/5 | pass, 5/5 |
 | `pnpm validate:catalog-versions` | pass | pass |
 | `pnpm peers check` | no issues | no issues |
