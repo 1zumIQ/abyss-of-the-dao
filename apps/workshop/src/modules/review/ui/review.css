@@ -797,10 +797,6 @@
     min-height: 2.75rem;
   }
 
-  .c-review-row__actions .c-button {
-    min-height: 2.75rem;
-  }
-
   .c-review-source {
     max-height: min(40dvh, 24rem);
   }
