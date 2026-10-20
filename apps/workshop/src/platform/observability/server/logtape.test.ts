@@ -9,7 +9,7 @@ import {
 } from './reporter';
 import {
   configureWorkshopServerObservability,
-  createWorkshopSafeConsoleSink,
+  createWorkshopConsoleSink,
   reportWorkshopServerFailure,
 } from './logtape';
 
@@ -39,11 +39,15 @@ function record(properties: Record<string, unknown>): LogRecord {
   };
 }
 
-describe('Workshop LogTape safe console sink', () => {
-  it('serializes only the validated failure property', () => {
+function written(output: { mock: { calls: unknown[][] } }): unknown[] {
+  return output.mock.calls.map(([line]) => JSON.parse(String(line)) as unknown);
+}
+
+describe('Workshop LogTape console sink', () => {
+  it('serializes the validated failure with its original exception', () => {
     const output = { error: vi.fn(), warn: vi.fn() };
     const failure = createSanitizedWorkshopFailure(
-      Object.assign(new Error('provider credential secret'), {
+      Object.assign(new Error('R2 access key is missing'), {
         name: 'WorkshopR2ConfigurationError',
         code: 'WORKSHOP_BLOB_PROVIDER_CONFIGURATION_INVALID',
         variableName: 'DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID',
@@ -57,36 +61,44 @@ describe('Workshop LogTape safe console sink', () => {
         httpCode: 'SERVICE_UNAVAILABLE',
       },
     );
-    const sink = createWorkshopSafeConsoleSink(output);
+    const sink = createWorkshopConsoleSink(output);
 
     sink(record({
       failure,
-      exception: new Error('exception secret'),
-      request: { headers: { cookie: 'cookie secret' } },
+      exception: Object.assign(new Error('R2 access key is missing'), { variableName: 'DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID' }),
+      request: { headers: { cookie: 'session cookie' } },
     }));
 
     const serialized = output.error.mock.calls[0]?.[0] as string;
-    expect(JSON.parse(serialized)).toEqual(failure);
-    expect(serialized).not.toMatch(/credential|exception|cookie|raw template/u);
+    expect(JSON.parse(serialized)).toEqual({
+      ...failure,
+      exception: {
+        name: 'Error', message: 'R2 access key is missing', stack: expect.any(String),
+        properties: { variableName: 'DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID' },
+      },
+    });
+    // Only the failure and its exception are written, never other record properties.
+    expect(serialized).not.toMatch(/session cookie|raw template/u);
     expect(output.warn).not.toHaveBeenCalled();
   });
 
-  it('emits a fixed internal event for an invalid record', () => {
+  it('emits the internal event with the original exception for an invalid record', () => {
     const output = { error: vi.fn(), warn: vi.fn() };
-    const sink = createWorkshopSafeConsoleSink(output);
+    const sink = createWorkshopConsoleSink(output);
 
-    sink(record({ failure: { message: 'private' } }));
+    sink(record({ failure: { message: 'invalid' } }));
+    sink(record({ failure: { message: 'invalid' }, exception: new Error('Owner failure') }));
 
-    expect(output.error).toHaveBeenCalledWith(JSON.stringify({
-      schemaVersion: 1,
-      event: 'workshop.observability.internal_failure',
-      level: 'error',
-    }));
+    const internal = { schemaVersion: 1, event: 'workshop.observability.internal_failure', level: 'error' };
+    expect(written(output.error)).toEqual([
+      internal,
+      { ...internal, exception: { name: 'Error', message: 'Owner failure', stack: expect.any(String) } },
+    ]);
   });
 
-  it('enriches framework reports and deduplicates the same exception', () => {
+  it('enriches framework reports with the exception and deduplicates the same exception', () => {
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const error = Object.assign(new Error('private framework detail'), { code: '08006' });
+    const error = Object.assign(new Error('Connection terminated unexpectedly'), { code: '08006' });
     recordFailurePhase(error, 'database_connect', 21);
     configureWorkshopServerObservability();
     const context = {
@@ -99,12 +111,26 @@ describe('Workshop LogTape safe console sink', () => {
     });
     expect(reportWorkshopServerFailure(error, 'next-node', context)).toBeNull();
     expect(output).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(output.mock.calls)).not.toContain('private framework detail');
+    expect(written(output)[0]).toMatchObject({
+      exception: { message: 'Connection terminated unexpectedly', properties: { code: '08006' } },
+    });
+  });
+
+  it('keeps the exception on warning records', () => {
+    const output = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    configureWorkshopServerObservability();
+    reportWorkshopServerFailure(new Error('Publication attempt restarted'), 'cloudflare-worker', {
+      level: 'warning', boundary: 'scheduled', subsystem: 'publication', operation: 'recover_publication_restarted',
+    });
+    expect(written(output)).toEqual([expect.objectContaining({
+      level: 'warning', exception: expect.objectContaining({ message: 'Publication attempt restarted' }),
+    })]);
+    expect(sentry.captureException).not.toHaveBeenCalled();
   });
 
   it('preserves owner diagnostics through the installed server reporter', () => {
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const error = Object.assign(new Error('private SQL text'), { code: '40001' });
+    const error = Object.assign(new Error('could not serialize access'), { code: '40001' });
     recordFailurePhase(error, 'transaction_commit', 15);
     installWorkshopFailureReporter((reported, context) => (
       reportWorkshopServerFailure(reported, 'cloudflare-worker', context)
@@ -127,7 +153,7 @@ describe('Workshop LogTape safe console sink', () => {
       },
     });
     expect(output).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(output.mock.calls)).not.toContain('private SQL text');
+    expect(written(output)[0]).toMatchObject({ exception: { message: 'could not serialize access' } });
   });
 
   it.each(['next-node', 'cloudflare-worker'] as const)(
@@ -169,16 +195,20 @@ describe('Workshop LogTape safe console sink', () => {
     })).toBeUndefined();
   });
 
-  it('rejects an invalid owner projection at the final output boundary', () => {
+  it('keeps the original exception when an owner projection is invalid', () => {
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const error = new Error('private provider detail');
+    const error = new Error('Validation snapshot read failed');
     recordFailurePhase(error, 'validation_snapshot', 2);
 
     expect(reportWorkshopServerFailure(error, 'cloudflare-worker', {
       boundary: 'http', subsystem: 'validation', operation: 'validate_draft',
       httpStatus: 503,
-      errorProjection: { kind: 'ValidationRequestError', variableName: 'private invalid label' },
+      errorProjection: { kind: 'ValidationRequestError', variableName: 'invalid label with spaces' },
     })).toBeNull();
-    expect(output).not.toHaveBeenCalled();
+    expect(written(output)).toEqual([{
+      schemaVersion: 1, event: 'workshop.observability.internal_failure', level: 'error',
+      boundary: 'http', subsystem: 'validation', operation: 'validate_draft',
+      exception: { name: 'Error', message: 'Validation snapshot read failed', stack: expect.any(String) },
+    }]);
   });
 });

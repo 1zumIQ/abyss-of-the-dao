@@ -10,10 +10,16 @@ import type { NotificationErrorCode } from '@daoyuan/notifications/contracts';
 
 export type NotificationFailureSurface = 'api' | 'socket' | 'actor';
 
-export type NotificationFailureLog = Partial<FailurePhase> & Partial<RuntimeFailureFacts> & Readonly<{
+type NotificationFailureTarget = Readonly<{
+  /** InboxActor ID string; equals `$workers.durableObjectId` of that inbox's invocations. */
+  accountKey?: string;
+  notificationId?: string;
+}>;
+
+export type NotificationFailureLog = Partial<FailurePhase> & Partial<RuntimeFailureFacts> & NotificationFailureTarget & Readonly<{
   event: 'notification_failure';
   surface: NotificationFailureSurface;
-  /** Fixed operation label; never a notification, account or session value. */
+  /** Fixed operation label. */
   operation: string;
   outcome: 'failed' | 'cancelled' | 'rescheduled';
   errorCode?: NotificationErrorCode;
@@ -21,12 +27,13 @@ export type NotificationFailureLog = Partial<FailurePhase> & Partial<RuntimeFail
 }>;
 
 /**
- * One structured record for an unexpected notification failure. Expected domain
- * rejections never reach it. Client cancellation and recovered work are
- * warnings so Workers Issues tracks only real failures.
+ * One structured record for an unexpected notification failure, with its target
+ * and original exception. Expected domain rejections never reach it. Client
+ * cancellation and recovered work are warnings so Workers Issues tracks only
+ * real failures.
  */
 export function logNotificationFailure(
-  record: Readonly<{
+  record: NotificationFailureTarget & Readonly<{
     surface: NotificationFailureSurface;
     operation: string;
     errorCode?: NotificationErrorCode;
@@ -45,6 +52,8 @@ export function logNotificationFailure(
       outcome: record.recovered ? 'rescheduled' : cancelled ? 'cancelled' : 'failed',
       ...(record.errorCode === undefined ? {} : { errorCode: record.errorCode }),
       ...(record.status === undefined ? {} : { status: record.status }),
+      ...(record.accountKey === undefined ? {} : { accountKey: record.accountKey }),
+      ...(record.notificationId === undefined ? {} : { notificationId: record.notificationId }),
       ...facts,
       ...(error === undefined ? {} : readFailurePhase(error)),
     };

@@ -14,7 +14,16 @@ export function traceOperation<Result>(
     try {
       return await operation();
     } catch (error) {
-      if (!isFrameworkControlFlow(error)) span.setStatus({ code: 'error' });
+      if (!isFrameworkControlFlow(error)) {
+        span.setStatus({ code: 'error' });
+        try {
+          span.recordException(error instanceof Error
+            ? { name: error.name, message: error.message, ...(error.stack === undefined ? {} : { stack: error.stack }) }
+            : { message: String(error) });
+        } catch {
+          // Tracing never replaces the operation's own error.
+        }
+      }
       throw error;
     }
   });
