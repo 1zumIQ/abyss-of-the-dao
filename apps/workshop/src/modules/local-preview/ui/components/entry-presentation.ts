@@ -39,6 +39,7 @@ export function contentStatusLabel(
 ): string {
   if (status === 'exact') return t("matches_original");
   if (status === 'modified') return t("local_content_modified");
+  if (status === 'missing') return t("local_entry_missing");
   if (status === 'unverified-withdrawn') return t("withdrawn_content_cannot_be_verified");
   if (status === 'pending-verification') return t("checking_content");
   if (status === 'not-applicable') return t("content_available");
@@ -87,7 +88,12 @@ export function entryFacts(entry: LocalPreviewInteractionEntryV1, t: MessageTran
       value: enabledLabel(originalDefault, t),
     });
   }
-  if (entry.content.installedStatus !== entry.content.nextStatus) {
+  if (entry.content.installedStatus === 'missing' && entry.content.nextStatus === 'exact') {
+    facts.push({
+      label: t("content"),
+      value: t("local_entry_missing_save_to_restore"),
+    });
+  } else if (entry.content.installedStatus !== entry.content.nextStatus) {
     facts.push({
       label: t("content"),
       value: `${contentStatusLabel(entry.content.installedStatus, t)} → ${
