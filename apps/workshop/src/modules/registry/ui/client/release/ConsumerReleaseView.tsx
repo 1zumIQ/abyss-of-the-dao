@@ -26,14 +26,14 @@ import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 import { PackageTypeBadge } from '@/modules/registry/ui/PackageTypeBadge';
 import { PackageDownloadCount } from '@/modules/registry/ui/PackageDownloadCount';
 import { PackageTags } from '@/modules/registry/ui/PackageTags';
-import { PublisherIdentity } from './PublisherIdentity';
+import { PublisherIdentity } from '../PublisherIdentity';
 import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
 import { ReleaseHistory } from '@/modules/registry/ui/ReleaseHistory';
 
-import { ConsumerBackLink } from './ConsumerBackLink';
+import { ConsumerBackLink } from '../ConsumerBackLink';
 import { ConsumerReleaseShowcase } from './ConsumerReleaseShowcase';
-import { PackageHeroCover } from './PackageCardMedia';
-import { PACKAGE_COVER_UNAVAILABLE, type PackageCoverState } from './use-package-cover';
+import { PackageHeroCover } from '../PackageCardMedia';
+import { PACKAGE_COVER_UNAVAILABLE, type PackageCoverState } from '../use-package-cover';
 
 type ConsumerHistory = ConsumerPackagePageV1['history'];
 

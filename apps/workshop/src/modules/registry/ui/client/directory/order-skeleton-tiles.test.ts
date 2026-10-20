@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolveDirectorySkeletonTiles } from './directory-order-skeleton-tiles';
+import { resolveDirectorySkeletonTiles } from './order-skeleton-tiles';
 
 /** At 1440px with five columns, the shortest 4:3 preview is 276.2px wide and about 251px high. */
 const DESKTOP = { columns: 5, minTileHeightPx: 251 };

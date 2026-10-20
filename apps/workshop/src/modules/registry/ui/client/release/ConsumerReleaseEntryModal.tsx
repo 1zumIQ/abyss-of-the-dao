@@ -27,7 +27,7 @@ import { OpeningPresetDetails } from '@/modules/registry/ui/OpeningPresetValues'
 import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
 
 import { ConsumerReleaseTextFragment } from './ConsumerReleaseTextFragment';
-import { WorkshopEntryModalContent } from './WorkshopEntryModalContent';
+import { WorkshopEntryModalContent } from '../WorkshopEntryModalContent';
 
 type MessageTranslator = (key: keyof typeof registryMessages.en, params?: MessageParameters) => string;
 const englishTranslation: MessageTranslator = (key, params) => translate(registryMessages, DEFAULT_LOCALE, key, params);

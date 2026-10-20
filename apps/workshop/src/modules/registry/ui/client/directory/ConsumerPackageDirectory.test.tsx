@@ -10,7 +10,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
 
 import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
-import { usePackageDownloadCounts } from './use-package-download-counts';
+import { usePackageDownloadCounts } from '../use-package-download-counts';
 
 const STAGES = { resources: 'Loading resources', startup: 'Starting up', content: 'Preparing content' } as const;
 
@@ -21,7 +21,7 @@ vi.mock('@daoyuan/ui/use-document-shuffle-seed', () => ({
 }));
 // Download counts have pending, ready and failed states with distinct blocking/recovery paths.
 // Pin that boundary rather than depend on live request results.
-vi.mock('./use-package-download-counts', () => ({
+vi.mock('../use-package-download-counts', () => ({
   usePackageDownloadCounts: vi.fn(),
 }));
 

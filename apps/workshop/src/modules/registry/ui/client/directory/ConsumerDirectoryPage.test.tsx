@@ -32,7 +32,7 @@ import type {
 } from '@/modules/local-preview/ui/session';
 
 import { ConsumerDirectoryPageFallback } from './ConsumerDirectoryPage';
-import { ConsumerPublisherPageFallback } from './ConsumerPublisherPage';
+import { ConsumerPublisherPageFallback } from '../ConsumerPublisherPage';
 
 const mockedPreview = vi.hoisted(() => ({
   packages: [] as { packageId: string; actual: boolean; proposed: boolean }[],

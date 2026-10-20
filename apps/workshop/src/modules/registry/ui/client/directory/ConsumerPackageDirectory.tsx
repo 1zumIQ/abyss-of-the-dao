@@ -13,7 +13,7 @@ import type { PublicDirectorySort } from '@/modules/registry/domain/directory-so
 import { DirectorySortControl } from './DirectorySortControl';
 import { DirectoryOrderReveal } from './DirectoryOrderReveal';
 import { useDirectoryOrderPending, useDirectorySortedItems } from './use-directory-sort';
-import { usePackageDownloadCounts } from './use-package-download-counts';
+import { usePackageDownloadCounts } from '../use-package-download-counts';
 import { VirtualizedPackageGrid } from './VirtualizedPackageGrid';
 
 export interface ConsumerPackageDirectoryProps<

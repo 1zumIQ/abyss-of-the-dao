@@ -18,7 +18,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 vi.mock('./DirectoryMobileChrome', () => ({ DirectoryMobileChrome: () => null }));
-vi.mock('./use-package-download-counts', () => ({ usePackageDownloadCounts: () => ({ counts: new Map(), failed: false, retry: vi.fn() }) }));
+vi.mock('../use-package-download-counts', () => ({ usePackageDownloadCounts: () => ({ counts: new Map(), failed: false, retry: vi.fn() }) }));
 
 afterEach(() => {
   vi.restoreAllMocks();

@@ -6,8 +6,8 @@ import { registryMessages } from '@/modules/registry/ui/messages';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
 
-import { INITIAL_VISIBLE_ITEMS, readDirectoryGridGeometry } from './directory-grid-geometry';
-import { resolveDirectorySkeletonTiles } from './directory-order-skeleton-tiles';
+import { INITIAL_VISIBLE_ITEMS, readDirectoryGridGeometry } from './grid-geometry';
+import { resolveDirectorySkeletonTiles } from './order-skeleton-tiles';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 

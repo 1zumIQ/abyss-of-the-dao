@@ -18,7 +18,7 @@ import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import type { PackageGridProps } from './package-grid-props';
 import { VirtualizedPackageMasonry } from './VirtualizedPackageMasonry';
 
-import { PackageCard } from './PackageCard';
+import { PackageCard } from '../PackageCard';
 
 
 type VirtualGridStyle = CSSProperties & {
