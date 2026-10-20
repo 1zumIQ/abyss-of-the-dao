@@ -24,7 +24,9 @@ import {
   createEmptyLocalPreviewProjectionV1,
   type LocalPreviewProjectionV1,
 } from '@/modules/local-preview/view-model';
-import { workshopPreviewWorkerCurrentViewStateSchema } from '@/modules/local-preview/worker';
+import {
+  workshopPreviewWorkerCurrentViewStateSchema,
+} from '@/modules/local-preview/worker/protocol';
 
 import { createPreviewContextFixture } from '#test/local-preview-context';
 

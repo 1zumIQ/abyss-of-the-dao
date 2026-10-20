@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
 import {
   readAuthoringDraftProjections,
   type AuthoringDraftReadProjection,
@@ -46,7 +47,7 @@ export type AuthoringDraftContextRow = Readonly<{
   packageRecordId: string;
   packageId: string | null;
   packageType: AuthoringPackageType;
-  authoringMode: 'full' | 'single_character';
+  authoringMode: WorkshopAuthoringMode;
   slug: string;
   ownerProfileId: string | null;
   firstPublishedAt: Date | null;

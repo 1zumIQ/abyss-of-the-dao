@@ -29,13 +29,24 @@ export const moduleBoundaryProductionSourceRoots = [
   'packages/config/testing',
 ] as const;
 
+export const moduleBoundaryToolingSourceRoots = [
+  'apps/check-ip/tooling',
+  'apps/scripts/tooling',
+  'apps/wiki/tooling',
+  'apps/workshop/tooling',
+] as const;
+
 export function validateModuleBoundaries(projectRoot = monorepoRoot): number {
-  const graph = buildImportGraph({
+  const buildGraph = (sourceRoots: readonly string[]) => buildImportGraph({
     projectRoot: path.resolve(projectRoot),
     tsconfigPath: 'tsconfig.json',
-    sourceRoots: moduleBoundaryProductionSourceRoots,
+    sourceRoots,
   });
-  const report = evaluateModuleBoundaries(graph, moduleBoundaryConfig);
+  const report = evaluateModuleBoundaries(
+    buildGraph(moduleBoundaryProductionSourceRoots),
+    moduleBoundaryConfig,
+    buildGraph(moduleBoundaryToolingSourceRoots),
+  );
 
   if (report.issues.length === 0) {
     console.log(`Module boundaries passed for ${report.sourceFileCount} production sources.`);

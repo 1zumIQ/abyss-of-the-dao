@@ -434,13 +434,34 @@
   margin-inline: auto;
 }
 
+.c-workshop-login-action {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+.c-workshop-login-action__buttons {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
 .c-empty__action > :is(.c-button, [data-slot="button"]),
-.c-workshop-access-actions .c-button {
+.c-workshop-access-actions :is(.c-button, [data-slot="button"]) {
   min-block-size: 2.75rem;
   gap: var(--space-2);
   padding-inline: var(--space-6);
   border-radius: var(--radius-full);
   font-weight: 600;
+}
+
+.c-workshop-login-action__buttons > :is(button, [data-slot="button"]) {
+  min-inline-size: 0;
+  padding-block: var(--space-2);
+  padding-inline: var(--space-3);
+  white-space: normal;
 }
 
 .c-empty__action > [data-variant="default"] {

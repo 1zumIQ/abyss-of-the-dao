@@ -13,6 +13,11 @@
   padding: 1.75rem 0 3.375rem;
 }
 
+.l-app-shell--standalone {
+  width: min(86.25rem, calc(100% - 2rem));
+  margin-inline: auto;
+}
+
 .l-content-layout {
   display: block;
 }

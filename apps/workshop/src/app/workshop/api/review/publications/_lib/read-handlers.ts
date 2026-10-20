@@ -16,6 +16,7 @@ import {
   readWorkshopPublicationStatus,
 } from '@/modules/review/server/publication-read-operations';
 import {
+  WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
   hasNoRequestBody,
   readWorkshopRouteParameters,
@@ -25,7 +26,6 @@ import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server
 
 import { parseWorkshopPublicationOperationsQuery } from './query';
 import {
-  WORKSHOP_PUBLICATION_NO_STORE_HEADERS,
   projectWorkshopPublicationHttpError,
   workshopPublicationHttpError,
 } from './http';
@@ -75,7 +75,7 @@ export async function getWorkshopPublicationStatusHttpHandler(
     return workshopBrowserJsonResponse(workshopPublicationStatusResponseSchemaV1, {
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       data: status,
-    }, { headers: WORKSHOP_PUBLICATION_NO_STORE_HEADERS });
+    }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
   } catch (error) {
     return mapAndReportWorkshopHttpFailure(
       error,
@@ -103,7 +103,7 @@ export async function listWorkshopPublicationOperationsHttpHandler(
     return workshopBrowserJsonResponse(workshopPublicationOperationsResponseSchema, {
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       data: operations,
-    }, { headers: WORKSHOP_PUBLICATION_NO_STORE_HEADERS });
+    }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
   } catch (error) {
     return mapAndReportWorkshopHttpFailure(
       error,

@@ -46,6 +46,9 @@ blob-report/
 # Local character creator build artifacts
 /artifacts/character-creator/
 
+# Local error-page screenshots and layout reports
+/artifacts/error-pages/
+
 # Generated Wiki-private Catalog search delivery assets
 /apps/wiki/public/_daoyuan/catalog-search/
 /apps/wiki/public/_daoyuan/catalog-modal/
