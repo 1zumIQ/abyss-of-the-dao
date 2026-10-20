@@ -28,7 +28,6 @@ import {
 } from '@/modules/resolution/domain';
 import {
   packageReleasePrivateDataSchemaV3,
-  publicationFailureCodec,
   type PackageReleasePrivateData,
   type PublicationBuildData,
 } from '@/modules/publication/domain';
@@ -70,7 +69,6 @@ import type {
   PublicationFinalizationLock,
   PublicationFinalizationRead,
   PublicationPersistenceResult,
-  RecordPublicationFailureRecord,
   VerifiedPublicationEnvelope,
 } from '../persistence';
 import { renewLease } from './attempt-lifecycle';
@@ -1401,94 +1399,4 @@ export async function finalizeReleasePostCas<RegistryResult>(
   const completed = await completeVerifiedFinalization(transaction, record, context.value);
   if (!completed.ok) return completed;
   return success({ materialized: materialized.value, registry, completed: completed.value });
-}
-
-export async function recordFailure(
-  transaction: WorkshopDatabaseTransaction,
-  record: RecordPublicationFailureRecord,
-) {
-  const publication = await lockPublication(transaction, record.releasePublicationId);
-  if (!publication) return failure('not_found');
-  const attempt = await lockAttempt(
-    transaction,
-    record.releasePublicationId,
-    record.attemptId,
-  );
-  if (!attempt) return failure('not_found');
-  const envelope = publicationFailureCodec.encode(record.failure);
-  const failureHash = publicationCanonicalHash(envelope);
-  if (attempt.status === 'failed') {
-    return canonicalEqual(attempt.failureEnvelope, envelope)
-      ? success(Object.freeze({ changed: false }))
-      : failure('fence_lost');
-  }
-
-  if (record.generation === null) {
-    if (
-      attempt.status !== 'pending'
-      || record.workflowRunId === null
-      || attempt.workflowRunId !== record.workflowRunId
-      || attempt.generation !== null
-    ) return failure('fence_lost');
-    const [failed] = await transaction.update(workshopPublicationAttempts).set({
-      status: 'failed',
-      failureEnvelope: envelope,
-      failureHash,
-      finishedAt: sql`statement_timestamp()`,
-      updatedAt: sql`statement_timestamp()`,
-    }).where(and(
-      eq(workshopPublicationAttempts.attemptId, record.attemptId),
-      eq(workshopPublicationAttempts.status, 'pending'),
-      eq(workshopPublicationAttempts.workflowRunId, record.workflowRunId),
-      isNull(workshopPublicationAttempts.generation),
-    )).returning({ attemptId: workshopPublicationAttempts.attemptId });
-    return failed
-      ? success(Object.freeze({ changed: true }))
-      : failure('fence_lost');
-  }
-
-  if (
-    record.workflowRunId === null
-    || !exactFence(publication, {
-      releasePublicationId: record.releasePublicationId,
-      attemptId: record.attemptId,
-      generation: record.generation,
-      workflowRunId: record.workflowRunId,
-    })
-    || attempt.status !== 'running'
-    || attempt.generation !== record.generation
-    || attempt.workflowRunId !== record.workflowRunId
-  ) return failure('fence_lost');
-  const [released] = await transaction.update(workshopReleasePublications).set({
-    status: 'failed',
-    activeAttemptId: null,
-    activeWorkflowRunId: null,
-    leaseAcquiredAt: null,
-    leaseRenewedAt: null,
-    leaseExpiresAt: null,
-    updatedAt: sql`statement_timestamp()`,
-  }).where(and(
-    eq(workshopReleasePublications.releasePublicationId, record.releasePublicationId),
-    eq(workshopReleasePublications.status, 'running'),
-    eq(workshopReleasePublications.activeAttemptId, record.attemptId),
-    eq(workshopReleasePublications.activeWorkflowRunId, record.workflowRunId),
-    eq(workshopReleasePublications.leaseGeneration, record.generation),
-  )).returning({ releasePublicationId: workshopReleasePublications.releasePublicationId });
-  if (!released) return failure('fence_lost');
-  const [failed] = await transaction.update(workshopPublicationAttempts).set({
-    status: 'failed',
-    failureEnvelope: envelope,
-    failureHash,
-    finishedAt: sql`statement_timestamp()`,
-    updatedAt: sql`statement_timestamp()`,
-  }).where(and(
-    eq(workshopPublicationAttempts.attemptId, record.attemptId),
-    eq(workshopPublicationAttempts.status, 'running'),
-    eq(workshopPublicationAttempts.workflowRunId, record.workflowRunId),
-    eq(workshopPublicationAttempts.generation, record.generation),
-  )).returning({ attemptId: workshopPublicationAttempts.attemptId });
-  if (!failed) {
-    throw new Error('Workshop publication failure lost its locked attempt');
-  }
-  return success(Object.freeze({ changed: true }));
 }
