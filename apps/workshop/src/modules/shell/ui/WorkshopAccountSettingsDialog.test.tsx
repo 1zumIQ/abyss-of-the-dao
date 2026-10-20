@@ -17,7 +17,7 @@ import {
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { writeWorkshopErrorReportingPreference } from '@/platform/observability/client/error-reporting-preference';
+import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
@@ -423,7 +423,7 @@ describe('Workshop account settings consumer authorization', () => {
   });
 
   it('lets users turn off a saved choice even when reporting is unavailable', async () => {
-    expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
+    expect(writeErrorReportingPreference(true)).toBe(true);
     vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED', 'false');
     createSettingsFixture(WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID, { startDisconnected: true });
     await screen.findByRole('button', { name: "Sign in with Discord" });

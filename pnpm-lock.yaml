@@ -743,6 +743,9 @@ importers:
       '@daoyuan/webmcp':
         specifier: workspace:*
         version: link:../../packages/webmcp
+      '@sentry/nextjs':
+        specifier: 'catalog:'
+        version: 10.69.0(@opentelemetry/core@2.10.0(@opentelemetry/api@1.9.1))(@opentelemetry/sdk-trace-base@2.10.0(@opentelemetry/api@1.9.1))(encoding@0.1.13)(next@16.3.8(@babel/core@7.29.7)(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.2.8(react@19.2.8))(react@19.2.8))(react@19.2.8)(webpack@5.109.1(esbuild@0.28.1)(postcss@8.5.23))
       '@tanstack/react-virtual':
         specifier: 'catalog:'
         version: 3.14.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -852,6 +855,12 @@ importers:
       '@next/env':
         specifier: 'catalog:'
         version: 16.3.8
+      '@sentry/browser':
+        specifier: 'catalog:'
+        version: 10.69.0
+      '@sentry/core':
+        specifier: 'catalog:'
+        version: 10.69.0
       '@tailwindcss/postcss':
         specifier: 'catalog:'
         version: 4.3.0
@@ -1642,6 +1651,12 @@ importers:
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
+      '@sentry/browser':
+        specifier: 'catalog:'
+        version: 10.69.0
+      '@sentry/core':
+        specifier: 'catalog:'
+        version: 10.69.0
       server-only:
         specifier: 'catalog:'
         version: 0.0.1
@@ -1661,6 +1676,9 @@ importers:
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
+      jsdom:
+        specifier: 'catalog:'
+        version: 29.1.1(@noble/hashes@2.4.0)
       typescript:
         specifier: 'catalog:'
         version: 5.9.3
@@ -1803,6 +1821,9 @@ importers:
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../i18n
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../monitoring
       '@tanstack/react-virtual':
         specifier: 'catalog:'
         version: 3.14.2(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -10187,7 +10208,7 @@ snapshots:
   '@apm-js-collab/code-transformer-bundler-plugins@0.7.4':
     dependencies:
       '@apm-js-collab/code-transformer': 0.18.1
-      es-module-lexer: 2.3.1
+      es-module-lexer: 2.3.2
       magic-string: 0.30.21
       module-details-from-path: 1.0.4
 
@@ -12689,10 +12710,10 @@ snapshots:
       '@rollup/pluginutils': 5.4.0(rollup@4.62.4)
       commondir: 1.0.1
       estree-walker: 2.0.2
-      fdir: 6.5.0(picomatch@4.0.5)
+      fdir: 6.5.0(picomatch@4.0.7)
       is-reference: 1.2.1
       magic-string: 0.30.21
-      picomatch: 4.0.5
+      picomatch: 4.0.7
     optionalDependencies:
       rollup: 4.62.4
 
@@ -15536,9 +15557,9 @@ snapshots:
     optionalDependencies:
       picomatch: 4.0.4
 
-  fdir@6.5.0(picomatch@4.0.5):
+  fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
-      picomatch: 4.0.5
+      picomatch: 4.0.7
 
   fflate@0.7.3: {}
 
@@ -15818,7 +15839,7 @@ snapshots:
   import-in-the-middle@3.3.3:
     dependencies:
       cjs-module-lexer: 2.2.0
-      es-module-lexer: 2.3.1
+      es-module-lexer: 2.3.2
       module-details-from-path: 1.0.4
 
   imurmurhash@0.1.4: {}

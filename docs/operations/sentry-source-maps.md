@@ -1,6 +1,6 @@
 # Sentry source maps
 
-The existing Workshop and Tavern error reporters use the `mayuworld` organization.
+The existing Workshop, Wiki browser and Tavern error reporters use the `mayuworld` organization.
 Preview builds upload to `daoyuan-workshop-preview`; Production builds upload to
 `daoyuan-workshop`. The project mapping and build credential reader belong to
 `@daoyuan/cli/sentry`.
@@ -52,6 +52,17 @@ the private artifact bundle, and wait for Sentry processing before invoking
 Wrangler. Missing credentials or failed uploads stop publication. Uploads are
 outside cached build tasks, so a cache hit cannot silently skip delivery.
 Include `tooling/cli/**` in each trigger's watched paths.
+
+## Wiki remote build
+
+The Wiki browser reporter shares the Workshop projects. Its existing Workers
+Builds commands upload browser source maps only when the trigger enables the
+reporter with `NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED=true` and a valid
+`NEXT_PUBLIC_SENTRY_DSN`. Preparation then requires `SENTRY_AUTH_TOKEN`, builds
+hidden client maps, stages them in `apps/wiki/.sentry-sourcemaps/client` and
+injects Debug IDs; deploy and version upload send them to Sentry before invoking
+Wrangler. The token stays out of the application compiler, and public client
+assets contain no `.map` files. With the reporter disabled the build is unchanged.
 
 ## Scripts CDN release
 

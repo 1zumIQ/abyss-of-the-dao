@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  readWorkshopBrowserSentryDsn,
-  readWorkshopSentryDsn,
-} from './environment';
+import { readWorkshopSentryDsn } from './environment';
 
 describe('Workshop Sentry environment', () => {
   it.each(['false', 'TRUE', undefined])('keeps reporting disabled with flag %s', (enabled) => {
@@ -12,7 +9,6 @@ describe('Workshop Sentry environment', () => {
       DAOYUAN_WORKSHOP_SENTRY_ENABLED: enabled,
       SENTRY_DSN: dsn,
     })).toBeNull();
-    expect(readWorkshopBrowserSentryDsn(enabled, dsn)).toBeNull();
   });
 
   it.each(['https://public_key@sentry.example/42', 'invalid'])('uses the shared DSN policy when enabled: %s', (dsn) => {
@@ -21,6 +17,5 @@ describe('Workshop Sentry environment', () => {
       DAOYUAN_WORKSHOP_SENTRY_ENABLED: 'true',
       SENTRY_DSN: dsn,
     })).toBe(expected);
-    expect(readWorkshopBrowserSentryDsn('true', dsn)).toBe(expected);
   });
 });

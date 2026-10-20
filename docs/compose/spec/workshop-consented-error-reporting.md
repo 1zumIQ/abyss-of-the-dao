@@ -26,6 +26,10 @@ Workshop and Scripts use the browser-safe `@daoyuan/monitoring/sentry` DSN parse
 
 Before an iframe has supplied verifiable consent, startup and connection exceptions remain local. Final capture, changed targets and invalid sessions use fixed safe categories while preserving existing failure codes, stages and partial-apply recovery.
 
+## Wiki browser
+
+The Wiki uses the same consent store, lazy loader, SDK configuration, consent checks and settings section through `@daoyuan/monitoring` and `@daoyuan/ui/error-reporting-settings`, with its own deployment flag and the Workshop destination DSN. Wiki and Workshop share an origin and therefore one stored choice, so the shared disclosure covers both apps and the Tavern connection. The Wiki server has no Sentry client.
+
 ## Release and verification requirements
 
 Before enabling remote reporting, verify Sentry retention and processing locations, update public disclosures and legal versions, and obtain release authorization for configuration, deployment and CDN publication. Implementation alone does not establish production enablement.

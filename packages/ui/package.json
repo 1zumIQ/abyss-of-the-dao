@@ -19,6 +19,7 @@
     "./diagnostics.css": "./src/styles/diagnostics.css",
     "./drawer": "./src/components/drawer.tsx",
     "./drawer.css": "./src/styles/drawer.css",
+    "./error-reporting-settings": "./src/components/error-reporting-settings.tsx",
     "./feedback": "./src/components/feedback.tsx",
     "./field": "./src/components/field.tsx",
     "./grid-geometry": "./src/lib/grid-geometry.ts",
@@ -79,6 +80,7 @@
   "dependencies": {
     "@base-ui/react": "catalog:",
     "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/monitoring": "workspace:*",
     "@tanstack/react-virtual": "catalog:",
     "@unpic/react": "catalog:",
     "class-variance-authority": "catalog:",
