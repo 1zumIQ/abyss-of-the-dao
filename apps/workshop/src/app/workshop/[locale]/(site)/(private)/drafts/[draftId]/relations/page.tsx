@@ -1,10 +1,9 @@
 import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
-import { publicPageRoute } from '@/platform/navigation/public-page-route';
 
 import type { Metadata } from 'next';
 
 import { messages } from '@/modules/shell/application-messages';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 
 import {
   decodeEditorNavigationSearchParams,
@@ -42,9 +41,6 @@ export default async function DraftRelationsPage({
   ]);
   const bundle = await loadEditorPageBundle(draftId, 'relations');
   if (!bundle) notFound();
-  if (bundle.authoringMode === 'single_character') {
-    redirect(publicPageRoute(`/workshop/drafts/${encodeURIComponent(draftId)}/basic`));
-  }
   const props = assertWorkshopBrowserJsonSize({
     initial: bundle.relations,
     editable: bundle.editable,

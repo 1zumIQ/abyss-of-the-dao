@@ -7,6 +7,7 @@ export * from './section-mutations';
 export * from './rejected-revision';
 export * from './dashboard';
 export * from './editor-read-model';
+export * from './authoring-mode';
 export * from './editor-route';
 export * from './editor-navigation';
 export * from './section-size';

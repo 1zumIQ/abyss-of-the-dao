@@ -16,6 +16,7 @@ import type {
   EditorTextPosition,
   WorkshopAuthoringAssetsReadModelV1,
   WorkshopAuthoringEntryReadModelV1,
+  WorkshopAuthoringMode,
 } from '@/modules/authoring/domain';
 import { withDefaultCharacterNameKey, withEntryRecursionDisabled } from '@/modules/authoring/domain/entry-mutations';
 import { WORKSHOP_IMAGE_NAME_MAX_LENGTH, type DraftEntryV1 } from '@/modules/content/domain';
@@ -52,7 +53,7 @@ export interface EntryEditorProps {
     onProgress: (percentage: number) => void,
   ) => Promise<string>;
   textPosition: EditorTextPosition | null;
-  variant?: 'full' | 'single_character';
+  variant?: WorkshopAuthoringMode;
 }
 
 export function EntryEditor({

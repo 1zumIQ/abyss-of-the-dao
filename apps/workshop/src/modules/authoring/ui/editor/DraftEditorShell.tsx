@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 
 import type {
   WorkshopAuthoringEditorReadModelV1,
+  WorkshopAuthoringMode,
 } from '@/modules/authoring/domain';
 
 import { getEditorSectionGroups } from '../routes';
@@ -28,7 +29,7 @@ import { EditorSectionSelect } from './EditorSectionSelect';
 export interface DraftEditorShellProps {
   editor: WorkshopAuthoringEditorReadModelV1;
   children: ReactNode;
-  authoringMode?: 'full' | 'single_character';
+  authoringMode?: WorkshopAuthoringMode;
 }
 
 export function DraftEditorShell({ children, editor, authoringMode = 'full' }: DraftEditorShellProps) {
@@ -43,7 +44,7 @@ export function DraftEditorShell({ children, editor, authoringMode = 'full' }: D
   );
 }
 
-function DraftEditorShellContent({ children, authoringMode }: Readonly<{ children: ReactNode; authoringMode: 'full' | 'single_character' }>) {
+function DraftEditorShellContent({ children, authoringMode }: Readonly<{ children: ReactNode; authoringMode: WorkshopAuthoringMode }>) {
   const translateCopy = useTranslations(messages);
   const STATUS_COPY: Readonly<Record<WorkshopAuthoringEditorReadModelV1['stage'], string>> = {
   draft: translateCopy("statusCopy.draft"),
