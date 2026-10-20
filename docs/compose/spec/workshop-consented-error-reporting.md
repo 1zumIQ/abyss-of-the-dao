@@ -28,7 +28,7 @@ Before an iframe has supplied verifiable consent, startup and connection excepti
 
 ## Wiki browser
 
-The Wiki uses the same consent store, lazy loader, SDK configuration, consent checks and settings section through `@daoyuan/monitoring` and `@daoyuan/ui/error-reporting-settings`, with its own deployment flag and the Workshop destination DSN. Wiki and Workshop share an origin and therefore one stored choice, so the shared disclosure covers both apps and the Tavern connection. The Wiki server has no Sentry client.
+The Wiki uses the same consent store, lazy loader, SDK configuration, consent checks and settings section through `@daoyuan/monitoring` and `@daoyuan/ui/error-reporting-settings`, with its own deployment flag and the Workshop destination DSN. Wiki and Workshop share an origin and therefore one stored choice, so the shared disclosure covers both apps and the Tavern connection. Wiki server reporting is operational monitoring, not consented browser reporting; see the [observability guide](../../operations/observability.md#wiki-server-failures).
 
 ## Release and verification requirements
 

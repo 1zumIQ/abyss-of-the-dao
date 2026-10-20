@@ -7,6 +7,7 @@ import {
 } from '@daoyuan/monitoring/failure-phase';
 
 import { parseAssetOriginConfig } from '@/platform/assets/config';
+import { logWikiServerFailure } from '@/platform/observability/server-failure';
 import {
   buildCloudflareWikiImageUrl,
   catalogImagePathFromCloudflareSource,
@@ -153,7 +154,7 @@ function logImageFailure(
     const code: unknown = facts.error !== null && typeof facts.error === 'object'
       ? Object.getOwnPropertyDescriptor(facts.error, 'code')?.value
       : undefined;
-    console.error(JSON.stringify({
+    logWikiServerFailure({
       event: 'wiki_image_failure',
       stage,
       assetPath: image.assetPath,
@@ -164,7 +165,7 @@ function logImageFailure(
         ...readRuntimeFailureFacts(facts.error),
         ...readFailurePhase(facts.error),
       }),
-    }));
+    }, facts.error);
   } catch {
     // Diagnostics never replace the image response.
   }

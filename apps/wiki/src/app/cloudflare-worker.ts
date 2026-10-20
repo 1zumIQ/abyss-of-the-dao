@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/cloudflare';
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import handler from 'vinext/server/fetch-handler';
 import { handleNotificationSocket } from '@/platform/providers/cloudflare/notifications/socket';
@@ -22,20 +23,27 @@ import {
   rejectDirectModalRouteRequest,
 } from '#wiki/provider/modal-route-boundary';
 import {
+  wikiCloudflareSentryOptions,
+} from '#wiki/provider/observability';
+import {
   rejectMissingStaticAssetRequest,
 } from '#wiki/provider/static-asset-boundary';
 import {
   dispatchWeeklyCronRevalidation,
 } from '@/modules/catalog/applause/server';
 
-export class WikiImageBinding extends WorkerEntrypoint<CloudflareEnv> {
-  async fetch(request: Request): Promise<Response> {
-    return await handleWikiImageOptimization(request, this.env)
-      ?? new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
-  }
-}
+// Image failures run in this entrypoint's own invocation, so it needs its own client.
+export const WikiImageBinding = Sentry.withSentry(
+  wikiCloudflareSentryOptions,
+  class WikiImageBinding extends WorkerEntrypoint<CloudflareEnv> {
+    async fetch(request: Request): Promise<Response> {
+      return await handleWikiImageOptimization(request, this.env)
+        ?? new Response(null, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    }
+  },
+);
 
-export default {
+const wikiCloudflareHandler = {
   async fetch(request, environment, context) {
     const notificationSocketResponse = await handleNotificationSocket(request, environment);
     if (notificationSocketResponse) return notificationSocketResponse;
@@ -85,3 +93,8 @@ export default {
     );
   },
 } satisfies ExportedHandler<CloudflareEnv>;
+
+export default Sentry.withSentry<CloudflareEnv>(
+  wikiCloudflareSentryOptions,
+  wikiCloudflareHandler,
+);
