@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `61443a891`).
 
-Iteration: 2
+Iteration: 3
 
 ## Baseline
 
@@ -30,7 +30,7 @@ Paths are relative to the repository root; `W` = `apps/workshop/src`. Ordered by
 priority (breadth of use, recurring change cost, competing ownership). Survey
 leads are unverified until promoted to a task.
 
-1. [ ] Publication ↔ Registry publication seam — `W/modules/publication/server`,
+1. [ ] Publication ↔ Registry publication seam (T1 done, T2) — `W/modules/publication/server`,
    `W/modules/registry/server/publication`. Leads: obsolete `publishRegistrySnapshot`
    (→ T1); duplicated runtime-component resolution in
    `publication/server/runtime-configuration.ts:47-79` and
@@ -50,12 +50,23 @@ leads are unverified until promoted to a task.
 5. [ ] Admin query/URL codecs — `W/modules/administration/{routes,ui/data}`,
    `W/app/workshop/[locale]/(site)/(private)/admin/_lib`, `W/modules/client-data/domain/keys.ts`.
    Lead: each list query encoded/decoded in four places.
-6. [ ] Workshop authoring — `W/modules/authoring` (272 files).
-7. [ ] Workshop local preview — `W/modules/local-preview` (202 files).
+6. [ ] Workshop authoring — `W/modules/authoring` (272 files). Leads: package-id split
+   (`mod:<publisher>.<name>`) re-implemented in `authoring/server/draft-diff.ts:57-77`,
+   `validation/domain/submission-content.ts:315-333`, `review/server/transport.ts:120-127`
+   (grammar owner `content/domain/manifest.ts`); mutation-failure classification
+   repeated in `authoring/ui/api/request.ts` and `image-upload.ts`; 27-member
+   `WorkshopDraftToolApi` declared twice; dead `ASSET_PATH_CONFLICT_MESSAGE`,
+   `DASHBOARD_STAT_ITEMS`, `projectAuthoringDraftResolutionCandidate`.
+7. [ ] Workshop local preview — `W/modules/local-preview` (202 files). Lead:
+   `PACKAGE_RELEASE_*` diagnostic severities defined in both
+   `domain/installed-package-recognition.ts` and `domain/actual-state.ts`.
 8. [ ] Workshop validation and workflow dispatch — `W/modules/validation`,
    `W/platform/workflow-dispatch`. Lead: `workflow-dispatch/persistence.ts:311-323`
    re-implements the validation snapshot lineage check.
 9. [ ] Workshop review, moderation, content and content-diff — `W/modules/{review,moderation,content,content-diff}`.
+   Leads: package lock/ownership sequence duplicated in moderation
+   `drizzle-persistence.ts:107-165` and `drizzle-release-persistence.ts:101-149`; dead
+   `OPENING_VALUE_LABELS`.
 10. [ ] Workshop shell UI and client data — `W/modules/shell/ui`, `W/modules/client-data`.
     Lead: access-gate 403 classified differently in three client classifiers.
 11. [ ] Registry snapshot trust admission and reads — `W/modules/registry/{domain,server}`
@@ -119,6 +130,42 @@ leads are unverified until promoted to a task.
   `git grep publishRegistrySnapshot apps packages` is empty; the 12 Registry service
   test call sites run seal then commit via a test-local helper with unchanged
   assertions; the ADR's deferred-removal note is updated. Full baseline suite green.
+
+### T2 — Resolve Registry publication runtime from the publication components
+
+- Status: DONE — `2d11c8193`
+- Anti-pattern: 1 (duplicated policy) and 4 (pass-through port member).
+- Paths: `W/modules/registry/server/publication/runtime.ts:49-82`,
+  `W/modules/publication/server/registry-publication-runtime.ts`,
+  `W/modules/publication/server/runtime-configuration.ts:47-79` (owner).
+- Evidence: `resolveWorkshopPublicationRuntimeComponents` resolves publication,
+  database, Blob and signing config, checks the four-way environment/trust-domain
+  equality and calls `assertWorkshopPublicationSigningKeyIsolation`.
+  `createWorkshopRegistryPublicationRuntime` re-resolves database, Blob and signing
+  config from the same environment, repeats the identical four comparisons, and
+  receives the key-isolation check as an injected `assertSigningKeyIsolation` port
+  member. Its only caller is `createWorkshopPublicationRegistryRuntime`
+  (`registry-publication-runtime.ts:17`); no test constructs it.
+- Costly change today: a new isolated component, key-separation rule or environment
+  comparison must be added in both functions, and the Registry copy silently drifts
+  if missed.
+- Repair: `createWorkshopPublicationRegistryRuntime` passes the resolved Blob and
+  signing components plus `publicOrigin` from `resolveWorkshopPublicationRuntimeComponents`;
+  the Registry runtime drops its own resolution, comparison and the
+  `assertSigningKeyIsolation`/`environment`/`trustDomain` port members. The Registry
+  service's own trust-domain guard (`registry/server/publication/service.ts:61-71`)
+  stays as the Registry-owned invariant.
+- Acceptance: one implementation of the publication runtime isolation check (was
+  two); the Registry composition port carries only values it consumes; same
+  environment/key validation runs before the Registry runtime is built.
+- Result: before — two resolutions of database/Blob/signing config and two copies of
+  the four-way isolation comparison, with key isolation injected as a port member;
+  after — `resolveWorkshopPublicationRuntimeComponents` is the only resolver and
+  checker, and the Registry port carries `publicOrigin`, `blob`, `signing`,
+  persistence and business port only. Validation order is unchanged; the only
+  difference is the message text of the misconfiguration `Error` ("Workshop
+  publication runtime environment isolation is invalid"). Module boundaries and the
+  full baseline suite are green.
 
 ## Decisions needed
 
