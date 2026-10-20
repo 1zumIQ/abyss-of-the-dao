@@ -4,6 +4,7 @@ import { SHARE_MODAL_PENDING_TARGET_STORAGE_KEY } from '@/modules/catalog/sharin
 import {
   classifyGalleryExposure,
   classifyStableSurfaceHole,
+  colorDistance,
   evaluateDetectionCoverage,
   galleryCandidateIndexes,
   stableSurfaceCandidateIndexes,
@@ -329,20 +330,6 @@ async function captureTimedPaintSequence(
     await session.send('Page.stopScreencast');
     session.off('Page.screencastFrame', onFrame);
   }
-}
-
-function colorDistance(
-  left: RawFrame,
-  right: RawFrame,
-  pixelIndex: number,
-) {
-  const leftOffset = pixelIndex * left.channels;
-  const rightOffset = pixelIndex * right.channels;
-  return Math.max(
-    Math.abs(left.data[leftOffset]! - right.data[rightOffset]!),
-    Math.abs(left.data[leftOffset + 1]! - right.data[rightOffset + 1]!),
-    Math.abs(left.data[leftOffset + 2]! - right.data[rightOffset + 2]!),
-  );
 }
 
 function quantile(values: number[], ratio: number) {
