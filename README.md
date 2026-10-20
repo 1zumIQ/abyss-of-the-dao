@@ -154,6 +154,7 @@ production artifacts, HTTP and browser verification. Changes crossing workspace,
 build, runtime or deployment boundaries require `pnpm check` and
 `pnpm build:cloudflare` (also root `pnpm build`). Report verification limits.
 Husky pre-commit owns `pnpm check:affected`; pre-push owns `pnpm verify:local`.
+GitHub runs `pnpm check` for pull requests to `dev-cf`.
 The default gate runs full checks, database/schema verification, Cloudflare
 builds and artifact constraints, and Cloudflare HTTP and production browser
 regressions. Wait for final hook exit status; truncated output is not success.
