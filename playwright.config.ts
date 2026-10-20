@@ -11,9 +11,9 @@ const webServerCommand = wikiProvider === 'cloudflare'
 
 export default defineConfig({
   testDir: './e2e',
-  // Streaming-perf harness uses its own static server via playwright.streaming-perf.config.ts
+  // Streaming-perf harness uses its own static server via apps/scripts/e2e/streaming/playwright.config.ts
   testIgnore: [
-    '**/streaming-perf-harness.spec.ts',
+    '**/streaming/perf-harness.spec.ts',
     ...(wikiProvider ? [] : ['**/auth/wiki-runtime.spec.ts']),
   ],
   outputDir: '/tmp/daoyuan-playwright-results',

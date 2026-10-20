@@ -2,10 +2,10 @@ import { expect, test } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { scriptReleaseManifestCodec } from '../tooling/script-release-manifest';
-import { startStreamingStaticServer } from './streaming-static-server';
+import { scriptReleaseManifestCodec } from '../../tooling/script-release-manifest';
+import { startStreamingStaticServer } from './static-server';
 
-const projectRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
 /**
  * Smoke coverage for the ST-like streaming perf harness.

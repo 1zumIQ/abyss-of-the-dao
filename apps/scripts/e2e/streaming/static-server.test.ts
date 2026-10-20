@@ -7,7 +7,7 @@ import path from 'node:path';
 import {
   isPathInsideRoot,
   startStreamingStaticServer,
-} from './streaming-static-server';
+} from './static-server';
 
 describe('streaming static server', () => {
   it('rejects prefix siblings and parent escapes', () => {
