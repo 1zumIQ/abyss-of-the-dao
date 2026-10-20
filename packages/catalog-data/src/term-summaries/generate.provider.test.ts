@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import {
   loadDaoyuanToolingEnv,
   openAiCompatibleLlmClient,
-} from './generate-term-summaries';
+} from './generate';
 
 const providerEnabled = process.env.DAOYUAN_TEST_OPENAI_PROVIDER === '1';
 

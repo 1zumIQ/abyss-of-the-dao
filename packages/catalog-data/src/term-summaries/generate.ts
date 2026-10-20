@@ -15,7 +15,7 @@ import {
   MAX_TERM_SUMMARY_CHARS,
   TERM_SUMMARY_PROMPT_VERSION,
   TERM_SUMMARY_SYSTEM_PROMPT,
-} from './term-summary-prompt';
+} from './prompt';
 import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/catalog-data/paths';
 import {
   datasetCharacterCodec,
@@ -32,9 +32,9 @@ import {
   type TermSummaryFile,
   type TermSummaryQualityIssue,
   type TermSummaryRecord,
-} from './term-summary-contract';
+} from './contracts';
 
-export * from './term-summary-contract';
+export * from './contracts';
 export { MAX_TERM_SUMMARY_CHARS };
 
 const projectRoot = catalogDataPackageRoot;

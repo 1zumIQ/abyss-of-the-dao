@@ -4174,12 +4174,12 @@ const privateAreas: PrivateAreaDefinition[] = [
   },
   {
     id: 'catalog-data.term-summaries.contract',
-    sourceRoot: 'packages/catalog-data/src/terms/term-summary-contract.ts',
+    sourceRoot: 'packages/catalog-data/src/term-summaries/contracts.ts',
     runtimeKind: 'browser-safe',
   },
   {
     id: 'catalog-data.term-summaries.prompt',
-    sourceRoot: 'packages/catalog-data/src/terms/term-summary-prompt.ts',
+    sourceRoot: 'packages/catalog-data/src/term-summaries/prompt.ts',
     runtimeKind: 'browser-safe',
   },
   {

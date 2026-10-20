@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
-import { TERM_SUMMARY_SCHEMA_VERSION, termSummaryFileCodec } from './term-summary-contract';
+import { TERM_SUMMARY_SCHEMA_VERSION, termSummaryFileCodec } from './contracts';
 
 describe('term summary file frozen-byte conformance', () => {
   it('migrates frozen legacy v1 flat bytes onto the current envelope', () => {
