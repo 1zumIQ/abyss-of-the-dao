@@ -51,7 +51,7 @@ import {
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernWorldbookEntryV1,
   type WorkshopTavernRegexV1,
-} from './workshop-tavern';
+} from './contracts';
 
 const channelId = 'channel_0123456789';
 const sessionNonce = 'session_0123456789';
