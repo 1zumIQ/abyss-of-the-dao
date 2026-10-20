@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `160266d5c`).
 
-Iteration: 16
+Iteration: 17
 
 ## Baseline
 
@@ -77,7 +77,7 @@ leads are unverified until promoted to a task.
     publication `cleanup-service.ts`. Lead: dead `updateLockedUsage`.
 14. [x] Notifications across Wiki and package → T15 (DONE) — `packages/notifications`,
     `apps/wiki/src/modules/notifications`. Lead: reminder ordering implemented twice.
-15. [ ] Wiki and package auth → T16 — `packages/auth/src`, `apps/wiki/src/modules/auth`.
+15. [x] Wiki and package auth → T16 (DONE) — `packages/auth/src`, `apps/wiki/src/modules/auth`.
     Lead: test-only `getConsumerPolicy`, redundant persistent DPoP policy guard.
 16. [x] Catalog search ranking — reviewed, not taken: the substring switch literals equal `CATALOG_SEARCH_MATCH_TIER` and are pinned by `substring-search.test.ts:36-47`; importing the contract would pull zod/versioned-envelope into the client `@daoyuan/catalog/search/substring` closure, so a fix needs a new leaf for little payoff — `packages/search`, `packages/catalog/src/search`,
     `apps/wiki/src/modules/catalog/search`. Lead: tier literals instead of
@@ -476,9 +476,27 @@ leads are unverified until promoted to a task.
   Result: one comparator in the package; the server wrapper and client hook only map
   their data to facts. 35 Wiki notification tests, 72 package tests and the full suite
   green. The SQL `ORDER BY` in the discovery actor stays separate (different realm).
-- T16 (item 15, TODO) — test-only `getConsumerPolicy` and a persistent-policy wrapper
-  re-checking Zod-decoded enum ids (`apps/wiki/src/modules/auth/dpop-consumer/server`).
-  6 files.
+- T16 (item 15, DONE — `6300a994d`) — anti-patterns 7 and 8. In
+  `apps/wiki/src/modules/auth/dpop-consumer/server`: `getConsumerPolicy`
+  (`consumer-policy.ts:21-26`) is referenced only by its test and an unused index
+  re-export; `getPersistentDpopConsumerPolicy` (`consumer-registry.ts:18-24`) checks the
+  id against the keys of the exhaustive `Record<ConsumerPolicyId, …>` it then reads, so it
+  never returns null for a typed id. Its callers receive Zod-decoded enum ids
+  (`token-exchange.ts:64` via `parseDpopTokenExchangeRequest`; `dpop-attempt.ts:66` after
+  `boundDpopAttemptCodec.decode`), making their null branches unreachable
+  (`consumer-not-authorized` stays reachable through the grant allowlist at :89).
+  Costly change today: readers must reason about a "persistent" subset that does not
+  exist and keep two lookup wrappers in step with the shared package registry.
+  Repair: callers use `getDpopConsumerPolicy` from `@daoyuan/auth/server/dpop-consumer`
+  directly; delete both wrappers and the unreachable branches; keep
+  `DPOP_PERSISTENT_CONSUMER_POLICY_IDS` (grant claims); the identity assertion moves
+  nowhere because `packages/auth/.../policy.test.ts:25` already asserts it.
+  Acceptance: one policy lookup (the package's); no observable change; auth tests and
+  full suite green.
+  Result: 6 files, two wrappers and two unreachable branches removed; the test kept
+  every policy-content assertion (the removed identity check is asserted by the
+  package). 228 Wiki auth tests (3 opt-in provider tests skipped as before) and the
+  full suite green.
 - T17 (item 17, TODO) — `LoreDirectory` uncontrolled mode and the second lore ranking
   (`filterLoreEntries`/`filterLoreGroups`) are reached only by tests, yet the memo runs
   `filterLoreGroups` on every production render. 4 files.
