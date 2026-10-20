@@ -18,18 +18,18 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   workshopImageBlurDataUrlSchema,
-} from '@/modules/assets/domain';
+} from '@/modules/assets/domain/contracts';
 import {
   normalizedTextSchema,
   packageVersionSchema,
   publisherIdSchema,
   semverRangeSchema,
 } from '@/modules/content/domain';
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@/modules/dymod/domain';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@/modules/dymod/domain/artifact-media';
 import {
   packageIdSchemaV1,
   resolutionNodeIdSchemaV1,
-} from '@/modules/resolution/domain';
+} from '@/modules/resolution/domain/contracts';
 
 export {
   REGISTRY_CONTENT_BASE_URL_MAX_LENGTH,

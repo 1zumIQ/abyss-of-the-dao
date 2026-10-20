@@ -2643,6 +2643,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/registry/domain/metadata-queue-message.ts',
+        importPath: '@/modules/registry/domain/metadata-queue-message',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/registry/domain/release-document.ts',
         importPath: '@/modules/registry/domain/release-document',
       },
@@ -3095,6 +3100,11 @@ const workshopEntries: PublicEntryDefinition[] = [
     entryFile: 'apps/workshop/src/modules/resolution/domain/index.ts',
     importPath: '@/modules/resolution/domain',
     additionalEntries: [
+      {
+        entryFile:
+          'apps/workshop/src/modules/resolution/domain/contracts.ts',
+        importPath: '@/modules/resolution/domain/contracts',
+      },
       {
         entryFile:
           'apps/workshop/src/modules/resolution/domain/graph.ts',

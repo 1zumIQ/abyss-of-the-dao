@@ -21,10 +21,8 @@ import {
   type RegistrySnapshotPublicationSourceEnvelopeV3,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain/snapshot-publication';
-import {
-  cardComponentIdSchemaV1,
-  compareBinaryText,
-} from '@/modules/resolution/domain';
+import { cardComponentIdSchemaV1 } from '@/modules/resolution/domain/contracts';
+import { compareBinaryText } from '@/modules/resolution/domain/graph';
 import { canonicalJsonSha256 } from '@/platform/canonical-hash';
 import {
   workshopRegistryHeads,

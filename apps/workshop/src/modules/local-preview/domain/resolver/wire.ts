@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { resolutionNodeIdSchemaV1 } from '@/modules/resolution/domain';
+import { resolutionNodeIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 
 export const LocalPreviewSolverWireSchemaVersion = 1 as const;
 export const LOCAL_PREVIEW_SOLVER_MAX_NODES_V1 = 10_128;
