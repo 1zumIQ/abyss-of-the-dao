@@ -20,6 +20,7 @@ import {
   validationExecutionReportCodec,
   validationExecutionReportDataSchemaV1,
   validationSnapshotCodec,
+  validationSnapshotMatchesRowLineage,
 } from '@/modules/validation/domain';
 import {
   canonicalJsonIdentity,
@@ -316,11 +317,7 @@ async function failValidation(
     const snapshot = validationSnapshotCodec.decode(identity.contentEnvelope).data;
     if (
       canonicalJsonSha256(snapshot.trustedCatalog) !== snapshot.catalogHash
-      || snapshot.packageRecordId !== identity.packageRecordId
-      || snapshot.workItemId !== identity.workItemId
-      || snapshot.draftId !== identity.draftId
-      || snapshot.revision !== identity.revision
-      || snapshot.sourceDraftHash !== identity.sourceDraftHash
+      || !validationSnapshotMatchesRowLineage(snapshot, identity)
     ) return false;
     reportEnvelope = validationExecutionReportCodec.encode(
       validationExecutionReportDataSchemaV1.parse({
