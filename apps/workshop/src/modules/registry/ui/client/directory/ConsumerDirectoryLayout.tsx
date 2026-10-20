@@ -11,7 +11,7 @@ import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLin
 import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
 import { DirectorySortMenuProvider } from './DirectorySortMenuSlot';
 import { DirectoryFilters } from '@/modules/registry/ui/DirectoryFilters';
-import { ConsumerMissingContent } from './ConsumerMissingContent';
+import { ConsumerMissingContent } from '../ConsumerMissingContent';
 
 type DirectoryControls = Omit<ComponentProps<typeof DirectoryFilters>, 'links'>;
 

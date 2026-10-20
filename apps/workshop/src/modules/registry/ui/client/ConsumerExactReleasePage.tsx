@@ -13,7 +13,7 @@ import {
   workshopDirectoryPath,
 } from '@/modules/registry/domain/presentation';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
-import { ConsumerReleaseView } from './ConsumerReleaseView';
+import { ConsumerReleaseView } from './release/ConsumerReleaseView';
 import { usePackageCover } from './use-package-cover';
 import { usePackageDownloadCount } from './use-package-download-counts';
 import { usePinnedExactReleaseProjection } from './use-pinned-consumer-projection';

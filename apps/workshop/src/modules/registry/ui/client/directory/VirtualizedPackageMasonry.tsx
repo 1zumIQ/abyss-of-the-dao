@@ -9,8 +9,8 @@ import { defaultRangeExtractor } from '@tanstack/react-virtual';
 import { flushSync } from 'react-dom';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import { revealDelayMs } from '@daoyuan/ui/reveal';
-import { MasonryPackageCard } from './MasonryPackageCard';
-import { INITIAL_VISIBLE_ITEMS, readDirectoryGridGeometry, type DirectoryGridGeometry } from './directory-grid-geometry';
+import { MasonryPackageCard } from '../MasonryPackageCard';
+import { INITIAL_VISIBLE_ITEMS, readDirectoryGridGeometry, type DirectoryGridGeometry } from './grid-geometry';
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
 import type { PackageGridProps } from './package-grid-props';
 import {

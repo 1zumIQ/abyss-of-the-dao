@@ -2965,21 +2965,21 @@ const workshopEntries: PublicEntryDefinition[] = [
     importPath: '@/modules/registry/ui/client',
     additionalEntries: [
       {
-        entryFile: 'apps/workshop/src/modules/registry/ui/client/VirtualizedPackageMasonry.tsx',
-        importPath: '@/modules/registry/ui/client/VirtualizedPackageMasonry',
+        entryFile: 'apps/workshop/src/modules/registry/ui/client/directory/VirtualizedPackageMasonry.tsx',
+        importPath: '@/modules/registry/ui/client/directory/VirtualizedPackageMasonry',
       },
       { entryFile: 'apps/workshop/src/modules/registry/ui/client/OpeningDirectoryBridge.tsx', importPath: '@/modules/registry/ui/client/OpeningDirectoryBridge' },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/ui/client/ConsumerDirectoryPage.tsx',
+          'apps/workshop/src/modules/registry/ui/client/directory/ConsumerDirectoryPage.tsx',
         importPath:
-          '@/modules/registry/ui/client/ConsumerDirectoryPage',
+          '@/modules/registry/ui/client/directory/ConsumerDirectoryPage',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/ui/client/ConsumerPackageDirectory.tsx',
+          'apps/workshop/src/modules/registry/ui/client/directory/ConsumerPackageDirectory.tsx',
         importPath:
-          '@/modules/registry/ui/client/ConsumerPackageDirectory',
+          '@/modules/registry/ui/client/directory/ConsumerPackageDirectory',
       },
       {
         entryFile:
@@ -3019,9 +3019,9 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/ui/client/use-directory-query-state.ts',
+          'apps/workshop/src/modules/registry/ui/client/directory/use-directory-query-state.ts',
         importPath:
-          '@/modules/registry/ui/client/use-directory-query-state',
+          '@/modules/registry/ui/client/directory/use-directory-query-state',
       },
       {
         entryFile:
@@ -3031,9 +3031,9 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/ui/client/ConsumerReleaseEntryButton.tsx',
+          'apps/workshop/src/modules/registry/ui/client/release/ConsumerReleaseEntryButton.tsx',
         importPath:
-          '@/modules/registry/ui/client/ConsumerReleaseEntryButton',
+          '@/modules/registry/ui/client/release/ConsumerReleaseEntryButton',
       },
       {
         entryFile:
@@ -3043,15 +3043,15 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/ui/client/ConsumerReleaseTextFragment.tsx',
+          'apps/workshop/src/modules/registry/ui/client/release/ConsumerReleaseTextFragment.tsx',
         importPath:
-          '@/modules/registry/ui/client/ConsumerReleaseTextFragment',
+          '@/modules/registry/ui/client/release/ConsumerReleaseTextFragment',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/ui/client/ConsumerReleaseInventoryPager.tsx',
+          'apps/workshop/src/modules/registry/ui/client/release/ConsumerReleaseInventoryPager.tsx',
         importPath:
-          '@/modules/registry/ui/client/ConsumerReleaseInventoryPager',
+          '@/modules/registry/ui/client/release/ConsumerReleaseInventoryPager',
       },
       {
         entryFile:

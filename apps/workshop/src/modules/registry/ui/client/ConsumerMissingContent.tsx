@@ -16,8 +16,8 @@ import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetail
 import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
 
 import { presentWorkshopRegistryFailure } from './registry-failure-presentation';
-import { DirectoryOrderSkeleton } from './DirectoryOrderSkeleton';
-import { INITIAL_VISIBLE_ITEMS } from './directory-grid-geometry';
+import { DirectoryOrderSkeleton } from './directory/DirectoryOrderSkeleton';
+import { INITIAL_VISIBLE_ITEMS } from './directory/grid-geometry';
 
 type ConsumerMissingContentProps = Readonly<{
   checking?: boolean;
