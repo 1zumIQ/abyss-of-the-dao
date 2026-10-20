@@ -29,6 +29,7 @@ import {
   getApplauseAccountIdentifier,
   readApplauseRuntimeConfig,
 } from '@/modules/catalog/applause/server';
+import { logWikiServerFailure } from '@/platform/observability/server-failure';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -55,9 +56,9 @@ export async function GET(request: NextRequest) {
   try {
     config = readDiscordOAuthRuntimeConfig();
   } catch (error) {
-    console.error(JSON.stringify({
+    logWikiServerFailure({
       event: 'oauth_callback_failure', stage: 'config', reason: 'invalid-config', ...readRuntimeFailureFacts(error),
-    }));
+    }, error);
     return authServiceUnavailable();
   }
   const context = await readOAuthCallbackContext(request, config);
@@ -71,7 +72,7 @@ export async function GET(request: NextRequest) {
     reason: 'operation-failed' | 'attempt-unavailable' = 'operation-failed',
     error?: unknown,
   ) {
-    console.error(JSON.stringify({
+    logWikiServerFailure({
       event: 'oauth_callback_failure',
       environment: config.environment,
       mode: state.mode,
@@ -84,7 +85,7 @@ export async function GET(request: NextRequest) {
         providerReason: error.reason,
         ...(error.providerStatus === undefined ? {} : { providerStatus: error.providerStatus }),
       } : {}),
-    }));
+    }, error);
   }
 
   if (query.kind !== 'success') {

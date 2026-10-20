@@ -1,0 +1,160 @@
+import * as Sentry from '@sentry/cloudflare';
+import { parseEnvelope, type ErrorEvent } from '@sentry/core';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { logWikiServerFailure, onWikiRequestError } from '@/platform/observability/server-failure';
+
+import { wikiCloudflareSentryOptions } from './observability';
+
+const DSN = 'https://public@sentry.example/42';
+const ENABLED = { DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WIKI_SENTRY_ENABLED: 'true', SENTRY_DSN: DSN };
+const signature = 'X-Amz-Signature=0123456789abcdef';
+const signedUrl = `https://assets.example/images/a.png?${signature}`;
+
+afterEach(() => vi.restoreAllMocks());
+
+function recordSentryEvents(): ErrorEvent[] {
+  const events: ErrorEvent[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+    for (const [header, payload] of parseEnvelope(init?.body as string | Uint8Array)[1]) {
+      if (header.type === 'event') events.push(payload as ErrorEvent);
+    }
+    return new Response(null, { status: 200 });
+  });
+  return events;
+}
+
+async function invoke(
+  environment: Readonly<Record<string, string>>,
+  fetch: () => Promise<Response>,
+): Promise<void> {
+  // The test tsconfig has no Workers globals; the handler shape is all that matters here.
+  const worker = Sentry.withSentry(wikiCloudflareSentryOptions, { fetch }) as unknown as Readonly<{
+    fetch(request: Request, environment: unknown, context: unknown): Promise<Response>;
+  }>;
+  const waits: Promise<unknown>[] = [];
+  await Promise.resolve(worker.fetch(
+    new Request('https://wiki.example/zh'),
+    environment,
+    { waitUntil: (promise: Promise<unknown>) => waits.push(promise), passThroughOnException() {}, props: {} },
+  )).catch(() => undefined);
+  await Promise.all(waits);
+}
+
+describe('wiki Cloudflare Sentry gating', () => {
+  it.each([
+    [{}],
+    [{ SENTRY_DSN: DSN }],
+    [{ DAOYUAN_WIKI_SENTRY_ENABLED: 'false', SENTRY_DSN: DSN }],
+    [{ DAOYUAN_WIKI_SENTRY_ENABLED: 'true' }],
+    [{ DAOYUAN_WIKI_SENTRY_ENABLED: 'true', SENTRY_DSN: 'https://public@sentry.example/42?x=1' }],
+  ])('stays disabled without the flag and a valid DSN: %j', (environment) => {
+    expect(wikiCloudflareSentryOptions(environment)).toMatchObject({ enabled: false, defaultIntegrations: false });
+    expect(wikiCloudflareSentryOptions(environment)).not.toHaveProperty('dsn');
+  });
+
+  it('enables the error-only reporter with both Worker variables', () => {
+    expect(wikiCloudflareSentryOptions(ENABLED)).toMatchObject({
+      dsn: DSN,
+      environment: 'preview',
+      sendDefaultPii: false,
+      enableLogs: false,
+      defaultIntegrations: false,
+      tracePropagationTargets: [],
+    });
+  });
+
+  it('writes the failure record but sends nothing while disabled', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const events = recordSentryEvents();
+
+    await invoke({}, async () => {
+      logWikiServerFailure({ event: 'wiki_image_failure', stage: 'transform' }, new Error('boom'));
+      return new Response(null, { status: 502 });
+    });
+
+    expect(error).toHaveBeenCalledWith(JSON.stringify({ event: 'wiki_image_failure', stage: 'transform' }));
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+    expect(events).toEqual([]);
+  });
+});
+
+describe('wiki Cloudflare Sentry events', () => {
+  it('sends a failure record with its original error, labels and redacted signed URLs', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const events = recordSentryEvents();
+    const failure = Object.assign(
+      new Error(`GET ${signedUrl} returned 503`, { cause: new TypeError('Network connection lost.') }),
+      { url: signedUrl },
+    );
+
+    await invoke(ENABLED, async () => {
+      logWikiServerFailure({
+        event: 'wiki_image_failure',
+        stage: 'source_response',
+        assetPath: '/images/a.png',
+        exception: { name: 'Error' },
+      }, failure);
+      return new Response(null, { status: 502 });
+    });
+
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    const [event] = events;
+    expect(error).toHaveBeenCalledOnce();
+    expect(event?.environment).toBe('preview');
+    expect(event?.tags).toMatchObject({
+      'daoyuan.app': 'wiki',
+      'wiki.event': 'wiki_image_failure',
+      'wiki.stage': 'source_response',
+    });
+    expect(event?.contexts?.wiki).toEqual({
+      event: 'wiki_image_failure',
+      stage: 'source_response',
+      assetPath: '/images/a.png',
+    });
+    expect(event?.exception?.values?.map(({ value }) => value)).toEqual([
+      'Network connection lost.',
+      'GET https://assets.example/images/a.png?[Redacted] returned 503',
+    ]);
+    expect(JSON.stringify(event)).not.toContain(signature);
+    expect(event?.request?.headers).toBeUndefined();
+  });
+
+  it('keeps records without an exception out of Sentry', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const events = recordSentryEvents();
+
+    await invoke(ENABLED, async () => {
+      logWikiServerFailure({ event: 'applause_api_failure', stage: 'write-limit' });
+      return new Response(null, { status: 429 });
+    });
+
+    expect(events).toEqual([]);
+  });
+
+  it('sends uncaught Worker exceptions and framework request errors tagged as wiki', async () => {
+    const events = recordSentryEvents();
+
+    await invoke(ENABLED, async () => { throw new Error('uncaught'); });
+    await invoke(ENABLED, async () => {
+      await onWikiRequestError(
+        new Error('render failed'),
+        { path: '/zh/characters?code=secret', method: 'GET', headers: {} },
+        { routerKind: 'App Router', routePath: '/[locale]/characters', routeType: 'render', renderSource: 'react-server-components', revalidateReason: undefined },
+      );
+      return new Response(null, { status: 500 });
+    });
+
+    await vi.waitFor(() => expect(events).toHaveLength(2));
+    expect(events.map(event => event.tags?.['daoyuan.app'])).toEqual(['wiki', 'wiki']);
+    expect(events[0]?.exception?.values?.at(-1)?.value).toBe('uncaught');
+    expect(events[1]?.tags?.['wiki.operation']).toBe('handle_next_request');
+    expect(events[1]?.contexts?.wiki).toEqual({
+      method: 'GET',
+      routerKind: 'App Router',
+      routePath: '/[locale]/characters',
+      routeType: 'render',
+    });
+    expect(JSON.stringify(events[1])).not.toContain('code=secret');
+  });
+});

@@ -1,4 +1,4 @@
-import { parseSentryDsn } from '@daoyuan/monitoring/sentry';
+import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import { z } from 'zod';
 import type { WorkshopFailureEnvironment } from './contract';
 
@@ -25,6 +25,8 @@ export function readWorkshopFailureEnvironment(
 export function readWorkshopSentryDsn(
   environment: Readonly<Record<string, string | undefined>>,
 ): string | null {
-  if (environment.DAOYUAN_WORKSHOP_SENTRY_ENABLED !== 'true') return null;
-  return parseSentryDsn(environment.SENTRY_DSN);
+  return readEnabledSentryDsn(
+    environment.DAOYUAN_WORKSHOP_SENTRY_ENABLED,
+    environment.SENTRY_DSN,
+  );
 }
