@@ -241,6 +241,8 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
       );
     }
     const execution: { phase: RegistryExecutionPhase } = { phase: 'prepare' };
+    // Callers await this inside `try`: the pointer may already have moved, so the
+    // catch reports reconciliation_required instead of a pre-CAS failure.
     const switchAndFinalize = () => {
       execution.phase = 'switch_pointer';
       return switchPointerAndFinalize(
@@ -260,7 +262,7 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
         )
       ));
       if (existingSnapshot?.status === 'ready') {
-        return switchAndFinalize();
+        return await switchAndFinalize();
       }
 
       execution.phase = 'compose';
@@ -289,7 +291,7 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
         onPhase: (nextPhase) => { execution.phase = nextPhase; },
       });
 
-      return switchAndFinalize();
+      return await switchAndFinalize();
     } catch (error) {
       const failure = classifyRegistryPublicationFailure(publicationBusiness, error).failure;
       const persistedFailure = registryPublicationFailureCodec.encode({
