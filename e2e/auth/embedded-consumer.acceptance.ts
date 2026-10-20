@@ -8,8 +8,8 @@ import {
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
-import { startCookieAuthFixture } from './fixtures/cookie-auth-server';
-import { skipUnavailableCloudWebkit } from './fixtures/cloud-browser-coverage';
+import { startCookieAuthFixture } from '../fixtures/cookie-auth-server';
+import { skipUnavailableCloudWebkit } from '../fixtures/cloud-browser-coverage';
 
 skipUnavailableCloudWebkit('DPoP');
 

@@ -2,8 +2,8 @@ import { defineConfig, devices } from '@playwright/test';
 
 // External-host routed fixtures plus native cross-site OAuth; real WebCrypto and IndexedDB.
 export default defineConfig({
-  testDir: '.',
-  testMatch: ['cross-zone/applause-external-auth.spec.ts', 'embedded-consumer-auth.acceptance.ts', 'dpop-browser-workshop.acceptance.ts', 'dpop-browser-workshop-preview.acceptance.ts'],
+  testDir: '..',
+  testMatch: ['cross-zone/applause-external-auth.spec.ts', 'auth/embedded-consumer.acceptance.ts', 'auth/workshop-login.acceptance.ts', 'auth/workshop-preview.acceptance.ts'],
   grep: /consumer binds real browser DPoP|cross-site settings login|Workshop React shared login|Workshop protected preview/u,
   outputDir: '/tmp/daoyuan-dpop-browser-results',
   workers: 1,
