@@ -1,8 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
@@ -10,6 +7,12 @@ import {
   publicationBuildPlanCodec,
   publicationFailureCodec,
 } from '@/modules/publication/domain';
+import { canonicalJsonIdentity } from '@/platform/canonical-hash';
+
+export {
+  canonicalJsonIdentity as publicationCanonicalIdentity,
+  canonicalJsonSha256 as publicationCanonicalHash,
+} from '@/platform/canonical-hash';
 
 const publicationBuildPlanIdentityWireSchema = z.object({
   schemaVersion: z.union([z.literal(1), z.literal(2)]),
@@ -50,30 +53,12 @@ export class PublicationCanonicalError extends Error {
   }
 }
 
-export function publicationCanonicalIdentity(value: unknown): Readonly<{
-  canonicalJson: string;
-  sha256: string;
-  payloadBytes: number;
-}> {
-  const canonicalJson = requireCanonicalJson(value);
-  return Object.freeze({
-    canonicalJson,
-    sha256: createHash('sha256').update(canonicalJson, 'utf8').digest('hex'),
-    payloadBytes: Buffer.byteLength(canonicalJson, 'utf8'),
-  });
-}
-
-/** The persisted identity hash every publication writer and verifier shares. */
-export function publicationCanonicalHash(value: unknown): string {
-  return publicationCanonicalIdentity(value).sha256;
-}
-
 function requireHash(
   value: unknown,
   expectedHash: string,
   code: PublicationCanonicalErrorCode,
 ) {
-  const identity = publicationCanonicalIdentity(value);
+  const identity = canonicalJsonIdentity(value);
   if (identity.sha256 !== expectedHash) throw new PublicationCanonicalError(code);
   return identity;
 }

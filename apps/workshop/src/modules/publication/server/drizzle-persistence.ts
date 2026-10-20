@@ -7,6 +7,7 @@ import {
   claimAttempt,
   listOperations,
   readStatus,
+  recordFailure,
   registerManualRetry,
   renewLease,
 } from './drizzle-persistence/attempt-lifecycle';
@@ -27,7 +28,6 @@ import {
   lockFinalization,
   materializeRelease,
   readFinalization,
-  recordFailure,
 } from './drizzle-persistence/release-finalization';
 import { readStatementTimestamp } from './drizzle-persistence/shared';
 
