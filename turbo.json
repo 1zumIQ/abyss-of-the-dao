@@ -169,8 +169,11 @@
       ],
       "persistent": true
     },
+    "transit": {
+      "dependsOn": ["^transit"]
+    },
     "lint": {
-      "dependsOn": ["^lint"],
+      "dependsOn": ["transit"],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -186,7 +189,7 @@
       ]
     },
     "typecheck": {
-      "dependsOn": ["^typecheck"],
+      "dependsOn": ["transit"],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -194,7 +197,7 @@
       ]
     },
     "test:unit": {
-      "dependsOn": ["^typecheck"],
+      "dependsOn": ["transit"],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",

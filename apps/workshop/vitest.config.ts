@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 
 import react from '@vitejs/plugin-react';
+import { vitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -45,8 +46,7 @@ export default defineConfig({
     globals: false,
     clearMocks: true,
     environment: 'node',
-    // Bound concurrent PGlite files while Turbo runs the other workspaces.
-    maxWorkers: '33%',
+    maxWorkers: vitestMaxWorkers,
     pool: 'forks',
     // PGlite integration work is CPU-bound and shares the machine with other
     // workspace test pools during the root Turbo gate.
