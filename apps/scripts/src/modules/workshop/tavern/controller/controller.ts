@@ -1422,6 +1422,10 @@ function materializeApplyTarget(
     : undefined;
   const usedUids = new Set(existingWorldbook?.entries.map(({ uid }) => uid) ?? []);
   const occupiedRegexIds = new Set(capture.state.regexes.map(({ id }) => id));
+  const ledgerPackages = new Map(
+    capture.managedWorldbook?.ledger.packages.map((pkg) => [pkg.packageId, pkg])
+      ?? [],
+  );
   const packages: MaterializedApplyTarget['packages'][number][] = [];
   const worldbookEntries: ResolvedWorldbookEntry[] = [];
   const regexes: ResolvedRegexEntry[] = [];
@@ -1447,6 +1451,18 @@ function materializeApplyTarget(
       )
     ) {
       throw new TypeError('Verified target release does not match the plan');
+    }
+    if (verified === undefined) {
+      // Without signed material the captured ledger is the only inventory
+      // authority for this release, so keeping current content needs its
+      // complete, ordered inventory. Workshop omits evidence only then.
+      const installed = ledgerPackages.get(pkg.release.packageId);
+      if (
+        !isWorkshopTavernPlanReleaseExactV1(installed, pkg.release)
+        || !isWorkshopTavernEntryInventoryExactV1(pkg.entries, installed.entries)
+      ) {
+        throw new TypeError('Unverified target does not match the captured ledger');
+      }
     }
     if (pkg.entries.some(({ body }) => body.mode === 'restore-signed')) {
       if (material === undefined) {
