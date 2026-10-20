@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { matchCatalogSearchDocumentsSubstring } from './substring-search';
-import type { CatalogSearchDocument } from './search-contract';
+import { matchCatalogSearchDocumentsSubstring } from './substring';
+import type { CatalogSearchDocument } from './contracts';
 
 const documents: CatalogSearchDocument[] = [
   {

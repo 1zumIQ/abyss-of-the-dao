@@ -7,7 +7,7 @@ import {
   catalogSearchDocumentsCodec,
   catalogSearchManifestCodec,
   createCatalogSearchRevisionDescriptor,
-} from './search-contract';
+} from './contracts';
 
 const hash = `sha256:${'a'.repeat(64)}`;
 
