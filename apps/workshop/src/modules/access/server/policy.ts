@@ -41,8 +41,9 @@ const DENIED = Object.freeze({ kind: 'denied' } as const);
 
 function unavailable(
   reason: Extract<WorkshopAccessResult, { kind: 'unavailable' }>['reason'],
+  cause?: unknown,
 ): WorkshopAccessResult {
-  reportWorkshopFailure(new Error('Workshop access check failed'), {
+  reportWorkshopFailure(new Error('Workshop access check failed', cause === undefined ? undefined : { cause }), {
     boundary: 'http', subsystem: 'identity', operation: 'check_workshop_access',
     httpStatus: 503, routeType: 'proxy', retryable: true,
     errorProjection: { kind: 'WorkshopAccessUnavailable', reason },
@@ -64,8 +65,8 @@ export function createWorkshopAccessPolicy(
     let deployment;
     try {
       deployment = readWorkshopRuntimeEnvironment(environment);
-    } catch {
-      return unavailable('deployment-environment');
+    } catch (error) {
+      return unavailable('deployment-environment', error);
     }
     if (deployment === null) {
       return ALLOWED_IN_DEVELOPMENT;
@@ -79,8 +80,8 @@ export function createWorkshopAccessPolicy(
       session = await dependencies.readSession(request, environment, {
         sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
       });
-    } catch {
-      return unavailable('session');
+    } catch (error) {
+      return unavailable('session', error);
     }
     if (!session && !options.allowAnonymous) return UNAUTHENTICATED;
     if (session && session.principal.provider !== 'discord') return unavailable('session');
@@ -93,8 +94,8 @@ export function createWorkshopAccessPolicy(
       return allowed
         ? Object.freeze({ kind: 'allowed', source: 'access-flag' })
         : DENIED;
-    } catch {
-      return unavailable('flags');
+    } catch (error) {
+      return unavailable('flags', error);
     }
   };
 }

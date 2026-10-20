@@ -163,7 +163,7 @@ describe('notification consumer HTTP boundaries', () => {
     expect((await operation(new Request(`${origin}${path}`, { headers: { Cookie: expired } }))).status).toBe(401);
   });
 
-  it('records the failing storage stage of an unavailable response without private values', async () => {
+  it('records the failing storage stage of an unavailable response with its target and original exception', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const current = bindings();
     const feed = current.SharedFeedActor.getByName('site');
@@ -188,10 +188,14 @@ describe('notification consumer HTTP boundaries', () => {
     const record = JSON.parse(String(errors.mock.calls[0]![0])) as Record<string, unknown>;
     expect(record).toEqual({
       event: 'notification_failure', surface: 'api', operation: 'details', outcome: 'failed',
-      errorCode: 'UNAVAILABLE', status: 503, errorType: 'Error', retryable: true, remote: true,
+      errorCode: 'UNAVAILABLE', status: 503, accountKey, notificationId: globalNotice.id,
+      errorType: 'Error', retryable: true, remote: true,
+      exception: {
+        name: 'Error', message: `Durable Object reset for ${subject}`, stack: expect.any(String),
+        properties: { retryable: true, remote: true },
+      },
       phase: 'wiki.notifications.visibility', durationMs: expect.any(Number),
     });
-    expect(JSON.stringify(errors.mock.calls)).not.toContain(subject);
 
     errors.mockClear();
     bindingLoader.mockResolvedValue(bindings());
