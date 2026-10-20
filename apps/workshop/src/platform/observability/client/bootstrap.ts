@@ -1,5 +1,5 @@
 import { initializeConsentedBrowserSentry } from '@daoyuan/monitoring/browser-sentry';
-import { readBrowserSentryDsn } from '@daoyuan/monitoring/sentry';
+import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import * as Sentry from '@sentry/nextjs';
 
 import {
@@ -14,7 +14,7 @@ export function initializeWorkshopBrowserObservability(
   configuredDsn: string | undefined,
   configuredEnvironment: string | undefined,
 ): boolean {
-  const dsn = readBrowserSentryDsn('true', configuredDsn);
+  const dsn = readEnabledSentryDsn('true', configuredDsn);
   if (dsn === null) return false;
   const environment = readWorkshopFailureEnvironment({ DAOYUAN_ENVIRONMENT: configuredEnvironment });
   if (!initializeConsentedBrowserSentry(Sentry, { dsn, environment, sanitize: sanitizeWorkshopSentryEvent })) return false;

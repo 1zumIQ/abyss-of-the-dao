@@ -9,7 +9,7 @@ import {
   DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
-import { readBrowserSentryDsn } from '@daoyuan/monitoring/sentry';
+import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import { AccountSettingsDialog } from '@daoyuan/ui/account-settings-dialog';
 import { useErrorReportingSettingsSection } from '@daoyuan/ui/error-reporting-settings';
 import { Image as ImageIcon } from 'lucide-react';
@@ -71,7 +71,7 @@ export function CatalogAccountSettingsDialog({
 }) {
   const t = useTranslations(chromeMessages);
   const imageSection = useImageSettingsSectionMetadata();
-  const errorReportingSection = useErrorReportingSettingsSection(readBrowserSentryDsn(
+  const errorReportingSection = useErrorReportingSettingsSection(readEnabledSentryDsn(
     process.env.NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED,
     process.env.NEXT_PUBLIC_SENTRY_DSN,
   ) !== null);
