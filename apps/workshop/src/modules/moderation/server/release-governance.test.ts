@@ -8,7 +8,7 @@ import type {
 } from '@/modules/moderation/domain';
 import {
   createWorkshopPackageReleaseReadService,
-} from './release-moderation';
+} from './release-governance';
 import type { WorkshopPackageReleaseReadPersistence } from './persistence';
 
 const ids = {

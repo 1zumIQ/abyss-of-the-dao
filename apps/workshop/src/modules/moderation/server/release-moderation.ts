@@ -1,23 +1,14 @@
 import 'server-only';
 
-import {
-  requireWorkshopCapability,
-  type WorkshopActor,
-} from '@/modules/identity/domain';
 import type {
   WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
 import {
-  listWorkshopPackageReleaseGovernanceQuerySchemaV1,
   restoreWorkshopPackageReleaseCommandCodec,
-  workshopModerationPackageRecordIdSchema,
-  workshopPackageReleaseGovernanceReadModelSchemaV1,
   workshopPackageReleaseModerationMutationSchemaV1,
   WorkshopReleaseModerationError,
   yankWorkshopPackageReleaseCommandCodec,
-  type ListWorkshopPackageReleaseGovernanceQueryV1,
   type RestoreWorkshopPackageReleaseCommandV1,
-  type WorkshopPackageReleaseGovernanceReadModelV1,
   type WorkshopPackageReleaseModerationMutationV1,
   type WorkshopReleaseModerationErrorCode,
   type YankWorkshopPackageReleaseCommandV1,
@@ -31,7 +22,6 @@ import type {
 
 import {
   createDrizzleWorkshopPackageReleaseModerationPersistence,
-  createDrizzleWorkshopPackageReleaseReadPersistence,
 } from './drizzle-release-persistence';
 import {
   createWorkshopModerationCommandFactory,
@@ -39,25 +29,11 @@ import {
   type WorkshopModerationClock,
   type WorkshopModerationCommand,
 } from './moderation-command';
-import {
-  createWorkshopModerationReader,
-  type WorkshopModerationSessionVerifier,
-} from './moderation-read';
 import type {
   WorkshopPackageReleaseModerationPersistence,
-  WorkshopPackageReleaseReadPersistence,
 } from './persistence';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
-
-export type WorkshopPackageReleaseReadService<Transaction> = Readonly<{
-  readPackageReleases: (
-    actor: WorkshopActor,
-    transaction: Transaction,
-    packageRecordId: unknown,
-    query: unknown,
-  ) => Promise<WorkshopPackageReleaseGovernanceReadModelV1 | null>;
-}>;
 
 export type WorkshopPackageReleaseModerationService<Transaction> = Readonly<{
   yankRelease: WorkshopModerationCommand<
@@ -68,15 +44,6 @@ export type WorkshopPackageReleaseModerationService<Transaction> = Readonly<{
     Transaction,
     WorkshopPackageReleaseModerationMutationV1
   >;
-}>;
-
-export type WorkshopPackageReleaseReadRequestService = Readonly<{
-  readPackageReleases: (
-    request: Request,
-    packageRecordId: string,
-    query: ListWorkshopPackageReleaseGovernanceQueryV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<WorkshopPackageReleaseGovernanceReadModelV1 | null>;
 }>;
 
 export type WorkshopPackageReleaseModerationRequestService = Readonly<{
@@ -99,30 +66,6 @@ const failureMessages = Object.freeze({
   RELEASE_MODERATION_DATA_INTEGRITY_FAILED:
     'Workshop release moderation data is inconsistent',
 } as const satisfies Record<WorkshopReleaseModerationErrorCode, string>);
-
-export function createWorkshopPackageReleaseReadService<Transaction>(
-  persistence: WorkshopPackageReleaseReadPersistence<Transaction>,
-): WorkshopPackageReleaseReadService<Transaction> {
-  return Object.freeze({
-    async readPackageReleases(actor, transaction, rawPackageRecordId, rawQuery) {
-      requireWorkshopCapability(actor, 'moderate_packages');
-      const packageRecordId = workshopModerationPackageRecordIdSchema.parse(
-        rawPackageRecordId,
-      );
-      const query = listWorkshopPackageReleaseGovernanceQuerySchemaV1.parse(
-        rawQuery,
-      );
-      const result = await persistence.readPackageReleases(
-        transaction,
-        packageRecordId,
-        query,
-      );
-      return result === null
-        ? null
-        : workshopPackageReleaseGovernanceReadModelSchemaV1.parse(result);
-    },
-  });
-}
 
 export function createWorkshopPackageReleaseModerationService<Transaction>(
   persistence: WorkshopPackageReleaseModerationPersistence<Transaction>,
@@ -151,30 +94,6 @@ export function createWorkshopPackageReleaseModerationService<Transaction>(
   });
 }
 
-export function createWorkshopPackageReleaseReadRequestService<Transaction>(
-  identity: WorkshopRequestIdentity<Transaction>,
-  governance: WorkshopPackageReleaseReadService<Transaction>,
-  hasVerifiedSession?: WorkshopModerationSessionVerifier,
-): WorkshopPackageReleaseReadRequestService {
-  const read = createWorkshopModerationReader(identity, {
-    authenticationRequired:
-      'A verified Discord session is required for Workshop release governance',
-    forbidden: 'The current Workshop profile cannot govern package releases',
-  }, hasVerifiedSession);
-  return Object.freeze({
-    readPackageReleases: (request, packageRecordId, query, environment) => read(
-      request,
-      environment,
-      (actor, transaction) => governance.readPackageReleases(
-        actor,
-        transaction,
-        packageRecordId,
-        query,
-      ),
-    ),
-  });
-}
-
 export function createWorkshopPackageReleaseModerationRequestService<Transaction>(
   identity: WorkshopRequestIdentity<Transaction>,
   moderation: WorkshopPackageReleaseModerationService<Transaction>,
@@ -195,17 +114,6 @@ export function createWorkshopPackageReleaseModerationRequestService<Transaction
       environment,
     ),
   });
-}
-
-export function createWorkshopPackageReleaseReadRuntime(
-  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
-): WorkshopPackageReleaseReadRequestService {
-  return createWorkshopPackageReleaseReadRequestService(
-    requestIdentity,
-    createWorkshopPackageReleaseReadService<WorkshopDatabaseTransaction>(
-      createDrizzleWorkshopPackageReleaseReadPersistence(),
-    ),
-  );
 }
 
 export function createWorkshopPackageReleaseModerationRuntime(

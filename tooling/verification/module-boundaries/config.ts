@@ -2432,6 +2432,11 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/moderation/server/release-governance.ts',
+        importPath: '@/modules/moderation/server/release-governance',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/moderation/server/release-moderation.ts',
         importPath: '@/modules/moderation/server/release-moderation',
       },

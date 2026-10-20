@@ -9,7 +9,7 @@ import {
 
 import {
   createDrizzleWorkshopPackageReleaseReadPersistence,
-} from './drizzle-release-persistence';
+} from './drizzle-release-governance-persistence';
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac39d01',
