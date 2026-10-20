@@ -14,10 +14,10 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 
-import { createDrizzleWorkshopPublisherAdministrationPersistence } from './drizzle-publisher-administration';
-import { createDrizzleWorkshopAdminBootstrapPersistence } from './drizzle-rbac-persistence';
-import { createWorkshopPublisherAdministrationService } from './publisher-administration-service';
-import { createWorkshopAdminBootstrapService } from './rbac-service';
+import { createDrizzleWorkshopPublisherAdministrationPersistence } from './drizzle-persistence';
+import { createDrizzleWorkshopAdminBootstrapPersistence } from '../drizzle-rbac-persistence';
+import { createWorkshopPublisherAdministrationService } from './service';
+import { createWorkshopAdminBootstrapService } from '../rbac-service';
 
 const adminProfileId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const targetProfileId = '01890d57-02d8-7cc1-98a1-123456789abd';

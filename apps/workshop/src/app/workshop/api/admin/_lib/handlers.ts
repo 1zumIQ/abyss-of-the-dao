@@ -20,7 +20,7 @@ import {
 } from '@/modules/identity/domain';
 import type {
   WorkshopPublisherAdministrationRequestService,
-} from '@/modules/identity/server/publisher-administration-request-service';
+} from '@/modules/identity/server/publisher-administration/request-service';
 import { publisherIdSchema } from '@/modules/content/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import {
@@ -35,7 +35,7 @@ import { z } from 'zod';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import {
   createWorkshopPublisherAdministrationRuntime,
-} from '@/modules/identity/server/publisher-administration-runtime';
+} from '@/modules/identity/server/publisher-administration/runtime';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
   requirePrimaryAdministrationSession,
