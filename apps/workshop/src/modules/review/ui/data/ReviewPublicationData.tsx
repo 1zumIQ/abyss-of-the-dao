@@ -47,7 +47,7 @@ export function ReviewPublicationData({
         : translateCopy("publicationRecord2")}
     >
       {data ? (
-        <ReviewStaleData active={Boolean(error)} error={error} onRetry={mutate}>
+        <ReviewStaleData error={error} onRetry={mutate}>
           <PublicationStatus publication={data}>
             {data.canRetry ? (
               <PublicationRetry

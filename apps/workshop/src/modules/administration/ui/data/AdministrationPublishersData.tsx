@@ -9,16 +9,11 @@ import {
 import type {
   ListWorkshopPublishersQueryV1,
 } from '@/modules/identity/domain';
-import { shouldWithdrawWorkshopData } from '@/modules/client-data';
 import { useCursorPages } from '@/modules/shell/ui/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
 import { PublisherList } from '../publisher-list';
-import {
-  AdministrationDataFailure,
-  AdministrationDataLoading,
-  AdministrationStaleData,
-} from './AdministrationDataState';
+import { AdministrationDataState } from './AdministrationDataState';
 import { useAdministrationPublishers } from './hooks';
 
 export function AdministrationPublishersData({
@@ -49,39 +44,24 @@ export function AdministrationPublishersData({
       section="publishers"
       title={translateCopy("administrationpublishersdata.publisherManagement")}
     >
-      {shouldWithdrawWorkshopData(state.error) ? (
-        <AdministrationDataFailure
-          error={state.error}
-          reset={() => { void state.mutate(); }}
-          returnTo={returnTo}
-        />
-      ) : state.data ? (
-        <AdministrationStaleData
-          error={state.error}
-          reset={() => { void state.mutate(); }}
-        >
+      <AdministrationDataState
+        loadingDescription={translateCopy("administrationpublishersdata.loadingAccountAndPermissionSummariesForTheCurrentFilters")}
+        loadingTitle={translateCopy("administrationpublishersdata.loadingPublishers")}
+        returnTo={returnTo}
+        state={state}
+      >
+        {(publishers) => (
           <PublisherList
             pager={pages.pager('publishers', {
-              nextCursor: state.data?.nextCursor,
+              nextCursor: publishers.nextCursor,
               pending: state.isLoading,
             })}
-            publishers={state.data}
+            publishers={publishers}
             role={query.role}
             status={query.status}
           />
-        </AdministrationStaleData>
-      ) : state.error ? (
-        <AdministrationDataFailure
-          error={state.error}
-          reset={() => { void state.mutate(); }}
-          returnTo={returnTo}
-        />
-      ) : (
-        <AdministrationDataLoading
-          title={translateCopy("administrationpublishersdata.loadingPublishers")}
-          description={translateCopy("administrationpublishersdata.loadingAccountAndPermissionSummariesForTheCurrentFilters")}
-        />
-      )}
+        )}
+      </AdministrationDataState>
     </AdministrationPage>
   );
 }

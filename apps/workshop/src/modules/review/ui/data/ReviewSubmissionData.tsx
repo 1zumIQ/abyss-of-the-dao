@@ -223,7 +223,6 @@ export function ReviewSubmissionData({
         />
         <ReviewStaleData
           error={staleError}
-          active={mutationsDisabled}
           onRetry={() => {
             void detailState.mutate();
             if (publicationId) void publicationState.mutate();
