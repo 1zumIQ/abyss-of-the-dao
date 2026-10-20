@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `61443a891`).
 
-Iteration: 17
+Iteration: 18
 
 ## Baseline
 
@@ -82,7 +82,7 @@ leads are unverified until promoted to a task.
 16. [x] Catalog search ranking — reviewed, not taken: the substring switch literals equal `CATALOG_SEARCH_MATCH_TIER` and are pinned by `substring-search.test.ts:36-47`; importing the contract would pull zod/versioned-envelope into the client `@daoyuan/catalog/search/substring` closure, so a fix needs a new leaf for little payoff — `packages/search`, `packages/catalog/src/search`,
     `apps/wiki/src/modules/catalog/search`. Lead: tier literals instead of
     `CATALOG_SEARCH_MATCH_TIER`.
-17. [ ] Wiki composition layer and lore directory → T17 — `apps/wiki/src/app/composition`,
+17. [x] Wiki composition layer and lore directory → T17 (DONE) — `apps/wiki/src/app/composition`,
     `apps/wiki/src/modules/catalog/lore`. Lead: uncontrolled `LoreDirectory` path used only by tests.
 18. [ ] Wiki preferences, gallery and modal → T18 — `apps/wiki/src/modules/catalog/{gallery,modal,preferences}`,
     `packages/catalog/src/modal`. Lead: preference re-sanitising effects.
@@ -497,9 +497,29 @@ leads are unverified until promoted to a task.
   every policy-content assertion (the removed identity check is asserted by the
   package). 228 Wiki auth tests (3 opt-in provider tests skipped as before) and the
   full suite green.
-- T17 (item 17, TODO) — `LoreDirectory` uncontrolled mode and the second lore ranking
-  (`filterLoreEntries`/`filterLoreGroups`) are reached only by tests, yet the memo runs
-  `filterLoreGroups` on every production render. 4 files.
+- T17 (item 17, DONE — `223f3db36`) — anti-patterns 2, 8 and 9. `apps/wiki/src/app/composition/lore/LoreDirectory.tsx`
+  supports an uncontrolled mode (local query state, deferred query, its own substring
+  ranking via `lore-filtering.ts` `filterLoreGroups`/`filterLoreEntries`/
+  `loreEntrySearchMatchPriority`/`loreEntrySearchText`) beside the controlled props.
+  The only production render (`LoreCatalogShell.tsx:130-141`) passes every controlled
+  prop and ranks through the catalog search provider, yet the component still computes
+  `filterLoreGroups` and two counts on every render and discards them. The uncontrolled
+  path is reached only by `detail-route-prefetching.test.tsx:521,571` and
+  `lore-filtering.test.ts:25`. Costly change today: lore ranking changes must consider a
+  second, provider-independent ranking that users never see, and the directory's props
+  admit two sources for the same query/result facts. Repair: `LoreDirectory` takes the
+  same controlled props as `LoreMobileControls` (one shared props type; `groups` drops
+  out), delete the fallback ranking functions, keep `groupRankedLoreEntries`; the two
+  prefetch tests render the directory controlled (canonical links, filtered groups,
+  query forwarding) while `LoreCatalogShell.test.tsx` keeps covering type-to-filter
+  through the real shell. Acceptance: one query/result source for the directory and one
+  lore ranking path; Wiki lore tests and full suite green.
+  Result: `LoreDirectory` and `LoreMobileControls` share one controlled props type;
+  four fallback ranking functions and the per-render discarded computation are gone
+  (5 files, net −90 lines). Tests: the deleted `filterLoreEntries` unit test covered only
+  the removed fallback; the prefetch test still asserts canonical links and filtered
+  rendering and now also query forwarding. 51 lore/prefetch/mobile-shell tests and the
+  full suite green.
 - T18 (item 18, TODO) — `UserPreferencesProvider.tsx:121-137` re-sanitises
   codec-decoded values and two write-back effects that can never fire. 1-2 files.
 - T19 (item 19, TODO) — identical origin normaliser in
