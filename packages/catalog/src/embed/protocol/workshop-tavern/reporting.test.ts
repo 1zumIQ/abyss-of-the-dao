@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
   workshopTavernReportingMessageCodec,
-} from './workshop-tavern-reporting';
-import { workshopTavernFrameMessageCodec, workshopTavernHostMessageCodec } from './workshop-tavern';
+} from './reporting';
+import { workshopTavernFrameMessageCodec, workshopTavernHostMessageCodec } from './contracts';
 
 const consent = {
   source: WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,

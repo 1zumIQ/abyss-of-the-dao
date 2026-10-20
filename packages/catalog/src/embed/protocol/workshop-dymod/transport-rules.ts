@@ -7,7 +7,7 @@ import {
   type WorkshopTavernPlanTargetPackageV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
   type WorkshopTavernArtifactTransferV1,
-} from '../workshop-tavern';
+} from '../workshop-tavern/contracts';
 import { createRegistrySnapshotProtectedMessageV1 } from '../workshop-registry-authority';
 import {
   WORKSHOP_DYMOD_LIMITS,
