@@ -28,6 +28,7 @@
     "@cloudflare/workers-types": "catalog:"
   },
   "imports": {
+    "#monitoring/control-flow": "./src/tracing/control-flow.ts",
     "#monitoring/tracing-provider": {
       "workerd": "./src/tracing/cloudflare.ts",
       "default": "./src/tracing/vercel.ts"

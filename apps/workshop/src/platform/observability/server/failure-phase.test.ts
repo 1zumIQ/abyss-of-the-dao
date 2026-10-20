@@ -135,4 +135,21 @@ describe('Workshop failure phase diagnostics', () => {
     expect(failure?.error).not.toHaveProperty('retryable');
     expect(JSON.stringify(failure)).not.toMatch(/postgres:|private|secret|SQL/u);
   });
+
+  it('classifies documented runtime flags when no allowlisted code is present', () => {
+    const overloaded = Object.assign(new Error('private Durable Object payload'), {
+      overloaded: true, retryable: false, remote: true,
+    });
+    expect(readWorkshopFailurePhase(new Error('mapped', { cause: overloaded })))
+      .toEqual({ classification: 'provider_capacity', retryable: false });
+    expect(readWorkshopFailurePhase(Object.assign(new Error('x'), { retryable: true })))
+      .toEqual({ classification: 'provider_transient', retryable: true });
+    expect(readWorkshopFailurePhase(new DOMException('client went away', 'AbortError')))
+      .toEqual({ classification: 'cancelled' });
+    const failure = createSanitizedWorkshopFailure(overloaded, 'cloudflare-worker',
+      enrichWorkshopFailureContext(overloaded, context));
+    expect(failure?.error).toEqual({
+      kind: 'UnknownFailure', classification: 'provider_capacity', retryable: false,
+    });
+  });
 });

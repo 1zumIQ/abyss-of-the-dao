@@ -163,6 +163,46 @@ describe('notification consumer HTTP boundaries', () => {
     expect((await operation(new Request(`${origin}${path}`, { headers: { Cookie: expired } }))).status).toBe(401);
   });
 
+  it('records the failing storage stage of an unavailable response without private values', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const current = bindings();
+    const feed = current.SharedFeedActor.getByName('site');
+    bindingLoader.mockResolvedValue({
+      ...current,
+      SharedFeedActor: { getByName() { return { ...feed, async contains() {
+        throw Object.assign(new Error(`Durable Object reset for ${subject}`), { retryable: true, remote: true });
+      } }; } },
+    });
+    const vote = (body: unknown) => voteNotification(new Request(`${origin}/api/notifications/${globalNotice.id}`, {
+      method: 'POST', headers: { Cookie: 'daoyuan-session-development=invalid', Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }), globalNotice.id);
+    const request = async () => getNotification(new Request(`${origin}/api/notifications/${globalNotice.id}`, {
+      headers: { Cookie: await cookie() },
+    }), globalNotice.id);
+
+    const response = await request();
+    expect(response.status).toBe(503);
+    expect(notificationErrorCodec.decode(await response.json()).data.code).toBe('UNAVAILABLE');
+    expect(errors).toHaveBeenCalledOnce();
+    const record = JSON.parse(String(errors.mock.calls[0]![0])) as Record<string, unknown>;
+    expect(record).toEqual({
+      event: 'notification_failure', surface: 'api', operation: 'details', outcome: 'failed',
+      errorCode: 'UNAVAILABLE', status: 503, errorType: 'Error', retryable: true, remote: true,
+      phase: 'wiki.notifications.visibility', durationMs: expect.any(Number),
+    });
+    expect(JSON.stringify(errors.mock.calls)).not.toContain(subject);
+
+    errors.mockClear();
+    bindingLoader.mockResolvedValue(bindings());
+    expect((await vote({ invalid: true })).status).toBe(401);
+    const invalid = await voteNotification(new Request(`${origin}/api/notifications/not-an-id`, {
+      method: 'POST', headers: { Cookie: await cookie(), Origin: origin }, body: '{}',
+    }), 'not-an-id');
+    expect(invalid.status).toBe(400);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
   it('serves the aggregated count with one Inbox and one feed RPC', async () => {
     const calls: string[] = [];
     const current = bindings({ calls });

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   readFailureErrorChain,
   readFailurePhase,
+  readRuntimeFailureFacts,
   recordFailurePhase,
   runFailurePhase,
   runFailurePhaseSync,
@@ -72,5 +73,29 @@ describe('shared failure-phase diagnostics', () => {
     const error = new Error('caller owned');
     await expect(traceOperation('business.read', () => { throw error; })).rejects.toBe(error);
     expect(readFailurePhase(error)).toBeUndefined();
+  });
+
+  it('projects documented runtime flags from the original failure without its message', () => {
+    const remote = Object.assign(new Error('private Durable Object state'), {
+      retryable: true, overloaded: false, remote: true,
+    });
+    const mapped = new Error('Notification storage is unavailable', { cause: remote });
+    recordFailurePhase(mapped, 'notifications.read', 3);
+    const facts = readRuntimeFailureFacts(new Error('owner mapping', { cause: mapped }));
+    expect(facts).toEqual({ errorType: 'Error', retryable: true, overloaded: false, remote: true });
+    expect(readRuntimeFailureFacts(new DOMException('aborted', 'AbortError')))
+      .toEqual({ errorType: 'AbortError' });
+    expect(readRuntimeFailureFacts(Object.assign(new Error('x'), { name: 'secret-token' })))
+      .toEqual({ errorType: 'other' });
+    expect(readRuntimeFailureFacts('private')).toEqual({ errorType: 'non_error' });
+    expect(JSON.stringify(facts)).not.toContain('private');
+  });
+
+  it('treats framework navigation as control flow rather than a failed phase', async () => {
+    const redirect = Object.assign(new Error('NEXT_REDIRECT'), {
+      digest: 'NEXT_REDIRECT;replace;/workshop/login;307;',
+    });
+    await expect(runFailurePhase('draft_read', async () => { throw redirect; })).rejects.toBe(redirect);
+    expect(readFailurePhase(redirect)).toBeUndefined();
   });
 });

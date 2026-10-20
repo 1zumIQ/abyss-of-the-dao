@@ -14,6 +14,7 @@ import {
   type WorkshopDatabaseTransaction,
 } from '@/platform/database/server/client';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 type DeployedWorkshopEnvironment = 'preview' | 'production';
 type WorkshopRuntimeEnvironment = DeployedWorkshopEnvironment | 'development';
@@ -44,7 +45,7 @@ async function runBranch<Result>(
   branch: () => Promise<Result>,
 ): Promise<Result> {
   try {
-    return await branch();
+    return await traceOperation(`workshop.maintenance.${operation}`, branch);
   } catch (error) {
     reportWorkshopFailure(error, {
       boundary: 'scheduled',

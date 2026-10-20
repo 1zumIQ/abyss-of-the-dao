@@ -1,5 +1,11 @@
 import 'server-only';
 
+import {
+  readFailurePhase,
+  readRuntimeFailureFacts,
+  runFailurePhase,
+} from '@daoyuan/monitoring/failure-phase';
+
 import { parseAssetOriginConfig } from '@/platform/assets/config';
 import {
   buildCloudflareWikiImageUrl,
@@ -135,6 +141,32 @@ function optimizedImageResponse(response: Response): Response {
   });
 }
 
+type ImageFailureStage = 'source_response' | 'transform' | 'transform_response';
+
+/** Safe image failure facts; asset paths, URLs and provider messages are excluded. */
+function logImageFailure(
+  stage: ImageFailureStage,
+  facts: Readonly<{ providerStatus?: number; error?: unknown }>,
+): void {
+  try {
+    const code: unknown = facts.error !== null && typeof facts.error === 'object'
+      ? Object.getOwnPropertyDescriptor(facts.error, 'code')?.value
+      : undefined;
+    console.error(JSON.stringify({
+      event: 'wiki_image_failure',
+      stage,
+      ...(facts.providerStatus === undefined ? {} : { providerStatus: facts.providerStatus }),
+      ...(Number.isSafeInteger(code) ? { providerCode: code } : {}),
+      ...(facts.error === undefined ? {} : {
+        ...readRuntimeFailureFacts(facts.error),
+        ...readFailurePhase(facts.error),
+      }),
+    }));
+  } catch {
+    // Diagnostics never replace the image response.
+  }
+}
+
 export async function handleWikiImageOptimization(
   request: Request,
   environment: WikiImageOptimizationEnvironment,
@@ -149,15 +181,21 @@ export async function handleWikiImageOptimization(
   if (!assetOrigin) return errorResponse(503, 'Image origin unavailable');
 
   try {
-    const source = await fetch(upstreamImageRequest(assetOrigin, imageRequest.assetPath));
+    // The platform traces the source subrequest; its rejection is the source stage.
+    const source = await runFailurePhase('wiki.image.source_fetch', () => (
+      fetch(upstreamImageRequest(assetOrigin, imageRequest.assetPath))
+    ));
     const sourceType = source.headers.get('Content-Type')?.split(';', 1)[0]?.trim();
     if (source.status !== 200 || !source.body || !sourceType?.startsWith('image/')) {
       await source.body?.cancel();
+      // A missing source is an expected 404, not an image pipeline failure.
+      if (source.status !== 404) logImageFailure('source_response', { providerStatus: source.status });
       return errorResponse(source.status === 404 ? 404 : 502, 'Image source unavailable');
     }
 
-    const transformed = await environment.IMAGES
-      .input(source.body)
+    const body = source.body;
+    const transformed = await runFailurePhase('wiki.image.transform', () => environment.IMAGES
+      .input(body)
       .transform({
         width: imageRequest.width,
         fit: 'scale-down',
@@ -166,14 +204,16 @@ export async function handleWikiImageOptimization(
         format: 'image/webp',
         quality: WIKI_IMAGE_QUALITY,
         anim: false,
-      });
+      }));
     const response = transformed.response();
     if (!response.ok || !response.body) {
       await response.body?.cancel();
+      logImageFailure('transform_response', { providerStatus: response.status });
       return errorResponse(502, 'Image transformation failed');
     }
     return optimizedImageResponse(response);
-  } catch {
+  } catch (error) {
+    logImageFailure('transform', { error });
     return errorResponse(502, 'Image transformation failed');
   }
 }

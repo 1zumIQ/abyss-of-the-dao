@@ -253,6 +253,24 @@ describe('/api/auth/discord/callback', () => {
     expect(logs).toHaveBeenCalledWith(expect.stringContaining('"stage":"discord-exchange"'));
   });
 
+  it('identifies the rejecting Discord request and status without its response', async () => {
+    const logs = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(
+      { message: 'private rate limit detail' },
+      { status: 429 },
+    ));
+
+    const response = await GET(await externalCallbackRequest({ code: 'discord_code' }));
+
+    expect(response.status).toBe(400);
+    const record = JSON.parse(String(logs.mock.calls[0]![0])) as Record<string, unknown>;
+    expect(record).toMatchObject({
+      event: 'oauth_callback_failure', stage: 'discord-exchange', errorType: 'other',
+      providerRequest: 'token', providerReason: 'status', providerStatus: 429,
+    });
+    expect(JSON.stringify(logs.mock.calls)).not.toContain('private');
+  });
+
   it('completes DPoP cancellation without creating a browser session', async () => {
     const response = await GET(await dpopCallbackRequest({ error: 'access_denied' }));
 
