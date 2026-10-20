@@ -1,5 +1,8 @@
-import 'server-only';
-
+/**
+ * Test reference for the persisted applause account-day Redis state. The
+ * runtime codec is `account-day-state.lua`, included into the Redis scripts;
+ * this mirror documents the shipped lineage and seeds provider contract tests.
+ */
 import { z } from 'zod';
 import { createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import {

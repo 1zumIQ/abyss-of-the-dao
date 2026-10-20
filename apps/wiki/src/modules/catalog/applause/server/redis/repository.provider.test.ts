@@ -20,6 +20,7 @@ import {
   createUpstashRedisStoreFromClient,
   readRedisRestConfig,
 } from '@/platform/redis/server';
+import { createAccountDayState } from '@/tooling/testing/applause-account-day-state';
 import { LEGACY_THREE_KEY_APPLAUSE_WRITE_SCRIPT } from './scripts/__fixtures__/legacy-three-key-write';
 import {
   APPLAUSE_GLOBAL_LIMIT_FIELDS,
@@ -29,7 +30,6 @@ import {
   type ApplauseStorageKeyspace,
 } from './storage-keys';
 import { ApplauseStorageError, RedisApplauseRepository } from './repository';
-import { createAccountDayState } from './account-day-state';
 import { APPLAUSE_QUOTA_SCRIPT } from './scripts/quota';
 import { APPLAUSE_WRITE_SCRIPT } from './scripts/write';
 import { APPLAUSE_GLOBAL_LIMIT_RETIREMENT_SENTINEL } from './scripts/contracts';
