@@ -1,7 +1,11 @@
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
-import { canonicalizeJson, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import {
+  canonicalJsonEquals,
+  canonicalizeJson,
+  requireCanonicalJson,
+} from '@daoyuan/schema/canonical-json';
 
 describe('canonical JSON', () => {
   it.each([
@@ -198,5 +202,17 @@ describe('canonical JSON', () => {
 
     expect(() => canonicalizeJson(spoofObject)).toThrow('class instances');
     expect(() => canonicalizeJson(spoofArray)).toThrow('array subclasses');
+  });
+
+  it('compares values by canonical bytes and throws on non-JSON input', () => {
+    expect(canonicalJsonEquals({ b: [1, 2], a: '雪' }, { a: '雪', b: [1, 2] }))
+      .toBe(true);
+    expect(canonicalJsonEquals({ a: [1, 2] }, { a: [2, 1] })).toBe(false);
+    expect(() => canonicalJsonEquals({ value: undefined }, {})).toThrow(
+      'Value cannot be represented as canonical JSON',
+    );
+    expect(() => canonicalJsonEquals({}, { value: '\ud800' })).toThrow(
+      'unpaired Unicode surrogate',
+    );
   });
 });

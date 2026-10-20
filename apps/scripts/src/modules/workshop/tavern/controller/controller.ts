@@ -5,7 +5,12 @@ import {
   WORKSHOP_TAVERN_READ_LIMITS,
   WorkshopTavernSnapshotLimitError,
   encodeWorkshopTavernSnapshotBytesV5,
+  isWorkshopTavernEntryInventoryContainedV1,
+  isWorkshopTavernEntryInventoryExactV1,
+  isWorkshopTavernPlanReleaseExactV1,
   workshopTavernObservedRegexSchemaV1,
+  workshopTavernPlanReleaseKeyV1,
+  workshopTavernReleaseCoordinateKeyV1,
   workshopTavernHostMessageDataSchemaV2,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernApplyPlanV1,
@@ -20,7 +25,10 @@ import {
   type WorkshopTavernSnapshotV3,
   type WorkshopTavernOwnershipEvidence,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import {
+  canonicalJsonEquals,
+  requireCanonicalJson,
+} from '@daoyuan/schema/canonical-json';
 import type { ImageV2 } from '@daoyuan/catalog/images';
 import {
   projectWorkshopDymodRegexToTavernV2,
@@ -316,10 +324,6 @@ function isControlEntry(entry: WorkshopTavernHostWorldbookEntry): boolean {
     || entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME;
 }
 
-function sameJson(left: unknown, right: unknown): boolean {
-  return requireCanonicalJson(left) === requireCanonicalJson(right);
-}
-
 function verifiedRegistryAuthorityIsCurrent(
   authority: WorkshopDymodVerifiedRegistryAuthority,
   now: () => number,
@@ -388,10 +392,6 @@ function randomToken(): string {
   const bytes = new Uint8Array(18);
   globalThis.crypto.getRandomValues(bytes);
   return `id_${bytesToHex(bytes)}`;
-}
-
-function releaseKey(packageId: string, version: string): string {
-  return `${packageId}\u0000${version}`;
 }
 
 function entryKey(
@@ -935,33 +935,6 @@ function assertPlanClosure(
   }
 }
 
-function exactInstalledRelease(
-  installed: WorkshopTavernInstallationLedger['packages'][number] | undefined,
-  release: WorkshopTavernPlanReleaseV1,
-): boolean {
-  return installed !== undefined
-    && installed.packageId === release.packageId
-    && installed.version === release.version
-    && installed.artifactSha256 === release.artifactSha256
-    && installed.releaseDocumentSha256 === release.releaseDocumentSha256;
-}
-
-function sourceEntryInventoryMatchesLedger(
-  installed: WorkshopTavernInstallationLedger['packages'][number],
-  entries: readonly Readonly<{
-    entryId: string;
-    kind: 'worldbook' | 'character' | 'regex';
-  }>[],
-): boolean {
-  const installedEntries = new Map(installed.entries.map((entry) => (
-    [entry.entryId, entry] as const
-  )));
-  return installedEntries.size === installed.entries.length
-    && entries.every((entry) => (
-      installedEntries.get(entry.entryId)?.kind === entry.kind
-    ));
-}
-
 /** Index each captured physical entry once; null preserves ambiguous matches. */
 function indexManagedSourceEntries(capture: CaptureRecord) {
   const worldbooks = new Map<string, WorkshopTavernHostWorldbookEntry | null>();
@@ -984,36 +957,6 @@ function indexManagedSourceEntries(capture: CaptureRecord) {
     }
   }
   return { worldbooks, regexes };
-}
-
-function verifiedMaterialEntriesMatch(
-  material: WorkshopDymodVerifiedReleaseMaterial,
-  entries: readonly Readonly<{
-    entryId: string;
-    kind: 'worldbook' | 'character' | 'regex';
-  }>[],
-): boolean {
-  return material.entries.length === entries.length
-    && material.entries.every((entry, index) => {
-      const desired = entries[index];
-      return desired !== undefined
-        && entry.entryId === desired.entryId
-        && entry.kind === desired.kind;
-    });
-}
-
-function verifiedMaterialContainsEntries(
-  material: WorkshopDymodVerifiedReleaseMaterial,
-  entries: readonly Readonly<{
-    entryId: string;
-    kind: 'worldbook' | 'character' | 'regex';
-  }>[],
-): boolean {
-  const materialEntries = new Map(material.entries.map((entry) => (
-    [entry.entryId, entry.kind] as const
-  )));
-  return materialEntries.size === material.entries.length
-    && entries.every((entry) => materialEntries.get(entry.entryId) === entry.kind);
 }
 
 function exactReusableEntityMetadata(
@@ -1077,7 +1020,7 @@ function matchesSignedMarkerRegex(
   marker: string,
   signed: Extract<WorkshopDymodVerifiedReleaseEntry, { kind: 'regex' }>,
 ): boolean {
-  return sameJson(
+  return canonicalJsonEquals(
     candidate,
     workshopTavernObservedRegexSchemaV1.parse({
       ...projectWorkshopDymodRegexToTavernV2(
@@ -1088,11 +1031,6 @@ function matchesSignedMarkerRegex(
       ),
     }),
   );
-}
-
-function planReleaseKey(release: WorkshopTavernPlanReleaseV1): string {
-  return `${release.packageId}\u0000${release.version}\u0000`
-    + `${release.artifactSha256}\u0000${release.releaseDocumentSha256}`;
 }
 
 function planReleaseMatchesVerified(
@@ -1115,12 +1053,15 @@ function verifiedEvidenceLookup(
   plan: WorkshopTavernApplyPlanV1,
   verification: WorkshopDymodVerifiedTransport,
 ): ReadonlyMap<string, VerifiedEvidence> {
-  if (!sameJson(plan.registry, verification.registry.identity)) {
+  if (!canonicalJsonEquals(plan.registry, verification.registry.identity)) {
     throw new TypeError('Verified Registry identity does not match the plan');
   }
   const releases = new Map<string, WorkshopDymodVerifiedRegistryRelease>();
   for (const release of verification.registry.releases) {
-    const key = releaseKey(release.packageId, release.version);
+    const key = workshopTavernReleaseCoordinateKeyV1(
+      release.packageId,
+      release.version,
+    );
     if (releases.has(key)) {
       throw new TypeError('Verified Registry release is duplicated');
     }
@@ -1128,7 +1069,10 @@ function verifiedEvidenceLookup(
   }
   const materials = new Map<string, WorkshopDymodVerifiedReleaseMaterial>();
   for (const material of verification.materials) {
-    const key = releaseKey(material.release.packageId, material.release.version);
+    const key = workshopTavernReleaseCoordinateKeyV1(
+      material.release.packageId,
+      material.release.version,
+    );
     if (materials.has(key)) {
       throw new TypeError('Verified release material is duplicated');
     }
@@ -1143,20 +1087,23 @@ function verifiedEvidenceLookup(
 
   const result = new Map<string, VerifiedEvidence>();
   for (const evidence of plan.evidence) {
-    const key = releaseKey(evidence.packageId, evidence.version);
+    const key = workshopTavernReleaseCoordinateKeyV1(
+      evidence.packageId,
+      evidence.version,
+    );
     const release = releases.get(key);
     const material = materials.get(key);
     if (
       release === undefined
       || material === undefined
-      || !sameJson(release, evidence)
-      || !sameJson(material.release, release)
+      || !canonicalJsonEquals(release, evidence)
+      || !canonicalJsonEquals(material.release, release)
       || material.package.id !== release.packageId
       || material.package.version !== release.version
     ) {
       throw new TypeError('Verified evidence does not match the plan');
     }
-    result.set(planReleaseKey({
+    result.set(workshopTavernPlanReleaseKeyV1({
       packageId: release.packageId,
       version: release.version,
       artifactSha256: release.artifact.sha256,
@@ -1198,7 +1145,7 @@ function materializeApplySource(
   plan: WorkshopTavernApplyPlanV1,
   evidence: ReadonlyMap<string, VerifiedEvidence>,
 ): MaterializedApplySource {
-  if (!sameJson(
+  if (!canonicalJsonEquals(
     componentSelectionIdentity(capture.managedWorldbook?.componentSelection ?? null),
     componentSelectionIdentity(plan.source.componentSelection),
   )) {
@@ -1224,15 +1171,18 @@ function materializeApplySource(
   const claimedRegexIds = new Set<string>();
 
   for (const pkg of plan.source.packages) {
-    const selectedReleaseKey = planReleaseKey(pkg.release);
+    const selectedReleaseKey = workshopTavernPlanReleaseKeyV1(pkg.release);
     if (selectedReleaseKeys.has(selectedReleaseKey)) {
       throw new TypeError('Plan source release inventory is duplicated');
     }
     selectedReleaseKeys.add(selectedReleaseKey);
     const installed = currentPackages.get(pkg.release.packageId);
-    if (installed !== undefined && exactInstalledRelease(installed, pkg.release)) {
+    if (isWorkshopTavernPlanReleaseExactV1(installed, pkg.release)) {
+      // The source describes captured physical entries, so it may be a subset
+      // of the ledger after a partial apply or local deletion. The coverage
+      // scan below rejects a source that omits a present managed entry.
       if (
-        !sourceEntryInventoryMatchesLedger(installed, pkg.entries)
+        !isWorkshopTavernEntryInventoryContainedV1(pkg.entries, installed.entries)
       ) {
         throw new TypeError('Plan source does not match the captured ledger');
       }
@@ -1282,11 +1232,14 @@ function materializeApplySource(
       continue;
     }
 
-    const verified = evidence.get(planReleaseKey(pkg.release));
+    const verified = evidence.get(workshopTavernPlanReleaseKeyV1(pkg.release));
     if (
       verified === undefined
       || !planReleaseMatchesVerified(pkg.release, verified.release)
-      || !verifiedMaterialContainsEntries(verified.material, pkg.entries)
+      || !isWorkshopTavernEntryInventoryContainedV1(
+        pkg.entries,
+        verified.material.entries,
+      )
     ) {
       targetMaterializationFailure(
         'regexes',
@@ -1379,8 +1332,11 @@ function materializeApplySource(
         || current === undefined
         || claimedWorldbookEntries.has(physicalKey)
         || (
-          !sameJson(current, expected)
-          && (legacyExpected === null || !sameJson(current, legacyExpected))
+          !canonicalJsonEquals(current, expected)
+          && (
+            legacyExpected === null
+            || !canonicalJsonEquals(current, legacyExpected)
+          )
         )
       ) {
         targetMaterializationFailure(
@@ -1448,7 +1404,7 @@ function materializeApplyTarget(
   createRegexId: () => string,
 ): MaterializedApplyTarget {
   const sourcePackages = new Map(source.packages.map((pkg) => (
-    [planReleaseKey({
+    [workshopTavernPlanReleaseKeyV1({
       packageId: pkg.packageId,
       version: pkg.version,
       artifactSha256: pkg.artifactSha256,
@@ -1471,8 +1427,9 @@ function materializeApplyTarget(
   const regexes: ResolvedRegexEntry[] = [];
 
   for (const pkg of plan.target.packages) {
-    const sourcePackage = sourcePackages.get(planReleaseKey(pkg.release));
-    const verified = evidence.get(planReleaseKey(pkg.release));
+    const releaseKey = workshopTavernPlanReleaseKeyV1(pkg.release);
+    const sourcePackage = sourcePackages.get(releaseKey);
+    const verified = evidence.get(releaseKey);
     const material = verified?.material;
     const packageDisplayName = material?.package.displayName
       ?? sourcePackage?.displayName;
@@ -1483,7 +1440,10 @@ function materializeApplyTarget(
       verified !== undefined
       && (
         !planReleaseMatchesVerified(pkg.release, verified.release)
-        || !verifiedMaterialEntriesMatch(verified.material, pkg.entries)
+        || !isWorkshopTavernEntryInventoryExactV1(
+          verified.material.entries,
+          pkg.entries,
+        )
       )
     ) {
       throw new TypeError('Verified target release does not match the plan');
@@ -1693,7 +1653,7 @@ function materializeApplyTarget(
       collisions.length !== (target.expected === null ? 0 : 1)
       || (
         target.expected !== null
-        && !sameJson(collisions[0], target.expected)
+        && !canonicalJsonEquals(collisions[0], target.expected)
       )
     ) {
       targetMaterializationFailure(
@@ -1831,7 +1791,7 @@ function createApplyReadbackScope(
       sourceRef?.kind !== 'regex'
       || sourceRef.regexId !== state.sourceIdentity.id
       || packageRegexIds.has(current.id)
-      || !sameJson(current, cardRegexObservable(state))
+      || !canonicalJsonEquals(current, cardRegexObservable(state))
     ) {
       throw new TypeError('Card Regex source does not match the captured plan');
     }
@@ -1983,7 +1943,7 @@ function buildRegexMutation(
       source.sourceIdentity,
     );
     const desired = cardRegexObservable(target);
-    if (sameJson(expected, desired)) continue;
+    if (canonicalJsonEquals(expected, desired)) continue;
     if (source.componentId === null) {
       updates.push({
         kind: 'enabled',
@@ -2040,7 +2000,7 @@ function regexMutationChangesState(
   const currentOrder = capture.state.regexes
     .filter(({ id }) => desired.has(id))
     .map(({ id }) => id);
-  return !sameJson(currentOrder, mutation.managedOrderIds);
+  return !canonicalJsonEquals(currentOrder, mutation.managedOrderIds);
 }
 
 function preflightMatches(
@@ -2052,7 +2012,7 @@ function preflightMatches(
     || preflight.expectedRevision !== prepared.capture.expectedRevision
   ) return false;
   try {
-    return sameJson(
+    return canonicalJsonEquals(
       normalizeApplyAdmissionState(preflight, prepared.scope),
       prepared.sourceAdmissionState,
     );
@@ -2174,7 +2134,7 @@ function assertFinalReadbackMatchesTarget(
     }
     let equal = false;
     try {
-      equal = sameJson(observed, prepared.targetState[key]);
+      equal = canonicalJsonEquals(observed, prepared.targetState[key]);
     } catch {
       equal = false;
     }
