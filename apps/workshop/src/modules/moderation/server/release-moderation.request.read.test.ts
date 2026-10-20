@@ -10,15 +10,11 @@ import type {
 import type {
   WorkshopPackageReleaseGovernanceReadModelV1,
 } from '@/modules/moderation/domain';
-import type {
-  WorkshopPackageReleaseReadPersistence,
-} from './release-persistence';
 import {
   createWorkshopPackageReleaseReadRequestService,
-} from './release-request-service';
-import {
   createWorkshopPackageReleaseReadService,
-} from './release-service';
+} from './release-moderation';
+import type { WorkshopPackageReleaseReadPersistence } from './persistence';
 
 const ids = {
   moderator: '019b1022-8a8e-7a86-96e8-3d458ac39c01',

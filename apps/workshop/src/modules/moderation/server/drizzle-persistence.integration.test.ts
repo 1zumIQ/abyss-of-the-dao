@@ -24,8 +24,8 @@ import {
 
 import { createDrizzleWorkshopPackageGovernancePersistence } from './drizzle-governance-persistence';
 import { createDrizzleWorkshopModerationPersistence } from './drizzle-persistence';
-import { createWorkshopPackageGovernanceService } from './governance-service';
-import { createWorkshopModerationService } from './service';
+import { createWorkshopPackageGovernanceService } from './package-governance';
+import { createWorkshopModerationService } from './package-moderation';
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac39101',

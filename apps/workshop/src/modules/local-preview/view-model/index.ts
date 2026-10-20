@@ -11,4 +11,3 @@ export type {
 } from './resolution-explanations';
 export type { LocalPreviewViewModelNodeLabelV1 } from './shared';
 export * from './unified-diff';
-export { isLocalPreviewVerdictApplicableV1 } from '@/modules/local-preview/domain/verdict';

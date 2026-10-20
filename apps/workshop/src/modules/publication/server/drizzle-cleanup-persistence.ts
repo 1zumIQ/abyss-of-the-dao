@@ -1,8 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   and,
   asc,
@@ -33,7 +30,10 @@ import {
   PUBLICATION_CLEANUP_INCOMPLETE_FAILURE,
   type WorkshopPublicationCleanupRuntimePersistence,
 } from './cleanup-service';
-import { decodePersistedPublicationFailure } from './canonical';
+import {
+  decodePersistedPublicationFailure,
+  publicationCanonicalHash,
+} from './canonical';
 
 type CleanupBatchRow = typeof workshopBlobCleanupBatches.$inferSelect;
 type CleanupItemRow = typeof workshopBlobCleanupItems.$inferSelect;
@@ -42,17 +42,11 @@ function iso(value: Date): string {
   return value.toISOString();
 }
 
-function canonicalHash(value: unknown): string {
-  return createHash('sha256')
-    .update(requireCanonicalJson(value), 'utf8')
-    .digest('hex');
-}
-
 function failureEnvelope(failure: PublicationFailureV1) {
   const envelope = publicationFailureCodec.encode(
     publicationFailureDataSchemaV1.parse(failure),
   );
-  return Object.freeze({ envelope, hash: canonicalHash(envelope) });
+  return Object.freeze({ envelope, hash: publicationCanonicalHash(envelope) });
 }
 
 function decodeFailureEnvelope(

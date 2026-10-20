@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   localPreviewPackageContentEntryDetailSchemaV1,
+  localPreviewPackageContentKeyV1,
   type LocalPreviewActualEntryV1,
   type LocalPreviewDirectSwitchActionV1,
   type LocalPreviewPackageContentOperationV1,
@@ -176,10 +177,6 @@ type ComparableEntry = Readonly<{
   bindingStatus: LocalPreviewActualEntryV1['bindingStatus'] | null;
 }>;
 
-function packageContentKey(packageId: string, version: string): string {
-  return `${packageId}\u0000${version}`;
-}
-
 function componentEntryTitle(
   index: VerifiedPinnedRegistryIndexV1 | null | undefined,
   componentId: string,
@@ -278,11 +275,11 @@ function nodeEntries(
   )));
   const actualVersion = node.versions.actual;
   const inventory = node.kind === 'package' && actualVersion !== null
-    ? input.packageContent.get(packageContentKey(node.ownerId, actualVersion))
+    ? input.packageContent.get(localPreviewPackageContentKeyV1(node.ownerId, actualVersion))
     : undefined;
   const proposedVersion = node.versions.proposed;
   const proposedInventory = node.kind === 'package' && proposedVersion !== null
-    ? input.packageContent.get(packageContentKey(node.ownerId, proposedVersion))
+    ? input.packageContent.get(localPreviewPackageContentKeyV1(node.ownerId, proposedVersion))
     : undefined;
   const entryIds = [...new Set([
     ...actualEntries.keys(),
@@ -467,14 +464,3 @@ export function createLocalPreviewInteractionProjectionV1(
   return freezeLocalPreviewViewModel(projection);
 }
 
-export function createEmptyLocalPreviewInteractionProjectionV1(
-  readOnly = false,
-): LocalPreviewInteractionProjectionV1 {
-  return freezeLocalPreviewViewModel(
-    localPreviewInteractionProjectionSchemaV1.parse({
-      schemaVersion: 1,
-      readOnly,
-      nodes: [],
-    }),
-  );
-}

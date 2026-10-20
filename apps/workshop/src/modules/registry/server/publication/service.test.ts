@@ -57,10 +57,8 @@ import type {
 } from '@/platform/blob';
 
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from './signer';
-import {
-  createWorkshopRegistryPublicationService,
-  projectReleaseThumbnail,
-} from './service';
+import { projectReleaseThumbnail } from './release-projection';
+import { createWorkshopRegistryPublicationService } from './service';
 
 vi.mock('./release-document-projector', async (importOriginal) => {
   const original = await importOriginal<typeof import('./release-document-projector')>();

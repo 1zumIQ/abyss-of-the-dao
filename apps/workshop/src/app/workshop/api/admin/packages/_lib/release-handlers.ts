@@ -11,28 +11,17 @@ import {
   workshopPackageReleaseGovernanceCursorSchemaV1,
   workshopPackageReleaseGovernanceResponseCodec,
   workshopPackageReleaseModerationHttpResponseCodec,
-  workshopPackageReleaseModerationMutationSchemaV1,
   WorkshopPackageReleaseGovernanceSchemaVersion,
   yankWorkshopPackageReleaseCommandSchemaV1,
+  type WorkshopPackageReleaseModerationMutationV1,
 } from '@/modules/moderation/domain';
-import type {
-  WorkshopPackageReleaseModerationRequestService,
-  WorkshopPackageReleaseReadRequestService,
-} from '@/modules/moderation/server/release-request-service';
-import {
-  hasNoQueryParameters,
-  parseWorkshopJson,
-  readWorkshopRouteParameters,
-} from '@/app/workshop/api/_lib/http';
-import type {
-  WorkshopBrowserMutationGuardResult,
-} from '@/app/workshop/api/_lib/browser-mutation';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import {
   createWorkshopPackageReleaseModerationRuntime,
   createWorkshopPackageReleaseReadRuntime,
-} from '@/modules/moderation/server/release-runtime';
+  type WorkshopPackageReleaseModerationRequestService,
+  type WorkshopPackageReleaseReadRequestService,
+} from '@/modules/moderation/server/release-moderation';
+import { readWorkshopRouteParameters } from '@/app/workshop/api/_lib/http';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
   requirePrimaryAdministrationSession,
@@ -42,13 +31,16 @@ import {
 } from '@/app/workshop/_lib/request-identity-runtime';
 
 import {
-  WORKSHOP_MODERATION_NO_STORE_HEADERS,
-  projectWorkshopModerationHttpError,
+  handleWorkshopModerationMutation,
+  openWorkshopModerationRequest,
+  readWorkshopModerationQuery,
+  reportWorkshopModerationFailure,
   workshopModerationHttpError,
+  workshopModerationJsonResponse,
+  type WorkshopModerationMutationGateDependencies,
 } from './http';
 
 type DynamicParameters = Readonly<Record<string, string>>;
-type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
 const releaseParametersSchema = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
@@ -56,45 +48,22 @@ const releaseParametersSchema = z.object({
 });
 const packageParametersSchema = releaseParametersSchema.pick({ packageRecordId: true });
 const LIMIT_PATTERN = /^(?:[1-9]|[1-4]\d|50)$/u;
+const QUERY_KEYS: ReadonlySet<string> = new Set([
+  'schemaVersion',
+  'cursorPublishedAt',
+  'cursorReleaseId',
+  'limit',
+]);
 
-export type WorkshopPackageReleaseHandlerDependencies = Readonly<{
-  getModerationRequestService: () => WorkshopPackageReleaseModerationRequestService;
-  getReadRequestService: () => WorkshopPackageReleaseReadRequestService;
-  requirePrimarySession: (
-    request: Request,
-    environment: WorkshopEnvironment,
-  ) => Promise<void>;
-  evaluateMutationRequest: (
-    request: Request,
-    environment: WorkshopEnvironment,
-  ) => WorkshopBrowserMutationGuardResult;
-  environment: WorkshopEnvironment;
-}>;
-
-function uniqueQueryValues(request: Request): ReadonlyMap<string, string> | null {
-  const values = new Map<string, string>();
-  for (const [key, value] of new URL(request.url).searchParams) {
-    if (values.has(key)) return null;
-    values.set(key, value);
-  }
-  return values;
-}
+export type WorkshopPackageReleaseHandlerDependencies =
+  WorkshopModerationMutationGateDependencies & Readonly<{
+    getModerationRequestService: () => WorkshopPackageReleaseModerationRequestService;
+    getReadRequestService: () => WorkshopPackageReleaseReadRequestService;
+  }>;
 
 export function parseWorkshopPackageReleaseGovernanceQuery(request: Request) {
-  let values: ReadonlyMap<string, string> | null;
-  try {
-    values = uniqueQueryValues(request);
-  } catch {
-    return null;
-  }
+  const values = readWorkshopModerationQuery(request, QUERY_KEYS);
   if (!values) return null;
-  const allowed = new Set([
-    'schemaVersion',
-    'cursorPublishedAt',
-    'cursorReleaseId',
-    'limit',
-  ]);
-  if ([...values.keys()].some((key) => !allowed.has(key))) return null;
   const schemaVersion = values.get('schemaVersion');
   if (
     schemaVersion !== undefined
@@ -121,178 +90,94 @@ export function parseWorkshopPackageReleaseGovernanceQuery(request: Request) {
   return parsed.success ? parsed.data : null;
 }
 
+function respond(mutation: WorkshopPackageReleaseModerationMutationV1): Response {
+  return workshopModerationJsonResponse(
+    workshopPackageReleaseModerationHttpResponseCodec,
+    projectWorkshopPackageReleaseModerationHttpMutation(mutation),
+  );
+}
+
+function targetsRelease(
+  command: Readonly<{ data: Readonly<{ packageRecordId: string; releaseId: string }> }>,
+  parameters: z.infer<typeof releaseParametersSchema>,
+): boolean {
+  return command.data.packageRecordId === parameters.packageRecordId
+    && command.data.releaseId === parameters.releaseId;
+}
+
 export function createWorkshopPackageReleaseHttpHandlers(
   dependencies: WorkshopPackageReleaseHandlerDependencies,
 ) {
-  async function assertPrimarySession(
-    request: Request,
-    operation: string,
-  ): Promise<Response | null> {
-    try {
-      await dependencies.requirePrimarySession(
-        request,
-        dependencies.environment,
-      );
-      return null;
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'moderation',
-        operation,
-        projectWorkshopModerationHttpError,
-        request,
-      );
-    }
-  }
-
-  async function unavailable(
-    request: Request,
-    operation: string,
-  ): Promise<Response | null> {
-    if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-      return workshopModerationHttpError('NOT_FOUND');
-    }
-    const unauthenticated = await assertPrimarySession(request, operation);
-    if (unauthenticated) return unauthenticated;
-    const boundary = dependencies.evaluateMutationRequest(
-      request,
-      dependencies.environment,
-    );
-    if (boundary.ok) return null;
-    return workshopModerationHttpError(
-      boundary.reason === 'CONFIGURATION_INVALID'
-        ? 'SERVICE_UNAVAILABLE'
-        : 'NOT_FOUND',
-    );
-  }
-
-  async function yankRelease(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const denied = await unavailable(request, 'yank_release');
-    if (denied) return denied;
-    const parameters = await readWorkshopRouteParameters(params, releaseParametersSchema);
-    if (!parameters) return workshopModerationHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopModerationHttpError('INVALID_REQUEST');
-    }
-    const body = await parseWorkshopJson(
-      request,
-      yankWorkshopPackageReleaseCommandSchemaV1,
-    );
-    if (!body.ok) return workshopModerationHttpError(body.code, body.status);
-    if (
-      body.value.data.packageRecordId !== parameters.packageRecordId
-      || body.value.data.releaseId !== parameters.releaseId
-    ) {
-      return workshopModerationHttpError('INVALID_REQUEST');
-    }
-
-    try {
-      const result = projectWorkshopPackageReleaseModerationHttpMutation(
-        workshopPackageReleaseModerationMutationSchemaV1.parse(
-          await dependencies.getModerationRequestService().yankRelease(
-            request,
-            body.value,
-            dependencies.environment,
-          ),
-        ),
-      );
-      return workshopBrowserJsonResponse(
-        workshopPackageReleaseModerationHttpResponseCodec.currentSchema,
-        workshopPackageReleaseModerationHttpResponseCodec.encode(result),
-        { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
-      );
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'yank_release', projectWorkshopModerationHttpError, request);
-    }
-  }
-
-  async function restoreRelease(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const denied = await unavailable(request, 'restore_release');
-    if (denied) return denied;
-    const parameters = await readWorkshopRouteParameters(params, releaseParametersSchema);
-    if (!parameters) return workshopModerationHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopModerationHttpError('INVALID_REQUEST');
-    }
-    const body = await parseWorkshopJson(
-      request,
-      restoreWorkshopPackageReleaseCommandSchemaV1,
-    );
-    if (!body.ok) return workshopModerationHttpError(body.code, body.status);
-    if (
-      body.value.data.packageRecordId !== parameters.packageRecordId
-      || body.value.data.releaseId !== parameters.releaseId
-    ) {
-      return workshopModerationHttpError('INVALID_REQUEST');
-    }
-
-    try {
-      const result = projectWorkshopPackageReleaseModerationHttpMutation(
-        workshopPackageReleaseModerationMutationSchemaV1.parse(
-          await dependencies.getModerationRequestService().restoreRelease(
-            request,
-            body.value,
-            dependencies.environment,
-          ),
-        ),
-      );
-      return workshopBrowserJsonResponse(
-        workshopPackageReleaseModerationHttpResponseCodec.currentSchema,
-        workshopPackageReleaseModerationHttpResponseCodec.encode(result),
-        { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
-      );
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'restore_release', projectWorkshopModerationHttpError, request);
-    }
-  }
-
   async function readPackageReleases(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-      return workshopModerationHttpError('NOT_FOUND');
-    }
-    const unauthenticated = await assertPrimarySession(request, 'read_package_releases');
-    if (unauthenticated) return unauthenticated;
+    const closed = await openWorkshopModerationRequest(
+      dependencies,
+      request,
+      'read_package_releases',
+    );
+    if (closed) return closed;
     const parameters = await readWorkshopRouteParameters(params, packageParametersSchema);
     if (!parameters) return workshopModerationHttpError('NOT_FOUND');
     const query = parseWorkshopPackageReleaseGovernanceQuery(request);
     if (!query) return workshopModerationHttpError('INVALID_REQUEST');
     try {
-      const model = await dependencies.getReadRequestService()
-        .readPackageReleases(
-          request,
-          parameters.packageRecordId,
-          query,
-          dependencies.environment,
-        );
+      const model = await dependencies.getReadRequestService().readPackageReleases(
+        request,
+        parameters.packageRecordId,
+        query,
+        dependencies.environment,
+      );
       if (model === null) return workshopModerationHttpError('NOT_FOUND');
-      return workshopBrowserJsonResponse(
-        workshopPackageReleaseGovernanceResponseCodec.currentSchema,
-        workshopPackageReleaseGovernanceResponseCodec.encode(model),
-        { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
+      return workshopModerationJsonResponse(
+        workshopPackageReleaseGovernanceResponseCodec,
+        model,
       );
     } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'moderation', 'read_package_releases', projectWorkshopModerationHttpError, request);
+      return reportWorkshopModerationFailure(error, 'read_package_releases', request);
     }
   }
 
-  return Object.freeze({ readPackageReleases, restoreRelease, yankRelease });
+  return Object.freeze({
+    readPackageReleases,
+
+    yankRelease: (request: Request, params: Promise<DynamicParameters>) => (
+      handleWorkshopModerationMutation(dependencies, request, params, {
+        operation: 'yank_release',
+        parametersSchema: releaseParametersSchema,
+        commandSchema: yankWorkshopPackageReleaseCommandSchemaV1,
+        targetsRoute: targetsRelease,
+        execute: (command) => dependencies.getModerationRequestService().yankRelease(
+          request,
+          command,
+          dependencies.environment,
+        ),
+        respond,
+      })
+    ),
+
+    restoreRelease: (request: Request, params: Promise<DynamicParameters>) => (
+      handleWorkshopModerationMutation(dependencies, request, params, {
+        operation: 'restore_release',
+        parametersSchema: releaseParametersSchema,
+        commandSchema: restoreWorkshopPackageReleaseCommandSchemaV1,
+        targetsRoute: targetsRelease,
+        execute: (command) => dependencies.getModerationRequestService().restoreRelease(
+          request,
+          command,
+          dependencies.environment,
+        ),
+        respond,
+      })
+    ),
+  });
 }
 
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
 /** Adapters are composed lazily, after the Workshop zone gate passes. */
-let moderationService:
-  ReturnType<typeof createWorkshopPackageReleaseModerationRuntime> | undefined;
-let readService:
-  ReturnType<typeof createWorkshopPackageReleaseReadRuntime> | undefined;
+let moderationService: WorkshopPackageReleaseModerationRequestService | undefined;
+let readService: WorkshopPackageReleaseReadRequestService | undefined;
 
 export const workshopPackageReleaseHttpHandlers =
   createWorkshopPackageReleaseHttpHandlers({

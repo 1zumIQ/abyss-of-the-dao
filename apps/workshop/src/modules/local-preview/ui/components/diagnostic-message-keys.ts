@@ -2,7 +2,7 @@ import type {
   LocalPreviewDiagnosticDetailV1,
   LocalPreviewDiagnosticOverlayItemV1,
   LocalPreviewLocatorTitleVariantV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 type LocalPreviewVerdictDiagnosticCode = LocalPreviewDiagnosticOverlayItemV1['code'];
 import type { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';

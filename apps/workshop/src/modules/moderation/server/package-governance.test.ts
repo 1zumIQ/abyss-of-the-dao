@@ -8,8 +8,10 @@ import type {
   ListWorkshopPackageGovernanceQueryV1,
 } from '@/modules/moderation/domain';
 
-import type { WorkshopPackageGovernancePersistence } from './governance-persistence';
-import { createWorkshopPackageGovernanceService } from './governance-service';
+import {
+  createWorkshopPackageGovernanceService,
+} from './package-governance';
+import type { WorkshopPackageGovernancePersistence } from './persistence';
 
 const transaction = Object.freeze({ name: 'transaction' });
 const profileId = '019b1022-8a8e-7a86-96e8-3d458ac39a01';

@@ -1,5 +1,6 @@
 import {
   hasLocalPreviewPackageContentChangesV1,
+  localPreviewPackageContentKeyV1,
   type LocalPreviewDiffV1,
   type LocalPreviewEntryDiffV1,
   type LocalPreviewPackageContentInventoryV1,
@@ -224,7 +225,9 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
   )));
   const items = input.diff.nodes.flatMap((node): LocalPreviewUnifiedNodeDiffItemV1[] => {
     const packageContent = node.kind === 'package' && node.beforeVersion !== null
-      ? input.packageContent?.get(`${node.id}\u0000${node.beforeVersion}`)
+      ? input.packageContent?.get(
+        localPreviewPackageContentKeyV1(node.id, node.beforeVersion),
+      )
       : undefined;
     const hasContentChanges = packageContent !== undefined
       && hasLocalPreviewPackageContentChangesV1(packageContent);

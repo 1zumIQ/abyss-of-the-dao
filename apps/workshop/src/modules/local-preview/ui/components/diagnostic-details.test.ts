@@ -6,7 +6,7 @@ import {
   createLocalPreviewDiagnosticOverlayViewModelV1,
   localPreviewDiagnosticOverlayViewModelSchemaV1,
   type LocalPreviewDiagnosticDetailV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 import { localPreviewDiagnosticDetailText } from './diagnostic-message-keys';
 import { localPreviewGraphMessages } from './graph-messages';

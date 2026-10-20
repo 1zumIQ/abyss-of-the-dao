@@ -6,14 +6,10 @@ import {
   workshopPackageGovernanceCursorSchemaV1,
   workshopPackageGovernanceResponseCodec,
 } from '@/modules/moderation/domain';
-import type {
-  WorkshopPackageGovernanceRequestService,
-} from '@/modules/moderation/server/governance-request-service';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import {
   createWorkshopPackageGovernanceRuntime,
-} from '@/modules/moderation/server/governance-runtime';
+  type WorkshopPackageGovernanceRequestService,
+} from '@/modules/moderation/server/package-governance';
 import {
   requirePrimaryAdministrationSession,
 } from '@/modules/administration/server/access-policy';
@@ -22,50 +18,32 @@ import {
 } from '@/app/workshop/_lib/request-identity-runtime';
 
 import {
-  WORKSHOP_MODERATION_NO_STORE_HEADERS,
-  projectWorkshopModerationHttpError,
+  openWorkshopModerationRequest,
+  readWorkshopModerationQuery,
+  reportWorkshopModerationFailure,
   workshopModerationHttpError,
+  workshopModerationJsonResponse,
+  type WorkshopModerationGateDependencies,
 } from './http';
 
-type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
-
-export type WorkshopPackageGovernanceHandlerDependencies = Readonly<{
-  getRequestService: () => WorkshopPackageGovernanceRequestService;
-  requirePrimarySession: (
-    request: Request,
-    environment: WorkshopEnvironment,
-  ) => Promise<void>;
-  environment: WorkshopEnvironment;
-}>;
+export type WorkshopPackageGovernanceHandlerDependencies =
+  WorkshopModerationGateDependencies & Readonly<{
+    getRequestService: () => WorkshopPackageGovernanceRequestService;
+  }>;
 
 const LIMIT_PATTERN = /^(?:[1-9]|[1-9]\d|100)$/u;
-
-function uniqueQueryValues(request: Request): ReadonlyMap<string, string> | null {
-  const values = new Map<string, string>();
-  for (const [key, value] of new URL(request.url).searchParams) {
-    if (values.has(key)) return null;
-    values.set(key, value);
-  }
-  return values;
-}
+const QUERY_KEYS: ReadonlySet<string> = new Set([
+  'schemaVersion',
+  'packageType',
+  'deletion',
+  'cursorFirstPublishedAt',
+  'cursorPackageId',
+  'limit',
+]);
 
 export function parseWorkshopPackageGovernanceQuery(request: Request) {
-  let values: ReadonlyMap<string, string> | null;
-  try {
-    values = uniqueQueryValues(request);
-  } catch {
-    return null;
-  }
+  const values = readWorkshopModerationQuery(request, QUERY_KEYS);
   if (!values) return null;
-  const allowed = new Set([
-    'schemaVersion',
-    'packageType',
-    'deletion',
-    'cursorFirstPublishedAt',
-    'cursorPackageId',
-    'limit',
-  ]);
-  if ([...values.keys()].some((key) => !allowed.has(key))) return null;
   const schemaVersion = values.get('schemaVersion');
   if (
     schemaVersion !== undefined
@@ -100,44 +78,25 @@ export function createWorkshopPackageGovernanceHttpHandlers(
 ) {
   return Object.freeze({
     async listPublishedPackages(request: Request): Promise<Response> {
-      if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-        return workshopModerationHttpError('NOT_FOUND');
-      }
-      try {
-        await dependencies.requirePrimarySession(
-          request,
-          dependencies.environment,
-        );
-      } catch (error) {
-        return mapAndReportWorkshopHttpFailure(
-          error,
-          'moderation',
-          'list_published_packages',
-          projectWorkshopModerationHttpError,
-          request,
-        );
-      }
+      const closed = await openWorkshopModerationRequest(
+        dependencies,
+        request,
+        'list_published_packages',
+      );
+      if (closed) return closed;
       const query = parseWorkshopPackageGovernanceQuery(request);
       if (!query) return workshopModerationHttpError('INVALID_REQUEST');
       try {
-        const model = await dependencies.getRequestService().listPublishedPackages(
-          request,
-          query,
-          dependencies.environment,
-        );
-        return workshopBrowserJsonResponse(
-          workshopPackageGovernanceResponseCodec.currentSchema,
-          workshopPackageGovernanceResponseCodec.encode(model),
-          { headers: WORKSHOP_MODERATION_NO_STORE_HEADERS },
+        return workshopModerationJsonResponse(
+          workshopPackageGovernanceResponseCodec,
+          await dependencies.getRequestService().listPublishedPackages(
+            request,
+            query,
+            dependencies.environment,
+          ),
         );
       } catch (error) {
-        return mapAndReportWorkshopHttpFailure(
-          error,
-          'moderation',
-          'list_published_packages',
-          projectWorkshopModerationHttpError,
-          request,
-        );
+        return reportWorkshopModerationFailure(error, 'list_published_packages', request);
       }
     },
   });
@@ -145,7 +104,7 @@ export function createWorkshopPackageGovernanceHttpHandlers(
 
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
 /** Adapters are composed lazily, after the Workshop zone gate passes. */
-let requestService: ReturnType<typeof createWorkshopPackageGovernanceRuntime> | undefined;
+let requestService: WorkshopPackageGovernanceRequestService | undefined;
 
 export const workshopPackageGovernanceHttpHandlers =
   createWorkshopPackageGovernanceHttpHandlers({

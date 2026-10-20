@@ -130,7 +130,7 @@ import {
 import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewProjectionV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain';
 import {
   DirectoryPackageIntentAction,

@@ -1,9 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-
 import {
   cardComponentIdSchemaV1,
 } from '@/modules/resolution/domain';
@@ -16,6 +12,7 @@ import {
 } from '@/modules/publication/domain';
 
 import { createPackageReleaseAuthoringSnapshot } from './authoring-snapshot';
+import { publicationCanonicalHash } from './canonical';
 import type { PublicationFinalizationRead } from './persistence';
 
 export class PublicationReleaseProjectionError extends Error {
@@ -25,12 +22,6 @@ export class PublicationReleaseProjectionError extends Error {
     super('Verified publication data cannot form a PackageRelease', options);
     this.name = 'PublicationReleaseProjectionError';
   }
-}
-
-function sha256Canonical(value: unknown): string {
-  return createHash('sha256')
-    .update(requireCanonicalJson(value), 'utf8')
-    .digest('hex');
 }
 
 function projectRelations(
@@ -184,7 +175,7 @@ export function projectPackageRelease(
       environment: plan.environment,
       build: read.build.envelope,
       authoringSnapshot,
-      authoringSnapshotHash: sha256Canonical(authoringSnapshot),
+      authoringSnapshotHash: publicationCanonicalHash(authoringSnapshot),
       relations: projectRelations(read),
       entries: projectEntries(read),
       artifact: {

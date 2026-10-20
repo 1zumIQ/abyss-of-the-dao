@@ -1,8 +1,6 @@
 import { registryOpeningDirectoryLocatorSchemaV1 } from '@/modules/registry/domain/snapshot-common';
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -27,6 +25,7 @@ import {
   cardComponentIdSchemaV1,
   compareBinaryText,
 } from '@/modules/resolution/domain';
+import { canonicalJsonSha256 } from '@/platform/canonical-hash';
 import {
   workshopRegistryHeads,
   workshopRegistryHeadProjection,
@@ -270,9 +269,7 @@ export async function protect<Value>(operation: () => Promise<Value>): Promise<V
 
 function canonicalHash(value: unknown): string {
   try {
-    return createHash('sha256')
-      .update(requireCanonicalJson(value), 'utf8')
-      .digest('hex');
+    return canonicalJsonSha256(value);
   } catch (error) {
     throw persistenceError(
       'data_integrity',
