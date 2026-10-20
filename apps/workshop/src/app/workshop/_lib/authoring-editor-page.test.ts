@@ -1,6 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
 import { WorkshopAuthoringReadModelError } from '@/modules/authoring/server/read-model';
 import type { WorkshopActor } from '@/modules/identity/domain/contracts';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
@@ -95,5 +96,46 @@ describe('Workshop draft editor page failure reporting', () => {
   it('returns an inaccessible draft without reporting a failure', async () => {
     await expect(loadEditorPageBundle('draft-id', 'basic')).resolves.toBeNull();
     expect(reports).toEqual([]);
+  });
+});
+
+describe('Workshop draft editor authoring mode', () => {
+  const draftId = '01890d57-02d8-7cc1-98a1-123456789a01';
+  const basicPath = `/workshop/drafts/${draftId}/basic`;
+
+  function readsMode(authoringMode: WorkshopAuthoringMode) {
+    operations.read.mockImplementation(async (_transaction, _actor, _draftId, page) => (
+      { section: page.section, authoringMode } as never
+    ));
+  }
+
+  it.each(['basic', 'entries', 'opening-presets', 'readme', 'assets', 'relations', 'shell'] as const)(
+    'opens the %s page of a full draft', async (section) => {
+      readsMode('full');
+      await expect(loadEditorPageBundle(draftId, section)).resolves.toMatchObject({ section });
+    },
+  );
+
+  it.each(['basic', 'shell'] as const)('opens the %s page of a single-character draft', async (section) => {
+    readsMode('single_character');
+    await expect(loadEditorPageBundle(draftId, section)).resolves.toMatchObject({ section });
+  });
+
+  it.each(['entries', 'opening-presets', 'readme', 'assets', 'relations'] as const)(
+    'sends the %s page of a single-character draft to the character editor', async (section) => {
+      readsMode('single_character');
+      await expect(loadEditorPageBundle(draftId, section))
+        .rejects.toMatchObject({ digest: `NEXT_REDIRECT;replace;${basicPath};307;` });
+    },
+  );
+
+  it('keeps single-valued link parameters on the character editor redirect', async () => {
+    readsMode('single_character');
+    const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a02';
+    await expect(loadEditorPageBundle(draftId, 'entries', entryId, {
+      entry: entryId, focus: '/content/worldbook/content', line: '2', column: '1', tag: ['a', 'b'],
+    })).rejects.toMatchObject({
+      digest: `NEXT_REDIRECT;replace;${basicPath}?entry=${entryId}&focus=%2Fcontent%2Fworldbook%2Fcontent&line=2&column=1;307;`,
+    });
   });
 });

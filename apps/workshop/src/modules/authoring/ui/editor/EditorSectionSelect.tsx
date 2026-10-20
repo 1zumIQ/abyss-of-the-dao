@@ -8,17 +8,17 @@ import { NativeSelect, NativeSelectOptGroup, NativeSelectOption } from '@daoyuan
 import { usePathname, useRouter } from 'next/navigation';
 
 import {
-  EDITOR_SECTION_GROUPS,
   getEditorSectionGroups,
   draftEditorPath,
   editorSectionFromPathname,
   type DraftEditorSection,
+  type DraftEditorSectionGroup,
 } from '../routes';
 import { useDraftProtectedNavigation } from '../state';
 
 export interface EditorSectionSelectProps {
   draftId: string;
-  groups?: typeof EDITOR_SECTION_GROUPS;
+  groups?: readonly DraftEditorSectionGroup[];
 }
 
 /** Compact section switcher rendered in the top bar below the 64rem breakpoint. */
@@ -48,7 +48,7 @@ export function EditorSectionSelect({ draftId, groups }: EditorSectionSelectProp
       }}
     >
       {groups.map((group) => (
-        <NativeSelectOptGroup key={group.label} label={group.label}>
+        <NativeSelectOptGroup key={group.key} label={group.label}>
           {group.sections.map(({ id, label }) => (
             <NativeSelectOption key={id} value={id}>
               {label}
