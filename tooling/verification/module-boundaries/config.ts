@@ -86,13 +86,9 @@ const corePublicEntries: PublicEntryDefinition[] = [
   {
     id: 'shared.ui',
     sourceRoot: 'apps/wiki/src/shared/ui',
-    entryFile: 'apps/wiki/src/shared/ui/index.ts',
-    importPath: '@/shared/ui',
+    entryFile: 'apps/wiki/src/shared/ui/ActionDrawer.tsx',
+    importPath: '@/shared/ui/ActionDrawer',
     additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/shared/ui/ActionDrawer.tsx',
-        importPath: '@/shared/ui/ActionDrawer',
-      },
       {
         entryFile: 'apps/wiki/src/shared/ui/CatalogResultsState.tsx',
         importPath: '@/shared/ui/CatalogResultsState',
@@ -179,14 +175,8 @@ const corePublicEntries: PublicEntryDefinition[] = [
   {
     id: 'auth.ui',
     sourceRoot: 'apps/wiki/src/modules/auth/ui',
-    entryFile: 'apps/wiki/src/modules/auth/ui/index.ts',
-    importPath: '@/modules/auth/ui',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/auth/ui/DiscordAuthDialogs.tsx',
-        importPath: '@/modules/auth/ui/DiscordAuthDialogs',
-      }
-    ],
+    entryFile: 'apps/wiki/src/modules/auth/ui/DiscordAuthDialogs.tsx',
+    importPath: '@/modules/auth/ui/DiscordAuthDialogs',
     runtimeKind: 'client'
   },
   {
@@ -340,14 +330,6 @@ const corePublicEntries: PublicEntryDefinition[] = [
       {
         entryFile: 'apps/wiki/src/modules/catalog/applause/client/client-store-contract.ts',
         importPath: '@/modules/catalog/applause/client/client-store-contract',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/applause/client/client-store.ts',
-        importPath: '@/modules/catalog/applause/client/client-store',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/applause/client/inert-client-store.ts',
-        importPath: '@/modules/catalog/applause/client/inert-client-store',
       },
       {
         entryFile: 'apps/wiki/src/modules/catalog/applause/client/ui-dependencies.tsx',
@@ -526,13 +508,9 @@ const corePublicEntries: PublicEntryDefinition[] = [
   {
     id: 'catalog.gallery.client',
     sourceRoot: 'apps/wiki/src/modules/catalog/gallery/client',
-    entryFile: 'apps/wiki/src/modules/catalog/gallery/client/index.ts',
-    importPath: '@/modules/catalog/gallery/client',
+    entryFile: 'apps/wiki/src/modules/catalog/gallery/client/GalleryClient.tsx',
+    importPath: '@/modules/catalog/gallery/client/GalleryClient',
     additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/gallery/client/GalleryClient.tsx',
-        importPath: '@/modules/catalog/gallery/client/GalleryClient',
-      },
       {
         entryFile: 'apps/wiki/src/modules/catalog/gallery/client/gallery-client-context.tsx',
         importPath: '@/modules/catalog/gallery/client/gallery-client-context',
@@ -607,10 +585,6 @@ const corePublicEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/catalog/modal/client/ModalBackdrop',
       },
       {
-        entryFile: 'apps/wiki/src/modules/catalog/modal/client/after-next-paint.ts',
-        importPath: '@/modules/catalog/modal/client/after-next-paint',
-      },
-      {
         entryFile: 'apps/wiki/src/modules/catalog/modal/client/modal-page-scroll-lock.ts',
         importPath: '@/modules/catalog/modal/client/modal-page-scroll-lock',
       }
@@ -634,16 +608,8 @@ const corePublicEntries: PublicEntryDefinition[] = [
   {
     id: 'catalog.modal.embed.client',
     sourceRoot: 'apps/wiki/src/modules/catalog/modal/embed/client',
-    entryFile: 'apps/wiki/src/modules/catalog/modal/embed/client/index.ts',
-    importPath: '@/modules/catalog/modal/embed/client',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/wiki/src/modules/catalog/modal/embed/client/EmbedCloseSurface.tsx',
-        importPath:
-          '@/modules/catalog/modal/embed/client/EmbedCloseSurface',
-      },
-    ],
+    entryFile: 'apps/wiki/src/modules/catalog/modal/embed/client/EmbedCloseSurface.tsx',
+    importPath: '@/modules/catalog/modal/embed/client/EmbedCloseSurface',
     runtimeKind: 'client'
   },
   {
@@ -688,14 +654,6 @@ const corePublicEntries: PublicEntryDefinition[] = [
         entryFile: 'apps/wiki/src/modules/catalog/modal/lore/ModalLoreRouteView.tsx',
         importPath: '@/modules/catalog/modal/lore/ModalLoreRouteView',
       },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/modal/ui/EmbedWikiLink.tsx',
-        importPath: '@/modules/catalog/modal/ui/EmbedWikiLink',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/modal/ui/ModalSearchHighlightProvider.tsx',
-        importPath: '@/modules/catalog/modal/ui/ModalSearchHighlightProvider',
-      }
     ],
     runtimeKind: 'client'
   },
@@ -821,13 +779,9 @@ const corePublicEntries: PublicEntryDefinition[] = [
   {
     id: 'platform.providers.server',
     sourceRoot: 'apps/wiki/src/platform/providers',
-    entryFile: 'apps/wiki/src/platform/providers/index.ts',
-    importPath: '@/platform/providers/server',
+    entryFile: 'apps/wiki/src/platform/providers/cloudflare/assets.ts',
+    importPath: '#wiki/provider/assets',
     additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/platform/providers/cloudflare/assets.ts',
-        importPath: '#wiki/provider/assets',
-      },
       {
         entryFile: 'apps/wiki/src/platform/providers/cloudflare/cache-headers.ts',
         importPath: '#wiki/provider/cache-headers',
@@ -947,14 +901,8 @@ const corePublicEntries: PublicEntryDefinition[] = [
   {
     id: 'catalog.search.client',
     sourceRoot: 'apps/wiki/src/modules/catalog/search/client',
-    entryFile: 'apps/wiki/src/modules/catalog/search/client/provider.ts',
-    importPath: '@/modules/catalog/search/client/provider',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/search/client/use-catalog-search.ts',
-        importPath: '@/modules/catalog/search/client/use-catalog-search',
-      }
-    ],
+    entryFile: 'apps/wiki/src/modules/catalog/search/client/use-catalog-search.ts',
+    importPath: '@/modules/catalog/search/client/use-catalog-search',
     runtimeKind: 'client'
   },
   {
@@ -994,10 +942,9 @@ const corePublicEntries: PublicEntryDefinition[] = [
   {
     id: 'scripts.workshop.tavern',
     sourceRoot: 'apps/scripts/src/modules/workshop/tavern',
-    entryFile: 'apps/scripts/src/modules/workshop/tavern/index.ts',
-    importPath: '@/modules/workshop/tavern',
+    entryFile: 'apps/scripts/src/modules/workshop/tavern/shared/persistence-http.ts',
+    importPath: '@/modules/workshop/tavern/shared/persistence-http',
     additionalEntries: [
-      { entryFile: 'apps/scripts/src/modules/workshop/tavern/shared/persistence-http.ts', importPath: '@/modules/workshop/tavern/shared/persistence-http' },
       {
         entryFile: 'apps/scripts/src/modules/workshop/tavern/entrypoint/index.ts',
         importPath: '@/modules/workshop/tavern/entrypoint',
@@ -1098,13 +1045,6 @@ const notificationAppEntries: PublicEntryDefinition[] = [
 ];
 
 const scriptsPackageEntries: PublicEntryDefinition[] = [
-  {
-    id: 'scripts.character-creator',
-    sourceRoot: 'apps/scripts/src/modules/character-creator',
-    entryFile: 'apps/scripts/src/modules/character-creator/main.ts',
-    importPath: '@/modules/character-creator/main',
-    runtimeKind: 'widget',
-  },
   {
     id: 'platform.embedded',
     sourceRoot: 'apps/scripts/src/platform/embedded',
@@ -1341,11 +1281,6 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/assets/server/image-normalizer.ts',
-        importPath: '@/modules/assets/server/image-normalizer',
-      },
-      {
-        entryFile:
           'apps/workshop/src/modules/assets/server/image-normalization-policy.ts',
         importPath:
           '@/modules/assets/server/image-normalization-policy',
@@ -1565,7 +1500,6 @@ const workshopEntries: PublicEntryDefinition[] = [
       '@/modules/authoring/ui/state/workshop-history-tracker',
     additionalEntries: [
       { entryFile: 'apps/workshop/src/modules/authoring/ui/editor/opening-presets/OpeningPresetsWorkspace.tsx', importPath: '@/modules/authoring/ui/editor/opening-presets/OpeningPresetsWorkspace' },
-      { entryFile: 'apps/workshop/src/modules/authoring/ui/editor/opening-presets/opening-presets.css', importPath: '@/modules/authoring/ui/editor/opening-presets/opening-presets.css' },
       {
         entryFile:
           'apps/workshop/src/modules/authoring/ui/state/draft-editor-provider.tsx',
@@ -1718,12 +1652,6 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/content/domain/draft.ts',
         importPath: '@/modules/content/domain/draft',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/content/domain/draft-entry-identity.ts',
-        importPath:
-          '@/modules/content/domain/draft-entry-identity',
       },
       {
         entryFile:
@@ -2342,18 +2270,6 @@ const workshopEntries: PublicEntryDefinition[] = [
     additionalEntries: [
       {
         entryFile:
-          'apps/workshop/src/modules/local-preview/ui/panel/WorkshopPreviewFilePicker.tsx',
-        importPath:
-          '@/modules/local-preview/ui/panel/WorkshopPreviewFilePicker',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/ui/panel/WorkshopPreviewGraphExplorer.tsx',
-        importPath:
-          '@/modules/local-preview/ui/panel/WorkshopPreviewGraphExplorer',
-      },
-      {
-        entryFile:
           'apps/workshop/src/modules/local-preview/ui/panel/WorkshopPreviewPanel.tsx',
         importPath:
           '@/modules/local-preview/ui/panel/WorkshopPreviewPanel',
@@ -2363,12 +2279,6 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/local-preview/ui/panel/WorkshopPreviewPanelContent.tsx',
         importPath:
           '@/modules/local-preview/ui/panel/WorkshopPreviewPanelContent',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker.tsx',
-        importPath:
-          '@/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker',
       },
       {
         entryFile:
@@ -2492,21 +2402,6 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/publication/server/drizzle-persistence.ts',
-        importPath: '@/modules/publication/server/drizzle-persistence',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/errors.ts',
-        importPath: '@/modules/publication/server/errors',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/image-verifier.ts',
-        importPath: '@/modules/publication/server/image-verifier',
-      },
-      {
-        entryFile:
           'apps/workshop/src/modules/publication/server/image-verifier-error.ts',
         importPath: '@/modules/publication/server/image-verifier-error',
       },
@@ -2519,11 +2414,6 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/publication/server/publication-error.ts',
         importPath: '@/modules/publication/server/publication-error',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/release-projector.ts',
-        importPath: '@/modules/publication/server/release-projector',
       },
       {
         entryFile:
@@ -2551,11 +2441,6 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/publication/server/runtime-configuration.ts',
         importPath: '@/modules/publication/server/runtime-configuration',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/runtime-key-isolation.ts',
-        importPath: '@/modules/publication/server/runtime-key-isolation',
       },
       {
         entryFile:
@@ -2982,12 +2867,6 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/ui/client/directory/use-directory-query-state.ts',
-        importPath:
-          '@/modules/registry/ui/client/directory/use-directory-query-state',
-      },
-      {
-        entryFile:
           'apps/workshop/src/modules/registry/ui/client/WorkshopEmbedStatus.tsx',
         importPath:
           '@/modules/registry/ui/client/WorkshopEmbedStatus',
@@ -3021,12 +2900,6 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/registry/ui/client/workshop-modal-images.tsx',
         importPath:
           '@/modules/registry/ui/client/workshop-modal-images',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/client/WorkshopModalContent.tsx',
-        importPath:
-          '@/modules/registry/ui/client/WorkshopModalContent',
       },
       {
         entryFile: 'apps/workshop/src/modules/registry/ui/client/WorkshopConsumerPreview.tsx',
@@ -3244,11 +3117,6 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/modules/review/ui/review-notice.tsx',
         importPath: '@/modules/review/ui/review-notice',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/review-section-link.tsx',
-        importPath: '@/modules/review/ui/review-section-link',
       },
       {
         entryFile:
@@ -3475,12 +3343,6 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/shell/ui/WorkshopTavernConnectionBadge.tsx',
-        importPath:
-          '@/modules/shell/ui/WorkshopTavernConnectionBadge',
-      },
-      {
-        entryFile:
           'apps/workshop/src/modules/shell/ui/useWorkshopBrowserAuth.tsx',
         importPath: '@/modules/shell/ui/useWorkshopBrowserAuth',
       },
@@ -3556,11 +3418,6 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/validation/server/active-ruleset.ts',
-        importPath: '@/modules/validation/server/active-ruleset',
-      },
-      {
-        entryFile:
           'apps/workshop/src/modules/validation/server/execution-runtime.ts',
         importPath:
           '@/modules/validation/server/execution-runtime',
@@ -3580,11 +3437,6 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/modules/validation/server/drizzle-submission-lineage.ts',
         importPath:
           '@/modules/validation/server/drizzle-submission-lineage',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/server/published-catalog.ts',
-        importPath: '@/modules/validation/server/published-catalog',
       },
       {
         entryFile:
@@ -3824,11 +3676,6 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/cleanup-queue-topology.ts',
-        importPath: '@/platform/providers/cloudflare/cleanup-queue-topology',
-      },
-      {
-        entryFile:
           'apps/workshop/src/platform/providers/cloudflare/cleanup-consumers.ts',
         importPath: '@/platform/providers/cloudflare/cleanup-consumers',
       },
@@ -3907,11 +3754,6 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/platform/providers/cloudflare/publication-workflow-status.ts',
         importPath: '#workshop/provider/publication-workflow-status',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/request-identity.ts',
-        importPath: '#workshop/provider/request-identity',
       },
       {
         entryFile:
@@ -4096,6 +3938,11 @@ const workshopEntries: PublicEntryDefinition[] = [
 ]
 
 const privateAreas: PrivateAreaDefinition[] = [
+  {
+    id: 'scripts.character-creator',
+    sourceRoot: 'apps/scripts/src/modules/character-creator',
+    runtimeKind: 'widget',
+  },
   { id: 'i18n.internal', sourceRoot: 'packages/i18n/src', runtimeKind: 'browser-safe' },
   { id: 'catalog-data.versions.build', sourceRoot: 'packages/catalog-data/src/versions', runtimeKind: 'build' },
   {
@@ -4157,6 +4004,21 @@ const privateAreas: PrivateAreaDefinition[] = [
 
 const testSupportEntries: TestSupportEntryDefinition[] = [
   {
+    id: 'catalog.test.applause-client-store',
+    entryFile: 'apps/wiki/src/modules/catalog/applause/client/client-store.ts',
+    importPath: '@/modules/catalog/applause/client/client-store',
+  },
+  {
+    id: 'catalog.test.applause-inert-client-store',
+    entryFile: 'apps/wiki/src/modules/catalog/applause/client/inert-client-store.ts',
+    importPath: '@/modules/catalog/applause/client/inert-client-store',
+  },
+  {
+    id: 'catalog.test.search-client-provider',
+    entryFile: 'apps/wiki/src/modules/catalog/search/client/provider.ts',
+    importPath: '@/modules/catalog/search/client/provider',
+  },
+  {
     id: 'workshop.test.local-preview-worker-runtime',
     entryFile: 'apps/workshop/src/modules/local-preview/worker/runtime.ts',
     importPath: '@/modules/local-preview/worker/runtime',
@@ -4170,6 +4032,16 @@ const testSupportEntries: TestSupportEntryDefinition[] = [
     id: 'workshop.test.local-preview-tavern-apply-protocol',
     entryFile: 'apps/workshop/src/modules/local-preview/worker/tavern-apply-protocol.ts',
     importPath: '@/modules/local-preview/worker/tavern-apply-protocol',
+  },
+  {
+    id: 'workshop.test.tavern-snapshot-picker',
+    entryFile: 'apps/workshop/src/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker.tsx',
+    importPath: '@/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker',
+  },
+  {
+    id: 'workshop.test.published-validation-catalog',
+    entryFile: 'apps/workshop/src/modules/validation/server/published-catalog.ts',
+    importPath: '@/modules/validation/server/published-catalog',
   },
   { id: 'workshop.test.vinext-cdn-admission', entryFile: 'apps/workshop/tooling/testing/vinext-cdn-admission.ts', importPath: '#test/vinext-cdn-admission' },
   {
