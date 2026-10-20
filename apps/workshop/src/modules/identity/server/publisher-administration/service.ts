@@ -28,7 +28,7 @@ import { v7 as uuidV7 } from 'uuid';
 
 import type {
   WorkshopPublisherAdministrationPersistence,
-} from './publisher-administration-persistence';
+} from './persistence';
 
 export type WorkshopPublisherAdministrationIdGenerator = () => string;
 export type WorkshopPublisherAdministrationClock = () => Date;

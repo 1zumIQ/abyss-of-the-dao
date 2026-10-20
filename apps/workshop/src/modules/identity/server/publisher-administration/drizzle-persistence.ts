@@ -38,19 +38,19 @@ import {
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
-import type { WorkshopDatabaseTransaction } from './drizzle-profile-persistence';
+import type { WorkshopDatabaseTransaction } from '../drizzle-profile-persistence';
 import {
   WorkshopOperatorRoleGrantError,
   type WorkshopOperatorRoleGrantPersistence,
   type WorkshopOperatorRoleGrantRecord,
-} from './operator-role-grant';
+} from '../operator-role-grant';
 import type {
   WorkshopPublisherAdministrationAuditReplay,
   WorkshopPublisherAdministrationPersistence,
   WorkshopPublisherRoleMutationRecord,
   WorkshopPublisherStatusMutationRecord,
-} from './publisher-administration-persistence';
-import { wouldRemoveLastActiveWorkshopAdministrator } from './last-active-administrator';
+} from './persistence';
+import { wouldRemoveLastActiveWorkshopAdministrator } from '../last-active-administrator';
 
 const BOOTSTRAP_ADMIN_EVENT_TYPE = 'workshop.bootstrap_admin' as const;
 
