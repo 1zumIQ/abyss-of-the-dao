@@ -17,9 +17,11 @@ import {
   completedValidationExecutionReportSchemaV1,
   failedValidationExecutionReportSchemaV1,
   validationSnapshotEnvelopeSchemaV2,
+  validationSnapshotMatchesRowLineage,
   type SubmissionContentDataV2,
   type ValidationExecutionReportDataV1,
   type ValidationSnapshotDataV2,
+  type ValidationSnapshotRelationalLineage,
 } from '@/modules/validation/domain';
 import { canonicalJsonIdentity } from '@/platform/canonical-hash';
 import { workshopValidationSnapshots } from '@/platform/database/schema/validation';
@@ -225,14 +227,6 @@ export function decodeValidationSnapshotIdentity(
   return parsed.data;
 }
 
-/** The snapshot row's own lineage columns, of which the envelope carries a copy. */
-export type ValidationSnapshotRelationalLineage = Readonly<{
-  packageRecordId: string;
-  workItemId: string;
-  draftId: string;
-  revision: number;
-  sourceDraftHash: string;
-}>;
 
 /**
  * Keeps the invariant `decodeValidationSnapshotWithLineage` enforced while it
@@ -243,13 +237,7 @@ export function assertValidationSnapshotIdentityMatchesRow(
   identity: ValidationSnapshotIdentity,
   lineage: ValidationSnapshotRelationalLineage,
 ): void {
-  if (
-    identity.packageRecordId !== lineage.packageRecordId
-    || identity.workItemId !== lineage.workItemId
-    || identity.draftId !== lineage.draftId
-    || identity.revision !== lineage.revision
-    || identity.sourceDraftHash !== lineage.sourceDraftHash
-  ) {
+  if (!validationSnapshotMatchesRowLineage(identity, lineage)) {
     throw new ValidationCanonicalError('SNAPSHOT_LINEAGE_MISMATCH');
   }
 }
