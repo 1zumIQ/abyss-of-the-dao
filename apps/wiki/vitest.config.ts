@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 
 import react from '@vitejs/plugin-react';
+import { vitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 import { configDefaults, defineConfig } from 'vitest/config';
 
 import { cloudflareProviderAliases } from './tooling/platform/cloudflare-provider-aliases';
@@ -76,11 +77,9 @@ export default defineConfig({
   },
   test: {
     clearMocks: true,
-    // Bound concurrent workers while Turbo runs the other workspaces (and
-    // parallel turbo test gates), matching the Workshop and catalog-data
-    // suites. The gallery SSR tests otherwise exceed Vitest's 5s default.
-    maxWorkers: '33%',
+    maxWorkers: vitestMaxWorkers,
     pool: 'forks',
+    // The gallery SSR tests otherwise exceed Vitest's 5s default under load.
     testTimeout: 30_000,
     hookTimeout: 30_000,
     exclude: [

@@ -2,6 +2,9 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
+    "test:unit": {
+      "cache": false
+    },
     "validate:module-boundaries": {
       "inputs": [
         "$TURBO_ROOT$/pnpm-lock.yaml",

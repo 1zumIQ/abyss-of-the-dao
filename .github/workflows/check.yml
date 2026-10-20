@@ -18,14 +18,19 @@ concurrency:
 jobs:
   check:
     name: pnpm check
-    # The repository's self-hosted runner (20 cores, 48 GB) runs every task at
-    # the root `check` defaults.
+    # The repository's self-hosted runner (20 cores, 48 GB) runs one job at a
+    # time; `CI=true` gives each heavy Vitest pool half its cores.
     runs-on: [self-hosted, Linux, X64]
     timeout-minutes: 30
     env:
       # Stream task output as it arrives; grouped output stays silent for the
       # whole of a long suite and looks like a hang.
       TURBO_LOG_ORDER: stream
+      # The runner's disk persists between jobs, but checkout deletes ignored
+      # files in the workspace. Keep the Turbo cache beside it instead of
+      # round-tripping it through actions/cache; turbo.json's cacheMaxAge and
+      # cacheMaxSize evict it.
+      TURBO_CACHE_DIR: ${{ github.workspace }}/../turbo-cache
       HUSKY: '0'
       TURBO_TELEMETRY_DISABLED: '1'
     steps:
@@ -36,27 +41,12 @@ jobs:
           fetch-depth: 0
 
       # Installs pnpm from packageManager and Node.js from devEngines.runtime,
-      # then runs a frozen-lockfile install.
+      # then runs a frozen-lockfile install. The pnpm store and the Cargo
+      # registry live in the runner's home directory and persist without
+      # actions/cache; a solver test reruns only on a Turbo cache miss.
       - uses: pnpm/setup@fbda4c85fc2e1e08721cd8763afea8f48d60f024 # v3.0.0
         with:
-          cache: true
           require-lockfile: true
-
-      - name: Restore Turbo cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-${{ runner.os }}-
-
-      - name: Restore Cargo registry and solver build
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            apps/workshop/solver/target
-          key: cargo-${{ runner.os }}-${{ hashFiles('apps/workshop/solver/rust-toolchain.toml', 'apps/workshop/solver/Cargo.lock') }}
 
       - name: Install the solver Rust toolchain
         working-directory: apps/workshop/solver

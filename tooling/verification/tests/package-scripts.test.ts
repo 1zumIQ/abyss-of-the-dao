@@ -90,7 +90,7 @@ describe('monorepo operational safety', () => {
       inputs: expect.arrayContaining(['$TURBO_DEFAULT$']),
     });
     expect(appTurbo.catalogData.tasks?.['test:unit']?.dependsOn)
-      .toEqual(expect.arrayContaining(['^typecheck', 'build']));
+      .toEqual(expect.arrayContaining(['transit', 'build']));
     expect(turbo.tasks?.['build:script']?.dependsOn).toContain('^build');
     expect(turbo.tasks?.['build:script']?.dependsOn).not.toContain('build:data');
   });
@@ -355,9 +355,13 @@ describe('monorepo operational safety', () => {
       else expect(command).not.toContain('--affected');
     }
     expect(turbo.globalDependencies).toBeUndefined();
+    // Workspace tasks never wait for upstream tasks; the transit chain alone
+    // carries upstream sources into their cache keys.
+    expect(turbo.tasks?.transit).toEqual({ dependsOn: ['^transit'] });
+    expect(turbo.tasks?.typecheck?.dependsOn).toEqual(['transit']);
     expect(turbo.globalEnv).toBeUndefined();
     expect(turbo.tasks?.lint).toMatchObject({
-      dependsOn: ['^lint'],
+      dependsOn: ['transit'],
       inputs: expect.arrayContaining([
         '$TURBO_ROOT$/tooling/verification/module-boundaries/**',
         '$TURBO_ROOT$/tsconfig.json',
@@ -393,7 +397,7 @@ describe('monorepo operational safety', () => {
     expect(appTurbo.verification.tasks?.['validate:module-boundaries']?.cache)
       .not.toBe(false);
     expect(turbo.tasks?.['test:unit']).toMatchObject({
-      dependsOn: ['^typecheck'],
+      dependsOn: ['transit'],
       env: ['CI', 'NODE_ENV'],
       inputs: expect.arrayContaining([
         '$TURBO_DEFAULT$',
@@ -407,7 +411,7 @@ describe('monorepo operational safety', () => {
       '!solver/target/**',
     );
     expect(appTurbo.workshop.tasks?.['test:unit']).toMatchObject({
-      dependsOn: ['^typecheck'],
+      dependsOn: ['transit'],
       env: ['CI', 'NODE_ENV'],
       inputs: expect.arrayContaining([
         '$TURBO_DEFAULT$',
@@ -415,7 +419,7 @@ describe('monorepo operational safety', () => {
       ]),
     });
     expect(appTurbo.workshop.tasks?.['test:workflow:cloudflare']).toMatchObject({
-      dependsOn: ['^typecheck'],
+      dependsOn: ['transit'],
       env: ['CI', 'NODE_ENV'],
       inputs: expect.arrayContaining([
         '$TURBO_DEFAULT$',

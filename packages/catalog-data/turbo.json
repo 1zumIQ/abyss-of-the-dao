@@ -27,7 +27,7 @@
       ]
     },
     "test:unit": {
-      "dependsOn": ["^typecheck", "build"]
+      "dependsOn": ["transit", "build"]
     }
   }
 }
