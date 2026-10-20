@@ -85,6 +85,36 @@ for (const { label, viewport, theme } of [
   });
 }
 
+for (const { label, viewport } of [
+  { label: 'desktop', viewport: { width: 1280, height: 900 } },
+  { label: 'mobile', viewport: { width: 375, height: 812 } },
+]) {
+  test(`toast close sits top-right beside the title on ${label}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openFixture(page);
+    await page.getByRole('button', { name: 'Show info', exact: true }).click();
+    const toast = notification(page, 'Info notification');
+    const close = toast.getByRole('button', { name: 'Close', exact: true, includeHidden: true });
+    await expectReachable(close);
+    const [toastBox, titleBox, closeBox] = await Promise.all([
+      toast.boundingBox(),
+      toast.getByText('Info notification', { exact: true }).boundingBox(),
+      close.boundingBox(),
+    ]);
+    if (label === 'mobile') {
+      expect(Math.min(closeBox!.width, closeBox!.height), 'mobile toast close keeps a touch target').toBeGreaterThanOrEqual(44);
+    } else {
+      expect(Math.max(closeBox!.width, closeBox!.height), 'desktop toast close keeps the compact button scale').toBeLessThan(44);
+    }
+    expect(closeBox!.x, 'close stays clear of the title').toBeGreaterThanOrEqual(titleBox!.x + titleBox!.width);
+    expect(closeBox!.y, 'close starts level with the title').toBeLessThan(titleBox!.y + titleBox!.height);
+    expect(closeBox!.x + closeBox!.width, 'close stays inside the toast').toBeLessThanOrEqual(toastBox!.x + toastBox!.width);
+    expect(closeBox!.y, 'close stays inside the toast').toBeGreaterThanOrEqual(toastBox!.y);
+    await close.click();
+    await expect(toast).toBeHidden();
+  });
+}
+
 test('toast stack peeks, expands on hover and focus, and collapses after both leave', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await openFixture(page);
