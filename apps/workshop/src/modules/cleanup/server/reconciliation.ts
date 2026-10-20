@@ -5,6 +5,7 @@ import pMapImport from 'p-map';
 import {
   projectWorkshopCleanupQueueFailure,
 } from '#workshop/provider/cleanup-queues';
+import { WORKSHOP_CLEANUP_TOPIC_OWNERS } from '@/modules/cleanup/domain';
 import { withWorkshopDb } from '@/platform/database/server/client';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
@@ -31,12 +32,6 @@ export type WorkshopCleanupOutboxReconciliationResult = Readonly<{
   oldestCreatedAt: Date | null;
 }>;
 
-function subsystemForTopic(
-  topic: WorkshopCleanupOutboxTopic,
-): 'assets' | 'publication' {
-  return topic === 'publication_cleanup' ? 'publication' : 'assets';
-}
-
 export async function reconcileWorkshopCleanupOutbox(
   topic: WorkshopCleanupOutboxTopic,
   environment: Readonly<Record<string, string | undefined>> = process.env,
@@ -60,9 +55,9 @@ export async function reconcileWorkshopCleanupOutbox(
     } catch (error) {
       reportWorkshopFailure(error, {
         boundary: 'scheduled',
-        subsystem: subsystemForTopic(topic),
+        subsystem: WORKSHOP_CLEANUP_TOPIC_OWNERS[topic],
         operation: 'reconcile_cleanup_outbox',
-        requestId: row.outboxId,
+        workItemId: row.outboxId,
         retryable: true,
         errorProjection: projectWorkshopCleanupQueueFailure(error),
       });
@@ -88,7 +83,7 @@ export async function reconcileWorkshopCleanupOutbox(
     reportWorkshopFailure(new Error('Workshop cleanup Outbox lane is overdue'), {
       level: 'warning',
       boundary: 'scheduled',
-      subsystem: subsystemForTopic(topic),
+      subsystem: WORKSHOP_CLEANUP_TOPIC_OWNERS[topic],
       operation: 'cleanup_outbox_overdue',
       retryable: true,
       errorProjection: {

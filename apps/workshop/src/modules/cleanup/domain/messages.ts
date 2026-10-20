@@ -16,6 +16,13 @@ export type WorkshopCleanupOutboxTopic = (
   typeof WORKSHOP_CLEANUP_OUTBOX_TOPICS[number]
 );
 
+/** The module that owns each topic's cleanup work and its failure reports. */
+export const WORKSHOP_CLEANUP_TOPIC_OWNERS = Object.freeze({
+  asset_expiry: 'assets',
+  asset_gc: 'assets',
+  publication_cleanup: 'publication',
+} as const satisfies Readonly<Record<WorkshopCleanupOutboxTopic, 'assets' | 'publication'>>);
+
 const assetExpiryMessageDataSchemaV1 = z.object({
   outboxId: z.uuidv7(),
   uploadIntentId: z.uuidv7(),
