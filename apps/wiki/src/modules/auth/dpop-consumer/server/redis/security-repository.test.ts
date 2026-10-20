@@ -5,7 +5,7 @@ import type { RedisStore } from '@/platform/redis/server';
 import {
   DPOP_RATE_LIMIT_SCRIPT,
   RedisDpopSecurityRepository,
-} from './redis-dpop-security-repository';
+} from './security-repository';
 
 function redisStore(): Mocked<RedisStore> & { execute: ReturnType<typeof vi.fn> } {
   const execute = vi.fn(async () => [1, 60]);

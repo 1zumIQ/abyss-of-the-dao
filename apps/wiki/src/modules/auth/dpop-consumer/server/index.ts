@@ -46,8 +46,8 @@ export {
 export {
   RedisDpopAttemptRepository,
   createRuntimeDpopAttemptRepository,
-} from './redis/redis-dpop-attempt-repository';
+} from './redis/attempt-repository';
 export {
   RedisDpopSecurityRepository,
   createRuntimeDpopSecurityRepository,
-} from './redis/redis-dpop-security-repository';
+} from './redis/security-repository';

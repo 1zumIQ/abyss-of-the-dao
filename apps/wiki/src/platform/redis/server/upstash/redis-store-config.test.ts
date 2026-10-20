@@ -8,7 +8,7 @@ vi.mock('@upstash/redis', () => ({
 }));
 
 import { Redis } from '@upstash/redis';
-import { createUpstashRedisStore } from './upstash-redis-store';
+import { createUpstashRedisStore } from './redis-store';
 
 const MockedRedis = vi.mocked(Redis);
 

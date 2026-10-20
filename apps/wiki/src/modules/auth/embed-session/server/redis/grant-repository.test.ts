@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, type Mocked } from 'vitest';
 import type { RedisStringStore } from '@/platform/redis/server';
-import { RedisEmbedGrantRepository } from './redis-embed-grant-repository';
+import { RedisEmbedGrantRepository } from './grant-repository';
 
 function stringStore(): Mocked<RedisStringStore> {
   const store = {
