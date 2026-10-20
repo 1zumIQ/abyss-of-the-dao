@@ -619,3 +619,99 @@ and environment-scrub logic (they differ in prefix lists, input schema, Wiki's
 (`tooling/cli`), but Check IP does not depend on it today, so the repair adds a
 workspace devDependency and changes `pnpm-lock.yaml`. Recorded instead of done
 because of the no-new-dependency guardrail.
+
+## Summary
+
+Completed at iteration 21 (wind-down threshold 25 not reached): all 25 checklist areas
+are reviewed and every confirmed task (T1–T20) is DONE; none is BLOCKED. Branch
+`refactor/overnight-2026-10-20` holds 20 scoped `refactor(...)` commits plus
+`chore(progress)` commits on top of `160266d5c`: 70 files changed, +461/−848 lines
+outside this file. No migration, schema, Wrangler, package manifest or lockfile
+changed; nothing was pushed or deployed.
+
+### Anti-patterns removed (before → after)
+
+Duplicated rules consolidated under one owner:
+
+- T2 publication runtime isolation: two resolutions of database/Blob/signing config and
+  two copies of the environment/key-isolation check → one resolver in publication.
+- T4 `DAOYUAN_ENVIRONMENT`: 4 spellings of the variable and 3 inline
+  production→preview mappings → one platform owner with strict and lenient mappers.
+- T5 request-shape predicates: route-local copies in two handlers → the shared helpers.
+- T7 package ID split: 5 hand-written splits in 4 modules (3 behaviours on malformed
+  input) → two helpers beside the package ID grammar.
+- T8 uncertain vs definitive mutation failure: request helper + XHR upload copy → one
+  classifier.
+- T10 local-preview `PACKAGE_RELEASE_*` codes/severities: two tables → actual state
+  composes the recognition module's table.
+- T11 snapshot row-lineage comparison: validation assertion + inline dispatch copy →
+  one validation-domain predicate (first step; see remaining work).
+- T12 moderation lock order: two copies of the deadlock-relevant owner→package lock
+  sequence → one `lockPublishedPackage`.
+- T15 notification reminder order: Wiki server + shared hook copies → one comparator in
+  `@daoyuan/notifications/contracts`.
+- T19 HTTP origin normalization in Scripts: two copies → one `normalizeHttpOrigin`.
+- T20 tooling: duplicate `normalizeProjectPath` and two e2e copies of the display
+  analysis pixel helpers → single definitions.
+
+Mirrored state and redundant defensive machinery:
+
+- T6 publisher administration: reads authorized twice (snapshot + transaction) →
+  persistence-owned check only.
+- T13 download limiter: Lua literals mirroring unused TS constants → script
+  interpolates the constants (rendered bytes identical).
+- T16 DPoP consumer policies: test-only wrapper + always-true re-check with unreachable
+  error branches → direct shared lookup.
+- T18 Wiki preferences: provider re-sanitisation and two write-back effects that could
+  never fire → codec + storage hook as the single normalization/repair path.
+- T17 lore directory: uncontrolled mode with a second, test-only ranking computed and
+  discarded on every render → one controlled props contract shared with the mobile
+  controls.
+
+Dead or obsolete paths:
+
+- T1 retired-WDK `publishRegistrySnapshot` combinator; T3 superseded publication ports
+  (incl. a competing cleanup persistence interface); T9 eager English-only authoring
+  constants and a superseded resolution projector; T14 five unreferenced Workshop
+  declarations (lock-order documentation moved onto the live method).
+
+### Verification compared to baseline
+
+| Command | Baseline (160266d5c) | Final (HEAD) |
+| --- | --- | --- |
+| `pnpm check` | pass, 35/35 + typecheck/lint/boundaries | pass, 43/43 and 35/35 Turbo tasks |
+| `pnpm build:cloudflare` | pass, 5/5 | pass, 5/5 |
+| `pnpm validate:catalog-versions` | pass | pass |
+| `pnpm peers check` | no issues | no issues |
+
+Every repair also passed the full suite before its commit, plus focused suites
+(e.g. 1,017 local-preview, 501 Registry, 467 authoring UI, 381 domain, 228 Wiki auth,
+188 preference/gallery, 124 moderation tests including PGlite integration).
+Pre-existing opt-in tests (3 Upstash provider contracts) stay skipped as at baseline.
+Not run, as at baseline: `pnpm verify:local` database/browser steps, Android and
+Playwright browser suites, Vercel verification.
+
+Test changes audit: assertions were only removed where they exercised deleted dead
+code whose surviving behaviour is still asserted elsewhere — `publishRegistrySnapshot`
+mock/assertion (T1; the type now forbids the call), the `getConsumerPolicy` identity
+check (T16; asserted in `packages/auth` policy tests), the `sanitizeStoredVersion` unit
+test (T18; fallback covered by codec and provider "corrupt version" tests), and the
+`filterLoreEntries` unit test (T17; fallback ranking removed, shell search tests cover
+filtering). Registry service and lore prefetch tests were restructured with the same
+assertions (the lore test gained a query-forwarding assertion).
+
+### Remaining blockers and decisions
+
+- D1 — unify the admin request gate order (externally visible 401 vs 404 differences).
+- D2 — align access-paused 403 handling on Workshop reads with mutations (user-visible
+  copy and cache clearing).
+- D3 — share Workers Builds deploy-safety helpers via `@daoyuan/cli` (needs a new
+  workspace devDependency for Check IP and a lockfile change).
+- Remaining work, not blocked: T11 left the snapshot hash/byte/catalog checks
+  duplicated in `platform/workflow-dispatch`; removing them means moving
+  validation-specific dispatch writes behind a validation-owned port (a larger
+  redesign of the dispatch service shared with publication).
+- Not taken after review (recorded per checklist item): admin page/API query codecs
+  (separate contracts), `WorkshopDraftToolApi` pairing, registry trust-admission
+  sites, proxy matcher literal, search tier literals, locale parsers, empty Wiki
+  provider entry file.
