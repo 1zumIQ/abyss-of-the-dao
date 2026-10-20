@@ -3,19 +3,23 @@
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-export const WORKSHOP_ERROR_REPORTING_STORAGE_KEY = 'daoyuan_workshop_error_reporting';
+/**
+ * One opt-in for every app on the origin. The key predates the Wiki reporter
+ * and stays unchanged so stored choices keep applying.
+ */
+export const ERROR_REPORTING_STORAGE_KEY = 'daoyuan_workshop_error_reporting';
 
 const preferenceCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 1,
   dataSchema: z.object({ enabled: z.boolean() }),
 });
 
-export type WorkshopErrorReportingPreference = Readonly<{
+export type ErrorReportingPreference = Readonly<{
   enabled: boolean;
   storageAvailable: boolean;
 }>;
 
-const unavailablePreference: WorkshopErrorReportingPreference = {
+const unavailablePreference: ErrorReportingPreference = {
   enabled: false,
   storageAvailable: false,
 };
@@ -34,15 +38,15 @@ function notifyPreferenceChanged(): void {
 }
 
 function onStorage(event: StorageEvent): void {
-  if (event.key !== null && event.key !== WORKSHOP_ERROR_REPORTING_STORAGE_KEY) return;
+  if (event.key !== null && event.key !== ERROR_REPORTING_STORAGE_KEY) return;
   notifyPreferenceChanged();
 }
 
 /** Read the current browser context at the final send boundary, without trusting cached UI state. */
-export function readWorkshopErrorReportingPreference(): WorkshopErrorReportingPreference {
+export function readErrorReportingPreference(): ErrorReportingPreference {
   if (blockedByFailedWrite || typeof window === 'undefined') return unavailablePreference;
   try {
-    const stored = window.localStorage.getItem(WORKSHOP_ERROR_REPORTING_STORAGE_KEY);
+    const stored = window.localStorage.getItem(ERROR_REPORTING_STORAGE_KEY);
     return { enabled: decodePreference(stored), storageAvailable: true };
   } catch {
     return unavailablePreference;
@@ -50,20 +54,20 @@ export function readWorkshopErrorReportingPreference(): WorkshopErrorReportingPr
 }
 
 /** A failed write or read-back immediately closes the send gate in this page. */
-export function writeWorkshopErrorReportingPreference(enabled: boolean): boolean {
+export function writeErrorReportingPreference(enabled: boolean): boolean {
   blockedByFailedWrite = true;
   let committed = false;
   try {
     const storage = window.localStorage;
     if (enabled) {
       storage.setItem(
-        WORKSHOP_ERROR_REPORTING_STORAGE_KEY,
+        ERROR_REPORTING_STORAGE_KEY,
         preferenceCodec.encodeJson({ enabled: true }),
       );
     } else {
-      storage.removeItem(WORKSHOP_ERROR_REPORTING_STORAGE_KEY);
+      storage.removeItem(ERROR_REPORTING_STORAGE_KEY);
     }
-    const stored = storage.getItem(WORKSHOP_ERROR_REPORTING_STORAGE_KEY);
+    const stored = storage.getItem(ERROR_REPORTING_STORAGE_KEY);
     committed = enabled ? decodePreference(stored) : stored === null;
   } catch {
     // Storage can be disabled or evicted between writing and reading back.
@@ -74,7 +78,7 @@ export function writeWorkshopErrorReportingPreference(enabled: boolean): boolean
 }
 
 /** Notify local components and connected embeds after writes in this tab or other tabs. */
-export function subscribeWorkshopErrorReportingPreference(listener: () => void): () => void {
+export function subscribeErrorReportingPreference(listener: () => void): () => void {
   listeners.add(listener);
   if (listeners.size === 1 && typeof window !== 'undefined') {
     window.addEventListener('storage', onStorage);

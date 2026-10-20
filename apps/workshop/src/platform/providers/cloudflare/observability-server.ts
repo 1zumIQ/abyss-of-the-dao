@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { SENTRY_MAX_VALUE_LENGTH, SENTRY_NORMALIZE_DEPTH } from '@daoyuan/monitoring/sentry';
 import * as Sentry from '@sentry/cloudflare';
 import type { CloudflareOptions } from '@sentry/cloudflare';
 import { env } from 'cloudflare:workers';
@@ -9,8 +10,6 @@ import {
   readWorkshopFailureEnvironment,
   readWorkshopSentryDsn,
   sanitizeWorkshopSentryEvent,
-  WORKSHOP_SENTRY_NORMALIZE_DEPTH,
-  WORKSHOP_SENTRY_MAX_VALUE_LENGTH,
   type WorkshopFailureContext,
 } from '@/platform/observability';
 import {
@@ -49,13 +48,13 @@ export function workshopCloudflareSentryOptions(
     : {
         dsn,
         environment: readWorkshopFailureEnvironment(candidate),
-        normalizeDepth: WORKSHOP_SENTRY_NORMALIZE_DEPTH,
-        maxValueLength: WORKSHOP_SENTRY_MAX_VALUE_LENGTH,
+        normalizeDepth: SENTRY_NORMALIZE_DEPTH,
+        maxValueLength: SENTRY_MAX_VALUE_LENGTH,
         sendDefaultPii: false,
         sendClientReports: false,
         enableLogs: false,
         defaultIntegrations: false,
-        integrations: [Sentry.linkedErrorsIntegration(), Sentry.extraErrorDataIntegration({ depth: WORKSHOP_SENTRY_NORMALIZE_DEPTH })],
+        integrations: [Sentry.linkedErrorsIntegration(), Sentry.extraErrorDataIntegration({ depth: SENTRY_NORMALIZE_DEPTH })],
         skipOpenTelemetrySetup: true,
         enableRpcTracePropagation: false,
         tracePropagationTargets: [],

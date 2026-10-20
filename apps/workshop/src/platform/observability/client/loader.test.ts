@@ -28,7 +28,7 @@ const dsn = 'https://public@sentry.example/42';
 
 async function createFixture() {
   vi.resetModules();
-  const preference = await import('./error-reporting-preference');
+  const preference = await import('@daoyuan/monitoring/error-reporting-preference');
   const { loadWorkshopBrowserObservability } = await import('./loader');
   const reporter = await import('./index');
   return { ...preference, ...reporter, loadWorkshopBrowserObservability };
@@ -67,7 +67,7 @@ describe('Workshop browser error reporting', () => {
     { label: 'no user consent', deployment: 'true', destination: dsn, consent: false },
   ])('keeps reporting inactive with $label', async ({ deployment, destination, consent }) => {
     const fixture = await createFixture();
-    fixture.writeWorkshopErrorReportingPreference(consent);
+    fixture.writeErrorReportingPreference(consent);
     fixture.loadWorkshopBrowserObservability(deployment, destination, 'preview');
     await vi.dynamicImportSettled();
     expect(getClient()).toBeUndefined();
@@ -83,7 +83,7 @@ describe('Workshop browser error reporting', () => {
   it.each(['error', 'unhandledrejection'] as const)('sends a global %s and its cause only while the user opts in', async (kind) => {
     const fixture = await createFixture();
     fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
-    fixture.writeWorkshopErrorReportingPreference(true);
+    fixture.writeErrorReportingPreference(true);
     await vi.dynamicImportSettled();
     const client = getClient()!;
     const cause = new Error('original cause');
@@ -98,11 +98,11 @@ describe('Workshop browser error reporting', () => {
       expect.objectContaining({ type: error.name, value: error.message }),
     ]));
 
-    fixture.writeWorkshopErrorReportingPreference(false);
+    fixture.writeErrorReportingPreference(false);
     raise(new Error('after opt-out'), kind);
     await client.flush(1_000);
     expect(delivered).toHaveLength(1);
-    fixture.writeWorkshopErrorReportingPreference(true);
+    fixture.writeErrorReportingPreference(true);
     fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
     await vi.dynamicImportSettled();
     raise(new Error('after renewed consent'), kind);
@@ -112,7 +112,7 @@ describe('Workshop browser error reporting', () => {
 
   it('reports a thrown object with its related diagnostic input after consent', async () => {
     const fixture = await createFixture();
-    fixture.writeWorkshopErrorReportingPreference(true);
+    fixture.writeErrorReportingPreference(true);
     fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
     await vi.dynamicImportSettled();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -127,7 +127,7 @@ describe('Workshop browser error reporting', () => {
 
   it('keeps owned error details and watermarks under the same consent and preview environment', async () => {
     const fixture = await createFixture();
-    fixture.writeWorkshopErrorReportingPreference(true);
+    fixture.writeErrorReportingPreference(true);
     fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
     await vi.dynamicImportSettled();
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -173,7 +173,7 @@ describe('Workshop browser error reporting', () => {
       } },
     });
 
-    fixture.writeWorkshopErrorReportingPreference(false);
+    fixture.writeErrorReportingPreference(false);
     fixture.reportWorkshopClientFailure(new Error('after withdrawal'), context);
     fixture.reportWorkshopClientWatermark({ operation: 'check_client_profile', counters: { nodes: 13 } });
     await getClient()!.flush(1_000);
@@ -182,7 +182,7 @@ describe('Workshop browser error reporting', () => {
 
   it('keeps server-digest errors owned by the server reporter', async () => {
     const fixture = await createFixture();
-    fixture.writeWorkshopErrorReportingPreference(true);
+    fixture.writeErrorReportingPreference(true);
     fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
     await vi.dynamicImportSettled();
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -196,7 +196,7 @@ describe('Workshop browser error reporting', () => {
   it.each(['CRYPTO_UNAVAILABLE', 'CRYPTO_ALGORITHM_UNSUPPORTED', 'CRYPTO_OPERATION_FAILED'] as const)(
     'preserves the safe %s grouping and diagnostic identity without crypto', async (reason) => {
       const fixture = await createFixture();
-      fixture.writeWorkshopErrorReportingPreference(true);
+      fixture.writeErrorReportingPreference(true);
       fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
       await vi.dynamicImportSettled();
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -220,7 +220,7 @@ describe('Workshop browser error reporting', () => {
 
   it('keeps the original failure usable when console and SDK capture throw', async () => {
     const fixture = await createFixture();
-    fixture.writeWorkshopErrorReportingPreference(true);
+    fixture.writeErrorReportingPreference(true);
     fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
     await vi.dynamicImportSettled();
     vi.spyOn(console, 'error').mockImplementation(() => { throw new Error('console unavailable'); });
@@ -244,13 +244,13 @@ describe('Workshop browser error reporting', () => {
     try {
       const fixture = await createFixture();
       fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
-      fixture.writeWorkshopErrorReportingPreference(true);
+      fixture.writeErrorReportingPreference(true);
       await vi.waitFor(() => expect(requested).toBe(true));
-      fixture.writeWorkshopErrorReportingPreference(false);
+      fixture.writeErrorReportingPreference(false);
       release();
       await vi.dynamicImportSettled();
       expect(getClient()).toBeUndefined();
-      fixture.writeWorkshopErrorReportingPreference(true);
+      fixture.writeErrorReportingPreference(true);
       await vi.dynamicImportSettled();
       await vi.waitFor(() => expect(getClient()).toBeDefined());
       const client = getClient()!;
@@ -270,13 +270,13 @@ describe('Workshop browser error reporting', () => {
       attempted();
       throw new Error('SDK unavailable');
     });
-    fixture.writeWorkshopErrorReportingPreference(true);
+    fixture.writeErrorReportingPreference(true);
     fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
     await failure;
     await vi.dynamicImportSettled();
     expect(getClient()).toBeUndefined();
-    fixture.writeWorkshopErrorReportingPreference(false);
-    fixture.writeWorkshopErrorReportingPreference(true);
+    fixture.writeErrorReportingPreference(false);
+    fixture.writeErrorReportingPreference(true);
     await vi.dynamicImportSettled();
     const client = getClient()!;
     raise(new Error('after recovery'));
