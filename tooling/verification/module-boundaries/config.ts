@@ -1961,20 +1961,20 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/administration/server/drizzle-cleanup-administration.ts',
+          'apps/workshop/src/modules/administration/server/cleanup/drizzle-persistence.ts',
         importPath:
-          '@/modules/administration/server/drizzle-cleanup-administration',
+          '@/modules/administration/server/cleanup/drizzle-persistence',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/administration/server/cleanup-request-service.ts',
+          'apps/workshop/src/modules/administration/server/cleanup/request-service.ts',
         importPath:
-          '@/modules/administration/server/cleanup-request-service',
+          '@/modules/administration/server/cleanup/request-service',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/administration/server/cleanup-runtime.ts',
-        importPath: '@/modules/administration/server/cleanup-runtime',
+          'apps/workshop/src/modules/administration/server/cleanup/runtime.ts',
+        importPath: '@/modules/administration/server/cleanup/runtime',
       },
     ],
     runtimeKind: 'server',

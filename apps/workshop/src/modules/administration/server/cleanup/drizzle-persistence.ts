@@ -57,7 +57,7 @@ import {
 import type {
   WorkshopCleanupAdministrationEnvironment,
   WorkshopCleanupAdministrationPersistence,
-} from './cleanup-administration-persistence';
+} from './persistence';
 
 const RECONCILIATION_WINDOW_MS = 2 * 60 * 60 * 1_000;
 
