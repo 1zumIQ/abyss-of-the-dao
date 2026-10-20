@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { runFailurePhase, runFailurePhaseSync, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 import {
   DownloadRankingSchemaVersion,
@@ -207,10 +207,8 @@ export function createDownloadRankingService(options: Readonly<{
       envelope = await flight;
     } catch (cause) {
       // Each caller needs its own report identity even when the authority read
-      // was shared. Preserve safe diagnostics without exposing provider detail.
-      const error = new Error('Download count snapshot is unavailable');
-      transferFailurePhase(cause, error);
-      throw error;
+      // was shared; the shared cause keeps the original diagnostics and phase.
+      throw new Error('Download count snapshot is unavailable', { cause });
     }
     const snapshot = envelope.data;
     const metadata = cacheMetadata(snapshot, options.environment, now());

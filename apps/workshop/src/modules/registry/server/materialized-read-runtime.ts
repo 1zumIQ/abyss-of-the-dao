@@ -2,6 +2,7 @@ import 'server-only';
 
 import { Buffer } from 'node:buffer';
 
+import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { cache } from 'react';
 
 import {
@@ -161,6 +162,7 @@ async function readBoundedResponseBytes(
     void response.body?.cancel().catch(() => undefined);
     throw Object.assign(new TypeError('Registry object unavailable'), {
       code: 'WORKSHOP_REGISTRY_OBJECT_UNAVAILABLE' as const,
+      status: response.status,
     });
   }
 
@@ -308,10 +310,14 @@ function createCurrentPointerReader(
         code: 'WORKSHOP_REGISTRY_CURRENT_UNAVAILABLE' as const,
       });
     }
-    return readWorkshopBlobWithinLimit(
-      pointer,
-      REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-    );
+    // The provider get settles before its body streams; a separate stage
+    // distinguishes a failed request from a failed body read.
+    return runFailurePhase('registry_current_body_read', () => (
+      readWorkshopBlobWithinLimit(
+        pointer,
+        REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+      )
+    ));
   };
 }
 

@@ -56,8 +56,11 @@ export type WorkshopRegistryReadinessProbeOptions = Readonly<{
 
 class WorkshopRegistryReadinessError extends TypeError {}
 
-function readinessError(message: string): WorkshopRegistryReadinessError {
-  return new WorkshopRegistryReadinessError(message);
+function readinessError(
+  message: string,
+  options?: ErrorOptions,
+): WorkshopRegistryReadinessError {
+  return new WorkshopRegistryReadinessError(message, options);
 }
 
 function readinessDeadlineError(): WorkshopRegistryReadinessError {
@@ -371,7 +374,9 @@ export async function probeWorkshopRegistryReadiness(
     if (error instanceof WorkshopRegistryReadinessError) {
       throw error;
     }
-    throw readinessError('Workshop Registry readiness verification failed');
+    throw readinessError('Workshop Registry readiness verification failed', {
+      cause: error,
+    });
   } finally {
     clearTimeout(timeout);
     controller.abort();
