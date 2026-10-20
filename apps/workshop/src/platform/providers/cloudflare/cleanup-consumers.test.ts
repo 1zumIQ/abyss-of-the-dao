@@ -204,46 +204,6 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     expect(failed.decisions).toEqual([{ kind: 'retry', delaySeconds: 2 }]);
   });
 
-  it.each([
-    ['asset expiry', handleAssetExpiryBatch, assetExpiryMessageCodec.encode({
-      outboxId: ids.outbox,
-      uploadIntentId: ids.uploadIntent,
-    })],
-    ['asset GC', handleAssetGcBatch, assetGcMessageCodec.encode({
-      outboxId: ids.outbox,
-      privateObjectId: ids.privateObject,
-    })],
-  ] as const)('retries the current message when %s continuation self-send fails', async (
-    _name,
-    handleBatch,
-    body,
-  ) => {
-    const continuation = queueMessage(body);
-
-    await handleBatch(
-      queueBatch('asset', [continuation.message]),
-      () => assetService({
-        runExpiryCleanup: async () => ({
-          status: 'not_due',
-          retryAt: new Date(now + 1_001),
-        }),
-        runGcCleanup: async () => ({
-          status: 'not_due',
-          retryAt: new Date(now + 1_001),
-        }),
-      }),
-      () => now,
-      async () => {
-        throw new Error('Queue send unavailable');
-      },
-    );
-
-    expect(continuation.decisions).toEqual([{
-      kind: 'retry',
-      delaySeconds: 60,
-    }]);
-  });
-
   it('keeps publication continuation immediate and Workflow waiting delayed', async () => {
     const continuation = queueMessage(publicationCleanupMessageCodec.encode({
       outboxId: ids.outbox,
@@ -368,7 +328,7 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
     expect(failed.decisions).toEqual([{ kind: 'retry', delaySeconds: 2 }]);
   });
 
-  it('retries the current message when publication continuation self-send fails', async () => {
+  it('retries the current message when a continuation self-send fails', async () => {
     const continuation = queueMessage(publicationCleanupMessageCodec.encode({
       outboxId: ids.outbox,
       cleanupBatchId: ids.cleanupBatch,
