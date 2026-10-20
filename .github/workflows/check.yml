@@ -1,0 +1,66 @@
+# Runs `pnpm check` (typecheck, lint, module boundaries and unit suites) on
+# pull requests to dev-cf. Browser, database and build verification stay in
+# the local `pnpm verify:local` pre-push gate.
+name: Check
+
+on:
+  pull_request:
+    branches: [dev-cf]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: pnpm check
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # The private-repository runner has 2 vCPUs and 7 GB of RAM. Type-aware
+      # ESLint peaks at about 4.1 GB RSS for Workshop and 3.1 GB for Wiki, so
+      # static tasks run one at a time, and the heap cap is raised above the
+      # roughly 1.75 GB V8 would pick for this machine.
+      DAOYUAN_CHECK_CONCURRENCY: '1'
+      NODE_OPTIONS: --max-old-space-size=4096
+      HUSKY: '0'
+      TURBO_TELEMETRY_DISABLED: '1'
+    steps:
+      # The Catalog Data build that `check` validates derives generatedAt from
+      # each source file's last commit, so it needs full history.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # Installs pnpm from packageManager and Node.js from devEngines.runtime,
+      # then runs a frozen-lockfile install.
+      - uses: pnpm/setup@fbda4c85fc2e1e08721cd8763afea8f48d60f024 # v3.0.0
+        with:
+          cache: true
+          require-lockfile: true
+
+      - name: Restore Turbo cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .turbo/cache
+          key: turbo-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-${{ runner.os }}-
+
+      - name: Restore Cargo registry and solver build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/workshop/solver/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('apps/workshop/solver/rust-toolchain.toml', 'apps/workshop/solver/Cargo.lock') }}
+
+      - name: Install the solver Rust toolchain
+        working-directory: apps/workshop/solver
+        run: rustup toolchain install
+
+      - run: pnpm check
