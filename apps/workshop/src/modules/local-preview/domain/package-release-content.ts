@@ -155,6 +155,17 @@ export type LocalPreviewPackageContentStateV1 = Readonly<{
   entries: readonly LocalPreviewPackageContentEntryStateV1[];
 }>;
 
+/**
+ * Key of package content and its inventories in every per-release lookup. The
+ * Worker writes these maps and projections and Tavern planning read them.
+ */
+export function localPreviewPackageContentKeyV1(
+  packageId: string,
+  version: string,
+): string {
+  return `${packageId}\u0000${version}`;
+}
+
 export type LocalPreviewPackageBodyIntentProjectionV1 = Readonly<{
   packageId: string;
   version: string;

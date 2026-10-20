@@ -27,6 +27,7 @@ import {
 import {
   applyLocalPreviewPackageContentOperationV1,
   createLocalPreviewPackageContentStateV1,
+  localPreviewPackageContentKeyV1,
   projectLocalPreviewPackageContentInventoryV1,
   synchronizeLocalPreviewPackageContentSwitchesV1,
   LocalPreviewPackageContentInvariantError,
@@ -116,7 +117,6 @@ import {
   copyWorkshopPreviewPackageIntent,
   WorkshopPreviewPackageIntentCoordinator,
   type WorkshopPreviewPackageIntent,
-  type WorkshopPreviewPackageIntentUndo,
 } from './runtime-package-intents';
 import {
   profileViolationForError,
@@ -272,13 +272,6 @@ function compareBinaryText(left: string, right: string): number {
   if (left < right) return -1;
   if (left > right) return 1;
   return 0;
-}
-
-function localPreviewPackageContentKey(
-  packageId: string,
-  version: string,
-): string {
-  return `${packageId}\u0000${version}`;
 }
 
 export class WorkshopPreviewWorkerRuntime {
@@ -528,7 +521,7 @@ export class WorkshopPreviewWorkerRuntime {
       latestRevision: this.#latestRevision,
       createInteractionProjection: () => this.#createInteractionProjection(),
       readPackageContent: (packageId, version) => this.#packageContent.get(
-        localPreviewPackageContentKey(packageId, version),
+        localPreviewPackageContentKeyV1(packageId, version),
       ),
     }));
     return true;
@@ -972,10 +965,7 @@ export class WorkshopPreviewWorkerRuntime {
     }
     this.#undo.push(Object.freeze({
       kind: 'direct-intent',
-      packageId,
-      previousIntent: copyWorkshopPreviewPackageIntent(previousIntent),
-      previousLock: this.#packageIntentCoordinator.locks.get(packageId),
-      previousExcluded: this.#packageIntentCoordinator.exclusions.has(packageId),
+      ...this.#packageIntentCoordinator.captureUndo(packageId),
     }));
     this.#packageIntentCoordinator.commit(packageId, intent);
     this.#rebuildProposed();
@@ -1008,18 +998,7 @@ export class WorkshopPreviewWorkerRuntime {
     });
     this.#assertCommitFence(request, actionEpoch, registry);
     const intent = mutation.kind === 'intent'
-      ? Object.freeze({
-          packageId: mutation.packageId,
-          previousIntent: copyWorkshopPreviewPackageIntent(
-            this.#packageIntentCoordinator.current.get(mutation.packageId),
-          ),
-          previousLock: this.#packageIntentCoordinator.locks.get(
-            mutation.packageId,
-          ),
-          previousExcluded: this.#packageIntentCoordinator.exclusions.has(
-            mutation.packageId,
-          ),
-        })
+      ? this.#packageIntentCoordinator.captureUndo(mutation.packageId)
       : null;
     const pending = Object.freeze({
       prepared,
@@ -1065,10 +1044,10 @@ export class WorkshopPreviewWorkerRuntime {
       };
     }
     const documents = new Map(closure.releases.map((release) => (
-      [localPreviewPackageContentKey(release.packageId, release.version), release] as const
+      [localPreviewPackageContentKeyV1(release.packageId, release.version), release] as const
     )));
     const releases = selections.map((selection) => {
-      const release = documents.get(localPreviewPackageContentKey(
+      const release = documents.get(localPreviewPackageContentKeyV1(
         selection.packageId,
         selection.version,
       ));
@@ -1162,14 +1141,14 @@ export class WorkshopPreviewWorkerRuntime {
       version: string;
     }>>();
     for (const [packageId, version] of this.#actualReleases) {
-      selections.set(localPreviewPackageContentKey(packageId, version), {
+      selections.set(localPreviewPackageContentKeyV1(packageId, version), {
         packageId,
         version,
       });
     }
     for (const selection of targetSelections) {
       selections.set(
-        localPreviewPackageContentKey(selection.packageId, selection.version),
+        localPreviewPackageContentKeyV1(selection.packageId, selection.version),
         selection,
       );
     }
@@ -1182,7 +1161,7 @@ export class WorkshopPreviewWorkerRuntime {
   #synchronizePackageContentFromProposal(): void {
     for (const pkg of this.#proposalState?.packages ?? []) {
       if (pkg.version === null) continue;
-      const key = localPreviewPackageContentKey(pkg.id, pkg.version);
+      const key = localPreviewPackageContentKeyV1(pkg.id, pkg.version);
       const content = this.#packageContent.get(key);
       if (!content) continue;
       this.#packageContent.set(
@@ -1226,7 +1205,7 @@ export class WorkshopPreviewWorkerRuntime {
       return;
     }
     if (undo.kind === 'direct-intent') {
-      this.#restoreIntentUndo(undo);
+      this.#packageIntentCoordinator.restoreUndo(undo);
       this.#rebuildProposed();
       return;
     }
@@ -1237,12 +1216,8 @@ export class WorkshopPreviewWorkerRuntime {
     for (const [key, content] of undo.previousPackageContent) {
       this.#packageContent.set(key, content);
     }
-    if (undo.intent) this.#restoreIntentUndo(undo.intent);
+    if (undo.intent) this.#packageIntentCoordinator.restoreUndo(undo.intent);
     this.#rebuildProposedFromProposalState();
-  }
-
-  #restoreIntentUndo(undo: WorkshopPreviewPackageIntentUndo): void {
-    this.#packageIntentCoordinator.restoreUndo(undo);
   }
 
   #applyPackageContent(
@@ -1250,7 +1225,7 @@ export class WorkshopPreviewWorkerRuntime {
     version: string,
     operation: LocalPreviewPackageContentOperationV1,
   ): void {
-    const key = localPreviewPackageContentKey(packageId, version);
+    const key = localPreviewPackageContentKeyV1(packageId, version);
     const current = this.#packageContent.get(key);
     if (!current) throw new PackageSelectionError();
     const next = applyLocalPreviewPackageContentOperationV1(current, operation);
@@ -1508,7 +1483,7 @@ export class WorkshopPreviewWorkerRuntime {
         recognition,
         release,
       });
-      this.#packageContent.set(localPreviewPackageContentKey(
+      this.#packageContent.set(localPreviewPackageContentKeyV1(
         content.packageId,
         content.version,
       ), content);
