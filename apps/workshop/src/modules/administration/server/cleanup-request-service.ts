@@ -26,7 +26,7 @@ import {
 import type { WorkshopRequestIdentity } from '@/modules/identity/server';
 import { commitWorkshopProfileMutation } from '@/modules/identity/server';
 import {
-  resolveWorkshopDeploymentEnvironmentVariable,
+  resolveWorkshopDeploymentEnvironment,
 } from '@/platform/runtime-environment';
 
 import type {
@@ -97,13 +97,6 @@ function authenticationRequired(): WorkshopIdentityError {
   );
 }
 
-function deploymentEnvironment(environment: WorkshopEnvironment) {
-  return resolveWorkshopDeploymentEnvironmentVariable(
-    environment,
-    'DAOYUAN_ENVIRONMENT',
-  );
-}
-
 export function createWorkshopCleanupAdministrationRequestService<Transaction>(
   options: CreateWorkshopCleanupAdministrationRequestServiceOptions<Transaction>,
 ): WorkshopCleanupAdministrationRequestService {
@@ -120,7 +113,7 @@ export function createWorkshopCleanupAdministrationRequestService<Transaction>(
       observedAt: Date,
     ) => Promise<Result>,
   ): Promise<Result> {
-    const target = deploymentEnvironment(environment);
+    const target = resolveWorkshopDeploymentEnvironment(environment);
     const observedAt = now();
     const outcome = await options.identity.withExistingActor(
       request,
@@ -149,7 +142,7 @@ export function createWorkshopCleanupAdministrationRequestService<Transaction>(
       }>,
     ) => Promise<Readonly<{ data: Result; createdOutboxId: string | null }>>,
   ): Promise<WorkshopCleanupReprocessOutcome<Result>> {
-    const target = deploymentEnvironment(environment);
+    const target = resolveWorkshopDeploymentEnvironment(environment);
     const observedAt = now();
     const outboxId = generateOutboxId();
     const outcome = await options.identity.withMutationActor(

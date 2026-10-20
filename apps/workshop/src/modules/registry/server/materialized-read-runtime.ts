@@ -33,7 +33,7 @@ import {
 } from '#workshop/provider/registry-fetch';
 import {
   WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
-  resolveWorkshopRuntimeEnvironment,
+  requireWorkshopDeploymentEnvironment,
 } from '#workshop/provider/runtime-environment';
 
 import {
@@ -97,9 +97,9 @@ type MaterializedRegistryPublicationConfiguration = Readonly<{
 function resolvePublicationConfiguration(
   environment: Readonly<Record<string, string | undefined>>,
 ): MaterializedRegistryPublicationConfiguration {
-  let runtimeEnvironment;
+  let trustDomain: RegistryTrustDomain;
   try {
-    runtimeEnvironment = resolveWorkshopRuntimeEnvironment(environment);
+    trustDomain = requireWorkshopDeploymentEnvironment(environment);
   } catch {
     throw new WorkshopMaterializedRegistryRuntimeConfigurationError(
       WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES.deployment,
@@ -116,7 +116,7 @@ function resolvePublicationConfiguration(
     );
   }
   return Object.freeze({
-    trustDomain: runtimeEnvironment === 'production' ? 'production' : 'preview',
+    trustDomain,
     publicOrigin: contentBaseUrl.data.slice(0, -1),
   });
 }
