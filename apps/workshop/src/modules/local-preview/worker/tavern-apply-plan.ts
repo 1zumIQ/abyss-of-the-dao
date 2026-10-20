@@ -1,14 +1,19 @@
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  isWorkshopTavernEntryInventoryContainedV1,
+  isWorkshopTavernEntryInventoryExactV1,
+  isWorkshopTavernPlanReleaseExactV1,
   projectWorkshopTavernRegexObservableV1,
   workshopTavernApplyPlanSchemaV1,
+  workshopTavernPlanReleaseKeyV1,
+  workshopTavernReleaseCoordinateKeyV1,
   type WorkshopTavernCardRegexStateV1,
   type WorkshopTavernPlanReleaseV1,
   type WorkshopTavernPlanSourcePackageV1,
   type WorkshopTavernPlanTargetPackageV1,
   type WorkshopTavernReleaseIdentityV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import {
   workshopReleaseDocumentPersistedSchema,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
@@ -140,24 +145,10 @@ function withPlanFailureReason<Result>(
   }
 }
 
-function releaseKey(packageId: string, version: string): string {
-  return `${packageId}\u0000${version}`;
-}
-
-function sameJson(left: unknown, right: unknown): boolean {
-  try {
-    return canonicalizeJson(left) === canonicalizeJson(right);
-  } catch {
-    return false;
-  }
-}
-
 function exactInstalledRelease(
   input: TavernPlanBaseInput,
   release: WorkshopTavernPlanReleaseV1,
-): NonNullable<
-  NonNullable<LocalSnapshotV1['tavern']>['installation']
->['packages'][number] | null {
+): TavernInstalledPackage | null {
   const candidates = input.snapshot.tavern?.installation?.packages.filter(
     ({ packageId }) => packageId === release.packageId,
   ) ?? [];
@@ -165,12 +156,7 @@ function exactInstalledRelease(
     throw new TypeError('Workshop Tavern installed package identity is ambiguous');
   }
   const installed = candidates[0];
-  return installed !== undefined
-    && installed.version === release.version
-    && installed.artifactSha256 === release.artifactSha256
-    && installed.releaseDocumentSha256 === release.releaseDocumentSha256
-    ? installed
-    : null;
+  return isWorkshopTavernPlanReleaseExactV1(installed, release) ? installed : null;
 }
 
 function exactRecognizedRelease(
@@ -188,25 +174,32 @@ function exactRecognizedRelease(
   return candidates[0] ?? null;
 }
 
+/**
+ * Whether the ledger lists the signed release completely and in order, which
+ * current content needs before it can stand for that release. The host checks
+ * plan targets against the verified material with the same exact rule.
+ */
 function installedReleaseInventoryMatchesDocument(
-  installed: NonNullable<ReturnType<typeof exactInstalledRelease>>,
+  installed: TavernInstalledPackage,
   document: ReturnType<typeof workshopReleaseDocumentPersistedSchema.parse>,
 ): boolean {
-  const orderedEntryIds = [
+  const signed: Readonly<{
+    entryId: string;
+    kind: TavernInstalledPackage['entries'][number]['kind'];
+  }>[] = [];
+  for (const entryId of [
     ...document.ordering.worldbookOrder,
     ...document.ordering.regexOrder,
-  ];
-  return installed.entries.length === orderedEntryIds.length
-    && installed.entries.every((entry, index) => {
-      const entryId = orderedEntryIds[index];
-      return entryId !== undefined
-        && entry.entryId === entryId
-        && entry.kind === document.entries[entryId]?.type;
-    });
+  ]) {
+    const definition = document.entries[entryId];
+    if (definition === undefined) return false;
+    signed.push({ entryId, kind: definition.type });
+  }
+  return isWorkshopTavernEntryInventoryExactV1(installed.entries, signed);
 }
 
 function installedReleaseMetadataIsReusable(
-  installed: NonNullable<ReturnType<typeof exactInstalledRelease>>,
+  installed: TavernInstalledPackage,
   document: ReturnType<typeof workshopReleaseDocumentPersistedSchema.parse>,
 ): boolean {
   return installed.entries.every((entry) => {
@@ -217,7 +210,7 @@ function installedReleaseMetadataIsReusable(
     }
     return entry.kind !== 'regex'
       && entry.displayName === definition.content.displayName
-      && sameJson(entry.images, definition.content.images);
+      && canonicalJsonEquals(entry.images, definition.content.images);
   });
 }
 
@@ -678,7 +671,10 @@ function hydratedReleaseLookup(
   closure: HydratedReleaseDocumentClosureV1 | null,
 ): ReadonlyMap<string, HydratedReleaseDocumentV1> {
   return new Map((closure?.releases ?? []).map((release) => (
-    [releaseKey(release.packageId, release.version), release] as const
+    [
+      workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version),
+      release,
+    ] as const
   )));
 }
 
@@ -730,7 +726,7 @@ function requireSignedSourceReleaseEvidence(
         ({ version }) => version === recognized.version,
       )
     : undefined;
-  const hydrated = documents.get(releaseKey(
+  const hydrated = documents.get(workshopTavernReleaseCoordinateKeyV1(
     recognized.packageId,
     recognized.version,
   ));
@@ -881,7 +877,10 @@ function createSourcePackages(
         return { entryId, kind: definition.type };
       });
       release = signed.release;
-      evidenceKeys.add(releaseKey(release.packageId, release.version));
+      evidenceKeys.add(workshopTavernReleaseCoordinateKeyV1(
+        release.packageId,
+        release.version,
+      ));
     }
 
     if (
@@ -1084,7 +1083,10 @@ function createTargetPackage(
     || !installedInventoryIsExact
     || !installedReleaseMetadataIsReusable(installed, document)
   ) {
-    evidenceKeys.add(releaseKey(release.packageId, release.version));
+    evidenceKeys.add(workshopTavernReleaseCoordinateKeyV1(
+      release.packageId,
+      release.version,
+    ));
   }
   return {
     release,
@@ -1127,21 +1129,29 @@ function removalTargetPackages(
     .map((installedPackage) => {
       const candidates = sourceByPackageId.get(installedPackage.packageId) ?? [];
       const source = candidates[0];
-      const installedEntries = new Map(installedPackage.entries.map((entry) => (
-        [entry.entryId, entry.kind] as const
-      )));
+      // The captured source may cover only part of the ledger; the host
+      // accepts that subset with the same containment rule.
       if (
         candidates.length > 1
         || (source !== undefined && (
-          source.release.version !== installedPackage.version
-          || source.release.artifactSha256 !== installedPackage.artifactSha256
-          || source.release.releaseDocumentSha256 !== installedPackage.releaseDocumentSha256
-          || source.entries.some(({ entryId, kind }) => installedEntries.get(entryId) !== kind)
+          !isWorkshopTavernPlanReleaseExactV1(installedPackage, source.release)
+          || !isWorkshopTavernEntryInventoryContainedV1(
+            source.entries,
+            installedPackage.entries,
+          )
         ))
       ) {
         throw new TypeError('Workshop Tavern retained package source is not exact');
       }
-      if (source === undefined || source.entries.length !== installedPackage.entries.length) {
+      // Keeping current content without signed evidence needs the complete
+      // ledger inventory; otherwise restore the missing entries from evidence.
+      if (
+        source === undefined
+        || !isWorkshopTavernEntryInventoryExactV1(
+          source.entries,
+          installedPackage.entries,
+        )
+      ) {
         const hydrated = input.evidenceClosure?.releases.find(({ packageId, version }) => (
           packageId === installedPackage.packageId && version === installedPackage.version
         ));
@@ -1285,9 +1295,16 @@ export function createWorkshopTavernApplyPlanDraft(
 
   const releaseByKey = new Map<string, WorkshopTavernPlanReleaseV1>();
   for (const pkg of [...sourcePackages, ...targetPackages]) {
-    const key = releaseKey(pkg.release.packageId, pkg.release.version);
+    const key = workshopTavernReleaseCoordinateKeyV1(
+      pkg.release.packageId,
+      pkg.release.version,
+    );
     const prior = releaseByKey.get(key);
-    if (prior !== undefined && !sameJson(prior, pkg.release)) {
+    if (
+      prior !== undefined
+      && workshopTavernPlanReleaseKeyV1(prior)
+        !== workshopTavernPlanReleaseKeyV1(pkg.release)
+    ) {
       return planFailure('package-plan-invalid');
     }
     releaseByKey.set(key, pkg.release);

@@ -19,6 +19,9 @@ import {
   encodeWorkshopTavernSnapshotBytesV5,
   encodeWorkshopTavernSnapshotBytesV1,
   isWorkshopTavernApplyPhaseDismissible,
+  isWorkshopTavernEntryInventoryContainedV1,
+  isWorkshopTavernEntryInventoryExactV1,
+  isWorkshopTavernPlanReleaseExactV1,
   projectWorkshopTavernRegexObservableV1,
   projectWorkshopTavernRegexObservableV2,
   projectWorkshopTavernObservableV2ToV1,
@@ -37,10 +40,12 @@ import {
   workshopTavernObservedRegexSchemaV1,
   workshopTavernObservedWorldbookEntrySchemaV1,
   workshopTavernObservedWorldbookEntrySchemaV2,
+  workshopTavernPlanReleaseKeyV1,
   workshopTavernPlanSourcePackageSchemaV1,
   workshopTavernPlanTargetPackageSchemaV1,
   workshopTavernRegistrySnapshotTransferSchemaV1,
   workshopTavernRegexSchemaV1,
+  workshopTavernReleaseCoordinateKeyV1,
   workshopTavernSnapshotSchemaV1,
   workshopTavernWorldbookEntrySchemaV1,
   workshopTavernWorldbookEntrySchemaV2,
@@ -1471,5 +1476,79 @@ describe('Workshop Tavern protocol codecs', () => {
       ...completeSnapshotEnvironment,
       diagnostics: [],
     })).toThrow('snapshot exceeds its byte budget');
+  });
+});
+
+describe('Workshop Tavern shared apply rules', () => {
+  const release = {
+    packageId: 'mod:publisher.shared',
+    version: '1.0.0',
+    artifactSha256: 'a'.repeat(64),
+    releaseDocumentSha256: 'b'.repeat(64),
+  } as const;
+  const worldbook = { entryId: 'entry_worldbook', kind: 'worldbook' } as const;
+  const character = { entryId: 'entry_character', kind: 'character' } as const;
+  const regex = { entryId: 'entry_regex', kind: 'regex' } as const;
+
+  it('keys one coordinate apart from its exact release identity', () => {
+    const rebuilt = { ...release, artifactSha256: 'c'.repeat(64) };
+
+    expect(workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version))
+      .toBe(workshopTavernReleaseCoordinateKeyV1(rebuilt.packageId, rebuilt.version));
+    expect(workshopTavernPlanReleaseKeyV1(release))
+      .not.toBe(workshopTavernPlanReleaseKeyV1(rebuilt));
+  });
+
+  it('treats an installed package as the plan release only on all four fields', () => {
+    const installed = { ...release, displayName: 'Installed', entries: [] };
+
+    expect(isWorkshopTavernPlanReleaseExactV1(installed, release)).toBe(true);
+    expect(isWorkshopTavernPlanReleaseExactV1(undefined, release)).toBe(false);
+    for (const field of [
+      'packageId',
+      'version',
+      'artifactSha256',
+      'releaseDocumentSha256',
+    ] as const) {
+      expect(isWorkshopTavernPlanReleaseExactV1(
+        { ...installed, [field]: field.endsWith('Sha256') ? 'd'.repeat(64) : 'other' },
+        release,
+      )).toBe(false);
+    }
+  });
+
+  it('requires a complete inventory to keep entries, kinds and order', () => {
+    const expected = [worldbook, character, regex];
+
+    expect(isWorkshopTavernEntryInventoryExactV1([worldbook, character, regex], expected))
+      .toBe(true);
+    expect(isWorkshopTavernEntryInventoryExactV1([character, worldbook, regex], expected))
+      .toBe(false);
+    expect(isWorkshopTavernEntryInventoryExactV1([worldbook, character], expected))
+      .toBe(false);
+    expect(isWorkshopTavernEntryInventoryExactV1(
+      [worldbook, { ...character, kind: 'worldbook' }, regex],
+      expected,
+    )).toBe(false);
+  });
+
+  it('accepts a captured subset only with matching kinds and a unique inventory', () => {
+    const inventory = [worldbook, character, regex];
+
+    expect(isWorkshopTavernEntryInventoryContainedV1([regex, worldbook], inventory))
+      .toBe(true);
+    expect(isWorkshopTavernEntryInventoryContainedV1([], inventory)).toBe(true);
+    expect(isWorkshopTavernEntryInventoryContainedV1(
+      [{ ...regex, kind: 'worldbook' }],
+      inventory,
+    )).toBe(false);
+    expect(isWorkshopTavernEntryInventoryContainedV1(
+      [{ entryId: 'entry_unknown', kind: 'worldbook' }],
+      inventory,
+    )).toBe(false);
+    expect(isWorkshopTavernEntryInventoryContainedV1(
+      [worldbook],
+      [...inventory, { ...worldbook, kind: 'character' }],
+    )).toBe(false);
   });
 });
