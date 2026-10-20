@@ -61,21 +61,18 @@ export function ReviewDataFailure({
 }
 
 export function ReviewStaleData({
-  active = true,
   children,
   error,
   onRetry,
 }: Readonly<{
-  active?: boolean;
   children: ReactNode;
-  error?: unknown;
+  error: unknown;
   onRetry: () => void | Promise<unknown>;
 }>) {
   const translateCopy = useTranslations(messages);
   return (
     <WorkshopStaleData
       error={error}
-      active={active}
       description={translateCopy("reviewstaledata.thisRefreshFailedClaimingDecisionsAndPublicationRetriesAre")}
       legend={translateCopy("reviewstaledata.outdatedReviewDataActionsPaused")}
       onRetry={onRetry}

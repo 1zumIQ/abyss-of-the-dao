@@ -110,7 +110,6 @@ export function AuthoringDashboardData({
 
   return (
     <WorkshopStaleData
-      active={Boolean(error)}
       error={error}
       description={translateCopy("authoringdashboarddata.thisRefreshFailedYouCanViewWorksButCreation")}
       legend={translateCopy("authoringdashboarddata.outdatedCreationDataRelatedActionsArePaused")}

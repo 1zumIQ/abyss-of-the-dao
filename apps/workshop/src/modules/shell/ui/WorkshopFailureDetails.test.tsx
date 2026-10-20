@@ -56,14 +56,14 @@ describe('Workshop failure details', () => {
   it('preserves unsaved input while stale data pauses and resumes mutations', () => {
     const retry = vi.fn();
     const form = <><label>Draft name<input defaultValue="原名称" /></label><button>Save draft</button></>;
-    const view = render(<WorkshopStaleData active={false} onRetry={retry}>{form}</WorkshopStaleData>);
+    const view = render(<WorkshopStaleData error={undefined} onRetry={retry}>{form}</WorkshopStaleData>);
     fireEvent.change(screen.getByRole('textbox', { name: 'Draft name' }), { target: { value: '尚未保存的名称' } });
-    view.rerender(<WorkshopStaleData active onRetry={retry}>{form}</WorkshopStaleData>);
+    view.rerender(<WorkshopStaleData error={new Error('refresh unavailable')} onRetry={retry}>{form}</WorkshopStaleData>);
     expect(screen.getByRole('textbox', { name: 'Draft name' })).toHaveValue('尚未保存的名称');
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: "Reload latest data" }));
     expect(retry).toHaveBeenCalledOnce();
-    view.rerender(<WorkshopStaleData active={false} onRetry={retry}>{form}</WorkshopStaleData>);
+    view.rerender(<WorkshopStaleData error={undefined} onRetry={retry}>{form}</WorkshopStaleData>);
     expect(screen.getByRole('textbox', { name: 'Draft name' })).toHaveValue('尚未保存的名称');
     expect(screen.getByRole('button', { name: 'Save draft' })).toBeEnabled();
   });

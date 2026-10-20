@@ -11,22 +11,22 @@ import { RefreshActionButton } from './RefreshActionButton';
 import { WorkshopFailureDetails } from './WorkshopFailureDetails';
 import { WorkshopDataError } from '@/modules/client-data';
 
+/** A failed refresh pauses the mounted content; clearing the error resumes it without remounting. */
 export function WorkshopStaleData({
-  active = true,
   children,
   error,
   description,
   legend,
   onRetry,
 }: Readonly<{
-  active?: boolean;
   children: ReactNode;
-  error?: unknown;
+  error: unknown;
   description?: string;
   legend?: string;
   onRetry: () => void | Promise<unknown>;
 }>) {
   const translateCopy = useTranslations(messages);
+  const active = Boolean(error);
   description ??= translateCopy("workshopstaledata.thisRefreshFailedRelatedFormsArePausedToAvoid");
   legend ??= translateCopy("workshopstaledata.outdatedDataRelatedActionsArePaused");
   const descriptionId = useId();

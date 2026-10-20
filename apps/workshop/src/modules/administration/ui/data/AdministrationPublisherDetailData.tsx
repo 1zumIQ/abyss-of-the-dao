@@ -8,19 +8,12 @@ import { useSWRConfig } from 'swr';
 import {
   publisherAdministrationDetailRoute,
 } from '@/modules/administration/routes';
-import {
-  shouldWithdrawWorkshopData,
-  workshopDataInvalidations,
-} from '@/modules/client-data';
+import { workshopDataInvalidations } from '@/modules/client-data';
 import { useCursorPages } from '@/modules/shell/ui/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
 import { PublisherDetail } from '../publisher-detail';
-import {
-  AdministrationDataFailure,
-  AdministrationDataLoading,
-  AdministrationStaleData,
-} from './AdministrationDataState';
+import { AdministrationDataState } from './AdministrationDataState';
 import type {
   PublisherAdministrationDetailQueries,
 } from './client';
@@ -72,21 +65,6 @@ export function AdministrationPublisherDetailData({
     publisherId,
     detailRouteQuery(pages.cursors),
   );
-  const data = state.data;
-  const pagers = data ? {
-    punishments: pages.pager('punishments', {
-      nextCursor: data.punishments.nextCursor,
-      pending: state.isLoading,
-    }),
-    releases: pages.pager('releases', {
-      nextCursor: data.releases.nextCursor,
-      pending: state.isLoading,
-    }),
-    roles: pages.pager('roles', {
-      nextCursor: data.roleHistory.nextCursor,
-      pending: state.isLoading,
-    }),
-  } : null;
 
   return (
     <AdministrationPage
@@ -94,43 +72,40 @@ export function AdministrationPublisherDetailData({
       section="publishers"
       title={translateCopy("administrationpublisherdetaildata.publisherDetails")}
     >
-      {shouldWithdrawWorkshopData(state.error) ? (
-        <AdministrationDataFailure
-          error={state.error}
-          notFoundWhenMissing
-          reset={() => { void state.mutate(); }}
-          returnTo={returnTo}
-        />
-      ) : data && pagers ? (
-        <AdministrationStaleData
-          error={state.error}
-          reset={() => { void state.mutate(); }}
-        >
+      <AdministrationDataState
+        loadingDescription={translateCopy("administrationpublisherdetaildata.loadingAccountStateReleasesAndSecurityActionHistory")}
+        loadingTitle={translateCopy("administrationpublisherdetaildata.loadingPublisherDetails")}
+        notFoundWhenMissing
+        returnTo={returnTo}
+        state={state}
+      >
+        {(data, actionsDisabled) => (
           <PublisherDetail
             {...data}
-            actionsDisabled={Boolean(state.error)}
+            actionsDisabled={actionsDisabled}
             onReadModelChanged={() => Promise.all(
               workshopDataInvalidations.administrationPublisherChanged(
                 publisherId,
                 currentQueries,
               ).map((key) => mutate(key)),
             )}
-            pagers={pagers}
+            pagers={{
+              punishments: pages.pager('punishments', {
+                nextCursor: data.punishments.nextCursor,
+                pending: state.isLoading,
+              }),
+              releases: pages.pager('releases', {
+                nextCursor: data.releases.nextCursor,
+                pending: state.isLoading,
+              }),
+              roles: pages.pager('roles', {
+                nextCursor: data.roleHistory.nextCursor,
+                pending: state.isLoading,
+              }),
+            }}
           />
-        </AdministrationStaleData>
-      ) : state.error ? (
-        <AdministrationDataFailure
-          error={state.error}
-          notFoundWhenMissing
-          reset={() => { void state.mutate(); }}
-          returnTo={returnTo}
-        />
-      ) : (
-        <AdministrationDataLoading
-          title={translateCopy("administrationpublisherdetaildata.loadingPublisherDetails")}
-          description={translateCopy("administrationpublisherdetaildata.loadingAccountStateReleasesAndSecurityActionHistory")}
-        />
-      )}
+        )}
+      </AdministrationDataState>
     </AdministrationPage>
   );
 }
