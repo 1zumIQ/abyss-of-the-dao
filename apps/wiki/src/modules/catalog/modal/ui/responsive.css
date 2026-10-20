@@ -1,6 +1,11 @@
 @media (max-width: 45rem) {
   :is(.c-character-modal, .c-lore-modal) {
     --modal-mobile-content-padding-inline: 0.625rem;
+    /* Deliberately fixed at 1.875rem: these header controls are exempt from the
+       2.75rem mobile touch floor that the shared toast, dialog and modal-frame
+       controls use. This size also sets the header track height and the action
+       drawer offset, and at 2.5rem or 2.75rem the controls crowd the compact
+       mobile header. */
     --modal-mobile-action-size: 1.875rem;
     /* Keep header track / chips / action buttons on one shared vertical band. */
     --modal-content-padding: var(--modal-mobile-content-padding-inline);
