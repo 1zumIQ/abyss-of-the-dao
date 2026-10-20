@@ -68,7 +68,7 @@ export async function verifyVinextPatches(
 
 if (
   process.argv[1]
-  && resolve(process.argv[1]) === resolve(import.meta.dirname, 'verify-vinext-patches.ts')
+  && resolve(process.argv[1]) === resolve(import.meta.dirname, 'verify-patches.ts')
 ) {
   void verifyVinextPatches().catch((error) => {
     console.error(error instanceof Error ? error.message : 'vinext patch verification failed');
