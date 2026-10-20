@@ -36,13 +36,13 @@ import {
 import { createPublicReleaseReadmePreview } from '@/modules/registry/domain/readme-preview';
 import { compareBinaryText } from '@/modules/resolution/domain/graph';
 
-import { createMaterializedRegistryQuery } from './materialized-query';
+import { createMaterializedRegistryQuery } from './query';
 import {
   loadVerifiedMaterializedReleaseDocument,
   type MaterializedReleaseDocumentByteFetcher,
   type VerifiedMaterializedReleaseDocumentV1,
-} from './materialized-release-document';
-import type { MaterializedRegistryReader } from './materialized-registry-reader';
+} from './release-document';
+import type { MaterializedRegistryReader } from './registry-reader';
 
 type PackageInput = Readonly<{ packageId: string }>;
 type ReleaseInput = Readonly<{ packageId: string; version: string }>;

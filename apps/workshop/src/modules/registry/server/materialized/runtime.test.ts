@@ -15,7 +15,7 @@ import { readWorkshopFailurePhase } from '@/platform/observability/server/failur
 import {
   createWorkshopMaterializedRegistryRuntime,
   type WorkshopMaterializedRegistryFetch,
-} from './materialized-runtime';
+} from './runtime';
 
 const publicBlobOrigin = 'https://workshop-content.example';
 const contentBaseUrl = `${publicBlobOrigin}/`;

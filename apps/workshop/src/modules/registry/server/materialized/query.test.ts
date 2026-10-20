@@ -16,8 +16,8 @@ import {
 import {
   createMaterializedRegistryQuery,
   type MaterializedRegistryQuery,
-} from './materialized-query';
-import type { MaterializedRegistrySnapshot } from './materialized-registry-reader';
+} from './query';
+import type { MaterializedRegistrySnapshot } from './registry-reader';
 
 const publisherA = `pub_v1_${'a'.repeat(32)}`;
 const publisherB = `pub_v1_${'b'.repeat(32)}`;

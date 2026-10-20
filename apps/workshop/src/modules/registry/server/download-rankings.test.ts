@@ -13,7 +13,7 @@ import {
   DOWNLOAD_RANKING_MAX_SHARED_AGE_SECONDS,
   createDownloadRankingService,
 } from './download-rankings';
-import type { MaterializedRegistrySnapshot } from './materialized-registry-reader';
+import type { MaterializedRegistrySnapshot } from './materialized/registry-reader';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const alphaPackageId = `mod:${publisherId}.alpha`;

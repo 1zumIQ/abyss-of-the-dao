@@ -22,7 +22,7 @@ import type {
 import type {
   MaterializedRegistryReader,
   MaterializedRegistrySnapshot,
-} from './materialized-registry-reader';
+} from './materialized/registry-reader';
 
 export const DOWNLOAD_RANKING_PROPAGATION_BUDGET_MS = 15_000 as const;
 export const DOWNLOAD_RANKING_CACHE_HEADROOM_MS = 4_000 as const;

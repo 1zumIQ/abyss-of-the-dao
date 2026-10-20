@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { projectMaterializedArtifactAdmission } from './materialized-artifact';
+import { projectMaterializedArtifactAdmission } from './materialized/artifact';
 import { assertRegistrySnapshotDescriptorFreshAtV1 } from '@/modules/registry/domain/snapshot-descriptor';
 
 import { decodeWorkshopPreviewRouteParams, type WorkshopModalEntryRouteParams } from '@/modules/registry/domain/preview-route';
@@ -14,11 +14,11 @@ import {
 } from '@/modules/registry/domain/modal-entry-presentation';
 import {
   loadVerifiedMaterializedReleaseDocument,
-} from './materialized-release-document';
+} from './materialized/release-document';
 import {
   getWorkshopMaterializedRegistryRuntime,
   loadWorkshopMaterializedRegistrySnapshot,
-} from './materialized-read-runtime';
+} from './materialized/read-runtime';
 
 export type WorkshopModalEntryProjection = Readonly<{
   asset: WorkshopModalAssetEnvelopeV4;

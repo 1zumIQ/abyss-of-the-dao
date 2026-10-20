@@ -16,7 +16,7 @@ import {
   type MaterializedRegistryByteFetcher,
   type MaterializedRegistryBuiltInTrustRoot,
   type MaterializedRegistryCurrentPointerReader,
-} from './materialized-registry-reader';
+} from './registry-reader';
 
 const contentBaseUrl = 'https://workshop-content.example/';
 const keyId = 'workshop-preview-reader-v1';

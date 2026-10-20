@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
 import type { WorkshopAccessResult } from '@/modules/access/server/policy';
 import { createWorkshopOpeningDirectoryHttpHandler } from './opening-directory-http';
-import { MaterializedOpeningDirectoryReadError } from './materialized-opening-directory';
+import { MaterializedOpeningDirectoryReadError } from './materialized/opening-directory';
 
 const request = () => new Request('https://workshop.example/workshop/api/registry/opening-directory');
 const directory = '{"data":{"atoms":{},"presets":[],"sources":[]},"schemaVersion":1}';
