@@ -2,50 +2,57 @@
 
 import type { ReactNode } from 'react';
 
+import { StatePanel } from '@daoyuan/ui/state-panel';
+
 import {
   EmbedModalBridge,
   postEmbedClose,
 } from '@daoyuan/catalog/embed/ui/modal-bridge';
 import { ModalFrame } from '@daoyuan/catalog/modal/frame';
 
-export type WorkshopEmbedStatusProps = Readonly<{
+export type EmbedStatusProps = Readonly<{
   canonicalPath: string;
   title: string;
   description: string;
   busy?: boolean;
   action?: ReactNode;
   icon?: ReactNode;
+  details?: ReactNode;
   presentation?: 'modal' | 'page';
 }>;
 
-export function WorkshopEmbedStatus({
+/** Embedded loading, access and error states: the shared state panel inside the embed modal or page. */
+export function EmbedStatus({
   action,
   icon,
   busy = false,
   canonicalPath,
   description,
+  details,
   title,
   presentation = 'modal',
-}: WorkshopEmbedStatusProps) {
+}: EmbedStatusProps) {
   const content = (
-    <div className={`c-workshop-embed-status__content${icon ? ' c-workshop-embed-status__content--illustrated' : ''}`}>
-      {icon ? <div className="c-empty__illustration" aria-hidden="true">{icon}</div> : null}
-      <h1 className="c-workshop-embed-status__title">{title}</h1>
-      <p className="c-workshop-embed-status__description">{description}</p>
-      {action}
-    </div>
+    <StatePanel
+      className="c-embed-status__panel"
+      icon={icon}
+      title={title}
+      description={description}
+      action={action}
+      details={details}
+    />
   );
   return (
     <EmbedModalBridge canonicalPath={canonicalPath}>
       {presentation === 'page' ? (
-        <main className="c-workshop-embed-status c-workshop-embed-status--page" aria-label={title} aria-busy={busy || undefined}>
+        <main className="c-embed-status c-embed-status--page" aria-label={title} aria-busy={busy || undefined}>
           {content}
         </main>
       ) : (
         <ModalFrame
           ariaLabel={title}
           ariaBusy={busy || undefined}
-          dialogClassName="c-workshop-embed-status"
+          dialogClassName="c-embed-status"
           onRequestClose={postEmbedClose}
         >
           {content}

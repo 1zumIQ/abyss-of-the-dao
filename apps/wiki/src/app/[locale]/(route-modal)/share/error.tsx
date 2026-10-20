@@ -2,9 +2,10 @@
 import { messages } from '@/app/composition/route-messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { PillButton } from '@/shared/ui/PillButton';
+import { WikiRouteError } from '@/app/composition/WikiRouteError';
 
 export default function ShareError({
+  error,
   unstable_retry,
 }: {
   error: Error & { digest?: string };
@@ -13,11 +14,14 @@ export default function ShareError({
   const t = useTranslations(messages);
   return (
     <main className="l-app-shell l-app-shell--standalone">
-      <div className="c-state-view c-state-view--error">
-        <p>{t('shareUnavailable')}</p>
-        <PillButton type="button" onClick={() => unstable_retry()}>
-          {t('retry')}</PillButton>
-      </div>
+      <WikiRouteError
+        title={t('shareUnavailable')}
+        description={t('shareUnavailableDescription')}
+        actionLabel={t('retry')}
+        retry={unstable_retry}
+        error={error}
+        operation="render_share"
+      />
     </main>
   );
 }

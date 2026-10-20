@@ -10,7 +10,7 @@ import {
   workshopDataKeys,
   WorkshopDataError,
 } from '@/modules/client-data';
-import { StatePanel } from '@/modules/shell/static-ui/StatePanel';
+import { StatePanel } from '@daoyuan/ui/state-panel';
 import { WorkshopDataFailure } from '@/modules/shell/ui/WorkshopDataFailure';
 import { WorkshopStaleData } from '@/modules/shell/ui/WorkshopStaleData';
 import {

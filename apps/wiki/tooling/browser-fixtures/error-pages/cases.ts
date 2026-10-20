@@ -1,5 +1,12 @@
 export const cases = [
   {
+    id: 'wiki-global',
+    label: 'Root document error',
+    group: 'Wiki route errors',
+    source: 'apps/wiki/src/app/global-error.tsx',
+    description: 'The actual root error component owns the document.',
+  },
+  {
     id: 'wiki-share-error',
     label: 'Share route error',
     group: 'Wiki route errors',
