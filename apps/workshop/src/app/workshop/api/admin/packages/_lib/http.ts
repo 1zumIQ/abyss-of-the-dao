@@ -159,6 +159,14 @@ export function workshopModerationHttpError(
   )[code]
     ?? transportErrors[code as keyof typeof transportErrors]
     ?? transportErrors.SERVICE_UNAVAILABLE;
+  return moderationHttpErrorResponse(code, mapping, status);
+}
+
+function moderationHttpErrorResponse(
+  code: WorkshopModerationHttpErrorCode,
+  mapping: ErrorMapping,
+  status?: number,
+): Response {
   return workshopBrowserJsonResponse(workshopModerationHttpErrorSchemaV1, {
     schemaVersion: WORKSHOP_MODERATION_HTTP_SCHEMA_VERSION,
     data: {
@@ -171,23 +179,31 @@ export function workshopModerationHttpError(
   });
 }
 
+/** Maps domain errors through their own family's table, since codes overlap. */
 export function projectWorkshopModerationHttpError(
   error: unknown,
 ): WorkshopHttpFailureOutcome {
+  let response: Response | null = null;
   let code: WorkshopModerationHttpErrorCode = 'SERVICE_UNAVAILABLE';
   if (error instanceof WorkshopModerationError) {
     const parsed = workshopModerationErrorCodeSchema.safeParse(error.code);
-    if (parsed.success) code = parsed.data;
+    if (parsed.success) {
+      code = parsed.data;
+      response = moderationHttpErrorResponse(code, moderationErrors[parsed.data]);
+    }
   }
   else if (error instanceof WorkshopReleaseModerationError) {
     const parsed = workshopReleaseModerationErrorCodeSchema.safeParse(error.code);
-    if (parsed.success) code = parsed.data;
+    if (parsed.success) {
+      code = parsed.data;
+      response = moderationHttpErrorResponse(code, releaseModerationErrors[parsed.data]);
+    }
   }
   else {
     const accessCode = workshopAdministrationAccessHttpErrorCode(error);
     if (accessCode) code = accessCode;
   }
-  const response = workshopModerationHttpError(code);
+  response ??= workshopModerationHttpError(code);
   return Object.freeze({
     response,
     code: publicModerationCode(code),
