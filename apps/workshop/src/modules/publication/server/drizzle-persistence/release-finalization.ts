@@ -56,7 +56,10 @@ import {
   workshopUnpublishedQuotaAllocations,
 } from '@/platform/database/schema';
 
-import { publicationCanonicalIdentity } from '../canonical';
+import {
+  publicationCanonicalHash,
+  publicationCanonicalIdentity,
+} from '../canonical';
 import type {
   CompletePublicationFinalizationRecord,
   CompletePublicationFinalizationResult,
@@ -74,7 +77,6 @@ import { renewLease } from './attempt-lifecycle';
 import { decodeBuildEnvelope } from './artifact-build';
 import {
   canonicalEqual,
-  canonicalHash,
   decodePlan,
   decodePlanEnvelope,
   exactFence,
@@ -980,7 +982,7 @@ async function lockReleaseFinalizationContext(
   let release: PackageReleasePrivateData;
   try {
     release = packageReleasePrivateDataSchemaV3.parse(record.release);
-    if (canonicalHash(release.authoringSnapshot) !== release.authoringSnapshotHash) {
+    if (publicationCanonicalHash(release.authoringSnapshot) !== release.authoringSnapshotHash) {
       return failure('data_integrity');
     }
   } catch {
@@ -1414,7 +1416,7 @@ export async function recordFailure(
   );
   if (!attempt) return failure('not_found');
   const envelope = publicationFailureCodec.encode(record.failure);
-  const failureHash = canonicalHash(envelope);
+  const failureHash = publicationCanonicalHash(envelope);
   if (attempt.status === 'failed') {
     return canonicalEqual(attempt.failureEnvelope, envelope)
       ? success(Object.freeze({ changed: false }))
