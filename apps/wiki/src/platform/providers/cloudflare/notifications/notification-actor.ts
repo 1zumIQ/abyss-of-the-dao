@@ -247,7 +247,9 @@ export class NotificationActor extends NotificationSocketActor {
         await this.scheduleDeadline(revision);
       } catch (error) {
         // The scheduled Alarm retries discovery; the caller sees a retryable code.
-        logNotificationFailure({ surface: 'actor', operation: 'create_discovery', recovered: true }, error);
+        logNotificationFailure({
+          surface: 'actor', operation: 'create_discovery', recovered: true, notificationId: command.notificationId,
+        }, error);
         return notificationErrorCodec.encode({ code: 'DISCOVERY_UPDATE_FAILED' });
       }
       await this.advisorySignals();
@@ -259,10 +261,12 @@ export class NotificationActor extends NotificationSocketActor {
     try {
       const command = editNotificationCommandCodec.decode(input).data;
       await this.scheduleRecovery();
+      let notificationId: string | undefined;
       const outcome = this.ctx.storage.transactionSync((): NotificationErrorCode | null => {
         const owner = this.owner();
         if (!owner) throw new NotificationDomainError('NOT_FOUND');
         const current = owner.notification;
+        notificationId = current.id;
         if (isSameNotificationContent(current, command)) return null;
         if (current.contentRevision !== command.expectedContentRevision) return 'CONTENT_REVISION_CONFLICT';
         assertNotificationEdit(current, command, Date.now());
@@ -276,7 +280,7 @@ export class NotificationActor extends NotificationSocketActor {
         const revision = await this.reconcileDiscovery();
         await this.scheduleDeadline(revision);
       } catch (error) {
-        logNotificationFailure({ surface: 'actor', operation: 'edit_discovery', recovered: true }, error);
+        logNotificationFailure({ surface: 'actor', operation: 'edit_discovery', recovered: true, notificationId }, error);
         return notificationErrorCodec.encode({ code: outcome ?? 'DISCOVERY_UPDATE_FAILED' });
       }
       await this.advisorySignals();
@@ -320,7 +324,9 @@ export class NotificationActor extends NotificationSocketActor {
       if (deleted.audience.type === 'personal') await this.inbox(deleted.audience.recipientAccountKey).remove(lookup);
     } catch (error) {
       // The durable deletion Alarm retries cross-Actor cleanup.
-      logNotificationFailure({ surface: 'actor', operation: 'remove_discovery', recovered: true }, error);
+      logNotificationFailure({
+        surface: 'actor', operation: 'remove_discovery', recovered: true, notificationId: deleted.id,
+      }, error);
       return false;
     }
     await this.ctx.storage.deleteAlarm();
@@ -408,11 +414,14 @@ export class NotificationActor extends NotificationSocketActor {
       await this.finishDeletion(deleted);
       return;
     }
-    if (!this.owner()) return;
+    const owner = this.owner();
+    if (!owner) return;
     let revision: number;
     try { revision = await this.reconcileDiscovery(); } catch (error) {
       await this.scheduleRecovery();
-      logNotificationFailure({ surface: 'actor', operation: 'reconcile_discovery', recovered: true }, error);
+      logNotificationFailure({
+        surface: 'actor', operation: 'reconcile_discovery', recovered: true, notificationId: owner.notification.id,
+      }, error);
       return;
     }
     const notification = this.owner()?.notification;

@@ -17,7 +17,7 @@ export async function readAuthPrincipal(
       sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
     });
   } catch (error) {
-    if (error instanceof AuthSessionConfigurationError) throw new AuthConfigError();
+    if (error instanceof AuthSessionConfigurationError) throw new AuthConfigError([], { cause: error });
     throw error;
   }
 }

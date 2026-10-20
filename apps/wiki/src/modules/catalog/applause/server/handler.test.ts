@@ -612,14 +612,15 @@ describe('applause API handlers', () => {
     ]);
   });
 
-  it('fails closed on missing config without leaking details', async () => {
+  it('fails closed on missing config and logs the original exception', async () => {
     const logs: ApplauseFailureLog[] = [];
     const handlers = createApplauseHandlers({
-      getRuntimeServices: () => { throw new Error('secret URL and person 62'); },
+      getRuntimeServices: () => { throw new Error('Applause runtime composition failed: Redis URL missing'); },
       logFailure: (record) => logs.push(record),
     });
     const response = await handlers.weeklyGet(new Request(WEEKLY_URL));
     expect(response.status).toBe(503);
+    expect(await response.clone().text()).not.toContain('Redis URL missing');
     expect(await response.json()).toEqual({
       schemaVersion: APPLAUSE_SCHEMA_VERSION,
       data: {
@@ -630,19 +631,21 @@ describe('applause API handlers', () => {
         },
       },
     });
-    expect(JSON.stringify(logs)).not.toContain('secret URL');
-    expect(logs[0]).toEqual(expect.objectContaining({ environment: 'invalid', stage: 'config' }));
+    expect(logs[0]).toMatchObject({
+      environment: 'invalid', stage: 'config', errorType: 'Error',
+      exception: { name: 'Error', message: 'Applause runtime composition failed: Redis URL missing' },
+    });
   });
 
   it('deduplicates repeated service failures without suppressing responses', async () => {
     const logs: ApplauseFailureLog[] = [];
     let nowMono = 0;
     const redis = createUpstashRedisStoreFromClient({
-      hmget: async () => { throw new Error('private upstream detail'); },
+      hmget: async () => { throw new Error('Upstash HMGET failed'); },
     } as never);
     const handlers = createApplauseHandlers({
       getRuntimeServices: () => runtime({
-        rankingSnapshots: { readWeekly: async () => { await redis.hmget('private-key', 'count'); throw new Error('unreachable'); } },
+        rankingSnapshots: { readWeekly: async () => { await redis.hmget('ranking-key', 'count'); throw new Error('unreachable'); } },
       }),
       now: () => NOW,
       logFailure: (record) => logs.push(record),
@@ -654,8 +657,7 @@ describe('applause API handlers', () => {
     expect((await handlers.weeklyGet(request())).status).toBe(503);
     expect(logs).toHaveLength(1);
     expect(logs[0]).toMatchObject({ phase: 'wiki.redis.hmget', durationMs: expect.any(Number) });
-    expect(JSON.stringify(logs)).not.toContain('private upstream detail');
-    expect(JSON.stringify(logs)).not.toContain('private-key');
+    expect(JSON.stringify(logs[0]?.exception)).toContain('Upstash HMGET failed');
 
     nowMono = 30_000;
     expect((await handlers.weeklyGet(request())).status).toBe(503);

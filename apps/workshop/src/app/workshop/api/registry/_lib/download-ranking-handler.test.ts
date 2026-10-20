@@ -263,9 +263,10 @@ describe('download count failure tracing', () => {
 
   function captureFailures() {
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    return () => output.mock.calls.map(([serialized]) => (
-      sanitizedWorkshopFailureSchema.parse(JSON.parse(serialized as string))
-    ));
+    return () => output.mock.calls.map(([serialized]) => {
+      const { exception, ...failure } = JSON.parse(serialized as string) as Record<string, unknown>;
+      return { ...sanitizedWorkshopFailureSchema.parse(failure), exception };
+    });
   }
 
   function countsRequest() {
@@ -315,6 +316,7 @@ describe('download count failure tracing', () => {
           durationMs: expect.any(Number),
         },
       });
+      expect(JSON.stringify(failure?.exception)).toContain('WORKSHOP_ARTIFACT_REDIS_TIMEOUT');
       expect(await response.json()).toEqual({
         schemaVersion: 1,
         data: {
@@ -323,7 +325,8 @@ describe('download count failure tracing', () => {
         },
       });
     }
-    expect(JSON.stringify(logs)).not.toMatch(/private-host|private-token|private-cookie|packageId|SQL/u);
+    // Request credentials never reach failure logs.
+    expect(JSON.stringify(logs)).not.toMatch(/private-token|private-cookie/u);
 
     const recovered = await handlers.packageCounts(countsRequest());
     expect(recovered.status).toBe(200);
@@ -332,15 +335,14 @@ describe('download count failure tracing', () => {
     expect(failures()).toHaveLength(2);
   });
 
-  it('distinguishes Registry failures at the same HTTP reporting boundary without exposing the cause', async () => {
+  it('distinguishes Registry failures at the same HTTP reporting boundary and logs the cause', async () => {
     const failures = captureFailures();
     const evaluate = vi.fn(async () => undefined);
+    const cause = 'Registry current pointer read failed: https://registry.example/current.json returned 500';
     const handlers = createAuthorityHandlers({
       evaluate,
       loadRegistry: async () => {
-        throw Object.assign(new Error('https://private-host.example/private-token SQL private-body'), {
-          code: 'WORKSHOP_REGISTRY_CURRENT_UNAVAILABLE',
-        });
+        throw Object.assign(new Error(cause), { code: 'WORKSHOP_REGISTRY_CURRENT_UNAVAILABLE' });
       },
     });
 
@@ -357,8 +359,11 @@ describe('download count failure tracing', () => {
         durationMs: expect.any(Number),
       }),
     })]);
-    expect(JSON.stringify(failures())).not.toMatch(/private-host|private-token|private-body|private-cookie|SQL/u);
-    expect(await response.text()).not.toMatch(/private-host|private-token|private-body|private-cookie|SQL/u);
+    const logged = JSON.stringify(failures());
+    expect(logged).toContain(cause);
+    expect(logged).not.toMatch(/private-token|private-cookie/u);
+    // The public response never carries the cause.
+    expect(await response.text()).not.toMatch(/registry\.example|current pointer|private-token|private-cookie/u);
     expect(evaluate).not.toHaveBeenCalled();
   });
 
