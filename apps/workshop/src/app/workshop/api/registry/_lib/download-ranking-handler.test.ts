@@ -87,7 +87,7 @@ describe('download ranking HTTP handlers', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control'))
       .toBe('public, max-age=0, must-revalidate');
-    expect(response.headers.get('vercel-cdn-cache-control'))
+    expect(response.headers.get('cloudflare-cdn-cache-control'))
       .toBe('public, s-maxage=11');
     expect(downloadRankingPageCodec.decode(await response.json()).data)
       .toMatchObject({ pn: 2, ps: 20, totalItems: 1 });
@@ -100,7 +100,7 @@ describe('download ranking HTTP handlers', () => {
       { method: 'HEAD' },
     ));
     expect(response.status).toBe(200);
-    expect(response.headers.get('vercel-cdn-cache-control'))
+    expect(response.headers.get('cloudflare-cdn-cache-control'))
       .toBe('public, s-maxage=11');
     await expect(response.text()).resolves.toBe('');
   });

@@ -122,8 +122,9 @@ async function signedChain(
 
 function environment(rawPublicKey: Uint8Array) {
   return {
-    BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN: 'private-test-token',
-    BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN: 'public-test-token',
+    DAOYUAN_WORKSHOP_R2_ACCOUNT_ID: 'a'.repeat(32),
+    DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID: 'readiness-test-access-key',
+    DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY: 'readiness-test-secret-key',
     DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: JSON.stringify({
       schemaVersion: 1,
       data: {
@@ -139,7 +140,7 @@ function environment(rawPublicKey: Uint8Array) {
       },
     }),
     DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: publicOrigin,
-    VERCEL_ENV: 'preview',
+    DAOYUAN_ENVIRONMENT: 'preview',
   } as const;
 }
 

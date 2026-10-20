@@ -14,7 +14,7 @@ incompatibility learning, and backjumping to `pubgrub`.
 
 Run `pnpm --filter @daoyuan/workshop build:resolver-wasm` from the repository
 root to regenerate `apps/workshop/generated/resolver`. The generated browser
-artifact is committed so a regular Next.js/Vercel build does not install a Rust
+artifact is committed so a regular application build does not install a Rust
 toolchain. `verify:resolver-wasm` rebuilds it and fails on source/artifact drift
 (including uncommitted generated changes).
 

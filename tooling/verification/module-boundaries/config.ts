@@ -2612,18 +2612,13 @@ const workshopEntries: PublicEntryDefinition[] = [
   {
     id: 'workshop.publication.workflow',
     sourceRoot: 'apps/workshop/src/modules/publication/workflow',
-    entryFile: 'apps/workshop/src/modules/publication/workflow/index.ts',
-    importPath: '@/modules/publication/workflow',
+    entryFile: 'apps/workshop/src/modules/publication/workflow/orchestration.ts',
+    importPath: '@/modules/publication/workflow/orchestration',
     additionalEntries: [
       {
         entryFile:
           'apps/workshop/src/modules/publication/workflow/operations.ts',
         importPath: '@/modules/publication/workflow/operations',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/workflow/orchestration.ts',
-        importPath: '@/modules/publication/workflow/orchestration',
       },
       {
         entryFile:
@@ -3652,18 +3647,13 @@ const workshopEntries: PublicEntryDefinition[] = [
   {
     id: 'workshop.validation.workflow',
     sourceRoot: 'apps/workshop/src/modules/validation/workflow',
-    entryFile: 'apps/workshop/src/modules/validation/workflow/index.ts',
-    importPath: '@/modules/validation/workflow',
+    entryFile: 'apps/workshop/src/modules/validation/workflow/orchestration.ts',
+    importPath: '@/modules/validation/workflow/orchestration',
     additionalEntries: [
       {
         entryFile:
           'apps/workshop/src/modules/validation/workflow/operations.ts',
         importPath: '@/modules/validation/workflow/operations',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/workflow/orchestration.ts',
-        importPath: '@/modules/validation/workflow/orchestration',
       },
     ],
     runtimeKind: 'server',
@@ -3692,21 +3682,6 @@ const workshopEntries: PublicEntryDefinition[] = [
         entryFile:
           'apps/workshop/src/platform/blob/server/errors.ts',
         importPath: '@/platform/blob/server/errors',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/blob/server/runtime-config.ts',
-        importPath: '@/platform/blob/server/runtime-config',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/blob/server/vercel-blob-adapter.ts',
-        importPath: '@/platform/blob/server/vercel-blob-adapter',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/blob/server/vercel-blob-read.ts',
-        importPath: '@/platform/blob/server/vercel-blob-read',
       },
       {
         entryFile:
@@ -3984,11 +3959,6 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/workflow-machine-route.ts',
-        importPath: '#workshop/provider/workflow-machine-route',
-      },
-      {
-        entryFile:
           'apps/workshop/src/platform/providers/cloudflare/workflow-dispatch-provider.ts',
         importPath: '#workshop/provider/workflow-dispatch-provider',
       },
@@ -4003,18 +3973,6 @@ const workshopEntries: PublicEntryDefinition[] = [
           'apps/workshop/src/platform/providers/cloudflare/workflows/validation.ts',
         importPath:
           '@/platform/providers/cloudflare/workflows/validation',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/vercel/artifact-signer.ts',
-        importPath:
-          '@/platform/providers/vercel/artifact-signer',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/vercel/production-access.ts',
-        importPath:
-          '@/platform/providers/vercel/production-access',
       },
     ],
     runtimeKind: 'server',

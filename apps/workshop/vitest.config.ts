@@ -22,6 +22,20 @@ export default defineConfig({
         find: 'server-only',
         replacement: '@daoyuan/config/testing/server-only',
       },
+      // Provider imports resolve to the Cloudflare leaves; Node tests replace
+      // only the Workers runtime modules those leaves import.
+      {
+        find: /^cloudflare:workers$/u,
+        replacement: fileURLToPath(
+          new URL('./tooling/testing/cloudflare-workers-stub.ts', import.meta.url),
+        ),
+      },
+      {
+        find: /^cloudflare:workflows$/u,
+        replacement: fileURLToPath(
+          new URL('./tooling/testing/cloudflare-workflows-stub.ts', import.meta.url),
+        ),
+      },
     ],
   },
   ssr: {

@@ -12,6 +12,8 @@
 >
 > Launch amendment, 2026-08-30: Workshop is released. Earlier references to a future Workshop are historical; [post-launch compatibility](./2026-08-30-workshop-post-launch-compatibility.md) governs shipped contracts.
 >
+> Workshop platform amendment, 2026-10-20: [Retiring the Workshop Vercel target](./2026-10-20-retire-workshop-vercel-target.md) removes `dev:workshop:vercel` from the preserved command list; Workshop builds and develops only on Cloudflare.
+>
 > Platform amendment, 2026-08-14: The original Vercel branch rules, universal WDK integration, and shared session-secret setup are historical. Cloudflare Workers/vinext became the active line (`dev-cf` Preview, `main-cf` Production); at that date Preview Builds were connected, Production Builds/triggers were not yet configured, and Vercel Production no longer served official domains. Resolve current state from the stable specification and [Wiki migration](./2026-07-29-wiki-vinext-cloudflare.md), [Workshop migration](./2026-07-30-workshop-vinext-cloudflare.md), [Workers Builds](./2026-08-01-cloudflare-workers-builds-github.md), and [Check IP migration](./2026-08-04-check-ip-vinext-cloudflare.md).
 
 ## Context

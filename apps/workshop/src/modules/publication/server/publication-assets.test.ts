@@ -18,7 +18,7 @@ import type {
 } from './persistence';
 import { createWorkshopPublicationStepService } from './service';
 
-vi.mock('./image-verifier', () => ({
+vi.mock('#workshop/provider/publication-image-verifier', () => ({
   verifyNormalizedPublicationImage: vi.fn(async () => undefined),
 }));
 

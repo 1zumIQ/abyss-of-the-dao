@@ -221,7 +221,7 @@ describe('Workshop draft asset HTTP handlers', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     await expectExactJsonResponse(response, {
       schemaVersion: 1,
       data: renamed,

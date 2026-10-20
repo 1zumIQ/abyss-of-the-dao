@@ -27,7 +27,7 @@ const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ac1';
 const environment = {
   DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
   PUBLIC_SITE_ORIGIN: origin,
-  VERCEL_ENV: 'development',
+  DAOYUAN_ENVIRONMENT: 'development',
   DAOYUAN_AUTH_SESSION_SECRET: Buffer.alloc(32, 4).toString('base64'),
   [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring]: JSON.stringify({
     schemaVersion: 1,

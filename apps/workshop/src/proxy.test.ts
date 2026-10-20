@@ -26,7 +26,6 @@ import {
   WORKSHOP_READINESS_ROOT_PATH,
   WORKSHOP_REGISTRY_DISCOVERY_PATH,
   WORKSHOP_REGISTRY_PACKAGE_LIST_PATH,
-  WORKSHOP_WORKFLOW_ROOT_PATH,
   type WorkshopAccessResult,
 } from '@/modules/access/server';
 
@@ -138,7 +137,7 @@ describe('Workshop hidden locale routing', () => {
     expect(destination.pathname).toBe('/workshop/zh/access-gate/denied');
     expect(destination.searchParams.get('returnTo')).toBe('/workshop/create?type=mod');
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
   });
 
   it.each(['allowed', 'denied'] as const)('canonicalizes direct internal URLs after checking %s access with the public pathname', async (kind) => {
@@ -207,7 +206,6 @@ describe('Workshop access Proxy coverage', () => {
     [WORKSHOP_REGISTRY_DISCOVERY_PATH, false],
     ['/workshop-static/chunks/app.js', false],
     ['/_next/static/chunks/app.js', false],
-    ['/.well-known/workflow/v1/step', true],
     ['/api/auth/discord', false],
     ['/workshop-adjacent', false],
   ])('matches %s only when expected', (url, expected) => {
@@ -242,7 +240,6 @@ describe('Workshop access Proxy coverage', () => {
     [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'HEAD', 'registry-public-read'],
     [WORKSHOP_REGISTRY_PACKAGE_LIST_PATH, 'POST', 'user'],
     [`${WORKSHOP_REGISTRY_PACKAGE_LIST_PATH}/example`, 'GET', 'registry-public-read'],
-    [`${WORKSHOP_WORKFLOW_ROOT_PATH}/v1/step`, 'POST', 'workflow-machine'],
     [WORKSHOP_ACCESS_GATE_PREPARING_PATH, 'GET', 'gate-display'],
     [WORKSHOP_ACCESS_GATE_DENIED_PATH, 'GET', 'gate-display'],
     [WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH, 'GET', 'gate-display'],
@@ -288,7 +285,6 @@ describe('Workshop access Proxy coverage', () => {
     [WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH, 'GET'],
     [WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, 'GET'],
     [WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH, 'GET'],
-    [`${WORKSHOP_WORKFLOW_ROOT_PATH}/v1/step`, 'POST'],
   ])('bypasses only the isolated %s %s route', async (pathname, method) => {
     const gate = accessProxy({ kind: 'denied' });
 
@@ -296,7 +292,7 @@ describe('Workshop access Proxy coverage', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('x-middleware-next')).toBe('1');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBeNull();
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBeNull();
     expect(gate.readAccess).not.toHaveBeenCalled();
   });
 
@@ -307,7 +303,6 @@ describe('Workshop access Proxy coverage', () => {
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'GET'],
     ['/workshop/api/registry/packages/example/releases/1.0.0/artifact', 'HEAD'],
     ['/workshop/api/internal/maintenance/consumer-cache', 'POST'],
-    [`${WORKSHOP_WORKFLOW_ROOT_PATH}/v1/flow`, 'POST'],
   ])('fails closed before any access I/O for disabled %s', async (
     pathname,
     method,
@@ -353,7 +348,7 @@ describe('Workshop access Proxy coverage', () => {
     expect(new URL(getRewrittenUrl(response) ?? '').searchParams.get('returnTo')).toBe('/workshop/create?untrusted=1');
     expect(response.headers.get('location')).toBeNull();
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('x-daoyuan-zone')).toBe('workshop');
     expect(response.headers.get('x-robots-tag'))
       .toBe('noindex, nofollow, noarchive');
@@ -383,7 +378,7 @@ describe('Workshop access Proxy coverage', () => {
     expect(new URL(getRewrittenUrl(response) ?? '').pathname).toBe(destination);
     expect(response.headers.get('retry-after')).toBe(retryAfter);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
   });
 
   it('uses the RSC media type that remains visible after Proxy strips Flight headers', async () => {
@@ -447,7 +442,7 @@ describe('Workshop access Proxy coverage', () => {
       message: expect.any(String),
     } });
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('x-daoyuan-zone')).toBe('workshop');
     expect(response.headers.get('x-robots-tag'))
       .toBe('noindex, nofollow, noarchive');
@@ -464,7 +459,7 @@ describe('Workshop access Proxy coverage', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('x-middleware-next')).toBe('1');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('x-daoyuan-zone')).toBe('workshop');
     expect(response.headers.get('x-robots-tag'))
       .toBe('noindex, nofollow, noarchive');
@@ -491,8 +486,7 @@ describe('Workshop access Proxy coverage', () => {
     });
     const proxy = createWorkshopAccessProxy({
       readAccess: (request) => policy(request, {
-        VERCEL_ENV: 'production',
-        FLAGS: 'configured-for-test',
+        DAOYUAN_ENVIRONMENT: 'production',
       }),
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
     });
@@ -519,7 +513,7 @@ describe('Workshop access Proxy coverage', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('x-middleware-next')).toBe('1');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBeNull();
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBeNull();
     expect(response.headers.get('x-robots-tag')).toBeNull();
   });
 
@@ -553,8 +547,7 @@ describe('Workshop access Proxy coverage', () => {
     });
     const proxy = createWorkshopAccessProxy({
       readAccess: (request) => policy(request, {
-        VERCEL_ENV: 'production',
-        FLAGS: 'configured-for-test',
+        DAOYUAN_ENVIRONMENT: 'production',
       }),
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
     });
@@ -564,7 +557,6 @@ describe('Workshop access Proxy coverage', () => {
         headers: {
           Authorization: 'DPoP client-credential',
           DPoP: 'client-proof',
-          Cookie: 'vercel-flag-overrides=enabled',
           'X-Workshop-Identity': 'client-supplied',
           'X-Workshop-Access-Granted': 'true',
         },
@@ -585,7 +577,7 @@ describe('registered artifact consumer ingress', () => {
       '/workshop/api/readyz/downloads', '/workshop/api/readyz/registry'];
     for (const environment of ['production', 'preview'] as const) {
       const readAccess = vi.fn(async () => ({ kind: 'denied' as const }));
-      const env = { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', VERCEL_ENV: environment };
+      const env = { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', DAOYUAN_ENVIRONMENT: environment };
       const proxy = createWorkshopAccessProxy({ readAccess, environment: env });
       for (const pathname of databasePaths) {
         expect(unstable_doesMiddlewareMatch({ config: PROXY_CONFIG, url: `https://daoyuan.example${pathname}` })).toBe(true);
@@ -626,42 +618,6 @@ describe('registered artifact consumer ingress', () => {
     }));
     expect(response.status).toBe(401);
     expect(response.headers.get('x-middleware-next')).toBeNull();
-  });
-});
-
-describe('Workflow HTTP callback admission', () => {
-  it('closes Production callbacks with retryable JSON without reading the body, while Preview keeps delegating', async () => {
-    for (const [environment, result] of [
-      ['production', { kind: 'denied' }],
-      ['production', { kind: 'unavailable', reason: 'flags' }],
-      ['production', { kind: 'allowed', source: 'access-flag' }],
-      ['preview', { kind: 'denied' }],
-    ] as const) {
-      const readAccess = vi.fn(async () => result);
-      const env = { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', VERCEL_ENV: environment };
-      const proxy = createWorkshopLocaleProxy(createWorkshopAccessProxy({ readAccess, environment: env }));
-      const path = '/.well-known/workflow/v1/step';
-      expect(unstable_doesMiddlewareMatch({ config: PROXY_CONFIG, url: `https://daoyuan.example${path}` })).toBe(true);
-      const request = workshopRequest(path, { method: 'POST', body: 'signed-workflow-payload' });
-      const response = await proxy(request);
-      expect(request.bodyUsed).toBe(false);
-      expect(await request.text()).toBe('signed-workflow-payload');
-      expect(response.headers.get('x-middleware-rewrite')).toBeNull();
-      if (environment === 'production') {
-        expect(readAccess).toHaveBeenCalledWith(request, env, { allowAnonymous: true });
-        if (result.kind !== 'allowed') {
-          expect(response.status).toBe(503);
-          expect(response.headers.get('retry-after')).toBe('60');
-          expect(response.headers.get('cache-control')).toBe('private, no-store');
-          expect(response.headers.get('x-middleware-next')).toBeNull();
-          expect(await response.json()).toMatchObject({ schemaVersion: 1, data: {
-            code: result.kind === 'denied' ? 'WORKSHOP_ACCESS_DENIED' : 'WORKSHOP_ACCESS_UNAVAILABLE',
-          } });
-          continue;
-        }
-      } else expect(readAccess).not.toHaveBeenCalled();
-      expect(response.headers.get('x-middleware-next')).toBe('1');
-    }
   });
 });
 
@@ -711,7 +667,7 @@ describe('public configuration document', () => {
       const response = await gate.proxy(workshopRequest(pathname, { method }));
       expect(response.headers.get('x-middleware-next')).toBe('1');
       expect(response.headers.get('cache-control')).toBeNull();
-      expect(response.headers.get('vercel-cdn-cache-control')).toBeNull();
+      expect(response.headers.get('cloudflare-cdn-cache-control')).toBeNull();
       expect(response.headers.get('set-cookie')).toBeNull();
       expect(gate.readAccess).not.toHaveBeenCalled();
     }

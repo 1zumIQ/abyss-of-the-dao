@@ -6,6 +6,8 @@
 >
 > Amendment: [Secretless CI quality gate](./2026-07-27-secretless-ci-quality-gate.md) supersedes the original restriction on GitHub Actions/remote blocking gates. Vitest, Workflow Local World, test layering, and provider-test boundaries remain valid.
 >
+> Amendment (2026-10-20): [Retiring the Workshop Vercel target](./2026-10-20-retire-workshop-vercel-target.md) removes the WDK Local World suite of sections 3–5 together with `test:workflow`. Workshop runs three suites: Resolver, unit (including direct orchestration and operation tests), and Cloudflare Workers.
+>
 > Stable specification: [Project structure](../architecture/project-structure.md)
 >
 > Supersedes the Jest decision in section 13 of [Monorepo and Multi-Zones](./2026-07-16-monorepo-turborepo-multi-zone.md); other topology/task/deployment decisions remain unchanged.

@@ -45,7 +45,7 @@ const betaId = `mod:${publisherId}.beta`;
 const baseUrl = 'https://registry-objects.example/';
 const secret = 'cHJldmlldy1jb25zdW1lci1jYWNoZS1yZWZyZXNoLXNlY3JldA';
 const environment = {
-  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', DAOYUAN_ENVIRONMENT: 'preview', VERCEL_ENV: 'preview',
+  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', DAOYUAN_ENVIRONMENT: 'preview',
   DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: secret,
 };
 
@@ -82,7 +82,7 @@ async function publishedRelease(slug: string, version: string) {
 
 it('updates real published projections through content events and retains them for renewal-only events', async () => {
   setCdnCacheAdapter(createResponseStoreCdnCacheAdapter({}));
-  vi.stubEnv('VERCEL_ENV', 'preview'); vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview');
+  vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview');
   const [alpha1, alpha2, beta] = await Promise.all([
     publishedRelease('alpha', '1.0.0'), publishedRelease('alpha', '2.0.0'), publishedRelease('beta', '1.0.0'),
   ]);

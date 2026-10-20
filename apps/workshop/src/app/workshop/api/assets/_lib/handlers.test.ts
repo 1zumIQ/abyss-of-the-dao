@@ -702,7 +702,7 @@ describe('Workshop asset HTTP handlers', () => {
     expect(response.headers.get('cache-control')).toBe(
       'private, max-age=31536000, immutable',
     );
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(response.headers.get('content-security-policy')).toBe("default-src 'none'; sandbox");
     expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');

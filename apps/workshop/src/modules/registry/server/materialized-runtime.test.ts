@@ -125,7 +125,7 @@ function environment(rawPublicKey: Uint8Array) {
         },
       },
     }),
-    VERCEL_ENV: 'development',
+    DAOYUAN_ENVIRONMENT: 'development',
   } as const;
 }
 

@@ -54,7 +54,7 @@ function request(pathname: string, secret = readinessSecret): Request {
 function stubProductionReadinessEnvironment(): void {
   vi.stubEnv('DAOYUAN_PRODUCTION_READINESS_SECRET', readinessSecret);
   vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'true');
-  vi.stubEnv('VERCEL_ENV', 'production');
+  vi.stubEnv('DAOYUAN_ENVIRONMENT', 'production');
 }
 
 beforeEach(() => {
@@ -83,12 +83,12 @@ describe.each(routes)('Workshop $name readiness route', ({
     expect(probe).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({
         DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-        VERCEL_ENV: 'production',
+        DAOYUAN_ENVIRONMENT: 'production',
       }),
     );
     expect(response.status).toBe(204);
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('x-daoyuan-monitor-component')).toBe(component);
     expect(response.headers.get('x-daoyuan-zone')).toBe('workshop');
     expect(response.body).toBeNull();

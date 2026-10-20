@@ -25,7 +25,7 @@ const SESSION_SECRET = Uint8Array.from(
   (_, index) => index + 1,
 );
 export const ENVIRONMENT = Object.freeze({
-  VERCEL_ENV: 'preview',
+  DAOYUAN_ENVIRONMENT: 'preview',
   DAOYUAN_AUTH_SESSION_SECRET: Buffer.from(SESSION_SECRET).toString('base64'),
   DAOYUAN_AUTH_ORIGIN: 'https://preview.daoyuan.example',
 });

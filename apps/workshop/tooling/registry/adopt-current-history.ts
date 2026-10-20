@@ -19,12 +19,6 @@ import {
   WorkshopRegistryHistoryAdoptionError,
 } from '@/modules/registry/server/history-adoption';
 import {
-  createVercelRegistryReadinessBlobPort,
-} from '@/platform/blob/server/vercel-blob-adapter';
-import {
-  resolveWorkshopRuntimeBlobConfig,
-} from '@/platform/blob/server/runtime-config';
-import {
   withWorkshopDb,
 } from '@/platform/database/server';
 import {
@@ -33,6 +27,10 @@ import {
 import {
   createWorkshopRegistryHistoryAdoptionSource,
 } from './history-adoption-source';
+import {
+  createLegacyVercelRegistryReadinessBlobPort,
+  resolveLegacyVercelBlobConfig,
+} from './legacy-vercel-blob';
 
 const { loadEnvConfig } = createRequire(import.meta.url)('@next/env') as typeof NextEnv;
 const workshopAppRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -68,7 +66,7 @@ function targetEnvironment(
 ): Readonly<Record<string, string | undefined>> {
   return Object.freeze({
     ...environment,
-    VERCEL_ENV: target,
+    DAOYUAN_ENVIRONMENT: target,
   });
 }
 
@@ -78,11 +76,11 @@ export async function adoptWorkshopRegistryCurrentHistory(
 ) {
   const targetEnv = targetEnvironment(command.target, environment);
   const publication = resolveWorkshopPublicationRuntimeConfiguration(targetEnv);
-  const blobConfig = resolveWorkshopRuntimeBlobConfig(targetEnv);
+  const blobConfig = resolveLegacyVercelBlobConfig(command.target, targetEnv);
   const source = createWorkshopRegistryHistoryAdoptionSource({
     environment: command.target,
     publicOrigin: publication.publicOrigin,
-    blob: createVercelRegistryReadinessBlobPort(blobConfig),
+    blob: createLegacyVercelRegistryReadinessBlobPort(blobConfig),
     trustedPublicKeys: readDymodTrustedPublicKeyRegistry(targetEnv),
   });
   const persistence = createDrizzleRegistryHistoryAdoptionPersistence({
