@@ -62,8 +62,22 @@ type DecodeResult<Value> =
   | Readonly<{ success: true; data: Value }>
   | Readonly<{ success: false }>;
 
-function isCommittedMutationFailure(code: string): boolean {
-  return code === 'NORMALIZATION_PROVIDER_UNAVAILABLE';
+/**
+ * A 5xx mutation response leaves the outcome uncertain unless its code reports
+ * a definitive failure that committed nothing.
+ */
+export function mutationFailureError(
+  status: number,
+  code: string,
+  message: string,
+  failureId: string | null,
+  retryAfterMilliseconds: number | null = null,
+): DraftMutationRequestError | WorkshopAuthoringApiError {
+  return status >= 500 && code !== 'NORMALIZATION_PROVIDER_UNAVAILABLE'
+    ? new DraftMutationRequestError(message, true, failureId, code)
+    : new WorkshopAuthoringApiError(
+      status, code, message, failureId, retryAfterMilliseconds,
+    );
 }
 
 async function requestDecodedData<Value>(
@@ -139,13 +153,7 @@ async function requestDecodedData<Value>(
     ) {
       throw new DraftRevisionConflictError(message, failureId);
     }
-    if (
-      response.status >= 500
-      && !isCommittedMutationFailure(code)
-    ) {
-      throw new DraftMutationRequestError(message, true, failureId, code);
-    }
-    throw new WorkshopAuthoringApiError(
+    throw mutationFailureError(
       response.status, code, message, failureId,
       parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
     );
