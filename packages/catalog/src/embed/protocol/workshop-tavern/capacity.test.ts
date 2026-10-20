@@ -17,7 +17,7 @@ import {
   workshopTavernSnapshotSchemaV3,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernSnapshotV3,
-} from './workshop-tavern';
+} from './contracts';
 
 function regex() {
   return {

@@ -124,7 +124,7 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/catalog/src/applause/protocol/wire-codecs.ts':
     'applause weekly/ranking/postResponse/error flat legacy and v2 lineage',
   'packages/catalog/src/embed/protocol/embed-messages.ts': 'embed message flat v1 + v2',
-  'packages/catalog/src/embed/protocol/workshop-tavern.ts':
+  'packages/catalog/src/embed/protocol/workshop-tavern/contracts.ts':
     'Tavern raw snapshot v1 and envelope v2/v3/v4, host message v1 failure diagnostic',
   'packages/catalog/src/terms/index/term-index-codec.ts': 'term index flat v1/v2 + envelope v3',
   'packages/catalog-data/src/applause/applause-character-registry.ts':

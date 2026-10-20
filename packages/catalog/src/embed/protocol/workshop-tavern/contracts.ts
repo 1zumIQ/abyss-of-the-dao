@@ -1,4 +1,4 @@
-import { WORKSHOP_TAVERN_READ_LIMITS } from './workshop-tavern-read-limits';
+import { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
@@ -8,20 +8,20 @@ import {
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import { imageSchemaV2 } from '@daoyuan/catalog/images';
-import { EMBED_THEMES } from './embed-theme';
-import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from './workshop-dymod/media-types';
+import { EMBED_THEMES } from '../embed-theme';
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '../workshop-character-regex-contract';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '../workshop-dymod/media-types';
 import {
   workshopDymodEntityDisplayNameSchemaV1,
   workshopDymodPackageDisplayNameSchemaV1,
-} from './workshop-dymod/identity-contracts';
+} from '../workshop-dymod/identity-contracts';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-} from './workshop-registry-authority';
+} from '../workshop-registry-authority';
 
-export { WORKSHOP_TAVERN_READ_LIMITS } from './workshop-tavern-read-limits';
-export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './workshop-character-regex-contract';
+export { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
+export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '../workshop-character-regex-contract';
 
 // This published v1 protocol is a compatibility boundary shared by the
 // independently deployed Workshop and Scripts applications.
