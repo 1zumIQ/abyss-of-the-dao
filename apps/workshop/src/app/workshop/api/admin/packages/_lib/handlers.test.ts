@@ -322,7 +322,7 @@ describe('Workshop moderation HTTP handlers', () => {
       schemaVersion: 1,
       data: {
         code: 'MUTATION_ID_CONFLICT',
-        message: expect.any(String),
+        message: 'The Workshop package moderation mutation ID is already in use',
       },
     });
   });
