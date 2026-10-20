@@ -509,14 +509,6 @@ export async function lockMaintenanceLedgers(
   return lockUsageLedgers(transaction, profileIds);
 }
 
-export function updateLockedUsage(
-  ledgers: Map<string, LockedUsageLedger>,
-  profileId: string,
-  next: Omit<LockedUsageLedger, 'profileId'>,
-): void {
-  ledgers.set(profileId, Object.freeze({ profileId, ...next }));
-}
-
 export function uploadExpiryDueAt(intent: UploadIntentRow): Date | null {
   switch (intent.state) {
     case 'reserved':

@@ -437,25 +437,6 @@ export type RegistryPackageWithdrawalReservationRead =
   }>;
 
 /**
- * Transaction-scoped package withdrawal fence owned by Registry publication.
- *
- * Callers must enter through their normal identity/profile transaction first.
- * The implementation then follows package -> ReleasePublication -> Registry
- * request -> snapshot lock order, matching finalization so a source
- * reservation cannot appear after moderation has checked it.
- */
-export type RegistryPackageWithdrawalReservationPersistence<Transaction> = Readonly<{
-  lockPackageWithdrawalReservation(
-    transaction: Transaction,
-    input: Readonly<{
-      packageRecordId: string;
-      environment: RegistryPublicationEnvironment;
-      trustDomain: RegistryPublicationEnvironment;
-    }>,
-  ): Promise<RegistryPackageWithdrawalReservationRead>;
-}>;
-
-/**
  * Transaction-scoped persistence port. Callers own transaction boundaries;
  * every mutating method is idempotent or throws a stable typed error.
  */
@@ -565,6 +546,14 @@ export interface RegistryPublicationPersistence<Transaction> {
       environment: RegistryPublicationEnvironment;
     }>,
   ): Promise<RegistryReleasePackageProjectionRead | null>;
+  /**
+   * Transaction-scoped package withdrawal fence owned by Registry publication.
+   *
+   * Callers must enter through their normal identity/profile transaction first.
+   * The implementation then follows package -> ReleasePublication -> Registry
+   * request -> snapshot lock order, matching finalization so a source
+   * reservation cannot appear after moderation has checked it.
+   */
   lockPackageWithdrawalReservation(
     transaction: Transaction,
     input: Readonly<{
