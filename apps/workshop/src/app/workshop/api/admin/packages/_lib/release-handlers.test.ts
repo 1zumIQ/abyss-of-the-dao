@@ -195,4 +195,23 @@ describe('Workshop PackageRelease moderation HTTP handlers', () => {
       data: { code: publicCode },
     });
   });
+
+  it('maps release mutation ID reuse with the release-family message', async () => {
+    const routeService = service();
+    vi.mocked(routeService.yankRelease).mockRejectedValueOnce(
+      new WorkshopReleaseModerationError('MUTATION_ID_CONFLICT', 'private detail'),
+    );
+    const response = await handlers(routeService).http.yankRelease(
+      request(command()),
+      params,
+    );
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: {
+        code: 'MUTATION_ID_CONFLICT',
+        message: 'The Workshop moderation mutation ID is already in use',
+      },
+    });
+  });
 });
