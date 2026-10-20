@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { cloudflareServerSentryOptions } from '@daoyuan/monitoring/cloudflare-sentry';
 import * as Sentry from '@sentry/cloudflare';
 import type { CloudflareOptions } from '@sentry/cloudflare';
 import { env } from 'cloudflare:workers';
@@ -9,8 +10,6 @@ import {
   readWorkshopFailureEnvironment,
   readWorkshopSentryDsn,
   sanitizeWorkshopSentryEvent,
-  WORKSHOP_SENTRY_NORMALIZE_DEPTH,
-  WORKSHOP_SENTRY_MAX_VALUE_LENGTH,
   type WorkshopFailureContext,
 } from '@/platform/observability';
 import {
@@ -39,32 +38,10 @@ export function workshopCloudflareSentryOptions(
     : {};
   const dsn = readWorkshopSentryDsn(candidate);
   sentryEnabled = dsn !== null;
-  return dsn === null
-    ? {
-        enabled: false,
-        sendClientReports: false,
-        defaultIntegrations: false,
-        skipOpenTelemetrySetup: true,
-      }
-    : {
-        dsn,
-        environment: readWorkshopFailureEnvironment(candidate),
-        normalizeDepth: WORKSHOP_SENTRY_NORMALIZE_DEPTH,
-        maxValueLength: WORKSHOP_SENTRY_MAX_VALUE_LENGTH,
-        sendDefaultPii: false,
-        sendClientReports: false,
-        enableLogs: false,
-        defaultIntegrations: false,
-        integrations: [Sentry.linkedErrorsIntegration(), Sentry.extraErrorDataIntegration({ depth: WORKSHOP_SENTRY_NORMALIZE_DEPTH })],
-        skipOpenTelemetrySetup: true,
-        enableRpcTracePropagation: false,
-        tracePropagationTargets: [],
-        debug: false,
-        spotlight: false,
-        beforeSend: sanitizeWorkshopSentryEvent,
-        beforeSendTransaction: () => null,
-        beforeBreadcrumb: () => null,
-      };
+  return cloudflareServerSentryOptions(dsn, {
+    environment: readWorkshopFailureEnvironment(candidate),
+    beforeSend: sanitizeWorkshopSentryEvent,
+  });
 }
 
 export function workshopCloudflareWorkflowSentryOptions(

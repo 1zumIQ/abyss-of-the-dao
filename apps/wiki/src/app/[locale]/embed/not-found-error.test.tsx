@@ -32,28 +32,34 @@ describe('embed route error states', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders a click-anywhere close surface for embed 404 pages', async () => {
+  it('renders the shared not-found page in the embed dialog and closes the embed', async () => {
     const user = userEvent.setup();
 
     render(<EmbedNotFound />);
 
     expect(screen.getByTestId('embed-bridge')).toHaveAttribute('data-canonical-path', '/embed/not-found');
-    await user.click(screen.getByRole('button', { name: "Close embedded window" }));
+    expect(screen.getByRole('heading', { name: 'Embedded content not found' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close details' }));
 
     expect(postEmbedClose).toHaveBeenCalledTimes(1);
   });
 
-  it('renders a click-anywhere close surface for embed error pages', async () => {
+  it('reports embed errors with diagnostics, retries and closes the embed', async () => {
     const user = userEvent.setup();
     const error = new Error('boom');
+    const retry = vi.fn();
     const consoleErrorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
-    render(<EmbedError error={error} unstable_retry={vi.fn()} />);
+    render(<EmbedError error={error} unstable_retry={retry} />);
 
     expect(screen.getByTestId('embed-bridge')).toHaveAttribute('data-canonical-path', '/embed/error');
-    expect(consoleErrorSpy).toHaveBeenCalledWith(error);
     expect(postEmbedError).toHaveBeenCalledWith('Wiki embed failed', '/embed/error');
-    await user.click(screen.getByRole('button', { name: "Close embedded window" }));
+    await user.click(await screen.findByText('Diagnostics'));
+    expect(screen.getByText(/Operation: render_embed/u)).toBeInTheDocument();
+    expect(consoleErrorSpy).toHaveBeenCalledWith(expect.stringContaining('render_embed failed'), error);
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(retry).toHaveBeenCalledOnce();
+    await user.click(screen.getByRole('button', { name: 'Close details' }));
 
     expect(postEmbedClose).toHaveBeenCalledTimes(1);
   });

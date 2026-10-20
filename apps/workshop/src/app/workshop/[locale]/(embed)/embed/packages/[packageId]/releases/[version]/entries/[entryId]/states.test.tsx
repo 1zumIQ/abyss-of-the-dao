@@ -33,7 +33,7 @@ describe('Workshop modal embed states', () => {
     expect(postEmbedClose).toHaveBeenCalledOnce();
   });
 
-  it('reports a fixed bounded error and keeps retry available', async () => {
+  it('reports a fixed bounded error with diagnostics and keeps retry available', async () => {
     const retry = vi.fn();
     const error = new Error('private Registry locator');
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -46,7 +46,11 @@ describe('Workshop modal embed states', () => {
       );
     });
     expect(vi.mocked(postEmbedError).mock.calls.flat().join(' ')).not.toContain('private');
-    expect(consoleError).toHaveBeenCalledWith(error);
+    await waitFor(() => {
+      expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('registry.render_embed_entry failed'), error);
+    });
+    fireEvent.click(screen.getByText('Diagnostics'));
+    expect(screen.getByText(/Operation：render_embed_entry/u)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: "Try again" }));
     expect(retry).toHaveBeenCalledOnce();

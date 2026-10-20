@@ -3,15 +3,15 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 
 
-import {
-  WorkshopEmbedStatus,
-} from '@/modules/registry/ui/client/WorkshopEmbedStatus';
+import { EmbedStatus } from '@daoyuan/catalog/embed/ui/status';
+import { FileQuestion } from 'lucide-react';
 
 export default function WorkshopModalEntryEmbedNotFound() {
   const translateCopy = useTranslations(messages);
   return (
-    <WorkshopEmbedStatus
+    <EmbedStatus
       canonicalPath="/workshop/embed/not-found"
+      icon={<FileQuestion strokeWidth={1.5} />}
       title={translateCopy("workshopmodalentryembednotfound.workshopEntryNotFound")}
       description={translateCopy("workshopmodalentryembednotfound.thisReleaseOrEntryDoesNotExistOrDoes")}
     />

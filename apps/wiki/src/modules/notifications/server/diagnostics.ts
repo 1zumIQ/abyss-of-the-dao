@@ -8,6 +8,8 @@ import {
 } from '@daoyuan/monitoring/failure-phase';
 import type { NotificationErrorCode } from '@daoyuan/notifications/contracts';
 
+import { logWikiServerFailure } from '@/platform/observability/server-failure';
+
 export type NotificationFailureSurface = 'api' | 'socket' | 'actor';
 
 type NotificationFailureTarget = Readonly<{
@@ -57,9 +59,8 @@ export function logNotificationFailure(
       ...facts,
       ...(error === undefined ? {} : readFailurePhase(error)),
     };
-    const serialized = JSON.stringify(log);
-    if (record.recovered || cancelled) console.warn(serialized);
-    else console.error(serialized);
+    if (record.recovered || cancelled) console.warn(JSON.stringify(log));
+    else logWikiServerFailure(log, error);
   } catch {
     // Diagnostics never replace the notification response.
   }

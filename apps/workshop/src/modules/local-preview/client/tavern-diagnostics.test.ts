@@ -20,7 +20,7 @@ vi.mock('@sentry/browser', async () => {
 vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 import { loadWorkshopBrowserObservability } from '@/platform/observability/client/loader';
-import { writeWorkshopErrorReportingPreference } from '@/platform/observability/client/error-reporting-preference';
+import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { formatWorkshopFailureDetails } from '@/platform/observability/support';
 import { describeWorkshopTavernClientFailure, reportWorkshopTavernClientFailure } from './tavern-diagnostics';
 import { WorkshopTavernBridgeActionError, WorkshopTavernBridgeTransportError } from './errors';
@@ -33,14 +33,14 @@ function outgoingEvents(): ErrorEvent[] {
 
 beforeAll(async () => {
   window.localStorage.clear();
-  writeWorkshopErrorReportingPreference(true);
+  writeErrorReportingPreference(true);
   loadWorkshopBrowserObservability('true', 'https://public@sentry.example/42', 'preview');
   await vi.dynamicImportSettled();
 });
 
 beforeEach(() => {
   delivered.length = 0;
-  writeWorkshopErrorReportingPreference(true);
+  writeErrorReportingPreference(true);
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -111,7 +111,7 @@ describe('Tavern failure reporting', () => {
     expect(event?.exception?.values).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: 'Error', value: 'private token' }),
     ]));
-    writeWorkshopErrorReportingPreference(false);
+    writeErrorReportingPreference(false);
     reportWorkshopTavernClientFailure(new WorkshopTavernBridgeTransportError('prepare', 'timeout'), 'tavern_prepare_apply');
     await getClient()!.flush(1_000);
     expect(outgoingEvents()).toHaveLength(1);

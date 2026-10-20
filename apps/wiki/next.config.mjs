@@ -156,6 +156,9 @@ const nextConfig = {
   compiler: {
     // Only the entrance styles precede the cacheable application stylesheet.
     defineServer: { 'process.env.DAOYUAN_APP_ENTRANCE_CSS': appEntranceCss },
+    define: {
+      'process.env.NEXT_PUBLIC_DAOYUAN_WIKI_ENVIRONMENT': process.env.DAOYUAN_ENVIRONMENT ?? 'unknown',
+    },
   },
   experimental: {
     staleTimes: {

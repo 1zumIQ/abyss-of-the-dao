@@ -1,5 +1,9 @@
 import { redactUrlQueries } from '@daoyuan/monitoring/redaction';
 
+/** SDK normalization depth and exception message length shared by every Sentry client. */
+export const SENTRY_NORMALIZE_DEPTH = 8;
+export const SENTRY_MAX_VALUE_LENGTH = 16_384;
+
 /** Canonical public HTTPS destination accepted by all Sentry reporting boundaries. */
 export function parseSentryDsn(value: unknown): string | null {
   if (typeof value !== 'string' || value.length > 2_048) return null;
@@ -20,6 +24,15 @@ export function parseSentryDsn(value: unknown): string | null {
   } catch {
     return null;
   }
+}
+
+/** A deployment's reporter is configured only when its flag is exactly `true` and the DSN is valid. */
+export function readEnabledSentryDsn(
+  enabled: string | undefined,
+  dsn: string | undefined,
+): string | null {
+  if (enabled !== 'true') return null;
+  return parseSentryDsn(dsn);
 }
 
 /** Diagnostic facts for a consented error, without reading browser storage or page content. */

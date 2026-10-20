@@ -13,7 +13,7 @@ import {
   ReviewDataFailure,
   ReviewStaleData,
 } from '@/modules/review/ui/client/review-data-failure';
-import { StatePanel } from '@/modules/shell/static-ui/StatePanel';
+import { StatePanel } from '@daoyuan/ui/state-panel';
 
 import { useReviewPublication } from './hooks';
 import { reviewPublicationPagePath } from '@/modules/review/ui/routes';
