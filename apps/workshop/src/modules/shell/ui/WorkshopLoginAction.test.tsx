@@ -237,6 +237,7 @@ describe('Workshop login surfaces', () => {
 
   it('cancels inline login, rejects a late callback, and requires fresh consent for another attempt', async () => {
     const refresh = vi.fn();
+    const retry = vi.fn();
     mockUseRouter.mockReturnValue({ refresh });
     const requests = captureSubmittedStarts();
     let authorized = false;
@@ -250,13 +251,20 @@ describe('Workshop login surfaces', () => {
     await act(async () => {
       render(
         <WorkshopBrowserAuthProvider>
-          <WorkshopLoginAction returnTo="/workshop" />
+          <WorkshopLoginAction
+            returnTo="/workshop"
+            secondaryAction={<button type="button" onClick={retry}>Reload data</button>}
+          />
         </WorkshopBrowserAuthProvider>,
       );
     });
+    expect(screen.getByRole('button', { name: 'Reload data' })).toBeEnabled();
     await acceptAndLogin();
+    expect(screen.queryByRole('button', { name: 'Reload data' })).not.toBeInTheDocument();
     const previousRequestId = requests[0]!.requestId;
     fireEvent.click(screen.getByRole('button', { name: "Cancel sign-in" }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reload data' }));
+    expect(retry).toHaveBeenCalledOnce();
     expect(screen.getByRole('checkbox')).not.toBeChecked();
     expect(screen.getByRole('button', { name: "Sign in with Discord" })).toBeDisabled();
     expect(screen.queryByRole('button', { name: "Cancel sign-in" })).not.toBeInTheDocument();
