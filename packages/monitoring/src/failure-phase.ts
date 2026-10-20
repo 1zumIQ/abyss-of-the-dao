@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { isFrameworkControlFlow, traceOperation } from '@daoyuan/monitoring/tracing';
+import { isFrameworkControlFlow, redactUrlQueries, traceOperation } from '@daoyuan/monitoring/tracing';
 
 export type FailurePhase = Readonly<{ phase: string; durationMs: number }>;
 
@@ -146,8 +146,10 @@ function errorName(error: object): string {
   return 'Object';
 }
 
-function boundedText(value: string): string {
-  return value.length <= MAX_TEXT_LENGTH ? value : `${value.slice(0, MAX_TEXT_LENGTH)}…`;
+/** Redacts URL queries, then bounds the text. */
+function loggedText(value: string): string {
+  const redacted = redactUrlQueries(value);
+  return redacted.length <= MAX_TEXT_LENGTH ? redacted : `${redacted.slice(0, MAX_TEXT_LENGTH)}…`;
 }
 
 // V8 exposes `stack` through one shared accessor and DOMException its `message`
@@ -165,7 +167,7 @@ function readText(error: object, key: 'message' | 'stack'): string | undefined {
       if (property === undefined) continue;
       const value: unknown = 'value' in property ? property.value
         : ENGINE_ACCESSORS.has(property.get) ? property.get!.call(error) : undefined;
-      return typeof value === 'string' ? boundedText(value) : undefined;
+      return typeof value === 'string' ? loggedText(value) : undefined;
     }
   } catch {
     // A throwing accessor or proxy leaves the text unavailable.
@@ -174,7 +176,7 @@ function readText(error: object, key: 'message' | 'stack'): string | undefined {
 }
 
 function jsonValue(value: unknown, ancestors: readonly object[]): unknown {
-  if (typeof value === 'string') return boundedText(value);
+  if (typeof value === 'string') return loggedText(value);
   if (typeof value === 'number' || typeof value === 'boolean' || value === null) return value;
   if (typeof value === 'bigint') return value.toString();
   if (typeof value !== 'object') return undefined;
@@ -217,7 +219,7 @@ function serializeCause(cause: unknown, ancestors: readonly object[]): Serialize
 }
 
 function serializeValue(value: unknown, ancestors: readonly object[]): SerializedFailure {
-  if (!isObject(value)) return { name: value === null ? 'null' : typeof value, message: boundedText(String(value)) };
+  if (!isObject(value)) return { name: value === null ? 'null' : typeof value, message: loggedText(String(value)) };
   const nested = [...ancestors, value];
   const stack = readText(value, 'stack');
   const properties = ownProperties(value, nested, ERROR_FIELDS);

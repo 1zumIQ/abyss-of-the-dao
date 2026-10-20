@@ -3,6 +3,7 @@ import 'server-only';
 import { tracing } from 'cloudflare:workers';
 
 import { isFrameworkControlFlow, type OperationAttributes } from '#monitoring/control-flow';
+import { redactUrlQueries } from '#monitoring/redaction';
 
 export function traceOperation<Result>(
   name: string,
@@ -18,8 +19,12 @@ export function traceOperation<Result>(
         span.setStatus({ code: 'error' });
         try {
           span.recordException(error instanceof Error
-            ? { name: error.name, message: error.message, ...(error.stack === undefined ? {} : { stack: error.stack }) }
-            : { message: String(error) });
+            ? {
+              name: error.name,
+              message: redactUrlQueries(error.message),
+              ...(error.stack === undefined ? {} : { stack: redactUrlQueries(error.stack) }),
+            }
+            : { message: redactUrlQueries(String(error)) });
         } catch {
           // Tracing never replaces the operation's own error.
         }
