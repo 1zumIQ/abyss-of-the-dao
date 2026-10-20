@@ -97,27 +97,31 @@ function WorkshopAuthenticationFailure({
     title = translateCopy("workshopauthenticationfailure.signInToContinueTo", { value1: String(scopeLabel) });
     description = translateCopy("workshopauthenticationfailure.usesTheSameDiscordSessionAsTheWiki", { value1: String(scopeLabel) });
     action = (
-      <WorkshopLoginAction
-        className="c-button c-button--outline c-button--lg"
-        returnTo={returnTo}
-      />
+      <div className="c-workshop-access-actions">
+        <WorkshopLoginAction
+          className="c-button c-button--outline c-button--lg"
+          returnTo={returnTo}
+        />
+      </div>
     );
   } else if (reconciliation === 'mismatch') {
     title = translateCopy("workshopauthenticationfailure.signInStateIsOutOfSync");
     description = translateCopy("workshopauthenticationfailure.theBrowserShowsAConnectionButTheServerDid");
     action = (
-      <>
-        <RefreshActionButton
-          label={translateCopy("workshopauthenticationfailure.reload")}
-          onClick={onRetry}
-          presentation="label"
-        />
+      <div className="c-workshop-access-actions">
         <WorkshopLoginAction
           className="c-button c-button--outline"
           returnTo={returnTo}
+          secondaryAction={(
+            <RefreshActionButton
+              label={translateCopy("workshopauthenticationfailure.reload")}
+              onClick={onRetry}
+              presentation="label"
+            />
+          )}
         >
           {translateCopy("workshopauthenticationfailure.signInAgain")}</WorkshopLoginAction>
-      </>
+      </div>
     );
   } else if (
     snapshot.status === 'error'
