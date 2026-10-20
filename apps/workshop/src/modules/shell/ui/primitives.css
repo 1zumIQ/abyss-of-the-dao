@@ -902,7 +902,6 @@ button.c-stat:hover {
 
   .c-list-pagination--outline .c-button {
     flex: 1 1 auto;
-    min-height: 2.75rem;
   }
 }
 
@@ -1020,22 +1019,6 @@ button.c-stat:hover {
 
 /* Mobile below 40rem. */
 @media (max-width: 40rem) {
-  /* Touch minimums apply to ordinary and icon controls. Compact xs, sm, and icon-xs buttons retain their designed heights for dense actions. */
-  .c-button,
-  .c-input,
-  .c-select,
-  .c-menu__item,
-  [data-slot="input"],
-  [data-slot="native-select"]:not([data-size="sm"]),
-  [data-slot="select-trigger"]:not([data-size="sm"]),
-  [data-slot="button"]:not([data-size="xs"]):not([data-size="sm"]):not([data-size="icon-xs"]) {
-    min-block-size: 2.75rem;
-  }
-
-  [data-slot="button"][data-size^="icon"]:not([data-size="icon-xs"]) {
-    min-inline-size: 2.75rem;
-  }
-
   .c-page-head {
     align-items: stretch;
     flex-direction: column;
@@ -1099,7 +1082,8 @@ button.c-stat:hover {
   justify-content: center;
   gap: var(--space-2);
   inline-size: fit-content;
-  min-block-size: 2.75rem;
+  /* Matches the sm copy button below. */
+  min-block-size: 1.75rem;
   margin-inline: auto;
   padding-inline: var(--space-4);
   border-radius: var(--radius-full);
@@ -1143,7 +1127,6 @@ button.c-stat:hover {
 }
 
 .c-workshop-copy-button {
-  min-block-size: 2.75rem;
   max-inline-size: 100%;
   gap: var(--space-2);
   padding-inline: var(--space-5);
@@ -1203,5 +1186,29 @@ button.c-stat:hover {
   .c-workshop-copy-button[data-state="failed"] {
     border-color: LinkText;
     color: LinkText;
+  }
+}
+
+/* Touch targets below 40rem. This is the only Workshop 2.75rem control floor; desktop keeps the
+   @daoyuan/ui Button size scale. Compact xs, sm, and icon-xs buttons retain their designed
+   heights for dense actions. It follows the primitives above so it wins their size declarations. */
+@media (max-width: 40rem) {
+  .c-button,
+  .c-input,
+  .c-select,
+  .c-menu__item,
+  .c-workshop-copy-button,
+  .c-workshop-failure-details > summary,
+  .c-workshop-overlay__close,
+  [data-slot="input"],
+  [data-slot="native-select"]:not([data-size="sm"]),
+  [data-slot="select-trigger"]:not([data-size="sm"]),
+  [data-slot="button"]:not([data-size="xs"]):not([data-size="sm"]):not([data-size="icon-xs"]) {
+    min-block-size: 2.75rem;
+  }
+
+  .c-workshop-overlay__close,
+  [data-slot="button"][data-size^="icon"]:not([data-size="icon-xs"]) {
+    min-inline-size: 2.75rem;
   }
 }

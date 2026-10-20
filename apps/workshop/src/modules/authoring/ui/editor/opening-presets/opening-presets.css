@@ -220,12 +220,6 @@
   background: var(--panel-raised);
 }
 
-.c-opening-item__actions button,
-.c-opening-list__actions button {
-  min-width: 2.75rem;
-  min-height: 2.75rem;
-}
-
 .c-opening-preview__head {
   display: flex;
   align-items: center;
