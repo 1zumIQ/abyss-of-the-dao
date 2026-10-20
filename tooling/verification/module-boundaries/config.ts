@@ -1,3 +1,4 @@
+import { appImportPath, deriveAppEntries } from './app-entries.ts';
 import { derivePackageEntries } from './package-entries.ts';
 
 export type ModuleRuntimeKind =
@@ -18,6 +19,21 @@ export type PublicEntryDefinition = {
     importPath: string;
   }>[];
   runtimeKind: ModuleRuntimeKind;
+};
+
+/**
+ * An app-owned public entry. The import paths follow from the files and the
+ * source root defaults to the entry file's directory.
+ */
+export type AppEntryDefinition = {
+  id: string;
+  entryFile: string;
+  runtimeKind: ModuleRuntimeKind;
+  /** The area owns only the entry file, not its directory. */
+  singleFile?: true;
+  /** An area root other than the entry file's directory. */
+  sourceRoot?: string;
+  additionalEntryFiles?: readonly string[];
 };
 
 export type PrivateAreaDefinition = {
@@ -64,903 +80,295 @@ export type ModuleBoundaryConfig = {
  * contract of the repository. Entries whose location is defined by a package's
  * exports map are generated at module load from that package.json, so the
  * registered import surface cannot drift from what consumers can actually
- * import. App-owned entries (wiki, workshop, scripts modules, check-ip) and
- * curated edges have no package manifest to derive from and are listed here.
+ * import. App-owned entries (wiki, workshop, scripts modules, check-ip) list
+ * only their id, files and runtime kind; deriveAppEntries fills in import paths
+ * and source roots. Curated edges are listed here.
  */
 
-const corePublicEntries: PublicEntryDefinition[] = [
-  {
-    id: 'platform.navigation',
-    sourceRoot: 'apps/wiki/src/platform/navigation',
-    entryFile: 'apps/wiki/src/platform/navigation/public-route.ts',
-    importPath: '@/platform/navigation/public-route',
-    runtimeKind: 'browser-safe',
-  },
-  {
-    id: 'workshop.navigation',
-    sourceRoot: 'apps/workshop/src/platform/navigation',
-    entryFile: 'apps/workshop/src/platform/navigation/public-page-route.ts',
-    importPath: '@/platform/navigation/public-page-route',
-    runtimeKind: 'browser-safe',
-  },
+const corePublicEntries = deriveAppEntries([
+  { id: 'platform.navigation', entryFile: 'apps/wiki/src/platform/navigation/public-route.ts', runtimeKind: 'browser-safe' },
+  { id: 'workshop.navigation', entryFile: 'apps/workshop/src/platform/navigation/public-page-route.ts', runtimeKind: 'browser-safe' },
   {
     id: 'shared.ui',
-    sourceRoot: 'apps/wiki/src/shared/ui',
     entryFile: 'apps/wiki/src/shared/ui/ActionDrawer.tsx',
-    importPath: '@/shared/ui/ActionDrawer',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/shared/ui/CatalogResultsState.tsx',
-        importPath: '@/shared/ui/CatalogResultsState',
-      },
-      {
-        entryFile: 'apps/wiki/src/shared/ui/CatalogSearchControls.tsx',
-        importPath: '@/shared/ui/CatalogSearchControls',
-      },
-      {
-        entryFile: 'apps/wiki/src/shared/ui/grid-metrics.ts',
-        importPath: '@/shared/ui/grid-metrics',
-      },
-      {
-        entryFile: 'apps/wiki/src/shared/ui/LoadingSkeleton.tsx',
-        importPath: '@/shared/ui/LoadingSkeleton',
-      },
-      {
-        entryFile: 'apps/wiki/src/shared/ui/PillButton.tsx',
-        importPath: '@/shared/ui/PillButton',
-      },
-      {
-        entryFile: 'apps/wiki/src/shared/ui/SearchHighlight.tsx',
-        importPath: '@/shared/ui/SearchHighlight',
-      },
-      {
-        entryFile: 'apps/wiki/src/shared/ui/WikiMainNavigationLink.tsx',
-        importPath: '@/shared/ui/WikiMainNavigationLink',
-      },
-      {
-        entryFile: 'apps/wiki/src/shared/ui/useHydrated.ts',
-        importPath: '@/shared/ui/useHydrated',
-      },
+    runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/wiki/src/shared/ui/CatalogResultsState.tsx',
+      'apps/wiki/src/shared/ui/CatalogSearchControls.tsx',
+      'apps/wiki/src/shared/ui/grid-metrics.ts',
+      'apps/wiki/src/shared/ui/LoadingSkeleton.tsx',
+      'apps/wiki/src/shared/ui/PillButton.tsx',
+      'apps/wiki/src/shared/ui/SearchHighlight.tsx',
+      'apps/wiki/src/shared/ui/WikiMainNavigationLink.tsx',
+      'apps/wiki/src/shared/ui/useHydrated.ts',
     ],
-    runtimeKind: 'client'
   },
-  {
-    id: 'platform.http',
-    sourceRoot: 'apps/wiki/src/platform/http',
-    entryFile: 'apps/wiki/src/platform/http/index.ts',
-    importPath: '@/platform/http',
-    runtimeKind: 'browser-safe'
-  },
-  {
-    id: 'platform.http.server',
-    sourceRoot: 'apps/wiki/src/platform/http/server',
-    entryFile: 'apps/wiki/src/platform/http/server/index.ts',
-    importPath: '@/platform/http/server',
-    runtimeKind: 'server'
-  },
-  {
-    id: 'platform.redis',
-    sourceRoot: 'apps/wiki/src/platform/redis',
-    entryFile: 'apps/wiki/src/platform/redis/index.ts',
-    importPath: '@/platform/redis',
-    runtimeKind: 'browser-safe'
-  },
-  {
-    id: 'platform.redis.server',
-    sourceRoot: 'apps/wiki/src/platform/redis/server',
-    entryFile: 'apps/wiki/src/platform/redis/server/index.ts',
-    importPath: '@/platform/redis/server',
-    runtimeKind: 'server'
-  },
-  {
-    id: 'auth.config',
-    sourceRoot: 'apps/wiki/src/modules/auth/config',
-    entryFile: 'apps/wiki/src/modules/auth/config/index.ts',
-    importPath: '@/modules/auth/config',
-    runtimeKind: 'browser-safe'
-  },
+  { id: 'platform.http', entryFile: 'apps/wiki/src/platform/http/index.ts', runtimeKind: 'browser-safe' },
+  { id: 'platform.http.server', entryFile: 'apps/wiki/src/platform/http/server/index.ts', runtimeKind: 'server' },
+  { id: 'platform.redis', entryFile: 'apps/wiki/src/platform/redis/index.ts', runtimeKind: 'browser-safe' },
+  { id: 'platform.redis.server', entryFile: 'apps/wiki/src/platform/redis/server/index.ts', runtimeKind: 'server' },
+  { id: 'auth.config', entryFile: 'apps/wiki/src/modules/auth/config/index.ts', runtimeKind: 'browser-safe' },
   {
     id: 'auth.client',
-    sourceRoot: 'apps/wiki/src/modules/auth/client',
     entryFile: 'apps/wiki/src/modules/auth/client/index.ts',
-    importPath: '@/modules/auth/client',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/auth/client/AuthProvider.tsx',
-        importPath: '@/modules/auth/client/AuthProvider',
-      }
+    runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/auth/client/AuthProvider.tsx',
     ],
-    runtimeKind: 'client'
   },
-  {
-    id: 'auth.ui',
-    sourceRoot: 'apps/wiki/src/modules/auth/ui',
-    entryFile: 'apps/wiki/src/modules/auth/ui/DiscordAuthDialogs.tsx',
-    importPath: '@/modules/auth/ui/DiscordAuthDialogs',
-    runtimeKind: 'client'
-  },
-  {
-    id: 'auth.session.server',
-    sourceRoot: 'apps/wiki/src/modules/auth/session/server',
-    entryFile: 'apps/wiki/src/modules/auth/session/server/index.ts',
-    importPath: '@/modules/auth/session/server',
-    runtimeKind: 'server'
-  },
-  {
-    id: 'auth.discord-oauth.server',
-    sourceRoot: 'apps/wiki/src/modules/auth/discord-oauth/server',
-    entryFile: 'apps/wiki/src/modules/auth/discord-oauth/server/index.ts',
-    importPath: '@/modules/auth/discord-oauth/server',
-    runtimeKind: 'server'
-  },
-  {
-    id: 'auth.embed-session.server',
-    sourceRoot: 'apps/wiki/src/modules/auth/embed-session/server',
-    entryFile: 'apps/wiki/src/modules/auth/embed-session/server/index.ts',
-    importPath: '@/modules/auth/embed-session/server',
-    runtimeKind: 'server'
-  },
-  {
-    id: 'auth.external-embed.server',
-    sourceRoot: 'apps/wiki/src/modules/auth/external-embed/server',
-    entryFile: 'apps/wiki/src/modules/auth/external-embed/server/index.ts',
-    importPath: '@/modules/auth/external-embed/server',
-    runtimeKind: 'server'
-  },
-  {
-    id: 'auth.dpop-consumer.server',
-    sourceRoot: 'apps/wiki/src/modules/auth/dpop-consumer/server',
-    entryFile: 'apps/wiki/src/modules/auth/dpop-consumer/server/index.ts',
-    importPath: '@/modules/auth/dpop-consumer/server',
-    runtimeKind: 'server'
-  },
-  {
-    id: 'auth.server',
-    sourceRoot: 'apps/wiki/src/modules/auth/server',
-    entryFile: 'apps/wiki/src/modules/auth/server/index.ts',
-    importPath: '@/modules/auth/server',
-    runtimeKind: 'server'
-  },
-  {
-    id: 'auth.server.principal',
-    sourceRoot: 'apps/wiki/src/modules/auth/server/principal',
-    entryFile: 'apps/wiki/src/modules/auth/server/principal/index.ts',
-    importPath: '@/modules/auth/server/principal',
-    runtimeKind: 'server'
-  },
-  {
-    id: 'catalog.character.query',
-    sourceRoot: 'apps/wiki/src/modules/catalog/character/query',
-    entryFile: 'apps/wiki/src/modules/catalog/character/query/index.ts',
-    importPath: '@/modules/catalog/character/query',
-    runtimeKind: 'server'
-  },
-  {
-    id: 'catalog.images.server',
-    sourceRoot: 'apps/wiki/src/modules/catalog/images/server',
-    entryFile:
-      'apps/wiki/src/modules/catalog/images/server/managed-image-origin.ts',
-    importPath:
-      '@/modules/catalog/images/server/managed-image-origin',
-    runtimeKind: 'server'
-  },
+  { id: 'auth.ui', entryFile: 'apps/wiki/src/modules/auth/ui/DiscordAuthDialogs.tsx', runtimeKind: 'client' },
+  { id: 'auth.session.server', entryFile: 'apps/wiki/src/modules/auth/session/server/index.ts', runtimeKind: 'server' },
+  { id: 'auth.discord-oauth.server', entryFile: 'apps/wiki/src/modules/auth/discord-oauth/server/index.ts', runtimeKind: 'server' },
+  { id: 'auth.embed-session.server', entryFile: 'apps/wiki/src/modules/auth/embed-session/server/index.ts', runtimeKind: 'server' },
+  { id: 'auth.external-embed.server', entryFile: 'apps/wiki/src/modules/auth/external-embed/server/index.ts', runtimeKind: 'server' },
+  { id: 'auth.dpop-consumer.server', entryFile: 'apps/wiki/src/modules/auth/dpop-consumer/server/index.ts', runtimeKind: 'server' },
+  { id: 'auth.server', entryFile: 'apps/wiki/src/modules/auth/server/index.ts', runtimeKind: 'server' },
+  { id: 'auth.server.principal', entryFile: 'apps/wiki/src/modules/auth/server/principal/index.ts', runtimeKind: 'server' },
+  { id: 'catalog.character.query', entryFile: 'apps/wiki/src/modules/catalog/character/query/index.ts', runtimeKind: 'server' },
+  { id: 'catalog.images.server', entryFile: 'apps/wiki/src/modules/catalog/images/server/managed-image-origin.ts', runtimeKind: 'server' },
   {
     id: 'catalog.character.ui',
-    sourceRoot: 'apps/wiki/src/modules/catalog/character/ui',
     entryFile: 'apps/wiki/src/modules/catalog/character/ui/index.ts',
-    importPath: '@/modules/catalog/character/ui',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/character/ui/TextAvatar.tsx',
-        importPath: '@/modules/catalog/character/ui/TextAvatar',
-      }
+    runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/character/ui/TextAvatar.tsx',
     ],
-    runtimeKind: 'client'
   },
-  {
-    id: 'catalog.character.contracts',
-    sourceRoot: 'apps/wiki/src/modules/catalog/character/contracts',
-    entryFile: 'apps/wiki/src/modules/catalog/character/contracts/index.ts',
-    importPath: '@/modules/catalog/character/contracts',
-    runtimeKind: 'browser-safe'
-  },
-  {
-    id: 'catalog.version.server',
-    sourceRoot: 'apps/wiki/src/modules/catalog/version',
-    entryFile: 'apps/wiki/src/modules/catalog/version/server.ts',
-    importPath: '@/modules/catalog/version/server',
-    runtimeKind: 'server'
-  },
-  {
-    id: 'catalog.lore.query',
-    sourceRoot: 'apps/wiki/src/modules/catalog/lore/query',
-    entryFile: 'apps/wiki/src/modules/catalog/lore/query/index.ts',
-    importPath: '@/modules/catalog/lore/query',
-    runtimeKind: 'server'
-  },
-  {
-    id: 'catalog.lore.ui',
-    sourceRoot: 'apps/wiki/src/modules/catalog/lore/ui',
-    entryFile: 'apps/wiki/src/modules/catalog/lore/ui/LoreSearchNavigation.tsx',
-    importPath: '@/modules/catalog/lore/ui/LoreSearchNavigation',
-    runtimeKind: 'client'
-  },
-  {
-    id: 'catalog.fortune.routes',
-    sourceRoot: 'apps/wiki/src/modules/catalog/fortune/routes',
-    entryFile: 'apps/wiki/src/modules/catalog/fortune/routes/index.ts',
-    importPath: '@/modules/catalog/fortune/routes',
-    runtimeKind: 'browser-safe'
-  },
-  {
-    id: 'catalog.fortune.query',
-    sourceRoot: 'apps/wiki/src/modules/catalog/fortune/query',
-    entryFile: 'apps/wiki/src/modules/catalog/fortune/query/index.ts',
-    importPath: '@/modules/catalog/fortune/query',
-    runtimeKind: 'server'
-  },
-  {
-    id: 'catalog.fortune.ui',
-    sourceRoot: 'apps/wiki/src/modules/catalog/fortune/ui',
-    entryFile: 'apps/wiki/src/modules/catalog/fortune/ui/index.ts',
-    importPath: '@/modules/catalog/fortune/ui',
-    runtimeKind: 'client'
-  },
-  {
-    id: 'catalog.applause.application',
-    sourceRoot: 'apps/wiki/src/modules/catalog/applause/application',
-    entryFile: 'apps/wiki/src/modules/catalog/applause/application/index.ts',
-    importPath: '@/modules/catalog/applause/application',
-    runtimeKind: 'browser-safe'
-  },
+  { id: 'catalog.character.contracts', entryFile: 'apps/wiki/src/modules/catalog/character/contracts/index.ts', runtimeKind: 'browser-safe' },
+  { id: 'catalog.version.server', entryFile: 'apps/wiki/src/modules/catalog/version/server.ts', runtimeKind: 'server' },
+  { id: 'catalog.lore.query', entryFile: 'apps/wiki/src/modules/catalog/lore/query/index.ts', runtimeKind: 'server' },
+  { id: 'catalog.lore.ui', entryFile: 'apps/wiki/src/modules/catalog/lore/ui/LoreSearchNavigation.tsx', runtimeKind: 'client' },
+  { id: 'catalog.fortune.routes', entryFile: 'apps/wiki/src/modules/catalog/fortune/routes/index.ts', runtimeKind: 'browser-safe' },
+  { id: 'catalog.fortune.query', entryFile: 'apps/wiki/src/modules/catalog/fortune/query/index.ts', runtimeKind: 'server' },
+  { id: 'catalog.fortune.ui', entryFile: 'apps/wiki/src/modules/catalog/fortune/ui/index.ts', runtimeKind: 'client' },
+  { id: 'catalog.applause.application', entryFile: 'apps/wiki/src/modules/catalog/applause/application/index.ts', runtimeKind: 'browser-safe' },
   {
     id: 'catalog.applause.client',
-    sourceRoot: 'apps/wiki/src/modules/catalog/applause/client',
     entryFile: 'apps/wiki/src/modules/catalog/applause/client/ApplauseProvider.tsx',
-    importPath: '@/modules/catalog/applause/client/ApplauseProvider',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/applause/client/ApplauseCoreBoundary.tsx',
-        importPath: '@/modules/catalog/applause/client/ApplauseCoreBoundary',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/applause/client/auth-events.ts',
-        importPath: '@/modules/catalog/applause/client/auth-events',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/applause/client/client-store-contract.ts',
-        importPath: '@/modules/catalog/applause/client/client-store-contract',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/applause/client/ui-dependencies.tsx',
-        importPath: '@/modules/catalog/applause/client/ui-dependencies',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/applause/client/display.ts',
-        importPath: '@/modules/catalog/applause/client/display',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/applause/client/feedback-events.ts',
-        importPath: '@/modules/catalog/applause/client/feedback-events',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/applause/client/feedback-presentation.ts',
-        importPath: '@/modules/catalog/applause/client/feedback-presentation',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/applause/client/long-press-events.ts',
-        importPath: '@/modules/catalog/applause/client/long-press-events',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/applause/client/quota.ts',
-        importPath: '@/modules/catalog/applause/client/quota',
-      }
+    runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/applause/client/ApplauseCoreBoundary.tsx',
+      'apps/wiki/src/modules/catalog/applause/client/auth-events.ts',
+      'apps/wiki/src/modules/catalog/applause/client/client-store-contract.ts',
+      'apps/wiki/src/modules/catalog/applause/client/ui-dependencies.tsx',
+      'apps/wiki/src/modules/catalog/applause/client/display.ts',
+      'apps/wiki/src/modules/catalog/applause/client/feedback-events.ts',
+      'apps/wiki/src/modules/catalog/applause/client/feedback-presentation.ts',
+      'apps/wiki/src/modules/catalog/applause/client/long-press-events.ts',
+      'apps/wiki/src/modules/catalog/applause/client/quota.ts',
     ],
-    runtimeKind: 'client'
   },
   {
     id: 'catalog.applause.ui',
-    sourceRoot: 'apps/wiki/src/modules/catalog/applause/ui',
     entryFile: 'apps/wiki/src/modules/catalog/applause/ui/index.ts',
-    importPath: '@/modules/catalog/applause/ui',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/applause/ui/rankings/index.ts',
-        importPath: '@/modules/catalog/applause/ui/rankings',
-      }
+    runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/applause/ui/rankings/index.ts',
     ],
-    runtimeKind: 'client'
   },
-  {
-    id: 'catalog.applause.embed',
-    sourceRoot: 'apps/wiki/src/modules/catalog/applause/embed',
-    entryFile: 'apps/wiki/src/modules/catalog/applause/embed/index.ts',
-    importPath: '@/modules/catalog/applause/embed',
-    runtimeKind: 'client'
-  },
+  { id: 'catalog.applause.embed', entryFile: 'apps/wiki/src/modules/catalog/applause/embed/index.ts', runtimeKind: 'client' },
   {
     id: 'catalog.applause.server',
-    sourceRoot: 'apps/wiki/src/modules/catalog/applause/server',
     entryFile: 'apps/wiki/src/modules/catalog/applause/server/index.ts',
-    importPath: '@/modules/catalog/applause/server',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/applause/server/ranking-cache.ts',
-        importPath: '@/modules/catalog/applause/server/ranking-cache',
-      }
+    runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/applause/server/ranking-cache.ts',
     ],
-    runtimeKind: 'server'
   },
-  {
-    id: 'catalog.applause.build',
-    sourceRoot: 'apps/wiki/src/modules/catalog/applause/build',
-    entryFile: 'apps/wiki/src/modules/catalog/applause/build/index.ts',
-    importPath: '@/modules/catalog/applause/build',
-    runtimeKind: 'build'
-  },
-  {
-    id: 'catalog.sharing.domain',
-    sourceRoot: 'apps/wiki/src/modules/catalog/sharing/domain',
-    entryFile: 'apps/wiki/src/modules/catalog/sharing/domain/index.ts',
-    importPath: '@/modules/catalog/sharing/domain',
-    runtimeKind: 'browser-safe'
-  },
+  { id: 'catalog.applause.build', entryFile: 'apps/wiki/src/modules/catalog/applause/build/index.ts', runtimeKind: 'build' },
+  { id: 'catalog.sharing.domain', entryFile: 'apps/wiki/src/modules/catalog/sharing/domain/index.ts', runtimeKind: 'browser-safe' },
   {
     id: 'catalog.sharing.client',
-    sourceRoot: 'apps/wiki/src/modules/catalog/sharing/client',
     entryFile: 'apps/wiki/src/modules/catalog/sharing/client/index.ts',
-    importPath: '@/modules/catalog/sharing/client',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/sharing/client/sharing-client-context.tsx',
-        importPath: '@/modules/catalog/sharing/client/sharing-client-context',
-      }
+    runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/sharing/client/sharing-client-context.tsx',
     ],
-    runtimeKind: 'client'
   },
-  {
-    id: 'catalog.sharing.ui',
-    sourceRoot: 'apps/wiki/src/modules/catalog/sharing/ui',
-    entryFile: 'apps/wiki/src/modules/catalog/sharing/ui/index.ts',
-    importPath: '@/modules/catalog/sharing/ui',
-    runtimeKind: 'client'
-  },
-  {
-    id: 'catalog.sharing.server',
-    sourceRoot: 'apps/wiki/src/modules/catalog/sharing/server',
-    entryFile: 'apps/wiki/src/modules/catalog/sharing/server/index.ts',
-    importPath: '@/modules/catalog/sharing/server',
-    runtimeKind: 'server'
-  },
-  {
-    id: 'catalog.sharing.modal-opening',
-    sourceRoot: 'apps/wiki/src/modules/catalog/sharing/modal-opening',
-    entryFile: 'apps/wiki/src/modules/catalog/sharing/modal-opening/index.ts',
-    importPath: '@/modules/catalog/sharing/modal-opening',
-    runtimeKind: 'client'
-  },
-  {
-    id: 'catalog.preferences.domain',
-    sourceRoot: 'apps/wiki/src/modules/catalog/preferences/domain',
-    entryFile: 'apps/wiki/src/modules/catalog/preferences/domain/index.ts',
-    importPath: '@/modules/catalog/preferences/domain',
-    runtimeKind: 'browser-safe'
-  },
-  {
-    id: 'catalog.preferences.migration',
-    sourceRoot: 'apps/wiki/src/modules/catalog/preferences/migration',
-    entryFile: 'apps/wiki/src/modules/catalog/preferences/migration/index.ts',
-    importPath: '@/modules/catalog/preferences/migration',
-    runtimeKind: 'browser-safe'
-  },
+  { id: 'catalog.sharing.ui', entryFile: 'apps/wiki/src/modules/catalog/sharing/ui/index.ts', runtimeKind: 'client' },
+  { id: 'catalog.sharing.server', entryFile: 'apps/wiki/src/modules/catalog/sharing/server/index.ts', runtimeKind: 'server' },
+  { id: 'catalog.sharing.modal-opening', entryFile: 'apps/wiki/src/modules/catalog/sharing/modal-opening/index.ts', runtimeKind: 'client' },
+  { id: 'catalog.preferences.domain', entryFile: 'apps/wiki/src/modules/catalog/preferences/domain/index.ts', runtimeKind: 'browser-safe' },
+  { id: 'catalog.preferences.migration', entryFile: 'apps/wiki/src/modules/catalog/preferences/migration/index.ts', runtimeKind: 'browser-safe' },
   {
     id: 'catalog.preferences.client',
-    sourceRoot: 'apps/wiki/src/modules/catalog/preferences/client',
     entryFile: 'apps/wiki/src/modules/catalog/preferences/client/index.ts',
-    importPath: '@/modules/catalog/preferences/client',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/preferences/client/UserPreferencesProvider.tsx',
-        importPath: '@/modules/catalog/preferences/client/UserPreferencesProvider',
-      }
+    runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/preferences/client/UserPreferencesProvider.tsx',
     ],
-    runtimeKind: 'client'
   },
   {
     id: 'catalog.preferences.ui',
-    sourceRoot: 'apps/wiki/src/modules/catalog/preferences/ui',
     entryFile: 'apps/wiki/src/modules/catalog/preferences/ui/RuntimeChrome.tsx',
-    importPath: '@/modules/catalog/preferences/ui/RuntimeChrome',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/preferences/ui/CharacterActionButton.tsx',
-        importPath: '@/modules/catalog/preferences/ui/CharacterActionButton',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/preferences/ui/DomainMigrationImport.tsx',
-        importPath: '@/modules/catalog/preferences/ui/DomainMigrationImport',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/preferences/ui/FavoriteButton.tsx',
-        importPath: '@/modules/catalog/preferences/ui/FavoriteButton',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/preferences/ui/ImageSettingsSection.tsx',
-        importPath: '@/modules/catalog/preferences/ui/ImageSettingsSection',
-      }
+    runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/preferences/ui/CharacterActionButton.tsx',
+      'apps/wiki/src/modules/catalog/preferences/ui/DomainMigrationImport.tsx',
+      'apps/wiki/src/modules/catalog/preferences/ui/FavoriteButton.tsx',
+      'apps/wiki/src/modules/catalog/preferences/ui/ImageSettingsSection.tsx',
     ],
-    runtimeKind: 'client'
   },
-  {
-    id: 'catalog.gallery.server',
-    sourceRoot: 'apps/wiki/src/modules/catalog/gallery/server',
-    entryFile: 'apps/wiki/src/modules/catalog/gallery/server/index.ts',
-    importPath: '@/modules/catalog/gallery/server',
-    runtimeKind: 'server'
-  },
-  {
-    id: 'catalog.gallery.contracts',
-    sourceRoot: 'apps/wiki/src/modules/catalog/gallery/contracts',
-    entryFile: 'apps/wiki/src/modules/catalog/gallery/contracts/index.ts',
-    importPath: '@/modules/catalog/gallery/contracts',
-    runtimeKind: 'browser-safe'
-  },
+  { id: 'catalog.gallery.server', entryFile: 'apps/wiki/src/modules/catalog/gallery/server/index.ts', runtimeKind: 'server' },
+  { id: 'catalog.gallery.contracts', entryFile: 'apps/wiki/src/modules/catalog/gallery/contracts/index.ts', runtimeKind: 'browser-safe' },
   {
     id: 'catalog.gallery.client',
-    sourceRoot: 'apps/wiki/src/modules/catalog/gallery/client',
     entryFile: 'apps/wiki/src/modules/catalog/gallery/client/GalleryClient.tsx',
-    importPath: '@/modules/catalog/gallery/client/GalleryClient',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/gallery/client/gallery-client-context.tsx',
-        importPath: '@/modules/catalog/gallery/client/gallery-client-context',
-      }
+    runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/gallery/client/gallery-client-context.tsx',
     ],
-    runtimeKind: 'client'
   },
   {
     id: 'catalog.gallery.ui',
-    sourceRoot: 'apps/wiki/src/modules/catalog/gallery/ui',
     entryFile: 'apps/wiki/src/modules/catalog/gallery/ui/index.ts',
-    importPath: '@/modules/catalog/gallery/ui',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/gallery/ui/GalleryLoadingState.tsx',
-        importPath: '@/modules/catalog/gallery/ui/GalleryLoadingState',
-      }
+    runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/gallery/ui/GalleryLoadingState.tsx',
     ],
-    runtimeKind: 'client'
   },
-  {
-    id: 'catalog.gallery.modal-opening',
-    sourceRoot: 'apps/wiki/src/modules/catalog/gallery/modal-opening',
-    entryFile: 'apps/wiki/src/modules/catalog/gallery/modal-opening/index.ts',
-    importPath: '@/modules/catalog/gallery/modal-opening',
-    runtimeKind: 'client'
-  },
-  {
-    id: 'catalog.character-detail.server',
-    sourceRoot: 'apps/wiki/src/modules/catalog/character-detail/server',
-    entryFile: 'apps/wiki/src/modules/catalog/character-detail/server/index.ts',
-    importPath: '@/modules/catalog/character-detail/server',
-    runtimeKind: 'server'
-  },
-  {
-    id: 'catalog.character-detail.ui',
-    sourceRoot: 'apps/wiki/src/modules/catalog/character-detail/ui',
-    entryFile: 'apps/wiki/src/modules/catalog/character-detail/ui/index.ts',
-    importPath: '@/modules/catalog/character-detail/ui',
-    runtimeKind: 'client'
-  },
-  {
-    id: 'catalog.modal.contracts',
-    sourceRoot: 'apps/wiki/src/modules/catalog/modal/contracts',
-    entryFile: 'apps/wiki/src/modules/catalog/modal/contracts/index.ts',
-    importPath: '@/modules/catalog/modal/contracts',
-    runtimeKind: 'browser-safe'
-  },
-  {
-    id: 'catalog.modal.routes',
-    sourceRoot: 'apps/wiki/src/modules/catalog/modal/routes',
-    entryFile: 'apps/wiki/src/modules/catalog/modal/routes/index.ts',
-    importPath: '@/modules/catalog/modal/routes',
-    runtimeKind: 'browser-safe'
-  },
+  { id: 'catalog.gallery.modal-opening', entryFile: 'apps/wiki/src/modules/catalog/gallery/modal-opening/index.ts', runtimeKind: 'client' },
+  { id: 'catalog.character-detail.server', entryFile: 'apps/wiki/src/modules/catalog/character-detail/server/index.ts', runtimeKind: 'server' },
+  { id: 'catalog.character-detail.ui', entryFile: 'apps/wiki/src/modules/catalog/character-detail/ui/index.ts', runtimeKind: 'client' },
+  { id: 'catalog.modal.contracts', entryFile: 'apps/wiki/src/modules/catalog/modal/contracts/index.ts', runtimeKind: 'browser-safe' },
+  { id: 'catalog.modal.routes', entryFile: 'apps/wiki/src/modules/catalog/modal/routes/index.ts', runtimeKind: 'browser-safe' },
   {
     id: 'catalog.modal.client',
-    sourceRoot: 'apps/wiki/src/modules/catalog/modal/client',
     entryFile: 'apps/wiki/src/modules/catalog/modal/client/index.ts',
-    importPath: '@/modules/catalog/modal/client',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/modal/client/ModalInteractionProvider.tsx',
-        importPath: '@/modules/catalog/modal/client/ModalInteractionProvider',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/modal/client/RouteModalCoordinator.tsx',
-        importPath: '@/modules/catalog/modal/client/RouteModalCoordinator',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/modal/client/ModalBackdrop.tsx',
-        importPath: '@/modules/catalog/modal/client/ModalBackdrop',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/modal/client/modal-page-scroll-lock.ts',
-        importPath: '@/modules/catalog/modal/client/modal-page-scroll-lock',
-      }
+    runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/modal/client/ModalInteractionProvider.tsx',
+      'apps/wiki/src/modules/catalog/modal/client/RouteModalCoordinator.tsx',
+      'apps/wiki/src/modules/catalog/modal/client/ModalBackdrop.tsx',
+      'apps/wiki/src/modules/catalog/modal/client/modal-page-scroll-lock.ts',
     ],
-    runtimeKind: 'client'
   },
-  {
-    id: 'catalog.modal.loading',
-    sourceRoot: 'apps/wiki/src/modules/catalog/modal/loading',
-    entryFile: 'apps/wiki/src/modules/catalog/modal/loading/index.ts',
-    importPath: '@/modules/catalog/modal/loading',
-    runtimeKind: 'client'
-  },
-  {
-    id: 'catalog.modal.embed.routes',
-    sourceRoot: 'apps/wiki/src/modules/catalog/modal/embed/routes',
-    entryFile: 'apps/wiki/src/modules/catalog/modal/embed/routes/index.ts',
-    importPath: '@/modules/catalog/modal/embed/routes',
-    runtimeKind: 'browser-safe'
-  },
-  {
-    id: 'catalog.modal.embed.client',
-    sourceRoot: 'apps/wiki/src/modules/catalog/modal/embed/client',
-    entryFile: 'apps/wiki/src/modules/catalog/modal/embed/client/EmbedCloseSurface.tsx',
-    importPath: '@/modules/catalog/modal/embed/client/EmbedCloseSurface',
-    runtimeKind: 'client'
-  },
-  {
-    id: 'catalog.modal.embed.ui',
-    sourceRoot: 'apps/wiki/src/modules/catalog/modal/embed/ui',
-    entryFile: 'apps/wiki/src/modules/catalog/modal/embed/ui/index.ts',
-    importPath: '@/modules/catalog/modal/embed/ui',
-    runtimeKind: 'client'
-  },
+  { id: 'catalog.modal.loading', entryFile: 'apps/wiki/src/modules/catalog/modal/loading/index.ts', runtimeKind: 'client' },
+  { id: 'catalog.modal.embed.routes', entryFile: 'apps/wiki/src/modules/catalog/modal/embed/routes/index.ts', runtimeKind: 'browser-safe' },
+  { id: 'catalog.modal.embed.client', entryFile: 'apps/wiki/src/modules/catalog/modal/embed/client/EmbedCloseSurface.tsx', runtimeKind: 'client' },
+  { id: 'catalog.modal.embed.ui', entryFile: 'apps/wiki/src/modules/catalog/modal/embed/ui/index.ts', runtimeKind: 'client' },
   {
     id: 'catalog.modal.server',
-    sourceRoot: 'apps/wiki/src/modules/catalog/modal/server',
     entryFile: 'apps/wiki/src/modules/catalog/modal/server/index.ts',
-    importPath: '@/modules/catalog/modal/server',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/modal/server/asset-route.ts',
-        importPath: '@/modules/catalog/modal/server/asset-route',
-      }
+    runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/modal/server/asset-route.ts',
     ],
-    runtimeKind: 'server'
   },
   {
     id: 'catalog.modal.ui',
-    sourceRoot: 'apps/wiki/src/modules/catalog/modal',
     entryFile: 'apps/wiki/src/modules/catalog/modal/ui/RouteModalCoordinatorProvider.tsx',
-    importPath: '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/modal/character/CharacterModalShell.tsx',
-        importPath: '@/modules/catalog/modal/character/CharacterModalShell',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/modal/character/ModalCharacterRouteView.tsx',
-        importPath: '@/modules/catalog/modal/character/ModalCharacterRouteView',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/modal/lore/LoreModalShell.tsx',
-        importPath: '@/modules/catalog/modal/lore/LoreModalShell',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/modal/lore/ModalLoreRouteView.tsx',
-        importPath: '@/modules/catalog/modal/lore/ModalLoreRouteView',
-      },
+    runtimeKind: 'client',
+    sourceRoot: 'apps/wiki/src/modules/catalog/modal',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/modal/character/CharacterModalShell.tsx',
+      'apps/wiki/src/modules/catalog/modal/character/ModalCharacterRouteView.tsx',
+      'apps/wiki/src/modules/catalog/modal/lore/LoreModalShell.tsx',
+      'apps/wiki/src/modules/catalog/modal/lore/ModalLoreRouteView.tsx',
     ],
-    runtimeKind: 'client'
   },
-  {
-    id: 'catalog.changelog.server',
-    sourceRoot: 'apps/wiki/src/modules/catalog/changelog/server',
-    entryFile: 'apps/wiki/src/modules/catalog/changelog/server/index.ts',
-    importPath: '@/modules/catalog/changelog/server',
-    runtimeKind: 'server'
-  },
-  {
-    id: 'catalog.changelog.client',
-    sourceRoot: 'apps/wiki/src/modules/catalog/changelog/client',
-    entryFile: 'apps/wiki/src/modules/catalog/changelog/client/index.ts',
-    importPath: '@/modules/catalog/changelog/client',
-    runtimeKind: 'client'
-  },
-  {
-    id: 'catalog.changelog.ui',
-    sourceRoot: 'apps/wiki/src/modules/catalog/changelog/ui',
-    entryFile: 'apps/wiki/src/modules/catalog/changelog/ui/index.ts',
-    importPath: '@/modules/catalog/changelog/ui',
-    runtimeKind: 'client'
-  },
-  {
-    id: 'catalog.changelog.modal-opening',
-    sourceRoot: 'apps/wiki/src/modules/catalog/changelog/modal-opening',
-    entryFile: 'apps/wiki/src/modules/catalog/changelog/modal-opening/index.ts',
-    importPath: '@/modules/catalog/changelog/modal-opening',
-    runtimeKind: 'client'
-  },
+  { id: 'catalog.changelog.server', entryFile: 'apps/wiki/src/modules/catalog/changelog/server/index.ts', runtimeKind: 'server' },
+  { id: 'catalog.changelog.client', entryFile: 'apps/wiki/src/modules/catalog/changelog/client/index.ts', runtimeKind: 'client' },
+  { id: 'catalog.changelog.ui', entryFile: 'apps/wiki/src/modules/catalog/changelog/ui/index.ts', runtimeKind: 'client' },
+  { id: 'catalog.changelog.modal-opening', entryFile: 'apps/wiki/src/modules/catalog/changelog/modal-opening/index.ts', runtimeKind: 'client' },
   {
     id: 'catalog.publishing.server',
-    sourceRoot: 'apps/wiki/src/modules/catalog/publishing/server',
     entryFile: 'apps/wiki/src/modules/catalog/publishing/server/site-url.ts',
-    importPath: '@/modules/catalog/publishing/server/site-url',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/publishing/server/agent-markdown.ts',
-        importPath: '@/modules/catalog/publishing/server/agent-markdown',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/publishing/server/agent-markdown-routes.ts',
-        importPath: '@/modules/catalog/publishing/server/agent-markdown-routes',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/publishing/server/agent-markdown-paths.ts',
-        importPath: '@/modules/catalog/publishing/server/agent-markdown-paths',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/publishing/server/og-assets.ts',
-        importPath: '@/modules/catalog/publishing/server/og-assets',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/publishing/server/og-render.tsx',
-        importPath: '@/modules/catalog/publishing/server/og-render',
-      }
+    runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/publishing/server/agent-markdown.ts',
+      'apps/wiki/src/modules/catalog/publishing/server/agent-markdown-routes.ts',
+      'apps/wiki/src/modules/catalog/publishing/server/agent-markdown-paths.ts',
+      'apps/wiki/src/modules/catalog/publishing/server/og-assets.ts',
+      'apps/wiki/src/modules/catalog/publishing/server/og-render.tsx',
     ],
-    runtimeKind: 'server'
   },
-  {
-    id: 'catalog.publishing.metadata',
-    sourceRoot: 'apps/wiki/src/modules/catalog/publishing/metadata.ts',
-    entryFile: 'apps/wiki/src/modules/catalog/publishing/metadata.ts',
-    importPath: '@/modules/catalog/publishing/metadata',
-    runtimeKind: 'browser-safe'
-  },
+  { id: 'catalog.publishing.metadata', entryFile: 'apps/wiki/src/modules/catalog/publishing/metadata.ts', runtimeKind: 'browser-safe', singleFile: true },
   {
     id: 'catalog.publishing.config',
-    sourceRoot: 'apps/wiki/src/modules/catalog/publishing/config',
     entryFile: 'apps/wiki/src/modules/catalog/publishing/config/agent-friendly.mjs',
-    importPath: '#publishing/agent-friendly',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/publishing/config/public-discovery-cache.mjs',
-        importPath: '#publishing/public-discovery-cache',
-      },
+    runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/publishing/config/public-discovery-cache.mjs',
     ],
-    runtimeKind: 'browser-safe'
   },
-  {
-    id: 'catalog.terms.ui',
-    sourceRoot: 'apps/wiki/src/modules/catalog/terms/ui',
-    entryFile: 'apps/wiki/src/modules/catalog/terms/ui/index.ts',
-    importPath: '@/modules/catalog/terms/ui',
-    runtimeKind: 'client'
-  },
-  {
-    id: 'platform.analytics',
-    sourceRoot: 'apps/wiki/src/platform/analytics',
-    entryFile: 'apps/wiki/src/platform/analytics/config.ts',
-    importPath: '@/platform/analytics/config',
-    runtimeKind: 'browser-safe'
-  },
-  {
-    id: 'platform.assets',
-    sourceRoot: 'apps/wiki/src/platform/assets',
-    entryFile: 'apps/wiki/src/platform/assets/config.ts',
-    importPath: '@/platform/assets/config',
-    runtimeKind: 'browser-safe'
-  },
-  {
-    id: 'platform.fonts',
-    sourceRoot: 'apps/wiki/src/platform/fonts',
-    entryFile: 'apps/wiki/src/platform/fonts/config.ts',
-    importPath: '@/platform/fonts/config',
-    runtimeKind: 'browser-safe'
-  },
-  {
-    id: 'platform.image',
-    sourceRoot: 'apps/wiki/src/platform/image',
-    entryFile: 'apps/wiki/src/platform/image/index.ts',
-    importPath: '@/platform/image',
-    runtimeKind: 'browser-safe'
-  },
-  {
-    id: 'platform.image.client',
-    sourceRoot: 'apps/wiki/src/platform/image/client',
-    entryFile: 'apps/wiki/src/platform/image/client/index.ts',
-    importPath: '@/platform/image/client',
-    runtimeKind: 'client'
-  },
+  { id: 'catalog.terms.ui', entryFile: 'apps/wiki/src/modules/catalog/terms/ui/index.ts', runtimeKind: 'client' },
+  { id: 'platform.analytics', entryFile: 'apps/wiki/src/platform/analytics/config.ts', runtimeKind: 'browser-safe' },
+  { id: 'platform.assets', entryFile: 'apps/wiki/src/platform/assets/config.ts', runtimeKind: 'browser-safe' },
+  { id: 'platform.fonts', entryFile: 'apps/wiki/src/platform/fonts/config.ts', runtimeKind: 'browser-safe' },
+  { id: 'platform.image', entryFile: 'apps/wiki/src/platform/image/index.ts', runtimeKind: 'browser-safe' },
+  { id: 'platform.image.client', entryFile: 'apps/wiki/src/platform/image/client/index.ts', runtimeKind: 'client' },
   {
     id: 'platform.providers.server',
-    sourceRoot: 'apps/wiki/src/platform/providers',
     entryFile: 'apps/wiki/src/platform/providers/cloudflare/assets.ts',
-    importPath: '#wiki/provider/assets',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/platform/providers/cloudflare/cache-headers.ts',
-        importPath: '#wiki/provider/cache-headers',
-      },
-      {
-        entryFile: 'apps/wiki/src/platform/providers/cloudflare/catalog-search.ts',
-        importPath: '#wiki/provider/catalog-search',
-      },
-      {
-        entryFile: 'apps/wiki/src/platform/providers/cloudflare/character-registry-asset.ts',
-        importPath: '#wiki/provider/character-registry-asset',
-      },
-      {
-        entryFile: 'apps/wiki/src/platform/providers/cloudflare/fonts.ts',
-        importPath: '#wiki/provider/fonts',
-      },
-      {
-        entryFile: 'apps/wiki/src/platform/providers/cloudflare/image-optimization.ts',
-        importPath: '#wiki/provider/image-optimization',
-      },
-      {
-        entryFile: 'apps/wiki/src/platform/providers/cloudflare/modal-route-boundary.ts',
-        importPath: '#wiki/provider/modal-route-boundary',
-      },
-      {
-        entryFile: 'apps/wiki/src/platform/providers/cloudflare/ranking-cache.ts',
-        importPath: '#wiki/provider/ranking-cache',
-      },
-      {
-        entryFile: 'apps/wiki/src/platform/providers/cloudflare/request-identity.ts',
-        importPath: '#wiki/provider/request-identity',
-      },
-      {
-        entryFile: 'apps/wiki/src/platform/providers/cloudflare/static-asset-boundary.ts',
-        importPath: '#wiki/provider/static-asset-boundary',
-      },
-      {
-        entryFile: 'apps/wiki/src/platform/providers/cloudflare/zone-proxy.ts',
-        importPath: '#wiki/provider/zone-proxy',
-      }
+    runtimeKind: 'server',
+    sourceRoot: 'apps/wiki/src/platform/providers',
+    additionalEntryFiles: [
+      'apps/wiki/src/platform/providers/cloudflare/cache-headers.ts',
+      'apps/wiki/src/platform/providers/cloudflare/catalog-search.ts',
+      'apps/wiki/src/platform/providers/cloudflare/character-registry-asset.ts',
+      'apps/wiki/src/platform/providers/cloudflare/fonts.ts',
+      'apps/wiki/src/platform/providers/cloudflare/image-optimization.ts',
+      'apps/wiki/src/platform/providers/cloudflare/modal-route-boundary.ts',
+      'apps/wiki/src/platform/providers/cloudflare/ranking-cache.ts',
+      'apps/wiki/src/platform/providers/cloudflare/request-identity.ts',
+      'apps/wiki/src/platform/providers/cloudflare/static-asset-boundary.ts',
+      'apps/wiki/src/platform/providers/cloudflare/zone-proxy.ts',
     ],
-    runtimeKind: 'server'
   },
-  {
-    id: 'platform.providers.client',
-    sourceRoot: 'apps/wiki/src/platform/providers/client',
-    entryFile: 'apps/wiki/src/platform/providers/client/cloudflare/image.tsx',
-    importPath: '#wiki/provider/image',
-    runtimeKind: 'client'
-  },
-  {
-    id: 'catalog.client-data.domain',
-    sourceRoot: 'apps/wiki/src/modules/catalog/client-data/domain',
-    entryFile: 'apps/wiki/src/modules/catalog/client-data/domain/index.ts',
-    importPath: '@/modules/catalog/client-data/domain',
-    runtimeKind: 'browser-safe'
-  },
+  { id: 'platform.providers.client', entryFile: 'apps/wiki/src/platform/providers/client/cloudflare/image.tsx', runtimeKind: 'client', sourceRoot: 'apps/wiki/src/platform/providers/client' },
+  { id: 'catalog.client-data.domain', entryFile: 'apps/wiki/src/modules/catalog/client-data/domain/index.ts', runtimeKind: 'browser-safe' },
   {
     id: 'catalog.client-data.client',
-    sourceRoot: 'apps/wiki/src/modules/catalog/client-data/client',
     entryFile: 'apps/wiki/src/modules/catalog/client-data/client/index.ts',
-    importPath: '@/modules/catalog/client-data/client',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/client-data/client/provider.tsx',
-        importPath: '@/modules/catalog/client-data/client/provider',
-      }
+    runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/client-data/client/provider.tsx',
     ],
-    runtimeKind: 'client'
   },
   {
     id: 'catalog.client-data.server',
-    sourceRoot: 'apps/wiki/src/modules/catalog/client-data/server',
     entryFile: 'apps/wiki/src/modules/catalog/client-data/server/index.ts',
-    importPath: '@/modules/catalog/client-data/server',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/client-data/server/build/modal-assets.ts',
-        importPath: '@/modules/catalog/client-data/server/build/modal-assets',
-      },
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/client-data/server/modal-assets-manifest.ts',
-        importPath: '@/modules/catalog/client-data/server/modal-assets-manifest',
-      }
+    runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/client-data/server/build/modal-assets.ts',
+      'apps/wiki/src/modules/catalog/client-data/server/modal-assets-manifest.ts',
     ],
-    runtimeKind: 'server'
   },
-  {
-    id: 'catalog.agent-knowledge.client',
-    sourceRoot: 'apps/wiki/src/modules/catalog/agent-knowledge/client',
-    entryFile:
-      'apps/wiki/src/modules/catalog/agent-knowledge/client/WikiAgentKnowledgeWebMcp.tsx',
-    importPath:
-      '@/modules/catalog/agent-knowledge/client/WikiAgentKnowledgeWebMcp',
-    runtimeKind: 'client'
-  },
-  {
-    id: 'catalog.agent-knowledge.server',
-    sourceRoot: 'apps/wiki/src/modules/catalog/agent-knowledge/server',
-    entryFile: 'apps/wiki/src/modules/catalog/agent-knowledge/server/http.ts',
-    importPath: '@/modules/catalog/agent-knowledge/server/http',
-    runtimeKind: 'server'
-  },
+  { id: 'catalog.agent-knowledge.client', entryFile: 'apps/wiki/src/modules/catalog/agent-knowledge/client/WikiAgentKnowledgeWebMcp.tsx', runtimeKind: 'client' },
+  { id: 'catalog.agent-knowledge.server', entryFile: 'apps/wiki/src/modules/catalog/agent-knowledge/server/http.ts', runtimeKind: 'server' },
   {
     id: 'catalog.search.core',
-    sourceRoot: 'apps/wiki/src/modules/catalog/search/core',
     entryFile: 'apps/wiki/src/modules/catalog/search/core/provider.ts',
-    importPath: '@/modules/catalog/search/core/provider',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/search/core/ranking.ts',
-        importPath: '@/modules/catalog/search/core/ranking',
-      }
+    runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/search/core/ranking.ts',
     ],
-    runtimeKind: 'browser-safe'
   },
-  {
-    id: 'catalog.search.client',
-    sourceRoot: 'apps/wiki/src/modules/catalog/search/client',
-    entryFile: 'apps/wiki/src/modules/catalog/search/client/use-catalog-search.ts',
-    importPath: '@/modules/catalog/search/client/use-catalog-search',
-    runtimeKind: 'client'
-  },
+  { id: 'catalog.search.client', entryFile: 'apps/wiki/src/modules/catalog/search/client/use-catalog-search.ts', runtimeKind: 'client' },
   {
     id: 'catalog.search.server',
-    sourceRoot: 'apps/wiki/src/modules/catalog/search/server',
     entryFile: 'apps/wiki/src/modules/catalog/search/server/index.ts',
-    importPath: '@/modules/catalog/search/server',
-    additionalEntries: [
-      {
-        entryFile: 'apps/wiki/src/modules/catalog/search/server/provider.ts',
-        importPath: '@/modules/catalog/search/server/provider',
-      }
+    runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/search/server/provider.ts',
     ],
-    runtimeKind: 'server'
   },
-  {
-    id: 'catalog.lore.client',
-    sourceRoot: 'apps/wiki/src/modules/catalog/lore/client',
-    entryFile: 'apps/wiki/src/modules/catalog/lore/client/index.ts',
-    importPath: '@/modules/catalog/lore/client',
-    runtimeKind: 'client'
-  },
-  {
-    id: 'catalog.fortune.client',
-    sourceRoot: 'apps/wiki/src/modules/catalog/fortune/client',
-    entryFile: 'apps/wiki/src/modules/catalog/fortune/client/index.ts',
-    importPath: '@/modules/catalog/fortune/client',
-    runtimeKind: 'client'
-  },
-  {
-    id: 'catalog.fortune.contracts',
-    sourceRoot: 'apps/wiki/src/modules/catalog/fortune/contracts',
-    entryFile: 'apps/wiki/src/modules/catalog/fortune/contracts/index.ts',
-    importPath: '@/modules/catalog/fortune/contracts',
-    runtimeKind: 'browser-safe'
-  },
+  { id: 'catalog.lore.client', entryFile: 'apps/wiki/src/modules/catalog/lore/client/index.ts', runtimeKind: 'client' },
+  { id: 'catalog.fortune.client', entryFile: 'apps/wiki/src/modules/catalog/fortune/client/index.ts', runtimeKind: 'client' },
+  { id: 'catalog.fortune.contracts', entryFile: 'apps/wiki/src/modules/catalog/fortune/contracts/index.ts', runtimeKind: 'browser-safe' },
   {
     id: 'scripts.workshop.tavern',
-    sourceRoot: 'apps/scripts/src/modules/workshop/tavern',
     entryFile: 'apps/scripts/src/modules/workshop/tavern/shared/persistence-http.ts',
-    importPath: '@/modules/workshop/tavern/shared/persistence-http',
-    additionalEntries: [
-      {
-        entryFile: 'apps/scripts/src/modules/workshop/tavern/entrypoint/index.ts',
-        importPath: '@/modules/workshop/tavern/entrypoint',
-      },
-      {
-        entryFile: 'apps/scripts/src/modules/workshop/tavern/runtime/index.ts',
-        importPath: '@/modules/workshop/tavern/runtime',
-      },
-      {
-        entryFile: 'apps/scripts/src/modules/workshop/tavern/runtime/entry-index-state.ts',
-        importPath: '@/modules/workshop/tavern/runtime/entry-index-state',
-      }
+    runtimeKind: 'widget',
+    sourceRoot: 'apps/scripts/src/modules/workshop/tavern',
+    additionalEntryFiles: [
+      'apps/scripts/src/modules/workshop/tavern/entrypoint/index.ts',
+      'apps/scripts/src/modules/workshop/tavern/runtime/index.ts',
+      'apps/scripts/src/modules/workshop/tavern/runtime/entry-index-state.ts',
     ],
-    runtimeKind: 'widget'
-  }
-];
+  },
+]);
 
 const {
   catalog: catalogPackageEntries,
@@ -978,115 +386,53 @@ const {
   cli: cliEntries,
 } = derivePackageEntries();
 
-const notificationAppEntries: PublicEntryDefinition[] = [
+const notificationAppEntries = deriveAppEntries([
   {
     id: 'wiki.notifications.server',
-    sourceRoot: 'apps/wiki/src/modules/notifications/server',
     entryFile: 'apps/wiki/src/modules/notifications/server/consumer.ts',
-    importPath: '@/modules/notifications/server/consumer',
-    additionalEntries: [{
-      entryFile: 'apps/wiki/src/modules/notifications/server/security.ts',
-      importPath: '@/modules/notifications/server/security',
-    }, {
-      entryFile: 'apps/wiki/src/modules/notifications/server/rules.ts',
-      importPath: '@/modules/notifications/server/rules',
-    }, {
-      entryFile: 'apps/wiki/src/modules/notifications/server/diagnostics.ts',
-      importPath: '@/modules/notifications/server/diagnostics',
-    }],
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/wiki/src/modules/notifications/server/security.ts',
+      'apps/wiki/src/modules/notifications/server/rules.ts',
+      'apps/wiki/src/modules/notifications/server/diagnostics.ts',
+    ],
   },
-  {
-    id: 'wiki.notifications.contracts',
-    sourceRoot: 'apps/wiki/src/modules/notifications/server/contracts.ts',
-    entryFile: 'apps/wiki/src/modules/notifications/server/contracts.ts',
-    importPath: '@/modules/notifications/server/contracts',
-    runtimeKind: 'server',
-  },
-  {
-    id: 'wiki.notifications.provider',
-    sourceRoot: 'apps/wiki/src/platform/providers/cloudflare/notifications.ts',
-    entryFile: 'apps/wiki/src/platform/providers/cloudflare/notifications.ts',
-    importPath: '#wiki/provider/notifications',
-    runtimeKind: 'server',
-  },
+  { id: 'wiki.notifications.contracts', entryFile: 'apps/wiki/src/modules/notifications/server/contracts.ts', runtimeKind: 'server', singleFile: true },
+  { id: 'wiki.notifications.provider', entryFile: 'apps/wiki/src/platform/providers/cloudflare/notifications.ts', runtimeKind: 'server', singleFile: true },
   {
     id: 'wiki.notifications.actors',
-    sourceRoot: 'apps/wiki/src/platform/providers/cloudflare/notifications',
     entryFile: 'apps/wiki/src/platform/providers/cloudflare/notifications/actors.ts',
-    importPath: '@/platform/providers/cloudflare/notifications/actors',
-    additionalEntries: [{
-      entryFile: 'apps/wiki/src/platform/providers/cloudflare/notifications/socket.ts',
-      importPath: '@/platform/providers/cloudflare/notifications/socket',
-    }],
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/wiki/src/platform/providers/cloudflare/notifications/socket.ts',
+    ],
   },
-  {
-    id: 'workshop.notifications.server',
-    sourceRoot: 'apps/workshop/src/modules/notifications/server',
-    entryFile: 'apps/workshop/src/modules/notifications/server/handlers.ts',
-    importPath: '@/modules/notifications/server/handlers',
-    runtimeKind: 'server',
-  },
-  {
-    id: 'workshop.notifications.ui',
-    sourceRoot: 'apps/workshop/src/modules/notifications/ui',
-    entryFile: 'apps/workshop/src/modules/notifications/ui/administration-page.tsx',
-    importPath: '@/modules/notifications/ui/administration-page',
-    runtimeKind: 'client',
-  },
-  {
-    id: 'workshop.notifications.provider',
-    sourceRoot: 'apps/workshop/src/platform/providers/cloudflare/notifications.ts',
-    entryFile: 'apps/workshop/src/platform/providers/cloudflare/notifications.ts',
-    importPath: '#workshop/provider/notifications',
-    runtimeKind: 'server',
-  },
-];
+  { id: 'workshop.notifications.server', entryFile: 'apps/workshop/src/modules/notifications/server/handlers.ts', runtimeKind: 'server' },
+  { id: 'workshop.notifications.ui', entryFile: 'apps/workshop/src/modules/notifications/ui/administration-page.tsx', runtimeKind: 'client' },
+  { id: 'workshop.notifications.provider', entryFile: 'apps/workshop/src/platform/providers/cloudflare/notifications.ts', runtimeKind: 'server', singleFile: true },
+]);
 
-const scriptsPackageEntries: PublicEntryDefinition[] = [
+const scriptsPackageEntries = deriveAppEntries([
   {
     id: 'platform.embedded',
-    sourceRoot: 'apps/scripts/src/platform/embedded',
     entryFile: 'apps/scripts/src/platform/embedded/index.ts',
-    importPath: '@/platform/embedded',
-    additionalEntries: [
-      {
-        entryFile: 'apps/scripts/src/platform/embedded/loader.ts',
-        importPath: '@/platform/embedded/loader',
-      }
+    runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/scripts/src/platform/embedded/loader.ts',
     ],
-    runtimeKind: 'browser-safe'
   },
-  {
-    id: 'catalog.terms.widget',
-    sourceRoot: 'apps/scripts/src/modules/catalog/terms/widget',
-    entryFile: 'apps/scripts/src/modules/catalog/terms/widget/index.ts',
-    importPath: '@/modules/catalog/terms/widget',
-    runtimeKind: 'widget'
-  },
-  {
-    id: 'catalog.applause.widget',
-    sourceRoot: 'apps/scripts/src/modules/catalog/applause/widget',
-    entryFile: 'apps/scripts/src/modules/catalog/applause/widget/index.ts',
-    importPath: '@/modules/catalog/applause/widget',
-    runtimeKind: 'widget'
-  },
+  { id: 'catalog.terms.widget', entryFile: 'apps/scripts/src/modules/catalog/terms/widget/index.ts', runtimeKind: 'widget' },
+  { id: 'catalog.applause.widget', entryFile: 'apps/scripts/src/modules/catalog/applause/widget/index.ts', runtimeKind: 'widget' },
   {
     id: 'platform.embed',
-    sourceRoot: 'apps/scripts/src/platform/embed',
     entryFile: 'apps/scripts/src/platform/embed/index.ts',
-    importPath: '@/platform/embed',
-    additionalEntries: [{
-      entryFile: 'apps/scripts/src/platform/embed/host-theme.ts',
-      importPath: '@/platform/embed/host-theme',
-    }, {
-      entryFile: 'apps/scripts/src/platform/embed/locale.ts',
-      importPath: '@/platform/embed/locale',
-    }],
-    runtimeKind: 'browser-safe'
-  }
-];
+    runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/scripts/src/platform/embed/host-theme.ts',
+      'apps/scripts/src/platform/embed/locale.ts',
+    ],
+  },
+]);
 
 
 
@@ -1096,2846 +442,856 @@ const monitoringEntries: PublicEntryDefinition[] = [
   ...monitoringPackageEntries,
   ...cloudflareWafEntries,
   ...cliEntries,
-  {
-    id: 'wiki.monitoring.server',
-    sourceRoot: 'apps/wiki/src/modules/community-monitoring/server',
-    entryFile: 'apps/wiki/src/modules/community-monitoring/server/index.ts',
-    importPath: '@/modules/community-monitoring/server',
-    runtimeKind: 'server',
-  },
-  {
-    id: 'workshop.monitoring.server',
-    sourceRoot: 'apps/workshop/src/modules/monitoring/server',
-    entryFile: 'apps/workshop/src/modules/monitoring/server/enablement.ts',
-    importPath: '@/modules/monitoring/server/enablement',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/monitoring/server/registry-readiness.ts',
-        importPath: '@/modules/monitoring/server/registry-readiness',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/monitoring/server/readiness.ts',
-        importPath: '@/modules/monitoring/server/readiness',
-      },
-    ],
-    runtimeKind: 'server',
-  },
+  ...deriveAppEntries([
+    { id: 'wiki.monitoring.server', entryFile: 'apps/wiki/src/modules/community-monitoring/server/index.ts', runtimeKind: 'server' },
+    {
+      id: 'workshop.monitoring.server',
+      entryFile: 'apps/workshop/src/modules/monitoring/server/enablement.ts',
+      runtimeKind: 'server',
+      additionalEntryFiles: [
+        'apps/workshop/src/modules/monitoring/server/registry-readiness.ts',
+        'apps/workshop/src/modules/monitoring/server/readiness.ts',
+      ],
+    },
+  ]),
 ];
 
-const checkIpEntries: PublicEntryDefinition[] = [
-  {
-    id: 'check-ip.badge.server',
-    sourceRoot: 'apps/check-ip/src/modules/ip-badge/server',
-    entryFile: 'apps/check-ip/src/modules/ip-badge/server/index.ts',
-    importPath: '@/modules/ip-badge/server',
-    runtimeKind: 'server',
-  },
-]
+const checkIpEntries = deriveAppEntries([
+  { id: 'check-ip.badge.server', entryFile: 'apps/check-ip/src/modules/ip-badge/server/index.ts', runtimeKind: 'server' },
+]);
 
 
 
-const workshopEntries: PublicEntryDefinition[] = [
-  {
-    id: 'workshop.registry.action-slots',
-    sourceRoot: 'apps/workshop/src/modules/registry/ui/ConsumerRegistryActionSlots.ts',
-    entryFile: 'apps/workshop/src/modules/registry/ui/ConsumerRegistryActionSlots.ts',
-    importPath: '@/modules/registry/ui/ConsumerRegistryActionSlots',
-    runtimeKind: 'browser-safe',
-  },
-  {
-    id: 'workshop.shell.application-messages',
-    sourceRoot: 'apps/workshop/src/modules/shell/application-messages.ts',
-    entryFile: 'apps/workshop/src/modules/shell/application-messages.ts',
-    importPath: '@/modules/shell/application-messages',
-    runtimeKind: 'browser-safe',
-  },
-  {
-    id: 'workshop.local-preview.messages',
-    sourceRoot: 'apps/workshop/src/modules/local-preview/ui/messages.ts',
-    entryFile: 'apps/workshop/src/modules/local-preview/ui/messages.ts',
-    importPath: '@/modules/local-preview/ui/messages',
-    runtimeKind: 'browser-safe',
-  },
-  {
-    id: 'workshop.local-preview.explorer-messages',
-    sourceRoot: 'apps/workshop/src/modules/local-preview/ui/components/explorer-messages.ts',
-    entryFile: 'apps/workshop/src/modules/local-preview/ui/components/explorer-messages.ts',
-    importPath: '@/modules/local-preview/ui/components/explorer-messages',
-    runtimeKind: 'browser-safe',
-  },
-  {
-    id: 'workshop.local-preview.graph-messages',
-    sourceRoot: 'apps/workshop/src/modules/local-preview/ui/components/graph-messages.ts',
-    entryFile: 'apps/workshop/src/modules/local-preview/ui/components/graph-messages.ts',
-    importPath: '@/modules/local-preview/ui/components/graph-messages',
-    runtimeKind: 'browser-safe',
-  },
-  {
-    id: 'workshop.local-preview.workspace-messages',
-    sourceRoot: 'apps/workshop/src/modules/local-preview/ui/components/workspace-messages.ts',
-    entryFile: 'apps/workshop/src/modules/local-preview/ui/components/workspace-messages.ts',
-    importPath: '@/modules/local-preview/ui/components/workspace-messages',
-    runtimeKind: 'browser-safe',
-  },
-  {
-    id: 'workshop.registry.messages',
-    sourceRoot: 'apps/workshop/src/modules/registry/ui/messages.ts',
-    entryFile: 'apps/workshop/src/modules/registry/ui/messages.ts',
-    importPath: '@/modules/registry/ui/messages',
-    runtimeKind: 'browser-safe',
-  },
-
+const workshopEntries = deriveAppEntries([
+  { id: 'workshop.registry.action-slots', entryFile: 'apps/workshop/src/modules/registry/ui/ConsumerRegistryActionSlots.ts', runtimeKind: 'browser-safe', singleFile: true },
+  { id: 'workshop.shell.application-messages', entryFile: 'apps/workshop/src/modules/shell/application-messages.ts', runtimeKind: 'browser-safe', singleFile: true },
+  { id: 'workshop.local-preview.messages', entryFile: 'apps/workshop/src/modules/local-preview/ui/messages.ts', runtimeKind: 'browser-safe', singleFile: true },
+  { id: 'workshop.local-preview.explorer-messages', entryFile: 'apps/workshop/src/modules/local-preview/ui/components/explorer-messages.ts', runtimeKind: 'browser-safe', singleFile: true },
+  { id: 'workshop.local-preview.graph-messages', entryFile: 'apps/workshop/src/modules/local-preview/ui/components/graph-messages.ts', runtimeKind: 'browser-safe', singleFile: true },
+  { id: 'workshop.local-preview.workspace-messages', entryFile: 'apps/workshop/src/modules/local-preview/ui/components/workspace-messages.ts', runtimeKind: 'browser-safe', singleFile: true },
+  { id: 'workshop.registry.messages', entryFile: 'apps/workshop/src/modules/registry/ui/messages.ts', runtimeKind: 'browser-safe', singleFile: true },
   {
     id: 'workshop.local-preview.resolver-wasm',
-    sourceRoot: 'apps/workshop/generated/resolver',
     entryFile: 'apps/workshop/generated/resolver/workshop_resolver.js',
-    importPath: '#resolver-wasm',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/generated/resolver/workshop_resolver_url.ts',
-        importPath: '#resolver-wasm-url',
-      },
-    ],
     runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/workshop/generated/resolver/workshop_resolver_url.ts',
+    ],
   },
   {
     id: 'workshop.access.server',
-    sourceRoot: 'apps/workshop/src/modules/access/server',
     entryFile: 'apps/workshop/src/modules/access/server/index.ts',
-    importPath: '@/modules/access/server',
-    additionalEntries: [
-      { entryFile: 'apps/workshop/src/modules/access/server/policy.ts', importPath: '@/modules/access/server/policy' },
-      {
-        entryFile: 'apps/workshop/src/modules/access/server/provider.ts',
-        importPath: '@/modules/access/server/provider',
-      },
-    ],
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/access/server/policy.ts',
+      'apps/workshop/src/modules/access/server/provider.ts',
+    ],
   },
-  {
-    id: 'workshop.access.ui',
-    sourceRoot: 'apps/workshop/src/modules/access/ui',
-    entryFile: 'apps/workshop/src/modules/access/ui/index.ts',
-    importPath: '@/modules/access/ui',
-    runtimeKind: 'client',
-  },
+  { id: 'workshop.access.ui', entryFile: 'apps/workshop/src/modules/access/ui/index.ts', runtimeKind: 'client' },
   {
     id: 'workshop.assets.domain',
-    sourceRoot: 'apps/workshop/src/modules/assets/domain',
     entryFile: 'apps/workshop/src/modules/assets/domain/index.ts',
-    importPath: '@/modules/assets/domain',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/assets/domain/contracts.ts',
-        importPath: '@/modules/assets/domain/contracts',
-      },
-    ],
     runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/assets/domain/contracts.ts',
+    ],
   },
   {
     id: 'workshop.assets.server',
-    sourceRoot: 'apps/workshop/src/modules/assets/server',
-    entryFile:
-      'apps/workshop/src/modules/assets/server/attachment-operations.ts',
-    importPath: '@/modules/assets/server/attachment-operations',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/assets/server/drizzle-attachment-persistence.ts',
-        importPath:
-          '@/modules/assets/server/drizzle-attachment-persistence',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/assets/server/drizzle-maintenance-persistence.ts',
-        importPath:
-          '@/modules/assets/server/drizzle-maintenance-persistence',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/assets/server/drizzle-normalization-persistence.ts',
-        importPath:
-          '@/modules/assets/server/drizzle-normalization-persistence',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/assets/server/drizzle-persistence-primitives.ts',
-        importPath:
-          '@/modules/assets/server/drizzle-persistence-primitives',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/assets/server/persistence.ts',
-        importPath:
-          '@/modules/assets/server/persistence',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/assets/server/drizzle-upload-persistence.ts',
-        importPath:
-          '@/modules/assets/server/drizzle-upload-persistence',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/assets/server/image-normalization-policy.ts',
-        importPath:
-          '@/modules/assets/server/image-normalization-policy',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/assets/server/image-normalizer-contract.ts',
-        importPath:
-          '@/modules/assets/server/image-normalizer-contract',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/assets/server/maintenance-operations.ts',
-        importPath: '@/modules/assets/server/maintenance-operations',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/assets/server/normalization-operations.ts',
-        importPath: '@/modules/assets/server/normalization-operations',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/assets/server/preview-operations.ts',
-        importPath: '@/modules/assets/server/preview-operations',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/assets/server/private-image-gc-transition.ts',
-        importPath:
-          '@/modules/assets/server/private-image-gc-transition',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/assets/server/upload-operations.ts',
-        importPath: '@/modules/assets/server/upload-operations',
-      },
-    ],
+    entryFile: 'apps/workshop/src/modules/assets/server/attachment-operations.ts',
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/assets/server/drizzle-attachment-persistence.ts',
+      'apps/workshop/src/modules/assets/server/drizzle-maintenance-persistence.ts',
+      'apps/workshop/src/modules/assets/server/drizzle-normalization-persistence.ts',
+      'apps/workshop/src/modules/assets/server/drizzle-persistence-primitives.ts',
+      'apps/workshop/src/modules/assets/server/persistence.ts',
+      'apps/workshop/src/modules/assets/server/drizzle-upload-persistence.ts',
+      'apps/workshop/src/modules/assets/server/image-normalization-policy.ts',
+      'apps/workshop/src/modules/assets/server/image-normalizer-contract.ts',
+      'apps/workshop/src/modules/assets/server/maintenance-operations.ts',
+      'apps/workshop/src/modules/assets/server/normalization-operations.ts',
+      'apps/workshop/src/modules/assets/server/preview-operations.ts',
+      'apps/workshop/src/modules/assets/server/private-image-gc-transition.ts',
+      'apps/workshop/src/modules/assets/server/upload-operations.ts',
+    ],
   },
   {
     id: 'workshop.authoring.domain',
-    sourceRoot: 'apps/workshop/src/modules/authoring/domain',
     entryFile: 'apps/workshop/src/modules/authoring/domain/index.ts',
-    importPath: '@/modules/authoring/domain',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/domain/asset-mutations.ts',
-        importPath: '@/modules/authoring/domain/asset-mutations',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/domain/contracts.ts',
-        importPath: '@/modules/authoring/domain/contracts',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/domain/dashboard.ts',
-        importPath: '@/modules/authoring/domain/dashboard',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/domain/dashboard-initial-state.ts',
-        importPath:
-          '@/modules/authoring/domain/dashboard-initial-state',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/domain/draft-diff.ts',
-        importPath: '@/modules/authoring/domain/draft-diff',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/domain/editor-navigation.ts',
-        importPath:
-          '@/modules/authoring/domain/editor-navigation',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/domain/editor-read-model.ts',
-        importPath:
-          '@/modules/authoring/domain/editor-read-model',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/domain/entry-mutations.ts',
-        importPath:
-          '@/modules/authoring/domain/entry-mutations',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/domain/resolution-preview.ts',
-        importPath:
-          '@/modules/authoring/domain/resolution-preview',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/domain/blank-draft.ts',
-        importPath: '@/modules/authoring/domain/blank-draft',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/authoring/domain/quick-character-contracts.ts',
-        importPath: '@/modules/authoring/domain/quick-character-contracts',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/authoring/domain/quick-character.ts',
-        importPath: '@/modules/authoring/domain/quick-character',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/domain/section-mutations.ts',
-        importPath: '@/modules/authoring/domain/section-mutations',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/domain/section-size.ts',
-        importPath: '@/modules/authoring/domain/section-size',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/domain/tavern-json-import.ts',
-        importPath: '@/modules/authoring/domain/tavern-json-import',
-      },
-    ],
     runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/authoring/domain/asset-mutations.ts',
+      'apps/workshop/src/modules/authoring/domain/contracts.ts',
+      'apps/workshop/src/modules/authoring/domain/dashboard.ts',
+      'apps/workshop/src/modules/authoring/domain/dashboard-initial-state.ts',
+      'apps/workshop/src/modules/authoring/domain/draft-diff.ts',
+      'apps/workshop/src/modules/authoring/domain/editor-navigation.ts',
+      'apps/workshop/src/modules/authoring/domain/editor-read-model.ts',
+      'apps/workshop/src/modules/authoring/domain/entry-mutations.ts',
+      'apps/workshop/src/modules/authoring/domain/resolution-preview.ts',
+      'apps/workshop/src/modules/authoring/domain/blank-draft.ts',
+      'apps/workshop/src/modules/authoring/domain/quick-character-contracts.ts',
+      'apps/workshop/src/modules/authoring/domain/quick-character.ts',
+      'apps/workshop/src/modules/authoring/domain/section-mutations.ts',
+      'apps/workshop/src/modules/authoring/domain/section-size.ts',
+      'apps/workshop/src/modules/authoring/domain/tavern-json-import.ts',
+    ],
   },
   {
     id: 'workshop.authoring.server',
-    sourceRoot: 'apps/workshop/src/modules/authoring/server',
-    entryFile:
-      'apps/workshop/src/modules/authoring/server/dashboard-query.ts',
-    importPath: '@/modules/authoring/server/dashboard-query',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/server/draft-diff.ts',
-        importPath: '@/modules/authoring/server/draft-diff',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/server/draft-diff-runtime.ts',
-        importPath: '@/modules/authoring/server/draft-diff-runtime',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/server/draft-resolution-preview.ts',
-        importPath: '@/modules/authoring/server/draft-resolution-preview',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/server/drizzle-draft-write.ts',
-        importPath: '@/modules/authoring/server/drizzle-draft-write',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/server/drizzle-image-preview-persistence.ts',
-        importPath:
-          '@/modules/authoring/server/drizzle-image-preview-persistence',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/server/editor-query.ts',
-        importPath: '@/modules/authoring/server/editor-query',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/server/package-create.ts',
-        importPath: '@/modules/authoring/server/package-create',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/authoring/server/quick-character-create.ts',
-        importPath: '@/modules/authoring/server/quick-character-create',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/server/read-model.ts',
-        importPath: '@/modules/authoring/server/read-model',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/server/request-service.ts',
-        importPath: '@/modules/authoring/server/request-service',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/server/rejected-revision.ts',
-        importPath: '@/modules/authoring/server/rejected-revision',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/authoring/server/runtime.ts',
-        importPath: '@/modules/authoring/server/runtime',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/server/resolution-preview-runtime.ts',
-        importPath: '@/modules/authoring/server/resolution-preview-runtime',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/server/section-mutations.ts',
-        importPath: '@/modules/authoring/server/section-mutations',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/server/section-read-query.ts',
-        importPath: '@/modules/authoring/server/section-read-query',
-      },
-    ],
+    entryFile: 'apps/workshop/src/modules/authoring/server/dashboard-query.ts',
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/authoring/server/draft-diff.ts',
+      'apps/workshop/src/modules/authoring/server/draft-diff-runtime.ts',
+      'apps/workshop/src/modules/authoring/server/draft-resolution-preview.ts',
+      'apps/workshop/src/modules/authoring/server/drizzle-draft-write.ts',
+      'apps/workshop/src/modules/authoring/server/drizzle-image-preview-persistence.ts',
+      'apps/workshop/src/modules/authoring/server/editor-query.ts',
+      'apps/workshop/src/modules/authoring/server/package-create.ts',
+      'apps/workshop/src/modules/authoring/server/quick-character-create.ts',
+      'apps/workshop/src/modules/authoring/server/read-model.ts',
+      'apps/workshop/src/modules/authoring/server/request-service.ts',
+      'apps/workshop/src/modules/authoring/server/rejected-revision.ts',
+      'apps/workshop/src/modules/authoring/server/runtime.ts',
+      'apps/workshop/src/modules/authoring/server/resolution-preview-runtime.ts',
+      'apps/workshop/src/modules/authoring/server/section-mutations.ts',
+      'apps/workshop/src/modules/authoring/server/section-read-query.ts',
+    ],
   },
   {
     id: 'workshop.authoring.ui',
+    entryFile: 'apps/workshop/src/modules/authoring/ui/state/workshop-history-tracker.tsx',
+    runtimeKind: 'client',
     sourceRoot: 'apps/workshop/src/modules/authoring/ui',
-    entryFile:
-      'apps/workshop/src/modules/authoring/ui/state/workshop-history-tracker.tsx',
-    importPath:
-      '@/modules/authoring/ui/state/workshop-history-tracker',
-    additionalEntries: [
-      { entryFile: 'apps/workshop/src/modules/authoring/ui/editor/opening-presets/OpeningPresetsWorkspace.tsx', importPath: '@/modules/authoring/ui/editor/opening-presets/OpeningPresetsWorkspace' },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/state/draft-editor-provider.tsx',
-        importPath:
-          '@/modules/authoring/ui/state/draft-editor-provider',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/state/draft-mutation-coordinator.ts',
-        importPath:
-          '@/modules/authoring/ui/state/draft-mutation-coordinator',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/create/PackageCreateForm.tsx',
-        importPath:
-          '@/modules/authoring/ui/create/PackageCreateForm',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/authoring/ui/editor/QuickCharacterWorkspace.tsx',
-        importPath: '@/modules/authoring/ui/editor/QuickCharacterWorkspace',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/authoring/ui/create/CharacterCreateForm.tsx',
-        importPath: '@/modules/authoring/ui/create/CharacterCreateForm',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/create/create.css',
-        importPath:
-          '@/modules/authoring/ui/create/create.css',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/dashboard/AuthoringDashboardData.tsx',
-        importPath:
-          '@/modules/authoring/ui/dashboard/AuthoringDashboardData',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/editor/DraftEditorShell.tsx',
-        importPath:
-          '@/modules/authoring/ui/editor/DraftEditorShell',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/editor/editor.css',
-        importPath:
-          '@/modules/authoring/ui/editor/editor.css',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/editor/assets/AssetStylesWorkspace.tsx',
-        importPath:
-          '@/modules/authoring/ui/editor/assets/AssetStylesWorkspace',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/editor/assets/assets.css',
-        importPath:
-          '@/modules/authoring/ui/editor/assets/assets.css',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/editor/basic/BasicInformationForm.tsx',
-        importPath:
-          '@/modules/authoring/ui/editor/basic/BasicInformationForm',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/editor/basic/basic.css',
-        importPath:
-          '@/modules/authoring/ui/editor/basic/basic.css',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/editor/entries/EntryWorkspace.tsx',
-        importPath:
-          '@/modules/authoring/ui/editor/entries/EntryWorkspace',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/editor/entries/entries.css',
-        importPath:
-          '@/modules/authoring/ui/editor/entries/entries.css',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/editor/readme/ReadmeEditor.tsx',
-        importPath:
-          '@/modules/authoring/ui/editor/readme/ReadmeEditor',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/editor/readme/readme.css',
-        importPath:
-          '@/modules/authoring/ui/editor/readme/readme.css',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/editor/relations/RelationsEditor.tsx',
-        importPath:
-          '@/modules/authoring/ui/editor/relations/RelationsEditor',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/editor/relations/relations.css',
-        importPath:
-          '@/modules/authoring/ui/editor/relations/relations.css',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/editor/release/VersionSubmissionWorkspace.tsx',
-        importPath:
-          '@/modules/authoring/ui/editor/release/VersionSubmissionWorkspace',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/authoring/ui/editor/release/release.css',
-        importPath:
-          '@/modules/authoring/ui/editor/release/release.css',
-      },
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/authoring/ui/editor/opening-presets/OpeningPresetsWorkspace.tsx',
+      'apps/workshop/src/modules/authoring/ui/state/draft-editor-provider.tsx',
+      'apps/workshop/src/modules/authoring/ui/state/draft-mutation-coordinator.ts',
+      'apps/workshop/src/modules/authoring/ui/create/PackageCreateForm.tsx',
+      'apps/workshop/src/modules/authoring/ui/editor/QuickCharacterWorkspace.tsx',
+      'apps/workshop/src/modules/authoring/ui/create/CharacterCreateForm.tsx',
+      'apps/workshop/src/modules/authoring/ui/create/create.css',
+      'apps/workshop/src/modules/authoring/ui/dashboard/AuthoringDashboardData.tsx',
+      'apps/workshop/src/modules/authoring/ui/editor/DraftEditorShell.tsx',
+      'apps/workshop/src/modules/authoring/ui/editor/editor.css',
+      'apps/workshop/src/modules/authoring/ui/editor/assets/AssetStylesWorkspace.tsx',
+      'apps/workshop/src/modules/authoring/ui/editor/assets/assets.css',
+      'apps/workshop/src/modules/authoring/ui/editor/basic/BasicInformationForm.tsx',
+      'apps/workshop/src/modules/authoring/ui/editor/basic/basic.css',
+      'apps/workshop/src/modules/authoring/ui/editor/entries/EntryWorkspace.tsx',
+      'apps/workshop/src/modules/authoring/ui/editor/entries/entries.css',
+      'apps/workshop/src/modules/authoring/ui/editor/readme/ReadmeEditor.tsx',
+      'apps/workshop/src/modules/authoring/ui/editor/readme/readme.css',
+      'apps/workshop/src/modules/authoring/ui/editor/relations/RelationsEditor.tsx',
+      'apps/workshop/src/modules/authoring/ui/editor/relations/relations.css',
+      'apps/workshop/src/modules/authoring/ui/editor/release/VersionSubmissionWorkspace.tsx',
+      'apps/workshop/src/modules/authoring/ui/editor/release/release.css',
     ],
-    runtimeKind: 'client',
   },
-  {
-    id: 'workshop.authoring.styles',
-    sourceRoot:
-      'apps/workshop/src/modules/authoring/ui/dashboard/dashboard.css',
-    entryFile:
-      'apps/workshop/src/modules/authoring/ui/dashboard/dashboard.css',
-    importPath: '@/modules/authoring/ui/dashboard/dashboard.css',
-    runtimeKind: 'browser-safe',
-  },
-  {
-    id: 'workshop.client-data',
-    sourceRoot: 'apps/workshop/src/modules/client-data',
-    entryFile: 'apps/workshop/src/modules/client-data/index.ts',
-    importPath: '@/modules/client-data',
-    runtimeKind: 'client',
-  },
+  { id: 'workshop.authoring.styles', entryFile: 'apps/workshop/src/modules/authoring/ui/dashboard/dashboard.css', runtimeKind: 'browser-safe', singleFile: true },
+  { id: 'workshop.client-data', entryFile: 'apps/workshop/src/modules/client-data/index.ts', runtimeKind: 'client' },
   {
     id: 'workshop.content.domain',
-    sourceRoot: 'apps/workshop/src/modules/content/domain',
     entryFile: 'apps/workshop/src/modules/content/domain/index.ts',
-    importPath: '@/modules/content/domain',
-    additionalEntries: [
-      { entryFile: 'apps/workshop/src/modules/content/domain/opening-preset-fields.ts', importPath: '@/modules/content/domain/opening-preset-fields' },
-      {
-        entryFile:
-          'apps/workshop/src/modules/content/domain/draft.ts',
-        importPath: '@/modules/content/domain/draft',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/content/domain/draft-slices.ts',
-        importPath: '@/modules/content/domain/draft-slices',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/content/domain/entry-rules.ts',
-        importPath: '@/modules/content/domain/entry-rules',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/content/domain/character-name.ts',
-        importPath: '@/modules/content/domain/character-name',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/content/domain/manifest.ts',
-        importPath: '@/modules/content/domain/manifest',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/content/domain/package-tags.ts',
-        importPath: '@/modules/content/domain/package-tags',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/content/domain/primitives.ts',
-        importPath: '@/modules/content/domain/primitives',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/content/domain/validation.ts',
-        importPath: '@/modules/content/domain/validation',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/content/domain/release-identity.ts',
-        importPath: '@/modules/content/domain/release-identity',
-      },
-    ],
     runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/content/domain/opening-preset-fields.ts',
+      'apps/workshop/src/modules/content/domain/draft.ts',
+      'apps/workshop/src/modules/content/domain/draft-slices.ts',
+      'apps/workshop/src/modules/content/domain/entry-rules.ts',
+      'apps/workshop/src/modules/content/domain/character-name.ts',
+      'apps/workshop/src/modules/content/domain/manifest.ts',
+      'apps/workshop/src/modules/content/domain/package-tags.ts',
+      'apps/workshop/src/modules/content/domain/primitives.ts',
+      'apps/workshop/src/modules/content/domain/validation.ts',
+      'apps/workshop/src/modules/content/domain/release-identity.ts',
+    ],
   },
   {
     id: 'workshop.content.server',
-    sourceRoot: 'apps/workshop/src/modules/content/server',
     entryFile: 'apps/workshop/src/modules/content/server/index.ts',
-    importPath: '@/modules/content/server',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/content/server/draft-slice-storage.ts',
-        importPath: '@/modules/content/server/draft-slice-storage',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/content/server/draft-read-projection.ts',
-        importPath: '@/modules/content/server/draft-read-projection',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/content/server/draft-storage.ts',
-        importPath: '@/modules/content/server/draft-storage',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/content/server/drizzle-draft-slices.ts',
-        importPath: '@/modules/content/server/drizzle-draft-slices',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/content/server/resource-references/contracts.ts',
-        importPath:
-          '@/modules/content/server/resource-references/contracts',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/content/server/resource-references/draft.ts',
-        importPath:
-          '@/modules/content/server/resource-references/draft',
-      },
-    ],
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/content/server/draft-slice-storage.ts',
+      'apps/workshop/src/modules/content/server/draft-read-projection.ts',
+      'apps/workshop/src/modules/content/server/draft-storage.ts',
+      'apps/workshop/src/modules/content/server/drizzle-draft-slices.ts',
+      'apps/workshop/src/modules/content/server/resource-references/contracts.ts',
+      'apps/workshop/src/modules/content/server/resource-references/draft.ts',
+    ],
   },
-  {
-    id: 'workshop.content-diff.domain',
-    sourceRoot: 'apps/workshop/src/modules/content-diff/domain',
-    entryFile: 'apps/workshop/src/modules/content-diff/domain/index.ts',
-    importPath: '@/modules/content-diff/domain',
-    runtimeKind: 'browser-safe',
-  },
+  { id: 'workshop.content-diff.domain', entryFile: 'apps/workshop/src/modules/content-diff/domain/index.ts', runtimeKind: 'browser-safe' },
   {
     id: 'workshop.content-diff.server',
-    sourceRoot: 'apps/workshop/src/modules/content-diff/server',
     entryFile: 'apps/workshop/src/modules/content-diff/server/index.ts',
-    importPath: '@/modules/content-diff/server',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/content-diff/server/drizzle-baseline.ts',
-        importPath: '@/modules/content-diff/server/drizzle-baseline',
-      },
-    ],
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/content-diff/server/drizzle-baseline.ts',
+    ],
   },
-  {
-    id: 'workshop.cleanup.domain',
-    sourceRoot: 'apps/workshop/src/modules/cleanup/domain',
-    entryFile: 'apps/workshop/src/modules/cleanup/domain/index.ts',
-    importPath: '@/modules/cleanup/domain',
-    runtimeKind: 'browser-safe',
-  },
+  { id: 'workshop.cleanup.domain', entryFile: 'apps/workshop/src/modules/cleanup/domain/index.ts', runtimeKind: 'browser-safe' },
   {
     id: 'workshop.cleanup.server',
-    sourceRoot: 'apps/workshop/src/modules/cleanup/server',
     entryFile: 'apps/workshop/src/modules/cleanup/server/index.ts',
-    importPath: '@/modules/cleanup/server',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/cleanup/server/outbox.ts',
-        importPath: '@/modules/cleanup/server/outbox',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/cleanup/server/publisher.ts',
-        importPath: '@/modules/cleanup/server/publisher',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/cleanup/server/reconciliation.ts',
-        importPath: '@/modules/cleanup/server/reconciliation',
-      },
-    ],
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/cleanup/server/outbox.ts',
+      'apps/workshop/src/modules/cleanup/server/publisher.ts',
+      'apps/workshop/src/modules/cleanup/server/reconciliation.ts',
+    ],
   },
   {
     id: 'workshop.dymod.domain',
-    sourceRoot: 'apps/workshop/src/modules/dymod/domain',
     entryFile: 'apps/workshop/src/modules/dymod/domain/index.ts',
-    importPath: '@/modules/dymod/domain',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/dymod/domain/artifact-media.ts',
-        importPath: '@/modules/dymod/domain/artifact-media',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/dymod/domain/key-registry.ts',
-        importPath: '@/modules/dymod/domain/key-registry',
-      },
-    ],
     runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/dymod/domain/artifact-media.ts',
+      'apps/workshop/src/modules/dymod/domain/key-registry.ts',
+    ],
   },
   {
     id: 'workshop.dymod.server',
-    sourceRoot: 'apps/workshop/src/modules/dymod/server',
     entryFile: 'apps/workshop/src/modules/dymod/server/index.ts',
-    importPath: '@/modules/dymod/server',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/dymod/server/key-invariants.ts',
-        importPath: '@/modules/dymod/server/key-invariants',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/dymod/server/public-key-registry.ts',
-        importPath: '@/modules/dymod/server/public-key-registry',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/dymod/server/signing-config.ts',
-        importPath: '@/modules/dymod/server/signing-config',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/dymod/server/published-key-preflight.ts',
-        importPath: '@/modules/dymod/server/published-key-preflight',
-      },
-    ],
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/dymod/server/key-invariants.ts',
+      'apps/workshop/src/modules/dymod/server/public-key-registry.ts',
+      'apps/workshop/src/modules/dymod/server/signing-config.ts',
+      'apps/workshop/src/modules/dymod/server/published-key-preflight.ts',
+    ],
   },
   {
     id: 'workshop.identity.domain',
-    sourceRoot: 'apps/workshop/src/modules/identity/domain',
     entryFile: 'apps/workshop/src/modules/identity/domain/index.ts',
-    importPath: '@/modules/identity/domain',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/identity/domain/authorization.ts',
-        importPath: '@/modules/identity/domain/authorization',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/identity/domain/contracts.ts',
-        importPath: '@/modules/identity/domain/contracts',
-      },
+    runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/identity/domain/authorization.ts',
+      'apps/workshop/src/modules/identity/domain/contracts.ts',
     ],
-    runtimeKind: 'browser-safe',
   },
-  {
-    id: 'workshop.administration.domain',
-    sourceRoot: 'apps/workshop/src/modules/administration/domain',
-    entryFile: 'apps/workshop/src/modules/administration/domain/index.ts',
-    importPath: '@/modules/administration/domain',
-    runtimeKind: 'browser-safe',
-  },
+  { id: 'workshop.administration.domain', entryFile: 'apps/workshop/src/modules/administration/domain/index.ts', runtimeKind: 'browser-safe' },
   {
     id: 'workshop.administration.server',
-    sourceRoot: 'apps/workshop/src/modules/administration/server',
     entryFile: 'apps/workshop/src/modules/administration/server/access-policy.ts',
-    importPath: '@/modules/administration/server/access-policy',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/administration/server/card-manifest.ts',
-        importPath: '@/modules/administration/server/card-manifest',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/administration/server/http-access-error.ts',
-        importPath: '@/modules/administration/server/http-access-error',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/administration/server/cleanup/drizzle-persistence.ts',
-        importPath:
-          '@/modules/administration/server/cleanup/drizzle-persistence',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/administration/server/cleanup/request-service.ts',
-        importPath:
-          '@/modules/administration/server/cleanup/request-service',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/administration/server/cleanup/runtime.ts',
-        importPath: '@/modules/administration/server/cleanup/runtime',
-      },
-    ],
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/administration/server/card-manifest.ts',
+      'apps/workshop/src/modules/administration/server/http-access-error.ts',
+      'apps/workshop/src/modules/administration/server/cleanup/drizzle-persistence.ts',
+      'apps/workshop/src/modules/administration/server/cleanup/request-service.ts',
+      'apps/workshop/src/modules/administration/server/cleanup/runtime.ts',
+    ],
   },
-  {
-    id: 'workshop.administration.routes',
-    sourceRoot: 'apps/workshop/src/modules/administration/routes',
-    entryFile: 'apps/workshop/src/modules/administration/routes/index.ts',
-    importPath: '@/modules/administration/routes',
-    runtimeKind: 'browser-safe',
-  },
+  { id: 'workshop.administration.routes', entryFile: 'apps/workshop/src/modules/administration/routes/index.ts', runtimeKind: 'browser-safe' },
   {
     id: 'workshop.administration.ui',
-    sourceRoot: 'apps/workshop/src/modules/administration/ui',
     entryFile: 'apps/workshop/src/modules/administration/ui/index.ts',
-    importPath: '@/modules/administration/ui',
-    additionalEntries: [
-      {
-        entryFile: 'apps/workshop/src/modules/administration/ui/admin-page.tsx',
-        importPath: '@/modules/administration/ui/admin-page',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/administration/ui/administration.css',
-        importPath: '@/modules/administration/ui/administration.css',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/administration/ui/administration-navigation.tsx',
-        importPath:
-          '@/modules/administration/ui/administration-navigation',
-      },
-    ],
     runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/administration/ui/admin-page.tsx',
+      'apps/workshop/src/modules/administration/ui/administration.css',
+      'apps/workshop/src/modules/administration/ui/administration-navigation.tsx',
+    ],
   },
   {
     id: 'workshop.identity.server',
-    sourceRoot: 'apps/workshop/src/modules/identity/server',
     entryFile: 'apps/workshop/src/modules/identity/server/index.ts',
-    importPath: '@/modules/identity/server',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/identity/server/config.ts',
-        importPath: '@/modules/identity/server/config',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/identity/server/profile-persistence.ts',
-        importPath: '@/modules/identity/server/profile-persistence',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/identity/server/publisher-administration/request-service.ts',
-        importPath:
-          '@/modules/identity/server/publisher-administration/request-service',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/identity/server/publisher-administration/runtime.ts',
-        importPath:
-          '@/modules/identity/server/publisher-administration/runtime',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/identity/server/request-actor.ts',
-        importPath: '@/modules/identity/server/request-actor',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/identity/server/read-only-request-identity.ts',
-        importPath:
-          '@/modules/identity/server/read-only-request-identity',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/identity/server/read-only-identity.ts',
-        importPath: '@/modules/identity/server/read-only-identity',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/identity/server/runtime.ts',
-        importPath: '@/modules/identity/server/runtime',
-      },
-    ],
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/identity/server/config.ts',
+      'apps/workshop/src/modules/identity/server/profile-persistence.ts',
+      'apps/workshop/src/modules/identity/server/publisher-administration/request-service.ts',
+      'apps/workshop/src/modules/identity/server/publisher-administration/runtime.ts',
+      'apps/workshop/src/modules/identity/server/request-actor.ts',
+      'apps/workshop/src/modules/identity/server/read-only-request-identity.ts',
+      'apps/workshop/src/modules/identity/server/read-only-identity.ts',
+      'apps/workshop/src/modules/identity/server/runtime.ts',
+    ],
   },
   {
     id: 'workshop.local-preview.domain',
-    sourceRoot: 'apps/workshop/src/modules/local-preview/domain',
     entryFile: 'apps/workshop/src/modules/local-preview/domain/index.ts',
-    importPath: '@/modules/local-preview/domain',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/domain/actual-state.ts',
-        importPath: '@/modules/local-preview/domain/actual-state',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/domain/card-manifest-binding.ts',
-        importPath: '@/modules/local-preview/domain/card-manifest-binding',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/domain/card-entry-name.ts',
-        importPath: '@/modules/local-preview/domain/card-entry-name',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/local-preview/domain/errors.ts',
-        importPath: '@/modules/local-preview/domain/errors',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/domain/installed-package-recognition.ts',
-        importPath:
-          '@/modules/local-preview/domain/installed-package-recognition',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/domain/local-snapshot.ts',
-        importPath: '@/modules/local-preview/domain/local-snapshot',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/local-preview/domain/limits.ts',
-        importPath: '@/modules/local-preview/domain/limits',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/local-preview/domain/bounded-json.ts',
-        importPath: '@/modules/local-preview/domain/bounded-json',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/domain/package-release-content.ts',
-        importPath: '@/modules/local-preview/domain/package-release-content',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/domain/pinned-registry.ts',
-        importPath: '@/modules/local-preview/domain/pinned-registry',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/local-preview/domain/proposal.ts',
-        importPath: '@/modules/local-preview/domain/proposal',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/domain/release-document-closure.ts',
-        importPath:
-          '@/modules/local-preview/domain/release-document-closure',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/domain/resolver/adapter.ts',
-        importPath: '@/modules/local-preview/domain/resolver/adapter',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/domain/resolver/kernel.ts',
-        importPath: '@/modules/local-preview/domain/resolver/kernel',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/domain/resolver/wire.ts',
-        importPath: '@/modules/local-preview/domain/resolver/wire',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/domain/tavern-local-snapshot.ts',
-        importPath: '@/modules/local-preview/domain/tavern-local-snapshot',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/local-preview/domain/verdict.ts',
-        importPath: '@/modules/local-preview/domain/verdict',
-      },
-    ],
     runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/local-preview/domain/actual-state.ts',
+      'apps/workshop/src/modules/local-preview/domain/card-manifest-binding.ts',
+      'apps/workshop/src/modules/local-preview/domain/card-entry-name.ts',
+      'apps/workshop/src/modules/local-preview/domain/errors.ts',
+      'apps/workshop/src/modules/local-preview/domain/installed-package-recognition.ts',
+      'apps/workshop/src/modules/local-preview/domain/local-snapshot.ts',
+      'apps/workshop/src/modules/local-preview/domain/limits.ts',
+      'apps/workshop/src/modules/local-preview/domain/bounded-json.ts',
+      'apps/workshop/src/modules/local-preview/domain/package-release-content.ts',
+      'apps/workshop/src/modules/local-preview/domain/pinned-registry.ts',
+      'apps/workshop/src/modules/local-preview/domain/proposal.ts',
+      'apps/workshop/src/modules/local-preview/domain/release-document-closure.ts',
+      'apps/workshop/src/modules/local-preview/domain/resolver/adapter.ts',
+      'apps/workshop/src/modules/local-preview/domain/resolver/kernel.ts',
+      'apps/workshop/src/modules/local-preview/domain/resolver/wire.ts',
+      'apps/workshop/src/modules/local-preview/domain/tavern-local-snapshot.ts',
+      'apps/workshop/src/modules/local-preview/domain/verdict.ts',
+    ],
   },
   {
     id: 'workshop.local-preview.worker',
-    sourceRoot: 'apps/workshop/src/modules/local-preview/worker',
     entryFile: 'apps/workshop/src/modules/local-preview/worker/protocol.ts',
-    importPath: '@/modules/local-preview/worker/protocol',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/worker/workshop-preview.worker.ts',
-        importPath:
-          '@/modules/local-preview/worker/workshop-preview.worker',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/worker/resolver.worker.ts',
-        importPath:
-          '@/modules/local-preview/worker/resolver.worker',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/worker/direct-wasm-resolver-kernel.ts',
-        importPath:
-          '@/modules/local-preview/worker/direct-wasm-resolver-kernel',
-      },
-    ],
     runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/local-preview/worker/workshop-preview.worker.ts',
+      'apps/workshop/src/modules/local-preview/worker/resolver.worker.ts',
+      'apps/workshop/src/modules/local-preview/worker/direct-wasm-resolver-kernel.ts',
+    ],
   },
   {
     id: 'workshop.local-preview.client',
-    sourceRoot: 'apps/workshop/src/modules/local-preview/client',
     entryFile: 'apps/workshop/src/modules/local-preview/client/session-runtime.ts',
-    importPath: '@/modules/local-preview/client/session-runtime',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/client/private-artifact-fetch.ts',
-        importPath:
-          '@/modules/local-preview/client/private-artifact-fetch',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/client/settle-before-abort.ts',
-        importPath:
-          '@/modules/local-preview/client/settle-before-abort',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/client/tavern-apply-client.ts',
-        importPath:
-          '@/modules/local-preview/client/tavern-apply-client',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/client/tavern-action-error.ts',
-        importPath:
-          '@/modules/local-preview/client/tavern-action-error',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/client/tavern-bridge.ts',
-        importPath:
-          '@/modules/local-preview/client/tavern-bridge',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/client/tavern-diagnostics.ts',
-        importPath:
-          '@/modules/local-preview/client/tavern-diagnostics',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/client/errors.ts',
-        importPath:
-          '@/modules/local-preview/client/errors',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/client/session.ts',
-        importPath:
-          '@/modules/local-preview/client/session',
-      },
-    ],
     runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/local-preview/client/private-artifact-fetch.ts',
+      'apps/workshop/src/modules/local-preview/client/settle-before-abort.ts',
+      'apps/workshop/src/modules/local-preview/client/tavern-apply-client.ts',
+      'apps/workshop/src/modules/local-preview/client/tavern-action-error.ts',
+      'apps/workshop/src/modules/local-preview/client/tavern-bridge.ts',
+      'apps/workshop/src/modules/local-preview/client/tavern-diagnostics.ts',
+      'apps/workshop/src/modules/local-preview/client/errors.ts',
+      'apps/workshop/src/modules/local-preview/client/session.ts',
+    ],
   },
   {
     id: 'workshop.local-preview.view-model',
-    sourceRoot: 'apps/workshop/src/modules/local-preview/view-model',
     entryFile: 'apps/workshop/src/modules/local-preview/view-model/index.ts',
-    importPath: '@/modules/local-preview/view-model',
-    additionalEntries: [{
-      entryFile:
-        'apps/workshop/src/modules/local-preview/view-model/empty-projection.ts',
-      importPath:
-        '@/modules/local-preview/view-model/empty-projection',
-    }, {
-      entryFile:
-        'apps/workshop/src/modules/local-preview/view-model/package-update.ts',
-      importPath:
-        '@/modules/local-preview/view-model/package-update',
-    }],
     runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/local-preview/view-model/empty-projection.ts',
+      'apps/workshop/src/modules/local-preview/view-model/package-update.ts',
+    ],
   },
   {
     id: 'workshop.local-preview.components',
-    sourceRoot: 'apps/workshop/src/modules/local-preview/ui/components',
     entryFile: 'apps/workshop/src/modules/local-preview/ui/components/index.ts',
-    importPath: '@/modules/local-preview/ui/components',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/ui/components/LocalPreviewDiagnosticOverlay.tsx',
-        importPath:
-          '@/modules/local-preview/ui/components/LocalPreviewDiagnosticOverlay',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/ui/components/LocalPreviewGraph.tsx',
-        importPath:
-          '@/modules/local-preview/ui/components/LocalPreviewGraph',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/ui/components/LocalPreviewSelectedNodeInspector.tsx',
-        importPath:
-          '@/modules/local-preview/ui/components/LocalPreviewSelectedNodeInspector',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/ui/components/LocalPreviewUnifiedDiff.tsx',
-        importPath:
-          '@/modules/local-preview/ui/components/LocalPreviewUnifiedDiff',
-      },
-    ],
     runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/local-preview/ui/components/LocalPreviewDiagnosticOverlay.tsx',
+      'apps/workshop/src/modules/local-preview/ui/components/LocalPreviewGraph.tsx',
+      'apps/workshop/src/modules/local-preview/ui/components/LocalPreviewSelectedNodeInspector.tsx',
+      'apps/workshop/src/modules/local-preview/ui/components/LocalPreviewUnifiedDiff.tsx',
+    ],
   },
   {
     id: 'workshop.local-preview.session',
-    sourceRoot: 'apps/workshop/src/modules/local-preview/ui/session',
     entryFile: 'apps/workshop/src/modules/local-preview/ui/session/index.ts',
-    importPath: '@/modules/local-preview/ui/session',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewProvider.tsx',
-        importPath:
-          '@/modules/local-preview/ui/session/WorkshopPreviewProvider',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewFailureNotices.tsx',
-        importPath: '@/modules/local-preview/ui/session/WorkshopPreviewFailureNotices',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/local-preview/ui/session/failure-messages.ts',
-        importPath: '@/modules/local-preview/ui/session/failure-messages',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage.tsx',
-        importPath:
-          '@/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewConsumerNotFoundRecovery.tsx',
-        importPath:
-          '@/modules/local-preview/ui/session/WorkshopPreviewConsumerNotFoundRecovery',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewConsumerExactReleasePage.tsx',
-        importPath:
-          '@/modules/local-preview/ui/session/WorkshopPreviewConsumerExactReleasePage',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewConsumerPackagePage.tsx',
-        importPath:
-          '@/modules/local-preview/ui/session/WorkshopPreviewConsumerPackagePage',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewConsumerPublisherPage.tsx',
-        importPath:
-          '@/modules/local-preview/ui/session/WorkshopPreviewConsumerPublisherPage',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/ui/session/WorkshopTavernConnectionBadgeSlot.tsx',
-        importPath:
-          '@/modules/local-preview/ui/session/WorkshopTavernConnectionBadgeSlot',
-      },
-    ],
     runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewProvider.tsx',
+      'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewFailureNotices.tsx',
+      'apps/workshop/src/modules/local-preview/ui/session/failure-messages.ts',
+      'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage.tsx',
+      'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewConsumerNotFoundRecovery.tsx',
+      'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewConsumerExactReleasePage.tsx',
+      'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewConsumerPackagePage.tsx',
+      'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewConsumerPublisherPage.tsx',
+      'apps/workshop/src/modules/local-preview/ui/session/WorkshopTavernConnectionBadgeSlot.tsx',
+    ],
   },
   {
     id: 'workshop.local-preview.panel',
-    sourceRoot: 'apps/workshop/src/modules/local-preview/ui/panel',
     entryFile: 'apps/workshop/src/modules/local-preview/ui/panel/index.ts',
-    importPath: '@/modules/local-preview/ui/panel',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/ui/panel/WorkshopPreviewPanel.tsx',
-        importPath:
-          '@/modules/local-preview/ui/panel/WorkshopPreviewPanel',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/ui/panel/WorkshopPreviewPanelContent.tsx',
-        importPath:
-          '@/modules/local-preview/ui/panel/WorkshopPreviewPanelContent',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/local-preview/ui/panel/useEphemeralWorkshopPreviewFile.ts',
-        importPath:
-          '@/modules/local-preview/ui/panel/useEphemeralWorkshopPreviewFile',
-      },
-    ],
     runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/local-preview/ui/panel/WorkshopPreviewPanel.tsx',
+      'apps/workshop/src/modules/local-preview/ui/panel/WorkshopPreviewPanelContent.tsx',
+      'apps/workshop/src/modules/local-preview/ui/panel/useEphemeralWorkshopPreviewFile.ts',
+    ],
   },
-  {
-    id: 'workshop.moderation.domain',
-    sourceRoot: 'apps/workshop/src/modules/moderation/domain',
-    entryFile: 'apps/workshop/src/modules/moderation/domain/index.ts',
-    importPath: '@/modules/moderation/domain',
-    runtimeKind: 'browser-safe',
-  },
+  { id: 'workshop.moderation.domain', entryFile: 'apps/workshop/src/modules/moderation/domain/index.ts', runtimeKind: 'browser-safe' },
   {
     id: 'workshop.moderation.server',
-    sourceRoot: 'apps/workshop/src/modules/moderation/server',
     entryFile: 'apps/workshop/src/modules/moderation/server/package-governance.ts',
-    importPath: '@/modules/moderation/server/package-governance',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/moderation/server/package-moderation.ts',
-        importPath: '@/modules/moderation/server/package-moderation',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/moderation/server/release-governance.ts',
-        importPath: '@/modules/moderation/server/release-governance',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/moderation/server/release-moderation.ts',
-        importPath: '@/modules/moderation/server/release-moderation',
-      },
-    ],
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/moderation/server/package-moderation.ts',
+      'apps/workshop/src/modules/moderation/server/release-governance.ts',
+      'apps/workshop/src/modules/moderation/server/release-moderation.ts',
+    ],
   },
   {
     id: 'workshop.publication.domain',
-    sourceRoot: 'apps/workshop/src/modules/publication/domain',
     entryFile: 'apps/workshop/src/modules/publication/domain/index.ts',
-    importPath: '@/modules/publication/domain',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/domain/attempt.ts',
-        importPath:
-          '@/modules/publication/domain/attempt',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/domain/browser-transport.ts',
-        importPath:
-          '@/modules/publication/domain/browser-transport',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/domain/build-plan.ts',
-        importPath:
-          '@/modules/publication/domain/build-plan',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/domain/release-publication.ts',
-        importPath:
-          '@/modules/publication/domain/release-publication',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/domain/release-publication-input.ts',
-        importPath:
-          '@/modules/publication/domain/release-publication-input',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/domain/shared.ts',
-        importPath: '@/modules/publication/domain/shared',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/domain/visible-state.ts',
-        importPath: '@/modules/publication/domain/visible-state',
-      },
-    ],
     runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/publication/domain/attempt.ts',
+      'apps/workshop/src/modules/publication/domain/browser-transport.ts',
+      'apps/workshop/src/modules/publication/domain/build-plan.ts',
+      'apps/workshop/src/modules/publication/domain/release-publication.ts',
+      'apps/workshop/src/modules/publication/domain/release-publication-input.ts',
+      'apps/workshop/src/modules/publication/domain/shared.ts',
+      'apps/workshop/src/modules/publication/domain/visible-state.ts',
+    ],
   },
   {
     id: 'workshop.publication.server',
-    sourceRoot: 'apps/workshop/src/modules/publication/server',
     entryFile: 'apps/workshop/src/modules/publication/server/index.ts',
-    importPath: '@/modules/publication/server',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/cleanup-runtime.ts',
-        importPath: '@/modules/publication/server/cleanup-runtime',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/cleanup-service.ts',
-        importPath: '@/modules/publication/server/cleanup-service',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/administration-runtime.ts',
-        importPath: '@/modules/publication/server/administration-runtime',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/expired-workflow-recovery.ts',
-        importPath: '@/modules/publication/server/expired-workflow-recovery',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/canonical.ts',
-        importPath: '@/modules/publication/server/canonical',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/image-verifier-error.ts',
-        importPath: '@/modules/publication/server/image-verifier-error',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/persistence.ts',
-        importPath: '@/modules/publication/server/persistence',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/publication-error.ts',
-        importPath: '@/modules/publication/server/publication-error',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/release-asset-identity.ts',
-        importPath:
-          '@/modules/publication/server/release-asset-identity',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/retry-availability.ts',
-        importPath:
-          '@/modules/publication/server/retry-availability',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/runtime.ts',
-        importPath: '@/modules/publication/server/runtime',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/runtime-config.ts',
-        importPath: '@/modules/publication/server/runtime-config',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/runtime-configuration.ts',
-        importPath: '@/modules/publication/server/runtime-configuration',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/manual-retry.ts',
-        importPath: '@/modules/publication/server/manual-retry',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/workflow-start.ts',
-        importPath: '@/modules/publication/server/workflow-start',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/server/registry-publication-runtime.ts',
-        importPath:
-          '@/modules/publication/server/registry-publication-runtime',
-      },
-    ],
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/publication/server/cleanup-runtime.ts',
+      'apps/workshop/src/modules/publication/server/cleanup-service.ts',
+      'apps/workshop/src/modules/publication/server/administration-runtime.ts',
+      'apps/workshop/src/modules/publication/server/expired-workflow-recovery.ts',
+      'apps/workshop/src/modules/publication/server/canonical.ts',
+      'apps/workshop/src/modules/publication/server/image-verifier-error.ts',
+      'apps/workshop/src/modules/publication/server/persistence.ts',
+      'apps/workshop/src/modules/publication/server/publication-error.ts',
+      'apps/workshop/src/modules/publication/server/release-asset-identity.ts',
+      'apps/workshop/src/modules/publication/server/retry-availability.ts',
+      'apps/workshop/src/modules/publication/server/runtime.ts',
+      'apps/workshop/src/modules/publication/server/runtime-config.ts',
+      'apps/workshop/src/modules/publication/server/runtime-configuration.ts',
+      'apps/workshop/src/modules/publication/server/manual-retry.ts',
+      'apps/workshop/src/modules/publication/server/workflow-start.ts',
+      'apps/workshop/src/modules/publication/server/registry-publication-runtime.ts',
+    ],
   },
   {
     id: 'workshop.publication.workflow',
-    sourceRoot: 'apps/workshop/src/modules/publication/workflow',
     entryFile: 'apps/workshop/src/modules/publication/workflow/orchestration.ts',
-    importPath: '@/modules/publication/workflow/orchestration',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/workflow/operations.ts',
-        importPath: '@/modules/publication/workflow/operations',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/publication/workflow/terminal-error.ts',
-        importPath: '@/modules/publication/workflow/terminal-error',
-      },
-    ],
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/publication/workflow/operations.ts',
+      'apps/workshop/src/modules/publication/workflow/terminal-error.ts',
+    ],
   },
   {
     id: 'workshop.registry.domain',
-    sourceRoot: 'apps/workshop/src/modules/registry/domain',
     entryFile: 'apps/workshop/src/modules/registry/domain/index.ts',
-    importPath: '@/modules/registry/domain',
-    additionalEntries: [
-      { entryFile: 'apps/workshop/src/modules/registry/domain/public-cache-policy.ts', importPath: '@/modules/registry/domain/public-cache-policy' },
-      { entryFile: 'apps/workshop/src/modules/registry/domain/opening-directory.ts', importPath: '@/modules/registry/domain/opening-directory' },
-      { entryFile: 'apps/workshop/src/modules/registry/domain/opening-directory-projection.ts', importPath: '@/modules/registry/domain/opening-directory-projection' },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/domain/errors.ts',
-        importPath: '@/modules/registry/domain/errors',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/domain/metadata-queue-message.ts',
-        importPath: '@/modules/registry/domain/metadata-queue-message',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/domain/release-document.ts',
-        importPath: '@/modules/registry/domain/release-document',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/domain/snapshot-common.ts',
-        importPath: '@/modules/registry/domain/snapshot-common',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/domain/snapshot-codec.ts',
-        importPath: '@/modules/registry/domain/snapshot-codec',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/domain/snapshot-descriptor.ts',
-        importPath: '@/modules/registry/domain/snapshot-descriptor',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/domain/snapshot-index.ts',
-        importPath: '@/modules/registry/domain/snapshot-index',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/domain/snapshot-publication.ts',
-        importPath: '@/modules/registry/domain/snapshot-publication',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/domain/snapshot-verification.ts',
-        importPath: '@/modules/registry/domain/snapshot-verification',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/domain/contracts.ts',
-        importPath: '@/modules/registry/domain/contracts',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/domain/directory-sort.ts',
-        importPath: '@/modules/registry/domain/directory-sort',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/domain/presentation.ts',
-        importPath: '@/modules/registry/domain/presentation',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/domain/public-index-query.ts',
-        importPath: '@/modules/registry/domain/public-index-query',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/domain/release-document-presentation.ts',
-        importPath:
-          '@/modules/registry/domain/release-document-presentation',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/domain/modal-entry-presentation.ts',
-        importPath:
-          '@/modules/registry/domain/modal-entry-presentation',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/domain/readme-preview.ts',
-        importPath: '@/modules/registry/domain/readme-preview',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/domain/routes.ts',
-        importPath: '@/modules/registry/domain/routes',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/domain/preview-route.ts',
-        importPath: '@/modules/registry/domain/preview-route',
-      },
-    ],
     runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/registry/domain/public-cache-policy.ts',
+      'apps/workshop/src/modules/registry/domain/opening-directory.ts',
+      'apps/workshop/src/modules/registry/domain/opening-directory-projection.ts',
+      'apps/workshop/src/modules/registry/domain/errors.ts',
+      'apps/workshop/src/modules/registry/domain/metadata-queue-message.ts',
+      'apps/workshop/src/modules/registry/domain/release-document.ts',
+      'apps/workshop/src/modules/registry/domain/snapshot-common.ts',
+      'apps/workshop/src/modules/registry/domain/snapshot-codec.ts',
+      'apps/workshop/src/modules/registry/domain/snapshot-descriptor.ts',
+      'apps/workshop/src/modules/registry/domain/snapshot-index.ts',
+      'apps/workshop/src/modules/registry/domain/snapshot-publication.ts',
+      'apps/workshop/src/modules/registry/domain/snapshot-verification.ts',
+      'apps/workshop/src/modules/registry/domain/contracts.ts',
+      'apps/workshop/src/modules/registry/domain/directory-sort.ts',
+      'apps/workshop/src/modules/registry/domain/presentation.ts',
+      'apps/workshop/src/modules/registry/domain/public-index-query.ts',
+      'apps/workshop/src/modules/registry/domain/release-document-presentation.ts',
+      'apps/workshop/src/modules/registry/domain/modal-entry-presentation.ts',
+      'apps/workshop/src/modules/registry/domain/readme-preview.ts',
+      'apps/workshop/src/modules/registry/domain/routes.ts',
+      'apps/workshop/src/modules/registry/domain/preview-route.ts',
+    ],
   },
   {
     id: 'workshop.registry.client',
-    sourceRoot: 'apps/workshop/src/modules/registry/client',
     entryFile: 'apps/workshop/src/modules/registry/client/index.ts',
-    importPath: '@/modules/registry/client',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/client/authenticated-resource-reader.ts',
-        importPath:
-          '@/modules/registry/client/authenticated-resource-reader',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/client/consumer-session.ts',
-        importPath: '@/modules/registry/client/consumer-session',
-      },
-    ],
     runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/registry/client/authenticated-resource-reader.ts',
+      'apps/workshop/src/modules/registry/client/consumer-session.ts',
+    ],
   },
   {
     id: 'workshop.registry.server',
-    sourceRoot: 'apps/workshop/src/modules/registry/server',
     entryFile: 'apps/workshop/src/modules/registry/server/index.ts',
-    importPath: '@/modules/registry/server',
-    additionalEntries: [
-      { entryFile: 'apps/workshop/src/modules/registry/server/publication/signer.ts', importPath: '@/modules/registry/server/publication/signer' },
-      { entryFile: 'apps/workshop/src/modules/registry/server/materialized/opening-directory.ts', importPath: '@/modules/registry/server/materialized/opening-directory' },
-      { entryFile: 'apps/workshop/src/modules/registry/server/materialized/registry-reader.ts', importPath: '@/modules/registry/server/materialized/registry-reader' },
-      { entryFile: 'apps/workshop/src/modules/registry/server/materialized/artifact.ts', importPath: '@/modules/registry/server/materialized/artifact' },
-      { entryFile: 'apps/workshop/src/modules/registry/server/artifact-download-service.ts', importPath: '@/modules/registry/server/artifact-download-service' },
-      { entryFile: 'apps/workshop/src/modules/registry/server/opening-directory-http.ts', importPath: '@/modules/registry/server/opening-directory-http' },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/server/card-catalog.ts',
-        importPath: '@/modules/registry/server/card-catalog',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/server/consumer-cache.ts',
-        importPath:
-          '@/modules/registry/server/consumer-cache',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/server/artifact-download-runtime.ts',
-        importPath:
-          '@/modules/registry/server/artifact-download-runtime',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/server/artifact-download-metrics.ts',
-        importPath:
-          '@/modules/registry/server/artifact-download-metrics',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/server/download-ranking-runtime.ts',
-        importPath:
-          '@/modules/registry/server/download-ranking-runtime',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/server/download-rankings.ts',
-        importPath:
-          '@/modules/registry/server/download-rankings',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/server/drizzle-published-signing-key-id-reader.ts',
-        importPath:
-          '@/modules/registry/server/drizzle-published-signing-key-id-reader',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/server/drizzle-history-adoption.ts',
-        importPath:
-          '@/modules/registry/server/drizzle-history-adoption',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/server/history-adoption.ts',
-        importPath:
-          '@/modules/registry/server/history-adoption',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/server/governance/index.ts',
-        importPath: '@/modules/registry/server/governance',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/server/materialized/runtime.ts',
-        importPath: '@/modules/registry/server/materialized/runtime',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/server/materialized/public-reader.ts',
-        importPath:
-          '@/modules/registry/server/materialized/public-reader',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/server/metadata-queue-publisher.ts',
-        importPath:
-          '@/modules/registry/server/metadata-queue-publisher',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/server/modal-entry.ts',
-        importPath:
-          '@/modules/registry/server/modal-entry',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/server/artifact-consumer-runtime.ts',
-        importPath: '@/modules/registry/server/artifact-consumer-runtime',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/server/artifact-consumer-auth.ts',
-        importPath: '@/modules/registry/server/artifact-consumer-auth',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/server/artifact-consumer-dpop.ts',
-        importPath: '@/modules/registry/server/artifact-consumer-dpop',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/server/consumer-preview-access.ts',
-        importPath: '@/modules/registry/server/consumer-preview-access',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/server/materialized/release-document.ts',
-        importPath: '@/modules/registry/server/materialized/release-document',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/server/entry-preview-http.ts',
-        importPath: '@/modules/registry/server/entry-preview-http',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/server/public-cache-policy.ts',
-        importPath: '@/modules/registry/server/public-cache-policy',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/server/private-artifact-signer-port.ts',
-        importPath:
-          '@/modules/registry/server/private-artifact-signer-port',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/server/publication/maintenance.ts',
-        importPath:
-          '@/modules/registry/server/publication/maintenance',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/server/publication/metadata-queue.ts',
-        importPath:
-          '@/modules/registry/server/publication/metadata-queue',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/server/publication/runtime.ts',
-        importPath:
-          '@/modules/registry/server/publication/runtime',
-      },
-    ],
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/registry/server/publication/signer.ts',
+      'apps/workshop/src/modules/registry/server/materialized/opening-directory.ts',
+      'apps/workshop/src/modules/registry/server/materialized/registry-reader.ts',
+      'apps/workshop/src/modules/registry/server/materialized/artifact.ts',
+      'apps/workshop/src/modules/registry/server/artifact-download-service.ts',
+      'apps/workshop/src/modules/registry/server/opening-directory-http.ts',
+      'apps/workshop/src/modules/registry/server/card-catalog.ts',
+      'apps/workshop/src/modules/registry/server/consumer-cache.ts',
+      'apps/workshop/src/modules/registry/server/artifact-download-runtime.ts',
+      'apps/workshop/src/modules/registry/server/artifact-download-metrics.ts',
+      'apps/workshop/src/modules/registry/server/download-ranking-runtime.ts',
+      'apps/workshop/src/modules/registry/server/download-rankings.ts',
+      'apps/workshop/src/modules/registry/server/drizzle-published-signing-key-id-reader.ts',
+      'apps/workshop/src/modules/registry/server/drizzle-history-adoption.ts',
+      'apps/workshop/src/modules/registry/server/history-adoption.ts',
+      'apps/workshop/src/modules/registry/server/governance/index.ts',
+      'apps/workshop/src/modules/registry/server/materialized/runtime.ts',
+      'apps/workshop/src/modules/registry/server/materialized/public-reader.ts',
+      'apps/workshop/src/modules/registry/server/metadata-queue-publisher.ts',
+      'apps/workshop/src/modules/registry/server/modal-entry.ts',
+      'apps/workshop/src/modules/registry/server/artifact-consumer-runtime.ts',
+      'apps/workshop/src/modules/registry/server/artifact-consumer-auth.ts',
+      'apps/workshop/src/modules/registry/server/artifact-consumer-dpop.ts',
+      'apps/workshop/src/modules/registry/server/consumer-preview-access.ts',
+      'apps/workshop/src/modules/registry/server/materialized/release-document.ts',
+      'apps/workshop/src/modules/registry/server/entry-preview-http.ts',
+      'apps/workshop/src/modules/registry/server/public-cache-policy.ts',
+      'apps/workshop/src/modules/registry/server/private-artifact-signer-port.ts',
+      'apps/workshop/src/modules/registry/server/publication/maintenance.ts',
+      'apps/workshop/src/modules/registry/server/publication/metadata-queue.ts',
+      'apps/workshop/src/modules/registry/server/publication/runtime.ts',
+    ],
   },
   {
     id: 'workshop.registry.ui',
-    sourceRoot: 'apps/workshop/src/modules/registry/ui',
     entryFile: 'apps/workshop/src/modules/registry/ui/index.ts',
-    importPath: '@/modules/registry/ui',
-    additionalEntries: [
-      { entryFile: 'apps/workshop/src/modules/registry/ui/OpeningPresetValues.tsx', importPath: '@/modules/registry/ui/OpeningPresetValues' },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/ui/registry.css',
-        importPath: '@/modules/registry/ui/registry.css',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/ui/workshop-modal.css',
-        importPath: '@/modules/registry/ui/workshop-modal.css',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/DirectoryFilters.tsx',
-        importPath: '@/modules/registry/ui/DirectoryFilters',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/ui/PackageTags.tsx',
-        importPath: '@/modules/registry/ui/PackageTags',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/PackageDownloadCount.tsx',
-        importPath: '@/modules/registry/ui/PackageDownloadCount',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/PackageTypeBadge.tsx',
-        importPath: '@/modules/registry/ui/PackageTypeBadge',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/PublisherProfile.tsx',
-        importPath: '@/modules/registry/ui/PublisherProfile',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/RegistryBadge.tsx',
-        importPath: '@/modules/registry/ui/RegistryBadge',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/ReleaseHistory.tsx',
-        importPath: '@/modules/registry/ui/ReleaseHistory',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/ui/SafeReadme.tsx',
-        importPath: '@/modules/registry/ui/SafeReadme',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/ui/SafeMarkdown.tsx',
-        importPath: '@/modules/registry/ui/SafeMarkdown',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/ui/template-markdown.tsx',
-        importPath: '@/modules/registry/ui/template-markdown',
-      },
-    ],
     runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/registry/ui/OpeningPresetValues.tsx',
+      'apps/workshop/src/modules/registry/ui/registry.css',
+      'apps/workshop/src/modules/registry/ui/workshop-modal.css',
+      'apps/workshop/src/modules/registry/ui/DirectoryFilters.tsx',
+      'apps/workshop/src/modules/registry/ui/PackageTags.tsx',
+      'apps/workshop/src/modules/registry/ui/PackageDownloadCount.tsx',
+      'apps/workshop/src/modules/registry/ui/PackageTypeBadge.tsx',
+      'apps/workshop/src/modules/registry/ui/PublisherProfile.tsx',
+      'apps/workshop/src/modules/registry/ui/RegistryBadge.tsx',
+      'apps/workshop/src/modules/registry/ui/ReleaseHistory.tsx',
+      'apps/workshop/src/modules/registry/ui/SafeReadme.tsx',
+      'apps/workshop/src/modules/registry/ui/SafeMarkdown.tsx',
+      'apps/workshop/src/modules/registry/ui/template-markdown.tsx',
+    ],
   },
   {
     id: 'workshop.registry.ui.client',
-    sourceRoot: 'apps/workshop/src/modules/registry/ui/client',
     entryFile: 'apps/workshop/src/modules/registry/ui/client/directory/VirtualizedPackageMasonry.tsx',
-    importPath: '@/modules/registry/ui/client/directory/VirtualizedPackageMasonry',
-    additionalEntries: [
-      { entryFile: 'apps/workshop/src/modules/registry/ui/client/OpeningDirectoryBridge.tsx', importPath: '@/modules/registry/ui/client/OpeningDirectoryBridge' },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/client/directory/ConsumerDirectoryPage.tsx',
-        importPath:
-          '@/modules/registry/ui/client/directory/ConsumerDirectoryPage',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/client/directory/ConsumerPackageDirectory.tsx',
-        importPath:
-          '@/modules/registry/ui/client/directory/ConsumerPackageDirectory',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/client/ConsumerExactReleasePage.tsx',
-        importPath:
-          '@/modules/registry/ui/client/ConsumerExactReleasePage',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/client/ConsumerMissingContent.tsx',
-        importPath:
-          '@/modules/registry/ui/client/ConsumerMissingContent',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/client/ConsumerNotFoundRecovery.tsx',
-        importPath:
-          '@/modules/registry/ui/client/ConsumerNotFoundRecovery',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/client/registry-failure-presentation.ts',
-        importPath:
-          '@/modules/registry/ui/client/registry-failure-presentation',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/client/ConsumerPackagePage.tsx',
-        importPath:
-          '@/modules/registry/ui/client/ConsumerPackagePage',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/client/ConsumerPublisherPage.tsx',
-        importPath:
-          '@/modules/registry/ui/client/ConsumerPublisherPage',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/client/WorkshopEmbedStatus.tsx',
-        importPath:
-          '@/modules/registry/ui/client/WorkshopEmbedStatus',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/client/release/ConsumerReleaseEntryButton.tsx',
-        importPath:
-          '@/modules/registry/ui/client/release/ConsumerReleaseEntryButton',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/client/ReleaseImageGallery.tsx',
-        importPath:
-          '@/modules/registry/ui/client/ReleaseImageGallery',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/client/release/ConsumerReleaseTextFragment.tsx',
-        importPath:
-          '@/modules/registry/ui/client/release/ConsumerReleaseTextFragment',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/client/release/ConsumerReleaseInventoryPager.tsx',
-        importPath:
-          '@/modules/registry/ui/client/release/ConsumerReleaseInventoryPager',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/client/workshop-modal-images.tsx',
-        importPath:
-          '@/modules/registry/ui/client/workshop-modal-images',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/registry/ui/client/WorkshopConsumerPreview.tsx',
-        importPath: '@/modules/registry/ui/client/WorkshopConsumerPreview',
-      },
-    ],
     runtimeKind: 'client',
+    sourceRoot: 'apps/workshop/src/modules/registry/ui/client',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/registry/ui/client/OpeningDirectoryBridge.tsx',
+      'apps/workshop/src/modules/registry/ui/client/directory/ConsumerDirectoryPage.tsx',
+      'apps/workshop/src/modules/registry/ui/client/directory/ConsumerPackageDirectory.tsx',
+      'apps/workshop/src/modules/registry/ui/client/ConsumerExactReleasePage.tsx',
+      'apps/workshop/src/modules/registry/ui/client/ConsumerMissingContent.tsx',
+      'apps/workshop/src/modules/registry/ui/client/ConsumerNotFoundRecovery.tsx',
+      'apps/workshop/src/modules/registry/ui/client/registry-failure-presentation.ts',
+      'apps/workshop/src/modules/registry/ui/client/ConsumerPackagePage.tsx',
+      'apps/workshop/src/modules/registry/ui/client/ConsumerPublisherPage.tsx',
+      'apps/workshop/src/modules/registry/ui/client/WorkshopEmbedStatus.tsx',
+      'apps/workshop/src/modules/registry/ui/client/release/ConsumerReleaseEntryButton.tsx',
+      'apps/workshop/src/modules/registry/ui/client/ReleaseImageGallery.tsx',
+      'apps/workshop/src/modules/registry/ui/client/release/ConsumerReleaseTextFragment.tsx',
+      'apps/workshop/src/modules/registry/ui/client/release/ConsumerReleaseInventoryPager.tsx',
+      'apps/workshop/src/modules/registry/ui/client/workshop-modal-images.tsx',
+      'apps/workshop/src/modules/registry/ui/client/WorkshopConsumerPreview.tsx',
+    ],
   },
   {
     id: 'workshop.registry.session',
-    sourceRoot: 'apps/workshop/src/modules/registry/ui/client/session',
     entryFile: 'apps/workshop/src/modules/registry/ui/client/session/WorkshopConsumerRegistryContext.ts',
-    importPath: '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider.tsx',
-        importPath:
-          '@/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider',
-      },
-    ],
     runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider.tsx',
+    ],
   },
   {
     id: 'workshop.resolution.domain',
-    sourceRoot: 'apps/workshop/src/modules/resolution/domain',
     entryFile: 'apps/workshop/src/modules/resolution/domain/index.ts',
-    importPath: '@/modules/resolution/domain',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/resolution/domain/contracts.ts',
-        importPath: '@/modules/resolution/domain/contracts',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/resolution/domain/graph.ts',
-        importPath: '@/modules/resolution/domain/graph',
-      },
-    ],
     runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/resolution/domain/contracts.ts',
+      'apps/workshop/src/modules/resolution/domain/graph.ts',
+    ],
   },
   {
     id: 'workshop.resolution.server',
-    sourceRoot: 'apps/workshop/src/modules/resolution/server',
     entryFile: 'apps/workshop/src/modules/resolution/server/index.ts',
-    importPath: '@/modules/resolution/server',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/resolution/server/drizzle-trusted-package-catalog.ts',
-        importPath:
-          '@/modules/resolution/server/drizzle-trusted-package-catalog',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/resolution/server/published-catalog.ts',
-        importPath: '@/modules/resolution/server/published-catalog',
-      },
-    ],
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/resolution/server/drizzle-trusted-package-catalog.ts',
+      'apps/workshop/src/modules/resolution/server/published-catalog.ts',
+    ],
   },
   {
     id: 'workshop.review.domain',
-    sourceRoot: 'apps/workshop/src/modules/review/domain',
     entryFile: 'apps/workshop/src/modules/review/domain/index.ts',
-    importPath: '@/modules/review/domain',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/domain/contracts.ts',
-        importPath: '@/modules/review/domain/contracts',
-      },
-    ],
     runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/review/domain/contracts.ts',
+    ],
   },
   {
     id: 'workshop.review.server',
-    sourceRoot: 'apps/workshop/src/modules/review/server',
-    entryFile:
-      'apps/workshop/src/modules/review/server/read-operations.ts',
-    importPath: '@/modules/review/server/read-operations',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/server/asset-preview.ts',
-        importPath: '@/modules/review/server/asset-preview',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/server/decision-operation.ts',
-        importPath: '@/modules/review/server/decision-operation',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/server/drizzle-asset-persistence.ts',
-        importPath:
-          '@/modules/review/server/drizzle-asset-persistence',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/server/drizzle-read-persistence.ts',
-        importPath:
-          '@/modules/review/server/drizzle-read-persistence',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/server/publication-read-operations.ts',
-        importPath:
-          '@/modules/review/server/publication-read-operations',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/server/review-access.ts',
-        importPath: '@/modules/review/server/review-access',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/server/transport.ts',
-        importPath: '@/modules/review/server/transport',
-      },
-    ],
+    entryFile: 'apps/workshop/src/modules/review/server/read-operations.ts',
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/review/server/asset-preview.ts',
+      'apps/workshop/src/modules/review/server/decision-operation.ts',
+      'apps/workshop/src/modules/review/server/drizzle-asset-persistence.ts',
+      'apps/workshop/src/modules/review/server/drizzle-read-persistence.ts',
+      'apps/workshop/src/modules/review/server/publication-read-operations.ts',
+      'apps/workshop/src/modules/review/server/review-access.ts',
+      'apps/workshop/src/modules/review/server/transport.ts',
+    ],
   },
   {
     id: 'workshop.review.ui',
-    sourceRoot: 'apps/workshop/src/modules/review/ui',
-    entryFile:
-      'apps/workshop/src/modules/review/ui/review-page.tsx',
-    importPath: '@/modules/review/ui/review-page',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/display/ReviewBadge.tsx',
-        importPath:
-          '@/modules/review/ui/display/ReviewBadge',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/display/ReviewDiffSummary.tsx',
-        importPath:
-          '@/modules/review/ui/display/ReviewDiffSummary',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/display/ReviewEntryView.tsx',
-        importPath:
-          '@/modules/review/ui/display/ReviewEntryView',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/display/PublicationStatus.tsx',
-        importPath:
-          '@/modules/review/ui/display/PublicationStatus',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/display/ResolutionEvidence.tsx',
-        importPath:
-          '@/modules/review/ui/display/ResolutionEvidence',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/display/ReviewDecision.tsx',
-        importPath:
-          '@/modules/review/ui/display/ReviewDecision',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/display/ReviewShowcaseSection.tsx',
-        importPath:
-          '@/modules/review/ui/display/ReviewShowcaseSection',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/display/LocatorLink.tsx',
-        importPath:
-          '@/modules/review/ui/display/LocatorLink',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/display/SeverityBadge.tsx',
-        importPath:
-          '@/modules/review/ui/display/SeverityBadge',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/display/RelationsPanel.tsx',
-        importPath:
-          '@/modules/review/ui/display/RelationsPanel',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/display/ReviewHero.tsx',
-        importPath:
-          '@/modules/review/ui/display/ReviewHero',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/display/ReviewIndexNav.tsx',
-        importPath:
-          '@/modules/review/ui/display/ReviewIndexNav',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/publication-operations.tsx',
-        importPath: '@/modules/review/ui/publication-operations',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/review-queue.tsx',
-        importPath: '@/modules/review/ui/review-queue',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/review-notice.tsx',
-        importPath: '@/modules/review/ui/review-notice',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/text-diff-scope-hint.tsx',
-        importPath: '@/modules/review/ui/text-diff-scope-hint',
-      },
-    ],
+    entryFile: 'apps/workshop/src/modules/review/ui/review-page.tsx',
     runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/review/ui/display/ReviewBadge.tsx',
+      'apps/workshop/src/modules/review/ui/display/ReviewDiffSummary.tsx',
+      'apps/workshop/src/modules/review/ui/display/ReviewEntryView.tsx',
+      'apps/workshop/src/modules/review/ui/display/PublicationStatus.tsx',
+      'apps/workshop/src/modules/review/ui/display/ResolutionEvidence.tsx',
+      'apps/workshop/src/modules/review/ui/display/ReviewDecision.tsx',
+      'apps/workshop/src/modules/review/ui/display/ReviewShowcaseSection.tsx',
+      'apps/workshop/src/modules/review/ui/display/LocatorLink.tsx',
+      'apps/workshop/src/modules/review/ui/display/SeverityBadge.tsx',
+      'apps/workshop/src/modules/review/ui/display/RelationsPanel.tsx',
+      'apps/workshop/src/modules/review/ui/display/ReviewHero.tsx',
+      'apps/workshop/src/modules/review/ui/display/ReviewIndexNav.tsx',
+      'apps/workshop/src/modules/review/ui/publication-operations.tsx',
+      'apps/workshop/src/modules/review/ui/review-queue.tsx',
+      'apps/workshop/src/modules/review/ui/review-notice.tsx',
+      'apps/workshop/src/modules/review/ui/text-diff-scope-hint.tsx',
+    ],
   },
   {
     id: 'workshop.review.ui.data',
-    sourceRoot: 'apps/workshop/src/modules/review/ui/data',
-    entryFile:
-      'apps/workshop/src/modules/review/ui/data/ReviewQueueData.tsx',
-    importPath: '@/modules/review/ui/data/ReviewQueueData',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/data/ReviewPublicationData.tsx',
-        importPath:
-          '@/modules/review/ui/data/ReviewPublicationData',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/data/ReviewSubmissionData.tsx',
-        importPath:
-          '@/modules/review/ui/data/ReviewSubmissionData',
-      },
-    ],
+    entryFile: 'apps/workshop/src/modules/review/ui/data/ReviewQueueData.tsx',
     runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/review/ui/data/ReviewPublicationData.tsx',
+      'apps/workshop/src/modules/review/ui/data/ReviewSubmissionData.tsx',
+    ],
   },
   {
     id: 'workshop.review.ui.client',
-    sourceRoot: 'apps/workshop/src/modules/review/ui/client',
-    entryFile:
-      'apps/workshop/src/modules/review/ui/client/ReviewDiffCompact.tsx',
-    importPath:
-      '@/modules/review/ui/client/ReviewDiffCompact',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/client/ReviewSubmissionModal.tsx',
-        importPath:
-          '@/modules/review/ui/client/ReviewSubmissionModal',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/client/publication-retry.tsx',
-        importPath:
-          '@/modules/review/ui/client/publication-retry',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/client/review-data-failure.tsx',
-        importPath:
-          '@/modules/review/ui/client/review-data-failure',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/client/decision-form.tsx',
-        importPath:
-          '@/modules/review/ui/client/decision-form',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/review/ui/client/inline-data-state.tsx',
-        importPath:
-          '@/modules/review/ui/client/inline-data-state',
-      },
-    ],
+    entryFile: 'apps/workshop/src/modules/review/ui/client/ReviewDiffCompact.tsx',
     runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/review/ui/client/ReviewSubmissionModal.tsx',
+      'apps/workshop/src/modules/review/ui/client/publication-retry.tsx',
+      'apps/workshop/src/modules/review/ui/client/review-data-failure.tsx',
+      'apps/workshop/src/modules/review/ui/client/decision-form.tsx',
+      'apps/workshop/src/modules/review/ui/client/inline-data-state.tsx',
+    ],
   },
-  {
-    id: 'workshop.review.ui.routes',
-    sourceRoot: 'apps/workshop/src/modules/review/ui/routes',
-    entryFile: 'apps/workshop/src/modules/review/ui/routes/index.ts',
-    importPath: '@/modules/review/ui/routes',
-    runtimeKind: 'browser-safe',
-  },
+  { id: 'workshop.review.ui.routes', entryFile: 'apps/workshop/src/modules/review/ui/routes/index.ts', runtimeKind: 'browser-safe' },
   {
     id: 'workshop.shell.static-ui',
-    sourceRoot: 'apps/workshop/src/modules/shell/static-ui',
     entryFile: 'apps/workshop/src/modules/shell/static-ui/index.ts',
-    importPath: '@/modules/shell/static-ui',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/static-ui/StatePanel.tsx',
-        importPath: '@/modules/shell/static-ui/StatePanel',
-      },
-    ],
     runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/shell/static-ui/StatePanel.tsx',
+    ],
   },
   {
     id: 'workshop.shell.ui',
-    sourceRoot: 'apps/workshop/src/modules/shell/ui',
     entryFile: 'apps/workshop/src/modules/shell/ui/index.ts',
-    importPath: '@/modules/shell/ui',
-    additionalEntries: [
-      {
-        entryFile: 'apps/workshop/src/modules/shell/ui/text-code-editor/TextCodeEditor.tsx',
-        importPath: '@/modules/shell/ui/text-code-editor/TextCodeEditor',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/shell/ui/text-code-editor/MarkdownCodeEditor.tsx',
-        importPath: '@/modules/shell/ui/text-code-editor/MarkdownCodeEditor',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/shell/ui/text-code-editor/CssCodeEditor.tsx',
-        importPath: '@/modules/shell/ui/text-code-editor/CssCodeEditor',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/shell/ui/MarkdownViewTabs.tsx',
-        importPath: '@/modules/shell/ui/MarkdownViewTabs',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/shell/ui/WorkshopFailureDetails.tsx',
-        importPath: '@/modules/shell/ui/WorkshopFailureDetails',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/shell/ui/WorkshopCopyErrorButton.tsx',
-        importPath: '@/modules/shell/ui/WorkshopCopyErrorButton',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/WorkshopOverlay.tsx',
-        importPath: '@/modules/shell/ui/WorkshopOverlay',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/WorkshopRouteError.tsx',
-        importPath: '@/modules/shell/ui/WorkshopRouteError',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/ConfirmDialog.tsx',
-        importPath: '@/modules/shell/ui/ConfirmDialog',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/HighRiskConfirmDialog.tsx',
-        importPath: '@/modules/shell/ui/HighRiskConfirmDialog',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/WorkshopDataScopeBridge.tsx',
-        importPath: '@/modules/shell/ui/WorkshopDataScopeBridge',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/shell/ui/WorkshopNotificationProvider.tsx',
-        importPath: '@/modules/shell/ui/WorkshopNotificationProvider',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/WorkshopLoginAction.tsx',
-        importPath: '@/modules/shell/ui/WorkshopLoginAction',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/shell/ui/WorkshopAccountSettingsDialog.tsx',
-        importPath: '@/modules/shell/ui/WorkshopAccountSettingsDialog',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/WorkshopNotice.tsx',
-        importPath: '@/modules/shell/ui/WorkshopNotice',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/WorkshopNavigationLink.tsx',
-        importPath: '@/modules/shell/ui/WorkshopNavigationLink',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/shell/ui/WorkshopHeaderActions.tsx',
-        importPath: '@/modules/shell/ui/WorkshopHeaderActions',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/WorkshopSectionHead.tsx',
-        importPath: '@/modules/shell/ui/WorkshopSectionHead',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/WorkshopHelpHint.tsx',
-        importPath: '@/modules/shell/ui/WorkshopHelpHint',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/LoadingIcon.tsx',
-        importPath: '@/modules/shell/ui/LoadingIcon',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/RefreshActionButton.tsx',
-        importPath: '@/modules/shell/ui/RefreshActionButton',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/WorkshopDataFailure.tsx',
-        importPath: '@/modules/shell/ui/WorkshopDataFailure',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/WorkshopStaleData.tsx',
-        importPath: '@/modules/shell/ui/WorkshopStaleData',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/client-http.ts',
-        importPath: '@/modules/shell/ui/client-http',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/roving-focus.ts',
-        importPath: '@/modules/shell/ui/roving-focus',
-      },
-      {
-        entryFile: 'apps/workshop/src/modules/shell/ui/use-directory-search-mode.ts',
-        importPath: '@/modules/shell/ui/use-directory-search-mode',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/WorkshopShell.tsx',
-        importPath: '@/modules/shell/ui/WorkshopShell',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/useWorkshopBrowserAuth.tsx',
-        importPath: '@/modules/shell/ui/useWorkshopBrowserAuth',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/useWorkshopEmbedMode.tsx',
-        importPath: '@/modules/shell/ui/useWorkshopEmbedMode',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/WorkshopListPager.tsx',
-        importPath: '@/modules/shell/ui/WorkshopListPager',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/shell/ui/use-cursor-pages.tsx',
-        importPath: '@/modules/shell/ui/use-cursor-pages',
-      },
-    ],
     runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/shell/ui/text-code-editor/TextCodeEditor.tsx',
+      'apps/workshop/src/modules/shell/ui/text-code-editor/MarkdownCodeEditor.tsx',
+      'apps/workshop/src/modules/shell/ui/text-code-editor/CssCodeEditor.tsx',
+      'apps/workshop/src/modules/shell/ui/MarkdownViewTabs.tsx',
+      'apps/workshop/src/modules/shell/ui/WorkshopFailureDetails.tsx',
+      'apps/workshop/src/modules/shell/ui/WorkshopCopyErrorButton.tsx',
+      'apps/workshop/src/modules/shell/ui/WorkshopOverlay.tsx',
+      'apps/workshop/src/modules/shell/ui/WorkshopRouteError.tsx',
+      'apps/workshop/src/modules/shell/ui/ConfirmDialog.tsx',
+      'apps/workshop/src/modules/shell/ui/HighRiskConfirmDialog.tsx',
+      'apps/workshop/src/modules/shell/ui/WorkshopDataScopeBridge.tsx',
+      'apps/workshop/src/modules/shell/ui/WorkshopNotificationProvider.tsx',
+      'apps/workshop/src/modules/shell/ui/WorkshopLoginAction.tsx',
+      'apps/workshop/src/modules/shell/ui/WorkshopAccountSettingsDialog.tsx',
+      'apps/workshop/src/modules/shell/ui/WorkshopNotice.tsx',
+      'apps/workshop/src/modules/shell/ui/WorkshopNavigationLink.tsx',
+      'apps/workshop/src/modules/shell/ui/WorkshopHeaderActions.tsx',
+      'apps/workshop/src/modules/shell/ui/WorkshopSectionHead.tsx',
+      'apps/workshop/src/modules/shell/ui/WorkshopHelpHint.tsx',
+      'apps/workshop/src/modules/shell/ui/LoadingIcon.tsx',
+      'apps/workshop/src/modules/shell/ui/RefreshActionButton.tsx',
+      'apps/workshop/src/modules/shell/ui/WorkshopDataFailure.tsx',
+      'apps/workshop/src/modules/shell/ui/WorkshopStaleData.tsx',
+      'apps/workshop/src/modules/shell/ui/client-http.ts',
+      'apps/workshop/src/modules/shell/ui/roving-focus.ts',
+      'apps/workshop/src/modules/shell/ui/use-directory-search-mode.ts',
+      'apps/workshop/src/modules/shell/ui/WorkshopShell.tsx',
+      'apps/workshop/src/modules/shell/ui/useWorkshopBrowserAuth.tsx',
+      'apps/workshop/src/modules/shell/ui/useWorkshopEmbedMode.tsx',
+      'apps/workshop/src/modules/shell/ui/WorkshopListPager.tsx',
+      'apps/workshop/src/modules/shell/ui/use-cursor-pages.tsx',
+    ],
   },
   {
     id: 'workshop.validation.domain',
-    sourceRoot: 'apps/workshop/src/modules/validation/domain',
     entryFile: 'apps/workshop/src/modules/validation/domain/index.ts',
-    importPath: '@/modules/validation/domain',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/domain/contracts.ts',
-        importPath: '@/modules/validation/domain/contracts',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/domain/published-authoring-snapshot.ts',
-        importPath:
-          '@/modules/validation/domain/published-authoring-snapshot',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/domain/submission-content.ts',
-        importPath:
-          '@/modules/validation/domain/submission-content',
-      },
-    ],
     runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/validation/domain/contracts.ts',
+      'apps/workshop/src/modules/validation/domain/published-authoring-snapshot.ts',
+      'apps/workshop/src/modules/validation/domain/submission-content.ts',
+    ],
   },
   {
     id: 'workshop.validation.server',
-    sourceRoot: 'apps/workshop/src/modules/validation/server',
     entryFile: 'apps/workshop/src/modules/validation/server/index.ts',
-    importPath: '@/modules/validation/server',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/server/admission-error.ts',
-        importPath: '@/modules/validation/server/admission-error',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/server/author-transport.ts',
-        importPath: '@/modules/validation/server/author-transport',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/server/catalog.ts',
-        importPath: '@/modules/validation/server/catalog',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/server/canonical.ts',
-        importPath: '@/modules/validation/server/canonical',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/server/execution-runtime.ts',
-        importPath:
-          '@/modules/validation/server/execution-runtime',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/server/recovery.ts',
-        importPath: '@/modules/validation/server/recovery',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/server/drizzle-catalog.ts',
-        importPath: '@/modules/validation/server/drizzle-catalog',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/server/drizzle-submission-lineage.ts',
-        importPath:
-          '@/modules/validation/server/drizzle-submission-lineage',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/server/request-service.ts',
-        importPath:
-          '@/modules/validation/server/request-service',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/server/runtime.ts',
-        importPath: '@/modules/validation/server/runtime',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/server/run-read.ts',
-        importPath: '@/modules/validation/server/run-read',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/server/ruleset-version.ts',
-        importPath: '@/modules/validation/server/ruleset-version',
-      },
-    ],
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/validation/server/admission-error.ts',
+      'apps/workshop/src/modules/validation/server/author-transport.ts',
+      'apps/workshop/src/modules/validation/server/catalog.ts',
+      'apps/workshop/src/modules/validation/server/canonical.ts',
+      'apps/workshop/src/modules/validation/server/execution-runtime.ts',
+      'apps/workshop/src/modules/validation/server/recovery.ts',
+      'apps/workshop/src/modules/validation/server/drizzle-catalog.ts',
+      'apps/workshop/src/modules/validation/server/drizzle-submission-lineage.ts',
+      'apps/workshop/src/modules/validation/server/request-service.ts',
+      'apps/workshop/src/modules/validation/server/runtime.ts',
+      'apps/workshop/src/modules/validation/server/run-read.ts',
+      'apps/workshop/src/modules/validation/server/ruleset-version.ts',
+    ],
   },
   {
     id: 'workshop.validation.workflow',
-    sourceRoot: 'apps/workshop/src/modules/validation/workflow',
     entryFile: 'apps/workshop/src/modules/validation/workflow/orchestration.ts',
-    importPath: '@/modules/validation/workflow/orchestration',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/modules/validation/workflow/operations.ts',
-        importPath: '@/modules/validation/workflow/operations',
-      },
+    runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/modules/validation/workflow/operations.ts',
     ],
-    runtimeKind: 'server',
   },
-  {
-    id: 'workshop.blob',
-    sourceRoot: 'apps/workshop/src/platform/blob',
-    entryFile: 'apps/workshop/src/platform/blob/index.ts',
-    importPath: '@/platform/blob',
-    runtimeKind: 'server',
-  },
-  {
-    id: 'workshop.blob.url-policy',
-    sourceRoot: 'apps/workshop/src/platform/blob/url-policy',
-    entryFile: 'apps/workshop/src/platform/blob/url-policy/index.ts',
-    importPath: '@/platform/blob/url-policy',
-    runtimeKind: 'browser-safe',
-  },
+  { id: 'workshop.blob', entryFile: 'apps/workshop/src/platform/blob/index.ts', runtimeKind: 'server' },
+  { id: 'workshop.blob.url-policy', entryFile: 'apps/workshop/src/platform/blob/url-policy/index.ts', runtimeKind: 'browser-safe' },
   {
     id: 'workshop.blob.server',
-    sourceRoot: 'apps/workshop/src/platform/blob/server',
     entryFile: 'apps/workshop/src/platform/blob/server/index.ts',
-    importPath: '@/platform/blob/server',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/platform/blob/server/errors.ts',
-        importPath: '@/platform/blob/server/errors',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/blob/server/r2-blob-adapter.ts',
-        importPath: '@/platform/blob/server/r2-blob-adapter',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/blob/server/r2-blob-read.ts',
-        importPath: '@/platform/blob/server/r2-blob-read',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/blob/server/r2-presigner.ts',
-        importPath: '@/platform/blob/server/r2-presigner',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/blob/server/r2-runtime-config.ts',
-        importPath: '@/platform/blob/server/r2-runtime-config',
-      },
-    ],
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/platform/blob/server/errors.ts',
+      'apps/workshop/src/platform/blob/server/r2-blob-adapter.ts',
+      'apps/workshop/src/platform/blob/server/r2-blob-read.ts',
+      'apps/workshop/src/platform/blob/server/r2-presigner.ts',
+      'apps/workshop/src/platform/blob/server/r2-runtime-config.ts',
+    ],
   },
-  {
-    id: 'workshop.image.client',
-    sourceRoot: 'apps/workshop/src/platform/image/client',
-    entryFile: 'apps/workshop/src/platform/image/client/index.ts',
-    importPath: '#workshop/image',
-    runtimeKind: 'client',
-  },
-  {
-    id: 'workshop.image.components',
-    sourceRoot: 'apps/workshop/src/platform/image/components',
-    entryFile: 'apps/workshop/src/platform/image/components/index.ts',
-    importPath: '#workshop/image-components',
-    runtimeKind: 'client',
-  },
+  { id: 'workshop.image.client', entryFile: 'apps/workshop/src/platform/image/client/index.ts', runtimeKind: 'client' },
+  { id: 'workshop.image.components', entryFile: 'apps/workshop/src/platform/image/components/index.ts', runtimeKind: 'client' },
   {
     id: 'workshop.observability',
-    sourceRoot: 'apps/workshop/src/platform/observability',
     entryFile: 'apps/workshop/src/platform/observability/index.ts',
-    importPath: '@/platform/observability',
-    additionalEntries: [{
-      entryFile: 'apps/workshop/src/platform/observability/support.ts',
-      importPath: '@/platform/observability/support',
-    }],
     runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/workshop/src/platform/observability/support.ts',
+    ],
   },
   {
     id: 'workshop.observability.client',
-    sourceRoot: 'apps/workshop/src/platform/observability/client',
     entryFile: 'apps/workshop/src/platform/observability/client/index.ts',
-    importPath: '@/platform/observability/client',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/platform/observability/client/loader.ts',
-        importPath: '@/platform/observability/client/loader',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/observability/client/error-reporting-preference.ts',
-        importPath: '@/platform/observability/client/error-reporting-preference',
-      },
-    ],
     runtimeKind: 'client',
+    additionalEntryFiles: [
+      'apps/workshop/src/platform/observability/client/loader.ts',
+      'apps/workshop/src/platform/observability/client/error-reporting-preference.ts',
+    ],
   },
   {
     id: 'workshop.observability.server',
-    sourceRoot: 'apps/workshop/src/platform/observability/server',
     entryFile: 'apps/workshop/src/platform/observability/server/index.ts',
-    importPath: '@/platform/observability/server',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/platform/observability/server/reporter.ts',
-        importPath: '@/platform/observability/server/reporter',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/observability/server/failure-phase.ts',
-        importPath: '@/platform/observability/server/failure-phase',
-      },
+    runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/platform/observability/server/reporter.ts',
+      'apps/workshop/src/platform/observability/server/failure-phase.ts',
     ],
-    runtimeKind: 'server',
   },
-  {
-    id: 'workshop.mutation-outcome',
-    sourceRoot: 'apps/workshop/src/platform/mutation-outcome.ts',
-    entryFile: 'apps/workshop/src/platform/mutation-outcome.ts',
-    importPath: '@/platform/mutation-outcome',
-    runtimeKind: 'browser-safe',
-  },
-  {
-    id: 'workshop.canonical-hash',
-    sourceRoot: 'apps/workshop/src/platform/canonical-hash.ts',
-    entryFile: 'apps/workshop/src/platform/canonical-hash.ts',
-    importPath: '@/platform/canonical-hash',
-    runtimeKind: 'server',
-  },
-  {
-    id: 'workshop.cloudflare-queue-api',
-    sourceRoot: 'apps/workshop/src/platform/cloudflare-queue-api.ts',
-    entryFile: 'apps/workshop/src/platform/cloudflare-queue-api.ts',
-    importPath: '@/platform/cloudflare-queue-api',
-    runtimeKind: 'browser-safe',
-  },
-  {
-    id: 'workshop.registry-metadata-queue.topology',
-    sourceRoot:
-      'apps/workshop/src/platform/registry-metadata-queue-topology.ts',
-    entryFile:
-      'apps/workshop/src/platform/registry-metadata-queue-topology.ts',
-    importPath: '@/platform/registry-metadata-queue-topology',
-    runtimeKind: 'browser-safe',
-  },
-  {
-    id: 'workshop.workflow-dispatch.policy',
-    sourceRoot:
-      'apps/workshop/src/platform/workflow-dispatch/policy.ts',
-    entryFile:
-      'apps/workshop/src/platform/workflow-dispatch/policy.ts',
-    importPath: '@/platform/workflow-dispatch/policy',
-    runtimeKind: 'browser-safe',
-  },
+  { id: 'workshop.mutation-outcome', entryFile: 'apps/workshop/src/platform/mutation-outcome.ts', runtimeKind: 'browser-safe', singleFile: true },
+  { id: 'workshop.canonical-hash', entryFile: 'apps/workshop/src/platform/canonical-hash.ts', runtimeKind: 'server', singleFile: true },
+  { id: 'workshop.cloudflare-queue-api', entryFile: 'apps/workshop/src/platform/cloudflare-queue-api.ts', runtimeKind: 'browser-safe', singleFile: true },
+  { id: 'workshop.registry-metadata-queue.topology', entryFile: 'apps/workshop/src/platform/registry-metadata-queue-topology.ts', runtimeKind: 'browser-safe', singleFile: true },
+  { id: 'workshop.workflow-dispatch.policy', entryFile: 'apps/workshop/src/platform/workflow-dispatch/policy.ts', runtimeKind: 'browser-safe', singleFile: true },
   {
     id: 'workshop.workflow-dispatch',
-    sourceRoot: 'apps/workshop/src/platform/workflow-dispatch',
     entryFile: 'apps/workshop/src/platform/workflow-dispatch/index.ts',
-    importPath: '@/platform/workflow-dispatch',
-    additionalEntries: [{
-      entryFile: 'apps/workshop/src/platform/workflow-dispatch/runtime.ts',
-      importPath: '@/platform/workflow-dispatch/runtime',
-    }],
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/platform/workflow-dispatch/runtime.ts',
+    ],
   },
   {
     id: 'workshop.providers.server',
-    sourceRoot: 'apps/workshop/src/platform/providers',
     entryFile: 'apps/workshop/src/platform/providers/index.ts',
-    importPath: '@/platform/providers',
-    additionalEntries: [
-      { entryFile: 'apps/workshop/src/platform/providers/cloudflare/cache-invalidation.ts', importPath: '#workshop/provider/cache-invalidation' },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/artifact-signer.ts',
-        importPath: '#workshop/provider/artifact-signer',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/blob.ts',
-        importPath: '#workshop/provider/blob',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/blob-config.ts',
-        importPath: '#workshop/provider/blob-config',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/blob-read.ts',
-        importPath: '#workshop/provider/blob-read',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/cache-headers.ts',
-        importPath: '#workshop/provider/cache-headers',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/cleanup-queues.ts',
-        importPath: '#workshop/provider/cleanup-queues',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/cleanup-consumers.ts',
-        importPath: '@/platform/providers/cloudflare/cleanup-consumers',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/database.ts',
-        importPath: '#workshop/provider/database',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/database-config.ts',
-        importPath: '#workshop/provider/database-config',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/download-ranking-runtime.ts',
-        importPath: '#workshop/provider/download-ranking-runtime',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/image-normalizer.ts',
-        importPath: '#workshop/provider/image-normalizer',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/maintenance-request.ts',
-        importPath: '@/platform/providers/cloudflare/maintenance-request',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/workflow-recovery.ts',
-        importPath: '@/platform/providers/cloudflare/workflow-recovery',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/registry-metadata-consumer.ts',
-        importPath:
-          '@/platform/providers/cloudflare/registry-metadata-consumer',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/registry-metadata-queue.ts',
-        importPath: '#workshop/provider/registry-metadata-queue',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/publication-image-verifier.ts',
-        importPath: '#workshop/provider/publication-image-verifier',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/observability-server.ts',
-        importPath: '#workshop/provider/observability-server',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/observability.ts',
-        importPath: '@/platform/providers/cloudflare/observability',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/production-access.ts',
-        importPath: '#workshop/provider/production-access',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/public-directory-request.ts',
-        importPath: '#workshop/provider/public-directory-request',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/request-lifecycle.ts',
-        importPath: '#workshop/provider/request-lifecycle',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/publication-workflow-status.ts',
-        importPath: '#workshop/provider/publication-workflow-status',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/registry-fetch.ts',
-        importPath: '#workshop/provider/registry-fetch',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/runtime-environment.ts',
-        importPath: '#workshop/provider/runtime-environment',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/workflow-dispatch-provider.ts',
-        importPath: '#workshop/provider/workflow-dispatch-provider',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/workflows/publication.ts',
-        importPath:
-          '@/platform/providers/cloudflare/workflows/publication',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/cloudflare/workflows/validation.ts',
-        importPath:
-          '@/platform/providers/cloudflare/workflows/validation',
-      },
-    ],
     runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/platform/providers/cloudflare/cache-invalidation.ts',
+      'apps/workshop/src/platform/providers/cloudflare/artifact-signer.ts',
+      'apps/workshop/src/platform/providers/cloudflare/blob.ts',
+      'apps/workshop/src/platform/providers/cloudflare/blob-config.ts',
+      'apps/workshop/src/platform/providers/cloudflare/blob-read.ts',
+      'apps/workshop/src/platform/providers/cloudflare/cache-headers.ts',
+      'apps/workshop/src/platform/providers/cloudflare/cleanup-queues.ts',
+      'apps/workshop/src/platform/providers/cloudflare/cleanup-consumers.ts',
+      'apps/workshop/src/platform/providers/cloudflare/database.ts',
+      'apps/workshop/src/platform/providers/cloudflare/database-config.ts',
+      'apps/workshop/src/platform/providers/cloudflare/download-ranking-runtime.ts',
+      'apps/workshop/src/platform/providers/cloudflare/image-normalizer.ts',
+      'apps/workshop/src/platform/providers/cloudflare/maintenance-request.ts',
+      'apps/workshop/src/platform/providers/cloudflare/workflow-recovery.ts',
+      'apps/workshop/src/platform/providers/cloudflare/registry-metadata-consumer.ts',
+      'apps/workshop/src/platform/providers/cloudflare/registry-metadata-queue.ts',
+      'apps/workshop/src/platform/providers/cloudflare/publication-image-verifier.ts',
+      'apps/workshop/src/platform/providers/cloudflare/observability-server.ts',
+      'apps/workshop/src/platform/providers/cloudflare/observability.ts',
+      'apps/workshop/src/platform/providers/cloudflare/production-access.ts',
+      'apps/workshop/src/platform/providers/cloudflare/public-directory-request.ts',
+      'apps/workshop/src/platform/providers/cloudflare/request-lifecycle.ts',
+      'apps/workshop/src/platform/providers/cloudflare/publication-workflow-status.ts',
+      'apps/workshop/src/platform/providers/cloudflare/registry-fetch.ts',
+      'apps/workshop/src/platform/providers/cloudflare/runtime-environment.ts',
+      'apps/workshop/src/platform/providers/cloudflare/workflow-dispatch-provider.ts',
+      'apps/workshop/src/platform/providers/cloudflare/workflows/publication.ts',
+      'apps/workshop/src/platform/providers/cloudflare/workflows/validation.ts',
+    ],
   },
   {
     id: 'workshop.providers.client',
-    sourceRoot: 'apps/workshop/src/platform/providers/client',
     entryFile: 'apps/workshop/src/platform/providers/client/cloudflare/image.ts',
-    importPath: '#workshop/provider/image',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/client/cloudflare/preview-worker.ts',
-        importPath: '#workshop/provider/preview-worker',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/providers/client/cloudflare/graph-layout-worker.ts',
-        importPath: '#workshop/provider/graph-layout-worker',
-      },
-    ],
     runtimeKind: 'client',
+    sourceRoot: 'apps/workshop/src/platform/providers/client',
+    additionalEntryFiles: [
+      'apps/workshop/src/platform/providers/client/cloudflare/preview-worker.ts',
+      'apps/workshop/src/platform/providers/client/cloudflare/graph-layout-worker.ts',
+    ],
   },
-  {
-    id: 'workshop.database.contract',
-    sourceRoot: 'apps/workshop/src/platform/database/contract',
-    entryFile: 'apps/workshop/src/platform/database/contract/index.ts',
-    importPath: '@/platform/database/contract',
-    runtimeKind: 'server',
-  },
+  { id: 'workshop.database.contract', entryFile: 'apps/workshop/src/platform/database/contract/index.ts', runtimeKind: 'server' },
   {
     id: 'workshop.database.schema',
-    sourceRoot: 'apps/workshop/src/platform/database/schema',
     entryFile: 'apps/workshop/src/platform/database/schema/index.ts',
-    importPath: '@/platform/database/schema',
-    additionalEntries: [
-      {
-        entryFile: 'apps/workshop/src/platform/database/schema/catalog.ts',
-        importPath: '@/platform/database/schema/catalog',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/database/schema/blobs.ts',
-        importPath: '@/platform/database/schema/blobs',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/database/schema/authoring.ts',
-        importPath: '@/platform/database/schema/authoring',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/database/schema/packages.ts',
-        importPath: '@/platform/database/schema/packages',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/database/schema/profiles.ts',
-        importPath: '@/platform/database/schema/profiles',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/database/schema/projections.ts',
-        importPath: '@/platform/database/schema/projections',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/database/schema/publication.ts',
-        importPath: '@/platform/database/schema/publication',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/database/schema/quota.ts',
-        importPath: '@/platform/database/schema/quota',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/database/schema/review.ts',
-        importPath: '@/platform/database/schema/review',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/database/schema/validation.ts',
-        importPath: '@/platform/database/schema/validation',
-      },
-    ],
     runtimeKind: 'browser-safe',
+    additionalEntryFiles: [
+      'apps/workshop/src/platform/database/schema/catalog.ts',
+      'apps/workshop/src/platform/database/schema/blobs.ts',
+      'apps/workshop/src/platform/database/schema/authoring.ts',
+      'apps/workshop/src/platform/database/schema/packages.ts',
+      'apps/workshop/src/platform/database/schema/profiles.ts',
+      'apps/workshop/src/platform/database/schema/projections.ts',
+      'apps/workshop/src/platform/database/schema/publication.ts',
+      'apps/workshop/src/platform/database/schema/quota.ts',
+      'apps/workshop/src/platform/database/schema/review.ts',
+      'apps/workshop/src/platform/database/schema/validation.ts',
+    ],
   },
   {
     id: 'workshop.database.server',
-    sourceRoot: 'apps/workshop/src/platform/database/server',
     entryFile: 'apps/workshop/src/platform/database/server/index.ts',
-    importPath: '@/platform/database/server',
-    additionalEntries: [
-      {
-        entryFile:
-          'apps/workshop/src/platform/database/server/client.ts',
-        importPath: '@/platform/database/server/client',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/database/server/postgres-errors.ts',
-        importPath: '@/platform/database/server/postgres-errors',
-      },
-      {
-        entryFile:
-          'apps/workshop/src/platform/database/server/runtime-config.ts',
-        importPath: '@/platform/database/server/runtime-config',
-      },
+    runtimeKind: 'server',
+    additionalEntryFiles: [
+      'apps/workshop/src/platform/database/server/client.ts',
+      'apps/workshop/src/platform/database/server/postgres-errors.ts',
+      'apps/workshop/src/platform/database/server/runtime-config.ts',
     ],
-    runtimeKind: 'server',
   },
-  {
-    id: 'workshop.runtime-environment',
-    sourceRoot: 'apps/workshop/src/platform/runtime-environment',
-    entryFile: 'apps/workshop/src/platform/runtime-environment/index.ts',
-    importPath: '@/platform/runtime-environment',
-    runtimeKind: 'server',
-  },
-  {
-    id: 'workshop.http.if-none-match',
-    sourceRoot: 'apps/workshop/src/platform/http/if-none-match.ts',
-    entryFile: 'apps/workshop/src/platform/http/if-none-match.ts',
-    importPath: '@/platform/http/if-none-match',
-    runtimeKind: 'browser-safe',
-  },
-  {
-    id: 'workshop.browser-json',
-    sourceRoot: 'apps/workshop/src/platform/browser-json',
-    entryFile: 'apps/workshop/src/platform/browser-json/index.ts',
-    importPath: '@/platform/browser-json',
-    runtimeKind: 'server',
-  },
-  {
-    id: 'workshop.browser-timers',
-    sourceRoot: 'apps/workshop/src/platform/browser',
-    entryFile: 'apps/workshop/src/platform/browser/timers.ts',
-    importPath: '@/platform/browser/timers',
-    runtimeKind: 'browser-safe',
-  },
-  {
-    id: 'workshop.session-history',
-    sourceRoot: 'apps/workshop/src/platform/browser/session-history.ts',
-    entryFile: 'apps/workshop/src/platform/browser/session-history.ts',
-    importPath: '@/platform/browser/session-history',
-    runtimeKind: 'browser-safe',
-  },
-  {
-    id: 'workshop.maintenance',
-    sourceRoot: 'apps/workshop/src/platform/maintenance',
-    entryFile: 'apps/workshop/src/platform/maintenance/index.ts',
-    importPath: '@/platform/maintenance',
-    runtimeKind: 'browser-safe',
-  },
-]
+  { id: 'workshop.runtime-environment', entryFile: 'apps/workshop/src/platform/runtime-environment/index.ts', runtimeKind: 'server' },
+  { id: 'workshop.http.if-none-match', entryFile: 'apps/workshop/src/platform/http/if-none-match.ts', runtimeKind: 'browser-safe', singleFile: true },
+  { id: 'workshop.browser-json', entryFile: 'apps/workshop/src/platform/browser-json/index.ts', runtimeKind: 'server' },
+  { id: 'workshop.browser-timers', entryFile: 'apps/workshop/src/platform/browser/timers.ts', runtimeKind: 'browser-safe' },
+  { id: 'workshop.session-history', entryFile: 'apps/workshop/src/platform/browser/session-history.ts', runtimeKind: 'browser-safe', singleFile: true },
+  { id: 'workshop.maintenance', entryFile: 'apps/workshop/src/platform/maintenance/index.ts', runtimeKind: 'browser-safe' },
+]);
 
 const privateAreas: PrivateAreaDefinition[] = [
   {
@@ -4003,84 +1359,23 @@ const privateAreas: PrivateAreaDefinition[] = [
 ];
 
 const testSupportEntries: TestSupportEntryDefinition[] = [
-  {
-    id: 'catalog.test.applause-client-store',
-    entryFile: 'apps/wiki/src/modules/catalog/applause/client/client-store.ts',
-    importPath: '@/modules/catalog/applause/client/client-store',
-  },
-  {
-    id: 'catalog.test.applause-inert-client-store',
-    entryFile: 'apps/wiki/src/modules/catalog/applause/client/inert-client-store.ts',
-    importPath: '@/modules/catalog/applause/client/inert-client-store',
-  },
-  {
-    id: 'catalog.test.search-client-provider',
-    entryFile: 'apps/wiki/src/modules/catalog/search/client/provider.ts',
-    importPath: '@/modules/catalog/search/client/provider',
-  },
-  {
-    id: 'workshop.test.local-preview-worker-runtime',
-    entryFile: 'apps/workshop/src/modules/local-preview/worker/runtime.ts',
-    importPath: '@/modules/local-preview/worker/runtime',
-  },
-  {
-    id: 'workshop.test.local-preview-detail-protocol',
-    entryFile: 'apps/workshop/src/modules/local-preview/worker/detail-protocol.ts',
-    importPath: '@/modules/local-preview/worker/detail-protocol',
-  },
-  {
-    id: 'workshop.test.local-preview-tavern-apply-protocol',
-    entryFile: 'apps/workshop/src/modules/local-preview/worker/tavern-apply-protocol.ts',
-    importPath: '@/modules/local-preview/worker/tavern-apply-protocol',
-  },
-  {
-    id: 'workshop.test.tavern-snapshot-picker',
-    entryFile: 'apps/workshop/src/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker.tsx',
-    importPath: '@/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker',
-  },
-  {
-    id: 'workshop.test.published-validation-catalog',
-    entryFile: 'apps/workshop/src/modules/validation/server/published-catalog.ts',
-    importPath: '@/modules/validation/server/published-catalog',
-  },
-  { id: 'workshop.test.vinext-cdn-admission', entryFile: 'apps/workshop/tooling/testing/vinext-cdn-admission.ts', importPath: '#test/vinext-cdn-admission' },
-  {
-    id: 'workshop.test.dymod-archive-fixtures',
-    entryFile: 'apps/workshop/tooling/testing/dymod-archive-fixtures.ts',
-    importPath: '#test/dymod-archive-fixtures',
-  },
-  {
-    id: 'workshop.test.pglite-database',
-    entryFile: 'apps/workshop/tooling/testing/pglite-database.ts',
-    importPath: '#test/pglite-database',
-  },
-  {
-    id: 'workshop.test.local-preview-context',
-    entryFile: 'apps/workshop/tooling/testing/local-preview-context.ts',
-    importPath: '#test/local-preview-context',
-  },
-  {
-    id: 'workshop.test.publication-artifact-fixtures',
-    entryFile: 'apps/workshop/tooling/testing/publication-artifact-fixtures.ts',
-    importPath: '#test/publication-artifact-fixtures',
-  },
-  {
-    id: 'workshop.test.query-log',
-    entryFile: 'apps/workshop/tooling/testing/query-log.ts',
-    importPath: '#test/query-log',
-  },
-  {
-    id: 'workshop.test.validation-catalog',
-    entryFile: 'apps/workshop/tooling/testing/validation-catalog.ts',
-    importPath: '#test/validation-catalog',
-  },
-  {
-    id: 'workshop.test.workshop-modal-asset-fixture',
-    entryFile:
-      'apps/workshop/tooling/testing/workshop-modal-asset-fixture.ts',
-    importPath: '#test/workshop-modal-asset-fixture',
-  },
-];
+  { id: 'catalog.test.applause-client-store', entryFile: 'apps/wiki/src/modules/catalog/applause/client/client-store.ts' },
+  { id: 'catalog.test.applause-inert-client-store', entryFile: 'apps/wiki/src/modules/catalog/applause/client/inert-client-store.ts' },
+  { id: 'catalog.test.search-client-provider', entryFile: 'apps/wiki/src/modules/catalog/search/client/provider.ts' },
+  { id: 'workshop.test.local-preview-worker-runtime', entryFile: 'apps/workshop/src/modules/local-preview/worker/runtime.ts' },
+  { id: 'workshop.test.local-preview-detail-protocol', entryFile: 'apps/workshop/src/modules/local-preview/worker/detail-protocol.ts' },
+  { id: 'workshop.test.local-preview-tavern-apply-protocol', entryFile: 'apps/workshop/src/modules/local-preview/worker/tavern-apply-protocol.ts' },
+  { id: 'workshop.test.tavern-snapshot-picker', entryFile: 'apps/workshop/src/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker.tsx' },
+  { id: 'workshop.test.published-validation-catalog', entryFile: 'apps/workshop/src/modules/validation/server/published-catalog.ts' },
+  { id: 'workshop.test.vinext-cdn-admission', entryFile: 'apps/workshop/tooling/testing/vinext-cdn-admission.ts' },
+  { id: 'workshop.test.dymod-archive-fixtures', entryFile: 'apps/workshop/tooling/testing/dymod-archive-fixtures.ts' },
+  { id: 'workshop.test.pglite-database', entryFile: 'apps/workshop/tooling/testing/pglite-database.ts' },
+  { id: 'workshop.test.local-preview-context', entryFile: 'apps/workshop/tooling/testing/local-preview-context.ts' },
+  { id: 'workshop.test.publication-artifact-fixtures', entryFile: 'apps/workshop/tooling/testing/publication-artifact-fixtures.ts' },
+  { id: 'workshop.test.query-log', entryFile: 'apps/workshop/tooling/testing/query-log.ts' },
+  { id: 'workshop.test.validation-catalog', entryFile: 'apps/workshop/tooling/testing/validation-catalog.ts' },
+  { id: 'workshop.test.workshop-modal-asset-fixture', entryFile: 'apps/workshop/tooling/testing/workshop-modal-asset-fixture.ts' },
+].map((entry) => ({ ...entry, importPath: appImportPath(entry.entryFile) }));
 
 const retiredSourceRoots: readonly string[] = [
     'apps/wiki/src/applause',
