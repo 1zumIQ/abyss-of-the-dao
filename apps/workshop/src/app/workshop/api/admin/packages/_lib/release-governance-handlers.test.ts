@@ -1,14 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
-  WorkshopPackageReleaseModerationRequestService,
   WorkshopPackageReleaseReadRequestService,
 } from '@/modules/moderation/server';
 
 import {
-  createWorkshopPackageReleaseHttpHandlers,
+  createWorkshopPackageReleaseGovernanceHttpHandlers,
   parseWorkshopPackageReleaseGovernanceQuery,
-} from './release-handlers';
+} from './release-governance-handlers';
 
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39901';
 const releaseId = '019b1022-8a8e-7a86-96e8-3d458ac39902';
@@ -50,23 +49,14 @@ function service(): WorkshopPackageReleaseReadRequestService {
   };
 }
 
-const moderationService: WorkshopPackageReleaseModerationRequestService = {
-  yankRelease: vi.fn(async () => {
-    throw new Error('unused Release mutation');
-  }),
-  restoreRelease: vi.fn(async () => {
-    throw new Error('unused Release mutation');
-  }),
-};
-
 function handlers(
   readService: WorkshopPackageReleaseReadRequestService,
-  overrides: Partial<Parameters<typeof createWorkshopPackageReleaseHttpHandlers>[0]> = {},
+  overrides: Partial<
+    Parameters<typeof createWorkshopPackageReleaseGovernanceHttpHandlers>[0]
+  > = {},
 ) {
-  return createWorkshopPackageReleaseHttpHandlers({
-    getModerationRequestService: () => moderationService,
-    getReadRequestService: () => readService,
-    evaluateMutationRequest: () => ({ ok: true }),
+  return createWorkshopPackageReleaseGovernanceHttpHandlers({
+    getRequestService: () => readService,
     environment,
     ...overrides,
     requirePrimarySession:
@@ -130,7 +120,7 @@ describe('Workshop PackageRelease governance HTTP handlers', () => {
 
     const getRequestService = vi.fn(() => routeService);
     const disabled = handlers(routeService, {
-      getReadRequestService: getRequestService,
+      getRequestService,
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
     });
     await expect(disabled.readPackageReleases(

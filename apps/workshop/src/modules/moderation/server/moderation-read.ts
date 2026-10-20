@@ -7,7 +7,7 @@ import {
 import {
   hasWorkshopSession,
   type WorkshopRequestIdentity,
-} from '@/modules/identity/server';
+} from '@/modules/identity/server/request-actor';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 

@@ -13,7 +13,7 @@ import type {
 import {
   createWorkshopPackageReleaseReadRequestService,
   createWorkshopPackageReleaseReadService,
-} from './release-moderation';
+} from './release-governance';
 import type { WorkshopPackageReleaseReadPersistence } from './persistence';
 
 const ids = {
