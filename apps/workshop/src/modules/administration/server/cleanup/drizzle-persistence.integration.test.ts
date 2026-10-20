@@ -24,7 +24,7 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 
-import { createDrizzleWorkshopCleanupAdministrationPersistence } from './drizzle-cleanup-administration';
+import { createDrizzleWorkshopCleanupAdministrationPersistence } from './drizzle-persistence';
 
 const ids = Object.freeze({
   profile: '019b1022-8a8e-7a86-96e8-3d458ac39701',

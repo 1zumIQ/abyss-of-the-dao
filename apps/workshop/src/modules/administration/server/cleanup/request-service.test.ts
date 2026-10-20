@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type {
   WorkshopCleanupAdministrationPersistence,
-} from './cleanup-administration-persistence';
-import { createWorkshopCleanupAdministrationRequestService } from './cleanup-request-service';
+} from './persistence';
+import { createWorkshopCleanupAdministrationRequestService } from './request-service';
 import {
   WorkshopIdentityError,
   type WorkshopActor,
