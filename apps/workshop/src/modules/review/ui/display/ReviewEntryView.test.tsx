@@ -185,6 +185,21 @@ describe('ReviewEntryView', () => {
     ).toBeInTheDocument();
   });
 
+  it('keeps author-controlled HTML and CSS inert in the raw JSON fallback', () => {
+    const html = '<img src=x onerror=alert(1)>';
+    const css = '</style><style>body{display:none}</style>';
+    const view = render(
+      <ReviewEntryView
+        entry={entryOf('worldbook', { html, css })}
+        submissionId={submissionId}
+      />,
+    );
+
+    expect(screen.getByText(/onerror=alert\(1\)/u)).toBeInTheDocument();
+    expect(screen.getByText(/body\{display:none\}/u)).toBeInTheDocument();
+    expect(view.container.querySelector('img, style, script')).toBeNull();
+  });
+
   it('displays recursion warning badge and facts when recursion is enabled, and safe badge when disabled', () => {
     const enabledEntry = worldbookEntity();
     enabledEntry.worldbook.extensions.exclude_recursion = false;

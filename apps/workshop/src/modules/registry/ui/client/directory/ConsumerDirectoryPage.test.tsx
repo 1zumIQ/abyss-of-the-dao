@@ -22,11 +22,19 @@ import type {
 } from '@/modules/registry/domain/release-document-presentation';
 import {
   WorkshopPreviewConsumerDirectoryPage as ConsumerDirectoryPage,
+} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage';
+import {
   WorkshopPreviewConsumerExactReleasePage as ConsumerExactReleasePage,
+} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerExactReleasePage';
+import {
   WorkshopPreviewConsumerNotFoundRecovery as ConsumerNotFoundRecovery,
+} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerNotFoundRecovery';
+import {
   WorkshopPreviewConsumerPackagePage as ConsumerPackagePage,
+} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerPackagePage';
+import {
   WorkshopPreviewConsumerPublisherPage as ConsumerPublisherPage,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewRegistryPages';
+} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerPublisherPage';
 import type {
   WorkshopPreviewPackageSelection,
 } from '@/modules/local-preview/ui/session';
