@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `61443a891`).
 
-Iteration: 9
+Iteration: 10
 
 ## Baseline
 
@@ -50,7 +50,7 @@ leads are unverified until promoted to a task.
 5. [x] Admin query/URL codecs — reviewed, no substantiated problem: page URLs and the shipped API URLs are separate contracts with different strictness (API accepts `limit`/`schemaVersion`; pages pin `limit` 50 and reject repeated keys); the page codecs changed once since 2026-07-01, so sharing one codec would couple two contracts for a change cost that has not occurred. — `W/modules/administration/{routes,ui/data}`,
    `W/app/workshop/[locale]/(site)/(private)/admin/_lib`, `W/modules/client-data/domain/keys.ts`.
    Lead: each list query encoded/decoded in four places.
-6. [ ] Workshop authoring (package-id split → T7 DONE; mutation failure rule → T8 DONE; draft-tool API and dead constants pending) — `W/modules/authoring` (272 files). Leads: package-id split
+6. [x] Workshop authoring — issues → T7, T8, T9 (DONE). Not taken: `WorkshopDraftToolApi` interface + default table is a compiler-checked pair whose `import type` keeps the shared runtime helper free of API value imports; merging saves little. — `W/modules/authoring` (272 files). Leads: package-id split
    (`mod:<publisher>.<name>`) re-implemented in `authoring/server/draft-diff.ts:57-77`,
    `validation/domain/submission-content.ts:315-333`, `review/server/transport.ts:120-127`
    (grammar owner `content/domain/manifest.ts`); mutation-failure classification
@@ -349,6 +349,29 @@ leads are unverified until promoted to a task.
 - Result: one exported classifier replaces the private `isCommittedMutationFailure`
   helper and the inline upload copy (2 files, net −4 lines). 467 authoring UI tests
   and the full suite green.
+
+### T9 — Remove dead authoring exports (eager default-locale copy, superseded projector)
+
+- Status: DONE — `e11c8783c`
+- Anti-pattern: 8 (dead code that competes with the live path).
+- Paths: `W/modules/authoring/ui/failures.ts:73` (`ASSET_PATH_CONFLICT_MESSAGE`),
+  `W/modules/authoring/ui/dashboard/DashboardOverview.tsx:70` (`DASHBOARD_STAT_ITEMS`),
+  `W/modules/authoring/server/draft-resolution-preview.ts:147-155`
+  (`projectAuthoringDraftResolutionCandidate`).
+- Evidence: zero references anywhere in `apps`, `packages`, `tooling`, `e2e`, `docs`
+  (`git grep -w`). The two UI constants freeze default-locale (English) copy at module
+  load next to the locale-aware functions every caller actually uses
+  (`assetPathConflictMessage(locale)`, `getDashboardStatItems(locale)`); the projector
+  dates from `d401c329c` and was superseded by the placeholder-aware candidate parse
+  inside `createWorkshopDraftResolutionPreviewService`.
+- Costly change today: a new caller that picks the exported constant silently ships
+  English copy in the `zh` UI; resolution-preview changes must consider a second,
+  unused candidate projector with different version semantics.
+- Repair: delete the three exports.
+- Acceptance: zero definitions/references remain; typecheck, lint, authoring tests
+  and full suite green.
+- Result: three exports removed (3 files, −15 lines); the misplaced doc comment
+  now sits on `presentWorkshopAuthoringFailure`, which it describes. Full suite green.
 
 ## Decisions needed
 
