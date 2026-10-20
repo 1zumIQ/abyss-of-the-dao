@@ -13,7 +13,6 @@ export {
   WORKSHOP_FAILURE_SCHEMA_VERSION,
 } from './contract';
 export {
-  readWorkshopBrowserSentryDsn,
   readWorkshopFailureEnvironment,
   readWorkshopSentryDsn,
 } from './environment';
@@ -36,4 +35,4 @@ export {
   reportCaughtWorkshopBrowserFailure,
   type WorkshopBrowserFailureContext,
 } from './browser-console';
-export { sanitizeWorkshopSentryEvent, WORKSHOP_SENTRY_NORMALIZE_DEPTH, WORKSHOP_SENTRY_MAX_VALUE_LENGTH } from './sentry-privacy';
+export { sanitizeWorkshopSentryEvent } from './sentry-privacy';

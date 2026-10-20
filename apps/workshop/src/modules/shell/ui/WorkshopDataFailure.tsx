@@ -12,7 +12,7 @@ import {
   WorkshopDataError,
   type WorkshopDataFailureKind,
 } from '@/modules/client-data';
-import { StatePanel } from '@/modules/shell/static-ui/StatePanel';
+import { StatePanel } from '@daoyuan/ui/state-panel';
 
 import { RefreshActionButton } from './RefreshActionButton';
 import { WorkshopLoginAction } from './WorkshopLoginAction';

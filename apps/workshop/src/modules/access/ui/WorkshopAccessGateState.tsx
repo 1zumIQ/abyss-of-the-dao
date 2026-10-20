@@ -2,7 +2,7 @@
 import { LockKeyhole } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/access/ui/messages';
-import { StatePanel } from '@/modules/shell/static-ui';
+import { StatePanel } from '@daoyuan/ui/state-panel';
 import { WorkshopLoginAction } from '@/modules/shell/ui/WorkshopLoginAction';
 import { normalizeWorkshopReturnTo } from '@/modules/shell/ui/useWorkshopBrowserAuth';
 

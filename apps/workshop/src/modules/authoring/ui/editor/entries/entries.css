@@ -373,10 +373,6 @@
   gap: var(--space-3);
 }
 
-.c-entries-detail__back {
-  min-height: 2.75rem;
-}
-
 .c-entries-detail__name {
   min-width: 0;
   color: var(--text-muted);
