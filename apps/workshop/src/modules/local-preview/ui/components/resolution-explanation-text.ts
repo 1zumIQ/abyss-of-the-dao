@@ -3,7 +3,7 @@ import type {
   LocalPreviewResolutionExplanationListV1,
   LocalPreviewResolutionExplanationNodeV1,
   LocalPreviewResolutionExplanationV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 import { localPreviewNodeLabelText } from './node-label-text';
 
 /** Writes one locale-free resolution explanation as a sentence in the translator's locale. */

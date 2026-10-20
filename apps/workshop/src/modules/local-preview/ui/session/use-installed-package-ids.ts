@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
-import { availablePackageUpdateVersion } from '@/modules/local-preview/ui/view-model/package-update';
+import { availablePackageUpdateVersion } from '@/modules/local-preview/view-model/package-update';
 import { useWorkshopPreview } from './WorkshopPreviewProvider';
 
 /** Applied packages only: an unapplied install plan is not an installation. */

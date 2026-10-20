@@ -4,6 +4,8 @@ import { readWorkshopFailureId } from '@/platform/observability/support';
 import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
 import { parseRetryAfterMilliseconds } from '@/modules/client-data';
 
+import { settleBeforeAbort } from './settle-before-abort';
+
 import { WorkshopCryptoError, digestWorkshopSha256 } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
 
 import {
@@ -94,34 +96,13 @@ function throwIfAborted(signal: AbortSignal): void {
   if (signal.aborted) throw abortReason(signal);
 }
 
-function settleBeforeAbort<T>(
+function settleArtifactOperation<T>(
   operation: PromiseLike<T>,
   signal: AbortSignal,
 ): Promise<T> {
-  if (signal.aborted) return Promise.reject(abortReason(signal));
-  return new Promise<T>((resolve, reject) => {
-    let settled = false;
-    const finish = (
-      settle: (value: T | PromiseLike<T>) => void,
-      value: T | PromiseLike<T>,
-    ) => {
-      if (settled) return;
-      settled = true;
-      signal.removeEventListener('abort', onAbort);
-      settle(value);
-    };
-    const fail = (error: unknown) => {
-      if (settled) return;
-      settled = true;
-      signal.removeEventListener('abort', onAbort);
-      reject(error instanceof Error ? error : new Error('Workshop artifact operation failed', { cause: error }));
-    };
-    const onAbort = () => fail(abortReason(signal));
-    signal.addEventListener('abort', onAbort, { once: true });
-    Promise.resolve(operation).then(
-      (value) => finish(resolve, value),
-      fail,
-    );
+  return settleBeforeAbort(operation, signal, {
+    abortReason,
+    failureMessage: 'Workshop artifact operation failed',
   });
 }
 
@@ -131,7 +112,7 @@ async function settleFetch(
   stage: Extract<WorkshopPrivateArtifactReadStage, 'capability' | 'artifact'>,
 ): Promise<Response> {
   try {
-    return await settleBeforeAbort(operation(), signal);
+    return await settleArtifactOperation(operation(), signal);
   } catch (error) {
     if (error instanceof WorkshopPrivateArtifactReadError) throw error;
     throw new WorkshopPrivateArtifactReadError(
@@ -147,7 +128,7 @@ async function sha256(
   signal: AbortSignal,
 ): Promise<string> {
   return bytesToHex(new Uint8Array(
-    await settleBeforeAbort(
+    await settleArtifactOperation(
       digestWorkshopSha256(bytes),
       signal,
     ),
@@ -251,7 +232,7 @@ async function readBoundedBytes(
       const read = reader.read();
       let result: ReadableStreamReadResult<Uint8Array>;
       try {
-        result = await settleBeforeAbort(read, signal);
+        result = await settleArtifactOperation(read, signal);
       } catch (error) {
         releaseReaderSynchronously = false;
         cancelReaderBestEffort(reader, signal.reason);

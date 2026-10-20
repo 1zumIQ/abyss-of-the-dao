@@ -2203,6 +2203,12 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
+          'apps/workshop/src/modules/local-preview/client/settle-before-abort.ts',
+        importPath:
+          '@/modules/local-preview/client/settle-before-abort',
+      },
+      {
+        entryFile:
           'apps/workshop/src/modules/local-preview/client/tavern-apply-client.ts',
         importPath:
           '@/modules/local-preview/client/tavern-apply-client',
@@ -2242,19 +2248,19 @@ const workshopEntries: PublicEntryDefinition[] = [
   },
   {
     id: 'workshop.local-preview.view-model',
-    sourceRoot: 'apps/workshop/src/modules/local-preview/ui/view-model',
-    entryFile: 'apps/workshop/src/modules/local-preview/ui/view-model/index.ts',
-    importPath: '@/modules/local-preview/ui/view-model',
+    sourceRoot: 'apps/workshop/src/modules/local-preview/view-model',
+    entryFile: 'apps/workshop/src/modules/local-preview/view-model/index.ts',
+    importPath: '@/modules/local-preview/view-model',
     additionalEntries: [{
       entryFile:
-        'apps/workshop/src/modules/local-preview/ui/view-model/empty-projection.ts',
+        'apps/workshop/src/modules/local-preview/view-model/empty-projection.ts',
       importPath:
-        '@/modules/local-preview/ui/view-model/empty-projection',
+        '@/modules/local-preview/view-model/empty-projection',
     }, {
       entryFile:
-        'apps/workshop/src/modules/local-preview/ui/view-model/package-update.ts',
+        'apps/workshop/src/modules/local-preview/view-model/package-update.ts',
       importPath:
-        '@/modules/local-preview/ui/view-model/package-update',
+        '@/modules/local-preview/view-model/package-update',
     }],
     runtimeKind: 'browser-safe',
   },

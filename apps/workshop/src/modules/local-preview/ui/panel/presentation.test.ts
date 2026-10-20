@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { translate, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 
 import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
-import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
+import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/view-model';
 
 import {
   workshopPreviewHeaderStats,

@@ -6,8 +6,8 @@ import {
   type LocalPreviewGraphEdgeViewModelV1,
   type LocalPreviewGraphNodeViewModelV1,
   type LocalPreviewInteractionNodeV1,
-} from '@/modules/local-preview/ui/view-model';
-import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model/empty-projection';
+} from '@/modules/local-preview/view-model';
+import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/view-model/empty-projection';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
 import {
   CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,

@@ -2,7 +2,7 @@ import type {
   LocalPreviewGraphEdgeViewModelV1,
   LocalPreviewGraphNodeViewModelV1,
   LocalPreviewGraphViewModelV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 export function dependencyGraphNodeFixture(
   nodeId: string,
