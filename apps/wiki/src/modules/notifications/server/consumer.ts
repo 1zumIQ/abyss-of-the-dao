@@ -94,8 +94,7 @@ async function authenticated(
       }
     });
   } catch (error) {
-    const rejection = expectedRejection(error);
-    if (rejection) return rejection;
+    // Domain rejections resolved inside the storage phase; anything here is a failure.
     logNotificationFailure({ surface: 'api', operation: name, errorCode: 'UNAVAILABLE', status: 503 }, error);
     return notificationFailure('UNAVAILABLE');
   }

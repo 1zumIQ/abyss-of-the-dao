@@ -137,7 +137,7 @@ describe('Workshop cleanup Outbox publisher', () => {
     expect(() => deferWorkshopCleanupOutbox(outboxId, {})).not.toThrow();
     expect(mocks.report).toHaveBeenCalledWith(schedulingError, expect.objectContaining({
       operation: 'publish_cleanup_outbox',
-      requestId: outboxId,
+      workItemId: outboxId,
       retryable: true,
     }));
     expect(mocks.read).not.toHaveBeenCalled();

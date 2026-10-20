@@ -85,7 +85,7 @@ function reportHandoffFailure(error: unknown, outboxId: string): void {
     boundary: 'next-request',
     subsystem: 'monitoring',
     operation: 'publish_cleanup_outbox',
-    requestId: outboxId,
+    workItemId: outboxId,
     retryable: true,
     errorProjection: projectWorkshopCleanupQueueFailure(error),
   });
