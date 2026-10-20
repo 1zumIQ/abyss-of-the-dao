@@ -2,13 +2,12 @@ import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-e
 import { z } from 'zod';
 
 import {
-  dlcPackageSchemaV1,
-  modPackageSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
 } from '@/modules/content/domain';
 
 import {
+  workshopModerationPackageIdSchema,
   workshopPackageAvailabilityRevisionSchema,
   workshopPackageAvailabilitySchema,
   workshopPackageAvailabilityUpdatedAtSchema,
@@ -31,10 +30,7 @@ export const workshopPackageGovernanceDeletionFilterSchema = z.enum([
 
 export const workshopPackageGovernanceCursorSchemaV1 = z.object({
   firstPublishedAt: z.iso.datetime({ offset: true }),
-  packageId: z.union([
-    dlcPackageSchemaV1.shape.id,
-    modPackageSchemaV1.shape.id,
-  ]),
+  packageId: workshopModerationPackageIdSchema,
 });
 
 export const listWorkshopPackageGovernanceQuerySchemaV1 = z.object({
@@ -52,10 +48,7 @@ export const workshopPackageGovernanceReleaseSummarySchemaV1 = z.object({
 
 export const workshopPackageGovernanceItemSchemaV1 = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
-  packageId: z.union([
-    dlcPackageSchemaV1.shape.id,
-    modPackageSchemaV1.shape.id,
-  ]),
+  packageId: workshopModerationPackageIdSchema,
   packageType: z.enum(['dlc', 'mod']),
   ownerPublisherId: publisherIdSchema.nullable(),
   firstPublishedAt: z.iso.datetime({ offset: true }),

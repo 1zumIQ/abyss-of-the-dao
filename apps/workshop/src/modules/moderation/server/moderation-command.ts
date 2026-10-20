@@ -6,8 +6,10 @@ import {
 } from '@/modules/identity/domain';
 import {
   commitWorkshopProfileMutation,
-  type WorkshopRequestIdentity,
-} from '@/modules/identity/server';
+} from '@/modules/identity/server/profile-persistence';
+import type {
+  WorkshopRequestIdentity,
+} from '@/modules/identity/server/request-actor';
 import {
   deferWorkshopRegistryMetadataRequest,
 } from '@/modules/registry/server/metadata-queue-publisher';

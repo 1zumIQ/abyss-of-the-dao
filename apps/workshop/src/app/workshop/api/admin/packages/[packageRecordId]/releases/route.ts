@@ -1,6 +1,6 @@
 import {
-  workshopPackageReleaseHttpHandlers,
-} from '../../_lib/release-handlers';
+  workshopPackageReleaseGovernanceHttpHandlers,
+} from '../../_lib/release-governance-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -13,7 +13,7 @@ export function GET(
   request: Request,
   context: WorkshopPackageReleaseGovernanceRouteContext,
 ): Promise<Response> {
-  return workshopPackageReleaseHttpHandlers.readPackageReleases(
+  return workshopPackageReleaseGovernanceHttpHandlers.readPackageReleases(
     request,
     context.params,
   );

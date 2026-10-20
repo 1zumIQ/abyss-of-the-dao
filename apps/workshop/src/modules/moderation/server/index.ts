@@ -7,6 +7,8 @@ export type {
   WorkshopModerationRequestService,
 } from './package-moderation';
 export type {
-  WorkshopPackageReleaseModerationRequestService,
   WorkshopPackageReleaseReadRequestService,
+} from './release-governance';
+export type {
+  WorkshopPackageReleaseModerationRequestService,
 } from './release-moderation';

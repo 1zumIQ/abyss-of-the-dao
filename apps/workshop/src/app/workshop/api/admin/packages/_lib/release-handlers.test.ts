@@ -6,7 +6,6 @@ import {
 } from '@/modules/moderation/domain';
 import type {
   WorkshopPackageReleaseModerationRequestService,
-  WorkshopPackageReleaseReadRequestService,
 } from '@/modules/moderation/server';
 
 import {
@@ -87,10 +86,6 @@ function service(): WorkshopPackageReleaseModerationRequestService {
   };
 }
 
-const readService: WorkshopPackageReleaseReadRequestService = {
-  readPackageReleases: vi.fn(async () => null),
-};
-
 function handlers(
   routeService = service(),
   overrides: Partial<
@@ -100,8 +95,7 @@ function handlers(
   return {
     routeService,
     http: createWorkshopPackageReleaseHttpHandlers({
-      getModerationRequestService: () => routeService,
-      getReadRequestService: () => readService,
+      getRequestService: () => routeService,
       evaluateMutationRequest: () => ({ ok: true }),
       environment,
       ...overrides,
@@ -153,7 +147,7 @@ describe('Workshop PackageRelease moderation HTTP handlers', () => {
   it('fails closed before service composition for zone, future schema, and IDs', async () => {
     const getRequestService = vi.fn(() => service());
     const disabled = handlers(service(), {
-      getModerationRequestService: getRequestService,
+      getRequestService,
       environment: { ...environment, DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
     }).http;
     await expect(disabled.yankRelease(request(command()), params))
