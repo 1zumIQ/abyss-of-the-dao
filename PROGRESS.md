@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `61443a891`).
 
-Iteration: 14
+Iteration: 15
 
 ## Baseline
 
@@ -63,7 +63,7 @@ leads are unverified until promoted to a task.
 8. [x] Workshop validation and workflow dispatch → T11 (DONE, first step; remainder noted) — `W/modules/validation`,
    `W/platform/workflow-dispatch`. Lead: `workflow-dispatch/persistence.ts:311-323`
    re-implements the validation snapshot lineage check.
-9. [ ] Workshop review, moderation, content and content-diff → T12, T14 — `W/modules/{review,moderation,content,content-diff}`.
+9. [x] Workshop review, moderation, content and content-diff → T12, T14 (DONE) — `W/modules/{review,moderation,content,content-diff}`.
    Leads: package lock/ownership sequence duplicated in moderation
    `drizzle-persistence.ts:107-165` and `drizzle-release-persistence.ts:101-149`; dead
    `OPENING_VALUE_LABELS`.
@@ -73,7 +73,7 @@ leads are unverified until promoted to a task.
     (non-publication), `W/modules/monitoring/server/registry-readiness.ts`. Leads: trust
     admission repeated in four readers; `ARTIFACT_CONSUMER_LIMIT` mirrored as a Lua literal.
 12. [x] Workshop access gate and proxy — reviewed, no substantiated problem: the static `config.matcher` literal must stay literal for Next/vinext and `W/proxy.test.ts:584-605,713-716` cross-checks it against the route classifiers; the duplicated `.md` path pair is a low-value 3-file change — `W/modules/access`, `W/proxy.ts`.
-13. [ ] Workshop cleanup lanes and assets → T14 — `W/modules/cleanup`, `W/modules/assets/server`,
+13. [x] Workshop cleanup lanes and assets → T14 (DONE) — `W/modules/cleanup`, `W/modules/assets/server`,
     publication `cleanup-service.ts`. Lead: dead `updateLockedUsage`.
 14. [ ] Notifications across Wiki and package → T15 — `packages/notifications`,
     `apps/wiki/src/modules/notifications`. Lead: reminder ordering implemented twice.
@@ -439,10 +439,24 @@ leads are unverified until promoted to a task.
   Result: three Lua literals replaced by the two constants (plus a derived seconds
   value shared with the retry schema); rendered script identical in Python and Node
   checks; 501 registry tests and the full suite green.
-- T14 (items 9, 11, 13, TODO) — unreferenced declarations: `updateLockedUsage`,
-  `WORKSHOP_REGISTRY_METADATA_QUEUE_BINDING`, seven re-exports in
-  `registry/server/materialized-query.ts:17-27`, stale
-  `RegistryPackageWithdrawalReservationPersistence`, `OPENING_VALUE_LABELS`. 5 files.
+- T14 (items 9, 11, 13, DONE — `f30e822ae`) — anti-pattern 8. Unreferenced declarations, each
+  re-checked with `git grep -w` across apps/packages/tooling/e2e/docs:
+  `updateLockedUsage` (`W/modules/assets/server/drizzle-persistence-primitives.ts`);
+  `WORKSHOP_REGISTRY_METADATA_QUEUE_BINDING` (`W/platform/registry-metadata-queue-topology.ts`;
+  the binding is typed by the generated Worker `Env` and configured in `wrangler.jsonc`);
+  seven schema/type re-exports in `W/modules/registry/server/materialized-query.ts`
+  (importers take only `createMaterializedRegistryQuery`/`MaterializedRegistryQuery`);
+  `RegistryPackageWithdrawalReservationPersistence`
+  (`W/modules/registry/server/publication/persistence.ts`, a stale duplicate of the live
+  `RegistryPublicationPersistence.lockPackageWithdrawalReservation` declaration in the
+  same file); `OPENING_VALUE_LABELS` (`W/modules/content/domain/opening-preset-fields.ts`,
+  hard-coded English labels beside the localized `openingValueLabel`). Costly change
+  today: readers maintain or mistakenly reuse competing declarations (English-only
+  labels, a second withdrawal-port type). Repair: delete them; move the withdrawal lock
+  order documentation onto the live method so it is not lost. Acceptance: zero
+  references remain; the lock-order contract stays documented; full suite green.
+  Result: 5 files, net −40 lines; lock-order doc now on
+  `RegistryPublicationPersistence.lockPackageWithdrawalReservation`; full suite green.
 - T15 (item 14, TODO) — notification reminder ordering written in
   `apps/wiki/src/modules/notifications/server/rules.ts:208-228` and
   `packages/notifications/src/ui/use-notifications.ts:32-43` (same tiers/tiebreak;
