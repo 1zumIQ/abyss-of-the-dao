@@ -1043,6 +1043,9 @@ const notificationAppEntries: PublicEntryDefinition[] = [
     }, {
       entryFile: 'apps/wiki/src/modules/notifications/server/rules.ts',
       importPath: '@/modules/notifications/server/rules',
+    }, {
+      entryFile: 'apps/wiki/src/modules/notifications/server/diagnostics.ts',
+      importPath: '@/modules/notifications/server/diagnostics',
     }],
     runtimeKind: 'server',
   },
@@ -4992,6 +4995,10 @@ const cloudflareWafAllowedEdges: AllowedEntryEdge[] = [
 const monitoringAllowedEdges: AllowedEntryEdge[] = [
   { from: 'monitoring.failure-phase', to: 'monitoring.tracing' },
   { from: 'workshop.observability.server', to: 'monitoring.failure-phase' },
+  { from: 'workshop.providers.server', to: 'monitoring.failure-phase' },
+  { from: 'workshop.providers.server', to: 'monitoring.tracing' },
+  { from: 'workshop.notifications.server', to: 'workshop.observability' },
+  { from: 'workshop.notifications.server', to: 'workshop.observability.server' },
   { from: 'workshop.publication.workflow', to: 'monitoring.tracing' },
   { from: 'workshop.database.server', to: 'monitoring.failure-phase' },
   { from: 'workshop.identity.server', to: 'monitoring.failure-phase' },
@@ -5001,6 +5008,9 @@ const monitoringAllowedEdges: AllowedEntryEdge[] = [
   { from: 'workshop.browser-json', to: 'monitoring.failure-phase' },
   { from: 'platform.redis.server', to: 'monitoring.failure-phase' },
   { from: 'wiki.monitoring.server', to: 'monitoring.failure-phase' },
+  { from: 'wiki.notifications.server', to: 'monitoring.failure-phase' },
+  { from: 'wiki.notifications.actors', to: 'monitoring.failure-phase' },
+  { from: 'platform.providers.server', to: 'monitoring.failure-phase' },
   { from: 'catalog.applause.server', to: 'monitoring.failure-phase' },
   { from: 'catalog.applause.server', to: 'monitoring.tracing' },
   { from: 'monitoring.server', to: 'schema.runtime-environment' },

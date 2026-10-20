@@ -62,9 +62,26 @@ export function createDiscordAuthorizeUrl(
   return url.toString();
 }
 
-async function readJson(response: Response): Promise<unknown> {
+type DiscordProviderRequest = 'code' | 'token' | 'user';
+type DiscordProviderReason = 'invalid_code' | 'status' | 'content_type' | 'schema';
+
+/** Keeps the shipped message while recording which provider step rejected the login. */
+export class DiscordProviderError extends Error {
+  constructor(
+    readonly request: DiscordProviderRequest,
+    readonly reason: DiscordProviderReason,
+    readonly providerStatus?: number,
+  ) {
+    super('Discord response failed');
+    this.name = 'DiscordProviderError';
+  }
+}
+
+async function readJson(response: Response, request: DiscordProviderRequest): Promise<unknown> {
   const contentType = response.headers.get('content-type') ?? '';
-  if (!contentType.toLowerCase().startsWith('application/json')) throw new Error('Discord response failed');
+  if (!contentType.toLowerCase().startsWith('application/json')) {
+    throw new DiscordProviderError(request, 'content_type', response.status);
+  }
   return response.json();
 }
 
@@ -73,7 +90,7 @@ export async function exchangeDiscordCode(
   input: { code: string; verifier: string },
   fetchImpl: typeof fetch = fetch,
 ): Promise<DiscordIdentity> {
-  if (!/^[A-Za-z0-9_-]{1,256}$/u.test(input.code)) throw new Error('Discord response failed');
+  if (!/^[A-Za-z0-9_-]{1,256}$/u.test(input.code)) throw new DiscordProviderError('code', 'invalid_code');
   const body = new URLSearchParams({
     grant_type: 'authorization_code',
     code: input.code,
@@ -91,9 +108,9 @@ export async function exchangeDiscordCode(
     cache: 'no-store',
     signal: AbortSignal.timeout(8_000),
   });
-  if (!tokenResponse.ok) throw new Error('Discord response failed');
-  const tokenBody = discordTokenResponseSchema.safeParse(await readJson(tokenResponse));
-  if (!tokenBody.success) throw new Error('Discord response failed');
+  if (!tokenResponse.ok) throw new DiscordProviderError('token', 'status', tokenResponse.status);
+  const tokenBody = discordTokenResponseSchema.safeParse(await readJson(tokenResponse, 'token'));
+  if (!tokenBody.success) throw new DiscordProviderError('token', 'schema', tokenResponse.status);
   const accessToken = tokenBody.data.access_token;
 
   const userResponse = await fetchImpl(DISCORD_CURRENT_USER_URL, {
@@ -104,9 +121,9 @@ export async function exchangeDiscordCode(
     cache: 'no-store',
     signal: AbortSignal.timeout(8_000),
   });
-  if (!userResponse.ok) throw new Error('Discord response failed');
-  const user = discordCurrentUserResponseSchema.safeParse(await readJson(userResponse));
-  if (!user.success) throw new Error('Discord response failed');
+  if (!userResponse.ok) throw new DiscordProviderError('user', 'status', userResponse.status);
+  const user = discordCurrentUserResponseSchema.safeParse(await readJson(userResponse, 'user'));
+  if (!user.success) throw new DiscordProviderError('user', 'schema', userResponse.status);
   const displayName = user.data.global_name || user.data.username;
   return {
     id: user.data.id,

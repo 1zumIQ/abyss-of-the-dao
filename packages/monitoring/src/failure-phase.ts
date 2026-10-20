@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { traceOperation } from '@daoyuan/monitoring/tracing';
+import { isFrameworkControlFlow, traceOperation } from '@daoyuan/monitoring/tracing';
 
 export type FailurePhase = Readonly<{ phase: string; durationMs: number }>;
 
@@ -51,7 +51,7 @@ export function readFailureErrorChain(error: unknown): readonly object[] {
 }
 
 export function recordFailurePhase(error: unknown, phase: string, durationMs: number): void {
-  if (!isObject(error) || recordedPhase(error) !== undefined) return;
+  if (!isObject(error) || recordedPhase(error) !== undefined || isFrameworkControlFlow(error)) return;
   phases().set(error, {
     origin: error,
     diagnostic: Object.freeze({
@@ -94,5 +94,75 @@ export function runFailurePhaseSync<Result>(
   } catch (error) {
     recordFailurePhase(error, phase, performance.now() - startedAt);
     throw error;
+  }
+}
+
+/**
+ * Runtime facts safe for any log: a fixed error type label and the documented
+ * Workers/Durable Object exception flags. Messages, stacks and other properties
+ * are never read. Classification remains with the owning application.
+ */
+export type RuntimeFailureFacts = Readonly<{
+  errorType: RuntimeErrorType;
+  retryable?: boolean;
+  overloaded?: boolean;
+  remote?: boolean;
+}>;
+
+const RUNTIME_ERROR_TYPES = [
+  'AbortError',
+  'TimeoutError',
+  'NetworkError',
+  'TypeError',
+  'RangeError',
+  'SyntaxError',
+  'ZodError',
+  'Error',
+] as const;
+type RuntimeErrorType = typeof RUNTIME_ERROR_TYPES[number] | 'other' | 'non_error';
+
+function ownBoolean(error: object, key: string): boolean | undefined {
+  const value: unknown = Object.getOwnPropertyDescriptor(error, key)?.value;
+  return typeof value === 'boolean' ? value : undefined;
+}
+
+/** Reads `name` without invoking user getters; DOMException exposes a native one. */
+function errorName(error: object): unknown {
+  if (typeof DOMException !== 'undefined' && error instanceof DOMException) return error.name;
+  for (let target: object | null = error; target !== null; target = Object.getPrototypeOf(target) as object | null) {
+    const property = Object.getOwnPropertyDescriptor(target, 'name');
+    if (property !== undefined) return 'value' in property ? property.value as unknown : undefined;
+  }
+}
+
+function errorType(error: object): RuntimeErrorType {
+  const name = errorName(error);
+  return typeof name === 'string' && (RUNTIME_ERROR_TYPES as readonly string[]).includes(name)
+    ? name as RuntimeErrorType
+    : 'other';
+}
+
+/** Reads the original failure, following owner mappings and causes. */
+export function readRuntimeFailureFacts(error: unknown): RuntimeFailureFacts {
+  try {
+    const chain = readFailureErrorChain(error);
+    if (chain.length === 0) return { errorType: 'non_error' };
+    const origin = chain.at(-1)!;
+    let retryable: boolean | undefined;
+    let overloaded: boolean | undefined;
+    let remote: boolean | undefined;
+    for (const cause of chain) {
+      retryable ??= ownBoolean(cause, 'retryable');
+      overloaded ??= ownBoolean(cause, 'overloaded');
+      remote ??= ownBoolean(cause, 'remote');
+    }
+    return {
+      errorType: errorType(origin),
+      ...(retryable === undefined ? {} : { retryable }),
+      ...(overloaded === undefined ? {} : { overloaded }),
+      ...(remote === undefined ? {} : { remote }),
+    };
+  } catch {
+    return { errorType: 'other' };
   }
 }

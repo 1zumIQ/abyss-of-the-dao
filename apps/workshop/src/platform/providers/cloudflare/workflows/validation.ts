@@ -35,11 +35,17 @@ const RETRIES = Object.freeze({
   delay: (WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS + 1) * 1_000,
 });
 
-function reportFailure(error: unknown): void {
+function reportFailure(
+  error: unknown,
+  executionId: string,
+  attempt?: number,
+): void {
   reportWorkshopFailure(error, {
     boundary: 'workflow',
     subsystem: 'validation',
     operation: 'run_validation_workflow',
+    executionId,
+    ...(attempt === undefined ? {} : { attempt }),
   });
 }
 
@@ -65,7 +71,7 @@ async function runStep(
         )
       ) {
         // Expected execute contention can still recover in settle.
-        reportFailure(stepError);
+        reportFailure(stepError, workflowRunId, context.attempt);
       }
       throw stepError;
     }
@@ -102,7 +108,7 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
         ),
       });
     } catch (error) {
-      reportFailure(error);
+      reportFailure(error, event.instanceId);
       throw error;
     }
   }

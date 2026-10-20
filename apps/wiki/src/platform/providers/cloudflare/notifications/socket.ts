@@ -2,7 +2,9 @@ import 'server-only';
 
 import { NOTIFICATION_SHARED_FEED_NAME, notificationIdSchema } from '@daoyuan/notifications/contracts';
 import { hasVisibleNotificationReference, notificationInboxName } from '@/modules/notifications/server/contracts';
+import { logNotificationFailure } from '@/modules/notifications/server/diagnostics';
 import { hasNotificationOrigin, readNotificationSession } from '@/modules/notifications/server/security';
+import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 /** Runs in the native Worker; vinext and cross-zone HTTP do not relay 101. */
 export async function handleNotificationSocket(request: Request, environment: CloudflareEnv): Promise<Response | null> {
@@ -15,18 +17,26 @@ export async function handleNotificationSocket(request: Request, environment: Cl
     return new Response(null, { status: 426, headers: { 'Cache-Control': 'private, no-store' } });
   }
   if (!hasNotificationOrigin(request) || url.search) return new Response(null, { status: 403 });
+  const operation = global ? 'socket_global' : account ? 'socket_account' : 'socket_detail';
   try {
-    const session = await readNotificationSession(request);
+    const session = await runFailurePhase('wiki.notifications.session', () => readNotificationSession(request));
     if (!session) return new Response(null, { status: 401 });
     const feed = environment.SharedFeedActor.getByName(NOTIFICATION_SHARED_FEED_NAME);
     const inbox = environment.InboxActor.getByName(notificationInboxName(session.subject));
-    if (global) return await feed.fetch(request);
-    if (account) return await inbox.fetch(request);
+    // The upgrade is one RPC to the owning Actor; the platform traces it natively.
+    if (global) return await runFailurePhase('wiki.notifications.socket_upgrade', () => feed.fetch(request));
+    if (account) return await runFailurePhase('wiki.notifications.socket_upgrade', () => inbox.fetch(request));
     const id = notificationIdSchema.safeParse(detailMatch?.[1]);
     if (!id.success) return new Response(null, { status: 404 });
-    if (!await hasVisibleNotificationReference(feed, inbox, id.data)) return new Response(null, { status: 403 });
-    return await environment.NotificationActor.getByName(id.data).fetch(request);
-  } catch {
+    const visible = await runFailurePhase('wiki.notifications.visibility', () => (
+      hasVisibleNotificationReference(feed, inbox, id.data)
+    ));
+    if (!visible) return new Response(null, { status: 403 });
+    return await runFailurePhase('wiki.notifications.socket_upgrade', () => (
+      environment.NotificationActor.getByName(id.data).fetch(request)
+    ));
+  } catch (error) {
+    logNotificationFailure({ surface: 'socket', operation, status: 503 }, error);
     return new Response(null, { status: 503, headers: { 'Cache-Control': 'private, no-store' } });
   }
 }

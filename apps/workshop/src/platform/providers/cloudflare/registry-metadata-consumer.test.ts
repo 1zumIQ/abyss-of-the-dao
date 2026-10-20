@@ -319,7 +319,8 @@ describe('Workshop Registry metadata Queue consumer', () => {
       maintenanceFailure,
       expect.objectContaining({
         operation: 'consume_registry_metadata_refresh',
-        requestId,
+        workItemId: requestId,
+        attempt: 1,
         errorProjection: {
           kind: 'WorkshopCloudflareMaintenanceRequestError',
           code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',
@@ -381,7 +382,7 @@ describe('Workshop Registry metadata Queue consumer', () => {
       expect.any(Error),
       expect.objectContaining({
         operation: 'consume_registry_metadata_terminal_failure',
-        requestId,
+        workItemId: requestId,
         retryable: false,
       }),
     );

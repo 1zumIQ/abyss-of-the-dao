@@ -25,6 +25,7 @@ export {
 } from '@/modules/auth/config';
 export {
   createDiscordAuthorizeUrl,
+  DiscordProviderError,
   exchangeDiscordCode,
   type DiscordIdentity,
 } from './discord';
