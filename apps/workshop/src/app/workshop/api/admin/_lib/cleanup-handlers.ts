@@ -6,6 +6,7 @@ import type {
   WorkshopBrowserMutationGuardResult,
 } from '@/app/workshop/api/_lib/browser-mutation';
 import {
+  WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
   hasNoRequestBody,
   parseWorkshopJson,
@@ -38,7 +39,6 @@ import {
 } from '@/modules/administration/server/cleanup/runtime';
 
 import {
-  WORKSHOP_CLEANUP_ADMINISTRATION_NO_STORE_HEADERS,
   projectWorkshopCleanupAdministrationHttpError,
   workshopCleanupAdministrationHttpError,
 } from './cleanup-http';
@@ -195,7 +195,7 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
       return workshopBrowserJsonResponse(
         workshopUploadCleanupListResponseCodec.currentSchema,
         workshopUploadCleanupListResponseCodec.encode(data),
-        { headers: WORKSHOP_CLEANUP_ADMINISTRATION_NO_STORE_HEADERS },
+        { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
       );
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
@@ -227,7 +227,7 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
       return workshopBrowserJsonResponse(
         workshopPrivateObjectCleanupListResponseCodec.currentSchema,
         workshopPrivateObjectCleanupListResponseCodec.encode(data),
-        { headers: WORKSHOP_CLEANUP_ADMINISTRATION_NO_STORE_HEADERS },
+        { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
       );
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
@@ -259,7 +259,7 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
       return workshopBrowserJsonResponse(
         workshopPublicationCleanupListResponseCodec.currentSchema,
         workshopPublicationCleanupListResponseCodec.encode(data),
-        { headers: WORKSHOP_CLEANUP_ADMINISTRATION_NO_STORE_HEADERS },
+        { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
       );
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
@@ -301,7 +301,7 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
         workshopUploadCleanupReprocessResponseCodec.encode(outcome.data),
         {
           status: outcome.created ? 201 : 200,
-          headers: WORKSHOP_CLEANUP_ADMINISTRATION_NO_STORE_HEADERS,
+          headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
         },
       );
     } catch (error) {
@@ -347,7 +347,7 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
         workshopPrivateObjectCleanupReprocessResponseCodec.encode(outcome.data),
         {
           status: outcome.created ? 201 : 200,
-          headers: WORKSHOP_CLEANUP_ADMINISTRATION_NO_STORE_HEADERS,
+          headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
         },
       );
     } catch (error) {
@@ -393,7 +393,7 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
         workshopPublicationCleanupReprocessResponseCodec.encode(outcome.data),
         {
           status: outcome.created ? 201 : 200,
-          headers: WORKSHOP_CLEANUP_ADMINISTRATION_NO_STORE_HEADERS,
+          headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
         },
       );
     } catch (error) {
