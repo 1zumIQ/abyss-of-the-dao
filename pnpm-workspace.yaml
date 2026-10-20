@@ -80,7 +80,7 @@ catalog:
   drizzle-kit: ^0.31.10
   drizzle-orm: ^0.45.2
   elkjs: ^0.12.0
-  esbuild: ^0.28.1
+  esbuild: ^0.28.2
   fast-check: ^4.9.0
   fake-indexeddb: ^6.2.5
   eslint: ^9.39.5
@@ -138,7 +138,7 @@ catalog:
   validator: 13.15.35
   vaul: ^1.1.2
   vercel: ^56.2.1
-  vite: ^8.0.0
+  vite: ^8.1.6
   vinext: 1.1.0
   vitest: ^5.0.1
   vue: 3.5.42
@@ -160,6 +160,7 @@ overrides:
   'browserslist@<4.28.7': 4.28.7
   'devalue@>=5.0.0 <5.9.3': 5.9.3
   'fast-uri@>=3.0.0 <3.1.8': 3.1.8
+  'fflate@>=0.7.0 <0.7.5': 0.7.5
   'http-cache-semantics@>=4.0.0 <4.3.0': 4.3.0
   'image-size@>=2.0.0 <2.0.4': 2.0.4
   'js-yaml@<4.3.2': 4.3.2
