@@ -69,9 +69,6 @@ export class WorkshopAuthoringValidationError extends Error {
   }
 }
 
-/** Converts authoring transport failures into safe, actionable UI copy. */
-export const ASSET_PATH_CONFLICT_MESSAGE = assetPathConflictMessage();
-
 export function assetPathConflictMessage(locale: Locale = DEFAULT_LOCALE): string {
   return translate(messages, locale, 'failure.assetPathConflict');
 }
@@ -88,6 +85,7 @@ export function presentDraftSaveMessage(message: DraftSaveMessage | null | undef
     : presentWorkshopAuthoringFailure(message.error, undefined, locale);
 }
 
+/** Converts authoring transport failures into safe, actionable UI copy. */
 export function presentWorkshopAuthoringFailure(
   error: unknown,
   fallback?: string, locale: Locale = DEFAULT_LOCALE,
