@@ -21,6 +21,7 @@ export type BoundaryRuleId =
   | 'missing-public-entry'
   | 'deep-import'
   | 'disallowed-entry-edge'
+  | 'unused-entry-edge'
   | 'owned-source-imports-unowned'
   | 'private-area-import'
   | 'runtime-boundary';
@@ -92,6 +93,7 @@ export function evaluateModuleBoundaries(
   issues.push(...findClientRuntimePoisoning(graph));
   if (configIssues.length === 0) {
     issues.push(...findStrictArchitectureIssues(graph, config));
+    issues.push(...findUnusedEntryEdges(graph, config));
   }
 
   return {
@@ -557,6 +559,34 @@ function validateConfig(graph: ImportGraph, config: ModuleBoundaryConfig): Bound
     }
   }
   return issues;
+}
+
+/** An explicit edge that no import uses still grants future permission, so it must be removed. */
+function findUnusedEntryEdges(
+  graph: ImportGraph,
+  config: ModuleBoundaryConfig,
+): BoundaryIssue[] {
+  const areas = createSourceAreas(config);
+  const usedRelations = new Set<string>();
+  for (const node of graph.nodes.values()) {
+    const sourceArea = findArea(projectRelativePath(graph, node.file), areas);
+    if (!sourceArea) continue;
+    for (const edge of node.imports) {
+      if (!edge.to) continue;
+      const targetArea = findArea(projectRelativePath(graph, edge.to), areas);
+      if (targetArea && targetArea.id !== sourceArea.id) {
+        usedRelations.add(`${sourceArea.id}\0${targetArea.id}`);
+      }
+    }
+  }
+  return config.allowedEntryEdges
+    .filter(({ from, to }) => !usedRelations.has(`${from}\0${to}`))
+    .map(({ from, to }) => ({
+      rule: 'unused-entry-edge',
+      from,
+      to,
+      message: `Allowed edge ${from} -> ${to} has no production import; remove it.`,
+    }));
 }
 
 function createSourceAreas(config: ModuleBoundaryConfig): SourceArea[] {
