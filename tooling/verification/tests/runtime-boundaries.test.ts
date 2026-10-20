@@ -52,10 +52,10 @@ const forbiddenRuntimeFiles = [
   'apps/workshop/src/modules/local-preview/client/private-artifact-fetch.ts',
   'apps/workshop/src/modules/local-preview/client/tavern-apply-client.ts',
   'apps/workshop/src/modules/local-preview/client/tavern-bridge.ts',
-  'apps/workshop/src/modules/local-preview/client/workshop-preview-session.ts',
+  'apps/workshop/src/modules/local-preview/client/session.ts',
   'apps/workshop/src/modules/local-preview/ui/components/',
   'apps/workshop/src/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker.tsx',
-  'apps/workshop/src/modules/local-preview/ui/session/create-workshop-preview-session.ts',
+  'apps/workshop/src/modules/local-preview/ui/session/create-session.ts',
   'apps/workshop/src/modules/local-preview/worker/',
 ] as const;
 
@@ -507,7 +507,7 @@ describe('Workshop public initial runtime graph', () => {
 
   it('keeps the main-thread Preview transport isolated from Worker runtime and WASM', () => {
     const closure = collectStaticRuntimeClosure(graph, [
-      'apps/workshop/src/modules/local-preview/ui/session/create-workshop-preview-session.ts',
+      'apps/workshop/src/modules/local-preview/ui/session/create-session.ts',
     ]);
     const forbiddenImports = new Set([
       '@/modules/local-preview/client',

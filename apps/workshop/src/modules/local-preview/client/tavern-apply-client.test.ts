@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { WorkshopTavernApplyPlanDraftV1 } from './workshop-preview-session';
+import type { WorkshopTavernApplyPlanDraftV1 } from './session';
 import { createWorkshopTavernApplyPreparation } from './tavern-apply-client';
 
 function removalDraft(): WorkshopTavernApplyPlanDraftV1 {

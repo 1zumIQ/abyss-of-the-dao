@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { resolveLocalPreviewEntryPageSize } from './local-preview-inspector-pagination';
+import { resolveLocalPreviewEntryPageSize } from './inspector-pagination';
 
 describe('resolveLocalPreviewEntryPageSize', () => {
   it('uses spare capacity only when the measured page is full', () => {

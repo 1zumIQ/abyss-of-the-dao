@@ -3,11 +3,11 @@
 import { createContext } from 'react';
 import type { WorkshopTavernApplyStateV1, WorkshopTavernBridgeState, WorkshopTavernPreparedApplyV1 } from '@/modules/local-preview/client/tavern-bridge';
 import type { WorkshopTavernAction } from '@/modules/local-preview/client/tavern-action-error';
-import type { WorkshopPreviewCardFile, WorkshopPreviewRegistrySnapshotSourceV1, WorkshopPreviewSession } from '@/modules/local-preview/client/workshop-preview-session';
+import type { WorkshopPreviewCardFile, WorkshopPreviewRegistrySnapshotSourceV1, WorkshopPreviewSession } from '@/modules/local-preview/client/session';
 import type { WorkshopPreviewWorkerViewState } from '@/modules/local-preview/worker/protocol';
 import type { WorkshopFailureDetailsData } from '@/platform/observability/support';
-import type { WorkshopPreviewUiError } from './workshop-preview-failure-policy';
-import type { WorkshopPreviewUiMessage } from './workshop-preview-failure-messages';
+import type { WorkshopPreviewUiError } from './failure-policy';
+import type { WorkshopPreviewUiMessage } from './failure-messages';
 import type { WorkshopPreviewPackageSelection } from './package-selection';
 
 /** Visible automatic resolution outcome: whether the preview actually changed. */

@@ -17,7 +17,7 @@ import {
   WorkshopPreviewReleaseDocumentReadError,
   type WorkshopPreviewRegistryResourceBytesPort,
   type WorkshopPreviewReleaseDocumentFetchResourceV1,
-} from './workshop-preview-session';
+} from './session';
 
 export type WorkshopPreviewRegistryResourceFetch =
   WorkshopAuthenticatedResourceFetch;

@@ -7,7 +7,7 @@ import type { WorkshopFailureDetailsData } from '@/platform/observability/suppor
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
-} from './workshop-preview-errors';
+} from './errors';
 
 export type WorkshopTavernClientFailureOperation =
   | 'connection_deadline'

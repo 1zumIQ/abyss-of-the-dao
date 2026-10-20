@@ -36,10 +36,10 @@ import {
   WorkshopPreviewWorkerActionError,
   WorkshopPreviewWorkerProtocolError,
   WorkshopPreviewImportError,
-} from './workshop-preview-errors';
+} from './errors';
 import {
   createWorkshopPreviewRegistryResourceBytesPort,
-} from './preview-release-document-fetch';
+} from './release-document-fetch';
 import {
   WORKSHOP_PREVIEW_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS,
   WorkshopPreviewReleaseDocumentReadError,
@@ -47,7 +47,7 @@ import {
   type WorkshopPreviewLifecycleTarget,
   type WorkshopPreviewRegistrySnapshotSourceV1,
   type WorkshopPreviewWorkerLike,
-} from './workshop-preview-session';
+} from './session';
 
 type PackageIntentFixture = Readonly<{
   packageId: string;

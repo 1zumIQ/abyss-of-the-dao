@@ -25,7 +25,7 @@ import {
   type WorkshopTavernClientFailureOperation,
 } from '@/modules/local-preview/client/tavern-diagnostics';
 import { settleBeforeAbort } from '@/modules/local-preview/client/settle-before-abort';
-import type { WorkshopPreviewSession } from '@/modules/local-preview/client/workshop-preview-session';
+import type { WorkshopPreviewSession } from '@/modules/local-preview/client/session';
 import {
   WorkshopPreviewActionSupersededError,
   WorkshopPreviewWorkerProtocolError,
@@ -33,7 +33,7 @@ import {
   WorkshopTavernBridgeTransportError,
   WorkshopTavernSessionTerminatedError,
   type WorkshopTavernTransportDiagnostic,
-} from '@/modules/local-preview/client/workshop-preview-errors';
+} from '@/modules/local-preview/client/errors';
 import type { WorkshopFailureDetailsData } from '@/platform/observability/support';
 
 import type {
@@ -44,7 +44,7 @@ import type {
 import {
   WORKSHOP_PREVIEW_UI_ERRORS as UI_ERRORS,
   type WorkshopPreviewFailureUi,
-} from './workshop-preview-failure-policy';
+} from './failure-policy';
 
 type TavernFailureOperation = Extract<
   WorkshopTavernClientFailureOperation,
