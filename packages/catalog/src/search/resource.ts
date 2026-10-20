@@ -7,7 +7,7 @@ import {
   catalogSearchOramaSnapshotSchema,
   type CatalogSearchManifest,
   type CatalogSearchScope,
-} from './search-contract';
+} from './contracts';
 
 export type CatalogSearchArtifactKind = 'orama' | 'legacy';
 
