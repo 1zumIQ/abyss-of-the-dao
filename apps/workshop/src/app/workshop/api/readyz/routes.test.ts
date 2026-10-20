@@ -20,6 +20,13 @@ vi.mock('@/modules/monitoring/server/readiness', () => ({
   probeWorkshopDownloadsReadiness: readinessProbes.downloads,
 }));
 
+import { MaterializedRegistryReadError } from '@/modules/registry/server/materialized-registry-reader';
+import {
+  configureWorkshopServerObservability,
+  installWorkshopFailureReporter,
+  reportWorkshopServerFailure,
+} from '@/platform/observability/server';
+
 import * as authoringRoute from './authoring/route';
 import * as downloadsRoute from './downloads/route';
 
@@ -31,6 +38,7 @@ const routes = [
     component: 'workshop-authoring',
     get: authoringRoute.GET,
     name: 'authoring',
+    operation: 'probe_authoring',
     pathname: '/workshop/api/readyz/authoring',
     probe: readinessProbes.authoring,
     route: authoringRoute,
@@ -39,6 +47,7 @@ const routes = [
     component: 'workshop-downloads',
     get: downloadsRoute.GET,
     name: 'downloads',
+    operation: 'probe_downloads',
     pathname: '/workshop/api/readyz/downloads',
     probe: readinessProbes.downloads,
     route: downloadsRoute,
@@ -62,12 +71,14 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  installWorkshopFailureReporter(() => undefined);
   vi.unstubAllEnvs();
 });
 
 describe.each(routes)('Workshop $name readiness route', ({
   component,
   get,
+  operation,
   pathname,
   probe,
   route,
@@ -95,11 +106,15 @@ describe.each(routes)('Workshop $name readiness route', ({
     await expect(response.text()).resolves.toBe('');
   });
 
-  it('maps probe failure to one retryable empty 503 Response', async () => {
+  it('maps probe failure to one retryable empty 503 Response and reports the original error', async () => {
     stubProductionReadinessEnvironment();
-    probe.mockRejectedValueOnce(
-      new Error('provider details and credentials must stay private'),
-    );
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    configureWorkshopServerObservability();
+    installWorkshopFailureReporter((error, context) => (
+      reportWorkshopServerFailure(error, 'cloudflare-worker', context, 'production')
+    ));
+    const providerError = new Error('get: We encountered an internal error. Please try again. (10001)');
+    probe.mockRejectedValueOnce(new MaterializedRegistryReadError({ cause: providerError }));
 
     const response = await get(request(pathname));
 
@@ -108,6 +123,20 @@ describe.each(routes)('Workshop $name readiness route', ({
     expect(response.headers.get('cache-control')).toBe('no-store');
     expect(response.body).toBeNull();
     await expect(response.text()).resolves.toBe('');
+    expect(output).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(output.mock.calls[0]?.[0]))).toMatchObject({
+      environment: 'production',
+      boundary: 'readiness',
+      subsystem: 'monitoring',
+      operation,
+      httpStatus: 503,
+      exception: {
+        name: 'MaterializedRegistryReadError',
+        properties: { code: 'MATERIALIZED_REGISTRY_READ_FAILED' },
+        cause: { name: 'Error', message: providerError.message },
+      },
+    });
+    expect(String(output.mock.calls[0]?.[0])).not.toContain(readinessSecret);
   });
 
   it('rejects an incorrect readiness credential before probing', async () => {

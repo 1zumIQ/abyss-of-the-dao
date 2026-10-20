@@ -111,8 +111,9 @@ to 4 KiB of its body, an accepted one never. Workers Logs stores the request
 The operation names contain no request, package, draft, Redis key or asset IDs:
 
 - Workshop keeps existing diagnostic phases such as `registry_read`,
-  `registry_current_read`, `registry_index_read`, `download_counts_snapshot`,
-  database, identity, draft, validation and submission phases.
+  `registry_current_read`, `registry_current_body_read`, `registry_index_read`,
+  `download_counts_snapshot`, database, identity, draft, validation and
+  submission phases.
 - Publication uses `publication.register_attempt`, `publication.publish_assets`,
   `publication.build_artifact`, `publication.prepare_registry_publication` and
   `publication.publish_registry_snapshot`. These wrap actual operation attempts;
@@ -125,7 +126,11 @@ The operation names contain no request, package, draft, Redis key or asset IDs:
   present; their sampling, rate limiting and response contracts are unchanged.
 
 Platform fetch, R2, Hyperdrive and framework spans still own individual platform
-calls. The application spans identify business work across those calls.
+calls. The application spans identify business work across those calls. R2
+binding spans already record `cloudflare.r2.error.code` and `.message`, so the
+Registry adds no span around `get`. The object body streams after that call
+settles; `registry_current_body_read` covers its bounded read as a child of
+`registry_current_read`.
 
 There is no separate `workshop.failure` span around console writes. Such a span
 measured logging time, not the failed operation. Failure IDs, safe classifications
@@ -157,7 +162,11 @@ log. Correlate that log with operation spans using its invocation and trace IDs.
 Workshop console records keep the strict `workshop.failure` projection and add
 the serialized `exception` that produced it, including on warnings. A projection
 that fails validation is not dropped: `workshop.observability.internal_failure`
-records its boundary, subsystem, operation and exception.
+records its boundary, subsystem, operation and exception. The Registry reader,
+Registry readiness, download-count snapshot and artifact download step mappings
+keep the original error as `cause` behind their fixed public message, so the
+chain, and Sentry's LinkedErrors, show the provider failure while HTTP responses
+stay unchanged.
 The `workshop.failure` identity fields are not interchangeable:
 
 | Field | Meaning |

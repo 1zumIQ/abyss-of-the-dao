@@ -179,7 +179,8 @@ The count-read path uses the existing safe phase metadata and HTTP reporter:
 | --- | --- |
 | `runtime_initialization` | Lazy HTTP runtime/configuration construction |
 | `registry_read` | Registry runtime creation or an unannotated Registry reader failure |
-| `registry_current_read` | Private current pointer and bounded body read |
+| `registry_current_read` | Private current pointer request |
+| `registry_current_body_read` | Bounded read of that pointer's streamed body |
 | `registry_descriptor_verify` | Descriptor decode, trust binding, signature or start-time check |
 | `registry_index_read` | Immutable Index request and bounded body read |
 | `registry_index_verify` | Original Index bytes, identity and schema verification |
@@ -191,10 +192,11 @@ The count-read path uses the existing safe phase metadata and HTTP reporter:
 configuration, schema validation, integrity and provider-response failures.
 Unrecognized exceptions retain `unknown` with their failing phase. The Redis SDK
 does not expose a reliable HTTP status for every provider error; do not infer
-authentication, rate limiting or timeout from provider messages. Diagnostics
-contain fixed codes and the failed step's `durationMs`, without provider messages,
-URLs, keys, commands, headers or response bodies. Existing public HTTP errors and
-cache policy remain unchanged.
+authentication, rate limiting or timeout from provider messages. The `error`
+projection contains fixed codes and the failed step's `durationMs`. The record's
+`exception` keeps the original provider error as its `cause`; see
+[exceptions in Workers Logs](observability.md#exceptions-in-workers-logs).
+Existing public HTTP errors and cache policy remain unchanged.
 
 To follow a failure after these changes are deployed:
 
@@ -203,7 +205,8 @@ To follow a failure after these changes are deployed:
 2. In Cloudflare Workers logs, find `event: workshop.failure` with that exact
    `failureId`. Check `operation`, `error.phase`, `error.classification`, fixed
    `error.code` when present, and `error.durationMs`. Each concurrent HTTP caller
-   has its own report/response ID even when its Redis read was shared.
+   has its own report/response ID even when its Redis read was shared. Read
+   `exception` for the original error behind an `unknown` classification.
 3. Use that event's Cloudflare `$metadata.requestId` to find its invocation event
    and wall/CPU/outcome; follow `$metadata.traceId` when available to correlate
    related internal calls. HTTP events may also have the application's safe
