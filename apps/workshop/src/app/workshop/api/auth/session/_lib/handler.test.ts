@@ -13,7 +13,7 @@ import { createWorkshopSessionHandler } from './handler';
 const sessionSecret = Buffer.alloc(32, 7).toString('base64');
 const environment = Object.freeze({
   DAOYUAN_AUTH_SESSION_SECRET: sessionSecret,
-  VERCEL_ENV: 'development',
+  DAOYUAN_ENVIRONMENT: 'development',
 });
 const sessionUrl = 'http://127.0.0.1:3001/workshop/api/auth/session';
 
@@ -79,7 +79,7 @@ describe('Workshop session introspection handler', () => {
 
   it('fails closed when session runtime configuration is invalid', async () => {
     const handler = createWorkshopSessionHandler({
-      environment: { VERCEL_ENV: 'preview' },
+      environment: { DAOYUAN_ENVIRONMENT: 'preview' },
     });
     const response = await handler(new Request(sessionUrl));
 
@@ -92,7 +92,7 @@ describe('Workshop session introspection handler', () => {
     const handler = createWorkshopSessionHandler({
       environment: {
         DAOYUAN_AUTH_SESSION_SECRET: sessionSecret,
-        VERCEL_ENV: 'production',
+        DAOYUAN_ENVIRONMENT: 'production',
       },
     });
     const response = await handler(new Request(sessionUrl));

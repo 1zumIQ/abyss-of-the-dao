@@ -11,7 +11,6 @@ const endpoint =
 function previewEnvironment() {
   return {
     DAOYUAN_ENVIRONMENT: 'preview',
-    VERCEL_ENV: 'preview',
     DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
     DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: previewSecret,
   };

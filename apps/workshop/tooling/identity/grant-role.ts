@@ -109,7 +109,7 @@ export async function runWorkshopRoleGrant(
       role: options.role,
       targetPublisherId: options.targetPublisherId,
     })),
-    { ...environment, VERCEL_ENV: options.environment },
+    { ...environment, DAOYUAN_ENVIRONMENT: options.environment },
   );
 }
 

@@ -94,7 +94,7 @@ describe('Workshop Registry current pointer Route Handler', () => {
       expect(headResponse.status).toBe(404);
       expect(getPointerStore).not.toHaveBeenCalled();
       expect(getResponse.headers.get('cache-control')).toBe('no-store');
-      expect(getResponse.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+      expect(getResponse.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     },
   );
 
@@ -118,7 +118,7 @@ describe('Workshop Registry current pointer Route Handler', () => {
     expect(response.headers.get('cache-control')).toBe(
       'public, max-age=0, must-revalidate, no-transform',
     );
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe(
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe(
       'public, s-maxage=60',
     );
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
@@ -162,7 +162,7 @@ describe('Workshop Registry current pointer Route Handler', () => {
     expect(response.headers.get('cache-control')).toBe(
       'public, max-age=0, must-revalidate, no-transform',
     );
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe(
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe(
       'public, s-maxage=60',
     );
   });
@@ -188,7 +188,7 @@ describe('Workshop Registry current pointer Route Handler', () => {
     expect(response.status).toBe(404);
     await expect(response.text()).resolves.toBe('');
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('etag')).toBeNull();
   });
 
@@ -203,7 +203,7 @@ describe('Workshop Registry current pointer Route Handler', () => {
     expect(response.status).toBe(503);
     await expect(response.text()).resolves.toBe('');
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('retry-after')).toBe('60');
     expect(cancel).toHaveBeenCalledOnce();
   });
@@ -226,7 +226,7 @@ describe('Workshop Registry current pointer Route Handler', () => {
       expect(response.status).toBe(503);
       await expect(response.text()).resolves.toBe('');
       expect(response.headers.get('cache-control')).toBe('no-store');
-      expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+      expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
       expect(response.headers.get('content-type')).toBeNull();
     }
   });
@@ -257,7 +257,7 @@ it.each(['GET', 'HEAD'] as const)('correlates a static pointer %s failure with o
   expect(response.status).toBe(503);
   expect(response.body).toBeNull();
   expect(response.headers.get('cache-control')).toBe('no-store');
-  expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+  expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
   expect(response.headers.get('retry-after')).toBe('60');
   expect(response.headers.get('x-content-type-options')).toBe('nosniff');
   expect(JSON.stringify({ events, headers: [...response.headers] })).not.toContain('private pointer provider detail');

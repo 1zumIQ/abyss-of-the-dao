@@ -137,11 +137,6 @@ const assetConfigurationVariableSchema = z.enum([
   'DAOYUAN_WORKSHOP_R2_ACCOUNT_ID',
   'DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID',
   'DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY',
-  'VERCEL_ENV',
-  'BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN',
-  'BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN',
-  'BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
-  'BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN',
   'STORAGE_PREVIEW_DATABASE_URL',
   'STORAGE_PROD_DATABASE_URL',
   'WORKSHOP_DATABASE',
@@ -214,7 +209,6 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
     }
     if (isAuthenticWorkshopBlobProviderRuntimeConfigurationError(error)) {
       const variable = assetConfigurationVariableSchema.safeParse(error.variableName);
-      const environment = deploymentEnvironmentSchema.safeParse(error.environment);
       if (!variable.success) throw new Error('Invalid Blob configuration projection');
       return Object.freeze({
         code: 'SERVICE_UNAVAILABLE',
@@ -223,7 +217,6 @@ function projectKnownWorkshopAssetFailure(error: unknown): ProjectedAssetFailure
           kind: 'WorkshopBlobProviderConfigurationError',
           code: 'WORKSHOP_BLOB_PROVIDER_CONFIGURATION_INVALID',
           variableName: variable.data,
-          ...(environment.success ? { environment: environment.data } : {}),
         }),
       });
     }

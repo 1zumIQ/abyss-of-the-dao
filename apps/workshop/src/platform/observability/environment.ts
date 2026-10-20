@@ -14,7 +14,6 @@ export function readWorkshopFailureEnvironment(
 ): WorkshopFailureEnvironment {
   try {
     const candidate = environment.DAOYUAN_ENVIRONMENT
-      ?? environment.VERCEL_ENV
       ?? environment.NODE_ENV;
     const parsed = failureEnvironmentSchema.safeParse(candidate);
     return parsed.success ? parsed.data : 'unknown';

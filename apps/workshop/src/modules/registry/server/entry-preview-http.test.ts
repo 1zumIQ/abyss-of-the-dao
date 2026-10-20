@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
 import { createWorkshopEntryPreviewHttpHandler } from './entry-preview-http';
 import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
 import { createWorkshopModalTestDocument, workshopModalTestIds } from '#test/workshop-modal-asset-fixture';
@@ -13,11 +14,11 @@ describe('authenticated entry preview HTTP', () => {
     const authorize = vi.fn();
     const loadEntry = vi.fn(async () => ({ ...params, asset }));
     const response = await createWorkshopEntryPreviewHttpHandler({
-      environment: { ...environment, VERCEL_ENV: 'production', DAOYUAN_ENVIRONMENT: 'production' }, authorize, loadEntry,
+      environment: { ...environment, DAOYUAN_ENVIRONMENT: 'production' }, authorize, loadEntry,
     })(new Request(`https://daoyuan.example${pathname}`, { method, headers: { Cookie: 'untrusted=ignored' } }), params);
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
-    expect(response.headers.get('cache-tag') ?? response.headers.get('vercel-cache-tag')).toBe('workshop-registry-public:v1:production');
+    expect(response.headers.get('cache-tag')).toBe(encodeCloudflareCacheTag('workshop-registry-public:v1:production'));
     expect(response.headers.get('set-cookie')).toBeNull();
     expect(authorize).not.toHaveBeenCalled();
     if (method === 'HEAD') expect(await response.text()).toBe('');
@@ -25,7 +26,7 @@ describe('authenticated entry preview HTTP', () => {
   });
   it.each([null, 'failure'])('keeps missing or failed public projections uncached: %s', async outcome => {
     const response = await createWorkshopEntryPreviewHttpHandler({
-      environment: { ...environment, VERCEL_ENV: 'production', DAOYUAN_ENVIRONMENT: 'production' },
+      environment: { ...environment, DAOYUAN_ENVIRONMENT: 'production' },
       loadEntry: async () => { if (outcome === 'failure') throw new Error('private provider detail'); return null; },
     })(new Request(`https://daoyuan.example${pathname}`), params);
     expect(response.status).toBe(outcome === null ? 404 : 503);

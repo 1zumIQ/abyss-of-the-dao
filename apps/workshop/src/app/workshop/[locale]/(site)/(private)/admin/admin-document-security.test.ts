@@ -39,16 +39,12 @@ afterEach(() => {
 describe('Workshop administration document boundary', () => {
   it('applies one anti-framing policy before any administration page result', async () => {
     vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'false');
-    vi.stubEnv('DAOYUAN_WORKSHOP_PLATFORM_PROVIDER', 'vercel');
+    vi.stubEnv('DAOYUAN_WORKSHOP_PLATFORM_PROVIDER', 'cloudflare');
     const configModuleUrl = new URL('../../../../../../../next.config.mjs', import.meta.url);
     configModuleUrl.searchParams.set('admin-document-security', String(Date.now()));
-    const configModule = await import(configModuleUrl.href) as {
-      default: (
-        phase: string,
-        context: object,
-      ) => Promise<{ headers(): Promise<readonly HeaderRule[]> }>;
+    const { default: config } = await import(configModuleUrl.href) as {
+      default: { headers(): Promise<readonly HeaderRule[]> };
     };
-    const config = await configModule.default('phase-test', {});
     const rules = await config.headers();
     const administration = rules.find(
       (rule) => rule.source === '/workshop/admin/:path*',
@@ -68,7 +64,7 @@ describe('Workshop administration document boundary', () => {
 
   it('rejects an embed-only card-manifest session before resolving administrator data', async () => {
     vi.stubEnv('DAOYUAN_WORKSHOP_ZONE_ENABLED', 'true');
-    vi.stubEnv('VERCEL_ENV', 'development');
+    vi.stubEnv('DAOYUAN_ENVIRONMENT', 'development');
     vi.stubEnv(
       'DAOYUAN_AUTH_SESSION_SECRET',
       Buffer.alloc(32, 7).toString('base64'),
