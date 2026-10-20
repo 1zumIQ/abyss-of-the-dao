@@ -2,6 +2,7 @@
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
 
 import { WorkshopDataError } from '@/modules/client-data';
 
@@ -29,8 +30,8 @@ vi.mock('./useWorkshopBrowserAuth', () => ({
 }));
 
 vi.mock('./WorkshopLoginAction', () => ({
-  WorkshopLoginAction: ({ children = 'Sign in with Discord' }: { children?: string }) => (
-    <button type="button">{children}</button>
+  WorkshopLoginAction: ({ children = 'Sign in with Discord', secondaryAction }: { children?: string; secondaryAction?: ReactNode }) => (
+    <>{secondaryAction}<button type="button">{children}</button></>
   ),
 }));
 
