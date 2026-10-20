@@ -21,6 +21,7 @@ import { GalleryResultsState } from '@/modules/catalog/gallery/ui/StateViews';
 import { ModalCharacterRouteView } from '@/modules/catalog/modal/character/ModalCharacterRouteView';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client/ModalInteractionProvider';
 import { WikiCatalogDataError } from '@/modules/catalog/client-data/client';
+import { publicWikiRoute } from '@/platform/navigation/public-route';
 import { cases, type WikiErrorCaseId } from './cases';
 
 const parameters = new URLSearchParams(window.location.search);
@@ -61,7 +62,7 @@ function CharacterModalFailure() {
     <SWRConfig value={modalConfiguration}>
       <ModalInteractionProvider initialState={{
         suppressDisplayPathSync: true,
-        closeToPath: '/',
+        closeToPath: publicWikiRoute('/'),
         closeStrategy: 'replace',
       }}>
         <ModalCharacterRouteView
