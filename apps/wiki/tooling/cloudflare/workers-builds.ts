@@ -9,7 +9,7 @@ import {
   SENTRY_SOURCE_MAPS_ENV,
   uploadSentrySourceMaps,
 } from '@daoyuan/cli/sentry';
-import { readBrowserSentryDsn } from '@daoyuan/monitoring/sentry';
+import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
 
@@ -43,6 +43,8 @@ const buildInputSchema = z.strictObject({
   CLOUDFLARE_WEB_ANALYTICS_TOKEN: z.string().min(1),
   NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED: z.string().optional(),
   NEXT_PUBLIC_SENTRY_DSN: z.string().optional(),
+  // The server reporter's DSN is a Worker variable; the build needs only the flag.
+  DAOYUAN_WIKI_SENTRY_ENABLED: z.string().optional(),
 });
 const generatedConfigSchema = z.looseObject({
   name: z.string(),
@@ -94,10 +96,19 @@ export function parseWikiWorkersBuildInput(
 
 /** An enabled browser reporter requires uploaded source maps, as Workshop releases do. */
 export function wikiBrowserSentryEnabled(input: WorkersBuildInput): boolean {
-  return readBrowserSentryDsn(
+  return readEnabledSentryDsn(
     input.NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED,
     input.NEXT_PUBLIC_SENTRY_DSN,
   ) !== null;
+}
+
+/** An enabled server reporter requires uploaded Worker source maps. */
+export function wikiServerSentryEnabled(input: WorkersBuildInput): boolean {
+  return input.DAOYUAN_WIKI_SENTRY_ENABLED === 'true';
+}
+
+function wikiSentrySourceMapsEnabled(input: WorkersBuildInput): boolean {
+  return wikiBrowserSentryEnabled(input) || wikiServerSentryEnabled(input);
 }
 
 export function wikiWorkersBuildEnvironment(
@@ -201,7 +212,7 @@ async function prepare(
   environment: NodeJS.ProcessEnv,
 ): Promise<void> {
   const target = input.DAOYUAN_ENVIRONMENT;
-  const sentryEnabled = wikiBrowserSentryEnabled(input);
+  const sentryEnabled = wikiSentrySourceMapsEnabled(input);
   if (sentryEnabled) {
     await readSentryUploadConfiguration(monorepoRoot, target);
     await rm(sentryArtifactDirectory, { recursive: true, force: true });
@@ -214,10 +225,18 @@ async function prepare(
   );
   await runWikiBuild(environment);
   await assertWikiWorkersBuildArtifact(target);
-  if (sentryEnabled) {
+  if (wikiBrowserSentryEnabled(input)) {
     await prepareSentrySourceMaps(
       resolve(projectRoot, 'dist/client'),
       resolve(sentryArtifactDirectory, 'client'),
+    );
+  }
+  if (wikiServerSentryEnabled(input)) {
+    // Wrangler still uploads the retained maps for Workers Logs and Issues.
+    await prepareSentrySourceMaps(
+      resolve(projectRoot, 'dist/server'),
+      resolve(sentryArtifactDirectory, 'server'),
+      { retainSourceMaps: true },
     );
   }
 }
@@ -245,7 +264,7 @@ async function publish(
 ): Promise<void> {
   const target = input.DAOYUAN_ENVIRONMENT;
   await assertWikiWorkersBuildArtifact(target);
-  if (wikiBrowserSentryEnabled(input)) {
+  if (wikiSentrySourceMapsEnabled(input)) {
     await uploadSentrySourceMaps(
       sentryArtifactDirectory,
       await readSentryUploadConfiguration(monorepoRoot, target),

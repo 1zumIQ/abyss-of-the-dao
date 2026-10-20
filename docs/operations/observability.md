@@ -2,8 +2,8 @@
 
 Sentry owns application errors. Cloudflare Workers owns runtime logs, invocation
 metrics, platform traces and Workers Issues. Keep these destinations separate:
-the Workshop server, Workshop and Wiki browser, and Tavern Sentry clients
-disable Sentry Logs, transactions and trace propagation. Browser and Tavern
+the Workshop and Wiki server, Workshop and Wiki browser, and Tavern Sentry
+clients disable Sentry Logs, transactions and trace propagation. Browser and Tavern
 reporting keeps its existing user opt-in. Do not add a second tracing SDK or export Workers logs
 and traces to Sentry.
 
@@ -25,6 +25,13 @@ failure projection; Wiki events carry `daoyuan.app: wiki`, and Wiki route error
 pages add `wiki.failure_id` and `wiki.operation`. The Wiki uses the Workshop
 Sentry project and DSN with its own build flag,
 `NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED`.
+
+Both Workers build their server SDK options with `cloudflareServerSentryOptions`
+from `@daoyuan/monitoring/cloudflare-sentry`: errors only, with LinkedErrors and
+ExtraErrorData, no default integrations (so no request headers or cookies) and
+default PII off. Each app gates it on its own Worker variable plus `SENTRY_DSN`:
+`DAOYUAN_WORKSHOP_SENTRY_ENABLED` or `DAOYUAN_WIKI_SENTRY_ENABLED`, which must be
+exactly `true` with a valid DSN. See [Wiki server failures](#wiki-server-failures).
 
 Browser and Tavern events share client context: user agent, reported engine
 version, viewport, secure/embedded state and relevant runtime capabilities.
@@ -48,7 +55,7 @@ and cause. They do not publish those exceptions through the Tavern wire protocol
 or persist them in exported configurations.
 
 Signed URLs carry credentials in their query string. Before delivery, the
-Workshop server and the Workshop and Wiki browser `beforeSend` replace the query of every `http(s)`
+Workshop and Wiki server and browser `beforeSend` hooks replace the query of every `http(s)`
 URL with `?[Redacted]` in the event message, exception values (including
 LinkedErrors causes), breadcrumb messages and data, extra data and contexts
 (where ExtraErrorData puts error properties). The origin and path stay intact,
@@ -227,9 +234,10 @@ success (for example an ambiguous Registry pointer result): the dependency did
 fail, and the run's successful outcome shows the recovery.
 Workflow recovery records each restart as a `recover_*_restarted` warning.
 
-The Wiki server has no Sentry client; only its consented browser reporter
-sends to Sentry. Its unexpected server failures are single JSON console
-records (`notification_failure`, `wiki_image_failure`, `oauth_callback_failure`,
+### Wiki server failures
+
+The Wiki's unexpected server failures are single JSON console records
+(`notification_failure`, `wiki_image_failure`, `oauth_callback_failure`,
 `applause_api_failure`, `wiki_readiness_failure`) with stage/operation labels,
 runtime facts including the `exception`, and failure phase. Notification records
 add `accountKey` (the InboxActor ID, equal to `$workers.durableObjectId` of that
@@ -237,6 +245,21 @@ inbox's invocations) and `notificationId`; image records add `assetPath` and
 `width`. Expected domain rejections and missing
 images write nothing; client cancellation and recovered work are `console.warn`
 so Workers Issues tracks only `console.error` failures.
+
+`logWikiServerFailure` writes each `console.error` record. On Cloudflare, with
+the server reporter enabled, it also sends the record's original error to
+Sentry. The event carries `daoyuan.app: wiki`, `wiki.event`, and
+`wiki.stage`/`wiki.operation` tags, plus the record (minus its serialized
+`exception`) as the `wiki` context. Records without an exception (rate-limit
+samples, provider status without a thrown error) and warnings stay in Workers
+Logs only. The Worker's `fetch` and `scheduled` handlers and the `WikiImageBinding`
+entrypoint run under `withSentry`, so uncaught exceptions are captured. The
+`onRequestError` hook in `src/instrumentation.ts` captures render and route-handler
+errors that the framework turns into 500 responses, with the method and route
+pattern (never the concrete path, whose query can carry OAuth codes) as context.
+Durable Object actors are not instrumented: their failure records are
+recovered-work warnings, and their uncaught exceptions stay in Workers Issues.
+On Vercel no server Sentry client is initialized, so capture is a no-op there.
 
 See the [workflow coverage matrix](./observability-coverage.md) for per-workflow
 stages, remaining gaps and query examples.
@@ -246,7 +269,7 @@ stages, remaining gaps and query examples.
 All three Cloudflare apps generate private RSC/SSR source maps and set
 `upload_source_maps: true`, so Workers Logs and Issues can resolve original server
 frames after the next deployment. Browser source maps are not part of public
-assets. Workshop and Scripts Sentry uploads retain the separate
+assets. Workshop, Wiki and Scripts Sentry uploads retain the separate
 [release source-map pipeline](./sentry-source-maps.md).
 
 Script-level observability settings can be changed through the Cloudflare API
