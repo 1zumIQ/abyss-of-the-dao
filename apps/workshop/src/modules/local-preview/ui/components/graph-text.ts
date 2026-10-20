@@ -8,7 +8,7 @@ import type {
   LocalPreviewGraphUnresolvedRelationV1,
   LocalPreviewGraphViewModelV1,
   LocalPreviewViewModelNodeLabelV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 import { localPreviewNodeLabelText } from './node-label-text';
 

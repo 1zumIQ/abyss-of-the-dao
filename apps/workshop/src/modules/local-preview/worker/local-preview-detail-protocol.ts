@@ -9,7 +9,7 @@ import {
 import {
   localPreviewInteractionEntryContentDetailSchemaV1,
   localPreviewInteractionNodeSchemaV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 export const WorkshopLocalPreviewDetailMessageSchemaVersion = 2 as const;
 

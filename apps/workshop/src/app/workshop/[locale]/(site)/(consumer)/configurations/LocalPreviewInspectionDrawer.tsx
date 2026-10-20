@@ -19,7 +19,7 @@ import {
   type LocalPreviewGraphNodeViewModelV1,
   type LocalPreviewGraphViewModelV1,
   type LocalPreviewUnifiedDiffViewModelV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 import {
   WorkshopBottomDrawer,
   WorkshopBottomDrawerContent,

@@ -6,10 +6,8 @@ import { yankWorkshopPackageReleaseCommandCodec } from '@/modules/moderation/dom
 
 import {
   createWorkshopPackageReleaseModerationRequestService,
-} from './release-request-service';
-import type {
-  WorkshopPackageReleaseModerationService,
-} from './release-service';
+  type WorkshopPackageReleaseModerationService,
+} from './release-moderation';
 
 const ids = {
   profile: '019b1022-8a8e-7a86-96e8-3d458ac3a001',

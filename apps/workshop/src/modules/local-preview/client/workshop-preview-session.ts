@@ -353,6 +353,7 @@ function checkingState(
 function shouldReconcileAfterImport(
   state: WorkshopPreviewWorkerViewState,
 ): boolean {
+  if (state.card?.status === 'unsupported-card') return false;
   return (
     state.projection.capabilities.repair
     && state.projection.graph.verdict.status === 'verdict'
@@ -361,6 +362,22 @@ function shouldReconcileAfterImport(
     || state.projection.graph.verdict.diagnosticCodes.includes(
       'CARD_COMPONENT_SELECTION_RESET',
     );
+}
+
+function cardReadFailure(
+  error: unknown,
+  operation: 'read card file' | 'read card bytes',
+): unknown {
+  if (!isLocalSnapshotDecodeError(error)) return error;
+  const failure = new WorkshopPreviewWorkerActionError(
+    mapLocalSnapshotDecodeErrorToWorkerFailure(error),
+    { cause: error },
+  );
+  failure.failureId = reportCaughtWorkshopBrowserFailure(failure, {
+    subsystem: 'local-preview',
+    operation,
+  });
+  return failure;
 }
 
 function incompleteState(
@@ -553,22 +570,10 @@ export class WorkshopPreviewSession {
       bytes = await readLocalJsonFileBytes(file);
     } catch (error) {
       this.#assertCardImportCurrent(importGeneration);
-      if (!isLocalSnapshotDecodeError(error)) throw error;
-      const failure = new WorkshopPreviewWorkerActionError(mapLocalSnapshotDecodeErrorToWorkerFailure(error), { cause: error });
-      failure.failureId = reportCaughtWorkshopBrowserFailure(failure, { subsystem: 'local-preview', operation: 'read card file' });
-      throw failure;
+      throw cardReadFailure(error, 'read card file');
     }
     this.#assertCardImportCurrent(importGeneration);
-    await this.#prepareImport();
-    this.#assertCardImportCurrent(importGeneration);
-    const state = await this.#dispatch({ kind: 'import-card', cardBytes: bytes });
-    if (this.#registrySnapshotSource === null) return state;
-    const hydrated = await this.#hydrateActualReleaseDocuments();
-    this.#assertCardImportCurrent(importGeneration);
-    return shouldReconcileAfterImport(hydrated)
-      && hydrated.card?.status !== 'unsupported-card'
-      ? this.#resolveProposal({ kind: 'repair' })
-      : hydrated;
+    return this.#importCard(importGeneration, bytes);
   }
 
   async importCardBytes(
@@ -578,25 +583,9 @@ export class WorkshopPreviewSession {
     try {
       assertLocalJsonInputBytes(cardBytes);
     } catch (error) {
-      if (!isLocalSnapshotDecodeError(error)) throw error;
-      const failure = new WorkshopPreviewWorkerActionError(mapLocalSnapshotDecodeErrorToWorkerFailure(error), { cause: error });
-      failure.failureId = reportCaughtWorkshopBrowserFailure(failure, { subsystem: 'local-preview', operation: 'read card bytes' });
-      throw failure;
+      throw cardReadFailure(error, 'read card bytes');
     }
-    const ownedBytes = Uint8Array.from(cardBytes);
-    await this.#prepareImport();
-    this.#assertCardImportCurrent(importGeneration);
-    const state = await this.#dispatch({
-      kind: 'import-card',
-      cardBytes: ownedBytes,
-    });
-    if (this.#registrySnapshotSource === null) return state;
-    const hydrated = await this.#hydrateActualReleaseDocuments();
-    this.#assertCardImportCurrent(importGeneration);
-    return shouldReconcileAfterImport(hydrated)
-      && hydrated.card?.status !== 'unsupported-card'
-      ? this.#resolveProposal({ kind: 'repair' })
-      : hydrated;
+    return this.#importCard(importGeneration, Uint8Array.from(cardBytes));
   }
 
   async importTavernSnapshot(
@@ -612,16 +601,42 @@ export class WorkshopPreviewSession {
         snapshotId: snapshot.snapshotId,
         snapshotBytes: snapshot.snapshotBytes,
       });
-      if (this.#registrySnapshotSource === null) return state;
-      stage = 'release-document-load';
-      const hydrated = await this.#hydrateActualReleaseDocuments();
-      this.#assertCardImportCurrent(importGeneration);
-      if (!shouldReconcileAfterImport(hydrated) || hydrated.card?.status === 'unsupported-card') return hydrated;
-      stage = 'automatic-check';
-      return await this.#resolveProposal({ kind: 'repair' });
+      return await this.#reconcileImport(importGeneration, state, (next) => {
+        stage = next;
+      });
     } catch (cause) {
       throw new WorkshopPreviewImportError(stage, cause);
     }
+  }
+
+  async #importCard(
+    importGeneration: number,
+    cardBytes: Uint8Array,
+  ): Promise<WorkshopPreviewWorkerViewState> {
+    await this.#prepareImport();
+    this.#assertCardImportCurrent(importGeneration);
+    const state = await this.#dispatch({ kind: 'import-card', cardBytes });
+    return this.#reconcileImport(importGeneration, state);
+  }
+
+  /**
+   * After a Registry-backed import, hydrates the captured releases and runs
+   * the automatic check when the imported state needs one.
+   */
+  async #reconcileImport(
+    importGeneration: number,
+    imported: WorkshopPreviewWorkerViewState,
+    enterStage: (
+      stage: 'release-document-load' | 'automatic-check',
+    ) => void = () => {},
+  ): Promise<WorkshopPreviewWorkerViewState> {
+    if (this.#registrySnapshotSource === null) return imported;
+    enterStage('release-document-load');
+    const hydrated = await this.#hydrateActualReleaseDocuments();
+    this.#assertCardImportCurrent(importGeneration);
+    if (!shouldReconcileAfterImport(hydrated)) return hydrated;
+    enterStage('automatic-check');
+    return this.#resolveProposal({ kind: 'repair' });
   }
 
   async setPackageIntent(

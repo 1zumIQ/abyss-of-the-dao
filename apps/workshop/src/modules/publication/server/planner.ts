@@ -1,9 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-
 import { normalizedPrivateImageMetadataSchemaV1 } from '@/modules/assets/domain';
 import {
   buildReleaseArtifactBlobPathname,
@@ -14,7 +10,10 @@ import {
   type PublicationArtifactIdentityV1,
   type PublicationObjectDescriptor,
 } from '@/modules/publication/domain';
-import { decodePersistedPublicationBuildPlan } from './canonical';
+import {
+  decodePersistedPublicationBuildPlan,
+  publicationCanonicalHash,
+} from './canonical';
 import type {
   PublicationPlannedObjectInput,
   PublicationPlanningRead,
@@ -39,12 +38,6 @@ export class PublicationPlanningError extends Error {
     super('Publication object inventory is inconsistent', options);
     this.name = 'PublicationPlanningError';
   }
-}
-
-function sha256Canonical(value: unknown): string {
-  return createHash('sha256')
-    .update(requireCanonicalJson(value), 'utf8')
-    .digest('hex');
 }
 
 /** Derives every build input and pathname without persisting an incomplete object. */
@@ -141,7 +134,7 @@ export function completePublicationObjectInventory(
     });
     const objects = Object.freeze([...planned.assets, artifact]);
     return Object.freeze({
-      objectInventoryHash: sha256Canonical({
+      objectInventoryHash: publicationCanonicalHash({
         schemaVersion: 1,
         releasePublicationId: lineage.releasePublicationId,
         buildPlanHash: input.buildPlan.hash,

@@ -219,6 +219,18 @@ describe('Workshop moderation HTTP handlers', () => {
     expect(deniedResponse.status).toBe(404);
     expect(evaluateMutationRequest).toHaveBeenCalledTimes(1);
     expect(getRequestService).not.toHaveBeenCalled();
+
+    const deniedMalformedResponse = await enabled.restorePackage(
+      request(
+        `/workshop/api/admin/packages/${packageRecordId}/restore?unexpected=1`,
+        { malformed: true },
+        'POST',
+        'https://foreign.example',
+      ),
+      params,
+    );
+    expect(deniedMalformedResponse.status).toBe(404);
+    expect(evaluateMutationRequest).toHaveBeenCalledTimes(2);
   });
 
   it('fails closed for future versions, empty reasons, and path/body mismatches', async () => {
