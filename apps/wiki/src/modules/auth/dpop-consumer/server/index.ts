@@ -8,14 +8,10 @@ export {
 } from './access-token';
 export {
   WIKI_APPLAUSE_CONSUMER_POLICY,
-  getConsumerPolicy,
   matchConsumerPolicyResource,
   type ConsumerPolicy,
 } from './consumer-policy';
-export {
-  DPOP_PERSISTENT_CONSUMER_POLICY_IDS,
-  getPersistentDpopConsumerPolicy,
-} from './consumer-registry';
+export { DPOP_PERSISTENT_CONSUMER_POLICY_IDS } from './consumer-registry';
 export {
   claimDpopConsumerAttempt,
   completeDpopConsumerAttempt,
