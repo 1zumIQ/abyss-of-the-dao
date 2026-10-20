@@ -4,6 +4,7 @@ import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
   createLocalPreviewProposalStateV1,
   deepFreezeLocalPreviewValue,
+  rebaseLocalPreviewExactReleaseV1,
   type LocalPreviewActualStateV1,
   type LocalPreviewPackageContentInventoryV1,
 } from '@/modules/local-preview/domain';
@@ -11,7 +12,7 @@ import {
 import type { LocalPreviewGraphViewModelV1 } from './graph';
 import { createLocalPreviewInteractionProjectionV1 } from './interaction';
 
-const PACKAGE_ID = 'dlc:daoyuan.interaction-test';
+const PACKAGE_ID = 'dlc:daoyuan.interaction_test';
 const VERSION = '1.2.3';
 const ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 const LEGACY_COMPONENT_ID = 'daoyuan.regex.legacy_character_injection';
@@ -447,6 +448,74 @@ describe('local preview interaction projection', () => {
       title: '交互测试条目',
     });
   });
+
+  it.each([false, true])('distinguishes pending evidence from verified missing content while recovery is blocked (verified=%s)', (verified) => {
+    const baseline = actual();
+    const missing: LocalPreviewActualStateV1 = {
+      ...baseline,
+      packages: baseline.packages.map((pkg) => ({
+        ...pkg,
+        entries: pkg.entries.map((entry) => ({
+          ...entry, enabled: null, effectiveEnabled: null,
+          bindingStatus: verified ? 'recognized' : 'unverified',
+          defaultEnabled: verified ? entry.defaultEnabled : null,
+        })),
+      })),
+      diagnostics: [{ code: 'CARD_MANIFEST_NAME_MISMATCH', effect: 'blocking' }],
+    };
+    const projection = createLocalPreviewInteractionProjectionV1({
+      state: createLocalPreviewProposalStateV1(missing),
+      graph: graph(),
+      packageContent: new Map(),
+      readOnly: false,
+    });
+
+    expect(projection.nodes[0]?.entries[0]).toMatchObject({
+      title: null,
+      editable: false,
+      content: {
+        installedStatus: verified ? 'missing' : 'pending-verification',
+        nextStatus: verified ? 'missing' : 'pending-verification',
+      },
+    });
+  });
+
+  it.each(['PACKAGE_RELEASE_ENTRY_ENABLED_INVALID', 'PACKAGE_RELEASE_ENTRY_KIND_MISMATCH'] as const)(
+    'does not label an existing entry with %s as missing after a release replacement',
+    (code) => {
+      const baseline = actual();
+      const diagnostic = { code, effect: 'blocking' as const };
+      const unreadable: LocalPreviewActualStateV1 = {
+        ...baseline,
+        packages: baseline.packages.map((pkg) => ({
+          ...pkg,
+          entries: pkg.entries.map((entry) => ({
+            ...entry, enabled: null, effectiveEnabled: null, diagnostics: [diagnostic],
+          })),
+          diagnostics: [diagnostic],
+        })),
+        diagnostics: [diagnostic],
+      };
+      const state = createLocalPreviewProposalStateV1(unreadable);
+      const replacement = rebaseLocalPreviewExactReleaseV1(state.packages[0]!, {
+        packageId: PACKAGE_ID,
+        packageType: 'dlc',
+        version: VERSION,
+        artifactSha256: 'b'.repeat(64),
+        entries: [{ entryId: ENTRY_ID, kind: 'character', defaultEnabled: true }],
+      }, null);
+      expect(replacement.entries[0]?.source).toBe('release-default');
+
+      const projection = createLocalPreviewInteractionProjectionV1({
+        state: { ...state, packages: [replacement] },
+        graph: graph(),
+        packageContent: new Map(),
+        readOnly: false,
+      });
+
+      expect(projection.nodes[0]?.entries[0]?.content.installedStatus).toBe('pending-verification');
+    },
+  );
 
   it('keeps withdrawn content unverified and non-restorable', () => {
     const projection = createLocalPreviewInteractionProjectionV1({

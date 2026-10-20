@@ -495,6 +495,45 @@ describe('LocalPreviewNodeInspector', () => {
     expect(screen.queryByText(ENTRY_ID)).not.toBeInTheDocument();
   });
 
+  it('shows missing-entry recovery guidance in both locales', () => {
+    const baseNode = node();
+    const missingNode: LocalPreviewInteractionNodeV1 = {
+      ...baseNode,
+      canRestoreAllOriginal: false,
+      contentStatus: 'missing',
+      entries: baseNode.entries.map((entry) => ({
+        ...entry,
+        title: ENTRY_TITLE,
+        enabled: { installed: null, next: true, default: true },
+        canResetSwitchDefault: false,
+        content: {
+          installedStatus: 'missing',
+          nextStatus: 'exact',
+          changedFromInstalled: true,
+          detailAvailable: false,
+          canRestoreOriginal: false,
+        },
+      })),
+    };
+    render(
+      <LocaleProvider>
+        <LocalPreviewNodeInspector {...inertProps} node={missingNode} />
+      </LocaleProvider>,
+    );
+
+    try {
+      expect(screen.getByText('Local entry missing; save the plan to restore it')).toBeInTheDocument();
+      expect(screen.queryByText('Checking content')).not.toBeInTheDocument();
+
+      act(() => setClientLocale('zh'));
+
+      expect(screen.getByText('本地条目缺失，保存方案后恢复')).toBeInTheDocument();
+      expect(screen.queryByText('内容检查中')).not.toBeInTheDocument();
+    } finally {
+      act(() => setClientLocale('en'));
+    }
+  });
+
   it('presents an inactive candidate separately from its reviewed next content', () => {
     const baseNode = node();
     const candidateNode: LocalPreviewInteractionNodeV1 = {

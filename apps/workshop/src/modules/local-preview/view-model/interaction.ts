@@ -10,6 +10,7 @@ import {
   type LocalPreviewPackageContentSelectedEntryDetailV1,
   type LocalPreviewProposalStateV1,
   type LocalPreviewProposedEntryV1,
+  type HydratedReleaseDocumentClosureV1,
   type VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
 
@@ -33,6 +34,7 @@ const interactionEntryKindSchema = z.enum([
 const interactionContentStatusSchema = z.enum([
   'not-applicable',
   'pending-verification',
+  'missing',
   'exact',
   'modified',
   'unverified',
@@ -164,17 +166,9 @@ export type LocalPreviewInteractionProjectionInputV1 = Readonly<{
   state: LocalPreviewProposalStateV1;
   graph: LocalPreviewGraphViewModelV1;
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
+  closure?: HydratedReleaseDocumentClosureV1 | null;
   registryIndex?: VerifiedPinnedRegistryIndexV1 | null;
   readOnly: boolean;
-}>;
-
-type ComparableEntry = Readonly<{
-  entryId: string;
-  kind: LocalPreviewActualEntryV1['kind'];
-  enabled: boolean | null;
-  defaultEnabled: boolean | null;
-  editable: boolean;
-  bindingStatus: LocalPreviewActualEntryV1['bindingStatus'] | null;
 }>;
 
 function componentEntryTitle(
@@ -200,32 +194,8 @@ function componentEntryTitle(
   return titles.size === 1 ? [...titles][0]! : null;
 }
 
-function comparableActualEntry(entry: LocalPreviewActualEntryV1): ComparableEntry {
-  return {
-    entryId: entry.entryId,
-    kind: entry.kind,
-    enabled: entry.enabled,
-    defaultEnabled: entry.defaultEnabled,
-    editable: false,
-    bindingStatus: entry.bindingStatus,
-  };
-}
-
-function comparableProposedEntry(
-  entry: LocalPreviewProposedEntryV1,
-): ComparableEntry {
-  return {
-    entryId: entry.entryId,
-    kind: entry.kind,
-    enabled: entry.enabled,
-    defaultEnabled: entry.defaultEnabled,
-    editable: entry.editable,
-    bindingStatus: null,
-  };
-}
-
 function componentContentStatus(
-  entry: ComparableEntry | undefined,
+  entry: LocalPreviewActualEntryV1 | undefined,
 ): LocalPreviewInteractionEntryV1['content']['installedStatus'] {
   if (!entry) return 'not-applicable';
   if (entry.bindingStatus === 'exact') return 'exact';
@@ -235,7 +205,7 @@ function componentContentStatus(
 
 function componentNextContentStatus(
   installedStatus: LocalPreviewInteractionEntryV1['content']['installedStatus'],
-  proposedEntry: ComparableEntry | undefined,
+  proposedEntry: LocalPreviewProposedEntryV1 | undefined,
 ): LocalPreviewInteractionEntryV1['content']['nextStatus'] {
   if (!proposedEntry) return 'not-applicable';
   return installedStatus === 'not-applicable' ? 'exact' : installedStatus;
@@ -268,10 +238,10 @@ function nodeEntries(
     ? input.state.components.find(({ id }) => id === node.ownerId)
     : input.state.packages.find(({ id }) => id === node.ownerId);
   const actualEntries = new Map((actualNode?.entries ?? []).map((entry) => (
-    [entry.entryId, comparableActualEntry(entry)] as const
+    [entry.entryId, entry] as const
   )));
   const proposedEntries = new Map((proposedNode?.entries ?? []).map((entry) => (
-    [entry.entryId, comparableProposedEntry(entry)] as const
+    [entry.entryId, entry] as const
   )));
   const actualVersion = node.versions.actual;
   const inventory = node.kind === 'package' && actualVersion !== null
@@ -303,6 +273,11 @@ function nodeEntries(
       titleByEntryId.set(entry.entryId, entry.title);
     }
   }
+  const release = node.kind === 'package'
+    ? input.closure?.releases.find(({ packageId, version }) => (
+        packageId === node.ownerId && version === (actualVersion ?? proposedVersion)
+      ))
+    : undefined;
   const contentByEntryId = new Map(inventory?.entries.map((entry) => (
     [entry.entryId, entry] as const
   )) ?? []);
@@ -310,12 +285,22 @@ function nodeEntries(
     const actual = actualEntries.get(entryId);
     const proposed = proposedEntries.get(entryId);
     const content = contentByEntryId.get(entryId);
-    const installedStatus = node.kind === 'component'
+    const releaseEntry = release?.document.entries[entryId];
+    const releaseTitle = releaseEntry?.type === 'regex'
+      ? releaseEntry.content.scriptName
+      : releaseEntry?.content.displayName;
+    const missing = node.kind === 'package'
+      && actual?.enabled === null
+      && actual.bindingStatus === 'recognized'
+      && actual.defaultEnabled !== null
+      && actual.diagnostics.length === 0;
+    const restoringMissing = missing && proposed?.source === 'release-default';
+    const installedStatus = missing ? 'missing' : node.kind === 'component'
       ? componentContentStatus(actual)
       : content
         ? publicContentStatus(content.actualContentStatus)
         : packageFallbackContentStatus(node.availability.actual);
-    const nextStatus = node.kind === 'component'
+    const nextStatus = restoringMissing ? 'exact' : missing ? 'missing' : node.kind === 'component'
       ? componentNextContentStatus(
           installedStatus,
           proposed,
@@ -340,7 +325,7 @@ function nodeEntries(
     const defaultEnabled = proposed?.defaultEnabled ?? actual?.defaultEnabled ?? null;
     return {
       entryId,
-      title: titleByEntryId.get(entryId) ?? null,
+      title: titleByEntryId.get(entryId) ?? (releaseTitle || null),
       kind: proposed?.kind ?? actual?.kind ?? 'unknown',
       enabled: {
         installed: installedEnabled,
@@ -353,9 +338,9 @@ function nodeEntries(
       content: {
         installedStatus,
         nextStatus,
-        changedFromInstalled: node.kind === 'component'
+        changedFromInstalled: restoringMissing || (node.kind === 'component'
           ? installedStatus !== nextStatus
-          : content?.contentChangedFromActual ?? false,
+          : content?.contentChangedFromActual ?? false),
         detailAvailable,
         canRestoreOriginal,
       },
@@ -369,6 +354,7 @@ function nodeContentStatus(
   const statuses = entries.map(({ content }) => content.installedStatus);
   if (statuses.includes('unverified-withdrawn')) return 'unverified-withdrawn';
   if (statuses.includes('unverified')) return 'unverified';
+  if (statuses.includes('missing')) return 'missing';
   if (statuses.includes('pending-verification')) return 'pending-verification';
   if (statuses.includes('modified')) return 'modified';
   if (statuses.includes('exact')) return 'exact';
