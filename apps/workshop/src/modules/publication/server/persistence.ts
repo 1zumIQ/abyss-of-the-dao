@@ -6,10 +6,7 @@ import type { SubmissionContentDataV2 } from '@/modules/validation/domain';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 
 import type {
-  BlobCleanupBatchDataV1,
-  BlobCleanupItemDataV1,
   FrozenPublicationPlan,
-  PackageReleaseAuthoringSnapshotDataV2,
   PackageReleasePrivateData,
   PublicationAttemptDataV1,
   PublicationBuildData,
@@ -345,83 +342,3 @@ export interface WorkshopPublicationPersistence<Transaction> {
 export type WorkshopPublicationTransactionRunner<Transaction> = <Result>(
   operation: (transaction: Transaction) => Promise<Result>,
 ) => Promise<Result>;
-
-/** Single PackageRelease projection boundary shared by review and validation. */
-export interface WorkshopPackageReleaseReadPort<Transaction> {
-  loadTrustedPackages(transaction: Transaction): Promise<readonly unknown[]>;
-  readAuthoringSnapshot(
-    transaction: Transaction,
-    address: Readonly<{ packageRecordId: string; releaseId: string }>,
-  ): Promise<PackageReleaseAuthoringSnapshotDataV2 | null>;
-}
-
-export type PublicationCleanupHandoffRecord = Readonly<{
-  packageRecordId: string;
-  cleanupBatchId: string;
-  requestedAt: string;
-}>;
-
-export type PublicationCleanupHandoffResult = Readonly<{
-  cleanupBatchId: string | null;
-  sourcePublicationIds: readonly string[];
-  itemCount: number;
-  workflowRunCount: number;
-  changed: boolean;
-}>;
-
-export interface WorkshopPublicationCleanupHandoffPort<Transaction> {
-  handoffUnpublishedPackageCleanup(
-    transaction: Transaction,
-    record: PublicationCleanupHandoffRecord,
-  ): Promise<PublicationPersistenceResult<PublicationCleanupHandoffResult>>;
-}
-
-export type ClaimPublicationCleanupResult =
-  | Readonly<{ status: 'waiting' | 'terminal'; batch: BlobCleanupBatchDataV1 }>
-  | Readonly<{ status: 'acquired'; batch: BlobCleanupBatchDataV1 }>;
-
-export interface WorkshopPublicationCleanupPersistence<Transaction> {
-  claimBatch(
-    transaction: Transaction,
-    record: Readonly<{
-      cleanupBatchId: string;
-      claimedAt: string;
-      staleBefore: string;
-    }>,
-  ): Promise<PublicationPersistenceResult<ClaimPublicationCleanupResult>>;
-  listItems(
-    transaction: Transaction,
-    cleanupBatchId: string,
-  ): Promise<PublicationPersistenceResult<readonly BlobCleanupItemDataV1[]>>;
-  freezeItemDestination(
-    transaction: Transaction,
-    record: Readonly<{
-      cleanupBatchId: string;
-      cleanupItemId: string;
-      destination: PublicationObjectDestination;
-      updatedAt: string;
-    }>,
-  ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV1>>;
-  recordItemDeleted(
-    transaction: Transaction,
-    record: Readonly<{
-      cleanupBatchId: string;
-      cleanupItemId: string;
-      deletedAt: string;
-    }>,
-  ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV1>>;
-  recordItemFailure(
-    transaction: Transaction,
-    record: Readonly<{
-      cleanupBatchId: string;
-      cleanupItemId: string;
-      failure: PublicationFailureV1;
-      failedAt: string;
-      nextAttemptAt: string;
-    }>,
-  ): Promise<PublicationPersistenceResult<BlobCleanupItemDataV1>>;
-  completeBatch(
-    transaction: Transaction,
-    record: Readonly<{ cleanupBatchId: string; completedAt: string }>,
-  ): Promise<PublicationPersistenceResult<BlobCleanupBatchDataV1>>;
-}

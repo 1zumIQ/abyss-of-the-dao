@@ -15,8 +15,8 @@ import {
   registrySnapshotDescriptorWireSchemaV1, releaseDocumentWireSchemaV1,
   registryMetadataQueueMessageCodec,
 } from '@/modules/registry/domain';
-import { createMaterializedRegistryPublicReader } from '@/modules/registry/server/materialized-public-reader';
-import type { MaterializedRegistrySnapshot } from '@/modules/registry/server/materialized-registry-reader';
+import { createMaterializedRegistryPublicReader } from '@/modules/registry/server/materialized/public-reader';
+import type { MaterializedRegistrySnapshot } from '@/modules/registry/server/materialized/registry-reader';
 import { revalidateWorkshopConsumerCache } from '@/modules/registry/server/consumer-cache';
 import { createWorkshopAccessProxy } from '@/modules/access/server';
 import { routeWorkshopRegistryMetadataQueueBatch } from '@/platform/providers/cloudflare/registry-metadata-consumer';

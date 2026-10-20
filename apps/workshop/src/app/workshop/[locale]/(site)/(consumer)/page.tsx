@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
 import { Suspense } from 'react';
 
-import { ConsumerDirectoryPageFallback } from '@/modules/registry/ui/client/ConsumerDirectoryPage';
+import { ConsumerDirectoryPageFallback } from '@/modules/registry/ui/client/directory/ConsumerDirectoryPage';
 import { messages } from '@/modules/shell/application-messages';
 
 import {

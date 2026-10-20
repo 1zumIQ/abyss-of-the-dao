@@ -15,7 +15,7 @@ import { ConsumerMissingContent } from './ConsumerMissingContent';
 import {
   ConsumerPackageWithoutInstallableReleaseView,
   ConsumerReleaseView,
-} from './ConsumerReleaseView';
+} from './release/ConsumerReleaseView';
 import { usePinnedPackageProjection } from './use-pinned-consumer-projection';
 import { usePackageCover } from './use-package-cover';
 import { usePackageDownloadCount } from './use-package-download-counts';

@@ -13,22 +13,22 @@ import type {
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 import { ConsumerBackLink } from './ConsumerBackLink';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
-import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
-import { ConsumerDirectoryLayout, ConsumerDirectoryLayoutFallback } from './ConsumerDirectoryLayout';
+import { ConsumerPackageDirectory } from './directory/ConsumerPackageDirectory';
+import { ConsumerDirectoryLayout, ConsumerDirectoryLayoutFallback } from './directory/ConsumerDirectoryLayout';
 import {
   DirectoryScopeFilters,
   directoryScopeEmptyState,
   useDirectoryScope,
   type IsPackageUpdatable,
-} from './DirectoryScopeFilters';
+} from './directory/DirectoryScopeFilters';
 import { useDirectorySearchMode } from '@/modules/shell/ui/use-directory-search-mode';
-import { DirectoryMobileChrome } from './DirectoryMobileChrome';
+import { DirectoryMobileChrome } from './directory/DirectoryMobileChrome';
 import { PublisherAvatar } from './PublisherAvatar';
 import { usePinnedPublisherProjection } from './use-pinned-consumer-projection';
-import { useDirectoryQueryState, useDirectorySortState } from './use-directory-query-state';
-import { useDirectoryCollection } from './use-directory-collection';
-import { useDirectoryEntrySearch } from './use-directory-entry-search';
-import { DirectoryEntrySearchStatus } from './DirectoryEntrySearchStatus';
+import { useDirectoryQueryState, useDirectorySortState } from './directory/use-directory-query-state';
+import { useDirectoryCollection } from './directory/use-directory-collection';
+import { useDirectoryEntrySearch } from './directory/use-directory-entry-search';
+import { DirectoryEntrySearchStatus } from './directory/DirectoryEntrySearchStatus';
 
 type ConsumerPublisherPageProps = Readonly<{
   actionSlots: ConsumerRegistryActionSlots;

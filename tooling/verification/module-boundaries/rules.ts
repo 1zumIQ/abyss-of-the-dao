@@ -7,7 +7,12 @@ import type {
 } from './config';
 import type { ImportGraph, ImportGraphNode } from './graph';
 import { projectRelativePath } from './graph';
-import { buildImportPolicy, checkImportPolicy, type ImportPolicyRuleId } from './import-policy';
+import {
+  buildImportPolicy,
+  checkImportPolicy,
+  normalizeProjectPath,
+  type ImportPolicyRuleId,
+} from './import-policy';
 
 export type BoundaryRuleId =
   | 'route-inbound-import'
@@ -656,10 +661,6 @@ function isServerSensitiveSpecifier(specifier: string): boolean {
 
 function issueKey(issue: Pick<BoundaryIssue, 'rule' | 'from' | 'to'>): string {
   return `${issue.rule}\0${issue.from ?? ''}\0${issue.to ?? ''}`;
-}
-
-function normalizeProjectPath(file: string): string {
-  return file.replaceAll('\\', '/').replace(/^\.\//u, '').replace(/\/$/u, '');
 }
 
 function duplicates(values: readonly string[]): string[] {

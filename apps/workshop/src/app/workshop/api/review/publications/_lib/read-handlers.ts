@@ -17,6 +17,7 @@ import {
 } from '@/modules/review/server/publication-read-operations';
 import {
   hasNoQueryParameters,
+  hasNoRequestBody,
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
@@ -41,12 +42,6 @@ function authenticationRequired(): WorkshopIdentityError {
     'AUTHENTICATION_REQUIRED',
     'A verified Discord session is required for Workshop publication review',
   );
-}
-
-function hasNoRequestBody(request: Request): boolean {
-  if (request.body !== null || request.headers.has('transfer-encoding')) return false;
-  const contentLength = request.headers.get('content-length');
-  return contentLength === null || /^\s*0\s*$/u.test(contentLength);
 }
 
 function disabled(): Response | null {

@@ -14,4 +14,4 @@ export {
   createRuntimeEmbedGrantRepository,
   RedisEmbedGrantRepository,
   type RedisEmbedGrantRepositoryConfig,
-} from './redis/redis-embed-grant-repository';
+} from './redis/grant-repository';

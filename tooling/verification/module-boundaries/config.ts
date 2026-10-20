@@ -1961,20 +1961,20 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/administration/server/drizzle-cleanup-administration.ts',
+          'apps/workshop/src/modules/administration/server/cleanup/drizzle-persistence.ts',
         importPath:
-          '@/modules/administration/server/drizzle-cleanup-administration',
+          '@/modules/administration/server/cleanup/drizzle-persistence',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/administration/server/cleanup-request-service.ts',
+          'apps/workshop/src/modules/administration/server/cleanup/request-service.ts',
         importPath:
-          '@/modules/administration/server/cleanup-request-service',
+          '@/modules/administration/server/cleanup/request-service',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/administration/server/cleanup-runtime.ts',
-        importPath: '@/modules/administration/server/cleanup-runtime',
+          'apps/workshop/src/modules/administration/server/cleanup/runtime.ts',
+        importPath: '@/modules/administration/server/cleanup/runtime',
       },
     ],
     runtimeKind: 'server',
@@ -2027,15 +2027,15 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/identity/server/publisher-administration-request-service.ts',
+          'apps/workshop/src/modules/identity/server/publisher-administration/request-service.ts',
         importPath:
-          '@/modules/identity/server/publisher-administration-request-service',
+          '@/modules/identity/server/publisher-administration/request-service',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/identity/server/publisher-administration-runtime.ts',
+          'apps/workshop/src/modules/identity/server/publisher-administration/runtime.ts',
         importPath:
-          '@/modules/identity/server/publisher-administration-runtime',
+          '@/modules/identity/server/publisher-administration/runtime',
       },
       {
         entryFile:
@@ -2191,9 +2191,9 @@ const workshopEntries: PublicEntryDefinition[] = [
     additionalEntries: [
       {
         entryFile:
-          'apps/workshop/src/modules/local-preview/client/preview-session-runtime.ts',
+          'apps/workshop/src/modules/local-preview/client/session-runtime.ts',
         importPath:
-          '@/modules/local-preview/client/preview-session-runtime',
+          '@/modules/local-preview/client/session-runtime',
       },
       {
         entryFile:
@@ -2233,15 +2233,15 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/local-preview/client/workshop-preview-errors.ts',
+          'apps/workshop/src/modules/local-preview/client/errors.ts',
         importPath:
-          '@/modules/local-preview/client/workshop-preview-errors',
+          '@/modules/local-preview/client/errors',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/local-preview/client/workshop-preview-session.ts',
+          'apps/workshop/src/modules/local-preview/client/session.ts',
         importPath:
-          '@/modules/local-preview/client/workshop-preview-session',
+          '@/modules/local-preview/client/session',
       },
     ],
     runtimeKind: 'client',
@@ -2314,8 +2314,8 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/local-preview/ui/session/WorkshopPreviewFailureNotices',
       },
       {
-        entryFile: 'apps/workshop/src/modules/local-preview/ui/session/workshop-preview-failure-messages.ts',
-        importPath: '@/modules/local-preview/ui/session/workshop-preview-failure-messages',
+        entryFile: 'apps/workshop/src/modules/local-preview/ui/session/failure-messages.ts',
+        importPath: '@/modules/local-preview/ui/session/failure-messages',
       },
       {
         entryFile:
@@ -2754,9 +2754,9 @@ const workshopEntries: PublicEntryDefinition[] = [
     importPath: '@/modules/registry/server',
     additionalEntries: [
       { entryFile: 'apps/workshop/src/modules/registry/server/publication/signer.ts', importPath: '@/modules/registry/server/publication/signer' },
-      { entryFile: 'apps/workshop/src/modules/registry/server/materialized-opening-directory.ts', importPath: '@/modules/registry/server/materialized-opening-directory' },
-      { entryFile: 'apps/workshop/src/modules/registry/server/materialized-registry-reader.ts', importPath: '@/modules/registry/server/materialized-registry-reader' },
-      { entryFile: 'apps/workshop/src/modules/registry/server/materialized-artifact.ts', importPath: '@/modules/registry/server/materialized-artifact' },
+      { entryFile: 'apps/workshop/src/modules/registry/server/materialized/opening-directory.ts', importPath: '@/modules/registry/server/materialized/opening-directory' },
+      { entryFile: 'apps/workshop/src/modules/registry/server/materialized/registry-reader.ts', importPath: '@/modules/registry/server/materialized/registry-reader' },
+      { entryFile: 'apps/workshop/src/modules/registry/server/materialized/artifact.ts', importPath: '@/modules/registry/server/materialized/artifact' },
       { entryFile: 'apps/workshop/src/modules/registry/server/artifact-download-service.ts', importPath: '@/modules/registry/server/artifact-download-service' },
       { entryFile: 'apps/workshop/src/modules/registry/server/opening-directory-http.ts', importPath: '@/modules/registry/server/opening-directory-http' },
       {
@@ -2818,14 +2818,14 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/server/materialized-runtime.ts',
-        importPath: '@/modules/registry/server/materialized-runtime',
+          'apps/workshop/src/modules/registry/server/materialized/runtime.ts',
+        importPath: '@/modules/registry/server/materialized/runtime',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/server/materialized-public-reader.ts',
+          'apps/workshop/src/modules/registry/server/materialized/public-reader.ts',
         importPath:
-          '@/modules/registry/server/materialized-public-reader',
+          '@/modules/registry/server/materialized/public-reader',
       },
       {
         entryFile:
@@ -2856,8 +2856,8 @@ const workshopEntries: PublicEntryDefinition[] = [
         importPath: '@/modules/registry/server/consumer-preview-access',
       },
       {
-        entryFile: 'apps/workshop/src/modules/registry/server/materialized-release-document.ts',
-        importPath: '@/modules/registry/server/materialized-release-document',
+        entryFile: 'apps/workshop/src/modules/registry/server/materialized/release-document.ts',
+        importPath: '@/modules/registry/server/materialized/release-document',
       },
       {
         entryFile: 'apps/workshop/src/modules/registry/server/entry-preview-http.ts',
@@ -2965,21 +2965,21 @@ const workshopEntries: PublicEntryDefinition[] = [
     importPath: '@/modules/registry/ui/client',
     additionalEntries: [
       {
-        entryFile: 'apps/workshop/src/modules/registry/ui/client/VirtualizedPackageMasonry.tsx',
-        importPath: '@/modules/registry/ui/client/VirtualizedPackageMasonry',
+        entryFile: 'apps/workshop/src/modules/registry/ui/client/directory/VirtualizedPackageMasonry.tsx',
+        importPath: '@/modules/registry/ui/client/directory/VirtualizedPackageMasonry',
       },
       { entryFile: 'apps/workshop/src/modules/registry/ui/client/OpeningDirectoryBridge.tsx', importPath: '@/modules/registry/ui/client/OpeningDirectoryBridge' },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/ui/client/ConsumerDirectoryPage.tsx',
+          'apps/workshop/src/modules/registry/ui/client/directory/ConsumerDirectoryPage.tsx',
         importPath:
-          '@/modules/registry/ui/client/ConsumerDirectoryPage',
+          '@/modules/registry/ui/client/directory/ConsumerDirectoryPage',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/ui/client/ConsumerPackageDirectory.tsx',
+          'apps/workshop/src/modules/registry/ui/client/directory/ConsumerPackageDirectory.tsx',
         importPath:
-          '@/modules/registry/ui/client/ConsumerPackageDirectory',
+          '@/modules/registry/ui/client/directory/ConsumerPackageDirectory',
       },
       {
         entryFile:
@@ -3019,9 +3019,9 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/ui/client/use-directory-query-state.ts',
+          'apps/workshop/src/modules/registry/ui/client/directory/use-directory-query-state.ts',
         importPath:
-          '@/modules/registry/ui/client/use-directory-query-state',
+          '@/modules/registry/ui/client/directory/use-directory-query-state',
       },
       {
         entryFile:
@@ -3031,9 +3031,9 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/ui/client/ConsumerReleaseEntryButton.tsx',
+          'apps/workshop/src/modules/registry/ui/client/release/ConsumerReleaseEntryButton.tsx',
         importPath:
-          '@/modules/registry/ui/client/ConsumerReleaseEntryButton',
+          '@/modules/registry/ui/client/release/ConsumerReleaseEntryButton',
       },
       {
         entryFile:
@@ -3043,15 +3043,15 @@ const workshopEntries: PublicEntryDefinition[] = [
       },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/ui/client/ConsumerReleaseTextFragment.tsx',
+          'apps/workshop/src/modules/registry/ui/client/release/ConsumerReleaseTextFragment.tsx',
         importPath:
-          '@/modules/registry/ui/client/ConsumerReleaseTextFragment',
+          '@/modules/registry/ui/client/release/ConsumerReleaseTextFragment',
       },
       {
         entryFile:
-          'apps/workshop/src/modules/registry/ui/client/ConsumerReleaseInventoryPager.tsx',
+          'apps/workshop/src/modules/registry/ui/client/release/ConsumerReleaseInventoryPager.tsx',
         importPath:
-          '@/modules/registry/ui/client/ConsumerReleaseInventoryPager',
+          '@/modules/registry/ui/client/release/ConsumerReleaseInventoryPager',
       },
       {
         entryFile:
@@ -4174,12 +4174,12 @@ const privateAreas: PrivateAreaDefinition[] = [
   },
   {
     id: 'catalog-data.term-summaries.contract',
-    sourceRoot: 'packages/catalog-data/src/terms/term-summary-contract.ts',
+    sourceRoot: 'packages/catalog-data/src/term-summaries/contracts.ts',
     runtimeKind: 'browser-safe',
   },
   {
     id: 'catalog-data.term-summaries.prompt',
-    sourceRoot: 'packages/catalog-data/src/terms/term-summary-prompt.ts',
+    sourceRoot: 'packages/catalog-data/src/term-summaries/prompt.ts',
     runtimeKind: 'browser-safe',
   },
   {

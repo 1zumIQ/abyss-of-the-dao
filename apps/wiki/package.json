@@ -45,7 +45,7 @@
     "validate:runtime-env": "tsx tooling/runtime/validate-runtime-env.ts",
     "validate:agent-friendly": "node tooling/publishing/validate-agent-friendly.mjs",
     "verify:route-runtime-boundaries": "tsx tooling/performance/verify-route-runtime-boundaries.ts",
-    "verify:vinext-patches": "tsx tooling/platform/verify-vinext-patches.ts",
+    "verify:vinext-patches": "tsx tooling/vinext/verify-patches.ts",
     "upload:fonts": "tsx tooling/assets/upload-fonts.ts"
   },
   "imports": {

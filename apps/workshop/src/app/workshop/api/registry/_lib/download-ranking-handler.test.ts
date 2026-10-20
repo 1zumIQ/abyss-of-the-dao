@@ -16,7 +16,7 @@ import type {
 } from '@/modules/registry/server';
 import { createRedisArtifactDownloadAuthority } from '@/modules/registry/server/artifact-download-metrics';
 import { createDownloadRankingService } from '@/modules/registry/server/download-rankings';
-import type { MaterializedRegistryReader } from '@/modules/registry/server/materialized-registry-reader';
+import type { MaterializedRegistryReader } from '@/modules/registry/server/materialized/registry-reader';
 import { sanitizedWorkshopFailureSchema } from '@/platform/observability';
 import { readWorkshopFailureId } from '@/platform/observability/support';
 import {

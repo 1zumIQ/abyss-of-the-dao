@@ -119,7 +119,8 @@ export function eligiblePixelCount(options: Readonly<{
   }).length;
 }
 
-function colorDistance(left: PixelFrame, right: PixelFrame, pixelIndex: number) {
+/** Largest RGB channel difference between the same pixel of two frames. */
+export function colorDistance(left: PixelFrame, right: PixelFrame, pixelIndex: number) {
   const leftOffset = pixelIndex * left.channels;
   const rightOffset = pixelIndex * right.channels;
   return Math.max(
@@ -155,7 +156,8 @@ function boxContains(box: PixelBox, point: { x: number; y: number }) {
     && point.y < box.y + box.height;
 }
 
-function pixelIndexes(frame: PixelFrame, bounds: PixelBox) {
+/** Pixel indexes inside `bounds`, inset by two pixels to avoid anti-aliased edges. */
+export function pixelIndexes(frame: PixelFrame, bounds: PixelBox) {
   const left = Math.max(0, Math.ceil(bounds.x) + 2);
   const top = Math.max(0, Math.ceil(bounds.y) + 2);
   const right = Math.min(frame.width, Math.floor(bounds.x + bounds.width) - 2);

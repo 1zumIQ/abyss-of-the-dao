@@ -12,7 +12,7 @@ import {
   workshopTavernArtifactTransfersSchemaV1,
   workshopTavernRegistrySnapshotTransferSchemaV1,
   type WorkshopTavernArtifactTransferV1,
-} from '../workshop-tavern';
+} from '../workshop-tavern/contracts';
 import { registrySnapshotDescriptorWireSchemaV1 } from '../workshop-registry-authority';
 import {
   workshopDymodPublicKeyRegistryEnvelopeSchemaV1,

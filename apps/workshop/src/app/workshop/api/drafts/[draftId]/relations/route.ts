@@ -1,9 +1,9 @@
 import {
   workshopAuthoringHttpHandlers,
-} from '../../../_lib/authoring-handlers';
+} from '../../../authoring/_lib/handlers';
 import {
   workshopAuthoringSectionReadHandlers,
-} from '../../../_lib/authoring-section-read-handlers';
+} from '../../../authoring/_lib/section-read-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

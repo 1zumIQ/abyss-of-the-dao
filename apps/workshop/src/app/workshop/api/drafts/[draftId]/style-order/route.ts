@@ -1,4 +1,4 @@
-import { workshopAuthoringSectionMutationHandlers } from '../../../_lib/authoring-section-mutation-handlers';
+import { workshopAuthoringSectionMutationHandlers } from '../../../authoring/_lib/section-mutation-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

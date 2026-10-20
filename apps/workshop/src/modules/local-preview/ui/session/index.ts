@@ -2,7 +2,7 @@
 
 export {
   WorkshopLocalPreviewDetailCancelledError,
-} from '@/modules/local-preview/client/workshop-preview-errors';
+} from '@/modules/local-preview/client/errors';
 
 export {
   WorkshopPreviewFailureNotices,

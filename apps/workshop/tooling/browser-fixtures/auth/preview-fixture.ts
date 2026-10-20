@@ -8,8 +8,8 @@ import { createArtifactConsumerDpopVerifier } from '@/modules/registry/server/ar
 import { createConsumerPreviewAuthorizer } from '@/modules/registry/server/consumer-preview-access';
 import { createWorkshopEntryPreviewHttpHandler } from '@/modules/registry/server/entry-preview-http';
 import { loadWorkshopModalEntryWithDependencies } from '@/modules/registry/server/modal-entry';
-import { createMaterializedRegistryReader } from '@/modules/registry/server/materialized-registry-reader';
-import { loadVerifiedMaterializedReleaseDocument } from '@/modules/registry/server/materialized-release-document';
+import { createMaterializedRegistryReader } from '@/modules/registry/server/materialized/registry-reader';
+import { loadVerifiedMaterializedReleaseDocument } from '@/modules/registry/server/materialized/release-document';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@/modules/registry/server/publication/signer';
 import { identifyRegistryIndex, registryIndexWireSchemaV3 } from '@/modules/registry/domain/snapshot-index';
 import { identifyReleaseDocument, releaseDocumentWireSchemaV2 } from '@/modules/registry/domain/release-document';

@@ -18,6 +18,8 @@ import {
   evaluateDetectionCoverage,
   galleryCandidateIndexes,
   analysisSizeForDisplay,
+  colorDistance,
+  pixelIndexes,
   scalePixelBox,
   stableSurfaceCandidateIndexes,
   type PixelBlock,
@@ -233,16 +235,6 @@ async function decodeFrame(input: Buffer | string): Promise<RawFrame> {
   };
 }
 
-function colorDistance(left: RawFrame, right: RawFrame, pixelIndex: number) {
-  const leftOffset = pixelIndex * left.channels;
-  const rightOffset = pixelIndex * right.channels;
-  return Math.max(
-    Math.abs(left.data[leftOffset]! - right.data[rightOffset]!),
-    Math.abs(left.data[leftOffset + 1]! - right.data[rightOffset + 1]!),
-    Math.abs(left.data[leftOffset + 2]! - right.data[rightOffset + 2]!),
-  );
-}
-
 function colorDistanceAt(
   left: RawFrame,
   leftPixelIndex: number,
@@ -265,18 +257,6 @@ function intersectBoxes(left: Box, right: Box): Box {
   const farY = Math.min(left.y + left.height, right.y + right.height);
   if (farX <= x || farY <= y) throw new Error('Portrait display bounds do not overlap');
   return { x, y, width: farX - x, height: farY - y };
-}
-
-function pixelIndexes(frame: RawFrame, bounds: Box) {
-  const left = Math.max(0, Math.ceil(bounds.x) + 2);
-  const top = Math.max(0, Math.ceil(bounds.y) + 2);
-  const right = Math.min(frame.width, Math.floor(bounds.x + bounds.width) - 2);
-  const bottom = Math.min(frame.height, Math.floor(bounds.y + bounds.height) - 2);
-  const indexes: number[] = [];
-  for (let y = top; y < bottom; y += 1) {
-    for (let x = left; x < right; x += 1) indexes.push(y * frame.width + x);
-  }
-  return indexes;
 }
 
 function pixelMatchesColor(

@@ -52,6 +52,18 @@ export const packageIdSchemaV1 = z.union([
   modPackageSchemaV1.shape.id,
 ]);
 
+/** `<name>` of a package ID that satisfies `packageIdSchemaV1`. */
+export function packageNameFromId(packageId: string): string {
+  return packageId.slice(packageId.indexOf(':') + 1);
+}
+
+/** Publisher ID that prefixes the name of a `mod:<publisherId>.<slug>` package ID. */
+export function publisherIdFromModPackageId(packageId: string): string {
+  const name = packageNameFromId(packageId);
+  const separator = name.indexOf('.');
+  return separator === -1 ? name : name.slice(0, separator);
+}
+
 export const packageIdentitySchemaV1 = z.discriminatedUnion('type', [
   dlcPackageSchemaV1,
   modPackageSchemaV1,

@@ -99,7 +99,6 @@ export function createWorkshopRegistryPublicationService<Transaction>(
     prepareRegistryPublication: release.prepareRegistryPublication,
     sealRegistrySnapshot: release.sealRegistrySnapshot,
     commitRegistrySnapshot: release.commitRegistrySnapshot,
-    publishRegistrySnapshot: release.publishRegistrySnapshot,
     drainNextMetadataRequest: metadata.drainNextMetadataRequest,
     publishPreparedSnapshotRenewal: metadata.publishPreparedSnapshotRenewal,
     readMaintenanceBase: metadata.readMaintenanceBase,

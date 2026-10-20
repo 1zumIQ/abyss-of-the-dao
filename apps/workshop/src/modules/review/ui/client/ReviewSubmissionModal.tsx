@@ -28,7 +28,7 @@ import type {
 } from '@/modules/review/domain';
 import { OpeningPresetDetails } from '@/modules/registry/ui/OpeningPresetValues';
 import { SafeMarkdown } from '@/modules/registry/ui/SafeMarkdown';
-import { ConsumerReleaseTextFragment } from '@/modules/registry/ui/client/ConsumerReleaseTextFragment';
+import { ConsumerReleaseTextFragment } from '@/modules/registry/ui/client/release/ConsumerReleaseTextFragment';
 import {
   renderWorkshopModalImage,
   renderWorkshopModalPreviewImage,
