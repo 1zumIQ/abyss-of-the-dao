@@ -14,6 +14,7 @@ import {
 
 export const ARTIFACT_CONSUMER_LIMIT = 120 as const;
 export const ARTIFACT_CONSUMER_WINDOW_MS = 60_000 as const;
+const ARTIFACT_CONSUMER_WINDOW_SECONDS = ARTIFACT_CONSUMER_WINDOW_MS / 1_000;
 
 const redisIntegerSchema = z.union([
   z.number(),
@@ -29,7 +30,7 @@ const limiterResultSchemaV1 = z.strictObject({
     z.strictObject({
       kind: z.literal('rate_limited'),
       retryAfterSeconds: z.number().int().positive()
-        .max(ARTIFACT_CONSUMER_WINDOW_MS / 1_000).safe(),
+        .max(ARTIFACT_CONSUMER_WINDOW_SECONDS).safe(),
     }),
     z.strictObject({ kind: z.literal('failure') }),
   ]),
@@ -67,14 +68,14 @@ local function failure() return result({kind="failure"}) end
 if #KEYS ~= 1 or #ARGV ~= 0 then return failure() end
 local count = redis.call("INCR", KEYS[1])
 if count == 1 then
-  redis.call("EXPIRE", KEYS[1], 60)
+  redis.call("EXPIRE", KEYS[1], ${ARTIFACT_CONSUMER_WINDOW_SECONDS})
 end
 local ttl = redis.call("TTL", KEYS[1])
 if type(count) ~= "number" or count < 1 or count > MAX_SAFE or count % 1 ~= 0
-  or type(ttl) ~= "number" or ttl < 1 or ttl > 60 or ttl % 1 ~= 0 then
+  or type(ttl) ~= "number" or ttl < 1 or ttl > ${ARTIFACT_CONSUMER_WINDOW_SECONDS} or ttl % 1 ~= 0 then
   return failure()
 end
-if count > 120 then
+if count > ${ARTIFACT_CONSUMER_LIMIT} then
   return result({kind="rate_limited",retryAfterSeconds=ttl})
 end
 return result({kind="allowed"})
