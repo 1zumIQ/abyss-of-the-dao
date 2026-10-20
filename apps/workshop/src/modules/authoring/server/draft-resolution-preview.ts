@@ -144,16 +144,6 @@ function projectInvalidVersionResolution(
   };
 }
 
-export function projectAuthoringDraftResolutionCandidate(
-  source: WorkshopAuthoringCurrentDraftSource,
-): PrePublicationPackageCandidateV1 {
-  try {
-    return parseResolutionCandidate(source, source.draft.version);
-  } catch (error) {
-    throw new WorkshopDraftResolutionPreviewError({ cause: error });
-  }
-}
-
 export function createWorkshopDraftResolutionPreviewService<Transaction>(
   persistence: WorkshopAuthoringCurrentDraftSourcePersistence<Transaction>,
   loadTrustedCatalog: WorkshopTrustedCatalogLoader<Transaction>,
