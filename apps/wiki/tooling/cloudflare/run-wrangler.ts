@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import { parse as parseDotenv } from 'dotenv';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
@@ -65,6 +66,10 @@ const deploymentInputSchema = z.strictObject({
   DAOYUAN_FONT_ORIGIN: bareHttpsOriginSchema,
   DAOYUAN_ENABLE_AGENT_FRIENDLY: z.literal('true'),
   CLOUDFLARE_WEB_ANALYTICS_TOKEN: nonEmptyStringSchema,
+  DAOYUAN_WIKI_SENTRY_ENABLED: z.enum(['true', 'false']).optional(),
+  SENTRY_DSN: z.string().optional(),
+  NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED: z.enum(['true', 'false']).optional(),
+  NEXT_PUBLIC_SENTRY_DSN: z.string().optional(),
 });
 
 type DeploymentTarget = z.infer<typeof deploymentTargetSchema>;
@@ -134,6 +139,14 @@ export function parseDeploymentInput(
   if (!input.DAOYUAN_SCRIPTS_ZONE_ENABLED && input.SCRIPTS_ZONE_ORIGIN) {
     invalidVariables.push('SCRIPTS_ZONE_ORIGIN');
   }
+  if (
+    input.DAOYUAN_WIKI_SENTRY_ENABLED === 'true'
+    && readEnabledSentryDsn('true', input.SENTRY_DSN) === null
+  ) invalidVariables.push('SENTRY_DSN');
+  if (
+    input.NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED === 'true'
+    && readEnabledSentryDsn('true', input.NEXT_PUBLIC_SENTRY_DSN) === null
+  ) invalidVariables.push('NEXT_PUBLIC_SENTRY_DSN');
   invalidVariables.push(
     ...validateRuntimeEnvironment({
       ...input,
