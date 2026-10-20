@@ -10,16 +10,16 @@ Open `http://127.0.0.1:4389`. Override the port with
 `DAOYUAN_ERROR_FIXTURE_PORT` when necessary. Restart the command after changing
 source files; this fixture compiles once at startup.
 
-The overview shows 47 scenarios: 14 Wiki cases, including the installed Vinext
-client/server fallback, and 33 Workshop cases. It includes every distinct
+The overview shows 46 scenarios: 13 Wiki cases and 33 Workshop cases, including
+each app's root error document. It includes every distinct `global-error.tsx`,
 `error.tsx` and `not-found.tsx` presentation plus representative search,
 authentication, data, Registry and partial-refresh failures. Routes that share
 the same not-found component share one example.
 
 Select a case in the sidebar or use **Inspect** for a full-size view. Controls
 switch interface language, theme and a 390px phone viewport. **Open page** opens
-the isolated case directly. The framework fallback retains its own English
-copy. URL parameters preserve the selected case and controls.
+the isolated case directly. URL parameters preserve the selected case and
+controls.
 
 Each app's tooling entry imports its actual components and typed translations;
 the launcher compiles its production styles separately. Views show isolated

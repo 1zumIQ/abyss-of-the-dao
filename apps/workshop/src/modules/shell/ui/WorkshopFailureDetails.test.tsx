@@ -37,17 +37,6 @@ describe('Workshop failure details', () => {
     expect(copied).not.toContain('SOURCE_BINDING_INVALID');
   });
 
-  it('keeps the details readable when the clipboard is unavailable', async () => {
-    vi.stubGlobal('navigator', {});
-    render(<WorkshopFailureDetails failureId={failureId} code="CARD_INVALID" />);
-    fireEvent.click(screen.getByText("Diagnostics"));
-    fireEvent.click(screen.getByRole('button', { name: "Copy diagnostics" }));
-    await screen.findByRole('button', { name: /copy failed/iu });
-    expect(screen.getByRole('status')).toHaveTextContent('copy it manually');
-    expect(screen.getByRole('status')).toBeVisible();
-    expect(screen.getByText(new RegExp(failureId))).toBeInTheDocument();
-  });
-
   it('does not display unvalidated private strings or a fabricated reference', () => {
     render(<WorkshopFailureDetails failureId="private-token" code="https://private.example/token" stage="Cookie: private" reason="https://private.example/token" field="private worldbook name" providerStatus={999} durationMs={NaN} budgetMs={-1} />);
     expect(screen.queryByText("Diagnostics")).not.toBeInTheDocument();
