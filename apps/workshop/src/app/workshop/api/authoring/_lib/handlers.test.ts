@@ -6,7 +6,7 @@ import type { SanitizedWorkshopFailure } from '@/platform/observability';
 import { reportWorkshopServerFailure } from '@/platform/observability/server';
 import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
-import { createWorkshopAuthoringHttpHandlers } from './authoring-handlers';
+import { createWorkshopAuthoringHttpHandlers } from './handlers';
 
 const origin = 'https://daoyuan.example';
 const environment = Object.freeze({

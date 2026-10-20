@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WorkshopAuthoringReadModelError } from '@/modules/authoring/server/read-model';
 import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
-import { reportAuthoringReadError } from './authoring-read-http';
+import { reportAuthoringReadError } from './read-http';
 
 afterEach(() => installWorkshopFailureReporter(() => undefined));
 

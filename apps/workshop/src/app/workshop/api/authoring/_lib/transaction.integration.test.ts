@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createWorkshopPackageCreateHttpHandlers } from '@/app/workshop/api/_lib/authoring-package-create-handlers';
-import { createWorkshopSectionMutationHttpHandlers } from '@/app/workshop/api/_lib/authoring-section-mutation-handlers';
-import { createWorkshopQuickCharacterHttpHandler } from './authoring-quick-character-handler';
+import { createWorkshopPackageCreateHttpHandlers } from '@/app/workshop/api/authoring/_lib/package-create-handlers';
+import { createWorkshopSectionMutationHttpHandlers } from '@/app/workshop/api/authoring/_lib/section-mutation-handlers';
+import { createWorkshopQuickCharacterHttpHandler } from './quick-character-handler';
 import {
   workshopCreatedDraftEntryHttpResponseSchemaV1,
   workshopCreatedPackageDraftHttpResponseSchemaV1,
-} from '@/app/workshop/api/_lib/authoring-http';
+} from '@/app/workshop/api/authoring/_lib/http';
 import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@/modules/content/domain';
 import {
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,

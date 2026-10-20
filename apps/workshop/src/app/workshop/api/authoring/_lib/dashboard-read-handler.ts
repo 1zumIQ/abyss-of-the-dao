@@ -11,11 +11,11 @@ import { hasWorkshopSession } from '@/modules/identity/server/request-actor';
 import {
   workshopAuthoringDashboardResponse,
   workshopAuthoringHttpError,
-} from './authoring-http';
+} from './http';
 import {
   preflightAuthoringRead,
   reportAuthoringReadError,
-} from './authoring-read-http';
+} from './read-http';
 
 export async function getWorkshopAuthoringDashboard(request: Request): Promise<Response> {
   const rejected = preflightAuthoringRead(request, process.env);

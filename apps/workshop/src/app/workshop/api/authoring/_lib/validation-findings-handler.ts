@@ -5,17 +5,17 @@ import { workshopAuthoringValidationFindingsPageSchemaV1 } from '@/modules/autho
 import { readAuthoringValidationFindings } from '@/modules/authoring/server/editor-query';
 import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
 import { z } from 'zod';
-import { readWorkshopRouteParameters } from './http';
+import { readWorkshopRouteParameters } from '../../_lib/http';
 
 import {
   workshopAuthoringDataResponse,
   workshopAuthoringHttpError,
-} from './authoring-http';
+} from './http';
 import {
   preflightAuthoringRead,
   reportAuthoringReadError,
   type DynamicParameters,
-} from './authoring-read-http';
+} from './read-http';
 
 const draftParametersSchema = z.strictObject({ draftId: workshopDraftIdSchema });
 const findingsOffsetSchema = z.coerce.number().int().nonnegative().safe();

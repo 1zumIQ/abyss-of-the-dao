@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { WorkshopAuthoringError } from '@/modules/authoring/domain';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
-import { projectWorkshopDraftAssetError } from '../drafts/_lib/asset-http';
-import { projectWorkshopAuthoringHttpError } from './authoring-http';
-import { classifyWorkshopAuthoringError } from './authoring-error-presentation';
+import { projectWorkshopDraftAssetError } from '../../drafts/_lib/asset-http';
+import { projectWorkshopAuthoringHttpError } from './http';
+import { classifyWorkshopAuthoringError } from './error-presentation';
 
 describe('authoring HTTP error classification', () => {
   it.each([

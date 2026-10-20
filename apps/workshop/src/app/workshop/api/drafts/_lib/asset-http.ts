@@ -3,7 +3,7 @@ import 'server-only';
 import {
   classifyWorkshopAuthoringError,
   workshopAuthoringErrorPresentation,
-} from '@/app/workshop/api/_lib/authoring-error-presentation';
+} from '@/app/workshop/api/authoring/_lib/error-presentation';
 
 import {
   deletedDraftAssetSchemaV1,

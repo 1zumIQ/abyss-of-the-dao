@@ -9,13 +9,13 @@ import {
 import { WORKSHOP_TAVERN_JSON_IMPORT_MAX_COMMAND_BYTES } from '@/modules/authoring/domain/tavern-json-import';
 import type { z } from 'zod';
 
-import { workshopAuthoringHttpError } from './authoring-http';
-import { rejectWorkshopBrowserMutation } from './browser-mutation';
+import { workshopAuthoringHttpError } from './http';
+import { rejectWorkshopBrowserMutation } from '../../_lib/browser-mutation';
 import {
   WORKSHOP_API_JSON_MAX_BYTES,
   hasNoQueryParameters,
   parseWorkshopJson,
-} from './http';
+} from '../../_lib/http';
 
 export const WORKSHOP_AUTHORING_COMMAND_OVERHEAD_BYTES = WORKSHOP_API_JSON_MAX_BYTES;
 export const WORKSHOP_ENTRY_COMMAND_JSON_MAX_BYTES =

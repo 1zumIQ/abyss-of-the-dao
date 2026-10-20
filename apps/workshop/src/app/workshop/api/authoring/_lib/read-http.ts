@@ -7,8 +7,8 @@ import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server
 import {
   workshopAuthoringHttpError,
   workshopAuthoringHttpFailure,
-} from './authoring-http';
-import { hasNoQueryParameters, hasNoRequestBody } from './http';
+} from './http';
+import { hasNoQueryParameters, hasNoRequestBody } from '../../_lib/http';
 
 export type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 export type DynamicParameters = Readonly<Record<string, string | readonly string[]>>;

@@ -18,12 +18,12 @@ import {
   WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
   projectWorkshopAuthoringHttpError,
   workshopCreatedPackageDraftHttpResponseSchemaV1,
-} from './authoring-http';
+} from './http';
 import {
   readAuthoringCommand,
   type WorkshopEnvironment,
-} from './authoring-mutation-http';
-import { WORKSHOP_API_NO_STORE_HEADERS } from './http';
+} from './mutation-http';
+import { WORKSHOP_API_NO_STORE_HEADERS } from '../../_lib/http';
 
 const PACKAGE_SLUG_CONSTRAINTS = Object.freeze([
   'workshop_packages_package_id_unique',

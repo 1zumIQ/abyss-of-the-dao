@@ -3,7 +3,7 @@ import 'server-only';
 import {
   classifyWorkshopAuthoringError,
   workshopAuthoringErrorPresentation,
-} from '@/app/workshop/api/_lib/authoring-error-presentation';
+} from '@/app/workshop/api/authoring/_lib/error-presentation';
 
 import {
   createdDraftEntrySchemaV1,
@@ -23,7 +23,7 @@ import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   workshopApiJsonErrorCodeSchema,
-} from './http';
+} from '../../_lib/http';
 
 export const WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_AUTHORING_DASHBOARD_HTTP_SCHEMA_VERSION = 1 as const;
