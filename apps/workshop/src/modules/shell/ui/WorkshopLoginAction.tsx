@@ -32,6 +32,7 @@ export type WorkshopLoginActionProps = Readonly<{
   children?: ReactNode;
   className?: string;
   returnTo: string;
+  secondaryAction?: ReactNode;
 }>;
 
 function presentationFor(
@@ -46,6 +47,7 @@ export function WorkshopLoginAction({
   children,
   className,
   returnTo,
+  secondaryAction,
 }: WorkshopLoginActionProps) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
@@ -84,7 +86,7 @@ export function WorkshopLoginAction({
   }, [facade, safeReturnTo]);
 
   return (
-    <>
+    <div className="c-workshop-login-action">
       {consumerConnected ? (
         <p role="status">{translateCopy("workshoploginaction.discordIsConnectedContinueAuthenticationInYourBrowserTo")}</p>
       ) : null}
@@ -96,42 +98,47 @@ export function WorkshopLoginAction({
           onCheckedChange={setLegalAccepted}
         />
       ) : null}
-      {!consumerConnected ? <button
-        aria-busy={(pending && !snapshot.flow.continuation) || undefined}
-        className={className}
-        disabled={!snapshot.flow.continuation && (pending || !legalAccepted)}
-        type="button"
-        onClick={() => {
-          if (snapshot.flow.continuation) {
-            facade.continueLogin();
-            return;
-          }
-          if (pending || !legalAccepted) return;
-          setPresentation(undefined);
-          setLegalAccepted(false);
-          facade.startLogin('prompt', {
-            returnTo: safeReturnTo,
-            consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
-          });
-          loginGeneration.current = facade.getSnapshot().flow.generation;
-        }}
-      >
-        {snapshot.flow.continuation === 'authorize' ? translateCopy("workshopaccountsettingsdialog.continueDiscordSignIn")
-          : snapshot.flow.continuation === 'confirm-session' ? translateCopy("workshopaccountsettingsdialog.authorizationCompleteContinue")
-            : pending ? translateCopy("workshoploginaction.connectingToDiscord") : children}
-      </button> : null}
-      {pending ? (
-        <button
-          className="c-button c-button--ghost"
-          type="button"
-          onClick={() => {
-            facade.cancelLogin();
-            loginGeneration.current = undefined;
-            setLegalAccepted(false);
-            setPresentation(undefined);
-          }}
-        >
-          {translateCopy("workshoploginaction.cancelSignIn")}</button>
+      {!consumerConnected || pending || secondaryAction ? (
+        <div className="c-workshop-login-action__buttons">
+          {pending ? null : secondaryAction}
+          {!consumerConnected ? <button
+            aria-busy={(pending && !snapshot.flow.continuation) || undefined}
+            className={className}
+            disabled={!snapshot.flow.continuation && (pending || !legalAccepted)}
+            type="button"
+            onClick={() => {
+              if (snapshot.flow.continuation) {
+                facade.continueLogin();
+                return;
+              }
+              if (pending || !legalAccepted) return;
+              setPresentation(undefined);
+              setLegalAccepted(false);
+              facade.startLogin('prompt', {
+                returnTo: safeReturnTo,
+                consumerPolicyId: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
+              });
+              loginGeneration.current = facade.getSnapshot().flow.generation;
+            }}
+          >
+            {snapshot.flow.continuation === 'authorize' ? translateCopy("workshopaccountsettingsdialog.continueDiscordSignIn")
+              : snapshot.flow.continuation === 'confirm-session' ? translateCopy("workshopaccountsettingsdialog.authorizationCompleteContinue")
+                : pending ? translateCopy("workshoploginaction.connectingToDiscord") : children}
+          </button> : null}
+          {pending ? (
+            <button
+              className="c-button c-button--ghost"
+              type="button"
+              onClick={() => {
+                facade.cancelLogin();
+                loginGeneration.current = undefined;
+                setLegalAccepted(false);
+                setPresentation(undefined);
+              }}
+            >
+              {translateCopy("workshoploginaction.cancelSignIn")}</button>
+          ) : null}
+        </div>
       ) : null}
       {snapshot.flow.noticeKey ? <p role="status">{getAuthMessage(snapshot.flow.noticeKey, locale)}</p> : null}
       {presentation ? (
@@ -150,6 +157,6 @@ export function WorkshopLoginAction({
         >
           {translateCopy("workshoploginaction.continueUsingWorkshopInTheBrowser")}</a>
       ) : null}
-    </>
+    </div>
   );
 }

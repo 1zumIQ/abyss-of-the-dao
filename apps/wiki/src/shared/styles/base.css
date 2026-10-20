@@ -55,17 +55,6 @@ body {
   background: color-mix(in srgb, var(--gold-bright) 78%, transparent);
 }
 
-button,
-input,
-select,
-textarea {
-  font: inherit;
-}
-
-button {
-  color: inherit;
-}
-
 img {
   display: block;
 }
