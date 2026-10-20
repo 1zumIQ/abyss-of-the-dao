@@ -53,14 +53,14 @@ import {
   TERM_TAG,
   unwrapWidgetTerms,
   WIDGET_ID_ATTRIBUTE as APPLIER_WIDGET_ID_ATTRIBUTE,
-} from '../highlighting/highlight-dom-applier';
+} from '../highlighting/dom-applier';
 import { createMessageBindingResolver } from '../adapters/silly-tavern/message-binding-resolver';
 import { createTavernEventBridge } from '../adapters/silly-tavern/tavern-event-bridge';
 import {
   createStreamingHighlightController,
   type StreamingHighlightController,
-} from '../highlighting/streaming-highlight-controller';
-import { createStreamingHighlightPainter } from '../highlighting/streaming-highlight-painter';
+} from '../highlighting/streaming-controller';
+import { createStreamingHighlightPainter } from '../highlighting/streaming-painter';
 import { z } from 'zod';
 import {
   createExternalAuthHostBridge,

@@ -79,7 +79,7 @@ Runtime pins and exact historical-reader ranges remain with their owners:
 [modal-styles]: ../../packages/catalog/src/modal/styles.css
 [portrait-styles]: ../../packages/catalog/src/modal/portrait-controls/styles.css
 [scroll-progress]: ../../packages/ui/src/components/page-scroll-progress.tsx
-[highlight-painter]: ../../apps/scripts/src/modules/catalog/terms/widget/highlighting/streaming-highlight-painter.ts
+[highlight-painter]: ../../apps/scripts/src/modules/catalog/terms/widget/highlighting/streaming-painter.ts
 [tailwind-compat]: https://tailwindcss.com/docs/compatibility#browser-support
 [tavern-spec]: ./workshop-tavern-integration-v2.md
 [creator-release]: ../operations/character-creator-release.md

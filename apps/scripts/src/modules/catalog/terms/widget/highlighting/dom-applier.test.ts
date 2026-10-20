@@ -4,10 +4,10 @@ import {
   compareSpansForApply,
   unwrapTermElement,
   unwrapWidgetTerms,
-} from './highlight-dom-applier';
+} from './dom-applier';
 import { extractNormalizedTextSnapshot } from './normalized-text-snapshot';
 import { compileScanRules, DEFAULT_AUTO_INSTALL_SCAN_RULES } from './scan-rules';
-import { advanceHighlightState, type CommittedTermSpan } from './incremental-highlight-core';
+import { advanceHighlightState, type CommittedTermSpan } from './incremental-core';
 import { createTermMatcher } from './term-matcher';
 import type { TermIndex } from '@daoyuan/catalog/terms/index';
 
@@ -38,7 +38,7 @@ const termIndex: TermIndex = {
 
 const matcher = createTermMatcher(termIndex);
 
-describe('highlight-dom-applier', () => {
+describe('dom-applier', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
   });

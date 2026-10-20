@@ -2,7 +2,7 @@ import {
   advanceHighlightState,
   type HighlightAdvanceMode,
   type HighlightMessageState,
-} from './incremental-highlight-core';
+} from './incremental-core';
 import {
   applyCommittedSpans,
   collectWidgetTerms,
@@ -10,15 +10,15 @@ import {
   unwrapWidgetTerms,
   type ApplyCommittedSpansOptions,
   type ApplyResult,
-} from './highlight-dom-applier';
+} from './dom-applier';
 import {
   hasWidgetTerms,
   rootMatchesCommittedSpans,
-} from './highlight-dom-state';
+} from './dom-state';
 import {
   createHighlightSnapshotScheduler,
   type SnapshotScheduler,
-} from './highlight-snapshot-scheduler';
+} from './snapshot-scheduler';
 import {
   DEFAULT_HIGHLIGHT_SAFETY_BUDGET,
   extractNormalizedTextSnapshot,
@@ -28,7 +28,7 @@ import type { MessageBindingResolver } from '../adapters/silly-tavern/message-bi
 import type { CompiledScanRules } from './scan-rules';
 import type { TermMatcher } from './term-matcher';
 import type { StreamEventBridge } from '../adapters/silly-tavern/tavern-event-bridge';
-import type { StreamingHighlightPainter } from './streaming-highlight-painter';
+import type { StreamingHighlightPainter } from './streaming-painter';
 import { resolveGenerationFinalizationTarget } from '../adapters/silly-tavern/generation-finalization-target';
 import {
   collectAffectedScanRootsForMutations,

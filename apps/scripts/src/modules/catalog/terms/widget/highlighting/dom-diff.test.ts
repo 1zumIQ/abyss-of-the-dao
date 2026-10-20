@@ -3,11 +3,11 @@ import {
   applyCommittedSpans,
   collectWidgetTerms,
   unwrapWidgetTerms,
-} from './highlight-dom-applier';
-import { planHighlightDiff } from './highlight-dom-diff';
+} from './dom-applier';
+import { planHighlightDiff } from './dom-diff';
 import { extractNormalizedTextSnapshot } from './normalized-text-snapshot';
 import { compileScanRules, DEFAULT_AUTO_INSTALL_SCAN_RULES } from './scan-rules';
-import { advanceHighlightState } from './incremental-highlight-core';
+import { advanceHighlightState } from './incremental-core';
 import { createTermMatcher } from './term-matcher';
 import type { TermIndex } from '@daoyuan/catalog/terms/index';
 

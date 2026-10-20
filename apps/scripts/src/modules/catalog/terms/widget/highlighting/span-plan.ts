@@ -1,4 +1,4 @@
-import type { CommittedTermSpan } from './incremental-highlight-core';
+import type { CommittedTermSpan } from './incremental-core';
 import type {
   MatchableTextRun,
   NormalizedTextSegment,
