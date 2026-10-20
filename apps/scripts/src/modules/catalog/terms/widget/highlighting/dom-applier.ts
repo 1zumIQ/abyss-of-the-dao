@@ -1,16 +1,16 @@
-import type { CommittedTermSpan } from './incremental-highlight-core';
+import type { CommittedTermSpan } from './incremental-core';
 import {
   TERM_CANDIDATE_IDS_ATTRIBUTE,
   TERM_ID_ATTRIBUTE,
   TERM_TAG,
   WIDGET_ID_ATTRIBUTE,
-} from './highlight-dom-attributes';
-import { planHighlightDiff } from './highlight-dom-diff';
+} from './dom-attributes';
+import { planHighlightDiff } from './dom-diff';
 import {
   planHighlightSpans,
   resolveHighlightSpanRange,
   type HighlightSpanPlan,
-} from './highlight-span-plan';
+} from './span-plan';
 import type {
   HighlightSafetyBudget,
   NormalizedTextSnapshot,
@@ -22,7 +22,7 @@ export {
   TERM_ID_ATTRIBUTE,
   TERM_TAG,
   WIDGET_ID_ATTRIBUTE,
-} from './highlight-dom-attributes';
+} from './dom-attributes';
 
 type ApplyFailureResult = {
   status: 'reapply-needed' | 'fallback-needed' | 'skipped';

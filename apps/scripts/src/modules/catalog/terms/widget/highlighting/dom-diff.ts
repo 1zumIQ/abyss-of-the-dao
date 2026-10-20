@@ -2,8 +2,8 @@ import {
   TERM_CANDIDATE_IDS_ATTRIBUTE,
   TERM_ID_ATTRIBUTE,
   WIDGET_ID_ATTRIBUTE,
-} from './highlight-dom-attributes';
-import type { CommittedTermSpan } from './incremental-highlight-core';
+} from './dom-attributes';
+import type { CommittedTermSpan } from './incremental-core';
 import type { MatchableTextRun, NormalizedTextSnapshot } from './normalized-text-snapshot';
 
 /**

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyCommittedSpans } from './highlight-dom-applier';
+import { applyCommittedSpans } from './dom-applier';
 import { createMessageBindingResolver } from '../adapters/silly-tavern/message-binding-resolver';
 import {
   createStreamingHighlightController,
   type StreamingHighlightControllerOptions,
-} from './streaming-highlight-controller';
+} from './streaming-controller';
 import {
   createTavernEventBridge,
   type StreamEventBridge,

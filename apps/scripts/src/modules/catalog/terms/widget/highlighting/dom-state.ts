@@ -1,11 +1,11 @@
 import {
   collectWidgetTerms,
-} from './highlight-dom-applier';
+} from './dom-applier';
 import {
   orderSpansByAbsoluteOffset,
   termMatchesSpan,
-} from './highlight-dom-diff';
-import type { CommittedTermSpan } from './incremental-highlight-core';
+} from './dom-diff';
+import type { CommittedTermSpan } from './incremental-core';
 import type { NormalizedTextSnapshot } from './normalized-text-snapshot';
 
 export type HighlightDomStateOptions = {

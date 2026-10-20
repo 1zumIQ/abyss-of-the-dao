@@ -1,5 +1,5 @@
-import { planHighlightSpans, resolveHighlightSpanRange } from './highlight-span-plan';
-import type { CommittedTermSpan } from './incremental-highlight-core';
+import { planHighlightSpans, resolveHighlightSpanRange } from './span-plan';
+import type { CommittedTermSpan } from './incremental-core';
 import type { NormalizedTextSnapshot } from './normalized-text-snapshot';
 import type { TermRecord } from '@daoyuan/catalog/terms/index';
 

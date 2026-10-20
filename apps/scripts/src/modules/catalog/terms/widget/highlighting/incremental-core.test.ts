@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   advanceHighlightState,
   type HighlightMessageState,
-} from './incremental-highlight-core';
+} from './incremental-core';
 import type { NormalizedTextSnapshot } from './normalized-text-snapshot';
 import { createTermMatcher } from './term-matcher';
 import type { TermIndex } from '@daoyuan/catalog/terms/index';
