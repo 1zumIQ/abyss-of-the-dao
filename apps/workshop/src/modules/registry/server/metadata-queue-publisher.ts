@@ -5,7 +5,7 @@ import { deferWorkshopTask } from '#workshop/provider/request-lifecycle';
 import {
   registryMetadataQueueMessageCodec,
   type RegistryMetadataQueueMessageDataV1,
-} from '@/modules/registry/domain';
+} from '@/modules/registry/domain/metadata-queue-message';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
 export async function publishWorkshopRegistryMetadataQueueMessage(
