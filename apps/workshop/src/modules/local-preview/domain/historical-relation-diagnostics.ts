@@ -1,5 +1,6 @@
 import { alg, Graph } from '@dagrejs/graphlib';
 import semver from 'semver';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 import type { LocalPreviewProposalStateV1 } from './proposal';
@@ -83,12 +84,6 @@ type RelationMaps = Readonly<{
   dependencies: Readonly<Record<string, string>>;
   conflicts: Readonly<Record<string, string>>;
 }>;
-
-function compareBinaryText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
 
 function targetKind(id: string): LocalPreviewHistoricalRelationNodeKindV1 {
   return id.startsWith('dlc:') || id.startsWith('mod:')
@@ -223,10 +218,10 @@ function compareRelations(
   left: LocalPreviewHistoricalRelationV1,
   right: LocalPreviewHistoricalRelationV1,
 ): number {
-  return compareBinaryText(left.kind, right.kind)
-    || compareBinaryText(left.declaredBy.id, right.declaredBy.id)
-    || compareBinaryText(left.target.id, right.target.id)
-    || compareBinaryText(left.range, right.range);
+  return compareUtf16CodeUnits(left.kind, right.kind)
+    || compareUtf16CodeUnits(left.declaredBy.id, right.declaredBy.id)
+    || compareUtf16CodeUnits(left.target.id, right.target.id)
+    || compareUtf16CodeUnits(left.range, right.range);
 }
 
 function buildRelations(
@@ -244,7 +239,7 @@ function buildRelations(
 
   const relations: LocalPreviewHistoricalRelationV1[] = [];
   for (const source of [...nodes].sort((left, right) => (
-    compareBinaryText(left.id, right.id)
+    compareUtf16CodeUnits(left.id, right.id)
   ))) {
     if (source.version === null || !source.exactRelationAuthority) continue;
     const maps = relationMaps(source, index);
@@ -253,7 +248,7 @@ function buildRelations(
     for (const kind of ['dependency', 'conflict'] as const) {
       const declarations = kind === 'dependency' ? maps.dependencies : maps.conflicts;
       for (const [targetId, range] of Object.entries(declarations)
-        .sort(([left], [right]) => compareBinaryText(left, right))) {
+        .sort(([left], [right]) => compareUtf16CodeUnits(left, right))) {
         const target = nodesById.get(targetId);
         const relationTargetKind = targetKind(targetId);
         const verification = coreRelationsUnverified
@@ -295,7 +290,7 @@ function buildRelations(
 function compareIdLists(left: readonly string[], right: readonly string[]): number {
   const sharedLength = Math.min(left.length, right.length);
   for (let index = 0; index < sharedLength; index += 1) {
-    const difference = compareBinaryText(left[index]!, right[index]!);
+    const difference = compareUtf16CodeUnits(left[index]!, right[index]!);
     if (difference !== 0) return difference;
   }
   return left.length - right.length;
@@ -320,7 +315,7 @@ function findCycles(
   }
 
   const cycles = alg.findCycles(graph).map((componentIds) => {
-    const nodeIds = [...componentIds].sort(compareBinaryText);
+    const nodeIds = [...componentIds].sort(compareUtf16CodeUnits);
     const nodeIdSet = new Set(nodeIds);
     return {
       nodeIds,
@@ -344,7 +339,7 @@ function analyzeSide(
   const diagnosticCodes = [...new Set([
     ...relations.flatMap(({ diagnosticCode: code }) => code === null ? [] : [code]),
     ...(cycles.length > 0 ? ['DEPENDENCY_CYCLE' as const] : []),
-  ])].sort(compareBinaryText);
+  ])].sort(compareUtf16CodeUnits);
   return deepFreezeLocalPreviewValue({
     relations,
     cycles,

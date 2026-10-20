@@ -1,3 +1,5 @@
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+
 import {
   deepFreezeLocalPreviewValue,
   localPreviewActualDiagnosticEffectsV1,
@@ -169,16 +171,10 @@ export function localPreviewVerdictDiagnosticEffectV1(
   ];
 }
 
-function compareBinaryText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
-
 function stableCodes(
   codes: Iterable<LocalPreviewVerdictDiagnosticCode>,
 ): readonly LocalPreviewVerdictDiagnosticCode[] {
-  return Object.freeze([...new Set(codes)].sort(compareBinaryText));
+  return Object.freeze([...new Set(codes)].sort(compareUtf16CodeUnits));
 }
 
 function noVerdict(

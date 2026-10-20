@@ -1,4 +1,5 @@
 import { decodeWorkshopTavernSnapshotBytes } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
   createLocalPreviewActualStateV1,
@@ -267,12 +268,6 @@ const defaultTimer: WorkshopPreviewWorkerTimer = Object.freeze({
     handle as ReturnType<typeof setTimeout>,
   ),
 });
-
-function compareBinaryText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
 
 export class WorkshopPreviewWorkerRuntime {
   readonly #postMessage: WorkshopPreviewWorkerRuntimeOptions['postMessage'];
@@ -1281,7 +1276,7 @@ export class WorkshopPreviewWorkerRuntime {
       throw new CardAnalysisError();
     }
     const selections = [...this.#actualReleases]
-      .sort(([left], [right]) => compareBinaryText(left, right))
+      .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
       .map(([packageId, version]) => Object.freeze({ packageId, version }));
     return this.#prepareReleaseDocumentSelections(
       request,

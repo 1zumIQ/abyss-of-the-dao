@@ -2,6 +2,7 @@ import 'server-only';
 
 import { z } from 'zod';
 import { openingPresetContentMapSchema } from '@daoyuan/catalog/opening/contracts';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
   assetIdSchema,
@@ -19,10 +20,6 @@ import {
   submissionContentDataSchemaV2,
   type SubmissionContentDataV2,
 } from '@/modules/validation/domain';
-
-function compareBinaryText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
 
 const reviewDiffRelationProjectionSchemaV1 = z.strictObject({
   relationId: z.string().min(1),
@@ -79,7 +76,7 @@ function projectRelations(
   relation: 'dependency' | 'conflict',
 ) {
   return Object.entries(relations)
-    .sort(([left], [right]) => compareBinaryText(left, right))
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([targetId, range]) => ({
       relationId: `${relation}:${targetId}`,
       relation,
@@ -138,7 +135,7 @@ export function projectContentForReviewDiff(
       };
     }),
     assets: Object.entries(content.assets)
-      .sort(([left], [right]) => compareBinaryText(left, right))
+      .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
       .map(([assetId, asset]) => ({
         assetId,
         label: asset.label,
