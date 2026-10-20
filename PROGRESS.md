@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `61443a891`).
 
-Iteration: 13
+Iteration: 14
 
 ## Baseline
 
@@ -69,7 +69,7 @@ leads are unverified until promoted to a task.
    `OPENING_VALUE_LABELS`.
 10. [x] Workshop shell UI and client data — behaviour difference, not duplication → D2 — `W/modules/shell/ui`, `W/modules/client-data`.
     Lead: access-gate 403 classified differently in three client classifiers.
-11. [ ] Registry snapshot trust admission and reads → T13 (trust admission: 3 sites with distinct error contracts/inputs — not taken) — `W/modules/registry/{domain,server}`
+11. [x] Registry snapshot trust admission and reads → T13 (DONE) (trust admission: 3 sites with distinct error contracts/inputs — not taken) — `W/modules/registry/{domain,server}`
     (non-publication), `W/modules/monitoring/server/registry-readiness.ts`. Leads: trust
     admission repeated in four readers; `ARTIFACT_CONSUMER_LIMIT` mirrored as a Lua literal.
 12. [x] Workshop access gate and proxy — reviewed, no substantiated problem: the static `config.matcher` literal must stay literal for Next/vinext and `W/proxy.test.ts:584-605,713-716` cross-checks it against the route classifiers; the duplicated `.md` path pair is a low-value 3-file change — `W/modules/access`, `W/proxy.ts`.
@@ -424,10 +424,21 @@ leads are unverified until promoted to a task.
   Result: one lock sequence (was two, already drifting in projection and an
   unreachable clause); 124 moderation tests including both PGlite integration
   suites and the full suite green.
-- T13 (item 11, TODO) — `ARTIFACT_CONSUMER_LIMIT` (120) and the window (60 s) are
-  mirrored as literals in the download-metrics Lua script
-  (`W/modules/registry/server/artifact-download-metrics.ts:15,70-77`); the script is not
-  pinned by digest. Repair: interpolate the constants; script bytes unchanged. 1 file.
+- T13 (item 11, DONE — `cbaa19f2f`) — anti-pattern 2 (mirrored constant). In
+  `W/modules/registry/server/artifact-download-metrics.ts` the per-consumer `.dymod`
+  first-hop limit is declared as `ARTIFACT_CONSUMER_LIMIT = 120` (never referenced) and
+  `ARTIFACT_CONSUMER_WINDOW_MS = 60_000` (used only for the `retryAfterSeconds` schema
+  bound), while the limiter Lua script enforces literal `60` (EXPIRE and TTL bound) and
+  `120`. The script is loaded with `createScript(...).eval` — no EVALSHA digest, no
+  test pins its text. Costly change today: editing the TS limit or window silently
+  does nothing (or desynchronises the retry schema from the TTL bound). Repair:
+  interpolate both constants into the `String.raw` template. Acceptance: the limiter
+  script's bytes are identical to before (checked by substituting the values into the
+  old and new template text); the TS constants are the only source; registry tests
+  and full suite green.
+  Result: three Lua literals replaced by the two constants (plus a derived seconds
+  value shared with the retry schema); rendered script identical in Python and Node
+  checks; 501 registry tests and the full suite green.
 - T14 (items 9, 11, 13, TODO) — unreferenced declarations: `updateLockedUsage`,
   `WORKSHOP_REGISTRY_METADATA_QUEUE_BINDING`, seven re-exports in
   `registry/server/materialized-query.ts:17-27`, stale
