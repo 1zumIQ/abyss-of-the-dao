@@ -29,6 +29,7 @@
   },
   "imports": {
     "#monitoring/control-flow": "./src/tracing/control-flow.ts",
+    "#monitoring/redaction": "./src/tracing/redaction.ts",
     "#monitoring/tracing-provider": {
       "workerd": "./src/tracing/cloudflare.ts",
       "default": "./src/tracing/vercel.ts"

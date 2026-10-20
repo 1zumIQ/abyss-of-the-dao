@@ -101,8 +101,11 @@ DOMException `message`, never an application getter.
 
 Credentials stay out of telemetry. Properties whose names contain
 authorization, cookie, password, secret, token, API key, credential, private key,
-session key or signature are recorded as `[Redacted]`. Messages are recorded as
-thrown, so code must not put credentials into error messages. OAuth codes and
+session key or signature are recorded as `[Redacted]`, and the query of any
+`http(s)` URL in a message, stack or string property, and in a failed span's
+recorded exception, becomes `?[Redacted]`, since signed URLs carry credentials
+there. Messages are otherwise recorded as thrown,
+so code must not put other credentials into error messages. OAuth codes and
 state, provider tokens and session cookies are never logged; configuration errors
 name invalid variables, never their values; a rejected Discord response keeps up
 to 4 KiB of its body, an accepted one never. Workers Logs stores the request

@@ -45,7 +45,7 @@ describe('Cloudflare operation spans', () => {
     const warningLog = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     let finish!: () => void;
     const work = new Promise<void>(resolve => { finish = resolve; });
-    const error = new Error('owned by the caller');
+    const error = new Error('owned by the caller: https://r2.example/build.json?X-Amz-Signature=signed-secret');
     const result = traceOperation('publication.build_artifact', async () => {
       await work;
       if (fail) throw error;
@@ -62,9 +62,14 @@ describe('Cloudflare operation spans', () => {
       name: 'publication.build_artifact', ended: true,
       ...(fail ? {
         status: { code: 'error' },
-        exception: { name: 'Error', message: 'owned by the caller', stack: expect.any(String) },
+        exception: {
+          name: 'Error',
+          message: 'owned by the caller: https://r2.example/build.json?[Redacted]',
+          stack: expect.stringContaining('https://r2.example/build.json?[Redacted]'),
+        },
       } : {}),
     }]);
+    expect(JSON.stringify(traceState.spans)).not.toContain('signed-secret');
     expect(errorLog).not.toHaveBeenCalled();
     expect(warningLog).not.toHaveBeenCalled();
   });

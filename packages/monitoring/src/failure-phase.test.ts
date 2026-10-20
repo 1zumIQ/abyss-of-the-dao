@@ -111,23 +111,24 @@ describe('shared failure-phase diagnostics', () => {
     ), {
       retryable: true,
       providerStatus: 503,
-      request: { url: 'https://provider.example/v1/items', headers: { Authorization: 'Bearer provider-token' } },
+      request: { url: 'https://provider.example/v1/items?X-Amz-Signature=provider-token', headers: { Authorization: 'Bearer provider-token' } },
       accessToken: 'provider-token',
     });
     const getter = vi.fn(() => 'application getter');
     Object.defineProperty(original, 'detail', { enumerable: true, get: getter });
     recordFailurePhase(original, 'registry.read', 4);
-    const mapped = new Error('Registry read failed');
+    const mapped = new Error('Registry read failed: "https://r2.example/current.json?token=provider-token#v1"');
     transferFailurePhase(original, mapped);
 
     expect(serializeFailure(mapped)).toEqual({
-      name: 'Error', message: 'Registry read failed', stack: expect.any(String),
+      name: 'Error', message: 'Registry read failed: "https://r2.example/current.json?[Redacted]#v1"',
+      stack: expect.stringContaining('https://r2.example/current.json?[Redacted]#v1'),
       origin: {
         name: 'Error', message: original.message, stack: expect.any(String),
         properties: {
           retryable: true,
           providerStatus: 503,
-          request: { url: 'https://provider.example/v1/items', headers: { Authorization: '[Redacted]' } },
+          request: { url: 'https://provider.example/v1/items?[Redacted]', headers: { Authorization: '[Redacted]' } },
           accessToken: '[Redacted]',
         },
       },
