@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 
+import { vitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 import { defineConfig } from 'vitest/config';
 
 const serverOnlyMarkerPath = fileURLToPath(
@@ -20,8 +21,7 @@ export default defineConfig({
     environment: 'node',
     globals: false,
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
-    // Bound concurrent forks while Turbo runs the other workspace test pools.
-    maxWorkers: '33%',
+    maxWorkers: vitestMaxWorkers,
     pool: 'forks',
     // Card-manifest and dataset regeneration is CPU-bound and shares the
     // machine with other workspace test pools during the root Turbo gate.
