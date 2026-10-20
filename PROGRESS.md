@@ -2,7 +2,7 @@
 
 Branch: `refactor/overnight-2026-10-20` (from `dev-cf` at `160266d5c`).
 
-Iteration: 10
+Iteration: 11
 
 ## Baseline
 
@@ -57,45 +57,45 @@ leads are unverified until promoted to a task.
    repeated in `authoring/ui/api/request.ts` and `image-upload.ts`; 27-member
    `WorkshopDraftToolApi` declared twice; dead `ASSET_PATH_CONFLICT_MESSAGE`,
    `DASHBOARD_STAT_ITEMS`, `projectAuthoringDraftResolutionCandidate`.
-7. [ ] Workshop local preview — `W/modules/local-preview` (202 files). Lead:
+7. [x] Workshop local preview → T10 (DONE) — `W/modules/local-preview` (202 files). Lead:
    `PACKAGE_RELEASE_*` diagnostic severities defined in both
    `domain/installed-package-recognition.ts` and `domain/actual-state.ts`.
-8. [ ] Workshop validation and workflow dispatch — `W/modules/validation`,
+8. [ ] Workshop validation and workflow dispatch → T11 — `W/modules/validation`,
    `W/platform/workflow-dispatch`. Lead: `workflow-dispatch/persistence.ts:311-323`
    re-implements the validation snapshot lineage check.
-9. [ ] Workshop review, moderation, content and content-diff — `W/modules/{review,moderation,content,content-diff}`.
+9. [ ] Workshop review, moderation, content and content-diff → T12, T14 — `W/modules/{review,moderation,content,content-diff}`.
    Leads: package lock/ownership sequence duplicated in moderation
    `drizzle-persistence.ts:107-165` and `drizzle-release-persistence.ts:101-149`; dead
    `OPENING_VALUE_LABELS`.
-10. [ ] Workshop shell UI and client data — `W/modules/shell/ui`, `W/modules/client-data`.
+10. [x] Workshop shell UI and client data — behaviour difference, not duplication → D2 — `W/modules/shell/ui`, `W/modules/client-data`.
     Lead: access-gate 403 classified differently in three client classifiers.
-11. [ ] Registry snapshot trust admission and reads — `W/modules/registry/{domain,server}`
+11. [ ] Registry snapshot trust admission and reads → T13 (trust admission: 3 sites with distinct error contracts/inputs — not taken) — `W/modules/registry/{domain,server}`
     (non-publication), `W/modules/monitoring/server/registry-readiness.ts`. Leads: trust
     admission repeated in four readers; `ARTIFACT_CONSUMER_LIMIT` mirrored as a Lua literal.
-12. [ ] Workshop access gate and proxy — `W/modules/access`, `W/proxy.ts`.
-13. [ ] Workshop cleanup lanes and assets — `W/modules/cleanup`, `W/modules/assets/server`,
+12. [x] Workshop access gate and proxy — reviewed, no substantiated problem: the static `config.matcher` literal must stay literal for Next/vinext and `W/proxy.test.ts:584-605,713-716` cross-checks it against the route classifiers; the duplicated `.md` path pair is a low-value 3-file change — `W/modules/access`, `W/proxy.ts`.
+13. [ ] Workshop cleanup lanes and assets → T14 — `W/modules/cleanup`, `W/modules/assets/server`,
     publication `cleanup-service.ts`. Lead: dead `updateLockedUsage`.
-14. [ ] Notifications across Wiki and package — `packages/notifications`,
+14. [ ] Notifications across Wiki and package → T15 — `packages/notifications`,
     `apps/wiki/src/modules/notifications`. Lead: reminder ordering implemented twice.
-15. [ ] Wiki and package auth — `packages/auth/src`, `apps/wiki/src/modules/auth`.
+15. [ ] Wiki and package auth → T16 — `packages/auth/src`, `apps/wiki/src/modules/auth`.
     Lead: test-only `getConsumerPolicy`, redundant persistent DPoP policy guard.
-16. [ ] Catalog search ranking — `packages/search`, `packages/catalog/src/search`,
+16. [x] Catalog search ranking — reviewed, not taken: the substring switch literals equal `CATALOG_SEARCH_MATCH_TIER` and are pinned by `substring-search.test.ts:36-47`; importing the contract would pull zod/versioned-envelope into the client `@daoyuan/catalog/search/substring` closure, so a fix needs a new leaf for little payoff — `packages/search`, `packages/catalog/src/search`,
     `apps/wiki/src/modules/catalog/search`. Lead: tier literals instead of
     `CATALOG_SEARCH_MATCH_TIER`.
-17. [ ] Wiki composition layer and lore directory — `apps/wiki/src/app/composition`,
+17. [ ] Wiki composition layer and lore directory → T17 — `apps/wiki/src/app/composition`,
     `apps/wiki/src/modules/catalog/lore`. Lead: uncontrolled `LoreDirectory` path used only by tests.
-18. [ ] Wiki preferences, gallery and modal — `apps/wiki/src/modules/catalog/{gallery,modal,preferences}`,
+18. [ ] Wiki preferences, gallery and modal → T18 — `apps/wiki/src/modules/catalog/{gallery,modal,preferences}`,
     `packages/catalog/src/modal`. Lead: preference re-sanitising effects.
-19. [ ] Embed protocol and Scripts Workshop integration — `packages/catalog/src/embed`,
+19. [ ] Embed protocol and Scripts Workshop integration → T19 — `packages/catalog/src/embed`,
     `apps/scripts/src/modules/workshop`, `apps/scripts/src/platform`.
-20. [ ] Applause — `apps/wiki/src/modules/catalog/applause`, `packages/catalog/src/applause`,
+20. [x] Applause — reviewed, no substantiated problem (route `methodNotAllowed` wrappers delegate to one handler; the two `retryAfterSeconds` functions parse vs compute) — `apps/wiki/src/modules/catalog/applause`, `packages/catalog/src/applause`,
     Scripts applause widget (Redis/Lua contracts are review-only).
-21. [ ] Locale parsing across apps — `packages/i18n`, `apps/check-ip`, `apps/scripts/src/platform/embed`.
-22. [ ] Catalog data Workshop projections — `packages/catalog-data/src/workshop`.
-23. [ ] Wiki providers and platform — `apps/wiki/src/platform`.
-24. [ ] Deployment tooling — `apps/{wiki,check-ip}/tooling/cloudflare/workers-builds.ts`,
+21. [x] Locale parsing across apps — reviewed, not taken: the four parsers differ in trim/lowercase/prefix rules on public inputs (`lang="zh_CN"` Widget attribute, `zh ;q=1` headers); unifying would change accepted input — `packages/i18n`, `apps/check-ip`, `apps/scripts/src/platform/embed`.
+22. [x] Catalog data Workshop projections — reviewed, no substantiated problem (only unused type/loader re-exports from the entry) — `packages/catalog-data/src/workshop`.
+23. [x] Wiki providers and platform — reviewed, not taken: the empty `platform/providers/index.ts` exists as a registered boundary `entryFile`; removing it is a 2-file config shuffle with no behavioural payoff; condition variants are real — `apps/wiki/src/platform`.
+24. [x] Deployment tooling — duplicated Workers Builds helpers → D3 — `apps/{wiki,check-ip}/tooling/cloudflare/workers-builds.ts`,
     `W/../tooling/{database,deployment}` (compatibility guards are review-only).
-25. [ ] Verification tooling and e2e — `tooling/verification`, `tooling/dev`, `e2e/`.
+25. [ ] Verification tooling and e2e → T20 — `tooling/verification`, `tooling/dev`, `e2e/`.
 
 ## Tasks
 
@@ -373,6 +373,52 @@ leads are unverified until promoted to a task.
 - Result: three exports removed (3 files, −15 lines); the misplaced doc comment
   now sits on `presentWorkshopAuthoringFailure`, which it describes. Full suite green.
 
+### Verified backlog (from the iteration-9 verification pass; details re-checked before each repair)
+
+- T10 (item 7, DONE — `0590fa824`) — anti-pattern 1. `PACKAGE_RELEASE_*` codes and effects
+  were declared in both `W/modules/local-preview/domain/installed-package-recognition.ts`
+  (owner: emits the diagnostics) and `actual-state.ts` (aggregates the verdict; its map
+  is the shipped one via `domain/verdict.ts:169` → view-model). Not cross-realm or
+  persisted. Costly change: a severity edit in one table silently contradicts the
+  other. Acceptance: one declaration; actual-state's code array and effect map
+  element-for-element identical (verified at runtime against the previous commit with
+  a temporary test, then removed); 1,017 local-preview tests and full suite green.
+- T11 (item 8, TODO) — `W/platform/workflow-dispatch/persistence.ts:310-323` re-implements
+  the snapshot lineage comparison of `W/modules/validation/server/canonical.ts:97-140`.
+  Repair: a pure validation-domain lineage predicate used by both (no new edge). 3 files.
+- T12 (item 9, TODO) — moderation package and release persistence repeat the
+  "read hint, lock owner profile, lock package, re-check owner/type" sequence
+  (`drizzle-persistence.ts:107-165`, `drizzle-release-persistence.ts:101-149`) with
+  different result mappings. Repair: one lock helper returning found/not_found/integrity;
+  each caller keeps its mapping. 3 files.
+- T13 (item 11, TODO) — `ARTIFACT_CONSUMER_LIMIT` (120) and the window (60 s) are
+  mirrored as literals in the download-metrics Lua script
+  (`W/modules/registry/server/artifact-download-metrics.ts:15,70-77`); the script is not
+  pinned by digest. Repair: interpolate the constants; script bytes unchanged. 1 file.
+- T14 (items 9, 11, 13, TODO) — unreferenced declarations: `updateLockedUsage`,
+  `WORKSHOP_REGISTRY_METADATA_QUEUE_BINDING`, seven re-exports in
+  `registry/server/materialized-query.ts:17-27`, stale
+  `RegistryPackageWithdrawalReservationPersistence`, `OPENING_VALUE_LABELS`. 5 files.
+- T15 (item 14, TODO) — notification reminder ordering written in
+  `apps/wiki/src/modules/notifications/server/rules.ts:208-228` and
+  `packages/notifications/src/ui/use-notifications.ts:32-43` (same tiers/tiebreak;
+  tier inputs equal by the content schema invariant). Repair: one comparator in
+  `@daoyuan/notifications/contracts`. 4 files.
+- T16 (item 15, TODO) — test-only `getConsumerPolicy` and a persistent-policy wrapper
+  re-checking Zod-decoded enum ids (`apps/wiki/src/modules/auth/dpop-consumer/server`).
+  6 files.
+- T17 (item 17, TODO) — `LoreDirectory` uncontrolled mode and the second lore ranking
+  (`filterLoreEntries`/`filterLoreGroups`) are reached only by tests, yet the memo runs
+  `filterLoreGroups` on every production render. 4 files.
+- T18 (item 18, TODO) — `UserPreferencesProvider.tsx:121-137` re-sanitises
+  codec-decoded values and two write-back effects that can never fire. 1-2 files.
+- T19 (item 19, TODO) — identical origin normaliser in
+  `apps/scripts/src/platform/embedded/external-auth-host.ts:36-44` and the applause
+  widget runtime `:649-656`. 3 files.
+- T20 (item 25, TODO) — `normalizeProjectPath` duplicated inside module-boundaries
+  tooling; `colorDistance`/`pixelIndexes` copied from `display-analysis.ts` into two
+  e2e files. 4 files.
+
 ## Decisions needed
 
 ### D1 — Unify the admin request gate order (checklist item 3)
@@ -389,3 +435,26 @@ others, and tests pin each order. One shared gate would remove five copies, but
 choosing the order changes externally visible HTTP status codes, so it needs an
 owner decision (security preference is usually boundary-before-session so
 cross-origin probes learn nothing about session state). Not changed.
+
+### D2 — Access-paused 403 on Workshop reads (checklist item 10)
+
+The proxy returns 403 `WORKSHOP_ACCESS_DENIED` when Workshop access is paused
+(`W/modules/access/server/proxy.ts:193,316-318`). Mutation clients present it as
+"temporarily unavailable, try again" (`W/modules/shell/ui/client-http.ts:41`,
+`W/modules/authoring/ui/failures.ts:122`), but the shared read client maps every 403 to
+`forbidden` (`W/modules/client-data/ui/http.ts:123-134`), so an open page whose SWR
+refetch hits the pause shows the caller's "no permission" copy without a Reload button
+(`W/modules/shell/ui/WorkshopDataFailure.tsx:215-218`) and clears cached data
+(`http.ts:149`). Aligning reads with mutations changes user-visible copy and cache
+behaviour, so it needs a product decision. Not changed.
+
+### D3 — Share Workers Builds deploy-safety helpers (checklist item 24)
+
+`apps/wiki/tooling/cloudflare/workers-builds.ts` and
+`apps/check-ip/tooling/cloudflare/workers-builds.ts` carry identical
+`readGeneratedConfig`, artifact-path containment, `runCommand`, artifact assertion
+and environment-scrub logic (they differ in prefix lists, input schema, Wiki's
+`upload` action and worker names). The natural shared home is `@daoyuan/cli`
+(`tooling/cli`), but Check IP does not depend on it today, so the repair adds a
+workspace devDependency and changes `pnpm-lock.yaml`. Recorded instead of done
+because of the no-new-dependency guardrail.
