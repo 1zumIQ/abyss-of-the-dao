@@ -10,8 +10,8 @@ import { EmbedStatus } from '@daoyuan/catalog/embed/ui/status';
 import { Button } from '@daoyuan/ui/button';
 import { CircleAlert } from 'lucide-react';
 
-import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
-import { useWorkshopRouteFailureId } from '@/modules/shell/ui/WorkshopRouteError';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
+import { useRouteFailureId } from '@/modules/shell/ui/RouteError';
 
 export default function WorkshopModalEntryEmbedError({
   error,
@@ -21,7 +21,7 @@ export default function WorkshopModalEntryEmbedError({
   unstable_retry: () => void;
 }>) {
   const translateCopy = useTranslations(messages);
-  const failureId = useWorkshopRouteFailureId(error, 'registry', 'render_embed_entry');
+  const failureId = useRouteFailureId(error, 'registry', 'render_embed_entry');
   useEffect(() => {
     postEmbedError('Workshop embed failed', '/workshop/embed/error');
   }, [error]);
@@ -37,7 +37,7 @@ export default function WorkshopModalEntryEmbedError({
           {translateCopy("workshopembedaccessgate.tryAgain")}
         </Button>
       )}
-      details={<WorkshopFailureDetails failureId={failureId} operation="render_embed_entry" />}
+      details={<FailureDetails failureId={failureId} operation="render_embed_entry" />}
     />
   );
 }

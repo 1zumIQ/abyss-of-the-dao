@@ -9,7 +9,7 @@ import { useState } from 'react';
 
 import type { CardManifestAdministrationViewV1 } from '@/modules/administration/domain';
 import { cardManifestAdministrationRoute } from '@/modules/administration/routes';
-import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLink';
+import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
 
 function CopyableHash({
   label,
@@ -59,7 +59,7 @@ export function CardManifestCatalog({
           <ul aria-label={translateCopy("cardmanifestcatalog.cardManifestCoreVersion")} className="c-admin-versions">
             {view.items.map((item) => (
               <li key={item.coreVersion}>
-                <WorkshopNavigationLink
+                <NavigationLink
                   aria-current={item.coreVersion === selected.coreVersion ? 'page' : undefined}
                   className="c-admin-version-card"
                   href={cardManifestAdministrationRoute(item.coreVersion)}
@@ -67,7 +67,7 @@ export function CardManifestCatalog({
                   <strong>{translateCopy("cardmanifestcatalog.coreVersion")}{item.coreVersion}</strong>
                   <span className="c-admin-version-card__meta">
                     {item.componentCount} {translateCopy("cardmanifestcatalog.components")}{item.entryCount} {translateCopy("cardmanifestcatalog.entries")}</span>
-                </WorkshopNavigationLink>
+                </NavigationLink>
               </li>
             ))}
           </ul>

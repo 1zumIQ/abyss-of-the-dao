@@ -15,7 +15,7 @@ import { CircleAlert, FileQuestion } from 'lucide-react';
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';
-import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
 
 import { presentWorkshopRegistryFailure } from './registry-failure-presentation';
@@ -84,7 +84,7 @@ export function ConsumerMissingContent(props: ConsumerMissingContentProps) {
           </>
         )}
         details={props.unavailable ? (
-          <WorkshopFailureDetails
+          <FailureDetails
             failureId={props.failureId}
             code="WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE"
             stage={props.failureReason}

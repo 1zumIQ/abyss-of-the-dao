@@ -4,7 +4,7 @@ import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/review/ui/client/messages';
 
 
-import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 import { Button } from '@daoyuan/ui/button';
 import {
   Field,
@@ -279,7 +279,7 @@ export function ReviewDecisionForm({
           <p aria-live="polite" className="c-review-message">{message}</p>
         ) : null}
         {failure ? (
-          <WorkshopFailureDetails failureId={failure.failureId} code={failure.code} operation="review_decision" />
+          <FailureDetails failureId={failure.failureId} code={failure.code} operation="review_decision" />
         ) : null}
         {state.status === 'committed' && state.projection === 'stale' ? (
           <div className="c-review-actions">

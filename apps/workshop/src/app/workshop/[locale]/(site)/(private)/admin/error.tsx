@@ -3,7 +3,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 
 
-import { WorkshopRouteError } from '@/modules/shell/ui/WorkshopRouteError';
+import { RouteError } from '@/modules/shell/ui/RouteError';
 
 export default function WorkshopAdministrationError({
   error,
@@ -11,7 +11,7 @@ export default function WorkshopAdministrationError({
 }: Readonly<{ error: Error & { digest?: string }; reset: () => void }>) {
   const translateCopy = useTranslations(messages);
   return (
-    <WorkshopRouteError
+    <RouteError
       title={translateCopy("workshopadministrationerror.theAdministrationAreaIsTemporarilyUnavailable")}
       description={translateCopy("workshopadministrationerror.administrationDataIsTemporarilyUnavailableDatabaseIdentityAndConfiguration")}
       actionLabel={translateCopy("workshopadministrationerror.reload")}

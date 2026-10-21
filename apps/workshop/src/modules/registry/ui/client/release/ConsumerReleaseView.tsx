@@ -22,7 +22,7 @@ import type {
   ConsumerExactReleaseV1,
   ConsumerPackagePageV1,
 } from '@/modules/registry/domain/public-index-query';
-import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
+import { Notice } from '@/modules/shell/ui/Notice';
 import { PackageTypeBadge } from '@/modules/registry/ui/PackageTypeBadge';
 import { PackageDownloadCount } from '@/modules/registry/ui/PackageDownloadCount';
 import { PackageTags } from '@/modules/registry/ui/PackageTags';
@@ -224,8 +224,8 @@ export function ConsumerReleaseView({
       </header>
 
       {release.availability === 'yanked' ? (
-        <WorkshopNotice role="status" title={t("this_version_was_withdrawn")} tone="warning">
-          {t("this_version_cannot_be_installed_again_existing_installations_remain_u")}</WorkshopNotice>
+        <Notice role="status" title={t("this_version_was_withdrawn")} tone="warning">
+          {t("this_version_cannot_be_installed_again_existing_installations_remain_u")}</Notice>
       ) : null}
 
       <div className="c-pub-release__layout">

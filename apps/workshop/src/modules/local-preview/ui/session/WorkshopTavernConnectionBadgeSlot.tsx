@@ -3,8 +3,8 @@
 import dynamic from 'next/dynamic';
 
 import {
-  useWorkshopEmbedMode,
-} from '@/modules/shell/ui/useWorkshopEmbedMode';
+  useEmbedMode,
+} from '@/modules/shell/ui/use-embed-mode';
 
 const LazyWorkshopTavernConnectionStatusSubscriber = dynamic(
   () => import('./WorkshopTavernConnectionStatusSubscriber').then(
@@ -20,7 +20,7 @@ const LazyWorkshopTavernConnectionStatusSubscriber = dynamic(
  * resolves the surface, independently of Local Preview route hydration.
  */
 export function WorkshopTavernConnectionBadgeSlot() {
-  const surface = useWorkshopEmbedMode();
+  const surface = useEmbedMode();
   return surface === 'embed'
     ? <LazyWorkshopTavernConnectionStatusSubscriber />
     : null;

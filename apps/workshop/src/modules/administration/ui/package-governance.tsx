@@ -14,7 +14,7 @@ import type {
   WorkshopPackageGovernanceReadModelV1,
   WorkshopPackageGovernanceTypeFilter,
 } from '@/modules/moderation/domain';
-import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLink';
+import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
 
 import { PackageModerationAction } from './actions/package-moderation-action';
 import { formatAdministrationDateTime } from './format';
@@ -123,8 +123,8 @@ export function PackageGovernance({
               </div>
               <div className="c-admin-row__actions">
                 <Button asChild variant="outline">
-                  <WorkshopNavigationLink href={packageReleaseGovernanceRoute(item.packageRecordId)}>
-                    {translateCopy("manageVersions")}</WorkshopNavigationLink>
+                  <NavigationLink href={packageReleaseGovernanceRoute(item.packageRecordId)}>
+                    {translateCopy("manageVersions")}</NavigationLink>
                 </Button>
                 <PackageModerationAction
                   disabled={actionsDisabled}

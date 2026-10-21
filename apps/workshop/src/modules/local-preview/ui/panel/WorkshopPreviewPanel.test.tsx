@@ -44,8 +44,8 @@ const testState = vi.hoisted(() => ({
   preview: null as WorkshopPreviewContextValue | null,
 }));
 
-vi.mock('@/modules/shell/ui/useWorkshopEmbedMode', () => ({
-  useWorkshopEmbedMode: () => testState.embedMode,
+vi.mock('@/modules/shell/ui/use-embed-mode', () => ({
+  useEmbedMode: () => testState.embedMode,
 }));
 
 vi.mock('next/navigation', () => ({

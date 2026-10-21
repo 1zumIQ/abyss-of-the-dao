@@ -21,12 +21,12 @@ import {
   publisherAdministrationListRoute,
 } from '@/modules/administration/routes';
 import {
-  WorkshopNavigationLink,
-} from '@/modules/shell/ui/WorkshopNavigationLink';
+  NavigationLink,
+} from '@/modules/shell/ui/NavigationLink';
 import {
-  useWorkshopEmbedMode,
-  type WorkshopEmbedMode,
-} from '@/modules/shell/ui/useWorkshopEmbedMode';
+  useEmbedMode,
+  type EmbedMode,
+} from '@/modules/shell/ui/use-embed-mode';
 
 export type AdministrationSection =
   | 'card-manifests'
@@ -59,7 +59,7 @@ function getManagementNavigationDestinations(locale: Locale = DEFAULT_LOCALE): r
 
 function opensAdministrationInNewWindow(
   href: Route,
-  embedMode: WorkshopEmbedMode,
+  embedMode: EmbedMode,
 ): boolean {
   return embedMode === 'embed' && href.startsWith('/workshop/admin');
 }
@@ -71,7 +71,7 @@ export function useManagementNavigationMenu(
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const router = useRouter();
-  const embedMode = useWorkshopEmbedMode();
+  const embedMode = useEmbedMode();
 
   const items = useMemo<readonly MobileShellMenuItem[]>(
     () => getManagementNavigationDestinations(locale).map((destination) => ({
@@ -99,7 +99,7 @@ export function AdministrationTabs({
 }: Readonly<{ section?: ManagementNavigationSection }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const embedMode = useWorkshopEmbedMode();
+  const embedMode = useEmbedMode();
 
   return (
     <nav aria-label={translateCopy("administrationtabs.administrationNavigation")} className="c-admin-tabs">
@@ -111,7 +111,7 @@ export function AdministrationTabs({
               embedMode,
             );
             return (
-              <WorkshopNavigationLink
+              <NavigationLink
                 key={destination.section}
                 aria-current={section === destination.section ? 'page' : undefined}
                 className="c-segmented__item"
@@ -124,7 +124,7 @@ export function AdministrationTabs({
                 {openInNewWindow ? (
                   <span className="sr-only">{translateCopy("administrationtabs.opensInANewWindow")}</span>
                 ) : null}
-              </WorkshopNavigationLink>
+              </NavigationLink>
             );
           })}
       </div>

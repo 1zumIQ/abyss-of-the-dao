@@ -12,7 +12,7 @@ import type { ReactNode } from 'react';
 import type {
   WorkshopPublisherListReadModelV1,
 } from '@/modules/identity/domain';
-import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLink';
+import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
 
 import {
   formatAdministrationDateTime,
@@ -102,8 +102,8 @@ export function PublisherList({
               </div>
               <div className="c-admin-row__actions">
                 <Button asChild variant="outline">
-                  <WorkshopNavigationLink href={publisherAdministrationDetailRoute(publisher.publisherId)}>
-                    {translateCopy("viewDetails")}</WorkshopNavigationLink>
+                  <NavigationLink href={publisherAdministrationDetailRoute(publisher.publisherId)}>
+                    {translateCopy("viewDetails")}</NavigationLink>
                 </Button>
               </div>
             </div>

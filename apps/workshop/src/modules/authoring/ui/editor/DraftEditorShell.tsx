@@ -3,7 +3,7 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/authoring/ui/editor/messages';
 
 
-import { WorkshopHeaderLeading } from '@/modules/shell/ui/WorkshopHeaderActions';
+import { HeaderLeading } from '@/modules/shell/ui/HeaderActions';
 import { Badge } from '@daoyuan/ui/badge';
 import { MobileShellTopBarActions } from '@daoyuan/ui/mobile-shell';
 import type { ReactNode } from 'react';
@@ -88,7 +88,7 @@ function DraftEditorShellContent({ children, authoringMode }: Readonly<{ childre
             <AutosaveStatus compact />
           </div>
           <div className="c-ed-side__body">
-            <WorkshopHeaderLeading><EditorBackLink className="c-ed-back" /></WorkshopHeaderLeading>
+            <HeaderLeading><EditorBackLink className="c-ed-back" /></HeaderLeading>
             <header className="c-ed-heading">
               <div className="c-ed-heading__line">
                 <h1 className="c-ed-heading__title">{title}</h1>
