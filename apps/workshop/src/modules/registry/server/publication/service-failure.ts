@@ -19,7 +19,7 @@ type RegistryPublicationServiceErrorOptions = ErrorOptions & Readonly<{
   retryAfterMs?: number;
 }>;
 
-export class RegistryPublicationServiceError extends Error {
+class RegistryPublicationServiceError extends Error {
   readonly retryAfterMs: number | undefined;
 
   constructor(

@@ -47,7 +47,6 @@ import {
   WorkshopReviewProtocolSchemaVersion,
 } from './contracts';
 
-export const WORKSHOP_REVIEW_BROWSER_RESPONSE_MAX_BYTES = 3_500_000;
 export const WORKSHOP_REVIEW_SECTION_PAGE_SIZE = 100;
 export const WORKSHOP_REVIEW_LOCATOR_OPTION_MAX_ITEMS = 512;
 export const WORKSHOP_REVIEW_README_PREVIEW_MAX_BYTES = 32 * 1_024;
@@ -113,7 +112,7 @@ const reviewPackageIdSchemaV1 = z.union([
  * to persistence and audit code, but must be projected away before an RSC or
  * HTTP response crosses into a browser process.
  */
-export const reviewSubmissionOwnerTransportSchemaV1 = z.discriminatedUnion('kind', [
+const reviewSubmissionOwnerTransportSchemaV1 = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('official') }),
   z.object({
     kind: z.literal('community'),
@@ -192,7 +191,7 @@ const reviewDecisionTransportIdentityShapeV1 = {
   decidedAt: z.iso.datetime({ offset: true }),
 } as const;
 
-export const reviewDecisionTransportSchemaV1 = z.discriminatedUnion('outcome', [
+const reviewDecisionTransportSchemaV1 = z.discriminatedUnion('outcome', [
   z.object({
     ...reviewDecisionTransportIdentityShapeV1,
     outcome: z.literal('approved'),
@@ -210,7 +209,7 @@ export const reviewDecisionTransportSchemaV1 = z.discriminatedUnion('outcome', [
   }),
 ]);
 
-export const reviewDecisionTransportResponseSchemaV1 = createEnvelopeSchema(
+const reviewDecisionTransportResponseSchemaV1 = createEnvelopeSchema(
   WorkshopReviewProtocolSchemaVersion,
   reviewDecisionTransportSchemaV1,
 );
@@ -245,7 +244,7 @@ function normalizeReviewDecision(decision: z.infer<typeof reviewDecisionTranspor
  * identity. Keep this preview descriptor deliberately smaller than the
  * immutable submission source used by validation and publication.
  */
-export const reviewSubmissionAssetPreviewTransportSchemaV1 = z.object({
+const reviewSubmissionAssetPreviewTransportSchemaV1 = z.object({
   origin: z.enum(['draft_private', 'inherited_release']),
   mimeType: z.literal('image/webp'),
   width: z.number().int().positive().safe(),
@@ -253,7 +252,7 @@ export const reviewSubmissionAssetPreviewTransportSchemaV1 = z.object({
   byteLength: z.number().int().positive().safe(),
 });
 
-export const reviewSubmissionAssetTransportSchemaV1 = z.object({
+const reviewSubmissionAssetTransportSchemaV1 = z.object({
   label: labelSchema,
   path: assetPathSchemaV1,
   preview: reviewSubmissionAssetPreviewTransportSchemaV1,
@@ -267,7 +266,7 @@ export const reviewResolutionSummaryTransportSchemaV1 = z.object({
   failedAttemptCount: z.number().int().nonnegative().safe(),
 });
 
-export const reviewValidationEvidenceTransportSchemaV1 = z.object({
+const reviewValidationEvidenceTransportSchemaV1 = z.object({
   isStale: z.boolean(),
   staleReasons: z.array(reviewValidationStaleReasonSchemaV1).max(2),
 }).superRefine((evidence, context) => {
@@ -290,7 +289,7 @@ const reviewLocatorOptionSchemaV1 = z.object({
   label: labelSchema,
 });
 
-export const reviewLocatorOptionsTransportSchemaV1 = z.object({
+const reviewLocatorOptionsTransportSchemaV1 = z.object({
   entries: z.array(reviewLocatorOptionSchemaV1)
     .max(WORKSHOP_REVIEW_LOCATOR_OPTION_MAX_ITEMS),
   assets: z.array(reviewLocatorOptionSchemaV1)
@@ -306,7 +305,7 @@ export const reviewLocatorOptionsTransportSchemaV1 = z.object({
   truncated: z.boolean(),
 });
 
-export const reviewSubmissionContentSummaryTransportSchemaV1 = z.object({
+const reviewSubmissionContentSummaryTransportSchemaV1 = z.object({
   dependencyCount: z.number().int().positive().safe(),
   conflictCount: z.number().int().nonnegative().safe(),
   entryCount: z.number().int().positive().safe(),
@@ -315,7 +314,7 @@ export const reviewSubmissionContentSummaryTransportSchemaV1 = z.object({
   hasReadme: z.boolean(),
 });
 
-export const reviewValidationSummaryTransportSchemaV1 = z.object({
+const reviewValidationSummaryTransportSchemaV1 = z.object({
   rulesetVersion: labelSchema,
   summary: validationFindingSummarySchemaV1,
   findingCount: z.number().int().nonnegative().safe(),
@@ -350,18 +349,18 @@ export const reviewSubmissionDetailTransportResponseSchemaV1 = createEnvelopeSch
   reviewSubmissionDetailTransportSchemaV1,
 );
 
-export const reviewSubmissionContentSummaryTransportSchemaV2 = reviewSubmissionContentSummaryTransportSchemaV1.extend({
+const reviewSubmissionContentSummaryTransportSchemaV2 = reviewSubmissionContentSummaryTransportSchemaV1.extend({
   dependencyCount: z.number().int().nonnegative().safe(),
   entryCount: z.number().int().nonnegative().safe(),
   openingPresetCount: z.number().int().nonnegative().max(OPENING_PRESETS_PER_PACKAGE),
 });
-export const reviewRelationTransportSchemaV1 = z.object({
+const reviewRelationTransportSchemaV1 = z.object({
   relation: z.enum(['dependency', 'conflict']),
   targetId: labelSchema,
   range: semverRangeSchema,
 });
 
-export const reviewRelationsSummaryTransportSchemaV1 = z.object({
+const reviewRelationsSummaryTransportSchemaV1 = z.object({
   dependencies: z.array(reviewRelationTransportSchemaV1).default([]),
   conflicts: z.array(reviewRelationTransportSchemaV1).default([]),
 });
@@ -389,7 +388,7 @@ const reviewPaginationShapeV1 = {
   nextOffset: z.number().int().nonnegative().safe().nullable(),
 } as const;
 
-export const reviewEntrySummaryTransportSchemaV1 = z.object({
+const reviewEntrySummaryTransportSchemaV1 = z.object({
   entryId: entryIdSchema,
   type: z.enum(['worldbook', 'character', 'regex']),
   label: labelSchema,
@@ -402,9 +401,6 @@ export const reviewEntrySummaryTransportSchemaV1 = z.object({
 
 export type ReviewEntrySummaryTransportV1 = z.infer<
   typeof reviewEntrySummaryTransportSchemaV1
->;
-export type ReviewRelationTransportV1 = z.infer<
-  typeof reviewRelationTransportSchemaV1
 >;
 export type ReviewRelationsSummaryTransportV1 = z.infer<
   typeof reviewRelationsSummaryTransportSchemaV1
@@ -420,7 +416,7 @@ const reviewAssetSummaryTransportSchemaV1 = z.object({
   asset: reviewSubmissionAssetTransportSchemaV1,
 });
 
-export const reviewSubmissionSectionQuerySchemaV1 = z.discriminatedUnion('kind', [
+const reviewSubmissionSectionQuerySchemaV1 = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('package') }),
   z.object({
     kind: z.enum(['relations', 'entries', 'styles', 'assets', 'validation', 'feedback']),
@@ -536,7 +532,7 @@ export const reviewSubmissionSectionTransportCodec = createVersionedEnvelopeCode
 export type ReviewSubmissionSectionQueryV2 = z.infer<typeof reviewSubmissionSectionQuerySchemaV2>;
 export type ReviewSubmissionSectionTransportV2 = z.infer<typeof reviewSubmissionSectionTransportSchemaV2>;
 
-export const reviewSubmissionDetailTransportSchemaV2 = reviewSubmissionDetailTransportSchemaV1.extend({
+const reviewSubmissionDetailTransportSchemaV2 = reviewSubmissionDetailTransportSchemaV1.extend({
   contentSummary: reviewSubmissionContentSummaryTransportSchemaV2,
   // Opt-in first pages reuse each shipped section contract and its existing limits.
   initialSections: z.array(reviewSubmissionSectionTransportSchemaV2).max(7)
@@ -551,7 +547,7 @@ export const reviewSubmissionDetailTransportSchemaV2 = reviewSubmissionDetailTra
     conflicts: [],
   }),
 });
-export const reviewSubmissionDetailTransportResponseSchemaV2 = createEnvelopeSchema(2, reviewSubmissionDetailTransportSchemaV2);
+const reviewSubmissionDetailTransportResponseSchemaV2 = createEnvelopeSchema(2, reviewSubmissionDetailTransportSchemaV2);
 export const reviewSubmissionDetailTransportSchemaV3 = reviewSubmissionDetailTransportSchemaV2.extend({
   decision: reviewDecisionTransportSchemaV2.nullable(),
 });
@@ -580,7 +576,6 @@ export const reviewSubmissionDetailTransportCodec = createVersionedEnvelopeCodec
     };
   },
 });
-export type ReviewSubmissionDetailTransportV2 = z.infer<typeof reviewSubmissionDetailTransportSchemaV2>;
 export type ReviewSubmissionDetailTransportV3 = z.infer<typeof reviewSubmissionDetailTransportSchemaV3>;
 
 export const reviewSubmissionEntryRawTransportSchemaV1 = z.object({
@@ -642,26 +637,8 @@ export type ReviewQueueItemTransportV1 = z.infer<
 export type ReviewQueueTransportV1 = z.infer<
   typeof reviewQueueTransportSchemaV1
 >;
-export type ReviewDecisionTransportV1 = z.infer<
-  typeof reviewDecisionTransportSchemaV1
->;
-export type ReviewSubmissionContentTransportDataV1 = Omit<
-  z.infer<typeof submissionContentDataSchemaV1>,
-  'assets'
-> & Readonly<{
-  assets: Readonly<Record<
-    string,
-    z.infer<typeof reviewSubmissionAssetTransportSchemaV1>
-  >>;
-}>;
-export type ReviewSubmissionDetailTransportV1 = z.infer<
-  typeof reviewSubmissionDetailTransportSchemaV1
->;
 export type ReviewResolutionSummaryTransportV1 = z.infer<
   typeof reviewResolutionSummaryTransportSchemaV1
->;
-export type ReviewValidationEvidenceTransportV1 = z.infer<
-  typeof reviewValidationEvidenceTransportSchemaV1
 >;
 export type ReviewDiffMetadataTransportV1 = z.infer<
   typeof reviewDiffMetadataTransportSchemaV1
@@ -680,9 +657,6 @@ export type ReviewDecisionRequestCommandV1 = z.infer<
 >;
 export type AuthorSubmissionRejectionTransportV1 = z.infer<
   typeof authorSubmissionRejectionTransportSchemaV1
->;
-export type CreateAuthorRejectedRevisionCommandV1 = z.infer<
-  typeof createAuthorRejectedRevisionCommandSchemaV1
 >;
 export type CreateAuthorRejectedRevisionRequestCommandV1 = z.infer<
   typeof createAuthorRejectedRevisionRequestCommandSchemaV1

@@ -53,18 +53,18 @@ import type { MaterializedOpeningDirectoryByteFetcher } from './opening-director
 const REGISTRY_CURRENT_BODY_TIMEOUT_MILLISECONDS = 30_000;
 const REGISTRY_IMMUTABLE_OBJECT_TIMEOUT_MILLISECONDS = 30_000;
 
-export const WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES = Object.freeze({
+const WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES = Object.freeze({
   publicBlobOrigin: 'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
   publicKeyRegistry: 'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
   deployment: WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
 } as const);
 
-export type WorkshopMaterializedRegistryEnvironmentVariable =
+type WorkshopMaterializedRegistryEnvironmentVariable =
   typeof WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES[
     keyof typeof WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES
   ];
 
-export class WorkshopMaterializedRegistryRuntimeConfigurationError extends Error {
+class WorkshopMaterializedRegistryRuntimeConfigurationError extends Error {
   readonly code = 'WORKSHOP_MATERIALIZED_REGISTRY_RUNTIME_CONFIGURATION_INVALID' as const;
 
   constructor(readonly variableName: WorkshopMaterializedRegistryEnvironmentVariable) {
@@ -75,13 +75,13 @@ export class WorkshopMaterializedRegistryRuntimeConfigurationError extends Error
 
 export type WorkshopMaterializedRegistryFetch = WorkshopRegistryFetch;
 
-export type WorkshopMaterializedRegistryRuntime = Readonly<{
+type WorkshopMaterializedRegistryRuntime = Readonly<{
   loadSnapshot: MaterializedRegistryReader;
   fetchReleaseDocumentBytes: MaterializedReleaseDocumentByteFetcher;
   fetchOpeningDirectoryBytes: MaterializedOpeningDirectoryByteFetcher;
 }>;
 
-export type WorkshopMaterializedRegistryRuntimeOptions = Readonly<{
+type WorkshopMaterializedRegistryRuntimeOptions = Readonly<{
   environment?: Readonly<Record<string, string | undefined>>;
   fetch?: WorkshopMaterializedRegistryFetch;
   currentPointerStore?: WorkshopBlobReadStorePort<'private'>;

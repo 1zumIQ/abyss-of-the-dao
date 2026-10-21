@@ -243,7 +243,7 @@ function addExactPermutationIssues(
   }
 }
 
-export const releaseDocumentAssetSchemaV1 = z.strictObject({
+const releaseDocumentAssetSchemaV1 = z.strictObject({
   ...releaseDocumentAssetBaseSchema.shape,
   normalizerVersion: workshopImageNormalizerVersionSchema,
   blurDataURL: workshopImageBlurDataUrlSchema,
@@ -280,15 +280,15 @@ const releaseDocumentObjectSchemaV2 = z.strictObject({
 export const releaseDocumentWireSchemaV2 = createRegistryLosslessCanonicalWireSchema(
   releaseDocumentObjectSchemaV2, { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
 );
-export type ReleaseDocumentWireV2 = z.infer<typeof releaseDocumentWireSchemaV2>;
+type ReleaseDocumentWireV2 = z.infer<typeof releaseDocumentWireSchemaV2>;
 export type ReleaseDocumentPersistedWire = ReleaseDocumentWireV1 | ReleaseDocumentWireV2;
 
 export const releaseDocumentPersistedWireSchema = z.union([releaseDocumentWireSchemaV1, releaseDocumentWireSchemaV2]);
 
 export type ReleaseDocumentEntryV1 = z.infer<typeof releaseDocumentEntrySchema>;
-export type ReleaseDocumentAssetV1 = z.infer<typeof releaseDocumentAssetSchemaV1>;
+type ReleaseDocumentAssetV1 = z.infer<typeof releaseDocumentAssetSchemaV1>;
 export type ReleaseDocumentWireV1 = z.infer<typeof releaseDocumentWireSchemaV1>;
-export type ReleaseDocumentAsset = ReleaseDocumentAssetV1;
+type ReleaseDocumentAsset = ReleaseDocumentAssetV1;
 export type ReleaseDocument = ReleaseDocumentWireV2;
 export type ReleaseDocumentWireSchemaVersion = 1 | 2;
 

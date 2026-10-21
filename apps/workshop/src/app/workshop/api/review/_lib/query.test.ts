@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  encodeWorkshopReviewQueueCursor,
-  parseWorkshopReviewQueueQuery,
-} from './query';
+import { encodeCanonicalCursor } from '@/app/workshop/api/_lib/canonical-cursor';
+import { reviewQueueCursorSchemaV1 } from '@/modules/review/domain';
+
+import { parseWorkshopReviewQueueQuery } from './query';
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const cursor = {
@@ -22,7 +22,7 @@ describe('Workshop review queue query', () => {
       data: { packageType: 'all', cursor: null, limit: 30 },
     });
 
-    const encodedCursor = encodeWorkshopReviewQueueCursor(cursor);
+    const encodedCursor = encodeCanonicalCursor(cursor, reviewQueueCursorSchemaV1);
     expect(parseWorkshopReviewQueueQuery(queueRequest(
       `?schemaVersion=1&packageType=mod&limit=100&cursor=${encodedCursor}`,
     ))).toEqual({

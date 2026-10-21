@@ -48,7 +48,7 @@ type PackageInput = Readonly<{ packageId: string }>;
 type ReleaseInput = Readonly<{ packageId: string; version: string }>;
 type PublisherInput = Readonly<{ publisherId: string }>;
 
-export type MaterializedRegistryPublicReader = Readonly<{
+type MaterializedRegistryPublicReader = Readonly<{
   listPackages: (query: PackageListQueryV1) => Promise<PackageListResponseDataV1>;
   getLatestPackage: (input: PackageInput) => Promise<PublicPackageDetailV2>;
   getReleaseHistory: (input: PackageInput) => Promise<PublicReleaseHistoryV1>;
@@ -70,7 +70,7 @@ export type MaterializedRegistryPublicReader = Readonly<{
   ) => Promise<RegistryTargetsResponseDataV1>;
 }>;
 
-export type MaterializedRegistryPublicReaderOptions = Readonly<{
+type MaterializedRegistryPublicReaderOptions = Readonly<{
   loadSnapshot: MaterializedRegistryReader;
   fetchReleaseDocumentBytes: MaterializedReleaseDocumentByteFetcher;
 }>;

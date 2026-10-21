@@ -22,7 +22,7 @@ export class RegistryClientProfileLimitExceededError extends RangeError {
   }
 }
 
-export type RegistryPreviewClosureBudgetUsageV1 = Readonly<{
+type RegistryPreviewClosureBudgetUsageV1 = Readonly<{
   releases: number;
   releaseDocumentBytes: number;
   entries: number;

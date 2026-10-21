@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
 import {
-  packageListQueryEnvelopeSchemaV1,
-  publisherPackageListQueryEnvelopeSchemaV1,
+  packageListQueryCodec,
+  publisherPackageListQueryCodec,
 } from '@/modules/registry/domain';
 import {
   consumerDirectoryPageEnvelopeSchemaV1,
@@ -28,12 +28,12 @@ export const workshopConsumerRegistryQuerySchemaV1 = z.discriminatedUnion(
   [
     z.object({
       kind: z.literal('directory'),
-      query: packageListQueryEnvelopeSchemaV1,
+      query: packageListQueryCodec.currentSchema,
     }),
     z.object({
       kind: z.literal('publisher'),
       publisherId: z.string().min(1).max(512),
-      query: publisherPackageListQueryEnvelopeSchemaV1,
+      query: publisherPackageListQueryCodec.currentSchema,
     }),
     z.object({
       kind: z.literal('latest-package'),

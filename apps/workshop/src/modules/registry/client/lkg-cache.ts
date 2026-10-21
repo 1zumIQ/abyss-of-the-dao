@@ -1,6 +1,5 @@
 import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -14,7 +13,7 @@ import {
 
 import { readRegistryResponseBytesWithinLimit } from './bounded-response';
 
-export const WorkshopRegistryLkgPointerSchemaVersion = 1 as const;
+const WorkshopRegistryLkgPointerSchemaVersion = 1 as const;
 
 const workshopRegistryLkgPointerDataSchemaV1 = z.object({
   trustDomain: registryTrustDomainSchema,
@@ -22,16 +21,9 @@ const workshopRegistryLkgPointerDataSchemaV1 = z.object({
   indexSha256: registrySha256Schema,
 });
 
-const workshopRegistryLkgPointerSchemaV1 = createEnvelopeSchema(
-  WorkshopRegistryLkgPointerSchemaVersion,
-  workshopRegistryLkgPointerDataSchemaV1,
-);
-
-export const workshopRegistryLkgPointerCodec = createVersionedEnvelopeCodec({
+export const workshopRegistryLkgPointerCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WorkshopRegistryLkgPointerSchemaVersion,
   dataSchema: workshopRegistryLkgPointerDataSchemaV1,
-  persistedSchema: workshopRegistryLkgPointerSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 export type WorkshopRegistryLkgPointer = Readonly<
@@ -53,13 +45,13 @@ export type WorkshopRegistryCacheStorage = Readonly<{
   ): Promise<Output>;
 }>;
 
-export type WorkshopRegistryLkgStoredBytes = Readonly<{
+type WorkshopRegistryLkgStoredBytes = Readonly<{
   pointer: WorkshopRegistryLkgPointer;
   descriptorBytes: Uint8Array;
   indexBytes: Uint8Array;
 }>;
 
-export type WorkshopRegistryLkgWrite = WorkshopRegistryLkgStoredBytes;
+type WorkshopRegistryLkgWrite = WorkshopRegistryLkgStoredBytes;
 
 const CACHE_KEY_ORIGIN = 'https://workshop-registry-cache.invalid';
 const POINTER_MAX_BYTES = 4 * 1_024;

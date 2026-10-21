@@ -19,7 +19,7 @@ const workshopRegistryTransportErrorCodeSchema = z.enum([
   'SERVICE_UNAVAILABLE',
 ]);
 
-export const workshopRegistryHttpErrorSchemaV1 = createEnvelopeSchema(
+const workshopRegistryHttpErrorSchemaV1 = createEnvelopeSchema(
   WorkshopRegistryProtocolSchemaVersion,
   z.object({
     code: workshopRegistryTransportErrorCodeSchema,
@@ -27,7 +27,7 @@ export const workshopRegistryHttpErrorSchemaV1 = createEnvelopeSchema(
   }),
 );
 
-export type WorkshopRegistryHttpErrorCode = z.infer<
+type WorkshopRegistryHttpErrorCode = z.infer<
   typeof workshopRegistryTransportErrorCodeSchema
 >;
 
@@ -83,8 +83,4 @@ export function projectWorkshopRegistryHttpError(
   }
   const response = workshopRegistryHttpError(code);
   return Object.freeze({ response, code, status: response.status });
-}
-
-export function mapWorkshopRegistryHttpError(error: unknown): Response {
-  return projectWorkshopRegistryHttpError(error).response;
 }

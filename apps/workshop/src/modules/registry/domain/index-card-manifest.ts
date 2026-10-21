@@ -65,7 +65,7 @@ export const registryCardManifestSchemaV4 = z.strictObject({
   entries: z.array(entrySchema),
 });
 
-export type RegistryCardManifestV4 = z.infer<typeof registryCardManifestSchemaV4>;
+type RegistryCardManifestV4 = z.infer<typeof registryCardManifestSchemaV4>;
 type CompactEntry = z.infer<typeof entrySchema>;
 
 function compactEntry(entry: ManagedEntryDefinitionV1): CompactEntry {
