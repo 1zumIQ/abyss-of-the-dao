@@ -10,7 +10,7 @@ import { catalogDataPackageRoot, catalogDataPath } from '@daoyuan/catalog-data/p
 import {
   readImageAssetManifest,
   type ImageAssetManifest,
-} from './sync-r2-images';
+} from './image-manifest';
 
 const execFileAsync = promisify(execFile);
 

@@ -7,11 +7,11 @@ import {
   parseImageCleanupArgs,
 } from './clean-r2-images';
 import {
-  buildImageAssetKey,
   createImageAssetManifest,
   createImageProfileFingerprint,
   type ImageAssetManifest,
-} from './sync-r2-images';
+} from './image-manifest';
+import { buildImageAssetKey } from './sync-r2-images';
 
 const referencedKey = buildImageAssetKey({
   name: '林若悠',
