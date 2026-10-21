@@ -87,9 +87,11 @@ package release. Tavern Helper and its provided APIs retain their own lifecycle;
 they are not vendored into each package or frozen by its signature.
 
 The [script security review](./workshop-script-security-review.md) adds advisory
-analysis of the frozen submission before a human decision. It owns analysis
-timing, tool failures and audit evidence; deterministic publishing validation
-retains its existing authority.
+analysis of frozen submissions containing script entries before a human
+decision. Packages without script entries skip AI review and retain their
+existing review flow. The security review spec owns analysis timing, tool
+failures and audit evidence; deterministic publishing validation retains its
+existing authority.
 
 ## Preview, installation and local state
 
