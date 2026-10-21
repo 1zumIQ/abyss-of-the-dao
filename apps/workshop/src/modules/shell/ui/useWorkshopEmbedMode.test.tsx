@@ -2,12 +2,9 @@
 
 import { render, renderHook } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
-  WorkshopEmbedModeSwitch,
-  getServerWorkshopEmbedMode,
-  getWorkshopEmbedMode,
   resolveWorkshopEmbedMode,
   useWorkshopEmbedMode,
   useWorkshopSafeAreaOwner,
@@ -69,36 +66,18 @@ describe('useWorkshopEmbedMode', () => {
   });
 });
 
-describe('WorkshopEmbedModeSwitch', () => {
+describe('SSR / server contract', () => {
   beforeEach(() => restoreWindowParent());
   afterEach(() => restoreWindowParent());
 
-  it('renders the independent branch on the canonical Workshop deployment', () => {
-    const embed = vi.fn(() => <em>embed branch</em>);
-    const independent = vi.fn(() => <em>independent branch</em>);
-    const { container } = render(
-      <WorkshopEmbedModeSwitch embed={embed} independent={independent} />,
-    );
-    expect(container.textContent).toContain('independent branch');
-    expect(embed).not.toHaveBeenCalled();
-  });
-
-  it('renders the embed branch when window.parent is a separate frame', () => {
+  it('renders independent server markup inside an iframe to avoid hydration mismatch', () => {
     setWindowParent({ postMessage: () => undefined });
-    const embed = vi.fn(() => <em>embed branch</em>);
-    const independent = vi.fn(() => <em>independent branch</em>);
-    const { container } = render(
-      <WorkshopEmbedModeSwitch embed={embed} independent={independent} />,
-    );
-    expect(container.textContent).toContain('embed branch');
-    expect(independent).not.toHaveBeenCalled();
-  });
-});
-
-describe('SSR / server contract', () => {
-  it('defaults to independent for the initial server markup to avoid hydration mismatch', () => {
-    expect(getServerWorkshopEmbedMode()).toBe('independent');
-    expect(getWorkshopEmbedMode()).toBe('independent');
+    function Mode() {
+      return <output>{useWorkshopEmbedMode()}</output>;
+    }
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(<Mode />);
+    expect(container.textContent).toBe('independent');
   });
 });
 

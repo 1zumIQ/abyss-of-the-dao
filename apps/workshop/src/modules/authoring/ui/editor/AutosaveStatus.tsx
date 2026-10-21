@@ -13,7 +13,7 @@ import {
   WorkshopOverlayHeader, WorkshopOverlayBody, WorkshopOverlayFooter,
 } from '@/modules/shell/ui/WorkshopOverlay';
 
-import { ConfirmDialog } from '../components/confirm-dialog';
+import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
 import { presentDraftSaveMessage } from '../failures';
 import {
   useDraftCoordinatorSelector,

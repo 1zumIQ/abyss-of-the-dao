@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import { AdministrationCleanupData } from '@/modules/administration/ui';
+import { AdministrationCleanupData } from '@/modules/administration/ui/data/AdministrationCleanupData';
 
 import { parseCleanupAdministrationQueries } from '../_lib/cleanup-query';
 

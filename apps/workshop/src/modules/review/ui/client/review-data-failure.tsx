@@ -8,9 +8,6 @@ import { messages } from '@/modules/review/ui/client/messages';
 
 import { Button } from '@daoyuan/ui/button';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
-
-import { workshopDataAccessKind } from '@/modules/client-data';
 import {
   WorkshopDataFailure,
 } from '@/modules/shell/ui/WorkshopDataFailure';
@@ -21,7 +18,7 @@ import type { ReactNode } from 'react';
 
 export function ReviewDataFailure({
   error,
-  notFoundWhenMissing = false,
+  notFoundWhenMissing,
   onRetry,
   returnTo,
   scopeLabel,
@@ -37,13 +34,10 @@ export function ReviewDataFailure({
   contextDescription?: string;
 }>) {
   const translateCopy = useTranslations(messages);
-  if (
-    notFoundWhenMissing
-    && workshopDataAccessKind(error) === 'not_found'
-  ) notFound();
   return (
     <WorkshopDataFailure
       error={error}
+      notFoundWhenMissing={notFoundWhenMissing}
       fallbackTitle={fallbackTitle}
       contextDescription={contextDescription}
       forbiddenActions={(

@@ -5,6 +5,7 @@ import { CircleAlert, ShieldCheck } from 'lucide-react';
 import { messages } from '@/modules/shell/ui/messages';
 
 
+import { notFound } from 'next/navigation';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 import {
@@ -32,6 +33,8 @@ export type WorkshopDataFailureProps = Readonly<{
   forbiddenActions?: ReactNode;
   forbiddenDescription: string;
   forbiddenTitle: string;
+  /** Render the route's not-found page when the record itself is missing. */
+  notFoundWhenMissing?: boolean;
   onRetry: () => void | Promise<unknown>;
   returnTo: string;
   scopeLabel: string;
@@ -194,6 +197,7 @@ export function WorkshopDataFailure({
   forbiddenActions,
   forbiddenDescription,
   forbiddenTitle,
+  notFoundWhenMissing = false,
   onRetry,
   returnTo,
   scopeLabel,
@@ -201,6 +205,7 @@ export function WorkshopDataFailure({
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const kind = workshopDataFailureKind(error);
+  if (notFoundWhenMissing && kind === 'not_found') notFound();
   let title: string;
   let description: ReactNode;
   let action: ReactNode;

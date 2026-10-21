@@ -18,7 +18,6 @@ import { ResolutionEvidence } from '@/modules/review/ui/display/ResolutionEviden
 import { ReviewDecision } from '@/modules/review/ui/display/ReviewDecision';
 import { ReviewHero } from '@/modules/review/ui/display/ReviewHero';
 import { ReviewIndexNav } from '@/modules/review/ui/display/ReviewIndexNav';
-import { ReviewNotice } from '@/modules/review/ui/review-notice';
 import { ReviewPage } from '@/modules/review/ui/review-page';
 import {
   reviewPublicationPagePath,
@@ -301,14 +300,14 @@ export function ReviewSubmissionData({
                       />
                     ) : null}
                   </PublicationStatus>
-                  <ReviewNotice>
+                  <p className="c-review-note">
                     <WorkshopNavigationLink
                       href={reviewPublicationPagePath(
                         publication.releasePublicationId,
                       )}
                     >
                       {translateCopy("reviewsubmissiondata.openSeparatePublicationRecord")}</WorkshopNavigationLink>
-                  </ReviewNotice>
+                  </p>
                 </>
               ) : publicationId !== null ? (
                 <ReviewInlineDataState

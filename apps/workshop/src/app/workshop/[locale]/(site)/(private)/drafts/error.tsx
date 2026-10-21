@@ -3,7 +3,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 
 
-import { WorkshopRouteError } from '@/modules/shell/ui';
+import { WorkshopRouteError } from '@/modules/shell/ui/WorkshopRouteError';
 
 export default function DraftEditorError({
   error,

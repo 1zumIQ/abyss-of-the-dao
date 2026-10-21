@@ -1,8 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import {
-  AdministrationCardManifestData,
-} from '@/modules/administration/ui';
+import { AdministrationCardManifestData } from '@/modules/administration/ui/data/AdministrationCardManifestData';
 import { parseCardManifestCoreVersion } from '../_lib/query';
 
 export default async function CardManifestAdministrationPage({

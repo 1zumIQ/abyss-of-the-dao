@@ -30,7 +30,7 @@ import {
 } from '@/platform/browser/session-history';
 
 import { getEditorShell } from '../api/editor-shell';
-import { ConfirmDialog } from '../components/confirm-dialog';
+import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
 import { DraftWebMcpProvider } from '../webmcp/DraftWebMcpProvider';
 import type { DraftReleaseCommandResult } from './release-command';
 import {

@@ -27,7 +27,7 @@ import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
 
 import { convertEntry, deleteEntry, getEntry, updateEntry } from '../../api/entries';
 import { presentDraftSaveMessage } from '../../failures';
-import { ConfirmDialog } from '../../components/confirm-dialog';
+import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
 import { useAutosave, useDraftCoordinator, useDraftSection } from '../../state';
 import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
 import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';

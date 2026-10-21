@@ -1,9 +1,7 @@
 import { publisherIdSchema } from '@/modules/content/domain';
 import { notFound } from 'next/navigation';
 
-import {
-  AdministrationPublisherDetailData,
-} from '@/modules/administration/ui';
+import { AdministrationPublisherDetailData } from '@/modules/administration/ui/data/AdministrationPublisherDetailData';
 import { parsePublisherAdministrationDetailQueries } from '../../_lib/query';
 
 export default async function PublisherAdministrationDetailPage({
