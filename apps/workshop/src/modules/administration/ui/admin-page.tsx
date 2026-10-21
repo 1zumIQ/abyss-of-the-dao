@@ -6,7 +6,7 @@ import { Button } from '@daoyuan/ui/button';
 import { ArrowLeft, Compass } from 'lucide-react';
 
 import { publicPageRoute } from '@/platform/navigation/public-page-route';
-import { WorkshopLandingPageIntro } from '@/modules/shell/ui';
+import { WorkshopLandingPageIntro } from '@/modules/shell/ui/WorkshopLandingPageIntro';
 import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLink';
 import { messages as dataMessages } from './data/messages';
 

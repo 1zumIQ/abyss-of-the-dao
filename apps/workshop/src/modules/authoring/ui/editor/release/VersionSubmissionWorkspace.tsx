@@ -48,7 +48,7 @@ import {
   type DraftDiagnosticOperation,
 } from '../../state';
 import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
-import { ConfirmDialog } from '../../components/confirm-dialog';
+import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
 import { DashboardStatusProgress } from '../../dashboard/DashboardStatusProgress';
 import { formatAbsoluteTime, formatRelativeTime } from '../../dashboard/format';
 import { useAuthoringValidation } from '../AuthoringIssues';

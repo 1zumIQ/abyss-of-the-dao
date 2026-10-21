@@ -33,7 +33,7 @@ import {
   moveByOffset,
   reorderByIdentity,
 } from '../../components/sortable-list';
-import { ConfirmDialog } from '../../components/confirm-dialog';
+import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
 import {
   createEntry,
   deleteEntries,

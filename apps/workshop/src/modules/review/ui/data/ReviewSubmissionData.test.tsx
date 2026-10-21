@@ -61,9 +61,6 @@ vi.mock('@/modules/review/ui/display/ReviewHero', () => ({
 vi.mock('@/modules/review/ui/display/ReviewIndexNav', () => ({
   ReviewIndexNav: () => <nav>index nav</nav>,
 }));
-vi.mock('@/modules/review/ui/review-notice', () => ({
-  ReviewNotice: ({ children }: { children: ReactNode }) => <>{children}</>,
-}));
 vi.mock('@/modules/review/ui/review-page', () => ({
   ReviewPage: ({ children }: { children: ReactNode }) => <main>{children}</main>,
 }));

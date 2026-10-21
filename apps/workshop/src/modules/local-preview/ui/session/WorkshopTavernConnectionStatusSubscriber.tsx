@@ -7,9 +7,7 @@ import { useThemeMode } from '@daoyuan/ui/theme';
 import {
   getBrowserWorkshopTavernBridgeClient,
 } from '@/modules/local-preview/client/tavern-bridge';
-import {
-  WorkshopTavernSessionControls,
-} from '@/modules/shell/ui';
+import { WorkshopTavernSessionControls } from '@/modules/shell/ui/WorkshopTavernSessionControls';
 
 /**
  * The app shell renders this leaf only for an embed document, so it owns the

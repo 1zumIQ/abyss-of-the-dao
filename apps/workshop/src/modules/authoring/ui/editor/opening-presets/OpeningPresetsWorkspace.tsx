@@ -17,7 +17,7 @@ import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@/modules/content/domain';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
 import { getOpeningPresets, saveOpeningPresets, type OpeningPresetsValue } from '../../api/opening-presets';
-import { ConfirmDialog } from '../../components/confirm-dialog';
+import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
 import { moveByOffset } from '../../components/sortable-list';
 import { presentDraftSaveMessage } from '../../failures';
 import { useAutosave, useDraftSection } from '../../state';

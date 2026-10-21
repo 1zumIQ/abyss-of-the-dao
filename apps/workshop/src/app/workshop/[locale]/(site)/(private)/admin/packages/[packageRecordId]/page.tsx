@@ -3,9 +3,7 @@ import { notFound } from 'next/navigation';
 import {
   workshopModerationPackageRecordIdSchema,
 } from '@/modules/moderation/domain';
-import {
-  AdministrationPackageReleasesData,
-} from '@/modules/administration/ui';
+import { AdministrationPackageReleasesData } from '@/modules/administration/ui/data/AdministrationPackageReleasesData';
 import {
   parsePackageReleaseGovernancePageQuery,
 } from '../../_lib/package-release-governance-query';

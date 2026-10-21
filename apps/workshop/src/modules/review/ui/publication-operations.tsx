@@ -10,6 +10,7 @@ import type {
 } from '@/modules/publication/domain/browser-transport';
 import { reviewPublicationPagePath } from '@/modules/review/ui/routes';
 import { WorkshopListPager } from '@/modules/shell/ui/WorkshopListPager';
+import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLink';
 
 import { ReviewBadge as Badge } from './display/ReviewBadge';
 import {
@@ -18,7 +19,6 @@ import {
   PublicationFailureNotice,
 } from './display/PublicationFailureNotice';
 import { formatAbsoluteTime, formatRelativeTime } from './display/format';
-import { ReviewNavigationLink } from './review-navigation-link';
 
 export function PublicationOperations({
   operations,
@@ -79,11 +79,11 @@ export function PublicationOperations({
                     ) : null}
                   </div>
                   <div className="c-review-row__actions">
-                    <ReviewNavigationLink
+                    <WorkshopNavigationLink
                       className="c-button c-button--outline"
                       href={reviewPublicationPagePath(operation.releasePublicationId)}
                     >
-                      {translateCopy("publicationoperations.viewDetails")}</ReviewNavigationLink>
+                      {translateCopy("publicationoperations.viewDetails")}</WorkshopNavigationLink>
                     {renderRetry(operation)}
                   </div>
                 </li>

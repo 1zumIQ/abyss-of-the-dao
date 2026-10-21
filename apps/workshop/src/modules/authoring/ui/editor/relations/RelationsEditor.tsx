@@ -68,7 +68,7 @@ type RelationLocator = Readonly<{
 
 const RELATION_SEARCH_RESULTS_ID = 'relation-search-results';
 
-export function isValidRelationRange(range: string): boolean {
+function isValidRelationRange(range: string): boolean {
   return range.length > 0 && semver.validRange(range) !== null;
 }
 
@@ -77,11 +77,11 @@ export function isValidRelationRange(range: string): boolean {
  * interaction state so an incomplete range survives autosave, navigation, and
  * revision conflicts without becoming a second value source.
  */
-export function relationRangeShowsError(range: string, touched: boolean): boolean {
+function relationRangeShowsError(range: string, touched: boolean): boolean {
   return touched && !isValidRelationRange(range);
 }
 
-export function updateRelationRangeValue(
+function updateRelationRangeValue(
   value: RelationsValue,
   kind: RelationKind,
   targetId: string,
@@ -142,11 +142,11 @@ function rangeFor(
   return mode === 'compatible' ? `^${version}` : version;
 }
 
-export function relationFieldId(relation: RelationLocator): string {
+function relationFieldId(relation: RelationLocator): string {
   return `relation-${relation.kind}-${encodeURIComponent(relation.targetId)}`;
 }
 
-export function relationRemoveButtonId(
+function relationRemoveButtonId(
   relationKind: RelationKind,
   targetId: string,
 ): string {
