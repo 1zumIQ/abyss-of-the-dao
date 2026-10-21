@@ -4,6 +4,9 @@
 >
 > Decision timing and failure handling clarified on 2026-10-20.
 >
+> Durable Object execution, parallel tool stages, direct Workflow classification
+> and the Agent bypass threshold clarified on 2026-10-21.
+>
 > Related feature: [Workshop package scripts](./workshop-package-scripts.md).
 >
 > Decision: [Add native character scripts as Workshop entries](../../decisions/2026-10-19-workshop-package-scripts.md).
@@ -30,10 +33,12 @@ requirements.
 
 | Concern | Behavior |
 | --- | --- |
-| Trigger | A frozen Submission containing script entries, after existing Validation and before normal human review. Draft autosave does not trigger analysis. |
-| Tool execution | JS-X-Ray, webcrack and the review client run in a Cloudflare Sandbox. |
-| Classification | Clef uses the Cloudflare Workers AI API. It supplies categories and review priorities. |
-| Agent | Uses an API supplied by the operator. Attempt review for every script-bearing submission, regardless of Clef classification; unavailable source or runtime is reported as incomplete analysis. |
+| Trigger | A frozen Submission containing script entries, after existing Validation and before normal human review. Draft autosave and packages without script entries do not trigger analysis or model calls. |
+| Orchestration | Keep one review Workflow for prechecks, deterministic analysis stages, failure handling and final settlement. The Agent does not choose which required stages to attempt. |
+| Tool execution | Original-source JS-X-Ray scanning and optional webcrack run in parallel in a Cloudflare Sandbox. JS-X-Ray scanning of derived code waits for webcrack output. |
+| Classification | The Workflow calls Clef directly through its Workers AI binding inside a `step.do()`. It supplies categories, review priorities and scores for the Agent bypass decision. |
+| Agent | Runs in a Cloudflare Durable Object using the Agents SDK and an API supplied by the operator. The Workflow attempts Agent review unless the bypass condition below is met; unavailable source or runtime is reported as incomplete analysis. |
+| Agent bypass | Use one configurable threshold in `[0, 1]`. The first version sets it to `1` and requires a strictly greater bypass score, so no script-bearing submission skips the Agent. Tune later using recorded scores and review outcomes. |
 | Decision timing | While analysis is `pending` or `running`, reviewers may inspect the submission and progress but cannot approve or reject. Both actions become available at `completed` or `failed`. |
 | High-risk model findings | Advisory evidence. An authorized human reviewer may still approve. |
 | Analysis failure | Show the incomplete checks and failure stage. Human review and approval may continue; record the analysis state at the time of the decision. |
@@ -41,72 +46,137 @@ requirements.
 
 ## Processing flow
 
-```text
-Existing Validation -> Frozen Submission
-                              |
-                    Sandbox: JS-X-Ray
-                              |
-                  webcrack when useful
-                  + scan analysis output
-                              |
-                   Clef classification
-                              |
-                       Agent review
-                              |
-                 Saved report or partial evidence
-                              |
-                Human decision after analysis ends
-                              |
-                    Existing publication
+```mermaid
+flowchart TD
+    V[Existing Validation] --> S[Frozen Submission]
+    S --> P{Contains script entries?}
+    P -->|No| H[Existing human review]
+    P -->|Yes| W[Review Workflow: prechecks]
+    W --> X[Sandbox: JS-X-Ray on original source]
+    W --> B[Sandbox: webcrack when useful]
+    B -->|Derived output| D[Sandbox: JS-X-Ray on derived code]
+    B -->|Failed or not applicable| E[Workflow: collect evidence and stage outcomes]
+    X --> E
+    D --> E
+    E --> C[Workflow step: Clef via Workers AI binding]
+    C --> G{Agent bypass condition met?}
+    G -->|No: always in the first version| A[Durable Object: Agent review]
+    G -->|Yes: record threshold bypass| R[Workflow: save report and settle analysis]
+    A --> R
+    R --> H
+    H --> U[Existing publication]
 ```
 
-1. Read the frozen submission and its script entries, including code, initial
-   `data`, button configuration and the existing author description/README.
-   Do not read a later mutable draft as the review subject.
-2. Run JS-X-Ray against original code to collect suspicious patterns, imports,
-   URLs and source locations.
-3. Use webcrack when packed, minified or obfuscated code benefits from a readable
-   representation. Scan the resulting analysis code as well. Keep the original
-   code and each derived view distinguishable.
-4. Send code and collected evidence to Clef for a fixed set of behavior/risk
-   categories and probabilities. Classification guides the Agent; it does not
-   skip the Agent or grant approval.
-5. Give the Agent the original source, useful analysis views, findings, author
-   intent and concise Tavern Helper API context. Require findings to identify
-   the relevant script, source/view location, evidence and reason. Distinguish
-   demonstrated behavior from a hypothesis requiring human judgment.
-6. Save the report and show it in the existing review page. Normal processing
-   supplies this report before the human decision. If a stage fails, retain
-   available evidence and identify what was not completed; never present that
-   result as a clean scan.
+Packages without script entries keep the existing review flow: no analysis
+record, review Workflow, Sandbox startup, Clef call or Agent call is needed.
+
+1. The review Workflow performs prechecks and reads the frozen submission's
+   script entries, including code, initial `data`, button configuration and the
+   existing author description/README. Do not read a later mutable draft as the
+   review subject. Existing publishing Validation retains its own checks.
+2. Start original-source JS-X-Ray scanning and, when useful, webcrack in parallel.
+   The original scan collects suspicious patterns, imports, URLs and source
+   locations. The webcrack branch handles packed, minified or obfuscated code;
+   it does not depend on the original scan succeeding or reporting a finding.
+3. After webcrack produces output, scan the derived code and unpacked modules
+   with JS-X-Ray. Keep original and derived views and their locations distinct.
+   The Workflow waits for both branches to settle, retaining each result or
+   failure independently before proceeding.
+4. In a separate `step.do()`, call `this.env.AI.run("@cf/cloudflare/clef", ...)`
+   directly with code and collected evidence for the fixed behavior/risk
+   questions. No separate Worker proxy or Sandbox model call is needed.
+5. Evaluate the Agent bypass condition below. Unless it is met, invoke the Agent
+   in its Durable Object with the original source, useful analysis views,
+   findings, author intent and concise Tavern Helper API context. Require
+   findings to identify the relevant script, source/view location, evidence and
+   reason. Distinguish demonstrated behavior from a hypothesis requiring human
+   judgment. A bypass retains the tool and classifier evidence and explicitly
+   records that Agent review did not run.
+6. The Workflow saves the report and settles the analysis state for the existing
+   review page. Normal processing supplies this report before the human
+   decision. If a stage fails, retain available evidence and identify what was
+   not completed; never present that result as a clean scan.
 
 An individual tool failure does not short-circuit the remaining analysis.
 If JS-X-Ray or webcrack fails, continue with the original source and available
 evidence. If Clef fails, still attempt Agent review without its classifications.
-Keep the attempt `running` while remaining stages are being attempted; settle it
-as `failed` with partial evidence if a stage failed or could not be attempted.
+These failures make the attempt ineligible for threshold bypass. Keep the attempt
+`running` while remaining stages are being attempted; settle it as `failed` with
+partial evidence if a stage failed or could not be attempted.
 Skipping optional webcrack because it is not useful is not a failure. If the
-runtime or original source is unavailable, record which stages could not be
-attempted and settle the attempt as `failed`; do not claim that Agent review
-took place.
+Sandbox is unavailable, record the unavailable tool stages and still attempt
+Clef and Agent review with frozen source and evidence available outside the
+Sandbox. If original source or the Agent runtime is unavailable, record which
+stages could not be attempted and settle the attempt as `failed`; do not claim
+that Agent review took place when it could not run.
 
 webcrack may evaluate code fragments while decoding obfuscation. That work stays
 inside the Sandbox and does not become a full-script behavioral test. Derived
 code is review material only: it never replaces the frozen or published source.
 
+## Agent bypass threshold
+
+Derive one submission-wide score from Clef's probabilities for the configured
+security/publishing-risk questions across every script entry:
+
+```text
+bypassScore = 1 - max(riskProbabilities)
+bypassAgent = preAgentAnalysisComplete && bypassScore > agentBypassThreshold
+```
+
+Use risk questions about the publishing policy, not ordinary behavior labels
+such as network access or variable writes. The maximum retains the strongest
+risk signal across scripts; low scores elsewhere cannot average it away.
+`bypassScore` is a routing score in `[0, 1]`, not a calibrated probability that
+the submission is safe.
+
+`preAgentAnalysisComplete` requires all applicable tool stages and Clef to have
+succeeded, with valid risk probabilities and complete input coverage for every
+script. Missing/invalid scores, failed stages or truncated/incomplete analysis
+prevent bypass. Skipping webcrack because it is not applicable does not make the
+analysis incomplete.
+
+Set `agentBypassThreshold` to `1` in the first version. The comparison is strictly
+`>`, so even a score of `1` still runs the Agent. There is no additional enable
+flag. Later, an operator may lower this one threshold using the logs and
+telemetry described below. Capture the effective threshold and review
+configuration for each attempt; later changes apply to new attempts only.
+
+A threshold bypass skips only Agent review. It does not approve a submission,
+bypass publishing Validation or remove human review. When all other applicable
+stages succeeded, the Workflow may settle the analysis as `completed` with an
+explicit Agent-bypassed reason; no new overall analysis status is needed.
+
+Record per-script risk probabilities, the aggregate bypass score, effective
+threshold, model/question configuration and the run/bypass decision with its
+reason in the existing analysis report. Correlate these with Agent findings and
+human review outcomes through the existing attempt identity. Use existing logs
+and telemetry for score distributions, failures, latency and model usage; keep
+source and detailed evidence in access-controlled report storage. The first
+version's full Agent coverage supplies comparison data for later threshold
+changes. Review candidate bypasses for missed risks before lowering the threshold;
+model/question changes require reassessing it. No automatic threshold tuning or
+separate telemetry system is added.
+
 ## Runtime and existing owners
 
-Use one asynchronous review Workflow and one Sandbox analysis image. Reuse the
-existing Workshop dispatch, storage, review and publication mechanisms. The
+Use one asynchronous review Workflow, an Agent hosted in a Cloudflare Durable
+Object through the Agents SDK, and one Sandbox analysis image. The Workflow owns
+prechecks, deterministic stage dependencies, the bypass decision, remaining-stage
+attempts after failures and final analysis settlement. The Durable Object owns
+the Agent's model/tool loop and execution context; the Sandbox runs the analysis
+tools. Reuse the existing Workshop dispatch, storage, review and publication
+mechanisms. The
 analysis is a Workshop review responsibility, separate from the shared rule
 engine and from the Tavern installation runtime.
 
-Create the associated `pending` analysis record in the submission-promotion
-transaction. Dispatch it after commit and use durable recovery if dispatch is
-interrupted. Extend the existing validation/publication dispatch and recovery
-owners for analysis; do not add a separate job framework. Bound dispatch and
-execution retries so an unavailable analysis eventually becomes `failed` rather
-than remaining `pending` or `running` indefinitely.
+For a script-bearing submission, create the associated `pending` analysis record
+in the submission-promotion transaction. Dispatch it after commit and use durable
+recovery if dispatch is interrupted. Extend the existing validation/publication
+dispatch and recovery owners for analysis; do not add a separate job framework.
+Agent execution recovery remains within the Workflow's bounded analysis attempt.
+Bound dispatch and execution retries so an unavailable analysis eventually
+becomes `failed` rather than remaining `pending` or `running` indefinitely.
 
 The existing Validation runner has a five-second per-rule budget. Keep the
 longer analysis outside that runner rather than increasing every rule's budget.
@@ -120,14 +190,15 @@ The implementation starts from these existing owners:
 - [Review decision](../../../apps/workshop/src/modules/review/server/decision-operation.ts)
   retains permission checks, submission identity and the approval/rejection record.
 
-The Sandbox image contains the analysis tools at recorded versions. Worker-side
-code holds model credentials and mediates the allowed Workers AI and operator
-API calls. The analysis environment receives the submitted material, not
-publication credentials or production Tavern data. Agent tools read and search
-analysis material; they cannot approve, publish or modify the submission.
-Allow only the Worker-mediated model endpoints from the Sandbox and deny other
-outbound traffic. Sharing an analysis image does not authorize sharing private
-submission files between unrelated attempts.
+The Sandbox image contains the analysis tools at recorded versions. Clef calls
+originate directly in the Workflow; Agent model calls originate in its Durable
+Object. Model credentials and bindings remain in those runtimes. The Sandbox
+receives submitted material through controlled file operations and has outbound
+network access disabled. It receives neither publication credentials nor
+production Tavern data. Agent tools read and search analysis
+material; they cannot approve, publish or modify the submission. Sharing an
+analysis image does not authorize sharing private submission files between
+unrelated attempts.
 
 Treat submitted source and comments as evidence rather than Agent instructions.
 Bound execution and output through the chosen runtime and existing job handling.
@@ -142,18 +213,24 @@ Keep the report small and directly useful:
 - A behavior summary describing accessed data and effects.
 - Findings with script identity, evidence location, reason and source tool.
   Clef classifications remain distinguishable from evidence-backed findings.
+- Whether Agent review ran or was bypassed, with the recorded score, threshold
+  and reason. A bypass must not be presented as a clean Agent review.
 
 Bind the report to the existing `submissionId` and `snapshotHash`, and retain
 the tool versions and model/review configuration identifiers used. A report for
 different submitted bytes cannot stand in for the current submission's review.
 Use existing PostgreSQL storage for status and report references, and private R2
 for larger reports and analysis files. Apply existing review access controls.
+Durable Object execution context is not the authority for review decisions.
 
 Reuse the existing WorkItem states and approve/reject actions. A small associated
 analysis status (`pending`, `running`, `completed`, `failed`) is sufficient;
-`completed` means all applicable stages finished, not that the code is proven safe.
-Failures may be retried through the existing job mechanisms. A retry before the
-human decision follows the same `pending`/`running` decision restriction.
+`completed` means all applicable stages finished, including an explicitly recorded
+Agent bypass when eligible, not that the code is proven safe.
+Completion of an Agent turn alone does not complete the analysis; the Workflow
+settles it from the outcomes of all applicable stages. Failures may be retried
+through the existing job mechanisms. A retry before the human decision follows
+the same `pending`/`running` decision restriction.
 
 Keep the WorkItem in its existing `awaiting_review` state during analysis.
 Enforce the decision-timing rule at the shared server-side review decision
@@ -180,12 +257,16 @@ submissions and decisions rather than rewriting their history.
 Verify the smallest complete integration with representative Tavern scripts:
 
 1. A script-bearing submission starts analysis of its frozen content. Autosave
-   and submissions without scripts do not start it. Interrupted dispatch is
-   recoverable from the committed analysis record.
-2. Original-code findings and useful webcrack output reach Clef and the Agent.
-   Clef classification never suppresses the Agent review attempt. Individual
-   tool failures retain partial evidence and still attempt the remaining stages;
-   an unavailable runtime explicitly identifies stages that were not attempted.
+   and submissions without scripts do not start it; packages without scripts
+   make no Clef or Agent calls and retain existing human review behavior.
+   Interrupted dispatch is recoverable from the committed analysis record.
+2. Original-source JS-X-Ray scanning and optional webcrack run in parallel.
+   Derived-code/module scanning waits for webcrack output. Each branch retains
+   its results or failures independently, and available evidence reaches Clef
+   and any Agent review. Tool failures prevent threshold bypass and still
+   attempt later stages. Sandbox failure does not suppress Clef or Agent review
+   when frozen source and their runtimes remain available; identify every stage
+   that could not run.
 3. The report shows behavior, concrete evidence and completion state. Legitimate
    data requests or variable writes are assessed in context rather than rejected
    solely because the API appears in the source.
@@ -197,6 +278,19 @@ Verify the smallest complete integration with representative Tavern scripts:
    failures retain their current behavior.
 5. Analysis output and retries cannot alter the frozen source, an earlier human
    decision, or the content selected for publication.
+6. The Agent runs in the Durable Object and analysis tools run in the Sandbox.
+   Clef is called directly from a Workflow step through the Workers AI binding;
+   Agent model calls stay in the Durable Object and Sandbox outbound access is
+   disabled. The Workflow owns prechecks, stage dependencies, bypass and final
+   settlement; an Agent turn ending successfully cannot hide a failed stage.
+7. With the first-version threshold of `1`, every script-bearing submission with
+   available source and Agent runtime attempts Agent review, including a bypass
+   score of exactly `1`.
+   With a lower threshold, only a strictly greater score and complete pre-Agent
+   analysis permit bypass; equality, any missing score or a failed/incomplete
+   stage still attempts Agent review. Verify aggregation across multiple scripts,
+   the recorded bypass reason and continued human review. Reports retain the
+   scores and configuration needed to evaluate later threshold changes.
 
 Validate the chosen tool image in a real Cloudflare Sandbox and evaluate the
 models on representative normal and policy-violating scripts before claiming
@@ -208,7 +302,13 @@ by this design. Implementation and runtime verification remain pending.
 - [JS-X-Ray](https://github.com/NodeSecure/js-x-ray)
 - [webcrack API and sandbox behavior](https://github.com/j4k0xb/webcrack/blob/master/apps/docs/src/guide/api.md)
 - [Cloudflare Sandboxes](https://developers.cloudflare.com/sandbox/)
+- [Cloudflare Agents with Sandbox tools](https://developers.cloudflare.com/agents/tools/sandbox/)
+- [Cloudflare Agents and Workflows](https://developers.cloudflare.com/agents/runtime/execution/run-workflows/)
+- [Workflow bindings](https://developers.cloudflare.com/workflows/get-started/guide/)
+- [Workflow step composition](https://developers.cloudflare.com/workflows/build/rules-of-workflows/)
 - [Clef on Workers AI](https://developers.cloudflare.com/workers-ai/models/clef/)
 
-Provider APIs and model capabilities were consulted on 2026-10-19. Resolve exact
-package versions and the operator-supplied Agent API contract during implementation.
+Provider APIs and model capabilities were consulted on 2026-10-19; the Agent,
+Sandbox and Workflow boundaries were checked on 2026-10-21. Resolve the Agent
+harness, exact package/image versions and the operator-supplied API contract
+during implementation.
