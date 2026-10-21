@@ -59,7 +59,22 @@ const deniedCommands = [
   "\"npm\" install",
   "bash -lc 'cd apps && npm install'",
   "if true; then\n  npm ci\nfi",
-  "pnpm build \\\n  && npm publish"
+  "pnpm build \\\n  && npm publish",
+  "sudo -u root npm install",
+  "sudo --user root npm install",
+  "env -u FOO npm install",
+  "exec -a package-manager npm install",
+  "nice -n 10 npm test",
+  "xargs -n 1 npm view < packages.txt",
+  "sudo -- npm install",
+  "cat <<EOF\n$(npm --version)\nEOF",
+  "cat <<EOF\nversion `yarn --version`\nEOF",
+  "2>/tmp/npm.log npm install",
+  "> /tmp/log npm install",
+  "&>/dev/null npm install",
+  "2>&1 npm install",
+  "<<< input npm install",
+  "pnpm build 2>&1 && npm publish"
 ];
 for (const command of deniedCommands) {
   expectDenyShape(runHook(command));
@@ -74,6 +89,12 @@ const allowedCommands = [
   "# npm install\npnpm install",
   "git commit -F - <<'EOF'\nnpm install was replaced\nnpx is blocked\nEOF\npnpm test",
   "cat <<-EOF\n\tnpm ci\n\tEOF",
+  "cat <<'EOF'\n$(npm --version)\nEOF",
+  "cat <<\\EOF\n`npm --version`\nEOF",
+  "cat <<EOF\nrun $(pnpm --version) not npm\nEOF",
+  "pnpm test 2>&1 | tee test.log",
+  "pnpm build > build.log 2>&1 &",
+  "sudo -u npm pnpm install",
   "constructor --version"
 ];
 for (const command of allowedCommands) {
