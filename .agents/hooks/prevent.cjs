@@ -63,7 +63,8 @@ const PREFIX_WORDS = new Set(['!', '{', '}', 'if', 'then', 'elif', 'else', 'whil
 const WRAPPER_COMMANDS = new Map([
   ['sudo', new Set(['-u', '-g', '-h', '-p', '-C', '-D', '-r', '-t', '-T', '-U', '--user', '--group', '--host', '--prompt', '--close-from', '--chdir', '--role', '--type', '--command-timeout', '--other-user'])],
   ['doas', new Set(['-u', '-C'])],
-  ['env', new Set(['-u', '-C', '-P', '-S', '--unset', '--chdir', '--split-string'])],
+  // env -S and --split-string are handled by readEnvSplitString.
+  ['env', new Set(['-u', '-C', '-P', '--unset', '--chdir'])],
   ['command', new Set()],
   ['builtin', new Set()],
   ['exec', new Set(['-a'])],
@@ -142,16 +143,19 @@ function splitCommandSegments(commandLine) {
   const skipHeredocBodies = newlineIndex => {
     let position = newlineIndex + 1;
     for (const { delimiter, stripTabs, quoted } of heredocs.splice(0)) {
+      const body = [];
       while (position < commandLine.length) {
         let lineEnd = commandLine.indexOf('\n', position);
         if (lineEnd === -1) lineEnd = commandLine.length;
         const line = commandLine.slice(position, lineEnd);
         position = lineEnd + 1;
         if ((stripTabs ? line.replace(/^\t+/, '') : line) === delimiter) break;
-        if (quoted) continue;
-        for (const substitution of extractSubstitutions(line)) {
-          segments.push(...splitCommandSegments(substitution));
-        }
+        body.push(line);
+      }
+      if (quoted) continue;
+      // A substitution may span several body lines.
+      for (const substitution of extractSubstitutions(body.join('\n'))) {
+        segments.push(...splitCommandSegments(substitution));
       }
     }
     return position - 1;
@@ -248,7 +252,7 @@ function splitCommandSegments(commandLine) {
 
 /**
  * Collects the scripts of the $(...) and backtick substitutions in text that
- * the shell expands, such as an unquoted heredoc body line.
+ * the shell expands, such as an unquoted heredoc body.
  * @param {string} text
  * @returns {string[]}
  */
@@ -278,6 +282,20 @@ function extractSubstitutions(text) {
 }
 
 /**
+ * Reads the value of a GNU `env -S`/`--split-string` option, which env splits
+ * into the command and its first arguments.
+ * @param {string} word The option word.
+ * @param {string|undefined} next The word after it.
+ * @returns {{value: string, consumesNext: boolean}|null}
+ */
+function readEnvSplitString(word, next) {
+  if (word === '-S' || word === '--split-string') return { value: next ?? '', consumesNext: true };
+  if (/^-S./.test(word)) return { value: word.slice(2), consumesNext: false };
+  if (word.startsWith('--split-string=')) return { value: word.slice('--split-string='.length), consumesNext: false };
+  return null;
+}
+
+/**
  * Resolves the executable of one simple command past redirections,
  * assignments, prefix words and wrappers such as `env` or `sudo` with their
  * options, and checks `sh -c` scripts.
@@ -286,6 +304,7 @@ function extractSubstitutions(text) {
  * @returns {string|null}
  */
 function findBlockedExecutable(words, depth) {
+  let wrapper = null;
   // Options of the wrapper being skipped whose value is the next word.
   let wrapperOptions = null;
   for (let i = 0; i < words.length; i++) {
@@ -297,6 +316,12 @@ function findBlockedExecutable(words, depth) {
     }
     if (PREFIX_WORDS.has(word) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) continue;
     if (wrapperOptions && word.startsWith('-')) {
+      const splitString = wrapper === 'env' ? readEnvSplitString(word, words[i + 1]) : null;
+      if (splitString) {
+        if (depth >= MAX_SHELL_DEPTH) return null;
+        const rest = words.slice(i + (splitString.consumesNext ? 2 : 1));
+        return findBlockedExecutable(['env', ...splitCommandSegments(splitString.value).flat(), ...rest], depth + 1);
+      }
       if (word === '--') wrapperOptions = null;
       else if (wrapperOptions.has(word)) i++;
       continue;
@@ -305,6 +330,7 @@ function findBlockedExecutable(words, depth) {
 
     const name = word.slice(word.lastIndexOf('/') + 1);
     if (WRAPPER_COMMANDS.has(name)) {
+      wrapper = name;
       wrapperOptions = WRAPPER_COMMANDS.get(name);
       continue;
     }
