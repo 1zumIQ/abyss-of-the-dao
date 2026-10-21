@@ -853,6 +853,7 @@ const workshopEntries = deriveAppEntries([
       'apps/workshop/src/modules/publication/server/image-verifier-error.ts',
       'apps/workshop/src/modules/publication/server/persistence.ts',
       'apps/workshop/src/modules/publication/server/publication-error.ts',
+      'apps/workshop/src/modules/publication/server/publication-review-authorization.ts',
       'apps/workshop/src/modules/publication/server/release-asset-identity.ts',
       'apps/workshop/src/modules/publication/server/retry-availability.ts',
       'apps/workshop/src/modules/publication/server/runtime.ts',
@@ -2188,7 +2189,7 @@ const catalogDataAllowedEdges = [
   { from: 'catalog-data.workshop-card-manifest-build', to: 'catalog-data.paths' },
   {
     from: 'workshop.resolution.domain',
-    to: 'catalog-data.workshop-card-manifests',
+    to: 'catalog-data.workshop-card-manifests-definition',
   },
   { from: 'workshop.access.server', to: 'shared-auth.principal-server' },
   { from: 'workshop.access.server', to: 'workshop.observability.server' },
@@ -2359,6 +2360,10 @@ const catalogDataAllowedEdges = [
     from: 'workshop.local-preview.domain',
     to: 'catalog-data.workshop-card-manifests',
   },
+  {
+    from: 'workshop.local-preview.domain',
+    to: 'catalog-data.workshop-card-manifests-definition',
+  },
   { from: 'workshop.local-preview.client', to: 'workshop.local-preview.domain' },
   { from: 'workshop.local-preview.client', to: 'workshop.browser-timers' },
   { from: 'workshop.local-preview.client', to: 'catalog.modal.embed.protocol' },
@@ -2520,6 +2525,10 @@ const catalogDataAllowedEdges = [
   {
     from: 'workshop.registry.domain',
     to: 'catalog-data.workshop-card-manifests',
+  },
+  {
+    from: 'workshop.registry.domain',
+    to: 'catalog-data.workshop-card-manifests-definition',
   },
   {
     from: 'workshop.registry.server',
