@@ -223,7 +223,7 @@
   }
 
   .c-workshop-overlay__footer [data-slot="button"] {
-    min-height: 2.75rem;
+    min-height: 2.25rem;
     flex: 1 1 auto;
   }
 }
@@ -241,7 +241,7 @@
 
   .c-workshop-overlay__header {
     /* Keep the existing close target and its top offset out of the body. */
-    min-height: calc(2.75rem + var(--space-4));
+    min-height: calc(2.25rem + var(--space-4));
     padding-block: 2dvh;
   }
 
