@@ -101,42 +101,43 @@ export function isFenceLost(error: unknown): boolean {
 
 function failureForPersistenceCode(
   code: PublicationPersistenceFailureCode,
+  options?: ErrorOptions,
 ): ReturnType<typeof publicationError> {
   switch (code) {
     case 'not_found':
       return publicationError('PUBLICATION_NOT_FOUND', {
         classification: 'publication_terminated',
         retryable: false,
-      });
+      }, options);
     case 'fence_lost':
       return publicationError('PUBLICATION_FENCE_LOST', {
         classification: 'publication_terminated',
         retryable: false,
-      });
+      }, options);
     case 'state_conflict':
       return publicationError('PUBLICATION_STATE_CONFLICT', {
         classification: 'publication_terminated',
         retryable: false,
-      });
+      }, options);
     case 'data_integrity':
       return publicationError('PUBLICATION_INPUT_INVALID', {
         classification: 'source_integrity',
         retryable: false,
-      });
+      }, options);
     case 'object_conflict':
       return publicationError('PUBLICATION_OBJECT_IDENTITY_CONFLICT', {
         classification: 'object_verification',
         retryable: false,
-      });
+      }, options);
     case 'infrastructure':
       return publicationError('PUBLICATION_INFRASTRUCTURE_FAILED', {
         classification: 'infrastructure',
         retryable: true,
-      });
+      }, options);
   }
 }
 
 export function unwrapPublicationPersistenceResult<Value>(result: PublicationPersistenceResult<Value>): Value {
   if (result.ok) return result.value;
-  throw failureForPersistenceCode(result.code);
+  throw failureForPersistenceCode(result.code, { cause: result.cause });
 }

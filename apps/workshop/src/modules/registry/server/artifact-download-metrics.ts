@@ -72,11 +72,11 @@ if count == 1 then
 end
 local ttl = redis.call("TTL", KEYS[1])
 if type(count) ~= "number" or count < 1 or count > MAX_SAFE or count % 1 ~= 0
-  or type(ttl) ~= "number" or ttl < 1 or ttl > ${ARTIFACT_CONSUMER_WINDOW_SECONDS} or ttl % 1 ~= 0 then
+  or type(ttl) ~= "number" or ttl < 0 or ttl > ${ARTIFACT_CONSUMER_WINDOW_SECONDS} or ttl % 1 ~= 0 then
   return failure()
 end
 if count > ${ARTIFACT_CONSUMER_LIMIT} then
-  return result({kind="rate_limited",retryAfterSeconds=ttl})
+  return result({kind="rate_limited",retryAfterSeconds=math.max(1, ttl)})
 end
 return result({kind="allowed"})
 `;
