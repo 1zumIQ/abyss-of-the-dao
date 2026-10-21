@@ -54,11 +54,7 @@ jobs:
         # argument; older versions, such as the runner's, install it in `rustup show`.
         run: rustup toolchain install || rustup show
 
-      # `pnpm check` runs these one after the other. On the runner, where one
-      # job has every core, starting the test stage beside the static stage
-      # fills the cores that each stage's long tail leaves idle.
+      # Keep the static and test stages sequential, as in local verification,
+      # so repository-wide graph checks do not compete with both task pools.
       - name: Run pnpm check
-        run: |
-          pnpm check:static &
-          pnpm check:test
-          wait $!
+        run: pnpm check
