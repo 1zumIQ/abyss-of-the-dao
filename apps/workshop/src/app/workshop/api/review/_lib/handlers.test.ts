@@ -20,7 +20,8 @@ const mocks = vi.hoisted(() => ({
   openPreview: vi.fn(),
 }));
 
-vi.mock('@/modules/identity/server/request-actor', () => ({
+vi.mock('@/modules/identity/server/read-only-identity', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/modules/identity/server/read-only-identity')>(),
   hasWorkshopSession: mocks.hasWorkshopSession,
 }));
 

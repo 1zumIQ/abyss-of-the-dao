@@ -1,11 +1,8 @@
 import 'server-only';
 
+import type { WorkshopActor } from '@/modules/identity/domain';
 import {
-  WorkshopIdentityError,
-  type WorkshopActor,
-} from '@/modules/identity/domain';
-import {
-  hasWorkshopSession,
+  rejectMissingWorkshopActor,
   type WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
 
@@ -23,7 +20,7 @@ type WorkshopSessionVerifier = (
 export function createWorkshopModerationReader<Transaction>(
   identity: WorkshopRequestIdentity<Transaction>,
   denials: Readonly<{ authenticationRequired: string; forbidden: string }>,
-  hasVerifiedSession: WorkshopSessionVerifier = hasWorkshopSession,
+  hasVerifiedSession?: WorkshopSessionVerifier,
 ) {
   return async function read<Result>(
     request: Request,
@@ -32,12 +29,6 @@ export function createWorkshopModerationReader<Transaction>(
   ): Promise<Result> {
     const outcome = await identity.withExistingActor(request, callback, environment);
     if (outcome) return outcome.result;
-    if (await hasVerifiedSession(request, environment)) {
-      throw new WorkshopIdentityError('FORBIDDEN', denials.forbidden);
-    }
-    throw new WorkshopIdentityError(
-      'AUTHENTICATION_REQUIRED',
-      denials.authenticationRequired,
-    );
+    return rejectMissingWorkshopActor(request, denials, environment, hasVerifiedSession);
   };
 }

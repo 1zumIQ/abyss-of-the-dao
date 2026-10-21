@@ -5,8 +5,10 @@ import {
   requireWorkshopCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
-import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import {
+  runCommittedWorkshopMutation,
+  type WorkshopRequestIdentity,
+} from '@/modules/identity/server/request-actor';
 import {
   publicationAttemptIdSchema,
   releasePublicationIdSchema,
@@ -67,11 +69,10 @@ export async function retryWorkshopPublication(
   input: WorkshopPublicationRetryRequest,
   environment: WorkshopEnvironment,
 ): Promise<z.input<typeof workshopPublicationRetryReceiptSchemaV1>> {
-  const { result: registration } = await identity.withMutationActor(
+  const registration = await runCommittedWorkshopMutation(
+    identity,
     request,
-    async (actor, transaction) => commitWorkshopProfileMutation(
-      await registerWorkshopPublicationManualRetry(actor, transaction, input),
-    ),
+    (actor, transaction) => registerWorkshopPublicationManualRetry(actor, transaction, input),
     environment,
   );
   if (registration.preparation.status === 'ready') {

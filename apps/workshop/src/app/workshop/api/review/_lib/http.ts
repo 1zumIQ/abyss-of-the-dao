@@ -194,3 +194,9 @@ export function projectWorkshopReviewHttpError(
   const response = workshopReviewHttpError(code, undefined, outcomeUnknown);
   return Object.freeze({ response, code, status: response.status });
 }
+
+/** Why a Review request without a usable actor is rejected. */
+export const reviewActorDenials = Object.freeze({
+  authenticationRequired: 'A verified Discord session is required for Workshop review',
+  forbidden: 'Workshop review permission is required',
+});

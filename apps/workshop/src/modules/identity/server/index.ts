@@ -14,7 +14,6 @@ export {
   type WorkshopDatabaseTransaction,
 } from './drizzle-profile-persistence';
 export {
-  commitWorkshopProfileMutation,
   type WorkshopExistingProfileCallback,
   type WorkshopProfileMutation,
 } from './profile-persistence';
@@ -26,6 +25,7 @@ export {
   createWorkshopRequestIdentity,
   hasWorkshopPrimarySession,
   hasWorkshopSession,
+  runCommittedWorkshopMutation,
   type WorkshopReadOnlyRequestIdentity,
   type WorkshopRequestIdentity,
 } from './request-actor';

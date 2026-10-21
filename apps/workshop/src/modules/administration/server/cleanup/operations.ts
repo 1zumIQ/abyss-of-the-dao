@@ -23,8 +23,10 @@ import {
   WorkshopIdentityError,
   type WorkshopActor,
 } from '@/modules/identity/domain';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server';
-import { commitWorkshopProfileMutation } from '@/modules/identity/server';
+import {
+  runCommittedWorkshopMutation,
+  type WorkshopRequestIdentity,
+} from '@/modules/identity/server/request-actor';
 import {
   resolveWorkshopDeploymentEnvironment,
 } from '@/platform/runtime-environment';
@@ -145,25 +147,26 @@ export function createWorkshopCleanupAdministration<Transaction>(
     const target = resolveWorkshopDeploymentEnvironment(environment);
     const observedAt = now();
     const outboxId = generateOutboxId();
-    const outcome = await options.identity.withMutationActor(
+    const result = await runCommittedWorkshopMutation(
+      options.identity,
       request,
-      async (actor, transaction) => {
+      (actor, transaction) => {
         requireWorkshopCapability(actor, 'manage_cleanup');
-        return commitWorkshopProfileMutation(await mutate(transaction, {
+        return mutate(transaction, {
           actor,
           clientRequestId,
           outboxId,
           environment: target,
           now: observedAt,
-        }));
+        });
       },
       environment,
     );
-    const created = outcome.result.createdOutboxId !== null;
+    const created = result.createdOutboxId !== null;
     if (created) {
-      deferOutbox(outcome.result.createdOutboxId!, environment);
+      deferOutbox(result.createdOutboxId!, environment);
     }
-    return Object.freeze({ data: outcome.result.data, created });
+    return Object.freeze({ data: result.data, created });
   }
 
   return Object.freeze({

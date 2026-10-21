@@ -8,12 +8,10 @@ import {
   type ValidateDraftCommandV1,
   type ValidationRunReadModelV1,
 } from '@/modules/validation/domain';
-import {
-  commitWorkshopProfileMutation,
-} from '@/modules/identity/server/profile-persistence';
 import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
-import type {
-  WorkshopRequestIdentity,
+import {
+  runCommittedWorkshopMutation,
+  type WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
@@ -52,18 +50,17 @@ export function createWorkshopValidationRequestService<Transaction>(
     environment: Readonly<Record<string, string | undefined>> | undefined,
     operation: 'validate_draft' | 'submit_draft',
   ): Promise<ValidationRunReadModelV1> {
-    const prepared = await requestIdentity.withMutationActor(
+    const prepared = await runCommittedWorkshopMutation(
+      requestIdentity,
       request,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await validation.prepareValidationRun(actor, transaction, command),
-      ),
+      (actor, transaction) => validation.prepareValidationRun(actor, transaction, command),
       environment,
     );
-    if (prepared.result.run.status === 'queued') {
+    if (prepared.run.status === 'queued') {
       // The database transaction commits before Workflow can claim the run.
       try {
         await runFailurePhase('workflow_dispatch', () => (
-          dispatcher.enqueueValidationRun(prepared.result.validationRunId)
+          dispatcher.enqueueValidationRun(prepared.validationRunId)
         ));
       } catch (error) {
         // Dispatch owns truthful terminalization of a claimed start failure.
@@ -77,7 +74,7 @@ export function createWorkshopValidationRequestService<Transaction>(
         }, request);
       }
     }
-    return prepared.result.run;
+    return prepared.run;
   }
 
   async function submitOnce(
@@ -85,17 +82,16 @@ export function createWorkshopValidationRequestService<Transaction>(
     command: SubmitDraftCommandV1,
     environment: Readonly<Record<string, string | undefined>> | undefined,
   ): Promise<SubmitDraftOutcomeV1> {
-    const mutation = await requestIdentity.withMutationActor(
+    const mutation = await runCommittedWorkshopMutation(
+      requestIdentity,
       request,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await validation.promoteValidatedSubmission(actor, transaction, command),
-      ),
+      (actor, transaction) => validation.promoteValidatedSubmission(actor, transaction, command),
       environment,
     );
-    for (const outboxId of mutation.result.cleanupOutboxIds) {
+    for (const outboxId of mutation.cleanupOutboxIds) {
       deferCleanupOutbox(outboxId, environment ?? process.env);
     }
-    return mutation.result.outcome;
+    return mutation.outcome;
   }
 
   return Object.freeze({

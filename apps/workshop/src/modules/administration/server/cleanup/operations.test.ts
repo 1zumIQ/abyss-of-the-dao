@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type {
   WorkshopCleanupAdministrationPersistence,
 } from './persistence';
-import { createWorkshopCleanupAdministration } from './request-service';
+import { createWorkshopCleanupAdministration } from './operations';
 import {
   WorkshopIdentityError,
   type WorkshopActor,
