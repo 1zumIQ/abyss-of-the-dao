@@ -5,7 +5,7 @@ import type { ComponentProps } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  createWorkshopPackageGovernanceHttpHandlers,
+  createPackageGovernanceHandlers,
 } from '@/app/workshop/api/admin/packages/_lib/governance-handlers';
 import { WorkshopDataError } from '@/modules/client-data';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
@@ -29,14 +29,18 @@ afterEach(() => {
 
 describe('administration forbidden integration', () => {
   it('projects the backend 403 into the permission-specific management copy', async () => {
-    const handlers = createWorkshopPackageGovernanceHttpHandlers({
+    const handlers = createPackageGovernanceHandlers({
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
       requirePrimarySession: vi.fn(async () => undefined),
-      getRequestService: () => ({
-        async listPublishedPackages() {
+      requestIdentity: {
+        readActor: vi.fn(async () => null),
+        withExistingActor: vi.fn(async () => {
           throw new WorkshopIdentityError('FORBIDDEN', 'private role state');
-        },
-      }),
+        }),
+        withMutationActor: vi.fn(async () => {
+          throw new Error('Mutation identity must not be used for governance reads');
+        }),
+      },
     });
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' || input instanceof URL

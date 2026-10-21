@@ -22,7 +22,8 @@ import {
   createDrizzleWorkshopPackageReleaseModerationPersistence,
 } from './drizzle-release-persistence';
 import {
-  createWorkshopPackageReleaseModerationService,
+  restoreWorkshopPackageRelease,
+  yankWorkshopPackageRelease,
 } from './release-moderation';
 
 const ids = {
@@ -122,10 +123,22 @@ function service(
   registry: RegistryAvailabilityGovernanceProducer<WorkshopDatabaseTransaction>,
   times: Date[] = [new Date('2026-07-19T03:00:00.000Z')],
 ) {
-  return createWorkshopPackageReleaseModerationService(
-    createDrizzleWorkshopPackageReleaseModerationPersistence(registry),
-    () => times.shift() ?? new Date('2026-07-19T06:00:00.000Z'),
-  );
+  const options = {
+    persistence: createDrizzleWorkshopPackageReleaseModerationPersistence(registry),
+    now: () => times.shift() ?? new Date('2026-07-19T06:00:00.000Z'),
+  };
+  return Object.freeze({
+    yankRelease: (
+      actor: WorkshopActor,
+      transaction: WorkshopDatabaseTransaction,
+      command: unknown,
+    ) => yankWorkshopPackageRelease(actor, transaction, command, options),
+    restoreRelease: (
+      actor: WorkshopActor,
+      transaction: WorkshopDatabaseTransaction,
+      command: unknown,
+    ) => restoreWorkshopPackageRelease(actor, transaction, command, options),
+  });
 }
 
 async function readAuthority() {
