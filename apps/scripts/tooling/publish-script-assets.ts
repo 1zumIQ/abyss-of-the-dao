@@ -44,14 +44,14 @@ const root = path.resolve(scriptsAppRoot, '../..');
 const DEFAULT_BUCKET = 'daoyuan';
 const WRANGLER_RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const;
 
-export type ScriptUpload = {
+type ScriptUpload = {
   key: string;
   bytes: Buffer;
   contentType: 'application/javascript; charset=utf-8' | 'application/json; charset=utf-8';
   cacheControl: typeof LATEST_CACHE_CONTROL | typeof RELEASE_CACHE_CONTROL;
 };
 
-export type PublishScriptArgs = {
+type PublishScriptArgs = {
   channel: ScriptChannel;
   appOrigin?: string;
   assetOrigin: string;
@@ -64,7 +64,7 @@ export type PublishScriptArgs = {
   dryRun: boolean;
 };
 
-export type PublishScriptAssetsOptions = Partial<PublishScriptArgs> & {
+type PublishScriptAssetsOptions = Partial<PublishScriptArgs> & {
   outputRoot?: string;
   getGitStatus?: () => Promise<string>;
   getGitSha?: () => Promise<string>;

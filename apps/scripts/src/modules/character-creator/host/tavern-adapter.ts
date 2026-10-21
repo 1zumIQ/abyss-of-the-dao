@@ -33,7 +33,7 @@ export function messageValues(message: OpeningMessage): z.infer<typeof jsonObjec
   return message.variables?.[String(message.swipe_id ?? 0)] ?? {};
 }
 
-export function getTavernSourceWindow(frameWindow: Window): Window {
+function getTavernSourceWindow(frameWindow: Window): Window {
   let current = frameWindow;
   let owner: Window | undefined;
   for (let depth = 0; depth < 8; depth += 1) {
