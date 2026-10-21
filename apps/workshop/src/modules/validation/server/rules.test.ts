@@ -6,7 +6,7 @@ import { authoringDraftDataSchemaV2 } from '@/modules/content/domain';
 
 import { projectValidatedSnapshotToSubmissionContent } from './submission-projection';
 import { deepFreeze } from './deep-freeze';
-import { analyzeSnapshotResourceReferences } from './rules/resource-analysis';
+import { analyzeSnapshotResourceReferences } from './resource-analysis';
 import {
   archiveClosureRule,
   packageIdentitySemverRule,
