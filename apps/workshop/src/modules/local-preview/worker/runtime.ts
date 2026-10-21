@@ -309,7 +309,6 @@ export class WorkshopPreviewWorkerRuntime {
     LocalPreviewPackageContentStateV1
   >();
   readonly #actualReleases = new Map<string, string>();
-  readonly #proposedReleases = new Map<string, string | null>();
   readonly #seenActionIds = new Set<string>();
   constructor(options: WorkshopPreviewWorkerRuntimeOptions) {
     this.#postMessage = options.postMessage;
@@ -338,7 +337,6 @@ export class WorkshopPreviewWorkerRuntime {
     this.#packageIntentCoordinator.clear();
     this.#undo.length = 0;
     this.#actualReleases.clear();
-    this.#proposedReleases.clear();
     this.#seenActionIds.clear();
     this.#lastStableProjection = createEmptyLocalPreviewProjectionV1(
       'snapshot-expired',
@@ -537,7 +535,6 @@ export class WorkshopPreviewWorkerRuntime {
       packageIntents: this.#packageIntentCoordinator,
       undo: this.#undo,
       actualReleases: this.#actualReleases,
-      proposedReleases: this.#proposedReleases,
       lastStableProjection: this.#lastStableProjection,
     });
   }
@@ -557,7 +554,6 @@ export class WorkshopPreviewWorkerRuntime {
       packageIntents: this.#packageIntentCoordinator,
       undo: this.#undo,
       actualReleases: this.#actualReleases,
-      proposedReleases: this.#proposedReleases,
     });
     if (
       this.#sessionEpoch === checkpoint.sessionEpoch
@@ -711,9 +707,6 @@ export class WorkshopPreviewWorkerRuntime {
       );
       return { kind: 'state' };
     }
-    if (request.kind === 'prepare-release-documents') {
-      return this.#prepareReleaseDocuments(request, actionEpoch);
-    }
     if (request.kind === 'prepare-actual-release-documents') {
       return this.#prepareActualReleaseDocuments(request, actionEpoch);
     }
@@ -812,7 +805,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#recognition = recognition;
     this.#evidenceClosure = null;
     this.#hasImportedCard = true;
-    this.#rebuildActualAndProposed();
+    this.#rebuildActualReleases();
     this.#rebuildActualStateAndContent();
   }
 
@@ -963,7 +956,6 @@ export class WorkshopPreviewWorkerRuntime {
       ...this.#packageIntentCoordinator.captureUndo(packageId),
     }));
     this.#packageIntentCoordinator.commit(packageId, intent);
-    this.#rebuildProposed();
   }
 
   #hasCapturedInstalledPackage(packageId: string): boolean {
@@ -1115,7 +1107,6 @@ export class WorkshopPreviewWorkerRuntime {
     } else {
       this.#undo.push(pending.undo);
     }
-    this.#rebuildProposedFromProposalState();
   }
 
   #composeEvidenceClosure(
@@ -1189,7 +1180,6 @@ export class WorkshopPreviewWorkerRuntime {
       previousPackageContent,
       intent: null,
     }));
-    this.#rebuildProposedFromProposalState();
   }
 
   #undoAction(): void {
@@ -1201,7 +1191,6 @@ export class WorkshopPreviewWorkerRuntime {
     }
     if (undo.kind === 'direct-intent') {
       this.#packageIntentCoordinator.restoreUndo(undo);
-      this.#rebuildProposed();
       return;
     }
     if (!this.#proposalState) throw new UndoUnavailableError();
@@ -1212,7 +1201,6 @@ export class WorkshopPreviewWorkerRuntime {
       this.#packageContent.set(key, content);
     }
     if (undo.intent) this.#packageIntentCoordinator.restoreUndo(undo.intent);
-    this.#rebuildProposedFromProposalState();
   }
 
   #applyPackageContent(
@@ -1230,38 +1218,6 @@ export class WorkshopPreviewWorkerRuntime {
       key,
       previousPackageContent: current,
     }));
-  }
-
-  #prepareReleaseDocuments(
-    request: Extract<WorkshopPreviewWorkerRequest, {
-      kind: 'prepare-release-documents';
-    }>,
-    actionEpoch: number,
-  ): Extract<WorkerExecutionOutcome, {
-    kind: 'release-document-fetch-plan';
-  }> {
-    const expectedSelections = new Map<string, string>();
-    for (const [packageId, proposedVersion] of this.#proposedReleases) {
-      if (proposedVersion === null) throw new PackageSelectionError();
-      expectedSelections.set(packageId, proposedVersion);
-    }
-    if (request.selections.length !== expectedSelections.size) {
-      throw new PackageSelectionError();
-    }
-    for (const selection of request.selections) {
-      if (
-        expectedSelections.get(selection.packageId) !== selection.version
-      ) {
-        throw new PackageSelectionError();
-      }
-      expectedSelections.delete(selection.packageId);
-    }
-    return this.#prepareReleaseDocumentSelections(
-      request,
-      request.selections,
-      actionEpoch,
-      'proposal',
-    );
   }
 
   #prepareActualReleaseDocuments(
@@ -1404,17 +1360,15 @@ export class WorkshopPreviewWorkerRuntime {
     this.#packageContent.clear();
     this.#packageIntentCoordinator.clear();
     this.#undo.length = 0;
-    this.#proposedReleases.clear();
   }
 
-  #rebuildActualAndProposed(): void {
+  #rebuildActualReleases(): void {
     this.#actualReleases.clear();
     const installation = this.#snapshot?.tavern?.installation;
     if (installation !== null && installation !== undefined) {
       for (const pkg of installation.packages) {
         this.#actualReleases.set(pkg.packageId, pkg.version);
       }
-      this.#rebuildProposed();
       return;
     }
     const releasesByPackageId = new Map<string, InstalledPackageRecognitionV1[
@@ -1437,7 +1391,6 @@ export class WorkshopPreviewWorkerRuntime {
         this.#actualReleases.set(packageId, release.version);
       }
     }
-    this.#rebuildProposed();
   }
 
   #rebuildActualStateAndContent(): void {
@@ -1464,7 +1417,6 @@ export class WorkshopPreviewWorkerRuntime {
       // Pre-card undo frames cannot restore a selected card safely.
       this.#undo.length = 0;
     }
-    this.#rebuildProposedFromProposalState();
     this.#packageContent.clear();
     for (const release of this.#evidenceClosure?.releases ?? []) {
       const recognition = this.#recognition.releases.find((candidate) => (
@@ -1482,29 +1434,6 @@ export class WorkshopPreviewWorkerRuntime {
         content.packageId,
         content.version,
       ), content);
-    }
-  }
-
-  #rebuildProposed(): void {
-    this.#proposedReleases.clear();
-    for (const [packageId, version] of this.#actualReleases) {
-      this.#proposedReleases.set(packageId, version);
-    }
-    for (const [packageId, intent] of this.#packageIntentCoordinator.current) {
-      if (intent.operation === 'remove') {
-        this.#proposedReleases.delete(packageId);
-      } else if (intent.operation === 'pin') {
-        this.#proposedReleases.set(packageId, intent.version);
-      } else if (!this.#proposedReleases.has(packageId)) {
-        this.#proposedReleases.set(packageId, null);
-      }
-    }
-  }
-
-  #rebuildProposedFromProposalState(): void {
-    this.#proposedReleases.clear();
-    for (const pkg of this.#proposalState?.packages ?? []) {
-      this.#proposedReleases.set(pkg.id, pkg.version);
     }
   }
 
