@@ -22,10 +22,12 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 
-import { createDrizzleWorkshopPackageGovernancePersistence } from './drizzle-governance-persistence';
 import { createDrizzleWorkshopModerationPersistence } from './drizzle-persistence';
-import { createWorkshopPackageGovernanceService } from './package-governance';
-import { createWorkshopModerationService } from './package-moderation';
+import { listWorkshopPublishedPackages } from './package-governance';
+import {
+  restoreWorkshopPackage,
+  softDeleteWorkshopPackage,
+} from './package-moderation';
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac39101',
@@ -220,12 +222,24 @@ function inTransaction<Result>(
 }
 
 function moderation() {
-  return createWorkshopModerationService(
-    createDrizzleWorkshopModerationPersistence(
+  const options = {
+    persistence: createDrizzleWorkshopModerationPersistence(
       recordingRegistryGovernanceProducer(),
     ),
-    () => observedTimes.shift() ?? new Date('2026-07-19T06:00:00.000Z'),
-  );
+    now: () => observedTimes.shift() ?? new Date('2026-07-19T06:00:00.000Z'),
+  };
+  return Object.freeze({
+    softDeletePackage: (
+      actor: WorkshopActor,
+      transaction: WorkshopDatabaseTransaction,
+      command: unknown,
+    ) => softDeleteWorkshopPackage(actor, transaction, command, options),
+    restorePackage: (
+      actor: WorkshopActor,
+      transaction: WorkshopDatabaseTransaction,
+      command: unknown,
+    ) => restoreWorkshopPackage(actor, transaction, command, options),
+  });
 }
 
 function recordingRegistryGovernanceProducer(): RegistryAvailabilityGovernanceProducer<
@@ -695,11 +709,8 @@ afterEach(async () => {
 
 describe('Drizzle Workshop moderation persistence', () => {
   it('paginates MOD and ownerless DLC governance while preserving moderation CAS', async () => {
-    const governance = createWorkshopPackageGovernanceService(
-      createDrizzleWorkshopPackageGovernancePersistence(),
-    );
     const firstPage = await inTransaction((transaction) => (
-      governance.listPublishedPackages(moderator, transaction, {
+      listWorkshopPublishedPackages(moderator, transaction, {
         packageType: 'all',
         deletion: 'all',
         cursor: null,
@@ -720,7 +731,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     });
     expect(firstPage.nextCursor).not.toBeNull();
     const secondPage = await inTransaction((transaction) => (
-      governance.listPublishedPackages({ ...moderator, roles: ['admin'] }, transaction, {
+      listWorkshopPublishedPackages({ ...moderator, roles: ['admin'] }, transaction, {
         packageType: 'all',
         deletion: 'all',
         cursor: firstPage.nextCursor,
@@ -753,7 +764,7 @@ describe('Drizzle Workshop moderation persistence', () => {
       })
     ));
     const deletedOnly = await inTransaction((transaction) => (
-      governance.listPublishedPackages(moderator, transaction, {
+      listWorkshopPublishedPackages(moderator, transaction, {
         packageType: 'dlc',
         deletion: 'deleted',
         cursor: null,

@@ -12,14 +12,14 @@ import {
 import { workshopProfileIdSchema } from '@/modules/identity/domain';
 
 export const WorkshopModerationHttpErrorSchemaVersion = 1 as const;
-export const WorkshopPackageAvailabilityCommandSchemaVersion = 1 as const;
-export const WorkshopPackageModerationHttpSchemaVersion = 1 as const;
-export const WorkshopModerationAuditSchemaVersion = 1 as const;
-export const WORKSHOP_MODERATION_REASON_MAX_LENGTH = 1_000;
+const WorkshopPackageAvailabilityCommandSchemaVersion = 1 as const;
+const WorkshopPackageModerationHttpSchemaVersion = 1 as const;
+const WorkshopModerationAuditSchemaVersion = 1 as const;
+const WORKSHOP_MODERATION_REASON_MAX_LENGTH = 1_000;
 
 export const workshopModerationPackageRecordIdSchema = z.uuidv7();
 export const workshopModerationMutationIdSchema = z.uuidv7();
-export const workshopModerationAuditEventIdSchema = z.uuidv7();
+const workshopModerationAuditEventIdSchema = z.uuidv7();
 export const workshopModerationPackageIdSchema = z.union([
   dlcPackageSchemaV1.shape.id,
   modPackageSchemaV1.shape.id,
@@ -50,12 +50,12 @@ const currentCommandDataShape = {
   reason: workshopModerationReasonSchema,
 } as const;
 
-export const softDeleteWorkshopPackageCommandDataSchemaV1 = z.object({
+const softDeleteWorkshopPackageCommandDataSchemaV1 = z.object({
   ...currentCommandDataShape,
   expectedAvailability: z.literal('available'),
 });
 
-export const restoreWorkshopPackageCommandDataSchemaV1 = z.object({
+const restoreWorkshopPackageCommandDataSchemaV1 = z.object({
   ...currentCommandDataShape,
   expectedAvailability: z.literal('withdrawn'),
 });
@@ -171,7 +171,7 @@ export const workshopPackageModerationMutationSchemaV1 = z.object({
   state: workshopPackageModerationStateSchemaV1,
 });
 
-export const workshopPackageModerationHttpStateSchemaV1 = z.object({
+const workshopPackageModerationHttpStateSchemaV1 = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
   packageId: workshopModerationPackageIdSchema,
   availability: workshopPackageAvailabilitySchema,
@@ -183,7 +183,7 @@ export const workshopPackageModerationHttpStateSchemaV1 = z.object({
   addAvailabilityStateIssues(state, context);
 });
 
-export const workshopPackageModerationHttpMutationSchemaV1 = z.object({
+const workshopPackageModerationHttpMutationSchemaV1 = z.object({
   sourceCommandSchemaVersion: z.literal(1),
   mutationId: workshopModerationMutationIdSchema,
   changed: z.boolean(),
@@ -236,7 +236,7 @@ const workshopModerationAuditStateSchemaV1 = z.object({
   }
 });
 
-export const workshopModerationCommandLineageSchemaV1 = z.object({
+const workshopModerationCommandLineageSchemaV1 = z.object({
   sourceCommandSchemaVersion: z.literal(1),
   mutationId: workshopModerationMutationIdSchema,
   expectedAvailability: workshopPackageAvailabilitySchema,
@@ -342,11 +342,6 @@ export const workshopModerationAuditDataSchemaV1 = z.object({
   }
 });
 
-export const workshopModerationAuditEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopModerationAuditSchemaVersion,
-  workshopModerationAuditDataSchemaV1,
-);
-
 export const workshopModerationAuditCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopModerationAuditSchemaVersion,
   dataSchema: workshopModerationAuditDataSchemaV1,
@@ -364,12 +359,6 @@ export type SoftDeleteWorkshopPackageCommandDataV1 = z.infer<
 >;
 export type RestoreWorkshopPackageCommandDataV1 = z.infer<
   typeof restoreWorkshopPackageCommandDataSchemaV1
->;
-export type SoftDeleteWorkshopPackageCommandV1 = z.infer<
-  typeof softDeleteWorkshopPackageCommandSchemaV1
->;
-export type RestoreWorkshopPackageCommandV1 = z.infer<
-  typeof restoreWorkshopPackageCommandSchemaV1
 >;
 export type WorkshopPackageModerationStateV1 = z.infer<
   typeof workshopPackageModerationStateSchemaV1
