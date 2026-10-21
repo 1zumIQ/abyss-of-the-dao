@@ -59,10 +59,26 @@ process.stdin.on('end', () => {
 
 // Words that only introduce or wrap the command that follows them.
 const PREFIX_WORDS = new Set(['!', '{', '}', 'if', 'then', 'elif', 'else', 'while', 'until', 'do']);
-const WRAPPER_COMMANDS = new Set(['sudo', 'doas', 'env', 'command', 'builtin', 'exec', 'nohup', 'time', 'nice', 'timeout', 'xargs']);
+// Wrappers mapped to their options that take the next word as a value.
+const WRAPPER_COMMANDS = new Map([
+  ['sudo', new Set(['-u', '-g', '-h', '-p', '-C', '-D', '-r', '-t', '-T', '-U', '--user', '--group', '--host', '--prompt', '--close-from', '--chdir', '--role', '--type', '--command-timeout', '--other-user'])],
+  ['doas', new Set(['-u', '-C'])],
+  ['env', new Set(['-u', '-C', '-P', '-S', '--unset', '--chdir', '--split-string'])],
+  ['command', new Set()],
+  ['builtin', new Set()],
+  ['exec', new Set(['-a'])],
+  ['nohup', new Set()],
+  ['time', new Set(['-f', '-o', '--format', '--output'])],
+  ['nice', new Set(['-n', '--adjustment'])],
+  ['timeout', new Set(['-s', '-k', '--signal', '--kill-after'])],
+  ['xargs', new Set(['-a', '-d', '-E', '-I', '-L', '-n', '-P', '-s', '--arg-file', '--delimiter', '--max-args', '--max-lines', '--max-procs', '--max-chars', '--replace'])]
+]);
 const SHELL_COMMANDS = new Set(['sh', 'bash', 'zsh', 'dash']);
 const SEGMENT_SEPARATORS = new Set([';', '&', '|', '\n']);
-const HEREDOC_OPERATOR = /^<<(-?)[ \t]*(['"]?)([A-Za-z0-9_.-]+)\2/;
+const HEREDOC_OPERATOR = /^<<(-?)[ \t]*(\\?)(['"]?)([A-Za-z0-9_.-]+)\3/;
+// A redirection word such as `>`, `2>>`, `&>`, `<&`, optionally with its target.
+const REDIRECTION = /^(\d*|&)(>>?|<<<|<>|<|>&|<&|>\|)/;
+const BARE_REDIRECTION = /^(\d*|&)(>>?|<<<|<>|<|>&|<&|>\|)$/;
 const MAX_SHELL_DEPTH = 3;
 
 /**
@@ -121,15 +137,21 @@ function splitCommandSegments(commandLine) {
     inWord = true;
     modes.pop();
   };
+  // Heredoc bodies are data, except that an unquoted delimiter still runs
+  // the body's $(...) and backtick substitutions.
   const skipHeredocBodies = newlineIndex => {
     let position = newlineIndex + 1;
-    for (const { delimiter, stripTabs } of heredocs.splice(0)) {
+    for (const { delimiter, stripTabs, quoted } of heredocs.splice(0)) {
       while (position < commandLine.length) {
         let lineEnd = commandLine.indexOf('\n', position);
         if (lineEnd === -1) lineEnd = commandLine.length;
         const line = commandLine.slice(position, lineEnd);
         position = lineEnd + 1;
         if ((stripTabs ? line.replace(/^\t+/, '') : line) === delimiter) break;
+        if (quoted) continue;
+        for (const substitution of extractSubstitutions(line)) {
+          segments.push(...splitCommandSegments(substitution));
+        }
       }
     }
     return position - 1;
@@ -175,14 +197,19 @@ function splitCommandSegments(commandLine) {
       inWord = true;
     } else if (ch === '#' && !inWord) {
       while (i + 1 < commandLine.length && commandLine[i + 1] !== '\n') i++;
-    } else if (ch === '<' && HEREDOC_OPERATOR.test(commandLine.slice(i))) {
-      const [operator, dash, , delimiter] = HEREDOC_OPERATOR.exec(commandLine.slice(i));
+    } else if (ch === '<' && !word.endsWith('<') && commandLine[i + 2] !== '<' && HEREDOC_OPERATOR.test(commandLine.slice(i))) {
+      // `<<<` is a here-string, not a heredoc.
+      const [operator, dash, backslash, quote, delimiter] = HEREDOC_OPERATOR.exec(commandLine.slice(i));
       endWord();
-      heredocs.push({ delimiter, stripTabs: dash === '-' });
+      heredocs.push({ delimiter, stripTabs: dash === '-', quoted: Boolean(backslash || quote) });
       i += operator.length - 1;
     } else if (ch === '\n') {
       endSegment();
       if (heredocs.length) i = skipHeredocBodies(i);
+    } else if (ch === '&' && (next === '>' || /[<>]$/.test(word))) {
+      // `&>` and `>&` are redirections, not background separators.
+      word += ch;
+      inWord = true;
     } else if (SEGMENT_SEPARATORS.has(ch)) {
       endSegment();
     } else if (ch === '$' && next === '(') {
@@ -220,22 +247,65 @@ function splitCommandSegments(commandLine) {
 }
 
 /**
- * Resolves the executable of one simple command past assignments, prefix
- * words and wrappers such as `env` or `sudo`, and checks `sh -c` scripts.
+ * Collects the scripts of the $(...) and backtick substitutions in text that
+ * the shell expands, such as an unquoted heredoc body line.
+ * @param {string} text
+ * @returns {string[]}
+ */
+function extractSubstitutions(text) {
+  const substitutions = [];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (ch === '\\') {
+      i++;
+    } else if (ch === '$' && text[i + 1] === '(') {
+      let depth = 1;
+      let end = i + 2;
+      for (; end < text.length && depth; end++) {
+        if (text[end] === '(') depth++;
+        else if (text[end] === ')') depth--;
+      }
+      substitutions.push(text.slice(i + 2, depth ? end : end - 1));
+      i = end - 1;
+    } else if (ch === '`') {
+      let end = text.indexOf('`', i + 1);
+      if (end === -1) end = text.length;
+      substitutions.push(text.slice(i + 1, end));
+      i = end;
+    }
+  }
+  return substitutions;
+}
+
+/**
+ * Resolves the executable of one simple command past redirections,
+ * assignments, prefix words and wrappers such as `env` or `sudo` with their
+ * options, and checks `sh -c` scripts.
  * @param {string[]} words
  * @param {number} depth
  * @returns {string|null}
  */
 function findBlockedExecutable(words, depth) {
-  let afterWrapper = false;
+  // Options of the wrapper being skipped whose value is the next word.
+  let wrapperOptions = null;
   for (let i = 0; i < words.length; i++) {
     const word = words[i];
+    if (REDIRECTION.test(word)) {
+      // A bare operator such as `>` takes the next word as its target.
+      if (BARE_REDIRECTION.test(word)) i++;
+      continue;
+    }
     if (PREFIX_WORDS.has(word) || /^[A-Za-z_][A-Za-z0-9_]*=/.test(word)) continue;
-    if (afterWrapper && (word.startsWith('-') || /^\d+(\.\d+)?[smhd]?$/.test(word))) continue;
+    if (wrapperOptions && word.startsWith('-')) {
+      if (word === '--') wrapperOptions = null;
+      else if (wrapperOptions.has(word)) i++;
+      continue;
+    }
+    if (wrapperOptions && /^\d+(\.\d+)?[smhd]?$/.test(word)) continue;
 
     const name = word.slice(word.lastIndexOf('/') + 1);
     if (WRAPPER_COMMANDS.has(name)) {
-      afterWrapper = true;
+      wrapperOptions = WRAPPER_COMMANDS.get(name);
       continue;
     }
     if (Object.hasOwn(BLOCKED_COMMANDS, name)) return name;
