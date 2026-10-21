@@ -78,14 +78,17 @@ export function guardConsentedBrowserTransport(transport: Transport): Transport 
 
 /**
  * Runs `capture` and resolves whether the destination accepted the event it
- * returns the ID of. A consent or sanitizer drop, a rejected or failed request
- * and a timeout all resolve false.
+ * returns the ID of. A sanitizer drop, a rejected or failed request and a
+ * timeout all resolve false. Without consent nothing is captured and the
+ * result is undefined, so the caller can still send the failure once consent
+ * arrives.
  */
-export function captureBrowserSentryDelivery(
+export function captureConsentedBrowserSentryDelivery(
   client: Pick<Client, 'on'> | undefined,
   capture: () => string,
   timeoutMs: number,
-): Promise<boolean> {
+): Promise<boolean> | undefined {
+  if (!readErrorReportingPreference().enabled) return undefined;
   if (client === undefined) {
     capture();
     return Promise.resolve(false);

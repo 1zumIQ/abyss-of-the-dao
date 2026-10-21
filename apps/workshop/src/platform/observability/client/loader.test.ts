@@ -458,6 +458,24 @@ describe('Workshop error screen diagnostics upload', () => {
     expect(outgoingEvents()).toHaveLength(1);
   });
 
+  it('sends a failure raised after an opt-out once the user opts back in', async () => {
+    const fixture = await createFixture();
+    fixture.writeErrorReportingPreference(true);
+    fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
+    await vi.dynamicImportSettled();
+    fixture.writeErrorReportingPreference(false);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = new TypeError('route render failed after opt-out');
+    const failureId = fixture.reportWorkshopClientFailure(error, context);
+    await getClient()!.flush(1_000);
+    expect(outgoingEvents()).toHaveLength(0);
+
+    fixture.writeErrorReportingPreference(true);
+    await expect(fixture.sendWorkshopClientFailure(error, context)).resolves.toBe('sent');
+    expect(outgoingEvents()).toHaveLength(1);
+    expect(outgoingEvents()[0]?.tags).toMatchObject({ 'workshop.failure_id': failureId });
+  });
+
   it('leaves server-rendered failures to the server and reports a rejected send', async () => {
     const fixture = await createFixture();
     fixture.writeErrorReportingPreference(true);
