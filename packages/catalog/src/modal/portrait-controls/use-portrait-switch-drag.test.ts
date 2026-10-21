@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolvePortraitSwitchTarget } from './usePortraitSwitchDrag';
+import { resolvePortraitSwitchTarget } from './use-portrait-switch-drag';
 
 describe('resolvePortraitSwitchTarget', () => {
   it('snaps to the nearest segment by drag distance', () => {

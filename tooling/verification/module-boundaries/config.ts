@@ -1712,6 +1712,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.character.query', to: 'catalog.version.server' },
   { from: 'catalog.character.contracts', to: 'catalog.character.domain' },
   { from: 'catalog.character.ui', to: 'catalog.character.domain' },
+  { from: 'catalog.character.ui', to: 'catalog.modal.portrait-controls' },
   { from: 'catalog.lore.domain', to: 'catalog.versioning' },
   { from: 'catalog.lore.domain', to: 'catalog.images' },
   { from: 'catalog.lore.routes', to: 'catalog.versioning' },
