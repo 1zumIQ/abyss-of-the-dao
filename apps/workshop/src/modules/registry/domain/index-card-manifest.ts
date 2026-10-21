@@ -9,7 +9,7 @@ import {
   worldbookSourceBindingSchemaV1,
   type CardManifestDataV1,
   type ManagedEntryDefinitionV1,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
 import { z } from 'zod';
 
 const regexEntryIdSchema = builtinEntryIdSchema.refine(
