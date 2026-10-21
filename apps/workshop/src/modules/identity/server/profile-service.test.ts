@@ -55,10 +55,13 @@ const config = readWorkshopIdentityKeyConfig({
 });
 
 describe('Workshop identity service', () => {
-  it('uses lookup-only persistence for reads and does not create a missing profile', async () => {
+  it('uses maintained lookup persistence for reads and does not create a missing profile', async () => {
     let capturedLookup: WorkshopProfileLookup | undefined;
     const persistence: WorkshopProfilePersistence<typeof transaction> = {
-      async findProfile(lookup) {
+      async findProfile() {
+        throw new Error('Unmaintained read persistence must not be called');
+      },
+      async findMaintainedProfile(lookup) {
         capturedLookup = lookup;
         return null;
       },
@@ -96,6 +99,9 @@ describe('Workshop identity service', () => {
     const generateProfileId = vi.fn(() => profileId);
     const persistence: WorkshopProfilePersistence<typeof transaction> = {
       async findProfile() {
+        throw new Error('Detached read persistence must not be called');
+      },
+      async findMaintainedProfile() {
         throw new Error('Detached read persistence must not be called');
       },
       async withReadOnlyProfile() {
@@ -153,6 +159,9 @@ describe('Workshop identity service', () => {
       async findProfile() {
         throw new Error('Detached read persistence must not be called');
       },
+      async findMaintainedProfile() {
+        throw new Error('Detached read persistence must not be called');
+      },
       async withReadOnlyProfile(lookup, read) {
         capturedLookup = lookup;
         return {
@@ -193,6 +202,9 @@ describe('Workshop identity service', () => {
       async findProfile() {
         throw new Error('Detached read persistence must not be called');
       },
+      async findMaintainedProfile() {
+        throw new Error('Detached read persistence must not be called');
+      },
       async withReadOnlyProfile() {
         return null;
       },
@@ -218,6 +230,9 @@ describe('Workshop identity service', () => {
     let capturedInput: WorkshopProfileMutationInput | undefined;
     const persistence: WorkshopProfilePersistence<typeof transaction> = {
       async findProfile() {
+        throw new Error('Read persistence must not be called');
+      },
+      async findMaintainedProfile() {
         throw new Error('Read persistence must not be called');
       },
       async withReadOnlyProfile() {
@@ -276,6 +291,9 @@ describe('Workshop identity service', () => {
     ));
     const persistence: WorkshopProfilePersistence<typeof transaction> = {
       async findProfile() {
+        return { actor: bannedActor };
+      },
+      async findMaintainedProfile() {
         return { actor: bannedActor, created: false, lookupKeyRotated: false };
       },
       async withReadOnlyProfile(_lookup, callback) {
