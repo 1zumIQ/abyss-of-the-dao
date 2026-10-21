@@ -20,7 +20,7 @@ import {
   loadWorkshopMaterializedRegistrySnapshot,
 } from './materialized/read-runtime';
 
-export type WorkshopModalEntryProjection = Readonly<{
+type WorkshopModalEntryProjection = Readonly<{
   asset: WorkshopModalAssetEnvelopeV4;
   packageId: string;
   version: string;
@@ -39,7 +39,6 @@ const defaultDependencies: WorkshopModalEntryDependencies = {
   getRuntime: getWorkshopMaterializedRegistryRuntime,
   loadVerified: loadVerifiedMaterializedReleaseDocument,
 };
-
 
 export async function loadWorkshopModalEntryWithDependencies(
   params: WorkshopModalEntryRouteParams,

@@ -14,7 +14,7 @@ import {
 
 let requestService: WorkshopRegistryRouteService | undefined;
 
-function getWorkshopMaterializedRegistryRequestService(): WorkshopRegistryRouteService {
+function getRequestService(): WorkshopRegistryRouteService {
   if (requestService === undefined) {
     const runtime = getWorkshopMaterializedRegistryRuntime();
     requestService = createMaterializedRegistryPublicReader({
@@ -27,5 +27,5 @@ function getWorkshopMaterializedRegistryRequestService(): WorkshopRegistryRouteS
 
 export const workshopRegistryHttpHandlers = createWorkshopRegistryHttpHandlers({
   environment: process.env,
-  getRequestService: getWorkshopMaterializedRegistryRequestService,
+  getRequestService,
 });

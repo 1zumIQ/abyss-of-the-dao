@@ -1,6 +1,6 @@
 import { alg, Graph } from '@dagrejs/graphlib';
 
-export const CORE_COMPONENT_ID = 'daoyuan.core';
+const CORE_COMPONENT_ID = 'daoyuan.core';
 
 export type ResolutionNodeKind = 'component' | 'dlc' | 'mod';
 
@@ -24,16 +24,16 @@ export type SelectedDependencyDeclaration = Readonly<{
   range: string;
 }>;
 
-export type MissingSelectedDependency = Readonly<{
+type MissingSelectedDependency = Readonly<{
   declaration: SelectedDependencyDeclaration;
 }>;
 
-export type CyclicDependencyComponent = Readonly<{
+type CyclicDependencyComponent = Readonly<{
   nodes: readonly SelectedResolutionNode[];
   declarations: readonly SelectedDependencyDeclaration[];
 }>;
 
-export type SelectedDependencyGraphAnalysis = Readonly<{
+type SelectedDependencyGraphAnalysis = Readonly<{
   declarations: readonly SelectedDependencyDeclaration[];
   missingDependencies: readonly MissingSelectedDependency[];
   cycles: readonly CyclicDependencyComponent[];

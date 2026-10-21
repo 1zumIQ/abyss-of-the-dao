@@ -32,10 +32,9 @@ import {
 } from './publication/drizzle-persistence-records';
 import {
   WorkshopRegistryHistoryAdoptionError,
-  type WorkshopRegistryHistoryAdoptionCandidate,
-  type WorkshopRegistryHistoryAdoptionObject,
-  type WorkshopRegistryHistoryAdoptionPersistencePort,
-  type WorkshopRegistryExpectedMigrationJournal,
+  type HistoryAdoptionCandidate,
+  type HistoryAdoptionObject,
+  type HistoryAdoptionPersistence,
 } from './history-adoption';
 
 const uuidV7Schema = z.uuidv7();
@@ -45,6 +44,7 @@ const expectedJournalEntrySchema = z.strictObject({
   hash: z.string().regex(/^[0-9a-f]{64}$/u),
   createdAt: z.string().regex(/^[1-9][0-9]*$/u),
 });
+type ExpectedMigrationJournal = readonly Readonly<z.infer<typeof expectedJournalEntrySchema>>[];
 const expectedJournalSchema = z.array(expectedJournalEntrySchema).min(1)
   .superRefine((journal, context) => {
     journal.forEach((entry, index) => {
@@ -99,7 +99,7 @@ function sameInstant(left: Date | null, right: Date): boolean {
 }
 
 function storeIdentity(
-  environment: WorkshopRegistryHistoryAdoptionCandidate['environment'],
+  environment: HistoryAdoptionCandidate['environment'],
 ): 'workshop-blob-public' | 'workshop-preview-blob-public' {
   return environment === 'production'
     ? 'workshop-blob-public'
@@ -168,7 +168,7 @@ type JournalRow = Readonly<{
 
 async function assertExactMigrationJournal(
   transaction: WorkshopDatabaseTransaction,
-  expected: WorkshopRegistryExpectedMigrationJournal,
+  expected: ExpectedMigrationJournal,
 ): Promise<void> {
   const existence = await transaction.execute<JournalExistenceRow>(sql`
     select to_regclass('drizzle.__workshop_migrations') is not null as "exists"
@@ -207,8 +207,8 @@ function isEmpty(rows: AdoptionRows): boolean {
 
 function isExactObject(
   object: AdoptionRows['objects'][number] | undefined,
-  expected: WorkshopRegistryHistoryAdoptionObject,
-  environment: WorkshopRegistryHistoryAdoptionCandidate['environment'],
+  expected: HistoryAdoptionObject,
+  environment: HistoryAdoptionCandidate['environment'],
   kind: 'index' | 'opening_directory',
   updatedAt: Date,
 ): boolean {
@@ -225,7 +225,7 @@ function isExactObject(
     && sameInstant(object.createdAt, expected.uploadedAt) && sameInstant(object.updatedAt, updatedAt);
 }
 
-function exactSourceMatches(request: AdoptionRows['requests'][number], candidate: WorkshopRegistryHistoryAdoptionCandidate): boolean {
+function exactSourceMatches(request: AdoptionRows['requests'][number], candidate: HistoryAdoptionCandidate): boolean {
   try {
     return canonicalJsonSha256(request.sourceEnvelope) === request.sourceHash
       && canonicalJsonSha256(candidate.sourceEnvelope) === candidate.sourceHash
@@ -234,13 +234,13 @@ function exactSourceMatches(request: AdoptionRows['requests'][number], candidate
   } catch { return false; }
 }
 
-function closureVerifiedAt(candidate: WorkshopRegistryHistoryAdoptionCandidate): Date {
+function closureVerifiedAt(candidate: HistoryAdoptionCandidate): Date {
   return new Date(Math.max(candidate.index.uploadedAt.getTime(), candidate.openingDirectory?.uploadedAt.getTime() ?? 0));
 }
 
 function isExactAdoption(
   rows: AdoptionRows,
-  candidate: WorkshopRegistryHistoryAdoptionCandidate,
+  candidate: HistoryAdoptionCandidate,
 ): boolean {
   if (
     rows.requests.length !== 1
@@ -330,14 +330,14 @@ function isExactAdoption(
 
 function classifyRows(
   rows: AdoptionRows,
-  candidate: WorkshopRegistryHistoryAdoptionCandidate,
+  candidate: HistoryAdoptionCandidate,
 ): 'adoptable' | 'unchanged' {
   if (isEmpty(rows)) return 'adoptable';
   if (isExactAdoption(rows, candidate)) return 'unchanged';
   return fail('REGISTRY_HISTORY_DATABASE_MISMATCH');
 }
 
-function parseGeneration(candidate: WorkshopRegistryHistoryAdoptionCandidate): bigint {
+function parseGeneration(candidate: HistoryAdoptionCandidate): bigint {
   let generation: bigint;
   try {
     generation = BigInt(candidate.descriptor.generation);
@@ -352,7 +352,7 @@ function parseGeneration(candidate: WorkshopRegistryHistoryAdoptionCandidate): b
 
 async function insertAdoption(
   transaction: WorkshopDatabaseTransaction,
-  candidate: WorkshopRegistryHistoryAdoptionCandidate,
+  candidate: HistoryAdoptionCandidate,
   generateId: () => string,
 ): Promise<void> {
   const generation = parseGeneration(candidate);
@@ -523,15 +523,15 @@ async function insertAdoption(
   `);
 }
 
-export type DrizzleRegistryHistoryAdoptionOptions = Readonly<{
+type Options = Readonly<{
   execute: WorkshopDatabaseExecutor;
-  expectedJournal: WorkshopRegistryExpectedMigrationJournal;
+  expectedJournal: ExpectedMigrationJournal;
   generateId?: () => string;
 }>;
 
-export function createDrizzleRegistryHistoryAdoptionPersistence(
-  options: DrizzleRegistryHistoryAdoptionOptions,
-): WorkshopRegistryHistoryAdoptionPersistencePort {
+export function createDrizzleHistoryAdoptionPersistence(
+  options: Options,
+): HistoryAdoptionPersistence {
   const generateId = options.generateId ?? uuidV7;
   const parsedExpectedJournal = expectedJournalSchema.safeParse(
     options.expectedJournal,

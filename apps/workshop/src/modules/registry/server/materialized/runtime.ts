@@ -15,7 +15,7 @@ import type {
 
 export * from './read-runtime';
 
-export type WorkshopMaterializedRegistryContext = Readonly<{
+type WorkshopMaterializedRegistryContext = Readonly<{
   snapshot: MaterializedRegistrySnapshot;
   query: MaterializedRegistryQuery;
 }>;

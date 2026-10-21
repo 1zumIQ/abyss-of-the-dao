@@ -110,18 +110,6 @@ export const dymodProtectedSignatureSchemaV1 = withDymodCryptographicJsonPrecond
   }),
 );
 
-export function createDymodProtectedSignatureV1(
-  manifest: DymodManifestV1,
-): DymodProtectedSignatureV1 {
-  return dymodProtectedSignatureSchemaV1.parse({
-    context: DYMOD_SIGNATURE_CONTEXT,
-    schemaVersion: manifest.schemaVersion,
-    algorithm: manifest.signature.algorithm,
-    keyId: manifest.signature.keyId,
-    payload: manifest.payload,
-  });
-}
-
 export {
   DymodManifestSchemaVersion,
   dymodKeyIdSchema,
@@ -132,7 +120,6 @@ export {
 };
 
 export type DymodManifestWire = z.infer<typeof dymodManifestWireSchema>;
-export type DymodManifestPayloadV1 = z.infer<typeof dymodManifestPayloadSchemaV1>;
 export type DymodManifestPayloadSourceV1 = z.infer<
   typeof dymodManifestPayloadSourceSchemaV1
 >;
@@ -140,13 +127,9 @@ export type DymodEntryDocumentV1 = z.infer<
   typeof dymodEntryDocumentSchemasV1[keyof typeof dymodEntryDocumentSchemasV1]
 >;
 export type DymodEntryDocumentsV1 = Readonly<Record<string, DymodEntryDocumentV1>>;
-export type DymodProtectedSignatureV1 = z.infer<
-  typeof dymodProtectedSignatureSchemaV1
->;
 export type { DymodManifestV1 };
 
 export const dymodProtectedSignatureSchemaV2 = withDymodCryptographicJsonPrecondition(z.strictObject({ context: z.literal(DYMOD_SIGNATURE_CONTEXT), schemaVersion: z.literal(2), algorithm: dymodSignatureAlgorithmSchema, keyId: dymodKeyIdSchema, payload: dymodManifestPayloadSchemaV2 }));
-export type DymodManifestPayloadV2 = z.infer<typeof dymodManifestPayloadSchemaV2>;
 export type DymodManifestPayloadSourceV2 = z.infer<typeof dymodManifestPayloadSourceSchemaV2>;
 export { manifestPayloadSchemaV2 };
 export type { DymodManifestV2 };

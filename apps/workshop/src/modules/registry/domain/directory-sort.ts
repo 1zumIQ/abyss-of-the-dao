@@ -17,7 +17,7 @@ export function needsCompleteDirectory(sort: PublicDirectorySort): boolean {
   return sort === 'downloads';
 }
 
-export type DirectoryOrderOptions = Readonly<{
+type DirectoryOrderOptions = Readonly<{
   /** Seed for this document; null during SSR and hydration keeps source order. */
   seed: number | null;
   downloadCounts: ReadonlyMap<string, number> | null;

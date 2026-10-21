@@ -1,6 +1,6 @@
 import 'server-only';
 
-export type DymodArchiveErrorCode =
+type DymodArchiveErrorCode =
   | 'ARTIFACT_EMPTY'
   | 'ARTIFACT_HASH_MISMATCH'
   | 'ARTIFACT_TOO_LARGE'
