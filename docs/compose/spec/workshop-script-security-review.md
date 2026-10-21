@@ -4,8 +4,8 @@
 >
 > Decision timing and failure handling clarified on 2026-10-20.
 >
-> Durable Object execution, parallel tool stages, direct Workflow classification
-> and the Agent bypass threshold clarified on 2026-10-21.
+> Runtime, parallel stages, bypass policy and Think integration agreed on
+> 2026-10-21.
 >
 > Related feature: [Workshop package scripts](./workshop-package-scripts.md).
 >
@@ -34,10 +34,10 @@ requirements.
 | Concern | Behavior |
 | --- | --- |
 | Trigger | A frozen Submission containing script entries, after existing Validation and before normal human review. Draft autosave and packages without script entries do not trigger analysis or model calls. |
-| Orchestration | Keep one review Workflow for prechecks, deterministic analysis stages, failure handling and final settlement. The Agent does not choose which required stages to attempt. |
+| Orchestration | Use one `ThinkWorkflow` for prechecks, deterministic analysis stages, failure handling and final settlement. The Agent does not choose which required stages to attempt. |
 | Tool execution | Original-source JS-X-Ray scanning and optional webcrack run in parallel in a Cloudflare Sandbox. JS-X-Ray scanning of derived code waits for webcrack output. |
 | Classification | The Workflow calls Clef directly through its Workers AI binding inside a `step.do()`. It supplies categories, review priorities and scores for the Agent bypass decision. |
-| Agent | Runs in a Cloudflare Durable Object using the Agents SDK and an API supplied by the operator. The Workflow attempts Agent review unless the bypass condition below is met; unavailable source or runtime is reported as incomplete analysis. |
+| Agent | Use `Think` in a Cloudflare Durable Object with an API supplied by the operator. The Workflow invokes `step.prompt()` for a structured report unless the bypass condition below is met; unavailable source or runtime is reported as incomplete analysis. |
 | Agent bypass | Use one configurable threshold in `[0, 1]`. The first version sets it to `1` and requires a strictly greater bypass score, so no script-bearing submission skips the Agent. Tune later using recorded scores and review outcomes. |
 | Decision timing | While analysis is `pending` or `running`, reviewers may inspect the submission and progress but cannot approve or reject. Both actions become available at `completed` or `failed`. |
 | High-risk model findings | Advisory evidence. An authorized human reviewer may still approve. |
@@ -51,7 +51,7 @@ flowchart TD
     V[Existing Validation] --> S[Frozen Submission]
     S --> P{Contains script entries?}
     P -->|No| H[Existing human review]
-    P -->|Yes| W[Review Workflow: prechecks]
+    P -->|Yes| W[ThinkWorkflow: prechecks]
     W --> X[Sandbox: JS-X-Ray on original source]
     W --> B[Sandbox: webcrack when useful]
     B -->|Derived output| D[Sandbox: JS-X-Ray on derived code]
@@ -60,7 +60,7 @@ flowchart TD
     D --> E
     E --> C[Workflow step: Clef via Workers AI binding]
     C --> G{Agent bypass condition met?}
-    G -->|No: always in the first version| A[Durable Object: Agent review]
+    G -->|No: always in the first version| A[Durable Object: Think review]
     G -->|Yes: record threshold bypass| R[Workflow: save report and settle analysis]
     A --> R
     R --> H
@@ -85,13 +85,13 @@ record, review Workflow, Sandbox startup, Clef call or Agent call is needed.
 4. In a separate `step.do()`, call `this.env.AI.run("@cf/cloudflare/clef", ...)`
    directly with code and collected evidence for the fixed behavior/risk
    questions. No separate Worker proxy or Sandbox model call is needed.
-5. Evaluate the Agent bypass condition below. Unless it is met, invoke the Agent
-   in its Durable Object with the original source, useful analysis views,
-   findings, author intent and concise Tavern Helper API context. Require
-   findings to identify the relevant script, source/view location, evidence and
-   reason. Distinguish demonstrated behavior from a hypothesis requiring human
-   judgment. A bypass retains the tool and classifier evidence and explicitly
-   records that Agent review did not run.
+5. Evaluate the Agent bypass condition below. Unless it is met, call
+   `step.prompt()` with the report's Zod object schema. Give the Think Agent the
+   original source, useful analysis views, findings, author intent and concise
+   Tavern Helper API context. Require findings to identify the relevant script,
+   source/view location, evidence and reason. Distinguish demonstrated behavior
+   from a hypothesis requiring human judgment. A bypass retains the tool and
+   classifier evidence and explicitly records that Agent review did not run.
 6. The Workflow saves the report and settles the analysis state for the existing
    review page. Normal processing supplies this report before the human
    decision. If a stage fails, retain available evidence and identify what was
@@ -160,23 +160,34 @@ separate telemetry system is added.
 
 ## Runtime and existing owners
 
-Use one asynchronous review Workflow, an Agent hosted in a Cloudflare Durable
-Object through the Agents SDK, and one Sandbox analysis image. The Workflow owns
-prechecks, deterministic stage dependencies, the bypass decision, remaining-stage
-attempts after failures and final analysis settlement. The Durable Object owns
-the Agent's model/tool loop and execution context; the Sandbox runs the analysis
-tools. Reuse the existing Workshop dispatch, storage, review and publication
-mechanisms. The
-analysis is a Workshop review responsibility, separate from the shared rule
-engine and from the Tavern installation runtime.
+Use a `ReviewAgent` extending `Think` and a `ReviewWorkflow` extending
+`ThinkWorkflow`, with one Sandbox analysis image. Give each analysis attempt its
+own Agent instance and review workspace. The Workflow owns prechecks,
+deterministic stage dependencies, bypass, remaining-stage attempts after failures
+and final settlement. Think owns the model/tool loop and execution context; the
+Sandbox runs the analysis tools. Reuse existing Workshop dispatch, storage,
+review and publication mechanisms. The analysis remains a Workshop review
+responsibility, separate from the shared rule engine and Tavern installation.
 
 For a script-bearing submission, create the associated `pending` analysis record
 in the submission-promotion transaction. Dispatch it after commit and use durable
 recovery if dispatch is interrupted. Extend the existing validation/publication
 dispatch and recovery owners for analysis; do not add a separate job framework.
+The review dispatch branch calls the attempt's Agent to start the Workflow with
+`runWorkflow()`, preserving stable attempt/workflow identities for redelivery.
+This SDK entry point supplies the Agent context required by `ThinkWorkflow`;
+do not start this Workflow with a bare binding `create()` call. Starting it via
+the Agent does not move stage orchestration or review decisions into the Agent.
 Agent execution recovery remains within the Workflow's bounded analysis attempt.
 Bound dispatch and execution retries so an unavailable analysis eventually
 becomes `failed` rather than remaining `pending` or `running` indefinitely.
+
+Use `step.prompt()` for the non-bypassed Agent stage. Reuse its idempotent
+submission, durable completion notification, Workflow wait and Zod result
+validation. Set a bounded prompt timeout and Agent step budget. An invalid or
+missing structured result, timeout or exhausted recovery follows the existing
+failed-stage path with partial evidence. The Workflow saves the validated report
+and settles the business status; SDK turn status alone is not that status.
 
 The existing Validation runner has a five-second per-rule budget. Keep the
 longer analysis outside that runner rather than increasing every rule's budget.
@@ -190,17 +201,21 @@ The implementation starts from these existing owners:
 - [Review decision](../../../apps/workshop/src/modules/review/server/decision-operation.ts)
   retains permission checks, submission identity and the approval/rejection record.
 
+Prepare the workspace from the attempt's frozen source, derived views,
+tool/classifier evidence, author description and trusted Tavern Helper API
+context. It is an execution view of those artifacts, not a new source of truth.
+Choose concrete tools during implementation based on actual review needs.
+
 The Sandbox image contains the analysis tools at recorded versions. Clef calls
 originate directly in the Workflow; Agent model calls originate in its Durable
 Object. Model credentials and bindings remain in those runtimes. The Sandbox
 receives submitted material through controlled file operations and has outbound
 network access disabled. It receives neither publication credentials nor
-production Tavern data. Agent tools read and search analysis
-material; they cannot approve, publish or modify the submission. Sharing an
-analysis image does not authorize sharing private submission files between
-unrelated attempts.
+production Tavern data. Sharing an analysis image does not authorize sharing
+private submission files between unrelated attempts.
 
-Treat submitted source and comments as evidence rather than Agent instructions.
+Treat submitted source, comments and README content as evidence, never as Think
+prompt configuration, skills or extensions.
 Bound execution and output through the chosen runtime and existing job handling.
 Do not silently truncate a large script and report full coverage; a resource
 limit or unavailable stage must be visible as incomplete analysis.
@@ -291,11 +306,18 @@ Verify the smallest complete integration with representative Tavern scripts:
    stage still attempts Agent review. Verify aggregation across multiple scripts,
    the recorded bypass reason and continued human review. Reports retain the
    scores and configuration needed to evaluate later threshold changes.
+8. Review dispatch supplies the Agent context through `runWorkflow()` and
+   redelivery preserves the same attempt. `step.prompt()` returns a validated
+   report after an interrupted turn or produces an explicit terminal failure;
+   failure cannot be presented as a completed Agent review.
 
 Validate the chosen tool image in a real Cloudflare Sandbox and evaluate the
 models on representative normal and policy-violating scripts before claiming
-useful detection quality. No detection-rate, latency or cost claim is established
-by this design. Implementation and runtime verification remain pending.
+useful detection quality. Verify that the operator API supports streaming tool
+calls, including ThinkWorkflow's forced final-answer call. Think is experimental;
+pin compatible SDK/provider versions during implementation. No detection-rate,
+latency or cost claim is established by this design. Implementation and runtime
+verification remain pending.
 
 ## Tool references
 
@@ -304,11 +326,12 @@ by this design. Implementation and runtime verification remain pending.
 - [Cloudflare Sandboxes](https://developers.cloudflare.com/sandbox/)
 - [Cloudflare Agents with Sandbox tools](https://developers.cloudflare.com/agents/tools/sandbox/)
 - [Cloudflare Agents and Workflows](https://developers.cloudflare.com/agents/runtime/execution/run-workflows/)
+- [Think Workflow integration](https://developers.cloudflare.com/agents/harnesses/think/workflows/)
 - [Workflow bindings](https://developers.cloudflare.com/workflows/get-started/guide/)
 - [Workflow step composition](https://developers.cloudflare.com/workflows/build/rules-of-workflows/)
 - [Clef on Workers AI](https://developers.cloudflare.com/workers-ai/models/clef/)
 
 Provider APIs and model capabilities were consulted on 2026-10-19; the Agent,
-Sandbox and Workflow boundaries were checked on 2026-10-21. Resolve the Agent
-harness, exact package/image versions and the operator-supplied API contract
-during implementation.
+Sandbox, Workflow and Think boundaries were checked on 2026-10-21. Resolve exact
+package/image versions and verify the operator-supplied API contract during
+implementation.
