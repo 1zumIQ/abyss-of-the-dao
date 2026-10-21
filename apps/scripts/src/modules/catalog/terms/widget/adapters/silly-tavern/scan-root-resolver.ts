@@ -1,114 +1,116 @@
 import type { TavernBridge } from './scan-eligibility';
 import { isEligibleScanRoot, messageIdForElement } from './scan-eligibility';
-import type {
-  CompiledRootMatch,
-  CompiledScanRules,
-  ScanBoundary,
+import {
+  scanBoundaryContains,
+  type CompiledRootMatch,
+  type CompiledScanRules,
+  type ScanBoundary,
 } from '../../highlighting/scan-rules';
 
 const PROCESSED_ATTRIBUTE = 'data-daoyuan-term-processed';
 const WIDGET_ID_ATTRIBUTE = 'data-dao-widget-id';
 
-export function collectScanRoots(
-  root: ScanBoundary,
-  scanRules: CompiledScanRules,
-  tavernBridge?: TavernBridge,
-): Element[] {
-  return scanRules.queryRoots(root)
-    .filter(({ element, rule }) => isEligibleScanRoot(element, rule.eligibility, tavernBridge))
-    .map(({ element }) => element);
-}
+export type ScanScope = Readonly<{
+  root: ScanBoundary;
+  scanRules: CompiledScanRules;
+  tavernBridge?: TavernBridge;
+}>;
 
-export function findScanRootForElement(
-  root: ScanBoundary,
-  scanRules: CompiledScanRules,
-  element: Element,
-  tavernBridge?: TavernBridge,
-): Element | undefined {
-  const match = scanRules.findClosestRoot(element, root);
-  if (!match) {
-    return undefined;
-  }
+/** Resolves eligible scan roots inside one widget's boundary. */
+export type ScanRootResolver = Readonly<{
+  all(): Element[];
+  closestTo(element: Element): Element | undefined;
+  affectedBy(mutationRecords: MutationRecord[]): Set<Element>;
+  messageBody(messageId: number): Element | undefined;
+}>;
 
-  return isEligibleMatch(match, tavernBridge) ? match.element : undefined;
-}
+export function createScanRootResolver({
+  root,
+  scanRules,
+  tavernBridge,
+}: ScanScope): ScanRootResolver {
+  const isEligible = (match: CompiledRootMatch): boolean => (
+    isEligibleScanRoot(match.element, match.rule.eligibility, tavernBridge)
+  );
 
-export function collectAffectedScanRootsForMutations(
-  root: ScanBoundary,
-  scanRules: CompiledScanRules,
-  mutationRecords: MutationRecord[],
-  tavernBridge?: TavernBridge,
-): Set<Element> {
-  const roots = new Set<Element>();
+  const closestTo = (element: Element): Element | undefined => {
+    const match = scanRules.findClosestRoot(element, root);
+    return match && isEligible(match) ? match.element : undefined;
+  };
 
-  for (const mutationRecord of mutationRecords) {
-    if (isWidgetOwnedMutationRecord(mutationRecord)) {
-      continue;
+  const isEligibleInScope = (match: CompiledRootMatch): boolean => (
+    scanBoundaryContains(root, match.element) && isEligible(match)
+  );
+
+  const resolveMessageRoot = (element: Element): Element | undefined => (
+    closestTo(element) ?? scanRules.queryRoots(element).find(isEligibleInScope)?.element
+  );
+
+  const addAffectedRoot = (roots: Set<Element>, node: Node): void => {
+    const element = node instanceof Element ? node : node.parentElement;
+    if (!element || !scanBoundaryContains(root, element)) {
+      return;
     }
 
-    addAffectedScanRoot(roots, root, scanRules, mutationRecord.target, tavernBridge);
-    mutationRecord.addedNodes.forEach((node) => {
-      addAffectedScanRoot(roots, root, scanRules, node, tavernBridge);
-      addDescendantScanRoots(roots, root, scanRules, node, tavernBridge);
-    });
-  }
-
-  // Processed markers are migration-shim only; the streaming pipeline keys state by messageId.
-  roots.forEach((element) => element.removeAttribute(PROCESSED_ATTRIBUTE));
-  return roots;
-}
-
-export function findTavernMessageBodyById(
-  root: ScanBoundary,
-  scanRules: CompiledScanRules,
-  messageId: number,
-  tavernBridge?: TavernBridge,
-): Element | undefined {
-  const fromBridge = normalizeDisplayedMessage(tavernBridge?.retrieveDisplayedMessage?.(messageId));
-  if (fromBridge && rootContainsElement(root, fromBridge)) {
-    const resolvedBridgeRoot = resolveMessageScanRoot(root, scanRules, fromBridge, tavernBridge);
-    if (resolvedBridgeRoot) {
-      return resolvedBridgeRoot;
+    const scanRoot = closestTo(element);
+    if (scanRoot) {
+      roots.add(scanRoot);
     }
-  }
+  };
 
-  return findTavernMessageBodyByDomId(root, scanRules, messageId, tavernBridge);
-}
+  const messageBodyByDomId = (messageId: number): Element | undefined => {
+    const candidates = root instanceof Element && root.matches('.mes')
+      ? [root]
+      : Array.from(root.querySelectorAll('.mes'));
+    const messageElement = candidates.find((element) => messageIdForElement(element) === messageId);
 
-function addAffectedScanRoot(
-  roots: Set<Element>,
-  root: ScanBoundary,
-  scanRules: CompiledScanRules,
-  node: Node,
-  tavernBridge?: TavernBridge,
-): void {
-  const element = node instanceof Element ? node : node.parentElement;
-  if (!element || !rootContainsElement(root, element)) {
-    return;
-  }
+    return messageElement ? resolveMessageRoot(messageElement) : undefined;
+  };
 
-  const scanRoot = findScanRootForElement(root, scanRules, element, tavernBridge);
-  if (scanRoot) {
-    roots.add(scanRoot);
-  }
-}
+  return Object.freeze({
+    all() {
+      return scanRules.queryRoots(root)
+        .filter(isEligible)
+        .map(({ element }) => element);
+    },
+    closestTo,
+    affectedBy(mutationRecords) {
+      const roots = new Set<Element>();
 
-function addDescendantScanRoots(
-  roots: Set<Element>,
-  root: ScanBoundary,
-  scanRules: CompiledScanRules,
-  node: Node,
-  tavernBridge?: TavernBridge,
-): void {
-  if (!(node instanceof Element)) {
-    return;
-  }
+      for (const mutationRecord of mutationRecords) {
+        if (isWidgetOwnedMutationRecord(mutationRecord)) {
+          continue;
+        }
 
-  for (const match of scanRules.queryRoots(node)) {
-    if (rootContainsElement(root, match.element) && isEligibleMatch(match, tavernBridge)) {
-      roots.add(match.element);
-    }
-  }
+        addAffectedRoot(roots, mutationRecord.target);
+        mutationRecord.addedNodes.forEach((node) => {
+          addAffectedRoot(roots, node);
+          if (node instanceof Element) {
+            for (const match of scanRules.queryRoots(node)) {
+              if (isEligibleInScope(match)) {
+                roots.add(match.element);
+              }
+            }
+          }
+        });
+      }
+
+      // Processed markers are migration-shim only; the streaming pipeline keys state by messageId.
+      roots.forEach((element) => element.removeAttribute(PROCESSED_ATTRIBUTE));
+      return roots;
+    },
+    messageBody(messageId) {
+      const fromBridge = normalizeDisplayedMessage(tavernBridge?.retrieveDisplayedMessage?.(messageId));
+      if (fromBridge && scanBoundaryContains(root, fromBridge)) {
+        const resolvedBridgeRoot = resolveMessageRoot(fromBridge);
+        if (resolvedBridgeRoot) {
+          return resolvedBridgeRoot;
+        }
+      }
+
+      return messageBodyByDomId(messageId);
+    },
+  });
 }
 
 function isWidgetOwnedMutationRecord(mutationRecord: MutationRecord): boolean {
@@ -132,56 +134,6 @@ function isWidgetOwnedNode(node: Node): boolean {
   return tagName === 'dao-term-popover'
     || tagName === 'dao-modal-frame'
     || node.hasAttribute(WIDGET_ID_ATTRIBUTE);
-}
-
-function resolveMessageScanRoot(
-  root: ScanBoundary,
-  scanRules: CompiledScanRules,
-  element: Element,
-  tavernBridge?: TavernBridge,
-): Element | undefined {
-  const closestRoot = findScanRootForElement(root, scanRules, element, tavernBridge);
-  if (closestRoot) {
-    return closestRoot;
-  }
-
-  for (const match of scanRules.queryRoots(element)) {
-    if (rootContainsElement(root, match.element) && isEligibleMatch(match, tavernBridge)) {
-      return match.element;
-    }
-  }
-
-  return undefined;
-}
-
-function findTavernMessageBodyByDomId(
-  root: ScanBoundary,
-  scanRules: CompiledScanRules,
-  messageId: number,
-  tavernBridge?: TavernBridge,
-): Element | undefined {
-  const candidates = root instanceof Element && root.matches('.mes')
-    ? [root]
-    : Array.from(root.querySelectorAll('.mes'));
-  const messageElement = candidates.find((element) => messageIdForElement(element) === messageId);
-
-  return messageElement
-    ? resolveMessageScanRoot(root, scanRules, messageElement, tavernBridge)
-    : undefined;
-}
-
-function isEligibleMatch(match: CompiledRootMatch, tavernBridge?: TavernBridge): boolean {
-  return isEligibleScanRoot(match.element, match.rule.eligibility, tavernBridge);
-}
-
-function rootContainsElement(root: ScanBoundary, element: Element): boolean {
-  if (root instanceof Document) {
-    return root.documentElement.contains(element);
-  }
-  if (root instanceof Element) {
-    return root === element || root.contains(element);
-  }
-  return root.contains(element);
 }
 
 function normalizeDisplayedMessage(value: unknown): Element | undefined {
