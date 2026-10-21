@@ -106,7 +106,7 @@
     },
     "test:e2e:cloudflare-preview": {
       "dependsOn": ["transit"],
-      "env": ["CI", "DAOYUAN_CLOUD_SKIP_WEBKIT", "NODE_ENV"],
+      "env": ["CI", "DAOYUAN_CLOUD_SKIP_WEBKIT", "DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH", "NODE_ENV"],
       "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md", ".env*"],
       "outputs": []
     },
