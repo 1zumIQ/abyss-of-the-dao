@@ -35,12 +35,37 @@ daoyuan_setup_log="$daoyuan_git_dir/daoyuan-worktree-setup.log"
 
 [[ -f "$daoyuan_marker" ]] && exit 0
 
-# Sessions started side by side in one worktree must not install concurrently.
-if ! mkdir "$daoyuan_lock" 2>/dev/null; then
+daoyuan_claim_lock() {
+  mkdir "$daoyuan_lock" 2>/dev/null || return 1
+  printf '%s\n' "$$" >"$daoyuan_lock/pid"
+}
+
+# The lock is held while its owner is alive. An owner that was just created
+# may not have written its PID yet.
+daoyuan_lock_is_live() {
+  local owner
+  owner="$(cat "$daoyuan_lock/pid" 2>/dev/null)"
+  if [[ -z "$owner" ]]; then
+    [[ -n "$(find "$daoyuan_lock" -maxdepth 0 -mmin -1 2>/dev/null)" ]]
+    return
+  fi
+  ps -p "$owner" -o command= 2>/dev/null | grep -q 'claude-session-start'
+}
+
+daoyuan_report_running() {
   printf 'Worktree setup is already running in another session (log: %s).\n' "$daoyuan_setup_log"
   exit 0
+}
+
+# Sessions started side by side in one worktree must not install concurrently.
+# A session killed before its EXIT trap leaves the lock behind, so a lock
+# whose owner is gone is reclaimed rather than blocking setup forever.
+if ! daoyuan_claim_lock; then
+  daoyuan_lock_is_live && daoyuan_report_running
+  rm -rf "$daoyuan_lock"
+  daoyuan_claim_lock || daoyuan_report_running
 fi
-trap 'rmdir "$daoyuan_lock" 2>/dev/null' EXIT
+trap 'rm -rf "$daoyuan_lock"' EXIT
 
 if bash "$daoyuan_repo_root/tooling/codex/setup-worktree.sh" >"$daoyuan_setup_log" 2>&1; then
   touch "$daoyuan_marker"
