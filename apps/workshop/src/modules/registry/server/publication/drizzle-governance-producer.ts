@@ -154,7 +154,10 @@ function projectCurrentRelease(
 
 export function createDrizzleRegistryAvailabilityAuthorityPersistence(
   environment: RegistryPublicationEnvironment,
-  publication: RegistryPublicationPersistence<WorkshopDatabaseTransaction>,
+  publication: Pick<
+    RegistryPublicationPersistence<WorkshopDatabaseTransaction>,
+    'lockPackageWithdrawalReservation'
+  >,
 ): RegistryAvailabilityAuthorityPersistence<WorkshopDatabaseTransaction> {
   /**
    * Governance producers always enter the shared lock graph through the owner
