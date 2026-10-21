@@ -4,7 +4,7 @@ import type { Client, Envelope, ErrorEvent, Event, TransportMakeRequestResponse 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  captureBrowserSentryDelivery,
+  captureConsentedBrowserSentryDelivery,
   guardConsentedBrowserTransport,
   sanitizeConsentedBrowserSentryEvent,
 } from '@daoyuan/monitoring/browser-sentry';
@@ -112,11 +112,12 @@ describe('browser Sentry delivery confirmation', () => {
     return { client, listeners, send };
   }
 
+  beforeEach(() => { writeErrorReportingPreference(true); });
   afterEach(() => { vi.useRealTimers(); });
 
   it('resolves only for the captured event and stops listening once it settles', async () => {
     const sdk = createClient();
-    const accepted = captureBrowserSentryDelivery(sdk.client, () => 'captured', 1_000);
+    const accepted = captureConsentedBrowserSentryDelivery(sdk.client, () => 'captured', 1_000);
     sdk.send('other', { statusCode: 200 });
     sdk.send('captured', { statusCode: 200 });
     await expect(accepted).resolves.toBe(true);
@@ -128,7 +129,7 @@ describe('browser Sentry delivery confirmation', () => {
     { label: 'a failed or filtered send', response: {} },
   ])('reports $label as not delivered', async ({ response }) => {
     const sdk = createClient();
-    const delivery = captureBrowserSentryDelivery(sdk.client, () => 'captured', 1_000);
+    const delivery = captureConsentedBrowserSentryDelivery(sdk.client, () => 'captured', 1_000);
     sdk.send('captured', response);
     await expect(delivery).resolves.toBe(false);
   });
@@ -136,18 +137,27 @@ describe('browser Sentry delivery confirmation', () => {
   it('gives up when the event never reaches the destination', async () => {
     vi.useFakeTimers();
     const sdk = createClient();
-    const delivery = captureBrowserSentryDelivery(sdk.client, () => 'dropped', 1_000);
+    const delivery = captureConsentedBrowserSentryDelivery(sdk.client, () => 'dropped', 1_000);
     await vi.advanceTimersByTimeAsync(1_000);
     await expect(delivery).resolves.toBe(false);
     expect(sdk.listeners.size).toBe(0);
   });
 
+  it('captures nothing without consent so the failure stays eligible for a later send', () => {
+    writeErrorReportingPreference(false);
+    const sdk = createClient();
+    const capture = vi.fn(() => 'captured');
+    expect(captureConsentedBrowserSentryDelivery(sdk.client, capture, 1_000)).toBeUndefined();
+    expect(capture).not.toHaveBeenCalled();
+    expect(sdk.listeners.size).toBe(0);
+  });
+
   it('reports no delivery without a client or when capturing throws', async () => {
     const capture = vi.fn(() => 'captured');
-    await expect(captureBrowserSentryDelivery(undefined, capture, 1_000)).resolves.toBe(false);
+    await expect(captureConsentedBrowserSentryDelivery(undefined, capture, 1_000)).resolves.toBe(false);
     expect(capture).toHaveBeenCalledOnce();
     const sdk = createClient();
-    await expect(captureBrowserSentryDelivery(sdk.client, () => { throw new Error('capture failed'); }, 1_000))
+    await expect(captureConsentedBrowserSentryDelivery(sdk.client, () => { throw new Error('capture failed'); }, 1_000))
       .resolves.toBe(false);
     expect(sdk.listeners.size).toBe(0);
   });
