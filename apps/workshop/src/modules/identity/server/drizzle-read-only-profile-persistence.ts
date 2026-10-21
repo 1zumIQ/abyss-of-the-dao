@@ -57,7 +57,7 @@ export type WorkshopProfileRow = WorkshopActorProfileRow & Readonly<{
   lastSeenAt: Date;
 }>;
 
-export type ValidatedWorkshopProfileLookup = Readonly<{
+type ValidatedWorkshopProfileLookup = Readonly<{
   discordAccountId: string;
   candidates: readonly DerivedDiscordSubjectKeyCandidate[];
   activeDiscordSubjectKey: string;

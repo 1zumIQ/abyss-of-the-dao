@@ -15,7 +15,7 @@ import {
   WorkshopBlobPreconditionFailedError,
 } from '@/platform/blob/server';
 
-export type PublicationBlobIdentity = Readonly<{
+type PublicationBlobIdentity = Readonly<{
   pathname: ServerOwnedBlobPathname;
   sha256: string;
   byteLength: number;
@@ -32,7 +32,7 @@ export type PublicationPublicBlobIdentity = PublicationBlobIdentity & Readonly<{
   downloadUrl: string;
 }>;
 
-export type PublicationPublicBlobDestination = Readonly<{
+type PublicationPublicBlobDestination = Readonly<{
   pathname: ServerOwnedBlobPathname;
   url: string;
   downloadUrl: string;
@@ -41,7 +41,7 @@ export type PublicationPublicBlobDestination = Readonly<{
   byteLength: number;
 }>;
 
-export type PublicationPrivateBlobDestination = Readonly<{
+type PublicationPrivateBlobDestination = Readonly<{
   pathname: ServerOwnedBlobPathname;
   /** Stable provider object metadata; never a signed read capability. */
   url: string;
@@ -50,20 +50,20 @@ export type PublicationPrivateBlobDestination = Readonly<{
   byteLength: number;
 }>;
 
-export type VerifiedPublicationBlob = Readonly<{
+type VerifiedPublicationBlob = Readonly<{
   bytes: Buffer;
   metadata: WorkshopBlobMetadata;
 }>;
 
-export type VerifiedPublicationPublicBlob = VerifiedPublicationBlob & Readonly<{
+type VerifiedPublicationPublicBlob = VerifiedPublicationBlob & Readonly<{
   destination: PublicationPublicBlobDestination;
 }>;
 
-export type VerifiedPublicationPrivateBlob = VerifiedPublicationBlob & Readonly<{
+type VerifiedPublicationPrivateBlob = VerifiedPublicationBlob & Readonly<{
   destination: PublicationPrivateBlobDestination;
 }>;
 
-export type PublicationObjectStorageErrorCode =
+type PublicationObjectStorageErrorCode =
   | 'OBJECT_NOT_FOUND'
   | 'OBJECT_IDENTITY_CONFLICT'
   | 'OBJECT_DELETE_RACE'
@@ -179,7 +179,7 @@ export async function readVerifiedPublicationSource(
   return verified;
 }
 
-export type PutImmutablePublicationObjectInput = Readonly<{
+type PutImmutablePublicationObjectInput = Readonly<{
   store: WorkshopBlobStorePort<'public'>;
   identity: PublicationPublicBlobIdentity;
   body: Exclude<WorkshopBlobBody, Blob>;
@@ -268,7 +268,7 @@ export async function putImmutablePublicationObject(
   });
 }
 
-export type PutImmutablePrivatePublicationObjectInput = Readonly<{
+type PutImmutablePrivatePublicationObjectInput = Readonly<{
   store: WorkshopBlobStorePort<'private'>;
   identity: PublicationBlobIdentity;
   body: Exclude<WorkshopBlobBody, Blob>;
@@ -365,7 +365,7 @@ export async function putImmutablePrivatePublicationObject(
   });
 }
 
-export type DeleteVerifiedPublicationObjectResult = Readonly<{
+type DeleteVerifiedPublicationObjectResult = Readonly<{
   changed: boolean;
 }>;
 

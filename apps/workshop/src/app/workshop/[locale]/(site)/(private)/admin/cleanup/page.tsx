@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import { AdministrationCleanupData } from '@/modules/administration/ui';
+import { CleanupData } from '@/modules/administration/ui/data/CleanupData';
 
 import { parseCleanupAdministrationQueries } from '../_lib/cleanup-query';
 
@@ -11,5 +11,5 @@ export default async function WorkshopCleanupAdministrationPage({
 }>) {
   const queries = parseCleanupAdministrationQueries(await searchParams);
   if (!queries) notFound();
-  return <AdministrationCleanupData queries={queries} />;
+  return <CleanupData queries={queries} />;
 }

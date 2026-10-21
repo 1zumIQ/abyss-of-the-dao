@@ -26,8 +26,8 @@ vi.mock('next/navigation', () => ({ notFound: mocks.notFound }));
 vi.mock('@/modules/shell/ui/useWorkshopBrowserAuth', () => ({
   useWorkshopBrowserAuth: () => ({ snapshot: { status: 'unauthenticated' } }),
 }));
-vi.mock('@/modules/shell/ui/WorkshopLoginAction', () => ({
-  WorkshopLoginAction: () => <button type="button">Sign in</button>,
+vi.mock('@/modules/shell/ui/LoginAction', () => ({
+  LoginAction: () => <button type="button">Sign in</button>,
 }));
 
 function renderDataState(state: Readonly<{

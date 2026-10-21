@@ -15,12 +15,12 @@ import type { WorkshopActor } from '@/modules/identity/domain';
 
 export type WorkshopCleanupAdministrationEnvironment = 'preview' | 'production';
 
-export type WorkshopCleanupReprocessRegistration<Data> = Readonly<{
+type WorkshopCleanupReprocessRegistration<Data> = Readonly<{
   data: Data;
   createdOutboxId: string | null;
 }>;
 
-type ReprocessRecord = Readonly<{
+export type WorkshopCleanupReprocessRecord = Readonly<{
   actor: WorkshopActor;
   clientRequestId: string;
   outboxId: string;
@@ -50,21 +50,21 @@ export type WorkshopCleanupAdministrationPersistence<Transaction> = Readonly<{
   reprocessUploadCleanup: (
     transaction: Transaction,
     uploadIntentId: string,
-    record: ReprocessRecord,
+    record: WorkshopCleanupReprocessRecord,
   ) => Promise<WorkshopCleanupReprocessRegistration<
     WorkshopUploadCleanupReprocessDataV1
   >>;
   reprocessPrivateObjectCleanup: (
     transaction: Transaction,
     privateObjectId: string,
-    record: ReprocessRecord,
+    record: WorkshopCleanupReprocessRecord,
   ) => Promise<WorkshopCleanupReprocessRegistration<
     WorkshopPrivateObjectCleanupReprocessDataV1
   >>;
   reprocessPublicationCleanup: (
     transaction: Transaction,
     cleanupBatchId: string,
-    record: ReprocessRecord,
+    record: WorkshopCleanupReprocessRecord,
   ) => Promise<WorkshopCleanupReprocessRegistration<
     WorkshopPublicationCleanupReprocessDataV1
   >>;

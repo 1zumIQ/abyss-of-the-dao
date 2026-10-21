@@ -9,9 +9,9 @@ import { workshopDirectoryPath } from '@/modules/registry/domain/presentation';
 import { PublisherProfile } from '@/modules/registry/ui/PublisherProfile';
 import type {
   ConsumerDirectoryPackageActionProps,
-  ConsumerRegistryActionSlots,
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 import { ConsumerBackLink } from './ConsumerBackLink';
+import { useConsumerRegistryActions } from './ConsumerRegistryActionsContext';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import { ConsumerPackageDirectory } from './directory/ConsumerPackageDirectory';
 import { ConsumerDirectoryLayout, ConsumerDirectoryLayoutFallback } from './directory/ConsumerDirectoryLayout';
@@ -19,7 +19,6 @@ import {
   DirectoryScopeFilters,
   directoryScopeEmptyState,
   useDirectoryScope,
-  type IsPackageUpdatable,
 } from './directory/DirectoryScopeFilters';
 import { useDirectorySearchMode } from '@/modules/shell/ui/use-directory-search-mode';
 import { DirectoryMobileChrome } from './directory/DirectoryMobileChrome';
@@ -31,16 +30,17 @@ import { useDirectoryEntrySearch } from './directory/use-directory-entry-search'
 import { DirectoryEntrySearchStatus } from './directory/DirectoryEntrySearchStatus';
 
 type ConsumerPublisherPageProps = Readonly<{
-  actionSlots: ConsumerRegistryActionSlots;
   initialProjection: unknown | null;
   publisherId: string;
-  installedPackageIds?: ReadonlySet<string>;
-  isPackageUpdatable?: IsPackageUpdatable;
 }>;
 
-export function ConsumerPublisherPage({ actionSlots, initialProjection, publisherId, installedPackageIds, isPackageUpdatable }: ConsumerPublisherPageProps) {
+export function ConsumerPublisherPage({ initialProjection, publisherId }: ConsumerPublisherPageProps) {
   const t = useTranslations(registryMessages);
-  const { DirectoryPackageAction, DirectoryPackageStatus, RegistryStatus } = actionSlots;
+  const {
+    slots: { DirectoryPackageAction, DirectoryPackageStatus, RegistryStatus },
+    installedPackageIds,
+    isPackageUpdatable,
+  } = useConsumerRegistryActions();
   const { query, setQuery, setTag, setType } = useDirectoryQueryState();
   const { sort, setSort } = useDirectorySortState();
   const registryQuery = useMemo(() => ({

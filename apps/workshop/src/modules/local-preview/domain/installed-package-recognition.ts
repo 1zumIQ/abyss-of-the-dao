@@ -7,16 +7,12 @@ import {
 } from './package-release-marker';
 import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
-export const installedPackageReleaseRecognitionStatuses = [
-  'available',
-  'yanked',
-  'withdrawn',
-  'not-in-snapshot',
-  'artifact-mismatch',
-] as const;
-
 export type InstalledPackageReleaseRecognitionStatus =
-  typeof installedPackageReleaseRecognitionStatuses[number];
+  | 'available'
+  | 'yanked'
+  | 'withdrawn'
+  | 'not-in-snapshot'
+  | 'artifact-mismatch';
 
 export const installedPackageReleaseRecognitionDiagnosticCodes = [
   'PACKAGE_RELEASE_NOT_IN_SNAPSHOT',
@@ -30,7 +26,7 @@ export const installedPackageReleaseRecognitionDiagnosticCodes = [
 export type InstalledPackageReleaseRecognitionDiagnosticCode =
   typeof installedPackageReleaseRecognitionDiagnosticCodes[number];
 
-export type InstalledPackageReleaseRecognitionDiagnostic = Readonly<{
+type InstalledPackageReleaseRecognitionDiagnostic = Readonly<{
   code: InstalledPackageReleaseRecognitionDiagnosticCode;
   effect: 'blocking' | 'no-verdict';
 }>;
@@ -40,7 +36,7 @@ export type InstalledPackageMarkerSourceV1 = Readonly<{
   sourceIndex: number;
 }>;
 
-export type InstalledPackageEntryClaimV1 = Readonly<{
+type InstalledPackageEntryClaimV1 = Readonly<{
   entryId: string;
   sources: readonly InstalledPackageMarkerSourceV1[];
 }>;

@@ -15,9 +15,6 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-export const WORKSHOP_TAVERN_BINDING_SCHEMA_VERSION = 1 as const;
-export const WORKSHOP_TAVERN_LEDGER_SCHEMA_VERSION = 2 as const;
-export const WORKSHOP_TAVERN_COMPONENT_SELECTION_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_TAVERN_BINDING_ENTRY_NAME =
   'DaoYuan Workshop · Character Binding' as const;
 export const WORKSHOP_TAVERN_LEDGER_ENTRY_NAME =
@@ -40,7 +37,7 @@ const boundedCharacterIdSchema = z.string()
     'Character ID cannot contain control characters',
   );
 
-export const workshopTavernCharacterBindingDataSchemaV1 = z.strictObject({
+const characterBindingSchemaV1 = z.strictObject({
   kind: z.literal('character-binding'),
   installationId: lowercaseUuidV4Schema,
   characterId: boundedCharacterIdSchema,
@@ -58,13 +55,13 @@ export const workshopTavernInstallationLedgerDataSchemaV1 = z.strictObject({
 
 export const workshopTavernCharacterBindingCodec =
   createCurrentVersionedEnvelopeCodec({
-    schemaVersion: WORKSHOP_TAVERN_BINDING_SCHEMA_VERSION,
-    dataSchema: workshopTavernCharacterBindingDataSchemaV1,
+    schemaVersion: 1,
+    dataSchema: characterBindingSchemaV1,
   });
 
 export const workshopTavernInstallationLedgerCodec =
   createVersionedEnvelopeCodec({
-    schemaVersion: WORKSHOP_TAVERN_LEDGER_SCHEMA_VERSION,
+    schemaVersion: 2,
     dataSchema: workshopTavernInstallationLedgerDataSchemaV1,
     persistedSchema: z.discriminatedUnion('schemaVersion', [
       createEnvelopeSchema(1, workshopTavernInstallationLedgerDataSchemaV1),
@@ -73,9 +70,9 @@ export const workshopTavernInstallationLedgerCodec =
     migrate: (persisted) => persisted.data,
   });
 
-export const workshopTavernComponentSelectionCodec =
+const componentSelectionCodec =
   createCurrentVersionedEnvelopeCodec({
-    schemaVersion: WORKSHOP_TAVERN_COMPONENT_SELECTION_SCHEMA_VERSION,
+    schemaVersion: 1,
     dataSchema: workshopTavernCapturedComponentSelectionSchemaV1,
   });
 
@@ -90,7 +87,7 @@ const recoverableComponentSelectionV1 = createEnvelopeSchema(1,
 );
 
 export type WorkshopTavernCharacterBindingV1 = z.infer<
-  typeof workshopTavernCharacterBindingDataSchemaV1
+  typeof characterBindingSchemaV1
 >;
 export type WorkshopTavernInstallationLedger =
   z.infer<typeof workshopTavernInstallationLedgerDataSchemaV1>;
@@ -102,12 +99,19 @@ export type WorkshopTavernHostWorldbookEntry =
     extra?: Readonly<Record<string, unknown>>;
   }>;
 
-export type WorkshopTavernControlEntryKind = 'binding' | 'ledger';
+type ControlEntryKind = 'binding' | 'ledger';
 
-function controlEntryName(kind: WorkshopTavernControlEntryKind): string {
+function controlEntryName(kind: ControlEntryKind): string {
   return kind === 'binding'
     ? WORKSHOP_TAVERN_BINDING_ENTRY_NAME
     : WORKSHOP_TAVERN_LEDGER_ENTRY_NAME;
+}
+
+/** Classify a Worldbook entry name (host `comment`) as a Workshop control entry. */
+export function controlEntryKindOf(name: unknown): ControlEntryKind | null {
+  if (name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME) return 'binding';
+  if (name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME) return 'ledger';
+  return null;
 }
 
 export function workshopTavernWorldbookName(installationId: string): string {
@@ -128,14 +132,14 @@ export function createWorkshopTavernControlEntry(
   componentSelection?: WorkshopTavernComponentSelection,
 ): WorkshopTavernHostWorldbookEntry;
 export function createWorkshopTavernControlEntry(
-  kind: WorkshopTavernControlEntryKind,
+  kind: ControlEntryKind,
   uid: number,
   data: WorkshopTavernCharacterBindingV1 | WorkshopTavernInstallationLedger,
   componentSelection?: WorkshopTavernComponentSelection,
 ): WorkshopTavernHostWorldbookEntry {
   const envelope = kind === 'binding'
     ? workshopTavernCharacterBindingCodec.encode(
-      workshopTavernCharacterBindingDataSchemaV1.parse(data),
+      characterBindingSchemaV1.parse(data),
     )
     : workshopTavernInstallationLedgerCodec.encode(
       workshopTavernInstallationLedgerDataSchemaV1.parse(data),
@@ -186,7 +190,7 @@ export function createWorkshopTavernControlEntry(
     ignoreBudget: false,
   });
   let selectionEnvelope: ReturnType<
-    typeof workshopTavernComponentSelectionCodec.encode
+    typeof componentSelectionCodec.encode
   > | undefined;
   if (componentSelection !== undefined) {
     if (kind !== 'ledger') {
@@ -203,7 +207,7 @@ export function createWorkshopTavernControlEntry(
     ) {
       throw new TypeError('Component selection must match the package ledger revision');
     }
-    selectionEnvelope = workshopTavernComponentSelectionCodec.encode(selection);
+    selectionEnvelope = componentSelectionCodec.encode(selection);
   }
   const extra = {
     [WORKSHOP_TAVERN_EXTRA_KEY]: envelope,
@@ -211,8 +215,7 @@ export function createWorkshopTavernControlEntry(
       ? {}
       : { [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: selectionEnvelope }),
   };
-  const encodedBytes = new TextEncoder().encode(JSON.stringify(extra));
-  if (encodedBytes.byteLength > WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes) {
+  if (!fitsSnapshotBudget(extra)) {
     throw new TypeError('Workshop Tavern control entry exceeds its byte budget');
   }
   return Object.freeze({
@@ -223,7 +226,7 @@ export function createWorkshopTavernControlEntry(
 
 function controlEntryBaseMatches(
   entry: WorkshopTavernHostWorldbookEntry,
-  kind: WorkshopTavernControlEntryKind,
+  kind: ControlEntryKind,
 ): boolean {
   const projection: Record<string, unknown> = { ...entry };
   delete projection.extra;
@@ -234,23 +237,29 @@ function controlEntryBaseMatches(
     && entry.content === ''; // Other prompt settings do not identify a disabled, empty control.
 }
 
+function fitsSnapshotBudget(value: unknown): boolean {
+  try {
+    return new TextEncoder().encode(JSON.stringify(value)).byteLength
+      <= WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes;
+  } catch {
+    return false;
+  }
+}
+
+function extraRecord(
+  entry: WorkshopTavernHostWorldbookEntry,
+): Readonly<Record<string, unknown>> | undefined {
+  const extra = entry.extra;
+  return typeof extra === 'object' && extra !== null && !Array.isArray(extra)
+    ? extra
+    : undefined;
+}
+
 function readWorkshopExtra(
   entry: WorkshopTavernHostWorldbookEntry,
 ): unknown {
-  const extra = entry.extra;
-  if (typeof extra !== 'object' || extra === null || Array.isArray(extra)) {
-    return undefined;
-  }
-  const raw = extra[WORKSHOP_TAVERN_EXTRA_KEY];
-  try {
-    if (
-      new TextEncoder().encode(JSON.stringify(raw)).byteLength
-        > WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes
-    ) return undefined;
-  } catch {
-    return undefined;
-  }
-  return raw;
+  const raw = extraRecord(entry)?.[WORKSHOP_TAVERN_EXTRA_KEY];
+  return fitsSnapshotBudget(raw) ? raw : undefined;
 }
 
 export function decodeWorkshopTavernBindingEntry(
@@ -273,7 +282,7 @@ export function decodeWorkshopTavernLedgerEntry(
   return decoded.success ? decoded.data.data : null;
 }
 
-export type WorkshopTavernComponentSelectionInspection =
+type ComponentSelectionInspection =
   | Readonly<{ status: 'missing' }>
   | Readonly<{ status: 'invalid' }>
   | Readonly<{
@@ -283,25 +292,16 @@ export type WorkshopTavernComponentSelectionInspection =
 
 export function inspectWorkshopTavernComponentSelectionEntry(
   entry: WorkshopTavernHostWorldbookEntry,
-): WorkshopTavernComponentSelectionInspection {
+): ComponentSelectionInspection {
   if (!controlEntryBaseMatches(entry, 'ledger')) return { status: 'invalid' };
-  const extra = entry.extra;
-  if (typeof extra !== 'object' || extra === null || Array.isArray(extra)) {
-    return { status: 'invalid' };
-  }
+  const extra = extraRecord(entry);
+  if (extra === undefined) return { status: 'invalid' };
   if (!Object.hasOwn(extra, WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY)) {
     return { status: 'missing' };
   }
   const raw = extra[WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY];
-  try {
-    if (
-      new TextEncoder().encode(JSON.stringify(raw)).byteLength
-        > WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes
-    ) return { status: 'invalid' };
-  } catch {
-    return { status: 'invalid' };
-  }
-  const decoded = workshopTavernComponentSelectionCodec.safeDecode(raw);
+  if (!fitsSnapshotBudget(raw)) return { status: 'invalid' };
+  const decoded = componentSelectionCodec.safeDecode(raw);
   if (decoded.success) return { status: 'valid', data: decoded.data.data };
   // Recover only non-authoritative hash damage in known V1 storage. No write
   // occurs here; the next successful apply uses the existing canonical writer.

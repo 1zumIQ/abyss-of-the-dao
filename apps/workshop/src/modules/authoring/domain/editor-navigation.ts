@@ -14,7 +14,7 @@ const positiveIntegerSearchValueSchema = z.string()
   .transform(Number)
   .pipe(z.number().int().positive().safe());
 
-export const editorNavigationSearchParamsSchema = z.strictObject({
+const editorNavigationSearchParamsSchema = z.strictObject({
   entry: entryIdSchema.optional(),
   asset: assetIdSchema.optional(),
   style: draftStylePathSchemaV1.optional(),

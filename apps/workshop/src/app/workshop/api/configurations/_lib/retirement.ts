@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -32,19 +32,12 @@ export const workshopConfigurationWriteRetirementDataSchemaV1 = z.object({
   ),
 });
 
-export const workshopConfigurationWriteRetirementResponseSchemaV1 =
-  createEnvelopeSchema(
-    WORKSHOP_CONFIGURATION_WRITE_RETIREMENT_SCHEMA_VERSION,
-    workshopConfigurationWriteRetirementDataSchemaV1,
-  );
-
 export const workshopConfigurationWriteRetirementResponseCodec =
-  createVersionedEnvelopeCodec({
+  createSingleVersionEnvelopeCodec({
     schemaVersion: WORKSHOP_CONFIGURATION_WRITE_RETIREMENT_SCHEMA_VERSION,
     dataSchema: workshopConfigurationWriteRetirementDataSchemaV1,
-    persistedSchema: workshopConfigurationWriteRetirementResponseSchemaV1,
-    migrate: (persisted) => persisted.data,
   });
+export const workshopConfigurationWriteRetirementResponseSchemaV1 = workshopConfigurationWriteRetirementResponseCodec.currentSchema;
 
 export const workshopConfigurationReadRetirementDataSchemaV1 = z.object({
   code: z.literal('CONFIGURATION_READS_RETIRED'),
@@ -53,19 +46,12 @@ export const workshopConfigurationReadRetirementDataSchemaV1 = z.object({
   ),
 });
 
-export const workshopConfigurationReadRetirementResponseSchemaV1 =
-  createEnvelopeSchema(
-    WORKSHOP_CONFIGURATION_READ_RETIREMENT_SCHEMA_VERSION,
-    workshopConfigurationReadRetirementDataSchemaV1,
-  );
-
 export const workshopConfigurationReadRetirementResponseCodec =
-  createVersionedEnvelopeCodec({
+  createSingleVersionEnvelopeCodec({
     schemaVersion: WORKSHOP_CONFIGURATION_READ_RETIREMENT_SCHEMA_VERSION,
     dataSchema: workshopConfigurationReadRetirementDataSchemaV1,
-    persistedSchema: workshopConfigurationReadRetirementResponseSchemaV1,
-    migrate: (persisted) => persisted.data,
   });
+export const workshopConfigurationReadRetirementResponseSchemaV1 = workshopConfigurationReadRetirementResponseCodec.currentSchema;
 
 const writeRetirementData = Object.freeze({
   code: 'CONFIGURATION_WRITES_RETIRED' as const,

@@ -9,7 +9,6 @@ import {
 } from '@/modules/assets/server/drizzle-normalization-persistence';
 import {
   createWorkshopImageNormalizationOperations,
-  type WorkshopImageNormalizationOperations,
 } from '@/modules/assets/server/normalization-operations';
 import { normalizeWorkshopImage } from '#workshop/provider/image-normalizer';
 import {
@@ -22,28 +21,19 @@ import {
   createWorkshopAssetNormalizationHttpHandler,
 } from './handlers';
 
-let operations: WorkshopImageNormalizationOperations | undefined;
-
-function loadWorkshopImageNormalizationOperations(): WorkshopImageNormalizationOperations {
-  if (operations) return operations;
-  const blobPlatform = createWorkshopBlobPlatform();
-  operations = createWorkshopImageNormalizationOperations({
-    persistence: createDrizzleWorkshopImageNormalizationPersistence(),
-    requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
-    blobPlatform,
-    normalizeImage: normalizeWorkshopImage,
-    runTransaction: operation => withWorkshopDb(
-      database => database.transaction(operation),
-      process.env,
-    ),
-    deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
-  });
-  return operations;
-}
-
 export const workshopAssetNormalizeUploadHandler =
   createWorkshopAssetNormalizationHttpHandler({
-    getOperations: loadWorkshopImageNormalizationOperations,
+    createOperations: () => createWorkshopImageNormalizationOperations({
+      persistence: createDrizzleWorkshopImageNormalizationPersistence(),
+      requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
+      blobPlatform: createWorkshopBlobPlatform(),
+      normalizeImage: normalizeWorkshopImage,
+      runTransaction: operation => withWorkshopDb(
+        database => database.transaction(operation),
+        process.env,
+      ),
+      deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
+    }),
     environment: process.env,
     reportFailure: reportWorkshopFailure,
   });

@@ -27,7 +27,7 @@ import {
 } from './runtime-config';
 import { assertWorkshopPublicationSigningKeyIsolation } from './runtime-key-isolation';
 
-export type WorkshopPublicationPlanSelection = Readonly<{
+type WorkshopPublicationPlanSelection = Readonly<{
   environment: PublicationEnvironment;
   trustDomain: PublicationEnvironment;
   activeKeyId: string;
@@ -36,7 +36,7 @@ export type WorkshopPublicationPlanSelection = Readonly<{
   buildProfile: PublicationBuildProfile;
 }>;
 
-export type WorkshopResolvedPublicationRuntimeComponents = Readonly<{
+type WorkshopResolvedPublicationRuntimeComponents = Readonly<{
   publication: WorkshopPublicationRuntimeConfiguration;
   database: WorkshopRuntimeDatabaseConfig;
   blob: ReturnType<typeof resolveWorkshopBlobProviderConfig>;

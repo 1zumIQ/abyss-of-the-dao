@@ -17,7 +17,7 @@ import {
 
 const MAX_QUEUE_DELAY_SECONDS = 24 * 60 * 60;
 
-export type WorkshopCleanupOutboxPublishResult = Readonly<{
+type WorkshopCleanupOutboxPublishResult = Readonly<{
   status: 'sent' | 'missing';
   outboxId: string;
 }>;

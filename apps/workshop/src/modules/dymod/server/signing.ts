@@ -43,7 +43,7 @@ const dymodManifestSigningInputSchema = z.union([
   })),
   dymodManifestSigningInputSchemaV2,
 ]);
-export type DymodManifestSigningInput = z.infer<typeof dymodManifestSigningInputSchema>;
+type DymodManifestSigningInput = z.infer<typeof dymodManifestSigningInputSchema>;
 
 export type DymodManifestSigningInputV2 = z.infer<
   typeof dymodManifestSigningInputSchemaV2
@@ -54,7 +54,7 @@ export type DymodManifestSigner = Readonly<{
   sign(input: DymodManifestSigningInput): DymodManifestWire | Promise<DymodManifestWire>;
 }>;
 
-export type DymodSynchronousManifestSigner = Readonly<{
+type DymodSynchronousManifestSigner = Readonly<{
   keyId: string;
   sign(input: DymodManifestSigningInputV2): DymodManifestV2;
   sign(input: DymodManifestSigningInputV1): DymodManifestV1;
@@ -74,7 +74,7 @@ export class DymodSignatureVerificationError extends Error {
   }
 }
 
-export class DymodUnknownSigningKeyError extends Error {
+class DymodUnknownSigningKeyError extends Error {
   readonly code = 'DYMOD_SIGNING_KEY_UNKNOWN';
 
   constructor(readonly keyId: string) {
@@ -184,4 +184,4 @@ export function createEd25519DymodManifestVerifier(
   });
 }
 
-export type DymodManifestSigningInputV1 = Pick<Extract<DymodManifestWire, { schemaVersion: 1 }>, 'schemaVersion' | 'payload'>;
+type DymodManifestSigningInputV1 = Pick<Extract<DymodManifestWire, { schemaVersion: 1 }>, 'schemaVersion' | 'payload'>;

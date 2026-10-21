@@ -37,7 +37,7 @@ const queueListResponseSchema = z.looseObject({
 });
 const queuePushResponseSchema = z.looseObject({ success: z.literal(true) });
 
-export type WorkshopCloudflareQueueApiConfiguration = z.output<
+type WorkshopCloudflareQueueApiConfiguration = z.output<
   typeof configurationSchema
 >;
 

@@ -21,7 +21,7 @@ import {
 } from './lkg-cache';
 import {
   WorkshopRegistrySnapshotUnavailableError,
-  WORKSHOP_REGISTRY_NETWORK_DEADLINE_MILLISECONDS,
+  NETWORK_DEADLINE_MS,
   acceptWorkshopRegistrySnapshotBytes,
   acceptWorkshopRegistrySnapshotBytesCapability,
   createWorkshopRegistrySnapshotClient,
@@ -671,10 +671,10 @@ describe('Workshop browser Registry snapshot acceptance', () => {
       const outcome = createClient(chain, { fetch: fetchRegistry, storage: null }).load()
         .catch((error: unknown) => error);
       await vi.waitFor(() => expect(fetchRegistry).toHaveBeenCalledTimes(readingIndex ? 2 : 1));
-      await vi.advanceTimersByTimeAsync(WORKSHOP_REGISTRY_NETWORK_DEADLINE_MILLISECONDS);
+      await vi.advanceTimersByTimeAsync(NETWORK_DEADLINE_MS);
       expect(await outcome).toMatchObject({
         diagnostic: {
-          phase, deadlineMs: WORKSHOP_REGISTRY_NETWORK_DEADLINE_MILLISECONDS,
+          phase, deadlineMs: NETWORK_DEADLINE_MS,
           ...(readingIndex ? {
             descriptorBytes: chain.descriptorBytes.byteLength,
             expectedIndexBytes: chain.indexBytes.byteLength,
@@ -776,7 +776,7 @@ describe('Workshop browser Registry snapshot acceptance', () => {
           expect(fetchRegistry, testCase.label).toHaveBeenCalled();
         });
         await vi.advanceTimersByTimeAsync(
-          WORKSHOP_REGISTRY_NETWORK_DEADLINE_MILLISECONDS,
+          NETWORK_DEADLINE_MS,
         );
         await acceptanceExpectation;
         expect(vi.getTimerCount(), testCase.label).toBe(0);

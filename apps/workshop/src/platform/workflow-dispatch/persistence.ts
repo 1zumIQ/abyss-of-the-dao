@@ -50,7 +50,7 @@ export type WorkshopWorkflowDispatchClaim = Readonly<{
   deadlineAt: Date | null;
 }>;
 
-export type WorkshopWorkflowDispatchAcknowledgement =
+type WorkshopWorkflowDispatchAcknowledgement =
   | Readonly<{ status: 'acknowledged' }>
   | Readonly<{ status: 'lost' }>;
 

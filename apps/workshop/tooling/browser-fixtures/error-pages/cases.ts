@@ -19,13 +19,13 @@ export const cases = [
     ['unexpected', 'Unexpected failure'],
     ['not-found', 'Data request returned 404'],
     ['forbidden', 'Review permissions missing'],
-  ].map(([id, label]) => ({ id: `data-${id}`, label, group: 'Client data failures', source: 'apps/workshop/src/modules/shell/ui/WorkshopDataFailure.tsx' })),
+  ].map(([id, label]) => ({ id: `data-${id}`, label, group: 'Client data failures', source: 'apps/workshop/src/modules/shell/ui/DataFailure.tsx' })),
   ...[
     ['sign-in', 'Sign-in required'],
     ['checking', 'Checking sign-in state'],
     ['mismatch', 'Session out of sync'],
     ['unavailable', 'Sign-in service unavailable'],
-  ].map(([id, label]) => ({ id: `auth-${id}`, label, group: 'Authentication failures', source: 'apps/workshop/src/modules/shell/ui/WorkshopDataFailure.tsx' })),
+  ].map(([id, label]) => ({ id: `auth-${id}`, label, group: 'Authentication failures', source: 'apps/workshop/src/modules/shell/ui/DataFailure.tsx' })),
   ...[
     ['connectivity', 'Directory connection failed'],
     ['freshness', 'Directory version unavailable'],
@@ -37,5 +37,5 @@ export const cases = [
   ].map(([id, label]) => ({ id: `registry-${id}`, label, group: 'Public directory failures', source: 'apps/workshop/src/modules/registry/ui/client/ConsumerMissingContent.tsx' })),
   { id: 'review-inline-section', label: 'Review section failure', group: 'Partial failures', source: 'apps/workshop/src/modules/review/ui/client/inline-data-state.tsx' },
   { id: 'review-inline-publication', label: 'Publication status failure', group: 'Partial failures', source: 'apps/workshop/src/modules/review/ui/client/inline-data-state.tsx' },
-  { id: 'stale-data', label: 'Failed refresh with retained content', group: 'Partial failures', source: 'apps/workshop/src/modules/shell/ui/WorkshopStaleData.tsx', description: 'Sample form content demonstrates the actual disabled fieldset and warning.' },
+  { id: 'stale-data', label: 'Failed refresh with retained content', group: 'Partial failures', source: 'apps/workshop/src/modules/shell/ui/StaleData.tsx', description: 'Sample form content demonstrates the actual disabled fieldset and warning.' },
 ] as const;

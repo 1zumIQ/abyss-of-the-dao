@@ -309,6 +309,63 @@ describe('Gallery application integration', () => {
     });
   });
 
+  it('round-trips Gallery URL filters through the modal background search', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState(
+      {},
+      '',
+      '/v51?world=%E4%BB%99%E7%95%8C,%E7%8E%84%E5%A4%A9%E7%95%8C&searchMode=fulltext&favorites=false&sort=legacy',
+    );
+    renderGallery({ showModalInteractionSnapshot: true });
+
+    expect(await screen.findByText('2/2 characters')).toBeInTheDocument();
+    const linCard = screen.getByTestId('character-card-林若悠');
+    await user.click(within(linCard).getByRole('link', { name: "View 林若悠 details" }));
+
+    const backgroundSearch = '?searchMode=fulltext&world=%E7%8E%84%E5%A4%A9%E7%95%8C&world=%E4%BB%99%E7%95%8C&sort=legacy';
+    await waitFor(() => {
+      const state = JSON.parse(screen.getByTestId('modal-interaction-snapshot').textContent ?? '{}') as {
+        backgroundSearch?: string;
+      };
+      expect(state.backgroundSearch).toBe(backgroundSearch);
+    });
+    expect(pushMock).toHaveBeenCalledWith('/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0', MODAL_NAVIGATION_OPTIONS);
+
+    window.history.replaceState({}, '', '/v51/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
+    await user.click(within(linCard).getByRole('button', { name: "Add 林若悠 to favorites" }));
+
+    await waitFor(() => {
+      const state = JSON.parse(screen.getByTestId('modal-interaction-snapshot').textContent ?? '{}') as {
+        backgroundSearch?: string;
+      };
+      expect(state.backgroundSearch).toBe(backgroundSearch);
+    });
+    expect(screen.getByText('2/2 characters')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: "Search mode: + Content" })[0]!).toBeInTheDocument();
+  });
+
+  it('writes filter list changes to the Gallery URL and keeps sorting on reset', async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, '', '/v51?sort=legacy&searchMode=fulltext&favorites=false');
+    renderGallery();
+
+    expect(await screen.findByText('林若悠')).toBeInTheDocument();
+    const filterPanel = screen.getByRole('region', { name: "Character filters" });
+    const affiliationGroup = within(filterPanel).getByRole('group', { name: "Sect / faction" });
+    await user.click(within(affiliationGroup).getByRole('button', { name: /Sect \/ faction/ }));
+    await user.click(within(affiliationGroup).getByRole('button', { name: "Clear" }));
+
+    await waitFor(() => {
+      expect(window.location.search).toBe('?sort=legacy&searchMode=fulltext&favorites=false&affiliation=');
+    });
+
+    await user.click(screen.getByRole('button', { name: "Clear filters" }));
+
+    await waitFor(() => {
+      expect(window.location.search).toBe('?sort=legacy&searchMode=fulltext');
+    });
+  });
+
   it('opens a pending share modal target after returning to the gallery background', async () => {
     writeShareModalPendingTarget('/v51/characters/%E4%B9%94%E6%A2%A6%E7%8E%89');
 

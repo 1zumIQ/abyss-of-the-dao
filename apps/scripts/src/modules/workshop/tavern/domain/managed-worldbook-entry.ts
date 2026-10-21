@@ -21,7 +21,7 @@ export const workshopTavernEntryIdentityCodec = createCurrentVersionedEnvelopeCo
   dataSchema: managedWorldbookIdentitySchema,
 });
 
-export type WorkshopTavernWorldbookEntryIdentity = z.infer<
+type WorkshopTavernWorldbookEntryIdentity = z.infer<
   typeof managedWorldbookIdentitySchema
 >;
 

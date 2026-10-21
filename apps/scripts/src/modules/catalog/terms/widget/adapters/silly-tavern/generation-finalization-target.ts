@@ -1,17 +1,17 @@
 import type { GenerationEndedSignal } from './tavern-event-bridge';
 
-export type GenerationFinalizationSource =
+type GenerationFinalizationSource =
   | 'active-stream'
   | 'event-hint'
   | 'end-exclusive-hint';
 
-export type GenerationFinalizationTarget<TRoot> = {
+type GenerationFinalizationTarget<TRoot> = {
   messageId: number;
   root: TRoot;
   source: GenerationFinalizationSource;
 };
 
-export type GenerationFinalizationTargetOptions<TRoot> = {
+type GenerationFinalizationTargetOptions<TRoot> = {
   signal: GenerationEndedSignal;
   activeMessageId?: number;
   resolveRoot(messageId: number): TRoot | undefined;

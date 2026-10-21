@@ -68,7 +68,7 @@ import type {
 } from './persistence';
 import { permitsQuickCharacterUpdate } from './quick-character-policy';
 
-export type EditableDraftLockRequest = Readonly<{
+type EditableDraftLockRequest = Readonly<{
   actor: WorkshopActor;
   draftId: string;
   expectedRevision: number;
@@ -88,7 +88,7 @@ export type DraftUpdateProfileRecorder = (
   durationMs: number,
 ) => void;
 
-export type LockedEditableDraft = Readonly<{
+type LockedEditableDraft = Readonly<{
   actor: WorkshopActor;
   draftId: string;
   workItemId: string;
@@ -105,14 +105,14 @@ export type LockedEditableDraft = Readonly<{
 }>;
 
 /** A deliberately read-only Drizzle surface; proposal writes must use `afterWrite`. */
-export type DraftProposalReadTransaction = Pick<WorkshopDatabaseTransaction, 'select'>;
+type DraftProposalReadTransaction = Pick<WorkshopDatabaseTransaction, 'select'>;
 
-export type DraftProposalContext = Readonly<{
+type DraftProposalContext = Readonly<{
   transaction: DraftProposalReadTransaction;
   lockedDraft: LockedEditableDraft;
 }>;
 
-export type DraftAfterWriteContext = Readonly<{
+type DraftAfterWriteContext = Readonly<{
   transaction: WorkshopDatabaseTransaction;
   lockedDraft: LockedEditableDraft;
   proposedDraft: ReadonlyAuthoringDraftDataV2;
@@ -121,7 +121,7 @@ export type DraftAfterWriteContext = Readonly<{
 
 type Awaitable<Value> = Value | Promise<Value>;
 
-export type DraftUpdateProposal<Result> = Readonly<{
+type DraftUpdateProposal<Result> = Readonly<{
   draft: ReadonlyAuthoringDraftDataV2;
   changedSlices: readonly AuthoringDraftSliceAddressV2[];
   identityDelta: AuthoringDraftIdentityDelta;
@@ -140,7 +140,7 @@ export type DraftUpdateProposal<Result> = Readonly<{
  * other long CPU work must finish before entering this transaction. Mutations belong in
  * `afterWrite` so a failed CAS or content no-op cannot commit proposal-side effects.
  */
-export type DraftProposalFactory<Result> = (
+type DraftProposalFactory<Result> = (
   context: DraftProposalContext,
 ) => Awaitable<PersistenceFailure | DraftUpdateProposal<Result>>;
 

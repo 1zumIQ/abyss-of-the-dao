@@ -24,10 +24,6 @@ export type WorkshopPreviewPackageIntentCommandState = Readonly<{
   successToken: number;
 }>;
 
-export type WorkshopPreviewReleaseSelections = Parameters<
-  WorkshopPreviewSession['hydrateReleaseDocuments']
->[0];
-
 export type WorkshopPreviewDirectSwitchAction = Parameters<
   WorkshopPreviewSession['applyDirectSwitch']
 >[0];
@@ -53,9 +49,6 @@ export type WorkshopPreviewActions = Readonly<{
   repair(): Promise<WorkshopPreviewRepairOutcome>;
   undo(): Promise<boolean>;
   resetChanges(): Promise<boolean>;
-  hydrateReleaseDocuments(
-    selections: WorkshopPreviewReleaseSelections,
-  ): Promise<boolean>;
   applyDirectSwitch(action: WorkshopPreviewDirectSwitchAction): Promise<boolean>;
   applyPackageContent(
     packageId: string,
@@ -138,7 +131,7 @@ export type WorkshopPreviewPackageStoreSnapshot = Readonly<{
   command: WorkshopPreviewPackageIntentCommandState;
 }>;
 
-export type WorkshopPreviewPackageStore = Readonly<{
+type WorkshopPreviewPackageStore = Readonly<{
   subscribePackage(packageId: string, listener: () => void): () => void;
   getPackageSnapshot(packageId: string): WorkshopPreviewPackageStoreSnapshot;
   getServerPackageSnapshot(packageId: string): WorkshopPreviewPackageStoreSnapshot;

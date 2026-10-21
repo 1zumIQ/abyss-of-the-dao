@@ -3,8 +3,7 @@ import type { ComponentPropsWithoutRef, MouseEvent } from 'react';
 
 import type { ReviewSubmissionSectionQueryV2 } from '@/modules/review/domain';
 import { reviewSubmissionPagePath } from '@/modules/review/ui/routes';
-
-import { ReviewNavigationLink } from './review-navigation-link';
+import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
 
 export type ReviewSectionSelect = (
   query: ReviewSubmissionSectionQueryV2 | null,
@@ -21,7 +20,7 @@ export function ReviewSectionLink({
   submissionId: string;
   onSelectSection: ReviewSectionSelect;
 }> & Omit<
-  ComponentPropsWithoutRef<typeof ReviewNavigationLink>,
+  ComponentPropsWithoutRef<typeof NavigationLink>,
   'href' | 'onClick'
 >) {
   function handleClick(event: MouseEvent<HTMLAnchorElement>) {
@@ -40,7 +39,7 @@ export function ReviewSectionLink({
   }
 
   return (
-    <ReviewNavigationLink
+    <NavigationLink
       {...props}
       href={reviewSubmissionPagePath(submissionId, query)}
       onClick={handleClick}

@@ -31,7 +31,7 @@ export const localPreviewCheckDiagnosticCodes = [
   'EXTERNAL_SCOPE_UNVERIFIED',
 ] as const;
 
-export type LocalPreviewCheckDiagnosticCode =
+type LocalPreviewCheckDiagnosticCode =
   typeof localPreviewCheckDiagnosticCodes[number];
 
 export type LocalPreviewVerdictDiagnosticCode =
@@ -43,7 +43,7 @@ const localPreviewHistoricalRelationDiagnosticCodeSet: ReadonlySet<
   LocalPreviewVerdictDiagnosticCode
 > = new Set(localPreviewHistoricalRelationDiagnosticCodesV1);
 
-export type LocalPreviewVerdictDiagnosticV1 = Readonly<{
+type LocalPreviewVerdictDiagnosticV1 = Readonly<{
   code: LocalPreviewVerdictDiagnosticCode;
   effect: 'warning' | 'blocking';
 }>;
@@ -64,7 +64,7 @@ export const localPreviewNoVerdictReasons = [
 export type LocalPreviewNoVerdictReason =
   typeof localPreviewNoVerdictReasons[number];
 
-export type LocalPreviewVerdictV1 = 'valid' | 'valid-with-warnings' | 'invalid';
+type LocalPreviewVerdictV1 = 'valid' | 'valid-with-warnings' | 'invalid';
 
 export type LocalPreviewVerdictResultV1 =
   | Readonly<{
@@ -116,7 +116,7 @@ export function isLocalPreviewRepairAvailableV1(input: Readonly<{
     ));
 }
 
-export type LocalPreviewVerdictPhaseV1 =
+type LocalPreviewVerdictPhaseV1 =
   | 'checking'
   | 'complete'
   | 'snapshot-expired'
@@ -153,7 +153,7 @@ const resolutionDiagnosticEffects = {
   LocalPreviewVerdictDiagnosticV1['effect']
 >>;
 
-export type LocalPreviewVerdictDiagnosticEffectV1 =
+type LocalPreviewVerdictDiagnosticEffectV1 =
   LocalPreviewActualDiagnosticEffect;
 
 /** One semantic effect authority shared by verdict and presentation layers. */

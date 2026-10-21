@@ -1,10 +1,8 @@
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 
-import {
-  LOSSLESS_IMAGE_NORMALIZER_PROFILE,
-  normalizeStaticWebp,
-} from './image-normalizer';
+import { LOSSLESS_IMAGE_NORMALIZER_PROFILE } from './image-normalizer-profile';
+import { normalizeStaticWebp } from './image-normalizer';
 
 describe('normalizeStaticWebp', () => {
   it('uses the caller-owned LQIP profile', async () => {

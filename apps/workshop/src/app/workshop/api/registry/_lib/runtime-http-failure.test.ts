@@ -8,7 +8,7 @@ import { installWorkshopFailureReporter } from '@/platform/observability/server/
 import { enrichWorkshopFailureContext } from '@/platform/observability/server/failure-phase';
 
 import { workshopDownloadRankingRuntimeHandlers } from './download-ranking-runtime-handler';
-import { workshopMaterializedRegistryArtifactHttpHandlers } from './materialized-artifact-runtime-handler';
+import { artifactHttpHandlers } from './materialized-artifact-runtime-handler';
 
 // Fail at the production runtime's first configuration boundary, before any IO.
 vi.mock(import('#workshop/provider/runtime-environment'), async (importOriginal) => ({
@@ -28,13 +28,13 @@ const cases = [
     operation: 'initialize_private_artifact_download',
     method: 'GET',
     cacheControl: 'private, no-store',
-    invoke: (request: Request) => workshopMaterializedRegistryArtifactHttpHandlers.GET(request, Promise.resolve({})),
+    invoke: (request: Request) => artifactHttpHandlers.GET(request, Promise.resolve({})),
   },
   {
     operation: 'initialize_private_artifact_download',
     method: 'HEAD',
     cacheControl: 'private, no-store',
-    invoke: (request: Request) => workshopMaterializedRegistryArtifactHttpHandlers.HEAD(request, Promise.resolve({})),
+    invoke: (request: Request) => artifactHttpHandlers.HEAD(request, Promise.resolve({})),
   },
   {
     operation: 'initialize_download_rankings',

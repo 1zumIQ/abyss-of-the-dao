@@ -95,7 +95,7 @@ import {
   unwrapPublicationPersistenceResult,
 } from './publication-error';
 import { projectPackageRelease } from './release-projector';
-import { createWorkshopPublicationAdministrationRuntime } from './administration-runtime';
+import { readPublicationStatus as readAdministrationStatus } from './administration-runtime';
 import {
   registerWorkshopPublicationManualRetry,
   retryWorkshopPublication,
@@ -2034,16 +2034,19 @@ describe('Drizzle Workshop publication runtime', () => {
   });
 
   it('reads coherent publication state through pending, running and succeeded transitions', async () => {
-    const administration = createWorkshopPublicationAdministrationRuntime({}, testDatabase.execute);
+    const readStatusSnapshot = (releasePublicationId: string) => readAdministrationStatus(
+      releasePublicationId,
+      { environment: {}, execute: testDatabase.execute },
+    );
     const service = createStepService();
-    expect(await administration.readPublicationStatus(ids.publication)).toMatchObject({
+    expect(await readStatusSnapshot(ids.publication)).toMatchObject({
       status: 'pending', attempts: [{ status: 'pending' }],
     });
     const workflowRunId = 'publication-status-snapshot';
     await service.registerAndClaimAttempt({
       releasePublicationId: ids.publication, attemptId: ids.initialAttempt, workflowRunId,
     });
-    expect(await administration.readPublicationStatus(ids.publication)).toMatchObject({
+    expect(await readStatusSnapshot(ids.publication)).toMatchObject({
       status: 'running', executable: false, attempts: [{ status: 'running' }],
     });
     const fence = { ...initialPublicationAddress(workflowRunId), generation: 1 };
@@ -2059,7 +2062,7 @@ describe('Drizzle Workshop publication runtime', () => {
       const finalized = await persistence.finalizeReleasePostCas(transaction, { fence, release }, async () => null);
       if (!finalized.ok) throw new Error(finalized.code);
     });
-    expect(await administration.readPublicationStatus(ids.publication)).toMatchObject({
+    expect(await readStatusSnapshot(ids.publication)).toMatchObject({
       status: 'succeeded', executable: false, releaseId: ids.plannedRelease,
       attempts: [{ status: 'succeeded' }],
     });
@@ -2276,8 +2279,10 @@ describe('Drizzle Workshop publication runtime', () => {
       ok: false, code: 'data_integrity', cause: expect.any(TypeError),
     });
 
-    const administration = createWorkshopPublicationAdministrationRuntime({}, testDatabase.execute);
-    const error = await administration.readPublicationStatus(ids.publication).catch((cause: unknown) => cause);
+    const error = await readAdministrationStatus(
+      ids.publication,
+      { environment: {}, execute: testDatabase.execute },
+    ).catch((cause: unknown) => cause);
     expect(error).toMatchObject({ cause: expect.any(TypeError) });
     expect(projectWorkshopPublicationError(error)).toEqual({
       kind: 'WorkshopPublicationError', code: 'PUBLICATION_INPUT_INVALID',

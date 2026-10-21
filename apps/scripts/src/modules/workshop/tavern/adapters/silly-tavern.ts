@@ -15,12 +15,11 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
-  WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
   WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
   WORKSHOP_TAVERN_ENTRY_EXTRA_KEY,
   WORKSHOP_TAVERN_EXTRA_KEY,
-  WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
   WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
+  controlEntryKindOf,
   type WorkshopTavernHostWorldbookEntry,
 } from '../domain';
 
@@ -75,7 +74,7 @@ const worldbookSnapshotSchema = z.discriminatedUnion('status', [
 export type WorkshopTavernCharacterBindings = z.infer<
   typeof workshopTavernCharacterBindingsSchema
 >;
-export type WorkshopTavernControlEntryScan =
+type ControlEntryScan =
   | Readonly<{
     kind: 'binding' | 'ledger';
     status: 'valid';
@@ -85,28 +84,28 @@ export type WorkshopTavernControlEntryScan =
     kind: 'binding' | 'ledger';
     status: 'invalid';
   }>;
-export type WorkshopTavernOwnershipWorldbookScan = Readonly<{
+type OwnershipWorldbookScan = Readonly<{
   name: string;
-  controls: readonly WorkshopTavernControlEntryScan[];
+  controls: readonly ControlEntryScan[];
 }>;
 export type WorkshopTavernOwnershipScan = Readonly<{
   characterId: string;
   cardName: string;
   bindings: WorkshopTavernCharacterBindings;
   worldbookNames: readonly string[];
-  ownershipWorldbooks: readonly WorkshopTavernOwnershipWorldbookScan[];
+  ownershipWorldbooks: readonly OwnershipWorldbookScan[];
 }>;
 export type WorkshopTavernWorldbookProjection = Readonly<{
   name: string;
   entries: readonly WorkshopTavernHostWorldbookEntry[];
   rawFingerprint: string;
 }>;
-export type WorkshopTavernCharacterRegexTarget = Readonly<{
+type CharacterRegexTarget = Readonly<{
   sessionIndex: string | number;
   avatar: string;
 }>;
 export type WorkshopTavernCharacterRegexCapture = Readonly<{
-  target: WorkshopTavernCharacterRegexTarget;
+  target: CharacterRegexTarget;
   rawRegexes: readonly unknown[];
   regexes: readonly WorkshopTavernObservedRegexV1[];
 }>;
@@ -119,7 +118,7 @@ export type CapturedWorkshopTavernState =
     coverage: WorkshopTavernSnapshotCoverageV1;
   }>;
 
-export type WorkshopTavernEnvironmentCapture = Readonly<{
+type EnvironmentCapture = Readonly<{
   environment: WorkshopTavernEnvironmentV1;
   coverage: Readonly<{
     runtime: boolean;
@@ -129,7 +128,7 @@ export type WorkshopTavernEnvironmentCapture = Readonly<{
 }>;
 
 export type WorkshopTavernCharacterRegexMutation = Readonly<{
-  target: WorkshopTavernCharacterRegexTarget;
+  target: CharacterRegexTarget;
   expectedRawRegexes: readonly unknown[];
   removals: readonly Readonly<{
     expected: WorkshopTavernObservedRegexV1;
@@ -156,7 +155,7 @@ export type WorkshopTavernWorldbookEnabledChange = Readonly<{
   enabled: boolean;
 }>;
 
-export type WorkshopTavernReader = Readonly<{
+type ReadAdapter = Readonly<{
   getCurrentCharacterId(): Promise<string>;
   scanOwnership(): Promise<WorkshopTavernOwnershipScan>;
   readWorldbook(name: string): Promise<WorkshopTavernWorldbookProjection>;
@@ -164,11 +163,11 @@ export type WorkshopTavernReader = Readonly<{
   readCharacterRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
   readGlobalRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
   readPresetRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
-  readEnvironment(): Promise<WorkshopTavernEnvironmentCapture>;
+  readEnvironment(): Promise<EnvironmentCapture>;
 }>;
 
-export type WorkshopTavernAdapter = WorkshopTavernReader & Readonly<{
-  createReadScope(): WorkshopTavernReader;
+export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
+  createReadScope(): ReadAdapter;
   /** Mutation methods resolve only after the owning host confirms persistence. */
   mutateCharacterRegexes(
     mutation: WorkshopTavernCharacterRegexMutation,
@@ -771,13 +770,10 @@ async function withDiagnostic<Value>(
 function controlEntryKind(
   input: unknown,
 ): 'binding' | 'ledger' | null {
-  if (!isRecord(input)) return null;
-  if (input.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME) return 'binding';
-  if (input.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME) return 'ledger';
-  return null;
+  return isRecord(input) ? controlEntryKindOf(input.name) : null;
 }
 
-function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
+function createReadAdapter(host: SillyTavernHost): ReadAdapter {
   return Object.freeze({
     async getCurrentCharacterId(): Promise<string> {
       return withDiagnostic(
@@ -846,7 +842,7 @@ function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
 
       let entryCount = 0;
       let controlWorldbookCount = 0;
-      const ownershipWorldbooks: WorkshopTavernOwnershipWorldbookScan[] = [];
+      const ownershipWorldbooks: OwnershipWorldbookScan[] = [];
       for (let offset = 0; offset < candidateNames.length; offset += OWNERSHIP_READ_CONCURRENCY) {
         // Settle a bounded batch before consuming results in discovery order.
         // A later fast failure must not hide earlier ownership evidence/errors.
@@ -884,7 +880,7 @@ function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
               });
             }
           }
-          const controls: WorkshopTavernControlEntryScan[] = [];
+          const controls: ControlEntryScan[] = [];
           for (const rawEntry of rawControls) {
             const kind = controlEntryKind(rawEntry);
             if (kind === null) continue;
@@ -975,7 +971,7 @@ function createReadAdapter(host: SillyTavernHost): WorkshopTavernReader {
       );
     },
 
-    async readEnvironment(): Promise<WorkshopTavernEnvironmentCapture> {
+    async readEnvironment(): Promise<EnvironmentCapture> {
       const regexExecution = await readRegexExecution(host);
       return Object.freeze({
         environment: workshopTavernEnvironmentSchemaV1.parse({
@@ -1001,7 +997,7 @@ export function createSillyTavernWorkshopAdapter(
 
   return Object.freeze({
     ...reader,
-    createReadScope(): WorkshopTavernReader {
+    createReadScope(): ReadAdapter {
       // A cached controller can still receive a bridge from an older release.
       if (host.createWorkshopReadScope === undefined) return reader;
       const scope = host.createWorkshopReadScope();

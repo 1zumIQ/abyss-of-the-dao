@@ -2,10 +2,7 @@ import {
   cardCoreVersionSchema,
   sourceContentHashSchema,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 export const WorkshopCardManifestAdministrationSchemaVersion = 1 as const;
@@ -83,17 +80,10 @@ export const cardManifestAdministrationViewSchemaV1 = z.object({
   }),
 });
 
-export const cardManifestAdministrationResponseSchemaV1 = createEnvelopeSchema(
-  WorkshopCardManifestAdministrationSchemaVersion,
-  cardManifestAdministrationViewSchemaV1,
-);
-
 export const cardManifestAdministrationResponseCodec =
-  createVersionedEnvelopeCodec({
+  createSingleVersionEnvelopeCodec({
     schemaVersion: WorkshopCardManifestAdministrationSchemaVersion,
     dataSchema: cardManifestAdministrationViewSchemaV1,
-    persistedSchema: cardManifestAdministrationResponseSchemaV1,
-    migrate: (persisted) => persisted.data,
   });
 
 export type CardManifestAdministrationViewV1 = z.infer<

@@ -14,7 +14,7 @@ type HighlightRegistryLike = {
   delete(name: string): unknown;
 };
 
-export type StreamingPaintResult =
+type StreamingPaintResult =
   | { status: 'painted'; paintedSpanCount: number }
   | { status: 'unsupported' }
   | { status: 'fallback-needed'; reason: string };
@@ -30,7 +30,7 @@ export type StreamingHighlightPainter = {
   dispose(): void;
 };
 
-export type StreamingHighlightPainterOptions = {
+type StreamingHighlightPainterOptions = {
   widgetId: string;
   root: Document | DocumentFragment | Element;
   getRecord(recordId: string): TermRecord | undefined;

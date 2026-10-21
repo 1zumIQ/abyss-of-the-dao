@@ -28,7 +28,7 @@ import {
 } from '../../_lib/http';
 
 export const WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION = 1 as const;
-export const WORKSHOP_AUTHORING_DASHBOARD_HTTP_SCHEMA_VERSION = 1 as const;
+const WORKSHOP_AUTHORING_DASHBOARD_HTTP_SCHEMA_VERSION = 1 as const;
 
 const authoringTransportErrorCodeSchema = z.union([
   workshopApiTransportErrorCodeSchema,
@@ -38,7 +38,7 @@ const authoringTransportErrorCodeSchema = z.union([
   ]),
 ]);
 
-export const workshopAuthoringHttpErrorCodeSchema = z.union([
+const workshopAuthoringHttpErrorCodeSchema = z.union([
   authoringTransportErrorCodeSchema,
   workshopAuthoringErrorCodeSchema,
 ]);
@@ -68,12 +68,12 @@ export const workshopDeletedUnpublishedPackageHttpResponseSchemaV1 = createEnvel
   deletedUnpublishedPackageSchemaV1,
 );
 
-export const workshopAuthoringDashboardHttpResponseSchemaV1 = createEnvelopeSchema(
+const workshopAuthoringDashboardHttpResponseSchemaV1 = createEnvelopeSchema(
   WORKSHOP_AUTHORING_DASHBOARD_HTTP_SCHEMA_VERSION,
   workshopAuthoringDashboardSchemaV1,
 );
 
-export const workshopAuthoringHttpErrorSchemaV1 = createEnvelopeSchema(
+const workshopAuthoringHttpErrorSchemaV1 = createEnvelopeSchema(
   WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
   z.object({
     code: workshopAuthoringHttpErrorCodeSchema,
@@ -81,7 +81,7 @@ export const workshopAuthoringHttpErrorSchemaV1 = createEnvelopeSchema(
   }),
 );
 
-export type WorkshopAuthoringHttpErrorCode = z.infer<
+type WorkshopAuthoringHttpErrorCode = z.infer<
   typeof workshopAuthoringHttpErrorCodeSchema
 >;
 

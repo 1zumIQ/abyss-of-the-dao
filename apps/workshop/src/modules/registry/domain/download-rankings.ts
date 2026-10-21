@@ -1,7 +1,4 @@
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
@@ -9,7 +6,7 @@ import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 export const DownloadRankingSchemaVersion = 1 as const;
 export const PackageDownloadCountsMaxItems = 60 as const;
 
-export const downloadCountSchemaV1 = z.number().int().nonnegative().safe();
+const downloadCountSchemaV1 = z.number().int().nonnegative().safe();
 
 export const registryDownloadRankingsApiPath =
   '/workshop/api/registry/downloads/rankings' as const;
@@ -59,7 +56,7 @@ export function registryPackageDownloadCountsApiUrl(
   return `${registryPackageDownloadCountsApiPath}?${search}`;
 }
 
-export const downloadRankingItemSchemaV1 = z.object({
+const downloadRankingItemSchemaV1 = z.object({
   rank: z.number().int().positive().safe(),
   ...packageDownloadCountItemShapeV1,
 });
@@ -72,27 +69,15 @@ export const downloadRankingPageDataSchemaV1 = z.object({
   items: z.array(downloadRankingItemSchemaV1).max(100),
 });
 
-export const downloadRankingPageEnvelopeSchemaV1 = createEnvelopeSchema(
-  DownloadRankingSchemaVersion,
-  downloadRankingPageDataSchemaV1,
-);
-
-export const downloadRankingPageCodec = createVersionedEnvelopeCodec({
+export const downloadRankingPageCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: DownloadRankingSchemaVersion,
   dataSchema: downloadRankingPageDataSchemaV1,
-  persistedSchema: downloadRankingPageEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 export const packageDownloadCountDataSchemaV1 = z.object({
   asOf: z.iso.datetime({ offset: true }),
   ...packageDownloadCountItemShapeV1,
 });
-
-export const packageDownloadCountEnvelopeSchemaV1 = createEnvelopeSchema(
-  DownloadRankingSchemaVersion,
-  packageDownloadCountDataSchemaV1,
-);
 
 export const packageDownloadCountsDataSchemaV1 = z.object({
   asOf: z.iso.datetime({ offset: true }),
@@ -111,26 +96,19 @@ export const packageDownloadCountsDataSchemaV1 = z.object({
   });
 });
 
-export const packageDownloadCountsEnvelopeSchemaV1 = createEnvelopeSchema(
-  DownloadRankingSchemaVersion,
-  packageDownloadCountsDataSchemaV1,
-);
-
-export const packageDownloadCountsCodec = createVersionedEnvelopeCodec({
+export const packageDownloadCountsCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: DownloadRankingSchemaVersion,
   dataSchema: packageDownloadCountsDataSchemaV1,
-  persistedSchema: packageDownloadCountsEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
+export const packageDownloadCountsEnvelopeSchemaV1 = packageDownloadCountsCodec.currentSchema;
 
-export const packageDownloadCountCodec = createVersionedEnvelopeCodec({
+export const packageDownloadCountCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: DownloadRankingSchemaVersion,
   dataSchema: packageDownloadCountDataSchemaV1,
-  persistedSchema: packageDownloadCountEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
+export const packageDownloadCountEnvelopeSchemaV1 = packageDownloadCountCodec.currentSchema;
 
-export const downloadRankingSnapshotDataSchemaV1 = z.object({
+const downloadRankingSnapshotDataSchemaV1 = z.object({
   asOf: z.iso.datetime({ offset: true }),
   registryIdentity: z.string().regex(/^[0-9a-f]{64}$/u),
   rankedItems: z.array(packageDownloadCountItemSchemaV1),
@@ -174,16 +152,9 @@ export const downloadRankingSnapshotDataSchemaV1 = z.object({
   }
 });
 
-export const downloadRankingSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
-  DownloadRankingSchemaVersion,
-  downloadRankingSnapshotDataSchemaV1,
-);
-
-export const downloadRankingSnapshotCodec = createVersionedEnvelopeCodec({
+export const downloadRankingSnapshotCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: DownloadRankingSchemaVersion,
   dataSchema: downloadRankingSnapshotDataSchemaV1,
-  persistedSchema: downloadRankingSnapshotEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 export type DownloadRankingPageDataV1 = z.infer<

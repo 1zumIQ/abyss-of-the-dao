@@ -35,9 +35,9 @@ const releaseImagePathInputSchema = releasePathInputSchema.extend({
   sha256: sha256Schema,
 });
 
-export type PrivateImagePathInput = z.input<typeof privateImagePathInputSchema>;
-export type ReleasePathInput = z.input<typeof releasePathInputSchema>;
-export type ReleaseImagePathInput = z.input<typeof releaseImagePathInputSchema>;
+type PrivateImagePathInput = z.input<typeof privateImagePathInputSchema>;
+type ReleasePathInput = z.input<typeof releasePathInputSchema>;
+type ReleaseImagePathInput = z.input<typeof releaseImagePathInputSchema>;
 
 export function asServerOwnedPathname(pathname: string): ServerOwnedBlobPathname {
   return pathname as ServerOwnedBlobPathname;
@@ -46,7 +46,7 @@ export function asServerOwnedPathname(pathname: string): ServerOwnedBlobPathname
 const PRIVATE_IMAGE_PATH_REGEX =
   /^packages\/([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/drafts\/([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/assets\/([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/([0-9a-f]{64})\.webp$/u;
 
-export type ParsedPrivateImagePath = Readonly<{
+type ParsedPrivateImagePath = Readonly<{
   packageRecordId: string;
   draftId: string;
   privateObjectId: string;

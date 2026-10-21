@@ -58,7 +58,7 @@ import {
   type WorkshopPreviewActionWorkload,
 } from './errors';
 
-export const workshopPreviewRegistrySnapshotSourceSchemaV1 = z.enum([
+const workshopPreviewRegistrySnapshotSourceSchemaV1 = z.enum([
   'current',
   'last-known-good',
 ]);
@@ -77,7 +77,7 @@ const workshopPreviewRegistryBytesSchemaV1 = z.strictObject({
   ),
 });
 
-export type WorkshopPreviewRegistryBytesV1 = Readonly<z.infer<
+type WorkshopPreviewRegistryBytesV1 = Readonly<z.infer<
   typeof workshopPreviewRegistryBytesSchemaV1
 >>;
 
@@ -156,7 +156,7 @@ export type WorkshopPreviewLifecycleTarget = Readonly<{
   removeEventListener(type: 'pagehide', listener: (event: PageTransitionEvent) => void): void;
 }>;
 
-export type WorkshopPreviewSessionOptions = Readonly<{
+type WorkshopPreviewSessionOptions = Readonly<{
   workerFactory: () => WorkshopPreviewWorkerLike;
   registryBytes: WorkshopPreviewRegistryBytesPort;
   registryResources: WorkshopPreviewRegistryResourceBytesPort;
@@ -166,7 +166,7 @@ export type WorkshopPreviewSessionOptions = Readonly<{
   cancelTimeout?: TimeoutCanceller;
 }>;
 
-export const WORKSHOP_PREVIEW_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS = 30_000;
+export const RELEASE_DOCUMENT_DEADLINE_MS = 30_000;
 
 class WorkshopPreviewReleaseDocumentDeadlineError extends Error {}
 
@@ -197,7 +197,7 @@ export type WorkshopPreviewCardFile = Readonly<{
   arrayBuffer(): Promise<ArrayBuffer>;
 }>;
 
-export type WorkshopLocalPreviewDetailRequestOptions = Readonly<{
+type WorkshopLocalPreviewDetailRequestOptions = Readonly<{
   signal?: AbortSignal;
 }>;
 
@@ -236,12 +236,12 @@ type WorkshopLocalPreviewDetailSuccessV1 = Extract<
   { status: 'success' }
 >['result'];
 
-export type WorkshopLocalPreviewNodeDetailV1 = Extract<
+type WorkshopLocalPreviewNodeDetailV1 = Extract<
   WorkshopLocalPreviewDetailSuccessV1,
   { kind: 'node' }
 >['node'];
 
-export type WorkshopLocalPreviewEntryContentDetailV1 = Extract<
+type WorkshopLocalPreviewEntryContentDetailV1 = Extract<
   WorkshopLocalPreviewDetailSuccessV1,
   { kind: 'package-entry-content' }
 >['detail'];
@@ -686,17 +686,6 @@ export class WorkshopPreviewSession {
     return this.#dispatch({ kind: 'reset-changes' });
   }
 
-  async hydrateReleaseDocuments(
-    selections: readonly Readonly<{ packageId: string; version: string }>[],
-  ): Promise<WorkshopPreviewWorkerViewState> {
-    this.#supersedePendingCardImports();
-    await this.start();
-    return this.#hydrateReleaseDocumentLane(
-      { kind: 'prepare-release-documents', selections: [...selections] },
-      'proposal',
-    );
-  }
-
   async applyDirectSwitch(
     action: Extract<WorkshopPreviewWorkerRequest, {
       kind: 'apply-direct-switch';
@@ -844,7 +833,7 @@ export class WorkshopPreviewSession {
 
   async #hydrateReleaseDocumentLane(
     prepare: Extract<WorkshopPreviewWorkerRequestPayload, {
-      kind: 'prepare-release-documents' | 'prepare-actual-release-documents';
+      kind: 'prepare-actual-release-documents';
     }>,
     lane: 'actual' | 'proposal',
   ): Promise<WorkshopPreviewWorkerViewState> {
@@ -864,7 +853,7 @@ export class WorkshopPreviewSession {
       () => controller.abort(
         new WorkshopPreviewReleaseDocumentDeadlineError(),
       ),
-      WORKSHOP_PREVIEW_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS,
+      RELEASE_DOCUMENT_DEADLINE_MS,
     );
     let fetched: readonly Uint8Array[];
     try {
@@ -1175,7 +1164,7 @@ export class WorkshopPreviewSession {
 
   #dispatchForFetchPlan(
     payload: Extract<WorkshopPreviewWorkerRequestPayload, {
-      kind: 'prepare-release-documents' | 'prepare-actual-release-documents';
+      kind: 'prepare-actual-release-documents';
     }>,
   ): Promise<ReleaseDocumentFetchPlan> {
     return this.#dispatchInternal(payload, 'release-document-fetch-plan');

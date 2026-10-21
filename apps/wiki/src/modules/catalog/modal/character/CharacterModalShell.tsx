@@ -119,7 +119,6 @@ export function MissingCharacterModalShell({
   const {
     modalNavigationDepth,
     isOpeningCancelled,
-    clearShareLanding,
     replaceModalRoute,
     closeModal,
     goBackToPreviousModalTarget,
@@ -133,9 +132,8 @@ export function MissingCharacterModalShell({
     if (nextVersion === version) return;
     if (!availableVersionSet.has(nextVersion)) return;
 
-    clearShareLanding();
     replaceModalRoute(characterPath(nextVersion, name));
-  }, [availableVersionSet, clearShareLanding, name, replaceModalRoute, version]);
+  }, [availableVersionSet, name, replaceModalRoute, version]);
 
   if (isOpeningCancelled) return null;
 
@@ -356,7 +354,6 @@ function CharacterModalShellContent({
     resolveModalPath,
     modalNavigationDepth,
     isOpeningCancelled,
-    clearShareLanding,
     prefetchLinkedModalRoute,
     pushLinkedModalRoute,
     replaceModalRoute,
@@ -411,14 +408,12 @@ function CharacterModalShellContent({
   const navigateToCharacter = useCallback((name: string) => {
     const target = canonicalCharacterForName(linkableCharacters, name);
     if (!target || target.name === character.name) return;
-    clearShareLanding();
     pushLinkedModalRoute(characterPathWithPortrait(version, target.name, sharePortraitVariant));
-  }, [character.name, clearShareLanding, linkableCharacters, pushLinkedModalRoute, sharePortraitVariant, version]);
+  }, [character.name, linkableCharacters, pushLinkedModalRoute, sharePortraitVariant, version]);
 
   const navigateToLoreLink = useCallback((link: CatalogTermLink) => {
-    clearShareLanding();
     pushLinkedModalRoute(link.href);
-  }, [clearShareLanding, pushLinkedModalRoute]);
+  }, [pushLinkedModalRoute]);
 
   const prefetchCharacterLink = useCallback((name: string) => {
     const target = canonicalCharacterForName(linkableCharacters, name);
@@ -433,9 +428,8 @@ function CharacterModalShellContent({
   const changeVersion = useCallback((nextVersion: VersionKey, characterName: string) => {
     if (nextVersion === version) return;
     if (availableVersionSet && !availableVersionSet.has(nextVersion)) return;
-    clearShareLanding();
     replaceModalRoute(characterPathWithPortrait(nextVersion, characterName, sharePortraitVariant));
-  }, [availableVersionSet, clearShareLanding, replaceModalRoute, sharePortraitVariant, version]);
+  }, [availableVersionSet, replaceModalRoute, sharePortraitVariant, version]);
 
   const {
     canNavigate: canNavigateCharacters,
@@ -469,33 +463,29 @@ function CharacterModalShellContent({
 
   const navigateToPreviousCharacter = useCallback(() => {
     if (!previousCharacter) return;
-    clearShareLanding();
     replaceModalRoute(characterPathWithPortrait(previousCharacter.version, previousCharacter.name, sharePortraitVariant));
-  }, [clearShareLanding, previousCharacter, replaceModalRoute, sharePortraitVariant]);
+  }, [previousCharacter, replaceModalRoute, sharePortraitVariant]);
 
   const navigateToNextCharacter = useCallback(() => {
     if (!nextCharacter) return;
-    clearShareLanding();
     replaceModalRoute(characterPathWithPortrait(nextCharacter.version, nextCharacter.name, sharePortraitVariant));
-  }, [clearShareLanding, nextCharacter, replaceModalRoute, sharePortraitVariant]);
+  }, [nextCharacter, replaceModalRoute, sharePortraitVariant]);
 
   const swipeToPreviousCharacter = useCallback(() => {
     if (!previousCharacter) {
       setDragX(0);
       return;
     }
-    clearShareLanding();
     replaceModalRouteAfterSwipe(characterPathWithPortrait(previousCharacter.version, previousCharacter.name, sharePortraitVariant), 'previous');
-  }, [clearShareLanding, previousCharacter, replaceModalRouteAfterSwipe, sharePortraitVariant]);
+  }, [previousCharacter, replaceModalRouteAfterSwipe, sharePortraitVariant]);
 
   const swipeToNextCharacter = useCallback(() => {
     if (!nextCharacter) {
       setDragX(0);
       return;
     }
-    clearShareLanding();
     replaceModalRouteAfterSwipe(characterPathWithPortrait(nextCharacter.version, nextCharacter.name, sharePortraitVariant), 'next');
-  }, [clearShareLanding, nextCharacter, replaceModalRouteAfterSwipe, sharePortraitVariant]);
+  }, [nextCharacter, replaceModalRouteAfterSwipe, sharePortraitVariant]);
 
   useLayoutEffect(() => {
     if (!isMobileViewport) return undefined;

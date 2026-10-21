@@ -1,12 +1,11 @@
 import { verifyWorkshopEd25519Signature } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
 import {
   RegistrySnapshotDescriptorSchemaVersion,
-  createRegistrySnapshotProtectedMessageFromUnsignedPayloadV1 as createSharedRegistrySnapshotProtectedMessageFromUnsignedPayloadV1,
-  createRegistrySnapshotProtectedMessageV1 as createSharedRegistrySnapshotProtectedMessageV1,
+  createRegistrySnapshotProtectedMessageFromUnsignedPayloadV1,
+  createRegistrySnapshotProtectedMessageV1,
   registrySnapshotDescriptorWireSchemaV1,
   registrySnapshotProtectedMessageSchemaV1,
   type RegistrySnapshotDescriptorWireV1,
-  type RegistrySnapshotProtectedMessageV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
 import {
   decodeCurrentRegistryWire,
@@ -82,33 +81,19 @@ export function migrateRegistrySnapshotDescriptorWireToCurrent(
   return registrySnapshotDescriptorWireSchemaV1.parse(wire);
 }
 
-export function createRegistrySnapshotProtectedMessageV1(
-  descriptorInput: unknown,
-): RegistrySnapshotProtectedMessageV1 {
-  const descriptor = decodeRegistrySnapshotDescriptorWire(descriptorInput);
-  return createSharedRegistrySnapshotProtectedMessageV1(descriptor);
-}
-
-export function createRegistrySnapshotProtectedMessageFromUnsignedPayloadV1(
-  payloadInput: unknown,
-  keyIdInput: unknown,
-): RegistrySnapshotProtectedMessageV1 {
-  return createSharedRegistrySnapshotProtectedMessageFromUnsignedPayloadV1(
-    payloadInput,
-    keyIdInput,
-  );
-}
-
 export function createRegistrySnapshotProtectedSignatureBytesV1(
   descriptorInput: unknown,
 ): RegistryCanonicalJson {
   return encodeRegistryCanonicalJson(
     registrySnapshotProtectedMessageSchemaV1,
-    createRegistrySnapshotProtectedMessageV1(descriptorInput),
+    createRegistrySnapshotProtectedMessageV1(
+      decodeRegistrySnapshotDescriptorWire(descriptorInput),
+    ),
   );
 }
 
-export function createRegistrySnapshotProtectedSignatureBytesFromUnsignedPayloadV1(
+/** Signing bytes for an unsigned descriptor payload, before any signature exists. */
+export function createRegistrySnapshotPayloadSignatureBytesV1(
   payloadInput: unknown,
   keyIdInput: unknown,
 ): RegistryCanonicalJson {

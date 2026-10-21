@@ -193,7 +193,7 @@ export const prePublicationCandidateResolutionSchemaV1 = z.strictObject({
   attempts: z.array(prePublicationCandidateResolutionAttemptSchemaV1).min(1),
 });
 
-export type PrePublicationCandidateResolutionAttemptV1 = z.infer<
+type PrePublicationCandidateResolutionAttemptV1 = z.infer<
   typeof prePublicationCandidateResolutionAttemptSchemaV1
 >;
 

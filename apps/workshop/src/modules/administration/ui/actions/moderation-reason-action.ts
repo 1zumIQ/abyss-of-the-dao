@@ -5,7 +5,7 @@ import { messages } from '@/modules/administration/ui/messages';
 
 import { useState } from 'react';
 
-import { presentWorkshopMutationFailure } from '@/modules/shell/ui';
+import { presentWorkshopMutationFailure } from '@/modules/shell/ui/client-http';
 
 import { useAdministrationMutation } from './administration-mutation';
 import { canonicalizeAdministrationReason } from './commands';

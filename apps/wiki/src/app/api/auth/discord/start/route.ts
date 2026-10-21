@@ -68,9 +68,9 @@ export async function POST(request: NextRequest) {
     applyOAuthStartHeaders(response);
     setOAuthStateCookie(
       response,
+      config,
       oauthStateCookieName(config, oauth.value.state),
       oauth.token,
-      config,
     );
     return response;
   } catch (error) {
@@ -125,9 +125,9 @@ export async function GET(request: NextRequest) {
     applyOAuthStartHeaders(response);
     setOAuthStateCookie(
       response,
+      config,
       oauthStateCookieName(config, oauth.value.state),
       oauth.token,
-      config,
     );
     return response;
   } catch (error) {

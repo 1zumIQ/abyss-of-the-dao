@@ -21,7 +21,7 @@ import {
   type CardManifestExactNameMatch,
   type ManagedEntryDefinitionV1,
   type SourceContentHash,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
 
 import {
   localRegexSourceLocatorSchema,
@@ -32,28 +32,20 @@ import {
 } from './local-snapshot';
 import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
-export const localManagedEntryBindingStatuses = [
-  'exact',
-  'modified',
-  'unverified',
-  'ambiguous',
-  'unmatched',
-] as const;
-
 export type LocalManagedEntryBindingStatus =
-  typeof localManagedEntryBindingStatuses[number];
+  | 'exact'
+  | 'modified'
+  | 'unverified'
+  | 'ambiguous'
+  | 'unmatched';
 
-export const localCardManifestBindingDiagnosticCodes = [
-  'CARD_MANIFEST_NAME_MISMATCH',
-  'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
-  'CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING',
-  'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
-  'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED',
-  'CARD_MANIFEST_ENTRY_ENABLED_INVALID',
-] as const;
-
-export type LocalCardManifestBindingDiagnosticCode =
-  typeof localCardManifestBindingDiagnosticCodes[number];
+type LocalCardManifestBindingDiagnosticCode =
+  | 'CARD_MANIFEST_NAME_MISMATCH'
+  | 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED'
+  | 'CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING'
+  | 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS'
+  | 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED'
+  | 'CARD_MANIFEST_ENTRY_ENABLED_INVALID';
 
 export type LocalCardManifestLocatorEvidenceV1 = Readonly<{
   entryId: string;
@@ -71,13 +63,13 @@ export type LocalCardManifestBindingDiagnostic = Readonly<{
   locatorEvidence?: LocalCardManifestLocatorEvidenceV1;
 }>;
 
-export type LocalRegexImplementationContentMatchV1 =
+type LocalRegexImplementationContentMatchV1 =
   | 'source'
   | 'generated'
   | 'modified'
   | 'unavailable';
 
-export type LocalRegexImplementationObservationV1 =
+type LocalRegexImplementationObservationV1 =
   | Readonly<{
     kind: 'reviewed' | 'custom';
     componentId: string;
@@ -89,7 +81,7 @@ type LocalRegexObservableContentV1 = Extract<
   Readonly<{ kind: 'regex' }>
 >['content'];
 
-export type LocalRegexImplementationMemberBindingV1 = Readonly<{
+type LocalRegexImplementationMemberBindingV1 = Readonly<{
   sourceEntryId: BuiltinEntryId;
   generatedEntryId: BuiltinEntryId;
   sourceIndex: number | null;
@@ -105,7 +97,7 @@ export type LocalRegexImplementationGroupBindingV1 = Readonly<{
   members: readonly LocalRegexImplementationMemberBindingV1[];
 }>;
 
-export type LocalManagedEntryImplementationV1 = Readonly<{
+type LocalManagedEntryImplementationV1 = Readonly<{
   sourceComponentId: string;
   generatedComponentId: string;
   role: 'source' | 'generated';
@@ -119,23 +111,23 @@ type LocalManagedEntryBindingBaseV1 = Readonly<{
   diagnostics: readonly LocalCardManifestBindingDiagnostic[];
 }>;
 
-export type LocalManagedEntryLocatedBindingV1 = LocalManagedEntryBindingBaseV1 & Readonly<{
+type LocalManagedEntryLocatedBindingV1 = LocalManagedEntryBindingBaseV1 & Readonly<{
   status: 'exact' | 'modified' | 'unverified';
   sourceIndex: number;
   enabled: boolean | null;
 }>;
 
-export type LocalManagedEntryUnlocatedBindingV1 = LocalManagedEntryBindingBaseV1 & Readonly<{
+type LocalManagedEntryUnlocatedBindingV1 = LocalManagedEntryBindingBaseV1 & Readonly<{
   status: 'ambiguous' | 'unmatched';
   sourceIndex: null;
   enabled: null;
 }>;
 
-export type LocalManagedEntryBindingV1 =
+type LocalManagedEntryBindingV1 =
   | LocalManagedEntryLocatedBindingV1
   | LocalManagedEntryUnlocatedBindingV1;
 
-export type ExactLocalCardManifestBindingV1 = Readonly<{
+type ExactLocalCardManifestBindingV1 = Readonly<{
   status: 'exact';
   coverage: WorkshopTavernSnapshotCoverageV1;
   coreVersion: CardCoreVersion;
@@ -147,7 +139,7 @@ export type ExactLocalCardManifestBindingV1 = Readonly<{
   diagnostics: readonly LocalCardManifestBindingDiagnostic[];
 }>;
 
-export type UnsupportedLocalCardManifestBindingV1 = Readonly<{
+type UnsupportedLocalCardManifestBindingV1 = Readonly<{
   status: 'unsupported-card';
   coverage: WorkshopTavernSnapshotCoverageV1;
   coreVersion: null;
@@ -163,7 +155,7 @@ export type LocalCardManifestBindingV1 =
   | ExactLocalCardManifestBindingV1
   | UnsupportedLocalCardManifestBindingV1;
 
-export type PreparedLocalCardManifestV1 = Readonly<{
+type PreparedLocalCardManifestV1 = Readonly<{
   manifest: CardManifestDataV1;
   loadCardManifestHash(): Promise<SourceContentHash>;
 }>;

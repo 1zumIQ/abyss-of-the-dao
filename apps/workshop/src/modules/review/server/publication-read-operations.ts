@@ -21,9 +21,13 @@ import {
   type WorkshopPublicationStatusDataV1,
 } from '@/modules/publication/domain';
 import {
-  getWorkshopPublicationAdministrationService,
+  listPublicationOperations,
+  readPublicationStatus,
 } from '@/modules/publication/server/administration-runtime';
 import { publicationError } from '@/modules/publication/server/publication-error';
+import {
+  requirePublicationReviewAccess,
+} from '@/modules/publication/server/publication-review-authorization';
 
 const publicationStatusReadSchema = z.object({
   releasePublicationId: releasePublicationIdSchema,
@@ -40,18 +44,6 @@ const publicationStatusReadSchema = z.object({
   updatedAt: z.iso.datetime({ offset: true }),
 });
 
-export function requirePublicationReviewCapability(
-  actor: WorkshopActor,
-  packageId: string,
-): void {
-  const packageType = packageId.startsWith('dlc:') ? 'dlc' : 'mod';
-  if (hasWorkshopReviewCapability(actor, packageType)) return;
-  throw publicationError('PUBLICATION_NOT_FOUND', {
-    classification: 'publication_terminated',
-    retryable: false,
-  });
-}
-
 function publicationOperationPackageTypes(
   actor: WorkshopActor,
 ): readonly ('dlc' | 'mod')[] {
@@ -61,7 +53,7 @@ function publicationOperationPackageTypes(
   ]);
 }
 
-export function projectPublicationStatus(
+function projectPublicationStatus(
   rawStatus: unknown,
 ): WorkshopPublicationStatusDataV1 {
   const status = publicationStatusReadSchema.parse(rawStatus);
@@ -93,8 +85,7 @@ export async function readWorkshopPublicationStatus(
   releasePublicationId: string,
 ): Promise<WorkshopPublicationStatusDataV1> {
   requireWorkshopCapability(actor, 'review_mod');
-  const rawStatus = await getWorkshopPublicationAdministrationService()
-    .readPublicationStatus(releasePublicationId);
+  const rawStatus = await readPublicationStatus(releasePublicationId);
   let status: WorkshopPublicationStatusDataV1;
   try {
     status = projectPublicationStatus(rawStatus);
@@ -103,7 +94,7 @@ export async function readWorkshopPublicationStatus(
       classification: 'source_integrity', retryable: false,
     }, { cause, phase: 'project_status' });
   }
-  requirePublicationReviewCapability(actor, status.packageId);
+  requirePublicationReviewAccess(actor, status.packageId);
   return status;
 }
 
@@ -113,7 +104,7 @@ export async function listWorkshopPublicationOperations(
 ): Promise<WorkshopPublicationOperationsData> {
   requireWorkshopCapability(actor, 'review_mod');
   return workshopPublicationOperationsDataSchema.parse(
-    await getWorkshopPublicationAdministrationService().listPublicationOperations({
+    await listPublicationOperations({
       allowedPackageTypes: publicationOperationPackageTypes(actor),
       query,
     }),

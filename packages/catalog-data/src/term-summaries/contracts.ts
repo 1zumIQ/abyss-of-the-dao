@@ -6,13 +6,13 @@ import {
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
 import { z } from 'zod';
 
-export const LEGACY_TERM_SUMMARY_SCHEMA_VERSION = 1 as const;
+const LEGACY_TERM_SUMMARY_SCHEMA_VERSION = 1 as const;
 export const TERM_SUMMARY_SCHEMA_VERSION = 2 as const;
 export const TERM_SUMMARY_GENERATED_BY_BASELINE = 'no-llm-baseline';
 export const TERM_SUMMARY_GENERATED_BY_LLM = 'llm';
 export const TERM_SUMMARY_GENERATED_BY_MANUAL = 'manual';
 
-export const TERM_SUMMARY_QUALITY_ISSUES = [
+const TERM_SUMMARY_QUALITY_ISSUES = [
   'empty_summary',
   'over_max_chars',
   'contains_newline',
@@ -33,13 +33,13 @@ const canonicalTimestampSchema = z.string()
   .transform((value) => new Date(value).toISOString());
 const versionKeySchema = z.enum(REGISTERED_VERSION_KEYS);
 
-export const termSummaryGeneratedBySchema = z.enum([
+const termSummaryGeneratedBySchema = z.enum([
   TERM_SUMMARY_GENERATED_BY_BASELINE,
   TERM_SUMMARY_GENERATED_BY_LLM,
   TERM_SUMMARY_GENERATED_BY_MANUAL,
 ]);
-export const termSummaryQualityIssueSchema = z.enum(TERM_SUMMARY_QUALITY_ISSUES);
-export const termSummaryRecordSchema = z.object({
+const termSummaryQualityIssueSchema = z.enum(TERM_SUMMARY_QUALITY_ISSUES);
+const termSummaryRecordSchema = z.object({
   kind: z.enum(['character', 'lore']),
   title: trimmedNonEmptyStringSchema,
   summary: z.string().transform((value) => value.trim()),
@@ -67,7 +67,7 @@ const termSummaryDataFields = {
   records: termSummaryRecordsSchema,
 } as const;
 
-export const termSummaryDataSchema = z.object(termSummaryDataFields);
+const termSummaryDataSchema = z.object(termSummaryDataFields);
 const legacyTermSummaryFileSchema = z.object({
   schemaVersion: z.literal(LEGACY_TERM_SUMMARY_SCHEMA_VERSION),
   ...termSummaryDataFields,
@@ -81,12 +81,10 @@ const persistedTermSummaryFileSchema = z.discriminatedUnion('schemaVersion', [
   currentTermSummaryFileSchema,
 ]);
 
-export type TermSummaryGeneratedBy = z.infer<typeof termSummaryGeneratedBySchema>;
 export type TermSummaryQualityIssue = z.infer<typeof termSummaryQualityIssueSchema>;
 export type TermSummaryRecord = z.infer<typeof termSummaryRecordSchema>;
 /** Normalized in-memory term summary data; persistence always uses TermSummaryEnvelope. */
 export type TermSummaryFile = z.infer<typeof termSummaryDataSchema>;
-export type LegacyTermSummaryFile = z.infer<typeof legacyTermSummaryFileSchema>;
 export type TermSummaryEnvelope = SchemaEnvelope<
   typeof TERM_SUMMARY_SCHEMA_VERSION,
   TermSummaryFile

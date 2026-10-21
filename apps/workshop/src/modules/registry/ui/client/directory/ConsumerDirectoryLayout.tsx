@@ -7,7 +7,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
 import type { ComponentProps, ReactNode } from 'react';
-import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLink';
+import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
 import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
 import { DirectorySortMenuProvider } from './DirectorySortMenuSlot';
 import { DirectoryFilters } from '@/modules/registry/ui/DirectoryFilters';
@@ -34,8 +34,8 @@ export function ConsumerDirectoryLayout({ banner, children, mobileChrome, naviga
     {navigation}
     {mobileChrome}
     <DirectoryFilters {...controls} links={<>
-      <WorkshopNavigationLink href={publicPageRoute('/workshop/configurations')}>{t("local_preview")}<span aria-hidden="true">↗</span></WorkshopNavigationLink>
-      <WorkshopNavigationLink href={publicPageRoute('/workshop/dashboard')}>{t("creator_center")}<span aria-hidden="true">↗</span></WorkshopNavigationLink>
+      <NavigationLink href={publicPageRoute('/workshop/configurations')}>{t("local_preview")}<span aria-hidden="true">↗</span></NavigationLink>
+      <NavigationLink href={publicPageRoute('/workshop/dashboard')}>{t("creator_center")}<span aria-hidden="true">↗</span></NavigationLink>
     </>} />
     <div className="c-directory__main c-app-entrance__main">
       {banner}

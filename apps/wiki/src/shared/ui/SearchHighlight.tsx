@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { findSearchHighlightRanges } from '@daoyuan/search/query';
 
-export const CATALOG_SEARCH_LOCATION_EVENT = 'daoyuan:catalog-search-location-change';
+const CATALOG_SEARCH_LOCATION_EVENT = 'daoyuan:catalog-search-location-change';
 const SearchHighlightQueryContext = createContext('');
 
 function subscribeToLocationSearch(onStoreChange: () => void): () => void {
@@ -40,7 +40,7 @@ export function useCatalogLocationSearch(): string {
   );
 }
 
-export function notifyCatalogSearchLocationChange(): void {
+function notifyCatalogSearchLocationChange(): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new Event(CATALOG_SEARCH_LOCATION_EVENT));
 }

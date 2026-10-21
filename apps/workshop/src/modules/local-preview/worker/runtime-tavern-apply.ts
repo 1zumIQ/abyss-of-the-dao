@@ -14,7 +14,7 @@ type PlanInput = Parameters<typeof createWorkshopTavernApplyPlanDraft>[0];
 type ProposalPlanInput = Extract<PlanInput, { mode: 'proposal' }>;
 
 /** The Worker state a Tavern apply plan is built from, read at request time. */
-export type WorkshopTavernApplyRequestState = Readonly<{
+type WorkshopTavernApplyRequestState = Readonly<{
   readOnly: boolean;
   latestRevision: number;
   registry: Readonly<{
@@ -31,7 +31,7 @@ export type WorkshopTavernApplyRequestState = Readonly<{
   createProjection(): LocalPreviewProjectionV1;
 }>;
 
-export type WorkshopTavernApplyRequestOutcome = Readonly<{
+type WorkshopTavernApplyRequestOutcome = Readonly<{
   response: WorkshopTavernApplyWorkerResponseV2;
   transfer: readonly Transferable[];
 }>;

@@ -115,7 +115,7 @@ export function CatalogShellLoadingState({ section }: CatalogLoadingProps) {
   );
 }
 
-export function CatalogReaderLoadingState({ section }: CatalogLoadingProps) {
+function CatalogReaderLoadingState({ section }: CatalogLoadingProps) {
   const config = SECTION_CONFIG[section];
   const tiles = Array.from({ length: config.tileCount }, (_, index) => index);
 

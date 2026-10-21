@@ -3,14 +3,14 @@ import {
   TERM_ID_ATTRIBUTE,
   WIDGET_ID_ATTRIBUTE,
 } from './dom-attributes';
-import type { CommittedTermSpan } from './incremental-core';
+import { rangesOverlap, type CommittedTermSpan } from './incremental-core';
 import type { MatchableTextRun, NormalizedTextSnapshot } from './normalized-text-snapshot';
 
 /**
  * Differential DOM apply plan: keep stable live terms, unwrap stale ones,
  * wrap only missing desired spans. Falls back to full when matching is ambiguous.
  */
-export type HighlightDiffPlan =
+type HighlightDiffPlan =
   | {
     mode: 'full';
     reason: string;
@@ -24,12 +24,12 @@ export type HighlightDiffPlan =
     desiredSpans: readonly CommittedTermSpan[];
   };
 
-export type KeptTermSpan = {
+type KeptTermSpan = {
   span: CommittedTermSpan;
   term: Element;
 };
 
-export type PlanHighlightDiffOptions = {
+type PlanHighlightDiffOptions = {
   /** Live widget-scoped dao-term elements in document order. */
   liveTerms: readonly Element[];
   snapshot: NormalizedTextSnapshot;
@@ -195,7 +195,7 @@ export function termMatchesSpan(
     && termOwnsSpanText(snapshot, span, term);
 }
 
-export function termOwnsSpanText(
+function termOwnsSpanText(
   snapshot: NormalizedTextSnapshot,
   span: CommittedTermSpan,
   term: Element,
@@ -245,8 +245,4 @@ function absoluteSpanRange(
     start: run.start + span.start,
     end: run.start + span.end,
   };
-}
-
-function rangesOverlap(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
-  return aStart < bEnd && bStart < aEnd;
 }

@@ -1,5 +1,6 @@
 import {
   createEnvelopeSchema,
+  createSingleVersionEnvelopeCodec,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -38,8 +39,8 @@ import {
   type ValidationSnapshotDataV2,
 } from './contracts';
 
-export const SubmissionContentSchemaVersion = 2 as const;
-export const SubmissionReviewQueueSummarySchemaVersion = 1 as const;
+const SubmissionContentSchemaVersion = 2 as const;
+const SubmissionReviewQueueSummarySchemaVersion = 1 as const;
 export const MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES = 1_024;
 
 const submissionEntrySchemaV1 = z.discriminatedUnion('type', [
@@ -144,9 +145,7 @@ function refineSubmissionProjectionSource(source: z.infer<typeof submissionProje
     }
   }
 }
-export const submissionProjectionSourceSchemaV1 = submissionProjectionSourceBaseSchemaV1.superRefine(refineSubmissionProjectionSource);
-export const submissionProjectionSourceSchemaV2 = submissionProjectionSourceBaseSchemaV2.superRefine(refineSubmissionProjectionSource);
-
+const submissionProjectionSourceSchemaV2 = submissionProjectionSourceBaseSchemaV2.superRefine(refineSubmissionProjectionSource);
 
 export const submissionContentDataSchemaV1 = z.object({
   package: packageIdentitySchemaV1,
@@ -197,13 +196,12 @@ export const submissionContentCodec = createVersionedEnvelopeCodec({
 });
 export type SubmissionContentDataV2 = z.infer<typeof submissionContentDataSchemaV2>;
 
-
 /**
  * Bounded immutable projection used by review queue pages. Full submission
  * content remains the authority for detail reads and is intentionally absent
  * from this hot-path boundary.
  */
-export const submissionReviewQueueSummaryDataSchemaV1 = z.object({
+const submissionReviewQueueSummaryDataSchemaV1 = z.object({
   packageId: packageIdSchemaV1.refine(
     (packageId) => packageId.length <= 128,
     'Review queue package ID exceeds the storage boundary',
@@ -221,21 +219,10 @@ export const submissionReviewQueueSummaryDataSchemaV1 = z.object({
   }
 });
 
-export const submissionReviewQueueSummaryEnvelopeSchemaV1 = createEnvelopeSchema(
-  SubmissionReviewQueueSummarySchemaVersion,
-  submissionReviewQueueSummaryDataSchemaV1,
-);
-
-export const submissionReviewQueueSummaryCodec = createVersionedEnvelopeCodec({
+export const submissionReviewQueueSummaryCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: SubmissionReviewQueueSummarySchemaVersion,
   dataSchema: submissionReviewQueueSummaryDataSchemaV1,
-  persistedSchema: submissionReviewQueueSummaryEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
-
-export type SubmissionReviewQueueSummaryDataV1 = z.infer<
-  typeof submissionReviewQueueSummaryDataSchemaV1
->;
 
 function normalizeInteger(value: number | string): number | string {
   if (typeof value === 'number') return value;
@@ -309,7 +296,6 @@ function normalizeEntry(entry: DraftEntryV1): unknown {
   };
 }
 
-
 type SubmissionProjectionSourceV1 = z.infer<typeof submissionProjectionSourceSchemaV2>;
 
 function packageIdentity(source: SubmissionProjectionSourceV1): unknown {
@@ -338,7 +324,7 @@ export type SubmissionProjectionIssue = Readonly<{
   message: string;
 }>;
 
-export type SubmissionContentProjection =
+type SubmissionContentProjection =
   | Readonly<{ success: true; data: SubmissionContentDataV2 }>
   | Readonly<{ success: false; issues: readonly SubmissionProjectionIssue[] }>;
 

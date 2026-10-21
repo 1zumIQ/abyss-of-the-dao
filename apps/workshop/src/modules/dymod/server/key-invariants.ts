@@ -14,7 +14,7 @@ export class DymodSigningKeyIndependenceError extends Error {
   }
 }
 
-export type DymodIndependentPlatformKeyMaterial = Readonly<{
+type DymodIndependentPlatformKeyMaterial = Readonly<{
   authSession: Uint8Array;
   discordSubjectLookup: readonly Uint8Array[];
   publisher: Uint8Array;

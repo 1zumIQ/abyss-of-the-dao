@@ -30,7 +30,7 @@ export type {
   WorkshopReadOnlyActorOutcome,
 } from './read-only-identity';
 
-export type WorkshopProfileIdGenerator = () => string;
+type WorkshopProfileIdGenerator = () => string;
 
 export type WorkshopIdentityMutationOutcome<Result> = WorkshopProfileResolution & Readonly<{
   result: Result;
@@ -63,6 +63,12 @@ export function createWorkshopIdentityService<Transaction>(
 
   return Object.freeze({
     ...readOnlyIdentity,
+
+    async readActor(rawSession, config) {
+      const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);
+      const resolution = await persistence.findMaintainedProfile(lookup);
+      return resolution?.actor ?? null;
+    },
 
     async withExistingActor(rawSession, config, callback) {
       const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);

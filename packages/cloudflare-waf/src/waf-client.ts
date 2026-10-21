@@ -116,7 +116,7 @@ export function createCloudflareWafClient(
   };
 }
 
-export async function cloudflareWafRequest(
+async function cloudflareWafRequest(
   token: Promise<string>,
   pathname: string,
   init: RequestInit,

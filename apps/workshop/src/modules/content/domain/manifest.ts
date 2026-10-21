@@ -69,13 +69,13 @@ export const packageIdentitySchemaV1 = z.discriminatedUnion('type', [
   modPackageSchemaV1,
 ]);
 
-export const worldbookEntryPathSchemaV1 = z.string().regex(
+const worldbookEntryPathSchemaV1 = z.string().regex(
   /^worldbooks\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
 );
-export const characterEntryPathSchemaV1 = z.string().regex(
+const characterEntryPathSchemaV1 = z.string().regex(
   /^characters\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
 );
-export const regexEntryPathSchemaV1 = z.string().regex(
+const regexEntryPathSchemaV1 = z.string().regex(
   /^regex\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json$/,
 );
 
@@ -91,7 +91,7 @@ const entryPathSchemas = {
   regex: regexEntryPathSchemaV1,
 } as const;
 
-export const entryIndexSchemaV1 = z.discriminatedUnion('type', [
+const entryIndexSchemaV1 = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('worldbook'),
     path: entryPathSchemas.worldbook,
@@ -109,7 +109,7 @@ export const entryIndexSchemaV1 = z.discriminatedUnion('type', [
   }),
 ]);
 
-export const fileIndexSchemaV1 = z.strictObject({
+const fileIndexSchemaV1 = z.strictObject({
   path: z.string().min(1),
   sha256: sha256Schema,
   byteLength: z.number().int().nonnegative(),
@@ -119,13 +119,13 @@ export const assetPathSchemaV1 = z.string()
   .max(240)
   .regex(/^assets\/(?:[a-z0-9][a-z0-9_-]{0,63}\/)*[a-z0-9][a-z0-9_-]{0,63}\.webp$/);
 
-export const assetIndexSchemaV1 = z.strictObject({
+const assetIndexSchemaV1 = z.strictObject({
   label: displayLabelSchema,
   path: assetPathSchemaV1,
   blobId: blobIdSchema,
 });
 
-export const blobIndexSchemaV1 = z.strictObject({
+const blobIndexSchemaV1 = z.strictObject({
   blobId: blobIdSchema,
   url: z.url().startsWith('https://'),
   sha256: sha256Schema,
@@ -172,7 +172,6 @@ export const dymodManifestSchemaV1 = z.strictObject({
 });
 
 export type DymodManifestV1 = z.infer<typeof dymodManifestSchemaV1>;
-export type DymodSignatureV1 = z.infer<typeof dymodSignatureSchemaV1>;
 export type ManifestPayloadV1 = z.infer<typeof manifestPayloadSchemaV1>;
 export type PackageIdentityV1 = z.infer<typeof packageIdentitySchemaV1>;
 

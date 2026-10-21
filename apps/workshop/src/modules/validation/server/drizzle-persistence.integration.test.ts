@@ -67,7 +67,7 @@ import {
   validationTestIds,
 } from './test-fixtures';
 import { runValidationRuleset } from './runner';
-import { packageLocator } from './rules/helpers';
+import { packageLocator } from './rule-findings';
 import { unwrapValidationPersistenceResult } from './persistence-result';
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789aa0';

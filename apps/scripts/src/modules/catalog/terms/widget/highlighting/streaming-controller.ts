@@ -25,16 +25,15 @@ import {
   type HighlightSafetyBudget,
 } from './normalized-text-snapshot';
 import type { MessageBindingResolver } from '../adapters/silly-tavern/message-binding-resolver';
-import type { CompiledScanRules } from './scan-rules';
+import { scanBoundaryContains } from './scan-rules';
 import type { TermMatcher } from './term-matcher';
 import type { StreamEventBridge } from '../adapters/silly-tavern/tavern-event-bridge';
 import type { StreamingHighlightPainter } from './streaming-painter';
 import { resolveGenerationFinalizationTarget } from '../adapters/silly-tavern/generation-finalization-target';
 import {
-  collectAffectedScanRootsForMutations,
-  collectScanRoots,
+  createScanRootResolver,
+  type ScanScope,
 } from '../adapters/silly-tavern/scan-root-resolver';
-import type { TavernBridge } from '../adapters/silly-tavern/scan-eligibility';
 
 export type StreamingHighlightController = {
   refreshAll(): void;
@@ -44,12 +43,9 @@ export type StreamingHighlightController = {
   dispose(): void;
 };
 
-export type StreamingHighlightControllerOptions = {
+export type StreamingHighlightControllerOptions = ScanScope & {
   widgetId: string;
-  root: Document | DocumentFragment | Element;
-  scanRules: CompiledScanRules;
   matcher: TermMatcher;
-  tavernBridge?: TavernBridge;
   binding: MessageBindingResolver;
   eventBridge: StreamEventBridge;
   maxMatchesPerRoot?: number;
@@ -118,18 +114,12 @@ export function createStreamingHighlightController(
   const processorIdleEligibleMessageIds = new Set<number>();
   let disposed = false;
   let matcher = options.matcher;
+  const scanRoots = createScanRootResolver(options);
 
   const rememberRoot = (messageId: number, root: Element): void => {
     // Refresh insertion order so bounded retention behaves like a small LRU.
     rootsByMessageId.delete(messageId);
     rootsByMessageId.set(messageId, root);
-  };
-
-  const rootBelongsToBoundary = (root: Element): boolean => {
-    if (options.root instanceof Document) {
-      return options.root.documentElement.contains(root);
-    }
-    return options.root === root || options.root.contains(root);
   };
 
   const forgetCachedMessage = (messageId: number): void => {
@@ -140,7 +130,7 @@ export function createStreamingHighlightController(
 
   const pruneMessageRetention = (): void => {
     for (const [messageId, root] of rootsByMessageId) {
-      if (messageId !== activeStreamingMessageId && !rootBelongsToBoundary(root)) {
+      if (messageId !== activeStreamingMessageId && !scanBoundaryContains(options.root, root)) {
         forgetCachedMessage(messageId);
       }
     }
@@ -467,7 +457,7 @@ export function createStreamingHighlightController(
 
   const resolveRootForMessageId = (messageId: number): Element | undefined => {
     const cached = rootsByMessageId.get(messageId);
-    if (cached && rootBelongsToBoundary(cached)) {
+    if (cached && scanBoundaryContains(options.root, cached)) {
       const cachedMessageId = options.binding.messageIdForRoot(cached);
       if (messageId < 0 || cachedMessageId === messageId) {
         rememberRoot(messageId, cached);
@@ -656,8 +646,7 @@ export function createStreamingHighlightController(
   });
 
   const stopMore = options.eventBridge.onMoreMessagesLoaded(() => {
-    const roots = collectScanRoots(options.root, options.scanRules, options.tavernBridge);
-    for (const root of roots) {
+    for (const root of scanRoots.all()) {
       scheduler.requestRootReconcile(root, 'more-messages-loaded');
     }
   });
@@ -665,8 +654,7 @@ export function createStreamingHighlightController(
   const reconcileAll = (reason: string): void => {
     pruneMessageRetention();
     sweepBlankTerms();
-    const roots = collectScanRoots(options.root, options.scanRules, options.tavernBridge);
-    for (const root of roots) {
+    for (const root of scanRoots.all()) {
       processRoot(root, 'reconcile', reason);
     }
   };
@@ -694,12 +682,7 @@ export function createStreamingHighlightController(
 
       pruneMessageRetention();
 
-      const affected = collectAffectedScanRootsForMutations(
-        options.root,
-        options.scanRules,
-        mutationRecords,
-        options.tavernBridge,
-      );
+      const affected = scanRoots.affectedBy(mutationRecords);
 
       for (const root of affected) {
         const messageId = options.binding.messageIdForRoot(root) ?? anonIds.get(root);

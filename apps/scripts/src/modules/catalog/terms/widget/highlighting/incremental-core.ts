@@ -4,7 +4,7 @@ import type {
 } from './normalized-text-snapshot';
 import type { TermMatch, TermMatcher, TermMatcherCapabilities } from './term-matcher';
 
-export type SnapshotSummary = {
+type SnapshotSummary = {
   aggregateText: string;
   matchableRuns: Array<Pick<MatchableTextRun, 'id' | 'start' | 'end' | 'text'>>;
   versionToken: string;
@@ -21,14 +21,14 @@ export type CommittedTermSpan = {
   candidateIds?: string[];
 };
 
-export type PendingTail = {
+type PendingTail = {
   runId: string;
   /** Run-local start of the unstable suffix. */
   start: number;
   text: string;
 };
 
-export type StreamingMessageState = {
+type StreamingMessageState = {
   messageId: number;
   streamingActive: boolean;
   lastSnapshot: SnapshotSummary;
@@ -43,7 +43,7 @@ export type HighlightMessageState = StreamingMessageState;
 
 export type HighlightAdvanceMode = 'streaming' | 'reconcile' | 'final-flush';
 
-export type HighlightAdvanceInput = {
+type HighlightAdvanceInput = {
   messageId: number;
   previous?: HighlightMessageState;
   snapshot: NormalizedTextSnapshot;
@@ -52,7 +52,7 @@ export type HighlightAdvanceInput = {
   maxMatches: number;
 };
 
-export type HighlightAdvanceResult = {
+type HighlightAdvanceResult = {
   state: HighlightMessageState;
   spans: CommittedTermSpan[];
   reason: string;
@@ -526,7 +526,7 @@ function toSnapshotSummary(snapshot: NormalizedTextSnapshot): SnapshotSummary {
   };
 }
 
-function rangesOverlap(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
+export function rangesOverlap(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
   return aStart < bEnd && bStart < aEnd;
 }
 

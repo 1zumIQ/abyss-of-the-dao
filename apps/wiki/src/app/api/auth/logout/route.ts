@@ -4,7 +4,7 @@ import {
   AUTH_NO_STORE_HEADERS,
   authError,
   authServiceUnavailable,
-  clearSessionCookies,
+  clearAuthCookies,
   readAuthSessionRuntimeConfig,
   logAuthRequestFailure,
 } from '@/modules/auth/server';
@@ -21,7 +21,7 @@ export function POST(request: Request) {
     const config = readAuthSessionRuntimeConfig();
     stage = 'clear_cookies';
     const response = new NextResponse(null, { status: 204, headers: AUTH_NO_STORE_HEADERS });
-    clearSessionCookies(response, config);
+    clearAuthCookies(response, config, 'primary', 'embed');
     return response;
   } catch (error) {
     return authServiceUnavailable(logAuthRequestFailure('logout', stage, error));

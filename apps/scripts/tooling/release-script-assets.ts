@@ -1,5 +1,4 @@
 import { execFile } from 'node:child_process';
-import fs from 'node:fs';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -8,19 +7,19 @@ import { parseCliOptions } from '@daoyuan/cli/parse';
 import { readSentryUploadConfiguration, SENTRY_SOURCE_MAPS_ENV, uploadSentrySourceMaps } from '@daoyuan/cli/sentry';
 import { parseSentryDsn } from '@daoyuan/monitoring/sentry';
 import pc from 'picocolors';
-import { parse as parseDotenv } from 'dotenv';
 import {
   DEFAULT_SCRIPT_CDN_ORIGIN,
   DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN,
   DEFAULT_SCRIPT_PROD_APP_ORIGIN,
+  WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV,
   type ScriptChannel,
 } from './build-script-assets';
 import {
-  WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV,
-  resolveWorkshopDymodPublicKeyRegistry,
-  workshopDymodPublicKeyRegistryEnvFileHints,
-  type WorkshopDymodPublicKeyRegistryResolution,
-} from './workshop-dymod-public-key-registry';
+  readReleaseEnvValues,
+  releaseEnvFileHints,
+  releaseEnvFiles,
+  type ReleaseEnvValueResolution,
+} from './release-env';
 import {
   formatReleaseIntro,
   formatReleaseStep,
@@ -51,38 +50,33 @@ type RunPnpm = (
   env?: Record<string, string>,
 ) => Promise<RunPnpmResult | void>;
 
-export type ReleaseScriptAssetsOptions = {
+type ReleaseScriptAssetsOptions = {
   argv?: string[];
   runPnpm?: RunPnpm;
   getGitStatus?: () => Promise<string>;
   getGitSha?: () => Promise<string>;
   readWorkshopDymodPublicKeyRegistry?: (
     channel: ScriptChannel,
-  ) => WorkshopDymodPublicKeyRegistryResolution | undefined;
+  ) => ReleaseEnvValueResolution | undefined;
   readWorkshopPublicSentryDsn?: (
     channel: ScriptChannel,
-  ) => WorkshopDymodPublicKeyRegistryResolution | undefined;
+  ) => ReleaseEnvValueResolution | undefined;
   now?: () => Date;
   log?: (message: string) => void;
 };
 
+export function resolveWorkshopDymodPublicKeyRegistry(
+  channel: ScriptChannel,
+  envFiles: readonly string[] = releaseEnvFiles(channel),
+): ReleaseEnvValueResolution | undefined {
+  return readReleaseEnvValues(WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV, envFiles)[0];
+}
+
 export function resolveWorkshopPublicSentryDsn(
   channel: ScriptChannel,
-  envFiles: readonly string[] = workshopDymodPublicKeyRegistryEnvFileHints(channel)
-    .map((file) => path.join(root, file)),
-): WorkshopDymodPublicKeyRegistryResolution | undefined {
-  const values: WorkshopDymodPublicKeyRegistryResolution[] = [];
-  const explicit = process.env[WORKSHOP_PUBLIC_SENTRY_DSN_ENV];
-  if (explicit !== undefined && explicit !== '') {
-    values.push({ value: explicit, source: 'environment' });
-  }
-  for (const file of envFiles) {
-    if (!fs.existsSync(file)) continue;
-    const value = parseDotenv(fs.readFileSync(file, 'utf8'))[WORKSHOP_PUBLIC_SENTRY_DSN_ENV];
-    if (value !== undefined && value !== '') {
-      values.push({ value, source: path.relative(root, file) });
-    }
-  }
+  envFiles: readonly string[] = releaseEnvFiles(channel),
+): ReleaseEnvValueResolution | undefined {
+  const values = readReleaseEnvValues(WORKSHOP_PUBLIC_SENTRY_DSN_ENV, envFiles);
   for (const entry of values) {
     if (parseSentryDsn(entry.value) === null) {
       throw new Error(`Invalid ${WORKSHOP_PUBLIC_SENTRY_DSN_ENV} in ${entry.source}`);
@@ -180,7 +174,7 @@ export async function releaseScriptAssets({
       [
         `Workshop controller public key registry is required for ${args.channel} release builds.`,
         `Set ${WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV} or add it to`,
-        workshopDymodPublicKeyRegistryEnvFileHints(args.channel).join(' or '),
+        releaseEnvFileHints(args.channel).join(' or '),
       ].join(' '),
     );
   }

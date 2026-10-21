@@ -503,8 +503,9 @@ describe('Workshop validation service execution fences', () => {
       generateId: () => claimToken,
     });
 
-    await expect(service.executeValidationRun(validationTestIds.validationRunId))
-      .rejects.toMatchObject({ code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
+    await expect(service.executeValidationAttempt(
+      validationTestIds.validationRunId, 'validation:claim-fence',
+    )).rejects.toMatchObject({ code: 'VALIDATION_INFRASTRUCTURE_FAILED' });
     expect(transactionObservedThrow).toBe(true);
     expect(evaluate).not.toHaveBeenCalled();
   });
@@ -785,8 +786,9 @@ describe('Workshop validation service execution fences', () => {
       generateId: () => claimToken,
     });
 
-    await expect(service.executeValidationRun(validationTestIds.validationRunId))
-      .rejects.toMatchObject({ code: 'CATALOG_SNAPSHOT_FAILED' });
+    await expect(service.executeValidationAttempt(
+      validationTestIds.validationRunId, 'validation:catalog-failure',
+    )).rejects.toMatchObject({ code: 'CATALOG_SNAPSHOT_FAILED' });
     expect(finalizeRun).toHaveBeenCalledTimes(1);
     expect(renewRunClaim).not.toHaveBeenCalled();
   });
@@ -884,14 +886,18 @@ describe('Workshop validation service execution fences', () => {
       generateId: () => claimToken,
     });
 
-    await expect(service.executeValidationRun(validationTestIds.validationRunId))
-      .resolves.toMatchObject({
+    await expect(service.executeValidationAttempt(
+      validationTestIds.validationRunId, 'validation:legacy-ruleset',
+    )).resolves.toMatchObject({
+      kind: 'settled',
+      run: {
         status: 'failed',
         report: {
           rulesetVersion: 'legacy-v1',
           failure: { code: 'ruleset_integrity_failed' },
         },
-      });
+      },
+    });
     expect(evaluate).not.toHaveBeenCalled();
     expect(renewRunClaim).not.toHaveBeenCalled();
     expect(finalizeRun).toHaveBeenCalledTimes(1);

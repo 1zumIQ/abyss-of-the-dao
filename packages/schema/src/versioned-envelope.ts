@@ -153,6 +153,27 @@ export function createVersionedEnvelopeCodec<
   });
 }
 
+/**
+ * Persisted or shipped lineage whose only version is still current. It keeps
+ * the persisted-reader path of `createVersionedEnvelopeCodec`, so adding a
+ * historical branch later changes only this declaration. Current-only
+ * boundaries use `createCurrentVersionedEnvelopeCodec` instead.
+ */
+export function createSingleVersionEnvelopeCodec<
+  const Version extends number,
+  CurrentData,
+>(options: Readonly<{
+  schemaVersion: Version;
+  dataSchema: z.ZodType<CurrentData>;
+}>) {
+  return createVersionedEnvelopeCodec({
+    schemaVersion: options.schemaVersion,
+    dataSchema: options.dataSchema,
+    persistedSchema: createEnvelopeSchema(options.schemaVersion, options.dataSchema),
+    migrate: (persisted) => persisted.data,
+  });
+}
+
 /** Strict codec for current-only boundaries that have no historical reader lifecycle. */
 export function createCurrentVersionedEnvelopeCodec<
   const Version extends number,

@@ -33,7 +33,7 @@ export const localWorldbookSourceLocatorSchema = z.object({
   comment: z.string(),
 });
 
-export const localWorldbookSourceEnabledSchema = z.object({
+const localWorldbookSourceEnabledSchema = z.object({
   enabled: z.boolean(),
 });
 
@@ -42,11 +42,11 @@ export const localRegexSourceLocatorSchema = z.object({
   scriptName: z.string(),
 });
 
-export const localRegexSourceEnabledSchema = z.object({
+const localRegexSourceEnabledSchema = z.object({
   disabled: z.boolean(),
 });
 
-export const localCardSourceProjectionSchema = z.object({
+const localCardSourceProjectionSchema = z.object({
   data: z.object({
     name: z.string(),
     character_book: z.object({
@@ -58,16 +58,13 @@ export const localCardSourceProjectionSchema = z.object({
   }),
 });
 
-export const localEntryDiagnosticCodes = [
-  'LOCAL_WORLDBOOK_LOCATOR_INVALID',
-  'LOCAL_WORLDBOOK_ENABLED_INVALID',
-  'LOCAL_REGEX_LOCATOR_INVALID',
-  'LOCAL_REGEX_ENABLED_INVALID',
-] as const;
+type LocalEntryDiagnosticCode =
+  | 'LOCAL_WORLDBOOK_LOCATOR_INVALID'
+  | 'LOCAL_WORLDBOOK_ENABLED_INVALID'
+  | 'LOCAL_REGEX_LOCATOR_INVALID'
+  | 'LOCAL_REGEX_ENABLED_INVALID';
 
-export type LocalEntryDiagnosticCode = typeof localEntryDiagnosticCodes[number];
-
-export type LocalEntryDiagnostic = Readonly<{
+type LocalEntryDiagnostic = Readonly<{
   code: LocalEntryDiagnosticCode;
 }>;
 
@@ -113,7 +110,7 @@ export type LocalCardProjectionV1 = Readonly<{
   regexes: readonly LocalRegexProjectionV1[];
 }>;
 
-export type LocalSnapshotResourceUsageV1 =
+type LocalSnapshotResourceUsageV1 =
   Pick<LocalJsonResourceUsage, 'utf8Bytes'>
   // Only file inputs inspect arbitrary JSON depth, nodes, and string sizes.
   & Partial<Omit<LocalJsonResourceUsage, 'utf8Bytes'>>
@@ -123,7 +120,7 @@ export type LocalSnapshotResourceUsageV1 =
     localEntries: number;
   }>;
 
-export type LocalSnapshotEnvironmentV1 = Readonly<{
+type LocalSnapshotEnvironmentV1 = Readonly<{
   runtime: WorkshopTavernEnvironmentV1['runtime'];
   extensions: readonly WorkshopTavernEnvironmentV1['extensions'][number][];
   /** Null when the source cannot prove the current Tavern execution gates. */
@@ -136,7 +133,7 @@ export type LocalExternalRegexV1 = Readonly<{
   effectiveEnabled: boolean | null;
 }>;
 
-export type LocalRegexExecutionScopeV1 = 'character' | 'global' | 'preset';
+type LocalRegexExecutionScopeV1 = 'character' | 'global' | 'preset';
 
 /** Resolves a raw Regex entry switch against the complete execution gate. */
 export function resolveLocalRegexEffectiveEnabledV1(

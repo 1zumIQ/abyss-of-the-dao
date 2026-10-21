@@ -11,7 +11,7 @@ import type { AuthEnvironment } from '@/modules/auth/session/server';
 import type { EmbedGrantRepository } from '../embed-grant-repository';
 
 const EMBED_GRANT_REDIS_DEADLINE_MS = 2_000;
-export const EMBED_GRANT_SCHEMA_VERSION = 1 as const;
+const EMBED_GRANT_SCHEMA_VERSION = 1 as const;
 
 const embedGrantDataSchema = z.object({
   sessionToken: z.string().min(1).max(4096),

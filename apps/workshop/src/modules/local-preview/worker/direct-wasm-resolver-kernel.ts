@@ -57,6 +57,3 @@ export function createDirectBrowserLocalPreviewSolverKernelV1(
     memoryByteLength: jsonKernel.memoryByteLength,
   });
 }
-
-export const directBrowserLocalPreviewSolverKernelV1 =
-  createDirectBrowserLocalPreviewSolverKernelV1();

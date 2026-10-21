@@ -53,7 +53,7 @@ const UTF8_ENCODER = new TextEncoder();
 
 const verifiedPublicBlobsSchemaV1 = manifestPayloadSchemaV1.shape.blobs;
 
-export const compileDymodContentInputSchema = z.strictObject({
+const compileDymodContentInputSchema = z.strictObject({
   submissionContent: z.union([submissionContentDataSchemaV2, submissionContentDataSchemaV1.extend({ openingPresets: z.never().optional() }).transform((data) => submissionContentCodec.decode({ schemaVersion: 1, data }).data)]),
   verifiedPublicBlobs: verifiedPublicBlobsSchemaV1,
 });
@@ -62,21 +62,19 @@ export type CompileDymodContentInput = z.input<
   typeof compileDymodContentInputSchema
 >;
 
-export type CompileDymodContentOptions = Readonly<{
+type CompileDymodContentOptions = Readonly<{
   /** Frozen by ReleasePublication and reused unchanged by every retry. */
   profile?: DymodContentCompilerProfile;
   /** Historical output selected from verified frozen wire evidence. */
   manifestVersion?: 1 | 2;
 }>;
 
-
-
-export type CompiledDymodContentFile = Readonly<{
+type CompiledDymodContentFile = Readonly<{
   path: string;
   bytes: Uint8Array;
 }>;
 
-export type CompiledDymodPublishedEntry = Readonly<{
+type CompiledDymodPublishedEntry = Readonly<{
   type: SubmissionContentDataV2['entries'][string]['type'];
   defaultEnabled: boolean;
   content: DymodEntryDocumentV1;
@@ -90,23 +88,6 @@ export type CompiledDymodContent = Readonly<{
 }> & (Readonly<{ manifestVersion: 1; manifestPayloadSource: Omit<z.infer<typeof manifestPayloadSchemaV1>, 'files'> }>
   | Readonly<{ manifestVersion: 2; manifestPayloadSource: Omit<z.infer<typeof manifestPayloadSchemaV2>, 'files'> }>);
 
-export const dymodContentCompilerErrorCodeSchema = z.enum([
-  'INPUT_INVALID',
-  'CONTENT_COMPILER_PROFILE_UNSUPPORTED',
-  'ORDERING_INVALID',
-  'ASSET_CLOSURE_INVALID',
-  'PUBLIC_BLOB_CLOSURE_INVALID',
-  'README_RAW_HTML_FORBIDDEN',
-  'CSS_IMPORT_FORBIDDEN',
-  'RESOURCE_REFERENCE_INVALID',
-  'CONTENT_SERIALIZATION_FAILED',
-  'CONTENT_LIMIT_EXCEEDED',
-]);
-
-export type DymodContentCompilerErrorCode = z.infer<
-  typeof dymodContentCompilerErrorCodeSchema
->;
-
 const ERROR_MESSAGES = {
   INPUT_INVALID: 'Dymod content compiler input is invalid',
   CONTENT_COMPILER_PROFILE_UNSUPPORTED: 'Dymod content compiler profile is unsupported',
@@ -118,7 +99,9 @@ const ERROR_MESSAGES = {
   RESOURCE_REFERENCE_INVALID: 'Dymod resource reference is invalid',
   CONTENT_SERIALIZATION_FAILED: 'Dymod content serialization failed',
   CONTENT_LIMIT_EXCEEDED: 'Dymod compiled content exceeds its build profile',
-} as const satisfies Record<DymodContentCompilerErrorCode, string>;
+} as const;
+
+type DymodContentCompilerErrorCode = keyof typeof ERROR_MESSAGES;
 
 export class DymodContentCompilerError extends Error {
   constructor(

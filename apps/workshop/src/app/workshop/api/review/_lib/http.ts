@@ -21,16 +21,13 @@ import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
 
-export const WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION =
-  WorkshopReviewProtocolSchemaVersion;
-
 const workshopReviewHttpErrorCodeSchema = z.union([
   workshopApiTransportErrorCodeSchema,
   workshopReviewErrorCodeSchema,
 ]);
 
 export const workshopReviewHttpErrorSchemaV1 = createEnvelopeSchema(
-  WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
+  WorkshopReviewProtocolSchemaVersion,
   z.object({
     code: workshopReviewHttpErrorCodeSchema,
     message: z.string().min(1).max(256),
@@ -38,7 +35,7 @@ export const workshopReviewHttpErrorSchemaV1 = createEnvelopeSchema(
   }),
 );
 
-export type WorkshopReviewHttpErrorCode = z.infer<
+type WorkshopReviewHttpErrorCode = z.infer<
   typeof workshopReviewHttpErrorCodeSchema
 >;
 
@@ -92,7 +89,7 @@ const reviewErrors: Readonly<Record<WorkshopReviewErrorCode, WorkshopApiErrorMap
     },
   });
 
-export const WORKSHOP_REVIEW_RAW_JSON_STREAM_CHUNK_BYTES = 64 * 1024;
+const WORKSHOP_REVIEW_RAW_JSON_STREAM_CHUNK_BYTES = 64 * 1024;
 const WORKSHOP_REVIEW_RAW_JSON_SECURITY_HEADERS = Object.freeze({
   ...WORKSHOP_API_NO_STORE_HEADERS,
   'Content-Security-Policy': "default-src 'none'; sandbox",
@@ -170,7 +167,7 @@ export function workshopReviewHttpError(
 ): Response {
   const mapping = workshopApiErrorMapping(code, reviewErrors, transportErrors);
   return workshopBrowserJsonResponse(workshopReviewHttpErrorSchemaV1, {
-    schemaVersion: WORKSHOP_REVIEW_HTTP_SCHEMA_VERSION,
+    schemaVersion: WorkshopReviewProtocolSchemaVersion,
     data: {
       code,
       message: mapping.message,
@@ -197,3 +194,9 @@ export function projectWorkshopReviewHttpError(
   const response = workshopReviewHttpError(code, undefined, outcomeUnknown);
   return Object.freeze({ response, code, status: response.status });
 }
+
+/** Why a Review request without a usable actor is rejected. */
+export const reviewActorDenials = Object.freeze({
+  authenticationRequired: 'A verified Discord session is required for Workshop review',
+  forbidden: 'Workshop review permission is required',
+});

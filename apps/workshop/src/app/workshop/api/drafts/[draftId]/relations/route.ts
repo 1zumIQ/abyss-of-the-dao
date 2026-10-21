@@ -1,6 +1,6 @@
 import {
-  workshopAuthoringHttpHandlers,
-} from '../../../authoring/_lib/handlers';
+  workshopAuthoringRelationsMutationHandlers,
+} from '../../../authoring/_lib/relations-mutation-handler';
 import {
   workshopAuthoringSectionReadHandlers,
 } from '../../../authoring/_lib/section-read-handlers';
@@ -17,5 +17,5 @@ export function GET(request: Request, context: DraftRelationsRouteContext): Prom
 }
 
 export function PUT(request: Request, context: DraftRelationsRouteContext): Promise<Response> {
-  return workshopAuthoringHttpHandlers.updateRelations(request, context.params);
+  return workshopAuthoringRelationsMutationHandlers.updateRelations(request, context.params);
 }

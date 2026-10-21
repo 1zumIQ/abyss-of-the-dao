@@ -13,7 +13,7 @@ export const TRUSTED_PRODUCT_ORIGINS: readonly string[] = [
   'https://cdn.daoyuan.mayuworld.com',
 ];
 
-export type TrustedEmbedOriginContext = {
+type TrustedEmbedOriginContext = {
   runtimeOrigin: string;
   installationOrigin: string;
   canonicalOrigin: string;
@@ -97,7 +97,7 @@ export function isAdmissibleDeclaredOrigin(originHref: string): boolean {
   }
 }
 
-export function isLocalDevHostname(hostname: string): boolean {
+function isLocalDevHostname(hostname: string): boolean {
   return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
 }
 

@@ -1,4 +1,3 @@
-import { z } from 'zod';
 
 const MAX_PACKAGE_RESOURCE_PATH_LENGTH = 240;
 // A relative reference can be longer than either canonical endpoint: it may contain one `../`
@@ -10,19 +9,16 @@ const URL_SCHEME_PATTERN = /^[A-Za-z][A-Za-z\d+.-]*:/;
 /** Package-root source identity for Markdown embedded outside a package file tree. */
 export const WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH = 'PACKAGE.md';
 
-export const resourcePathErrorCodeSchema = z.enum([
-  'EMPTY_REFERENCE',
-  'INVALID_SOURCE_PATH',
-  'INVALID_TARGET_PATH',
-  'ABSOLUTE_REFERENCE',
-  'EXTERNAL_REFERENCE',
-  'BACKSLASH_NOT_ALLOWED',
-  'EMPTY_PATH_SEGMENT',
-  'QUERY_OR_FRAGMENT_NOT_ALLOWED',
-  'REFERENCE_OUTSIDE_PACKAGE',
-]);
-
-export type ResourcePathErrorCode = z.infer<typeof resourcePathErrorCodeSchema>;
+type ResourcePathErrorCode =
+  | 'EMPTY_REFERENCE'
+  | 'INVALID_SOURCE_PATH'
+  | 'INVALID_TARGET_PATH'
+  | 'ABSOLUTE_REFERENCE'
+  | 'EXTERNAL_REFERENCE'
+  | 'BACKSLASH_NOT_ALLOWED'
+  | 'EMPTY_PATH_SEGMENT'
+  | 'QUERY_OR_FRAGMENT_NOT_ALLOWED'
+  | 'REFERENCE_OUTSIDE_PACKAGE';
 
 const RESOURCE_PATH_ERROR_MESSAGES = {
   EMPTY_REFERENCE: 'Resource reference must not be empty',

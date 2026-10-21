@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const DymodContentCompilerProfileSchemaVersion = 1 as const;
+const DymodContentCompilerProfileSchemaVersion = 1 as const;
 
 /**
  * Identifies the complete deterministic content projection implemented by the
@@ -23,7 +23,7 @@ export const DYMOD_CONTENT_COMPILER_PROFILE_V1: DymodContentCompilerProfileV1 = 
 });
 
 /** Current projection adds opening presets to Manifest v2. */
-export const dymodContentCompilerProfileSchemaV2 = z.strictObject({
+const dymodContentCompilerProfileSchemaV2 = z.strictObject({
   schemaVersion: z.literal(2),
   profile: z.literal('workshop-dymod-content-v2'),
 });

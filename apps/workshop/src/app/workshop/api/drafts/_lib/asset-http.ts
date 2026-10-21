@@ -38,7 +38,7 @@ export const workshopDeletedDraftAssetHttpResponseSchemaV1 = createEnvelopeSchem
   deletedDraftAssetSchemaV1,
 );
 
-export const workshopDraftAssetHttpErrorSchemaV1 = createEnvelopeSchema(
+const workshopDraftAssetHttpErrorSchemaV1 = createEnvelopeSchema(
   WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION,
   z.object({
     code: workshopDraftAssetHttpErrorCodeSchema,
@@ -46,7 +46,7 @@ export const workshopDraftAssetHttpErrorSchemaV1 = createEnvelopeSchema(
   }),
 );
 
-export type WorkshopDraftAssetHttpErrorCode = z.infer<
+type WorkshopDraftAssetHttpErrorCode = z.infer<
   typeof workshopDraftAssetHttpErrorCodeSchema
 >;
 

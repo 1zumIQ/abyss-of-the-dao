@@ -55,7 +55,7 @@ export function profileViolationForError(
 }
 
 /** The Worker state a selected-detail request reads, at request time. */
-export type WorkshopLocalPreviewDetailRequestState = Readonly<{
+type WorkshopLocalPreviewDetailRequestState = Readonly<{
   latestRevision: number;
   createInteractionProjection(): LocalPreviewInteractionProjectionV1;
   readPackageContent(

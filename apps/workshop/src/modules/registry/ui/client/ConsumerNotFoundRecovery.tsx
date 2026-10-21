@@ -5,9 +5,6 @@ import { publicPathname } from '@daoyuan/i18n/routing';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 
-import type {
-  ConsumerRegistryActionSlots,
-} from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 
 const ConsumerExactReleasePage = dynamic(() => (
@@ -33,11 +30,7 @@ function decodedSegment(value: string | undefined): string | null {
   }
 }
 
-export function ConsumerNotFoundRecovery({
-  actionSlots,
-}: Readonly<{
-  actionSlots: ConsumerRegistryActionSlots;
-}>) {
+export function ConsumerNotFoundRecovery() {
   const pathname = publicPathname(usePathname() ?? '', '/workshop');
   const segments = pathname.split('/').filter(Boolean);
   if (
@@ -49,7 +42,6 @@ export function ConsumerNotFoundRecovery({
     if (publisherId !== null) {
       return (
         <ConsumerPublisherPage
-          actionSlots={actionSlots}
           initialProjection={null}
           publisherId={publisherId}
         />
@@ -65,7 +57,6 @@ export function ConsumerNotFoundRecovery({
     if (packageId !== null) {
       return (
         <ConsumerPackagePage
-          actionSlots={actionSlots}
           initialProjection={null}
           packageId={packageId}
         />
@@ -83,7 +74,6 @@ export function ConsumerNotFoundRecovery({
     if (packageId !== null && version !== null) {
       return (
         <ConsumerExactReleasePage
-          actionSlots={actionSlots}
           initialProjection={null}
           packageId={packageId}
           version={version}

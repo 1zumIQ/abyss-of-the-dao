@@ -8,7 +8,7 @@ export const workshopRoleGrantIdSchema = z.uuidv7();
 export const workshopSecurityAuditEventIdSchema = z.uuidv7();
 export const workshopProfileStatusSchema = z.enum(['active', 'banned']);
 export const workshopRoleSchema = z.enum(['moderator', 'admin']);
-export const workshopPublisherPublicProjectionRevisionSchema =
+const workshopPublisherPublicProjectionRevisionSchema =
   z.number().int().nonnegative().safe();
 
 export const workshopPublisherPublicProjectionSchema = z.strictObject({
@@ -55,9 +55,6 @@ export const workshopIdentityErrorCodeSchema = z.enum([
 
 export type WorkshopProfileStatus = z.infer<typeof workshopProfileStatusSchema>;
 export type WorkshopRole = z.infer<typeof workshopRoleSchema>;
-export type WorkshopPublisherPublicProjection = z.infer<
-  typeof workshopPublisherPublicProjectionSchema
->;
 export type WorkshopActor = z.infer<typeof workshopActorSchema>;
 export type WorkshopCapability = z.infer<typeof workshopCapabilitySchema>;
 export type WorkshopIdentityErrorCode = z.infer<typeof workshopIdentityErrorCodeSchema>;

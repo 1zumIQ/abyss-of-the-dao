@@ -11,7 +11,7 @@ import {
   WorkshopBlobProviderConfigurationError,
 } from './errors';
 
-export type WorkshopR2Environment = 'preview' | 'production';
+type WorkshopR2Environment = 'preview' | 'production';
 
 export type WorkshopR2RuntimeConfig = Readonly<{
   environment: WorkshopR2Environment;
@@ -30,7 +30,7 @@ const VARIABLES = Object.freeze({
   secretAccessKey: 'DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY',
 } as const);
 
-export type WorkshopR2ConfigurationVariable =
+type WorkshopR2ConfigurationVariable =
   | WorkshopRuntimeEnvironmentVariable
   | typeof VARIABLES[keyof typeof VARIABLES];
 
