@@ -227,6 +227,10 @@ export const localPreviewDiagnosticMessageKeys = {
     title: "verify_the_effects_in_sillytavern",
     description: "current_tavern_does_not_provide_complete_regex_plugin_or_runtime_envir",
   },
+  TAVERN_APPLY_SOURCE_UNVERIFIED: {
+    title: "cannot_save_to_sillytavern_yet",
+    description: "some_workshop_content_in_sillytavern_could_not_be_verified_so_saving_i",
+  },
 } as const satisfies Record<LocalPreviewVerdictDiagnosticCode, Readonly<{ title: GraphMessageKey; description: GraphMessageKey }>>;
 
 const locatorTitleMessageKeys = {
