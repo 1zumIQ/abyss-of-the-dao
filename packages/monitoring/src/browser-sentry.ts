@@ -2,7 +2,7 @@
 
 import { makeFetchTransport } from '@sentry/browser';
 import type * as SentryBrowser from '@sentry/browser';
-import type { Envelope, ErrorEvent, EventHint, Transport } from '@sentry/core';
+import type { Client, Envelope, ErrorEvent, EventHint, Transport } from '@sentry/core';
 
 import { readErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { linkedErrorDataIntegration } from '@daoyuan/monitoring/sentry-error-data';
@@ -74,6 +74,42 @@ export function guardConsentedBrowserTransport(transport: Transport): Transport 
     },
     flush: (timeout) => transport.flush(timeout),
   };
+}
+
+/**
+ * Runs `capture` and resolves whether the destination accepted the event it
+ * returns the ID of. A consent or sanitizer drop, a rejected or failed request
+ * and a timeout all resolve false.
+ */
+export function captureBrowserSentryDelivery(
+  client: Pick<Client, 'on'> | undefined,
+  capture: () => string,
+  timeoutMs: number,
+): Promise<boolean> {
+  if (client === undefined) {
+    capture();
+    return Promise.resolve(false);
+  }
+  return new Promise((resolve) => {
+    let eventId: string | undefined;
+    const cleanups: Array<() => void> = [];
+    const settle = (accepted: boolean) => {
+      for (const cleanup of cleanups) cleanup();
+      resolve(accepted);
+    };
+    // The SDK emits after an asynchronous send, so the ID is known before any callback.
+    cleanups.push(client.on('afterSendEvent', (event, response) => {
+      if (eventId === undefined || event.event_id !== eventId) return;
+      settle(response.statusCode !== undefined && response.statusCode >= 200 && response.statusCode < 300);
+    }));
+    const timer = setTimeout(() => settle(false), timeoutMs);
+    cleanups.push(() => clearTimeout(timer));
+    try {
+      eventId = capture();
+    } catch {
+      settle(false);
+    }
+  });
 }
 
 /**

@@ -7,3 +7,10 @@ export function reportCaughtWorkshopBrowserFailure(): string {
 export function reportWorkshopClientFailure(): string {
   return fixtureFailureId;
 }
+
+/** Simulates the opt-in upload offline; `?upload=failed|recorded` previews the other outcomes. */
+export async function sendWorkshopClientFailure(): Promise<'sent' | 'recorded' | 'failed'> {
+  const outcome = new URLSearchParams(window.location.search).get('upload');
+  await new Promise((resolve) => setTimeout(resolve, 900));
+  return outcome === 'failed' || outcome === 'recorded' ? outcome : 'sent';
+}

@@ -1,4 +1,7 @@
-import { initializeConsentedBrowserSentry } from '@daoyuan/monitoring/browser-sentry';
+import {
+  captureBrowserSentryDelivery,
+  initializeConsentedBrowserSentry,
+} from '@daoyuan/monitoring/browser-sentry';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import * as Sentry from '@sentry/nextjs';
 
@@ -9,6 +12,8 @@ import {
   type SanitizedWorkshopFailure,
 } from '@/platform/observability';
 import { setWorkshopClientRemoteReporter } from '@/platform/observability/browser-reporter';
+
+const DELIVERY_TIMEOUT_MS = 15_000;
 
 export function initializeWorkshopBrowserObservability(
   configuredDsn: string | undefined,
@@ -38,7 +43,11 @@ export function initializeWorkshopBrowserObservability(
   };
   setWorkshopClientRemoteReporter({
     reportFailure(failure, error) {
-      captureWithWorkshopScope(failure, () => Sentry.captureException(error));
+      return captureBrowserSentryDelivery(Sentry.getClient(), () => {
+        let eventId = '';
+        captureWithWorkshopScope(failure, () => { eventId = Sentry.captureException(error); });
+        return eventId;
+      }, DELIVERY_TIMEOUT_MS);
     },
     reportWatermark(watermark) {
       captureWithWorkshopScope(watermark, () => (
