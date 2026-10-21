@@ -27,6 +27,7 @@ import {
   cloudflareRuntimeVariableNames,
   materializeCloudflareDeploymentConfig,
   parseCloudflareDeploymentInput,
+  parseCloudflareDeployedVersion,
   runCloudflareDeploymentWithRegistryHook,
 } from './cloudflare';
 import {
@@ -35,6 +36,25 @@ import {
 
 const ACCOUNT_ID = 'a'.repeat(32);
 const PRODUCTION_FLAGSHIP_APP_ID = '9ab359df-7abb-4e57-862f-e9fa367f6ce4';
+
+describe('Cloudflare release identity', () => {
+  it('uses the latest deployed version from appended Wrangler output', () => {
+    const version = '0d83acf4-bdf1-4ade-8d68-c93527df7c4e';
+    expect(parseCloudflareDeployedVersion([
+      JSON.stringify({ type: 'wrangler-session', version: 1 }),
+      JSON.stringify({ type: 'deploy', version: 1, version_id: '843f7182-837e-4416-a12a-7d3b7c0a3c97' }),
+      JSON.stringify({ type: 'deploy', version: 1, version_id: version }),
+      '',
+    ].join('\n'))).toBe(version);
+  });
+
+  it.each([
+    { type: 'version-upload', version_id: '0d83acf4-bdf1-4ade-8d68-c93527df7c4e' },
+    { type: 'deploy', version_id: 'invalid' },
+  ])('does not record an upload or invalid version as a deployment', (record) => {
+    expect(() => parseCloudflareDeployedVersion(JSON.stringify(record))).toThrow();
+  });
+});
 
 function browserBuildEnvironment(): Record<string, string> {
   return {
@@ -259,9 +279,11 @@ describe('Cloudflare Workshop deployment input', () => {
       events.push('deploy');
     });
 
-    await runCloudflareDeploymentWithRegistryHook(true, prepare, deploy);
+    await runCloudflareDeploymentWithRegistryHook(true, prepare, deploy, async () => {
+      events.push('sentry');
+    });
 
-    expect(events).toEqual(['preflight', 'deploy', 'registry']);
+    expect(events).toEqual(['preflight', 'deploy', 'sentry', 'registry']);
     expect(prepare).toHaveBeenCalledOnce();
     expect(deploy).toHaveBeenCalledOnce();
   });
@@ -270,8 +292,9 @@ describe('Cloudflare Workshop deployment input', () => {
     const publish = vi.fn(async () => undefined);
     const prepare = vi.fn(async () => ({ publish }));
     const upload = vi.fn(async () => undefined);
+    const recordRelease = vi.fn(async () => undefined);
 
-    await runCloudflareDeploymentWithRegistryHook(false, prepare, upload);
+    await runCloudflareDeploymentWithRegistryHook(false, prepare, upload, recordRelease);
     expect(prepare).not.toHaveBeenCalled();
     expect(upload).toHaveBeenCalledOnce();
 
@@ -279,25 +302,45 @@ describe('Cloudflare Workshop deployment input', () => {
       true,
       prepare,
       async () => { throw new Error('deployment failed'); },
+      recordRelease,
     )).rejects.toThrow('deployment failed');
     expect(prepare).toHaveBeenCalledOnce();
     expect(publish).not.toHaveBeenCalled();
+    expect(recordRelease).not.toHaveBeenCalled();
   });
 
-  it('fails the active deployment command when its post-deploy handoff fails', async () => {
-    const deploy = vi.fn(async () => undefined);
-    const queueFailure = new Error('Registry Queue unavailable');
+  it.each(['registry', 'sentry', 'both'])(
+    'runs both post-deploy actions and reports failures when %s fails',
+    async (failure) => {
+      const deploy = vi.fn(async () => undefined);
+      const queueFailure = new Error('Registry Queue unavailable');
+      const sentryFailure = new Error('Sentry unavailable');
+      const publish = vi.fn(async () => {
+        if (failure !== 'sentry') throw queueFailure;
+      });
+      const recordRelease = vi.fn(async () => {
+        if (failure !== 'registry') throw sentryFailure;
+      });
 
-    await expect(runCloudflareDeploymentWithRegistryHook(
-      true,
-      async () => ({
-        publish: async () => { throw queueFailure; },
-      }),
-      deploy,
-    )).rejects.toBe(queueFailure);
+      const deployment = runCloudflareDeploymentWithRegistryHook(
+        true,
+        async () => ({ publish }),
+        deploy,
+        recordRelease,
+      );
+      if (failure === 'both') {
+        await expect(deployment).rejects.toMatchObject({
+          name: 'AggregateError', errors: [sentryFailure, queueFailure],
+        });
+      } else {
+        await expect(deployment).rejects.toBe(failure === 'registry' ? queueFailure : sentryFailure);
+      }
 
-    expect(deploy).toHaveBeenCalledOnce();
-  });
+      expect(deploy).toHaveBeenCalledOnce();
+      expect(publish).toHaveBeenCalledOnce();
+      expect(recordRelease).toHaveBeenCalledOnce();
+    },
+  );
 
   it('requires high-fidelity Images for the development artifact', async () => {
     const projectRoot = await mkdtemp(join(tmpdir(), 'workshop-development-artifact-'));
