@@ -16,7 +16,7 @@ import {
   UnsupportedRegistryWireSchemaVersionError,
   assertRegistrySnapshotDescriptorFreshAtV1,
   assertReleaseDocumentMatchesIndexReleaseV1,
-  createRegistrySnapshotProtectedSignatureBytesFromUnsignedPayloadV1,
+  createRegistrySnapshotPayloadSignatureBytesV1,
   createRegistrySnapshotProtectedSignatureBytesV1,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   decodeRegistryIndexWire,
@@ -1207,7 +1207,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       indexSha256: descriptor.indexSha256,
       indexByteLength: descriptor.indexByteLength,
     };
-    const fromUnsigned = createRegistrySnapshotProtectedSignatureBytesFromUnsignedPayloadV1(
+    const fromUnsigned = createRegistrySnapshotPayloadSignatureBytesV1(
       unsignedPayload,
       descriptor.signature.keyId,
     );
@@ -1215,11 +1215,11 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     expect(fromUnsigned.canonicalJson).toBe(
       createRegistrySnapshotProtectedSignatureBytesV1(descriptor).canonicalJson,
     );
-    expect(() => createRegistrySnapshotProtectedSignatureBytesFromUnsignedPayloadV1(
+    expect(() => createRegistrySnapshotPayloadSignatureBytesV1(
       { ...unsignedPayload, unsignedAddition: true },
       descriptor.signature.keyId,
     )).toThrow();
-    expect(() => createRegistrySnapshotProtectedSignatureBytesFromUnsignedPayloadV1(
+    expect(() => createRegistrySnapshotPayloadSignatureBytesV1(
       { ...unsignedPayload, expiresAt: '2026-07-26T00:00:00.000Z' },
       descriptor.signature.keyId,
     )).toThrow();

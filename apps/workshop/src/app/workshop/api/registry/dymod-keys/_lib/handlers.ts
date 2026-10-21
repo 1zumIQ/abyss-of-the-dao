@@ -42,7 +42,7 @@ const PUBLIC_REGISTRY_NO_STORE_HEADERS = Object.freeze({
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
-export type WorkshopDymodKeyRegistryHttpHandlerDependencies = Readonly<{
+type Dependencies = Readonly<{
   environment: WorkshopEnvironment;
   publishedSigningKeyIdReader: PublishedSigningKeyIdReader;
   readRegistry?: (
@@ -63,7 +63,7 @@ function emptyResponse(status: 400 | 404 | 503): Response {
 }
 
 export function createWorkshopDymodKeyRegistryHttpHandlers(
-  dependencies: WorkshopDymodKeyRegistryHttpHandlerDependencies,
+  dependencies: Dependencies,
 ) {
   const readRegistry = dependencies.readRegistry
     ?? readDymodPublicKeyRegistryDocument;

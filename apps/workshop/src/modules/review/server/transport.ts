@@ -128,7 +128,7 @@ function projectOwner(item: ReviewQueueItemV1): ReviewSubmissionOwnerTransportV1
   return Object.freeze({ kind: 'community', publisherId });
 }
 
-export function projectReviewQueueItemTransport(
+function projectReviewQueueItemTransport(
   rawItem: ReviewQueueItemV1,
 ): ReviewQueueItemTransportV1 {
   const item = reviewQueueItemSchemaV1.parse(rawItem);
@@ -185,7 +185,7 @@ export function projectReviewDecisionTransport(
       });
 }
 
-export function projectReviewDiffMetadataTransport(
+function projectReviewDiffMetadataTransport(
   diff: Pick<ReviewDiffDataV1, 'isInitialRelease' | 'baselinePackage' | 'currentPackage' | 'summary'>,
 ): ReviewDiffMetadataTransportV1 {
   return reviewDiffMetadataTransportSchemaV1.parse({

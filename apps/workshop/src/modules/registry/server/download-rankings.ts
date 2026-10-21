@@ -7,7 +7,6 @@ import {
   PackageDownloadCountsMaxItems,
   downloadRankingPageDataSchemaV1,
   downloadRankingSnapshotCodec,
-  downloadRankingSnapshotEnvelopeSchemaV1,
   packageDownloadCountDataSchemaV1,
   packageDownloadCountsDataSchemaV1,
   type DownloadRankingPageDataV1,
@@ -24,8 +23,8 @@ import type {
   MaterializedRegistrySnapshot,
 } from './materialized/registry-reader';
 
-export const DOWNLOAD_RANKING_PROPAGATION_BUDGET_MS = 15_000 as const;
-export const DOWNLOAD_RANKING_CACHE_HEADROOM_MS = 4_000 as const;
+const DOWNLOAD_RANKING_PROPAGATION_BUDGET_MS = 15_000 as const;
+const DOWNLOAD_RANKING_CACHE_HEADROOM_MS = 4_000 as const;
 export const DOWNLOAD_RANKING_MAX_SHARED_AGE_SECONDS = 11 as const;
 
 export type DownloadRankingRuntimeCacheBoundary = Readonly<{
@@ -37,7 +36,7 @@ export type DownloadRankingRuntimeCacheBoundary = Readonly<{
   ): Promise<void>;
 }>;
 
-export type DownloadRankingBackgroundScheduler = Readonly<{
+type DownloadRankingBackgroundScheduler = Readonly<{
   schedule(task: () => Promise<void>): void;
 }>;
 
@@ -84,7 +83,7 @@ function runtimeCacheKey(
   ].join(':');
 }
 
-export function downloadRankingCacheTag(
+function downloadRankingCacheTag(
   environment: 'preview' | 'production',
 ): string {
   return `workshop-artifact-download-rankings:v1:${environment}`;
@@ -175,7 +174,7 @@ export function createDownloadRankingService(options: Readonly<{
     try {
       // This disposable cache has one shipped envelope version and no
       // migration. Its owning schema validates the entire projection once.
-      const cached = downloadRankingSnapshotEnvelopeSchemaV1.safeParse(
+      const cached = downloadRankingSnapshotCodec.currentSchema.safeParse(
         await options.cache.get(key),
       );
       if (

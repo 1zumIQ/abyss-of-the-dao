@@ -4,7 +4,7 @@ import type {
   RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain';
 
-export type WorkshopRegistryHistoryAdoptionEnvironment =
+export type HistoryAdoptionEnvironment =
   | 'preview'
   | 'production';
 
@@ -13,7 +13,7 @@ export type WorkshopRegistryHistoryAdoptionEnvironment =
  * freshly rebuilt Registry database. Callers cannot use this shape to import a
  * release closure: the source adapter issues it only for an empty Index.
  */
-export type WorkshopRegistryHistoryAdoptionObject = Readonly<{
+export type HistoryAdoptionObject = Readonly<{
     pathname: string;
     sha256: string;
     byteLength: number;
@@ -23,57 +23,51 @@ export type WorkshopRegistryHistoryAdoptionObject = Readonly<{
     uploadedAt: Date;
 }>;
 
-export type WorkshopRegistryHistoryAdoptionCandidate = Readonly<{
-  environment: WorkshopRegistryHistoryAdoptionEnvironment;
-  trustDomain: WorkshopRegistryHistoryAdoptionEnvironment;
+export type HistoryAdoptionCandidate = Readonly<{
+  environment: HistoryAdoptionEnvironment;
+  trustDomain: HistoryAdoptionEnvironment;
   descriptor: RegistrySnapshotDescriptorWireV1;
   descriptorCanonicalJson: string;
   descriptorHash: string;
   currentEtag: string;
   currentUploadedAt: Date;
-  index: WorkshopRegistryHistoryAdoptionObject;
-  openingDirectory: WorkshopRegistryHistoryAdoptionObject | null;
+  index: HistoryAdoptionObject;
+  openingDirectory: HistoryAdoptionObject | null;
   idempotencyKey: string;
   sourceEnvelope: unknown;
   sourceHash: string;
 }>;
 
-export type WorkshopRegistryHistoryAdoptionResult = Readonly<{
-  environment: WorkshopRegistryHistoryAdoptionEnvironment;
+type HistoryAdoptionResult = Readonly<{
+  environment: HistoryAdoptionEnvironment;
   generation: string;
   changed: boolean;
 }>;
 
-export type WorkshopRegistryHistoryAdoptionSourcePort = Readonly<{
+export type HistoryAdoptionSource = Readonly<{
   readAuthenticatedEmptyCurrent(): Promise<
-    WorkshopRegistryHistoryAdoptionCandidate
+    HistoryAdoptionCandidate
   >;
 }>;
 
-export type WorkshopRegistryHistoryAdoptionPersistencePort = Readonly<{
+export type HistoryAdoptionPersistence = Readonly<{
   inspect(
-    candidate: WorkshopRegistryHistoryAdoptionCandidate,
+    candidate: HistoryAdoptionCandidate,
   ): Promise<'adoptable' | 'unchanged'>;
   apply(
-    candidate: WorkshopRegistryHistoryAdoptionCandidate,
+    candidate: HistoryAdoptionCandidate,
     recheckFence: () => Promise<void>,
   ): Promise<boolean>;
 }>;
 
-export type WorkshopRegistryExpectedMigrationJournal = readonly Readonly<{
-  id: string;
-  hash: string;
-  createdAt: string;
-}>[];
-
-export type WorkshopRegistryHistoryAdoptionErrorCode =
+type HistoryAdoptionErrorCode =
   | 'REGISTRY_HISTORY_SOURCE_INVALID'
   | 'REGISTRY_HISTORY_DATABASE_BUSY'
   | 'REGISTRY_HISTORY_DATABASE_MISMATCH'
   | 'REGISTRY_HISTORY_FENCE_CHANGED'
   | 'REGISTRY_HISTORY_INFRASTRUCTURE_FAILED';
 
-export type WorkshopRegistryHistoryAdoptionOperatorStage =
+export type HistoryAdoptionOperatorStage =
   | 'environment'
   | 'current-read'
   | 'current-metadata'
@@ -95,12 +89,12 @@ export type WorkshopRegistryHistoryAdoptionOperatorStage =
 
 /** Stable operator boundary: provider bodies, credentials and SQL stay out. */
 export class WorkshopRegistryHistoryAdoptionError extends Error {
-  readonly operatorStage: WorkshopRegistryHistoryAdoptionOperatorStage | undefined;
+  readonly operatorStage: HistoryAdoptionOperatorStage | undefined;
 
   constructor(
-    readonly code: WorkshopRegistryHistoryAdoptionErrorCode,
+    readonly code: HistoryAdoptionErrorCode,
     options?: ErrorOptions & Readonly<{
-      operatorStage?: WorkshopRegistryHistoryAdoptionOperatorStage;
+      operatorStage?: HistoryAdoptionOperatorStage;
     }>,
   ) {
     super(code, options);
@@ -110,8 +104,8 @@ export class WorkshopRegistryHistoryAdoptionError extends Error {
 }
 
 function exactObjectMatches(
-  expected: WorkshopRegistryHistoryAdoptionObject | null,
-  actual: WorkshopRegistryHistoryAdoptionObject | null,
+  expected: HistoryAdoptionObject | null,
+  actual: HistoryAdoptionObject | null,
 ): boolean {
   if (expected === null || actual === null) return expected === actual;
   return expected.pathname === actual.pathname
@@ -124,8 +118,8 @@ function exactObjectMatches(
 }
 
 function exactFenceMatches(
-  expected: WorkshopRegistryHistoryAdoptionCandidate,
-  actual: WorkshopRegistryHistoryAdoptionCandidate,
+  expected: HistoryAdoptionCandidate,
+  actual: HistoryAdoptionCandidate,
 ): boolean {
   return actual.environment === expected.environment
     && actual.trustDomain === expected.trustDomain
@@ -139,21 +133,21 @@ function exactFenceMatches(
     && actual.sourceHash === expected.sourceHash;
 }
 
-export type WorkshopRegistryHistoryAdoptionService = Readonly<{
-  prepare(): Promise<WorkshopRegistryHistoryAdoptionResult>;
-  apply(): Promise<WorkshopRegistryHistoryAdoptionResult>;
+type HistoryAdoptionService = Readonly<{
+  prepare(): Promise<HistoryAdoptionResult>;
+  apply(): Promise<HistoryAdoptionResult>;
 }>;
 
 /**
  * The apply fence is re-read only after the persistence adapter owns the
  * Registry writer lock and has proved the durable state adoptable.
  */
-export function createWorkshopRegistryHistoryAdoptionService(
-  source: WorkshopRegistryHistoryAdoptionSourcePort,
-  persistence: WorkshopRegistryHistoryAdoptionPersistencePort,
-): WorkshopRegistryHistoryAdoptionService {
+export function createHistoryAdoptionService(
+  source: HistoryAdoptionSource,
+  persistence: HistoryAdoptionPersistence,
+): HistoryAdoptionService {
   async function readCandidate(): Promise<
-    WorkshopRegistryHistoryAdoptionCandidate
+    HistoryAdoptionCandidate
   > {
     try {
       return await source.readAuthenticatedEmptyCurrent();

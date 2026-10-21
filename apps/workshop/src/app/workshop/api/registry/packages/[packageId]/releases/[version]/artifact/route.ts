@@ -1,5 +1,5 @@
 import {
-  workshopMaterializedRegistryArtifactHttpHandlers,
+  artifactHttpHandlers,
 } from '../../../../../_lib/materialized-artifact-runtime-handler';
 
 export const runtime = 'nodejs';
@@ -13,12 +13,12 @@ export function GET(
   request: Request,
   context: WorkshopRegistryArtifactRouteContext,
 ): Promise<Response> {
-  return workshopMaterializedRegistryArtifactHttpHandlers.GET(request, context.params);
+  return artifactHttpHandlers.GET(request, context.params);
 }
 
 export function HEAD(
   request: Request,
   context: WorkshopRegistryArtifactRouteContext,
 ): Promise<Response> {
-  return workshopMaterializedRegistryArtifactHttpHandlers.HEAD(request, context.params);
+  return artifactHttpHandlers.HEAD(request, context.params);
 }

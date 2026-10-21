@@ -11,6 +11,8 @@ import type {
   RegistryAvailabilityGovernanceProducer,
 } from './governance-producer';
 
+type Producer = RegistryAvailabilityGovernanceProducer<WorkshopDatabaseTransaction>;
+
 /**
  * Narrow composition boundary used by identity/profile transactions. It owns
  * no remote clients or signing secrets and resolves database configuration
@@ -18,61 +20,25 @@ import type {
  */
 export function createWorkshopRegistryAvailabilityGovernanceProducer(
   environment: Readonly<Record<string, string | undefined>> = process.env,
-): RegistryAvailabilityGovernanceProducer<WorkshopDatabaseTransaction> {
-  let producer:
-  RegistryAvailabilityGovernanceProducer<WorkshopDatabaseTransaction>
-  | undefined;
-
-  function getProducer():
-  RegistryAvailabilityGovernanceProducer<WorkshopDatabaseTransaction> {
-    if (producer) return producer;
-    const databaseConfig = resolveWorkshopRuntimeDatabaseConfig(environment);
-    producer = createDrizzleRegistryAvailabilityGovernanceProducer({
-      environment: databaseConfig.environment,
-      publication: createDrizzleRegistryPublicationPersistence(),
-    });
-    return producer;
-  }
-
-  const lazyProducer: RegistryAvailabilityGovernanceProducer<
-    WorkshopDatabaseTransaction
-  > = Object.freeze({
-    lockPackageWithdrawalReservation(
-      transaction: WorkshopDatabaseTransaction,
-      packageRecordId: string,
-    ) {
-      return getProducer().lockPackageWithdrawalReservation(
-        transaction,
-        packageRecordId,
-      );
-    },
-    prepareCurrentPackageAvailability(
-      transaction: WorkshopDatabaseTransaction,
-      packageRecordId: string,
-    ) {
-      return getProducer().prepareCurrentPackageAvailability(
-        transaction,
-        packageRecordId,
-      );
-    },
-    prepareCurrentReleaseAvailability(
-      transaction: WorkshopDatabaseTransaction,
-      input: Readonly<{ packageRecordId: string; releaseId: string }>,
-    ) {
-      return getProducer().prepareCurrentReleaseAvailability(
-        transaction,
-        input,
-      );
-    },
-    prepareCurrentPublisherProfile(
-      transaction: WorkshopDatabaseTransaction,
-      publisherId: string,
-    ) {
-      return getProducer().prepareCurrentPublisherProfile(
-        transaction,
-        publisherId,
-      );
-    },
+): Producer {
+  let producer: Producer | undefined;
+  const getProducer = () => producer ??= createDrizzleRegistryAvailabilityGovernanceProducer({
+    environment: resolveWorkshopRuntimeDatabaseConfig(environment).environment,
+    publication: createDrizzleRegistryPublicationPersistence(),
   });
-  return lazyProducer;
+
+  return Object.freeze({
+    lockPackageWithdrawalReservation: (transaction, packageRecordId) => (
+      getProducer().lockPackageWithdrawalReservation(transaction, packageRecordId)
+    ),
+    prepareCurrentPackageAvailability: (transaction, packageRecordId) => (
+      getProducer().prepareCurrentPackageAvailability(transaction, packageRecordId)
+    ),
+    prepareCurrentReleaseAvailability: (transaction, input) => (
+      getProducer().prepareCurrentReleaseAvailability(transaction, input)
+    ),
+    prepareCurrentPublisherProfile: (transaction, publisherId) => (
+      getProducer().prepareCurrentPublisherProfile(transaction, publisherId)
+    ),
+  } satisfies Producer);
 }

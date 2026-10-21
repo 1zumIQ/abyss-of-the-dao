@@ -41,8 +41,8 @@ import {
 import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 import {
   encodeWorkshopBrowserJson,
-  workshopBrowserJsonResponse,
   workshopEncodedBrowserJsonResponse,
+  type EncodedWorkshopBrowserJson,
 } from '@/platform/browser-json';
 
 import { publicRegistryReadHeaders } from '@/modules/registry/server/public-cache-policy';
@@ -71,21 +71,21 @@ const publisherParametersSchema = z.strictObject({
   publisherId: publisherIdSchema,
 });
 
-export type WorkshopRegistryPackageInput = z.infer<typeof packageParametersSchema>;
-export type WorkshopRegistryReleaseInput = z.infer<typeof releaseParametersSchema>;
-export type WorkshopRegistryPublisherInput = z.infer<typeof publisherParametersSchema>;
+type PackageInput = z.infer<typeof packageParametersSchema>;
+type ReleaseInput = z.infer<typeof releaseParametersSchema>;
+type PublisherInput = z.infer<typeof publisherParametersSchema>;
 
 export type WorkshopRegistryRouteService = Readonly<{
   listPackages: (query: PackageListQueryV1) => Promise<PackageListResponseDataV1>;
-  getLatestPackage: (input: WorkshopRegistryPackageInput) => Promise<PublicPackageDetailV2>;
-  getReleaseHistory: (input: WorkshopRegistryPackageInput) => Promise<PublicReleaseHistoryV1>;
-  getExactRelease: (input: WorkshopRegistryReleaseInput) => Promise<PublicExactReleaseDetailV2>;
-  getReleaseReadme: (input: WorkshopRegistryReleaseInput) => Promise<PublicReleaseReadmeV1>;
-  getReleaseReadmeSource: (input: WorkshopRegistryReleaseInput) => Promise<PublicReleaseReadmeSourceV1>;
-  getReleaseEntries: (input: WorkshopRegistryReleaseInput) => Promise<PublicReleaseEntriesV2>;
-  getReleaseAssets: (input: WorkshopRegistryReleaseInput) => Promise<PublicReleaseAssetsV1>;
-  getReleaseRelations: (input: WorkshopRegistryReleaseInput) => Promise<PublicReleaseRelationsV1>;
-  getPublisher: (input: WorkshopRegistryPublisherInput) => Promise<PublicPublisherDetailV1>;
+  getLatestPackage: (input: PackageInput) => Promise<PublicPackageDetailV2>;
+  getReleaseHistory: (input: PackageInput) => Promise<PublicReleaseHistoryV1>;
+  getExactRelease: (input: ReleaseInput) => Promise<PublicExactReleaseDetailV2>;
+  getReleaseReadme: (input: ReleaseInput) => Promise<PublicReleaseReadmeV1>;
+  getReleaseReadmeSource: (input: ReleaseInput) => Promise<PublicReleaseReadmeSourceV1>;
+  getReleaseEntries: (input: ReleaseInput) => Promise<PublicReleaseEntriesV2>;
+  getReleaseAssets: (input: ReleaseInput) => Promise<PublicReleaseAssetsV1>;
+  getReleaseRelations: (input: ReleaseInput) => Promise<PublicReleaseRelationsV1>;
+  getPublisher: (input: PublisherInput) => Promise<PublicPublisherDetailV1>;
   listPublisherPackages: (
     publisherId: string,
     query: PublisherPackageListQueryV1,
@@ -93,14 +93,14 @@ export type WorkshopRegistryRouteService = Readonly<{
   listTargets: (query: RegistryTargetsQueryV1) => Promise<RegistryTargetsResponseDataV1>;
 }>;
 
-export type WorkshopRegistryHandlerDependencies = Readonly<{
+type Dependencies = Readonly<{
   environment: WorkshopEnvironment;
   getRequestService: () => WorkshopRegistryRouteService;
 }>;
 
 function exactReleaseMatchesRequest(
   release: PublicExactReleaseDetailV2,
-  input: WorkshopRegistryReleaseInput,
+  input: ReleaseInput,
 ): boolean {
   return release.packageId === input.packageId
     && release.version === input.version
@@ -116,7 +116,7 @@ function exactReleaseMatchesRequest(
 
 function releasePartitionMatchesRequest(
   partition: Readonly<{ packageId: string; version: string }>,
-  input: WorkshopRegistryReleaseInput,
+  input: ReleaseInput,
 ): boolean {
   return partition.packageId === input.packageId
     && partition.version === input.version;
@@ -124,7 +124,7 @@ function releasePartitionMatchesRequest(
 
 function latestPackageMatchesRequest(
   detail: PublicPackageDetailV2,
-  input: WorkshopRegistryPackageInput,
+  input: PackageInput,
 ): boolean {
   return detail.packageId === input.packageId
     && (
@@ -151,172 +151,153 @@ function rawReadmeHeaders(byteLength: number, environment: WorkshopEnvironment):
 }
 
 export function createWorkshopRegistryHttpHandlers(
-  dependencies: WorkshopRegistryHandlerDependencies,
+  dependencies: Dependencies,
 ) {
-  function disabled(): Response | null {
-    return dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true'
-      ? null
-      : workshopRegistryHttpError('NOT_FOUND');
+  /** Applies the shared zone, route-parameter, and GET gates in their observable order. */
+  async function readRequest<Input>(
+    request: Request,
+    params: Promise<DynamicParameters>,
+    schema: z.ZodType<Input>,
+    acceptsQuery: (request: Request) => boolean = hasNoQueryParameters,
+  ): Promise<Input | Response> {
+    if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      return workshopRegistryHttpError('NOT_FOUND');
+    }
+    const input = await readWorkshopRouteParameters(params, schema);
+    if (!input) return workshopRegistryHttpError('NOT_FOUND');
+    if (request.method !== 'GET' || !acceptsQuery(request)) {
+      return workshopRegistryHttpError('INVALID_REQUEST');
+    }
+    return input;
+  }
+
+  function readQuery<Query>(
+    request: Request,
+    parse: (request: Request) => Query | null,
+  ): Query | Response {
+    if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      return workshopRegistryHttpError('NOT_FOUND');
+    }
+    if (request.method !== 'GET') return workshopRegistryHttpError('INVALID_REQUEST');
+    return parse(request) ?? workshopRegistryHttpError('INVALID_REQUEST');
+  }
+
+  async function respond(
+    request: Request,
+    operation: string,
+    read: () => Promise<Response>,
+  ): Promise<Response> {
+    try {
+      return await read();
+    } catch (error) {
+      return mapAndReportWorkshopHttpFailure(error, 'registry', operation, projectWorkshopRegistryHttpError, request);
+    }
+  }
+
+  function json<Data>(encoded: EncodedWorkshopBrowserJson<Readonly<{ data: Data }>>): Response {
+    return workshopEncodedBrowserJsonResponse(encoded, {
+      headers: publicRegistryReadHeaders(dependencies.environment),
+    });
+  }
+
+  /** Encodes the current Envelope once and rejects data that escaped the requested scope. */
+  function encode<Version extends number, Data>(
+    schema: z.ZodType<Readonly<{ schemaVersion: Version; data: Data }>>,
+    schemaVersion: Version,
+    data: Data,
+    scope?: Readonly<{ matches: (data: Data) => boolean; mismatch: string }>,
+  ): EncodedWorkshopBrowserJson<Readonly<{ schemaVersion: Version; data: Data }>> {
+    const encoded = encodeWorkshopBrowserJson(schema, { schemaVersion, data });
+    if (scope && !scope.matches(encoded.value.data)) throw new TypeError(scope.mismatch);
+    return encoded;
   }
 
   async function listPackages(request: Request): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    if (request.method !== 'GET') return workshopRegistryHttpError('INVALID_REQUEST');
-    const query = parseWorkshopRegistryPackageListQuery(request);
-    if (!query) return workshopRegistryHttpError('INVALID_REQUEST');
-
-    try {
-      const data = await dependencies.getRequestService().listPackages(query);
-      return workshopBrowserJsonResponse(packageListResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopRegistryPackageListResponseSchemaVersion,
-        data,
-      }, { headers: publicRegistryReadHeaders(dependencies.environment) });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'list_packages', projectWorkshopRegistryHttpError, request);
-    }
+    const query = readQuery(request, parseWorkshopRegistryPackageListQuery);
+    if (query instanceof Response) return query;
+    return respond(request, 'list_packages', async () => json(encode(
+      packageListResponseEnvelopeSchemaV1,
+      WorkshopRegistryPackageListResponseSchemaVersion,
+      await dependencies.getRequestService().listPackages(query),
+    )));
   }
 
   async function getLatestPackage(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const input = await readWorkshopRouteParameters(params, packageParametersSchema);
-    if (!input) return workshopRegistryHttpError('NOT_FOUND');
-    if (request.method !== 'GET' || !hasNoQueryParameters(request)) {
-      return workshopRegistryHttpError('INVALID_REQUEST');
-    }
-
-    try {
-      const envelope = packageDetailResponseCodec.encode(
-        await dependencies.getRequestService().getLatestPackage(input),
-      );
-      const encoded = encodeWorkshopBrowserJson(
-        packageDetailResponseCodec.currentSchema,
-        envelope,
-      );
-      if (!latestPackageMatchesRequest(encoded.value.data, input)) {
-        throw new TypeError('Registry package detail does not match the request');
-      }
-      return workshopEncodedBrowserJsonResponse(encoded, {
-        headers: publicRegistryReadHeaders(dependencies.environment),
-      });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_latest_package', projectWorkshopRegistryHttpError, request);
-    }
+    const input = await readRequest(request, params, packageParametersSchema);
+    if (input instanceof Response) return input;
+    return respond(request, 'get_latest_package', async () => json(encode(
+      packageDetailResponseCodec.currentSchema,
+      packageDetailResponseCodec.schemaVersion,
+      await dependencies.getRequestService().getLatestPackage(input),
+      {
+        matches: (data) => latestPackageMatchesRequest(data, input),
+        mismatch: 'Registry package detail does not match the request',
+      },
+    )));
   }
 
   async function getReleaseHistory(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const input = await readWorkshopRouteParameters(params, packageParametersSchema);
-    if (!input) return workshopRegistryHttpError('NOT_FOUND');
-    if (request.method !== 'GET' || !hasNoQueryParameters(request)) {
-      return workshopRegistryHttpError('INVALID_REQUEST');
-    }
-
-    try {
-      const envelope = releaseHistoryResponseCodec.encode(
-        await dependencies.getRequestService().getReleaseHistory(input),
-      );
-      const encoded = encodeWorkshopBrowserJson(
-        releaseHistoryResponseCodec.currentSchema,
-        envelope,
-      );
-      if (encoded.value.data.packageId !== input.packageId) {
-        throw new TypeError('Registry release history does not match the request');
-      }
-      return workshopEncodedBrowserJsonResponse(encoded, {
-        headers: publicRegistryReadHeaders(dependencies.environment),
-      });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_history', projectWorkshopRegistryHttpError, request);
-    }
+    const input = await readRequest(request, params, packageParametersSchema);
+    if (input instanceof Response) return input;
+    return respond(request, 'get_release_history', async () => json(encode(
+      releaseHistoryResponseCodec.currentSchema,
+      releaseHistoryResponseCodec.schemaVersion,
+      await dependencies.getRequestService().getReleaseHistory(input),
+      {
+        matches: (data) => data.packageId === input.packageId,
+        mismatch: 'Registry release history does not match the request',
+      },
+    )));
   }
 
   async function getExactRelease(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const input = await readWorkshopRouteParameters(params, releaseParametersSchema);
-    if (!input) return workshopRegistryHttpError('NOT_FOUND');
-    if (request.method !== 'GET' || !hasNoQueryParameters(request)) {
-      return workshopRegistryHttpError('INVALID_REQUEST');
-    }
-
-    try {
-      const envelope = exactReleaseDetailResponseCodec.encode(
-        await dependencies.getRequestService().getExactRelease(input),
-      );
-      const encoded = encodeWorkshopBrowserJson(
-        exactReleaseDetailResponseCodec.currentSchema,
-        envelope,
-      );
-      if (!exactReleaseMatchesRequest(encoded.value.data, input)) {
-        throw new TypeError('Registry release detail does not match the request');
-      }
-      return workshopEncodedBrowserJsonResponse(encoded, {
-        headers: publicRegistryReadHeaders(dependencies.environment),
-      });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_exact_release', projectWorkshopRegistryHttpError, request);
-    }
+    const input = await readRequest(request, params, releaseParametersSchema);
+    if (input instanceof Response) return input;
+    return respond(request, 'get_exact_release', async () => json(encode(
+      exactReleaseDetailResponseCodec.currentSchema,
+      exactReleaseDetailResponseCodec.schemaVersion,
+      await dependencies.getRequestService().getExactRelease(input),
+      {
+        matches: (data) => exactReleaseMatchesRequest(data, input),
+        mismatch: 'Registry release detail does not match the request',
+      },
+    )));
   }
 
   async function getReleaseReadme(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const input = await readWorkshopRouteParameters(params, releaseParametersSchema);
-    if (!input) return workshopRegistryHttpError('NOT_FOUND');
-    if (request.method !== 'GET' || !hasNoQueryParameters(request)) {
-      return workshopRegistryHttpError('INVALID_REQUEST');
-    }
-
-    try {
-      const envelope = encodeWorkshopBrowserJson(releaseReadmeResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-        data: await dependencies.getRequestService().getReleaseReadme(input),
-      });
-      if (
-        !releasePartitionMatchesRequest(envelope.value.data, input)
-        || envelope.value.data.rawUrl !== registryReleaseReadmeRawApiPath(
-          input.packageId,
-          input.version,
-        )
-      ) {
-        throw new TypeError('Registry README preview does not match the request');
-      }
-      return workshopEncodedBrowserJsonResponse(envelope, {
-        headers: publicRegistryReadHeaders(dependencies.environment),
-      });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_readme', projectWorkshopRegistryHttpError, request);
-    }
+    const input = await readRequest(request, params, releaseParametersSchema);
+    if (input instanceof Response) return input;
+    return respond(request, 'get_release_readme', async () => json(encode(
+      releaseReadmeResponseEnvelopeSchemaV1,
+      WorkshopRegistryProtocolSchemaVersion,
+      await dependencies.getRequestService().getReleaseReadme(input),
+      {
+        matches: (data) => releasePartitionMatchesRequest(data, input)
+          && data.rawUrl === registryReleaseReadmeRawApiPath(input.packageId, input.version),
+        mismatch: 'Registry README preview does not match the request',
+      },
+    )));
   }
 
   async function getReleaseReadmeRaw(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const input = await readWorkshopRouteParameters(params, releaseParametersSchema);
-    if (!input) return workshopRegistryHttpError('NOT_FOUND');
-    if (request.method !== 'GET' || !hasNoQueryParameters(request)) {
-      return workshopRegistryHttpError('INVALID_REQUEST');
-    }
-
-    try {
+    const input = await readRequest(request, params, releaseParametersSchema);
+    if (input instanceof Response) return input;
+    return respond(request, 'get_release_readme_raw', async () => {
       const source = await dependencies.getRequestService().getReleaseReadmeSource(input);
       if (!releasePartitionMatchesRequest(source, input)) {
         throw new TypeError('Registry raw README does not match the request');
@@ -324,187 +305,110 @@ export function createWorkshopRegistryHttpHandlers(
       if (source.readme === null) return workshopRegistryHttpError('NOT_FOUND');
       const byteLength = Buffer.byteLength(source.readme, 'utf8');
       return new Response(source.readme, { headers: rawReadmeHeaders(byteLength, dependencies.environment) });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_readme_raw', projectWorkshopRegistryHttpError, request);
-    }
+    });
   }
 
   async function getReleaseEntries(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const input = await readWorkshopRouteParameters(params, releaseParametersSchema);
-    if (!input) return workshopRegistryHttpError('NOT_FOUND');
-    if (request.method !== 'GET' || !hasNoQueryParameters(request)) {
-      return workshopRegistryHttpError('INVALID_REQUEST');
-    }
-
-    try {
-      const envelope = encodeWorkshopBrowserJson(
-        releaseEntriesResponseCodec.currentSchema,
-        releaseEntriesResponseCodec.encode(
-          await dependencies.getRequestService().getReleaseEntries(input),
-        ),
-      );
-      if (!releasePartitionMatchesRequest(envelope.value.data, input)) {
-        throw new TypeError('Registry release entries do not match the request');
-      }
-      return workshopEncodedBrowserJsonResponse(envelope, {
-        headers: publicRegistryReadHeaders(dependencies.environment),
-      });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_entries', projectWorkshopRegistryHttpError, request);
-    }
+    const input = await readRequest(request, params, releaseParametersSchema);
+    if (input instanceof Response) return input;
+    return respond(request, 'get_release_entries', async () => json(encode(
+      releaseEntriesResponseCodec.currentSchema,
+      releaseEntriesResponseCodec.schemaVersion,
+      await dependencies.getRequestService().getReleaseEntries(input),
+      {
+        matches: (data) => releasePartitionMatchesRequest(data, input),
+        mismatch: 'Registry release entries do not match the request',
+      },
+    )));
   }
 
   async function getReleaseAssets(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const input = await readWorkshopRouteParameters(params, releaseParametersSchema);
-    if (!input) return workshopRegistryHttpError('NOT_FOUND');
-    if (request.method !== 'GET' || !hasNoQueryParameters(request)) {
-      return workshopRegistryHttpError('INVALID_REQUEST');
-    }
-
-    try {
-      const envelope = encodeWorkshopBrowserJson(releaseAssetsResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-        data: await dependencies.getRequestService().getReleaseAssets(input),
-      });
-      if (!releasePartitionMatchesRequest(envelope.value.data, input)) {
-        throw new TypeError('Registry release assets do not match the request');
-      }
-      return workshopEncodedBrowserJsonResponse(envelope, {
-        headers: publicRegistryReadHeaders(dependencies.environment),
-      });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_assets', projectWorkshopRegistryHttpError, request);
-    }
+    const input = await readRequest(request, params, releaseParametersSchema);
+    if (input instanceof Response) return input;
+    return respond(request, 'get_release_assets', async () => json(encode(
+      releaseAssetsResponseEnvelopeSchemaV1,
+      WorkshopRegistryProtocolSchemaVersion,
+      await dependencies.getRequestService().getReleaseAssets(input),
+      {
+        matches: (data) => releasePartitionMatchesRequest(data, input),
+        mismatch: 'Registry release assets do not match the request',
+      },
+    )));
   }
 
   async function getReleaseRelations(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const input = await readWorkshopRouteParameters(params, releaseParametersSchema);
-    if (!input) return workshopRegistryHttpError('NOT_FOUND');
-    if (request.method !== 'GET' || !hasNoQueryParameters(request)) {
-      return workshopRegistryHttpError('INVALID_REQUEST');
-    }
-
-    try {
-      const envelope = releaseRelationsResponseCodec.encode(
-        await dependencies.getRequestService().getReleaseRelations(input),
-      );
-      const encoded = encodeWorkshopBrowserJson(
-        releaseRelationsResponseCodec.currentSchema,
-        envelope,
-      );
-      if (
-        !releasePartitionMatchesRequest(encoded.value.data, input)
-        || (
-          encoded.value.data.availability === 'yanked'
-            ? encoded.value.data.completeArtifactUrl !== null
-            : encoded.value.data.completeArtifactUrl !== registryArtifactDownloadApiPath(
-                input.packageId,
-                input.version,
-              )
-        )
-      ) {
-        throw new TypeError('Registry release relations do not match the request');
-      }
-      return workshopEncodedBrowserJsonResponse(encoded, {
-        headers: publicRegistryReadHeaders(dependencies.environment),
-      });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_release_relations', projectWorkshopRegistryHttpError, request);
-    }
+    const input = await readRequest(request, params, releaseParametersSchema);
+    if (input instanceof Response) return input;
+    return respond(request, 'get_release_relations', async () => json(encode(
+      releaseRelationsResponseCodec.currentSchema,
+      releaseRelationsResponseCodec.schemaVersion,
+      await dependencies.getRequestService().getReleaseRelations(input),
+      {
+        matches: (data) => releasePartitionMatchesRequest(data, input) && (
+          data.availability === 'yanked'
+            ? data.completeArtifactUrl === null
+            : data.completeArtifactUrl === registryArtifactDownloadApiPath(input.packageId, input.version)
+        ),
+        mismatch: 'Registry release relations do not match the request',
+      },
+    )));
   }
 
   async function getPublisher(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const input = await readWorkshopRouteParameters(params, publisherParametersSchema);
-    if (!input) return workshopRegistryHttpError('NOT_FOUND');
-    if (request.method !== 'GET' || !hasNoQueryParameters(request)) {
-      return workshopRegistryHttpError('INVALID_REQUEST');
-    }
-
-    try {
-      const envelope = encodeWorkshopBrowserJson(publisherDetailResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-        data: await dependencies.getRequestService().getPublisher(input),
-      });
-      if (envelope.value.data.publisherId !== input.publisherId) {
-        throw new TypeError('Registry publisher detail does not match the request');
-      }
-      return workshopEncodedBrowserJsonResponse(envelope, {
-        headers: publicRegistryReadHeaders(dependencies.environment),
-      });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'get_publisher', projectWorkshopRegistryHttpError, request);
-    }
+    const input = await readRequest(request, params, publisherParametersSchema);
+    if (input instanceof Response) return input;
+    return respond(request, 'get_publisher', async () => json(encode(
+      publisherDetailResponseEnvelopeSchemaV1,
+      WorkshopRegistryProtocolSchemaVersion,
+      await dependencies.getRequestService().getPublisher(input),
+      {
+        matches: (data) => data.publisherId === input.publisherId,
+        mismatch: 'Registry publisher detail does not match the request',
+      },
+    )));
   }
 
   async function listPublisherPackages(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const input = await readWorkshopRouteParameters(params, publisherParametersSchema);
-    if (!input) return workshopRegistryHttpError('NOT_FOUND');
-    if (request.method !== 'GET') return workshopRegistryHttpError('INVALID_REQUEST');
+    const input = await readRequest(request, params, publisherParametersSchema, () => true);
+    if (input instanceof Response) return input;
     const query = parseWorkshopRegistryPublisherPackageListQuery(request);
     if (!query) return workshopRegistryHttpError('INVALID_REQUEST');
-
-    try {
-      const envelope = encodeWorkshopBrowserJson(packageListResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopRegistryPackageListResponseSchemaVersion,
-        data: await dependencies.getRequestService().listPublisherPackages(
-          input.publisherId,
-          query,
-        ),
-      });
-      if (envelope.value.data.items.some((item) => (
-        item.type !== 'mod'
-        || item.publisher.publisherId !== input.publisherId
-      ))) {
-        throw new TypeError('Registry publisher package list escaped its scope');
-      }
-      return workshopEncodedBrowserJsonResponse(envelope, {
-        headers: publicRegistryReadHeaders(dependencies.environment),
-      });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'list_publisher_packages', projectWorkshopRegistryHttpError, request);
-    }
+    return respond(request, 'list_publisher_packages', async () => json(encode(
+      packageListResponseEnvelopeSchemaV1,
+      WorkshopRegistryPackageListResponseSchemaVersion,
+      await dependencies.getRequestService().listPublisherPackages(input.publisherId, query),
+      {
+        matches: (data) => data.items.every((item) => (
+          item.type === 'mod' && item.publisher.publisherId === input.publisherId
+        )),
+        mismatch: 'Registry publisher package list escaped its scope',
+      },
+    )));
   }
 
   async function listTargets(request: Request): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    if (request.method !== 'GET') return workshopRegistryHttpError('INVALID_REQUEST');
-    const query = parseWorkshopRegistryTargetsQuery(request);
-    if (!query) return workshopRegistryHttpError('INVALID_REQUEST');
-
-    try {
-      return workshopBrowserJsonResponse(registryTargetsResponseEnvelopeSchemaV1, {
-        schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-        data: await dependencies.getRequestService().listTargets(query),
-      }, { headers: publicRegistryReadHeaders(dependencies.environment) });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'registry', 'list_targets', projectWorkshopRegistryHttpError, request);
-    }
+    const query = readQuery(request, parseWorkshopRegistryTargetsQuery);
+    if (query instanceof Response) return query;
+    return respond(request, 'list_targets', async () => json(encode(
+      registryTargetsResponseEnvelopeSchemaV1,
+      WorkshopRegistryProtocolSchemaVersion,
+      await dependencies.getRequestService().listTargets(query),
+    )));
   }
 
   return Object.freeze({

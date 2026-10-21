@@ -25,9 +25,6 @@ import {
   loadPublishedWorkshopRegistryReviewedCardCatalog,
 } from '../card-catalog';
 import { createDrizzleRegistryPublicationPersistence } from './drizzle-persistence';
-export {
-  createWorkshopRegistryAvailabilityGovernanceProducer,
-} from './governance-runtime';
 import type { WorkshopRegistryMetadataQueueDrainer } from './metadata-queue';
 import {
   createWorkshopRegistryMaintenanceService,
@@ -46,7 +43,7 @@ export type WorkshopRegistryPublicationRuntime = Readonly<{
  * Publication resolves and cross-checks these runtime components before it
  * composes Registry publication.
  */
-export type WorkshopRegistryPublicationCompositionPort = Readonly<{
+type WorkshopRegistryPublicationCompositionPort = Readonly<{
   publicOrigin: string;
   blob: ReturnType<typeof resolveWorkshopBlobProviderConfig>;
   signing: WorkshopDymodSigningConfiguration;
