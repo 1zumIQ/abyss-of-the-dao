@@ -98,7 +98,6 @@ export function LoreModalShell({
   const {
     modalNavigationDepth,
     isOpeningCancelled,
-    clearShareLanding,
     prefetchLinkedModalRoute,
     pushLinkedModalRoute,
     closeModal,
@@ -144,9 +143,8 @@ export function LoreModalShell({
 
   const navigateToModalLink = useCallback((link: CatalogTermLink) => {
     if (link.href === canonicalPath) return;
-    clearShareLanding();
     pushLinkedModalRoute(link.href);
-  }, [canonicalPath, clearShareLanding, pushLinkedModalRoute]);
+  }, [canonicalPath, pushLinkedModalRoute]);
 
   const prefetchModalLink = useCallback((link: CatalogTermLink) => {
     if (link.href === canonicalPath) return;
