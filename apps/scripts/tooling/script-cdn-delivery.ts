@@ -17,13 +17,13 @@ const cloudflarePurgeResponseSchema = z.object({
   errors: z.array(cloudflareApiErrorSchema).default([]),
 });
 
-export type PublishedLatestAsset = {
+type PublishedLatestAsset = {
   relativePath: string;
   bytes: Buffer;
   contentType: string;
 };
 
-export type PublishedLatestPackage = {
+type PublishedLatestPackage = {
   assetOrigin: string;
   channel: ScriptChannel;
   files: readonly PublishedLatestAsset[];

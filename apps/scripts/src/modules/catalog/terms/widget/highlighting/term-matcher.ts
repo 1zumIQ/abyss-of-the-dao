@@ -41,7 +41,7 @@ export function createTermMatcher(index: TermIndex): TermMatcher {
   };
 }
 
-export function computeTermMatcherCapabilities(
+function computeTermMatcherCapabilities(
   records: readonly Pick<TermRecord, 'terms'>[],
 ): TermMatcherCapabilities {
   let maxTermLength = 0;

@@ -17,7 +17,7 @@ export type WorkshopTavernRuntimeRegistration = Readonly<{
   workshopOrigin: string;
 }>;
 
-export type WorkshopTavernHostApi = Readonly<{
+type WorkshopTavernHostApi = Readonly<{
   registerBridge(registration: WorkshopTavernRuntimeRegistration): void;
   open(): void;
   close(): void;
@@ -98,7 +98,7 @@ function ownData(value: unknown, key: PropertyKey): unknown {
 // Classified failures carry their reason across the loader and controller
 // bundles, whose class copies live in different realms; readers validate the
 // branded string against the reasons they know.
-export const WORKSHOP_TAVERN_FAILURE_REASON =
+const WORKSHOP_TAVERN_FAILURE_REASON =
   Symbol.for('@daoyuan/workshop/tavern/failure-reason');
 
 export function brandWorkshopTavernFailure(target: object, reason: string): void {
@@ -140,7 +140,7 @@ export function sameWorkshopTavernRegistration(
     && first.workshopOrigin === second.workshopOrigin && first.buildId === second.buildId;
 }
 
-export type WorkshopRuntimeInspection =
+type WorkshopRuntimeInspection =
   | Readonly<{ kind: 'absent' | 'legacy' | 'foreign' | 'incompatible' }>
   | Readonly<{ kind: 'current'; runtime: DaoyuanWorkshopRuntime }>;
 

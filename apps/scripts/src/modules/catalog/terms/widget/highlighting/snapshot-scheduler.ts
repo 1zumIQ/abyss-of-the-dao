@@ -7,7 +7,7 @@ export type SnapshotScheduler = {
   dispose(): void;
 };
 
-export type SnapshotSchedulerHandlers = {
+type SnapshotSchedulerHandlers = {
   onAfterDomCommit(messageId: number, reason: string): void;
   onReconcile(messageId: number, reason: string): void;
   onFinalFlush(messageId: number): void;

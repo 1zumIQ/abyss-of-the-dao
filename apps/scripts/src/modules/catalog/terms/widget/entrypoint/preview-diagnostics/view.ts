@@ -7,10 +7,10 @@ import {
 } from './model';
 
 export const PREVIEW_DIAGNOSTICS_MARKER = 'data-daoyuan-term-preview-diagnostics';
-export const PREVIEW_DIAGNOSTICS_BUBBLE_ID = 'dao-term-preview-diagnostics-bubble';
-export const PREVIEW_DIAGNOSTICS_PANEL_ID = 'dao-term-preview-diagnostics-panel';
+const PREVIEW_DIAGNOSTICS_BUBBLE_ID = 'dao-term-preview-diagnostics-bubble';
+const PREVIEW_DIAGNOSTICS_PANEL_ID = 'dao-term-preview-diagnostics-panel';
 export const PREVIEW_DIAGNOSTICS_STYLE_ID = 'dao-term-preview-diagnostics-style';
-export const PREVIEW_DIAGNOSTICS_CLEANUP_KEY = '__DaoYuanTermWidgetPreviewDiagnosticsCleanup__';
+const PREVIEW_DIAGNOSTICS_CLEANUP_KEY = '__DaoYuanTermWidgetPreviewDiagnosticsCleanup__';
 
 const POSITION_STORAGE_KEY = '__daoyuan_term_widget_preview_diagnostics_position_v1__';
 const savedPositionSchema = z.object({
@@ -22,7 +22,7 @@ type PreviewDiagnosticsHostWindow = Window & {
   __DaoYuanTermWidgetPreviewDiagnosticsCleanup__?: () => void;
 };
 
-export type PreviewDiagnosticsViewOptions = {
+type PreviewDiagnosticsViewOptions = {
   targetWindow: Window;
   onRetry(): void | Promise<void>;
   onRefresh(): void | Promise<void>;

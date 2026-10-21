@@ -48,7 +48,7 @@ const termIndexPathSchema = z.string().refine(
   'Expected a registered term index path',
 );
 
-const scriptReleaseManifestFilesV5 = z.object({
+const filesV5 = z.object({
   loader: z.literal('daoyuan-term-widget.js'),
   loaderMin: z.literal('daoyuan-term-widget.min.js'),
   runtime: z.literal('daoyuan-term-widget.runtime.js'),
@@ -63,11 +63,14 @@ const scriptReleaseManifestFilesV5 = z.object({
   termIndexes: z.array(termIndexPathSchema).min(1),
 });
 
-const scriptReleaseManifestFilesV6 = scriptReleaseManifestFilesV5.extend({
-  workshopSentry: z.literal('daoyuan-workshop-sentry.js').optional(),
-});
+function cacheSchema<Latest extends string>(latest: Latest) {
+  return z.object({
+    latest: z.literal(latest),
+    release: z.literal(RELEASE_CACHE_CONTROL),
+  });
+}
 
-const scriptReleaseManifestBaseFields = {
+const baseFields = {
   channel: z.enum(SCRIPT_CHANNELS),
   releaseId: safeTokenSchema,
   gitSha: safeTokenSchema,
@@ -75,92 +78,39 @@ const scriptReleaseManifestBaseFields = {
   generatedAt: generatedAtSchema,
   assetOrigin: originSchema,
   appOrigin: originSchema,
-  files: scriptReleaseManifestFilesV5,
+  files: filesV5,
 } as const;
+// v1 and v2.
+const legacyFields = { ...baseFields, cache: cacheSchema(LEGACY_LATEST_CACHE_CONTROL) } as const;
+// v3 and v4.
+const fiveMinuteFields = {
+  ...baseFields,
+  cache: cacheSchema(REVALIDATING_FIVE_MINUTE_LATEST_CACHE_CONTROL),
+} as const;
+const v5Fields = { ...baseFields, cache: cacheSchema(LATEST_CACHE_CONTROL) } as const;
 
-const scriptReleaseManifestFields = {
-  ...scriptReleaseManifestBaseFields,
-  files: scriptReleaseManifestFilesV6,
-  cache: z.object({
-    latest: z.literal(LATEST_CACHE_CONTROL),
-    release: z.literal(RELEASE_CACHE_CONTROL),
+const scriptReleaseManifestDataSchema = z.object({
+  ...v5Fields,
+  files: filesV5.extend({
+    workshopSentry: z.literal('daoyuan-workshop-sentry.js').optional(),
   }),
-} as const;
-
-const scriptReleaseManifestV5Fields = {
-  ...scriptReleaseManifestBaseFields,
-  cache: z.object({
-    latest: z.literal(LATEST_CACHE_CONTROL),
-    release: z.literal(RELEASE_CACHE_CONTROL),
-  }),
-} as const;
-
-const legacyScriptReleaseManifestFields = {
-  ...scriptReleaseManifestBaseFields,
-  cache: z.object({
-    latest: z.literal(LEGACY_LATEST_CACHE_CONTROL),
-    release: z.literal(RELEASE_CACHE_CONTROL),
-  }),
-} as const;
-
-const fiveMinuteScriptReleaseManifestFields = {
-  ...scriptReleaseManifestBaseFields,
-  cache: z.object({
-    latest: z.literal(REVALIDATING_FIVE_MINUTE_LATEST_CACHE_CONTROL),
-    release: z.literal(RELEASE_CACHE_CONTROL),
-  }),
-} as const;
-
-export const scriptReleaseManifestDataSchema = z.object(scriptReleaseManifestFields)
-  .superRefine(validateScriptReleaseManifest);
-
-const scriptReleaseManifestV1Schema = z.object({
-  schemaVersion: z.literal(1),
-  ...legacyScriptReleaseManifestFields,
 }).superRefine(validateScriptReleaseManifest);
 
-const scriptReleaseManifestV2DataSchema = z.object(legacyScriptReleaseManifestFields)
+const fiveMinuteDataSchema = z.object(fiveMinuteFields)
   .superRefine(validateScriptReleaseManifest);
 
-const scriptReleaseManifestV2Schema = createEnvelopeSchema(
-  2,
-  scriptReleaseManifestV2DataSchema,
-);
-
-const scriptReleaseManifestV3Schema = createEnvelopeSchema(
-  3,
-  z.object(fiveMinuteScriptReleaseManifestFields)
-    .superRefine(validateScriptReleaseManifest),
-);
-
-const scriptReleaseManifestV4Schema = createEnvelopeSchema(
-  4,
-  z.object(fiveMinuteScriptReleaseManifestFields)
-    .superRefine(validateScriptReleaseManifest),
-);
-
-const scriptReleaseManifestV5Schema = createEnvelopeSchema(
-  5,
-  z.object(scriptReleaseManifestV5Fields)
-    .superRefine(validateScriptReleaseManifest),
-);
-
-const scriptReleaseManifestV6Schema = createEnvelopeSchema(
-  SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
-  scriptReleaseManifestDataSchema,
-);
-
 const persistedScriptReleaseManifestSchema = z.discriminatedUnion('schemaVersion', [
-  scriptReleaseManifestV1Schema,
-  scriptReleaseManifestV2Schema,
-  scriptReleaseManifestV3Schema,
-  scriptReleaseManifestV4Schema,
-  scriptReleaseManifestV5Schema,
-  scriptReleaseManifestV6Schema,
+  z.object({ schemaVersion: z.literal(1), ...legacyFields })
+    .superRefine(validateScriptReleaseManifest),
+  createEnvelopeSchema(2, z.object(legacyFields).superRefine(validateScriptReleaseManifest)),
+  createEnvelopeSchema(3, fiveMinuteDataSchema),
+  createEnvelopeSchema(4, fiveMinuteDataSchema),
+  createEnvelopeSchema(5, z.object(v5Fields).superRefine(validateScriptReleaseManifest)),
+  createEnvelopeSchema(SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION, scriptReleaseManifestDataSchema),
 ]);
 
 export type ScriptReleaseManifest = z.infer<typeof scriptReleaseManifestDataSchema>;
-export type ScriptReleaseManifestEnvelope = SchemaEnvelope<
+type ScriptReleaseManifestEnvelope = SchemaEnvelope<
   typeof SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION,
   ScriptReleaseManifest
 >;

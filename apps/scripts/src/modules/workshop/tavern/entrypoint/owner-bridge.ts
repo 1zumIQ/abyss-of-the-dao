@@ -1,10 +1,7 @@
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { z } from 'zod';
 
-import {
-  WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
-  WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
-} from '../domain/durable-state';
+import { controlEntryKindOf } from '../domain/durable-state';
 import { WorkshopTavernHostError } from '../shared/diagnostics';
 import { postTavern, postTavernJson } from '../shared/persistence-http';
 import { WorkshopBootstrapError } from './bootstrap-error';
@@ -680,9 +677,7 @@ function projectPersistedWorldbookEntries(
   const entries = Object.values(raw.entries);
   if (ownershipOnly) {
     const controls = entries.filter((entry): entry is Record<string, unknown> => (
-      isRecord(entry)
-      && (entry.comment === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
-        || entry.comment === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME)
+      isRecord(entry) && controlEntryKindOf(entry.comment) !== null
     ));
     return Object.freeze(cloneHostValue(sourceWindow, controls.map(projectPersistedWorldbookEntry)));
   }
