@@ -1046,4 +1046,10 @@ button.c-stat:hover {
   [data-slot="button"][data-size^="icon"]:not([data-size="icon-xs"]) {
     min-inline-size: 2.25rem;
   }
+
+  /* The bordered group takes the control height; its input fills the group so the whole box is clickable. */
+  [data-slot="input-group"] > [data-slot="input-group-control"] {
+    align-self: stretch;
+    block-size: auto;
+  }
 }
