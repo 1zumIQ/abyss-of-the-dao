@@ -85,7 +85,7 @@
     "lint": "eslint src tooling vitest.config.ts vitest.workers.config.ts drizzle.config.ts drizzle.preview.config.ts drizzle.production.config.ts next.config.mjs vite.config.ts --max-warnings=0",
     "test": "pnpm test:resolver-wasm && pnpm test:unit && pnpm test:workflow:cloudflare",
     "test:resolver-wasm": "cd solver && cargo test --locked --workspace",
-    "verify:resolver-wasm": "cd solver && cargo run --locked -p workshop-resolver-bindgen && test -z \"$(git status --porcelain=v1 --untracked-files=all -- ../generated/resolver)\"",
+    "verify:resolver-wasm": "turbo run build:resolver-wasm --filter=@daoyuan/workshop --output-logs=new-only && test -z \"$(git status --porcelain=v1 --untracked-files=all -- generated/resolver)\"",
     "test:unit": "vitest run --config vitest.config.ts",
     "test:workflow:cloudflare": "vitest run --config vitest.workers.config.ts",
     "test:e2e:navigation": "playwright test --config tooling/browser-fixtures/navigation/playwright.config.ts",

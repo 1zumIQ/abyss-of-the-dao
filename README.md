@@ -158,6 +158,12 @@ GitHub runs `pnpm check` for pull requests to `dev-cf`.
 The default gate runs full checks, database/schema verification, Cloudflare
 builds and artifact constraints, and Cloudflare HTTP and production browser
 regressions. Wait for final hook exit status; truncated output is not success.
+Its database, resolver and local browser stages are Turbo tasks keyed on the
+sources they exercise, so a stage replays from the shared worktree cache when
+those sources already passed. Test-only edits do not invalidate dependent
+workspaces, and agent configuration (`AGENTS.md`, `CLAUDE.md`, `.claude/`,
+`.codex/`, `.agents/`) and documentation invalidate no task. Set
+`TURBO_FORCE=true` to rerun every stage.
 
 Vercel build and artifact checks are opt-in. Set `DAOYUAN_VERIFY_VERCEL=true`
 in the repository root `.env.local` to append them to local verification;
