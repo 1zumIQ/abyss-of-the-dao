@@ -102,7 +102,6 @@ function serviceWith(
   };
   return {
     createNextVersionDraft: unused,
-    updateRelations: unused,
     renameAsset: unused,
     deleteAsset: unused,
     deleteCover: unused,
