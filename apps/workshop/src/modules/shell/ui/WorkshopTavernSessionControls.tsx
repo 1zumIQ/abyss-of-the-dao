@@ -1,21 +1,45 @@
 'use client';
+import { translate, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/ui/messages';
 
-
+import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import { MobileShellTopBarActions } from '@daoyuan/ui/mobile-shell';
 import { X } from 'lucide-react';
 
 import { WorkshopHeaderActions } from './WorkshopHeaderActions';
-import { WorkshopTavernConnectionBadge } from './WorkshopTavernConnectionBadge';
-import {
-  workshopTavernConnectionLabel,
-  type WorkshopTavernConnectionStatus,
-} from './workshop-tavern-connection-presentation';
 
-const mobileStatusClass: Record<WorkshopTavernConnectionStatus, string> = {
+type TavernConnectionStatus =
+  | 'unavailable'
+  | 'connecting'
+  | 'ready'
+  | 'failed'
+  | 'invalidated';
+
+function connectionSummary(
+  status: TavernConnectionStatus,
+  locale: Locale,
+): Readonly<{
+  label: string;
+  variant: 'secondary' | 'outline' | 'destructive';
+}> | null {
+  switch (status) {
+    case 'connecting':
+      return { label: translate(messages, locale, "workshoptavernconnectionlabel.connectingToTavern"), variant: 'outline' };
+    case 'ready':
+      return { label: translate(messages, locale, "workshoptavernconnectionlabel.tavernConnected"), variant: 'secondary' };
+    case 'failed':
+      return { label: translate(messages, locale, "workshoptavernconnectionlabel.tavernConnectionFailed"), variant: 'destructive' };
+    case 'invalidated':
+      return { label: translate(messages, locale, "workshoptavernconnectionlabel.tavernConnectionExpired"), variant: 'destructive' };
+    default:
+      return null;
+  }
+}
+
+const mobileStatusClass: Record<TavernConnectionStatus, string> = {
   unavailable: 'c-workshop-tavern-control__status--connecting',
   connecting: 'c-workshop-tavern-control__status--connecting',
   ready: 'c-workshop-tavern-control__status--ready',
@@ -28,13 +52,13 @@ export function WorkshopTavernSessionControls({
   dismissible,
   onDismiss,
 }: Readonly<{
-  status: WorkshopTavernConnectionStatus;
+  status: TavernConnectionStatus;
   dismissible: boolean | undefined;
   onDismiss(): void;
 }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const summary = workshopTavernConnectionLabel(status, locale);
+  const summary = connectionSummary(status, locale);
   const closeLabel = dismissible === true
     ? translateCopy("workshoptavernsessioncontrols.closeWorkshop")
     : status === 'ready' || status === 'invalidated'
@@ -47,7 +71,15 @@ export function WorkshopTavernSessionControls({
   return (
     <>
       <div className="c-workshop-header__tavern-controls">
-        <WorkshopTavernConnectionBadge status={status} />
+        {summary ? (
+          <Badge
+            className="c-workshop-header__connection"
+            data-state={status}
+            variant={summary.variant}
+          >
+            {summary.label}
+          </Badge>
+        ) : null}
       </div>
       <WorkshopHeaderActions>
         <Button

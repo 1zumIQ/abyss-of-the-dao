@@ -360,7 +360,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/review/ui/client/index.ts',
       'apps/workshop/src/modules/review/ui/data/index.ts',
       'apps/workshop/src/modules/review/ui/index.ts',
-      'apps/workshop/src/modules/shell/ui/WorkshopTavernConnectionBadge.tsx',
+      'apps/workshop/src/modules/shell/ui/WorkshopTavernSessionControls.tsx',
       'apps/workshop/src/modules/shell/ui/WorkshopTavernLauncher.tsx',
     ],
     forbiddenImports: [
