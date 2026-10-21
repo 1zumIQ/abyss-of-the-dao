@@ -32,7 +32,6 @@ import {
   emptyHistoryImages,
   parseVersionedCharacterOverlayMap,
   resolveCharacterOverlaysForVersion,
-  type CharacterOverlayMap,
   type ExtractedCharacterData,
   type VersionedCharacterOverlayMap,
 } from './data-cleaner';
@@ -51,7 +50,7 @@ import {
   createImageProfileFingerprint,
   type ImageAssetManifest,
   type ImageAssetManifestEntry,
-} from '../images/sync-r2-images';
+} from '../images/image-manifest';
 import {
   applySourceImageOverrides,
   appendSourceImageHistory,
@@ -233,7 +232,7 @@ function gitRelativePathCandidates(pathname: string): string[] {
   return [current, current.slice('packages/catalog-data/'.length)];
 }
 
-export function getGeneratedAtForSourceFiles(pathnames: string[]): Date {
+function getGeneratedAtForSourceFiles(pathnames: string[]): Date {
   if (pathnames.length === 0) {
     throw new Error('At least one source file is required');
   }
@@ -486,7 +485,12 @@ export function applyImageAssetManifest(
   };
 }
 
-function writeDataset(paths: BuildPaths, version: ConcreteVersionKey, data: CatalogArtifactData) {
+function writeDataset(
+  paths: BuildPaths,
+  version: ConcreteVersionKey,
+  data: CatalogArtifactData,
+  overlayCount: number,
+) {
   const index = {
     sourceVersion: version,
     generatedAt: data.generatedAt,
@@ -506,6 +510,37 @@ function writeDataset(paths: BuildPaths, version: ConcreteVersionKey, data: Cata
       character,
     }));
   }
+
+  const missingRealm = data.characters.filter((item) => item.realmTier === '未知').map((item) => item.name);
+  const missingGender = data.characters.filter((item) => item.gender === '未知').map((item) => item.name);
+  const missingImage = data.characters
+    .filter((item) => !item.images.some((image) => (
+      image.theme !== 'female' && image.theme !== 'special'
+    )))
+    .map((item) => item.name);
+  const missingImageSize = data.characters
+    .filter((item) => item.images.some(
+      (image) => image.width <= 0 || image.height <= 0,
+    ))
+    .map((item) => item.name);
+
+  console.log(`[data:${version}] source entries: ${data.stats.sourceEntries}`);
+  console.log(`[data:${version}] characters: ${data.stats.characterCount}`);
+  console.log(`[data:${version}] excluded entries: ${data.stats.excludedEntries}`);
+  console.log(`[data:${version}] images: ${data.stats.imageCount}`);
+  console.log(`[data:${version}] overlay entries: ${overlayCount}`);
+  console.log(`[data:${version}] missing gender (${missingGender.length}): ${missingGender.join('、') || 'none'}`);
+  console.log(`[data:${version}] missing realm (${missingRealm.length}): ${missingRealm.join('、') || 'none'}`);
+  console.log(`[data:${version}] missing image (${missingImage.length}): ${missingImage.join('、') || 'none'}`);
+  console.log(`[data:${version}] missing image size (${missingImageSize.length}): ${missingImageSize.join('、') || 'none'}`);
+  console.log(`[dataset:${version}] wrote ${path.relative(monorepoRoot, paths.datasetIndex(version))}`);
+}
+
+function formatCategoryCounts(byCategory: Record<string, number>): string {
+  return Object.entries(byCategory)
+    .filter(([, count]) => count > 0)
+    .map(([category, count]) => `${category}:${count}`)
+    .join('、') || 'none';
 }
 
 function writeLoreDataset(paths: BuildPaths, version: ConcreteVersionKey, data: LoreData) {
@@ -528,6 +563,10 @@ function writeLoreDataset(paths: BuildPaths, version: ConcreteVersionKey, data: 
       entry,
     }));
   }
+
+  console.log(`[lore:${version}] entries: ${data.stats.loreCount}`);
+  console.log(`[lore:${version}] by category: ${formatCategoryCounts(data.stats.byCategory)}`);
+  console.log(`[lore:${version}] wrote ${path.relative(monorepoRoot, paths.loreIndex(version))}`);
 }
 
 function writeFortuneDataset(paths: BuildPaths, version: ConcreteVersionKey, data: FortuneData) {
@@ -538,6 +577,10 @@ function writeFortuneDataset(paths: BuildPaths, version: ConcreteVersionKey, dat
     categories: data.categories,
     fortunes: data.fortunes,
   }));
+
+  console.log(`[fortunes:${version}] entries: ${data.stats.fortuneCount}`);
+  console.log(`[fortunes:${version}] by category: ${formatCategoryCounts(data.stats.byCategory)}`);
+  console.log(`[fortunes:${version}] wrote ${path.relative(monorepoRoot, paths.fortuneIndex(version))}`);
 }
 
 function writeCatalogSearchArtifacts(
@@ -559,17 +602,6 @@ function writeCatalogSearchArtifacts(
       artifacts.scopes[scope].legacy.bytes,
     );
   }
-}
-
-function writeTermSummaryArtifact(
-  paths: BuildPaths,
-  version: ConcreteVersionKey,
-  file: TermSummaryFile,
-): void {
-  writeJsonFile(
-    paths.termSummary(version),
-    encodeTermSummaryFile(file),
-  );
 }
 
 function writeCatalogSearchGeneratedModules(
@@ -755,52 +787,6 @@ function writeDatasetManifest(
   const outputPath = paths.datasetManifest();
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, `${lines.join('\n')}`, 'utf8');
-}
-
-function logDataSummary(paths: BuildPaths, version: ConcreteVersionKey, data: CatalogArtifactData, overlays: CharacterOverlayMap) {
-  const missingRealm = data.characters.filter((item) => item.realmTier === '未知').map((item) => item.name);
-  const missingGender = data.characters.filter((item) => item.gender === '未知').map((item) => item.name);
-  const missingImage = data.characters
-    .filter((item) => !item.images.some((image) => (
-      image.theme !== 'female' && image.theme !== 'special'
-    )))
-    .map((item) => item.name);
-  const missingImageSize = data.characters
-    .filter((item) => item.images.some(
-      (image) => image.width <= 0 || image.height <= 0,
-    ))
-    .map((item) => item.name);
-
-  console.log(`[data:${version}] source entries: ${data.stats.sourceEntries}`);
-  console.log(`[data:${version}] characters: ${data.stats.characterCount}`);
-  console.log(`[data:${version}] excluded entries: ${data.stats.excludedEntries}`);
-  console.log(`[data:${version}] images: ${data.stats.imageCount}`);
-  console.log(`[data:${version}] overlay entries: ${Object.keys(overlays).length}`);
-  console.log(`[data:${version}] missing gender (${missingGender.length}): ${missingGender.join('、') || 'none'}`);
-  console.log(`[data:${version}] missing realm (${missingRealm.length}): ${missingRealm.join('、') || 'none'}`);
-  console.log(`[data:${version}] missing image (${missingImage.length}): ${missingImage.join('、') || 'none'}`);
-  console.log(`[data:${version}] missing image size (${missingImageSize.length}): ${missingImageSize.join('、') || 'none'}`);
-  console.log(`[dataset:${version}] wrote ${path.relative(monorepoRoot, paths.datasetIndex(version))}`);
-}
-
-function logLoreSummary(paths: BuildPaths, version: ConcreteVersionKey, data: LoreData) {
-  const byCategory = Object.entries(data.stats.byCategory)
-    .filter(([, count]) => count > 0)
-    .map(([category, count]) => `${category}:${count}`)
-    .join('、');
-  console.log(`[lore:${version}] entries: ${data.stats.loreCount}`);
-  console.log(`[lore:${version}] by category: ${byCategory || 'none'}`);
-  console.log(`[lore:${version}] wrote ${path.relative(monorepoRoot, paths.loreIndex(version))}`);
-}
-
-function logFortuneSummary(paths: BuildPaths, version: ConcreteVersionKey, data: FortuneData) {
-  const byCategory = Object.entries(data.stats.byCategory)
-    .filter(([, count]) => count > 0)
-    .map(([category, count]) => `${category}:${count}`)
-    .join('、');
-  console.log(`[fortunes:${version}] entries: ${data.stats.fortuneCount}`);
-  console.log(`[fortunes:${version}] by category: ${byCategory || 'none'}`);
-  console.log(`[fortunes:${version}] wrote ${path.relative(monorepoRoot, paths.fortuneIndex(version))}`);
 }
 
 function changelogPortraitFor(character: CharacterRecord): CatalogChangelogPortrait {
@@ -1097,14 +1083,10 @@ export async function buildCatalogData(options?: BuildCatalogDataOptions) {
 
   for (const version of REGISTERED_VERSION_KEYS) {
     const overlays = resolveCharacterOverlaysForVersion({}, manualOverlays, version);
-    const data = datasets[version];
-    writeDataset(paths, version, data);
-    logDataSummary(paths, version, data, overlays);
+    writeDataset(paths, version, datasets[version], Object.keys(overlays).length);
     writeLoreDataset(paths, version, loreDatasets[version]);
-    logLoreSummary(paths, version, loreDatasets[version]);
     writeFortuneDataset(paths, version, fortuneDatasets[version]);
-    logFortuneSummary(paths, version, fortuneDatasets[version]);
-    writeTermSummaryArtifact(paths, version, termSummaryFiles[version]);
+    writeJsonFile(paths.termSummary(version), encodeTermSummaryFile(termSummaryFiles[version]));
     writeCatalogSearchArtifacts(paths, version, searchArtifacts[version]);
   }
 

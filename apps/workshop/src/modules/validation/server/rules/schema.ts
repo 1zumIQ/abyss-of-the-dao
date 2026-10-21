@@ -9,7 +9,7 @@ import {
   type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 
-import { ruleFinding } from './helpers';
+import { ruleFinding } from '../rule-findings';
 
 function ownedBySchemaRule(path: readonly PropertyKey[]): boolean {
   const [area, field] = path;

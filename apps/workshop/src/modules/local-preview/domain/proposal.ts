@@ -53,7 +53,7 @@ export const localPreviewResolutionDiagnosticCodes = [
 export type LocalPreviewResolutionDiagnosticCode =
   typeof localPreviewResolutionDiagnosticCodes[number];
 
-export const localPreviewResolutionIncompleteReasons = [
+const localPreviewResolutionIncompleteReasons = [
   'cancelled',
   'resource-exhausted',
   'network-incomplete',
@@ -61,7 +61,7 @@ export const localPreviewResolutionIncompleteReasons = [
   'resolution-incomplete',
 ] as const;
 
-export type LocalPreviewResolutionIncompleteReason =
+type LocalPreviewResolutionIncompleteReason =
   typeof localPreviewResolutionIncompleteReasons[number];
 
 export type LocalPreviewProposedEntryV1 = Readonly<{
@@ -76,7 +76,7 @@ export type LocalPreviewProposedEntryV1 = Readonly<{
   source: 'actual' | 'release-default';
 }>;
 
-export type LocalPreviewProposedComponentV1 = Readonly<{
+type LocalPreviewProposedComponentV1 = Readonly<{
   kind: 'component';
   id: string;
   version: string;
@@ -105,7 +105,7 @@ export type LocalPreviewProposedPackageV1 = Readonly<{
   provenance: LocalPreviewPackageProvenanceV1;
 }>;
 
-export type LocalPreviewPackageHardPinV1 = Readonly<{
+type LocalPreviewPackageHardPinV1 = Readonly<{
   packageId: string;
   version: string;
 }>;
@@ -138,7 +138,7 @@ export type LocalPreviewProposalSnapshotV1 = Readonly<{
   resolution: LocalPreviewProposalResolutionStateV1;
 }>;
 
-export type LocalPreviewProposalUndoFrameV1 = Readonly<{
+type LocalPreviewProposalUndoFrameV1 = Readonly<{
   actionId: string;
   before: LocalPreviewProposalSnapshotV1;
 }>;
@@ -155,7 +155,7 @@ const exactReleaseEntrySchemaV1 = z.strictObject({
   defaultEnabled: z.boolean(),
 });
 
-export const localPreviewExactReleaseSchemaV1 = z.strictObject({
+const localPreviewExactReleaseSchemaV1 = z.strictObject({
   packageId: packageIdSchemaV1,
   packageType: z.enum(['dlc', 'mod']),
   version: packageVersionSchema,
@@ -183,7 +183,7 @@ export type LocalPreviewExactReleaseV1 = z.infer<
   typeof localPreviewExactReleaseSchemaV1
 >;
 
-export const localPreviewResolvedPackageSelectionSchemaV1 = z.strictObject({
+const localPreviewResolvedPackageSelectionSchemaV1 = z.strictObject({
   packageId: packageIdSchemaV1,
   packageType: z.enum(['dlc', 'mod']),
   version: packageVersionSchema,
@@ -241,7 +241,7 @@ export type LocalPreviewResolutionResultV1 = z.infer<
   typeof localPreviewResolutionResultSchemaV1
 >;
 
-export const LocalPreviewResolutionRequestSchemaVersion = 1 as const;
+const LocalPreviewResolutionRequestSchemaVersion = 1 as const;
 
 const localPreviewComponentCandidateSchemaV1 = z.strictObject({
   componentId: componentIdSchema,
@@ -346,7 +346,7 @@ export type LocalPreviewResolverPortV1 = Readonly<{
     Promise<LocalPreviewResolutionResultV1>;
 }>;
 
-export const localPreviewReleaseDefaultsResultSchemaV1 = z.discriminatedUnion(
+const localPreviewReleaseDefaultsResultSchemaV1 = z.discriminatedUnion(
   'status',
   [
     z.object({
@@ -371,12 +371,12 @@ export type LocalPreviewReleaseDefaultsResultV1 = z.infer<
 >;
 
 /** Authenticated ReleaseDocument hydration stays outside the WASM solver port. */
-export type LocalPreviewReleaseDefaultsPortV1 = Readonly<{
+type LocalPreviewReleaseDefaultsPortV1 = Readonly<{
   hydrate(selections: readonly LocalPreviewResolvedPackageSelectionV1[]):
     Promise<LocalPreviewReleaseDefaultsResultV1>;
 }>;
 
-export const localPreviewProposalActionSchemaV1 = z.discriminatedUnion('kind', [
+const localPreviewProposalActionSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('add-package'),
     packageId: packageIdSchemaV1,
@@ -464,7 +464,7 @@ export type LocalPreviewDirectSwitchActionV1 = z.infer<
   typeof localPreviewDirectSwitchActionSchemaV1
 >;
 
-export type LocalPreviewProposalInvariantErrorCode =
+type LocalPreviewProposalInvariantErrorCode =
   | 'ACTION_INVALID'
   | 'ACTION_ID_REUSED'
   | 'CARD_CONTEXT_UNSUPPORTED'

@@ -22,7 +22,7 @@ import {
   type ReactNode,
 } from 'react';
 
-import { resolveWorkshopEmbedMode } from './useWorkshopEmbedMode';
+import { resolveEmbedMode } from './use-embed-mode';
 
 export function normalizeWorkshopReturnTo(value: string): string {
   const normalized = normalizeAuthReturnTo(value);
@@ -93,7 +93,7 @@ export function WorkshopBrowserAuthProvider({
 
   useEffect(() => {
     facade.setSurface(
-      resolveWorkshopEmbedMode(window) === 'independent'
+      resolveEmbedMode(window) === 'independent'
         ? 'workshop-top-level'
         : 'workshop-tavern-iframe',
     );

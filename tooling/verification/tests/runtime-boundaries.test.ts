@@ -51,7 +51,7 @@ const forbiddenRuntimeFiles = [
   'apps/workshop/src/modules/local-preview/client/tavern-bridge.ts',
   'apps/workshop/src/modules/local-preview/client/session.ts',
   'apps/workshop/src/modules/local-preview/ui/components/',
-  'apps/workshop/src/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker.tsx',
+  'apps/workshop/src/modules/local-preview/ui/panel/TavernSnapshotPicker.tsx',
   'apps/workshop/src/modules/local-preview/ui/session/create-session.ts',
   'apps/workshop/src/modules/local-preview/worker/',
 ] as const;
@@ -93,6 +93,12 @@ const oldAuthoringAggregateFiles = [
   'apps/workshop/src/modules/authoring/server/request-service.ts',
   'apps/workshop/src/modules/authoring/server/runtime.ts',
   'apps/workshop/src/modules/authoring/server/service.ts',
+] as const;
+
+const authoringPackageAndAssetFiles = [
+  'apps/workshop/src/modules/authoring/server/asset-mutations.ts',
+  'apps/workshop/src/modules/authoring/server/drizzle-persistence.ts',
+  'apps/workshop/src/modules/authoring/server/package-mutations.ts',
 ] as const;
 
 const oldReviewOperationalFiles = [
@@ -154,6 +160,26 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     ],
   },
   {
+    group: 'G1',
+    boundary: 'Draft Diff and Resolution Preview reads use read-only identity',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/diff/route.ts',
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/resolution-preview/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/app/workshop/_lib/request-identity-runtime.ts',
+      'apps/workshop/src/modules/identity/server/drizzle-profile-persistence.ts',
+      'apps/workshop/src/modules/registry/server/governance/',
+      'apps/workshop/src/modules/registry/server/metadata-queue-publisher.ts',
+      'apps/workshop/src/modules/registry/server/publication/',
+      ...validationExecutionFiles,
+      ...authoringPackageAndAssetFiles,
+      'apps/workshop/src/modules/authoring/server/drizzle-draft-write.ts',
+      'apps/workshop/src/modules/authoring/server/section-mutations.ts',
+      'apps/workshop/src/modules/content/server/resource-references/',
+    ],
+  },
+  {
     group: 'G2',
     boundary: 'Validation status reads stay outside execution, writers, and Workflow',
     entryFiles: [
@@ -170,6 +196,20 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/validation/workflow/',
     ],
     forbiddenImports: ['#resolver-wasm'],
+  },
+  {
+    group: 'G2',
+    boundary: 'Validation requests admit and promote without executable rules',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/validation-runs/route.ts',
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/submissions/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/modules/validation/server/active-ruleset.ts',
+      'apps/workshop/src/modules/validation/server/execution-runtime.ts',
+      'apps/workshop/src/modules/validation/server/rules/',
+      'apps/workshop/src/modules/validation/workflow/',
+    ],
   },
   {
     group: 'G3',
@@ -192,6 +232,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/authoring/server/drizzle-registry-relation-catalog.ts',
       'apps/workshop/src/modules/authoring/server/registry-relation-catalog.ts',
       ...oldAuthoringAggregateFiles,
+      ...authoringPackageAndAssetFiles,
       'apps/workshop/src/modules/authoring/ui/editor/',
       'apps/workshop/src/modules/content/server/resource-references/',
       'apps/workshop/src/platform/maintenance/',
@@ -232,8 +273,38 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/authoring/server/drizzle-registry-relation-catalog.ts',
       'apps/workshop/src/modules/authoring/server/registry-relation-catalog.ts',
       ...oldAuthoringAggregateFiles,
+      ...authoringPackageAndAssetFiles,
       'apps/workshop/src/modules/content/server/resource-references/',
       'apps/workshop/src/platform/maintenance/',
+    ],
+    forbiddenImports: ['postcss', 'postcss-value-parser'],
+  },
+  {
+    group: 'G4',
+    boundary: 'relations mutation stays outside package deletion cleanup and asset rewrites',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/relations/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/modules/authoring/server/drizzle-publication-cleanup.ts',
+      'apps/workshop/src/modules/authoring/server/drizzle-registry-cleanup.ts',
+      ...oldAuthoringAggregateFiles,
+      ...authoringPackageAndAssetFiles,
+      'apps/workshop/src/modules/content/server/resource-references/',
+      'apps/workshop/src/platform/maintenance/',
+    ],
+    forbiddenImports: ['postcss', 'postcss-value-parser'],
+  },
+  {
+    group: 'G4',
+    boundary: 'package version and deletion routes stay outside asset reference rewrites',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/authoring/packages/[packageRecordId]/route.ts',
+      'apps/workshop/src/app/workshop/api/authoring/packages/[packageRecordId]/next-version/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/modules/authoring/server/asset-mutations.ts',
+      'apps/workshop/src/modules/content/server/resource-references/',
     ],
     forbiddenImports: ['postcss', 'postcss-value-parser'],
   },
@@ -304,9 +375,9 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     group: 'G6',
     boundary: 'route-facing Review clients avoid broad barrels, Tavern, and editor UI',
     entryFiles: [
-      'apps/workshop/src/modules/review/ui/data/ReviewQueueData.tsx',
-      'apps/workshop/src/modules/review/ui/data/ReviewSubmissionData.tsx',
-      'apps/workshop/src/modules/review/ui/data/ReviewPublicationData.tsx',
+      'apps/workshop/src/modules/review/ui/data/QueueData.tsx',
+      'apps/workshop/src/modules/review/ui/data/SubmissionData.tsx',
+      'apps/workshop/src/modules/review/ui/data/PublicationData.tsx',
       'apps/workshop/src/app/workshop/[locale]/(site)/(private)/review/error.tsx',
     ],
     forbiddenFiles: [
@@ -315,7 +386,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/review/ui/client/index.ts',
       'apps/workshop/src/modules/review/ui/data/index.ts',
       'apps/workshop/src/modules/review/ui/index.ts',
-      'apps/workshop/src/modules/shell/ui/WorkshopTavernConnectionBadge.tsx',
+      'apps/workshop/src/modules/shell/ui/TavernSessionControls.tsx',
       'apps/workshop/src/modules/shell/ui/WorkshopTavernLauncher.tsx',
     ],
     forbiddenImports: [

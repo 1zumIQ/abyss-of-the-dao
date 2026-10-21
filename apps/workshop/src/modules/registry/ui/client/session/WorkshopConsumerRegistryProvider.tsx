@@ -42,7 +42,7 @@ const INITIAL_SESSION_SNAPSHOT = Object.freeze({
   sessionRevision: 0,
 }) satisfies DeferredWorkshopConsumerRegistrySessionSnapshot;
 
-export type WorkshopConsumerRegistrySessionFactory =
+type WorkshopConsumerRegistrySessionFactory =
   () => WorkshopConsumerRegistrySessionPort;
 
 class DeferredWorkshopConsumerRegistrySession

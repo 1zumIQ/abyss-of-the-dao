@@ -3,10 +3,7 @@ import type {
   ApplauseVersionKey as VersionKey,
 } from '@daoyuan/catalog/applause/domain';
 import {
-  createApplauseHostAnchorMessage,
-  createApplauseHostDismissMessage,
-  createApplauseHostGestureMessage,
-  createApplauseHostReleaseMessage,
+  createApplauseHostMessage,
   decodeApplauseEmbedMessage,
   encodeApplauseHostMessage,
   hasApplauseEmbedMessageSource,
@@ -16,6 +13,7 @@ import {
   type ApplauseEmbedSurface,
   type ApplauseEmbedTarget,
   type ApplauseHostMessage,
+  type ApplauseMessageOwner,
 } from '@daoyuan/catalog/applause/protocol';
 import {
   createExternalAuthHostBridge,
@@ -99,7 +97,7 @@ export interface ApplauseSurfaceRuntimePort {
   unregister(element: DaoyuanApplauseElementPort): void;
 }
 
-export type ApplauseSurfaceRuntimeHost = {
+type ApplauseSurfaceRuntimeHost = {
   appOrigin: string;
   runtime: ApplauseSurfaceRuntimePort;
 };
@@ -224,15 +222,14 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     }
 
     const active = this.active;
-    const message = createApplauseHostGestureMessage(
-      this.channelId,
-      active.ownerId,
-      active.revision,
-      this.getAnchor(element),
-      this.getIntent(element, intent),
-      gestureStarts(intent) ? toTarget(config) : undefined,
-    );
-    this.sendOrQueue(message);
+    this.sendOrQueue(createApplauseHostMessage(this.owner(active), {
+      type: 'gesture',
+      payload: {
+        anchor: this.getAnchor(element),
+        intent: this.getIntent(element, intent),
+        ...(gestureStarts(intent) ? { target: toTarget(config) } : {}),
+      },
+    }));
   }
 
   continueGesture(
@@ -240,22 +237,18 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     intent: ApplauseEmbedGestureIntent,
   ): void {
     if (!this.isActive(element)) return;
-    this.sendOrQueue(createApplauseHostGestureMessage(
-      this.channelId,
-      element.ownerId,
-      element.revision,
-      this.getAnchor(element),
-      this.getIntent(element, intent),
-    ));
+    this.sendOrQueue(createApplauseHostMessage(this.owner(element), {
+      type: 'gesture',
+      payload: {
+        anchor: this.getAnchor(element),
+        intent: this.getIntent(element, intent),
+      },
+    }));
   }
 
   cancelFor(element: DaoyuanApplauseElementPort): void {
     if (!this.isActive(element)) return;
-    this.post(createApplauseHostDismissMessage(
-      this.channelId,
-      element.ownerId,
-      element.revision,
-    ));
+    this.post(createApplauseHostMessage(this.owner(element), { type: 'dismiss' }));
     this.hideSurface();
     this.releaseActive(false);
   }
@@ -458,13 +451,17 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   private readonly publishAnchor = () => {
     const active = this.active;
     if (!active || this.state !== 'ready') return;
-    this.post(createApplauseHostAnchorMessage(
-      this.channelId,
-      active.ownerId,
-      active.revision,
-      this.getAnchor(active.element),
-    ));
+    this.post(createApplauseHostMessage(this.owner(active), {
+      type: 'anchor',
+      payload: this.getAnchor(active.element),
+    }));
   };
+
+  private owner(
+    { ownerId, revision }: Pick<ActiveOwner, 'ownerId' | 'revision'>,
+  ): ApplauseMessageOwner {
+    return { channelId: this.channelId, ownerId, revision };
+  }
 
   private getAnchor(element: DaoyuanApplauseElementPort): ApplauseEmbedAnchor {
     return translateApplauseAnchor(
@@ -489,11 +486,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     const active = this.active;
     if (!active) return;
     if (notifyFrame) {
-      this.post(createApplauseHostReleaseMessage(
-        this.channelId,
-        active.ownerId,
-        active.revision,
-      ));
+      this.post(createApplauseHostMessage(this.owner(active), { type: 'release' }));
     }
     this.pending = undefined;
     this.active = undefined;

@@ -57,6 +57,7 @@ import {
 import type {
   WorkshopCleanupAdministrationEnvironment,
   WorkshopCleanupAdministrationPersistence,
+  WorkshopCleanupReprocessRecord,
 } from './persistence';
 
 const RECONCILIATION_WINDOW_MS = 2 * 60 * 60 * 1_000;
@@ -540,15 +541,14 @@ async function queryPublicationIssues(
   });
 }
 
+const singleIssue = { cursor: null, limit: 1 } as const;
+
 export async function readOldestOverdueUploadCleanupIssue(
   transaction: WorkshopDatabaseTransaction,
   environment: WorkshopCleanupAdministrationEnvironment,
   now: Date,
 ): Promise<WorkshopUploadCleanupItemV1 | null> {
-  return (await queryUploadIssues(transaction, environment, now, {
-    cursor: null,
-    limit: 1,
-  })).items[0] ?? null;
+  return (await queryUploadIssues(transaction, environment, now, singleIssue)).items[0] ?? null;
 }
 
 export async function readOldestOverduePrivateObjectCleanupIssue(
@@ -556,10 +556,7 @@ export async function readOldestOverduePrivateObjectCleanupIssue(
   environment: WorkshopCleanupAdministrationEnvironment,
   now: Date,
 ): Promise<WorkshopPrivateObjectCleanupItemV1 | null> {
-  return (await queryPrivateObjectIssues(transaction, environment, now, {
-    cursor: null,
-    limit: 1,
-  })).items[0] ?? null;
+  return (await queryPrivateObjectIssues(transaction, environment, now, singleIssue)).items[0] ?? null;
 }
 
 export async function readOldestOverduePublicationCleanupIssue(
@@ -567,10 +564,7 @@ export async function readOldestOverduePublicationCleanupIssue(
   environment: WorkshopCleanupAdministrationEnvironment,
   now: Date,
 ): Promise<WorkshopPublicationCleanupItemV1 | null> {
-  return (await queryPublicationIssues(transaction, environment, now, {
-    cursor: null,
-    limit: 1,
-  })).items[0] ?? null;
+  return (await queryPublicationIssues(transaction, environment, now, singleIssue)).items[0] ?? null;
 }
 
 type AuditExpectation = Readonly<
@@ -699,379 +693,223 @@ async function insertAudit(
   });
 }
 
-export function createDrizzleWorkshopCleanupAdministrationPersistence():
+type ReprocessTarget<Resource, View> = Readonly<{
+  expectation: AuditExpectation;
+  topic: 'asset_expiry' | 'asset_gc' | 'publication_cleanup';
+  /** Locks the resource row in the record's environment. */
+  lockResource: () => Promise<Resource | undefined>;
+  isCompleted: (resource: Resource) => boolean;
+  prepareSchedule?: (resource: Resource) => Promise<void>;
+  readView: () => Promise<View | undefined>;
+  schedule: (outboxId: string) => Promise<Readonly<{ outboxId: string; created: boolean }>>;
+  readSubjectProfileId: (resource: Resource) => Promise<string | null>;
+  encodeAudit: (outboxId: string) => unknown;
+}>;
+
+function reprocessResult<View>(
+  result: 'completed' | 'already_scheduled' | 'reprocessing_scheduled',
+  view: View | null,
+  createdOutboxId: string | null = null,
+) {
+  return Object.freeze({
+    data: Object.freeze({ result, view }),
+    createdOutboxId,
+  });
+}
+
+async function reprocessCleanup<Resource, View>(
+  transaction: WorkshopDatabaseTransaction,
+  record: WorkshopCleanupReprocessRecord,
+  target: ReprocessTarget<Resource, View>,
+) {
+  const readReplay = (lock: boolean) => readAuditReplay(
+    transaction,
+    record.clientRequestId,
+    record.actor.profileId,
+    target.expectation,
+    lock,
+  );
+  if (await readReplay(false)) {
+    return reprocessResult('reprocessing_scheduled', await target.readView() ?? null);
+  }
+  const resource = await target.lockResource();
+  if (!resource) throw notFound();
+  await lockMutationIdentity(transaction, record.clientRequestId);
+  if (await readReplay(true)) {
+    return reprocessResult('reprocessing_scheduled', await target.readView() ?? null);
+  }
+  if (target.isCompleted(resource)) return reprocessResult<View>('completed', null);
+  await target.prepareSchedule?.(resource);
+  if (await readPendingOutbox(transaction, target.topic, target.expectation.resourceId)) {
+    return reprocessResult('already_scheduled', await target.readView() ?? null);
+  }
+  const viewBefore = await target.readView();
+  if (!viewBefore) throw stateConflict();
+  const scheduled = await target.schedule(record.outboxId);
+  if (!scheduled.created) return reprocessResult('already_scheduled', viewBefore);
+  await insertAudit(transaction, {
+    actorProfileId: record.actor.profileId,
+    subjectProfileId: await target.readSubjectProfileId(resource),
+    clientRequestId: record.clientRequestId,
+    eventType: eventTypeFor(target.expectation),
+    detailsEnvelope: target.encodeAudit(scheduled.outboxId),
+    occurredAt: record.now,
+  });
+  return reprocessResult(
+    'reprocessing_scheduled',
+    await target.readView() ?? viewBefore,
+    scheduled.outboxId,
+  );
+}
+
+export function createDrizzleCleanupAdministrationPersistence():
 WorkshopCleanupAdministrationPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     listUploadCleanup: queryUploadIssues,
     listPrivateObjectCleanup: queryPrivateObjectIssues,
     listPublicationCleanup: queryPublicationIssues,
 
-    async reprocessUploadCleanup(transaction, uploadIntentId, record) {
-      const expectation = { kind: 'upload', resourceId: uploadIntentId } as const;
-      const replay = await readAuditReplay(
-        transaction,
-        record.clientRequestId,
-        record.actor.profileId,
-        expectation,
-        false,
-      );
-      if (replay) {
-        const view = (await queryUploadIssues(transaction, record.environment, record.now, {
-          cursor: null,
-          limit: 1,
-        }, uploadIntentId)).items[0] ?? null;
-        return Object.freeze({
-          data: Object.freeze({ result: 'reprocessing_scheduled' as const, view }),
-          createdOutboxId: null,
-        });
-      }
-
-      const [intent] = await transaction.select({
-        ownerProfileId: workshopImageUploadIntents.ownerProfileId,
-        state: workshopImageUploadIntents.state,
-      }).from(workshopImageUploadIntents).where(and(
-        eq(workshopImageUploadIntents.uploadIntentId, uploadIntentId),
-        eq(workshopImageUploadIntents.environment, record.environment),
-      )).limit(1).for('update');
-      if (!intent) throw notFound();
-      await lockMutationIdentity(transaction, record.clientRequestId);
-      const lockedReplay = await readAuditReplay(
-        transaction,
-        record.clientRequestId,
-        record.actor.profileId,
-        expectation,
-        true,
-      );
-      if (lockedReplay) {
-        const view = (await queryUploadIssues(transaction, record.environment, record.now, {
-          cursor: null,
-          limit: 1,
-        }, uploadIntentId)).items[0] ?? null;
-        return Object.freeze({
-          data: Object.freeze({ result: 'reprocessing_scheduled' as const, view }),
-          createdOutboxId: null,
-        });
-      }
-      if (
-        intent.state === 'attached'
-        || intent.state === 'failed'
-        || intent.state === 'expired'
-      ) {
-        return Object.freeze({
-          data: Object.freeze({ result: 'completed' as const, view: null }),
-          createdOutboxId: null,
-        });
-      }
-      const pending = await readPendingOutbox(transaction, 'asset_expiry', uploadIntentId);
-      if (pending) {
-        const view = (await queryUploadIssues(transaction, record.environment, record.now, {
-          cursor: null,
-          limit: 1,
-        }, uploadIntentId)).items[0] ?? null;
-        return Object.freeze({
-          data: Object.freeze({ result: 'already_scheduled' as const, view }),
-          createdOutboxId: null,
-        });
-      }
-      const viewBefore = (await queryUploadIssues(
-        transaction,
-        record.environment,
-        record.now,
-        { cursor: null, limit: 1 },
-        uploadIntentId,
-      )).items[0];
-      if (!viewBefore) throw stateConflict();
-      const scheduled = await scheduleAssetExpiryCleanup(transaction, {
-        outboxId: record.outboxId,
-        uploadIntentId,
-        availableAt: record.now,
-      });
-      if (!scheduled.created) {
-        return Object.freeze({
-          data: Object.freeze({ result: 'already_scheduled' as const, view: viewBefore }),
-          createdOutboxId: null,
-        });
-      }
-      await insertAudit(transaction, {
-        actorProfileId: record.actor.profileId,
-        subjectProfileId: intent.ownerProfileId,
-        clientRequestId: record.clientRequestId,
-        eventType: WORKSHOP_UPLOAD_EXPIRY_REPROCESS_EVENT_TYPE,
-        detailsEnvelope: uploadExpiryReprocessAuditCodec.encode({
+    reprocessUploadCleanup(transaction, uploadIntentId, record) {
+      return reprocessCleanup(transaction, record, {
+        expectation: { kind: 'upload', resourceId: uploadIntentId },
+        topic: 'asset_expiry',
+        async lockResource() {
+          const [intent] = await transaction.select({
+            ownerProfileId: workshopImageUploadIntents.ownerProfileId,
+            state: workshopImageUploadIntents.state,
+          }).from(workshopImageUploadIntents).where(and(
+            eq(workshopImageUploadIntents.uploadIntentId, uploadIntentId),
+            eq(workshopImageUploadIntents.environment, record.environment),
+          )).limit(1).for('update');
+          return intent;
+        },
+        isCompleted: (intent) => (
+          intent.state === 'attached'
+          || intent.state === 'failed'
+          || intent.state === 'expired'
+        ),
+        readView: async () => (await queryUploadIssues(
+          transaction,
+          record.environment,
+          record.now,
+          singleIssue,
+          uploadIntentId,
+        )).items[0],
+        schedule: (outboxId) => scheduleAssetExpiryCleanup(transaction, {
+          outboxId,
+          uploadIntentId,
+          availableAt: record.now,
+        }),
+        readSubjectProfileId: async (intent) => intent.ownerProfileId,
+        encodeAudit: (outboxId) => uploadExpiryReprocessAuditCodec.encode({
           clientRequestId: record.clientRequestId,
           uploadIntentId,
-          outboxId: scheduled.outboxId,
+          outboxId,
         }),
-        occurredAt: record.now,
-      });
-      const view = (await queryUploadIssues(transaction, record.environment, record.now, {
-        cursor: null,
-        limit: 1,
-      }, uploadIntentId)).items[0] ?? viewBefore;
-      return Object.freeze({
-        data: Object.freeze({ result: 'reprocessing_scheduled' as const, view }),
-        createdOutboxId: scheduled.outboxId,
       });
     },
 
-    async reprocessPrivateObjectCleanup(transaction, privateObjectId, record) {
-      const expectation = { kind: 'private-object', resourceId: privateObjectId } as const;
-      const replay = await readAuditReplay(
-        transaction,
-        record.clientRequestId,
-        record.actor.profileId,
-        expectation,
-        false,
-      );
-      if (replay) {
-        const view = (await queryPrivateObjectIssues(
+    reprocessPrivateObjectCleanup(transaction, privateObjectId, record) {
+      return reprocessCleanup(transaction, record, {
+        expectation: { kind: 'private-object', resourceId: privateObjectId },
+        topic: 'asset_gc',
+        async lockResource() {
+          const [object] = await transaction.select({
+            ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
+            state: workshopPrivateImageObjects.state,
+            referenceCount: workshopPrivateImageObjects.referenceCount,
+            unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
+          }).from(workshopPrivateImageObjects).where(and(
+            eq(workshopPrivateImageObjects.privateObjectId, privateObjectId),
+            eq(workshopPrivateImageObjects.environment, record.environment),
+          )).limit(1).for('update');
+          return object;
+        },
+        isCompleted: (object) => (
+          object.state === 'deleted'
+          || (object.state === 'active' && object.referenceCount > 0)
+        ),
+        async prepareSchedule(object) {
+          if (
+            object.state === 'active'
+            && object.referenceCount === 0
+            && object.unreferencedAt !== null
+            && !await transitionDisposablePrivateImageToPendingDelete(
+              transaction,
+              privateObjectId,
+              record.now,
+            )
+          ) {
+            throw stateConflict();
+          }
+        },
+        readView: async () => (await queryPrivateObjectIssues(
           transaction,
           record.environment,
           record.now,
-          { cursor: null, limit: 1 },
+          singleIssue,
           privateObjectId,
-        )).items[0] ?? null;
-        return Object.freeze({
-          data: Object.freeze({ result: 'reprocessing_scheduled' as const, view }),
-          createdOutboxId: null,
-        });
-      }
-
-      const [object] = await transaction.select({
-        ownerProfileId: workshopPrivateImageObjects.ownerProfileId,
-        state: workshopPrivateImageObjects.state,
-        referenceCount: workshopPrivateImageObjects.referenceCount,
-        unreferencedAt: workshopPrivateImageObjects.unreferencedAt,
-      }).from(workshopPrivateImageObjects).where(and(
-        eq(workshopPrivateImageObjects.privateObjectId, privateObjectId),
-        eq(workshopPrivateImageObjects.environment, record.environment),
-      )).limit(1).for('update');
-      if (!object) throw notFound();
-      await lockMutationIdentity(transaction, record.clientRequestId);
-      const lockedReplay = await readAuditReplay(
-        transaction,
-        record.clientRequestId,
-        record.actor.profileId,
-        expectation,
-        true,
-      );
-      if (lockedReplay) {
-        const view = (await queryPrivateObjectIssues(
-          transaction,
-          record.environment,
-          record.now,
-          { cursor: null, limit: 1 },
+        )).items[0],
+        schedule: (outboxId) => scheduleAssetGcCleanup(transaction, {
+          outboxId,
           privateObjectId,
-        )).items[0] ?? null;
-        return Object.freeze({
-          data: Object.freeze({ result: 'reprocessing_scheduled' as const, view }),
-          createdOutboxId: null,
-        });
-      }
-      const completed = object.state === 'deleted'
-        || (object.state === 'active' && object.referenceCount > 0);
-      if (completed) {
-        return Object.freeze({
-          data: Object.freeze({ result: 'completed' as const, view: null }),
-          createdOutboxId: null,
-        });
-      }
-      if (
-        object.state === 'active'
-        && object.referenceCount === 0
-        && object.unreferencedAt !== null
-        && !await transitionDisposablePrivateImageToPendingDelete(
-          transaction,
-          privateObjectId,
-          record.now,
-        )
-      ) {
-        throw stateConflict();
-      }
-      const pending = await readPendingOutbox(transaction, 'asset_gc', privateObjectId);
-      if (pending) {
-        const view = (await queryPrivateObjectIssues(
-          transaction,
-          record.environment,
-          record.now,
-          { cursor: null, limit: 1 },
-          privateObjectId,
-        )).items[0] ?? null;
-        return Object.freeze({
-          data: Object.freeze({ result: 'already_scheduled' as const, view }),
-          createdOutboxId: null,
-        });
-      }
-      const viewBefore = (await queryPrivateObjectIssues(
-        transaction,
-        record.environment,
-        record.now,
-        { cursor: null, limit: 1 },
-        privateObjectId,
-      )).items[0];
-      if (!viewBefore) throw stateConflict();
-      const scheduled = await scheduleAssetGcCleanup(transaction, {
-        outboxId: record.outboxId,
-        privateObjectId,
-        availableAt: record.now,
-      });
-      if (!scheduled.created) {
-        return Object.freeze({
-          data: Object.freeze({ result: 'already_scheduled' as const, view: viewBefore }),
-          createdOutboxId: null,
-        });
-      }
-      await insertAudit(transaction, {
-        actorProfileId: record.actor.profileId,
-        subjectProfileId: object.ownerProfileId,
-        clientRequestId: record.clientRequestId,
-        eventType: WORKSHOP_PRIVATE_OBJECT_GC_REPROCESS_EVENT_TYPE,
-        detailsEnvelope: privateObjectGcReprocessAuditCodec.encode({
+          availableAt: record.now,
+        }),
+        readSubjectProfileId: async (object) => object.ownerProfileId,
+        encodeAudit: (outboxId) => privateObjectGcReprocessAuditCodec.encode({
           clientRequestId: record.clientRequestId,
           privateObjectId,
-          outboxId: scheduled.outboxId,
+          outboxId,
         }),
-        occurredAt: record.now,
-      });
-      const view = (await queryPrivateObjectIssues(
-        transaction,
-        record.environment,
-        record.now,
-        { cursor: null, limit: 1 },
-        privateObjectId,
-      )).items[0] ?? viewBefore;
-      return Object.freeze({
-        data: Object.freeze({ result: 'reprocessing_scheduled' as const, view }),
-        createdOutboxId: scheduled.outboxId,
       });
     },
 
-    async reprocessPublicationCleanup(transaction, cleanupBatchId, record) {
-      const expectation = { kind: 'publication', resourceId: cleanupBatchId } as const;
-      const replay = await readAuditReplay(
-        transaction,
-        record.clientRequestId,
-        record.actor.profileId,
-        expectation,
-        false,
-      );
-      if (replay) {
-        const view = (await queryPublicationIssues(
+    reprocessPublicationCleanup(transaction, cleanupBatchId, record) {
+      return reprocessCleanup(transaction, record, {
+        expectation: { kind: 'publication', resourceId: cleanupBatchId },
+        topic: 'publication_cleanup',
+        async lockResource() {
+          const [batch] = await transaction.select({
+            sourcePackageRecordId: workshopBlobCleanupBatches.sourcePackageRecordId,
+            status: workshopBlobCleanupBatches.status,
+            failureEnvelope: workshopBlobCleanupBatches.failureEnvelope,
+            failureHash: workshopBlobCleanupBatches.failureHash,
+          }).from(workshopBlobCleanupBatches).where(and(
+            eq(workshopBlobCleanupBatches.cleanupBatchId, cleanupBatchId),
+            eq(workshopBlobCleanupBatches.environment, record.environment),
+          )).limit(1).for('update');
+          if (batch) {
+            decodePublicationFailureEvidence(batch.failureEnvelope, batch.failureHash);
+          }
+          return batch;
+        },
+        isCompleted: (batch) => batch.status === 'succeeded',
+        readView: async () => (await queryPublicationIssues(
           transaction,
           record.environment,
           record.now,
-          { cursor: null, limit: 1 },
+          singleIssue,
           cleanupBatchId,
-        )).items[0] ?? null;
-        return Object.freeze({
-          data: Object.freeze({ result: 'reprocessing_scheduled' as const, view }),
-          createdOutboxId: null,
-        });
-      }
-
-      const [batch] = await transaction.select({
-        sourcePackageRecordId: workshopBlobCleanupBatches.sourcePackageRecordId,
-        status: workshopBlobCleanupBatches.status,
-        failureEnvelope: workshopBlobCleanupBatches.failureEnvelope,
-        failureHash: workshopBlobCleanupBatches.failureHash,
-      }).from(workshopBlobCleanupBatches).where(and(
-        eq(workshopBlobCleanupBatches.cleanupBatchId, cleanupBatchId),
-        eq(workshopBlobCleanupBatches.environment, record.environment),
-      )).limit(1).for('update');
-      if (!batch) throw notFound();
-      decodePublicationFailureEvidence(batch.failureEnvelope, batch.failureHash);
-      await lockMutationIdentity(transaction, record.clientRequestId);
-      const lockedReplay = await readAuditReplay(
-        transaction,
-        record.clientRequestId,
-        record.actor.profileId,
-        expectation,
-        true,
-      );
-      if (lockedReplay) {
-        const view = (await queryPublicationIssues(
-          transaction,
-          record.environment,
-          record.now,
-          { cursor: null, limit: 1 },
+        )).items[0],
+        schedule: (outboxId) => schedulePublicationCleanup(transaction, {
+          outboxId,
           cleanupBatchId,
-        )).items[0] ?? null;
-        return Object.freeze({
-          data: Object.freeze({ result: 'reprocessing_scheduled' as const, view }),
-          createdOutboxId: null,
-        });
-      }
-      if (batch.status === 'succeeded') {
-        return Object.freeze({
-          data: Object.freeze({ result: 'completed' as const, view: null }),
-          createdOutboxId: null,
-        });
-      }
-      const pending = await readPendingOutbox(
-        transaction,
-        'publication_cleanup',
-        cleanupBatchId,
-      );
-      if (pending) {
-        const view = (await queryPublicationIssues(
-          transaction,
-          record.environment,
-          record.now,
-          { cursor: null, limit: 1 },
-          cleanupBatchId,
-        )).items[0] ?? null;
-        return Object.freeze({
-          data: Object.freeze({ result: 'already_scheduled' as const, view }),
-          createdOutboxId: null,
-        });
-      }
-      const viewBefore = (await queryPublicationIssues(
-        transaction,
-        record.environment,
-        record.now,
-        { cursor: null, limit: 1 },
-        cleanupBatchId,
-      )).items[0];
-      if (!viewBefore) throw stateConflict();
-      const scheduled = await schedulePublicationCleanup(transaction, {
-        outboxId: record.outboxId,
-        cleanupBatchId,
-        availableAt: record.now,
-      });
-      if (!scheduled.created) {
-        return Object.freeze({
-          data: Object.freeze({ result: 'already_scheduled' as const, view: viewBefore }),
-          createdOutboxId: null,
-        });
-      }
-      const [sourcePackage] = await transaction.select({
-        ownerProfileId: workshopPackages.ownerProfileId,
-      }).from(workshopPackages).where(eq(
-        workshopPackages.packageRecordId,
-        batch.sourcePackageRecordId,
-      )).limit(1);
-      await insertAudit(transaction, {
-        actorProfileId: record.actor.profileId,
-        subjectProfileId: sourcePackage?.ownerProfileId ?? null,
-        clientRequestId: record.clientRequestId,
-        eventType: WORKSHOP_PUBLICATION_CLEANUP_REPROCESS_EVENT_TYPE,
-        detailsEnvelope: publicationCleanupReprocessAuditCodec.encode({
+          availableAt: record.now,
+        }),
+        async readSubjectProfileId(batch) {
+          const [sourcePackage] = await transaction.select({
+            ownerProfileId: workshopPackages.ownerProfileId,
+          }).from(workshopPackages).where(eq(
+            workshopPackages.packageRecordId,
+            batch.sourcePackageRecordId,
+          )).limit(1);
+          return sourcePackage?.ownerProfileId ?? null;
+        },
+        encodeAudit: (outboxId) => publicationCleanupReprocessAuditCodec.encode({
           clientRequestId: record.clientRequestId,
           cleanupBatchId,
-          outboxId: scheduled.outboxId,
+          outboxId,
         }),
-        occurredAt: record.now,
-      });
-      const view = (await queryPublicationIssues(
-        transaction,
-        record.environment,
-        record.now,
-        { cursor: null, limit: 1 },
-        cleanupBatchId,
-      )).items[0] ?? viewBefore;
-      return Object.freeze({
-        data: Object.freeze({ result: 'reprocessing_scheduled' as const, view }),
-        createdOutboxId: scheduled.outboxId,
       });
     },
   });

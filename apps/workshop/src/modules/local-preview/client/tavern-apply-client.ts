@@ -16,12 +16,12 @@ import type {
   WorkshopTavernApplyPlanDraftV1,
 } from './session';
 
-export type WorkshopTavernArtifactDownloadInputV1 = Readonly<{
+type WorkshopTavernArtifactDownloadInputV1 = Readonly<{
   release: WorkshopTavernReleaseIdentityV1;
   releaseDocumentBytes: Uint8Array;
 }>;
 
-export type WorkshopTavernApplyPreparationV1 = Readonly<{
+type WorkshopTavernApplyPreparationV1 = Readonly<{
   plan: WorkshopTavernApplyPlanV1;
   registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
   downloads: readonly WorkshopTavernArtifactDownloadInputV1[];

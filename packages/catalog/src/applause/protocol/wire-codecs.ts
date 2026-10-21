@@ -258,6 +258,5 @@ export function encodeApplauseErrorResponse(response: ApplauseErrorResponse) {
 
 export type EncodedApplauseWeeklyResponse = ReturnType<typeof encodeApplauseWeeklyResponse>;
 export type EncodedApplauseRankingResponse = ReturnType<typeof encodeApplauseRankingResponse>;
-export type EncodedApplausePostRequest = ReturnType<typeof encodeApplausePostRequest>;
 export type EncodedApplausePostResponse = ReturnType<typeof encodeApplausePostResponse>;
 export type EncodedApplauseErrorResponse = ReturnType<typeof encodeApplauseErrorResponse>;

@@ -217,7 +217,7 @@ export const registryAvailablePackageSchemaV1 = z.union([
   registryAvailableModPackageSchemaV1,
 ]);
 
-export const registryWithdrawnReleaseTombstoneSchemaV1 = z.strictObject({
+const registryWithdrawnReleaseTombstoneSchemaV1 = z.strictObject({
   version: packageVersionSchema,
   artifact: z.strictObject({ sha256: registrySha256Schema }),
   dependencies: registryRelationMapSchemaV1,
@@ -294,7 +294,7 @@ const registryWithdrawnPackageSchemaV2 = z.strictObject({
   });
 });
 export { registryWithdrawnPackageSchemaV2 };
-export const registryPackageSchemaV2 = z.union([registryAvailablePackageSchemaV2, registryWithdrawnPackageSchemaV2]);
+const registryPackageSchemaV2 = z.union([registryAvailablePackageSchemaV2, registryWithdrawnPackageSchemaV2]);
 const registryIndexObjectSchemaV2 = z.strictObject({
   schemaVersion: z.literal(2),
   cardManifests: z.array(registryCardManifestSchemaV1).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
@@ -312,14 +312,14 @@ export const registryIndexWireSchemaV3 = createRegistryLosslessCanonicalWireSche
 );
 export type RegistryAvailablePackageV3 = z.infer<typeof registryAvailablePackageSchemaV3>;
 export type RegistryPackageV3 = z.infer<typeof registryPackageSchemaV3>;
-export type RegistryIndexWireV3 = z.infer<typeof registryIndexWireSchemaV3>;
+type RegistryIndexWireV3 = z.infer<typeof registryIndexWireSchemaV3>;
 export const registryIndexWireSchemaV2 = createRegistryLosslessCanonicalWireSchema(
   registryIndexObjectSchemaV2, {maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES},
 );
 export type RegistryAvailablePackageReleaseV2 = z.infer<typeof registryAvailablePackageReleaseSchemaV2>;
 export type RegistryAvailablePackageV2 = z.infer<typeof registryAvailablePackageSchemaV2>;
-export type RegistryPackageV2 = z.infer<typeof registryPackageSchemaV2>;
-export type RegistryIndexWireV2 = z.infer<typeof registryIndexWireSchemaV2>;
+type RegistryPackageV2 = z.infer<typeof registryPackageSchemaV2>;
+type RegistryIndexWireV2 = z.infer<typeof registryIndexWireSchemaV2>;
 export function normalizeRegistryPackageV1(pkg: RegistryPackageV1): RegistryPackageV2 {
   return pkg.availability === 'withdrawn' ? pkg : { ...pkg, releases: pkg.releases.map(release => ({ ...release, counts: {...release.counts, openingPresets: 0} })) };
 }
@@ -572,7 +572,7 @@ const registryIndexObjectSchemaV4 = registryIndexCompactSchemaV4.superRefine((in
 export const registryIndexWireSchemaV4 = createRegistryLosslessCanonicalWireSchema(
   registryIndexObjectSchemaV4, { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
 );
-export type RegistryIndexWireV4 = z.infer<typeof registryIndexWireSchemaV4>;
+type RegistryIndexWireV4 = z.infer<typeof registryIndexWireSchemaV4>;
 
 function compactRegistryRelations(release: { dependencies: Record<string, string>; conflicts: Record<string, string> }) {
   return {
@@ -652,10 +652,10 @@ export type RegistryAvailablePackageV1 = z.infer<
   typeof registryAvailablePackageSchemaV1
 >;
 export type RegistryPackageV1 = z.infer<typeof registryPackageSchemaV1>;
-export type RegistryIndexWireV1 = z.infer<typeof registryIndexWireSchemaV1>;
+type RegistryIndexWireV1 = z.infer<typeof registryIndexWireSchemaV1>;
 export type RegistryIndexWireSchemaVersion = 1 | 2 | 3 | 4;
 export type RegistryIndex = Omit<RegistryIndexWireV3, 'openingDirectory'> & { openingDirectory: RegistryIndexWireV3['openingDirectory'] | null };
-export type DecodedRegistryIndex = Readonly<{
+type DecodedRegistryIndex = Readonly<{
   sourceSchemaVersion: RegistryIndexWireSchemaVersion;
   current: RegistryIndex;
 }>;

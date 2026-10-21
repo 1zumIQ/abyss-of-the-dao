@@ -16,13 +16,13 @@ export type RegistryCanonicalIdentity = RegistryCanonicalJson & Readonly<{
   sha256: string;
 }>;
 
-export type RegistryWireLineage =
+type RegistryWireLineage =
   | 'snapshot-descriptor'
   | 'registry-index'
   | 'release-document'
   | 'opening-directory';
 
-export type RegistryCanonicalWireBytesFailure =
+type RegistryCanonicalWireBytesFailure =
   | 'byte-limit-exceeded'
   | 'byte-length-mismatch'
   | 'invalid-utf8'
@@ -31,7 +31,7 @@ export type RegistryCanonicalWireBytesFailure =
   | 'non-canonical-json'
   | 'sha256-mismatch';
 
-export class RegistryCanonicalWireBytesVerificationError extends Error {
+class RegistryCanonicalWireBytesVerificationError extends Error {
   readonly code = 'REGISTRY_CANONICAL_WIRE_BYTES_INVALID' as const;
 
   constructor(
@@ -149,13 +149,13 @@ type RegistryCanonicalWireBytesVerificationBaseOptions = Readonly<{
   }>;
 }>;
 
-export type RegistryCanonicalWireBytesVerificationOptions<Output> =
+type RegistryCanonicalWireBytesVerificationOptions<Output> =
   RegistryCanonicalWireBytesVerificationBaseOptions & Readonly<{
     currentSchemaVersion: number;
     schema: z.ZodType<Output>;
   }>;
 
-export type RegistryVersionedCanonicalWireBytesVerificationOptions<
+type RegistryVersionedCanonicalWireBytesVerificationOptions<
   Version extends number,
   Current,
 > = RegistryCanonicalWireBytesVerificationBaseOptions & Readonly<{

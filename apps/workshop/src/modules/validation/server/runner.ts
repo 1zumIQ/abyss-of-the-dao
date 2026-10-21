@@ -39,7 +39,7 @@ const validationReportFindingFieldsSchemaV1 = validationFindingSchemaV1.omit({
   severity: true,
 });
 
-export const VALIDATION_RULE_TIMEOUT_MS = 5_000;
+const VALIDATION_RULE_TIMEOUT_MS = 5_000;
 
 export type ValidationRunnerFailureDiagnostics = Readonly<{
   kind: 'ValidationRuleExecutionError';
@@ -49,7 +49,7 @@ export type ValidationRunnerFailureDiagnostics = Readonly<{
   counters: Readonly<Record<string, number>>;
 }>;
 
-export type ValidationRunnerOptions = Readonly<{
+type ValidationRunnerOptions = Readonly<{
   /** Test seam; ignored outside NODE_ENV=test. */
   ruleTimeoutMs?: number;
   /** Persisted wall-clock deadline shared by every retry of the durable job. */
@@ -115,7 +115,7 @@ async function evaluateWithRuleDeadline<Value>(
   return value;
 }
 
-export type RunValidationRulesetInput = Readonly<{
+type RunValidationRulesetInput = Readonly<{
   validationRunId: string;
   snapshotId: string;
   snapshot: ValidationSnapshotDataV2;

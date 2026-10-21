@@ -12,7 +12,7 @@ import { LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1 } from './limits';
 
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
-export type LocalJsonPrimitive = null | boolean | number | string;
+type LocalJsonPrimitive = null | boolean | number | string;
 export type LocalJsonValue =
   | LocalJsonPrimitive
   | LocalJsonObject
@@ -20,7 +20,7 @@ export type LocalJsonValue =
 export interface LocalJsonObject {
   readonly [key: string]: LocalJsonValue;
 }
-export interface LocalJsonArray extends ReadonlyArray<LocalJsonValue> {
+interface LocalJsonArray extends ReadonlyArray<LocalJsonValue> {
   readonly length: number;
 }
 

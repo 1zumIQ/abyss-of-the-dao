@@ -6,8 +6,10 @@ import {
   WorkshopAuthoringError,
 } from '@/modules/authoring/domain/contracts';
 import { createWorkshopPackageDraft } from '@/modules/authoring/server/package-create';
-import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import {
+  runCommittedWorkshopMutation,
+  type WorkshopRequestIdentity,
+} from '@/modules/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { findPostgresError } from '@/platform/database/server/postgres-errors';
@@ -66,16 +68,15 @@ export function createWorkshopPackageCreateHttpHandlers(
     if (!parsed.ok) return parsed.response;
 
     try {
-      const outcome = await dependencies.requestIdentity.withMutationActor(
+      const created = await runCommittedWorkshopMutation(
+        dependencies.requestIdentity,
         request,
-        async (actor, transaction) => commitWorkshopProfileMutation(
-          await createWorkshopPackageDraft(actor, transaction, type, parsed.command),
-        ),
+        (actor, transaction) => createWorkshopPackageDraft(actor, transaction, type, parsed.command),
         dependencies.environment,
       );
       return workshopBrowserJsonResponse(workshopCreatedPackageDraftHttpResponseSchemaV1, {
         schemaVersion: WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
-        data: outcome.result,
+        data: created,
       }, { status: 201, headers: WORKSHOP_API_NO_STORE_HEADERS });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(

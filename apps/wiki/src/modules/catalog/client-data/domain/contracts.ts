@@ -10,8 +10,7 @@ import {
 } from '@daoyuan/catalog/versioning';
 import {
   createCurrentVersionedEnvelopeCodec,
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -87,16 +86,9 @@ const fortuneDescriptionsDataSchema = z.object({
     context,
   );
 });
-const fortuneDescriptionsEnvelopeSchema = createEnvelopeSchema(
-  FORTUNE_DESCRIPTIONS_SCHEMA_VERSION,
-  fortuneDescriptionsDataSchema,
-);
-
-export const fortuneDescriptionsCodec = createVersionedEnvelopeCodec({
+export const fortuneDescriptionsCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: FORTUNE_DESCRIPTIONS_SCHEMA_VERSION,
   dataSchema: fortuneDescriptionsDataSchema,
-  persistedSchema: fortuneDescriptionsEnvelopeSchema,
-  migrate: (persisted) => persisted.data,
 });
 
 export type FortuneDescriptionEntry = z.infer<typeof fortuneDescriptionEntrySchema>;

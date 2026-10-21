@@ -6,10 +6,12 @@
   "exports": {
     "./server": "./src/server/index.ts",
     "./image-normalizer": "./src/images/image-normalizer.ts",
+    "./image-normalizer-profile": "./src/images/image-normalizer-profile.ts",
     "./artifacts": "./src/artifacts.ts",
     "./search-metadata": "./generated/catalog/search-revisions.ts",
     "./paths": "./src/paths.ts",
-    "./term-summaries": "./src/term-summaries/generate.ts",
+    "./term-summaries": "./src/term-summaries/artifact.ts",
+    "./term-summaries/generate": "./src/term-summaries/generate.ts",
     "./workshop-card-manifests": "./src/workshop/card-manifests/index.ts",
     "./workshop-character-pools": "./src/workshop/card-manifests/character-pools.ts",
     "./opening": "./src/opening/index.ts",

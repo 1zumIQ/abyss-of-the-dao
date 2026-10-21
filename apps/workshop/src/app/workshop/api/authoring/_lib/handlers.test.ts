@@ -1,12 +1,21 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopAuthoringError } from '@/modules/authoring/domain/contracts';
-import type { WorkshopAuthoringRequestService } from '@/modules/authoring/server/request-service';
+import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopProfileMutation } from '@/modules/identity/server';
+import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import type { SanitizedWorkshopFailure } from '@/platform/observability';
 import { reportWorkshopServerFailure } from '@/platform/observability/server';
 import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
 import { createWorkshopAuthoringHttpHandlers } from './handlers';
+
+const operations = vi.hoisted(() => ({
+  createWorkshopNextVersionDraft: vi.fn(),
+  deleteWorkshopUnpublishedPackage: vi.fn(),
+}));
+
+vi.mock('@/modules/authoring/server/package-mutations', () => operations);
 
 const origin = 'https://daoyuan.example';
 const environment = Object.freeze({
@@ -16,6 +25,13 @@ const environment = Object.freeze({
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abe';
 const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ac5';
+const actor: WorkshopActor = {
+  profileId: '01890d57-02d8-7cc1-98a1-123456789aaa',
+  publisherId: `pub_v1_${'a'.repeat(32)}`,
+  status: 'active',
+  roles: [],
+};
+const transaction = {} as WorkshopDatabaseTransaction;
 
 function requestWith(method: string, pathname: string, body: unknown): Request {
   return new Request(`${origin}${pathname}`, {
@@ -33,39 +49,60 @@ function parameters(values: Readonly<Record<string, string>>) {
   return Promise.resolve(values);
 }
 
-function serviceWith(
-  overrides: Partial<WorkshopAuthoringRequestService> = {},
-): WorkshopAuthoringRequestService {
-  const unused = async (): Promise<never> => {
-    throw new Error('Unexpected Workshop authoring request operation');
-  };
-  return {
-    createNextVersionDraft: unused,
-    updateRelations: unused,
-    renameAsset: unused,
-    deleteAsset: unused,
-    deleteCover: unused,
-    deleteUnpublishedPackage: unused,
-    ...overrides,
-  };
+const events: string[] = [];
+const withMutationActor = vi.fn();
+const requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction> = {
+  readActor: vi.fn(async () => actor),
+  withExistingActor: vi.fn(async () => null),
+  async withMutationActor<Result>(
+    request: Request,
+    mutation: WorkshopProfileMutation<WorkshopDatabaseTransaction, Result>,
+    currentEnvironment?: Readonly<Record<string, string | undefined>>,
+  ) {
+    withMutationActor(request, mutation, currentEnvironment);
+    const decision = await mutation(actor, transaction);
+    if (decision.status === 'rollback') throw decision.error;
+    events.push('commit');
+    return { actor, created: false, lookupKeyRotated: false, result: decision.value };
+  },
+};
+const deferCleanupOutbox = vi.fn((outboxId: string) => {
+  events.push(`defer:${outboxId}`);
+});
+
+function handlersFor(
+  handlerEnvironment: Readonly<Record<string, string | undefined>> = environment,
+) {
+  return createWorkshopAuthoringHttpHandlers({
+    requestIdentity,
+    environment: handlerEnvironment,
+    deferCleanupOutbox,
+  });
 }
+
+beforeEach(() => {
+  events.length = 0;
+  withMutationActor.mockClear();
+  deferCleanupOutbox.mockClear();
+  operations.createWorkshopNextVersionDraft.mockReset();
+  operations.deleteWorkshopUnpublishedPackage.mockReset();
+});
 
 afterEach(() => installWorkshopFailureReporter(() => undefined));
 
 describe('Workshop authoring HTTP handlers', () => {
-  it('correlates a service initialization outage with a safe runtime phase', async () => {
+  it('correlates a package operation outage with a safe persistence phase', async () => {
     const reports: SanitizedWorkshopFailure[] = [];
     installWorkshopFailureReporter((error, context) => {
       const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
       if (report) reports.push(report);
       return report;
     });
-    const handlers = createWorkshopAuthoringHttpHandlers({
-      getRequestService: () => { throw new Error('private runtime configuration'); },
-      environment,
-    });
+    operations.deleteWorkshopUnpublishedPackage.mockRejectedValue(
+      new Error('private runtime configuration'),
+    );
 
-    const response = await handlers.deleteUnpublishedPackage(requestWith(
+    const response = await handlersFor().deleteUnpublishedPackage(requestWith(
       'DELETE', `/workshop/api/authoring/packages/${packageRecordId}`,
       { schemaVersion: 1, data: {} },
     ), parameters({ packageRecordId }));
@@ -76,39 +113,33 @@ describe('Workshop authoring HTTP handlers', () => {
       operation: 'delete_unpublished_package',
       httpStatus: 503,
       httpCode: 'SERVICE_UNAVAILABLE',
-      error: { phase: 'runtime_initialization', classification: 'unknown' },
+      error: { phase: 'draft_persistence', classification: 'unknown' },
     });
     expect(response.headers.get('X-Workshop-Failure-Id')).toBe(reports[0]!.failureId);
     expect(JSON.stringify(reports)).not.toContain('private runtime configuration');
     await expect(response.text()).resolves.not.toContain('private runtime configuration');
+    expect(deferCleanupOutbox).not.toHaveBeenCalled();
   });
 
-  it('checks the exact zone flag before body, service, session, or database work', async () => {
-    const getRequestService = vi.fn<() => WorkshopAuthoringRequestService>();
-    const handlers = createWorkshopAuthoringHttpHandlers({
-      getRequestService,
-      environment: {
-        DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE',
-        PUBLIC_SITE_ORIGIN: origin,
-      },
-    });
+  it('checks the exact zone flag before body, session, or database work', async () => {
     const request = requestWith(
       'POST',
       `/workshop/api/authoring/packages/${packageRecordId}/next-version`,
       { schemaVersion: 1, data: { clientRequestId } },
     );
 
-    const response = await handlers.createNextVersion(request, parameters({ packageRecordId }));
+    const response = await handlersFor({
+      DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE',
+      PUBLIC_SITE_ORIGIN: origin,
+    }).createNextVersion(request, parameters({ packageRecordId }));
 
     expect(response.status).toBe(404);
     expect(request.bodyUsed).toBe(false);
-    expect(getRequestService).not.toHaveBeenCalled();
+    expect(withMutationActor).not.toHaveBeenCalled();
   });
 
   it('assembles the next-version command from its package path locator', async () => {
-    const createNextVersionDraft = vi.fn<
-      WorkshopAuthoringRequestService['createNextVersionDraft']
-    >(async () => ({
+    operations.createWorkshopNextVersionDraft.mockResolvedValue({
       packageRecordId,
       packageId: `mod:pub_v1_${'a'.repeat(32)}.snow`,
       workItemId: '01890d57-02d8-7cc1-98a1-123456789ac0',
@@ -116,10 +147,6 @@ describe('Workshop authoring HTTP handlers', () => {
       revision: 0,
       baseReleaseId: '01890d57-02d8-7cc1-98a1-123456789ac4',
       baseVersion: '1.0.0',
-    }));
-    const handlers = createWorkshopAuthoringHttpHandlers({
-      getRequestService: () => serviceWith({ createNextVersionDraft }),
-      environment,
     });
     const request = requestWith(
       'POST',
@@ -127,59 +154,47 @@ describe('Workshop authoring HTTP handlers', () => {
       { schemaVersion: 1, data: { clientRequestId } },
     );
 
-    const response = await handlers.createNextVersion(request, parameters({ packageRecordId }));
+    const response = await handlersFor().createNextVersion(request, parameters({ packageRecordId }));
 
     expect(response.status).toBe(201);
-    expect(createNextVersionDraft).toHaveBeenCalledWith(
+    expect(withMutationActor).toHaveBeenCalledWith(
       request,
+      expect.any(Function),
+      environment,
+    );
+    expect(operations.createWorkshopNextVersionDraft).toHaveBeenCalledWith(
+      actor,
+      transaction,
       { schemaVersion: 1, data: { clientRequestId, packageRecordId } },
-      environment,
     );
   });
 
-  it('passes relation CAS data and maps stale writes to 409', async () => {
-    const updateRelations = vi.fn<WorkshopAuthoringRequestService['updateRelations']>(
-      async () => {
-        throw new WorkshopAuthoringError('DRAFT_REVISION_CONFLICT', 'private DB detail');
-      },
-    );
-    const handlers = createWorkshopAuthoringHttpHandlers({
-      getRequestService: () => serviceWith({ updateRelations }),
-      environment,
-    });
-    const request = requestWith('PUT', `/workshop/api/drafts/${draftId}/relations`, {
-      schemaVersion: 1,
-      data: {
-        expectedRevision: 2,
-        dependencies: { 'dlc:daoyuan.snow': '^1.0.0' },
-        conflicts: {},
-      },
+  it('defers the exact cleanup Outbox after commit without exposing it in the response', async () => {
+    const outboxId = '01890d57-02d8-7cc1-98a1-123456789ad0';
+    const deleted = {
+      packageRecordId,
+      releasedSlug: true as const,
+      reclaimedDraftBytes: 512,
+      cleanupBatchIds: ['01890d57-02d8-7cc1-98a1-123456789ad1'],
+    };
+    operations.deleteWorkshopUnpublishedPackage.mockResolvedValue({
+      response: deleted,
+      cleanupOutboxIds: [outboxId],
     });
 
-    const response = await handlers.updateRelations(request, parameters({ draftId }));
+    const response = await handlersFor().deleteUnpublishedPackage(requestWith(
+      'DELETE', `/workshop/api/authoring/packages/${packageRecordId}`,
+      { schemaVersion: 1, data: {} },
+    ), parameters({ packageRecordId }));
 
-    expect(response.status).toBe(409);
-    await expect(response.text()).resolves.not.toContain('DB');
-    expect(updateRelations).toHaveBeenCalledWith(
-      request,
-      {
-        schemaVersion: 1,
-        data: {
-          draftId,
-          expectedRevision: 2,
-          dependencies: { 'dlc:daoyuan.snow': '^1.0.0' },
-          conflicts: {},
-        },
-      },
-      environment,
-    );
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: deleted });
+    expect(events).toEqual(['commit', `defer:${outboxId}`]);
+    expect(deferCleanupOutbox).toHaveBeenCalledWith(outboxId, environment);
   });
 
-  it('rejects unknown package path parameters before requesting the service', async () => {
-    const getRequestService = vi.fn<() => WorkshopAuthoringRequestService>();
-    const handlers = createWorkshopAuthoringHttpHandlers({ getRequestService, environment });
-
-    const response = await handlers.deleteUnpublishedPackage(
+  it('rejects unknown package path parameters before opening the mutation', async () => {
+    const response = await handlersFor().deleteUnpublishedPackage(
       requestWith(
         'DELETE',
         `/workshop/api/authoring/packages/${packageRecordId}`,
@@ -189,6 +204,6 @@ describe('Workshop authoring HTTP handlers', () => {
     );
 
     expect(response.status).toBe(404);
-    expect(getRequestService).not.toHaveBeenCalled();
+    expect(withMutationActor).not.toHaveBeenCalled();
   });
 });

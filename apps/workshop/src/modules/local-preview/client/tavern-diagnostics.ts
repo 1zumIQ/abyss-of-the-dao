@@ -26,7 +26,7 @@ export type WorkshopTavernClientFailureOperation =
   | 'window_message_sequencing'
   | 'window_messageerror';
 
-export type WorkshopTavernClientRuntimeFailureCode =
+type WorkshopTavernClientRuntimeFailureCode =
   | 'connection-timeout'
   | 'port-message-invalid'
   | 'port-message-mismatched'

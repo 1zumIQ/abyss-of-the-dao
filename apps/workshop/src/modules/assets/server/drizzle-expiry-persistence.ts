@@ -17,7 +17,7 @@ import {
 } from './drizzle-persistence-primitives';
 import type { ExpireUploadRecord } from './persistence';
 
-export type DrizzleUploadExpirationResult =
+type DrizzleUploadExpirationResult =
   | Readonly<{
       status: 'completed';
       uploadIntentId: string;

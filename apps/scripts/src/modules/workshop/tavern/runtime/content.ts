@@ -51,7 +51,7 @@ export type WorkshopRuntimeEntity = Readonly<{
   images: readonly ImageV2[];
 }>;
 
-export type WorkshopImageSnapshot =
+type WorkshopImageSnapshot =
   | Readonly<{ status: 'available'; value: ImageIndexV2 }>
   | Readonly<{ status: 'empty' | 'invalid' }>;
 

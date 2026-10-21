@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 
-export type RegistryBadgeTone = 'default' | 'secondary' | 'outline';
+type RegistryBadgeTone = 'default' | 'secondary' | 'outline';
 
 const toneClasses = {
   default: '',
@@ -10,7 +10,7 @@ const toneClasses = {
   outline: 'c-badge--outline',
 } as const;
 
-export interface RegistryBadgeProps {
+interface RegistryBadgeProps {
   children: ReactNode;
   tone?: RegistryBadgeTone;
 }

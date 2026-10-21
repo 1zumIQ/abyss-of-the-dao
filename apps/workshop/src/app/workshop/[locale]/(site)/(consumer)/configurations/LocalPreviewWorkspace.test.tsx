@@ -19,7 +19,7 @@ import {
   verifyRegistryIndexCanonicalBytes,
 } from '@/modules/registry/domain';
 import { createPreviewContextFixture } from '#test/local-preview-context';
-import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewProjectionV1,
@@ -29,10 +29,8 @@ import {
   type WorkshopPreviewWorkerViewState,
 } from '@/modules/local-preview/worker/protocol';
 
-import {
-  WorkshopBrowserAuthProvider,
-  WorkshopMobileShell,
-} from '@/modules/shell/ui';
+import { WorkshopBrowserAuthProvider } from '@/modules/shell/ui/useWorkshopBrowserAuth';
+import { WorkshopMobileShell } from '@/modules/shell/ui/WorkshopMobileShell';
 
 import { LocalPreviewWorkspaceView } from './LocalPreviewWorkspace';
 

@@ -3,7 +3,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 
 
-import { WorkshopRouteError } from '@/modules/shell/ui';
+import { RouteError } from '@/modules/shell/ui/RouteError';
 
 export default function ConfigurationError({
   error,
@@ -14,7 +14,7 @@ export default function ConfigurationError({
 }>) {
   const translateCopy = useTranslations(messages);
   return (
-    <WorkshopRouteError
+    <RouteError
       title={translateCopy("configurationerror.theLocalPreviewCouldNotBeDisplayed")}
       description={translateCopy("configurationerror.tryLoadingAgainYourSelectionsAndAdjustmentsWillBe")}
       actionLabel={translateCopy("workshopembedaccessgate.tryAgain")}

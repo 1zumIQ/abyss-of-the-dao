@@ -14,15 +14,15 @@ import {
   workshopModerationPackageRecordIdSchema,
 } from './contracts';
 
-export const WORKSHOP_PACKAGE_GOVERNANCE_MAX_ITEMS = 100;
+const WORKSHOP_PACKAGE_GOVERNANCE_MAX_ITEMS = 100;
 export const WorkshopPackageGovernanceSchemaVersion = 1 as const;
 
-export const workshopPackageGovernanceTypeFilterSchema = z.enum([
+const workshopPackageGovernanceTypeFilterSchema = z.enum([
   'all',
   'dlc',
   'mod',
 ]);
-export const workshopPackageGovernanceDeletionFilterSchema = z.enum([
+const workshopPackageGovernanceDeletionFilterSchema = z.enum([
   'all',
   'active',
   'deleted',
@@ -41,7 +41,7 @@ export const listWorkshopPackageGovernanceQuerySchemaV1 = z.object({
     .default(50),
 });
 
-export const workshopPackageGovernanceReleaseSummarySchemaV1 = z.object({
+const workshopPackageGovernanceReleaseSummarySchemaV1 = z.object({
   version: packageVersionSchema,
   publishedAt: z.iso.datetime({ offset: true }),
 });
@@ -134,9 +134,6 @@ export type WorkshopPackageGovernanceCursorV1 = z.infer<
 >;
 export type ListWorkshopPackageGovernanceQueryV1 = z.infer<
   typeof listWorkshopPackageGovernanceQuerySchemaV1
->;
-export type WorkshopPackageGovernanceItemV1 = z.infer<
-  typeof workshopPackageGovernanceItemSchemaV1
 >;
 export type WorkshopPackageGovernanceReadModelV1 = z.infer<
   typeof workshopPackageGovernanceReadModelSchemaV1

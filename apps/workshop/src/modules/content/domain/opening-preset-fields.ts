@@ -5,7 +5,7 @@ import type { CompanionFields, ProtagonistFields } from '@daoyuan/catalog/openin
 
 export const OPENING_MODE_LABELS = { simple: 'Simple', normal: 'Normal', hard: 'Hard' } as const;
 
-export const PROTAGONIST_FIELDS = [
+const PROTAGONIST_FIELDS = [
   { key: 'name', label: 'Name', maxLength: 128 },
   { key: 'gender', label: 'Gender' },
   { key: 'race', label: 'Race' },
@@ -15,7 +15,7 @@ export const PROTAGONIST_FIELDS = [
   { key: 'appearance', label: 'Appearance', paragraph: true },
 ] as const satisfies readonly TextFieldDefinition<keyof ProtagonistFields>[];
 
-export const COMPANION_FIELDS = [
+const COMPANION_FIELDS = [
   { key: 'name', label: 'Name', maxLength: 128 },
   { key: 'gender', label: 'Gender' },
   { key: 'race', label: 'Race' },

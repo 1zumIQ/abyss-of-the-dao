@@ -11,8 +11,8 @@ import useSWR from 'swr';
 import type { WorkshopAuthoringEditorRelationsV1 } from '@/modules/authoring/domain/editor-read-model';
 import { workshopDataKeys, WorkshopDataError } from '@/modules/client-data';
 import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
-import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLink';
-import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
+import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
+import { Notice } from '@/modules/shell/ui/Notice';
 
 import { getRelationsSection } from '../../api/relations';
 import { draftEditorPath } from '../../routes';
@@ -40,7 +40,7 @@ export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: strin
 
   if (!local && read.error) {
     return (
-      <WorkshopNotice
+      <Notice
         action={(
           <RefreshActionButton
             label={translateCopy("characterdependencynotice.reloadDependencies")}
@@ -54,7 +54,7 @@ export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: strin
         title={translateCopy("characterdependencynotice.characterPoolDependenciesCouldNotBeConfirmed")}
         tone="warning"
       >
-        {translateCopy("characterdependencynotice.dependencySettingsCouldNotBeLoadedRetry")}</WorkshopNotice>
+        {translateCopy("characterdependencynotice.dependencySettingsCouldNotBeLoadedRetry")}</Notice>
     );
   }
 
@@ -64,18 +64,18 @@ export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: strin
   )) return null;
 
   return (
-    <WorkshopNotice
+    <Notice
       action={(
-        <WorkshopNavigationLink
+        <NavigationLink
           className="c-entries-issues__link"
           href={draftEditorPath(draftId, 'relations')}
         >
-          {translateCopy("characterdependencynotice.setCharacterPoolDependency")}</WorkshopNavigationLink>
+          {translateCopy("characterdependencynotice.setCharacterPoolDependency")}</NavigationLink>
       )}
       role="status"
       title={translateCopy("characterdependencynotice.characterPoolDependencyMissing")}
       tone="error"
     >
-      {translateCopy("characterdependencynotice.publishingCharacterEntriesRequiresTheWorkshopCharacterPoolInjection")}</WorkshopNotice>
+      {translateCopy("characterdependencynotice.publishingCharacterEntriesRequiresTheWorkshopCharacterPoolInjection")}</Notice>
   );
 }

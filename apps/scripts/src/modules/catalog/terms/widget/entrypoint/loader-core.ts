@@ -45,7 +45,7 @@ export type TermWidgetLoaderEvent =
 
 export type TermWidgetLoaderObserver = (event: TermWidgetLoaderEvent) => void;
 
-export type TermWidgetLoaderResult = {
+type TermWidgetLoaderResult = {
   target: TermWidgetLoaderTarget;
   targetWindow: Window;
   bridgeKeys: string[];
@@ -71,7 +71,7 @@ export type TermWidgetLoaderDependencies = {
   waitForRuntimeApi(targetWindow: Window, timeoutMs: number): Promise<DaoYuanTermWidgetApi>;
 };
 
-export type LoadTermWidgetOptions = {
+type LoadTermWidgetOptions = {
   sourceWindow: Window;
   runtimeUrl: string;
   observer?: TermWidgetLoaderObserver;

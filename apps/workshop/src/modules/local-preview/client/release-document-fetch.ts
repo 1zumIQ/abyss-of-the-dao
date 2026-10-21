@@ -19,14 +19,14 @@ import {
   type WorkshopPreviewReleaseDocumentFetchResourceV1,
 } from './session';
 
-export type WorkshopPreviewRegistryResourceFetch =
+type WorkshopPreviewRegistryResourceFetch =
   WorkshopAuthenticatedResourceFetch;
 
-export type WorkshopPreviewRegistryResourceFetchOptions = Readonly<{
+type WorkshopPreviewRegistryResourceFetchOptions = Readonly<{
   fetch?: WorkshopPreviewRegistryResourceFetch;
 }>;
 
-export const WORKSHOP_PREVIEW_RELEASE_DOCUMENT_FETCH_CONCURRENCY = 6;
+export const RELEASE_DOCUMENT_FETCH_CONCURRENCY = 6;
 
 function requireReleaseDocumentResource(
   input: WorkshopPreviewReleaseDocumentFetchResourceV1,
@@ -58,7 +58,7 @@ async function fetchReleaseDocumentPlan(
   let completedBytes = 0;
   const concurrency = Math.min(
     resources.length,
-    WORKSHOP_PREVIEW_RELEASE_DOCUMENT_FETCH_CONCURRENCY,
+    RELEASE_DOCUMENT_FETCH_CONCURRENCY,
   );
   const fetchNext = async (): Promise<void> => {
     while (true) {

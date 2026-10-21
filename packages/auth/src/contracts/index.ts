@@ -5,10 +5,8 @@ export {
   AUTH_BROWSER_SCHEMA_VERSION,
   AUTH_SESSION_CHANNEL_NAME,
   LEGACY_AUTH_SESSION_CHANNEL_NAME,
-  authSessionBroadcastCodec,
   authSessionKeySchema,
   authSessionResponseCodec,
-  authSessionUnauthenticatedReasonSchema,
   decodeAuthSessionBroadcast,
   decodeAuthSessionResponse,
   encodeAuthSessionBroadcast,
@@ -46,16 +44,10 @@ export {
   encodeExternalAuthCapabilityRequest,
   encodeExternalAuthHostCapability,
   encodeExternalAuthOpenRequest,
-  externalAuthAttemptCreateRequestCodec,
   externalAuthAttemptCreateResponseCodec,
   externalAuthAttemptIdSchema,
-  externalAuthAttemptResultRequestCodec,
   externalAuthAttemptResultResponseCodec,
-  externalAuthBridgeIdSchema,
-  externalAuthCapabilityRequestCodec,
   externalAuthEmbedReturnToSchema,
-  externalAuthHostCapabilityCodec,
-  externalAuthOpenRequestCodec,
   externalAuthPollSecretSchema,
   isExternalAuthAttemptId,
   isExternalAuthEmbedReturnTo,
@@ -176,7 +168,7 @@ export function deriveDiscordPublicDisplayName(
 }
 
 /** NumericDate from the authenticated session's protected JWT `iat` claim. */
-export const authSessionIssuedAtSchema = z.number().int().nonnegative().max(253_402_300_799);
+const authSessionIssuedAtSchema = z.number().int().nonnegative().max(253_402_300_799);
 
 export const verifiedAuthSessionSchema = z.strictObject({
   principal: authPrincipalSchema,

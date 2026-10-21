@@ -7,7 +7,7 @@ import {
 } from '@/modules/registry/domain';
 
 import {
-  WORKSHOP_PREVIEW_RELEASE_DOCUMENT_FETCH_CONCURRENCY,
+  RELEASE_DOCUMENT_FETCH_CONCURRENCY,
   createWorkshopPreviewRegistryResourceBytesPort,
 } from './release-document-fetch';
 import {
@@ -136,11 +136,11 @@ describe('authenticated Preview closure resource fetch', () => {
 
     await vi.waitFor(() => {
       expect(fetchResource).toHaveBeenCalledTimes(
-        WORKSHOP_PREVIEW_RELEASE_DOCUMENT_FETCH_CONCURRENCY,
+        RELEASE_DOCUMENT_FETCH_CONCURRENCY,
       );
     });
     expect(maximumActive).toBe(
-      WORKSHOP_PREVIEW_RELEASE_DOCUMENT_FETCH_CONCURRENCY,
+      RELEASE_DOCUMENT_FETCH_CONCURRENCY,
     );
     releases.splice(0).reverse().forEach((release) => release());
     await vi.waitFor(() => expect(fetchResource).toHaveBeenCalledTimes(8));
@@ -150,7 +150,7 @@ describe('authenticated Preview closure resource fetch', () => {
       (_resource, index) => new Uint8Array([index + 1]),
     ));
     expect(maximumActive).toBe(
-      WORKSHOP_PREVIEW_RELEASE_DOCUMENT_FETCH_CONCURRENCY,
+      RELEASE_DOCUMENT_FETCH_CONCURRENCY,
     );
   });
 

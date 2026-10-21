@@ -6,7 +6,7 @@ import {
   type FirewallRule,
 } from '@daoyuan/cloudflare-waf/fingerprint';
 
-export const CLOUDFLARE_WAF_HOSTS = Object.freeze({
+const CLOUDFLARE_WAF_HOSTS = Object.freeze({
   preview: 'preview.example.com',
   production: 'daoyuan.mayuworld.com',
 } as const);
@@ -27,7 +27,7 @@ export type CloudflareWafPhase =
 // Rate limiting counts per IP only until the zone has a JA4 (Bot Management)
 // entitlement; add 'cf.bot_management.ja4' to restore the Vercel [ip, ja4]
 // key set. The in-app subject limiter stays authoritative.
-export const CLOUDFLARE_RATE_LIMIT_CHARACTERISTICS: readonly string[] =
+const CLOUDFLARE_RATE_LIMIT_CHARACTERISTICS: readonly string[] =
   Object.freeze(['cf.colo.id', 'ip.src']);
 
 const cloudflareErrorSchema = z.object({

@@ -5,27 +5,23 @@ import { registryMessages } from '@/modules/registry/ui/messages';
 
 import { useMemo } from 'react';
 
-import type {
-  ConsumerRegistryActionSlots,
-} from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 import {
   workshopDirectoryPath,
 } from '@/modules/registry/domain/presentation';
+import { useConsumerRegistryActions } from './ConsumerRegistryActionsContext';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
 import {
-  ConsumerPackageWithoutInstallableReleaseView,
-  ConsumerReleaseView,
-} from './release/ConsumerReleaseView';
+  PackageWithoutInstallableReleaseView,
+  ReleaseView,
+} from './release/ReleaseView';
 import { usePinnedPackageProjection } from './use-pinned-consumer-projection';
 import { usePackageCover } from './use-package-cover';
 import { usePackageDownloadCount } from './use-package-download-counts';
 
 export function ConsumerPackagePage({
-  actionSlots,
   initialProjection,
   packageId,
 }: Readonly<{
-  actionSlots: ConsumerRegistryActionSlots;
   initialProjection: unknown | null;
   packageId: string;
 }>) {
@@ -34,7 +30,7 @@ export function ConsumerPackagePage({
     ExactReleaseAction,
     RegistryStatus,
     UnavailablePackageAction,
-  } = actionSlots;
+  } = useConsumerRegistryActions().slots;
   const query = useMemo(() => ({
     kind: 'latest-package' as const,
     packageId,
@@ -89,7 +85,7 @@ export function ConsumerPackagePage({
         />
       </div>
       {release === null ? (
-        <ConsumerPackageWithoutInstallableReleaseView
+        <PackageWithoutInstallableReleaseView
           cover={cover}
           actions={actions}
           back={back}
@@ -100,7 +96,7 @@ export function ConsumerPackagePage({
           history={page.history}
         />
       ) : (
-        <ConsumerReleaseView
+        <ReleaseView
           cover={cover}
           actions={actions}
           back={back}

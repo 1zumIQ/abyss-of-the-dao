@@ -106,7 +106,7 @@ type VerifiedCachedSnapshot = Readonly<{
 }>;
 
 const CURRENT_PATHNAME = '/workshop-static/registry/v1/current.json';
-export const WORKSHOP_REGISTRY_NETWORK_DEADLINE_MILLISECONDS = 30_000;
+export const NETWORK_DEADLINE_MS = 30_000;
 
 function validateCurrentUrl(value: string): string {
   let url: URL;
@@ -421,7 +421,7 @@ async function fetchCurrentSnapshot(
   const abortController = new AbortController();
   const deadline = setTimeout(
     () => abortController.abort(),
-    WORKSHOP_REGISTRY_NETWORK_DEADLINE_MILLISECONDS,
+    NETWORK_DEADLINE_MS,
   );
   const abortForLifetime = () => abortController.abort(lifetimeSignal.reason);
   if (lifetimeSignal.aborted) abortForLifetime();
@@ -562,7 +562,7 @@ async function fetchCurrentSnapshot(
     failure.diagnostic = {
       ...diagnostic,
       ...(signal.aborted && !lifetimeSignal.aborted
-        ? { deadlineMs: WORKSHOP_REGISTRY_NETWORK_DEADLINE_MILLISECONDS } : {}),
+        ? { deadlineMs: NETWORK_DEADLINE_MS } : {}),
     };
     throw failure;
   } finally {

@@ -15,10 +15,7 @@ vi.mock('#resolver-wasm', () => ({
   solve_json: resolverWasm.solveJson,
 }));
 
-import {
-  createDirectBrowserLocalPreviewSolverKernelV1,
-  directBrowserLocalPreviewSolverKernelV1,
-} from './direct-wasm-resolver-kernel';
+import { createDirectBrowserLocalPreviewSolverKernelV1 } from './direct-wasm-resolver-kernel';
 import {
   createTerminableLocalPreviewSolverKernelV1,
   WorkshopResolverSolveCancelledError,
@@ -73,8 +70,9 @@ describe('browser local Preview WASM resolver kernel', () => {
       .mockResolvedValueOnce({ memory });
     resolverWasm.solveJson.mockReturnValue('{"status":"resolved"}');
 
-    const failedFirst = directBrowserLocalPreviewSolverKernelV1.solve(solverInput);
-    const failedSecond = directBrowserLocalPreviewSolverKernelV1.solve(solverInput);
+    const kernel = createDirectBrowserLocalPreviewSolverKernelV1();
+    const failedFirst = kernel.solve(solverInput);
+    const failedSecond = kernel.solve(solverInput);
     expect(resolverWasm.initialize).toHaveBeenCalledTimes(1);
 
     rejectFirstInitialization(new Error('WASM initialization failed'));
@@ -85,14 +83,14 @@ describe('browser local Preview WASM resolver kernel', () => {
       stage: 'wasm-initialization',
     });
 
-    await expect(directBrowserLocalPreviewSolverKernelV1.solve(solverInput))
+    await expect(kernel.solve(solverInput))
       .resolves.toEqual({ status: 'resolved' });
-    await expect(directBrowserLocalPreviewSolverKernelV1.solve(solverInput))
+    await expect(kernel.solve(solverInput))
       .resolves.toEqual({ status: 'resolved' });
 
     expect(resolverWasm.initialize).toHaveBeenCalledTimes(2);
     expect(resolverWasm.solveJson).toHaveBeenCalledTimes(2);
-    expect(directBrowserLocalPreviewSolverKernelV1.memoryByteLength())
+    expect(kernel.memoryByteLength())
       .toBe(memory.buffer.byteLength);
   });
 

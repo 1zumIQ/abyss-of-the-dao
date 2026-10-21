@@ -10,7 +10,7 @@ import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react';
 
 import { OpeningCompanionFields, OpeningTextField } from './OpeningTextFields';
 
-export function nextOpeningItemName(label: string, existing: readonly { name: string }[]): string {
+function nextOpeningItemName(label: string, existing: readonly { name: string }[]): string {
   const names = new Set(existing.map((item) => item.name.trim()));
   const base = label.slice(0, 128).replace(/[\uD800-\uDBFF]$/u, '');
   let suffix = 1;

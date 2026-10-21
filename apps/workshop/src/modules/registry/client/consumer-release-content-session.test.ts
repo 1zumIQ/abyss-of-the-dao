@@ -18,7 +18,7 @@ import {
   WorkshopConsumerReleaseContentCancelledError,
 } from './consumer-contracts';
 import {
-  WORKSHOP_CONSUMER_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS,
+  RELEASE_DOCUMENT_DEADLINE_MS,
   createWorkshopConsumerReleaseContentSession,
 } from './consumer-release-content-session';
 import type {
@@ -638,7 +638,7 @@ describe('Workshop consumer ReleaseDocument session', () => {
     const first = session.open(fixture.releases[0].packageId, version);
     expect(scheduleTimeout).toHaveBeenCalledWith(
       expect.any(Function),
-      WORKSHOP_CONSUMER_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS,
+      RELEASE_DOCUMENT_DEADLINE_MS,
     );
 
     deadlines[0]();
@@ -647,7 +647,7 @@ describe('Workshop consumer ReleaseDocument session', () => {
       diagnostic: {
         stage: 'fetch', documentBytes: fixture.releases[0].bytes.byteLength,
         pendingDocumentCount: 1, cachedDocumentCount: 0,
-        deadlineMs: WORKSHOP_CONSUMER_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS,
+        deadlineMs: RELEASE_DOCUMENT_DEADLINE_MS,
       },
     });
     expect(reportWorkshopClientFailure).toHaveBeenCalledTimes(1);

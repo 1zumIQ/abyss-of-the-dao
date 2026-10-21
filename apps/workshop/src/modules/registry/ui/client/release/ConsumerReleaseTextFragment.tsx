@@ -3,7 +3,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
-import { WorkshopListPager } from '@/modules/shell/ui/WorkshopListPager';
+import { ListPager } from '@/modules/shell/ui/ListPager';
 
 export function ConsumerReleaseTextPager({
   caption,
@@ -22,7 +22,7 @@ export function ConsumerReleaseTextPager({
 }>) {
   const t = useTranslations(registryMessages);
   return (
-    <WorkshopListPager
+    <ListPager
       ariaLabel={t("source_pages")}
       caption={caption}
       labels="segment"

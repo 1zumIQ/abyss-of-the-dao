@@ -15,7 +15,7 @@ import { createPackageReleaseAuthoringSnapshot } from './authoring-snapshot';
 import { publicationCanonicalHash } from './canonical';
 import type { PublicationFinalizationRead } from './persistence';
 
-export class PublicationReleaseProjectionError extends Error {
+class PublicationReleaseProjectionError extends Error {
   readonly code = 'PUBLICATION_RELEASE_PROJECTION_INVALID';
 
   constructor(options?: ErrorOptions) {

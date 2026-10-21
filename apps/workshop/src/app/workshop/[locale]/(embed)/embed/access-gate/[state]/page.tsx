@@ -3,8 +3,8 @@ import { readWorkshopRuntimeEnvironment } from '#workshop/provider/runtime-envir
 import { resolveWorkshopPublicSiteOrigin } from '@/platform/runtime-environment';
 
 import {
-  WorkshopEmbedAccessGate,
-} from '../_components/WorkshopEmbedAccessGate';
+  EmbedAccessGate,
+} from '../_components/EmbedAccessGate';
 
 type WorkshopEmbedAccessGatePageProps = Readonly<{
   params: Promise<{ state: string }>;
@@ -24,7 +24,7 @@ export default async function WorkshopEmbedAccessGatePage({
   const returnTo = (await searchParams).returnTo;
 
   return (
-    <WorkshopEmbedAccessGate
+    <EmbedAccessGate
       state={state}
       returnTo={typeof returnTo === 'string' ? returnTo : '/workshop'}
       homeOrigin={resolveWorkshopPublicSiteOrigin(process.env)}

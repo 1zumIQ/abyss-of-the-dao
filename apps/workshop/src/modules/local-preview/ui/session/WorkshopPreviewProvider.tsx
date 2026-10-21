@@ -1,9 +1,9 @@
 'use client';
 
 import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPackageStoreContext,
-  type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewReleaseSelections, type WorkshopPreviewDirectSwitchAction, type WorkshopPreviewSelectComponent, type WorkshopPreviewPackageContentAction, type WorkshopPreviewActions, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
+  type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewDirectSwitchAction, type WorkshopPreviewSelectComponent, type WorkshopPreviewPackageContentAction, type WorkshopPreviewActions, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
 } from './WorkshopPreviewContexts';
-export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, WorkshopPreviewReleaseSelections, WorkshopPreviewDirectSwitchAction, WorkshopPreviewSelectComponent, WorkshopPreviewPackageContentAction, WorkshopPreviewActions, WorkshopPreviewTavernOperation, WorkshopPreviewTavernState, WorkshopLocalPreviewDetailsClient, WorkshopPreviewContextValue, WorkshopPreviewRegistryAvailability, WorkshopPreviewClient } from './WorkshopPreviewContexts';
+export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, WorkshopPreviewDirectSwitchAction, WorkshopPreviewSelectComponent, WorkshopPreviewPackageContentAction, WorkshopPreviewActions, WorkshopPreviewTavernOperation, WorkshopPreviewTavernState, WorkshopLocalPreviewDetailsClient, WorkshopPreviewContextValue, WorkshopPreviewRegistryAvailability, WorkshopPreviewClient } from './WorkshopPreviewContexts';
 
 import { isWorkshopTavernApplyPhaseDismissible } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
@@ -77,6 +77,7 @@ export type {
 } from './failure-policy';
 export { isWorkshopTavernApplyPhaseDismissible };
 export type { WorkshopPreviewArtifactAuthorizationPort };
+export type { WorkshopPreviewPackageSelection };
 
 
 type WorkshopPreviewSessionPort = Readonly<{
@@ -106,9 +107,6 @@ type WorkshopPreviewSessionPort = Readonly<{
   repair(): Promise<WorkshopPreviewWorkerViewState>;
   undo(): Promise<WorkshopPreviewWorkerViewState>;
   resetChanges(): Promise<WorkshopPreviewWorkerViewState>;
-  hydrateReleaseDocuments(
-    selections: WorkshopPreviewReleaseSelections,
-  ): Promise<WorkshopPreviewWorkerViewState>;
   applyDirectSwitch(
     action: WorkshopPreviewDirectSwitchAction,
   ): Promise<WorkshopPreviewWorkerViewState>;
@@ -127,7 +125,7 @@ export type WorkshopPreviewSessionFactory =
   () => WorkshopPreviewSessionPort | Promise<WorkshopPreviewSessionPort>;
 
 
-export type WorkshopPreviewPageLifecycleTarget = Readonly<{
+type WorkshopPreviewPageLifecycleTarget = Readonly<{
   addEventListener(
     type: 'pagehide',
     listener: (event: PageTransitionEvent) => void,
@@ -287,10 +285,6 @@ class WorkshopPreviewReactStore {
       resetChanges: () => this.#runAction(
         'reset_changes',
         (session) => session.resetChanges(),
-      ),
-      hydrateReleaseDocuments: (selections) => this.#runAction(
-        'hydrate_release_documents',
-        (session) => session.hydrateReleaseDocuments(selections),
       ),
       applyDirectSwitch: (action) => this.#runAction(
         'apply_direct_switch',

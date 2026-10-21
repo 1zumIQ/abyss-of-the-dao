@@ -24,7 +24,6 @@ import {
 import {
   DEFAULT_AUTO_INSTALL_SCAN_RULES,
   compileScanRules,
-  type CompiledScanRules,
   type ScanRules,
 } from '../highlighting/scan-rules';
 import { createTermMatcher } from '../highlighting/term-matcher';
@@ -49,12 +48,15 @@ import {
   attachWorkshopEntrySource,
   type WorkshopTermOverlay,
 } from './workshop-entry-source';
+import { unwrapWidgetTerms } from '../highlighting/dom-applier';
 import {
+  TERM_CANDIDATE_IDS_ATTRIBUTE,
+  TERM_ID_ATTRIBUTE,
   TERM_TAG,
-  unwrapWidgetTerms,
-  WIDGET_ID_ATTRIBUTE as APPLIER_WIDGET_ID_ATTRIBUTE,
-} from '../highlighting/dom-applier';
+  WIDGET_ID_ATTRIBUTE,
+} from '../highlighting/dom-attributes';
 import { createMessageBindingResolver } from '../adapters/silly-tavern/message-binding-resolver';
+import type { ScanScope } from '../adapters/silly-tavern/scan-root-resolver';
 import { createTavernEventBridge } from '../adapters/silly-tavern/tavern-event-bridge';
 import {
   createStreamingHighlightController,
@@ -135,9 +137,11 @@ type WidgetState = {
   sealedTrustedEmbedOrigins: Set<string>;
 };
 
-type ScanContext = {
-  scanRules: CompiledScanRules;
-  tavernBridge?: TavernBridge;
+/** Origins that decide which record links survive sanitization. */
+type RecordLinkPolicy = {
+  allowedOrigins: ReadonlySet<string>;
+  canonicalOrigin: string;
+  appOrigin: string;
 };
 
 declare global {
@@ -151,11 +155,8 @@ declare global {
 const AUTO_INSTALL_VERSION = 'latest';
 const STATE_KEY = '__DaoYuanTermWidgetState__';
 const TAVERN_BRIDGE_KEY = '__DaoYuanTermWidgetTavernBridge__';
-const TERM_ID_ATTRIBUTE = 'data-term-id';
-const TERM_CANDIDATE_IDS_ATTRIBUTE = 'data-term-candidate-ids';
 const TERM_KIND_ATTRIBUTE = 'data-term-kind';
 const REGISTRY_KEY_ATTRIBUTE = 'data-dao-registry-key';
-const WIDGET_ID_ATTRIBUTE = APPLIER_WIDGET_ID_ATTRIBUTE;
 const TERM_INDEX_FETCH_TIMEOUT_MS = 20_000;
 const DEFAULT_FRAME_READY_TIMEOUT_MS = 12_000;
 const MIN_FRAME_READY_TIMEOUT_MS = 1_000;
@@ -1266,13 +1267,12 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
 
   const version = options.version ?? resolveConfiguredDefaultVersion();
   const hasExplicitOrigin = Boolean(options.origin);
-  const origin = normalizeOrigin(options.origin ?? new URL(import.meta.url).origin);
-  const indexVersion = version === AUTO_INSTALL_VERSION ? AUTO_INSTALL_VERSION : version;
-  const indexUrl = options.indexUrl ?? defaultTermIndexUrl(indexVersion, origin, hasExplicitOrigin);
+  const origin = normalizeOrigin(options.origin ?? RUNTIME_MODULE_ORIGIN);
+  const indexUrl = options.indexUrl ?? defaultTermIndexUrl(version, origin, hasExplicitOrigin);
   const root = normalizeRoot(options.root);
-  const compiledScanRules = compileScanRules(options.scanRules);
-  const scanContext: ScanContext = {
-    scanRules: compiledScanRules,
+  const scanScope: ScanScope = {
+    root,
+    scanRules: compileScanRules(options.scanRules),
     tavernBridge: options.tavernBridge ?? resolveTavernBridge(),
   };
   let index: TermIndex;
@@ -1296,16 +1296,20 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
     assetOrigin: index.assetOrigin,
   });
   sealTrustedEmbedOrigins(allowedOrigins);
-  const registryKeys = registerRecords(
-    id,
-    index.records,
-    'wiki',
+  const linkPolicy: RecordLinkPolicy = {
     allowedOrigins,
-    index.canonicalOrigin,
+    canonicalOrigin: index.canonicalOrigin,
     appOrigin,
-  );
+  };
+  const registryKeys = registerRecords(id, index.records, 'wiki', linkPolicy);
   let activeMatcher = createTermMatcher(index);
   const instanceRef: { current?: InternalWidgetInstance } = {};
+  const liveInstance = (): InternalWidgetInstance | undefined => {
+    const currentInstance = instanceRef.current;
+    return currentInstance && !currentInstance.disposed && instances.has(id)
+      ? currentInstance
+      : undefined;
+  };
   const observerOptions: MutationObserverInit = {
     childList: true,
     characterData: true,
@@ -1313,11 +1317,7 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
   };
 
   const observer = new MutationObserver((mutationRecords) => {
-    const currentInstance = instanceRef.current;
-    if (!currentInstance || currentInstance.disposed || !instances.has(id)) {
-      return;
-    }
-    currentInstance.highlightController?.handleMutations(mutationRecords);
+    liveInstance()?.highlightController?.handleMutations(mutationRecords);
   });
 
   const withDomWrite = <T>(write: () => T): T => {
@@ -1327,8 +1327,8 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
     try {
       return write();
     } finally {
-      const currentInstance = instanceRef.current;
-      if (currentInstance && !currentInstance.disposed && instances.has(id)) {
+      const currentInstance = liveInstance();
+      if (currentInstance) {
         if (pending.length > 0) {
           currentInstance.highlightController?.handleMutations(pending);
         }
@@ -1338,19 +1338,13 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
     }
   };
 
-  const eventBridge = createTavernEventBridge(scanContext.tavernBridge);
-  const binding = createMessageBindingResolver({
-    root,
-    scanRules: scanContext.scanRules,
-    tavernBridge: scanContext.tavernBridge,
-  });
+  const eventBridge = createTavernEventBridge(scanScope.tavernBridge);
+  const binding = createMessageBindingResolver(scanScope);
 
   const highlightController = createStreamingHighlightController({
+    ...scanScope,
     widgetId: id,
-    root,
-    scanRules: scanContext.scanRules,
     matcher: activeMatcher,
-    tavernBridge: scanContext.tavernBridge,
     binding,
     eventBridge,
     streamPainter: createStreamingHighlightPainter({
@@ -1369,11 +1363,9 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
   });
 
   const refresh = (): void => {
-    const currentInstance = instanceRef.current;
-    if (!currentInstance || currentInstance.disposed || !instances.has(id)) {
-      return;
+    if (liveInstance()) {
+      highlightController.refreshAll();
     }
-    highlightController.refreshAll();
   };
 
   const instance: InternalWidgetInstance = {
@@ -1401,8 +1393,8 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
     const workshopEntrySource = attachWorkshopEntrySource({
       sourceWindow: window,
       onChange(nextOverlay) {
-        const currentInstance = instanceRef.current;
-        if (!currentInstance || currentInstance.disposed || !instances.has(id)) {
+        const currentInstance = liveInstance();
+        if (!currentInstance) {
           return;
         }
         if (!workshopOverlay && !nextOverlay) {
@@ -1417,14 +1409,12 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
           nextAllowedOrigins.add(nextOverlay.workshopOrigin);
           sealTrustedEmbedOrigins(nextAllowedOrigins);
         }
-        replaceRegisteredRecords({
-          instance: currentInstance,
-          wikiRecords: index.records,
-          workshopRecords: nextOverlay?.records ?? [],
-          allowedOrigins: nextAllowedOrigins,
-          canonicalOrigin: index.canonicalOrigin,
-          appOrigin,
-        });
+        replaceRegisteredRecords(
+          currentInstance,
+          index.records,
+          nextOverlay?.records ?? [],
+          { ...linkPolicy, allowedOrigins: nextAllowedOrigins },
+        );
 
         activeMatcher = createTermMatcher({
           ...index,
@@ -1437,7 +1427,7 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
       workshopEntrySource.dispose();
     });
   } catch (error) {
-    rollbackInstall(instance);
+    disposeInstance(instance);
     throw error;
   }
 
@@ -1463,7 +1453,7 @@ export async function autoInstall(options: AutoInstallOptions = {}): Promise<Wid
     return state.defaultInstallPromise;
   }
 
-  const origin = normalizeOrigin(options.origin ?? new URL(import.meta.url).origin);
+  const origin = normalizeOrigin(options.origin ?? RUNTIME_MODULE_ORIGIN);
   const hasExplicitOrigin = Boolean(options.origin);
   const root = normalizeRoot(options.root);
   const tavernBridge = options.tavernBridge ?? resolveTavernBridge();
@@ -1505,20 +1495,7 @@ export function uninstall(instanceId?: string): void {
       continue;
     }
 
-    instance.disposed = true;
-    instance.observer.disconnect();
-    instance.highlightController?.dispose();
-    instance.highlightController = undefined;
-    for (const stop of instance.eventStops) {
-      stop();
-    }
-    instance.eventStops = [];
-    removeTransientElementsForInstance(id);
-    unwrapTermElementsForInstance(instance.root, id);
-    for (const registryKey of instance.registryKeys) {
-      recordRegistry.delete(registryKey);
-    }
-    instances.delete(id);
+    disposeInstance(instance);
     if (state.defaultInstanceId === id) {
       state.defaultInstanceId = undefined;
     }
@@ -1552,7 +1529,7 @@ function defineElement(name: string, constructor: CustomElementConstructor): voi
   }
 }
 
-function rollbackInstall(instance: InternalWidgetInstance): void {
+function disposeInstance(instance: InternalWidgetInstance): void {
   instance.disposed = true;
   instance.observer.disconnect();
   instance.highlightController?.dispose();
@@ -1562,7 +1539,7 @@ function rollbackInstall(instance: InternalWidgetInstance): void {
   }
   instance.eventStops = [];
   removeTransientElementsForInstance(instance.id);
-  unwrapTermElementsForInstance(instance.root, instance.id);
+  unwrapWidgetTerms(instance.root, instance.id);
   for (const registryKey of instance.registryKeys) {
     recordRegistry.delete(registryKey);
   }
@@ -1599,10 +1576,6 @@ function persistedSchemaVersionLabel(value: unknown): string {
   const parsed = persistedSchemaVersionSchema.safeParse(value);
   if (parsed.success) return String(parsed.data.schemaVersion);
   return persistedSchemaVersionPresenceSchema.safeParse(value).success ? 'invalid' : 'missing';
-}
-
-function unwrapTermElementsForInstance(root: Document | DocumentFragment | Element, instanceId: string): void {
-  unwrapWidgetTerms(root, instanceId);
 }
 
 function stampTermElements(
@@ -1661,9 +1634,7 @@ function registerRecords(
   instanceId: string,
   records: readonly TermRecord[],
   source: RegisteredTermRecord['source'],
-  allowedOrigins: ReadonlySet<string>,
-  canonicalOrigin: string,
-  appOrigin: string,
+  linkPolicy: RecordLinkPolicy,
 ): Set<string> {
   const registryKeys = new Set<string>();
 
@@ -1671,12 +1642,8 @@ function registerRecords(
     const key = registryKey(instanceId, record.id);
     recordRegistry.set(key, {
       record,
-      safeHref: source === 'wiki'
-        ? sanitizeRecordLink(record.href, appOrigin, canonicalOrigin, allowedOrigins)
-        : sanitizeHttpUrl(record.href, { allowedOrigins }),
-      safeEmbedHref: source === 'wiki'
-        ? sanitizeRecordLink(record.embedHref, appOrigin, canonicalOrigin, allowedOrigins)
-        : sanitizeHttpUrl(record.embedHref, { allowedOrigins }),
+      safeHref: sanitizeRecordLink(record.href, source, linkPolicy),
+      safeEmbedHref: sanitizeRecordLink(record.embedHref, source, linkPolicy),
       source,
     });
     registryKeys.add(key);
@@ -1685,37 +1652,21 @@ function registerRecords(
   return registryKeys;
 }
 
-function replaceRegisteredRecords(options: {
-  instance: InternalWidgetInstance;
-  wikiRecords: readonly TermRecord[];
-  workshopRecords: readonly TermRecord[];
-  allowedOrigins: ReadonlySet<string>;
-  canonicalOrigin: string;
-  appOrigin: string;
-}): void {
-  for (const key of options.instance.registryKeys) {
+function replaceRegisteredRecords(
+  instance: InternalWidgetInstance,
+  wikiRecords: readonly TermRecord[],
+  workshopRecords: readonly TermRecord[],
+  linkPolicy: RecordLinkPolicy,
+): void {
+  for (const key of instance.registryKeys) {
     recordRegistry.delete(key);
   }
 
-  const nextKeys = registerRecords(
-    options.instance.id,
-    options.wikiRecords,
-    'wiki',
-    options.allowedOrigins,
-    options.canonicalOrigin,
-    options.appOrigin,
-  );
-  for (const key of registerRecords(
-    options.instance.id,
-    options.workshopRecords,
-    'workshop',
-    options.allowedOrigins,
-    options.canonicalOrigin,
-    options.appOrigin,
-  )) {
+  const nextKeys = registerRecords(instance.id, wikiRecords, 'wiki', linkPolicy);
+  for (const key of registerRecords(instance.id, workshopRecords, 'workshop', linkPolicy)) {
     nextKeys.add(key);
   }
-  options.instance.registryKeys = nextKeys;
+  instance.registryKeys = nextKeys;
 }
 
 function registryKey(instanceId: string, recordId: string): string {
@@ -2063,13 +2014,16 @@ function trustedEmbedSrc(value: string | undefined | null): string | undefined {
   return sanitizeHttpUrl(value ?? undefined, { allowedOrigins: sealed });
 }
 
+/** Wiki links are rebased from the canonical origin onto the app origin first. */
 function sanitizeRecordLink(
   value: string | undefined,
-  origin: string,
-  canonicalOrigin: string,
-  allowedOrigins: ReadonlySet<string>,
+  source: RegisteredTermRecord['source'],
+  { allowedOrigins, canonicalOrigin, appOrigin }: RecordLinkPolicy,
 ): string | undefined {
-  return sanitizeHttpUrl(rebaseCanonicalRecordUrl(value, origin, canonicalOrigin), { allowedOrigins });
+  return sanitizeHttpUrl(
+    source === 'wiki' ? rebaseCanonicalRecordUrl(value, appOrigin, canonicalOrigin) : value,
+    { allowedOrigins },
+  );
 }
 
 function rebaseCanonicalRecordUrl(

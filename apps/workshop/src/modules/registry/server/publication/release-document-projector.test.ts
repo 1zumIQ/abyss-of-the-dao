@@ -44,7 +44,7 @@ import {
   type PublicationFinalizationRead,
 } from '@/modules/publication/server';
 import {
-  createRegistrySnapshotProtectedSignatureBytesFromUnsignedPayloadV1,
+  createRegistrySnapshotPayloadSignatureBytesV1,
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV2,
   identifyOpeningDirectory,
@@ -642,7 +642,7 @@ async function signedProjectionFixture() {
     throw new TypeError('Expected an Ed25519 Registry key pair');
   }
   const protectedBytes =
-    createRegistrySnapshotProtectedSignatureBytesFromUnsignedPayloadV1(
+    createRegistrySnapshotPayloadSignatureBytesV1(
       descriptorPayload,
       registrySnapshotKeyId,
     ).bytes;

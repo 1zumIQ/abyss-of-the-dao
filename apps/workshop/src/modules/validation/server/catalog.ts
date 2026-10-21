@@ -27,10 +27,6 @@ export type WorkshopValidationCatalogPort<Transaction> = Readonly<{
   readCurrent: (transaction: Transaction) => Promise<FrozenWorkshopValidationCatalog>;
 }>;
 
-export type WorkshopTrustedCatalogLoader = (
-  transaction: unknown,
-) => unknown | Promise<unknown>;
-
 function freezeCatalog(rawCatalog: unknown): FrozenWorkshopValidationCatalog {
   // Zod owns and clones this parsed tree; freezing it cannot freeze loader data.
   const envelope = trustedCatalogSnapshotCodec.currentSchema.parse({

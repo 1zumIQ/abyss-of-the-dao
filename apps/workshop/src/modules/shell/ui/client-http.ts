@@ -3,7 +3,7 @@ import { reportWorkshopClientFailure } from '@/platform/observability/browser-re
 import { z } from 'zod';
 import { readWorkshopFailureId } from '@/platform/observability/support';
 
-export const WORKSHOP_MUTATION_HTTP_SCHEMA_VERSION = 1 as const;
+const WORKSHOP_MUTATION_HTTP_SCHEMA_VERSION = 1 as const;
 
 export const workshopMutationErrorSchema = z.object({
   schemaVersion: z.literal(WORKSHOP_MUTATION_HTTP_SCHEMA_VERSION),

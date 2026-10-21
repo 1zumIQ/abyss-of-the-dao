@@ -12,8 +12,8 @@ import {
   type WorkshopPackageReleaseModerationMutationV1,
 } from '@/modules/moderation/domain';
 import {
-  createWorkshopPackageReleaseModerationRuntime,
-  type WorkshopPackageReleaseModerationRequestService,
+  restoreWorkshopPackageRelease,
+  yankWorkshopPackageRelease,
 } from '@/modules/moderation/server/release-moderation';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
@@ -23,10 +23,11 @@ import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
 
+import { createWorkshopModerationCommandRunner } from './command-runner';
 import {
   handleWorkshopModerationMutation,
   workshopModerationJsonResponse,
-  type WorkshopModerationMutationGateDependencies,
+  type WorkshopModerationMutationHandlerDependencies,
 } from './http';
 
 type DynamicParameters = Readonly<Record<string, string>>;
@@ -35,11 +36,6 @@ const releaseParametersSchema = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
   releaseId: workshopModerationReleaseIdSchema,
 });
-
-export type WorkshopPackageReleaseHandlerDependencies =
-  WorkshopModerationMutationGateDependencies & Readonly<{
-    getRequestService: () => WorkshopPackageReleaseModerationRequestService;
-  }>;
 
 function respond(mutation: WorkshopPackageReleaseModerationMutationV1): Response {
   return workshopModerationJsonResponse(
@@ -56,9 +52,10 @@ function targetsRelease(
     && command.data.releaseId === parameters.releaseId;
 }
 
-export function createWorkshopPackageReleaseHttpHandlers(
-  dependencies: WorkshopPackageReleaseHandlerDependencies,
+export function createReleaseModerationHandlers(
+  dependencies: WorkshopModerationMutationHandlerDependencies,
 ) {
+  const run = createWorkshopModerationCommandRunner(dependencies.requestIdentity);
   return Object.freeze({
     yankRelease: (request: Request, params: Promise<DynamicParameters>) => (
       handleWorkshopModerationMutation(dependencies, request, params, {
@@ -66,7 +63,8 @@ export function createWorkshopPackageReleaseHttpHandlers(
         parametersSchema: releaseParametersSchema,
         commandSchema: yankWorkshopPackageReleaseCommandSchemaV1,
         targetsRoute: targetsRelease,
-        execute: (command) => dependencies.getRequestService().yankRelease(
+        execute: (command) => run(
+          yankWorkshopPackageRelease,
           request,
           command,
           dependencies.environment,
@@ -81,7 +79,8 @@ export function createWorkshopPackageReleaseHttpHandlers(
         parametersSchema: releaseParametersSchema,
         commandSchema: restoreWorkshopPackageReleaseCommandSchemaV1,
         targetsRoute: targetsRelease,
-        execute: (command) => dependencies.getRequestService().restoreRelease(
+        execute: (command) => run(
+          restoreWorkshopPackageRelease,
           request,
           command,
           dependencies.environment,
@@ -92,18 +91,9 @@ export function createWorkshopPackageReleaseHttpHandlers(
   });
 }
 
-const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
-/** Adapters are composed lazily, after the Workshop zone gate passes. */
-let requestService: WorkshopPackageReleaseModerationRequestService | undefined;
-
-export const workshopPackageReleaseHttpHandlers =
-  createWorkshopPackageReleaseHttpHandlers({
-    getRequestService: () => (
-      requestService ??= createWorkshopPackageReleaseModerationRuntime(
-        requestIdentity,
-      )
-    ),
-    requirePrimarySession: requirePrimaryAdministrationSession,
-    evaluateMutationRequest: evaluateWorkshopBrowserMutation,
-    environment: process.env,
-  });
+export const releaseModerationHandlers = createReleaseModerationHandlers({
+  requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
+  requirePrimarySession: requirePrimaryAdministrationSession,
+  evaluateMutationRequest: evaluateWorkshopBrowserMutation,
+  environment: process.env,
+});

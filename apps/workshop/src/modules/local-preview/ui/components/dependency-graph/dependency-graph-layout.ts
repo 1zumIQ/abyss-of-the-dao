@@ -47,7 +47,7 @@ export type DependencyGraphPoint = Readonly<{
   y: number;
 }>;
 
-export type DependencyGraphNodeData = Record<string, unknown> & Readonly<{
+type DependencyGraphNodeData = Record<string, unknown> & Readonly<{
   viewModel: LocalPreviewGraphNodeViewModelV1;
   highlighted: boolean;
   unresolvedCount: number;

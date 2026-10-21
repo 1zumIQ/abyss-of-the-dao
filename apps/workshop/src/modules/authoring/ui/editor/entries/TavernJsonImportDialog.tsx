@@ -31,7 +31,7 @@ import {
 } from '@/modules/shell/ui/WorkshopOverlay';
 
 import { presentWorkshopAuthoringFailure } from '../../api/request';
-import { ConfirmDialog } from '../../components/confirm-dialog';
+import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
 
 
 

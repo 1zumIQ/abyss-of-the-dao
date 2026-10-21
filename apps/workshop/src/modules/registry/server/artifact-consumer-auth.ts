@@ -21,7 +21,7 @@ export type ArtifactConsumerResource = Readonly<{
   canonicalPath: string;
 }>;
 
-export type ArtifactConsumerDpopResult =
+type ArtifactConsumerDpopResult =
   | Readonly<{ kind: 'authenticated'; subject: string }>
   | Readonly<{ kind: 'unauthenticated' }>
   | Readonly<{ kind: 'unavailable'; cause?: unknown }>;
@@ -31,7 +31,7 @@ export type ArtifactConsumerDpopVerifier = (
   resource: ArtifactConsumerResource,
 ) => Promise<ArtifactConsumerDpopResult>;
 
-export type ArtifactConsumerPrincipal = Readonly<{
+type ArtifactConsumerPrincipal = Readonly<{
   identifier: string;
   transport: 'cookie' | 'dpop';
 }>;

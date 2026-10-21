@@ -18,7 +18,7 @@ describe('WorkshopPreviewPackageIntentCoordinator', () => {
     expect(coordinator.current.size).toBe(0);
   });
 
-  it('captures and restores intent, lock, exclusion, and desired state together', () => {
+  it('captures and restores intent and desired state together', () => {
     const coordinator = new WorkshopPreviewPackageIntentCoordinator();
     coordinator.commit('mod:alpha', {
       operation: 'pin',
@@ -35,8 +35,6 @@ describe('WorkshopPreviewPackageIntentCoordinator', () => {
       ['mod:alpha', { operation: 'pin', version: '1.2.3' }],
       ['mod:beta', { operation: 'remove', version: null }],
     ]);
-    expect([...coordinator.locks]).toEqual([['mod:alpha', '1.2.3']]);
-    expect([...coordinator.exclusions]).toEqual(['mod:beta']);
     expect(coordinator.desiredMatchesCurrent('mod:alpha')).toBe(true);
     expect(coordinator.desiredMatchesCurrent('mod:beta')).toBe(true);
   });
@@ -52,13 +50,9 @@ describe('WorkshopPreviewPackageIntentCoordinator', () => {
     coordinator.restoreUndo({
       packageId: 'mod:alpha',
       previousIntent: undefined,
-      previousLock: undefined,
-      previousExcluded: false,
     });
 
     expect(coordinator.current.size).toBe(0);
-    expect(coordinator.locks.size).toBe(0);
-    expect(coordinator.exclusions.size).toBe(0);
     expect(coordinator.desiredMatchesCurrent('mod:alpha')).toBe(true);
   });
 });

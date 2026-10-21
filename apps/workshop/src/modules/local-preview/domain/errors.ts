@@ -42,7 +42,7 @@ export const localSnapshotDecodeErrorKindByCode = Object.freeze({
   LOCAL_SNAPSHOT_CARD_INVALID: 'schema',
 } satisfies Record<LocalSnapshotDecodeErrorCode, LocalSnapshotDecodeErrorKind>);
 
-export type LocalSnapshotDecodeErrorKind =
+type LocalSnapshotDecodeErrorKind =
   | 'input'
   | 'io'
   | 'encoding'

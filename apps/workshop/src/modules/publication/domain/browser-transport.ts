@@ -18,7 +18,7 @@ import {
 
 export const WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS = 100;
-export const WORKSHOP_PUBLICATION_OPERATIONS_MAX_PAGE_SIZE = 50;
+const WORKSHOP_PUBLICATION_OPERATIONS_MAX_PAGE_SIZE = 50;
 
 const workshopPublicationFailureSchemaV1 = z.object({
   ...durablePublicationFailureSchemaV1.shape,
@@ -37,7 +37,7 @@ const publicationAttemptIdentityShapeV1 = {
   createdAt: z.iso.datetime({ offset: true }),
 } as const;
 
-export const workshopPublicationAttemptSummarySchemaV1 = z.discriminatedUnion(
+const workshopPublicationAttemptSummarySchemaV1 = z.discriminatedUnion(
   'status',
   [
     z.object({
@@ -353,22 +353,6 @@ export type WorkshopPublicationStatusDataV1 = z.infer<
 export type WorkshopPublicationOperationsQuery = z.infer<
   typeof workshopPublicationOperationsQuerySchema
 >;
-export type WorkshopPublicationOperation = z.infer<
-  typeof workshopPublicationOperationSchema
->;
 export type WorkshopPublicationOperationsData = z.infer<
   typeof workshopPublicationOperationsDataSchema
->;
-export type GetWorkshopPublicationStatusCommandV1 = z.infer<
-  typeof getWorkshopPublicationStatusCommandSchemaV1
->;
-export type GetWorkshopPublicationStatusInputV1 =
-  GetWorkshopPublicationStatusCommandV1['data'];
-export type RetryWorkshopPublicationCommandV1 = z.infer<
-  typeof retryWorkshopPublicationCommandSchemaV1
->;
-export type RetryWorkshopPublicationInputV1 =
-  RetryWorkshopPublicationCommandV1['data'];
-export type WorkshopPublicationRetryReceiptV1 = z.infer<
-  typeof workshopPublicationRetryReceiptSchemaV1
 >;

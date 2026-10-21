@@ -129,7 +129,7 @@ export type LocalPreviewComponentImplementationV1 = Readonly<{
   observation: LocalRegexImplementationGroupBindingV1['observation'];
 }>;
 
-export type LocalPreviewAvailableEntryV1 = Readonly<{
+type LocalPreviewAvailableEntryV1 = Readonly<{
   entryId: string;
   kind: ManagedEntryDefinitionV1['kind'];
   enabled: boolean | null;
@@ -165,7 +165,7 @@ export type LocalPreviewActualComponentV1 = Readonly<{
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
 
-export type LocalPreviewObservedPackageReleaseV1 = Readonly<{
+type LocalPreviewObservedPackageReleaseV1 = Readonly<{
   version: string;
   artifactSha256: string | null;
   availability: InstalledPackageReleaseRecognitionStatus;

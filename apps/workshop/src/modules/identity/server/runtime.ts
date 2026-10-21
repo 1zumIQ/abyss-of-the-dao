@@ -17,7 +17,7 @@ import {
   type WorkshopRequestIdentity,
 } from './request-actor';
 
-export type WorkshopIdentityRuntime = Readonly<{
+type WorkshopIdentityRuntime = Readonly<{
   identityService: WorkshopIdentityService<WorkshopDatabaseTransaction>;
   requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>
     & WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>;

@@ -6,10 +6,10 @@ import {
   workshopTavernReleaseIdentitySchemaV1, type WorkshopTavernHostMessage,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
-import { createSillyTavernWorkshopAdapter } from '@/modules/workshop/tavern';
-import { WorkshopTavernController } from '@/modules/workshop/tavern';
+import { createSillyTavernWorkshopAdapter } from '../../adapters';
+import { WorkshopTavernController } from '../../controller';
+import { workshopTavernWorldbookName } from '../../domain';
 import { createWorkshopTavernOwnerBridge } from '../owner-bridge';
-import { workshopTavernWorldbookName } from '@/modules/workshop/tavern';
 import { createWorkshopTransportArtifactVerifier } from '@/modules/workshop/tavern/runtime';
 
 const bytes = z.array(z.number().int().min(0).max(255));

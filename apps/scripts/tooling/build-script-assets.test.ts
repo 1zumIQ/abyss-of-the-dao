@@ -21,11 +21,11 @@ import {
 } from './script-release-manifest';
 import {
   type TermSummaryFile,
-  generateTermSummaries,
   readTermSummaryFile,
   termSummaryOutputPath,
   writeTermSummaryFile,
 } from '@daoyuan/catalog-data/term-summaries';
+import { generateTermSummaries } from '@daoyuan/catalog-data/term-summaries/generate';
 import { catalogDataPackageRoot } from '@daoyuan/catalog-data/paths';
 import { PREVIEW_DIAGNOSTICS_MARKER } from './script-loader-variant';
 

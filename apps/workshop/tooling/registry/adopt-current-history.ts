@@ -12,10 +12,10 @@ import {
   resolveWorkshopPublicationRuntimeConfiguration,
 } from '@/modules/publication/server/runtime-config';
 import {
-  createDrizzleRegistryHistoryAdoptionPersistence,
+  createDrizzleHistoryAdoptionPersistence,
 } from '@/modules/registry/server/drizzle-history-adoption';
 import {
-  createWorkshopRegistryHistoryAdoptionService,
+  createHistoryAdoptionService,
   WorkshopRegistryHistoryAdoptionError,
 } from '@/modules/registry/server/history-adoption';
 import {
@@ -25,7 +25,7 @@ import {
   readWorkshopMigrationPlan,
 } from '../database/migration-contract';
 import {
-  createWorkshopRegistryHistoryAdoptionSource,
+  createHistoryAdoptionSource,
 } from './history-adoption-source';
 import {
   createLegacyVercelRegistryReadinessBlobPort,
@@ -77,13 +77,13 @@ export async function adoptWorkshopRegistryCurrentHistory(
   const targetEnv = targetEnvironment(command.target, environment);
   const publication = resolveWorkshopPublicationRuntimeConfiguration(targetEnv);
   const blobConfig = resolveLegacyVercelBlobConfig(command.target, targetEnv);
-  const source = createWorkshopRegistryHistoryAdoptionSource({
+  const source = createHistoryAdoptionSource({
     environment: command.target,
     publicOrigin: publication.publicOrigin,
     blob: createLegacyVercelRegistryReadinessBlobPort(blobConfig),
     trustedPublicKeys: readDymodTrustedPublicKeyRegistry(targetEnv),
   });
-  const persistence = createDrizzleRegistryHistoryAdoptionPersistence({
+  const persistence = createDrizzleHistoryAdoptionPersistence({
     execute: (operation) => withWorkshopDb(operation, targetEnv),
     expectedJournal: readWorkshopMigrationPlan().map((migration, index) => (
       Object.freeze({
@@ -93,7 +93,7 @@ export async function adoptWorkshopRegistryCurrentHistory(
       })
     )),
   });
-  const service = createWorkshopRegistryHistoryAdoptionService(
+  const service = createHistoryAdoptionService(
     source,
     persistence,
   );

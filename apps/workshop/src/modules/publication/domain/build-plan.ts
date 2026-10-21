@@ -32,10 +32,9 @@ import {
   publicStoreIdentityForEnvironment,
 } from './shared';
 
-export const PublicationBuildPlanSchemaVersion = 2 as const;
-export const FrozenPublicationPlanSchemaVersion = PublicationBuildPlanSchemaVersion;
+const PublicationBuildPlanSchemaVersion = 2 as const;
 
-export const publicationBuildProfileSchemaV1 = z.strictObject({
+const publicationBuildProfileSchemaV1 = z.strictObject({
   contentCompiler: dymodContentCompilerProfileSchemaV1,
   archive: dymodArchiveBuildProfileSchemaV1,
 });
@@ -45,7 +44,7 @@ export const PUBLICATION_BUILD_PROFILE_V1 = Object.freeze({
   archive: DYMOD_ARCHIVE_BUILD_PROFILE_V1,
 });
 
-export const publicationBuildProfileSchemaV2 = publicationBuildProfileSchemaV1.extend({
+const publicationBuildProfileSchemaV2 = publicationBuildProfileSchemaV1.extend({
   contentCompiler: dymodContentCompilerProfileSchema,
 });
 export const PUBLICATION_BUILD_PROFILE_V2 = Object.freeze({
@@ -104,7 +103,7 @@ export const publicationBuildPlanEnvelopeSchemaV1 = createEnvelopeSchema(
   frozenPublicationPlanDataSchemaV1,
 );
 
-export const publicationBuildPlanEnvelopeSchemaV2 = createEnvelopeSchema(2, frozenPublicationPlanDataSchemaV2);
+const publicationBuildPlanEnvelopeSchemaV2 = createEnvelopeSchema(2, frozenPublicationPlanDataSchemaV2);
 export const publicationBuildPlanWireSchema = z.union([
   publicationBuildPlanEnvelopeSchemaV1, publicationBuildPlanEnvelopeSchemaV2,
 ]);
@@ -116,10 +115,6 @@ export const publicationBuildPlanCodec = createVersionedEnvelopeCodec({
 });
 export type FrozenPublicationPlan = z.infer<typeof frozenPublicationPlanDataSchemaV2>;
 export type PublicationBuildProfile = z.infer<typeof publicationBuildProfileSchemaV2>;
-
-export type PublicationBuildProfileV1 = z.infer<
-  typeof publicationBuildProfileSchemaV1
->;
 export type PublicationSourceLineageV1 = z.infer<
   typeof publicationSourceLineageSchemaV1
 >;

@@ -9,7 +9,8 @@ import type {
   WorkshopPublicationOperationsData,
 } from '@/modules/publication/domain/browser-transport';
 import { reviewPublicationPagePath } from '@/modules/review/ui/routes';
-import { WorkshopListPager } from '@/modules/shell/ui/WorkshopListPager';
+import { ListPager } from '@/modules/shell/ui/ListPager';
+import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
 
 import { ReviewBadge as Badge } from './display/ReviewBadge';
 import {
@@ -18,7 +19,6 @@ import {
   PublicationFailureNotice,
 } from './display/PublicationFailureNotice';
 import { formatAbsoluteTime, formatRelativeTime } from './display/format';
-import { ReviewNavigationLink } from './review-navigation-link';
 
 export function PublicationOperations({
   operations,
@@ -79,11 +79,11 @@ export function PublicationOperations({
                     ) : null}
                   </div>
                   <div className="c-review-row__actions">
-                    <ReviewNavigationLink
+                    <NavigationLink
                       className="c-button c-button--outline"
                       href={reviewPublicationPagePath(operation.releasePublicationId)}
                     >
-                      {translateCopy("publicationoperations.viewDetails")}</ReviewNavigationLink>
+                      {translateCopy("publicationoperations.viewDetails")}</NavigationLink>
                     {renderRetry(operation)}
                   </div>
                 </li>
@@ -91,7 +91,7 @@ export function PublicationOperations({
             })}
           </ul>
         )}
-        <WorkshopListPager
+        <ListPager
           ariaLabel={translateCopy("publicationoperations.publicationTaskPagination")}
           nextAvailable={onNextPage !== null}
           onNext={() => onNextPage?.()}

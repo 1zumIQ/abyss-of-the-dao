@@ -1,11 +1,11 @@
-export const DEVELOPMENT_PORTS = Object.freeze({
+const DEVELOPMENT_PORTS = Object.freeze({
   wiki: 3000,
   workshop: 3001,
   scripts: 3002,
   'check-ip': 3003,
 });
 
-export const DEVELOPMENT_INSPECTOR_PORTS = Object.freeze({
+const DEVELOPMENT_INSPECTOR_PORTS = Object.freeze({
   wiki: 9231,
   workshop: 9232,
 });

@@ -1,12 +1,10 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, type Mock, vi } from 'vitest';
 import {
   createApplauseEmbedReadyMessage,
-  createApplauseEmbedStateMessage,
-  createApplauseEmbedSurfaceMessage,
+  createApplauseEmbedMessage,
   decodeApplauseHostMessage,
   encodeApplauseEmbedMessage,
   type ApplauseEmbedMessage,
-  type ApplauseHostGestureMessage,
   type ApplauseHostMessage,
 } from '@daoyuan/catalog/applause/protocol';
 import {
@@ -280,26 +278,20 @@ describe('daoyuan applause V2 web component', () => {
       version: DEFAULT_VERSION_KEY,
     });
 
-    dispatchFrameMessage(iframe, createApplauseEmbedStateMessage(
-      `${channelId}-other`,
-      gesture.ownerId,
-      gesture.revision,
-      { busy: true, disabled: false, holdState: 'active' },
-    ));
+    dispatchFrameMessage(iframe, createApplauseEmbedMessage({ ...gesture, channelId: `${channelId}-other` }, {
+      type: 'state',
+      payload: { busy: true, disabled: false, holdState: 'active' },
+    }));
     expect(element.hasAttribute('data-busy')).toBe(false);
 
-    dispatchFrameMessage(iframe, createApplauseEmbedStateMessage(
-      channelId,
-      gesture.ownerId,
-      gesture.revision,
-      { busy: true, disabled: false, holdState: 'active' },
-    ));
-    dispatchFrameMessage(iframe, createApplauseEmbedSurfaceMessage(
-      channelId,
-      gesture.ownerId,
-      gesture.revision,
-      'feedback',
-    ));
+    dispatchFrameMessage(iframe, createApplauseEmbedMessage(gesture, {
+      type: 'state',
+      payload: { busy: true, disabled: false, holdState: 'active' },
+    }));
+    dispatchFrameMessage(iframe, createApplauseEmbedMessage(gesture, {
+      type: 'surface',
+      payload: { surface: 'feedback' },
+    }));
 
     expect(element.dataset.holdState).toBe('active');
     expect(element.hasAttribute('data-busy')).toBe(true);
@@ -321,12 +313,10 @@ describe('daoyuan applause V2 web component', () => {
     const gesture = lastPostedHostGesture(postMessage);
 
     element.setAttribute('character-id', '3');
-    dispatchFrameMessage(iframe, createApplauseEmbedStateMessage(
-      channelId,
-      gesture.ownerId,
-      gesture.revision,
-      { busy: true, disabled: false, holdState: 'active' },
-    ));
+    dispatchFrameMessage(iframe, createApplauseEmbedMessage(gesture, {
+      type: 'state',
+      payload: { busy: true, disabled: false, holdState: 'active' },
+    }));
 
     expect(element.dataset.holdState).toBe('idle');
     expect(element.hasAttribute('data-busy')).toBe(false);
@@ -346,18 +336,14 @@ describe('daoyuan applause V2 web component', () => {
 
     surface.dispatchEvent(pointerEvent('pointerdown'));
     const authGesture = lastPostedHostGesture(postMessage);
-    dispatchFrameMessage(iframe, createApplauseEmbedSurfaceMessage(
-      channelId,
-      authGesture.ownerId,
-      authGesture.revision,
-      'auth',
-    ));
-    dispatchFrameMessage(iframe, createApplauseEmbedSurfaceMessage(
-      channelId,
-      authGesture.ownerId,
-      authGesture.revision,
-      'closed',
-    ));
+    dispatchFrameMessage(iframe, createApplauseEmbedMessage(authGesture, {
+      type: 'surface',
+      payload: { surface: 'auth' },
+    }));
+    dispatchFrameMessage(iframe, createApplauseEmbedMessage(authGesture, {
+      type: 'surface',
+      payload: { surface: 'closed' },
+    }));
     expect(postedHostMessages(postMessage).some((message) => (
       message.type === 'release' && message.revision === authGesture.revision
     ))).toBe(true);
@@ -366,18 +352,14 @@ describe('daoyuan applause V2 web component', () => {
     const applauseGesture = lastPostedHostGesture(postMessage);
     expect(applauseGesture.revision).toBeGreaterThan(authGesture.revision);
 
-    dispatchFrameMessage(iframe, createApplauseEmbedSurfaceMessage(
-      channelId,
-      authGesture.ownerId,
-      authGesture.revision,
-      'closed',
-    ));
-    dispatchFrameMessage(iframe, createApplauseEmbedSurfaceMessage(
-      channelId,
-      applauseGesture.ownerId,
-      applauseGesture.revision,
-      'feedback',
-    ));
+    dispatchFrameMessage(iframe, createApplauseEmbedMessage(authGesture, {
+      type: 'surface',
+      payload: { surface: 'closed' },
+    }));
+    dispatchFrameMessage(iframe, createApplauseEmbedMessage(applauseGesture, {
+      type: 'surface',
+      payload: { surface: 'feedback' },
+    }));
 
     expect(element.dataset.surface).toBe('feedback');
     expect(HTMLElement.prototype.showPopover).toHaveBeenCalledTimes(2);
@@ -515,7 +497,9 @@ function postedHostMessages(postMessage: Mock): ApplauseHostMessage[] {
   });
 }
 
-function lastPostedHostGesture(postMessage: Mock): ApplauseHostGestureMessage {
+function lastPostedHostGesture(
+  postMessage: Mock,
+): Extract<ApplauseHostMessage, { type: 'gesture' }> {
   const message = decodeApplauseHostMessage(postMessage.mock.calls.at(-1)?.[0], () => true);
   if (!message || message.type !== 'gesture') {
     throw new Error('Expected a posted applause host gesture.');
