@@ -10,7 +10,7 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
-  workshopTavernApplyWorkerResponseDataSchemaV1,
+  workshopTavernApplyWorkerResponseDataSchemaV2,
 } from '@/modules/local-preview/worker/protocol';
 import type {
   WorkshopTavernApplyPlanDraftV1,
@@ -38,7 +38,7 @@ function releaseKey(packageId: string, version: string): string {
 export function createWorkshopTavernApplyPreparation(
   draft: WorkshopTavernApplyPlanDraftV1,
 ): WorkshopTavernApplyPreparationV1 {
-  const response = workshopTavernApplyWorkerResponseDataSchemaV1.parse(
+  const response = workshopTavernApplyWorkerResponseDataSchemaV2.parse(
     draft.workerResponse,
   );
   if (response.type !== 'apply-plan') {

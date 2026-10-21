@@ -120,7 +120,10 @@ export async function loadAuthoringDraftProjection(
   });
 }
 
-export function authoringReadIntegrityFailure(message: string, options?: ErrorOptions): never {
+export function authoringReadIntegrityFailure(
+  message: string,
+  options?: ConstructorParameters<typeof WorkshopAuthoringReadModelError>[2],
+): never {
   throw new WorkshopAuthoringReadModelError(
     'AUTHORING_READ_MODEL_INTEGRITY_FAILED',
     message,

@@ -1,7 +1,6 @@
 import 'server-only';
 
 import { createHash } from 'node:crypto';
-import { z } from 'zod';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   NOTIFICATION_SHARED_FEED_NAME,
@@ -23,6 +22,7 @@ import {
   assertNotificationEdit,
   createNotificationDetails,
   createNotificationDiscoveryMetadata,
+  decodeNotificationRequest,
   getEditableNotificationContent,
   getNotificationStage,
   isSameNotificationContent,
@@ -55,12 +55,6 @@ function audienceAuthorizer(audience: StoredNotification['audience']): (accountK
     : (accountKey) => audience.recipientAccountKey === accountKey;
 }
 
-function errorResult(error: unknown) {
-  if (error instanceof NotificationDomainError) return notificationErrorCodec.encode({ code: error.code });
-  if (error instanceof z.ZodError) return notificationErrorCodec.encode({ code: 'INVALID_REQUEST' });
-  throw error;
-}
-
 export class NotificationActor extends NotificationSocketActor {
   // Ballots change only through this single-threaded instance; writes clear it.
   private decodedBallots: StoredNotificationBallot[] | null = null;
@@ -77,6 +71,15 @@ export class NotificationActor extends NotificationSocketActor {
     ); CREATE TABLE IF NOT EXISTS notification_deletion (
       singleton INTEGER PRIMARY KEY CHECK (singleton = 1), document TEXT NOT NULL
     )`);
+  }
+
+  private errorResult(operation: string, error: unknown) {
+    if (error instanceof NotificationDomainError) return notificationErrorCodec.encode({ code: error.code });
+    // Record the original exception before RPC crosses the process boundary.
+    logNotificationFailure({
+      surface: 'actor', operation, notificationId: this.ctx.id.name, actorId: this.ctx.id.toString(),
+    }, error);
+    throw error;
   }
 
   private owner() {
@@ -110,7 +113,7 @@ export class NotificationActor extends NotificationSocketActor {
   }
 
   private authorized(account: unknown) {
-    const { accountKey } = accountRequestCodec.decode(account).data;
+    const { accountKey } = decodeNotificationRequest(accountRequestCodec, account).data;
     const notification = this.notification();
     if (!audienceAuthorizer(notification.audience)(accountKey)) throw new NotificationDomainError('FORBIDDEN');
     return { accountKey, notification };
@@ -207,12 +210,12 @@ export class NotificationActor extends NotificationSocketActor {
   }
 
   async adminGet() {
-    try { return this.adminProjection(this.notification()); } catch (error) { return errorResult(error); }
+    try { return this.adminProjection(this.notification()); } catch (error) { return this.errorResult('admin_get', error); }
   }
 
   async create(input: unknown) {
     try {
-      const command = createNotificationCommandCodec.decode(input).data;
+      const command = decodeNotificationRequest(createNotificationCommandCodec, input).data;
       if (!this.env.NotificationActor.idFromName(command.notificationId).equals(this.ctx.id)) {
         throw new NotificationDomainError('INVALID_REQUEST');
       }
@@ -254,12 +257,12 @@ export class NotificationActor extends NotificationSocketActor {
       }
       await this.advisorySignals();
       return this.adminProjection(this.notification());
-    } catch (error) { return errorResult(error); }
+    } catch (error) { return this.errorResult('create', error); }
   }
 
   async edit(input: unknown) {
     try {
-      const command = editNotificationCommandCodec.decode(input).data;
+      const command = decodeNotificationRequest(editNotificationCommandCodec, input).data;
       await this.scheduleRecovery();
       let notificationId: string | undefined;
       const outcome = this.ctx.storage.transactionSync((): NotificationErrorCode | null => {
@@ -285,12 +288,12 @@ export class NotificationActor extends NotificationSocketActor {
       }
       await this.advisorySignals();
       return outcome ? notificationErrorCodec.encode({ code: outcome }) : this.adminProjection(this.notification());
-    } catch (error) { return errorResult(error); }
+    } catch (error) { return this.errorResult('edit', error); }
   }
 
   async remove(input: unknown) {
     try {
-      const command = deleteNotificationCommandCodec.decode(input).data;
+      const command = decodeNotificationRequest(deleteNotificationCommandCodec, input).data;
       const candidate = this.deletion() ?? this.notification();
       if (candidate.contentRevision !== command.expectedContentRevision) throw new NotificationDomainError('CONTENT_REVISION_CONFLICT');
       // Persist recovery before making the owner inaccessible. If scheduling
@@ -313,7 +316,7 @@ export class NotificationActor extends NotificationSocketActor {
       }
       if (!await this.finishDeletion(deleted)) return notificationErrorCodec.encode({ code: 'DISCOVERY_UPDATE_FAILED' });
       return deleteNotificationResultCodec.encode({ id: deleted.id });
-    } catch (error) { return errorResult(error); }
+    } catch (error) { return this.errorResult('remove', error); }
   }
 
   private async finishDeletion(deleted: ReturnType<typeof notificationDeletionCodec.decode>['data']): Promise<boolean> {
@@ -343,7 +346,7 @@ export class NotificationActor extends NotificationSocketActor {
       return notificationDetailsCodec.encode(createNotificationDetails(
         this.notification(), this.ballots(), accountKey, lastReadStage, Date.now(),
       ));
-    } catch (error) { return errorResult(error); }
+    } catch (error) { return this.errorResult('details', error); }
   }
 
   async participation(account: unknown) {
@@ -353,13 +356,13 @@ export class NotificationActor extends NotificationSocketActor {
         'SELECT COUNT(*) AS count FROM notification_ballots WHERE account_key = ?', accountKey,
       ).toArray()[0];
       return participatedPollsCodec.encode(count);
-    } catch (error) { return errorResult(error); }
+    } catch (error) { return this.errorResult('participation', error); }
   }
 
   async vote(account: unknown, input: unknown) {
     try {
       const { accountKey, notification } = this.authorized(account);
-      const command = voteNotificationCommandCodec.decode(input).data;
+      const command = decodeNotificationRequest(voteNotificationCommandCodec, input).data;
       // Complete the only external read before saving a ballot. Once committed,
       // the response must not depend on Inbox availability or signal delivery.
       const lastReadStage = await this.currentReadStage(accountKey, notification.id);
@@ -378,20 +381,20 @@ export class NotificationActor extends NotificationSocketActor {
       ));
       this.ctx.waitUntil(this.advisorySignals(accountKey));
       return details;
-    } catch (error) { return errorResult(error); }
+    } catch (error) { return this.errorResult('vote', error); }
   }
 
   async acknowledge(account: unknown, input: unknown) {
     try {
       const { accountKey, notification } = this.authorized(account);
-      const command = readNotificationCommandCodec.decode(input).data;
+      const command = decodeNotificationRequest(readNotificationCommandCodec, input).data;
       assertDisplayedNotificationStage(command.stage, getNotificationStage(notification, Date.now()));
       const result: unknown = await this.inbox(accountKey).acknowledge(acknowledgeCodec.encode({ notificationId: notification.id, stage: command.stage }));
       const lastReadStage = readStageCodec.decode(result).data;
       return notificationDetailsCodec.encode(createNotificationDetails(
         this.notification(), this.ballots(), accountKey, lastReadStage, Date.now(),
       ));
-    } catch (error) { return errorResult(error); }
+    } catch (error) { return this.errorResult('acknowledge', error); }
   }
 
   async dismiss(account: unknown) {
@@ -403,7 +406,7 @@ export class NotificationActor extends NotificationSocketActor {
         notificationId: notification.id, stage: getNotificationStage(notification, now),
       }));
       return dismissNotificationResultCodec.encode({ id: notification.id, dismissed: true });
-    } catch (error) { return errorResult(error); }
+    } catch (error) { return this.errorResult('dismiss', error); }
   }
 
   override async alarm(): Promise<void> {

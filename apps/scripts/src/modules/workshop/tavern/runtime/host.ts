@@ -1257,7 +1257,7 @@ function startTerminalReplayAttempt(
         state,
         session,
         'frame message decoding',
-        new WorkshopTavernRuntimeError('frame-message-invalid'),
+        new WorkshopTavernRuntimeError('frame-message-invalid', { cause: decoded.error }),
       );
       return;
     }
@@ -1573,7 +1573,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
         state,
         session,
         'frame message decoding',
-        new WorkshopTavernRuntimeError('frame-message-invalid'),
+        new WorkshopTavernRuntimeError('frame-message-invalid', { cause: decoded.error }),
       );
       return;
     }

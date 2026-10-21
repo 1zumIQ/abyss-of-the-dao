@@ -7,7 +7,7 @@ import {
 } from './tavern-apply-plan';
 import type {
   WorkshopTavernApplyWorkerRequestV1,
-  WorkshopTavernApplyWorkerResponseV1,
+  WorkshopTavernApplyWorkerResponseV2,
 } from './tavern-apply-protocol';
 
 type PlanInput = Parameters<typeof createWorkshopTavernApplyPlanDraft>[0];
@@ -32,7 +32,7 @@ export type WorkshopTavernApplyRequestState = Readonly<{
 }>;
 
 export type WorkshopTavernApplyRequestOutcome = Readonly<{
-  response: WorkshopTavernApplyWorkerResponseV1;
+  response: WorkshopTavernApplyWorkerResponseV2;
   transfer: readonly Transferable[];
 }>;
 
@@ -78,7 +78,7 @@ export function respondToTavernApplyRequest(
     if (capability === null) return reject('not-valid');
     const recognition = state.recognition;
     if (recognition === null) return reject('not-ready');
-    let response: WorkshopTavernApplyWorkerResponseV1;
+    let response: WorkshopTavernApplyWorkerResponseV2;
     if (capability.mode === 'package-removal') {
       response = createWorkshopTavernApplyPlanDraft({
         mode: 'remove-packages',
@@ -131,6 +131,7 @@ export function respondToTavernApplyRequest(
         requestId: request.requestId,
         sessionRevision: request.sessionRevision,
         code: 'plan-invalid',
+        ...(error instanceof Error ? { exception: error } : {}),
         reason: error instanceof WorkshopTavernApplyPlanFailure
           ? error.reason
           : 'plan-contract-invalid',

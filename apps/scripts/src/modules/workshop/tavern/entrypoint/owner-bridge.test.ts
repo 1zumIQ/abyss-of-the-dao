@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { diagnoseTavernHostFailure } from '../shared/diagnostics';
+import { createSillyTavernWorkshopAdapter } from '../adapters';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { persistedWorldbookEntry } from './__fixtures__/worldbook-entry';
@@ -1544,6 +1545,47 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(write).not.toHaveBeenCalled();
     expect(eventRemoveListener).toHaveBeenCalledTimes(2);
   });
+
+  it.each(['replace', 'enabled'].flatMap(mutation => ['http', 'network', 'json'].map(failure => ({ mutation, failure }))))(
+    'preserves $failure failures before the owner submits a Worldbook $mutation', async ({ mutation, failure }) => {
+      const original = new Error(`Original ${failure} failure`);
+      const write = vi.fn();
+      const saveWorldInfo = vi.fn();
+      let reads = 0;
+      const source = withRequiredOwnerCapabilities(ownerSource({
+        createOrReplaceWorldbook: write,
+        fetch: vi.fn(async () => {
+          reads += 1;
+          // Replacement first reads the adapter snapshot, then rechecks CAS in
+          // the owner. Fail the owner check, before its actual write starts.
+          if (mutation === 'replace' && reads === 1) {
+            return { ok: true, json: async () => persistedTavernSettings([]) };
+          }
+          if (failure === 'network') throw original;
+          return failure === 'http'
+            ? { ok: false, status: 503 }
+            : { ok: true, json: async () => { throw original; } };
+        }),
+        SillyTavern: { getContext: () => ({ saveWorldInfo, reloadWorldInfoEditor: vi.fn() }) },
+      }));
+      const adapter = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(source));
+      const error: unknown = await (mutation === 'replace'
+        ? adapter.replaceWorldbook('Managed', null, [])
+        : adapter.setWorldbookEntriesEnabled('Primary', [{ uid: 4, expectedEnabled: true, enabled: false }]))
+        .catch((cause: unknown) => cause);
+      const reason = failure === 'http' ? 'host-http-error' : failure === 'network' ? 'host-request-failed' : 'host-json-invalid';
+      expect(error).toMatchObject({
+        submission: 'not-submitted',
+        diagnostic: { stage: 'apply-write', field: 'worldbook-entry', reason },
+        cause: {
+          code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED',
+          cause: { reason, ...(failure === 'http' ? { providerStatus: 503 } : { cause: original }) },
+        },
+      });
+      expect(write).not.toHaveBeenCalled();
+      expect(saveWorldInfo).not.toHaveBeenCalled();
+    },
+  );
 
   it('rejects ambiguous raw Regex identities and stale merge locators before writing', async () => {
     const writeExtensionField = vi.fn();

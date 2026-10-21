@@ -157,14 +157,6 @@ export function createSanitizedWorkshopFailure(
   }
 }
 
-export function isErrorObject(error: unknown): error is Error {
-  try {
-    return error instanceof Error;
-  } catch {
-    return false;
-  }
-}
-
 function levelWeight(level: 'warning' | 'error' | 'fatal'): number {
   return level === 'warning' ? 1 : level === 'error' ? 2 : 3;
 }
@@ -205,6 +197,12 @@ export function workshopFailureFingerprint(
   failure: SanitizedWorkshopFailure,
 ): string[] {
   const projected = failure.error;
+  // Generic browser adapters have no business grouping. Keep the SDK's
+  // exception/stack grouping instead of merging every failure of an adapter.
+  if (failure.runtime === 'browser' && projected.kind === 'UnknownFailure'
+    && projected.reason === undefined && projected.code === undefined) {
+    return ['{{ default }}', 'workshop', failure.subsystem, failure.operation];
+  }
   return [
     'workshop', failure.subsystem, failure.operation,
     projected.reason ?? projected.code ?? projected.kind,

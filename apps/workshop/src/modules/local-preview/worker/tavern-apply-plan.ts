@@ -123,8 +123,8 @@ type PrimaryWorldbookChange = Readonly<{
 }>;
 
 export class WorkshopTavernApplyPlanFailure extends Error {
-  constructor(readonly reason: WorkshopTavernApplyPlanFailureReasonV1) {
-    super('Workshop Tavern apply plan is invalid');
+  constructor(readonly reason: WorkshopTavernApplyPlanFailureReasonV1, options?: ErrorOptions) {
+    super('Workshop Tavern apply plan is invalid', options);
     this.name = 'WorkshopTavernApplyPlanFailure';
   }
 }
@@ -141,7 +141,7 @@ function withPlanFailureReason<Result>(
     return create();
   } catch (error) {
     if (error instanceof WorkshopTavernApplyPlanFailure) throw error;
-    return planFailure(reason);
+    throw new WorkshopTavernApplyPlanFailure(reason, { cause: error });
   }
 }
 

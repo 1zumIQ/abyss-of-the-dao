@@ -346,8 +346,8 @@ export async function readFinalization(
   let unlockedBuild: VerifiedPublicationEnvelope<PublicationBuildData>;
   try {
     unlockedBuild = decodeBuildEnvelope(unlockedBuildRow);
-  } catch {
-    return failure('data_integrity');
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
   const lockedPackageFacts = await lockPublicationPackageFacts(
     transaction,
@@ -381,8 +381,8 @@ export async function readFinalization(
   let plan: ReturnType<typeof decodePlan>;
   try {
     plan = decodePlan(publication);
-  } catch {
-    return failure('data_integrity');
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
   // Transport/query failures belong to the existing infrastructure retry path.
   // Only failures decoding the returned facts are data-integrity failures.
@@ -450,8 +450,8 @@ export async function readFinalization(
       assets: Object.freeze(assets),
       relationPackageRecords: lockedPackageFacts.value.relationPackageRecords,
     }));
-  } catch {
-    return failure('data_integrity');
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
 }
 

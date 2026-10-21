@@ -21,6 +21,17 @@ type CatalogSearchResourceBytes = Omit<CatalogSearchResource, 'value'>;
 
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
+function resourceFailure(
+  message: string,
+  resourceBytes: number,
+  options: ErrorOptions & { resourceByteLimit?: number } = {},
+): Error {
+  return Object.assign(new Error(message, options), {
+    resourceBytes,
+    ...(options.resourceByteLimit === undefined ? {} : { resourceByteLimit: options.resourceByteLimit }),
+  });
+}
+
 function bytesToHex(bytes: Uint8Array): string {
   return [...bytes]
     .map((value) => value.toString(16).padStart(2, '0'))
@@ -35,7 +46,7 @@ async function readSearchResourceBytes(
     throw new TypeError('Catalog search resource loader must return bytes');
   }
   if (input.byteLength > maxBytes) {
-    throw new Error('Catalog search resource exceeds its server budget');
+    throw resourceFailure('Catalog search resource exceeds its server budget', input.byteLength, { resourceByteLimit: maxBytes });
   }
 
   const bytes: Uint8Array<ArrayBuffer> = input.buffer instanceof ArrayBuffer
@@ -55,7 +66,7 @@ function decodeSearchResource(
   try {
     value = JSON.parse(utf8Decoder.decode(resource.bytes));
   } catch (error) {
-    throw new Error('Catalog search resource is not valid UTF-8 JSON', {
+    throw resourceFailure('Catalog search resource is not valid UTF-8 JSON', resource.bytes.byteLength, {
       cause: error,
     });
   }
@@ -81,7 +92,9 @@ export async function decodeCatalogSearchManifestResource(
     || decoded.data.data.sourceVersion !== version
     || decoded.data.data.searchRevision !== expectedSearchRevision
   ) {
-    throw new Error(`Invalid Catalog search manifest for ${version}`);
+    throw resourceFailure(`Invalid Catalog search manifest for ${version}`, resource.bytes.byteLength, {
+      cause: decoded.success ? undefined : decoded.error,
+    });
   }
 
   return Object.freeze({
@@ -105,7 +118,7 @@ export async function decodeCatalogSearchArtifactResource(
   );
   const expected = manifest.data.scopes[scope].artifacts[kind].sha256;
   if (rawResource.sha256 !== expected) {
-    throw new Error(`Invalid Catalog search ${scope}.${kind} hash for ${version}`);
+    throw resourceFailure(`Invalid Catalog search ${scope}.${kind} hash for ${version}`, rawResource.bytes.byteLength);
   }
 
   const resource = decodeSearchResource(rawResource);
@@ -118,10 +131,15 @@ export async function decodeCatalogSearchArtifactResource(
       || decoded.data.data.documentSetHash
         !== manifest.data.scopes[scope].documentSetHash
     ) {
-      throw new Error(`Invalid Catalog search ${scope}.legacy payload for ${version}`);
+      throw resourceFailure(`Invalid Catalog search ${scope}.legacy payload for ${version}`, resource.bytes.byteLength, {
+        cause: decoded.success ? undefined : decoded.error,
+      });
     }
-  } else if (!catalogSearchOramaSnapshotSchema.safeParse(resource.value).success) {
-    throw new Error(`Invalid Catalog search ${scope}.orama payload for ${version}`);
+  } else {
+    const decoded = catalogSearchOramaSnapshotSchema.safeParse(resource.value);
+    if (!decoded.success) {
+      throw resourceFailure(`Invalid Catalog search ${scope}.orama payload for ${version}`, resource.bytes.byteLength, { cause: decoded.error });
+    }
   }
 
   return resource;

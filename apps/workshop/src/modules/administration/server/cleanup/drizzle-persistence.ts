@@ -82,10 +82,11 @@ function mutationIdConflict(): WorkshopCleanupAdministrationError {
   );
 }
 
-function integrityFailure(message: string): WorkshopCleanupAdministrationError {
+function integrityFailure(message: string, cause?: unknown): WorkshopCleanupAdministrationError {
   return new WorkshopCleanupAdministrationError(
     'CLEANUP_DATA_INTEGRITY_FAILED',
     message,
+    { cause },
   );
 }
 
@@ -309,8 +310,8 @@ function decodePublicationFailureEvidence(
   if (envelope === null) return null;
   try {
     return decodePersistedPublicationFailure(envelope, expectedHash!);
-  } catch {
-    throw integrityFailure('Publication cleanup failure evidence is invalid');
+  } catch (cause) {
+    throw integrityFailure('Publication cleanup failure evidence is invalid', cause);
   }
 }
 
@@ -671,8 +672,8 @@ async function readPendingOutbox(
   if (!row) return null;
   try {
     decodeWorkshopCleanupOutboxPayload(row);
-  } catch {
-    throw integrityFailure('Workshop cleanup Outbox evidence is invalid');
+  } catch (cause) {
+    throw integrityFailure('Workshop cleanup Outbox evidence is invalid', cause);
   }
   return row;
 }

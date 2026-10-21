@@ -257,7 +257,7 @@ export function createApplauseHandlers(overrides: Partial<HandlerDependencies> =
       if ('unavailable' in account) {
         return {
           ok: false,
-          response: serviceUnavailable(deps, services, route, request.method, account.stage, head, account.reason),
+          response: serviceUnavailable(deps, services, route, request.method, account.stage, head, account.reason, account.cause),
         };
       }
       return { ok: true, identifier: account.identifier };

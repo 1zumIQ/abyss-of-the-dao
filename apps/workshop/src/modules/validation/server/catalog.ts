@@ -58,6 +58,7 @@ export function createWorkshopValidationCatalogPort<Transaction>(
         throw new WorkshopValidationError(
           'CATALOG_SNAPSHOT_FAILED',
           'The current trusted Workshop catalog could not be frozen',
+          { cause: error },
         );
       }
     },

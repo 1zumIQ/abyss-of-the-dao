@@ -1376,6 +1376,22 @@ describe('Drizzle Workshop moderation persistence', () => {
     expect(await readAudits()).toHaveLength(0);
   });
 
+  it('preserves persisted package state schema failures without writing an audit', async () => {
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_packages set availability_updated_at = '10000-01-01T00:00:00Z',
+        updated_at = '10000-01-01T00:00:00Z'
+      where package_record_id = $1
+    `, [ids.publishedPackage]));
+    await expect(inTransaction((transaction) => moderation().softDeletePackage(
+      moderator, transaction, deleteCommand(),
+    ))).rejects.toMatchObject({
+      code: 'MODERATION_DATA_INTEGRITY_FAILED',
+      cause: { name: 'ZodError', issues: expect.any(Array), packageRecordId: ids.publishedPackage },
+    });
+    expect((await readPackage()).deleted_at).toBeNull();
+    expect(await readAudits()).toHaveLength(0);
+  });
+
   it('fails closed when an availability revision has no safe successor', async () => {
     await withReplicaFixtureWrites(database, async () => {
       await database.query(`
@@ -1524,6 +1540,45 @@ describe('Drizzle Workshop moderation persistence', () => {
       expect(await readAudits()).toHaveLength(0);
     },
   );
+
+  it('preserves invalid reservation cause and identity without withdrawing the package', async () => {
+    await seedRegistryReleaseReservation('pending');
+    if (registryReleaseSourceEnvelope.data.kind !== 'release_published') {
+      throw new Error('Expected a release publication fixture');
+    }
+    const invalidSource = {
+      ...registryReleaseSourceEnvelope,
+      data: {
+        ...registryReleaseSourceEnvelope.data,
+        release: { ...registryReleaseSourceEnvelope.data.release, version: 'invalid' },
+      },
+    };
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_registry_publication_requests
+      set source_envelope = $2::jsonb, source_hash = $3
+      where request_id = $1
+    `, [
+      ids.registryPendingRequest,
+      JSON.stringify(invalidSource),
+      createHash('sha256').update(requireCanonicalJson(invalidSource)).digest('hex'),
+    ]));
+
+    await expect(inTransaction((transaction) => moderation().softDeletePackage(
+      moderator,
+      transaction,
+      deleteCommand(),
+    ))).rejects.toMatchObject({
+      code: 'MODERATION_DATA_INTEGRITY_FAILED',
+      cause: {
+        requestId: ids.registryPendingRequest,
+        requestStatus: 'pending',
+        snapshotStatus: null,
+        cause: { code: 'data_integrity', cause: { name: 'ZodError', issues: expect.any(Array) } },
+      },
+    });
+    expect((await readPackage()).deleted_at).toBeNull();
+    expect(await readAudits()).toHaveLength(0);
+  });
 
   it('keeps blocking a retry after external pointer CAS response loss', async () => {
     await seedRegistryReleaseReservation('running_ready');
