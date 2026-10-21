@@ -44,7 +44,7 @@ import {
   type WorkshopHttpFailureOutcome,
 } from '@/platform/observability';
 
-export const WORKSHOP_ASSET_HTTP_SCHEMA_VERSION = 1 as const;
+const WORKSHOP_ASSET_HTTP_SCHEMA_VERSION = 1 as const;
 
 const workshopAssetHttpErrorCodeSchema = z.union([
   workshopApiTransportErrorCodeSchema,
@@ -59,7 +59,7 @@ export const workshopAssetHttpErrorSchemaV1 = createEnvelopeSchema(
   }),
 );
 
-export type WorkshopAssetHttpErrorCode = z.infer<
+type WorkshopAssetHttpErrorCode = z.infer<
   typeof workshopAssetHttpErrorCodeSchema
 >;
 

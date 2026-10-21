@@ -30,8 +30,8 @@ import type {
   WorkshopPublisherAdministrationPersistence,
 } from './persistence';
 
-export type WorkshopPublisherAdministrationIdGenerator = () => string;
-export type WorkshopPublisherAdministrationClock = () => Date;
+type WorkshopPublisherAdministrationIdGenerator = () => string;
+type WorkshopPublisherAdministrationClock = () => Date;
 
 function currentTime(now: WorkshopPublisherAdministrationClock): Date {
   const value = now();

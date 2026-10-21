@@ -60,10 +60,7 @@ import {
 } from './planner';
 import type {
   PublicationFence,
-  PublicationOperationsRead,
-  PublicationOperationsReadQuery,
   PublicationPersistenceResult,
-  PublicationStatusRead,
   VerifiedPublicationEnvelope,
   WorkshopPublicationPersistence,
   WorkshopPublicationTransactionRunner,
@@ -80,20 +77,13 @@ const publicationClaimResultSchema = publicationWorkflowClaimResultSchema;
 const publicationAssetResultSchema = publicationWorkflowAssetResultSchema;
 const publicationArtifactResultSchema = publicationWorkflowArtifactResultSchema;
 
-export type PublicationCryptoMaterial = Readonly<{
+type PublicationCryptoMaterial = Readonly<{
   manifestSigner: DymodManifestSigner;
   signatureVerifier: DymodManifestSignatureVerifier;
 }>;
 
-export type PublicationCryptoPort = Readonly<{
+type PublicationCryptoPort = Readonly<{
   resolve(buildPlan: FrozenPublicationPlan): PublicationCryptoMaterial;
-}>;
-
-export type WorkshopPublicationAdministrationService = Readonly<{
-  readPublicationStatus(releasePublicationId: string): Promise<PublicationStatusRead>;
-  listPublicationOperations(
-    query: PublicationOperationsReadQuery,
-  ): Promise<PublicationOperationsRead>;
 }>;
 
 type CreateWorkshopPublicationStepServiceOptions<Transaction> = Readonly<{

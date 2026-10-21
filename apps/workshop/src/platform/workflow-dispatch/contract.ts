@@ -8,15 +8,15 @@ import { z } from 'zod';
 
 import { publicationWorkflowRunIdSchema } from '@/modules/publication/domain';
 
-export const WorkshopWorkflowDispatchFailureSchemaVersion = 1 as const;
+const WorkshopWorkflowDispatchFailureSchemaVersion = 1 as const;
 
-export const workshopWorkflowDispatchFailureCodeSchema = z.enum([
+const workshopWorkflowDispatchFailureCodeSchema = z.enum([
   'development_publication_unsupported',
   'provider_temporarily_unavailable',
   'provider_contract_invalid',
 ]);
 
-export const workshopWorkflowDispatchFailureClassificationSchema = z.enum([
+const workshopWorkflowDispatchFailureClassificationSchema = z.enum([
   'terminal_environment',
   'transient_provider',
   'terminal_contract',
@@ -28,7 +28,7 @@ export const workshopWorkflowDispatchFailureDataSchemaV1 = z.strictObject({
   retryable: z.boolean(),
 });
 
-export const workshopWorkflowDispatchFailureEnvelopeSchemaV1 = createEnvelopeSchema(
+const workshopWorkflowDispatchFailureEnvelopeSchemaV1 = createEnvelopeSchema(
   WorkshopWorkflowDispatchFailureSchemaVersion,
   workshopWorkflowDispatchFailureDataSchemaV1,
 );

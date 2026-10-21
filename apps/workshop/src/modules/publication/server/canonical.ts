@@ -37,7 +37,7 @@ const publicationBuildIdentityWireSchema = z.object({
   }),
 });
 
-export type PublicationCanonicalErrorCode =
+type PublicationCanonicalErrorCode =
   | 'PUBLICATION_BUILD_HASH_MISMATCH'
   | 'PUBLICATION_BUILD_PLAN_HASH_MISMATCH'
   | 'PUBLICATION_BUILD_PROFILE_HASH_MISMATCH'
@@ -46,7 +46,7 @@ export type PublicationCanonicalErrorCode =
   | 'PUBLICATION_MANIFEST_PAYLOAD_BYTES_MISMATCH'
   | 'PUBLICATION_APPROVAL_CATALOG_HASH_MISMATCH';
 
-export class PublicationCanonicalError extends Error {
+class PublicationCanonicalError extends Error {
   constructor(readonly code: PublicationCanonicalErrorCode) {
     super(code);
     this.name = 'PublicationCanonicalError';

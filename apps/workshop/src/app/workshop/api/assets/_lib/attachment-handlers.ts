@@ -6,7 +6,6 @@ import {
 import { applyDraftUpdate } from '@/modules/authoring/server/drizzle-draft-write';
 import {
   createWorkshopImageAttachmentOperations,
-  type WorkshopImageAttachmentOperations,
 } from '@/modules/assets/server/attachment-operations';
 import {
   createDrizzleWorkshopImageAttachmentPersistence,
@@ -21,27 +20,18 @@ import {
   createWorkshopAssetAttachmentHttpHandlers,
 } from './handlers';
 
-let operations: WorkshopImageAttachmentOperations | undefined;
-
-function loadWorkshopImageAttachmentOperations(): WorkshopImageAttachmentOperations {
-  if (operations) return operations;
-  const config = resolveWorkshopBlobProviderConfig(process.env);
-  operations = createWorkshopImageAttachmentOperations({
-    persistence: createDrizzleWorkshopImageAttachmentPersistence({
-      apply: (transaction, record, createProposal) => (
-        applyDraftUpdate(transaction, record, createProposal)
-      ),
-    }),
-    requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
-    environment: config.environment,
-    deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
-  });
-  return operations;
-}
-
 export const workshopAssetAttachmentHttpHandlers =
   createWorkshopAssetAttachmentHttpHandlers({
-    getOperations: loadWorkshopImageAttachmentOperations,
+    createOperations: () => createWorkshopImageAttachmentOperations({
+      persistence: createDrizzleWorkshopImageAttachmentPersistence({
+        apply: (transaction, record, createProposal) => (
+          applyDraftUpdate(transaction, record, createProposal)
+        ),
+      }),
+      requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
+      environment: resolveWorkshopBlobProviderConfig(process.env).environment,
+      deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
+    }),
     environment: process.env,
     reportFailure: reportWorkshopFailure,
   });

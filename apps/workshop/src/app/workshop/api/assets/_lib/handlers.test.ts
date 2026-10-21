@@ -58,19 +58,19 @@ function createWorkshopAssetHttpHandlers(dependencies: TestHandlerDependencies) 
   return Object.freeze({
     ...createWorkshopAssetUploadHttpHandlers({
       ...common,
-      getOperations: dependencies.getRequestService,
+      createOperations: dependencies.getRequestService,
     }),
     ...createWorkshopAssetAttachmentHttpHandlers({
       ...common,
-      getOperations: dependencies.getRequestService,
+      createOperations: dependencies.getRequestService,
     }),
     normalizeUpload: createWorkshopAssetNormalizationHttpHandler({
       ...common,
-      getOperations: dependencies.getRequestService,
+      createOperations: dependencies.getRequestService,
     }),
     ...createWorkshopAssetPreviewHttpHandlers({
       ...common,
-      getOperations: () => {
+      createOperations: () => {
         const operations = dependencies.getRequestService();
         return {
           getPrivatePreview: operations.getPreview,

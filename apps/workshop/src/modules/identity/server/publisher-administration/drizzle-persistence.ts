@@ -745,7 +745,7 @@ async function mutatePublisherRole(
   });
 }
 
-export function createDrizzleWorkshopPublisherAdministrationPersistence():
+export function createDrizzlePublisherAdministrationPersistence():
 WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
   const persistence: WorkshopPublisherAdministrationPersistence<
     WorkshopDatabaseTransaction
@@ -1151,7 +1151,7 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze(persistence);
 }
 
-export function createDrizzleWorkshopOperatorRoleGrantPersistence(): WorkshopOperatorRoleGrantPersistence<WorkshopDatabaseTransaction> {
+export function createDrizzleOperatorRoleGrantPersistence(): WorkshopOperatorRoleGrantPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     async inspectRoleGrant(
       transaction: WorkshopDatabaseTransaction,
