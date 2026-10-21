@@ -199,6 +199,30 @@ export function createWorkshopPublisherAdminHttpHandlers<Transaction>(
     return dependencies.runInTransaction((transaction) => operation(actor, transaction));
   }
 
+  /** Runs one administration operation as the actor and encodes its result. */
+  async function respondAsActor(
+    request: Request,
+    operation: string,
+    schema: z.ZodType,
+    run: (actor: WorkshopActor, transaction: Transaction) => Promise<unknown>,
+  ): Promise<Response> {
+    try {
+      const data = await withActor(request, run);
+      return workshopBrowserJsonResponse(schema, {
+        schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
+        data,
+      }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
+    } catch (error) {
+      return mapAndReportWorkshopHttpFailure(
+        error,
+        'administration',
+        operation,
+        projectWorkshopPublisherAdminHttpError,
+        request,
+      );
+    }
+  }
+
   function disabled(): Response | null {
     return isWorkshopEnabled(dependencies.environment)
       ? null
@@ -258,17 +282,14 @@ export function createWorkshopPublisherAdminHttpHandlers<Transaction>(
     if (unauthenticated) return unauthenticated;
     const query = parsePublisherListQuery(request);
     if (!query) return workshopPublisherAdminHttpError('INVALID_REQUEST');
-    try {
-      const model = await withActor(request, (actor, transaction) => (
+    return respondAsActor(
+      request,
+      'list_publishers',
+      workshopPublisherListResponseSchemaV1,
+      (actor, transaction) => (
         dependencies.administration.listPublishers(actor, transaction, query)
-      ));
-      return workshopBrowserJsonResponse(workshopPublisherListResponseSchemaV1, {
-        schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
-        data: model,
-      }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_publishers', projectWorkshopPublisherAdminHttpError, request);
-    }
+      ),
+    );
   }
 
   async function getPublisher(
@@ -284,17 +305,14 @@ export function createWorkshopPublisherAdminHttpHandlers<Transaction>(
     if (!hasNoQueryParameters(request)) {
       return workshopPublisherAdminHttpError('INVALID_REQUEST');
     }
-    try {
-      const model = await withActor(request, (actor, transaction) => (
+    return respondAsActor(
+      request,
+      'get_publisher',
+      workshopPublisherDetailResponseSchemaV1,
+      (actor, transaction) => (
         dependencies.administration.getPublisher(actor, transaction, parameters.publisherId)
-      ));
-      return workshopBrowserJsonResponse(workshopPublisherDetailResponseSchemaV1, {
-        schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
-        data: model,
-      }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'administration', 'get_publisher', projectWorkshopPublisherAdminHttpError, request);
-    }
+      ),
+    );
   }
 
   async function listPunishments(
@@ -309,17 +327,14 @@ export function createWorkshopPublisherAdminHttpHandlers<Transaction>(
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
     const query = parseHistoryQuery(request);
     if (!query) return workshopPublisherAdminHttpError('INVALID_REQUEST');
-    try {
-      const model = await withActor(request, (actor, transaction) => (
+    return respondAsActor(
+      request,
+      'list_punishments',
+      workshopPublisherPunishmentHistoryResponseSchemaV1,
+      (actor, transaction) => (
         dependencies.administration.listPunishments(actor, transaction, parameters.publisherId, query)
-      ));
-      return workshopBrowserJsonResponse(workshopPublisherPunishmentHistoryResponseSchemaV1, {
-        schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
-        data: model,
-      }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_punishments', projectWorkshopPublisherAdminHttpError, request);
-    }
+      ),
+    );
   }
 
   async function listReleases(
@@ -334,17 +349,14 @@ export function createWorkshopPublisherAdminHttpHandlers<Transaction>(
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
     const query = parseReleaseHistoryQuery(request);
     if (!query) return workshopPublisherAdminHttpError('INVALID_REQUEST');
-    try {
-      const model = await withActor(request, (actor, transaction) => (
+    return respondAsActor(
+      request,
+      'list_releases',
+      workshopPublisherReleaseHistoryResponseSchemaV1,
+      (actor, transaction) => (
         dependencies.administration.listReleases(actor, transaction, parameters.publisherId, query)
-      ));
-      return workshopBrowserJsonResponse(workshopPublisherReleaseHistoryResponseSchemaV1, {
-        schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
-        data: model,
-      }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_releases', projectWorkshopPublisherAdminHttpError, request);
-    }
+      ),
+    );
   }
 
   async function listRoleHistory(
@@ -359,17 +371,14 @@ export function createWorkshopPublisherAdminHttpHandlers<Transaction>(
     if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
     const query = parseHistoryQuery(request);
     if (!query) return workshopPublisherAdminHttpError('INVALID_REQUEST');
-    try {
-      const model = await withActor(request, (actor, transaction) => (
+    return respondAsActor(
+      request,
+      'list_role_history',
+      workshopPublisherRoleHistoryResponseSchemaV1,
+      (actor, transaction) => (
         dependencies.administration.listRoleHistory(actor, transaction, parameters.publisherId, query)
-      ));
-      return workshopBrowserJsonResponse(workshopPublisherRoleHistoryResponseSchemaV1, {
-        schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
-        data: model,
-      }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'administration', 'list_role_history', projectWorkshopPublisherAdminHttpError, request);
-    }
+      ),
+    );
   }
 
   async function setStatus(
@@ -395,17 +404,14 @@ export function createWorkshopPublisherAdminHttpHandlers<Transaction>(
     if (body.value.data.publisherId !== parameters.publisherId) {
       return workshopPublisherAdminHttpError('INVALID_REQUEST');
     }
-    try {
-      const result = await withActor(request, (actor, transaction) => (
+    return respondAsActor(
+      request,
+      'set_publisher_status',
+      workshopPublisherAdminMutationResponseSchemaV1,
+      (actor, transaction) => (
         dependencies.administration.setStatus(actor, transaction, body.value)
-      ));
-      return workshopBrowserJsonResponse(workshopPublisherAdminMutationResponseSchemaV1, {
-        schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
-        data: result,
-      }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(error, 'administration', 'set_publisher_status', projectWorkshopPublisherAdminHttpError, request);
-    }
+      ),
+    );
   }
 
   async function mutateRole(
@@ -437,25 +443,16 @@ export function createWorkshopPublisherAdminHttpHandlers<Transaction>(
     ) {
       return workshopPublisherAdminHttpError('INVALID_REQUEST');
     }
-    try {
-      const result = await withActor(request, (actor, transaction) => (
+    return respondAsActor(
+      request,
+      operation,
+      workshopPublisherAdminMutationResponseSchemaV1,
+      (actor, transaction) => (
         action === 'grant'
           ? dependencies.administration.grantRole(actor, transaction, body.value)
           : dependencies.administration.revokeRole(actor, transaction, body.value)
-      ));
-      return workshopBrowserJsonResponse(workshopPublisherAdminMutationResponseSchemaV1, {
-        schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
-        data: result,
-      }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'administration',
-        operation,
-        projectWorkshopPublisherAdminHttpError,
-        request,
-      );
-    }
+      ),
+    );
   }
 
   return Object.freeze({

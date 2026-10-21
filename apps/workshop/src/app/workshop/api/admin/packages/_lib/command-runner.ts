@@ -2,10 +2,8 @@ import 'server-only';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import {
-  commitWorkshopProfileMutation,
-} from '@/modules/identity/server/profile-persistence';
-import type {
-  WorkshopRequestIdentity,
+  runCommittedWorkshopMutation,
+  type WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
 import {
   deferWorkshopRegistryMetadataRequest,
@@ -36,16 +34,15 @@ export function createWorkshopModerationCommandRunner(
     rawCommand: unknown,
     environment?: WorkshopEnvironment,
   ): Promise<Mutation> {
-    const outcome = await identity.withMutationActor(
+    const committed = await runCommittedWorkshopMutation(
+      identity,
       request,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await command(actor, transaction, rawCommand),
-      ),
+      (actor, transaction) => command(actor, transaction, rawCommand),
       environment,
     );
-    if (outcome.result.registryRequestId !== null) {
-      deferRegistryRequest(outcome.result.registryRequestId);
+    if (committed.registryRequestId !== null) {
+      deferRegistryRequest(committed.registryRequestId);
     }
-    return outcome.result.mutation;
+    return committed.mutation;
   };
 }

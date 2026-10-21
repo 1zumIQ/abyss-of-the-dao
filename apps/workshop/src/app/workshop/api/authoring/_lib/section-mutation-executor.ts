@@ -6,8 +6,10 @@ import {
 } from '@/modules/authoring/domain/contracts';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
-import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import {
+  runCommittedWorkshopMutation,
+  type WorkshopRequestIdentity,
+} from '@/modules/identity/server/request-actor';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
@@ -98,16 +100,15 @@ export function createWorkshopSectionMutationExecutor(
         parsed.command,
         parameters as object,
       ));
-      const outcome = await dependencies.requestIdentity.withMutationActor(
+      const result = await runCommittedWorkshopMutation(
+        dependencies.requestIdentity,
         request,
-        async (actor, transaction) => commitWorkshopProfileMutation(
-          await runFailurePhase('draft_persistence', () => options.invoke(
-            actor, transaction, command,
-          )),
-        ),
+        (actor, transaction) => runFailurePhase('draft_persistence', () => (
+          options.invoke(actor, transaction, command)
+        )),
         dependencies.environment,
       );
-      return respond(outcome.result);
+      return respond(result);
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
         error,

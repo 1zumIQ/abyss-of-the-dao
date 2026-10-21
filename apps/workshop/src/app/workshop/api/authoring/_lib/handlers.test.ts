@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
+import type { WorkshopProfileMutation } from '@/modules/identity/server';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import type { SanitizedWorkshopFailure } from '@/platform/observability';

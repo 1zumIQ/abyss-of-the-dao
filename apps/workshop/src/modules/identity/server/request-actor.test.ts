@@ -40,6 +40,8 @@ import {
   createWorkshopRequestIdentity,
   hasWorkshopPrimarySession,
   hasWorkshopSession,
+  rejectMissingWorkshopActor,
+  runCommittedWorkshopMutation,
 } from './request-actor';
 
 const actor: WorkshopActor = {
@@ -496,5 +498,57 @@ describe('Workshop request identity composition', () => {
       code: 'WORKSHOP_IDENTITY_KEY_CONFIGURATION_INVALID',
     });
     expect(fake.readActor).not.toHaveBeenCalled();
+  });
+});
+
+describe('Workshop request actor helpers', () => {
+  const request = new Request('https://daoyuan.example/workshop/api/example');
+  const transaction = Object.freeze({ name: 'transaction' });
+
+  function mutationIdentity() {
+    const decisions: unknown[] = [];
+    return {
+      decisions,
+      identity: {
+        async withMutationActor<Result>(
+          _request: Request,
+          mutation: WorkshopProfileMutation<typeof transaction, Result>,
+        ): Promise<WorkshopIdentityMutationOutcome<Result>> {
+          const decision = await mutation(actor, transaction);
+          decisions.push(decision);
+          if (decision.status !== 'commit') throw decision.error;
+          return { actor, created: false, lookupKeyRotated: false, result: decision.value };
+        },
+      },
+    };
+  }
+
+  it('commits the mutation result and returns it', async () => {
+    const { decisions, identity } = mutationIdentity();
+    const mutation = vi.fn(async () => 'saved');
+
+    await expect(runCommittedWorkshopMutation(identity, request, mutation))
+      .resolves.toBe('saved');
+    expect(mutation).toHaveBeenCalledWith(actor, transaction);
+    expect(decisions).toEqual([{ status: 'commit', value: 'saved' }]);
+  });
+
+  it('commits nothing when the mutation throws', async () => {
+    const { decisions, identity } = mutationIdentity();
+    const failure = new Error('write failed');
+
+    await expect(runCommittedWorkshopMutation(identity, request, async () => {
+      throw failure;
+    })).rejects.toBe(failure);
+    expect(decisions).toEqual([]);
+  });
+
+  it('forbids a verified session and asks anyone else to sign in', async () => {
+    const denials = { authenticationRequired: 'Sign in first', forbidden: 'Not allowed' };
+
+    await expect(rejectMissingWorkshopActor(request, denials, {}, async () => true))
+      .rejects.toMatchObject({ code: 'FORBIDDEN', message: 'Not allowed' });
+    await expect(rejectMissingWorkshopActor(request, denials, {}, async () => false))
+      .rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED', message: 'Sign in first' });
   });
 });

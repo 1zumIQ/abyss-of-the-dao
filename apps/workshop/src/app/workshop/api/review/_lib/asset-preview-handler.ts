@@ -5,8 +5,7 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@/modules/assets/domain';
 import { assetIdSchema } from '@/modules/content/domain';
-import { WorkshopIdentityError } from '@/modules/identity/domain';
-import { hasWorkshopSession } from '@/modules/identity/server/request-actor';
+import { rejectMissingWorkshopActor } from '@/modules/identity/server/request-actor';
 import {
   workshopReadOnlyRequestIdentity,
 } from '@/modules/identity/server/read-only-request-identity';
@@ -39,6 +38,7 @@ import { z } from 'zod';
 
 import {
   projectWorkshopReviewHttpError,
+  reviewActorDenials,
   workshopReviewHttpError,
 } from './http';
 
@@ -68,20 +68,6 @@ type DynamicParameters = Readonly<Record<string, string | string[]>>;
 
 const readPersistence = createDrizzleWorkshopReviewReadPersistence();
 const assetPersistence = createDrizzleWorkshopReviewAssetPersistence();
-
-function authenticationRequired(): WorkshopIdentityError {
-  return new WorkshopIdentityError(
-    'AUTHENTICATION_REQUIRED',
-    'A verified Discord session is required for Workshop review',
-  );
-}
-
-function reviewPermissionRequired(): WorkshopIdentityError {
-  return new WorkshopIdentityError(
-    'FORBIDDEN',
-    'Workshop review permission is required',
-  );
-}
 
 export async function workshopReviewAssetPreviewHttpHandler(
   request: Request,
@@ -119,10 +105,7 @@ export async function workshopReviewAssetPreviewHttpHandler(
       process.env,
     );
     if (!prepared) {
-      if (await hasWorkshopSession(request, process.env)) {
-        throw reviewPermissionRequired();
-      }
-      throw authenticationRequired();
+      return await rejectMissingWorkshopActor(request, reviewActorDenials, process.env);
     }
     // The read-only database transaction is closed before Blob I/O starts.
     const previewPort = createWorkshopReviewAssetPreviewPort(
