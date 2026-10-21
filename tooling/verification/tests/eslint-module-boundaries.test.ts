@@ -78,12 +78,12 @@ const fixtures: LintFixture[] = [
   {
     name: 'same-package unregistered build internals',
     file: 'packages/catalog-data/src/build/fixture.test.ts',
-    code: "import type { ImageAssetManifest } from '../images/sync-r2-images';\nvoid (null as unknown as ImageAssetManifest);\n",
+    code: "import type { ImageAssetManifest } from '../images/image-manifest';\nvoid (null as unknown as ImageAssetManifest);\n",
   },
   {
     name: 'external unowned package import',
     file: 'tooling/verification/tests/fixtures/unowned-package.test.ts',
-    code: "import type { ImageAssetManifest } from '@daoyuan/catalog-data/src/images/sync-r2-images';\nvoid (null as unknown as ImageAssetManifest);\n",
+    code: "import type { ImageAssetManifest } from '@daoyuan/catalog-data/src/images/image-manifest';\nvoid (null as unknown as ImageAssetManifest);\n",
   },
   {
     name: 'exact Catalog Data build entry',

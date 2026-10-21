@@ -50,6 +50,7 @@ const catalogDataKinds: Record<string, ModuleRuntimeKind> = {
   './image-normalizer': 'server',
   './paths': 'build',
   './term-summaries': 'build',
+  './term-summaries/generate': 'build',
   './opening/build': 'build',
 };
 
