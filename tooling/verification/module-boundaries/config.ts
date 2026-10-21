@@ -562,6 +562,7 @@ const workshopEntries = deriveAppEntries([
       'apps/workshop/src/modules/authoring/server/package-create.ts',
       'apps/workshop/src/modules/authoring/server/quick-character-create.ts',
       'apps/workshop/src/modules/authoring/server/read-model.ts',
+      'apps/workshop/src/modules/authoring/server/relation-mutation.ts',
       'apps/workshop/src/modules/authoring/server/request-service.ts',
       'apps/workshop/src/modules/authoring/server/rejected-revision.ts',
       'apps/workshop/src/modules/authoring/server/runtime.ts',

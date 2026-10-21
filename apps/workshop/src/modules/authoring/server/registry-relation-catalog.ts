@@ -4,7 +4,12 @@ import {
   type WorkshopRegistryCardCatalogLoader,
 } from '@/modules/registry/server';
 
-import type { WorkshopAuthoringRelationCatalog } from './service';
+export type WorkshopAuthoringRelationCatalog<Transaction> = Readonly<{
+  areAvailableTargets: (
+    transaction: Transaction,
+    targetIds: readonly string[],
+  ) => Promise<boolean>;
+}>;
 
 export type WorkshopAuthoringRegistryRelationLookup<Transaction> = Readonly<{
   readAvailableTargetPackageIds: (

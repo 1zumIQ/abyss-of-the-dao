@@ -5,11 +5,9 @@ import {
   workshopDraftIdSchema,
   workshopPackageRecordIdSchema,
   workshopWorkItemIdSchema,
-  WorkshopAuthoringError,
   type CreateNextVersionDraftCommandV1,
   type CreatedNextVersionDraft,
   type DeleteUnpublishedPackageCommandV1,
-  type SavedAuthoringDraft,
 } from '@/modules/authoring/domain/contracts';
 import {
   deletedDraftAssetSchemaV1,
@@ -19,11 +17,6 @@ import {
   type RenameDraftAssetCommandV1,
   type RenamedDraftAsset,
 } from '@/modules/authoring/domain/asset-mutations';
-import {
-  updateDraftRelations,
-  type UpdateDraftRelationsCommandV1,
-} from '@/modules/authoring/domain/section-mutations';
-import type { AuthoringDraftSliceAddressV2 } from '@/modules/content/domain/draft-slices';
 import {
   requireWorkshopCapability,
   type WorkshopActor,
@@ -43,20 +36,12 @@ import { workshopCreationCommandHash } from './creation-command';
 export type WorkshopIdGenerator = () => string;
 export type WorkshopClock = () => Date;
 
-const RELATIONS_SLICE = [{ kind: 'relations', itemKey: '' }] as const satisfies
-  readonly AuthoringDraftSliceAddressV2[];
-
 export type WorkshopAuthoringService<Transaction> = Readonly<{
   createNextVersionDraft: (
     actor: WorkshopActor,
     transaction: Transaction,
     command: CreateNextVersionDraftCommandV1,
   ) => Promise<CreatedNextVersionDraft>;
-  updateRelations: (
-    actor: WorkshopActor,
-    transaction: Transaction,
-    command: UpdateDraftRelationsCommandV1,
-  ) => Promise<SavedAuthoringDraft>;
   renameAsset: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -82,24 +67,10 @@ export type WorkshopAuthoringService<Transaction> = Readonly<{
   ) => Promise<DeletedUnpublishedPackageMutation>;
 }>;
 
-export type WorkshopAuthoringRelationCatalog<Transaction> = Readonly<{
-  areAvailableTargets: (
-    transaction: Transaction,
-    targetIds: readonly string[],
-  ) => Promise<boolean>;
-}>;
-
-const EMPTY_RELATION_CATALOG = Object.freeze({
-  areAvailableTargets: async (_transaction: unknown, targetIds: readonly string[]) => (
-    targetIds.length === 0
-  ),
-});
-
 export function createWorkshopAuthoringService<Transaction>(
   persistence: WorkshopAuthoringPersistence<Transaction>,
   generateId: WorkshopIdGenerator = uuidV7,
   now: WorkshopClock = () => new Date(),
-  relationCatalog: WorkshopAuthoringRelationCatalog<Transaction> = EMPTY_RELATION_CATALOG,
 ): WorkshopAuthoringService<Transaction> {
   async function schedulePrivateImageGcHandoffs(
     transaction: Transaction,
@@ -135,34 +106,6 @@ export function createWorkshopAuthoringService<Transaction>(
         ),
       );
       return createdNextVersionDraftSchemaV1.parse(created);
-    },
-
-    async updateRelations(actor, transaction, command) {
-      requireWorkshopCapability(actor, 'edit_owned_mod');
-      const targetIds = [...new Set([
-        ...Object.keys(command.data.dependencies),
-        ...Object.keys(command.data.conflicts),
-      ])].sort();
-      if (!await relationCatalog.areAvailableTargets(transaction, targetIds)) {
-        throw new WorkshopAuthoringError(
-          'RELATION_TARGET_UNAVAILABLE',
-          'A requested Workshop relation target is unavailable',
-        );
-      }
-      const mutation = unwrapWorkshopAuthoringPersistenceResult(
-        await persistence.mutateDraft(transaction, {
-          actor,
-          draftId: command.data.draftId,
-          expectedRevision: command.data.expectedRevision,
-          reduce: (currentDraft) => ({
-            draft: updateDraftRelations(currentDraft, command.data),
-            changedSlices: RELATIONS_SLICE,
-            identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
-            result: null,
-          }),
-        }),
-      );
-      return mutation.savedDraft;
     },
 
     async renameAsset(actor, transaction, command, references) {
