@@ -18,9 +18,12 @@ import {
 import {
   WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV,
   resolveWorkshopDymodPublicKeyRegistry,
-  workshopDymodPublicKeyRegistryEnvFileHints,
-  type WorkshopDymodPublicKeyRegistryResolution,
 } from './workshop-dymod-public-key-registry';
+import {
+  releaseEnvFileHints,
+  releaseEnvFiles,
+  type ReleaseEnvValueResolution,
+} from './release-env';
 import {
   formatReleaseIntro,
   formatReleaseStep,
@@ -58,20 +61,19 @@ export type ReleaseScriptAssetsOptions = {
   getGitSha?: () => Promise<string>;
   readWorkshopDymodPublicKeyRegistry?: (
     channel: ScriptChannel,
-  ) => WorkshopDymodPublicKeyRegistryResolution | undefined;
+  ) => ReleaseEnvValueResolution | undefined;
   readWorkshopPublicSentryDsn?: (
     channel: ScriptChannel,
-  ) => WorkshopDymodPublicKeyRegistryResolution | undefined;
+  ) => ReleaseEnvValueResolution | undefined;
   now?: () => Date;
   log?: (message: string) => void;
 };
 
 export function resolveWorkshopPublicSentryDsn(
   channel: ScriptChannel,
-  envFiles: readonly string[] = workshopDymodPublicKeyRegistryEnvFileHints(channel)
-    .map((file) => path.join(root, file)),
-): WorkshopDymodPublicKeyRegistryResolution | undefined {
-  const values: WorkshopDymodPublicKeyRegistryResolution[] = [];
+  envFiles: readonly string[] = releaseEnvFiles(channel),
+): ReleaseEnvValueResolution | undefined {
+  const values: ReleaseEnvValueResolution[] = [];
   const explicit = process.env[WORKSHOP_PUBLIC_SENTRY_DSN_ENV];
   if (explicit !== undefined && explicit !== '') {
     values.push({ value: explicit, source: 'environment' });
@@ -180,7 +182,7 @@ export async function releaseScriptAssets({
       [
         `Workshop controller public key registry is required for ${args.channel} release builds.`,
         `Set ${WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV} or add it to`,
-        workshopDymodPublicKeyRegistryEnvFileHints(args.channel).join(' or '),
+        releaseEnvFileHints(args.channel).join(' or '),
       ].join(' '),
     );
   }
