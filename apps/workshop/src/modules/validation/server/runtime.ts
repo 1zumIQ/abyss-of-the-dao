@@ -15,8 +15,10 @@ import {
   type WorkshopValidationRequestService,
 } from './request-service';
 import {
-  createWorkshopValidationExecutionService,
-} from './execution-runtime';
+  createDrizzleWorkshopValidationServiceDependencies,
+} from './drizzle-service-dependencies';
+import { ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION } from './ruleset-version';
+import { createWorkshopValidationRequestOperations } from './service';
 
 export function createWorkshopValidationRuntime(
   requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
@@ -24,7 +26,13 @@ export function createWorkshopValidationRuntime(
 ): WorkshopValidationRequestService {
   return createWorkshopValidationRequestService(
     requestIdentity,
-    createWorkshopValidationExecutionService(environment),
+    // Requests admit and promote by ruleset version; only Workflow runs rules.
+    createWorkshopValidationRequestOperations({
+      ...createDrizzleWorkshopValidationServiceDependencies(environment),
+      registry: Object.freeze({
+        rulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
+      }),
+    }),
     Object.freeze({
       async enqueueValidationRun(validationRunId: string) {
         await getWorkshopWorkflowDispatchService().dispatch({
