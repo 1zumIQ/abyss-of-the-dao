@@ -380,8 +380,9 @@ export class WorkshopReviewError extends Error {
   constructor(
     readonly code: z.infer<typeof workshopReviewErrorCodeSchema>,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopReviewError';
   }
 }

@@ -188,10 +188,11 @@ async function findExactReusableValidationRun(
   if (candidate === null) return success(null);
   const run = await readRunRow(transaction, candidate.validationRunId);
   if (!run) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-  const persisted = await decodePersistedRun(transaction, run);
+  const decoded = await decodePersistedRun(transaction, run);
+  if (!decoded.ok) return decoded;
+  const persisted = decoded.value;
   if (
-    persisted === null
-    || persisted.catalogHash !== identity.catalogHash
+    persisted.catalogHash !== identity.catalogHash
     || persisted.rulesetVersion !== identity.rulesetVersion
     || persisted.currentRevision !== identity.expectedRevision
     || persisted.currentWorkflowStatus !== 'draft'
@@ -524,8 +525,8 @@ export function createDrizzleWorkshopValidationPersistence(
       let decodedDraft: Awaited<ReturnType<typeof readMaterializedAuthoringDraft>>;
       try {
         decodedDraft = await readMaterializedAuthoringDraft(transaction, draft);
-      } catch {
-        return failure('SOURCE_BINDING_INVALID');
+      } catch (cause) {
+        return failure('SOURCE_BINDING_INVALID', undefined, cause);
       }
 
       let baseRelease: ValidationSnapshotDataV2['baseRelease'] = null;
@@ -643,8 +644,8 @@ export function createDrizzleWorkshopValidationPersistence(
         });
       } catch (error) {
         return error instanceof ValidationCanonicalError
-          ? failure('VALIDATION_INFRASTRUCTURE_FAILED')
-          : failure('SOURCE_BINDING_INVALID');
+          ? failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, error)
+          : failure('SOURCE_BINDING_INVALID', undefined, error);
       }
       const snapshotPayloadBytes = encodedSnapshot.payloadBytes;
       if (snapshotPayloadBytes > WORKSHOP_VALIDATION_MAX_SNAPSHOT_BYTES) {
@@ -700,16 +701,15 @@ export function createDrizzleWorkshopValidationPersistence(
           transaction,
           reusable.validationRunId,
         );
-        const reusableRun = reusableRow === undefined
-          ? null
-          : await decodePersistedRun(transaction, reusableRow);
-        return reusableRun === null
-          ? failure('VALIDATION_INFRASTRUCTURE_FAILED')
-          : success({
+        if (reusableRow === undefined) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+        const reusableRun = await decodePersistedRun(transaction, reusableRow);
+        return reusableRun.ok
+          ? success({
               validationRunId: reusable.validationRunId,
               created: false,
-              run: reusableRun,
-            });
+              run: reusableRun.value,
+            })
+          : reusableRun;
       }
 
       const consumed = await consumeValidationPreparationAdmission(
@@ -725,13 +725,13 @@ export function createDrizzleWorkshopValidationPersistence(
       }).returning();
       if (!insertedRun) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
       const preparedRun = await decodePersistedRun(transaction, insertedRun);
-      return preparedRun === null
-        ? failure('VALIDATION_INFRASTRUCTURE_FAILED')
-        : success({
+      return preparedRun.ok
+        ? success({
             validationRunId: record.validationRunId,
             created: true,
-            run: preparedRun,
-          });
+            run: preparedRun.value,
+          })
+        : preparedRun;
     },
 
     async claimRun(transaction, validationRunId, workflowRunId, claimToken) {
@@ -739,24 +739,24 @@ export function createDrizzleWorkshopValidationPersistence(
       if (!run) return failure('VALIDATION_RUN_NOT_FOUND');
       if (run.status === 'completed' || run.status === 'failed') {
         const settled = await decodePersistedRun(transaction, run);
-        return settled
-          ? success({ kind: 'settled' as const, run: settled })
-          : failure('VALIDATION_INFRASTRUCTURE_FAILED');
+        return settled.ok
+          ? success({ kind: 'settled' as const, run: settled.value })
+          : settled;
       }
       if (
         run.workflowRunId !== null
         && run.workflowRunId !== workflowRunId
       ) {
         const active = await decodePersistedRun(transaction, run);
-        return active
+        return active.ok
           ? success({
               kind: 'busy' as const,
-              run: active,
+              run: active.value,
               retryAfterSeconds: run.status === 'queued'
                 ? 1
                 : WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS + 1,
             })
-          : failure('VALIDATION_INFRASTRUCTURE_FAILED');
+          : active;
       }
 
       const [snapshotRow] = await transaction.select({
@@ -787,8 +787,8 @@ export function createDrizzleWorkshopValidationPersistence(
             sourceDraftHash: snapshotRow.sourceDraftHash,
           },
         ).envelope.data;
-      } catch {
-        return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+      } catch (cause) {
+        return failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, cause);
       }
 
       const exhausted = run.status === 'running'
@@ -842,21 +842,19 @@ export function createDrizzleWorkshopValidationPersistence(
       if (!claimed) {
         if (run.status === 'running') {
           const active = await decodePersistedRun(transaction, run);
-          return active
+          return active.ok
             ? success({
                 kind: 'busy' as const,
-                run: active,
+                run: active.value,
                 retryAfterSeconds: WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS + 1,
               })
-            : failure('VALIDATION_INFRASTRUCTURE_FAILED');
+            : active;
         }
         return failure('VALIDATION_INFRASTRUCTURE_FAILED');
       }
 
       const claimedRun = await decodePersistedRun(transaction, claimed);
-      if (claimedRun === null) {
-        return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-      }
+      if (!claimedRun.ok) return claimedRun;
       const value: ClaimedValidationRun = Object.freeze({
         claim: Object.freeze({
           validationRunId,
@@ -864,7 +862,7 @@ export function createDrizzleWorkshopValidationPersistence(
           claimToken,
           claimGeneration: claimed.claimGeneration,
         }),
-        run: claimedRun,
+        run: claimedRun.value,
         snapshotId: run.snapshotId,
         snapshotHash: snapshotRow.snapshotHash,
         rulesetVersion: run.rulesetVersion,
@@ -1005,8 +1003,8 @@ export function createDrizzleWorkshopValidationPersistence(
       let snapshot: ValidationSnapshotDataV2;
       try {
         snapshot = decodeSnapshotRow(snapshotRow);
-      } catch {
-        return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+      } catch (cause) {
+        return failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, cause);
       }
       if (!validationExecutionReportMatchesLineage(report, {
         validationRunId: activeRun.validationRunId,
@@ -1085,10 +1083,7 @@ export function createDrizzleWorkshopValidationPersistence(
         gt(workshopValidationRuns.claimExpiresAt, sql`statement_timestamp()`),
       )).returning();
       if (!updated) return failure('VALIDATION_INFRASTRUCTURE_FAILED');
-      const persisted = await decodePersistedRun(transaction, updated);
-      return persisted
-        ? success(persisted)
-        : failure('VALIDATION_INFRASTRUCTURE_FAILED');
+      return decodePersistedRun(transaction, updated);
     },
 
     readRun: readDrizzleValidationRun,

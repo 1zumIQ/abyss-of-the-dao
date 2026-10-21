@@ -116,6 +116,7 @@ describe('Tavern Sentry reporter', () => {
     });
     expect(event.tags).toMatchObject({
       'workshop.operation': 'prepared apply', 'workshop.action_id': 'action_apply_1234',
+      'daoyuan.app': 'scripts', 'daoyuan.runtime': 'tavern',
     });
     expect(JSON.stringify(event)).toContain(privateData);
     expect(event.contexts?.TypeError).toMatchObject({ input, diagnostic });
@@ -127,6 +128,96 @@ describe('Tavern Sentry reporter', () => {
       expect(event).toHaveProperty(field);
     }
     expect(delivery.envelopes[0]![1].map(([header]) => header.type)).toEqual(['event', 'attachment']);
+  });
+
+  it('delivers host request diagnostics with searchable action and failure context', async () => {
+    vi.stubGlobal('SillyTavern', undefined);
+    const { postTavernJson } = await import('../shared/persistence-http');
+    const { WorkshopTavernAdapterError } = await import('../adapters/silly-tavern');
+    const cause: unknown = await postTavernJson({
+      fetch: async () => ({ ok: false, status: 503 }),
+    } as unknown as Window, { getRequestHeaders: () => ({}) }, '/api/settings/get', {})
+      .catch((error: unknown) => error);
+    const error = new WorkshopTavernAdapterError({
+      stage: 'ownership-scan', field: 'worldbook-bindings',
+    }, { cause });
+    reporter.configureWorkshopTavernSentryReporter(dsn, registration);
+    reporter.setWorkshopTavernReportingConsent(true);
+    reporter.reportWorkshopTavernErrorToSentry('snapshot capture', new Error('Capture failed', { cause: error }), 'action_capture_1234', {
+      diagnostic: error.diagnostic,
+      partial: false,
+    });
+    await vi.waitFor(() => expect(delivery.envelopes).toHaveLength(1));
+    const event = sentSentryEvent(delivery.envelopes[0]!);
+    expect(event.tags).toMatchObject({
+      'workshop.action_id': 'action_capture_1234',
+      'workshop.stage': 'ownership-scan',
+      'workshop.field': 'worldbook-bindings',
+      'workshop.reason': 'host-http-error',
+      'workshop.partial': false,
+    });
+    expect(event.contexts?.diagnostics).toMatchObject({ diagnostic: error.diagnostic, partial: false });
+    expect(event.contexts?.tavern_workload).toEqual({ source: 'unavailable' });
+    expect(event.contexts?.cause_2_WorkshopTavernHostError).toMatchObject({
+      providerStatus: 503,
+      request: { method: 'POST', pathname: '/api/settings/get', elapsedMs: expect.any(Number) },
+    });
+  });
+
+  it('keeps host and browser context ahead of a large failing entry on the serialized wire', async () => {
+    vi.stubGlobal('SillyTavern', undefined);
+    vi.stubGlobal('TavernHelper', {
+      getTavernVersion: () => '1.19.0',
+      getTavernHelperVersion: () => '4.11.3',
+    });
+    const { WorkshopTavernAdapterError } = await import('../adapters/silly-tavern');
+    const error = Object.assign(new WorkshopTavernAdapterError({
+      stage: 'content-projection', field: 'worldbook-entry', reason: 'schema-invalid',
+    }), { input: { entry: { extra: { rows: Array.from({ length: 50 }, () => Array(50).fill('x'.repeat(256))) } } } });
+    reporter.configureWorkshopTavernSentryReporter(dsn, registration);
+    reporter.setWorkshopTavernReportingConsent(true);
+    reporter.reportWorkshopTavernErrorToSentry('snapshot capture', error, 'action_large_entry', {
+      diagnostic: error.diagnostic, partial: false,
+    });
+    await vi.waitFor(() => expect(delivery.envelopes).toHaveLength(1));
+    const event = sentSentryEvent(delivery.envelopes[0]!);
+    expect(event.contexts?.client).toMatchObject({ userAgent: navigator.userAgent });
+    expect(event.contexts?.tavern).toMatchObject({ sillyTavernVersion: '1.19.0', jsSlashRunnerVersion: '4.11.3' });
+    expect(event.contexts?.tavern_workload).toEqual({ source: 'unavailable' });
+    expect(event.contexts?.diagnostics).toMatchObject({ partial: false, diagnostic: error.diagnostic });
+    expect(JSON.stringify(event.contexts?.WorkshopTavernAdapterError)).toContain('_diagnosticTruncation');
+    expect(event.tags?.['workshop.action_id']).toBe('action_large_entry');
+    expect(JSON.stringify(event.contexts).length).toBeLessThan(40_000);
+  });
+
+  it('captures host workload at failure time even before ownership scan finishes', async () => {
+    const scripts = [{ type: 'script', id: 'script-1', name: 'User script', enabled: true, content: 'private source' }];
+    const getContext = vi.fn(() => ({
+      characterId: 0,
+      characters: [{ data: { extensions: { regex_scripts: [] } } }],
+      extensionSettings: { tavern_helper: { script: { scripts, enabled: { global: true } } } },
+    }));
+    vi.stubGlobal('SillyTavern', { getContext });
+    reporter.configureWorkshopTavernSentryReporter(dsn, registration);
+    reporter.reportWorkshopTavernErrorToSentry('snapshot capture', new Error('no consent'));
+    expect(getContext).not.toHaveBeenCalled();
+    reporter.setWorkshopTavernReportingConsent(true);
+    reporter.reportWorkshopTavernErrorToSentry('snapshot capture', new Error('ownership timed out'), 'action_capture_1234', {
+      diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
+    });
+    // Loading the SDK must not defer this snapshot until a different host state.
+    scripts.length = 0;
+    await waitForMessages(['ownership timed out']);
+    const event = sentSentryEvent(delivery.envelopes[0]!);
+    expect(event.contexts?.tavern_workload).toMatchObject({
+      regex: { character: { count: 0 } },
+      scripts: { global: {
+        count: 1, configuredEnabledCount: 1, scopeEnabled: true, contentChars: 14,
+        largest: [{ id: 'script-1', name: 'User script', enabled: true, contentChars: 14 }],
+      } },
+    });
+    expect(JSON.stringify(event)).not.toContain('private source');
+    expect(getContext).toHaveBeenCalledOnce();
   });
 
   it('drops pending and approved events across revocation and re-enable', async () => {

@@ -224,8 +224,9 @@ export class WorkshopCleanupAdministrationError extends Error {
   constructor(
     readonly code: WorkshopCleanupAdministrationErrorCode,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopCleanupAdministrationError';
   }
 }

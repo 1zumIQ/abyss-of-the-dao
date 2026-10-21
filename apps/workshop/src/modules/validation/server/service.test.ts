@@ -510,6 +510,8 @@ describe('Workshop validation service execution fences', () => {
   });
 
   it('releases a retryable failed attempt for the next durable step retry', async () => {
+    const reportFailure = vi.fn();
+    installWorkshopFailureReporter(reportFailure);
     const clock = vi.spyOn(performance, 'now').mockReturnValueOnce(0).mockReturnValue(15_000);
     const workflowRunId = 'validation:retryable-attempt';
     const releaseRunClaim = vi.fn<
@@ -544,6 +546,21 @@ describe('Workshop validation service execution fences', () => {
     });
     expect(releaseRunClaim).toHaveBeenCalledOnce();
     expect(finalizeRun).not.toHaveBeenCalled();
+    expect(reportFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ phase: 'complete' }),
+      expect.objectContaining({
+        level: 'warning',
+        operation: 'run_validation_rules',
+        executionId: workflowRunId,
+        workItemId: validationTestIds.validationRunId,
+        attempt: 1,
+        retryable: true,
+        errorProjection: expect.objectContaining({
+          counters: expect.objectContaining({ completedRuleCount: 0 }),
+        }),
+      }),
+      undefined,
+    );
     clock.mockRestore();
   });
 
@@ -652,6 +669,8 @@ describe('Workshop validation service execution fences', () => {
   });
 
   it('retains an observed rule timeout and rule identity on the last attempt', async () => {
+    const reportFailure = vi.fn();
+    installWorkshopFailureReporter(reportFailure);
     let elapsed = 0;
     vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
     const rule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
@@ -687,6 +706,25 @@ describe('Workshop validation service execution fences', () => {
         message: expect.stringContaining('rule'),
       } } },
     });
+    expect(reportFailure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ruleId: 'test.slow-rule',
+        cause: expect.objectContaining({ name: 'ValidationRuleTimeoutError' }),
+      }),
+      expect.objectContaining({
+        level: 'error',
+        operation: 'run_validation_rules',
+        executionId: workflowRunId,
+        workItemId: validationTestIds.validationRunId,
+        attempt: 3,
+        retryable: false,
+        errorProjection: expect.objectContaining({
+          durationMs: 6_000,
+          counters: expect.objectContaining({ ruleCount: 1, completedRuleCount: 0, entryCount: 1 }),
+        }),
+      }),
+      undefined,
+    );
   });
 
   it('finalizes a claimed run before consulting a failing current catalog', async () => {

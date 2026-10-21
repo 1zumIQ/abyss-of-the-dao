@@ -1,4 +1,4 @@
-import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
+import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
 
 import {
   consumerDirectoryPageCodec,
@@ -264,11 +264,27 @@ implements WorkshopConsumerRegistrySessionPort {
       if (notFound) return notFound;
       if (error instanceof WorkshopConsumerRegistryQueryError) throw error;
       if (error instanceof WorkshopRegistrySnapshotUnavailableError) {
-        throw new WorkshopConsumerRegistryQueryError('REGISTRY_NOT_READY');
+        throw new WorkshopConsumerRegistryQueryError('REGISTRY_NOT_READY', { cause: error });
       }
-      throw new WorkshopConsumerRegistryQueryError(
+      const handle = this.#acceptance?.handle;
+      const failure = new WorkshopConsumerRegistryQueryError(
         error instanceof WorkshopRegistryError ? 'QUERY_INVALID' : 'INTERNAL',
+        { cause: error },
+        {
+          queryKind: parsed.data.kind,
+          ...(handle === undefined ? {} : {
+            packageCount: handle.index.packages.length,
+            cardManifestCount: handle.index.cardManifests.length,
+            indexBytes: handle.descriptor.indexByteLength,
+          }),
+        },
       );
+      if (failure.workerCode === 'INTERNAL') {
+        reportWorkshopClientFailure(failure, {
+          subsystem: 'registry', operation: 'query_consumer_registry',
+        });
+      }
+      throw failure;
     }
   }
 
@@ -399,10 +415,12 @@ implements WorkshopConsumerRegistrySessionPort {
   #recordSnapshotFailure(error: unknown): WorkshopRegistrySnapshotUnavailableError {
     const failure = asWorkshopRegistrySnapshotUnavailableError(error, 'UNKNOWN');
     if (this.#disposed || failure.reason === 'SNAPSHOT_ABORTED') return failure;
-    failure.failureId ??= reportCaughtWorkshopBrowserFailure(failure, {
+    const failureId = reportWorkshopClientFailure(failure, {
       subsystem: 'registry',
       operation: 'load_consumer_snapshot',
-    }) ?? undefined;
+      ...(failure.failureId === undefined ? {} : { failureId: failure.failureId }),
+    });
+    failure.failureId ??= failureId ?? undefined;
     this.#setSnapshot(Object.freeze({
       status: 'failed',
       failureReason: failure.reason,

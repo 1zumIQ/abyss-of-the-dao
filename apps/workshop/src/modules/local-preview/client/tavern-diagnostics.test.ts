@@ -22,7 +22,8 @@ vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 import { loadWorkshopBrowserObservability } from '@/platform/observability/client/loader';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { formatWorkshopFailureDetails } from '@/platform/observability/support';
-import { describeWorkshopTavernClientFailure, reportWorkshopTavernClientFailure } from './tavern-diagnostics';
+import { workshopTavernHostMessageCodec } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import { describeWorkshopTavernClientFailure, reportWorkshopTavernClientFailure, WorkshopTavernClientRuntimeError } from './tavern-diagnostics';
 import { WorkshopTavernBridgeActionError, WorkshopTavernBridgeTransportError } from './errors';
 
 function outgoingEvents(): ErrorEvent[] {
@@ -51,6 +52,23 @@ afterAll(async () => {
 });
 
 describe('Tavern failure reporting', () => {
+  it('delivers a protocol decode cause to Sentry without uploading the rejected message', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const decoded = workshopTavernHostMessageCodec.safeDecode({
+      schemaVersion: 999, data: { body: 'PRIVATE_REJECTED_MESSAGE_BODY' },
+    });
+    if (decoded.success) throw new Error('Expected rejected protocol fixture');
+    const error = new WorkshopTavernClientRuntimeError('port-message-invalid', { cause: decoded.error });
+    reportWorkshopTavernClientFailure(error, 'port_message_decoding');
+    await getClient()!.flush(1_000);
+    expect(outgoingEvents()).toHaveLength(1);
+    expect(outgoingEvents()[0]?.exception?.values).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'ZodError' }),
+      expect.objectContaining({ type: 'WorkshopTavernClientRuntimeError' }),
+    ]));
+    expect(JSON.stringify(outgoingEvents())).not.toContain('PRIVATE_REJECTED_MESSAGE_BODY');
+  });
+
   it('uses the same identity and classification in Console, exported details and consented Sentry', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const actionId = 'action_08e060bf570974a0a73559d4b1c946af2b44';

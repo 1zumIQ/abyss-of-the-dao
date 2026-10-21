@@ -434,6 +434,7 @@ export type RegistryPackageWithdrawalReservationRead =
     requestId: string;
     requestStatus: RegistryPublicationRequestStatus;
     snapshotStatus: RegistryPublicationSnapshotStatus | null;
+    cause?: unknown;
   }>;
 
 /**

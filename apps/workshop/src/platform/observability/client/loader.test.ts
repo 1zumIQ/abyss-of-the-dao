@@ -10,14 +10,12 @@ const delivered = vi.hoisted(() => [] as Envelope[]);
 
 vi.mock('@sentry/browser', async () => {
   const sdk = await vi.importActual<typeof import('@sentry/browser')>('@sentry/browser');
+  const { createTransport, parseEnvelope } = await import('@sentry/core');
   return {
     ...sdk,
-    makeFetchTransport: () => ({
-      send: (envelope: Envelope) => {
-        delivered.push(envelope);
-        return Promise.resolve({ statusCode: 200 });
-      },
-      flush: () => Promise.resolve(true),
+    makeFetchTransport: (options: Parameters<typeof sdk.makeFetchTransport>[0]) => createTransport(options, async request => {
+      delivered.push(parseEnvelope(request.body));
+      return { statusCode: 200 };
     }),
   };
 });
@@ -25,12 +23,13 @@ vi.mock('@sentry/browser', async () => {
 vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 const dsn = 'https://public@sentry.example/42';
+const browserBuildId = 'c42e182b-c239-46a8-a936-0456096c95df';
 
 async function createFixture() {
   vi.resetModules();
   const preference = await import('@daoyuan/monitoring/error-reporting-preference');
   const { loadWorkshopBrowserObservability } = await import('./loader');
-  const reporter = await import('./index');
+  const reporter = await import('@/platform/observability/browser-reporter');
   return { ...preference, ...reporter, loadWorkshopBrowserObservability };
 }
 
@@ -47,6 +46,7 @@ function raise(error: Error, kind: 'error' | 'unhandledrejection' = 'error'): vo
 }
 
 beforeEach(() => {
+  vi.stubEnv('__VINEXT_BUILD_ID', browserBuildId);
   window.localStorage.clear();
   delivered.length = 0;
   vi.doUnmock('./bootstrap');
@@ -56,6 +56,7 @@ afterEach(async () => {
   await vi.dynamicImportSettled();
   await getClient()?.close(1_000);
   getCurrentScope().setClient(undefined);
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   vi.doUnmock('./bootstrap');
 });
@@ -92,6 +93,8 @@ describe('Workshop browser error reporting', () => {
     await client.flush(1_000);
     const [event] = outgoingEvents();
     expect(event?.environment).toBe('preview');
+    expect(event?.release).toBe(browserBuildId);
+    expect(event?.tags).toMatchObject({ 'daoyuan.runtime': 'browser' });
     expect(event).not.toHaveProperty('fingerprint');
     expect(event?.exception?.values).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: cause.name, value: cause.message }),
@@ -116,13 +119,45 @@ describe('Workshop browser error reporting', () => {
     fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
     await vi.dynamicImportSettled();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    fixture.reportWorkshopClientFailure({ code: 'invalid-rule', input: { findRegex: '[', enabled: true } }, {
+    fixture.reportWorkshopClientFailure({ code: 'invalid-rule', input: { findRegex: '[', enabled: true, content: 'x'.repeat(100_000) }, workload: { regexCount: 1000 } }, {
       subsystem: 'session', operation: 'local_preview_check',
     });
     await getClient()!.flush(1_000);
     expect(outgoingEvents()).toHaveLength(1);
     expect(JSON.stringify(outgoingEvents()[0])).toContain('invalid-rule');
     expect(JSON.stringify(outgoingEvents()[0])).toContain('findRegex');
+    expect(JSON.stringify(outgoingEvents()[0])).toContain('100000 characters total');
+    expect(JSON.stringify(outgoingEvents()[0])).toContain('regexCount');
+    expect(JSON.stringify(outgoingEvents()[0]).length).toBeLessThan(20_000);
+  });
+
+  it('keeps deep cause properties distinct, redacted and bounded for cyclic chains', async () => {
+    const fixture = await createFixture();
+    fixture.writeErrorReportingPreference(true);
+    fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
+    await vi.dynamicImportSettled();
+    const inner = Object.assign(new Error('crypto provider failed'), {
+      algorithm: 'Ed25519', operation: 'import-key', accessToken: 'private-credential',
+    });
+    const middle = Object.assign(new Error('snapshot verification failed', { cause: inner }), {
+      operation: 'verify-descriptor',
+    });
+    const outer = Object.assign(new Error('bootstrap failed', { cause: middle }), {
+      operation: 'bootstrap',
+    });
+    inner.cause = outer;
+    raise(outer);
+    await getClient()!.flush(1_000);
+    const [event] = outgoingEvents();
+    expect(outgoingEvents()).toHaveLength(1);
+    expect(event?.contexts?.Error).toMatchObject({
+      operation: 'bootstrap', cause: { Error: { operation: 'verify-descriptor' } },
+    });
+    expect(event?.contexts?.cause_2_Error).toMatchObject({
+      algorithm: 'Ed25519', operation: 'import-key', accessToken: '[Redacted]',
+    });
+    expect(event?.contexts).not.toHaveProperty('cause_3_Error');
+    expect(JSON.stringify(event)).not.toContain('private-credential');
   });
 
   it('keeps owned error details and watermarks under the same consent and preview environment', async () => {
@@ -133,7 +168,7 @@ describe('Workshop browser error reporting', () => {
     const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const error = Object.assign(
       new TypeError('original owned failure', { cause: new Error('original cause') }),
-      { diagnosticInput: 'related entry content' },
+      { diagnosticInput: 'related entry content', rows: Array.from({ length: 50 }, () => Array(50).fill('value')) },
     );
     const context = {
       subsystem: 'registry', operation: 'local_preview_start',
@@ -165,6 +200,8 @@ describe('Workshop browser error reporting', () => {
       expect.objectContaining({ type: 'TypeError', value: error.message }),
     ]));
     expect(JSON.stringify(failure)).toContain(error.diagnosticInput);
+    expect(failure?.contexts?.client).toMatchObject({ userAgent: navigator.userAgent });
+    expect(JSON.stringify(failure?.contexts)).toContain('_diagnosticTruncation');
     expect(watermark).toMatchObject({
       environment: 'preview', level: 'warning',
       contexts: { workshop: {
@@ -282,5 +319,105 @@ describe('Workshop browser error reporting', () => {
     raise(new Error('after recovery'));
     await client.flush(1_000);
     expect(delivered).toHaveLength(1);
+  });
+});
+
+
+describe('caught HTTP diagnostics', () => {
+  it('retains distinct SDK exceptions for network and JSON failures in one HTTP adapter', async () => {
+    const fixture = await createFixture();
+    fixture.writeErrorReportingPreference(true);
+    fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
+    await vi.dynamicImportSettled();
+    const { requestWorkshopData } = await import('@/modules/client-data');
+    const { z } = await import('zod');
+    const fetch = vi.fn()
+      .mockRejectedValueOnce(new TypeError('Network interrupted'))
+      .mockResolvedValueOnce(new Response('{', { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    try {
+      await expect(requestWorkshopData('/workshop/api/fixture', z.unknown())).rejects.toMatchObject({ kind: 'network' });
+      await expect(requestWorkshopData('/workshop/api/fixture', z.unknown())).rejects.toMatchObject({ kind: 'decode' });
+      await getClient()!.flush(1_000);
+      const events = outgoingEvents();
+      expect(events).toHaveLength(2);
+      for (const event of events) {
+        expect(event.fingerprint).toEqual(['{{ default }}', 'workshop', 'observability', 'request_data']);
+      }
+      expect(events[0]?.exception?.values).toContainEqual(expect.objectContaining({ type: 'TypeError', stacktrace: expect.any(Object) }));
+      expect(events[1]?.exception?.values).toContainEqual(expect.objectContaining({ type: 'SyntaxError', stacktrace: expect.any(Object) }));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('correlates a browser failure with the server report without suppressing either owner', async () => {
+    const fixture = await createFixture();
+    fixture.writeErrorReportingPreference(true);
+    fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
+    await vi.dynamicImportSettled();
+    const { requestWorkshopData } = await import('@/modules/client-data');
+    const { createSanitizedWorkshopFailure, reportWorkshopHttpFailure } = await import('@/platform/observability');
+    const { z } = await import('zod');
+    const serverError = new Error('Database read failed');
+    const serverFailure = createSanitizedWorkshopFailure(serverError, 'cloudflare-worker', {
+      boundary: 'http', subsystem: 'authoring', operation: 'read_draft', httpStatus: 503,
+    })!;
+    const reportServer = vi.fn(() => serverFailure);
+    const response = reportWorkshopHttpFailure(reportServer, serverError, 'authoring', 'read_draft', {
+      response: Response.json({ schemaVersion: 1, data: { code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' } }, { status: 503 }),
+      status: 503,
+    });
+    vi.stubGlobal('fetch', vi.fn(async () => response));
+    try {
+      await expect(requestWorkshopData('/workshop/api/draft', z.unknown()))
+        .rejects.toMatchObject({ failureId: serverFailure.failureId });
+      await getClient()!.flush(1_000);
+      expect(reportServer).toHaveBeenCalledOnce();
+      expect(reportServer).toHaveBeenCalledWith(serverError, expect.any(Object), undefined);
+      expect(outgoingEvents()).toHaveLength(1);
+      expect(outgoingEvents()[0]).toMatchObject({
+        tags: { 'workshop.failure_id': serverFailure.failureId, 'daoyuan.runtime': 'browser' },
+        contexts: { workshop: { runtime: 'browser', failureId: serverFailure.failureId } },
+        fingerprint: ['{{ default }}', 'workshop', 'observability', 'request_data'],
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('delivers the network cause only after consent and stops on withdrawal', async () => {
+    const fixture = await createFixture();
+    const { requestWorkshopData } = await import('@/modules/client-data');
+    const { z } = await import('zod');
+    const cause = new TypeError('Network connection interrupted');
+    vi.stubGlobal('fetch', vi.fn(async () => { throw cause; }));
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const request = () => requestWorkshopData('/workshop/api/fixture', z.unknown());
+
+    await expect(request()).rejects.toMatchObject({ kind: 'network', cause });
+    expect(outgoingEvents()).toEqual([]);
+    expect(output).not.toHaveBeenCalled();
+    fixture.writeErrorReportingPreference(true);
+    fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
+    await vi.dynamicImportSettled();
+    const error = await request().catch((caught: unknown) => caught);
+    expect(error).toMatchObject({ cause });
+    fixture.reportWorkshopClientFailure(error, { subsystem: 'session', operation: 'render_failure' });
+    fixture.reportWorkshopClientFailure(error, { subsystem: 'session', operation: 'render_failure' });
+    await getClient()!.flush(1_000);
+    expect(outgoingEvents()).toHaveLength(1);
+    expect(outgoingEvents()[0]?.fingerprint).toEqual(['{{ default }}', 'workshop', 'observability', 'request_data']);
+    expect(outgoingEvents()[0]?.exception?.values).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'TypeError', value: cause.message, stacktrace: expect.any(Object) }),
+      expect.objectContaining({ type: 'WorkshopDataError' }),
+    ]));
+    expect(output).toHaveBeenCalledOnce();
+    expect(output.mock.calls[0]?.[0]).toContain(outgoingEvents()[0]?.tags?.['workshop.failure_id']);
+    fixture.writeErrorReportingPreference(false);
+    await expect(request()).rejects.toMatchObject({ cause });
+    await getClient()!.flush(1_000);
+    expect(outgoingEvents()).toHaveLength(1);
+    vi.unstubAllGlobals();
   });
 });

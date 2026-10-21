@@ -30,6 +30,7 @@ export type DpopTokenExchangeResult =
   | Readonly<{
       kind: 'error';
       error: DpopTokenExchangeError;
+      cause?: unknown;
       retryAfterSeconds?: number;
     }>;
 
@@ -80,7 +81,7 @@ export async function exchangeDpopConsumerToken(
     clock: { now: () => now },
   });
   if (proofVerification.kind === 'unavailable') {
-    return { kind: 'error', error: 'service-unavailable' };
+    return { kind: 'error', error: 'service-unavailable', cause: proofVerification.cause };
   }
   if (proofVerification.kind === 'invalid') {
     return { kind: 'error', error: 'invalid-dpop-proof' };
@@ -97,8 +98,8 @@ export async function exchangeDpopConsumerToken(
       policy.rateLimit.maxRequests,
       policy.rateLimit.windowSeconds,
     );
-  } catch {
-    return { kind: 'error', error: 'service-unavailable' };
+  } catch (cause) {
+    return { kind: 'error', error: 'service-unavailable', cause };
   }
   if (!rateLimit.allowed) {
     return {

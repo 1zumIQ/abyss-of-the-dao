@@ -14,6 +14,7 @@ import {
 } from '@/modules/registry/domain';
 
 export const WorkshopTavernApplyWorkerSchemaVersion = 1 as const;
+export const WorkshopTavernApplyWorkerResponseSchemaVersion = 2 as const;
 export const WORKSHOP_TAVERN_APPLY_WORKER_SOURCE =
   'daoyuan-workshop-tavern-apply-worker' as const;
 
@@ -92,7 +93,7 @@ export const workshopTavernApplyPlanWorkerResponseSchemaV1 =
     releaseDocuments: releaseDocumentTransfersSchemaV1,
   });
 
-export const workshopTavernApplyWorkerErrorResponseSchemaV1 = z.strictObject({
+export const workshopTavernApplyWorkerErrorResponseSchemaV2 = z.strictObject({
   source: z.literal(WORKSHOP_TAVERN_APPLY_WORKER_SOURCE),
   type: z.literal('error'),
   requestId: requestIdSchema,
@@ -104,6 +105,8 @@ export const workshopTavernApplyWorkerErrorResponseSchemaV1 = z.strictObject({
     'plan-invalid',
   ]),
   reason: z.enum(workshopTavernApplyPlanFailureReasonsV1).optional(),
+  // Diagnostic only: never part of the Tavern apply plan.
+  exception: z.instanceof(Error).optional(),
 }).superRefine((response, context) => {
   if ((response.code === 'plan-invalid') !== (response.reason !== undefined)) {
     context.addIssue({
@@ -114,9 +117,9 @@ export const workshopTavernApplyWorkerErrorResponseSchemaV1 = z.strictObject({
   }
 });
 
-export const workshopTavernApplyWorkerResponseDataSchemaV1 = z.union([
+export const workshopTavernApplyWorkerResponseDataSchemaV2 = z.union([
   workshopTavernApplyPlanWorkerResponseSchemaV1,
-  workshopTavernApplyWorkerErrorResponseSchemaV1,
+  workshopTavernApplyWorkerErrorResponseSchemaV2,
 ]);
 
 export const workshopTavernApplyWorkerRequestCodec =
@@ -125,19 +128,19 @@ export const workshopTavernApplyWorkerRequestCodec =
     dataSchema: workshopTavernApplyWorkerRequestDataSchemaV1,
   });
 
-export const workshopTavernApplyWorkerResponseCodec =
-  createCurrentVersionedEnvelopeCodec({
-    schemaVersion: WorkshopTavernApplyWorkerSchemaVersion,
-    dataSchema: workshopTavernApplyWorkerResponseDataSchemaV1,
-  });
+// Page and dedicated Worker share the same build-owned session; no reply is persisted.
+export const workshopTavernApplyWorkerResponseCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: WorkshopTavernApplyWorkerResponseSchemaVersion,
+  dataSchema: workshopTavernApplyWorkerResponseDataSchemaV2,
+});
 
 export type WorkshopTavernApplyWorkerRequestV1 = z.infer<
   typeof workshopTavernApplyWorkerRequestDataSchemaV1
 >;
-export type WorkshopTavernApplyWorkerResponseV1 = z.infer<
-  typeof workshopTavernApplyWorkerResponseDataSchemaV1
+export type WorkshopTavernApplyWorkerResponseV2 = z.infer<
+  typeof workshopTavernApplyWorkerResponseDataSchemaV2
 >;
 export type WorkshopTavernApplyPlanWorkerResponseV1 = Extract<
-  WorkshopTavernApplyWorkerResponseV1,
+  WorkshopTavernApplyWorkerResponseV2,
   { type: 'apply-plan' }
 >;

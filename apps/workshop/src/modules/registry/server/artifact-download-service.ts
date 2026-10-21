@@ -82,7 +82,7 @@ export function createArtifactDownloadService(options: Readonly<{
         throw new ArtifactDownloadServiceError();
       }
       return fact;
-    });
+    }, { packageId: input.packageId, version: input.version });
   }
 
   return Object.freeze({
@@ -118,7 +118,7 @@ export function createArtifactDownloadService(options: Readonly<{
           download: candidate,
         });
         return { data, issuedAtMs };
-      });
+      }, { packageId: input.packageId, version: input.version });
 
       await runArtifactDownloadStep('counting', () => options.counts.record({
         identifier: input.consumerIdentifier,
@@ -126,7 +126,7 @@ export function createArtifactDownloadService(options: Readonly<{
         version: artifact.version,
         artifactSha256: artifact.artifact.sha256,
         now: new Date(issuedAtMs),
-      }));
+      }), { packageId: input.packageId, version: input.version });
 
       // Already validated above; the HTTP adapter owns the versioned writer.
       return data;

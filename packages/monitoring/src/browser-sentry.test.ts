@@ -52,6 +52,7 @@ describe('consented browser Sentry delivery', () => {
     const sent = sanitizeConsentedBrowserSentryEvent(event, { originalException: error }, sanitize);
 
     expect(sent).toMatchObject(event);
+    expect(sent?.tags).toMatchObject({ 'daoyuan.runtime': 'browser' });
     expect(sent?.contexts?.client).toMatchObject({ userAgent: navigator.userAgent });
   });
 
