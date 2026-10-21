@@ -4,15 +4,6 @@ import {
   hasWorkshopCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
-import {
-  commitWorkshopProfileMutation,
-} from '@/modules/identity/server/profile-persistence';
-import type {
-  WorkshopRequestIdentity,
-} from '@/modules/identity/server/request-actor';
-import {
-  deferWorkshopRegistryMetadataRequest,
-} from '@/modules/registry/server/metadata-queue-publisher';
 import type { z } from 'zod';
 
 import type {
@@ -20,28 +11,35 @@ import type {
   WorkshopModerationWriteResult,
 } from './persistence';
 
-type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
-
-export type WorkshopModerationClock = () => Date;
-
-export type WorkshopModerationCommit<Mutation> = Readonly<{
+type WorkshopModerationCommit<Mutation> = Readonly<{
   mutation: Mutation;
   registryRequestId: string | null;
 }>;
 
-export type WorkshopModerationCommand<Transaction, Mutation> = (
+/** Overrides the Drizzle adapter and system clock a moderation command writes with. */
+type WorkshopModerationCommandOptions<Persistence> = Readonly<{
+  persistence?: Persistence;
+  now?: () => Date;
+}>;
+
+export type WorkshopModerationCommand<Transaction, Mutation, Persistence> = (
   actor: WorkshopActor,
   transaction: Transaction,
   command: unknown,
+  options?: WorkshopModerationCommandOptions<Persistence>,
 ) => Promise<WorkshopModerationCommit<Mutation>>;
 
-type WorkshopModerationCommandPolicy<Mutation, FailureCode extends string> = Readonly<{
+type WorkshopModerationCommandPolicy<
+  Persistence,
+  Mutation,
+  FailureCode extends string,
+> = Readonly<{
   /** Returned to actors without moderation capability so existence stays hidden. */
   hiddenCode: FailureCode;
   integrityCode: FailureCode;
   fail: (code: FailureCode) => Error;
   mutationSchema: z.ZodType<Mutation>;
-  now: WorkshopModerationClock;
+  persistence: Persistence;
 }>;
 
 /**
@@ -50,11 +48,12 @@ type WorkshopModerationCommandPolicy<Mutation, FailureCode extends string> = Rea
  */
 export function createWorkshopModerationCommandFactory<
   Transaction,
+  Persistence,
   Mutation,
   FailureCode extends string,
->(policy: WorkshopModerationCommandPolicy<Mutation, FailureCode>) {
-  function readOccurredAt(): string {
-    const value = policy.now();
+>(policy: WorkshopModerationCommandPolicy<Persistence, Mutation, FailureCode>) {
+  function readOccurredAt(now: () => Date): string {
+    const value = now();
     if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
       throw policy.fail(policy.integrityCode);
     }
@@ -64,18 +63,21 @@ export function createWorkshopModerationCommandFactory<
   return function command<Command>(
     decode: (command: unknown) => Command,
     persist: (
+      persistence: Persistence,
       transaction: Transaction,
       record: WorkshopModerationCommandRecord<Command>,
     ) => Promise<WorkshopModerationWriteResult<Mutation, FailureCode>>,
-  ): WorkshopModerationCommand<Transaction, Mutation> {
-    return async (actor, transaction, rawCommand) => {
+  ): WorkshopModerationCommand<Transaction, Mutation, Persistence> {
+    return async (actor, transaction, rawCommand, options = {}) => {
       if (!hasWorkshopCapability(actor, 'moderate_packages')) {
         throw policy.fail(policy.hiddenCode);
       }
-      const result = await persist(transaction, {
+      const now = options.now ?? (() => new Date());
+      const persistence = options.persistence ?? policy.persistence;
+      const result = await persist(persistence, transaction, {
         actor,
         command: decode(rawCommand),
-        createOccurredAt: readOccurredAt,
+        createOccurredAt: () => readOccurredAt(now),
       });
       if (!result.ok) throw policy.fail(result.code);
       return Object.freeze({
@@ -83,34 +85,5 @@ export function createWorkshopModerationCommandFactory<
         registryRequestId: result.registryRequestId,
       });
     };
-  };
-}
-
-/**
- * Runs a moderation command for the request's freshly resolved actor, then
- * defers the Registry metadata request only after the transaction commits.
- */
-export function createWorkshopModerationCommandRunner<Transaction>(
-  identity: WorkshopRequestIdentity<Transaction>,
-  deferRegistryRequest: (requestId: string) => void =
-    deferWorkshopRegistryMetadataRequest,
-) {
-  return async function run<Mutation>(
-    command: WorkshopModerationCommand<Transaction, Mutation>,
-    request: Request,
-    rawCommand: unknown,
-    environment?: WorkshopEnvironment,
-  ): Promise<Mutation> {
-    const outcome = await identity.withMutationActor(
-      request,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await command(actor, transaction, rawCommand),
-      ),
-      environment,
-    );
-    if (outcome.result.registryRequestId !== null) {
-      deferRegistryRequest(outcome.result.registryRequestId);
-    }
-    return outcome.result.mutation;
   };
 }

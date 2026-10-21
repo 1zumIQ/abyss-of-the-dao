@@ -22,7 +22,7 @@ import {
   workshopPackageReleasePublishedAtSchema,
 } from './release-contracts';
 
-export const WORKSHOP_PACKAGE_RELEASE_GOVERNANCE_MAX_ITEMS = 50;
+const WORKSHOP_PACKAGE_RELEASE_GOVERNANCE_MAX_ITEMS = 50;
 export const WorkshopPackageReleaseGovernanceSchemaVersion = 1 as const;
 
 export const workshopPackageReleaseGovernanceCursorSchemaV1 = z.object({
@@ -128,7 +128,7 @@ export const workshopPackageReleaseGovernanceReadModelSchemaV1 = z.object({
   nextCursor: workshopPackageReleaseGovernanceCursorSchemaV1.nullable(),
 });
 
-export const workshopPackageReleaseGovernanceResponseSchemaV1 =
+const workshopPackageReleaseGovernanceResponseSchemaV1 =
   createEnvelopeSchema(
     WorkshopPackageReleaseGovernanceSchemaVersion,
     workshopPackageReleaseGovernanceReadModelSchemaV1,
@@ -147,12 +147,6 @@ export type WorkshopPackageReleaseGovernanceCursorV1 = z.infer<
 >;
 export type ListWorkshopPackageReleaseGovernanceQueryV1 = z.infer<
   typeof listWorkshopPackageReleaseGovernanceQuerySchemaV1
->;
-export type WorkshopPackageReleaseGovernancePackageV1 = z.infer<
-  typeof workshopPackageReleaseGovernancePackageSchemaV1
->;
-export type WorkshopPackageReleaseGovernanceItemV1 = z.infer<
-  typeof workshopPackageReleaseGovernanceItemSchemaV1
 >;
 export type WorkshopPackageReleaseGovernanceReadModelV1 = z.infer<
   typeof workshopPackageReleaseGovernanceReadModelSchemaV1

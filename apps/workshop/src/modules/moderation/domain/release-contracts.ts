@@ -17,10 +17,10 @@ import {
 } from './contracts';
 
 /** Independent wire lineages. Each starts at V1 and evolves separately. */
-export const WorkshopReleaseYankCommandSchemaVersion = 1 as const;
-export const WorkshopReleaseRestoreCommandSchemaVersion = 1 as const;
-export const WorkshopReleaseModerationHttpSchemaVersion = 1 as const;
-export const WorkshopReleaseModerationAuditSchemaVersion = 1 as const;
+const WorkshopReleaseYankCommandSchemaVersion = 1 as const;
+const WorkshopReleaseRestoreCommandSchemaVersion = 1 as const;
+const WorkshopReleaseModerationHttpSchemaVersion = 1 as const;
+const WorkshopReleaseModerationAuditSchemaVersion = 1 as const;
 
 export const workshopModerationReleaseIdSchema = z.uuidv7();
 export const workshopPackageReleaseAvailabilitySchema = z.enum([
@@ -40,12 +40,12 @@ const releaseCommandDataShape = {
   reason: workshopModerationReasonSchema,
 } as const;
 
-export const yankWorkshopPackageReleaseCommandDataSchemaV1 = z.object({
+const yankWorkshopPackageReleaseCommandDataSchemaV1 = z.object({
   ...releaseCommandDataShape,
   expectedAvailability: z.literal('available'),
 });
 
-export const restoreWorkshopPackageReleaseCommandDataSchemaV1 = z.object({
+const restoreWorkshopPackageReleaseCommandDataSchemaV1 = z.object({
   ...releaseCommandDataShape,
   expectedAvailability: z.literal('yanked'),
 });
@@ -184,19 +184,19 @@ export const workshopPackageReleaseModerationMutationSchemaV1 = z.object({
   state: workshopPackageReleaseModerationStateSchemaV1,
 });
 
-export const workshopPackageReleaseModerationHttpStateSchemaV1 = z.object(
+const workshopPackageReleaseModerationHttpStateSchemaV1 = z.object(
   releaseStateShape,
 ).superRefine((state, context) => {
   addIssues(context, collectReleaseAvailabilityIssues(state));
 });
 
-export const workshopPackageReleaseModerationHttpMutationSchemaV1 = z.object({
+const workshopPackageReleaseModerationHttpMutationSchemaV1 = z.object({
   mutationId: workshopModerationMutationIdSchema,
   changed: z.boolean(),
   state: workshopPackageReleaseModerationHttpStateSchemaV1,
 });
 
-export const workshopPackageReleaseModerationHttpResponseSchemaV1 =
+const workshopPackageReleaseModerationHttpResponseSchemaV1 =
   createEnvelopeSchema(
     WorkshopReleaseModerationHttpSchemaVersion,
     workshopPackageReleaseModerationHttpMutationSchemaV1,
@@ -230,7 +230,7 @@ export function projectWorkshopPackageReleaseModerationHttpMutation(
   });
 }
 
-export const workshopPackageReleaseModerationAuditStateSchemaV1 = z.object({
+const workshopPackageReleaseModerationAuditStateSchemaV1 = z.object({
   availability: workshopPackageReleaseAvailabilitySchema,
   availabilityRevision: workshopPackageAvailabilityRevisionSchema,
   availabilityUpdatedAt: workshopPackageAvailabilityUpdatedAtSchema,
@@ -318,7 +318,7 @@ export const workshopPackageReleaseModerationAuditDataSchemaV1 = z.object({
   }
 });
 
-export const workshopPackageReleaseModerationAuditEnvelopeSchemaV1 =
+const workshopPackageReleaseModerationAuditEnvelopeSchemaV1 =
   createEnvelopeSchema(
     WorkshopReleaseModerationAuditSchemaVersion,
     workshopPackageReleaseModerationAuditDataSchemaV1,
@@ -345,29 +345,14 @@ export type YankWorkshopPackageReleaseCommandDataV1 = z.infer<
 export type RestoreWorkshopPackageReleaseCommandDataV1 = z.infer<
   typeof restoreWorkshopPackageReleaseCommandDataSchemaV1
 >;
-export type YankWorkshopPackageReleaseCommandV1 = z.infer<
-  typeof yankWorkshopPackageReleaseCommandSchemaV1
->;
-export type RestoreWorkshopPackageReleaseCommandV1 = z.infer<
-  typeof restoreWorkshopPackageReleaseCommandSchemaV1
->;
-export type WorkshopPackageReleaseAvailability = z.infer<
-  typeof workshopPackageReleaseAvailabilitySchema
->;
 export type WorkshopPackageReleaseModerationStateV1 = z.infer<
   typeof workshopPackageReleaseModerationStateSchemaV1
 >;
 export type WorkshopPackageReleaseModerationMutationV1 = z.infer<
   typeof workshopPackageReleaseModerationMutationSchemaV1
 >;
-export type WorkshopPackageReleaseModerationHttpStateV1 = z.infer<
-  typeof workshopPackageReleaseModerationHttpStateSchemaV1
->;
 export type WorkshopPackageReleaseModerationHttpMutationV1 = z.infer<
   typeof workshopPackageReleaseModerationHttpMutationSchemaV1
->;
-export type WorkshopPackageReleaseModerationAuditStateV1 = z.infer<
-  typeof workshopPackageReleaseModerationAuditStateSchemaV1
 >;
 export type WorkshopPackageReleaseModerationAuditDataV1 = z.infer<
   typeof workshopPackageReleaseModerationAuditDataSchemaV1
