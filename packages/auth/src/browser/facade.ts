@@ -131,6 +131,8 @@ export type BrowserAuthFacadeOptions = Readonly<{
   /** Optional same-origin fallback used only when the default session endpoint is absent. */
   sessionFallbackPath?: string;
   ports?: BrowserAuthPorts;
+  /** Receives unexpected failures at their final browser owner, before safe response projection. */
+  onFailure?(failure: AuthAdapterFailure): void;
 }>;
 
 export type BrowserAuthLoginOptions = Readonly<{
@@ -173,12 +175,14 @@ function isAbortError(error: unknown): boolean {
 
 function unexpectedFailure(
   stage: AuthFailureStage,
+  cause?: unknown,
 ): AuthAdapterFailure {
   return {
     kind: 'terminal',
     stage,
     reason: 'unexpected-http-status',
     status: 0,
+    ...(cause === undefined ? {} : { diagnostics: { error: cause } }),
   };
 }
 
@@ -279,6 +283,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   readonly #sessionListeners = new Set<
     (session: AuthenticatedSession | undefined) => void
   >();
+  readonly #onFailure: BrowserAuthFacadeOptions['onFailure'];
   readonly #loginResultListeners = new Set<(result: BrowserAuthLoginResult) => void>();
   readonly #flowMeta = new Map<number, FlowMeta>();
   readonly #coordinator: AuthFlowCoordinator<BrowserAuthLoginResult>;
@@ -313,6 +318,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
   #logoutController: AbortController | undefined;
 
   constructor(options: BrowserAuthFacadeOptions) {
+    this.#onFailure = options.onFailure;
     this.#ports = options.ports ?? createDefaultBrowserAuthPorts({
       sessionFallbackPath: options.sessionFallbackPath,
     });
@@ -832,13 +838,16 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     const isCurrent = () => !controller.signal.aborted
       && this.#logoutController === controller
       && generation === this.#sessionRequestGeneration;
-    const failed = (failure: AuthAdapterFailure): BrowserAuthLogoutResult => ({
-      kind: 'failure',
-      failure,
-      presentation: presentAuthFailure(failure, {
-        ...this.#presentationContext(), operation: 'logout',
-      }),
-    });
+    const failed = (failure: AuthAdapterFailure): BrowserAuthLogoutResult => {
+      this.#notifyFailure(failure);
+      return {
+        kind: 'failure',
+        failure,
+        presentation: presentAuthFailure(failure, {
+          ...this.#presentationContext(), operation: 'logout',
+        }),
+      };
+    };
     const superseded = (): BrowserAuthLogoutResult => failed({
       kind: 'terminal', stage: 'session-confirmation', reason: 'session-superseded',
     });
@@ -875,8 +884,8 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       }
       if (!broadcasted) this.#ports.sessionBroadcast.broadcast();
       return { kind: 'success' };
-    } catch {
-      return isCurrent() ? failed(unexpectedFailure('session-confirmation')) : superseded();
+    } catch (error) {
+      return isCurrent() ? failed(unexpectedFailure('session-confirmation', error)) : superseded();
     } finally {
       if (this.#logoutController === controller) this.#logoutController = undefined;
     }
@@ -1286,7 +1295,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       }
     } catch (error) {
       if (!flow.isActive() || flow.signal.aborted || isAbortError(error)) return;
-      flow.fail(unexpectedFailure('result-poll'));
+      flow.fail(unexpectedFailure('result-poll', error));
     }
   }
 
@@ -1622,7 +1631,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         }
       } catch (error) {
         if (!flow.isActive() || flow.signal.aborted || isAbortError(error)) return;
-        flow.fail(unexpectedFailure('result-poll'));
+        flow.fail(unexpectedFailure('result-poll', error));
       }
     })();
   }
@@ -1743,7 +1752,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       });
     } catch (error) {
       if (!flow.isActive() || flow.signal.aborted || isAbortError(error)) return;
-      this.#failSessionConfirmation(flow, unexpectedFailure('session-confirmation'));
+      this.#failSessionConfirmation(flow, unexpectedFailure('session-confirmation', error));
     }
   }
 
@@ -1815,7 +1824,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       }
     } catch (error) {
       if (!attempt.flow.isActive() || attempt.flow.signal.aborted || isAbortError(error)) return;
-      attempt.flow.fail(unexpectedFailure('result-poll'));
+      attempt.flow.fail(unexpectedFailure('result-poll', error));
     }
   }
 
@@ -1909,11 +1918,11 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           sessionReady: true,
           session: session.session,
         };
-      } catch {
+      } catch (error) {
         return {
           fallbackSynchronized: false,
           sessionReady: false,
-          failure: unexpectedFailure('session-confirmation'),
+          failure: unexpectedFailure('session-confirmation', error),
         };
       }
     })().finally(() => {
@@ -1991,6 +2000,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           : { kind: 'superseded' };
       }
       if (result.kind === 'failure') {
+        this.#notifyFailure(result.failure);
         this.#setSessionStatus('error');
         return result;
       }
@@ -2410,6 +2420,12 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         }
       }
       if (exchanged.kind === 'error') {
+        if (exchanged.error === 'service-unavailable') {
+          this.#notifyFailure({
+            kind: 'retryable', stage: 'grant-exchange', reason: 'server-unavailable',
+            diagnostics: exchanged.diagnostics,
+          });
+        }
         return {
           kind: 'response',
           response: this.#tokenExchangeErrorResponse(
@@ -2419,6 +2435,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           ),
         };
       }
+      this.#notifyFailure(exchanged.failure);
       return {
         kind: 'response',
         response: this.#tokenExchangeErrorResponse('service-unavailable', 503),
@@ -2472,7 +2489,16 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
     for (const listener of this.#listeners) listener();
   }
 
+  #notifyFailure(failure: AuthAdapterFailure): void {
+    try {
+      if (failure.diagnostics) this.#onFailure?.(failure);
+    } catch {
+      // Diagnostics must not change auth state or its public failure response.
+    }
+  }
+
   #emitLoginResult(result: BrowserAuthLoginResult): void {
+    if (result.kind === 'failure') this.#notifyFailure(result.failure);
     for (const listener of this.#loginResultListeners) listener(result);
   }
 }

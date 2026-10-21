@@ -71,12 +71,14 @@ export function respondToLocalPreviewDetailRequest(
 ): WorkshopLocalPreviewDetailResponse {
   const fail = (
     code: WorkshopLocalPreviewDetailErrorCodeV1,
+    exception?: unknown,
   ): WorkshopLocalPreviewDetailResponse => ({
     channel: 'local-preview-detail',
     requestId: request.requestId,
     sessionRevision: request.sessionRevision,
     status: 'error',
     code,
+    ...(exception instanceof Error ? { exception } : {}),
   });
   if (request.sessionRevision !== state.latestRevision) {
     return {
@@ -133,6 +135,7 @@ export function respondToLocalPreviewDetailRequest(
     }
     return fail(
       profileViolation === null ? 'INTERNAL' : 'CLIENT_PROFILE_LIMIT_EXCEEDED',
+      error,
     );
   }
 }

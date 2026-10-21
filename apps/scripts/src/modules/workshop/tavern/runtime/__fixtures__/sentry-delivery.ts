@@ -1,4 +1,6 @@
 import * as Sentry from '@sentry/browser';
+import { createTransport, parseEnvelope } from '@sentry/core';
+import { linkedErrorDataIntegration } from '@daoyuan/monitoring/sentry-error-data';
 
 export type SentryEnvelope = Parameters<ReturnType<typeof Sentry.makeFetchTransport>['send']>[0];
 export type SentryDelivery = {
@@ -10,18 +12,16 @@ export type SentryDelivery = {
 export function createSentrySdkFixture(delivery: SentryDelivery) {
   return {
     ...Sentry,
+    linkedErrorDataIntegration,
     BrowserClient: class extends Sentry.BrowserClient {
       constructor(options: ConstructorParameters<typeof Sentry.BrowserClient>[0]) {
         super(options);
         delivery.client = this;
       }
     },
-    makeFetchTransport: () => ({
-      send: (envelope: SentryEnvelope) => {
-        delivery.envelopes.push(envelope);
-        return Promise.resolve({ statusCode: 200 });
-      },
-      flush: () => Promise.resolve(true),
+    makeFetchTransport: (options: Parameters<typeof Sentry.makeFetchTransport>[0]) => createTransport(options, async request => {
+      delivery.envelopes.push(parseEnvelope(request.body));
+      return { statusCode: 200 };
     }),
   };
 }

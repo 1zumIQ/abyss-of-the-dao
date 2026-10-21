@@ -15,7 +15,10 @@ export type NotificationFailureSurface = 'api' | 'socket' | 'actor';
 type NotificationFailureTarget = Readonly<{
   /** InboxActor ID string; equals `$workers.durableObjectId` of that inbox's invocations. */
   accountKey?: string;
+  actorId?: string;
   notificationId?: string;
+  /** Counts from work already performed; never notification contents or read IDs. */
+  workload?: Readonly<Record<string, number>>;
 }>;
 
 export type NotificationFailureLog = Partial<FailurePhase> & Partial<RuntimeFailureFacts> & NotificationFailureTarget & Readonly<{
@@ -55,7 +58,9 @@ export function logNotificationFailure(
       ...(record.errorCode === undefined ? {} : { errorCode: record.errorCode }),
       ...(record.status === undefined ? {} : { status: record.status }),
       ...(record.accountKey === undefined ? {} : { accountKey: record.accountKey }),
+      ...(record.actorId === undefined ? {} : { actorId: record.actorId }),
       ...(record.notificationId === undefined ? {} : { notificationId: record.notificationId }),
+      ...(record.workload === undefined ? {} : { workload: { ...record.workload } }),
       ...facts,
       ...(error === undefined ? {} : readFailurePhase(error)),
     };

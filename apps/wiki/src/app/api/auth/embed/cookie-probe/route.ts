@@ -14,6 +14,7 @@ import {
   authCookieName,
   readAuthSessionRuntimeConfig,
   setAuthCookie,
+  logAuthRequestFailure,
 } from '@/modules/auth/server';
 
 export const runtime = 'nodejs';
@@ -41,8 +42,10 @@ export async function POST(request: NextRequest) {
   const parsed = decodeEmbedCookieProbeRequest(payload);
   if (!parsed) return authError('INVALID_REQUEST', 400);
 
+  let stage = 'config';
   try {
     const config = readAuthSessionRuntimeConfig();
+    stage = parsed.operation === 'issue' ? 'issue_probe' : 'confirm_probe';
     if (parsed.operation === 'issue') {
       const challenge = randomBytes(32).toString('base64url');
       const response = NextResponse.json(encodeEmbedCookieProbeResponse({
@@ -65,7 +68,7 @@ export async function POST(request: NextRequest) {
     }), { headers: AUTH_NO_STORE_HEADERS });
     clearAuthCookies(response, config, 'embed-probe');
     return response;
-  } catch {
-    return authServiceUnavailable();
+  } catch (error) {
+    return authServiceUnavailable(logAuthRequestFailure('probe_embed_cookie', stage, error));
   }
 }

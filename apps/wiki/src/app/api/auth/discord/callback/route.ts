@@ -56,10 +56,10 @@ export async function GET(request: NextRequest) {
   try {
     config = readDiscordOAuthRuntimeConfig();
   } catch (error) {
-    logWikiServerFailure({
+    const failureId = logWikiServerFailure({
       event: 'oauth_callback_failure', stage: 'config', reason: 'invalid-config', ...readRuntimeFailureFacts(error),
     }, error);
-    return authServiceUnavailable();
+    return authServiceUnavailable(failureId);
   }
   const context = await readOAuthCallbackContext(request, config);
   if (!context) return createOAuthRecoveryResponse(config);

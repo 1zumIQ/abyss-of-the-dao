@@ -74,7 +74,9 @@ import {
 import { projectPackageReleaseSnapshotToDraft } from './release-draft';
 import { lockAndReadWorkshopCreationReplay } from './drizzle-creation-replay';
 
-const failure = (code: PersistenceFailure['code']): PersistenceFailure => ({ ok: false, code });
+const failure = (code: PersistenceFailure['code'], cause?: unknown): PersistenceFailure => ({
+  ok: false, code, ...(cause === undefined ? {} : { cause }),
+});
 
 function assetMutationChangedSlices(
   current: ReadonlyAuthoringDraftDataV2,
@@ -267,8 +269,8 @@ export async function persistNextVersionDraft(
     if (!projectedDraft) return failure('PACKAGE_RELEASE_DATA_INVALID');
     try {
       requireWorkshopAuthoringDraftSectionSizes(projectedDraft);
-    } catch {
-      return failure('PACKAGE_RELEASE_DATA_INVALID');
+    } catch (cause) {
+      return failure('PACKAGE_RELEASE_DATA_INVALID', cause);
     }
     const encodedDraft = encodeAuthoringDraftForStorage(projectedDraft);
 
@@ -672,8 +674,8 @@ export async function persistUnpublishedPackageDeletion(
   if (!draftRow) return failure('DRAFT_DATA_INVALID');
   try {
     await readMaterializedAuthoringDraft(transaction, draftRow);
-  } catch {
-    return failure('DRAFT_DATA_INVALID');
+  } catch (cause) {
+    return failure('DRAFT_DATA_INVALID', cause);
   }
   const reclaimedDraftBytes = allocation.contentBytes;
   const affectedPrivateObjects = await transaction.select({

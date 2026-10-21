@@ -331,10 +331,12 @@ function queueFailure(result: RegistryMetadataQueueDrainResult): never {
   if (result.status === 'reconciliation_required') {
     throw new WorkshopRegistryMaintenanceError(
       'REGISTRY_MAINTENANCE_RECONCILIATION_REQUIRED',
+      { cause: result.cause },
     );
   }
   throw new WorkshopRegistryMaintenanceError(
     'REGISTRY_MAINTENANCE_PUBLICATION_FAILED',
+    { cause: result.status === 'failed' ? result.cause : undefined },
   );
 }
 

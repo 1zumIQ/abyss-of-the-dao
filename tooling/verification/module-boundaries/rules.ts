@@ -223,6 +223,11 @@ function findClientRuntimePoisoning(graph: ImportGraph): BoundaryIssue[] {
   return issues;
 }
 
+function isPublicEnvironmentValue(name: string): boolean {
+  // Vinext inlines this public build identity in both browser and server bundles.
+  return name === 'NODE_ENV' || name === '__VINEXT_BUILD_ID' || name.startsWith('NEXT_PUBLIC_');
+}
+
 function runtimePoison(graph: ImportGraph, node: ImportGraphNode): string[] {
   const reasons: string[] = [];
   for (const edge of node.imports) {
@@ -230,7 +235,7 @@ function runtimePoison(graph: ImportGraph, node: ImportGraphNode): string[] {
     if (isServerSensitiveSpecifier(edge.specifier)) reasons.push(`server import ${edge.specifier}`);
   }
   for (const name of node.environmentVariables) {
-    if (name !== 'NODE_ENV' && !name.startsWith('NEXT_PUBLIC_')) reasons.push(`private env ${name}`);
+    if (!isPublicEnvironmentValue(name)) reasons.push(`private env ${name}`);
   }
   if (node.hasDynamicEnvironmentAccess) reasons.push('dynamic process.env access');
   return [...new Set(reasons)];
@@ -441,7 +446,7 @@ function validateAreaRuntime(
   const file = projectRelativePath(graph, node.file);
   const imports = node.imports.filter((edge) => !edge.typeOnly).map((edge) => edge.specifier);
   const privateEnvironment = [...node.environmentVariables]
-    .filter((name) => name !== 'NODE_ENV' && !name.startsWith('NEXT_PUBLIC_'));
+    .filter((name) => !isPublicEnvironmentValue(name));
 
   if (area.runtimeKind === 'server' && !imports.includes('server-only')) {
     issues.push({ rule: 'runtime-boundary', from: file, message: 'Server source must import server-only.' });

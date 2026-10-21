@@ -45,7 +45,7 @@ const command = createWorkshopModerationCommandFactory<
 >({
   hiddenCode: 'PACKAGE_NOT_FOUND',
   integrityCode: 'MODERATION_DATA_INTEGRITY_FAILED',
-  fail: (code) => new WorkshopModerationError(code, failureMessages[code]),
+  fail: (code, options) => new WorkshopModerationError(code, failureMessages[code], options),
   mutationSchema: workshopPackageModerationMutationSchemaV1,
   // Side-effect free: the Registry producer resolves its database on first use.
   persistence: createDrizzleWorkshopModerationPersistence(

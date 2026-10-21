@@ -207,7 +207,10 @@ describe('Wiki catalog client-data HTTP boundary', () => {
       '/catalog',
       fortuneDescriptionsCodec,
       IDENTITY,
-    )).rejects.toMatchObject({ kind: 'decode', status: 200 });
+    )).rejects.toMatchObject({ kind: 'decode', status: 200, workload: {
+      declaredResponseBytes: WIKI_CATALOG_RESPONSE_MAX_BYTES + 1,
+      responseByteLimit: WIKI_CATALOG_RESPONSE_MAX_BYTES,
+    } });
 
     vi.stubGlobal('fetch', vi.fn(async () => withRevision(new Response(
       `${atLimit} `,
@@ -216,7 +219,24 @@ describe('Wiki catalog client-data HTTP boundary', () => {
       '/catalog',
       fortuneDescriptionsCodec,
       IDENTITY,
-    )).rejects.toMatchObject({ kind: 'decode', status: 200 });
+    )).rejects.toMatchObject({ kind: 'decode', status: 200, workload: {
+      responseBytes: WIKI_CATALOG_RESPONSE_MAX_BYTES + 1,
+      responseByteLimit: WIKI_CATALOG_RESPONSE_MAX_BYTES,
+    } });
+  });
+
+  it.each([requestWikiCatalogData, requestWikiCatalogAssetData])('retains response size without contents when JSON decoding fails', async (request) => {
+    const source = '{"description":"诊断内容"';
+    const responseBytes = new TextEncoder().encode(source).byteLength;
+    vi.stubGlobal('fetch', vi.fn(async () => withRevision(new Response(source, {
+      headers: { 'Content-Length': String(responseBytes) },
+    }))));
+    const error: unknown = await request('/catalog', fortuneDescriptionsCodec, IDENTITY).catch((failure: unknown) => failure);
+    expect(error).toMatchObject({
+      kind: 'decode', cause: expect.any(SyntaxError),
+      workload: { declaredResponseBytes: responseBytes, responseBytes, responseByteLimit: WIKI_CATALOG_RESPONSE_MAX_BYTES },
+    });
+    expect(JSON.stringify(error)).not.toContain(source);
   });
 
   it('exposes a stable typed error for feature-level recovery UI', () => {

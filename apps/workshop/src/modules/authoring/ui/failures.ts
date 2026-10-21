@@ -43,8 +43,9 @@ export class DraftMutationRequestError extends Error {
     readonly uncertain = false,
     readonly failureId: string | null = null,
     readonly code: string | null = null,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'DraftMutationRequestError';
   }
 }
@@ -56,8 +57,9 @@ export class WorkshopAuthoringApiError extends Error {
     message: string,
     readonly failureId: string | null = null,
     readonly retryAfterMilliseconds: number | null = null,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopAuthoringApiError';
   }
 }

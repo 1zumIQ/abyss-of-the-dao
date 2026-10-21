@@ -10,7 +10,7 @@ import type { WorkshopPreviewImportStage } from '@/modules/local-preview/domain/
 import type {
   WorkshopLocalPreviewDetailErrorCodeV1,
   WorkshopPreviewWorkerFailure,
-  WorkshopTavernApplyWorkerResponseV1,
+  WorkshopTavernApplyWorkerResponseV2,
 } from '@/modules/local-preview/worker/protocol';
 import type {
   WorkshopRegistrySnapshotFailureReason,
@@ -122,6 +122,18 @@ type WorkshopPrivateArtifactReadErrorOptions = ErrorOptions & Readonly<{
   failureId?: string | null;
   retryAfterMilliseconds?: number | null;
   detail?: 'http' | 'response-format' | 'byte-length' | 'digest' | 'release-mismatch' | 'response-decode';
+  diagnostic?: Readonly<{
+    readStage?: 'capability' | 'artifact';
+    packageId?: string;
+    version?: string;
+    releaseDocumentBytes?: number;
+    artifactBytes?: number;
+    expectedBytes?: number;
+    maximumBytes?: number;
+    declaredBytes?: number;
+    receivedBytes?: number;
+    deadlineMs?: number;
+  }>;
 }>;
 
 export class WorkshopPrivateArtifactReadError extends Error {
@@ -130,6 +142,7 @@ export class WorkshopPrivateArtifactReadError extends Error {
   failureId: string | null;
   readonly retryAfterMilliseconds: number | null;
   readonly detail: WorkshopPrivateArtifactReadErrorOptions['detail'];
+  diagnostic: WorkshopPrivateArtifactReadErrorOptions['diagnostic'];
   readonly code = 'WORKSHOP_PRIVATE_ARTIFACT_READ_FAILED' as const;
 
   constructor(
@@ -145,8 +158,13 @@ export class WorkshopPrivateArtifactReadError extends Error {
     this.failureId = options.failureId ?? null;
     this.retryAfterMilliseconds = options.retryAfterMilliseconds ?? null;
     this.detail = options.detail;
+    this.diagnostic = options.diagnostic;
     this.name = 'WorkshopPrivateArtifactReadError';
   }
+}
+
+export function isReportableWorkshopPrivateArtifactFailure(error: WorkshopPrivateArtifactReadError): boolean {
+  return error.reason === 'temporarily-unavailable' || error.reason === 'verification-failed';
 }
 
 export class WorkshopTavernBridgeActionError extends Error {
@@ -228,11 +246,30 @@ export class WorkshopPreviewImportError extends Error {
   }
 }
 
+/** Local caller facts; no raw input or inferred solver search progress. */
+export type WorkshopPreviewActionWorkload = Readonly<{
+  requestKind: string;
+  inputBytes?: number;
+  documentCount?: number;
+  /** The latest received projection, which may precede the failed action. */
+  projectionAtFailure?: Readonly<{
+    kind: string;
+    graphNodeCount: number;
+    graphEdgeCount: number;
+    packageCount: number;
+    closure?: Readonly<{ releases: number; entries: number; releaseDocumentBytes: number }>;
+  }>;
+}>;
+
 export class WorkshopPreviewWorkerActionError extends Error {
   failureId: string | null;
   readonly code = 'WORKSHOP_PREVIEW_WORKER_ACTION_FAILED' as const;
 
-  constructor(readonly failure: WorkshopPreviewWorkerFailure, options?: ErrorOptions) {
+  constructor(
+    readonly failure: WorkshopPreviewWorkerFailure,
+    options?: ErrorOptions,
+    readonly workload?: WorkshopPreviewActionWorkload,
+  ) {
     super('Workshop preview check could not be completed', options);
     this.name = 'WorkshopPreviewWorkerActionError';
     this.failureId = failure.failureId ?? null;
@@ -257,7 +294,11 @@ export class WorkshopPreviewWorkerRuntimeError extends Error {
   readonly code = 'WORKSHOP_PREVIEW_WORKER_RUNTIME_FAILED' as const;
   readonly retryable = true;
 
-  constructor(readonly stage: WorkshopPreviewWorkerRuntimeStage, options?: ErrorOptions) {
+  constructor(
+    readonly stage: WorkshopPreviewWorkerRuntimeStage,
+    options?: ErrorOptions,
+    readonly workload?: WorkshopPreviewActionWorkload,
+  ) {
     super('Workshop preview Worker runtime failed', options);
     this.name = 'WorkshopPreviewWorkerRuntimeError';
   }
@@ -268,15 +309,16 @@ export class WorkshopTavernApplyPlanError extends Error {
 
   constructor(
     readonly workerCode: Extract<
-      WorkshopTavernApplyWorkerResponseV1,
+      WorkshopTavernApplyWorkerResponseV2,
       { type: 'error' }
     >['code'],
     readonly workerReason?: Exclude<Extract<
-      WorkshopTavernApplyWorkerResponseV1,
+      WorkshopTavernApplyWorkerResponseV2,
       { type: 'error' }
     >['reason'], undefined>,
+    options?: ErrorOptions,
   ) {
-    super('Workshop Tavern apply plan could not be created');
+    super('Workshop Tavern apply plan could not be created', options);
     this.name = 'WorkshopTavernApplyPlanError';
   }
 }
@@ -284,8 +326,8 @@ export class WorkshopTavernApplyPlanError extends Error {
 export class WorkshopLocalPreviewDetailError extends Error {
   readonly code = 'WORKSHOP_LOCAL_PREVIEW_DETAIL_FAILED' as const;
 
-  constructor(readonly workerCode: WorkshopLocalPreviewDetailErrorCodeV1) {
-    super('Workshop local preview detail could not be loaded');
+  constructor(readonly workerCode: WorkshopLocalPreviewDetailErrorCodeV1, options?: ErrorOptions) {
+    super('Workshop local preview detail could not be loaded', options);
     this.name = 'WorkshopLocalPreviewDetailError';
   }
 }

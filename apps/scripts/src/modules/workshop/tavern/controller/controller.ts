@@ -293,8 +293,9 @@ class WorkshopTavernApplyReadbackMismatchError extends TypeError {
   constructor(
     readonly slot: ApplyReadbackSlot,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopTavernApplyReadbackMismatchError';
   }
 }
@@ -2134,6 +2135,7 @@ function assertFinalReadbackMatchesTarget(
       throw new WorkshopTavernApplyReadbackMismatchError(
         slot,
         `Final installation readback failed while reading slot ${slot}: ${message}`,
+        { cause: error },
       );
     }
     let equal = false;
@@ -2575,13 +2577,14 @@ export class WorkshopTavernController {
         );
         return;
       }
-      reportWorkshopTavernFailure('snapshot capture', error, message.actionId);
+      const diagnostic = safeFailureDiagnostic(error, { stage: 'content-projection' });
+      reportWorkshopTavernFailure('snapshot capture', error, message.actionId, { diagnostic, partial: false });
       this.#emitFailure(
         emit,
         message.actionId,
         'host-incompatible',
         false,
-        safeFailureDiagnostic(error, { stage: 'content-projection' }),
+        diagnostic,
       );
     }
   }
@@ -2670,9 +2673,8 @@ export class WorkshopTavernController {
         );
         return;
       }
-      reportWorkshopTavernFailure('apply preparation', error, message.actionId);
       this.#prepared = null;
-      const diagnostic: WorkshopTavernFailureDiagnostic =
+      const diagnostic = safeFailureDiagnostic(error,
         error instanceof WorkshopDymodVerificationError
           || error instanceof WorkshopDymodCryptoError
           ? {
@@ -2680,7 +2682,8 @@ export class WorkshopTavernController {
               field: error.stage,
               reason: error instanceof WorkshopDymodCryptoError ? error.reason : 'artifact-invalid',
             }
-          : failureDiagnostic;
+          : failureDiagnostic);
+      reportWorkshopTavernFailure('apply preparation', error, message.actionId, { diagnostic, partial: false });
       this.#emitFailure(
         emit,
         message.actionId,
@@ -2688,7 +2691,7 @@ export class WorkshopTavernController {
           ? 'host-incompatible'
           : 'verification-failed',
         false,
-        safeFailureDiagnostic(error, diagnostic),
+        diagnostic,
       );
     }
   }
@@ -2918,13 +2921,6 @@ export class WorkshopTavernController {
     } catch (error) {
       const conflict = error instanceof WorkshopTavernMutationConflictError
         && !mutated;
-      if (!conflict) {
-        reportWorkshopTavernFailure('prepared apply', error, message.actionId, {
-          diagnostic: failureDiagnostic,
-          scope: prepared.scope,
-          environment: prepared.capture.state.environment,
-        });
-      }
       const diagnostic = safeFailureDiagnostic(
         error instanceof WorkshopTavernFinalCaptureError ? error.cause : error,
         !mutated
@@ -2934,6 +2930,18 @@ export class WorkshopTavernController {
           : failureDiagnostic,
         false,
       );
+      if (!conflict) {
+        reportWorkshopTavernFailure('prepared apply', error, message.actionId, {
+          diagnostic,
+          partial: mutated,
+          scope: {
+            cardRegexCount: prepared.scope.cardRegexes.length,
+            primaryWorldbookEntryCount: prepared.scope.primaryWorldbooks.length,
+          },
+          environment: prepared.capture.state.environment,
+          coverage: prepared.capture.state.coverage,
+        });
+      }
       const outcome: ApplyOutcome = {
         kind: 'failure',
         code: conflict

@@ -17,6 +17,7 @@ import {
   decryptDiscordSessionToken,
   readAuthSessionRuntimeConfig,
   setAuthCookie,
+  logAuthRequestFailure,
 } from '@/modules/auth/server';
 
 export const runtime = 'nodejs';
@@ -33,20 +34,26 @@ export async function POST(request: Request) {
   if (!evaluateBrowserWriteAttestation(request).ok) {
     return authError('FORBIDDEN', 403);
   }
+  let stage = 'config';
   try {
     const config = readAuthSessionRuntimeConfig();
+    stage = 'parse_request';
     const parsed = await parseExternalAuthAttemptResultRequest(request);
     if (!parsed) return authError('INVALID_REQUEST', 400);
+    stage = 'poll_attempt';
     const polled = await pollExternalEmbedAuthAttempt(
       parsed.attemptId,
       parsed.pollSecret,
       createRuntimeExternalEmbedAttemptRepository(config.environment),
     );
+    stage = 'response';
     if (polled.kind === 'invalid') return authError('UNAUTHORIZED', 401);
     if (polled.kind === 'pending') return resultJson({ status: 'pending' });
     if (!polled.result.ok) return resultJson({ status: polled.result.error });
 
+    stage = 'verify_session';
     await decryptDiscordSessionToken(polled.result.sessionToken, config);
+    stage = 'response';
     const response = new NextResponse(
       JSON.stringify(encodeExternalAuthAttemptResultResponse({ status: 'succeeded' })),
       {
@@ -59,7 +66,7 @@ export async function POST(request: Request) {
     );
     setAuthCookie(response, config, 'embed', polled.result.sessionToken);
     return response;
-  } catch {
-    return authServiceUnavailable();
+  } catch (error) {
+    return authServiceUnavailable(logAuthRequestFailure('poll_external_embed_attempt', stage, error));
   }
 }

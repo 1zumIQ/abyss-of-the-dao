@@ -12,6 +12,7 @@ import {
   type WorkshopWorkflowDispatchWork,
 } from '@/platform/workflow-dispatch';
 import { reviewFeedbackSchemaV1 } from '@/modules/content/domain';
+import { reviewDecisionReadModelSchemaV1 } from '@/modules/review/domain';
 import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain';
 import { PUBLICATION_BUILD_PROFILE_V2 } from '@/modules/publication/domain';
 import {
@@ -52,6 +53,7 @@ import {
 import { createDrizzleWorkshopReviewAssetPersistence } from './drizzle-asset-persistence';
 import { createDrizzleWorkshopReviewDecisionPersistence } from './drizzle-decision-persistence';
 import { createDrizzleWorkshopReviewReadPersistence } from './drizzle-read-persistence';
+import * as readPersistence from './drizzle-read-persistence';
 import { projectReviewMutationToken } from './transport';
 
 function createTestReviewPersistence() {
@@ -339,7 +341,7 @@ function inTransaction<Result>(
   return testDatabase.execute((workshopDatabase) => workshopDatabase.transaction(operation));
 }
 
-async function persistApproval() {
+async function persistApproval(beforePersist?: () => void) {
   const persistence = createTestReviewPersistence();
   return inTransaction(async (transaction) => {
     const locked = await persistence.lockDecisionTarget(transaction, {
@@ -374,6 +376,7 @@ async function persistApproval() {
       frozenAt: '2026-07-19T00:00:30.000Z',
     });
     const encodedBuildPlan = encodePublicationBuildPlan(buildPlan);
+    beforePersist?.();
     return persistence.persistDecision(transaction, {
       target: locked.value,
       decisionId: ids.decision,
@@ -911,6 +914,37 @@ async function setApprovedPublicationState(
 }
 
 describe('Drizzle Workshop review persistence', () => {
+  it('propagates a decision readback IO failure and rolls back the decision writes', async () => {
+    const cause = Object.assign(new Error('Database connection interrupted'), { code: '08006' });
+    let readback: ReturnType<typeof vi.spyOn> | undefined;
+    try {
+      await expect(persistApproval(() => {
+        readback = vi.spyOn(readPersistence, 'readPersistedReviewDecision').mockRejectedValueOnce(cause);
+      })).rejects.toBe(cause);
+      const rows = await database.query<{ decisions: number; publications: number; status: string }>(`
+        select (select count(*)::int from workshop_review_decisions) decisions,
+          (select count(*)::int from workshop_release_publications) publications,
+          status from workshop_package_version_workflows where work_item_id = $1
+      `, [ids.workItem]);
+      expect(rows.rows).toEqual([{ decisions: 0, publications: 0, status: 'awaiting_review' }]);
+    } finally {
+      readback?.mockRestore();
+    }
+  });
+
+  it('maps a failed decision readback to the persistence failure with its original cause', async () => {
+    const cause = new TypeError('Stored review decision could not be projected');
+    const projection = vi.spyOn(reviewDecisionReadModelSchemaV1, 'parse')
+      .mockImplementationOnce(() => { throw cause; });
+    try {
+      await expect(persistApproval()).resolves.toMatchObject({
+        ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED', cause,
+      });
+    } finally {
+      projection.mockRestore();
+    }
+  });
+
   it('blocks a banned MOD owner approval without side effects but still permits rejection', async () => {
     await database.query(`
       update workshop_publisher_profiles

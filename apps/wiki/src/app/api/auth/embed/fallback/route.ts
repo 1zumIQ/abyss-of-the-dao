@@ -8,6 +8,7 @@ import {
   inspectRequestSession,
   readAuthSessionRuntimeConfig,
   setAuthCookie,
+  logAuthRequestFailure,
 } from '@/modules/auth/server';
 
 export const runtime = 'nodejs';
@@ -17,9 +18,12 @@ export async function PUT(request: Request) {
   if (!evaluateBrowserWriteAttestation(request).ok) {
     return authError('FORBIDDEN', 403);
   }
+  let stage = 'config';
   try {
     const config = readAuthSessionRuntimeConfig();
+    stage = 'inspect_session';
     const inspection = await inspectRequestSession(request, config);
+    stage = 'update_cookies';
     const response = new NextResponse(null, {
       status: inspection.authenticated ? 204 : 401,
       headers: AUTH_NO_STORE_HEADERS,
@@ -32,8 +36,8 @@ export async function PUT(request: Request) {
       clearAuthCookies(response, config, 'primary', 'embed');
     }
     return response;
-  } catch {
-    return authServiceUnavailable();
+  } catch (error) {
+    return authServiceUnavailable(logAuthRequestFailure('synchronize_embed_fallback', stage, error));
   }
 }
 
@@ -41,12 +45,14 @@ export function DELETE(request: Request) {
   if (!evaluateBrowserWriteAttestation(request).ok) {
     return authError('FORBIDDEN', 403);
   }
+  let stage = 'config';
   try {
     const config = readAuthSessionRuntimeConfig();
+    stage = 'update_cookies';
     const response = new NextResponse(null, { status: 204, headers: AUTH_NO_STORE_HEADERS });
     clearAuthCookies(response, config, 'embed');
     return response;
-  } catch {
-    return authServiceUnavailable();
+  } catch (error) {
+    return authServiceUnavailable(logAuthRequestFailure('clear_embed_fallback', stage, error));
   }
 }

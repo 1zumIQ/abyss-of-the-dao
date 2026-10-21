@@ -40,6 +40,7 @@ function mapPackageSlugConflict(error: unknown): unknown {
   const mapped = new WorkshopAuthoringError(
     'PACKAGE_SLUG_CONFLICT',
     'The Workshop package slug is already in use',
+    { cause: error },
   );
   transferFailurePhase(error, mapped);
   return mapped;

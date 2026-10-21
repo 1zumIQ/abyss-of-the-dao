@@ -214,6 +214,21 @@ describe('Workshop Registry maintenance', () => {
     ]);
   });
 
+  it.each(['failed', 'reconciliation_required'] as const)('preserves the %s drain cause during maintenance', async (status) => {
+    const cause = new Error('Metadata provider unavailable');
+    const port = createPort({ base: { kind: 'empty' }, drainResults: [{
+      status, cause, requestId: IDS.request, kind: 'card_manifests_changed',
+      failure: { code: 'PROVIDER_UNAVAILABLE', phase: 'publish_objects', retryable: true },
+    }] });
+    const service = createWorkshopRegistryMaintenanceService({
+      publication: port, loadCardManifests: async () => [], now: () => NOW,
+    });
+    await expect(service.runScheduledMaintenance()).rejects.toMatchObject({
+      cause,
+      code: status === 'failed' ? 'REGISTRY_MAINTENANCE_PUBLICATION_FAILED' : 'REGISTRY_MAINTENANCE_RECONCILIATION_REQUIRED',
+    });
+  });
+
   it('bootstraps a CardManifest-only Registry as one durable generation', async () => {
     const v51 = await loadPublishedCardManifest('5.1.0');
     const events: string[] = [];

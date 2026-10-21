@@ -73,7 +73,9 @@ describe('wiki Cloudflare Sentry gating', () => {
       return new Response(null, { status: 502 });
     });
 
-    expect(error).toHaveBeenCalledWith(JSON.stringify({ event: 'wiki_image_failure', stage: 'transform' }));
+    expect(JSON.parse(String(error.mock.calls[0]?.[0]))).toMatchObject({
+      event: 'wiki_image_failure', stage: 'transform', failureId: expect.any(String),
+    });
     expect(globalThis.fetch).not.toHaveBeenCalled();
     expect(events).toEqual([]);
   });
@@ -101,13 +103,14 @@ describe('wiki Cloudflare Sentry events', () => {
     await vi.waitFor(() => expect(events).toHaveLength(1));
     const [event] = events;
     expect(error).toHaveBeenCalledOnce();
+    expect(event?.tags?.['wiki.failure_id']).toBe(JSON.parse(String(error.mock.calls[0]?.[0])).failureId);
     expect(event?.environment).toBe('preview');
     expect(event?.tags).toMatchObject({
       'daoyuan.app': 'wiki',
       'wiki.event': 'wiki_image_failure',
       'wiki.stage': 'source_response',
     });
-    expect(event?.contexts?.wiki).toEqual({
+    expect(event?.contexts?.wiki).toMatchObject({
       event: 'wiki_image_failure',
       stage: 'source_response',
       assetPath: '/images/a.png',
@@ -134,11 +137,13 @@ describe('wiki Cloudflare Sentry events', () => {
 
   it('sends uncaught Worker exceptions and framework request errors tagged as wiki', async () => {
     const events = recordSentryEvents();
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const cause = new TypeError('Render dependency disconnected');
 
     await invoke(ENABLED, async () => { throw new Error('uncaught'); });
     await invoke(ENABLED, async () => {
       await onWikiRequestError(
-        new Error('render failed'),
+        new Error('render failed', { cause }),
         { path: '/zh/characters?code=secret', method: 'GET', headers: {} },
         { routerKind: 'App Router', routePath: '/[locale]/characters', routeType: 'render', renderSource: 'react-server-components', revalidateReason: undefined },
       );
@@ -149,11 +154,18 @@ describe('wiki Cloudflare Sentry events', () => {
     expect(events.map(event => event.tags?.['daoyuan.app'])).toEqual(['wiki', 'wiki']);
     expect(events[0]?.exception?.values?.at(-1)?.value).toBe('uncaught');
     expect(events[1]?.tags?.['wiki.operation']).toBe('handle_next_request');
-    expect(events[1]?.contexts?.wiki).toEqual({
+    expect(events[1]?.contexts?.wiki).toMatchObject({
       method: 'GET',
       routerKind: 'App Router',
       routePath: '/[locale]/characters',
       routeType: 'render',
+    });
+    expect(events[1]?.exception?.values).toEqual(expect.arrayContaining([
+      expect.objectContaining({ value: cause.message }),
+    ]));
+    expect(JSON.parse(String(output.mock.calls[0]?.[0]))).toMatchObject({
+      event: 'wiki_request_failure',
+      exception: { message: 'render failed', cause: { message: cause.message } },
     });
     expect(JSON.stringify(events[1])).not.toContain('code=secret');
   });

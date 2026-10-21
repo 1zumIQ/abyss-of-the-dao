@@ -88,8 +88,17 @@ export type WorkshopConsumerRegistryErrorCodeV1 =
 export class WorkshopConsumerRegistryQueryError extends Error {
   readonly code = 'WORKSHOP_CONSUMER_REGISTRY_QUERY_FAILED' as const;
 
-  constructor(readonly workerCode: WorkshopConsumerRegistryErrorCodeV1) {
-    super('Workshop consumer Registry query failed');
+  constructor(
+    readonly workerCode: WorkshopConsumerRegistryErrorCodeV1,
+    options?: ErrorOptions,
+    readonly diagnostic?: Readonly<{
+      queryKind: WorkshopConsumerRegistryQueryV1['kind'];
+      packageCount?: number;
+      cardManifestCount?: number;
+      indexBytes?: number;
+    }>,
+  ) {
+    super('Workshop consumer Registry query failed', options);
     this.name = 'WorkshopConsumerRegistryQueryError';
   }
 }
@@ -139,8 +148,31 @@ export type WorkshopConsumerReleaseContentErrorCodeV1 =
 export class WorkshopConsumerReleaseContentError extends Error {
   readonly code = 'WORKSHOP_CONSUMER_RELEASE_CONTENT_FAILED' as const;
 
-  constructor(readonly workerCode: WorkshopConsumerReleaseContentErrorCodeV1) {
-    super('Workshop release content could not be loaded');
+  constructor(
+    readonly workerCode: WorkshopConsumerReleaseContentErrorCodeV1,
+    options?: ErrorOptions,
+    readonly diagnostic?: Readonly<{
+      stage: 'fetch' | 'verify' | 'project' | 'query';
+      packageId: string;
+      version: string;
+      documentBytes: number;
+      entryCount?: number;
+      worldbookEntryCount?: number;
+      characterEntryCount?: number;
+      regexEntryCount?: number;
+      openingPresetCount?: number;
+      styleCount?: number;
+      assetCount?: number;
+      cachedDocumentCount?: number;
+      cachedBytes?: number;
+      pendingDocumentCount?: number;
+      pendingBytes?: number;
+      deadlineMs?: number;
+      viewKind?: WorkshopConsumerReleaseContentViewV1['kind'];
+      offset?: number;
+    }>,
+  ) {
+    super('Workshop release content could not be loaded', options);
     this.name = 'WorkshopConsumerReleaseContentError';
   }
 }

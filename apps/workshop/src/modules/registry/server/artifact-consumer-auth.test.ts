@@ -141,25 +141,27 @@ describe('artifact consumer authentication composition', () => {
   });
 
   it('fails unavailable on Cookie authority, DPoP verifier, or subject-key errors', async () => {
+    const sessionCause = new Error('session authority unavailable');
+    const dpopCause = new Error('shared verifier unavailable');
     vi.mocked(readVerifiedAuthSession).mockRejectedValueOnce(
-      new Error('session authority unavailable'),
+      sessionCause,
     );
     await expect(createArtifactConsumerAuthenticator()(
       request(),
       resource,
       environment,
-    )).resolves.toEqual({ kind: 'unavailable' });
+    )).resolves.toEqual({ kind: 'unavailable', cause: sessionCause });
 
     vi.mocked(readVerifiedAuthSession).mockResolvedValueOnce(null);
     await expect(createArtifactConsumerAuthenticator({
       dpopVerifier: async () => {
-        throw new Error('shared verifier unavailable');
+        throw dpopCause;
       },
     })(
       request({ Authorization: 'DPoP access-token', DPoP: 'proof' }),
       resource,
       environment,
-    )).resolves.toEqual({ kind: 'unavailable' });
+    )).resolves.toEqual({ kind: 'unavailable', cause: dpopCause });
 
     await expect(createArtifactConsumerAuthenticator()(
       request(),

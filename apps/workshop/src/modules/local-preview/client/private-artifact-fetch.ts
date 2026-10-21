@@ -1,7 +1,7 @@
 'use client';
 
 import { readWorkshopFailureId } from '@/platform/observability/support';
-import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
+import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
 import { parseRetryAfterMilliseconds } from '@/modules/client-data';
 
 import { settleBeforeAbort } from './settle-before-abort';
@@ -25,6 +25,7 @@ import {
 } from '@/modules/registry/domain';
 
 import {
+  isReportableWorkshopPrivateArtifactFailure,
   WorkshopPrivateArtifactReadError,
   type WorkshopPrivateArtifactReadFailureReason,
   type WorkshopPrivateArtifactReadStage,
@@ -195,15 +196,29 @@ async function readBoundedBytes(
   stage: 'capability' | 'artifact',
   exactBytes?: number,
 ): Promise<Uint8Array> {
+  let declaredBytes: number | undefined;
+  const byteLengthFailure = (receivedBytes?: number): WorkshopPrivateArtifactReadError => (
+    new WorkshopPrivateArtifactReadError('verification-failed', stage, {
+      status: response.status,
+      detail: 'byte-length',
+      diagnostic: {
+        maximumBytes,
+        ...(declaredBytes === undefined ? {} : { declaredBytes }),
+        ...(exactBytes === undefined ? {} : { expectedBytes: exactBytes }),
+        ...(receivedBytes === undefined ? {} : { receivedBytes }),
+      },
+    })
+  );
   const contentLength = response.headers.get('content-length');
   const contentEncoding = response.headers.get('content-encoding')
     ?.trim()
     .toLowerCase();
   if (contentLength !== null) {
     if (!/^(?:0|[1-9][0-9]*)$/u.test(contentLength)) {
-      throw new WorkshopPrivateArtifactReadError('verification-failed', stage, { status: response.status, detail: 'byte-length' });
+      throw byteLengthFailure();
     }
     const parsed = Number(contentLength);
+    if (Number.isSafeInteger(parsed)) declaredBytes = parsed;
     if (
       !Number.isSafeInteger(parsed)
       || parsed > maximumBytes
@@ -218,11 +233,11 @@ async function readBoundedBytes(
       )
     ) {
       cancelBodyBestEffort(response.body);
-      throw new WorkshopPrivateArtifactReadError('verification-failed', stage, { status: response.status, detail: 'byte-length' });
+      throw byteLengthFailure();
     }
   }
   const reader = response.body?.getReader();
-  if (!reader) throw new WorkshopPrivateArtifactReadError('verification-failed', stage, { status: response.status, detail: 'byte-length' });
+  if (!reader) throw byteLengthFailure(0);
   const chunks: Uint8Array[] = [];
   let length = 0;
   let releaseReaderSynchronously = true;
@@ -250,11 +265,11 @@ async function readBoundedBytes(
       }
       if (result.done) break;
       if (!(result.value instanceof Uint8Array)) {
-        throw new WorkshopPrivateArtifactReadError('verification-failed', stage, { status: response.status, detail: 'byte-length' });
+        throw byteLengthFailure(length);
       }
       length += result.value.byteLength;
       if (length > maximumBytes) {
-        throw new WorkshopPrivateArtifactReadError('verification-failed', stage, { status: response.status, detail: 'byte-length' });
+        throw byteLengthFailure(length);
       }
       chunks.push(Uint8Array.from(result.value));
     }
@@ -262,13 +277,20 @@ async function readBoundedBytes(
     if (releaseReaderSynchronously) {
       cancelReaderBestEffort(reader);
     }
-    if (error instanceof WorkshopPrivateArtifactReadError) throw error;
-    throw new WorkshopPrivateArtifactReadError('temporarily-unavailable', stage, { cause: error, status: response.status });
+    const failure = error instanceof WorkshopPrivateArtifactReadError
+      ? error
+      : new WorkshopPrivateArtifactReadError('temporarily-unavailable', stage, { cause: error, status: response.status });
+    failure.diagnostic = {
+      ...failure.diagnostic, readStage: stage, maximumBytes, receivedBytes: length,
+      ...(declaredBytes === undefined ? {} : { declaredBytes }),
+      ...(exactBytes === undefined ? {} : { expectedBytes: exactBytes }),
+    };
+    throw failure;
   } finally {
     if (releaseReaderSynchronously) reader.releaseLock();
   }
   if (exactBytes !== undefined && length !== exactBytes) {
-    throw new WorkshopPrivateArtifactReadError('verification-failed', stage, { status: response.status, detail: 'byte-length' });
+    throw byteLengthFailure(length);
   }
   const bytes = new Uint8Array(length);
   let offset = 0;
@@ -316,6 +338,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
 
   return Object.freeze({
     async download(rawInput) {
+      let release: WorkshopTavernReleaseIdentityV1 | undefined;
       const controller = new AbortController();
       const abortForCaller = () => controller.abort(rawInput.signal?.reason);
       if (rawInput.signal?.aborted) abortForCaller();
@@ -326,14 +349,16 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
       }
       const deadline = setTimeout(
         () => controller.abort(
-          new WorkshopPrivateArtifactReadError('temporarily-unavailable'),
+          new WorkshopPrivateArtifactReadError('temporarily-unavailable', 'transport', {
+            diagnostic: { deadlineMs: deadlineMilliseconds },
+          }),
         ),
         deadlineMilliseconds,
       );
       const signal = controller.signal;
       try {
         throwIfAborted(signal);
-        const release = workshopTavernReleaseIdentitySchemaV1.parse(
+        release = workshopTavernReleaseIdentitySchemaV1.parse(
           rawInput.release,
         );
         if (
@@ -462,9 +487,21 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
         const failure = error instanceof WorkshopPrivateArtifactReadError || error instanceof WorkshopCryptoError
           ? error
           : new WorkshopPrivateArtifactReadError('verification-failed', 'verification', { cause: error });
-        if (!rawInput.signal?.aborted) {
-          const failureId = reportCaughtWorkshopBrowserFailure(failure, {
-            subsystem: 'local-preview', operation: 'download artifact',
+        if (failure instanceof WorkshopPrivateArtifactReadError && release !== undefined) {
+          failure.diagnostic = {
+            ...failure.diagnostic,
+            packageId: release.packageId,
+            version: release.version,
+            artifactBytes: release.artifact.byteLength,
+            ...(rawInput.releaseDocumentBytes instanceof Uint8Array
+              ? { releaseDocumentBytes: rawInput.releaseDocumentBytes.byteLength } : {}),
+          };
+        }
+        if (!rawInput.signal?.aborted && (
+          failure instanceof WorkshopCryptoError || isReportableWorkshopPrivateArtifactFailure(failure)
+        )) {
+          const failureId = reportWorkshopClientFailure(failure, {
+            subsystem: 'session', operation: 'download_artifact',
             ...(failure instanceof WorkshopPrivateArtifactReadError && failure.failureId ? { failureId: failure.failureId } : {}),
           });
           if (failure instanceof WorkshopPrivateArtifactReadError) failure.failureId ??= failureId;

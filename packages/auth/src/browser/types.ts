@@ -63,7 +63,10 @@ export type AuthFailureStage =
   | 'resource-request'
   | 'session-confirmation';
 
-export type AuthAdapterFailure =
+/** Diagnostic evidence stays in this browser's memory, outside auth wire/storage contracts. */
+export type AuthAdapterFailure = Readonly<{
+  diagnostics?: Readonly<{ error: unknown; status?: number; failureId?: string }>;
+}> & (
   | Readonly<{
       kind: 'capability-unavailable';
       reason: 'cookie-roundtrip-missed' | 'verified-host-unsupported';
@@ -100,7 +103,7 @@ export type AuthAdapterFailure =
       stage: AuthFailureStage;
       reason: 'unexpected-http-status';
       status: number;
-    }>;
+    }>);
 
 export type AuthRecoveryAction =
   | 'retry-current-stage'

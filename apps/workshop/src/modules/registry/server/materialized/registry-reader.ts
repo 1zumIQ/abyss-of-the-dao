@@ -58,7 +58,16 @@ export type MaterializedRegistryReader = () => Promise<MaterializedRegistrySnaps
 export class MaterializedRegistryReadError extends Error {
   readonly code = 'MATERIALIZED_REGISTRY_READ_FAILED' as const;
 
-  constructor(options?: ErrorOptions) {
+  constructor(options?: ErrorOptions, readonly diagnostics?: Readonly<{
+    trustDomain: RegistryTrustDomain;
+    contentBaseUrl: string;
+    verifiedCacheEnabled: boolean;
+    verifiedCacheEntries: number;
+    verifiedCacheBytes: number;
+    generation?: string;
+    indexSha256?: string;
+    expiresAt?: string;
+  }>) {
     super('Materialized Registry is unavailable', options);
     this.name = 'MaterializedRegistryReadError';
   }
@@ -226,6 +235,7 @@ export function createMaterializedRegistryReader(
   };
 
   return async function loadMaterializedRegistry(): Promise<MaterializedRegistrySnapshot> {
+    let observedDescriptor: RegistrySnapshotDescriptorWireV1 | undefined;
     try {
       const descriptorBytes = await runFailurePhase(
         'registry_current_read',
@@ -244,6 +254,7 @@ export function createMaterializedRegistryReader(
             stableCurrentBytes.byteLength === entry.descriptorBytes.byteLength
             && entry.descriptorBytes.every((byte, index) => byte === stableCurrentBytes[index])
           ) {
+            observedDescriptor = entry.snapshot.descriptor;
             runFailurePhaseSync('registry_descriptor_verify', () => (
               assertDescriptorHasStarted(entry.snapshot.descriptor)
             ));
@@ -256,6 +267,7 @@ export function createMaterializedRegistryReader(
         () => decodeRegistrySnapshotDescriptorCanonicalBytesV1(descriptorBytes),
       );
       const descriptor = verifiedDescriptor.wire;
+      observedDescriptor = descriptor;
       const descriptorIdentity = verifiedDescriptor.identity.canonicalJson;
       const cached = readCachedSnapshot(descriptorIdentity);
       if (cached) return cached;
@@ -307,7 +319,18 @@ export function createMaterializedRegistryReader(
       // The fixed message keeps provider URLs, response bodies, key IDs and
       // verifier detail out of public responses. The cause carries them, and
       // its recorded phase, to the owning failure reporter.
-      throw new MaterializedRegistryReadError({ cause: error });
+      throw new MaterializedRegistryReadError({ cause: error }, {
+        trustDomain: trustRoot.trustDomain,
+        contentBaseUrl: trustRoot.contentBaseUrl,
+        verifiedCacheEnabled: cacheLimits !== null,
+        verifiedCacheEntries: verifiedSnapshots.size,
+        verifiedCacheBytes: cachedCanonicalByteLength,
+        ...(observedDescriptor === undefined ? {} : {
+          generation: observedDescriptor.generation,
+          indexSha256: observedDescriptor.indexSha256,
+          expiresAt: observedDescriptor.expiresAt,
+        }),
+      });
     }
   };
 }

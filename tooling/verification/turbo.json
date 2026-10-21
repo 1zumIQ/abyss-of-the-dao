@@ -2,8 +2,51 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
+    "transit": {
+      "inputs": ["$TURBO_EXTENDS$", "!module-boundaries/cli.ts"]
+    },
     "test:unit": {
-      "cache": false
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/README.md",
+        "$TURBO_ROOT$/.husky/*",
+        "$TURBO_ROOT$/eslint.config.mjs",
+        "$TURBO_ROOT$/package.json",
+        "$TURBO_ROOT$/playwright.config.ts",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/turbo.json",
+        "$TURBO_ROOT$/apps/**",
+        "$TURBO_ROOT$/e2e/**",
+        "$TURBO_ROOT$/packages/**",
+        "$TURBO_ROOT$/tooling/**",
+        "!$TURBO_ROOT$/**/.claude/**",
+        "!$TURBO_ROOT$/**/.env*",
+        "!$TURBO_ROOT$/**/.next/**",
+        "!$TURBO_ROOT$/**/.sentry-sourcemaps/**",
+        "!$TURBO_ROOT$/**/.swc/**",
+        "!$TURBO_ROOT$/**/.turbo/**",
+        "!$TURBO_ROOT$/**/.vercel/**",
+        "!$TURBO_ROOT$/**/.vinext/**",
+        "!$TURBO_ROOT$/**/.wrangler/**",
+        "!$TURBO_ROOT$/**/*.tsbuildinfo",
+        "!$TURBO_ROOT$/**/AGENTS.md",
+        "!$TURBO_ROOT$/**/CLAUDE.md",
+        "!$TURBO_ROOT$/**/README.md",
+        "!$TURBO_ROOT$/**/dist/**",
+        "!$TURBO_ROOT$/**/next-env.d.ts",
+        "!$TURBO_ROOT$/**/node_modules/**",
+        "!$TURBO_ROOT$/**/test-results/**",
+        "!$TURBO_ROOT$/apps/scripts/public/scripts/*/latest/**",
+        "!$TURBO_ROOT$/apps/scripts/public/scripts/character-creator/**",
+        "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-modal/**",
+        "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-search/**",
+        "!$TURBO_ROOT$/apps/workshop/.tmp/**",
+        "!$TURBO_ROOT$/apps/workshop/solver/target/**",
+        "!$TURBO_ROOT$/apps/workshop/src/app/.well-known/workflow/**",
+        "!$TURBO_ROOT$/tooling/codex/**"
+      ]
     },
     "validate:module-boundaries": {
       "inputs": [
@@ -22,6 +65,7 @@
         "$TURBO_ROOT$/tooling/verification/module-boundaries/**",
         "$TURBO_ROOT$/tooling/verification/package.json",
         "$TURBO_ROOT$/tooling/verification/tsconfig.json",
+        "!$TURBO_ROOT$/**/README.md",
         "!$TURBO_ROOT$/**/__fixtures__/**",
         "!$TURBO_ROOT$/**/__tests__/**",
         "!$TURBO_ROOT$/**/*.test.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",

@@ -248,8 +248,8 @@ function assertDurableRegistryStateMatchesPointer(
     durableDescriptor = registrySnapshotDescriptorWireSchemaV1.parse(
       durable.snapshot.descriptorEnvelope,
     );
-  } catch {
-    throw readinessError('Workshop Registry durable state is invalid');
+  } catch (cause) {
+    throw readinessError('Workshop Registry durable state is invalid', { cause });
   }
 
   if (

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import semver from 'semver';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WorkshopRegistrySnapshotUnavailableError } from '@/modules/registry/client';
 
 import { initSync, solve_json as solveJson } from '#resolver-wasm';
 import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
@@ -60,7 +61,7 @@ import {
 import {
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
-  type WorkshopTavernApplyWorkerResponseV1,
+  type WorkshopTavernApplyWorkerResponseV2,
 } from './tavern-apply-protocol';
 import {
   WorkshopPreviewWorkerRuntime,
@@ -967,7 +968,7 @@ function createHarness(options: Readonly<{
 }>) {
   const responses: WorkshopPreviewWorkerResponse[] = [];
   const detailResponses: WorkshopLocalPreviewDetailResponse[] = [];
-  const tavernApplyResponses: WorkshopTavernApplyWorkerResponseV1[] = [];
+  const tavernApplyResponses: WorkshopTavernApplyWorkerResponseV2[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
     postMessage(message, transfer = []) {
       const delivered = structuredClone(message, { transfer: [...transfer] });
@@ -1035,7 +1036,7 @@ function createHarness(options: Readonly<{
     currentRevision: () => revision,
     async createTavernApplyPlan(
       snapshotId: string,
-    ): Promise<readonly WorkshopTavernApplyWorkerResponseV1[]> {
+    ): Promise<readonly WorkshopTavernApplyWorkerResponseV2[]> {
       tavernApplyResponses.length = 0;
       await runtime.handleMessage(workshopTavernApplyWorkerRequestCodec.encode({
         source: 'daoyuan-workshop-tavern-apply-worker',
@@ -2551,16 +2552,25 @@ describe('Workshop preview Worker runtime', () => {
 
   it('keeps generic local preview available when Registry acceptance fails', async () => {
     const fixture = await createSignedFixture();
+    const original = new SyntaxError('Registry descriptor JSON is invalid');
     const harness = createHarness({
       fixture,
       acceptance: async () => {
-        throw new Error('unavailable');
+        throw new WorkshopRegistrySnapshotUnavailableError('DESCRIPTOR_RESPONSE_INVALID', { cause: original });
       },
     });
     const bootstrap = await harness.bootstrap();
     expect(bootstrap.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
-      failure: expect.objectContaining({ code: 'REGISTRY_INVALID' }),
+      failure: expect.objectContaining({
+        code: 'REGISTRY_INVALID',
+        exception: expect.objectContaining({
+          cause: expect.objectContaining({
+            message: expect.stringContaining('DESCRIPTOR_RESPONSE_INVALID'),
+            cause: expect.objectContaining({ message: original.message }),
+          }),
+        }),
+      }),
     }));
 
     const imported = await harness.send({

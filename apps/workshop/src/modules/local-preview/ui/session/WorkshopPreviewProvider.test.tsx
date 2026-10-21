@@ -77,7 +77,7 @@ const tavernBridge = vi.hoisted(() => {
   };
 });
 
-vi.mock('@/platform/observability/client', () => observability);
+vi.mock('@/platform/observability/browser-reporter', () => observability);
 vi.mock(
   '@/modules/local-preview/client/private-artifact-fetch',
   async (importOriginal) => ({
@@ -1292,8 +1292,10 @@ describe('Workshop preview React session boundary', () => {
     'presents and reports safe %s diagnostics',
     async (stage, code, retryable, uiCode, message) => {
       observability.reportWorkshopClientFailure.mockClear();
+      const cause = new SyntaxError('Registry transfer could not be decoded');
+      const failure = new WorkshopPreviewBootstrapError(stage, { cause });
       const createSession = () => {
-        throw new WorkshopPreviewBootstrapError(stage);
+        throw failure;
       };
       renderWithNotices(
         <WorkshopPreviewSessionBoundary createSession={createSession}>
@@ -1313,7 +1315,7 @@ describe('Workshop preview React session boundary', () => {
         String(retryable),
       );
       expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
-        expect.any(Error),
+        failure,
         expect.objectContaining({
           subsystem: stage === 'registry-load' ? 'registry' : 'session',
           operation: 'local_preview_start',
@@ -1323,8 +1325,9 @@ describe('Workshop preview React session boundary', () => {
             phase: stage,
           }),
         }),
-        expect.objectContaining({ capture: expect.any(Error) }),
+        expect.objectContaining({ capture: failure }),
       );
+      expect(failure.cause).toBe(cause);
     },
   );
 

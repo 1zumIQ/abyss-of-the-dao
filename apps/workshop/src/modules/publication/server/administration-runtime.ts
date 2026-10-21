@@ -25,7 +25,7 @@ type PublicationReadOptions = Readonly<{
   execute?: WorkshopDatabaseExecutor;
 }>;
 
-function readFailure(code: string, phase?: 'decode_status'): Error {
+function readFailure(code: string, phase?: 'decode_status', cause?: unknown): Error {
   if (code === 'not_found') {
     return publicationError('PUBLICATION_NOT_FOUND', {
       classification: 'publication_terminated',
@@ -36,12 +36,12 @@ function readFailure(code: string, phase?: 'decode_status'): Error {
     return publicationError('PUBLICATION_INPUT_INVALID', {
       classification: 'source_integrity',
       retryable: false,
-    }, { phase });
+    }, { phase, cause });
   }
   return publicationError('PUBLICATION_INFRASTRUCTURE_FAILED', {
     classification: 'infrastructure',
     retryable: true,
-  }, { phase });
+  }, { phase, cause });
 }
 
 export async function readPublicationStatus(
@@ -62,7 +62,7 @@ export async function readPublicationStatus(
       retryable: true,
     }, { cause, phase: 'read_status' });
   });
-  if (!result.ok) throw readFailure(result.code, 'decode_status');
+  if (!result.ok) throw readFailure(result.code, 'decode_status', result.cause);
   return result.value;
 }
 
@@ -78,6 +78,6 @@ export async function listPublicationOperations(
     ),
     environment,
   );
-  if (!result.ok) throw readFailure(result.code);
+  if (!result.ok) throw readFailure(result.code, undefined, result.cause);
   return result.value;
 }

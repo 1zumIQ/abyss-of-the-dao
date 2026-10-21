@@ -50,6 +50,7 @@ type CleanupLane<Service, Data> = Readonly<{
   topic: WorkshopCleanupOutboxTopic;
   concurrency: number;
   decode(body: unknown): Readonly<{ data: Data }>;
+  workItemId(data: Data): string;
   run(service: Service, data: Data, now: () => number): Promise<CleanupDecision>;
 }>;
 
@@ -75,6 +76,7 @@ const assetExpiryLane: CleanupLane<
   topic: 'asset_expiry',
   concurrency: 4,
   decode: body => assetExpiryMessageCodec.decode(body),
+  workItemId: data => data.uploadIntentId,
   run: async (service, data, now) => assetDecision(
     await service.runExpiryCleanup(data.uploadIntentId),
     now(),
@@ -88,6 +90,7 @@ const assetGcLane: CleanupLane<
   topic: 'asset_gc',
   concurrency: 4,
   decode: body => assetGcMessageCodec.decode(body),
+  workItemId: data => data.privateObjectId,
   run: async (service, data, now) => assetDecision(
     await service.runGcCleanup(data.privateObjectId),
     now(),
@@ -101,6 +104,7 @@ const publicationCleanupLane: CleanupLane<
   topic: 'publication_cleanup',
   concurrency: 2,
   decode: body => publicationCleanupMessageCodec.decode(body),
+  workItemId: data => data.cleanupBatchId,
   async run(service, data, now) {
     const result = await service.runCleanupById(
       data.cleanupBatchId,
@@ -133,8 +137,10 @@ async function consumeCleanupBatch<Service, Data>(
 ): Promise<void> {
   let service: Service | undefined;
   await pMap(batch.messages, async (message: WorkshopCloudflareQueueMessage) => {
+    let workItemId: string | undefined;
     try {
       const envelope = lane.decode(message.body);
+      workItemId = lane.workItemId(envelope.data);
       const current = service ??= getService();
       // One span per delivery; Queue retries appear as separate attempts.
       const decision = await traceOperation(
@@ -161,7 +167,12 @@ async function consumeCleanupBatch<Service, Data>(
         subsystem: WORKSHOP_CLEANUP_TOPIC_OWNERS[lane.topic],
         operation: `consume_${lane.topic}`,
         attempt: message.attempts,
+        ...(workItemId === undefined ? {} : { workItemId }),
         retryable: true,
+        errorProjection: {
+          kind: 'UnknownFailure',
+          counters: { batchMessages: batch.messages.length, concurrency: lane.concurrency },
+        },
       });
       message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
     }

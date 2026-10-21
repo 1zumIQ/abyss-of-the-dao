@@ -115,7 +115,7 @@ type FrozenSubmissionContent = Readonly<{
 async function readFrozenSubmissionContent(
   transaction: WorkshopDatabaseTransaction,
   publication: PublicationStateRow,
-): Promise<FrozenSubmissionContent | null> {
+): Promise<PublicationPersistenceResult<FrozenSubmissionContent>> {
   const [submission] = await transaction.select().from(
     workshopSubmissionLineage,
   ).where(eq(
@@ -136,27 +136,27 @@ async function readFrozenSubmissionContent(
     || submission.contentHash !== publication.contentHash
     || submission.packageId !== publication.packageId
     || submission.version !== publication.version
-  ) return null;
+  ) return failure('data_integrity');
 
   try {
     const identity = publicationCanonicalIdentity(submission.contentEnvelope);
     if (
       submission.contentHash !== identity.sha256
       || submission.payloadBytes !== identity.payloadBytes
-    ) return null;
+    ) return failure('data_integrity');
     const data = submissionContentCodec.decode(submission.contentEnvelope).data;
     if (
       data.package.id !== publication.packageId
       || data.package.version !== publication.version
-    ) return null;
-    return Object.freeze({
+    ) return failure('data_integrity');
+    return success(Object.freeze({
       data,
       envelope: submission.contentEnvelope,
       hash: submission.contentHash,
       payloadBytes: submission.payloadBytes,
-    });
-  } catch {
-    return null;
+    }));
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
 }
 
@@ -337,14 +337,15 @@ export async function readPlanning(
     approvalCatalog = trustedCatalogSnapshotCodec.decode(
       buildPlan.data.approvalCatalog,
     ).data;
-  } catch {
-    return failure('data_integrity');
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
-  const submissionContent = await readFrozenSubmissionContent(
+  const frozenContent = await readFrozenSubmissionContent(
     transaction,
     publication,
   );
-  if (!submissionContent) return failure('data_integrity');
+  if (!frozenContent.ok) return frozenContent;
+  const submissionContent = frozenContent.value;
 
   const assetIds = Object.keys(submissionContent.data.assets).sort();
   const assets = await resolveFrozenAssetSources(
@@ -384,8 +385,8 @@ export async function listAssetTasks(
   let ledgers: readonly PublicationObjectLedger[];
   try {
     ledgers = rows.map(mapObject);
-  } catch {
-    return failure('data_integrity');
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
   const tasks: PublicationAssetTask[] = [];
   for (const ledger of ledgers) {
@@ -483,7 +484,7 @@ function sameDestination(
 function expectedDestinationMatches(
   row: ObjectRow,
   destination: PublicationObjectPublicationRecord['destination'],
-): boolean {
+): PublicationPersistenceResult<boolean> {
   try {
     const ledger = mapObject({
       ...row,
@@ -496,14 +497,14 @@ function expectedDestinationMatches(
       writtenAt: row.writtenAt ?? row.updatedAt,
       verifiedAt: null,
     });
-    return ledger.destination !== null
+    return success(ledger.destination !== null
       && ledger.destination.store === row.store
       && (
         row.store === 'private'
         || ledger.destination.url === publicationObjectUrl(row.publicOrigin, row.pathname)
-      );
-  } catch {
-    return false;
+      ));
+  } catch (cause) {
+    return failure('object_conflict', cause);
   }
 }
 
@@ -518,8 +519,10 @@ export async function recordPublishedObject(
   if (
     row.objectInventoryHash !== publication.value.objectPlanHash
     || row.buildPlanHash !== publication.value.inputHash
-    || !expectedDestinationMatches(row, record.destination)
   ) return failure('object_conflict');
+  const destination = expectedDestinationMatches(row, record.destination);
+  if (!destination.ok) return destination;
+  if (!destination.value) return failure('object_conflict');
   if (row.status !== 'planned' && !sameDestination(row, record.destination)) {
     return failure('object_conflict');
   }
@@ -550,8 +553,8 @@ export async function recordPublishedObject(
   if (row.status === 'verified') {
     try {
       return success(mapObject(row));
-    } catch {
-      return failure('data_integrity');
+    } catch (cause) {
+      return failure('data_integrity', cause);
     }
   }
   if (row.status !== 'written') return failure('state_conflict');
@@ -570,7 +573,7 @@ export async function recordPublishedObject(
   if (!updated) return failure('fence_lost');
   try {
     return success(mapObject({ ...updated, packageId: row.packageId }));
-  } catch {
-    return failure('data_integrity');
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
 }
