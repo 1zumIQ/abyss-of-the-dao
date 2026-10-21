@@ -76,67 +76,21 @@ export type WorkshopRegistryReleaseInput = z.infer<typeof releaseParametersSchem
 export type WorkshopRegistryPublisherInput = z.infer<typeof publisherParametersSchema>;
 
 export type WorkshopRegistryRouteService = Readonly<{
-  listPackages: (
-    request: Request,
-    query: PackageListQueryV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<PackageListResponseDataV1>;
-  getLatestPackage: (
-    request: Request,
-    input: WorkshopRegistryPackageInput,
-    environment?: WorkshopEnvironment,
-  ) => Promise<PublicPackageDetailV2>;
-  getReleaseHistory: (
-    request: Request,
-    input: WorkshopRegistryPackageInput,
-    environment?: WorkshopEnvironment,
-  ) => Promise<PublicReleaseHistoryV1>;
-  getExactRelease: (
-    request: Request,
-    input: WorkshopRegistryReleaseInput,
-    environment?: WorkshopEnvironment,
-  ) => Promise<PublicExactReleaseDetailV2>;
-  getReleaseReadme: (
-    request: Request,
-    input: WorkshopRegistryReleaseInput,
-    environment?: WorkshopEnvironment,
-  ) => Promise<PublicReleaseReadmeV1>;
-  getReleaseReadmeSource: (
-    request: Request,
-    input: WorkshopRegistryReleaseInput,
-    environment?: WorkshopEnvironment,
-  ) => Promise<PublicReleaseReadmeSourceV1>;
-  getReleaseEntries: (
-    request: Request,
-    input: WorkshopRegistryReleaseInput,
-    environment?: WorkshopEnvironment,
-  ) => Promise<PublicReleaseEntriesV2>;
-  getReleaseAssets: (
-    request: Request,
-    input: WorkshopRegistryReleaseInput,
-    environment?: WorkshopEnvironment,
-  ) => Promise<PublicReleaseAssetsV1>;
-  getReleaseRelations: (
-    request: Request,
-    input: WorkshopRegistryReleaseInput,
-    environment?: WorkshopEnvironment,
-  ) => Promise<PublicReleaseRelationsV1>;
-  getPublisher: (
-    request: Request,
-    input: WorkshopRegistryPublisherInput,
-    environment?: WorkshopEnvironment,
-  ) => Promise<PublicPublisherDetailV1>;
+  listPackages: (query: PackageListQueryV1) => Promise<PackageListResponseDataV1>;
+  getLatestPackage: (input: WorkshopRegistryPackageInput) => Promise<PublicPackageDetailV2>;
+  getReleaseHistory: (input: WorkshopRegistryPackageInput) => Promise<PublicReleaseHistoryV1>;
+  getExactRelease: (input: WorkshopRegistryReleaseInput) => Promise<PublicExactReleaseDetailV2>;
+  getReleaseReadme: (input: WorkshopRegistryReleaseInput) => Promise<PublicReleaseReadmeV1>;
+  getReleaseReadmeSource: (input: WorkshopRegistryReleaseInput) => Promise<PublicReleaseReadmeSourceV1>;
+  getReleaseEntries: (input: WorkshopRegistryReleaseInput) => Promise<PublicReleaseEntriesV2>;
+  getReleaseAssets: (input: WorkshopRegistryReleaseInput) => Promise<PublicReleaseAssetsV1>;
+  getReleaseRelations: (input: WorkshopRegistryReleaseInput) => Promise<PublicReleaseRelationsV1>;
+  getPublisher: (input: WorkshopRegistryPublisherInput) => Promise<PublicPublisherDetailV1>;
   listPublisherPackages: (
-    request: Request,
     publisherId: string,
     query: PublisherPackageListQueryV1,
-    environment?: WorkshopEnvironment,
   ) => Promise<PackageListResponseDataV1>;
-  listTargets: (
-    request: Request,
-    query: RegistryTargetsQueryV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<RegistryTargetsResponseDataV1>;
+  listTargets: (query: RegistryTargetsQueryV1) => Promise<RegistryTargetsResponseDataV1>;
 }>;
 
 export type WorkshopRegistryHandlerDependencies = Readonly<{
@@ -213,11 +167,7 @@ export function createWorkshopRegistryHttpHandlers(
     if (!query) return workshopRegistryHttpError('INVALID_REQUEST');
 
     try {
-      const data = await dependencies.getRequestService().listPackages(
-        request,
-        query,
-        dependencies.environment,
-      );
+      const data = await dependencies.getRequestService().listPackages(query);
       return workshopBrowserJsonResponse(packageListResponseEnvelopeSchemaV1, {
         schemaVersion: WorkshopRegistryPackageListResponseSchemaVersion,
         data,
@@ -241,11 +191,7 @@ export function createWorkshopRegistryHttpHandlers(
 
     try {
       const envelope = packageDetailResponseCodec.encode(
-        await dependencies.getRequestService().getLatestPackage(
-          request,
-          input,
-          dependencies.environment,
-        ),
+        await dependencies.getRequestService().getLatestPackage(input),
       );
       const encoded = encodeWorkshopBrowserJson(
         packageDetailResponseCodec.currentSchema,
@@ -276,11 +222,7 @@ export function createWorkshopRegistryHttpHandlers(
 
     try {
       const envelope = releaseHistoryResponseCodec.encode(
-        await dependencies.getRequestService().getReleaseHistory(
-          request,
-          input,
-          dependencies.environment,
-        ),
+        await dependencies.getRequestService().getReleaseHistory(input),
       );
       const encoded = encodeWorkshopBrowserJson(
         releaseHistoryResponseCodec.currentSchema,
@@ -311,11 +253,7 @@ export function createWorkshopRegistryHttpHandlers(
 
     try {
       const envelope = exactReleaseDetailResponseCodec.encode(
-        await dependencies.getRequestService().getExactRelease(
-          request,
-          input,
-          dependencies.environment,
-        ),
+        await dependencies.getRequestService().getExactRelease(input),
       );
       const encoded = encodeWorkshopBrowserJson(
         exactReleaseDetailResponseCodec.currentSchema,
@@ -347,11 +285,7 @@ export function createWorkshopRegistryHttpHandlers(
     try {
       const envelope = encodeWorkshopBrowserJson(releaseReadmeResponseEnvelopeSchemaV1, {
         schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-        data: await dependencies.getRequestService().getReleaseReadme(
-          request,
-          input,
-          dependencies.environment,
-        ),
+        data: await dependencies.getRequestService().getReleaseReadme(input),
       });
       if (
         !releasePartitionMatchesRequest(envelope.value.data, input)
@@ -383,11 +317,7 @@ export function createWorkshopRegistryHttpHandlers(
     }
 
     try {
-      const source = await dependencies.getRequestService().getReleaseReadmeSource(
-        request,
-        input,
-        dependencies.environment,
-      );
+      const source = await dependencies.getRequestService().getReleaseReadmeSource(input);
       if (!releasePartitionMatchesRequest(source, input)) {
         throw new TypeError('Registry raw README does not match the request');
       }
@@ -415,11 +345,7 @@ export function createWorkshopRegistryHttpHandlers(
       const envelope = encodeWorkshopBrowserJson(
         releaseEntriesResponseCodec.currentSchema,
         releaseEntriesResponseCodec.encode(
-          await dependencies.getRequestService().getReleaseEntries(
-            request,
-            input,
-            dependencies.environment,
-          ),
+          await dependencies.getRequestService().getReleaseEntries(input),
         ),
       );
       if (!releasePartitionMatchesRequest(envelope.value.data, input)) {
@@ -448,11 +374,7 @@ export function createWorkshopRegistryHttpHandlers(
     try {
       const envelope = encodeWorkshopBrowserJson(releaseAssetsResponseEnvelopeSchemaV1, {
         schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-        data: await dependencies.getRequestService().getReleaseAssets(
-          request,
-          input,
-          dependencies.environment,
-        ),
+        data: await dependencies.getRequestService().getReleaseAssets(input),
       });
       if (!releasePartitionMatchesRequest(envelope.value.data, input)) {
         throw new TypeError('Registry release assets do not match the request');
@@ -479,11 +401,7 @@ export function createWorkshopRegistryHttpHandlers(
 
     try {
       const envelope = releaseRelationsResponseCodec.encode(
-        await dependencies.getRequestService().getReleaseRelations(
-          request,
-          input,
-          dependencies.environment,
-        ),
+        await dependencies.getRequestService().getReleaseRelations(input),
       );
       const encoded = encodeWorkshopBrowserJson(
         releaseRelationsResponseCodec.currentSchema,
@@ -525,11 +443,7 @@ export function createWorkshopRegistryHttpHandlers(
     try {
       const envelope = encodeWorkshopBrowserJson(publisherDetailResponseEnvelopeSchemaV1, {
         schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-        data: await dependencies.getRequestService().getPublisher(
-          request,
-          input,
-          dependencies.environment,
-        ),
+        data: await dependencies.getRequestService().getPublisher(input),
       });
       if (envelope.value.data.publisherId !== input.publisherId) {
         throw new TypeError('Registry publisher detail does not match the request');
@@ -558,10 +472,8 @@ export function createWorkshopRegistryHttpHandlers(
       const envelope = encodeWorkshopBrowserJson(packageListResponseEnvelopeSchemaV1, {
         schemaVersion: WorkshopRegistryPackageListResponseSchemaVersion,
         data: await dependencies.getRequestService().listPublisherPackages(
-          request,
           input.publisherId,
           query,
-          dependencies.environment,
         ),
       });
       if (envelope.value.data.items.some((item) => (
@@ -588,11 +500,7 @@ export function createWorkshopRegistryHttpHandlers(
     try {
       return workshopBrowserJsonResponse(registryTargetsResponseEnvelopeSchemaV1, {
         schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-        data: await dependencies.getRequestService().listTargets(
-          request,
-          query,
-          dependencies.environment,
-        ),
+        data: await dependencies.getRequestService().listTargets(query),
       }, { headers: publicRegistryReadHeaders(dependencies.environment) });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(error, 'registry', 'list_targets', projectWorkshopRegistryHttpError, request);
