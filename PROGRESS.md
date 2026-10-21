@@ -272,8 +272,8 @@ leads are unverified until promoted to a task.
   integration test "stale active actor → `PROFILE_BANNED`" already proves
   persistence is the effective gate. Mutations are already authorized only in
   persistence.
-- Callers: production — `api/admin/_lib/handlers.ts` via
-  `createWorkshopPublisherAdministrationRuntime`; tests — the Drizzle integration
+- Callers: production — `api/admin/_lib/handlers.ts`, which composes
+  `createWorkshopPublisherAdministrationService` directly; tests — the Drizzle integration
   suite (admin or stale-admin actors only).
 - Costly change today: changing who may administer publishers (capability, status
   rule, or a new delegated role) means keeping two checks in agreement for reads but

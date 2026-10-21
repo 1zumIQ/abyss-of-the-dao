@@ -3,10 +3,7 @@ import 'server-only';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
 } from '@/modules/authoring/server/drizzle-image-preview-persistence';
-import {
-  createWorkshopImagePreviewOperations,
-  type WorkshopImagePreviewOperations,
-} from '@/modules/assets/server/preview-operations';
+import { createWorkshopImagePreviewOperations } from '@/modules/assets/server/preview-operations';
 import {
   workshopReadOnlyRequestIdentity,
 } from '@/modules/identity/server/read-only-request-identity';
@@ -19,19 +16,12 @@ import {
   createWorkshopAssetPreviewHttpHandlers,
 } from './handlers';
 
-let operations: WorkshopImagePreviewOperations | undefined;
-
-function loadWorkshopImagePreviewOperations(): WorkshopImagePreviewOperations {
-  operations ??= createWorkshopImagePreviewOperations({
+export const workshopAssetPreviewHttpHandlers = createWorkshopAssetPreviewHttpHandlers({
+  createOperations: () => createWorkshopImagePreviewOperations({
     persistence: createDrizzleWorkshopImagePreviewPersistence(),
     requestIdentity: workshopReadOnlyRequestIdentity,
     blobPlatform: createWorkshopBlobReadPlatform(),
-  });
-  return operations;
-}
-
-export const workshopAssetPreviewHttpHandlers = createWorkshopAssetPreviewHttpHandlers({
-  getOperations: loadWorkshopImagePreviewOperations,
+  }),
   environment: process.env,
   reportFailure: reportWorkshopFailure,
 });

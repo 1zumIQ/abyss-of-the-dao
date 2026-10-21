@@ -24,7 +24,7 @@ import {
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
-export type WorkshopCardManifestAdminHandlerDependencies = Readonly<{
+type WorkshopCardManifestAdminHandlerDependencies = Readonly<{
   environment: WorkshopEnvironment;
   requireAccess: (
     request: Request,

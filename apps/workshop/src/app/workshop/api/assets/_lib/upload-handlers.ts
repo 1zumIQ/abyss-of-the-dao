@@ -7,10 +7,7 @@ import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
 import {
   createDrizzleWorkshopImageUploadPersistence,
 } from '@/modules/assets/server/drizzle-upload-persistence';
-import {
-  createWorkshopImageUploadOperations,
-  type WorkshopImageUploadOperations,
-} from '@/modules/assets/server/upload-operations';
+import { createWorkshopImageUploadOperations } from '@/modules/assets/server/upload-operations';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 import { resolveWorkshopDeploymentEnvironment } from '#workshop/provider/runtime-environment';
 
@@ -18,23 +15,13 @@ import {
   createWorkshopAssetUploadHttpHandlers,
 } from './handlers';
 
-let operations: WorkshopImageUploadOperations | undefined;
-
-/** Resolves request secrets only after the enabled handler accepts the request. */
-function loadWorkshopImageUploadOperations(): WorkshopImageUploadOperations {
-  if (operations) return operations;
-  const environment = resolveWorkshopDeploymentEnvironment(process.env);
-  operations = createWorkshopImageUploadOperations({
+export const workshopAssetUploadHttpHandlers = createWorkshopAssetUploadHttpHandlers({
+  createOperations: () => createWorkshopImageUploadOperations({
     persistence: createDrizzleWorkshopImageUploadPersistence(),
     requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
-    environment,
+    environment: resolveWorkshopDeploymentEnvironment(process.env),
     deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
-  });
-  return operations;
-}
-
-export const workshopAssetUploadHttpHandlers = createWorkshopAssetUploadHttpHandlers({
-  getOperations: loadWorkshopImageUploadOperations,
+  }),
   environment: process.env,
   reportFailure: reportWorkshopFailure,
 });

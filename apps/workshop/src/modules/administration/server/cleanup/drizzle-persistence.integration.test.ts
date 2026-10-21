@@ -24,7 +24,7 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 
-import { createDrizzleWorkshopCleanupAdministrationPersistence } from './drizzle-persistence';
+import { createDrizzleCleanupAdministrationPersistence } from './drizzle-persistence';
 
 const ids = Object.freeze({
   profile: '019b1022-8a8e-7a86-96e8-3d458ac39701',
@@ -165,7 +165,7 @@ describe('Drizzle Workshop cleanup administration', () => {
       });
     });
 
-    const persistence = createDrizzleWorkshopCleanupAdministrationPersistence();
+    const persistence = createDrizzleCleanupAdministrationPersistence();
     const now = new Date('2030-01-01T03:00:00.000Z');
     await expect(inTransaction((transaction) => persistence.listPublicationCleanup(
       transaction,
@@ -216,7 +216,7 @@ describe('Drizzle Workshop cleanup administration', () => {
       });
     });
 
-    const persistence = createDrizzleWorkshopCleanupAdministrationPersistence();
+    const persistence = createDrizzleCleanupAdministrationPersistence();
     await expect(inTransaction((transaction) => persistence.listUploadCleanup(
       transaction,
       'preview',
@@ -263,7 +263,7 @@ describe('Drizzle Workshop cleanup administration', () => {
       });
     });
 
-    const persistence = createDrizzleWorkshopCleanupAdministrationPersistence();
+    const persistence = createDrizzleCleanupAdministrationPersistence();
     await expect(inTransaction((transaction) => persistence.listUploadCleanup(
       transaction,
       'preview',
@@ -309,7 +309,7 @@ describe('Drizzle Workshop cleanup administration', () => {
       });
     });
 
-    const persistence = createDrizzleWorkshopCleanupAdministrationPersistence();
+    const persistence = createDrizzleCleanupAdministrationPersistence();
     const beforeDeadline = await inTransaction((transaction) => persistence.listUploadCleanup(
       transaction,
       'preview',
@@ -388,7 +388,7 @@ describe('Drizzle Workshop cleanup administration', () => {
       }).where(eq(workshopProfileUsage.profileId, ids.profile));
     });
 
-    const persistence = createDrizzleWorkshopCleanupAdministrationPersistence();
+    const persistence = createDrizzleCleanupAdministrationPersistence();
     const beforeDue = await inTransaction((transaction) => (
       persistence.listPrivateObjectCleanup(
         transaction,
@@ -452,7 +452,7 @@ describe('Drizzle Workshop cleanup administration', () => {
       }).where(eq(workshopProfileUsage.profileId, ids.profile));
     });
 
-    const persistence = createDrizzleWorkshopCleanupAdministrationPersistence();
+    const persistence = createDrizzleCleanupAdministrationPersistence();
     const projected = await inTransaction((transaction) => (
       persistence.listPrivateObjectCleanup(
         transaction,
@@ -550,7 +550,7 @@ describe('Drizzle Workshop cleanup administration', () => {
       }).where(eq(workshopProfileUsage.profileId, ids.profile));
     });
 
-    const persistence = createDrizzleWorkshopCleanupAdministrationPersistence();
+    const persistence = createDrizzleCleanupAdministrationPersistence();
     await expect(inTransaction((transaction) => (
       persistence.reprocessPrivateObjectCleanup(transaction, ids.privateObject, {
         actor,
@@ -599,7 +599,7 @@ describe('Drizzle Workshop cleanup administration', () => {
     });
 
     const result = await inTransaction((transaction) => (
-      createDrizzleWorkshopCleanupAdministrationPersistence().listPrivateObjectCleanup(
+      createDrizzleCleanupAdministrationPersistence().listPrivateObjectCleanup(
         transaction,
         'preview',
         retryAt,
@@ -636,7 +636,7 @@ describe('Drizzle Workshop cleanup administration', () => {
       });
     });
 
-    const persistence = createDrizzleWorkshopCleanupAdministrationPersistence();
+    const persistence = createDrizzleCleanupAdministrationPersistence();
     const result = await inTransaction((transaction) => (
       persistence.listPublicationCleanup(
         transaction,

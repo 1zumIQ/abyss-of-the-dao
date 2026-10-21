@@ -14,8 +14,8 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 
-import { createDrizzleWorkshopPublisherAdministrationPersistence } from './drizzle-persistence';
-import { createDrizzleWorkshopAdminBootstrapPersistence } from '../drizzle-rbac-persistence';
+import { createDrizzlePublisherAdministrationPersistence } from './drizzle-persistence';
+import { createDrizzleAdminBootstrapPersistence } from '../drizzle-rbac-persistence';
 import { createWorkshopPublisherAdministrationService } from './service';
 import { createWorkshopAdminBootstrapService } from '../rbac-service';
 
@@ -103,7 +103,7 @@ async function createHarness(
     database: testDatabase.database,
     execute: testDatabase.execute,
     service: createWorkshopPublisherAdministrationService(
-      createDrizzleWorkshopPublisherAdministrationPersistence(),
+      createDrizzlePublisherAdministrationPersistence(),
     ),
   };
 }
@@ -612,7 +612,7 @@ describe('Drizzle Workshop publisher administration', () => {
   it('reads back the active bootstrap admin audit through role history', async () => {
     const { execute, service } = await createHarness({ withAdmin: false });
     const bootstrap = createWorkshopAdminBootstrapService(
-      createDrizzleWorkshopAdminBootstrapPersistence(execute),
+      createDrizzleAdminBootstrapPersistence(execute),
     );
     await bootstrap.bootstrapAdmin({ targetPublisherId: adminPublisherId });
 

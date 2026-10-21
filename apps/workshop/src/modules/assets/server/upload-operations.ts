@@ -34,7 +34,7 @@ export type WorkshopImageUploadOperations = Readonly<{
   ) => Promise<BegunImageUploadV1>;
 }>;
 
-export type CreateWorkshopImageUploadOperationsOptions<Transaction> = Readonly<{
+type CreateWorkshopImageUploadOperationsOptions<Transaction> = Readonly<{
   persistence: WorkshopImageUploadPersistence<Transaction>;
   requestIdentity: WorkshopRequestIdentity<Transaction>;
   environment: 'preview' | 'production';

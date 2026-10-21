@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type {
   WorkshopCleanupAdministrationPersistence,
 } from './persistence';
-import { createWorkshopCleanupAdministrationRequestService } from './request-service';
+import { createWorkshopCleanupAdministration } from './request-service';
 import {
   WorkshopIdentityError,
   type WorkshopActor,
@@ -73,7 +73,7 @@ function persistence(): WorkshopCleanupAdministrationPersistence<Transaction> {
 describe('Workshop cleanup administration request service', () => {
   it('keeps cleanup administration admin-only', async () => {
     const storage = persistence();
-    const service = createWorkshopCleanupAdministrationRequestService({
+    const service = createWorkshopCleanupAdministration({
       identity: identity(actor(['moderator'])),
       persistence: storage,
     });
@@ -91,7 +91,7 @@ describe('Workshop cleanup administration request service', () => {
   it('publishes only the exact newly-created Outbox after commit', async () => {
     const deferOutbox = vi.fn();
     const storage = persistence();
-    const service = createWorkshopCleanupAdministrationRequestService({
+    const service = createWorkshopCleanupAdministration({
       identity: identity(actor(['admin'])),
       persistence: storage,
       generateOutboxId: () => outboxId,
@@ -126,7 +126,7 @@ describe('Workshop cleanup administration request service', () => {
   it('does not publish replayed or no-op results', async () => {
     const deferOutbox = vi.fn();
     const storage = persistence();
-    const service = createWorkshopCleanupAdministrationRequestService({
+    const service = createWorkshopCleanupAdministration({
       identity: identity(actor(['admin'])),
       persistence: storage,
       deferOutbox,

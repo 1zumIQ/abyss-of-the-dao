@@ -1,4 +1,4 @@
-export type WorkshopRegistryMetadataDeploymentEnvironment =
+type WorkshopRegistryMetadataDeploymentEnvironment =
   | 'preview'
   | 'production';
 
