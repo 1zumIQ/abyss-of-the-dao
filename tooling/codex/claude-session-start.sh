@@ -57,13 +57,30 @@ daoyuan_report_running() {
   exit 0
 }
 
+# Only one session at a time may reclaim a stale lock, and it re-checks the
+# lock under that mutex, so it never deletes a lock another session has just
+# claimed. A reclaimer killed mid-way leaves the mutex; an old one is cleared
+# so a later session can retry.
+daoyuan_reclaim_lock() {
+  local mutex="$daoyuan_lock.reclaim"
+  if ! mkdir "$mutex" 2>/dev/null; then
+    [[ -n "$(find "$mutex" -maxdepth 0 -mmin +1 2>/dev/null)" ]] && rmdir "$mutex" 2>/dev/null
+    return 1
+  fi
+  local status=1
+  if ! daoyuan_lock_is_live; then
+    rm -rf "$daoyuan_lock"
+    daoyuan_claim_lock && status=0
+  fi
+  rmdir "$mutex"
+  return "$status"
+}
+
 # Sessions started side by side in one worktree must not install concurrently.
 # A session killed before its EXIT trap leaves the lock behind, so a lock
 # whose owner is gone is reclaimed rather than blocking setup forever.
 if ! daoyuan_claim_lock; then
-  daoyuan_lock_is_live && daoyuan_report_running
-  rm -rf "$daoyuan_lock"
-  daoyuan_claim_lock || daoyuan_report_running
+  daoyuan_reclaim_lock || daoyuan_report_running
 fi
 trap 'rm -rf "$daoyuan_lock"' EXIT
 
