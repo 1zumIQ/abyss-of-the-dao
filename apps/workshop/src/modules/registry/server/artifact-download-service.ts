@@ -22,12 +22,12 @@ import {
   type PrivateArtifactSigner,
 } from './private-artifact-signer-port';
 
-export type ArtifactDownloadServiceInput = Readonly<{
+type ArtifactDownloadServiceInput = Readonly<{
   packageId: string;
   version: string;
 }>;
 
-export type ArtifactDownloadPreflight = Readonly<{
+type ArtifactDownloadPreflight = Readonly<{
   packageId: string;
   version: string;
   artifact: MaterializedArtifactAdmissionV1['artifact'];
@@ -41,7 +41,7 @@ export type ArtifactDownloadService = Readonly<{
   }>): Promise<ArtifactDownloadCapabilityResponseDataV1>;
 }>;
 
-export class ArtifactDownloadServiceError extends Error {
+class ArtifactDownloadServiceError extends Error {
   readonly code = 'ARTIFACT_DOWNLOAD_UNAVAILABLE' as const;
 
   constructor() {

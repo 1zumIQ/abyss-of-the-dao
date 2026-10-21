@@ -10,7 +10,7 @@ import {
   withDymodCryptographicJsonPrecondition,
 } from './contracts';
 
-export const DymodPublicKeyRegistrySchemaVersion = 1 as const;
+const DymodPublicKeyRegistrySchemaVersion = 1 as const;
 export const DYMOD_MAX_TRUSTED_PUBLIC_KEYS = 32;
 
 export const dymodTrustDomainSchema = z.enum(['production', 'preview']);
@@ -20,7 +20,7 @@ export const dymodRawPublicKeyValueSchema = z.string().regex(
   'Expected a canonical unpadded Base64URL 32-byte Ed25519 public key',
 );
 
-export const dymodTrustedPublicKeySchemaV1 = z.strictObject({
+const dymodTrustedPublicKeySchemaV1 = z.strictObject({
   algorithm: dymodSignatureAlgorithmSchema,
   format: z.literal('raw'),
   encoding: z.literal('base64url'),
@@ -54,7 +54,7 @@ export const dymodPublicKeyRegistryDataSchemaV1 = withDymodCryptographicJsonPrec
   }),
 );
 
-export const dymodPublicKeyRegistrySchemaV1 = withDymodCryptographicJsonPrecondition(
+const dymodPublicKeyRegistrySchemaV1 = withDymodCryptographicJsonPrecondition(
   createEnvelopeSchema(
     DymodPublicKeyRegistrySchemaVersion,
     dymodPublicKeyRegistryDataSchemaV1,
@@ -69,7 +69,6 @@ export const dymodPublicKeyRegistryCodec = createVersionedEnvelopeCodec({
 });
 
 export type DymodTrustDomain = z.infer<typeof dymodTrustDomainSchema>;
-export type DymodTrustedPublicKeyV1 = z.infer<typeof dymodTrustedPublicKeySchemaV1>;
 export type DymodPublicKeyRegistryDataV1 = z.infer<
   typeof dymodPublicKeyRegistryDataSchemaV1
 >;

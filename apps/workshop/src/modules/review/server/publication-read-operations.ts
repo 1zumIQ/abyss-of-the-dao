@@ -53,7 +53,7 @@ function publicationOperationPackageTypes(
   ]);
 }
 
-export function projectPublicationStatus(
+function projectPublicationStatus(
   rawStatus: unknown,
 ): WorkshopPublicationStatusDataV1 {
   const status = publicationStatusReadSchema.parse(rawStatus);

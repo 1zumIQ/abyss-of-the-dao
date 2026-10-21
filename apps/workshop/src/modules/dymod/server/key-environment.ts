@@ -17,7 +17,7 @@ export const WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES = Object.freeze({
   trustedPublicKeyRegistry: 'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY',
 } as const);
 
-export type WorkshopDymodKeyEnvironmentVariable =
+type WorkshopDymodKeyEnvironmentVariable =
   | WorkshopRuntimeEnvironmentVariable
   | typeof WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES[
     keyof typeof WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES

@@ -90,7 +90,7 @@ export interface RegistryAvailabilityAuthorityPersistence<Transaction> {
   ): Promise<RegistryPublisherProfileTarget | null>;
 }
 
-export type RegistryAvailabilityPreparedRequest = Readonly<{
+type RegistryAvailabilityPreparedRequest = Readonly<{
   requestId: string;
   kind:
     | 'package_withdrawn'
@@ -139,7 +139,7 @@ export class RegistryAvailabilityGovernanceError extends Error {
   }
 }
 
-export type RegistryAvailabilityGovernanceIdGenerator = () => string;
+type RegistryAvailabilityGovernanceIdGenerator = () => string;
 
 type AvailabilityTarget = RegistryPackageAvailabilityTarget
   | RegistryReleaseAvailabilityTarget

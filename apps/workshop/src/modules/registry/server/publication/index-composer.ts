@@ -41,7 +41,7 @@ const registryReleaseExecutionIdentitySchemaV1 = z.strictObject({
   version: packageVersionSchema,
 });
 
-export type RegistryReleaseExecutionIdentityV1 = z.infer<
+type RegistryReleaseExecutionIdentityV1 = z.infer<
   typeof registryReleaseExecutionIdentitySchemaV1
 >;
 
@@ -55,17 +55,17 @@ export type RegistryIndexCompositionBaseV1 =
     verifiedIndex: VerifiedRegistryIndex;
   }>;
 
-export type RegistryIndexBootstrapInputV1 = Readonly<{
+type RegistryIndexBootstrapInputV1 = Readonly<{
   cardManifests: readonly unknown[];
   packages: readonly unknown[];
 }>;
 
-export type RegistryIndexBootstrapBaseV1 = Readonly<{
+type RegistryIndexBootstrapBaseV1 = Readonly<{
   kind: 'bootstrap';
   verifiedIndex: VerifiedRegistryIndex;
 }>;
 
-export type RegistryIndexCompositionInputV1 = Readonly<{
+type RegistryIndexCompositionInputV1 = Readonly<{
   base: RegistryIndexCompositionBaseV1;
   sourceEnvelope: unknown;
   expectedReleaseExecutionIdentity: RegistryReleaseExecutionIdentityV1 | null;
@@ -79,13 +79,13 @@ type MaterializedRegistryIndexMutationKind = Exclude<
   'snapshot_renewal'
 >;
 
-export type RegistryIndexComposedPublicationV1 = Readonly<{
+type RegistryIndexComposedPublicationV1 = Readonly<{
   kind: MaterializedRegistryIndexMutationKind;
   openingDirectory: VerifiedOpeningDirectoryV1 | null;
   verifiedIndex: VerifiedRegistryIndex;
 }>;
 
-export type RegistryIndexRenewalPublicationV1 = Readonly<{
+type RegistryIndexRenewalPublicationV1 = Readonly<{
   kind: 'snapshot_renewal';
   verifiedIndex: VerifiedRegistryIndex;
 }>;
@@ -94,7 +94,7 @@ export type RegistryIndexPublicationCompositionV1 =
   | RegistryIndexComposedPublicationV1
   | RegistryIndexRenewalPublicationV1;
 
-export type RegistryIndexCompositionFailure =
+type RegistryIndexCompositionFailure =
   | 'invalid-source-envelope'
   | 'invalid-release-execution-identity'
   | 'unexpected-release-execution-identity'
@@ -222,7 +222,6 @@ function convergePublisherProjection(
     )),
   };
 }
-
 
 function targetHistoryWithoutNewRelease(
   mutation: RegistryReleasePublishedMutationV3,

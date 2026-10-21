@@ -22,7 +22,7 @@ import {
 } from '@/modules/registry/domain/snapshot-verification';
 import type { MaterializedRegistrySnapshot } from './registry-reader';
 
-export type MaterializedReleaseDocumentFetchOptions = Readonly<{
+type MaterializedReleaseDocumentFetchOptions = Readonly<{
   cache: 'force-cache';
   expectedByteLength: number;
 }>;

@@ -12,7 +12,7 @@ import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 
 import { registryArtifactIdentitySchemaV1 } from './snapshot-common';
 
-export const ArtifactDownloadCapabilitySchemaVersion = 1 as const;
+const ArtifactDownloadCapabilitySchemaVersion = 1 as const;
 
 export const artifactDownloadCapabilityUrlSchemaV1 = z.url()
   .max(4_096)

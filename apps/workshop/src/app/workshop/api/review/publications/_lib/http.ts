@@ -40,7 +40,7 @@ export const workshopPublicationHttpErrorSchemaV1 = createEnvelopeSchema(
   }),
 );
 
-export type WorkshopPublicationHttpErrorCode = z.infer<
+type WorkshopPublicationHttpErrorCode = z.infer<
   typeof workshopPublicationTransportErrorCodeSchema
 >;
 

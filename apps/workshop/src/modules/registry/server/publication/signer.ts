@@ -13,7 +13,7 @@ import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
   RegistrySnapshotDescriptorSchemaVersion,
-  createRegistrySnapshotProtectedSignatureBytesFromUnsignedPayloadV1,
+  createRegistrySnapshotPayloadSignatureBytesV1,
   decodeRegistrySnapshotDescriptorWire,
   encodeRegistryCanonicalJson,
   registryByteLengthSchema,
@@ -43,12 +43,12 @@ export type RegistrySnapshotDescriptorSigningInputV1 = z.infer<
   typeof registrySnapshotDescriptorSigningInputSchemaV1
 >;
 
-export type SignedRegistrySnapshotDescriptorV1 = Readonly<{
+type SignedRegistrySnapshotDescriptorV1 = Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
   identity: RegistryCanonicalIdentity;
 }>;
 
-export type RegistrySnapshotDescriptorSignerV1 = Readonly<{
+type RegistrySnapshotDescriptorSignerV1 = Readonly<{
   trustDomain: RegistryTrustDomain;
   keyId: string;
   sign(input: RegistrySnapshotDescriptorSigningInputV1): SignedRegistrySnapshotDescriptorV1;
@@ -111,7 +111,7 @@ export function createEd25519RegistrySnapshotDescriptorSignerV1(
         indexSha256: parsed.indexIdentity.sha256,
         indexByteLength: parsed.indexIdentity.byteLength,
       } as const;
-      const protectedBytes = createRegistrySnapshotProtectedSignatureBytesFromUnsignedPayloadV1(
+      const protectedBytes = createRegistrySnapshotPayloadSignatureBytesV1(
         unsignedPayload,
         keyId,
       ).bytes;

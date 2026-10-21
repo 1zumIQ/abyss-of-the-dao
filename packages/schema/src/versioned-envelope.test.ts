@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
+  createSingleVersionEnvelopeCodec,
   createUnversionedLegacySchema,
   createVersionedEnvelopeCodec,
   type SchemaEnvelope,
@@ -72,6 +73,28 @@ describe('versioned envelope codec', () => {
     expect(currentCodec.safeDecode({ schemaVersion: 2, data: {} }).success).toBe(false);
     expect(currentCodec.safeDecodeJsonOrLegacyScalar('legacy').success).toBe(false);
     expect(() => currentCodec.encode({ count: -1 })).toThrow(z.ZodError);
+  });
+
+  it('reads a single persisted version through the persisted-reader path', () => {
+    const dataSchema = z.object({ count: z.number().int().nonnegative() });
+    const singleCodec = createSingleVersionEnvelopeCodec({ schemaVersion: 1, dataSchema });
+    const explicitCodec = createVersionedEnvelopeCodec({
+      schemaVersion: 1,
+      dataSchema,
+      persistedSchema: createEnvelopeSchema(1, dataSchema),
+      migrate: (persisted) => persisted.data,
+    });
+    for (const input of [
+      { schemaVersion: 1, data: { count: 2, extra: true } },
+      { schemaVersion: 1, data: { count: -1 } },
+      { schemaVersion: 2, data: { count: 2 } },
+      { count: 2 },
+    ]) {
+      expect(singleCodec.safeDecode(input)).toEqual(explicitCodec.safeDecode(input));
+    }
+    expect(singleCodec.encode({ count: 3 })).toEqual({ schemaVersion: 1, data: { count: 3 } });
+    expect(() => singleCodec.encode({ count: -1 })).toThrow(z.ZodError);
+    expectTypeOf(singleCodec.decode).returns.toEqualTypeOf<SchemaEnvelope<1, { count: number }>>();
   });
 
   it('validates migrated values against the current schema', () => {
