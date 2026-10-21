@@ -16,7 +16,7 @@ import { PackageTags } from '@/modules/registry/ui/PackageTags';
 import { PackageTypeBadge } from '@/modules/registry/ui/PackageTypeBadge';
 import { PublisherIdentity } from './PublisherIdentity';
 
-export interface PackageCardProps {
+interface PackageCardProps {
   item: PublicPackageListItemV1;
   layout?: 'list' | 'gallery';
   downloadCount: number | null;

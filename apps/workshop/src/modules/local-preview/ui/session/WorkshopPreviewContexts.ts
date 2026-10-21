@@ -131,7 +131,7 @@ export type WorkshopPreviewPackageStoreSnapshot = Readonly<{
   command: WorkshopPreviewPackageIntentCommandState;
 }>;
 
-export type WorkshopPreviewPackageStore = Readonly<{
+type WorkshopPreviewPackageStore = Readonly<{
   subscribePackage(packageId: string, listener: () => void): () => void;
   getPackageSnapshot(packageId: string): WorkshopPreviewPackageStoreSnapshot;
   getServerPackageSnapshot(packageId: string): WorkshopPreviewPackageStoreSnapshot;

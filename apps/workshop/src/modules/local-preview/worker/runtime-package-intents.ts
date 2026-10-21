@@ -5,7 +5,7 @@ export type WorkshopPreviewPackageIntent =
   | Readonly<{ operation: 'pin'; version: string }>
   | Readonly<{ operation: 'remove'; version: null }>;
 
-export type WorkshopPreviewPackageIntentInput = Extract<
+type WorkshopPreviewPackageIntentInput = Extract<
   WorkshopPreviewWorkerRequest,
   { kind: 'set-package-intent' }
 >['intent'];

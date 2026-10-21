@@ -14,10 +14,10 @@ import {
 } from '@/modules/registry/domain';
 
 export const WorkshopTavernApplyWorkerSchemaVersion = 1 as const;
-export const WORKSHOP_TAVERN_APPLY_WORKER_SOURCE =
+const WORKSHOP_TAVERN_APPLY_WORKER_SOURCE =
   'daoyuan-workshop-tavern-apply-worker' as const;
 
-export const workshopTavernApplyPlanFailureReasonsV1 = [
+const workshopTavernApplyPlanFailureReasonsV1 = [
   'card-recognition-invalid',
   'proposal-plan-invalid',
   'package-plan-invalid',
@@ -45,7 +45,7 @@ const releaseDocumentBytesSchema = z.custom<Uint8Array>(
   'Expected bounded ReleaseDocument bytes',
 );
 
-export const workshopTavernApplyWorkerRequestDataSchemaV1 = z.strictObject({
+const workshopTavernApplyWorkerRequestDataSchemaV1 = z.strictObject({
   source: z.literal(WORKSHOP_TAVERN_APPLY_WORKER_SOURCE),
   type: z.literal('create-apply-plan'),
   requestId: requestIdSchema,
@@ -53,7 +53,7 @@ export const workshopTavernApplyWorkerRequestDataSchemaV1 = z.strictObject({
   sessionRevision: sessionRevisionSchema,
 });
 
-export const workshopTavernReleaseDocumentTransferSchemaV1 = z.strictObject({
+const workshopTavernReleaseDocumentTransferSchemaV1 = z.strictObject({
   release: workshopTavernReleaseIdentitySchemaV1,
   bytes: releaseDocumentBytesSchema,
 });

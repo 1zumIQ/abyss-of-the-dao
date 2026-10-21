@@ -46,10 +46,10 @@ const responseCodec = createCurrentVersionedEnvelopeCodec({
   dataSchema: resolverWorkerResponseDataSchemaV1,
 });
 
-export type WorkshopResolverWorkerRequestV1 = z.infer<
+type WorkshopResolverWorkerRequestV1 = z.infer<
   typeof resolverWorkerRequestDataSchemaV1
 >;
-export type WorkshopResolverWorkerResponseV1 = z.infer<
+type WorkshopResolverWorkerResponseV1 = z.infer<
   typeof resolverWorkerResponseDataSchemaV1
 >;
 
