@@ -1025,9 +1025,9 @@ button.c-stat:hover {
   }
 }
 
-/* Touch targets below 40rem. This is the only Workshop 2.75rem control floor; desktop keeps the
-   @daoyuan/ui Button size scale. Compact xs, sm, and icon-xs buttons retain their designed
-   heights for dense actions. It follows the primitives above so it wins their size declarations. */
+/* Mobile control height below 40rem. Ordinary controls share one 2.25rem height; component mobile rules use the
+   same value. Desktop keeps the @daoyuan/ui Button size scale. Compact xs, sm, and icon-xs buttons retain their
+   designed heights for dense actions. It follows the primitives above so it wins their size declarations. */
 @media (max-width: 40rem) {
   .c-button,
   .c-input,
@@ -1035,14 +1035,15 @@ button.c-stat:hover {
   .c-menu__item,
   .c-workshop-overlay__close,
   [data-slot="input"],
+  [data-slot="input-group"],
   [data-slot="native-select"]:not([data-size="sm"]),
   [data-slot="select-trigger"]:not([data-size="sm"]),
   [data-slot="button"]:not([data-size="xs"]):not([data-size="sm"]):not([data-size="icon-xs"]) {
-    min-block-size: 2.75rem;
+    min-block-size: 2.25rem;
   }
 
   .c-workshop-overlay__close,
   [data-slot="button"][data-size^="icon"]:not([data-size="icon-xs"]) {
-    min-inline-size: 2.75rem;
+    min-inline-size: 2.25rem;
   }
 }
