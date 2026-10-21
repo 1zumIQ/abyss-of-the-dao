@@ -6,7 +6,7 @@ const require = createRequire(import.meta.url);
 const { loadEnvConfig } = require('@next/env') as typeof import('@next/env');
 const scriptsAppRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-export type ScriptsToolingEnvMode = 'development' | 'production';
+type ScriptsToolingEnvMode = 'development' | 'production';
 
 export function loadScriptsToolingEnv(
   mode?: ScriptsToolingEnvMode,

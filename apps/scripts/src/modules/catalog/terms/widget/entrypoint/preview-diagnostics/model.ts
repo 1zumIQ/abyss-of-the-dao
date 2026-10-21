@@ -6,14 +6,14 @@ import type {
 } from '../loader-core';
 import { readEmbedCapabilities } from '@/platform/embed';
 
-export type PreviewDiagnosticSeverity = 'loading' | 'success' | 'warning' | 'error';
+type PreviewDiagnosticSeverity = 'loading' | 'success' | 'warning' | 'error';
 
-export type PreviewDiagnosticIndexState =
+type PreviewDiagnosticIndexState =
   | { status: 'idle' | 'loading' }
   | { status: 'ready'; httpStatus: number; recordCount: number; appOrigin: string }
   | { status: 'error'; message: string };
 
-export type PreviewDiagnosticError = {
+type PreviewDiagnosticError = {
   stage: string;
   message: string;
 };
@@ -32,7 +32,7 @@ export type PreviewDiagnosticsState = {
   errors: PreviewDiagnosticError[];
 };
 
-export type PreviewDiagnosticsEnvironment = {
+type PreviewDiagnosticsEnvironment = {
   pageUrl: string;
   readyState: DocumentReadyState;
   userAgent: string;
@@ -64,7 +64,7 @@ export type PreviewDiagnosticsSnapshot = {
   environment: PreviewDiagnosticsEnvironment;
 };
 
-export type PreviewDiagnosticConclusion = {
+type PreviewDiagnosticConclusion = {
   severity: PreviewDiagnosticSeverity;
   message: string;
 };

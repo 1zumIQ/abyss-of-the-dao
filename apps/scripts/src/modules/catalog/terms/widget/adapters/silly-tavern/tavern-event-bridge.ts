@@ -132,7 +132,7 @@ export function createTavernEventBridge(bridge: TavernBridge | undefined): Strea
   };
 }
 
-export function normalizeMessageIdArg(value: unknown): number | undefined {
+function normalizeMessageIdArg(value: unknown): number | undefined {
   if (typeof value !== 'number' && typeof value !== 'string') {
     return undefined;
   }

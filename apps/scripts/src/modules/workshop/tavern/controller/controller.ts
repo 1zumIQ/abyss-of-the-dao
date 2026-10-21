@@ -5,9 +5,11 @@ import {
   WORKSHOP_TAVERN_READ_LIMITS,
   WorkshopTavernSnapshotLimitError,
   encodeWorkshopTavernSnapshotBytesV5,
+  formatWorkshopManagedEntryMarkerV1,
   isWorkshopTavernEntryInventoryContainedV1,
   isWorkshopTavernEntryInventoryExactV1,
   isWorkshopTavernPlanReleaseExactV1,
+  parseWorkshopManagedEntryMarkerV1,
   workshopTavernObservedRegexSchemaV1,
   workshopTavernPlanReleaseKeyV1,
   workshopTavernReleaseCoordinateKeyV1,
@@ -59,17 +61,14 @@ import {
   workshopTavernCharacterBindingsSchema,
 } from '../adapters';
 import {
-  WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
-  WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
   WORKSHOP_TAVERN_ENTRY_EXTRA_KEY,
+  controlEntryKindOf,
   createWorkshopTavernControlEntry,
   decodeWorkshopTavernBindingEntry,
   decodeWorkshopTavernLedgerEntry,
-  formatWorkshopManagedEntryMarker,
   formatWorkshopTavernWorldbookEntryName,
   inspectWorkshopTavernEntryIdentity,
   inspectWorkshopTavernComponentSelectionEntry,
-  parseWorkshopManagedEntryMarker,
   toWorkshopTavernInstallationSummary,
   workshopTavernWorldbookName,
   workshopTavernEntryIdentityCodec,
@@ -86,7 +85,7 @@ const SOURCE_TARGET_APPLY_HASH_DOMAIN =
   'daoyuan.workshop.tavern.source-target-apply.v1';
 
 type Emit = (message: WorkshopTavernHostMessage) => void;
-type WorkshopTavernHostMessageBody =
+type HostMessageBody =
   WorkshopTavernHostMessage extends infer Message
     ? Message extends WorkshopTavernHostMessage
       ? Omit<Message, 'source' | 'channelId' | 'sessionNonce'>
@@ -101,7 +100,7 @@ export type WorkshopTavernArtifactVerifier = Readonly<{
   }>): Promise<WorkshopDymodVerifiedTransport>;
 }>;
 
-export type WorkshopTavernControllerOptions = Readonly<{
+type ControllerOptions = Readonly<{
   adapter: WorkshopTavernAdapter;
   artifactVerifier: WorkshopTavernArtifactVerifier;
   channelId: string;
@@ -263,14 +262,14 @@ type MaterializedApplyTarget = Readonly<{
   regexes: readonly ResolvedRegexEntry[];
 }>;
 
-type WorkshopTavernFailureField = NonNullable<
+type FailureField = NonNullable<
   WorkshopTavernFailureDiagnostic['field']
 >;
 
 class WorkshopTavernTargetMaterializationError extends TypeError {
   constructor(
     readonly field: Extract<
-      WorkshopTavernFailureField,
+      FailureField,
       'plan' | 'regexes' | 'worldbook' | 'worldbook-bindings'
     >,
     message: string,
@@ -281,7 +280,7 @@ class WorkshopTavernTargetMaterializationError extends TypeError {
 }
 
 /** Console/Sentry-only triage label; the protocol diagnostic stays 'snapshot'. */
-type WorkshopTavernApplyReadbackSlot =
+type ApplyReadbackSlot =
   | 'character-id'
   | 'bindings'
   | 'managed-worldbook'
@@ -292,7 +291,7 @@ type WorkshopTavernApplyReadbackSlot =
 
 class WorkshopTavernApplyReadbackMismatchError extends TypeError {
   constructor(
-    readonly slot: WorkshopTavernApplyReadbackSlot,
+    readonly slot: ApplyReadbackSlot,
     message: string,
   ) {
     super(message);
@@ -321,8 +320,7 @@ function assertWritableWorldbookTarget(
 }
 
 function isControlEntry(entry: WorkshopTavernHostWorldbookEntry): boolean {
-  return entry.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
-    || entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME;
+  return controlEntryKindOf(entry.name) !== null;
 }
 
 function verifiedRegistryAuthorityIsCurrent(
@@ -608,7 +606,7 @@ function managedIdentityForWorldbookEntry(
       ? identity
       : null;
   }
-  const marker = parseWorkshopManagedEntryMarker(entry.name);
+  const marker = parseWorkshopManagedEntryMarkerV1(entry.name);
   if (!marker) return null;
   const { releases, entries } = index;
   const release = releases.get(marker.packageId);
@@ -637,7 +635,7 @@ function managedIdentityForRegex(
 ): (PlanEntryIdentity & Readonly<{ regexId: string }>) | null {
   const inventory = index.regexesById.get(regex.id);
   if (inventory?.kind !== 'regex') return null;
-  const marker = parseWorkshopManagedEntryMarker(regex.scriptName);
+  const marker = parseWorkshopManagedEntryMarkerV1(regex.scriptName);
   // A readable label may replace the old marker. An explicit contradictory
   // marker is still conflicting evidence, never a reason to reassign ownership.
   if (marker && (marker.packageId !== inventory.packageId || marker.entryId !== inventory.entryId
@@ -687,7 +685,7 @@ function validateExistingInventory(
   for (const regex of state.regexes) {
     const identity = managedIdentityForRegex(regex, inventory);
     if (!identity) {
-      const marker = parseWorkshopManagedEntryMarker(regex.scriptName);
+      const marker = parseWorkshopManagedEntryMarkerV1(regex.scriptName);
       if (expectedIds.has(regex.id)
         || (marker && entries.has(entryKey(marker.packageId, marker.entryId)))) return false;
       continue;
@@ -725,13 +723,13 @@ function validateRecoverableInventory(
       if (!identity || !claim(identity.packageId, identity.entryId)) return false;
       continue;
     }
-    const marker = parseWorkshopManagedEntryMarker(entry.name);
+    const marker = parseWorkshopManagedEntryMarkerV1(entry.name);
     if (!marker || !claim(marker.packageId, marker.entryId)) return false;
     const inventory = entries.get(entryKey(marker.packageId, marker.entryId));
     if (inventory?.kind === 'regex') return false;
   }
   for (const regex of state.regexes) {
-    const marker = parseWorkshopManagedEntryMarker(regex.scriptName);
+    const marker = parseWorkshopManagedEntryMarkerV1(regex.scriptName);
     if (!marker) continue;
     if (!claim(marker.packageId, marker.entryId)) return false;
     const inventory = entries.get(entryKey(marker.packageId, marker.entryId));
@@ -1244,7 +1242,7 @@ function materializeApplySource(
     ][number]['entries'][number][] = [];
     for (const entry of pkg.entries) {
       const signed = materialEntries.get(entry.entryId);
-      const marker = formatWorkshopManagedEntryMarker({
+      const marker = formatWorkshopManagedEntryMarkerV1({
         title: verified.material.package.displayName,
         packageType: verified.material.package.type,
         packageId: pkg.release.packageId,
@@ -1355,7 +1353,7 @@ function materializeApplySource(
   }
 
   if (capture.state.regexes.some((regex) => (
-    (parseWorkshopManagedEntryMarker(regex.scriptName) !== null
+    (parseWorkshopManagedEntryMarkerV1(regex.scriptName) !== null
       || (capture.inventory !== null && managedIdentityForRegex(regex, capture.inventory) !== null))
     && !claimedRegexIds.has(regex.id)
   ))) {
@@ -1368,7 +1366,7 @@ function materializeApplySource(
     for (const entry of worldbook.entries) {
       if (
         (inspectWorkshopTavernEntryIdentity(entry).status !== 'missing'
-          || parseWorkshopManagedEntryMarker(entry.name) !== null)
+          || parseWorkshopManagedEntryMarkerV1(entry.name) !== null)
         && !claimedWorldbookEntries.has(`${worldbook.name}\u0000${entry.uid}`)
       ) {
         targetMaterializationFailure(
@@ -1482,7 +1480,7 @@ function materializeApplyTarget(
       const signed = materialEntries.get(entry.entryId);
       const marker = material === undefined || entry.kind !== 'regex'
         ? null
-        : formatWorkshopManagedEntryMarker({
+        : formatWorkshopManagedEntryMarkerV1({
             title: material.package.displayName,
             packageType: material.package.type,
             packageId: pkg.release.packageId,
@@ -2077,7 +2075,7 @@ const finalReadbackSlotReaders = Object.freeze({
   },
   workshopRegexes: (capture: CaptureRecord) => Object.freeze(
     capture.state.regexes.filter(
-      (regex) => parseWorkshopManagedEntryMarker(regex.scriptName) !== null
+      (regex) => parseWorkshopManagedEntryMarkerV1(regex.scriptName) !== null
         || (
           capture.inventory !== null
           && managedIdentityForRegex(regex, capture.inventory) !== null
@@ -2106,7 +2104,7 @@ const finalReadbackSlotReaders = Object.freeze({
 });
 
 const finalReadbackSlotComparisons: readonly Readonly<{
-  slot: WorkshopTavernApplyReadbackSlot;
+  slot: ApplyReadbackSlot;
   key: keyof typeof finalReadbackSlotReaders;
 }>[] = [
   { slot: 'blocked', key: 'blocked' },
@@ -2187,7 +2185,7 @@ export class WorkshopTavernController {
   >['reason'] | null = null;
   readonly #outcomes = new Map<string, ApplyOutcome>();
 
-  constructor(options: WorkshopTavernControllerOptions) {
+  constructor(options: ControllerOptions) {
     this.#adapter = options.adapter;
     this.#artifactVerifier = options.artifactVerifier;
     this.#channelId = options.channelId;
@@ -2966,7 +2964,7 @@ export class WorkshopTavernController {
 
   #emit(
     emit: Emit,
-    message: WorkshopTavernHostMessageBody,
+    message: HostMessageBody,
   ): void {
     emit(workshopTavernHostMessageDataSchemaV2.parse({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,

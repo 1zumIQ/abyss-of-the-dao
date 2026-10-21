@@ -99,7 +99,7 @@ export interface ApplauseSurfaceRuntimePort {
   unregister(element: DaoyuanApplauseElementPort): void;
 }
 
-export type ApplauseSurfaceRuntimeHost = {
+type ApplauseSurfaceRuntimeHost = {
   appOrigin: string;
   runtime: ApplauseSurfaceRuntimePort;
 };
