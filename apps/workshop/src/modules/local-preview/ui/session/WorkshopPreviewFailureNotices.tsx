@@ -5,7 +5,7 @@ import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
 
 import { useEffect, useState } from 'react';
 import { useToast } from '@daoyuan/ui/toast';
-import { WorkshopCopyErrorButton } from '@/modules/shell/ui/WorkshopCopyErrorButton';
+import { CopyErrorButton } from '@/modules/shell/ui/CopyErrorButton';
 
 import type {
   WorkshopPreviewContextValue,
@@ -50,7 +50,7 @@ export function WorkshopPreviewFailureNotices({
       description: errors
         .map((error) => presentWorkshopPreviewUiMessage(error.message, locale))
         .join(locale === 'zh' ? '；' : ' '),
-      actions: <WorkshopCopyErrorButton failure={errors.map((error) => ({
+      actions: <CopyErrorButton failure={errors.map((error) => ({
         failureId: error.failureId,
         code: error.diagnosticCode ?? error.code,
         stage: error.stage,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { WorkshopMutationError } from '@/modules/shell/ui';
+import { WorkshopMutationError } from '@/modules/shell/ui/client-http';
 
 import { administrationConflictPresentation } from './administration-conflict-presentation';
 

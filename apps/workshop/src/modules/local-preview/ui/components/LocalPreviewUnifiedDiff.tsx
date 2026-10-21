@@ -16,7 +16,7 @@ import type {
   LocalPreviewUnifiedEntryDiffItemV1,
   LocalPreviewUnifiedNodeDiffItemV1,
 } from '@/modules/local-preview/view-model';
-import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
+import { SectionHead } from '@/modules/shell/ui/SectionHead';
 
 import {
   LOCAL_PREVIEW_ENTRY_PAGE_SIZE,
@@ -258,7 +258,7 @@ export function LocalPreviewUnifiedDiff({
       aria-labelledby={headingId}
       className={cn(styles.unifiedDiff, className)}
     >
-      <WorkshopSectionHead
+      <SectionHead
         actions={diff.summary.hasChanges ? (
           <>
             <Badge variant="outline">{diff.summary.changedNodes} {t("adjustments")}</Badge>

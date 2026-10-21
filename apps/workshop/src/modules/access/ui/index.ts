@@ -1,4 +1,4 @@
 'use client';
-export * from './WorkshopAccessGateState';
-export * from './WorkshopAccessGateRefreshBridge';
+export * from './AccessGateState';
+export * from './AccessGateRefreshBridge';
 export { messages as workshopAccessMessages } from './messages';

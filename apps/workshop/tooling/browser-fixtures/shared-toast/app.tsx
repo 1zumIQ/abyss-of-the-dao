@@ -6,7 +6,7 @@ import { Button } from '@daoyuan/ui/button';
 import { ToastProvider, useToast, type ToastTone } from '@daoyuan/ui/toast';
 
 import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
-import { WorkshopCopyErrorButton } from '@/modules/shell/ui/WorkshopCopyErrorButton';
+import { CopyErrorButton } from '@/modules/shell/ui/CopyErrorButton';
 
 const directoryFailure = {
   failureId: '6bff2d41-52c7-4ef8-b604-ff6c8168d75d',
@@ -41,7 +41,7 @@ function ToastFixture() {
       actions: (
         <>
           <RefreshActionButton label="Retry public directory" size="icon-sm" variant="outline" onClick={() => setRetryCount((count) => count + 1)} />
-          <WorkshopCopyErrorButton failure={directoryFailure} />
+          <CopyErrorButton failure={directoryFailure} />
         </>
       ),
     });

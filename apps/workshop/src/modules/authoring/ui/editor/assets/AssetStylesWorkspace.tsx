@@ -33,7 +33,7 @@ import {
 } from '@/modules/authoring/domain';
 import { WORKSHOP_DISPLAY_LABEL_MAX_LENGTH } from '@/modules/content/domain';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+import { HelpHint } from '@/modules/shell/ui/HelpHint';
 
 import {
   createStyle,
@@ -47,7 +47,8 @@ import {
 } from '../../api/assets';
 import { uploadAndAttachImage } from '../../api/image-upload';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
-import { ConfirmDialog, PromptDialog } from '../../components/confirm-dialog';
+import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
+import { PromptDialog } from '../../components/confirm-dialog/PromptDialog';
 import {
   CssCodeEditor,
 } from '@/modules/shell/ui/text-code-editor/CssCodeEditor';
@@ -180,8 +181,8 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
       <div className="c-assets-style-editor__head">
         <div className="c-assets-style-editor__heading">
           <h3 className="c-assets-style-editor__path" id="style-editor-title">{initial.path}</h3>
-          <WorkshopHelpHint label={translateCopy("styleeditor.cssReferenceRules")} size="compact">
-            {translateCopy("styleeditor.cssCanOnlyReferenceImagesInThisDraftImport")}</WorkshopHelpHint>
+          <HelpHint label={translateCopy("styleeditor.cssReferenceRules")} size="compact">
+            {translateCopy("styleeditor.cssCanOnlyReferenceImagesInThisDraftImport")}</HelpHint>
         </div>
         <span className="c-assets-bytes" data-over={bytes > WORKSHOP_EDITOR_STYLE_MAX_BYTES || undefined}>
           {formatBytes(bytes)} / {formatBytes(WORKSHOP_EDITOR_STYLE_MAX_BYTES)}
@@ -625,8 +626,8 @@ export function AssetStylesWorkspace({
       <header className="c-assets__head">
         <div className="c-assets__title-row">
           <h2 className="c-assets__title" id="assets-title">{translateCopy("assetstylesworkspace.imagesAndStyles")}</h2>
-          <WorkshopHelpHint label={translateCopy("assetstylesworkspace.imagesAndStyles")}>
-            {translateCopy("assetstylesworkspace.uploadImagesOrEditCssStylesImagesCanBe")}</WorkshopHelpHint>
+          <HelpHint label={translateCopy("assetstylesworkspace.imagesAndStyles")}>
+            {translateCopy("assetstylesworkspace.uploadImagesOrEditCssStylesImagesCanBe")}</HelpHint>
         </div>
         <FeedbackHint label={translateCopy("assetstylesworkspace.imagesAndStyles")} message={renderedWorkspaceMessage} />
       </header>
@@ -635,8 +636,8 @@ export function AssetStylesWorkspace({
         <div className="c-panel__head">
           <div className="c-assets__title-row">
             <h3 className="c-panel__title" id="asset-upload-title">{translateCopy("assetstylesworkspace.uploadImage")}</h3>
-            <WorkshopHelpHint label={translateCopy("assetstylesworkspace.uploadImage")} size="compact">
-              {translateCopy("assetstylesworkspace.supportsJpegPngAndStaticWebpOneImageAt")}</WorkshopHelpHint>
+            <HelpHint label={translateCopy("assetstylesworkspace.uploadImage")} size="compact">
+              {translateCopy("assetstylesworkspace.supportsJpegPngAndStaticWebpOneImageAt")}</HelpHint>
           </div>
         </div>
         <div className="c-panel__body c-assets-upload" onPaste={handlePaste}>
@@ -787,8 +788,8 @@ export function AssetStylesWorkspace({
         <div className="c-panel__head">
           <div className="c-assets__title-row">
             <h3 className="c-panel__title" id="styles-title">{translateCopy("assetstylesworkspace.cssStyles")}</h3>
-            <WorkshopHelpHint label={translateCopy("assetstylesworkspace.cssStyles")} size="compact">
-              {translateCopy("assetstylesworkspace.stylesLoadInListOrderDragThemOrUse")}</WorkshopHelpHint>
+            <HelpHint label={translateCopy("assetstylesworkspace.cssStyles")} size="compact">
+              {translateCopy("assetstylesworkspace.stylesLoadInListOrderDragThemOrUse")}</HelpHint>
           </div>
           <span className="c-panel__meta">{styleItems.length} {translateCopy("assetstylesworkspace.files")}</span>
         </div>

@@ -23,7 +23,7 @@ import { ConsumerMissingContent } from '@/modules/registry/ui/client/ConsumerMis
 import type { WorkshopRegistrySnapshotFailureReason } from '@/modules/registry/client';
 import { ReviewDataFailure } from '@/modules/review/ui/client/review-data-failure';
 import { ReviewInlineDataState } from '@/modules/review/ui/client/inline-data-state';
-import { WorkshopStaleData } from '@/modules/shell/ui/WorkshopStaleData';
+import { StaleData } from '@/modules/shell/ui/StaleData';
 import { WorkshopBrowserAuthProvider } from '@/modules/shell/ui/useWorkshopBrowserAuth';
 
 import { cases } from './cases';
@@ -119,9 +119,9 @@ function SelectedError() {
     case 'consumer-not-found': return <ConsumerMissingContent />;
     case 'review-inline-section':
     case 'review-inline-publication': return <div className="error-fixture-partial"><ReviewInlineDataState error={fixtureError} kind={id === 'review-inline-section' ? 'section' : 'publication'} onRetry={retry} /></div>;
-    case 'stale-data': return <div className="error-fixture-partial"><WorkshopStaleData error={dataError('unavailable')} onRetry={retry}>
+    case 'stale-data': return <div className="error-fixture-partial"><StaleData error={dataError('unavailable')} onRetry={retry}>
       <section className="c-panel"><div className="c-panel__body"><label htmlFor="fixture-retained-input">{t('retainedInput')}</label><input className="c-input" id="fixture-retained-input" defaultValue="Fixture draft input" /><button type="button" className="c-button">{t('save')}</button></div></section>
-    </WorkshopStaleData></div>;
+    </StaleData></div>;
     default:
       if (id.startsWith('registry-')) return <ConsumerMissingContent unavailable failureReason={registryReasons[id.slice(9)]} failureId={fixtureFailureId} onRetry={retry} />;
       return <ReviewDataFailure error={dataError(id.startsWith('auth-') ? 'authentication' : id.slice(5))} onRetry={retry} returnTo="/workshop/review" />;
