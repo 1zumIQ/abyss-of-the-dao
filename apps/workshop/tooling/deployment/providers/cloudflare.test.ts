@@ -27,6 +27,7 @@ import {
   cloudflareRuntimeVariableNames,
   materializeCloudflareDeploymentConfig,
   parseCloudflareDeploymentInput,
+  parseCloudflareDeployedVersion,
   runCloudflareDeploymentWithRegistryHook,
 } from './cloudflare';
 import {
@@ -35,6 +36,25 @@ import {
 
 const ACCOUNT_ID = 'a'.repeat(32);
 const PRODUCTION_FLAGSHIP_APP_ID = '9ab359df-7abb-4e57-862f-e9fa367f6ce4';
+
+describe('Cloudflare release identity', () => {
+  it('uses the latest deployed version from appended Wrangler output', () => {
+    const version = '0d83acf4-bdf1-4ade-8d68-c93527df7c4e';
+    expect(parseCloudflareDeployedVersion([
+      JSON.stringify({ type: 'wrangler-session', version: 1 }),
+      JSON.stringify({ type: 'deploy', version: 1, version_id: '843f7182-837e-4416-a12a-7d3b7c0a3c97' }),
+      JSON.stringify({ type: 'deploy', version: 1, version_id: version }),
+      '',
+    ].join('\n'))).toBe(version);
+  });
+
+  it.each([
+    { type: 'version-upload', version_id: '0d83acf4-bdf1-4ade-8d68-c93527df7c4e' },
+    { type: 'deploy', version_id: 'invalid' },
+  ])('does not record an upload or invalid version as a deployment', (record) => {
+    expect(() => parseCloudflareDeployedVersion(JSON.stringify(record))).toThrow();
+  });
+});
 
 function browserBuildEnvironment(): Record<string, string> {
   return {

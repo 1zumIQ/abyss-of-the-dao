@@ -1,5 +1,6 @@
 import { constants } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import {
   access,
   mkdtemp,
@@ -16,6 +17,7 @@ import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   prepareSentrySourceMaps,
   readSentryUploadConfiguration,
+  recordSentryRelease,
   SENTRY_SOURCE_MAPS_ENV,
   uploadSentrySourceMaps,
 } from '@daoyuan/cli/sentry';
@@ -752,31 +754,71 @@ export async function publishCloudflareWorkersBuildArtifact(
     context.projectRoot,
     context.environment,
   );
+  const sentryConfiguration = await readSentryUploadConfiguration(
+    context.monorepoRoot, target, context.environment,
+  );
   await uploadSentrySourceMaps(
     join(context.projectRoot, '.sentry-sourcemaps'),
-    await readSentryUploadConfiguration(context.monorepoRoot, target, context.environment),
+    sentryConfiguration,
   );
-  await runCloudflareDeploymentWithRegistryHook(
-    action === 'deploy',
-    () => prepareWorkshopRegistryDeploymentHook({
-      accountId: context.environment.CLOUDFLARE_ACCOUNT_ID ?? '',
-      apiToken: context.environment.CLOUDFLARE_API_TOKEN,
-      target,
-    }),
-    () => context.runCommand(
-      resolve(context.projectRoot, 'node_modules/.bin/wrangler'),
-      cloudflareWorkersDeployArguments(context.projectRoot, action),
-      {
-        cwd: context.projectRoot,
-        environment: Object.assign({ ...context.environment }, {
-          CLOUDFLARE_ENV: '',
-          CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
-          CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
-          WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs'),
-        }),
-      },
-    ),
-  );
+  if (action === 'deploy' && execFileSync(
+    'git', ['rev-parse', '--is-shallow-repository'],
+    { cwd: context.monorepoRoot, encoding: 'utf8' },
+  ).trim() === 'true') {
+    await context.runCommand('git', ['fetch', '--unshallow'], {
+      cwd: context.monorepoRoot, environment: { ...context.environment },
+    });
+  }
+  // Workers Builds consumes this output too; retain its configured destination.
+  const inheritedOutput = context.environment.WRANGLER_OUTPUT_FILE_PATH;
+  const inheritedDirectory = context.environment.WRANGLER_OUTPUT_FILE_DIRECTORY;
+  const outputPath = resolve(context.projectRoot, inheritedOutput || join(
+    inheritedDirectory || tmpdir(), `wrangler-output-${randomUUID()}.json`,
+  ));
+  try {
+    await runCloudflareDeploymentWithRegistryHook(
+      action === 'deploy',
+      () => prepareWorkshopRegistryDeploymentHook({
+        accountId: context.environment.CLOUDFLARE_ACCOUNT_ID ?? '',
+        apiToken: context.environment.CLOUDFLARE_API_TOKEN,
+        target,
+      }),
+      () => context.runCommand(
+        resolve(context.projectRoot, 'node_modules/.bin/wrangler'),
+        cloudflareWorkersDeployArguments(context.projectRoot, action),
+        {
+          cwd: context.projectRoot,
+          environment: Object.assign({ ...context.environment }, {
+            CLOUDFLARE_ENV: '',
+            CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+            CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+            WRANGLER_LOG_PATH: join(tmpdir(), 'daoyuan-wrangler-logs'),
+            ...(action === 'deploy' ? { WRANGLER_OUTPUT_FILE_PATH: outputPath } : {}),
+          }),
+        },
+      ),
+    );
+    if (action === 'deploy') {
+      try {
+        const version = parseCloudflareDeployedVersion(await readFile(outputPath, 'utf8'));
+        await recordSentryRelease(sentryConfiguration, version, target);
+      } catch (cause) {
+        throw new Error('Worker was deployed, but Sentry release tracking failed', { cause });
+      }
+    }
+  } finally {
+    if (!inheritedOutput && !inheritedDirectory) await rm(outputPath, { force: true });
+  }
+}
+
+/** Wrangler's deployed version is the SDK's existing CF_VERSION_METADATA release. */
+export function parseCloudflareDeployedVersion(output: string): string {
+  const schema = z.object({ type: z.literal('deploy'), version_id: z.uuid() });
+  for (const line of output.trim().split('\n').reverse()) {
+    const result = schema.safeParse(JSON.parse(line) as unknown);
+    if (result.success) return result.data.version_id;
+  }
+  throw new Error('Wrangler output does not identify a deployed Worker version');
 }
 
 export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
