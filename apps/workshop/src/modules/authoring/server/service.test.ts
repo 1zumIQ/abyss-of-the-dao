@@ -171,46 +171,6 @@ describe('Workshop authoring service', () => {
     });
   });
 
-  it('validates first relation targets through the trusted catalog before Draft mutation', async () => {
-    const targetCalls: string[][] = [];
-    const service = createWorkshopAuthoringService(
-      persistenceWith(),
-      undefined,
-      undefined,
-      {
-        async areAvailableTargets(_transaction, targetIds) {
-          targetCalls.push([...targetIds]);
-          return true;
-        },
-      },
-    );
-    const command = {
-      schemaVersion: 1 as const,
-      data: {
-        draftId: ids[2],
-        expectedRevision: 0,
-        dependencies: { 'dlc:daoyuan.snow': '^1.0.0' },
-        conflicts: { 'mod:pub_v1_0123456789abcdef0123456789abcdef.storm': '*' },
-      },
-    };
-
-    await expect(service.updateRelations(actor, transaction, command)).resolves
-      .toMatchObject({ revision: 1 });
-    expect(targetCalls).toEqual([[
-      'dlc:daoyuan.snow',
-      'mod:pub_v1_0123456789abcdef0123456789abcdef.storm',
-    ]]);
-
-    const unavailable = createWorkshopAuthoringService(
-      persistenceWith(),
-      undefined,
-      undefined,
-      { areAvailableTargets: async () => false },
-    );
-    await expect(unavailable.updateRelations(actor, transaction, command)).rejects
-      .toMatchObject({ code: 'RELATION_TARGET_UNAVAILABLE' });
-  });
-
   it('binds prepared asset references and the current actor to one persistence mutation', async () => {
     const assetId = `asset_${ids[0]}`;
     const references = {

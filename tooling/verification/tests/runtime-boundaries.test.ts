@@ -268,6 +268,21 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     forbiddenImports: ['postcss', 'postcss-value-parser'],
   },
   {
+    group: 'G4',
+    boundary: 'relations mutation stays outside package deletion cleanup and the aggregate',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/relations/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/modules/authoring/server/drizzle-publication-cleanup.ts',
+      'apps/workshop/src/modules/authoring/server/drizzle-registry-cleanup.ts',
+      ...oldAuthoringAggregateFiles,
+      'apps/workshop/src/modules/content/server/resource-references/',
+      'apps/workshop/src/platform/maintenance/',
+    ],
+    forbiddenImports: ['postcss', 'postcss-value-parser'],
+  },
+  {
     group: 'G5',
     boundary: 'DB-only Review reads stay outside Blob, decisions, Validation execution, and Publication',
     entryFiles: [

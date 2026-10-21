@@ -5,13 +5,8 @@ import {
   createNextVersionDraftCommandSchemaV1,
   deleteUnpublishedPackageBodySchemaV1,
   deleteUnpublishedPackageCommandSchemaV1,
-  workshopDraftIdSchema,
   workshopPackageRecordIdSchema,
 } from '@/modules/authoring/domain/contracts';
-import {
-  updateDraftRelationsBodySchemaV1,
-  updateDraftRelationsCommandSchemaV1,
-} from '@/modules/authoring/domain/section-mutations';
 import type { WorkshopAuthoringRequestService } from '@/modules/authoring/server/request-service';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
@@ -24,7 +19,6 @@ import {
   workshopAuthoringHttpError,
   workshopCreatedNextVersionDraftHttpResponseSchemaV1,
   workshopDeletedUnpublishedPackageHttpResponseSchemaV1,
-  workshopSavedAuthoringDraftHttpResponseSchemaV1,
 } from './http';
 import {
   assembleAuthoringCommand,
@@ -46,7 +40,6 @@ import {
 const packageParametersSchema = z.strictObject({
   packageRecordId: workshopPackageRecordIdSchema,
 });
-const draftParametersSchema = z.strictObject({ draftId: workshopDraftIdSchema });
 
 export type WorkshopAuthoringHandlerDependencies = Readonly<{
   getRequestService: () => WorkshopAuthoringRequestService;
@@ -142,53 +135,9 @@ export function createWorkshopAuthoringHttpHandlers(
     }
   }
 
-  async function updateRelations(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    try {
-      const parsed = await runFailurePhase('request_decode', () => readAuthoringCommand(
-        request,
-        'PUT',
-        updateDraftRelationsBodySchemaV1,
-        dependencies.environment,
-        'updateRelations',
-      ));
-      if (!parsed.ok) return parsed.response;
-      const parameters = await readWorkshopRouteParameters(params, draftParametersSchema);
-      if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-      const command = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
-        updateDraftRelationsCommandSchemaV1,
-        parsed.command,
-        parameters,
-      ));
-      const service = runFailurePhaseSync(
-        'runtime_initialization', () => dependencies.getRequestService(),
-      );
-      const result = await service.updateRelations(
-        request,
-        command,
-        dependencies.environment,
-      );
-      return workshopBrowserJsonResponse(workshopSavedAuthoringDraftHttpResponseSchemaV1, {
-        schemaVersion: WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
-        data: result,
-      }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'authoring',
-        'updateRelations',
-        projectWorkshopAuthoringHttpError,
-        request,
-      );
-    }
-  }
-
   return Object.freeze({
     createNextVersion,
     deleteUnpublishedPackage,
-    updateRelations,
   });
 }
 
