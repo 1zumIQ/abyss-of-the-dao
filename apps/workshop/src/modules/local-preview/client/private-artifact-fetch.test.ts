@@ -328,7 +328,27 @@ describe('Workshop private artifact client', () => {
       fetch: async () => response(bytes, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
       now: () => Date.parse('2026-07-24T12:00:00.000Z'),
     });
-    await expect(client.download(data)).rejects.toMatchObject({ reason: 'verification-failed', stage, detail });
+    await expect(client.download(data)).rejects.toMatchObject({
+      reason: 'verification-failed', stage, detail,
+      ...(_label === 'length' ? { diagnostic: { declaredBytes: bytes.byteLength } } : {}),
+    });
+  });
+
+  it.each(['02', '9007199254740992'])('does not report invalid Content-Length %s as a measured size', async (length) => {
+    const data = await fixture();
+    const client = createWorkshopPrivateArtifactClient({
+      origin,
+      fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
+      fetch: async () => {
+        const artifact = response(data.artifactBytes, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE);
+        artifact.headers.set('Content-Length', length);
+        return artifact;
+      },
+      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+    });
+    const failure = await client.download(data).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ stage: 'artifact', detail: 'byte-length' });
+    expect((failure as WorkshopPrivateArtifactReadError).diagnostic).not.toHaveProperty('declaredBytes');
   });
 
   it('never includes the signed URL in public errors', async () => {
@@ -592,6 +612,18 @@ describe('Workshop private artifact client', () => {
       expect(caller.signal.aborted).toBe(false);
       const failure = await outcome;
       if (!(failure instanceof WorkshopPrivateArtifactReadError)) throw new Error('Expected safe timeout failure');
+      expect(failure.diagnostic).toEqual({
+        readStage: 'artifact',
+        deadlineMs: 25,
+        expectedBytes: data.artifactBytes.byteLength,
+        maximumBytes: data.artifactBytes.byteLength,
+        declaredBytes: data.artifactBytes.byteLength,
+        receivedBytes: 0,
+        packageId: data.release.packageId,
+        version: data.release.version,
+        artifactBytes: data.artifactBytes.byteLength,
+        releaseDocumentBytes: data.releaseDocumentBytes.byteLength,
+      });
       expect(failure.failureId).toEqual(expect.any(String));
       expect(console.error).toHaveBeenCalledExactlyOnceWith(
         expect.stringContaining(failure.failureId!), failure,

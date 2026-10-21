@@ -218,8 +218,8 @@ export async function listOperations(
           }
         : null,
     });
-  } catch {
-    return failure('data_integrity');
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
 }
 
@@ -255,8 +255,8 @@ export async function readStatus(
 
   try {
     decodePlan(publication);
-  } catch {
-    return failure('data_integrity');
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
   // Database failures must reach the caller as infrastructure failures, rather
   // than being misclassified as corrupt persisted data by the decoder below.
@@ -340,8 +340,8 @@ export async function readStatus(
       createdAt: iso(publication.createdAt),
       updatedAt: projection.updatedAt,
     }));
-  } catch {
-    return failure('data_integrity');
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
 }
 
@@ -353,8 +353,8 @@ export async function registerManualRetry(
   if (!publication) return failure('not_found');
   try {
     decodePlan(publication);
-  } catch {
-    return failure('data_integrity');
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
 
   const [globallyExisting] = await transaction.select().from(
@@ -553,8 +553,8 @@ export async function claimAttempt(
   // acquiring a generation.
   try {
     decodePlan(publication);
-  } catch {
-    return failure('data_integrity');
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
 
   const generation = publication.leaseGeneration + 1;

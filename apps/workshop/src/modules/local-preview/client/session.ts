@@ -11,7 +11,7 @@ import { isLocalSnapshotDecodeError } from '@/modules/local-preview/domain/error
 import type {
   LocalPreviewClosureBudgetNameV1,
 } from '@/modules/local-preview/domain';
-import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
+import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
 import { RegistrySnapshotFreshnessError } from '@/modules/registry/domain';
 import {
   WorkshopRegistrySnapshotUnavailableError,
@@ -55,6 +55,7 @@ import {
   WorkshopPreviewWorkerProtocolError,
   WorkshopPreviewWorkerRuntimeError,
   WorkshopTavernApplyPlanError,
+  type WorkshopPreviewActionWorkload,
 } from './errors';
 
 const workshopPreviewRegistrySnapshotSourceSchemaV1 = z.enum([
@@ -109,8 +110,16 @@ export class WorkshopPreviewReleaseDocumentReadError extends Error {
       actual: number;
       limit: number;
     }>,
+    options?: ErrorOptions,
+    readonly workload?: Readonly<{
+      documentCount: number;
+      totalBytes: number;
+      completedDocumentCount: number;
+      completedBytes: number;
+      concurrency: number;
+    }>,
   ) {
-    super('Workshop preview ReleaseDocument could not be read safely');
+    super('Workshop preview ReleaseDocument could not be read safely', options);
     this.name = 'WorkshopPreviewReleaseDocumentReadError';
   }
 }
@@ -216,10 +225,11 @@ type PendingResolutionAction = Readonly<{
   reject(error: Error): void;
 }>;
 
-type PendingAction =
+type PendingAction = (
   | PendingStateAction
   | PendingFetchPlanAction
-  | PendingResolutionAction;
+  | PendingResolutionAction
+) & Readonly<{ workload: WorkshopPreviewActionWorkload }>;
 
 type WorkshopLocalPreviewDetailSuccessV1 = Extract<
   WorkshopLocalPreviewDetailResponse,
@@ -373,9 +383,9 @@ function cardReadFailure(
     mapLocalSnapshotDecodeErrorToWorkerFailure(error),
     { cause: error },
   );
-  failure.failureId = reportCaughtWorkshopBrowserFailure(failure, {
-    subsystem: 'local-preview',
-    operation,
+  failure.failureId = reportWorkshopClientFailure(failure, {
+    subsystem: 'session',
+    operation: operation === 'read card file' ? 'read_card_file' : 'read_card_bytes',
   });
   return failure;
 }
@@ -403,9 +413,9 @@ function workerFailureFromErrorCode(
   return mapWorkshopPreviewWorkerErrorCodeToFailure(code);
 }
 
-function transferableBuffers(
+function workerRequestBytes(
   request: WorkshopPreviewWorkerRequest,
-): readonly Transferable[] {
+): readonly Uint8Array[] {
   const bytes: Uint8Array[] = [];
   if (request.kind === 'bootstrap-registry') {
     bytes.push(request.descriptorBytes, request.indexBytes);
@@ -419,9 +429,7 @@ function transferableBuffers(
   ) {
     bytes.push(...request.documents.map((document) => document.bytes));
   }
-  return bytes
-    .map(({ buffer }) => buffer)
-    .filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer);
+  return bytes;
 }
 
 function defaultLifecycleTarget(): WorkshopPreviewLifecycleTarget | null {
@@ -484,12 +492,15 @@ export class WorkshopPreviewSession {
     this.#endFromWorkerFailure(new WorkshopPreviewWorkerRuntimeError(
       errorEvent?.error != null ? 'worker-runtime' : 'worker-load',
       errorEvent === undefined ? undefined : { cause: errorEvent.error ?? errorEvent.message },
+      this.#pending?.workload,
     ));
   };
 
   readonly #onWorkerMessageError = (_event: MessageEvent<unknown>): void => {
     this.#endFromWorkerFailure(new WorkshopPreviewWorkerRuntimeError(
       'worker-communication',
+      undefined,
+      this.#pending?.workload,
     ));
   };
 
@@ -1205,6 +1216,20 @@ export class WorkshopPreviewSession {
       sessionRevision,
       actionId,
     } as WorkshopPreviewWorkerRequest);
+    const bytes = workerRequestBytes(request.data);
+    const pendingContext = {
+      sessionRevision,
+      actionId,
+      workload: {
+        requestKind: payload.kind,
+        ...(bytes.length > 0
+          ? { inputBytes: bytes.reduce((total, input) => total + input.byteLength, 0) }
+          : {}),
+        ...(payload.kind === 'complete-release-documents'
+          || payload.kind === 'complete-actual-release-documents'
+          ? { documentCount: payload.documents.length } : {}),
+      },
+    };
     this.#setState(checkingState(this.#state));
 
     const completion = new Promise<
@@ -1214,29 +1239,27 @@ export class WorkshopPreviewSession {
         this.#pending = expected === 'state'
           ? {
             expected,
-            sessionRevision,
-            actionId,
+            ...pendingContext,
             resolve: resolve as PendingStateAction['resolve'],
             reject,
           }
           : expected === 'release-document-fetch-plan'
             ? {
                 expected,
-                sessionRevision,
-                actionId,
+                ...pendingContext,
                 resolve: resolve as PendingFetchPlanAction['resolve'],
                 reject,
               }
             : {
               expected,
-              sessionRevision,
-              actionId,
+              ...pendingContext,
               resolve: resolve as PendingResolutionAction['resolve'],
               reject,
             };
       },
     );
-    worker.postMessage(request, transferableBuffers(request.data));
+    worker.postMessage(request, bytes.map(({ buffer }) => buffer)
+      .filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer));
     return completion;
   }
 
@@ -1259,6 +1282,7 @@ export class WorkshopPreviewSession {
         pending.reject(new WorkshopTavernApplyPlanError(
           tavernResponse.code,
           tavernResponse.reason,
+          { cause: tavernResponse.exception },
         ));
       } else {
         pending.resolve(tavernResponse);
@@ -1289,11 +1313,11 @@ export class WorkshopPreviewSession {
         return;
       }
       if (detailResponse.status === 'error') {
-        this.#finishLocalPreviewDetail(
-          detailResponse.requestId,
-          pending,
-          new WorkshopLocalPreviewDetailError(detailResponse.code),
-        );
+        const error = new WorkshopLocalPreviewDetailError(detailResponse.code, { cause: detailResponse.exception });
+        if (detailResponse.code === 'INTERNAL') {
+          reportWorkshopClientFailure(error, { subsystem: 'session', operation: 'preview_detail' });
+        }
+        this.#finishLocalPreviewDetail(detailResponse.requestId, pending, error);
         return;
       }
       if (!localPreviewDetailMatchesExpectation(
@@ -1373,8 +1397,18 @@ export class WorkshopPreviewSession {
     }
     if (response.kind === 'error') {
       this.#setState(incompleteState(this.#state, response.failure));
+      const projection = this.#state.projection;
       pending.reject(new WorkshopPreviewWorkerActionError(response.failure, {
         cause: response.failure.exception,
+      }, {
+        ...pending.workload,
+        projectionAtFailure: {
+          kind: projection.kind,
+          graphNodeCount: projection.graph.nodes.length,
+          graphEdgeCount: projection.graph.edges.length,
+          packageCount: projection.packages.length,
+          ...(projection.closure === null ? {} : { closure: projection.closure }),
+        },
       }));
       return;
     }
@@ -1501,8 +1535,15 @@ export class WorkshopPreviewSession {
 
   #endFromWorkerFailure(error: Error): void {
     if (this.#terminated) return;
+    // A pending main action reports this error through its UI owner; report
+    // here only when detail requests are the sole callers left to observe it.
+    if (this.#pending === null && this.#pendingLocalPreviewDetails.size > 0) {
+      reportWorkshopClientFailure(error, { subsystem: 'session', operation: 'preview_detail' });
+    }
     this.#pending?.reject(error);
     this.#pending = null;
+    this.#rejectAllLocalPreviewDetails(error);
+    this.#rejectAllTavernApplyPlans(error);
     this.dispose();
   }
 

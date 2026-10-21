@@ -19,6 +19,7 @@ import type { WorkshopActor } from '@/modules/identity/domain';
 export type PersistenceFailure = Readonly<{
   ok: false;
   code: WorkshopAuthoringErrorCode;
+  cause?: unknown;
 }>;
 
 export type PersistenceResult<Value> = Readonly<{
@@ -58,7 +59,7 @@ export function unwrapWorkshopAuthoringPersistenceResult<Value>(
   result: PersistenceResult<Value>,
 ): Value {
   if (result.ok) return result.value;
-  throw new WorkshopAuthoringError(result.code, failureMessages[result.code]);
+  throw new WorkshopAuthoringError(result.code, failureMessages[result.code], { cause: result.cause });
 }
 
 export type CreatePackageDraftRecord = Readonly<{

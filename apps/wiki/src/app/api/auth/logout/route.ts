@@ -6,6 +6,7 @@ import {
   authServiceUnavailable,
   clearAuthCookies,
   readAuthSessionRuntimeConfig,
+  logAuthRequestFailure,
 } from '@/modules/auth/server';
 
 export const runtime = 'nodejs';
@@ -15,12 +16,14 @@ export function POST(request: Request) {
   if (!evaluateBrowserWriteAttestation(request).ok) {
     return authError('FORBIDDEN', 403);
   }
+  let stage = 'config';
   try {
     const config = readAuthSessionRuntimeConfig();
+    stage = 'clear_cookies';
     const response = new NextResponse(null, { status: 204, headers: AUTH_NO_STORE_HEADERS });
     clearAuthCookies(response, config, 'primary', 'embed');
     return response;
-  } catch {
-    return authServiceUnavailable();
+  } catch (error) {
+    return authServiceUnavailable(logAuthRequestFailure('logout', stage, error));
   }
 }

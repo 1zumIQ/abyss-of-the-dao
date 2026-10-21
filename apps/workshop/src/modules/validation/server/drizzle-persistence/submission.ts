@@ -351,8 +351,8 @@ export async function loadSubmissionCandidate(
         revision: candidateRow.snapshotRevision,
         sourceDraftHash: candidateRow.snapshotSourceDraftHash,
       });
-    } catch {
-      return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+    } catch (cause) {
+      return failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, cause);
     }
     if (
       snapshot.sourceDraftHash !== record.target.sourceDraftHash
@@ -372,8 +372,8 @@ export async function loadSubmissionCandidate(
         run.reportEnvelope,
         run.reportHash,
       ).envelope.data;
-    } catch {
-      return failure('VALIDATION_INFRASTRUCTURE_FAILED');
+    } catch (cause) {
+      return failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, cause);
     }
     if (
       report.status !== 'completed'

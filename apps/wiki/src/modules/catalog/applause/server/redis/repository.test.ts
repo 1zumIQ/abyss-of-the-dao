@@ -69,13 +69,21 @@ describe('RedisApplauseRepository', () => {
     expect(hmget).toHaveBeenCalledTimes(1);
   });
 
-  it('fails the complete weekly read when Redis is unavailable', async () => {
+  it.each(['weekly', 'full', 'write'] as const)('keeps workload counts and the original cause when the %s batch fails', async (operation) => {
+    const cause = new Error('redis unavailable');
+    const fail = async () => { throw cause; };
     const store = repository({
-      hmget: async () => { throw new Error('redis unavailable'); },
-    } as never, 'preview');
+      hmget: fail,
+    } as never, 'preview', () => 0, fail);
 
-    await expect(store.readWeeklyRankings([1], periods.week))
-      .rejects.toThrow('Applause storage operation failed');
+    const result = operation === 'weekly' ? store.readWeeklyRankings([1, 2], periods.week)
+      : operation === 'full' ? store.readRankings([1, 2], periods)
+        : store.apply([{ characterId: 1, delta: 2 }, { characterId: 2, delta: 1 }], periods, context);
+    await expect(result).rejects.toMatchObject({
+      message: 'Applause storage operation failed', cause,
+      workload: operation === 'write' ? { characterCount: 2 }
+        : { characterCount: 2, fieldCount: operation === 'weekly' ? 2 : 10 },
+    });
   });
 
   it('reads all five counters for every ranked character atomically with one HMGET', async () => {
@@ -136,6 +144,21 @@ describe('RedisApplauseRepository', () => {
       'applause:v2:preview:rl:account-day:v1:account-hmac',
     ], [encodeApplauseQuotaCommand()]);
     expect(hmget).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { failure: 'transport', characterId: undefined, characterCount: 0 },
+    { failure: 'decode', characterId: 7, characterCount: 1 },
+  ] as const)('keeps quota request scale after a $failure failure', async ({ failure, characterId, characterCount }) => {
+    const cause = new Error('quota read unavailable');
+    const store = repository({} as never, 'preview', () => 0, undefined, async () => {
+      if (failure === 'transport') throw cause;
+      return { invalid: true };
+    });
+    await expect(store.readQuota('account-hmac', characterId)).rejects.toMatchObject({
+      workload: { characterCount },
+      cause: failure === 'transport' ? cause : expect.any(Error),
+    });
   });
 
   it('uses one atomic script execution for write admission and the complete count batch', async () => {

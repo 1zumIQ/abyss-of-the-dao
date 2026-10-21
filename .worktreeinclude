@@ -1,4 +1,4 @@
-# Gitignored local configuration copied into Codex-managed worktrees.
+# Gitignored local configuration copied into Codex- and Claude-managed worktrees.
 # List files explicitly; setup-worktree.sh also uses these paths for fallback copies.
 apps/wiki/.env.local
 apps/wiki/.env.cloudflare.preview

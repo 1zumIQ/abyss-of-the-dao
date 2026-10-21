@@ -50,7 +50,7 @@ import {
 import {
   reportWorkshopClientFailure,
   reportWorkshopClientWatermark,
-} from '@/platform/observability/client';
+} from '@/platform/observability/browser-reporter';
 import {
   loadBrowserWorkshopPreviewSession,
 } from './load-session';

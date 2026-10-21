@@ -1,8 +1,10 @@
-import { parseSentryDsn, readBrowserDiagnosticContext } from '@daoyuan/monitoring/sentry';
+import { parseSentryDsn, readBrowserDiagnosticContext, redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
+import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { readEmbedCapabilities } from '@/platform/embed';
 import type * as SentryBrowser from '@sentry/browser';
 
 import { WORKSHOP_TAVERN_RUNTIME_KEY, type WorkshopTavernRuntimeRegistration } from './contracts';
+import { readTavernWorkload } from './host-workload';
 
 type SentryModule = typeof import('./daoyuan-workshop-sentry.js');
 type SentryClient = InstanceType<SentryModule['BrowserClient']>;
@@ -21,7 +23,11 @@ const sanitizedEvents = new WeakMap<object, number>();
 
 const consentEpochTag = 'daoyuan.internal_consent_epoch';
 const bridgeKey = Symbol.for('daoyuan.workshop.tavern.sentry-reporter.v1');
-type ReporterBridge = (operation: string, error: unknown, actionId?: string, diagnostics?: Readonly<Record<string, unknown>>) => void;
+export type WorkshopTavernFailureDiagnostics = Readonly<Record<string, unknown>> & Readonly<{
+  diagnostic?: WorkshopTavernFailureDiagnostic;
+  partial?: boolean;
+}>;
+type ReporterBridge = (operation: string, error: unknown, actionId?: string, diagnostics?: WorkshopTavernFailureDiagnostics) => void;
 let ownedBridge: ReporterBridge | null = null;
 
 function removeOwnedBridge(): void {
@@ -105,17 +111,26 @@ function sanitizeTavernEvent(
   if (event.tags?.[consentEpochTag] !== String(consentEpoch)) return null;
   const tags = { ...event.tags };
   delete tags[consentEpochTag];
-  const approved: SentryBrowser.ErrorEvent = {
+  const contexts = { ...event.contexts };
+  const workload = contexts.tavern_workload;
+  const diagnostics = contexts.diagnostics;
+  delete contexts.client;
+  delete contexts.tavern;
+  delete contexts.tavern_workload;
+  delete contexts.diagnostics;
+  const approved: SentryBrowser.ErrorEvent = redactSentryEventUrlQueries({
     ...event,
     environment: configuredEnvironment,
     release: configuredRelease,
-    tags,
+    tags: { ...tags, 'daoyuan.app': 'scripts', 'daoyuan.runtime': 'tavern' },
     contexts: {
-      ...event.contexts,
       client: readBrowserDiagnosticContext(window),
       tavern: readTavernDiagnosticContext(),
+      ...(workload === undefined ? {} : { tavern_workload: workload }),
+      ...(diagnostics === undefined ? {} : { diagnostics }),
+      ...contexts,
     },
-  };
+  });
   sanitizedEvents.set(approved, consentEpoch);
   return approved;
 }
@@ -153,7 +168,7 @@ async function loadSentry(dsn: string): Promise<void> {
           flush: (timeout) => transport.flush(timeout),
         };
       },
-      integrations: [imported.linkedErrorsIntegration(), imported.extraErrorDataIntegration({ depth: 8 })],
+      integrations: [imported.linkedErrorsIntegration(), imported.linkedErrorDataIntegration()],
       normalizeDepth: 8,
       maxValueLength: 16_384,
       sendDefaultPii: false,
@@ -177,7 +192,7 @@ export function reportWorkshopTavernErrorToSentry(
   operation: string,
   error: unknown,
   actionId?: string,
-  diagnostics?: Readonly<Record<string, unknown>>,
+  diagnostics?: WorkshopTavernFailureDiagnostics,
 ): void {
   const dsn = configuredDsn;
   if (dsn === null) {
@@ -195,6 +210,7 @@ export function reportWorkshopTavernErrorToSentry(
   }
   if (!consentEnabled) return;
   const epoch = consentEpoch;
+  const workload = readTavernWorkload(window);
 
   const capture = (): void => {
     if (!consentEnabled || consentEpoch !== epoch || configuredDsn !== dsn
@@ -204,7 +220,15 @@ export function reportWorkshopTavernErrorToSentry(
       scope.setClient(client);
       scope.setTag(consentEpochTag, String(epoch));
       scope.setTag('workshop.operation', operation);
+      scope.setContext('tavern_workload', workload ?? { source: 'unavailable' });
       if (diagnostics !== undefined) scope.setContext('diagnostics', diagnostics);
+      if (diagnostics?.diagnostic !== undefined) {
+        const { stage, field, reason } = diagnostics.diagnostic;
+        scope.setTag('workshop.stage', stage);
+        if (field !== undefined) scope.setTag('workshop.field', field);
+        if (reason !== undefined) scope.setTag('workshop.reason', reason);
+      }
+      if (diagnostics?.partial !== undefined) scope.setTag('workshop.partial', diagnostics.partial);
       if (actionId !== undefined) {
         scope.setTag('workshop.action_id', actionId);
       }

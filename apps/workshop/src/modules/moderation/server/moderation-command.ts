@@ -40,7 +40,7 @@ type WorkshopModerationCommandPolicy<
   /** Returned to actors without moderation capability so existence stays hidden. */
   hiddenCode: FailureCode;
   integrityCode: FailureCode;
-  fail: (code: FailureCode) => Error;
+  fail: (code: FailureCode, options?: ErrorOptions) => Error;
   mutationSchema: z.ZodType<Mutation>;
   persistence: Persistence;
 }>;
@@ -82,7 +82,7 @@ export function createWorkshopModerationCommandFactory<
         command: decode(rawCommand),
         createOccurredAt: () => readOccurredAt(now),
       });
-      if (!result.ok) throw policy.fail(result.code);
+      if (!result.ok) throw policy.fail(result.code, { cause: result.cause });
       return Object.freeze({
         mutation: policy.mutationSchema.parse(result.value),
         registryRequestId: result.registryRequestId,

@@ -1,4 +1,5 @@
 import {
+  AUTH_FAILURE_ID_HEADER,
   dpopTokenExchangeErrorCodec,
   dpopTokenExchangeSuccessCodec,
   encodeDpopTokenExchangeError,
@@ -14,6 +15,7 @@ import {
 import {
   AUTH_NO_STORE_HEADERS,
   readDpopConsumerRuntimeConfig,
+  logAuthRequestFailure,
 } from '@/modules/auth/server';
 
 export const runtime = 'nodejs';
@@ -32,12 +34,14 @@ const ERROR_STATUS: Readonly<Record<DpopTokenExchangeError, number>> =
 function errorJson(
   error: DpopTokenExchangeError,
   retryAfterSeconds?: number,
+  failureId?: string,
 ): Response {
   const body = encodeDpopTokenExchangeError({ error });
   return Response.json(dpopTokenExchangeErrorCodec.currentSchema.parse(body), {
     status: ERROR_STATUS[error],
     headers: {
       ...AUTH_NO_STORE_HEADERS,
+      ...(failureId === undefined ? {} : { [AUTH_FAILURE_ID_HEADER]: failureId }),
       ...(error === 'rate-limited' && retryAfterSeconds
         ? { 'Retry-After': String(retryAfterSeconds) }
         : {}),
@@ -64,10 +68,15 @@ export async function POST(request: Request) {
       config,
       createRuntimeDpopSecurityRepository(config.environment),
     );
+    if (result.kind === 'error' && result.error === 'service-unavailable') {
+      return errorJson(result.error, result.retryAfterSeconds,
+        logAuthRequestFailure('exchange_dpop_token', 'exchange', result.cause));
+    }
     return result.kind === 'success'
       ? successJson(result.value)
       : errorJson(result.error, result.retryAfterSeconds);
-  } catch {
-    return errorJson('service-unavailable');
+  } catch (error) {
+    return errorJson('service-unavailable', undefined,
+      logAuthRequestFailure('exchange_dpop_token', 'exchange', error));
   }
 }

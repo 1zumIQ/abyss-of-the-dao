@@ -28,8 +28,8 @@ export type MaterializedOpeningDirectoryByteFetcher = (
 export type MaterializedOpeningDirectoryReader = () => Promise<string>;
 
 export class MaterializedOpeningDirectoryReadError extends Error {
-  constructor(readonly code: 'unavailable' | 'incompatible' | 'invalid-directory') {
-    super('Workshop opening directory cannot be read');
+  constructor(readonly code: 'unavailable' | 'incompatible' | 'invalid-directory', options?: ErrorOptions) {
+    super('Workshop opening directory cannot be read', options);
     this.name = 'MaterializedOpeningDirectoryReadError';
   }
 }
@@ -77,8 +77,8 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
   function assertFresh(snapshot: MaterializedRegistrySnapshot): void {
     try {
       assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now());
-    } catch {
-      throw new MaterializedOpeningDirectoryReadError('unavailable');
+    } catch (cause) {
+      throw new MaterializedOpeningDirectoryReadError('unavailable', { cause });
     }
   }
 
@@ -86,8 +86,8 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
     let snapshot: MaterializedRegistrySnapshot;
     try {
       snapshot = await options.loadSnapshot();
-    } catch {
-      throw new MaterializedOpeningDirectoryReadError('unavailable');
+    } catch (cause) {
+      throw new MaterializedOpeningDirectoryReadError('unavailable', { cause });
     }
     assertFresh(snapshot);
     if (snapshot.index.openingDirectory === null) {
@@ -100,8 +100,8 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
       const base = registryContentBaseUrlSchema.parse(snapshot.descriptor.contentBaseUrl);
       directoryUrl = new URL(locator.pathname, base).toString();
       if (directoryUrl !== `${base}${locator.pathname}`) throw new TypeError('Invalid locator');
-    } catch {
-      throw new MaterializedOpeningDirectoryReadError('invalid-directory');
+    } catch (cause) {
+      throw new MaterializedOpeningDirectoryReadError('invalid-directory', { cause });
     }
 
     let directory = verifiedDirectories.get(locator.sha256);
@@ -115,8 +115,8 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
             bytes = await options.fetchBytes(directoryUrl, {
               cache: 'force-cache', expectedByteLength: identity.byteLength,
             });
-          } catch {
-            throw new MaterializedOpeningDirectoryReadError('unavailable');
+          } catch (cause) {
+            throw new MaterializedOpeningDirectoryReadError('unavailable', { cause });
           }
           try {
             return await verifyOpeningDirectoryCanonicalBytes(bytes, identity);
@@ -124,6 +124,7 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
             throw new MaterializedOpeningDirectoryReadError(
               error instanceof UnsupportedRegistryWireSchemaVersionError
                 ? 'incompatible' : 'invalid-directory',
+              { cause: error },
             );
           }
         })();

@@ -15,6 +15,17 @@ afterEach(() => {
 
 describe('Workshop validation admission guidance', () => {
   it.each([
+    { method: 'GET', status: 200, name: 'WorkshopDataError', kind: 'decode' },
+    { method: 'GET', status: 503, name: 'WorkshopDataError', kind: 'http' },
+    { method: 'POST', status: 503, name: 'DraftMutationRequestError', uncertain: true },
+  ])('preserves the JSON cause for $method HTTP $status', async ({ method, status, ...failure }) => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('upstream unavailable', { status }));
+
+    await expect(requestData('/workshop/api/drafts/draft', z.unknown(), { method }))
+      .rejects.toMatchObject({ ...failure, cause: expect.any(SyntaxError) });
+  });
+
+  it.each([
     ['VALIDATION_RATE_LIMITED', 429, "Too many validation requests"],
     ['VALIDATION_CAPACITY_EXCEEDED', 429, "queued or running"],
     ['VALIDATION_SNAPSHOT_QUOTA_EXCEEDED', 409, "Not enough validation quota"],

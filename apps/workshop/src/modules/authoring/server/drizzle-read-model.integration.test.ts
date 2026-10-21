@@ -1743,6 +1743,32 @@ describe('Workshop authoring private read models', () => {
       },
     });
 
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_validation_runs set report_envelope = $1::jsonb
+      where validation_run_id = $2
+    `, [JSON.stringify({ schemaVersion: 1, data: {} }), ids.validationRun]));
+    await expect(inTransaction((transaction) => readModel.readEditorShell(
+      transaction, owner, ids.activeDraft,
+    ))).rejects.toMatchObject({
+      code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED', cause: expect.any(Error),
+    });
+
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_validation_snapshots
+      set content_envelope = jsonb_set(content_envelope, '{data,revision}', 'null')
+      where snapshot_id = $1
+    `, [ids.snapshot]));
+    await expect(inTransaction((transaction) => readModel.readEditorShell(
+      transaction, owner, ids.activeDraft,
+    ))).rejects.toMatchObject({
+      code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED',
+      cause: { code: 'SNAPSHOT_LINEAGE_MISMATCH' },
+    });
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_validation_snapshots set content_envelope = $1::jsonb
+      where snapshot_id = $2
+    `, [JSON.stringify(encodedSnapshot.envelope), ids.snapshot]));
+
     const mismatchedReport = encodeValidationExecutionReport({
       ...failedReport.envelope.data,
       catalogHash: 'a'.repeat(64),
@@ -1820,6 +1846,35 @@ describe('Workshop authoring private read models', () => {
     expect(JSON.stringify(shell?.rejection)).not.toContain('submissionId');
     expect(JSON.stringify(shell?.rejection)).not.toContain('detailsHash');
   });
+
+  it.each(['schema', 'hash'] as const)(
+    'preserves the specific rejected decision %s failure in the editor',
+    async (invalid) => {
+      const details = invalid === 'schema'
+        ? { schemaVersion: 1, data: { outcome: 'rejected', reason: 'Needs changes', feedback: [{}] } }
+        : reviewDecisionDetailsCodec.encode({ outcome: 'rejected', reason: 'Needs changes', feedback: [] });
+      await withReplicaFixtureWrites(database, async () => {
+        await insertRejectedSubmissionEvidence({
+          detailsEnvelope: details,
+          detailsHash: invalid === 'hash' ? 'a'.repeat(64) : sha256CanonicalJson(details).sha256,
+          contentHash: 'f'.repeat(64),
+        });
+        await database.query(`
+          update workshop_package_version_workflows
+          set revised_from_submission_id = $1 where work_item_id = $2
+        `, [ids.submission, ids.activeWorkItem]);
+      });
+
+      await expect(inTransaction((transaction) => readModel.readEditorShell(
+        transaction, owner, ids.activeDraft,
+      ))).rejects.toMatchObject({
+        code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED',
+        ...(invalid === 'schema'
+          ? { cause: { name: 'ZodError', issues: expect.any(Array) } }
+          : { message: 'Workshop review decision hash does not match' }),
+      });
+    },
+  );
 
   it('fails closed on an invalid Draft payload even when its hash and size match', async () => {
     const current = await database.query<{ content_envelope: unknown }>(`

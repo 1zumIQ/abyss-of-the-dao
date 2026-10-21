@@ -377,12 +377,15 @@ describe('SillyTavern Workshop adapter', () => {
     });
   });
 
-  it('rejects an unsettled ownership read at the 30 second host deadline', async () => {
+  it.each([
+    ['getWorldbook', 'worldbook-control-entry'],
+    ['getCharWorldbookNames', 'worldbook-bindings'],
+  ] as const)('identifies an unsettled %s read at the 30 second host deadline', async (hostOperation, field) => {
     vi.useFakeTimers();
     try {
       const adapter = createSillyTavernWorkshopAdapter({
         ...createHost({ 'DaoYuan Workshop · unreadable': [] }),
-        getWorldbook: () => new Promise<never>(() => undefined),
+        [hostOperation]: () => new Promise<never>(() => undefined),
       });
       let settled = false;
       const outcome = Promise.allSettled([adapter.scanOwnership()]).then((result) => {
@@ -396,8 +399,11 @@ describe('SillyTavern Workshop adapter', () => {
 
       expect(await outcome).toEqual([{
         status: 'rejected', reason: expect.objectContaining({
-          diagnostic: { stage: 'ownership-scan', field: 'worldbook-control-entry', reason: 'host-operation-timeout' },
-          cause: expect.objectContaining({ message: 'SillyTavern host operation timed out' }),
+          diagnostic: { stage: 'ownership-scan', field, reason: 'host-operation-timeout' },
+          cause: expect.objectContaining({
+            hostOperation, timeoutMs: 30_000, elapsedMs: 30_000,
+            ...(hostOperation === 'getWorldbook' ? { worldbookName: 'DaoYuan Workshop · unreadable' } : {}),
+          }),
         }),
       }]);
     } finally {
@@ -974,6 +980,25 @@ describe('SillyTavern Workshop adapter', () => {
       expected.entries,
     )).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  it.each(['request', 'projection'] as const)('keeps replacement %s failures before submission', async (failure) => {
+    const original = new Error('Worldbook snapshot unavailable');
+    const write = vi.fn();
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({}),
+      readWorkshopWorldbookSnapshot: () => {
+        if (failure === 'request') throw original;
+        return { status: 'present', raw: {}, entries: [{ uid: 'invalid' }] };
+      },
+      createOrReplaceWorldbook: write,
+    });
+    const error: unknown = await adapter.replaceWorldbook('Current', null, [])
+      .catch((cause: unknown) => cause);
+    expect(error).toMatchObject({ submission: 'not-submitted' });
+    if (failure === 'request') expect(error).toMatchObject({ cause: original });
+    else expect(error).toMatchObject({ diagnostic: { reason: 'schema-invalid' }, cause: expect.any(WorkshopTavernAdapterError) });
+    expect(write).not.toHaveBeenCalled();
   });
 
   it('derives Worldbook projection and raw state from one host snapshot', async () => {

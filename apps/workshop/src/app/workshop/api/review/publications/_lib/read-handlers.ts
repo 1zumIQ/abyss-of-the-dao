@@ -81,7 +81,10 @@ export async function getWorkshopPublicationStatusHttpHandler(
       error,
       'publication',
       'get_publication_status',
-      projectWorkshopPublicationHttpError,
+      (caught) => ({
+        ...projectWorkshopPublicationHttpError(caught),
+        workItemId: parameters.releasePublicationId,
+      }),
       request,
     );
   }

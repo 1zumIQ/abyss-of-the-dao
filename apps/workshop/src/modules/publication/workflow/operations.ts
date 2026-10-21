@@ -363,10 +363,11 @@ export async function recordPublicationExecutionFailureOperation(
       if (error instanceof WorkshopPublicationError && !error.failure.retryable) {
         throw new PublicationWorkflowBoundaryError(
           'Publication failure record is already terminal',
+          { cause: error },
         );
       }
       throw new PublicationWorkflowRetryError(
-        'Publication failure status could not be persisted safely',
+        'Publication failure status could not be persisted safely', undefined, { cause: error },
       );
     }
   } else {
@@ -391,6 +392,8 @@ export async function recordPublicationExecutionFailureOperation(
       } else {
         throw new PublicationWorkflowRetryError(
           'Registry publication failure could not be reconciled safely',
+          undefined,
+          { cause: error },
         );
       }
     }

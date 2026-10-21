@@ -31,9 +31,11 @@ export type DrizzleWorkshopValidationPersistenceOptions = Readonly<{
 export const failure = <Value = never>(
   code: WorkshopValidationErrorCode,
   retryAfterSeconds?: number,
+  cause?: unknown,
 ): ValidationPersistenceResult<Value> => ({
   ok: false,
   code,
+  ...(cause === undefined ? {} : { cause }),
   ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
 });
 

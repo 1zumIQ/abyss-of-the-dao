@@ -195,6 +195,30 @@ describe('authenticated Preview closure resource fetch', () => {
     );
   });
 
+  it('preserves timeout cause and completed work without attaching document contents', async () => {
+    const controller = new AbortController();
+    const timeout = new Error('ReleaseDocument deadline exceeded');
+    const fetchResource = vi.fn(async (input: RequestInfo | URL) => {
+      const index = Number(new URL(input.toString()).pathname.slice(1, -5));
+      if (index === 0) return jsonResponse(new Uint8Array([1, 2]));
+      return new Promise<Response>(() => undefined);
+    });
+    const resources = Array.from({ length: 7 }, (_, index) => ({
+      url: `https://workshop-content.example/${index}.json`, byteLength: 2,
+    }));
+    const port = createWorkshopPreviewRegistryResourceBytesPort({ fetch: fetchResource });
+    const reading = port.fetchReleaseDocuments(resources, { signal: controller.signal });
+    await vi.waitFor(() => expect(fetchResource).toHaveBeenCalledTimes(7));
+    controller.abort(timeout);
+    await expect(reading).rejects.toMatchObject({
+      cause: timeout,
+      workload: {
+        documentCount: 7, totalBytes: 14, completedDocumentCount: 1,
+        completedBytes: 2, concurrency: 6,
+      },
+    });
+  });
+
   it.each([
     new Response('redirect', {
       status: 302,

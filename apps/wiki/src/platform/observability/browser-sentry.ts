@@ -17,6 +17,8 @@ export function initializeWikiBrowserSentry(
   if (!initializeConsentedBrowserSentry(Sentry, {
     dsn,
     environment: configuredEnvironment ?? 'unknown',
+    // Vinext replaces this with the identity of this browser build.
+    release: process.env.__VINEXT_BUILD_ID,
     sanitize: sanitizeWikiSentryEvent,
   })) return false;
 

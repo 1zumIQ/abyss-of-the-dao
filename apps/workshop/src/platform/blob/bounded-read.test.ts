@@ -42,9 +42,12 @@ describe('bounded Workshop Blob reads', () => {
     const blob = blobRead([Uint8Array.from([1])], 11);
     const cancel = vi.spyOn(blob.stream, 'cancel');
 
-    await expect(readWorkshopBlobWithinLimit(blob, 10)).rejects.toBeInstanceOf(
-      WorkshopBlobReadLimitError,
-    );
+    await expect(readWorkshopBlobWithinLimit(blob, 10)).rejects.toMatchObject({
+      name: WorkshopBlobReadLimitError.name,
+      maximumSizeInBytes: 10,
+      declaredSizeInBytes: 11,
+      bytesRead: 0,
+    });
     expect(cancel).toHaveBeenCalledTimes(1);
   });
 
@@ -52,14 +55,23 @@ describe('bounded Workshop Blob reads', () => {
     await expect(readWorkshopBlobWithinLimit(blobRead([
       Uint8Array.from([1, 2]),
       Uint8Array.from([3, 4]),
-    ], 3), 3)).rejects.toBeInstanceOf(WorkshopBlobReadLimitError);
+    ], 3), 3)).rejects.toMatchObject({
+      name: WorkshopBlobReadLimitError.name,
+      maximumSizeInBytes: 3,
+      declaredSizeInBytes: 3,
+      bytesRead: 4,
+    });
   });
 
   it('rejects truncated bytes instead of trusting Blob metadata', async () => {
     await expect(readWorkshopBlobWithinLimit(
       blobRead([Uint8Array.from([1, 2])], 3),
       3,
-    )).rejects.toBeInstanceOf(WorkshopBlobReadIntegrityError);
+    )).rejects.toMatchObject({
+      name: WorkshopBlobReadIntegrityError.name,
+      declaredSizeInBytes: 3,
+      bytesRead: 2,
+    });
   });
 
   it.each([0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])(

@@ -5,6 +5,7 @@ import {
   inspectRequestSession,
   readAuthSessionRuntimeConfig,
   toAuthSessionResponse,
+  logAuthRequestFailure,
 } from '@/modules/auth/server';
 import { encodeAuthSessionResponse } from '@daoyuan/auth/contracts';
 
@@ -12,12 +13,15 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
+  let stage = 'config';
   try {
     const config = readAuthSessionRuntimeConfig();
+    stage = 'inspect_session';
     const inspection = await inspectRequestSession(request, config);
     const session = inspection.authenticated
       ? toAuthSessionResponse(inspection.requestSession.session)
       : { authenticated: false as const, reason: inspection.reason };
+    stage = 'response';
     const response = authJson(encodeAuthSessionResponse(session));
     if (!inspection.authenticated && inspection.reason === 'session-invalid') {
       clearAuthCookies(response, config, 'primary', 'embed');
@@ -30,7 +34,7 @@ export async function GET(request: Request) {
       clearAuthCookies(response, config, 'primary');
     }
     return response;
-  } catch {
-    return authServiceUnavailable();
+  } catch (error) {
+    return authServiceUnavailable(logAuthRequestFailure('read_session', stage, error));
   }
 }

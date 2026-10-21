@@ -13,6 +13,7 @@ import type { FrozenWorkshopValidationCatalog } from './catalog';
 type ValidationPersistenceFailure = Readonly<{
   ok: false;
   code: WorkshopValidationErrorCode;
+  cause?: unknown;
   retryAfterSeconds?: number;
 }>;
 

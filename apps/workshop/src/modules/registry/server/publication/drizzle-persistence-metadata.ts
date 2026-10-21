@@ -222,9 +222,10 @@ export async function lockPackageWithdrawalReservation(
       request = decodeRequestRow(requestRow);
       const snapshotRow = snapshotByRequest.get(request.requestId);
       snapshot = snapshotRow === undefined ? null : decodeSnapshotRow(snapshotRow);
-    } catch {
+    } catch (cause) {
       return Object.freeze({
         status: 'integrity',
+        cause,
         requestId: requestRow.requestId,
         requestStatus: requestRow.status,
         snapshotStatus: snapshotByRequest.get(requestRow.requestId)?.status ?? null,

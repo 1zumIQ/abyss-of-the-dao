@@ -79,6 +79,7 @@ const workshopLocalPreviewDetailResponseDataSchema =
        * treats it exactly like every other unbuildable detail.
        */
       code: workshopLocalPreviewDetailErrorCodeSchemaV1,
+      exception: z.instanceof(Error).optional(),
     }),
     z.object({
       channel: z.literal('local-preview-detail'),

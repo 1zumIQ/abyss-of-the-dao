@@ -75,6 +75,60 @@ function bucket(
 }
 
 describe('Workshop R2 Blob adapter', () => {
+  it.each([2, 5])('reports declared and received bytes when an R2 body has %s bytes instead of 4', async (receivedBytes) => {
+    const pathname = 'packages/fixture/object.json' as ServerOwnedBlobPathname;
+    const platform = createWorkshopR2BlobPlatform(config, {
+      public: bucket({
+        get: async () => ({
+          ...object(pathname),
+          body: new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(new Uint8Array(receivedBytes));
+              controller.close();
+            },
+          }),
+        }),
+      }),
+      private: bucket(),
+    });
+    const read = await platform.publicStore.get(pathname);
+
+    await expect(new Response(read!.stream).arrayBuffer()).rejects.toMatchObject({
+      code: 'WORKSHOP_BLOB_PROTOCOL_INVALID',
+      declaredSizeInBytes: 4,
+      bytesRead: receivedBytes,
+    });
+  });
+
+  it('reports partial byte progress when an R2 body times out', async () => {
+    vi.useFakeTimers();
+    try {
+      const pathname = 'packages/fixture/object.json' as ServerOwnedBlobPathname;
+      const platform = createWorkshopR2BlobPlatform(config, {
+        public: bucket({
+          get: async () => ({
+            ...object(pathname),
+            body: new ReadableStream<Uint8Array>({
+              start(controller) { controller.enqueue(new Uint8Array(2)); },
+            }),
+          }),
+        }),
+        private: bucket(),
+      });
+      const read = await platform.publicStore.get(pathname, { bodyTimeoutMs: 100 });
+      const pending = expect(new Response(read!.stream).arrayBuffer()).rejects.toMatchObject({
+        code: 'WORKSHOP_BLOB_BODY_TIMEOUT',
+        timeoutMs: 100,
+        declaredSizeInBytes: 4,
+        bytesRead: 2,
+      });
+      await vi.advanceTimersByTimeAsync(100);
+      await pending;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('creates immutable public objects with provider-neutral metadata', async () => {
     const put = vi.fn(async (key: string) => object(key));
     const publicBucket = bucket({ put });
