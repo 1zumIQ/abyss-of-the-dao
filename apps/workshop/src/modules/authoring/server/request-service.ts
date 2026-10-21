@@ -6,7 +6,6 @@ import {
   type CreatedNextVersionDraft,
   type DeleteUnpublishedPackageCommandV1,
   type DeletedUnpublishedPackage,
-  type SavedAuthoringDraft,
 } from '@/modules/authoring/domain/contracts';
 import type {
   DeleteDraftAssetCommandV1,
@@ -15,9 +14,6 @@ import type {
   RenameDraftAssetCommandV1,
   RenamedDraftAsset,
 } from '@/modules/authoring/domain/asset-mutations';
-import type {
-  UpdateDraftRelationsCommandV1,
-} from '@/modules/authoring/domain/section-mutations';
 import {
   rewriteDraftResourceReferences,
 } from '@/modules/content/server/resource-references/draft';
@@ -50,11 +46,6 @@ export type WorkshopAuthoringRequestService = Readonly<{
     command: CreateNextVersionDraftCommandV1,
     environment?: Readonly<Record<string, string | undefined>>,
   ) => Promise<CreatedNextVersionDraft>;
-  updateRelations: (
-    request: Request,
-    command: UpdateDraftRelationsCommandV1,
-    environment?: Readonly<Record<string, string | undefined>>,
-  ) => Promise<SavedAuthoringDraft>;
   renameAsset: (
     request: Request,
     command: RenameDraftAssetCommandV1,
@@ -229,16 +220,6 @@ export function createWorkshopAuthoringRequestService<Transaction>(
       return outcome.result;
     },
 
-    async updateRelations(request, command, environment) {
-      const outcome = await requestIdentity.withMutationActor(
-        request,
-        async (actor, transaction) => commitWorkshopProfileMutation(
-          await authoring.updateRelations(actor, transaction, command),
-        ),
-        environment,
-      );
-      return outcome.result;
-    },
     async renameAsset(request, command, environment) {
       const loaded = await loadDraftForAssetMutation(
         request,

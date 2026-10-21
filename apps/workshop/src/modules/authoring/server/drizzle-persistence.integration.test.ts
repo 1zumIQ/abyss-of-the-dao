@@ -57,6 +57,7 @@ import type {
   MutateDraftAssetRecord,
 } from './persistence';
 import { createWorkshopPackageDraft } from './package-create';
+import { updateWorkshopDraftRelations } from './relation-mutation';
 import { createWorkshopAuthoringRequestService } from './request-service';
 import {
   convertWorkshopDraftEntry,
@@ -1305,12 +1306,6 @@ describe('Drizzle Workshop authoring persistence', () => {
 
   it('persists every section and style mutation through its declared slice footprint', async () => {
     await createInitialDraft();
-    const relationService = createWorkshopAuthoringService(
-      persistence,
-      undefined,
-      undefined,
-      { areAvailableTargets: async () => true },
-    );
 
     await inTransaction((transaction) => updateWorkshopDraftBasic(actor, transaction, {
       schemaVersion: 1,
@@ -1323,7 +1318,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         tags: ['visual'],
       },
     }));
-    await inTransaction((transaction) => relationService.updateRelations(actor, transaction, {
+    await inTransaction((transaction) => updateWorkshopDraftRelations(actor, transaction, {
       schemaVersion: 1,
       data: {
         draftId,
@@ -1331,7 +1326,7 @@ describe('Drizzle Workshop authoring persistence', () => {
         dependencies: { 'dlc:daoyuan.foundation': '^1.0.0' },
         conflicts: {},
       },
-    }));
+    }, { relationCatalog: { areAvailableTargets: async () => true } }));
     await inTransaction((transaction) => updateWorkshopDraftReadme(actor, transaction, {
       schemaVersion: 1,
       data: { draftId, expectedRevision: 2, readme: '# Snowfall\n' },
