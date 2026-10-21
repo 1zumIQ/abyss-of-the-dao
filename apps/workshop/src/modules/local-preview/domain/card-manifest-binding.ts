@@ -21,7 +21,7 @@ import {
   type CardManifestExactNameMatch,
   type ManagedEntryDefinitionV1,
   type SourceContentHash,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
 
 import {
   localRegexSourceLocatorSchema,

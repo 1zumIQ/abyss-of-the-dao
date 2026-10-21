@@ -50,13 +50,38 @@ function projectPublishedCardManifest(
   });
 }
 
-const publishedCardManifests = Promise.all(
-  publishedCardCoreVersions.map(async (coreVersion) => (
-    projectPublishedCardManifest(
-      await loadPublishedCardManifestSnapshot(coreVersion),
-    )
-  )),
-);
+type PublishedTrustedCardManifestSources = Readonly<{
+  coreVersions: readonly string[];
+  loadSnapshot(coreVersion: string): Promise<PublishedCardManifestSnapshot>;
+}>;
+
+/**
+ * Loads the Git-owned CardManifests on first use and keeps a successful
+ * projection. A rejected load is dropped so the next request retries instead
+ * of failing for the rest of the isolate's lifetime.
+ */
+export function createPublishedTrustedCardManifestLoader(
+  sources: PublishedTrustedCardManifestSources,
+): () => Promise<readonly TrustedCardManifestV1[]> {
+  let cardManifests: Promise<readonly TrustedCardManifestV1[]> | undefined;
+
+  return () => {
+    cardManifests ??= Promise.all(
+      sources.coreVersions.map(async (coreVersion) => (
+        projectPublishedCardManifest(await sources.loadSnapshot(coreVersion))
+      )),
+    ).catch((error: unknown) => {
+      cardManifests = undefined;
+      throw error;
+    });
+    return cardManifests;
+  };
+}
+
+const loadPublishedCardManifests = createPublishedTrustedCardManifestLoader({
+  coreVersions: publishedCardCoreVersions,
+  loadSnapshot: loadPublishedCardManifestSnapshot,
+});
 
 function normalizeTrustedPackages(
   packages: readonly TrustedPackageV1[],
@@ -79,7 +104,7 @@ export function createPublishedWorkshopTrustedCatalogLoader<Transaction>(
   packages: WorkshopTrustedPackageCatalogReadPort<Transaction>,
 ): (transaction: Transaction) => Promise<TrustedCatalogSnapshotDataV1> {
   return async (transaction) => trustedCatalogSnapshotDataSchemaV1.parse({
-    cardManifests: await publishedCardManifests,
+    cardManifests: await loadPublishedCardManifests(),
     packages: normalizeTrustedPackages(await packages.loadTrustedPackages(transaction)),
   });
 }
