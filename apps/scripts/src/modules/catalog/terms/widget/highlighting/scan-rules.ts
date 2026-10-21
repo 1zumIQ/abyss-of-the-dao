@@ -227,7 +227,7 @@ export function compileScanRules(scanRules: ScanRules): CompiledScanRules {
 
       for (const rule of roots) {
         const matched = rule.closest(element);
-        if (!matched || !contains(boundary, matched)) {
+        if (!matched || !scanBoundaryContains(boundary, matched)) {
           continue;
         }
 
@@ -268,7 +268,7 @@ function validateSelector(selector: string): void {
   }
 }
 
-function contains(boundary: ScanBoundary, element: Element): boolean {
+export function scanBoundaryContains(boundary: ScanBoundary, element: Element): boolean {
   if (boundary instanceof Document) {
     return boundary.documentElement.contains(element);
   }

@@ -1,10 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  collectAffectedScanRootsForMutations,
-  collectScanRoots,
-  findScanRootForElement,
-  findTavernMessageBodyById,
-} from './scan-root-resolver';
+import { createScanRootResolver } from './scan-root-resolver';
 import {
   DEFAULT_AUTO_INSTALL_SCAN_RULES,
   compileScanRules,
@@ -26,7 +21,7 @@ describe('scan root resolver', () => {
       </main>
     `;
 
-    const roots = collectScanRoots(document.body, scanRules);
+    const roots = createScanRootResolver({ root: document.body, scanRules }).all();
 
     expect(roots.map((element) => element.id)).toEqual(['assistant-root']);
   });
@@ -66,7 +61,8 @@ describe('scan root resolver', () => {
       },
     ] as unknown as MutationRecord[];
 
-    const roots = collectAffectedScanRootsForMutations(document.body, scanRules, mutationRecords);
+    const roots = createScanRootResolver({ root: document.body, scanRules })
+      .affectedBy(mutationRecords);
 
     expect(Array.from(roots).map((element) => element.id).sort()).toEqual(['appended-assistant-root', 'assistant-root']);
   });
@@ -83,7 +79,8 @@ describe('scan root resolver', () => {
     const target = document.querySelector('#target');
 
     expect(target).toBeInstanceOf(HTMLElement);
-    expect(findScanRootForElement(document.body, scanRules, target as HTMLElement)?.id).toBe('assistant-root');
+    expect(createScanRootResolver({ root: document.body, scanRules })
+      .closestTo(target as HTMLElement)?.id).toBe('assistant-root');
   });
 
   it('prefers Tavern bridge message lookup before DOM id fallback', () => {
@@ -101,7 +98,9 @@ describe('scan root resolver', () => {
       })),
     };
 
-    expect(findTavernMessageBodyById(document.body, scanRules, 2, tavernBridge)?.id).toBe('assistant-root');
-    expect(findTavernMessageBodyById(document.body, scanRules, 999, tavernBridge)).toBeUndefined();
+    const scanRoots = createScanRootResolver({ root: document.body, scanRules, tavernBridge });
+
+    expect(scanRoots.messageBody(2)?.id).toBe('assistant-root');
+    expect(scanRoots.messageBody(999)).toBeUndefined();
   });
 });

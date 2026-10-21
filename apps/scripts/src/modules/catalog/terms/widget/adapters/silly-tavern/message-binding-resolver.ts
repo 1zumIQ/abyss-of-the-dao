@@ -3,10 +3,7 @@ import {
   messageIdForElement,
   type TavernBridge,
 } from './scan-eligibility';
-import {
-  collectScanRoots,
-  findTavernMessageBodyById,
-} from './scan-root-resolver';
+import { createScanRootResolver } from './scan-root-resolver';
 import type { CompiledScanRules } from '../../highlighting/scan-rules';
 
 export type MessageBindingResolver = {
@@ -35,6 +32,7 @@ export function createMessageBindingResolver(
 ): MessageBindingResolver {
   const getStreamingProcessorMessageId = options.getStreamingProcessorMessageId
     ?? defaultStreamingProcessorMessageId;
+  const scanRoots = createScanRootResolver(options);
 
   return {
     activeStreamingMessageId() {
@@ -45,16 +43,10 @@ export function createMessageBindingResolver(
       return undefined;
     },
     rootForMessageId(messageId) {
-      return findTavernMessageBodyById(
-        options.root,
-        options.scanRules,
-        messageId,
-        options.tavernBridge,
-      );
+      return scanRoots.messageBody(messageId);
     },
     latestEligibleRoot() {
-      const roots = collectScanRoots(options.root, options.scanRules, options.tavernBridge);
-      return roots.at(-1);
+      return scanRoots.all().at(-1);
     },
     messageIdForRoot(scanRoot) {
       const messageElement = findTavernMessageElement(scanRoot) ?? scanRoot;
