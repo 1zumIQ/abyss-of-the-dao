@@ -8,7 +8,7 @@ import {
   validationTestIds,
 } from '../test-fixtures';
 import { characterInjectionDependencyRule } from './character-injection-dependency';
-import { packageLocator } from './helpers';
+import { packageLocator } from '../rule-findings';
 import { relationsGraphRule } from './relations';
 
 const injectionId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;

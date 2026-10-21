@@ -154,6 +154,22 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     ],
   },
   {
+    group: 'G1',
+    boundary: 'Draft Diff and Resolution Preview reads use read-only identity',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/diff/route.ts',
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/resolution-preview/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/app/workshop/_lib/request-identity-runtime.ts',
+      'apps/workshop/src/modules/identity/server/drizzle-profile-persistence.ts',
+      'apps/workshop/src/modules/registry/server/governance/',
+      'apps/workshop/src/modules/registry/server/metadata-queue-publisher.ts',
+      'apps/workshop/src/modules/registry/server/publication/',
+      ...validationExecutionFiles,
+    ],
+  },
+  {
     group: 'G2',
     boundary: 'Validation status reads stay outside execution, writers, and Workflow',
     entryFiles: [
@@ -170,6 +186,20 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/validation/workflow/',
     ],
     forbiddenImports: ['#resolver-wasm'],
+  },
+  {
+    group: 'G2',
+    boundary: 'Validation requests admit and promote without executable rules',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/validation-runs/route.ts',
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/submissions/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/modules/validation/server/active-ruleset.ts',
+      'apps/workshop/src/modules/validation/server/execution-runtime.ts',
+      'apps/workshop/src/modules/validation/server/rules/',
+      'apps/workshop/src/modules/validation/workflow/',
+    ],
   },
   {
     group: 'G3',

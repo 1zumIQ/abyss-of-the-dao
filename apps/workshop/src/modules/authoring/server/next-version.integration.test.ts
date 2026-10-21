@@ -57,7 +57,7 @@ const ids = {
   privateObject: '019b1022-8a8e-7a86-96e8-3d458ac38012',
   uploadIntent: '019b1022-8a8e-7a86-96e8-3d458ac38013',
   clientRequest: '019b1022-8a8e-7a86-96e8-3d458ac38014',
-  validationWorkflowSeed: '019b1022-8a8e-7a86-96e8-3d458ac38015',
+  validationWorkflowRun: 'validation:019b1022-8a8e-7a86-96e8-3d458ac38015',
   creationRequest: '019b1022-8a8e-7a86-96e8-3d458ac38016',
   otherCreationRequest: '019b1022-8a8e-7a86-96e8-3d458ac38017',
 } as const;
@@ -459,7 +459,6 @@ function createTestValidationService(
   const generatedIds = [
     ids.validationSnapshot,
     ids.validationRun,
-    ids.validationWorkflowSeed,
     ids.validationClaim,
     ids.nextSubmission,
   ][Symbol.iterator]();
@@ -705,8 +704,12 @@ describe('Workshop next-version Draft persistence', () => {
       created: true,
       run: { status: 'queued' },
     });
-    await expect(validation.executeValidationRun(prepared.validationRunId)).resolves
-      .toMatchObject({ status: 'completed', canSubmit: true });
+    await expect(validation.executeValidationAttempt(
+      prepared.validationRunId, ids.validationWorkflowRun,
+    )).resolves.toMatchObject({
+      kind: 'settled',
+      run: { status: 'completed', canSubmit: true },
+    });
     await expect(inTransaction((transaction) => (
       validation.promoteValidatedSubmission(owner, transaction, {
         schemaVersion: 1,
@@ -827,8 +830,12 @@ describe('Workshop next-version Draft persistence', () => {
         data: { draftId: ids.draft, expectedRevision: 1 },
       })
     ));
-    await expect(validation.executeValidationRun(prepared.validationRunId)).resolves
-      .toMatchObject({ status: 'completed', canSubmit: true });
+    await expect(validation.executeValidationAttempt(
+      prepared.validationRunId, ids.validationWorkflowRun,
+    )).resolves.toMatchObject({
+      kind: 'settled',
+      run: { status: 'completed', canSubmit: true },
+    });
     await expect(inTransaction((transaction) => (
       validation.promoteValidatedSubmission(owner, transaction, {
         schemaVersion: 1,
@@ -969,8 +976,12 @@ describe('Workshop next-version Draft persistence', () => {
           data: { draftId: ids.draft, expectedRevision: 1 },
         })
       ));
-      await expect(validation.executeValidationRun(prepared.validationRunId)).resolves
-        .toMatchObject({ status: 'completed', canSubmit: true });
+      await expect(validation.executeValidationAttempt(
+        prepared.validationRunId, ids.validationWorkflowRun,
+      )).resolves.toMatchObject({
+        kind: 'settled',
+        run: { status: 'completed', canSubmit: true },
+      });
 
       await withReplicaFixtureWrites(database, async () => {
         if (tampering === 'blob_identity') {

@@ -67,7 +67,7 @@ import {
   validationTestIds,
 } from './test-fixtures';
 import { runValidationRuleset } from './runner';
-import { packageLocator } from './rules/helpers';
+import { packageLocator } from './rule-findings';
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789aa0';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;

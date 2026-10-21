@@ -26,7 +26,7 @@ import {
   readmeLocator,
   ruleFinding,
   styleLocator,
-} from './helpers';
+} from './rule-findings';
 
 const URL_SCHEME_PATTERN = /^[A-Za-z][A-Za-z\d+.-]*:/u;
 const MAX_RESOURCE_ANALYSIS_FINDINGS = 2_048;

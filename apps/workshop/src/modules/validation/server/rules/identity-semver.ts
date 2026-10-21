@@ -9,7 +9,7 @@ import type {
   ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 
-import { ruleFinding, versionLocator } from './helpers';
+import { ruleFinding, versionLocator } from '../rule-findings';
 
 export const packageIdentitySemverRule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
   ruleId: 'package.identity-semver',
