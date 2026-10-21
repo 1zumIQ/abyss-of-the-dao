@@ -64,6 +64,12 @@ export function createWorkshopIdentityService<Transaction>(
   return Object.freeze({
     ...readOnlyIdentity,
 
+    async readActor(rawSession, config) {
+      const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);
+      const resolution = await persistence.findMaintainedProfile(lookup);
+      return resolution?.actor ?? null;
+    },
+
     async withExistingActor(rawSession, config, callback) {
       const { lookup } = createWorkshopIdentityLookup(rawSession, config, now);
       const outcome = await persistence.withMaintainedProfile(lookup, callback);

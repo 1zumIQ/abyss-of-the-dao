@@ -18,7 +18,7 @@ import type {
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
-import type { WorkshopValidationService } from './service';
+import type { WorkshopValidationRequestOperations } from './service';
 
 export type WorkshopValidationRequestService = Readonly<{
   validateDraft: (
@@ -39,7 +39,7 @@ export type WorkshopValidationExecutionDispatcher = Readonly<{
 
 export function createWorkshopValidationRequestService<Transaction>(
   requestIdentity: WorkshopRequestIdentity<Transaction>,
-  validation: WorkshopValidationService<Transaction>,
+  validation: WorkshopValidationRequestOperations<Transaction>,
   dispatcher: WorkshopValidationExecutionDispatcher,
   deferCleanupOutbox: (
     outboxId: string,
