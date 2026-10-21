@@ -172,6 +172,7 @@ const corePublicEntries = deriveAppEntries([
     entryFile: 'apps/wiki/src/modules/catalog/applause/server/index.ts',
     runtimeKind: 'server',
     additionalEntryFiles: [
+      'apps/wiki/src/modules/catalog/applause/server/config.ts',
       'apps/wiki/src/modules/catalog/applause/server/ranking-cache.ts',
     ],
   },

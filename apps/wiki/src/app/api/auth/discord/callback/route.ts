@@ -28,7 +28,7 @@ import {
 import {
   getApplauseAccountIdentifier,
   readApplauseRuntimeConfig,
-} from '@/modules/catalog/applause/server';
+} from '@/modules/catalog/applause/server/config';
 import { logWikiServerFailure } from '@/platform/observability/server-failure';
 
 export const runtime = 'nodejs';

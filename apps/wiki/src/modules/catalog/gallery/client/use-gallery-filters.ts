@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useMemo } from 'react';
-import { parseAsArrayOf, parseAsBoolean, parseAsString, parseAsStringLiteral, throttle, useQueryState } from 'nuqs';
+import { throttle, useQueryStates } from 'nuqs';
 import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
 import {
   AFFILIATIONS,
@@ -14,7 +14,6 @@ import {
   type World,
 } from '@daoyuan/catalog/character/domain';
 import {
-  GALLERY_ORDER_MODES,
   galleryHasFemalePortrait,
   galleryHasSpecialPortrait,
   type GalleryCharacter,
@@ -23,7 +22,14 @@ import {
 import { versionPath } from '@daoyuan/catalog/versioning/normalization';
 import { filterCharacters } from './filter-characters';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
-import { buildGalleryModalBackgroundSearch } from '@/modules/catalog/gallery/modal-opening';
+import {
+  buildGalleryFilterBackgroundSearch,
+  GALLERY_FILTER_RESET,
+  galleryFilterSearchParams,
+  GALLERY_SEARCH_MODE_VALUES,
+  mergeGalleryFilterSearch,
+  type GalleryFilterValues,
+} from '@/modules/catalog/gallery/modal-opening';
 import type { ModalInteractionVariant } from '@/modules/catalog/modal/client/ModalInteractionProvider';
 import { isRootModalSlotPath } from '@/modules/catalog/modal/routes';
 import { useGallerySearchIndex } from './use-gallery-search-index';
@@ -44,44 +50,25 @@ const QUERY_URL_UPDATES = throttle(300);
 const RESET_QUERY_URL_UPDATES = throttle(50);
 
 export const GALLERY_SEARCH_MODES = [
-  { value: 'keywords', label: 'keywordSearch', description: 'keywordSearchDescription' },
-  { value: 'fulltext', label: 'fullTextSearch', description: 'fullTextSearchDescription' },
+  { value: GALLERY_SEARCH_MODE_VALUES[0], label: 'keywordSearch', description: 'keywordSearchDescription' },
+  { value: GALLERY_SEARCH_MODE_VALUES[1], label: 'fullTextSearch', description: 'fullTextSearchDescription' },
 ] as const;
-type GallerySearchMode = (typeof GALLERY_SEARCH_MODES)[number]['value'];
+type GallerySearchMode = GalleryFilterValues['searchMode'];
+type GalleryFilterSetKey = {
+  [Key in keyof GalleryFilterValues]: GalleryFilterValues[Key] extends string[] ? Key : never;
+}[keyof GalleryFilterValues];
+type SetGalleryFilters = ReturnType<typeof useQueryStates<typeof galleryFilterSearchParams>>[1];
 
-function useQueryStateSet<T extends string>(
-  key: string,
-  defaultValue: readonly T[],
-) {
-  const [arrayValue, setArrayValue] = useQueryState(
-    key,
-    parseAsArrayOf(parseAsString)
-      .withDefault(defaultValue as T[])
-      .withOptions({ history: 'replace', shallow: true }),
-  );
-
-  const setValue = useMemo(() => new Set(arrayValue as T[]), [arrayValue]);
-
-  const setSet = useCallback(
+function useFilterSetSetter<T extends string>(key: GalleryFilterSetKey, setFilters: SetGalleryFilters) {
+  return useCallback(
     (newValue: Set<T> | ((prev: Set<T>) => Set<T>)) => {
-      void setArrayValue((prevArray) => {
-        const prevSet = new Set(prevArray as T[]);
-        const nextSet = typeof newValue === 'function' ? newValue(prevSet) : newValue;
-
-        const isDefault =
-          nextSet.size === defaultValue.length &&
-          defaultValue.every((val) => nextSet.has(val));
-
-        if (isDefault) {
-          return null;
-        }
-        return Array.from(nextSet);
+      void setFilters((previous) => {
+        const nextSet = typeof newValue === 'function' ? newValue(new Set(previous[key] as T[])) : newValue;
+        return { [key]: Array.from(nextSet) };
       });
     },
-    [setArrayValue, defaultValue],
+    [key, setFilters],
   );
-
-  return [setValue, setSet] as const;
 }
 
 function canReadGallerySearchFromPath(currentPath: string, version: VersionKey): boolean {
@@ -89,104 +76,11 @@ function canReadGallerySearchFromPath(currentPath: string, version: VersionKey):
   return currentPath === galleryPath || isRootModalSlotPath(currentPath);
 }
 
-function readPreservedSearchString(params: URLSearchParams | null, key: string): string | undefined {
-  if (!params?.has(key)) return undefined;
-  return params.get(key) ?? '';
-}
-
-function readPreservedSearchSet<T extends string>(
-  params: URLSearchParams | null,
-  key: string,
-  allowedValues: readonly T[],
-): Set<T> | undefined {
-  if (!params?.has(key)) return undefined;
-
-  const allowed = new Set<string>(allowedValues);
-  return new Set(params.getAll(key)
-    .flatMap((value) => value.split(','))
-    .filter((value): value is T => allowed.has(value)));
-}
-
-function readPreservedSearchBoolean(params: URLSearchParams | null, key: string): boolean | undefined {
-  if (!params?.has(key)) return undefined;
-  return params.get(key) === 'true';
-}
-
-function readPreservedOrderMode(params: URLSearchParams | null): GalleryOrderMode | undefined {
-  if (!params?.has('sort')) return undefined;
-  const value = params.get('sort');
-  return value === 'legacy' || value === 'ranked' ? value : 'discovery';
-}
-
 function hasDefaultSearchSet<T extends string>(
   selected: Set<T>,
   defaultValue: readonly T[],
 ): boolean {
   return selected.size === defaultValue.length && defaultValue.every((value) => selected.has(value));
-}
-
-function appendNonDefaultSearchSet<T extends string>(
-  params: URLSearchParams,
-  key: string,
-  selected: Set<T>,
-  defaultValue: readonly T[],
-) {
-  if (hasDefaultSearchSet(selected, defaultValue)) return;
-
-  const defaultValueSet = new Set(defaultValue);
-  const selectedValues = [
-    ...defaultValue.filter((value) => selected.has(value)),
-    ...Array.from(selected).filter((value) => !defaultValueSet.has(value)),
-  ];
-
-  for (const value of selectedValues) {
-    params.append(key, value);
-  }
-}
-
-function buildGalleryBackgroundSearchFromFilters({
-  query,
-  searchMode,
-  genders,
-  worlds,
-  realms,
-  affiliations,
-  favoritesOnly,
-  orderMode,
-}: {
-  query: string;
-  searchMode: GallerySearchMode;
-  genders: Set<Gender>;
-  worlds: Set<World>;
-  realms: Set<RealmTier>;
-  affiliations: Set<Affiliation>;
-  favoritesOnly: boolean;
-  orderMode: GalleryOrderMode;
-}): string | undefined {
-  const params = new URLSearchParams();
-
-  if (query) params.set('q', query);
-  if (searchMode !== 'keywords') params.set('searchMode', searchMode);
-  appendNonDefaultSearchSet(params, 'gender', genders, GENDERS);
-  appendNonDefaultSearchSet(params, 'world', worlds, WORLDS);
-  appendNonDefaultSearchSet(params, 'realm', realms, REALM_TIERS);
-  appendNonDefaultSearchSet(params, 'affiliation', affiliations, AFFILIATIONS);
-  if (favoritesOnly) params.set('favorites', 'true');
-  if (orderMode !== 'discovery') params.set('sort', orderMode);
-
-  return buildGalleryModalBackgroundSearch(params);
-}
-
-function buildGalleryBackgroundSearchAfterFilterReset(
-  orderMode: GalleryOrderMode,
-  searchMode: GallerySearchMode,
-): string | undefined {
-  if (orderMode === 'discovery' && searchMode === 'keywords') return undefined;
-
-  const params = new URLSearchParams();
-  if (orderMode !== 'discovery') params.set('sort', orderMode);
-  if (searchMode !== 'keywords') params.set('searchMode', searchMode);
-  return buildGalleryModalBackgroundSearch(params);
 }
 
 export function useGalleryFilters({
@@ -199,78 +93,48 @@ export function useGalleryFilters({
   modalBackgroundSearch,
   onResetModalBackgroundFilters,
 }: UseGalleryFiltersInput) {
-  const [query, setQueryState] = useQueryState('q', {
-    defaultValue: '',
+  const [filters, setFilters] = useQueryStates(galleryFilterSearchParams, {
     history: 'replace',
     shallow: true,
-    limitUrlUpdates: QUERY_URL_UPDATES,
   });
-  const [genders, setGenders] = useQueryStateSet('gender', GENDERS);
-  const [searchMode, setSearchModeState] = useQueryState('searchMode',
-    parseAsStringLiteral(GALLERY_SEARCH_MODES.map((mode) => mode.value)).withDefault('keywords'));
-  const setSearchMode = useCallback((mode: GallerySearchMode) => { void setSearchModeState(mode); }, [setSearchModeState]);
-  const [worlds, setWorlds] = useQueryStateSet('world', WORLDS);
-  const [realms, setRealms] = useQueryStateSet('realm', REALM_TIERS);
-  const [affiliations, setAffiliations] = useQueryStateSet('affiliation', AFFILIATIONS);
-  const [favoritesOnly, setFavoritesOnlyState] = useQueryState(
-    'favorites',
-    parseAsBoolean.withDefault(false).withOptions({ history: 'replace', shallow: true }),
-  );
-  const [orderMode, setOrderMode] = useQueryState(
-    'sort',
-    parseAsStringLiteral(GALLERY_ORDER_MODES)
-      .withDefault('discovery')
-      .withOptions({ history: 'replace', shallow: true }),
-  );
   const setQuery = useCallback((value: string) => {
-    void setQueryState(value);
-  }, [setQueryState]);
+    void setFilters({ q: value }, { limitUrlUpdates: QUERY_URL_UPDATES });
+  }, [setFilters]);
+  const setSearchMode = useCallback((mode: GallerySearchMode) => {
+    void setFilters({ searchMode: mode });
+  }, [setFilters]);
+  const setOrderMode = useCallback((mode: GalleryOrderMode) => {
+    void setFilters({ sort: mode });
+  }, [setFilters]);
   const setFavoritesOnly = useCallback((value: boolean) => {
-    void setFavoritesOnlyState(value);
-  }, [setFavoritesOnlyState]);
+    void setFilters({ favorites: value });
+  }, [setFilters]);
+  const setGenders = useFilterSetSetter<Gender>('gender', setFilters);
+  const setWorlds = useFilterSetSetter<World>('world', setFilters);
+  const setRealms = useFilterSetSetter<RealmTier>('realm', setFilters);
+  const setAffiliations = useFilterSetSetter<Affiliation>('affiliation', setFilters);
 
-  const canReadCurrentGallerySearch = canReadGallerySearchFromPath(pathname, version);
-  const currentGalleryBackgroundSearch = useMemo(() => buildGalleryBackgroundSearchFromFilters({
-    query,
-    searchMode,
-    genders,
-    worlds,
-    realms,
-    affiliations,
-    favoritesOnly,
-    orderMode,
-  }), [affiliations, favoritesOnly, genders, orderMode, query, realms, searchMode, worlds]);
-  const backgroundSearchSource = useMemo(() => (
-    canReadCurrentGallerySearch
-      ? currentGalleryBackgroundSearch
-      : modalBackgroundSearch
-  ), [canReadCurrentGallerySearch, currentGalleryBackgroundSearch, modalBackgroundSearch]);
-  const preservedBackgroundSearchParams = useMemo(() => {
-    if (modalVariant !== 'gallery') return null;
-    if (canReadCurrentGallerySearch) return null;
-    if (!backgroundSearchSource) return null;
-    return new URLSearchParams(backgroundSearchSource);
-  }, [backgroundSearchSource, canReadCurrentGallerySearch, modalVariant]);
-  const preservedFilters = useMemo(() => ({
-    query: readPreservedSearchString(preservedBackgroundSearchParams, 'q'),
-    genders: readPreservedSearchSet(preservedBackgroundSearchParams, 'gender', GENDERS),
-    worlds: readPreservedSearchSet(preservedBackgroundSearchParams, 'world', WORLDS),
-    realms: readPreservedSearchSet(preservedBackgroundSearchParams, 'realm', REALM_TIERS),
-    affiliations: readPreservedSearchSet(preservedBackgroundSearchParams, 'affiliation', AFFILIATIONS),
-    favoritesOnly: readPreservedSearchBoolean(preservedBackgroundSearchParams, 'favorites'),
-    orderMode: readPreservedOrderMode(preservedBackgroundSearchParams),
-  }), [preservedBackgroundSearchParams]);
+  // Off the Gallery URL, an open Gallery modal keeps the filters it was opened with.
+  const preservedBackgroundSearch = modalVariant === 'gallery' && !canReadGallerySearchFromPath(pathname, version)
+    ? modalBackgroundSearch
+    : undefined;
+  const effectiveFilters = useMemo<GalleryFilterValues>(() => (
+    preservedBackgroundSearch
+      ? mergeGalleryFilterSearch(filters, new URLSearchParams(preservedBackgroundSearch))
+      : filters
+  ), [filters, preservedBackgroundSearch]);
 
-  const effectiveQuery = preservedFilters.query ?? query;
-  const effectiveSearchMode = preservedBackgroundSearchParams
-    ? preservedBackgroundSearchParams.get('searchMode') === 'fulltext' ? 'fulltext' : 'keywords'
-    : searchMode;
-  const effectiveGenders = preservedFilters.genders ?? genders;
-  const effectiveWorlds = preservedFilters.worlds ?? worlds;
-  const effectiveRealms = preservedFilters.realms ?? realms;
-  const effectiveAffiliations = preservedFilters.affiliations ?? affiliations;
-  const effectiveFavoritesOnly = preservedFilters.favoritesOnly ?? favoritesOnly;
-  const effectiveOrderMode = preservedFilters.orderMode ?? orderMode;
+  const effectiveQuery = effectiveFilters.q;
+  const effectiveSearchMode = effectiveFilters.searchMode;
+  const effectiveGenders = useMemo(() => new Set(effectiveFilters.gender as Gender[]), [effectiveFilters.gender]);
+  const effectiveWorlds = useMemo(() => new Set(effectiveFilters.world as World[]), [effectiveFilters.world]);
+  const effectiveRealms = useMemo(() => new Set(effectiveFilters.realm as RealmTier[]), [effectiveFilters.realm]);
+  const effectiveAffiliations = useMemo(
+    () => new Set(effectiveFilters.affiliation as Affiliation[]),
+    [effectiveFilters.affiliation],
+  );
+  const effectiveFavoritesOnly = effectiveFilters.favorites;
+  const effectiveOrderMode = effectiveFilters.sort;
   const normalizedQuery = normalizeSearchQuery(effectiveQuery);
   const searchActive = normalizedQuery.length > 0;
   const expectedCharacterIds = useMemo(
@@ -295,25 +159,10 @@ export function useGalleryFilters({
       : characters,
     [characters, searchIndex.state],
   );
-  const galleryBackgroundSearch = useMemo(() => buildGalleryBackgroundSearchFromFilters({
-    query: effectiveQuery,
-    searchMode: effectiveSearchMode,
-    genders: effectiveGenders,
-    worlds: effectiveWorlds,
-    realms: effectiveRealms,
-    affiliations: effectiveAffiliations,
-    favoritesOnly: effectiveFavoritesOnly,
-    orderMode: effectiveOrderMode,
-  }), [
-    effectiveAffiliations,
-    effectiveFavoritesOnly,
-    effectiveGenders,
-    effectiveOrderMode,
-    effectiveQuery,
-    effectiveSearchMode,
-    effectiveRealms,
-    effectiveWorlds,
-  ]);
+  const galleryBackgroundSearch = useMemo(
+    () => buildGalleryFilterBackgroundSearch(effectiveFilters),
+    [effectiveFilters],
+  );
   const candidates = useMemo(() => (
     filterCharacters(
       searchedCharacters,
@@ -358,25 +207,10 @@ export function useGalleryFilters({
 
   const resetFilters = useCallback(() => {
     onResetModalBackgroundFilters?.(
-      buildGalleryBackgroundSearchAfterFilterReset(effectiveOrderMode, effectiveSearchMode),
+      buildGalleryFilterBackgroundSearch({ ...effectiveFilters, ...GALLERY_FILTER_RESET }),
     );
-    void setQueryState('', { limitUrlUpdates: RESET_QUERY_URL_UPDATES });
-    setGenders(new Set(GENDERS));
-    setWorlds(new Set(WORLDS));
-    setRealms(new Set(REALM_TIERS));
-    setAffiliations(new Set(AFFILIATIONS));
-    void setFavoritesOnlyState(false);
-  }, [
-    effectiveOrderMode,
-    effectiveSearchMode,
-    onResetModalBackgroundFilters,
-    setAffiliations,
-    setFavoritesOnlyState,
-    setGenders,
-    setQueryState,
-    setRealms,
-    setWorlds,
-  ]);
+    void setFilters(GALLERY_FILTER_RESET, { limitUrlUpdates: RESET_QUERY_URL_UPDATES });
+  }, [effectiveFilters, onResetModalBackgroundFilters, setFilters]);
 
   return {
     query: effectiveQuery,
