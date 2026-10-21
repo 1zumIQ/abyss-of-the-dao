@@ -274,7 +274,7 @@ function GalleryClientContent({
 
   const changeOrderMode = useCallback((nextMode: GalleryOrderMode) => {
     if (nextMode === 'ranked') void applauseStore.refreshWeeklyRanking();
-    void setOrderMode(nextMode);
+    setOrderMode(nextMode);
   }, [applauseStore, setOrderMode]);
 
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
