@@ -853,6 +853,7 @@ const workshopEntries = deriveAppEntries([
       'apps/workshop/src/modules/publication/server/image-verifier-error.ts',
       'apps/workshop/src/modules/publication/server/persistence.ts',
       'apps/workshop/src/modules/publication/server/publication-error.ts',
+      'apps/workshop/src/modules/publication/server/publication-review-authorization.ts',
       'apps/workshop/src/modules/publication/server/release-asset-identity.ts',
       'apps/workshop/src/modules/publication/server/retry-availability.ts',
       'apps/workshop/src/modules/publication/server/runtime.ts',
