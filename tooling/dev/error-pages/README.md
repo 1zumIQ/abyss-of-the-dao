@@ -26,4 +26,8 @@ the launcher compiles its production styles separately. Views show isolated
 error content without mounting unrelated application headers or live providers.
 Fixture state supplies errors and inert authentication. Retry and navigation
 actions stay local, diagnostic copying works, and reporting uses a sample ID.
-The preview requires no backend credentials or application servers.
+Route errors emulate a reporting deployment, so their diagnostics show the
+upload switch; turning it on sends nothing and reports a simulated outcome. Add
+`upload=failed` (or, for Workshop, `upload=recorded`) to a case URL to preview
+the other outcomes. The preview requires no backend credentials or application
+servers.

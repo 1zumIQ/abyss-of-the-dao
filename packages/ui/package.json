@@ -17,6 +17,7 @@
     "./dialog.css": "./src/styles/dialog.css",
     "./diagnostics": "./src/components/diagnostics.tsx",
     "./diagnostics.css": "./src/styles/diagnostics.css",
+    "./diagnostics-upload": "./src/components/diagnostics-upload.tsx",
     "./drawer": "./src/components/drawer.tsx",
     "./drawer.css": "./src/styles/drawer.css",
     "./error-reporting-settings": "./src/components/error-reporting-settings.tsx",
