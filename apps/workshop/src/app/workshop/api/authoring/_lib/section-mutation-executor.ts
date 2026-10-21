@@ -39,26 +39,46 @@ export type WorkshopSectionMutationHandlerDependencies = Readonly<{
   environment: WorkshopEnvironment;
 }>;
 
+export type WorkshopSectionMutationSpec<Body, Locator, Command, Result> = Readonly<{
+  method: 'DELETE' | 'POST' | 'PUT';
+  bodySchema: z.ZodType<Body>;
+  parametersSchema: z.ZodType<Locator>;
+  commandSchema: z.ZodType<Command>;
+  operation: string;
+  maxBytes?: number;
+  invoke: (
+    actor: WorkshopActor,
+    transaction: WorkshopDatabaseTransaction,
+    command: Command,
+  ) => Promise<Result>;
+}>;
+
+/*
+ * Named so exported declarations never serialize a `typeof` query on the local functions;
+ * that inference overflows TypeScript's declaration signature builder.
+ */
+export type WorkshopSectionMutationExecutor = Readonly<{
+  execute: <Body extends AuthoringMutationBody, Locator, Command, Result>(
+    request: Request,
+    params: Promise<DynamicParameters>,
+    options: WorkshopSectionMutationSpec<Body, Locator, Command, Result>,
+    respond: (result: Result) => Response,
+  ) => Promise<Response>;
+  saved: <Body extends AuthoringMutationBody, Locator, Command>(
+    request: Request,
+    params: Promise<DynamicParameters>,
+    options: WorkshopSectionMutationSpec<Body, Locator, Command, SavedAuthoringDraft>,
+  ) => Promise<Response>;
+}>;
+
 /** Runs one Draft section mutation under the mutation actor and commits its Profile change. */
 export function createWorkshopSectionMutationExecutor(
   dependencies: WorkshopSectionMutationHandlerDependencies,
-) {
+): WorkshopSectionMutationExecutor {
   async function execute<Body extends AuthoringMutationBody, Locator, Command, Result>(
     request: Request,
     params: Promise<DynamicParameters>,
-    options: Readonly<{
-      method: 'DELETE' | 'POST' | 'PUT';
-      bodySchema: z.ZodType<Body>;
-      parametersSchema: z.ZodType<Locator>;
-      commandSchema: z.ZodType<Command>;
-      operation: string;
-      maxBytes?: number;
-      invoke: (
-        actor: WorkshopActor,
-        transaction: WorkshopDatabaseTransaction,
-        command: Command,
-      ) => Promise<Result>;
-    }>,
+    options: WorkshopSectionMutationSpec<Body, Locator, Command, Result>,
     respond: (result: Result) => Response,
   ): Promise<Response> {
     try {
@@ -102,7 +122,7 @@ export function createWorkshopSectionMutationExecutor(
   async function saved<Body extends AuthoringMutationBody, Locator, Command>(
     request: Request,
     params: Promise<DynamicParameters>,
-    options: Parameters<typeof execute<Body, Locator, Command, SavedAuthoringDraft>>[2],
+    options: WorkshopSectionMutationSpec<Body, Locator, Command, SavedAuthoringDraft>,
   ): Promise<Response> {
     return execute(request, params, options, result => workshopBrowserJsonResponse(
       workshopSavedAuthoringDraftHttpResponseSchemaV1,
