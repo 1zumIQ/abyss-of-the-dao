@@ -79,7 +79,7 @@ export function buildDefaultVersionCookie(version: VersionKey, maxAgeSeconds = 3
   return `${DEFAULT_VERSION_COOKIE_NAME}=${version}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax`;
 }
 
-export function defaultPortraitCookieValue(preferences: PortraitPreferences): string {
+function defaultPortraitCookieValue(preferences: PortraitPreferences): string {
   if (preferences.female && preferences.special) return 'female+special';
   if (preferences.special) return 'special';
   if (preferences.female) return 'female';

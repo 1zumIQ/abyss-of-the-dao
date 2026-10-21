@@ -16,7 +16,3 @@ export {
   useWikiCatalogAssetData,
   useWikiCatalogData,
 } from './use-wiki-catalog-data';
-export {
-  useWikiCatalogAssetFailureDiagnostic,
-  type WikiCatalogAssetResource,
-} from './use-wiki-catalog-asset-diagnostic';

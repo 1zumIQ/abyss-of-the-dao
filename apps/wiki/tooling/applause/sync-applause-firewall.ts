@@ -160,7 +160,7 @@ function existingRuleMatchesAllowedDraftState(
     || stagedFingerprint === firewallRuleFingerprint(desired);
 }
 
-export function canSafelyDiscardApplauseDraft(
+function canSafelyDiscardApplauseDraft(
   before: FirewallConfig,
   draft: FirewallConfig,
   plan: ReturnType<typeof planApplauseFirewallRules>,

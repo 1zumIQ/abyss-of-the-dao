@@ -50,6 +50,26 @@ export function parseUtf8Json(body: Uint8Array): unknown {
   return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(body)) as unknown;
 }
 
+const JSON_CONTENT_TYPE = /^application\/json(?:\s*;\s*charset=(?:utf-8|"utf-8"))?$/iu;
+
+/**
+ * Reads a bounded, identity-encoded `application/json` UTF-8 body. Returns
+ * `undefined` when any precondition fails, which no JSON document produces.
+ */
+export async function readJsonRequestBody(request: Request, maxBytes: number): Promise<unknown> {
+  if (
+    contentLengthExceedsLimit(request.headers.get('content-length'), maxBytes)
+    || !hasIdentityContentEncoding(request.headers.get('content-encoding'))
+    || !JSON_CONTENT_TYPE.test(request.headers.get('content-type') ?? '')
+  ) return undefined;
+  try {
+    const body = await readBoundedRequestBody(request, maxBytes);
+    return body && body !== 'too-large' ? parseUtf8Json(body) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function normalizeOrigin(value: string | undefined): string | undefined {
   if (!value) return undefined;
 

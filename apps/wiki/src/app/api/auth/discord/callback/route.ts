@@ -10,7 +10,7 @@ import {
   exchangeDiscordCode,
   readDiscordOAuthRuntimeConfig,
   readOAuthCallbackContext,
-  setPrimarySessionCookie,
+  setAuthCookie,
 } from '@/modules/auth/server';
 import {
   createEmbedGrant,
@@ -132,7 +132,7 @@ export async function GET(request: NextRequest) {
       state,
       callbackResult,
     ));
-    clearOAuthStateCookie(response, cookieName, config);
+    clearOAuthStateCookie(response, config, cookieName);
     return response;
   }
 
@@ -168,7 +168,7 @@ export async function GET(request: NextRequest) {
         state,
         completed ? { ok: true } : { ok: false, error: 'failed' },
       ));
-      clearOAuthStateCookie(response, cookieName, config);
+      clearOAuthStateCookie(response, config, cookieName);
       return response;
     }
     stage = 'session-token';
@@ -193,8 +193,8 @@ export async function GET(request: NextRequest) {
         state,
         completed ? { ok: true } : { ok: false, error: 'failed' },
       ));
-      setPrimarySessionCookie(response, created.token, config);
-      clearOAuthStateCookie(response, cookieName, config);
+      setAuthCookie(response, config, 'primary', created.token);
+      clearOAuthStateCookie(response, config, cookieName);
       return response;
     }
     stage = 'embed-grant';
@@ -206,8 +206,8 @@ export async function GET(request: NextRequest) {
       : undefined;
     stage = 'callback-response';
     const response = toNextResponse(createOAuthCallbackResponse(config, state, { ok: true, grant }));
-    setPrimarySessionCookie(response, created.token, config);
-    clearOAuthStateCookie(response, cookieName, config);
+    setAuthCookie(response, config, 'primary', created.token);
+    clearOAuthStateCookie(response, config, cookieName);
     return response;
   } catch (error) {
     reportFailure(stage, 'operation-failed', error);
@@ -238,7 +238,7 @@ export async function GET(request: NextRequest) {
       state,
       { ok: false, error: 'failed' },
     ));
-    clearOAuthStateCookie(response, cookieName, config);
+    clearOAuthStateCookie(response, config, cookieName);
     return response;
   }
 }

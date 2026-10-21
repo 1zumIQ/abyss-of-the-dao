@@ -8,12 +8,7 @@ import {
   type DpopAttemptResultRequest,
   type DpopTokenExchangeRequest,
 } from '@daoyuan/auth/contracts';
-import {
-  contentLengthExceedsLimit,
-  hasIdentityContentEncoding,
-  parseUtf8Json,
-  readBoundedRequestBody,
-} from '@/platform/http';
+import { readJsonRequestBody } from '@/platform/http';
 import { z } from 'zod';
 
 const MAX_DPOP_ATTEMPT_BODY_BYTES = 8_192;
@@ -30,33 +25,6 @@ const POLICY_OVERRIDE_FIELDS = new Set([
   'quota',
   'rateLimit',
 ]);
-
-function supportedJsonContentType(value: string | null): boolean {
-  if (!value) return false;
-  return /^application\/json(?:\s*;\s*charset=(?:utf-8|"utf-8"))?$/iu.test(value);
-}
-
-async function readDpopBody(request: Request): Promise<unknown | null> {
-  if (contentLengthExceedsLimit(
-    request.headers.get('content-length'),
-    MAX_DPOP_ATTEMPT_BODY_BYTES,
-  )) return null;
-  if (!hasIdentityContentEncoding(request.headers.get('content-encoding'))) return null;
-  if (!supportedJsonContentType(request.headers.get('content-type'))) return null;
-
-  let body: Awaited<ReturnType<typeof readBoundedRequestBody>>;
-  try {
-    body = await readBoundedRequestBody(request, MAX_DPOP_ATTEMPT_BODY_BYTES);
-  } catch {
-    return null;
-  }
-  if (!body || body === 'too-large') return null;
-  try {
-    return parseUtf8Json(body);
-  } catch {
-    return null;
-  }
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -80,8 +48,7 @@ const policyOverrideGuardSchema = z.unknown().superRefine((value, context) => {
 export async function parseDpopAttemptCreateRequest(
   request: Request,
 ): Promise<BoundDpopAttemptEnvelope | null> {
-  const value = await readDpopBody(request);
-  if (value === null) return null;
+  const value = await readJsonRequestBody(request, MAX_DPOP_ATTEMPT_BODY_BYTES);
   const guarded = policyOverrideGuardSchema.safeParse(value);
   if (!guarded.success) return null;
   const decoded = boundDpopAttemptCodec.safeDecode(guarded.data);
@@ -91,8 +58,7 @@ export async function parseDpopAttemptCreateRequest(
 export async function parseDpopAttemptResultRequest(
   request: Request,
 ): Promise<DpopAttemptResultRequest | null> {
-  const value = await readDpopBody(request);
-  if (value === null) return null;
+  const value = await readJsonRequestBody(request, MAX_DPOP_ATTEMPT_BODY_BYTES);
   const guarded = policyOverrideGuardSchema.safeParse(value);
   if (!guarded.success) return null;
   const decoded = dpopAttemptResultRequestCodec.safeDecode(guarded.data);
@@ -102,8 +68,7 @@ export async function parseDpopAttemptResultRequest(
 export async function parseDpopTokenExchangeRequest(
   request: Request,
 ): Promise<DpopTokenExchangeRequest | null> {
-  const value = await readDpopBody(request);
-  if (value === null) return null;
+  const value = await readJsonRequestBody(request, MAX_DPOP_ATTEMPT_BODY_BYTES);
   const decoded = dpopTokenExchangeRequestCodec.safeDecode(value);
   return decoded.success ? decoded.data.data : null;
 }

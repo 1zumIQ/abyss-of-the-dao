@@ -14,9 +14,9 @@ import {
   sanitizeFavoriteList,
 } from './preferences';
 
-export const PREFERENCE_STORAGE_SCHEMA_VERSION = 1 as const;
-export const PORTRAIT_PREFERENCE_STORAGE_SCHEMA_VERSION = 3 as const;
-export const IMAGE_PREFERENCE_STORAGE_SCHEMA_VERSION = 1 as const;
+const PREFERENCE_STORAGE_SCHEMA_VERSION = 1 as const;
+const PORTRAIT_PREFERENCE_STORAGE_SCHEMA_VERSION = 3 as const;
+const IMAGE_PREFERENCE_STORAGE_SCHEMA_VERSION = 1 as const;
 
 function legacySchema<Data>(normalize: (value: unknown) => Data | undefined) {
   return createUnversionedLegacySchema(z.unknown())

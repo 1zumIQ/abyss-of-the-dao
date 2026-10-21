@@ -4,12 +4,10 @@ import {
   AUTH_NO_STORE_HEADERS,
   authError,
   authServiceUnavailable,
-  clearEmbedSessionCookie,
-  clearPrimarySessionCookie,
-  clearSessionCookies,
+  clearAuthCookies,
   inspectRequestSession,
   readAuthSessionRuntimeConfig,
-  setEmbedSessionCookie,
+  setAuthCookie,
 } from '@/modules/auth/server';
 
 export const runtime = 'nodejs';
@@ -27,11 +25,11 @@ export async function PUT(request: Request) {
       headers: AUTH_NO_STORE_HEADERS,
     });
     if (inspection.authenticated && inspection.requestSession.source === 'primary') {
-      setEmbedSessionCookie(response, inspection.requestSession.token, config);
+      setAuthCookie(response, config, 'embed', inspection.requestSession.token);
     } else if (inspection.authenticated) {
-      clearPrimarySessionCookie(response, config);
+      clearAuthCookies(response, config, 'primary');
     } else if (inspection.reason === 'session-invalid') {
-      clearSessionCookies(response, config);
+      clearAuthCookies(response, config, 'primary', 'embed');
     }
     return response;
   } catch {
@@ -46,7 +44,7 @@ export function DELETE(request: Request) {
   try {
     const config = readAuthSessionRuntimeConfig();
     const response = new NextResponse(null, { status: 204, headers: AUTH_NO_STORE_HEADERS });
-    clearEmbedSessionCookie(response, config);
+    clearAuthCookies(response, config, 'embed');
     return response;
   } catch {
     return authServiceUnavailable();

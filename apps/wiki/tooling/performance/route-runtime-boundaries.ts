@@ -103,7 +103,7 @@ export class WikiRouteRuntimeBoundaryError extends Error {
   }
 }
 
-export function readWikiRouteRuntimeBoundaryReport(
+function readWikiRouteRuntimeBoundaryReport(
   appRoot: string,
   distDir = '.next',
 ): WikiRouteRuntimeBoundaryReport {

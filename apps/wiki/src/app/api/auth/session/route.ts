@@ -1,8 +1,7 @@
 import {
   authJson,
   authServiceUnavailable,
-  clearPrimarySessionCookie,
-  clearSessionCookies,
+  clearAuthCookies,
   inspectRequestSession,
   readAuthSessionRuntimeConfig,
   toAuthSessionResponse,
@@ -21,14 +20,14 @@ export async function GET(request: Request) {
       : { authenticated: false as const, reason: inspection.reason };
     const response = authJson(encodeAuthSessionResponse(session));
     if (!inspection.authenticated && inspection.reason === 'session-invalid') {
-      clearSessionCookies(response, config);
+      clearAuthCookies(response, config, 'primary', 'embed');
     } else if (
       inspection.authenticated
       && inspection.requestSession.source === 'embed'
     ) {
       // A successful fallback means any primary Cookie on this request was
       // unusable. Expiring it prevents every later read from retrying stale bytes.
-      clearPrimarySessionCookie(response, config);
+      clearAuthCookies(response, config, 'primary');
     }
     return response;
   } catch {

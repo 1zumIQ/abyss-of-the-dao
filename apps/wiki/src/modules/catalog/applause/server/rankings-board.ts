@@ -8,8 +8,9 @@ import {
 } from '@daoyuan/catalog/applause/domain';
 import { getApplauseRuntimeServices } from '@/modules/catalog/applause/server/runtime';
 import { applauseCatalogRuntime } from '@/modules/catalog/applause/server/catalog-runtime';
-import type { ApplauseRepository } from '@/modules/catalog/applause/application';
 import type {
+  ApplauseBoardPeriodKind,
+  ApplauseRepository,
   ApplauseRankingsBoardEntry,
   ApplauseRankingsBoardData,
 } from '@/modules/catalog/applause/application';
@@ -24,7 +25,7 @@ export type {
  * Fixed first historical period. Weeks/months begin at 2026-07; the yearly
  * board starts at 2026 (year-to-date while the year is still open).
  */
-export const APPLAUSE_RANKINGS_HISTORY_ORIGIN = Object.freeze({
+const APPLAUSE_RANKINGS_HISTORY_ORIGIN = Object.freeze({
   year: 2026,
   month: 7,
 });
@@ -37,24 +38,14 @@ const NAME_BY_CHARACTER_ID = new Map(
   ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId, name }) => [characterId, name]),
 );
 
-const WEEK_ID_PATTERN = /^\d{4}-W\d{2}$/;
-const MONTH_ID_PATTERN = /^\d{4}-\d{2}$/;
-const YEAR_ID_PATTERN = /^\d{4}$/;
+const PERIOD_ID_PATTERNS: Record<ApplauseBoardPeriodKind, RegExp> = {
+  weekly: /^\d{4}-W\d{2}$/,
+  monthly: /^\d{4}-\d{2}$/,
+  yearly: /^\d{4}$/,
+};
 
-export function isWeeklyBoardPeriodId(value: string): boolean {
-  return WEEK_ID_PATTERN.test(value);
-}
-
-export function isMonthlyBoardPeriodId(value: string): boolean {
-  return MONTH_ID_PATTERN.test(value);
-}
-
-export function isYearlyBoardPeriodId(value: string): boolean {
-  return YEAR_ID_PATTERN.test(value);
-}
-
-function boardRepository(): Pick<ApplauseRepository, 'readWeeklyRankings' | 'readRankings'> {
-  return getApplauseRuntimeServices(applauseCatalogRuntime).repository;
+export function isBoardPeriodId(kind: ApplauseBoardPeriodKind, value: string): boolean {
+  return PERIOD_ID_PATTERNS[kind].test(value);
 }
 
 /**
@@ -62,31 +53,20 @@ function boardRepository(): Pick<ApplauseRepository, 'readWeeklyRankings' | 'rea
  * at prerender, Redis outage) resolves to `undefined` and the page renders a
  * skeleton instead of throwing.
  */
-export async function tryResolveWeeklyRankingsBoard(
-  weekId: string,
+export async function tryResolveRankingsBoard(
+  kind: ApplauseBoardPeriodKind,
+  periodId: string,
 ): Promise<ApplauseRankingsBoardData | undefined> {
   try {
-    return await resolveWeeklyRankingsBoard(weekId, boardRepository());
-  } catch {
-    return undefined;
-  }
-}
-
-export async function tryResolveMonthlyRankingsBoard(
-  monthId: string,
-): Promise<ApplauseRankingsBoardData | undefined> {
-  try {
-    return await resolveMonthlyRankingsBoard(monthId, boardRepository());
-  } catch {
-    return undefined;
-  }
-}
-
-export async function tryResolveYearlyRankingsBoard(
-  yearId: string,
-): Promise<ApplauseRankingsBoardData | undefined> {
-  try {
-    return await resolveYearlyRankingsBoard(yearId, boardRepository());
+    const { repository } = getApplauseRuntimeServices(applauseCatalogRuntime);
+    switch (kind) {
+      case 'weekly':
+        return await resolveWeeklyRankingsBoard(periodId, repository);
+      case 'monthly':
+        return await resolveMonthlyRankingsBoard(periodId, repository);
+      case 'yearly':
+        return await resolveYearlyRankingsBoard(periodId, repository);
+    }
   } catch {
     return undefined;
   }
@@ -109,12 +89,12 @@ function sortByCountDesc(entries: ApplauseRankingsBoardEntry[]): ApplauseRanking
 }
 
 function projectEntries(
-  counts: ReadonlyMap<number, number>,
+  countFor: (characterId: number) => number | undefined,
 ): ApplauseRankingsBoardEntry[] {
   return sortByCountDesc(ACTIVE_CHARACTER_IDS.map((characterId) => ({
     characterId,
     name: NAME_BY_CHARACTER_ID.get(characterId) ?? "Unknown character",
-    count: counts.get(characterId) ?? 0,
+    count: countFor(characterId) ?? 0,
   })));
 }
 
@@ -132,7 +112,7 @@ export async function resolveWeeklyRankingsBoard(
     period: 'weekly',
     periodId: weekId,
     generatedAt: new Date().toISOString(),
-    entries: projectEntries(counts),
+    entries: projectEntries((characterId) => counts.get(characterId)),
   };
 }
 
@@ -156,11 +136,7 @@ export async function resolveMonthlyRankingsBoard(
     period: 'monthly',
     periodId: monthId,
     generatedAt: new Date().toISOString(),
-    entries: sortByCountDesc(ACTIVE_CHARACTER_IDS.map((characterId) => ({
-      characterId,
-      name: NAME_BY_CHARACTER_ID.get(characterId) ?? "Unknown character",
-      count: counts.get(characterId)?.month ?? 0,
-    }))),
+    entries: projectEntries((characterId) => counts.get(characterId)?.month),
   };
 }
 
@@ -182,11 +158,7 @@ export async function resolveYearlyRankingsBoard(
     period: 'yearly',
     periodId: yearId,
     generatedAt: new Date().toISOString(),
-    entries: sortByCountDesc(ACTIVE_CHARACTER_IDS.map((characterId) => ({
-      characterId,
-      name: NAME_BY_CHARACTER_ID.get(characterId) ?? "Unknown character",
-      count: counts.get(characterId)?.year ?? 0,
-    }))),
+    entries: projectEntries((characterId) => counts.get(characterId)?.year),
   };
 }
 
