@@ -4,9 +4,9 @@ import { z } from 'zod';
 
 import {
   WorkshopRegistryProtocolSchemaVersion,
-  packageListQueryEnvelopeSchemaV1,
-  publisherPackageListQueryEnvelopeSchemaV1,
-  registryTargetsQueryEnvelopeSchemaV1,
+  packageListQueryCodec,
+  publisherPackageListQueryCodec,
+  registryTargetsQueryCodec,
   type PackageListQueryV1,
   type PublisherPackageListQueryV1,
   type RegistryTargetsQueryV1,
@@ -85,7 +85,7 @@ export function parseWorkshopRegistryPackageListQuery(
   if (limit === null) return null;
   if (limit !== undefined) data.limit = limit;
 
-  const parsed = packageListQueryEnvelopeSchemaV1.safeParse({
+  const parsed = packageListQueryCodec.currentSchema.safeParse({
     schemaVersion: WorkshopRegistryProtocolSchemaVersion,
     data,
   });
@@ -107,7 +107,7 @@ export function parseWorkshopRegistryPublisherPackageListQuery(
   if (limit === null) return null;
   if (limit !== undefined) data.limit = limit;
 
-  const parsed = publisherPackageListQueryEnvelopeSchemaV1.safeParse({
+  const parsed = publisherPackageListQueryCodec.currentSchema.safeParse({
     schemaVersion: WorkshopRegistryProtocolSchemaVersion,
     data,
   });
@@ -127,7 +127,7 @@ export function parseWorkshopRegistryTargetsQuery(
   const cursor = values.get('cursor');
   if (cursor !== undefined) data.cursor = cursor;
   if (limit !== undefined) data.limit = limit;
-  const parsed = registryTargetsQueryEnvelopeSchemaV1.safeParse({
+  const parsed = registryTargetsQueryCodec.currentSchema.safeParse({
     schemaVersion: WorkshopRegistryProtocolSchemaVersion,
     data,
   });

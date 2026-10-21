@@ -41,7 +41,7 @@ import {
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
-export function createWorkshopMaterializedRegistryArtifactHttpHandlers(
+export function createArtifactHttpHandlers(
   dependencies: Readonly<{
     environment: WorkshopEnvironment;
     loadSnapshot: MaterializedRegistryReader;
@@ -87,7 +87,7 @@ function createRuntimeHandlers(
   createWorkshopBlobPlatform(blobConfig);
   const consumer = createArtifactConsumerRuntime(environment);
   const now = Date.now;
-  return createWorkshopMaterializedRegistryArtifactHttpHandlers({
+  return createArtifactHttpHandlers({
     environment,
     loadSnapshot: () => getWorkshopMaterializedRegistryRuntime().loadSnapshot(),
     loadPrivateFact: (input) => withWorkshopDb(
@@ -108,7 +108,7 @@ function createRuntimeHandlers(
 }
 
 let runtimeHandlers: ReturnType<
-  typeof createWorkshopMaterializedRegistryArtifactHttpHandlers
+  typeof createArtifactHttpHandlers
 > | undefined;
 
 function getRuntimeHandlers() {
@@ -150,7 +150,7 @@ function handleArtifactRequest(
   }
 }
 
-export const workshopMaterializedRegistryArtifactHttpHandlers = Object.freeze({
+export const artifactHttpHandlers = Object.freeze({
   GET(request: Request, params: ArtifactRouteParameters) {
     return handleArtifactRequest('GET', request, params);
   },

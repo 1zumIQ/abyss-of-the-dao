@@ -5,7 +5,7 @@ import type { ArtifactConsumerAuthenticator, ArtifactConsumerResource } from './
 import type { ArtifactConsumerLimiter } from './artifact-download-metrics';
 import { createArtifactConsumerRuntime } from './artifact-consumer-runtime';
 
-export type ConsumerPreviewAccess =
+type ConsumerPreviewAccess =
   | Readonly<{ kind: 'allowed' }>
   | Readonly<{ kind: 'unauthenticated' | 'denied' | 'unavailable' }>
   | Readonly<{ kind: 'limited'; retryAfterSeconds: number }>;

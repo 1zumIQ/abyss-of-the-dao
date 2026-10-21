@@ -16,7 +16,7 @@ import type {
   MaterializedRegistrySnapshot,
 } from './registry-reader';
 
-export const materializedArtifactAdmissionSchemaV1 = z.strictObject({
+const materializedArtifactAdmissionSchemaV1 = z.strictObject({
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   artifact: registryArtifactIdentitySchemaV1,
@@ -26,7 +26,7 @@ export type MaterializedArtifactAdmissionV1 = z.infer<
   typeof materializedArtifactAdmissionSchemaV1
 >;
 
-export type MaterializedArtifactRedirectInputV1 = Readonly<{
+type MaterializedArtifactRedirectInputV1 = Readonly<{
   packageId: string;
   version: string;
 }>;
@@ -35,7 +35,7 @@ export type MaterializedArtifactAdmissionLoader = (
   input: MaterializedArtifactRedirectInputV1,
 ) => Promise<MaterializedArtifactAdmissionV1>;
 
-export type MaterializedArtifactRedirectLoaderOptions = Readonly<{
+type MaterializedArtifactRedirectLoaderOptions = Readonly<{
   loadSnapshot: MaterializedRegistryReader;
   now?: () => number;
 }>;

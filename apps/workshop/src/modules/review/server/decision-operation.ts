@@ -53,15 +53,15 @@ import {
   reviewMutationTokenMatches,
 } from './transport';
 
-export type ReviewDecisionMutation = Readonly<{
+type ReviewDecisionMutation = Readonly<{
   value: ReturnType<typeof projectReviewDecisionTransport>;
   decision: ReviewDecisionReadModelV1;
   changed: boolean;
 }>;
 
-export type WorkshopReviewIdGenerator = () => string;
+type WorkshopReviewIdGenerator = () => string;
 
-export type CreateWorkshopReviewDecisionOperationOptions<Transaction> = Readonly<{
+type CreateWorkshopReviewDecisionOperationOptions<Transaction> = Readonly<{
   readPersistence: Pick<WorkshopReviewReadPersistence<Transaction>, 'readSubmission'>;
   decisionPersistence: WorkshopReviewDecisionPersistence<Transaction>;
   catalog: WorkshopValidationCatalogPort<Transaction>;
@@ -287,7 +287,7 @@ function decideWorkshopReviewSubmission(
   })(actor, transaction, command);
 }
 
-export type WorkshopReviewDecisionStep = (
+type WorkshopReviewDecisionStep = (
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: ReviewDecisionRequestCommandV1,

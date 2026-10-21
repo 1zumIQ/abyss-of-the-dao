@@ -9,9 +9,9 @@ import {
   type WorkshopCapability,
 } from '@/modules/identity/domain';
 
-export const publicationRetryPackageTypeSchema = packageTypeSchemaV1;
+const publicationRetryPackageTypeSchema = packageTypeSchemaV1;
 
-export type PublicationRetryPackageType = z.infer<typeof packageTypeSchemaV1>;
+type PublicationRetryPackageType = z.infer<typeof packageTypeSchemaV1>;
 
 /**
  * Applies the same current-role gate to review decisions and publication

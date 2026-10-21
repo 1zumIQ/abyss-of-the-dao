@@ -85,7 +85,7 @@ export type ReviewSubmissionContextRows = Readonly<{
   baseReleaseId: string | null;
 }>;
 
-export async function readReviewSubmissionContextRows(
+async function readReviewSubmissionContextRows(
   transaction: WorkshopDatabaseTransaction,
   submissionId: string,
 ): Promise<ReviewSubmissionContextRows | null> {

@@ -28,7 +28,7 @@ const publicationEtagReadSchema = z.string()
   .max(1_024)
   .regex(/^[\u0021-\u007e]+$/u);
 
-export const privateArtifactFactSchemaV1 = z.strictObject({
+const privateArtifactFactSchemaV1 = z.strictObject({
   packageRecordId: z.uuidv7(),
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
@@ -42,13 +42,13 @@ export const privateArtifactFactSchemaV1 = z.strictObject({
 
 export type PrivateArtifactFactV1 = z.infer<typeof privateArtifactFactSchemaV1>;
 
-export type PrivateArtifactFactInputV1 = Readonly<{
+type PrivateArtifactFactInputV1 = Readonly<{
   packageId: string;
   version: string;
   environment: 'preview' | 'production';
 }>;
 
-export type PrivateArtifactFactReader = (
+type PrivateArtifactFactReader = (
   transaction: WorkshopDatabaseTransaction,
   input: PrivateArtifactFactInputV1,
 ) => Promise<PrivateArtifactFactV1 | null>;
