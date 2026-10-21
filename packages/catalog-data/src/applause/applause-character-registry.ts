@@ -7,7 +7,7 @@ import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
 import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
 import { z } from 'zod';
 
-export const PUBLIC_APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION = 2 as const;
+const PUBLIC_APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION = 2 as const;
 
 export type ApplauseRegistryEntry = ApplauseCharacterIdentity;
 export type ApplauseRegistry = {

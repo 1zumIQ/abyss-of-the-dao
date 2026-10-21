@@ -78,7 +78,7 @@ export type ProgressiveImageProps = Omit<ImageProps, ProgressiveControlledProp> 
   onError?: ImageProps['onError'];
 };
 
-export const PROGRESSIVE_IMAGE_THUMBNAIL_WIDTH = 256;
+const PROGRESSIVE_IMAGE_THUMBNAIL_WIDTH = 256;
 const DEFAULT_THUMBNAIL_QUALITY = 75;
 const SIZE_SCALE_PRECISION = 1_000_000;
 

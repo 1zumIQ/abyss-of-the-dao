@@ -2,17 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { NextResponse } from 'next/server';
 import type { AuthSessionRuntimeConfig } from '@/modules/auth/config';
 import {
-  clearEmbedCookieProbe,
-  clearEmbedSessionCookie,
+  authCookieName,
+  clearAuthCookies,
   clearOAuthStateCookie,
-  clearPrimarySessionCookie,
-  clearSessionCookies,
-  embedCookieProbeName,
   EMBED_COOKIE_PROBE_TTL_SECONDS,
-  setEmbedCookieProbe,
-  setEmbedSessionCookie,
+  setAuthCookie,
   setOAuthStateCookie,
-  setPrimarySessionCookie,
 } from './cookies';
 import { AUTH_SESSION_TTL_SECONDS } from './session';
 
@@ -32,8 +27,8 @@ describe('authentication cookies', () => {
     const runtime = config(true);
     const response = new NextResponse();
 
-    setPrimarySessionCookie(response, 'primary-token', runtime);
-    setEmbedSessionCookie(response, 'embed-token', runtime);
+    setAuthCookie(response, runtime, 'primary', 'primary-token');
+    setAuthCookie(response, runtime, 'embed', 'embed-token');
 
     expect(response.cookies.get(runtime.primaryCookieName)).toMatchObject({
       value: 'primary-token',
@@ -60,9 +55,9 @@ describe('authentication cookies', () => {
     const response = new NextResponse();
     const oauthName = `${runtime.oauthCookiePrefix}state`;
 
-    clearSessionCookies(response, runtime);
-    setOAuthStateCookie(response, oauthName, 'state-token', runtime);
-    clearOAuthStateCookie(response, oauthName, runtime);
+    clearAuthCookies(response, runtime, 'primary', 'embed');
+    setOAuthStateCookie(response, runtime, oauthName, 'state-token');
+    clearOAuthStateCookie(response, runtime, oauthName);
 
     expect(response.cookies.get(runtime.primaryCookieName)).toMatchObject({
       value: '',
@@ -91,7 +86,7 @@ describe('authentication cookies', () => {
     const runtime = config(true);
     const response = new NextResponse();
 
-    clearEmbedSessionCookie(response, runtime);
+    clearAuthCookies(response, runtime, 'embed');
 
     expect(response.cookies.get(runtime.embedCookieName)).toMatchObject({
       value: '',
@@ -108,7 +103,7 @@ describe('authentication cookies', () => {
     const runtime = config(true);
     const response = new NextResponse();
 
-    clearPrimarySessionCookie(response, runtime);
+    clearAuthCookies(response, runtime, 'primary');
 
     expect(response.cookies.get(runtime.primaryCookieName)).toMatchObject({
       value: '',
@@ -126,9 +121,9 @@ describe('authentication cookies', () => {
     const response = new NextResponse();
     const challenge = 'a'.repeat(43);
 
-    setEmbedCookieProbe(response, challenge, runtime);
+    setAuthCookie(response, runtime, 'embed-probe', challenge);
 
-    expect(response.cookies.get(embedCookieProbeName(runtime))).toMatchObject({
+    expect(response.cookies.get(authCookieName(runtime, 'embed-probe'))).toMatchObject({
       value: challenge,
       httpOnly: true,
       secure: true,
@@ -140,8 +135,8 @@ describe('authentication cookies', () => {
     expect(response.cookies.get(runtime.primaryCookieName)).toBeUndefined();
     expect(response.cookies.get(runtime.embedCookieName)).toBeUndefined();
 
-    clearEmbedCookieProbe(response, runtime);
-    expect(response.cookies.get(embedCookieProbeName(runtime))).toMatchObject({
+    clearAuthCookies(response, runtime, 'embed-probe');
+    expect(response.cookies.get(authCookieName(runtime, 'embed-probe'))).toMatchObject({
       value: '',
       httpOnly: true,
       secure: true,

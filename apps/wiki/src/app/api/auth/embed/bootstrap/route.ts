@@ -6,7 +6,7 @@ import {
   authServiceUnavailable,
   decryptDiscordSessionToken,
   readAuthSessionRuntimeConfig,
-  setEmbedSessionCookie,
+  setAuthCookie,
 } from '@/modules/auth/server';
 import {
   createRuntimeEmbedGrantRepository,
@@ -23,18 +23,16 @@ export async function POST(request: Request) {
   }
   try {
     const config = readAuthSessionRuntimeConfig();
-    const parsed = await parseEmbedBootstrapRequest(request);
-    if (!parsed.ok) {
-      return authError('INVALID_REQUEST', 400);
-    }
+    const grant = await parseEmbedBootstrapRequest(request);
+    if (!grant) return authError('INVALID_REQUEST', 400);
     const token = await redeemEmbedGrant(
-      parsed.grant,
+      grant,
       createRuntimeEmbedGrantRepository(config.environment),
     );
     if (!token) return authError('UNAUTHORIZED', 401);
     await decryptDiscordSessionToken(token, config);
     const response = new NextResponse(null, { status: 204, headers: AUTH_NO_STORE_HEADERS });
-    setEmbedSessionCookie(response, token, config);
+    setAuthCookie(response, config, 'embed', token);
     return response;
   } catch {
     return authServiceUnavailable();

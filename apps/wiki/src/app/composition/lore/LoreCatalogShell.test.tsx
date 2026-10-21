@@ -20,8 +20,8 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 import type { LoreCategoryGroup } from '@daoyuan/catalog/lore/domain';
 import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
-import { LoreCatalogView } from './LoreCatalogContent';
 import type { CatalogSearchState } from '@/modules/catalog/search/client/use-catalog-search';
+import { LoreCatalogShell } from './LoreCatalogShell';
 
 const GENERATED_AT = '2026-07-27T00:00:00.000Z';
 const pathname = vi.hoisted(() => vi.fn(() => '/v51/lore'));
@@ -92,12 +92,9 @@ function shell() {
   return (
     <WikiCatalogDataProvider>
       <MobileShell tabs={[]} title="设定集" linkComponent={TestLink}>
-        <LoreCatalogView
-          version="v51"
-          data={{ generatedAt: GENERATED_AT, groups }}
-        >
+        <LoreCatalogShell version="v51" generatedAt={GENERATED_AT} groups={groups}>
           <div>原始设定内容</div>
-        </LoreCatalogView>
+        </LoreCatalogShell>
       </MobileShell>
     </WikiCatalogDataProvider>
   );

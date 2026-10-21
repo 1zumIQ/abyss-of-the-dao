@@ -14,10 +14,8 @@ import {
 import { useApplauseCharacterConsumer } from '@/modules/catalog/applause/client/ApplauseProvider';
 import type { ApplauseFeedbackPresentation } from '@/modules/catalog/applause/client/feedback-presentation';
 import {
-  createApplauseEmbedActionMessage,
+  createApplauseEmbedMessage,
   createApplauseEmbedReadyMessage,
-  createApplauseEmbedStateMessage,
-  createApplauseEmbedSurfaceMessage,
   decodeApplauseHostMessage,
   encodeApplauseEmbedMessage,
   type ApplauseEmbedAnchor,
@@ -84,23 +82,23 @@ export function ApplauseEmbedClient({
   }, [channelId]);
 
   const publishForActive = useCallback((
-    factory: (current: ActiveOwner) => Parameters<typeof post>[0],
+    body: Parameters<typeof createApplauseEmbedMessage>[1],
   ) => {
     const current = activeRef.current;
-    if (current) post(factory(current));
-  }, [post]);
+    if (!current) return;
+    post(createApplauseEmbedMessage({
+      channelId,
+      ownerId: current.ownerId,
+      revision: current.revision,
+    }, body));
+  }, [channelId, post]);
 
   const publishSurface = useCallback((nextSurface: ApplauseEmbedSurface) => {
     if (lastSurfaceRef.current === nextSurface) return;
     lastSurfaceRef.current = nextSurface;
     setSurface(nextSurface);
-    publishForActive((current) => createApplauseEmbedSurfaceMessage(
-      channelId,
-      current.ownerId,
-      current.revision,
-      nextSurface,
-    ));
-  }, [channelId, publishForActive]);
+    publishForActive({ type: 'surface', payload: { surface: nextSurface } });
+  }, [publishForActive]);
 
   const clearQueuedGesture = useCallback(() => {
     if (queuedGestureClearTimerRef.current !== undefined) {
@@ -294,24 +292,13 @@ export function ApplauseEmbedClient({
   }, [publishSurface]);
 
   const handleState = useCallback((state: ApplauseControlState) => {
-    publishForActive((current) => createApplauseEmbedStateMessage(
-      channelId,
-      current.ownerId,
-      current.revision,
-      state,
-    ));
-  }, [channelId, publishForActive]);
+    publishForActive({ type: 'state', payload: state });
+  }, [publishForActive]);
 
   const handleAction = useCallback((count: number, continuous: boolean) => {
     clearQueuedGesture();
-    publishForActive((current) => createApplauseEmbedActionMessage(
-      channelId,
-      current.ownerId,
-      current.revision,
-      count,
-      continuous,
-    ));
-  }, [channelId, clearQueuedGesture, publishForActive]);
+    publishForActive({ type: 'action', payload: { count, continuous } });
+  }, [clearQueuedGesture, publishForActive]);
 
   const renderTrigger = useCallback(({
     disabled,

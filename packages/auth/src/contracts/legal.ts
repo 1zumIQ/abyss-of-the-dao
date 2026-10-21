@@ -25,8 +25,6 @@ export function getDiscordLoginDisclosure(locale: Locale = 'en'): string {
   return translate(legalMessages, locale, 'discordDisclosure');
 }
 
-export const DAOYUAN_DISCORD_LOGIN_DISCLOSURE = getDiscordLoginDisclosure();
-
 export function getDaoyuanWikiLegalDocument(locale: Locale = 'en') {
   return Object.freeze({
     title: translate(legalMessages, locale, 'title'),

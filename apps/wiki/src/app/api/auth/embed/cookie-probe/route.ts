@@ -10,10 +10,10 @@ import {
   AUTH_NO_STORE_HEADERS,
   authError,
   authServiceUnavailable,
-  clearEmbedCookieProbe,
-  embedCookieProbeName,
+  clearAuthCookies,
+  authCookieName,
   readAuthSessionRuntimeConfig,
-  setEmbedCookieProbe,
+  setAuthCookie,
 } from '@/modules/auth/server';
 
 export const runtime = 'nodejs';
@@ -49,12 +49,12 @@ export async function POST(request: NextRequest) {
         operation: 'issued',
         challenge,
       }), { headers: AUTH_NO_STORE_HEADERS });
-      setEmbedCookieProbe(response, challenge, config);
+      setAuthCookie(response, config, 'embed-probe', challenge);
       return response;
     }
 
     const cookieRoundTrip = matchesChallenge(
-      request.cookies.get(embedCookieProbeName(config))?.value,
+      request.cookies.get(authCookieName(config, 'embed-probe'))?.value,
       parsed.challenge,
     )
       ? 'available'
@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
       operation: 'confirmed',
       cookieRoundTrip,
     }), { headers: AUTH_NO_STORE_HEADERS });
-    clearEmbedCookieProbe(response, config);
+    clearAuthCookies(response, config, 'embed-probe');
     return response;
   } catch {
     return authServiceUnavailable();

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 /** Distance the finger must travel before a tap turns into a drag. */
-export const PORTRAIT_SWITCH_DRAG_THRESHOLD_PX = 10;
+const PORTRAIT_SWITCH_DRAG_THRESHOLD_PX = 10;
 /** Flick speed (px/ms) that moves exactly one segment even below half a pitch. */
 const FLICK_VELOCITY_PX_PER_MS = 0.45;
 /** Resistance applied when dragging past the first/last segment. */

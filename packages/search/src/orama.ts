@@ -24,7 +24,7 @@ import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { derivePinyinQuery } from '@daoyuan/search/query/pinyin';
 import type { SearchHit, SearchMatchTier } from '@daoyuan/search/ranking';
 
-export const ORAMA_SEARCH_SCHEMA = Object.freeze({
+const ORAMA_SEARCH_SCHEMA = Object.freeze({
   id: 'string',
   title: 'string',
   aliases: 'string[]',
@@ -62,7 +62,7 @@ export type OramaCatalogMatchTiers = Readonly<{
   pinyinInitials: SearchMatchTier;
 }>;
 
-export function createCatalogSearchTokenizer(): Tokenizer {
+function createCatalogSearchTokenizer(): Tokenizer {
   const importantTokenizer = createMandarinTokenizer({
     language: 'mandarin',
     stopWords: false,

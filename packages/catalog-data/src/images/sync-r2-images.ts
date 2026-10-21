@@ -164,7 +164,7 @@ export function buildImageAssetKey({
   return `${IMAGE_NAMESPACE}/${name}.${variant}.${selectHashPrefix(outputHash)}.${extension}`;
 }
 
-export function buildImageAssetUrl(cdnBaseUrl: string, key: string): string {
+function buildImageAssetUrl(cdnBaseUrl: string, key: string): string {
   const base = cdnBaseUrl.replace(/\/+$/u, '');
   const encodedKey = key.split('/').map((segment) => encodeURIComponent(segment)).join('/');
   return `${base}/${encodedKey}`;
@@ -446,7 +446,7 @@ function mergeUsages(
   return merged.sort(compareUsages);
 }
 
-export function selectImageRepresentativeName(
+function selectImageRepresentativeName(
   usages: readonly ImageAssetUsage[],
   publishedVersions: readonly ConcreteVersionKey[] = PUBLISHED_VERSION_KEYS,
 ): string {
@@ -1153,7 +1153,7 @@ export function decodeImageAssetManifestForSync(
   return decodeImageAssetManifest(value).data;
 }
 
-export function readImageAssetManifestForSync(
+function readImageAssetManifestForSync(
   pathname: string,
   rebuildAllVersions: boolean,
 ): ImageAssetManifest {

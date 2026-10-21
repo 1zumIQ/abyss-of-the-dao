@@ -86,25 +86,25 @@ function currentCodec<CurrentData>(dataSchema: z.ZodType<CurrentData>) {
   });
 }
 
-export const externalAuthAttemptCreateRequestCodec = currentCodec(
+const externalAuthAttemptCreateRequestCodec = currentCodec(
   externalAuthAttemptCreateRequestDataSchema,
 );
 export const externalAuthAttemptCreateResponseCodec = currentCodec(
   externalAuthAttemptCreateResponseDataSchema,
 );
-export const externalAuthAttemptResultRequestCodec = currentCodec(
+const externalAuthAttemptResultRequestCodec = currentCodec(
   externalAuthAttemptResultRequestDataSchema,
 );
 export const externalAuthAttemptResultResponseCodec = currentCodec(
   externalAuthAttemptResultResponseDataSchema,
 );
-export const externalAuthHostCapabilityCodec = currentCodec(
+const externalAuthHostCapabilityCodec = currentCodec(
   externalAuthHostCapabilityDataSchema,
 );
-export const externalAuthCapabilityRequestCodec = currentCodec(
+const externalAuthCapabilityRequestCodec = currentCodec(
   externalAuthCapabilityRequestDataSchema,
 );
-export const externalAuthOpenRequestCodec = currentCodec(
+const externalAuthOpenRequestCodec = currentCodec(
   externalAuthOpenRequestDataSchema,
 );
 

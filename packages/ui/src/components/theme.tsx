@@ -16,7 +16,7 @@ import { cn } from '@daoyuan/ui/cn';
 export type ThemeMode = 'dark' | 'light';
 
 export const THEME_STORAGE_KEY = 'daoyuan-theme';
-export const THEME_MODES = ['dark', 'light'] as const satisfies readonly ThemeMode[];
+const THEME_MODES = ['dark', 'light'] as const satisfies readonly ThemeMode[];
 
 /** Site theme provider. Dark remains the default, including without JavaScript; light is optional. Drives <html data-theme="dark|light">, with :root[data-theme='light'] overriding CSS design tokens. */
 export function ThemeProvider({

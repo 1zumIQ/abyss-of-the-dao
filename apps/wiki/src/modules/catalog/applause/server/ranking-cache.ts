@@ -21,10 +21,10 @@ import type { ApplauseEnvironment } from './config';
 
 export type { ApplauseEnvironment } from './config';
 
-export const APPLAUSE_RANKING_CACHE_VERSION = 'v2' as const;
+const APPLAUSE_RANKING_CACHE_VERSION = 'v2' as const;
 const CACHE_TAG_ROOT = `applause-rankings:${APPLAUSE_RANKING_CACHE_VERSION}`;
 
-export const APPLAUSE_ACTIVE_REGISTRY_FINGERPRINT = createHash('sha256')
+const APPLAUSE_ACTIVE_REGISTRY_FINGERPRINT = createHash('sha256')
   .update(ACTIVE_APPLAUSE_CHARACTERS.map(({ characterId }) => characterId).join(','))
   .digest('hex');
 

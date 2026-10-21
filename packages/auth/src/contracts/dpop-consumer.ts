@@ -95,7 +95,7 @@ export const dpopAttemptResultResponseCodec = currentCodec(
   dpopAttemptResultResponseDataSchema,
 );
 
-export const dpopTokenExchangeErrorSchema = z.enum([
+const dpopTokenExchangeErrorSchema = z.enum([
   'invalid-request',
   'invalid-dpop-proof',
   'reauth-required',
