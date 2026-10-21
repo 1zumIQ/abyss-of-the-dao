@@ -8,7 +8,7 @@ import {
 import {
   createBlankAuthoringDraft,
   createDraftEntry,
-  projectRejectedSubmissionToAuthoringDraft,
+  projectSubmissionContentToAuthoringDraft,
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
   type WorkshopAuthoringMode,
 } from '@/modules/authoring/domain';
@@ -693,7 +693,7 @@ describe('rejected submission authoring revision persistence', () => {
       contentHash: state.contentHash,
       payloadBytes: state.payloadBytes,
     }).data).toEqual(
-      projectRejectedSubmissionToAuthoringDraft(envelope),
+      projectSubmissionContentToAuthoringDraft(envelope),
     );
     expect(state).toMatchObject({
       workItemCount: 1,

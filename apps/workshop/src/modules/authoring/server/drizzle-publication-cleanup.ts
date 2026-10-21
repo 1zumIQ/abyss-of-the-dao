@@ -23,7 +23,7 @@ import { z } from 'zod';
 
 const cleanupRecordIdSchema = z.uuidv7();
 
-export type LockedPublicationCleanupHandoff = Readonly<{
+type LockedPublicationCleanupHandoff = Readonly<{
   sourcePublicationIds: readonly string[];
   environment: 'preview' | 'production';
   objects: readonly Readonly<{ objectId: string }>[];

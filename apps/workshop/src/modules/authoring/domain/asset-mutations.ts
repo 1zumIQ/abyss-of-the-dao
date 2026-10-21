@@ -79,7 +79,7 @@ export type DeleteDraftCoverCommandV1 = z.infer<typeof deleteDraftCoverCommandSc
 export type RenamedDraftAsset = z.infer<typeof renamedDraftAssetSchemaV1>;
 export type DeletedDraftAsset = z.infer<typeof deletedDraftAssetSchemaV1>;
 
-export type RewrittenDraftAssetReferences = Readonly<{
+type RewrittenDraftAssetReferences = Readonly<{
   sourcePath: string;
   entryContents: Readonly<Record<string, string>>;
   readme: string | null;

@@ -80,10 +80,3 @@ export function projectSubmissionContentToAuthoringDraft(
     submissionContentCodec.decode(submissionEnvelope).data,
   );
 }
-
-/** Rejected revisions intentionally share the same immutable-content projection as next versions. */
-export function projectRejectedSubmissionToAuthoringDraft(
-  submissionEnvelope: unknown,
-): AuthoringDraftDataV2 {
-  return projectSubmissionContentToAuthoringDraft(submissionEnvelope);
-}

@@ -29,11 +29,13 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 
-import { createDrizzleAuthoringPersistence } from './drizzle-persistence';
-import { createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence } from './drizzle-current-draft-source';
+import { renameWorkshopDraftAsset } from './asset-mutations';
+import { readCurrentDraftSource } from './current-draft-source';
+import { persistWorkshopDraftMutation } from './drizzle-draft-write';
+import { persistNextVersionDraft } from './drizzle-persistence';
 import { decodeAuthoringDraftFromStorage } from '@/modules/content/server';
 import { updateWorkshopDraftBasic } from './section-mutations';
-import { createWorkshopAuthoringService } from './service';
+import { createWorkshopNextVersionDraft } from './package-mutations';
 import { workshopCreationCommandHash } from './creation-command';
 
 const ids = {
@@ -430,8 +432,7 @@ function inTransaction<Result>(
 
 async function readCurrentDraft(draftId: string) {
   const source = await inTransaction((transaction) => (
-    createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence()
-      .readCurrentDraftSource(transaction, draftId)
+    readCurrentDraftSource(transaction, draftId)
   ));
   if (!source) throw new Error('Expected the current next-version Draft source');
   return source;
@@ -491,11 +492,9 @@ describe('Workshop next-version Draft persistence', () => {
       [ids.packageRecord],
     );
     const generatedIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    const service = createWorkshopAuthoringService(
-      createDrizzleAuthoringPersistence(), () => generatedIds.next().value!,
-    );
-    const created = await inTransaction((transaction) => service.createNextVersionDraft(
+    const created = await inTransaction((transaction) => createWorkshopNextVersionDraft(
       owner, transaction, nextVersionCommand(),
+      () => generatedIds.next().value!,
     ));
     const result = await database.query<{ authoring_mode: string }>(`
       select package.authoring_mode
@@ -509,15 +508,12 @@ describe('Workshop next-version Draft persistence', () => {
 
   it('clones the highest SemVer release with stable IDs and inherited public assets', async () => {
     const generatedIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    const service = createWorkshopAuthoringService(
-      createDrizzleAuthoringPersistence(),
-      () => generatedIds.next().value!,
-    );
 
-    await expect(inTransaction((transaction) => service.createNextVersionDraft(
+    await expect(inTransaction((transaction) => createWorkshopNextVersionDraft(
       owner,
       transaction,
       nextVersionCommand(),
+      () => generatedIds.next().value!,
     ))).resolves.toEqual({
       packageRecordId: ids.packageRecord,
       packageId,
@@ -586,14 +582,11 @@ describe('Workshop next-version Draft persistence', () => {
 
   it('advances Draft time beyond the locked persisted timestamp', async () => {
     const authoringIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    const authoring = createWorkshopAuthoringService(
-      createDrizzleAuthoringPersistence(),
-      () => authoringIds.next().value!,
-    );
-    await inTransaction((transaction) => authoring.createNextVersionDraft(
+    await inTransaction((transaction) => createWorkshopNextVersionDraft(
       owner,
       transaction,
       nextVersionCommand(),
+      () => authoringIds.next().value!,
     ));
 
     await withReplicaFixtureWrites(database, async () => {
@@ -637,14 +630,11 @@ describe('Workshop next-version Draft persistence', () => {
 
   it('validates and submits the inherited next version without private Blob references', async () => {
     const authoringIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    const authoring = createWorkshopAuthoringService(
-      createDrizzleAuthoringPersistence(),
-      () => authoringIds.next().value!,
-    );
-    await inTransaction((transaction) => authoring.createNextVersionDraft(
+    await inTransaction((transaction) => createWorkshopNextVersionDraft(
       owner,
       transaction,
       nextVersionCommand(),
+      () => authoringIds.next().value!,
     ));
     const loaded = await readCurrentDraft(ids.draft);
     await expect(inTransaction((transaction) => updateWorkshopDraftBasic(
@@ -662,7 +652,7 @@ describe('Workshop next-version Draft persistence', () => {
         },
       },
     ))).resolves.toMatchObject({ revision: 1, changed: true });
-    await expect(inTransaction((transaction) => authoring.renameAsset(
+    await expect(inTransaction((transaction) => renameWorkshopDraftAsset(
       owner,
       transaction,
       {
@@ -763,19 +753,15 @@ describe('Workshop next-version Draft persistence', () => {
 
   it('validates and submits mixed inherited and private next-version assets', async () => {
     const authoringIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    const authoringPersistence = createDrizzleAuthoringPersistence();
-    const authoring = createWorkshopAuthoringService(
-      authoringPersistence,
-      () => authoringIds.next().value!,
-    );
-    await inTransaction((transaction) => authoring.createNextVersionDraft(
+    await inTransaction((transaction) => createWorkshopNextVersionDraft(
       owner,
       transaction,
       nextVersionCommand(),
+      () => authoringIds.next().value!,
     ));
     await seedActivePrivateImage();
     const mixedDraft = await inTransaction(async (transaction) => {
-      const mutation = await authoringPersistence.mutateDraft(transaction, {
+      const mutation = await persistWorkshopDraftMutation(transaction, {
         actor: owner,
         draftId: ids.draft,
         expectedRevision: 0,
@@ -885,14 +871,11 @@ describe('Workshop next-version Draft persistence', () => {
     'wrong_environment',
   ] as const)('rejects %s before inherited validation evidence is frozen', async (failure) => {
     const authoringIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    const authoring = createWorkshopAuthoringService(
-      createDrizzleAuthoringPersistence(),
-      () => authoringIds.next().value!,
-    );
-    await inTransaction((transaction) => authoring.createNextVersionDraft(
+    await inTransaction((transaction) => createWorkshopNextVersionDraft(
       owner,
       transaction,
       nextVersionCommand(),
+      () => authoringIds.next().value!,
     ));
     const loaded = await readCurrentDraft(ids.draft);
     await inTransaction((transaction) => updateWorkshopDraftBasic(owner, transaction, {
@@ -947,14 +930,11 @@ describe('Workshop next-version Draft persistence', () => {
     'rechecks inherited %s after validation and before submission promotion',
     async (tampering) => {
       const authoringIds = [ids.workItem, ids.draft][Symbol.iterator]();
-      const authoring = createWorkshopAuthoringService(
-        createDrizzleAuthoringPersistence(),
-        () => authoringIds.next().value!,
-      );
-      await inTransaction((transaction) => authoring.createNextVersionDraft(
+      await inTransaction((transaction) => createWorkshopNextVersionDraft(
         owner,
         transaction,
         nextVersionCommand(),
+        () => authoringIds.next().value!,
       ));
       const loaded = await readCurrentDraft(ids.draft);
       await inTransaction((transaction) => updateWorkshopDraftBasic(owner, transaction, {
@@ -1028,24 +1008,20 @@ describe('Workshop next-version Draft persistence', () => {
   );
 
   it('conceals another publisher package and rejects an active workflow', async () => {
-    const persistence = createDrizzleAuthoringPersistence();
-    await expect(inTransaction((transaction) => persistence.createNextVersionDraft(
+    await expect(inTransaction((transaction) => persistNextVersionDraft(
       transaction,
       nextVersionRecord(other, ids.workItem),
     ))).resolves.toEqual({ ok: false, code: 'PACKAGE_NOT_FOUND' });
 
-    await expect(inTransaction((transaction) => persistence.createNextVersionDraft(
+    await expect(inTransaction((transaction) => persistNextVersionDraft(
       transaction,
       nextVersionRecord(owner, ids.activeWorkItem),
     ))).resolves.toMatchObject({ ok: true });
-    const service = createWorkshopAuthoringService(
-      persistence,
-      () => ids.workItem,
-    );
-    await expect(inTransaction((transaction) => service.createNextVersionDraft(
+    await expect(inTransaction((transaction) => createWorkshopNextVersionDraft(
       owner,
       transaction,
       nextVersionCommand(ids.otherCreationRequest),
+      () => ids.workItem,
     ))).rejects.toMatchObject({
       code: 'PACKAGE_WORKFLOW_ACTIVE',
     } satisfies Partial<WorkshopAuthoringError>);
@@ -1053,28 +1029,22 @@ describe('Workshop next-version Draft persistence', () => {
 
   it('replays one next-version creation without duplicating workflow quota', async () => {
     const firstIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    const firstService = createWorkshopAuthoringService(
-      createDrizzleAuthoringPersistence(),
-      () => firstIds.next().value!,
-    );
-    const created = await inTransaction((transaction) => firstService.createNextVersionDraft(
+    const created = await inTransaction((transaction) => createWorkshopNextVersionDraft(
       owner,
       transaction,
       nextVersionCommand(),
+      () => firstIds.next().value!,
     ));
     const retryIds = [
       '019b1022-8a8e-7a86-96e8-3d458ac38018',
       '019b1022-8a8e-7a86-96e8-3d458ac38019',
     ][Symbol.iterator]();
-    const retryService = createWorkshopAuthoringService(
-      createDrizzleAuthoringPersistence(),
-      () => retryIds.next().value!,
-    );
 
-    await expect(inTransaction((transaction) => retryService.createNextVersionDraft(
+    await expect(inTransaction((transaction) => createWorkshopNextVersionDraft(
       owner,
       transaction,
       nextVersionCommand(),
+      () => retryIds.next().value!,
     ))).resolves.toEqual(created);
     const counts = await database.query<{
       workflows: number;
@@ -1091,14 +1061,11 @@ describe('Workshop next-version Draft persistence', () => {
 
   it('rechecks current package authorization before returning a replay', async () => {
     const firstIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    const firstService = createWorkshopAuthoringService(
-      createDrizzleAuthoringPersistence(),
-      () => firstIds.next().value!,
-    );
-    await inTransaction((transaction) => firstService.createNextVersionDraft(
+    await inTransaction((transaction) => createWorkshopNextVersionDraft(
       owner,
       transaction,
       nextVersionCommand(),
+      () => firstIds.next().value!,
     ));
     await withReplicaFixtureWrites(database, async () => {
       await database.query(`
@@ -1111,29 +1078,23 @@ describe('Workshop next-version Draft persistence', () => {
       '019b1022-8a8e-7a86-96e8-3d458ac3801e',
       '019b1022-8a8e-7a86-96e8-3d458ac3801f',
     ][Symbol.iterator]();
-    const retryService = createWorkshopAuthoringService(
-      createDrizzleAuthoringPersistence(),
-      () => retryIds.next().value!,
-    );
 
-    await expect(inTransaction((transaction) => retryService.createNextVersionDraft(
+    await expect(inTransaction((transaction) => createWorkshopNextVersionDraft(
       owner,
       transaction,
       nextVersionCommand(),
+      () => retryIds.next().value!,
     ))).rejects.toMatchObject({ code: 'PACKAGE_NOT_FOUND' });
   });
 
   it('converges concurrent next-version retries on one workflow', async () => {
     const create = (workItemId: string, draftId: string) => {
       const generatedIds = [workItemId, draftId][Symbol.iterator]();
-      const service = createWorkshopAuthoringService(
-        createDrizzleAuthoringPersistence(),
-        () => generatedIds.next().value!,
-      );
-      return inTransaction((transaction) => service.createNextVersionDraft(
+      return inTransaction((transaction) => createWorkshopNextVersionDraft(
         owner,
         transaction,
         nextVersionCommand(),
+        () => generatedIds.next().value!,
       ));
     };
     const [left, right] = await Promise.all([
@@ -1158,17 +1119,14 @@ describe('Workshop next-version Draft persistence', () => {
       '019b1022-8a8e-7a86-96e8-3d458ac3801c',
       '019b1022-8a8e-7a86-96e8-3d458ac3801d',
     ][Symbol.iterator]();
-    const service = createWorkshopAuthoringService(
-      createDrizzleAuthoringPersistence(),
-      () => generatedIds.next().value!,
-    );
-    await inTransaction((transaction) => service.createNextVersionDraft(
+    await inTransaction((transaction) => createWorkshopNextVersionDraft(
       owner,
       transaction,
       nextVersionCommand(),
+      () => generatedIds.next().value!,
     ));
 
-    await expect(inTransaction((transaction) => service.createNextVersionDraft(
+    await expect(inTransaction((transaction) => createWorkshopNextVersionDraft(
       owner,
       transaction,
       {
@@ -1178,6 +1136,7 @@ describe('Workshop next-version Draft persistence', () => {
           packageRecordId: ids.other,
         },
       },
+      () => generatedIds.next().value!,
     ))).rejects.toMatchObject({ code: 'CREATE_REQUEST_CONFLICT' });
   });
 
@@ -1231,15 +1190,12 @@ describe('Workshop next-version Draft persistence', () => {
       select unpublished_content_bytes from workshop_profile_usage where profile_id = $1
     `, [ids.owner], { rowMode: 'object' });
     const generatedIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    const service = createWorkshopAuthoringService(
-      createDrizzleAuthoringPersistence(),
-      () => generatedIds.next().value!,
-    );
 
-    await expect(inTransaction((transaction) => service.createNextVersionDraft(
+    await expect(inTransaction((transaction) => createWorkshopNextVersionDraft(
       owner,
       transaction,
       nextVersionCommand(),
+      () => generatedIds.next().value!,
     ))).rejects.toMatchObject({
       code: 'PACKAGE_RELEASE_DATA_INVALID',
     } satisfies Partial<WorkshopAuthoringError>);
@@ -1270,14 +1226,11 @@ describe('Workshop next-version Draft persistence', () => {
       `, [ids.latestRelease]);
     });
     const generatedIds = [ids.workItem, ids.draft][Symbol.iterator]();
-    const service = createWorkshopAuthoringService(
-      createDrizzleAuthoringPersistence(),
-      () => generatedIds.next().value!,
-    );
-    await expect(inTransaction((transaction) => service.createNextVersionDraft(
+    await expect(inTransaction((transaction) => createWorkshopNextVersionDraft(
       owner,
       transaction,
       nextVersionCommand(),
+      () => generatedIds.next().value!,
     ))).rejects.toMatchObject({
       code: 'PACKAGE_RELEASE_DATA_INVALID',
     } satisfies Partial<WorkshopAuthoringError>);

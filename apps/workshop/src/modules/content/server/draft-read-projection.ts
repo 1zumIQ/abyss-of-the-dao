@@ -34,25 +34,25 @@ export type AuthoringDraftReadSelection = Readonly<{
   stylePath?: string | null;
 }>;
 
-export type AuthoringDraftReadBasic = Pick<AuthoringDraftDataV2, 'version' | 'displayName' | 'summary' | 'tags'>;
-export type AuthoringDraftReadRelations = Pick<AuthoringDraftDataV2, 'dependencies' | 'conflicts'>;
-export type AuthoringDraftReadOpeningPresets = Readonly<{
+type AuthoringDraftReadBasic = Pick<AuthoringDraftDataV2, 'version' | 'displayName' | 'summary' | 'tags'>;
+type AuthoringDraftReadRelations = Pick<AuthoringDraftDataV2, 'dependencies' | 'conflicts'>;
+type AuthoringDraftReadOpeningPresets = Readonly<{
   openingPresets: AuthoringDraftDataV2['openingPresets'];
   openingPresetOrder: AuthoringDraftDataV2['ordering']['openingPresetOrder'];
 }>;
-export type AuthoringDraftReadEntryList = readonly Readonly<{
+type AuthoringDraftReadEntryList = readonly Readonly<{
   entryId: string;
   type: DraftEntryV1['type'];
   localId: number | string;
   label: string;
   order: number;
 }>[];
-export type AuthoringDraftReadStyleList = readonly Readonly<{
+type AuthoringDraftReadStyleList = readonly Readonly<{
   path: string;
   order: number;
   byteLength: number;
 }>[];
-export type AuthoringDraftReadSummary = Readonly<{
+type AuthoringDraftReadSummary = Readonly<{
   displayName: string;
   dependencyCount: number;
   conflictCount: number;

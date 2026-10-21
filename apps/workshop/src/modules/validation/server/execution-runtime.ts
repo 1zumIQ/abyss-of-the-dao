@@ -9,7 +9,7 @@ import {
 
 import { activeWorkshopValidationRuleset } from './active-ruleset';
 import {
-  createDrizzleWorkshopValidationServiceDependencies,
+  createDrizzleValidationPorts,
 } from './drizzle-service-dependencies';
 import {
   createWorkshopValidationService,
@@ -21,7 +21,7 @@ export function createWorkshopValidationExecutionService(
   runDatabaseOperation: WorkshopDatabaseExecutor = withWorkshopDb,
 ): WorkshopValidationService<WorkshopDatabaseTransaction> {
   return createWorkshopValidationService<WorkshopDatabaseTransaction>({
-    ...createDrizzleWorkshopValidationServiceDependencies(
+    ...createDrizzleValidationPorts(
       environment,
       runDatabaseOperation,
     ),

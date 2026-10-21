@@ -58,7 +58,7 @@ import { v7 as uuidV7 } from 'uuid';
 
 import { lockWorkshopPackageUsage } from './drizzle-package-usage-lock';
 
-export type RejectedRevisionFailureCode =
+type RejectedRevisionFailureCode =
   | 'SUBMISSION_NOT_FOUND'
   | 'SUBMISSION_NOT_REJECTED'
   | 'SUBMISSION_SNAPSHOT_CONFLICT'
@@ -70,7 +70,7 @@ export type RejectedRevisionFailureCode =
   | 'PRIVATE_BLOB_QUOTA_EXCEEDED'
   | 'REJECTED_REVISION_INFRASTRUCTURE_FAILED';
 
-export type CreateDraftFromRejectedSubmissionRecord = Readonly<{
+type CreateDraftFromRejectedSubmissionRecord = Readonly<{
   actor: WorkshopActor;
   submissionId: string;
   expectedSnapshotHash: string;
@@ -78,7 +78,7 @@ export type CreateDraftFromRejectedSubmissionRecord = Readonly<{
   draftId: string;
 }>;
 
-export type CreatedRejectedRevisionDraft = Readonly<{
+type CreatedRejectedRevisionDraft = Readonly<{
   revisedFromSubmissionId: string;
   packageRecordId: string;
   workItemId: string;
@@ -87,7 +87,7 @@ export type CreatedRejectedRevisionDraft = Readonly<{
   createdAt: string;
 }>;
 
-export type CreateDraftFromRejectedSubmissionResult =
+type CreateDraftFromRejectedSubmissionResult =
   | Readonly<{
       ok: true;
       value: CreatedRejectedRevisionDraft;
@@ -95,7 +95,7 @@ export type CreateDraftFromRejectedSubmissionResult =
     }>
   | Readonly<{ ok: false; code: RejectedRevisionFailureCode }>;
 
-export type CreateDraftFromRejectedSubmission = (
+type CreateDraftFromRejectedSubmission = (
   transaction: WorkshopDatabaseTransaction,
   record: CreateDraftFromRejectedSubmissionRecord,
 ) => Promise<CreateDraftFromRejectedSubmissionResult>;

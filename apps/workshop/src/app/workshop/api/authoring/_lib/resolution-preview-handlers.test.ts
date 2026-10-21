@@ -1,9 +1,12 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopDraftResolutionPreviewError,
-  type WorkshopDraftResolutionPreviewRequestService,
+  type readDraftResolutionPreview,
 } from '@/modules/authoring/server/draft-resolution-preview';
+import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-identity';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
 
 import {
   createWorkshopAuthoringResolutionPreviewHttpHandlers,
@@ -12,6 +15,48 @@ import {
 const origin = 'https://daoyuan.example';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abe';
 const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
+
+const mocks = vi.hoisted(() => ({ read: vi.fn() }));
+
+vi.mock('@/modules/authoring/server/draft-resolution-preview', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/modules/authoring/server/draft-resolution-preview')>(),
+  readDraftResolutionPreview: mocks.read,
+}));
+
+const actor: WorkshopActor = {
+  profileId: '01890d57-02d8-7cc1-98a1-123456789aaa',
+  publisherId: `pub_v1_${'a'.repeat(32)}`,
+  status: 'active',
+  roles: [],
+};
+const transaction = {} as WorkshopDatabaseTransaction;
+const requestIdentity = {
+  readActor: vi.fn(async () => actor),
+  withReadOnlyActor: vi.fn(async (
+    _request: Request,
+    read: (actor: WorkshopActor, transaction: WorkshopDatabaseTransaction) => Promise<unknown>,
+  ): Promise<Readonly<{ actor: WorkshopActor; result: unknown }> | null> => ({
+    actor,
+    result: await read(actor, transaction),
+  })),
+};
+
+function handlersFor(
+  read: (...args: Parameters<typeof readDraftResolutionPreview>) => ReturnType<typeof readDraftResolutionPreview>,
+  handlerEnvironment: Readonly<Record<string, string | undefined>> = environment,
+) {
+  mocks.read.mockReset().mockImplementation(read);
+  return createWorkshopAuthoringResolutionPreviewHttpHandlers({
+    requestIdentity: requestIdentity as unknown as WorkshopReadOnlyRequestIdentity<
+      WorkshopDatabaseTransaction
+    >,
+    environment: handlerEnvironment,
+  });
+}
+
+beforeEach(() => {
+  requestIdentity.withReadOnlyActor.mockClear();
+});
 const readModel = Object.freeze({
   draftId,
   revision: 7,
@@ -43,13 +88,8 @@ const readModel = Object.freeze({
 
 describe('Workshop authoring resolution preview HTTP handler', () => {
   it('returns a CAS-pinned private V1 resolver read model', async () => {
-    const getResolutionPreview = vi.fn<
-      WorkshopDraftResolutionPreviewRequestService['getResolutionPreview']
-    >(async () => readModel);
-    const handlers = createWorkshopAuthoringResolutionPreviewHttpHandlers({
-      getRequestService: () => ({ getResolutionPreview }),
-      environment,
-    });
+    const getResolutionPreview = vi.fn<typeof readDraftResolutionPreview>(async () => readModel);
+    const handlers = handlersFor(getResolutionPreview);
     const request = new Request(
       `${origin}/workshop/api/drafts/${draftId}/resolution-preview`,
       { headers: { Origin: 'https://cross-origin.example' } },
@@ -69,7 +109,12 @@ describe('Workshop authoring resolution preview HTTP handler', () => {
     });
     expect(JSON.stringify(payload)).not.toContain('sha256');
     expect(JSON.stringify(payload)).not.toContain('blobId');
-    expect(getResolutionPreview).toHaveBeenCalledWith(request, draftId, environment);
+    expect(requestIdentity.withReadOnlyActor).toHaveBeenCalledWith(
+      request,
+      expect.any(Function),
+      environment,
+    );
+    expect(getResolutionPreview).toHaveBeenCalledWith(transaction, actor, draftId);
   });
 
   it('returns the graph and a structured issue instead of 422 for an invalid version', async () => {
@@ -82,12 +127,7 @@ describe('Workshop authoring resolution preview HTTP handler', () => {
         message: 'A release version is required',
       },
     };
-    const handlers = createWorkshopAuthoringResolutionPreviewHttpHandlers({
-      getRequestService: () => ({
-        getResolutionPreview: async () => invalidVersionReadModel,
-      }),
-      environment,
-    });
+    const handlers = handlersFor(async () => invalidVersionReadModel);
     const request = new Request(
       `${origin}/workshop/api/drafts/${draftId}/resolution-preview`,
     );
@@ -108,11 +148,7 @@ describe('Workshop authoring resolution preview HTTP handler', () => {
   });
 
   it('fails closed before auth and hides missing or unauthorized Drafts', async () => {
-    const getRequestService = vi.fn<() => WorkshopDraftResolutionPreviewRequestService>();
-    const disabled = createWorkshopAuthoringResolutionPreviewHttpHandlers({
-      getRequestService,
-      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
-    });
+    const disabled = handlersFor(async () => null, { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' });
     const request = new Request(
       `${origin}/workshop/api/drafts/${draftId}/resolution-preview`,
     );
@@ -123,12 +159,9 @@ describe('Workshop authoring resolution preview HTTP handler', () => {
     );
 
     expect(disabledResponse.status).toBe(404);
-    expect(getRequestService).not.toHaveBeenCalled();
+    expect(requestIdentity.withReadOnlyActor).not.toHaveBeenCalled();
 
-    const hidden = createWorkshopAuthoringResolutionPreviewHttpHandlers({
-      getRequestService: () => ({ getResolutionPreview: async () => null }),
-      environment,
-    });
+    const hidden = handlersFor(async () => null);
     const hiddenResponse = await hidden.getResolutionPreview(
       request,
       Promise.resolve({ draftId }),
@@ -139,10 +172,7 @@ describe('Workshop authoring resolution preview HTTP handler', () => {
 
   it('strictly rejects query, body, and path shape without resolver work', async () => {
     const getResolutionPreview = vi.fn(async () => readModel);
-    const handlers = createWorkshopAuthoringResolutionPreviewHttpHandlers({
-      getRequestService: () => ({ getResolutionPreview }),
-      environment,
-    });
+    const handlers = handlersFor(getResolutionPreview);
 
     const query = await handlers.getResolutionPreview(
       new Request(`${origin}/workshop/api/drafts/${draftId}/resolution-preview?revision=7`),
@@ -171,12 +201,7 @@ describe('Workshop authoring resolution preview HTTP handler', () => {
       `${origin}/workshop/api/drafts/${draftId}/resolution-preview`,
     );
     const responseFor = (error: Error) => (
-      createWorkshopAuthoringResolutionPreviewHttpHandlers({
-        getRequestService: () => ({
-          getResolutionPreview: async () => { throw error; },
-        }),
-        environment,
-      }).getResolutionPreview(request, Promise.resolve({ draftId }))
+      handlersFor(async () => { throw error; }).getResolutionPreview(request, Promise.resolve({ draftId }))
     );
 
     const incomplete = await responseFor(new WorkshopDraftResolutionPreviewError());
