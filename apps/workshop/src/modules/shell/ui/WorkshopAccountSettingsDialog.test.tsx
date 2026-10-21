@@ -21,7 +21,7 @@ import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporti
 import { LocaleProvider } from '@daoyuan/i18n/react';
 
 import { WorkshopAccountSettingsDialog } from './WorkshopAccountSettingsDialog';
-import { WorkshopLoginAction } from './WorkshopLoginAction';
+import { LoginAction } from './LoginAction';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 import { WorkshopBrowserAuthProvider } from './useWorkshopBrowserAuth';
@@ -192,7 +192,7 @@ function createSettingsFixture(
     <LocaleProvider>
       <WorkshopBrowserAuthProvider createFacade={() => facade}>
         {options.inline
-          ? <WorkshopLoginAction returnTo="/workshop/authoring" />
+          ? <LoginAction returnTo="/workshop/authoring" />
           : <WorkshopAccountSettingsDialog open={open} onOpenChange={() => undefined} returnTo="/workshop" />}
       </WorkshopBrowserAuthProvider>
     </LocaleProvider>

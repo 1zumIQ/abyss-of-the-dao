@@ -70,7 +70,7 @@ export function buildReviewedCardManifestExactNameIndex(): CardManifestExactName
   );
 }
 
-export function renderPublishedCardManifestModule(
+function renderPublishedCardManifestModule(
   coreVersion: CardManifestCoreVersion,
 ): string {
   const envelope = buildReviewedCardManifestEnvelope(coreVersion);
@@ -84,7 +84,7 @@ export function renderPublishedCardManifestModule(
   ].join('\n');
 }
 
-export function renderPublishedWorkshopCharacterPoolsModule(): string {
+function renderPublishedWorkshopCharacterPoolsModule(): string {
   const pools = Object.fromEntries(
     WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions.map((coreVersion) => {
       const source = readSource(coreVersion);

@@ -1,8 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import {
-  AdministrationPackagesData,
-} from '@/modules/administration/ui';
+import { PackagesData } from '@/modules/administration/ui/data/PackagesData';
 import { parsePackageGovernancePageQuery } from '../_lib/package-governance-query';
 
 export default async function WorkshopPackageGovernancePage({
@@ -12,5 +10,5 @@ export default async function WorkshopPackageGovernancePage({
 }>) {
   const query = parsePackageGovernancePageQuery(await searchParams);
   if (!query) notFound();
-  return <AdministrationPackagesData query={query} />;
+  return <PackagesData query={query} />;
 }

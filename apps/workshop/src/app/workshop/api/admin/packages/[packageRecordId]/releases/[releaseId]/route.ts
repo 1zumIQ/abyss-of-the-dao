@@ -1,20 +1,15 @@
-import {
-  workshopPackageReleaseHttpHandlers,
-} from '../../../_lib/release-handlers';
+import { releaseModerationHandlers } from '../../../_lib/release-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-type WorkshopPackageReleaseModerationRouteContext = Readonly<{
+type ReleaseRouteContext = Readonly<{
   params: Promise<Readonly<{ packageRecordId: string; releaseId: string }>>;
 }>;
 
 export function DELETE(
   request: Request,
-  context: WorkshopPackageReleaseModerationRouteContext,
+  context: ReleaseRouteContext,
 ): Promise<Response> {
-  return workshopPackageReleaseHttpHandlers.yankRelease(
-    request,
-    context.params,
-  );
+  return releaseModerationHandlers.yankRelease(request, context.params);
 }

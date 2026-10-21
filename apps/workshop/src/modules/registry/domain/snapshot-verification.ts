@@ -37,7 +37,7 @@ import {
   type ReleaseDocumentWireSchemaVersion,
 } from './release-document';
 
-export type RegistrySnapshotLinkageFailure =
+type RegistrySnapshotLinkageFailure =
   | 'package-release-not-found'
   | 'package-identity-mismatch'
   | 'release-presentation-mismatch'

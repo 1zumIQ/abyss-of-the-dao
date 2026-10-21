@@ -29,21 +29,17 @@ export const localPreviewDiagnosticCodeUniverseV1: readonly string[] = Object.fr
  * `diagnosticExplanations` and `diagnosticDetails` are display limits: overflow
  * is truncated and counted, and they never fail a check.
  */
-export const localPreviewViewModelProfileNamesV1 = [
-  'graphNodes',
-  'graphEdges',
-  'graphUnresolvedRelations',
-  'graphRelationFactsPerSide',
-  'packageSelections',
-  'diffNodeItems',
-  'diffEntryItems',
-  'diagnostics',
-  'diagnosticExplanations',
-  'diagnosticDetails',
-] as const;
-
-export type LocalPreviewViewModelProfileNameV1 =
-  typeof localPreviewViewModelProfileNamesV1[number];
+type LocalPreviewViewModelProfileNameV1 =
+  | 'graphNodes'
+  | 'graphEdges'
+  | 'graphUnresolvedRelations'
+  | 'graphRelationFactsPerSide'
+  | 'packageSelections'
+  | 'diffNodeItems'
+  | 'diffEntryItems'
+  | 'diagnostics'
+  | 'diagnosticExplanations'
+  | 'diagnosticDetails';
 
 /**
  * The dimensions a check can fail on. Each one owns an assertion that runs
@@ -64,7 +60,7 @@ export const localPreviewReportableProfileNamesV1 = [
   'diffEntryItems',
 ] as const satisfies readonly LocalPreviewViewModelProfileNameV1[];
 
-export type LocalPreviewReportableProfileNameV1 =
+type LocalPreviewReportableProfileNameV1 =
   typeof localPreviewReportableProfileNamesV1[number];
 
 export const localPreviewViewModelProfileV1 = Object.freeze({

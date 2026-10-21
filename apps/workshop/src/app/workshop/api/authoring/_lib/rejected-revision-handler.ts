@@ -13,7 +13,6 @@ import {
 import {
   createAuthorRejectedRevision,
 } from '@/modules/authoring/server/rejected-revision';
-import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
 import {
   WorkshopReviewProtocolSchemaVersion,
   authorRejectedRevisionTransportResponseSchemaV1,
@@ -21,6 +20,7 @@ import {
   createAuthorRejectedRevisionRequestCommandSchemaV1,
   getReviewSubmissionCommandSchemaV1,
 } from '@/modules/review/domain';
+import { runCommittedWorkshopMutation } from '@/modules/identity/server/request-actor';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
@@ -59,18 +59,17 @@ export async function createAuthorRejectedRevisionHttpHandler(
   });
 
   try {
-    const mutation = await requestIdentity.withMutationActor(
+    const mutation = await runCommittedWorkshopMutation(
+      requestIdentity,
       request,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await createAuthorRejectedRevision(actor, transaction, command),
-      ),
+      (actor, transaction) => createAuthorRejectedRevision(actor, transaction, command),
       process.env,
     );
     return workshopBrowserJsonResponse(authorRejectedRevisionTransportResponseSchemaV1, {
       schemaVersion: WorkshopReviewProtocolSchemaVersion,
-      data: mutation.result.value,
+      data: mutation.value,
     }, {
-      status: mutation.result.changed ? 201 : 200,
+      status: mutation.changed ? 201 : 200,
       headers: WORKSHOP_API_NO_STORE_HEADERS,
     });
   } catch (error) {

@@ -21,12 +21,12 @@ import {
   publisherAdministrationListRoute,
 } from '@/modules/administration/routes';
 import {
-  WorkshopNavigationLink,
-} from '@/modules/shell/ui/WorkshopNavigationLink';
+  NavigationLink,
+} from '@/modules/shell/ui/NavigationLink';
 import {
-  useWorkshopEmbedMode,
-  type WorkshopEmbedMode,
-} from '@/modules/shell/ui/useWorkshopEmbedMode';
+  useEmbedMode,
+  type EmbedMode,
+} from '@/modules/shell/ui/use-embed-mode';
 
 export type AdministrationSection =
   | 'card-manifests'
@@ -37,16 +37,16 @@ export type AdministrationSection =
 
 export type ManagementNavigationSection = 'review' | AdministrationSection;
 
-export const workshopReviewPath = '/workshop/review' as Route;
+const workshopReviewPath = '/workshop/review' as Route;
 
-export type ManagementNavigationDestination = Readonly<{
+type ManagementNavigationDestination = Readonly<{
   section: ManagementNavigationSection;
   label: string;
   href: Route;
 }>;
 
 /** Shared navigation source for administration and review. Desktop segments and mobile menus use the same destinations. */
-export function getManagementNavigationDestinations(locale: Locale = DEFAULT_LOCALE): readonly ManagementNavigationDestination[] {
+function getManagementNavigationDestinations(locale: Locale = DEFAULT_LOCALE): readonly ManagementNavigationDestination[] {
   return [
   { section: 'review', label: translate(messages, locale, "managementNavigationDestinations.reviewDesk"), href: workshopReviewPath },
   { section: 'packages', label: translate(messages, locale, "managementNavigationDestinations.contentManagement"), href: packageGovernanceRoute() },
@@ -57,11 +57,9 @@ export function getManagementNavigationDestinations(locale: Locale = DEFAULT_LOC
 ];
 }
 
-export const MANAGEMENT_NAVIGATION_DESTINATIONS = getManagementNavigationDestinations();
-
 function opensAdministrationInNewWindow(
   href: Route,
-  embedMode: WorkshopEmbedMode,
+  embedMode: EmbedMode,
 ): boolean {
   return embedMode === 'embed' && href.startsWith('/workshop/admin');
 }
@@ -73,7 +71,7 @@ export function useManagementNavigationMenu(
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const router = useRouter();
-  const embedMode = useWorkshopEmbedMode();
+  const embedMode = useEmbedMode();
 
   const items = useMemo<readonly MobileShellMenuItem[]>(
     () => getManagementNavigationDestinations(locale).map((destination) => ({
@@ -101,7 +99,7 @@ export function AdministrationTabs({
 }: Readonly<{ section?: ManagementNavigationSection }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const embedMode = useWorkshopEmbedMode();
+  const embedMode = useEmbedMode();
 
   return (
     <nav aria-label={translateCopy("administrationtabs.administrationNavigation")} className="c-admin-tabs">
@@ -113,7 +111,7 @@ export function AdministrationTabs({
               embedMode,
             );
             return (
-              <WorkshopNavigationLink
+              <NavigationLink
                 key={destination.section}
                 aria-current={section === destination.section ? 'page' : undefined}
                 className="c-segmented__item"
@@ -126,7 +124,7 @@ export function AdministrationTabs({
                 {openInNewWindow ? (
                   <span className="sr-only">{translateCopy("administrationtabs.opensInANewWindow")}</span>
                 ) : null}
-              </WorkshopNavigationLink>
+              </NavigationLink>
             );
           })}
       </div>

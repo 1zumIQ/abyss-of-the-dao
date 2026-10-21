@@ -3,7 +3,6 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
   DYMOD_SIGNATURE_CONTEXT,
-  createDymodProtectedSignatureV1,
   dymodManifestSchemaV1,
   dymodManifestPayloadSchemaV1,
   dymodManifestPayloadSourceSchemaV1,
@@ -65,21 +64,26 @@ function createCurrentManifest(): DymodManifestV2 {
   return { ...historical, schemaVersion: 2, payload: { ...historical.payload, openingPresets: {}, ordering: { ...historical.payload.ordering, openingPresetOrder: [] } } };
 }
 
+function protectedSignatureOf(manifest: DymodManifestV1) {
+  return {
+    context: DYMOD_SIGNATURE_CONTEXT,
+    schemaVersion: manifest.schemaVersion,
+    algorithm: manifest.signature.algorithm,
+    keyId: manifest.signature.keyId,
+    payload: manifest.payload,
+  };
+}
+
 describe('dymod protected signature contract', () => {
   it('binds the domain, schema, algorithm, key, and complete payload', () => {
     const manifest = createManifest();
     expect(DYMOD_SIGNATURE_CONTEXT).toBe('daoyuan.workshop.dymod');
-    expect(createDymodProtectedSignatureV1(manifest)).toEqual({
-      context: DYMOD_SIGNATURE_CONTEXT,
-      schemaVersion: manifest.schemaVersion,
-      algorithm: manifest.signature.algorithm,
-      keyId: manifest.signature.keyId,
-      payload: manifest.payload,
-    });
+    const protectedValue = protectedSignatureOf(manifest);
+    expect(dymodProtectedSignatureSchemaV1.parse(protectedValue)).toEqual(protectedValue);
   });
 
   it('keeps every protected field strict and visible to canonical encoding', () => {
-    const protectedValue = createDymodProtectedSignatureV1(createManifest());
+    const protectedValue = protectedSignatureOf(createManifest());
     const original = requireCanonicalJson(protectedValue);
 
     expect(dymodProtectedSignatureSchemaV1.safeParse({

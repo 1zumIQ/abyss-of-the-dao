@@ -8,11 +8,12 @@ import { SWRConfig } from 'swr';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import {
-  WorkshopPreviewPanelContent,
-  type WorkshopPreviewPanelContentProps,
-} from '@/modules/local-preview/ui/panel/WorkshopPreviewPanelContent';
+  PreviewPanelContent,
+  type PreviewPanelContentProps,
+} from '@/modules/local-preview/ui/panel/PreviewPanelContent';
 import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/view-model/empty-projection';
 import { ConsumerExactReleasePage } from '@/modules/registry/ui/client/ConsumerExactReleasePage';
+import { ConsumerRegistryActionsContext } from '@/modules/registry/ui/client/ConsumerRegistryActionsContext';
 import { WorkshopConsumerRegistryContext } from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
 import { createFixtureAppRouter } from '../fixture-app-router';
@@ -32,7 +33,7 @@ import './fixture.css';
 
 const parameters = new URLSearchParams(window.location.search);
 const emptyPreview = parameters.has('dismissal');
-const preview: WorkshopPreviewPanelContentProps['preview'] = {
+const preview: PreviewPanelContentProps['preview'] = {
   state: {
     analysis: emptyPreview
       ? { status: 'no-verdict', verdict: null, reason: 'pending-card-context' }
@@ -58,7 +59,6 @@ const preview: WorkshopPreviewPanelContentProps['preview'] = {
     repair: unavailable,
     undo: unavailable,
     resetChanges: unavailable,
-    hydrateReleaseDocuments: unavailable,
     applyDirectSwitch: unavailable,
     applyPackageContent: unavailable,
     prepareTavernApply: unavailable,
@@ -74,12 +74,16 @@ function Link({ href, ...props }: MobileShellLinkComponentProps) {
 const router = createFixtureAppRouter('preview-panel-fixture');
 
 const EmptyAction = () => null;
-const actionSlots = {
-  DirectoryPackageAction: EmptyAction,
-  DirectoryPackageStatus: EmptyAction,
-  ExactReleaseAction: () => <button type="button" className="c-button">Add to preview</button>,
-  RegistryStatus: EmptyAction,
-  UnavailablePackageAction: EmptyAction,
+const registryActions = {
+  slots: {
+    DirectoryPackageAction: EmptyAction,
+    DirectoryPackageStatus: EmptyAction,
+    ExactReleaseAction: () => <button type="button" className="c-button">Add to preview</button>,
+    RegistryStatus: EmptyAction,
+    UnavailablePackageAction: EmptyAction,
+  },
+  installedPackageIds: new Set<string>(),
+  isPackageUpdatable: () => false,
 };
 
 function App() {
@@ -124,13 +128,14 @@ function App() {
                 Outside action
               </button>
               <p role="status">Outside actions: {outsideActions}</p>
-            </> : <ConsumerExactReleasePage
-              actionSlots={actionSlots}
-              initialProjection={releasePage}
-              packageId={release.packageId}
-              version={release.version}
-            />}
-            <WorkshopPreviewPanelContent expanded={expanded} onExpandedChange={setExpanded} preview={preview} />
+            </> : <ConsumerRegistryActionsContext.Provider value={registryActions}>
+              <ConsumerExactReleasePage
+                initialProjection={releasePage}
+                packageId={release.packageId}
+                version={release.version}
+              />
+            </ConsumerRegistryActionsContext.Provider>}
+            <PreviewPanelContent expanded={expanded} onExpandedChange={setExpanded} preview={preview} />
           </main>
         </MobileShell>
       </div>

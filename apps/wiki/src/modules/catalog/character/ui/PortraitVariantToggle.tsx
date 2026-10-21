@@ -3,7 +3,10 @@ import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import type { PortraitVariant } from '@daoyuan/catalog/character/domain';
-import { portraitSwitchThumbTransform, usePortraitSwitchDrag } from './usePortraitSwitchDrag';
+import {
+  portraitSwitchThumbTransform,
+  usePortraitSwitchDrag,
+} from '@daoyuan/catalog/modal/portrait-controls/drag';
 
 type PortraitVariantToggleProps = {
   activeVariant: PortraitVariant;
@@ -51,6 +54,7 @@ export function PortraitVariantToggle({
   ];
   const activeIndex = isAlternateActive ? 1 : 0;
   const { rootRef, isDragging, dragOffsetPx } = usePortraitSwitchDrag({
+    segmentSelector: '.c-portrait-switch__button',
     count: options.length,
     activeIndex,
     onIndexChange: (index) => {

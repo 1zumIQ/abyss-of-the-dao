@@ -1,15 +1,10 @@
 import 'server-only';
 
-import type {
-  WorkshopRequestIdentity,
-} from '@/modules/identity/server/request-actor';
 import {
   restoreWorkshopPackageCommandCodec,
   softDeleteWorkshopPackageCommandCodec,
   workshopPackageModerationMutationSchemaV1,
   WorkshopModerationError,
-  type RestoreWorkshopPackageCommandV1,
-  type SoftDeleteWorkshopPackageCommandV1,
   type WorkshopModerationErrorCode,
   type WorkshopPackageModerationMutationV1,
 } from '@/modules/moderation/domain';
@@ -23,37 +18,17 @@ import type {
 import { createDrizzleWorkshopModerationPersistence } from './drizzle-persistence';
 import {
   createWorkshopModerationCommandFactory,
-  createWorkshopModerationCommandRunner,
-  type WorkshopModerationClock,
   type WorkshopModerationCommand,
 } from './moderation-command';
 import type { WorkshopModerationPersistence } from './persistence';
 
-type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
+type Persistence = WorkshopModerationPersistence<WorkshopDatabaseTransaction>;
 
-export type WorkshopModerationService<Transaction> = Readonly<{
-  softDeletePackage: WorkshopModerationCommand<
-    Transaction,
-    WorkshopPackageModerationMutationV1
-  >;
-  restorePackage: WorkshopModerationCommand<
-    Transaction,
-    WorkshopPackageModerationMutationV1
-  >;
-}>;
-
-export type WorkshopModerationRequestService = Readonly<{
-  softDeletePackage: (
-    request: Request,
-    command: SoftDeleteWorkshopPackageCommandV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<WorkshopPackageModerationMutationV1>;
-  restorePackage: (
-    request: Request,
-    command: RestoreWorkshopPackageCommandV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<WorkshopPackageModerationMutationV1>;
-}>;
+type PackageModerationCommand = WorkshopModerationCommand<
+  WorkshopDatabaseTransaction,
+  WorkshopPackageModerationMutationV1,
+  Persistence
+>;
 
 const failureMessages = Object.freeze({
   PACKAGE_NOT_FOUND: 'The requested published Workshop package does not exist',
@@ -62,64 +37,28 @@ const failureMessages = Object.freeze({
   MODERATION_DATA_INTEGRITY_FAILED: 'Workshop moderation data is inconsistent',
 } as const satisfies Record<WorkshopModerationErrorCode, string>);
 
-export function createWorkshopModerationService<Transaction>(
-  persistence: WorkshopModerationPersistence<Transaction>,
-  now: WorkshopModerationClock = () => new Date(),
-): WorkshopModerationService<Transaction> {
-  const command = createWorkshopModerationCommandFactory<
-    Transaction,
-    WorkshopPackageModerationMutationV1,
-    WorkshopModerationErrorCode
-  >({
-    hiddenCode: 'PACKAGE_NOT_FOUND',
-    integrityCode: 'MODERATION_DATA_INTEGRITY_FAILED',
-    fail: (code, options) => new WorkshopModerationError(code, failureMessages[code], options),
-    mutationSchema: workshopPackageModerationMutationSchemaV1,
-    now,
-  });
-  return Object.freeze({
-    softDeletePackage: command(
-      (raw) => softDeleteWorkshopPackageCommandCodec.decode(raw).data,
-      (transaction, record) => persistence.softDeletePackage(transaction, record),
-    ),
-    restorePackage: command(
-      (raw) => restoreWorkshopPackageCommandCodec.decode(raw).data,
-      (transaction, record) => persistence.restorePackage(transaction, record),
-    ),
-  });
-}
+const command = createWorkshopModerationCommandFactory<
+  WorkshopDatabaseTransaction,
+  Persistence,
+  WorkshopPackageModerationMutationV1,
+  WorkshopModerationErrorCode
+>({
+  hiddenCode: 'PACKAGE_NOT_FOUND',
+  integrityCode: 'MODERATION_DATA_INTEGRITY_FAILED',
+  fail: (code, options) => new WorkshopModerationError(code, failureMessages[code], options),
+  mutationSchema: workshopPackageModerationMutationSchemaV1,
+  // Side-effect free: the Registry producer resolves its database on first use.
+  persistence: createDrizzleWorkshopModerationPersistence(
+    createWorkshopRegistryAvailabilityGovernanceProducer(),
+  ),
+});
 
-export function createWorkshopModerationRequestService<Transaction>(
-  identity: WorkshopRequestIdentity<Transaction>,
-  moderation: WorkshopModerationService<Transaction>,
-  deferRegistryRequest?: (requestId: string) => void,
-): WorkshopModerationRequestService {
-  const run = createWorkshopModerationCommandRunner(identity, deferRegistryRequest);
-  return Object.freeze({
-    softDeletePackage: (request, command, environment) => run(
-      moderation.softDeletePackage,
-      request,
-      command,
-      environment,
-    ),
-    restorePackage: (request, command, environment) => run(
-      moderation.restorePackage,
-      request,
-      command,
-      environment,
-    ),
-  });
-}
+export const softDeleteWorkshopPackage: PackageModerationCommand = command(
+  (raw) => softDeleteWorkshopPackageCommandCodec.decode(raw).data,
+  (persistence, transaction, record) => persistence.softDeletePackage(transaction, record),
+);
 
-export function createWorkshopModerationRuntime(
-  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
-): WorkshopModerationRequestService {
-  return createWorkshopModerationRequestService(
-    requestIdentity,
-    createWorkshopModerationService<WorkshopDatabaseTransaction>(
-      createDrizzleWorkshopModerationPersistence(
-        createWorkshopRegistryAvailabilityGovernanceProducer(),
-      ),
-    ),
-  );
-}
+export const restoreWorkshopPackage: PackageModerationCommand = command(
+  (raw) => restoreWorkshopPackageCommandCodec.decode(raw).data,
+  (persistence, transaction, record) => persistence.restorePackage(transaction, record),
+);

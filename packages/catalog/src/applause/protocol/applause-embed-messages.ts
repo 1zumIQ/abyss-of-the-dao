@@ -4,124 +4,12 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-export const DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE = 'daoyuan-applause-host';
+const DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE = 'daoyuan-applause-host';
 export const DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE = 'daoyuan-applause-embed';
-export const DAOYUAN_APPLAUSE_EMBED_LEGACY_MESSAGE_VERSION = 2 as const;
+const DAOYUAN_APPLAUSE_EMBED_LEGACY_MESSAGE_VERSION = 2 as const;
 export const DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION = 3 as const;
 
-export type ApplauseVersionPolicy = (version: string) => boolean;
-
-export type ApplauseEmbedHoldState = 'idle' | 'arming' | 'active' | 'complete';
-export type ApplauseEmbedSurface = 'closed' | 'feedback' | 'auth';
-export type ApplauseEmbedTarget = {
-  characterId: number;
-  label: string;
-  version: string;
-};
-export type ApplauseEmbedAnchor = {
-  height: number;
-  left: number;
-  top: number;
-  width: number;
-};
-export type ApplauseEmbedGestureIntent =
-  | {
-      kind: 'pointer-start';
-      clientX: number;
-      clientY: number;
-      elapsedMs: number;
-      pointerId: number;
-      pointerType: string;
-    }
-  | {
-      kind: 'pointer-move';
-      clientX: number;
-      clientY: number;
-      pointerId: number;
-    }
-  | { kind: 'pointer-end'; pointerId: number }
-  | { kind: 'pointer-cancel'; pointerId: number }
-  | { kind: 'key-start'; key: 'Enter' | ' '; elapsedMs: number }
-  | { kind: 'key-end'; key: 'Enter' | ' ' };
-export type ApplauseEmbedState = {
-  busy: boolean;
-  disabled: boolean;
-  holdState: ApplauseEmbedHoldState;
-};
-
-type MessageEnvelope<TSource extends string, TType extends string> = {
-  channelId: string;
-  source: TSource;
-  type: TType;
-};
-type OwnerEnvelope<TSource extends string, TType extends string> = MessageEnvelope<
-  TSource,
-  TType
-> & {
-  ownerId: string;
-  revision: number;
-};
-type SchemaMessageEnvelope<Message> = {
-  schemaVersion: typeof DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION;
-  data: Message;
-};
-
-export type ApplauseHostGestureMessage = OwnerEnvelope<
-  typeof DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
-  'gesture'
-> & {
-  payload: {
-    anchor: ApplauseEmbedAnchor;
-    intent: ApplauseEmbedGestureIntent;
-    target?: ApplauseEmbedTarget;
-  };
-};
-export type ApplauseHostAnchorMessage = OwnerEnvelope<
-  typeof DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
-  'anchor'
-> & { payload: ApplauseEmbedAnchor };
-export type ApplauseHostDismissMessage = OwnerEnvelope<
-  typeof DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
-  'dismiss'
->;
-export type ApplauseHostReleaseMessage = OwnerEnvelope<
-  typeof DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
-  'release'
->;
-export type ApplauseHostMessage =
-  | ApplauseHostGestureMessage
-  | ApplauseHostAnchorMessage
-  | ApplauseHostDismissMessage
-  | ApplauseHostReleaseMessage;
-
-export type ApplauseEmbedReadyMessage = MessageEnvelope<
-  typeof DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
-  'ready'
->;
-export type ApplauseEmbedStateMessage = OwnerEnvelope<
-  typeof DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
-  'state'
-> & { payload: ApplauseEmbedState };
-export type ApplauseEmbedActionMessage = OwnerEnvelope<
-  typeof DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
-  'action'
-> & { payload: { continuous: boolean; count: number } };
-export type ApplauseEmbedSurfaceMessage = OwnerEnvelope<
-  typeof DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
-  'surface'
-> & { payload: { surface: ApplauseEmbedSurface } };
-export type ApplauseEmbedErrorMessage = OwnerEnvelope<
-  typeof DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
-  'error'
-> & { payload: { code: string; message: string } };
-export type ApplauseEmbedMessage =
-  | ApplauseEmbedReadyMessage
-  | ApplauseEmbedStateMessage
-  | ApplauseEmbedActionMessage
-  | ApplauseEmbedSurfaceMessage
-  | ApplauseEmbedErrorMessage;
-export type ApplauseHostMessageEnvelope = SchemaMessageEnvelope<ApplauseHostMessage>;
-export type ApplauseEmbedMessageEnvelope = SchemaMessageEnvelope<ApplauseEmbedMessage>;
+type ApplauseVersionPolicy = (version: string) => boolean;
 
 const channelIdSchema = z.string().regex(/^[a-z0-9_-]{16,128}$/iu);
 const ownerIdSchema = z.string().regex(/^[a-z0-9_-]{8,128}$/iu);
@@ -174,6 +62,8 @@ const applauseEmbedStateSchema = z.object({
   disabled: z.boolean(),
   holdState: z.enum(['idle', 'arming', 'active', 'complete']),
 });
+
+const applauseEmbedSurfaceSchema = z.enum(['closed', 'feedback', 'auth']);
 
 const hostGesturePayloadSchema = z.object({
   anchor: applauseEmbedAnchorSchema,
@@ -249,9 +139,7 @@ const applauseEmbedMessageDataSchema = z.discriminatedUnion('type', [
   z.object({
     ...embedOwnerFields,
     type: z.literal('surface'),
-    payload: z.object({
-      surface: z.enum(['closed', 'feedback', 'auth']),
-    }),
+    payload: z.object({ surface: applauseEmbedSurfaceSchema }),
   }),
   z.object({
     ...embedOwnerFields,
@@ -318,157 +206,67 @@ const applauseEmbedMessageCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => persisted.data,
 });
 
-export function createApplauseHostGestureMessage(
-  channelId: string,
-  ownerId: string,
-  revision: number,
-  anchor: ApplauseEmbedAnchor,
-  intent: ApplauseEmbedGestureIntent,
-  target?: ApplauseEmbedTarget,
-): ApplauseHostGestureMessage {
+export type ApplauseEmbedTarget = z.infer<typeof applauseEmbedTargetSchema>;
+export type ApplauseEmbedAnchor = z.infer<typeof applauseEmbedAnchorSchema>;
+export type ApplauseEmbedGestureIntent = z.infer<typeof applauseEmbedGestureIntentSchema>;
+export type ApplauseEmbedSurface = z.infer<typeof applauseEmbedSurfaceSchema>;
+export type ApplauseHostMessage = z.infer<typeof applauseHostMessageDataSchema>;
+export type ApplauseEmbedMessage = z.infer<typeof applauseEmbedMessageDataSchema>;
+
+/** The element interaction that every message except `ready` belongs to. */
+export type ApplauseMessageOwner = {
+  channelId: string;
+  ownerId: string;
+  revision: number;
+};
+
+type MessageBody<Message> = Message extends unknown
+  ? Omit<Message, keyof ApplauseMessageOwner | 'source'>
+  : never;
+
+export function createApplauseHostMessage(
+  { channelId, ownerId, revision }: ApplauseMessageOwner,
+  body: MessageBody<ApplauseHostMessage>,
+): ApplauseHostMessage {
+  // An absent gesture target must not cross realms as an explicit undefined key.
+  const normalized = body.type === 'gesture' && body.payload.target === undefined
+    ? { ...body, payload: { anchor: body.payload.anchor, intent: body.payload.intent } }
+    : body;
   return applauseHostMessageDataSchema.parse({
     channelId,
     ownerId,
     revision,
     source: DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
-    type: 'gesture',
-    payload: {
-      anchor,
-      intent,
-      ...(target ? { target } : {}),
-    },
-  }) as ApplauseHostGestureMessage;
+    ...normalized,
+  });
 }
 
-export function createApplauseHostAnchorMessage(
-  channelId: string,
-  ownerId: string,
-  revision: number,
-  anchor: ApplauseEmbedAnchor,
-): ApplauseHostAnchorMessage {
-  return applauseHostMessageDataSchema.parse({
-    channelId,
-    ownerId,
-    revision,
-    source: DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
-    type: 'anchor',
-    payload: anchor,
-  }) as ApplauseHostAnchorMessage;
-}
-
-export function createApplauseHostDismissMessage(
-  channelId: string,
-  ownerId: string,
-  revision: number,
-): ApplauseHostDismissMessage {
-  return applauseHostMessageDataSchema.parse({
-    channelId,
-    ownerId,
-    revision,
-    source: DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
-    type: 'dismiss',
-  }) as ApplauseHostDismissMessage;
-}
-
-export function createApplauseHostReleaseMessage(
-  channelId: string,
-  ownerId: string,
-  revision: number,
-): ApplauseHostReleaseMessage {
-  return applauseHostMessageDataSchema.parse({
-    channelId,
-    ownerId,
-    revision,
-    source: DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE,
-    type: 'release',
-  }) as ApplauseHostReleaseMessage;
-}
-
-export function createApplauseEmbedReadyMessage(
-  channelId: string,
-): ApplauseEmbedReadyMessage {
+export function createApplauseEmbedReadyMessage(channelId: string): ApplauseEmbedMessage {
   return applauseEmbedMessageDataSchema.parse({
     channelId,
     source: DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
     type: 'ready',
-  }) as ApplauseEmbedReadyMessage;
+  });
 }
 
-export function createApplauseEmbedStateMessage(
-  channelId: string,
-  ownerId: string,
-  revision: number,
-  state: ApplauseEmbedState,
-): ApplauseEmbedStateMessage {
+export function createApplauseEmbedMessage(
+  { channelId, ownerId, revision }: ApplauseMessageOwner,
+  body: Exclude<MessageBody<ApplauseEmbedMessage>, { type: 'ready' }>,
+): ApplauseEmbedMessage {
   return applauseEmbedMessageDataSchema.parse({
     channelId,
     ownerId,
     revision,
     source: DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
-    type: 'state',
-    payload: state,
-  }) as ApplauseEmbedStateMessage;
+    ...body,
+  });
 }
 
-export function createApplauseEmbedActionMessage(
-  channelId: string,
-  ownerId: string,
-  revision: number,
-  count: number,
-  continuous: boolean,
-): ApplauseEmbedActionMessage {
-  return applauseEmbedMessageDataSchema.parse({
-    channelId,
-    ownerId,
-    revision,
-    source: DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
-    type: 'action',
-    payload: { count, continuous },
-  }) as ApplauseEmbedActionMessage;
-}
-
-export function createApplauseEmbedSurfaceMessage(
-  channelId: string,
-  ownerId: string,
-  revision: number,
-  surface: ApplauseEmbedSurface,
-): ApplauseEmbedSurfaceMessage {
-  return applauseEmbedMessageDataSchema.parse({
-    channelId,
-    ownerId,
-    revision,
-    source: DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
-    type: 'surface',
-    payload: { surface },
-  }) as ApplauseEmbedSurfaceMessage;
-}
-
-export function createApplauseEmbedErrorMessage(
-  channelId: string,
-  ownerId: string,
-  revision: number,
-  message: string,
-  code = 'action-error',
-): ApplauseEmbedErrorMessage {
-  return applauseEmbedMessageDataSchema.parse({
-    channelId,
-    ownerId,
-    revision,
-    source: DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
-    type: 'error',
-    payload: { code, message },
-  }) as ApplauseEmbedErrorMessage;
-}
-
-export function encodeApplauseHostMessage(
-  message: ApplauseHostMessage,
-): ApplauseHostMessageEnvelope {
+export function encodeApplauseHostMessage(message: ApplauseHostMessage) {
   return applauseHostMessageCodec.encode(message);
 }
 
-export function encodeApplauseEmbedMessage(
-  message: ApplauseEmbedMessage,
-): ApplauseEmbedMessageEnvelope {
+export function encodeApplauseEmbedMessage(message: ApplauseEmbedMessage) {
   return applauseEmbedMessageCodec.encode(message);
 }
 

@@ -1,12 +1,6 @@
 import 'server-only';
 
 import {
-  packageReleaseAuthoringSnapshotCodec,
-} from '@/modules/validation/domain/published-authoring-snapshot';
-import {
-  resolveWorkshopRuntimeDatabaseConfig,
-} from '@/platform/database/server/runtime-config';
-import {
   createWorkshopDatabaseExecutor,
   withWorkshopDb,
   type WorkshopDatabaseExecutor,
@@ -14,36 +8,24 @@ import {
 } from '@/platform/database/server/client';
 
 import { activeWorkshopValidationRuleset } from './active-ruleset';
-import { createDrizzleWorkshopValidationCatalogPort } from './drizzle-catalog';
-import { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';
+import {
+  createDrizzleValidationPorts,
+} from './drizzle-service-dependencies';
 import {
   createWorkshopValidationService,
   type WorkshopValidationService,
 } from './service';
 
-const releaseAuthoringSnapshotDecoder = Object.freeze({
-  decode(persisted: unknown) {
-    return packageReleaseAuthoringSnapshotCodec.decode(persisted).data;
-  },
-});
-
 export function createWorkshopValidationExecutionService(
   environment: Readonly<Record<string, string | undefined>> = process.env,
   runDatabaseOperation: WorkshopDatabaseExecutor = withWorkshopDb,
 ): WorkshopValidationService<WorkshopDatabaseTransaction> {
-  const { environment: blobEnvironment } =
-    resolveWorkshopRuntimeDatabaseConfig(environment);
   return createWorkshopValidationService<WorkshopDatabaseTransaction>({
-    persistence: createDrizzleWorkshopValidationPersistence({
-      blobEnvironment,
-      releaseAuthoringSnapshotDecoder,
-    }),
-    catalog: createDrizzleWorkshopValidationCatalogPort(environment),
-    registry: activeWorkshopValidationRuleset,
-    runTransaction: (operation) => runDatabaseOperation(
-      (database) => database.transaction(operation),
+    ...createDrizzleValidationPorts(
       environment,
+      runDatabaseOperation,
     ),
+    registry: activeWorkshopValidationRuleset,
   });
 }
 

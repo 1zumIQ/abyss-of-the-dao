@@ -36,7 +36,7 @@ import {
 import { canonicalJsonSha256 } from '@/platform/canonical-hash';
 
 export const WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS = 4;
-export const WORKSHOP_REGISTRY_RENEWAL_WINDOW_MILLISECONDS = 24 * 60 * 60 * 1_000;
+const WORKSHOP_REGISTRY_RENEWAL_WINDOW_MILLISECONDS = 24 * 60 * 60 * 1_000;
 
 const BOOTSTRAP_SOURCE_CHANGED_AT = '1970-01-01T00:00:00.000Z';
 const REGISTRY_MAINTENANCE_IDEMPOTENCY_EPOCH = 1;
@@ -74,7 +74,7 @@ export interface WorkshopRegistryMaintenancePublicationPort
   ): Promise<RegistryMetadataQueueDrainResult>;
 }
 
-export type RegistryMaintenanceInitialDrainSummaryV1 = Readonly<{
+type RegistryMaintenanceInitialDrainSummaryV1 = Readonly<{
   succeededCount: number;
   recoveredCount: number;
   hasMore: boolean;
@@ -101,7 +101,7 @@ export type RegistryMaintenanceExecutionV1 = Readonly<{
     }>;
 }>;
 
-export type WorkshopRegistryMaintenanceErrorCode =
+type WorkshopRegistryMaintenanceErrorCode =
   | 'REGISTRY_MAINTENANCE_QUEUE_BLOCKED'
   | 'REGISTRY_MAINTENANCE_PUBLICATION_FAILED'
   | 'REGISTRY_MAINTENANCE_RECONCILIATION_REQUIRED'
@@ -111,7 +111,7 @@ export type WorkshopRegistryMaintenanceErrorCode =
   | 'REGISTRY_MAINTENANCE_DRIFT_INCOMPATIBLE'
   | 'REGISTRY_MAINTENANCE_DRIFT_RECOMPUTATION_FAILED';
 
-export class WorkshopRegistryMaintenanceError extends Error {
+class WorkshopRegistryMaintenanceError extends Error {
   constructor(
     readonly code: WorkshopRegistryMaintenanceErrorCode,
     options?: ErrorOptions,
@@ -126,7 +126,7 @@ export interface WorkshopRegistryMaintenanceService {
   runScheduledMaintenance(): Promise<RegistryMaintenanceExecutionV1>;
 }
 
-export type CreateWorkshopRegistryMaintenanceServiceOptions = Readonly<{
+type CreateWorkshopRegistryMaintenanceServiceOptions = Readonly<{
   publication: WorkshopRegistryMaintenancePublicationPort;
   loadCardManifests: () => Promise<readonly unknown[]>;
   now?: () => string;

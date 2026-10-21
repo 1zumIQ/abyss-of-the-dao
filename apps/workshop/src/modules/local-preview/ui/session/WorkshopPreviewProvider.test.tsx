@@ -115,7 +115,7 @@ import type {
 import { presentWorkshopTavernActionError } from '@/modules/local-preview/client/tavern-action-error';
 import { presentWorkshopPreviewUiMessage } from './failure-messages';
 import { WorkshopPrivateArtifactReadError, WorkshopPreviewImportError } from '@/modules/local-preview/client/errors';
-import { WorkshopTavernSnapshotPicker } from '@/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker';
+import { TavernSnapshotPicker } from '@/modules/local-preview/ui/panel/TavernSnapshotPicker';
 import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
   createLocalPreviewProposalStateV1,
@@ -137,7 +137,7 @@ import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain';
 import {
   DirectoryPackageIntentAction,
   DirectoryPackageIntentStatus,
-} from './WorkshopPreviewPackageIntentActions';
+} from './PackageIntentActions';
 import {
   createWorkshopPreviewArtifactAuthorizationPort,
   WorkshopPreviewSessionBoundary,
@@ -490,9 +490,9 @@ function TavernApplyProbe() {
           : 'none'}
       </output>
       {preview.tavern.operation.status === 'failed' ? (
-        <WorkshopTavernSnapshotPicker preview={preview}>
+        <TavernSnapshotPicker preview={preview}>
           {() => null}
-        </WorkshopTavernSnapshotPicker>
+        </TavernSnapshotPicker>
       ) : null}
       {preview.actionError ? (
         <p role="alert">{presentWorkshopPreviewUiMessage(preview.actionError.message, 'en')}</p>
@@ -593,7 +593,6 @@ function createTestPreviewSessionPort(
     repair: async () => READY_STATE,
     undo: async () => READY_STATE,
     resetChanges: async () => READY_STATE,
-    hydrateReleaseDocuments: async () => READY_STATE,
     applyDirectSwitch: async () => READY_STATE,
     selectComponent: async () => READY_STATE,
     applyPackageContent: async () => READY_STATE,

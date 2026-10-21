@@ -230,7 +230,7 @@ function remarkLimitMarkdownNodes() {
   };
 }
 
-export interface SafeMarkdownProps {
+interface SafeMarkdownProps {
   source: string;
   allowedImageUrls: readonly string[];
   /** Optional contextual layout class; shared Markdown owns element typography. */

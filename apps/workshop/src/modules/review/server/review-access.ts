@@ -45,7 +45,7 @@ export function unwrapReviewPersistence<Value>(
   throw reviewFailure(result.code, undefined, { cause: result.cause });
 }
 
-export function canReviewPackageType(
+function canReviewPackageType(
   actor: WorkshopActor,
   packageType: 'dlc' | 'mod',
 ): boolean {
@@ -65,7 +65,7 @@ export function allowedReviewPackageTypes(
   ));
 }
 
-export function canReviewSubmission(
+function canReviewSubmission(
   actor: WorkshopActor,
   submission: ReviewSubmissionRead,
 ): boolean {

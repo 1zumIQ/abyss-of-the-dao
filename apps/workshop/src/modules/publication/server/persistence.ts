@@ -23,7 +23,7 @@ import type {
 } from '@/modules/publication/domain';
 
 export type PublicationFence = PublicationExecutionFenceV1;
-export type PublicationLease = PublicationExecutionLeaseDataV1;
+type PublicationLease = PublicationExecutionLeaseDataV1;
 
 export type PublicationPersistenceFailureCode =
   | 'not_found'
@@ -77,7 +77,7 @@ export type RegisterManualPublicationRetryRecord = Readonly<{
   initiatedByProfileId: string;
 }>;
 
-export type ClaimPublicationAttemptRecord = Readonly<{
+type ClaimPublicationAttemptRecord = Readonly<{
   releasePublicationId: string;
   attemptId: string;
   workflowRunId: string;

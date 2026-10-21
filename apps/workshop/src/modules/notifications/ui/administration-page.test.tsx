@@ -9,8 +9,8 @@ const auth = vi.hoisted(() => ({ sessionKey: 'admin-first-session' }));
 vi.mock('@/modules/shell/ui/useWorkshopBrowserAuth', () => ({
   useWorkshopBrowserAuth: () => ({ snapshot: { session: { sessionKey: auth.sessionKey } } }),
 }));
-vi.mock('@/modules/shell/ui/WorkshopLoginAction', () => ({
-  WorkshopLoginAction: () => <button>Sign in</button>,
+vi.mock('@/modules/shell/ui/LoginAction', () => ({
+  LoginAction: () => <button>Sign in</button>,
 }));
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));

@@ -11,6 +11,11 @@ import { describe, expect, it } from 'vitest';
 
 const root = process.cwd();
 const FACTORY_OWNER = 'packages/schema/src/versioned-envelope.ts';
+/** Factories whose codecs carry a persisted-reader lifecycle. */
+const VERSIONED_CODEC_FACTORIES = new Set([
+  'createSingleVersionEnvelopeCodec',
+  'createVersionedEnvelopeCodec',
+]);
 
 function declaresVersionedCodec(file: string): boolean {
   const source = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
@@ -25,7 +30,7 @@ function declaresVersionedCodec(file: string): boolean {
     if (bindings && ts.isNamespaceImport(bindings)) namespaces.add(bindings.name.text);
     if (bindings && ts.isNamedImports(bindings)) {
       for (const binding of bindings.elements) {
-        if ((binding.propertyName ?? binding.name).text === 'createVersionedEnvelopeCodec') {
+        if (VERSIONED_CODEC_FACTORIES.has((binding.propertyName ?? binding.name).text)) {
           factories.add(binding.name.text);
         }
       }
@@ -41,7 +46,7 @@ function declaresVersionedCodec(file: string): boolean {
         : ts.isPropertyAccessExpression(expression)
           && ts.isIdentifier(expression.expression)
           && namespaces.has(expression.expression.text)
-          && expression.name.text === 'createVersionedEnvelopeCodec';
+          && VERSIONED_CODEC_FACTORIES.has(expression.name.text);
     }
     ts.forEachChild(node, visit);
   }
@@ -168,8 +173,6 @@ const FIXTURE_FILES: Record<string, string> = {
   'apps/workshop/src/modules/registry/domain/cursor.ts': 'list/targets cursor v1 (bound fingerprint)',
   'apps/workshop/src/modules/registry/domain/download-rankings.ts': 'download rankings 4 codec v1',
   'apps/workshop/src/modules/registry/domain/metadata-queue-message.ts': 'metadata queue v1',
-  'apps/workshop/src/modules/registry/domain/release-document-presentation.ts':
-    'browser RD presentation 7 codec v1',
   'apps/workshop/src/modules/registry/domain/snapshot-publication.ts':
     'publication source v1/v2→v3 (zero preset count)',
   'apps/workshop/src/modules/registry/server/publication/persistence.ts': 'publication failure v1',

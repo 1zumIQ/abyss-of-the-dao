@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
 import type {
   WorkshopPackageReleaseGovernanceReadModelV1,
 } from '@/modules/moderation/domain';
-import { WorkshopNavigationLink } from '@/modules/shell/ui';
+import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
 
 import { packageGovernanceRoute } from '@/modules/administration/routes';
 import { ReleaseModerationAction } from './actions/release-moderation-action';
@@ -69,8 +69,8 @@ export function ReleaseGovernance({
           ) : null}
           <div>
             <Button asChild variant="ghost">
-              <WorkshopNavigationLink href={packageGovernanceRoute()}>
-                {translateCopy("returnToContentManagement")}</WorkshopNavigationLink>
+              <NavigationLink href={packageGovernanceRoute()}>
+                {translateCopy("returnToContentManagement")}</NavigationLink>
             </Button>
           </div>
         </div>

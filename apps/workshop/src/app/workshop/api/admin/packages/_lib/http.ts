@@ -27,13 +27,12 @@ import {
 import type {
   WorkshopBrowserMutationGuardResult,
 } from '@/app/workshop/api/_lib/browser-mutation';
+import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
-
-export const WORKSHOP_MODERATION_HTTP_SCHEMA_VERSION =
-  WorkshopModerationHttpErrorSchemaVersion;
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 
 const workshopModerationPublicHttpErrorCodeSchema = z.union([
   workshopApiTransportErrorCodeSchema,
@@ -44,8 +43,8 @@ const workshopModerationPublicHttpErrorCodeSchema = z.union([
   ]),
 ]);
 
-export const workshopModerationHttpErrorSchemaV1 = createEnvelopeSchema(
-  WORKSHOP_MODERATION_HTTP_SCHEMA_VERSION,
+const workshopModerationHttpErrorSchemaV1 = createEnvelopeSchema(
+  WorkshopModerationHttpErrorSchemaVersion,
   z.object({
     code: workshopModerationPublicHttpErrorCodeSchema,
     message: z.string().min(1).max(256),
@@ -122,7 +121,7 @@ function moderationHttpErrorResponse(
   status?: number,
 ): Response {
   return workshopBrowserJsonResponse(workshopModerationHttpErrorSchemaV1, {
-    schemaVersion: WORKSHOP_MODERATION_HTTP_SCHEMA_VERSION,
+    schemaVersion: WorkshopModerationHttpErrorSchemaVersion,
     data: {
       code: publicModerationCode(code),
       message: mapping.message,
@@ -165,13 +164,9 @@ export function projectWorkshopModerationHttpError(
   });
 }
 
-export function mapWorkshopModerationHttpError(error: unknown): Response {
-  return projectWorkshopModerationHttpError(error).response;
-}
-
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
-export type WorkshopModerationGateDependencies = Readonly<{
+type WorkshopModerationGateDependencies = Readonly<{
   requirePrimarySession: (
     request: Request,
     environment: WorkshopEnvironment,
@@ -179,8 +174,13 @@ export type WorkshopModerationGateDependencies = Readonly<{
   environment: WorkshopEnvironment;
 }>;
 
-export type WorkshopModerationMutationGateDependencies =
+export type WorkshopModerationHandlerDependencies =
   WorkshopModerationGateDependencies & Readonly<{
+    requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>;
+  }>;
+
+export type WorkshopModerationMutationHandlerDependencies =
+  WorkshopModerationHandlerDependencies & Readonly<{
     evaluateMutationRequest: (
       request: Request,
       environment: WorkshopEnvironment,
@@ -268,7 +268,7 @@ export type WorkshopModerationMutationRoute<Parameters, Command, Mutation> = Rea
  * then exact route, query and body validation before the command executes.
  */
 export async function handleWorkshopModerationMutation<Parameters, Command, Mutation>(
-  dependencies: WorkshopModerationMutationGateDependencies,
+  dependencies: WorkshopModerationMutationHandlerDependencies,
   request: Request,
   params: Promise<unknown>,
   route: WorkshopModerationMutationRoute<Parameters, Command, Mutation>,

@@ -33,7 +33,7 @@ export function entryKindLabel(
   return t("unknown_entry");
 }
 
-export function contentStatusLabel(
+function contentStatusLabel(
   status: LocalPreviewInteractionEntryV1['content']['nextStatus'],
   t: MessageTranslator = englishTranslation,
 ): string {
@@ -59,7 +59,7 @@ export function entryTitle(entry: LocalPreviewInteractionEntryV1): string {
   return title.length > 0 ? title : entry.entryId;
 }
 
-export type EntryFact = Readonly<{
+type EntryFact = Readonly<{
   label: string;
   value: string;
   summary?: true;

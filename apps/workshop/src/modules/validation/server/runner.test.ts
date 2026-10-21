@@ -11,7 +11,7 @@ import type {
   DraftEntryV1,
 } from '@/modules/content/domain';
 
-import { assetLocator, packageLocator } from './rules/helpers';
+import { assetLocator, packageLocator } from './rule-findings';
 import { activeWorkshopValidationRuleset } from './active-ruleset';
 import { encodeValidationSnapshot } from './canonical';
 import { runValidationRuleset } from './runner';

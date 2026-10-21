@@ -48,7 +48,7 @@ import {
 
 const REGISTRY_READINESS_DEADLINE_MILLISECONDS = 12_000;
 
-export type WorkshopRegistryReadinessProbeOptions = Readonly<{
+type WorkshopRegistryReadinessProbeOptions = Readonly<{
   blob?: WorkshopRegistryReadinessBlobPort;
   database?: WorkshopRegistryReadinessDatabasePort;
   observedAtEpochMilliseconds?: number;

@@ -3,8 +3,10 @@ import 'server-only';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { reviewFeedbackSchemaV1 } from '@/modules/content/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
-import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import {
+  runCommittedWorkshopMutation,
+  type WorkshopRequestIdentity,
+} from '@/modules/identity/server/request-actor';
 import {
   type ReviewDecisionCommandV1,
   type ReviewDecisionReadModelV1,
@@ -53,15 +55,15 @@ import {
   reviewMutationTokenMatches,
 } from './transport';
 
-export type ReviewDecisionMutation = Readonly<{
+type ReviewDecisionMutation = Readonly<{
   value: ReturnType<typeof projectReviewDecisionTransport>;
   decision: ReviewDecisionReadModelV1;
   changed: boolean;
 }>;
 
-export type WorkshopReviewIdGenerator = () => string;
+type WorkshopReviewIdGenerator = () => string;
 
-export type CreateWorkshopReviewDecisionOperationOptions<Transaction> = Readonly<{
+type CreateWorkshopReviewDecisionOperationOptions<Transaction> = Readonly<{
   readPersistence: Pick<WorkshopReviewReadPersistence<Transaction>, 'readSubmission'>;
   decisionPersistence: WorkshopReviewDecisionPersistence<Transaction>;
   catalog: WorkshopValidationCatalogPort<Transaction>;
@@ -287,7 +289,7 @@ function decideWorkshopReviewSubmission(
   })(actor, transaction, command);
 }
 
-export type WorkshopReviewDecisionStep = (
+type WorkshopReviewDecisionStep = (
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: ReviewDecisionRequestCommandV1,
@@ -304,11 +306,10 @@ export function createWorkshopReviewDecisionSubmission(decide: WorkshopReviewDec
     command: ReviewDecisionRequestCommandV1,
     environment: Readonly<Record<string, string | undefined>>,
   ): Promise<ReviewDecisionMutation> {
-    const { result } = await identity.withMutationActor(
+    const result = await runCommittedWorkshopMutation(
+      identity,
       request,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await decide(actor, transaction, command),
-      ),
+      (actor, transaction) => decide(actor, transaction, command),
       environment,
     );
     if (result.decision.outcome === 'approved') {

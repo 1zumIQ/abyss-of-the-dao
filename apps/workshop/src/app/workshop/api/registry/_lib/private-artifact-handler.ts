@@ -23,12 +23,14 @@ import {
 } from '@/app/workshop/api/_lib/http';
 
 import {
-  WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS,
-} from './contracts';
-import {
   projectWorkshopRegistryHttpError,
   workshopRegistryHttpError,
 } from './http';
+
+const ARTIFACT_RESPONSE_HEADERS = Object.freeze({
+  sha256: 'X-Daoyuan-Artifact-SHA256',
+  byteLength: 'X-Daoyuan-Artifact-Byte-Length',
+} as const);
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type DynamicParameters = Readonly<Record<string, string>>;
@@ -148,11 +150,11 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
         const headers = privateHeaders();
         headers.set('Content-Length', '0');
         headers.set(
-          WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS.sha256,
+          ARTIFACT_RESPONSE_HEADERS.sha256,
           preflight.artifact.sha256,
         );
         headers.set(
-          WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS.byteLength,
+          ARTIFACT_RESPONSE_HEADERS.byteLength,
           String(preflight.artifact.byteLength),
         );
         return new Response(null, { status: 200, headers });

@@ -16,7 +16,7 @@ import {
   authServiceUnavailable,
   decryptDiscordSessionToken,
   readAuthSessionRuntimeConfig,
-  setEmbedSessionCookie,
+  setAuthCookie,
   logAuthRequestFailure,
 } from '@/modules/auth/server';
 
@@ -64,7 +64,7 @@ export async function POST(request: Request) {
         },
       },
     );
-    setEmbedSessionCookie(response, polled.result.sessionToken, config);
+    setAuthCookie(response, config, 'embed', polled.result.sessionToken);
     return response;
   } catch (error) {
     return authServiceUnavailable(logAuthRequestFailure('poll_external_embed_attempt', stage, error));

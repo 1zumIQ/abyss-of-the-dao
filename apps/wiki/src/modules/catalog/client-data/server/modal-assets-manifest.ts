@@ -11,7 +11,7 @@ import { modalAssetsManifest } from './generated/modal-assets-manifest';
 
 export type ResolvedModalCharacterAssetData = ModalCharacterAssetRouteResolution;
 
-export function resolveModalCharacterAssetFromManifest(
+function resolveModalCharacterAssetFromManifest(
   manifest: ModalAssetsManifest,
   version: VersionKey,
   rawName: string,

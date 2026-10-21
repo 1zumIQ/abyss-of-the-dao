@@ -6,8 +6,8 @@ import { Button } from '@daoyuan/ui/button';
 import { ArrowLeft, Compass } from 'lucide-react';
 
 import { publicPageRoute } from '@/platform/navigation/public-page-route';
-import { WorkshopLandingPageIntro } from '@/modules/shell/ui';
-import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLink';
+import { LandingPageIntro } from '@/modules/shell/ui/LandingPageIntro';
+import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
 import { messages as dataMessages } from './data/messages';
 
 import {
@@ -20,16 +20,16 @@ export function AdministrationReturnActions() {
   const copy = useTranslations(dataMessages);
   return <>
     <Button asChild>
-      <WorkshopNavigationLink href={publicPageRoute('/workshop/dashboard')}>
+      <NavigationLink href={publicPageRoute('/workshop/dashboard')}>
         <ArrowLeft aria-hidden="true" />
         {copy('administrationdatafailure.returnToCreationCenter')}
-      </WorkshopNavigationLink>
+      </NavigationLink>
     </Button>
     <Button asChild variant="outline">
-      <WorkshopNavigationLink href={publicPageRoute('/workshop')}>
+      <NavigationLink href={publicPageRoute('/workshop')}>
         <Compass aria-hidden="true" />
         {copy('administrationdatafailure.returnToPublicDirectory')}
-      </WorkshopNavigationLink>
+      </NavigationLink>
     </Button>
   </>;
 }
@@ -49,7 +49,7 @@ export function AdministrationPage({
 
   return (
     <div className="c-admin-page l-container l-stack l-stack--lg">
-      <WorkshopLandingPageIntro
+      <LandingPageIntro
         title={title}
         description={lead}
         mobileMenu={mobileMenu}

@@ -73,7 +73,7 @@ function metadataFromSource(source: ValidationAssetSourceV1) {
   });
   return metadata.success ? metadata.data : null;
 }
-export function sameMetadata(
+function sameMetadata(
   expected: NormalizedPrivateImageMetadataV1,
   actual: NormalizedPrivateImageMetadataV1,
 ): boolean {
@@ -433,7 +433,7 @@ export async function listUnverifiedAssetObjectIds(
   }));
 }
 
-export async function lockObject(
+async function lockObject(
   transaction: WorkshopDatabaseTransaction,
   fence: PublicationFence,
   objectId: string,

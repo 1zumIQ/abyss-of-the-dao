@@ -8,7 +8,7 @@ import {
 import type { CommittedTermSpan } from './incremental-core';
 import type { NormalizedTextSnapshot } from './normalized-text-snapshot';
 
-export type HighlightDomStateOptions = {
+type HighlightDomStateOptions = {
   root: Element;
   snapshot: NormalizedTextSnapshot;
   spans: readonly CommittedTermSpan[];

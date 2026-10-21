@@ -29,7 +29,7 @@ import type {
   WorkshopImagePreviewPersistence,
 } from './persistence';
 
-export type WorkshopImagePreviewRead = Readonly<{
+type WorkshopImagePreviewRead = Readonly<{
   stream: ReadableStream<Uint8Array>;
   metadata: Readonly<{ size: number; etag: string }>;
 }>;

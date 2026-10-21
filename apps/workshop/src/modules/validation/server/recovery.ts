@@ -58,17 +58,17 @@ function matchesCandidate(candidate: ValidationWorkflowRecoveryCandidate) {
   );
 }
 
-export type ValidationWorkflowRecoveryDecision =
+type ValidationWorkflowRecoveryDecision =
   | Readonly<{ kind: 'lost' }>
   | (ValidationWorkflowRecoveryClaim & Readonly<{ kind: 'restart' }>)
   | (ValidationWorkflowRecoveryClaim & Readonly<{ kind: 'settle_exhausted' }>);
 
-export type ValidationWorkflowExhaustedRecoveryClaim = Extract<
+type ValidationWorkflowExhaustedRecoveryClaim = Extract<
   ValidationWorkflowRecoveryDecision,
   Readonly<{ kind: 'settle_exhausted' }>
 >;
 
-export type WorkshopValidationRecoveryService = Readonly<{
+type WorkshopValidationRecoveryService = Readonly<{
   listExpiredValidationWorkflowRuns(
     limit?: number,
   ): Promise<readonly ValidationWorkflowRecoveryCandidate[]>;
@@ -83,7 +83,7 @@ export type WorkshopValidationRecoveryService = Readonly<{
   ): Promise<WorkshopValidationExecutionAttemptResult | Readonly<{ kind: 'lost' }>>;
 }>;
 
-export type CreateWorkshopValidationRecoveryServiceOptions = Readonly<{
+type CreateWorkshopValidationRecoveryServiceOptions = Readonly<{
   runDatabaseOperation?: WorkshopDatabaseExecutor;
   environment?: Readonly<Record<string, string | undefined>>;
   settleExhaustedRecoveryClaim?: WorkshopValidationService<

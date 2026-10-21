@@ -1,6 +1,6 @@
 import type { ReleasePublicationStatus } from './release-publication';
 
-export type VisiblePublicationState = Readonly<{
+type VisiblePublicationState = Readonly<{
   status: ReleasePublicationStatus;
   canRetry: boolean;
   retryAvailableAt: string | null;

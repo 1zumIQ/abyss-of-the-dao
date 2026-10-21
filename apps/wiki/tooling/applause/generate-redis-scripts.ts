@@ -118,7 +118,7 @@ export function buildRedisScriptModule(): string {
   ].join('\n');
 }
 
-export function validateRedisScriptModule(): void {
+function validateRedisScriptModule(): void {
   const expected = buildRedisScriptModule();
   let actual = '';
   try {

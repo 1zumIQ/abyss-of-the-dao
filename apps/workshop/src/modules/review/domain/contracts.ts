@@ -1,6 +1,6 @@
 import {
   createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -34,8 +34,8 @@ import {
 } from '@/modules/validation/domain';
 
 export const WorkshopReviewProtocolSchemaVersion = 1 as const;
-export const ReviewDecisionSchemaVersion = 1 as const;
-export const ReviewFeedbackSchemaVersion = 1 as const;
+const ReviewDecisionSchemaVersion = 1 as const;
+const ReviewFeedbackSchemaVersion = 1 as const;
 
 export const MAX_REVIEW_REASON_CHARS = 4_000;
 export const MAX_REVIEW_NOTE_CHARS = 2_000;
@@ -43,7 +43,7 @@ export const MAX_REVIEW_FEEDBACK_ITEMS = 256;
 export const MAX_REVIEW_QUEUE_PAGE_SIZE = 100;
 
 export const reviewSubmissionIdSchema = z.uuidv7();
-export const reviewDecisionIdSchema = z.uuidv7();
+const reviewDecisionIdSchema = z.uuidv7();
 
 export {
   releasePublicationIdSchema,
@@ -70,7 +70,7 @@ export const reviewSubmissionLineageSchemaV1 = z.strictObject({
   version: packageVersionSchema,
 });
 
-export const reviewFeedbackInputSchemaV1 = z.strictObject({
+const reviewFeedbackInputSchemaV1 = z.strictObject({
   message: labelSchema.max(1_000),
   locator: validationLocatorSchemaV1,
   relatedLocators: z.array(validationLocatorSchemaV1).max(32).default([]),
@@ -78,16 +78,9 @@ export const reviewFeedbackInputSchemaV1 = z.strictObject({
 
 const reviewFeedbackEnvelopeDataSchemaV1 = z.object(reviewFeedbackSchemaV1.shape);
 
-export const reviewFeedbackEnvelopeSchemaV1 = createEnvelopeSchema(
-  ReviewFeedbackSchemaVersion,
-  reviewFeedbackEnvelopeDataSchemaV1,
-);
-
-export const reviewFeedbackCodec = createVersionedEnvelopeCodec({
+export const reviewFeedbackCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: ReviewFeedbackSchemaVersion,
   dataSchema: reviewFeedbackEnvelopeDataSchemaV1,
-  persistedSchema: reviewFeedbackEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 const reviewRejectionReadShapeV1 = {
@@ -128,7 +121,7 @@ export const getReviewAssetPreviewCommandSchemaV1 = createEnvelopeSchema(
   getReviewAssetPreviewDataSchemaV1,
 );
 
-export const reviewDecisionDetailsDataSchemaV1 = z.discriminatedUnion('outcome', [
+const reviewDecisionDetailsDataSchemaV1 = z.discriminatedUnion('outcome', [
   z.object({
     outcome: z.literal('approved'),
     note: normalizedTextSchema.max(MAX_REVIEW_NOTE_CHARS).nullable(),
@@ -152,16 +145,9 @@ export const reviewDecisionDetailsDataSchemaV1 = z.discriminatedUnion('outcome',
   });
 });
 
-export const reviewDecisionDetailsEnvelopeSchemaV1 = createEnvelopeSchema(
-  ReviewDecisionSchemaVersion,
-  reviewDecisionDetailsDataSchemaV1,
-);
-
-export const reviewDecisionDetailsCodec = createVersionedEnvelopeCodec({
+export const reviewDecisionDetailsCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: ReviewDecisionSchemaVersion,
   dataSchema: reviewDecisionDetailsDataSchemaV1,
-  persistedSchema: reviewDecisionDetailsEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 const reviewDecisionIdentityShape = {
@@ -243,7 +229,7 @@ export const reviewValidationStaleReasonSchemaV1 = z.enum([
   'catalog_changed',
 ]);
 
-export const reviewValidationEvidenceSchemaV1 = z.strictObject({
+const reviewValidationEvidenceSchemaV1 = z.strictObject({
   isStale: z.boolean(),
   staleReasons: z.array(reviewValidationStaleReasonSchemaV1).max(2),
 }).superRefine((evidence, context) => {
@@ -333,7 +319,6 @@ function refineReviewSubmissionLineage(
   }
 }
 
-export const reviewSubmissionDetailReadModelSchemaV1 = reviewSubmissionDetailReadModelBaseSchemaV1.superRefine(refineReviewSubmissionLineage);
 export const reviewSubmissionDetailReadModelSchemaV2 = reviewSubmissionDetailReadModelBaseSchemaV2.superRefine(refineReviewSubmissionLineage);
 export type ReviewSubmissionDetailReadModelV2 = z.infer<typeof reviewSubmissionDetailReadModelSchemaV2>;
 
@@ -343,14 +328,6 @@ export const submissionRejectionReadModelSchemaV1 = z.object({
   ...reviewRejectionReadShapeV1,
   decidedAt: z.iso.datetime({ offset: true }),
 });
-
-const createRejectedRevisionDataSchemaV1 = z.object({
-  submissionId: reviewSubmissionIdSchema,
-  expectedSnapshotHash: sha256Schema,
-});
-
-export const createRejectedRevisionCommandSchemaV1 =
-  createRejectedRevisionDataSchemaV1;
 
 export const rejectedRevisionReadModelSchemaV1 = z.object({
   revisedFromSubmissionId: reviewSubmissionIdSchema,
@@ -388,18 +365,11 @@ export class WorkshopReviewError extends Error {
 }
 
 export type ReviewSubmissionLineageV1 = z.infer<typeof reviewSubmissionLineageSchemaV1>;
-export type ReviewFeedbackInputV1 = z.infer<typeof reviewFeedbackInputSchemaV1>;
-export type ReviewDecisionActionV1 = z.infer<typeof reviewDecisionActionSchemaV1>;
+type ReviewDecisionActionV1 = z.infer<typeof reviewDecisionActionSchemaV1>;
 export type ReviewDecisionCommandV1 = Readonly<ReviewDecisionActionV1 & {
   submissionId: z.infer<typeof reviewSubmissionIdSchema>;
   expectedSnapshotHash: z.infer<typeof sha256Schema>;
 }>;
-export type GetReviewSubmissionCommandV1 = z.infer<
-  typeof getReviewSubmissionCommandSchemaV1
->;
-export type GetReviewAssetPreviewCommandV1 = z.infer<
-  typeof getReviewAssetPreviewCommandSchemaV1
->;
 export type ReviewDecisionDetailsDataV1 = z.infer<
   typeof reviewDecisionDetailsDataSchemaV1
 >;
@@ -413,17 +383,8 @@ export type {
 export type ListReviewQueueQueryV1 = z.infer<typeof listReviewQueueQuerySchemaV1>;
 export type ReviewQueueItemV1 = z.infer<typeof reviewQueueItemSchemaV1>;
 export type ReviewQueueReadModelV1 = z.infer<typeof reviewQueueReadModelSchemaV1>;
-export type ReviewSubmissionDetailReadModelV1 = z.infer<
-  typeof reviewSubmissionDetailReadModelSchemaV1
->;
-export type ReviewValidationEvidenceV1 = z.infer<
-  typeof reviewValidationEvidenceSchemaV1
->;
 export type SubmissionRejectionReadModelV1 = z.infer<
   typeof submissionRejectionReadModelSchemaV1
->;
-export type CreateRejectedRevisionCommandV1 = z.infer<
-  typeof createRejectedRevisionCommandSchemaV1
 >;
 export type RejectedRevisionReadModelV1 = z.infer<typeof rejectedRevisionReadModelSchemaV1>;
 export type WorkshopReviewErrorCode = z.infer<typeof workshopReviewErrorCodeSchema>;

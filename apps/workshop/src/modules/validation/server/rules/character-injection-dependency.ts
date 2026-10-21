@@ -8,7 +8,7 @@ import type {
   ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 
-import { packageLocator, ruleFinding } from './helpers';
+import { packageLocator, ruleFinding } from '../rule-findings';
 
 export const characterInjectionDependencyRule = defineRule<
   ValidationSnapshotDataV2,

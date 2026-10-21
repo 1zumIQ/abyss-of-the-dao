@@ -3,9 +3,7 @@ import { notFound } from 'next/navigation';
 import {
   workshopModerationPackageRecordIdSchema,
 } from '@/modules/moderation/domain';
-import {
-  AdministrationPackageReleasesData,
-} from '@/modules/administration/ui';
+import { PackageReleasesData } from '@/modules/administration/ui/data/PackageReleasesData';
 import {
   parsePackageReleaseGovernancePageQuery,
 } from '../../_lib/package-release-governance-query';
@@ -27,7 +25,7 @@ export default async function WorkshopPackageReleaseGovernancePage({
   const query = parsePackageReleaseGovernancePageQuery(rawQuery);
   if (!packageRecordId.success || !query) notFound();
   return (
-    <AdministrationPackageReleasesData
+    <PackageReleasesData
       packageRecordId={packageRecordId.data}
       query={query}
     />

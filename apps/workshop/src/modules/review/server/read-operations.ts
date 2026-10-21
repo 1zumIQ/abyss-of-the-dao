@@ -54,7 +54,7 @@ import {
   projectReviewSubmissionSectionTransport,
 } from './transport';
 
-export type WorkshopReviewReadOperations<Transaction> = Readonly<{
+type WorkshopReviewReadOperations<Transaction> = Readonly<{
   listQueue: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -101,7 +101,7 @@ export type WorkshopReviewReadOperations<Transaction> = Readonly<{
   ) => Promise<SubmissionRejectionReadModelV1>;
 }>;
 
-export type CreateWorkshopReviewReadOperationsOptions<Transaction> = Readonly<{
+type CreateWorkshopReviewReadOperationsOptions<Transaction> = Readonly<{
   persistence: WorkshopReviewReadPersistence<Transaction>;
   baseline: ReviewBaselinePort<Transaction>;
   catalog: WorkshopValidationCatalogPort<Transaction>;

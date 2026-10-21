@@ -32,10 +32,6 @@ function hasManifest(card: CardDefinition): card is ManifestCardDefinition {
   return card.manifest !== false;
 }
 
-export const CARD_CORE_VERSIONS = Object.freeze(
-  VERSION_DEFINITIONS.cards.map(({ coreVersion }) => coreVersion),
-);
-
 /** Fixed card publications, independent of the Wiki series' latest input. */
 export const CARD_MANIFEST_REGISTRY = Object.freeze(
   VERSION_DEFINITIONS.cards.filter(hasManifest).map(({

@@ -9,7 +9,7 @@ import {
   worldbookSourceBindingSchemaV1,
   type CardManifestDataV1,
   type ManagedEntryDefinitionV1,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
 import { z } from 'zod';
 
 const regexEntryIdSchema = builtinEntryIdSchema.refine(
@@ -65,7 +65,7 @@ export const registryCardManifestSchemaV4 = z.strictObject({
   entries: z.array(entrySchema),
 });
 
-export type RegistryCardManifestV4 = z.infer<typeof registryCardManifestSchemaV4>;
+type RegistryCardManifestV4 = z.infer<typeof registryCardManifestSchemaV4>;
 type CompactEntry = z.infer<typeof entrySchema>;
 
 function compactEntry(entry: ManagedEntryDefinitionV1): CompactEntry {

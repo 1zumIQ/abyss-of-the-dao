@@ -7,9 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 
-import {
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import sharp from 'sharp';
 import { z } from 'zod';
 
@@ -38,14 +36,9 @@ const resourceMeasurementDataSchema = z.object({
   outcome: z.enum(['ready', 'normalized-size-exceeded']),
 });
 
-const resourceMeasurementCodec = createVersionedEnvelopeCodec({
+const resourceMeasurementCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: 1,
   dataSchema: resourceMeasurementDataSchema,
-  persistedSchema: z.object({
-    schemaVersion: z.literal(1),
-    data: resourceMeasurementDataSchema,
-  }),
-  migrate: (value) => value.data,
 });
 
 type ResourceMeasurement = z.infer<typeof resourceMeasurementDataSchema>;

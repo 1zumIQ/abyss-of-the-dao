@@ -1,9 +1,7 @@
 import { publisherIdSchema } from '@/modules/content/domain';
 import { notFound } from 'next/navigation';
 
-import {
-  AdministrationPublisherDetailData,
-} from '@/modules/administration/ui';
+import { PublisherDetailData } from '@/modules/administration/ui/data/PublisherDetailData';
 import { parsePublisherAdministrationDetailQueries } from '../../_lib/query';
 
 export default async function PublisherAdministrationDetailPage({
@@ -17,7 +15,7 @@ export default async function PublisherAdministrationDetailPage({
   const queries = parsePublisherAdministrationDetailQueries(await searchParams);
   if (!parsedPublisherId.success || !queries) notFound();
   return (
-    <AdministrationPublisherDetailData
+    <PublisherDetailData
       publisherId={parsedPublisherId.data}
       queries={queries}
     />

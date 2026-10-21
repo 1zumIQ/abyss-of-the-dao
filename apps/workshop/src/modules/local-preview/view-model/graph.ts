@@ -36,18 +36,14 @@ import {
 import { assertLocalPreviewViewModelProfileV1 } from './profile';
 import { availablePackageUpdateVersion } from './package-update';
 
-export const localPreviewGraphNodeStatusTokensV1 = [
-  'actual',
-  'proposed',
-  'added',
-  'removed',
-  'changed',
-  'conflict',
-  'blocked',
-] as const;
-
-export type LocalPreviewGraphNodeStatusTokenV1 =
-  typeof localPreviewGraphNodeStatusTokensV1[number];
+type LocalPreviewGraphNodeStatusTokenV1 =
+  | 'actual'
+  | 'proposed'
+  | 'added'
+  | 'removed'
+  | 'changed'
+  | 'conflict'
+  | 'blocked';
 
 /**
  * Locale-free ids for the status labels a node can carry; the UI owns the
@@ -82,7 +78,7 @@ export const localPreviewGraphNodeStatusLabelsV1 = [
   'update-available',
 ] as const;
 
-export type LocalPreviewGraphNodeStatusLabelV1 =
+type LocalPreviewGraphNodeStatusLabelV1 =
   typeof localPreviewGraphNodeStatusLabelsV1[number];
 
 /** Locale-free ids for the status labels a relation edge can carry. */
@@ -101,28 +97,28 @@ export const localPreviewGraphEdgeStatusLabelsV1 = [
   'conflict',
 ] as const;
 
-export type LocalPreviewGraphEdgeStatusLabelV1 =
+type LocalPreviewGraphEdgeStatusLabelV1 =
   typeof localPreviewGraphEdgeStatusLabelsV1[number];
 
-export type LocalPreviewGraphNodeChangeV1 =
+type LocalPreviewGraphNodeChangeV1 =
   | 'preserved'
   | 'added'
   | 'removed'
   | 'version-changed'
   | 'settings-changed';
 
-export type LocalPreviewGraphAttentionV1 =
+type LocalPreviewGraphAttentionV1 =
   | 'none'
   | 'warning'
   | 'blocked'
   | 'conflict';
 
-export type LocalPreviewGraphSidePresenceV1 =
+type LocalPreviewGraphSidePresenceV1 =
   | 'absent'
   | 'installed'
   | 'unverified';
 
-export type LocalPreviewGraphRelationSatisfactionV1 =
+type LocalPreviewGraphRelationSatisfactionV1 =
   | 'absent'
   | 'satisfied'
   | 'unsatisfied'
@@ -167,13 +163,13 @@ export type LocalPreviewGraphNodeViewModelV1 = Readonly<{
   statusLabels: readonly LocalPreviewGraphNodeStatusLabelV1[];
 }>;
 
-export type LocalPreviewGraphRelationDeclarationV1 = Readonly<{
+type LocalPreviewGraphRelationDeclarationV1 = Readonly<{
   declaredByNodeId: string;
   targetNodeId: string;
   range: string;
 }>;
 
-export type LocalPreviewGraphEdgeChangeV1 =
+type LocalPreviewGraphEdgeChangeV1 =
   | 'preserved'
   | 'added'
   | 'removed'
@@ -250,7 +246,7 @@ export type LocalPreviewGraphViewModelV1 = Readonly<{
   }>;
 }>;
 
-export type LocalPreviewGraphViewModelInputV1 = Readonly<{
+type LocalPreviewGraphViewModelInputV1 = Readonly<{
   state: LocalPreviewProposalStateV1;
   diff: LocalPreviewDiffV1;
   verdict: LocalPreviewVerdictResultV1;

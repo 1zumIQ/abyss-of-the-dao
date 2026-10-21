@@ -31,7 +31,7 @@ export const workshopAuthoringDashboardStageSchemaV1 = z.enum([
   'removed',
 ]);
 
-export const workshopAuthoringDashboardActionSchemaV1 = z.discriminatedUnion('kind', [
+const workshopAuthoringDashboardActionSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('edit'),
     draftId: workshopDraftIdSchema,
@@ -72,12 +72,12 @@ export const workshopAuthoringReleaseDescriptorSchemaV1 = z.strictObject({
 });
 
 /** Latest rejection summary for a package card; the excerpt is truncated server-side. */
-export const workshopAuthoringDashboardRejectionSchemaV1 = z.strictObject({
+const workshopAuthoringDashboardRejectionSchemaV1 = z.strictObject({
   reasonExcerpt: z.string().min(1).max(280),
   decidedAt: timestampSchema,
 });
 
-export const workshopAuthoringDashboardPackageSchemaV1 = z.strictObject({
+const workshopAuthoringDashboardPackageSchemaV1 = z.strictObject({
   packageRecordId: workshopPackageRecordIdSchema,
   packageId: z.string().min(1),
   packageType: workshopPackageTypeSchema,
@@ -103,7 +103,7 @@ export const workshopAuthoringDashboardPackageSchemaV1 = z.strictObject({
   }
 });
 
-export const workshopAuthoringUsageSchemaV1 = z.strictObject({
+const workshopAuthoringUsageSchemaV1 = z.strictObject({
   unpublishedContentBytes: z.number().int().nonnegative().safe(),
   unpublishedContentQuotaBytes: z.literal(WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES),
   unpublishedPrivateBlobBytes: z.number().int().nonnegative().safe(),
@@ -123,7 +123,7 @@ export const workshopAuthoringUsageSchemaV1 = z.strictObject({
   }
 });
 
-export const workshopAuthoringDashboardCountsSchemaV1 = z.strictObject({
+const workshopAuthoringDashboardCountsSchemaV1 = z.strictObject({
   ownedModCount: z.number().int().nonnegative().safe(),
   manageableDlcCount: z.number().int().nonnegative().safe(),
   mutableDraftCount: z.number().int().nonnegative().safe(),
@@ -153,9 +153,6 @@ export type WorkshopAuthoringDashboardStageV1 = z.infer<
 >;
 export type WorkshopAuthoringDashboardActionV1 = z.infer<
   typeof workshopAuthoringDashboardActionSchemaV1
->;
-export type WorkshopAuthoringReleaseDescriptorV1 = z.infer<
-  typeof workshopAuthoringReleaseDescriptorSchemaV1
 >;
 export type WorkshopAuthoringDashboardRejectionV1 = z.infer<
   typeof workshopAuthoringDashboardRejectionSchemaV1

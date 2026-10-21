@@ -1,20 +1,13 @@
 import 'server-only';
 
-import { z } from 'zod';
-
 import type { DraftEntryV1 } from '@/modules/content/domain';
 
-export const resourceReferenceRewriteErrorCodeSchema = z.enum([
-  'MARKDOWN_PARSE_FAILED',
-  'MARKDOWN_SERIALIZE_FAILED',
-  'CSS_PARSE_FAILED',
-  'CSS_SERIALIZE_FAILED',
-  'STYLE_ORDER_INVALID',
-]);
-
-export type ResourceReferenceRewriteErrorCode = z.infer<
-  typeof resourceReferenceRewriteErrorCodeSchema
->;
+type ResourceReferenceRewriteErrorCode =
+  | 'MARKDOWN_PARSE_FAILED'
+  | 'MARKDOWN_SERIALIZE_FAILED'
+  | 'CSS_PARSE_FAILED'
+  | 'CSS_SERIALIZE_FAILED'
+  | 'STYLE_ORDER_INVALID';
 
 const RESOURCE_REFERENCE_ERROR_MESSAGES = {
   MARKDOWN_PARSE_FAILED: 'Workshop Markdown could not be parsed',
@@ -84,7 +77,7 @@ export type ResourceReferenceTextRange = Readonly<{
   end: Readonly<{ line: number; column: number }>;
 }>;
 
-export type MarkdownResourceReference = Readonly<{
+type MarkdownResourceReference = Readonly<{
   kind: 'link' | 'image';
   destination: string;
   textRange?: ResourceReferenceTextRange;
@@ -95,7 +88,7 @@ export type MarkdownResourceInspection = Readonly<{
   rawHtmlRanges: readonly ResourceReferenceTextRange[];
 }>;
 
-export type CssResourceReference = Readonly<{
+type CssResourceReference = Readonly<{
   destination: string | null;
   textRange?: ResourceReferenceTextRange;
 }>;

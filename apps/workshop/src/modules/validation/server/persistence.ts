@@ -4,21 +4,20 @@ import type { WorkshopActor } from '@/modules/identity/domain';
 import type {
   SubmittedVersionV1,
   ValidationExecutionReportDataV1,
-  ValidationRunReadModelV1,
   ValidationSnapshotDataV2,
   WorkshopValidationErrorCode,
 } from '@/modules/validation/domain';
 
 import type { FrozenWorkshopValidationCatalog } from './catalog';
 
-export type ValidationPersistenceFailure = Readonly<{
+type ValidationPersistenceFailure = Readonly<{
   ok: false;
   code: WorkshopValidationErrorCode;
   cause?: unknown;
   retryAfterSeconds?: number;
 }>;
 
-export type ValidationPersistenceSuccess<Value> = Readonly<{
+type ValidationPersistenceSuccess<Value> = Readonly<{
   ok: true;
   value: Value;
 }>;
@@ -52,7 +51,7 @@ export type ValidationRunPreparationDecision =
     prepared: PreparedValidationRun;
   }>;
 
-export type PrepareValidationRunRecord = Readonly<{
+type PrepareValidationRunRecord = Readonly<{
   actor: WorkshopActor;
   draftId: string;
   expectedRevision: number;
@@ -69,7 +68,7 @@ export type PreparedValidationRun = Readonly<{
   run: PersistedValidationRunRead;
 }>;
 
-export type ValidationRunClaim = Readonly<{
+type ValidationRunClaim = Readonly<{
   validationRunId: string;
   workflowRunId: string;
   claimToken: string;
@@ -114,7 +113,7 @@ export type ValidationWorkflowRecoveryClaim = Omit<
   'recoveryObservedAt'
 > & Readonly<{ recoveryObservedAt: Date }>;
 
-export type FinalizeValidationRunRecord = Readonly<{
+type FinalizeValidationRunRecord = Readonly<{
   claim: ValidationRunClaim;
   report: ValidationExecutionReportDataV1;
   submissionCandidate: EncodedSubmissionContent | null;
@@ -256,10 +255,3 @@ export interface WorkshopValidationPersistence<Transaction> {
   ): Promise<ValidationPersistenceResult<PromotedValidationSubmission>>;
 }
 
-export type ValidationRunProjector = (
-  run: PersistedValidationRunRead,
-  current: Readonly<{
-    rulesetVersion: string;
-    catalogHash: string;
-  }>,
-) => ValidationRunReadModelV1;

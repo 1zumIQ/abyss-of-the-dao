@@ -125,7 +125,7 @@ export function useApplauseCharacter(characterId: number): ApplauseCharacterSnap
   );
 }
 
-export function useApplauseGlobal(): ApplauseGlobalSnapshot {
+function useApplauseGlobal(): ApplauseGlobalSnapshot {
   const store = useApplauseStore();
   return useSyncExternalStore(
     store.subscribeGlobal,

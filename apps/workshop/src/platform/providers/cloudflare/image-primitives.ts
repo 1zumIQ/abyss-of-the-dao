@@ -35,7 +35,7 @@ export function imageStream(bytes: Uint8Array): ReadableStream<Uint8Array> {
   return new Blob([Uint8Array.from(bytes)]).stream();
 }
 
-export type CloudflareImagesFailure = Readonly<{
+type CloudflareImagesFailure = Readonly<{
   inputFailure: 'invalid_image' | 'area_limit' | null;
   reason: WorkshopImageProviderFailureReason;
 }>;

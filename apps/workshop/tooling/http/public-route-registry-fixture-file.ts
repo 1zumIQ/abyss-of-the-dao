@@ -1,9 +1,6 @@
 import { z } from 'zod';
 
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 
 import type {
   SignedPublicRouteRegistryFixture,
@@ -37,11 +34,9 @@ const fixtureDataSchema = z.strictObject({
   trustedPublicKeyRegistry: z.string().min(1).max(65_536),
 });
 
-const fixtureCodec = createVersionedEnvelopeCodec({
+const fixtureCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: 1,
   dataSchema: fixtureDataSchema,
-  persistedSchema: createEnvelopeSchema(1, fixtureDataSchema),
-  migrate: (persisted) => persisted.data,
 });
 
 function encodeBytes(bytes: Uint8Array): string {

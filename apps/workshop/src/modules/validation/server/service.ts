@@ -46,12 +46,12 @@ type ValidationExecutionFailureCode = Extract<
   Readonly<{ status: 'failed' }>
 >['failure']['code'];
 
-export type WorkshopValidationIdGenerator = () => string;
-export type WorkshopValidationTransactionRunner<Transaction> = <Result>(
+type WorkshopValidationIdGenerator = () => string;
+type WorkshopValidationTransactionRunner<Transaction> = <Result>(
   operation: (transaction: Transaction) => Promise<Result>,
 ) => Promise<Result>;
 
-export type WorkshopValidationSubmissionMutation = Readonly<{
+type WorkshopValidationSubmissionMutation = Readonly<{
   outcome: SubmitDraftOutcomeV1;
   cleanupOutboxIds: readonly string[];
 }>;
@@ -87,7 +87,8 @@ function createSubmittedOutcome(
   return outcome.data;
 }
 
-export type WorkshopValidationService<Transaction> = Readonly<{
+/** Request admission and promotion, which never execute validation rules. */
+export type WorkshopValidationRequestOperations<Transaction> = Readonly<{
   prepareValidationRun: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -97,6 +98,15 @@ export type WorkshopValidationService<Transaction> = Readonly<{
     created: boolean;
     run: ValidationRunReadModelV1;
   }>>;
+  promoteValidatedSubmission: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: SubmitDraftCommandV1,
+  ) => Promise<WorkshopValidationSubmissionMutation>;
+}>;
+
+export type WorkshopValidationService<Transaction> =
+  WorkshopValidationRequestOperations<Transaction> & Readonly<{
   executeValidationAttempt: (
     validationRunId: string,
     workflowRunId: string,
@@ -108,15 +118,6 @@ export type WorkshopValidationService<Transaction> = Readonly<{
   settleExhaustedRecoveryClaim: (
     recovery: ValidationWorkflowRecoveryClaim,
   ) => Promise<WorkshopValidationExecutionAttemptResult | Readonly<{ kind: 'lost' }>>;
-  executeValidationRun: (
-    validationRunId: string,
-    workflowRunId?: string,
-  ) => Promise<ValidationRunReadModelV1>;
-  promoteValidatedSubmission: (
-    actor: WorkshopActor,
-    transaction: Transaction,
-    command: SubmitDraftCommandV1,
-  ) => Promise<WorkshopValidationSubmissionMutation>;
 }>;
 
 export type WorkshopValidationExecutionAttemptResult =
@@ -132,22 +133,34 @@ export type WorkshopValidationExecutionAttemptResult =
     retryAfterSeconds: number;
   }>;
 
-export type CreateWorkshopValidationServiceOptions<Transaction> = Readonly<{
+export type CreateWorkshopValidationRequestOperationsOptions<Transaction> = Readonly<{
   persistence: WorkshopValidationPersistence<Transaction>;
   catalog: WorkshopValidationCatalogPort<Transaction>;
-  registry: Ruleset<ValidationSnapshotDataV2, ValidationRuleFindingV1>;
+  /** Admission and promotion bind runs to the active ruleset by version only. */
+  registry: Readonly<{ rulesetVersion: string }>;
   runTransaction: WorkshopValidationTransactionRunner<Transaction>;
   generateId?: WorkshopValidationIdGenerator;
 }>;
+
+type CreateWorkshopValidationServiceOptions<Transaction> =
+  CreateWorkshopValidationRequestOperationsOptions<Transaction> & Readonly<{
+  registry: Ruleset<ValidationSnapshotDataV2, ValidationRuleFindingV1>;
+}>;
+
+function createValidationCurrentIdentity(
+  registry: Readonly<{ rulesetVersion: string }>,
+) {
+  return (catalogHash: string) => Object.freeze({
+    rulesetVersion: registry.rulesetVersion,
+    catalogHash,
+  });
+}
 
 export function createWorkshopValidationService<Transaction>(
   options: CreateWorkshopValidationServiceOptions<Transaction>,
 ): WorkshopValidationService<Transaction> {
   const generateId = options.generateId ?? uuidV7;
-  const currentIdentity = (catalogHash: string) => Object.freeze({
-    rulesetVersion: options.registry.rulesetVersion,
-    catalogHash,
-  });
+  const currentIdentity = createValidationCurrentIdentity(options.registry);
   const readCurrentIdentity = () => runFailurePhase('catalog_snapshot', () => (
     options.runTransaction(async (transaction) => (
       currentIdentity((await options.catalog.readCurrent(transaction)).catalogHash)
@@ -374,6 +387,40 @@ export function createWorkshopValidationService<Transaction>(
   }
 
   return Object.freeze({
+    ...createWorkshopValidationRequestOperations(options),
+
+    executeValidationAttempt(validationRunId, workflowRunId) {
+      return executeAttempt(validationRunId, workflowRunId, false);
+    },
+
+    settleValidationRun(validationRunId, workflowRunId) {
+      return executeAttempt(validationRunId, workflowRunId, true);
+    },
+
+    async settleExhaustedRecoveryClaim(recovery) {
+      const claimed = await options.runTransaction(async (transaction) => (
+        unwrapValidationPersistenceResult(
+          await options.persistence.claimRunForRecovery(
+            transaction,
+            recovery,
+            generateId(),
+          ),
+        )
+      ));
+      return claimed === null
+        ? Object.freeze({ kind: 'lost' as const })
+        : finishAttempt(claimed, true);
+    },
+  });
+}
+
+export function createWorkshopValidationRequestOperations<Transaction>(
+  options: CreateWorkshopValidationRequestOperationsOptions<Transaction>,
+): WorkshopValidationRequestOperations<Transaction> {
+  const generateId = options.generateId ?? uuidV7;
+  const currentIdentity = createValidationCurrentIdentity(options.registry);
+
+  return Object.freeze({
     async prepareValidationRun(actor, transaction, command) {
       runFailurePhaseSync('validation_admission', () => (
         requireWorkshopCapability(actor, 'submit_owned_mod')
@@ -459,33 +506,6 @@ export function createWorkshopValidationService<Transaction>(
           currentIdentity(frozenCatalog.catalogHash),
         )),
       });
-    },
-
-    executeValidationAttempt(validationRunId, workflowRunId) {
-      return executeAttempt(validationRunId, workflowRunId, false);
-    },
-
-    settleValidationRun(validationRunId, workflowRunId) {
-      return executeAttempt(validationRunId, workflowRunId, true);
-    },
-
-    async settleExhaustedRecoveryClaim(recovery) {
-      const claimed = await options.runTransaction(async (transaction) => (
-        unwrapValidationPersistenceResult(
-          await options.persistence.claimRunForRecovery(
-            transaction,
-            recovery,
-            generateId(),
-          ),
-        )
-      ));
-      return claimed === null
-        ? Object.freeze({ kind: 'lost' as const })
-        : finishAttempt(claimed, true);
-    },
-
-    async executeValidationRun(validationRunId, workflowRunId = `direct:${generateId()}`) {
-      return (await executeAttempt(validationRunId, workflowRunId, false)).run;
     },
 
     async promoteValidatedSubmission(actor, transaction, command) {

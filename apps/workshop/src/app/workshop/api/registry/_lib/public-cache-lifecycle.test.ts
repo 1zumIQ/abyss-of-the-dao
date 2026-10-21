@@ -24,7 +24,6 @@ import { refreshWorkshopConsumerPages } from '@/platform/providers/cloudflare/ma
 import { createWorkshopConsumerCacheRefreshHandler } from '@/app/workshop/api/internal/maintenance/consumer-cache/_lib/handler';
 import { cacheabilityRequestIdentity } from '../../../../../../node_modules/vinext/dist/server/cacheability-manifest.js';
 import { createWorkshopRegistryHttpHandlers } from './handlers';
-import { createWorkshopRegistryRequestService } from './request-service';
 
 vi.mock('next/cache', () => import('vinext/shims/cache'));
 vi.mock('#workshop/provider/cache-headers', () => vi.importActual<Record<string, unknown>>(
@@ -117,8 +116,7 @@ it('updates real published projections through content events and retains them f
       const bytes = objects.get(url); if (!bytes) throw new Error('missing object'); return bytes;
     },
   });
-  const service = createWorkshopRegistryRequestService(reader);
-  const handlers = createWorkshopRegistryHttpHandlers({ environment, getRequestService: () => service });
+  const handlers = createWorkshopRegistryHttpHandlers({ environment, getRequestService: () => reader });
   const edge = new Map<string, Response>();
   const context = { waitUntil() {} };
   installResponseStorePurge(async ({ tags = [] }) => {

@@ -8,10 +8,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@/modules/publication/server/administration-runtime', () => ({
-  getWorkshopPublicationAdministrationService: () => ({
-    readPublicationStatus: mocks.readPublicationStatus,
-    listPublicationOperations: mocks.listPublicationOperations,
-  }),
+  readPublicationStatus: mocks.readPublicationStatus,
+  listPublicationOperations: mocks.listPublicationOperations,
 }));
 
 import {

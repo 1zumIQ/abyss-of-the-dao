@@ -10,12 +10,14 @@ import type {
   WorkshopIdentityMutationOutcome,
   WorkshopIdentityService,
 } from './profile-service';
-import type {
-  WorkshopExistingProfileCallback,
-  WorkshopProfileMutation,
+import {
+  commitWorkshopProfileMutation,
+  type WorkshopExistingProfileCallback,
+  type WorkshopProfileMutation,
 } from './profile-persistence';
 import {
   createWorkshopReadOnlyRequestIdentity,
+  hasWorkshopSession,
   readWorkshopIdentityCompositionConfig,
   readWorkshopVerifiedSession,
   type WorkshopReadOnlyRequestIdentity,
@@ -85,4 +87,45 @@ export function createWorkshopRequestIdentity<Transaction>(
       );
     },
   });
+}
+
+type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
+
+/**
+ * Runs one mutation as the request's (lazily provisioned) actor and commits
+ * its result; a thrown error rolls the transaction back.
+ */
+export async function runCommittedWorkshopMutation<Transaction, Result>(
+  identity: Pick<WorkshopRequestIdentity<Transaction>, 'withMutationActor'>,
+  request: Request,
+  mutation: (actor: WorkshopActor, transaction: Transaction) => Promise<Result>,
+  environment?: WorkshopEnvironment,
+): Promise<Result> {
+  const outcome = await identity.withMutationActor(
+    request,
+    async (actor, transaction) => commitWorkshopProfileMutation(
+      await mutation(actor, transaction),
+    ),
+    environment,
+  );
+  return outcome.result;
+}
+
+/**
+ * Rejects a request that resolved no Workshop actor: a verified session
+ * without a usable profile is forbidden, anything else must sign in first.
+ */
+export async function rejectMissingWorkshopActor(
+  request: Request,
+  denials: Readonly<{ authenticationRequired: string; forbidden: string }>,
+  environment?: WorkshopEnvironment,
+  hasSession: (
+    request: Request,
+    environment?: WorkshopEnvironment,
+  ) => Promise<boolean> = hasWorkshopSession,
+): Promise<never> {
+  if (await hasSession(request, environment)) {
+    throw new WorkshopIdentityError('FORBIDDEN', denials.forbidden);
+  }
+  throw new WorkshopIdentityError('AUTHENTICATION_REQUIRED', denials.authenticationRequired);
 }

@@ -1,17 +1,11 @@
 import 'server-only';
 
 export {
-  clearEmbedCookieProbe,
-  clearEmbedSessionCookie,
+  authCookieName,
+  clearAuthCookies,
   clearOAuthStateCookie,
-  clearPrimarySessionCookie,
-  clearSessionCookies,
-  embedCookieProbeName,
-  EMBED_COOKIE_PROBE_TTL_SECONDS,
-  setEmbedCookieProbe,
-  setEmbedSessionCookie,
+  setAuthCookie,
   setOAuthStateCookie,
-  setPrimarySessionCookie,
 } from './cookies';
 export {
   parseAuthSessionRuntimeConfigSchema,

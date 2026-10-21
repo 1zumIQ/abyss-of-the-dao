@@ -37,7 +37,7 @@ import {
   type WorkshopPreviewUiMessage,
 } from './failure-messages';
 
-export type WorkshopPreviewFailureCategory =
+type WorkshopPreviewFailureCategory =
   WorkshopPreviewWorkerFailure['category'];
 
 export type WorkshopPreviewUiErrorCode =
@@ -62,7 +62,7 @@ export type WorkshopPreviewUiErrorCode =
   | 'tavern-plan-invalid'
   | 'tavern-baseline-refresh-required';
 
-export type WorkshopPreviewFailureStage =
+type WorkshopPreviewFailureStage =
   | WorkshopPreviewImportStage
   | WorkshopPrivateArtifactReadStage
   | LocalSnapshotResourceViolation['stage']
@@ -88,14 +88,14 @@ export type WorkshopPreviewUiError = Readonly<{
   stage: WorkshopPreviewFailureStage | null;
 }>;
 
-export type WorkshopPreviewFailureUiTarget = 'registry' | 'action';
+type WorkshopPreviewFailureUiTarget = 'registry' | 'action';
 
 export type WorkshopPreviewFailureUi = Readonly<{
   target: WorkshopPreviewFailureUiTarget;
   error: WorkshopPreviewUiError;
 }>;
 
-export type WorkshopPreviewFailureDisposition = Readonly<{
+type WorkshopPreviewFailureDisposition = Readonly<{
   ui: WorkshopPreviewFailureUi | null;
   report: Readonly<{
     error: Error;

@@ -10,8 +10,7 @@ import {
   WorkshopPackageReleaseGovernanceSchemaVersion,
 } from '@/modules/moderation/domain';
 import {
-  createWorkshopPackageReleaseReadRuntime,
-  type WorkshopPackageReleaseReadRequestService,
+  readWorkshopPackageReleases,
 } from '@/modules/moderation/server/release-governance';
 import { readWorkshopRouteParameters } from '@/app/workshop/api/_lib/http';
 import {
@@ -21,13 +20,14 @@ import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
 
+import { createWorkshopModerationReader } from './reader';
 import {
   openWorkshopModerationRequest,
   readWorkshopModerationQuery,
   reportWorkshopModerationFailure,
   workshopModerationHttpError,
   workshopModerationJsonResponse,
-  type WorkshopModerationGateDependencies,
+  type WorkshopModerationHandlerDependencies,
 } from './http';
 
 type DynamicParameters = Readonly<Record<string, string>>;
@@ -43,12 +43,7 @@ const QUERY_KEYS: ReadonlySet<string> = new Set([
   'limit',
 ]);
 
-export type WorkshopPackageReleaseGovernanceHandlerDependencies =
-  WorkshopModerationGateDependencies & Readonly<{
-    getRequestService: () => WorkshopPackageReleaseReadRequestService;
-  }>;
-
-export function parseWorkshopPackageReleaseGovernanceQuery(request: Request) {
+export function parseReleaseGovernanceQuery(request: Request) {
   const values = readWorkshopModerationQuery(request, QUERY_KEYS);
   if (!values) return null;
   const schemaVersion = values.get('schemaVersion');
@@ -77,9 +72,14 @@ export function parseWorkshopPackageReleaseGovernanceQuery(request: Request) {
   return parsed.success ? parsed.data : null;
 }
 
-export function createWorkshopPackageReleaseGovernanceHttpHandlers(
-  dependencies: WorkshopPackageReleaseGovernanceHandlerDependencies,
+export function createReleaseGovernanceHandlers(
+  dependencies: WorkshopModerationHandlerDependencies,
 ) {
+  const read = createWorkshopModerationReader(dependencies.requestIdentity, {
+    authenticationRequired:
+      'A verified Discord session is required for Workshop release governance',
+    forbidden: 'The current Workshop profile cannot govern package releases',
+  });
   return Object.freeze({
     async readPackageReleases(
       request: Request,
@@ -93,14 +93,18 @@ export function createWorkshopPackageReleaseGovernanceHttpHandlers(
       if (closed) return closed;
       const parameters = await readWorkshopRouteParameters(params, packageParametersSchema);
       if (!parameters) return workshopModerationHttpError('NOT_FOUND');
-      const query = parseWorkshopPackageReleaseGovernanceQuery(request);
+      const query = parseReleaseGovernanceQuery(request);
       if (!query) return workshopModerationHttpError('INVALID_REQUEST');
       try {
-        const model = await dependencies.getRequestService().readPackageReleases(
+        const model = await read(
           request,
-          parameters.packageRecordId,
-          query,
           dependencies.environment,
+          (actor, transaction) => readWorkshopPackageReleases(
+            actor,
+            transaction,
+            parameters.packageRecordId,
+            query,
+          ),
         );
         if (model === null) return workshopModerationHttpError('NOT_FOUND');
         return workshopModerationJsonResponse(
@@ -114,15 +118,8 @@ export function createWorkshopPackageReleaseGovernanceHttpHandlers(
   });
 }
 
-const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
-/** Adapters are composed lazily, after the Workshop zone gate passes. */
-let requestService: WorkshopPackageReleaseReadRequestService | undefined;
-
-export const workshopPackageReleaseGovernanceHttpHandlers =
-  createWorkshopPackageReleaseGovernanceHttpHandlers({
-    getRequestService: () => (
-      requestService ??= createWorkshopPackageReleaseReadRuntime(requestIdentity)
-    ),
-    requirePrimarySession: requirePrimaryAdministrationSession,
-    environment: process.env,
-  });
+export const releaseGovernanceHandlers = createReleaseGovernanceHandlers({
+  requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
+  requirePrimarySession: requirePrimaryAdministrationSession,
+  environment: process.env,
+});

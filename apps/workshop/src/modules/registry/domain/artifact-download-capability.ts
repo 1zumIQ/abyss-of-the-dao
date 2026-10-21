@@ -1,7 +1,4 @@
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
@@ -12,7 +9,7 @@ import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 
 import { registryArtifactIdentitySchemaV1 } from './snapshot-common';
 
-export const ArtifactDownloadCapabilitySchemaVersion = 1 as const;
+const ArtifactDownloadCapabilitySchemaVersion = 1 as const;
 
 export const artifactDownloadCapabilityUrlSchemaV1 = z.url()
   .max(4_096)
@@ -50,19 +47,12 @@ export const artifactDownloadCapabilityResponseDataSchemaV1 = z.strictObject({
   }),
 });
 
-export const artifactDownloadCapabilityResponseEnvelopeSchemaV1 =
-  createEnvelopeSchema(
-    ArtifactDownloadCapabilitySchemaVersion,
-    artifactDownloadCapabilityResponseDataSchemaV1,
-  );
-
 export const artifactDownloadCapabilityResponseCodec =
-  createVersionedEnvelopeCodec({
+  createSingleVersionEnvelopeCodec({
     schemaVersion: ArtifactDownloadCapabilitySchemaVersion,
     dataSchema: artifactDownloadCapabilityResponseDataSchemaV1,
-    persistedSchema: artifactDownloadCapabilityResponseEnvelopeSchemaV1,
-    migrate: (persisted) => persisted.data,
   });
+export const artifactDownloadCapabilityResponseEnvelopeSchemaV1 = artifactDownloadCapabilityResponseCodec.currentSchema;
 
 export type ArtifactDownloadCapabilityResponseDataV1 = z.infer<
   typeof artifactDownloadCapabilityResponseDataSchemaV1

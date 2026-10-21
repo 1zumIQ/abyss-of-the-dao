@@ -56,17 +56,17 @@ import { PublicationArtifactInputError } from './artifact-input-error';
 
 const utf8Encoder = new TextEncoder();
 
-export const plannedPublicationAssetSchema = z.strictObject({
+const plannedPublicationAssetSchema = z.strictObject({
   assetId: assetIdSchema,
   metadata: normalizedPrivateImageMetadataSchemaV1,
   pathname: publicationObjectPathnameSchema,
 });
 
-export type PlannedPublicationAsset = z.infer<
+type PlannedPublicationAsset = z.infer<
   typeof plannedPublicationAssetSchema
 >;
 
-export type BuildPublicationArtifactInput = Readonly<{
+type BuildPublicationArtifactInput = Readonly<{
   buildPlan: VerifiedPublicationEnvelope<FrozenPublicationPlan>;
   sealedBuild?: VerifiedPublicationEnvelope<PublicationBuildData>;
   submissionContent: VerifiedSizedPublicationEnvelope<SubmissionContentDataV2>;
@@ -78,7 +78,7 @@ export type BuildPublicationArtifactInput = Readonly<{
   signal?: AbortSignal;
 }>;
 
-export type BuiltPublicationArtifact = Readonly<{
+type BuiltPublicationArtifact = Readonly<{
   artifactSha256: string;
   artifactByteLength: number;
   manifest: DymodManifestWire;

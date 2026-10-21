@@ -1,6 +1,6 @@
 import {
   createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -18,11 +18,11 @@ import {
 } from './contracts';
 
 export const WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION = 1 as const;
-export const WORKSHOP_ADMIN_REASON_MAX_CHARS = 2_000;
-export const WORKSHOP_ADMIN_LIST_MAX_ITEMS = 100;
-export const WORKSHOP_ADMIN_HISTORY_MAX_ITEMS = 100;
+const WORKSHOP_ADMIN_REASON_MAX_CHARS = 2_000;
+const WORKSHOP_ADMIN_LIST_MAX_ITEMS = 100;
+const WORKSHOP_ADMIN_HISTORY_MAX_ITEMS = 100;
 
-export const workshopPublisherSecurityRevisionSchemaV1 =
+const workshopPublisherSecurityRevisionSchemaV1 =
   z.number().int().nonnegative().safe();
 
 export const WORKSHOP_PUBLISHER_STATUS_AUDIT_EVENT_TYPE =
@@ -34,7 +34,7 @@ export const WORKSHOP_PUBLISHER_ROLE_REVOKED_AUDIT_EVENT_TYPE =
 export const WORKSHOP_OPERATOR_ROLE_GRANT_REASON =
   'Privileged CLI role grant' as const;
 
-export const workshopAdminReasonSchema = labelSchema
+const workshopAdminReasonSchema = labelSchema
   .max(WORKSHOP_ADMIN_REASON_MAX_CHARS);
 
 const canonicalRoleOrder = Object.freeze({
@@ -60,7 +60,7 @@ const canonicalRolesSchema = z.array(workshopRoleSchema).max(2)
     }
   });
 
-export const workshopPublisherSecurityStateSchemaV1 = z.object({
+const workshopPublisherSecurityStateSchemaV1 = z.object({
   securityRevision: workshopPublisherSecurityRevisionSchemaV1,
   status: workshopProfileStatusSchema,
   roles: canonicalRolesSchema,
@@ -168,12 +168,12 @@ export const workshopPublisherListResponseSchemaV1 = createEnvelopeSchema(
   workshopPublisherListReadModelSchemaV1,
 );
 
-export const workshopPackageAvailabilitySchemaV1 = z.enum([
+const workshopPackageAvailabilitySchemaV1 = z.enum([
   'available',
   'withdrawn',
 ]);
 
-export const workshopPackageAvailabilityRevisionSchemaV1 =
+const workshopPackageAvailabilityRevisionSchemaV1 =
   z.number().int().nonnegative().safe();
 
 export const workshopPublisherReleaseHistoryItemSchemaV1 = z.object({
@@ -261,7 +261,7 @@ export const workshopPublisherDetailResponseSchemaV1 = createEnvelopeSchema(
   workshopPublisherDetailReadModelSchemaV1,
 );
 
-export const workshopPublisherPunishmentHistoryItemSchemaV1 = z.object({
+const workshopPublisherPunishmentHistoryItemSchemaV1 = z.object({
   eventId: workshopSecurityAuditEventIdSchema,
   actorPublisherId: publisherIdSchema.nullable(),
   previousStatus: workshopProfileStatusSchema,
@@ -283,7 +283,7 @@ export const workshopPublisherPunishmentHistoryResponseSchemaV1 = createEnvelope
   workshopPublisherPunishmentHistoryReadModelSchemaV1,
 );
 
-export const workshopPublisherRoleHistoryItemSchemaV1 = z.object({
+const workshopPublisherRoleHistoryItemSchemaV1 = z.object({
   eventId: workshopSecurityAuditEventIdSchema,
   actorPublisherId: publisherIdSchema.nullable(),
   action: z.enum(['granted', 'revoked', 'bootstrap']),
@@ -328,7 +328,7 @@ const publisherAdministrationRoleAuditDataSchemaV1 = z.object({
   after: workshopPublisherSecurityStateSchemaV1,
 });
 
-export const workshopPublisherAdministrationAuditDataSchemaV1 =
+const workshopPublisherAdministrationAuditDataSchemaV1 =
   z.discriminatedUnion('action', [
     publisherAdministrationStatusAuditDataSchemaV1,
     publisherAdministrationRoleAuditDataSchemaV1,
@@ -389,18 +389,10 @@ export const workshopPublisherAdministrationAuditDataSchemaV1 =
     }
   });
 
-export const workshopPublisherAdministrationAuditEnvelopeSchemaV1 =
-  createEnvelopeSchema(
-    WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
-    workshopPublisherAdministrationAuditDataSchemaV1,
-  );
-
 export const workshopPublisherAdministrationAuditCodec =
-  createVersionedEnvelopeCodec({
+  createSingleVersionEnvelopeCodec({
     schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
     dataSchema: workshopPublisherAdministrationAuditDataSchemaV1,
-    persistedSchema: workshopPublisherAdministrationAuditEnvelopeSchemaV1,
-    migrate: (persisted) => persisted.data,
   });
 
 export const workshopPublisherAdministrationErrorCodeSchema = z.enum([
@@ -424,16 +416,6 @@ export class WorkshopPublisherAdministrationError extends Error {
     this.name = 'WorkshopPublisherAdministrationError';
   }
 }
-
-export type SetWorkshopPublisherStatusCommandV1 = z.infer<
-  typeof setWorkshopPublisherStatusCommandSchemaV1
->;
-export type GrantWorkshopPublisherRoleCommandV1 = z.infer<
-  typeof grantWorkshopPublisherRoleCommandSchemaV1
->;
-export type RevokeWorkshopPublisherRoleCommandV1 = z.infer<
-  typeof revokeWorkshopPublisherRoleCommandSchemaV1
->;
 export type WorkshopPublisherAdminMutationResultV1 = z.infer<
   typeof workshopPublisherAdminMutationResultSchemaV1
 >;
@@ -445,9 +427,6 @@ export type ListWorkshopAdminHistoryQueryV1 = z.infer<
 >;
 export type ListWorkshopPublisherReleasesQueryV1 = z.infer<
   typeof listWorkshopPublisherReleasesQuerySchemaV1
->;
-export type WorkshopPublisherSummaryV1 = z.infer<
-  typeof workshopPublisherSummarySchemaV1
 >;
 export type WorkshopPublisherListReadModelV1 = z.infer<
   typeof workshopPublisherListReadModelSchemaV1

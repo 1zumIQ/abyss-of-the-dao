@@ -10,6 +10,8 @@ import {
   usePortraitSwitchDrag,
 } from './use-portrait-switch-drag';
 
+const SEGMENT_SELECTOR = '.c-modal-portrait-switch__button';
+
 type PortraitIndexSwitchProps = {
   count: number;
   activeIndex: number;
@@ -31,6 +33,7 @@ export function PortraitIndexSwitch({
 }: PortraitIndexSwitchProps) {
   const t = useTranslations(modalMessages);
   const { rootRef, isDragging, dragOffsetPx } = usePortraitSwitchDrag({
+    segmentSelector: SEGMENT_SELECTOR,
     count,
     activeIndex,
     onIndexChange: onChange,
@@ -145,6 +148,7 @@ export function PortraitVariantSwitch({
   ];
   const activeIndex = isAlternateActive ? 1 : 0;
   const { rootRef, isDragging, dragOffsetPx } = usePortraitSwitchDrag({
+    segmentSelector: SEGMENT_SELECTOR,
     count: options.length,
     activeIndex,
     onIndexChange: (index) => {

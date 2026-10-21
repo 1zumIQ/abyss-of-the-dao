@@ -4,7 +4,7 @@ import { env } from 'cloudflare:workers';
 
 import type { RegistryMetadataQueueMessageV1 } from '@/modules/registry/domain';
 
-export type WorkshopRegistryMetadataQueueSendOptions = Readonly<{
+type WorkshopRegistryMetadataQueueSendOptions = Readonly<{
   delaySeconds?: number;
 }>;
 

@@ -14,7 +14,7 @@ import {
  * watermark reuses the shipped `workshop.failure` record shape so existing
  * remote grouping and tags stay stable, but it never carries an error.
  */
-export type WorkshopClientRemoteReporter = Readonly<{
+type WorkshopClientRemoteReporter = Readonly<{
   reportFailure(failure: SanitizedWorkshopFailure, error: unknown): void;
   reportWatermark(watermark: SanitizedWorkshopFailure): void;
 }>;
@@ -28,14 +28,14 @@ export function setWorkshopClientRemoteReporter(
   remoteReporter = reporter;
 }
 
-export type WorkshopClientFailureReportOptions = Readonly<{
+type WorkshopClientFailureReportOptions = Readonly<{
   capture?: Error;
   /** HTTP adapters leave local failure presentation to their UI owner. */
   logToConsole?: boolean;
 }>;
 
 /** Observation-only capacity facts: labels and counters, never user content. */
-export type WorkshopClientWatermarkContext = Readonly<{
+type WorkshopClientWatermarkContext = Readonly<{
   operation: string;
   counters: Readonly<Record<string, number>>;
 }>;

@@ -144,7 +144,7 @@ async function readGeneratedConfig(): Promise<z.infer<typeof generatedConfigSche
   return parsed.data;
 }
 
-export async function assertWikiWorkersBuildArtifact(
+async function assertWikiWorkersBuildArtifact(
   target: WorkersBuildTarget,
 ): Promise<void> {
   const config = await readGeneratedConfig();

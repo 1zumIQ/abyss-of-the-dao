@@ -3,13 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ApplauseRankingsBoardData } from '@/modules/catalog/applause/application';
 
-const tryResolveWeeklyRankingsBoardMock = vi.hoisted(() => vi.fn());
+const tryResolveRankingsBoardMock = vi.hoisted(() => vi.fn());
 const tryResolveBoardPresentationMock = vi.hoisted(() => vi.fn());
 
 vi.mock('@/modules/catalog/applause/server', () => ({
   enumerateWeeklyBoardParams: () => ['2026-W27'],
-  isWeeklyBoardPeriodId: (value: string) => /^\d{4}-W\d{2}$/.test(value),
-  tryResolveWeeklyRankingsBoard: tryResolveWeeklyRankingsBoardMock,
+  isBoardPeriodId: (_kind: string, value: string) => /^\d{4}-W\d{2}$/.test(value),
+  tryResolveRankingsBoard: tryResolveRankingsBoardMock,
   tryResolveBoardPresentation: tryResolveBoardPresentationMock,
 }));
 
@@ -21,7 +21,7 @@ vi.mock('next/navigation', async () => {
 import WeeklyRankingsBoardPage, { generateStaticParams } from './page';
 
 function mockBoardReady() {
-  tryResolveWeeklyRankingsBoardMock.mockImplementation(async (weekId: string) => ({
+  tryResolveRankingsBoardMock.mockImplementation(async (_kind: string, weekId: string) => ({
     period: 'weekly' as const,
     periodId: weekId,
     generatedAt: '2026-08-07T12:00:00.000Z',
@@ -49,7 +49,7 @@ function mockBoardReady() {
 
 describe('weekly rankings board page', () => {
   beforeEach(() => {
-    tryResolveWeeklyRankingsBoardMock.mockReset();
+    tryResolveRankingsBoardMock.mockReset();
     tryResolveBoardPresentationMock.mockReset();
   });
 
@@ -69,10 +69,11 @@ describe('weekly rankings board page', () => {
     expect(markup).toContain('乙');
     expect(markup).not.toContain('丙');
     expect(markup).not.toContain('Rankings data is currently unavailable');
+    expect(tryResolveRankingsBoardMock).toHaveBeenCalledWith('weekly', '2026-W99');
   });
 
   it('renders the unavailable state instead of throwing when the resolver fails', async () => {
-    tryResolveWeeklyRankingsBoardMock.mockResolvedValue(undefined);
+    tryResolveRankingsBoardMock.mockResolvedValue(undefined);
 
     const markup = await renderToString(
       await WeeklyRankingsBoardPage({ params: Promise.resolve({ weekId: '2026-W27' }) }),

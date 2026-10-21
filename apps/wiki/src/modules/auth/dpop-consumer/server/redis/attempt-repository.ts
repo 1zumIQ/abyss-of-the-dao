@@ -6,10 +6,7 @@ import {
   dpopCompactJwtSchema,
   type BoundDpopAttemptEnvelope,
 } from '@daoyuan/auth/contracts';
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import type { AuthEnvironment } from '@/modules/auth/session/server';
 import {
@@ -24,7 +21,7 @@ import type {
 } from '../dpop-attempt-repository';
 
 const DPOP_ATTEMPT_REDIS_DEADLINE_MS = 2_000;
-export const DPOP_ATTEMPT_REDIS_SCHEMA_VERSION = 2 as const;
+const DPOP_ATTEMPT_REDIS_SCHEMA_VERSION = 2 as const;
 
 const secretDigestSchema = z.string().regex(/^[a-f0-9]{64}$/u);
 const completionSchema = z.discriminatedUnion('ok', [
@@ -49,17 +46,12 @@ const dpopAttemptStateSchema = z.discriminatedUnion('status', [
     result: completionSchema,
   }),
 ]);
-const dpopAttemptStateCodec = createVersionedEnvelopeCodec({
+const dpopAttemptStateCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: DPOP_ATTEMPT_REDIS_SCHEMA_VERSION,
   dataSchema: dpopAttemptStateSchema,
-  persistedSchema: createEnvelopeSchema(
-    DPOP_ATTEMPT_REDIS_SCHEMA_VERSION,
-    dpopAttemptStateSchema,
-  ),
-  migrate: (persisted) => persisted.data,
 });
 
-export const CLAIM_DPOP_ATTEMPT_SCRIPT = `
+const CLAIM_DPOP_ATTEMPT_SCRIPT = `
 local raw = redis.call('GET', KEYS[1])
 if not raw then return nil end
 local decoded_ok, envelope = pcall(cjson.decode, raw)
@@ -83,7 +75,7 @@ redis.call('SET', KEYS[1], cjson.encode(next_value), 'KEEPTTL')
 return cjson.encode(attempt)
 `;
 
-export const COMPLETE_DPOP_ATTEMPT_SCRIPT = `
+const COMPLETE_DPOP_ATTEMPT_SCRIPT = `
 local raw = redis.call('GET', KEYS[1])
 if not raw then return 0 end
 local decoded_ok, envelope = pcall(cjson.decode, raw)

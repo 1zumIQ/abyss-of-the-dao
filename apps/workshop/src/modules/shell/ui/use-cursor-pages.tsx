@@ -2,7 +2,7 @@
 import type { Route } from 'next';
 import { useState, type ReactNode } from 'react';
 
-import { WorkshopListPager } from './WorkshopListPager';
+import { ListPager } from './ListPager';
 
 export type CursorPagesLanes = Readonly<Record<string, unknown>>;
 
@@ -95,7 +95,7 @@ export function useCursorPages<Lanes extends CursorPagesLanes>(
     }>,
   ): ReactNode {
     return (
-      <WorkshopListPager
+      <ListPager
         nextAvailable={laneState.nextCursor !== null && laneState.nextCursor !== undefined}
         onNext={() => {
           if (laneState.nextCursor !== null && laneState.nextCursor !== undefined) {

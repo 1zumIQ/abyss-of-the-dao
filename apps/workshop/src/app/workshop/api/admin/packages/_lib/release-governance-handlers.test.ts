@@ -1,19 +1,34 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type {
-  WorkshopPackageReleaseReadRequestService,
-} from '@/modules/moderation/server/release-governance';
+import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 
 import {
-  createWorkshopPackageReleaseGovernanceHttpHandlers,
-  parseWorkshopPackageReleaseGovernanceQuery,
+  createReleaseGovernanceHandlers,
+  parseReleaseGovernanceQuery,
 } from './release-governance-handlers';
+
+const readPackageReleases = vi.hoisted(() => vi.fn<
+  typeof import('@/modules/moderation/server/release-governance').readWorkshopPackageReleases
+>());
+
+vi.mock('@/modules/moderation/server/release-governance', () => ({
+  readWorkshopPackageReleases: readPackageReleases,
+}));
 
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac39901';
 const releaseId = '019b1022-8a8e-7a86-96e8-3d458ac39902';
 const origin = 'https://daoyuan.example';
 const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
 const allowPrimarySession = vi.fn(async () => undefined);
+const transaction = {} as WorkshopDatabaseTransaction;
+const moderator: WorkshopActor = {
+  profileId: '019b1022-8a8e-7a86-96e8-3d458ac39903',
+  publisherId: `pub_v1_${'a'.repeat(32)}`,
+  status: 'active',
+  roles: ['moderator'],
+};
 const model = {
   package: {
     packageRecordId,
@@ -43,20 +58,26 @@ function request(search = '') {
   );
 }
 
-function service(): WorkshopPackageReleaseReadRequestService {
+function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction> {
   return {
-    readPackageReleases: vi.fn(async () => model),
+    readActor: vi.fn(async () => moderator),
+    withExistingActor: vi.fn(async (_request, callback) => ({
+      actor: moderator,
+      created: false as const,
+      lookupKeyRotated: false,
+      result: await callback(moderator, transaction),
+    })),
+    withMutationActor: vi.fn(async () => {
+      throw new Error('Mutation identity must not be used for governance reads');
+    }),
   };
 }
 
 function handlers(
-  readService: WorkshopPackageReleaseReadRequestService,
-  overrides: Partial<
-    Parameters<typeof createWorkshopPackageReleaseGovernanceHttpHandlers>[0]
-  > = {},
+  overrides: Partial<Parameters<typeof createReleaseGovernanceHandlers>[0]> = {},
 ) {
-  return createWorkshopPackageReleaseGovernanceHttpHandlers({
-    getRequestService: () => readService,
+  return createReleaseGovernanceHandlers({
+    requestIdentity: requestIdentity(),
     environment,
     ...overrides,
     requirePrimarySession:
@@ -64,11 +85,13 @@ function handlers(
   });
 }
 
+beforeEach(() => {
+  readPackageReleases.mockReset().mockResolvedValue(model);
+});
+
 describe('Workshop PackageRelease governance HTTP handlers', () => {
   it('returns a bounded no-store V1 read model including withdrawn packages', async () => {
-    const routeService = service();
-    const http = handlers(routeService);
-    const response = await http.readPackageReleases(
+    const response = await handlers().readPackageReleases(
       request('?limit=50'),
       Promise.resolve({ packageRecordId }),
     );
@@ -78,16 +101,16 @@ describe('Workshop PackageRelease governance HTTP handlers', () => {
       schemaVersion: 1,
       data: model,
     });
-    expect(routeService.readPackageReleases).toHaveBeenCalledWith(
-      expect.any(Request),
+    expect(readPackageReleases).toHaveBeenCalledWith(
+      moderator,
+      transaction,
       packageRecordId,
       { cursor: null, limit: 50 },
-      environment,
     );
   });
 
   it('parses only paired stable cursors and a 1..50 limit', () => {
-    expect(parseWorkshopPackageReleaseGovernanceQuery(request(
+    expect(parseReleaseGovernanceQuery(request(
       `?cursorPublishedAt=${encodeURIComponent(model.items[0].publishedAt)}`
       + `&cursorReleaseId=${releaseId}&limit=1`,
     ))).toEqual({
@@ -105,28 +128,26 @@ describe('Workshop PackageRelease governance HTTP handlers', () => {
       '?limit=1&limit=2',
       '?schemaVersion=2',
     ]) {
-      expect(parseWorkshopPackageReleaseGovernanceQuery(request(search))).toBeNull();
+      expect(parseReleaseGovernanceQuery(request(search))).toBeNull();
     }
   });
 
   it('returns hidden 404 for missing packages and disabled zone', async () => {
-    const routeService = service();
-    vi.mocked(routeService.readPackageReleases).mockResolvedValueOnce(null);
-    const enabled = handlers(routeService);
-    await expect(enabled.readPackageReleases(
+    readPackageReleases.mockResolvedValueOnce(null);
+    await expect(handlers().readPackageReleases(
       request(),
       Promise.resolve({ packageRecordId }),
     )).resolves.toMatchObject({ status: 404 });
 
-    const getRequestService = vi.fn(() => routeService);
-    const disabled = handlers(routeService, {
-      getRequestService,
+    const identity = requestIdentity();
+    const disabled = handlers({
+      requestIdentity: identity,
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
     });
     await expect(disabled.readPackageReleases(
       request(),
       Promise.resolve({ packageRecordId }),
     )).resolves.toMatchObject({ status: 404 });
-    expect(getRequestService).not.toHaveBeenCalled();
+    expect(identity.withExistingActor).not.toHaveBeenCalled();
   });
 });

@@ -7,7 +7,7 @@ import {
   type MobileShellLinkComponentProps,
 } from '@daoyuan/ui/mobile-shell';
 import { createWorkshopTavernBridgeClient } from '@/modules/local-preview/client/tavern-bridge';
-import { useWorkshopSafeAreaOwner } from '@/modules/shell/ui/useWorkshopEmbedMode';
+import { useSafeAreaOwner } from '@/modules/shell/ui/use-embed-mode';
 import {
   WorkshopBottomDrawer, WorkshopDrawerTrigger, WorkshopBottomDrawerContent,
   WorkshopDrawerTitle, WorkshopDrawerDescription,
@@ -31,7 +31,7 @@ function ContentRows() {
 
 function ViewportClient() {
   const state = useSyncExternalStore(bridge.subscribe, bridge.getSnapshot);
-  const safeAreaOwner = useWorkshopSafeAreaOwner();
+  const safeAreaOwner = useSafeAreaOwner();
   const [section, setSection] = useState('Configuration');
   const [action, setAction] = useState('');
   const tabs = [

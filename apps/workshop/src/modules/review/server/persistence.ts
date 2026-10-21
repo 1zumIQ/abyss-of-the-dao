@@ -1,7 +1,6 @@
 import 'server-only';
 
 import type {
-  ContentDiffBaselineAddress,
   ContentDiffBaselinePort,
 } from '@/modules/content-diff/server';
 import type { ReviewFeedbackV1 } from '@/modules/content/domain';
@@ -26,13 +25,13 @@ import type {
 import type { FrozenPublicationPlan } from '@/modules/publication/domain';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 
-export type ReviewPersistenceFailure = Readonly<{
+type ReviewPersistenceFailure = Readonly<{
   ok: false;
   code: WorkshopReviewErrorCode;
   cause?: unknown;
 }>;
 
-export type ReviewPersistenceSuccess<Value> = Readonly<{
+type ReviewPersistenceSuccess<Value> = Readonly<{
   ok: true;
   value: Value;
 }>;
@@ -125,11 +124,9 @@ export type ReviewSubmissionAssetRead = Readonly<{
   assetId: string;
   source: ReviewAssetStorageSource;
 }>;
-
-export type ReviewBaselineAddress = ContentDiffBaselineAddress;
 export type ReviewBaselinePort<Transaction> = ContentDiffBaselinePort<Transaction>;
 
-export type ReviewAssetPreviewStream = Readonly<{
+type ReviewAssetPreviewStream = Readonly<{
   stream: ReadableStream<Uint8Array>;
   metadata: Readonly<{
     size: number;

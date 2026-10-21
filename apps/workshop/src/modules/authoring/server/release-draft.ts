@@ -5,7 +5,7 @@ import type { AuthoringDraftDataV2 } from '@/modules/content/domain';
 import { packageReleaseAuthoringSnapshotCodec } from '@/modules/publication/domain';
 import { canonicalJsonSha256 } from '@/platform/canonical-hash';
 
-export type AuthoringPackageReleaseRow = Readonly<{
+type AuthoringPackageReleaseRow = Readonly<{
   releaseId: string;
   submissionId: string;
   packageId: string;
@@ -15,7 +15,7 @@ export type AuthoringPackageReleaseRow = Readonly<{
   authoringSnapshotHash: string;
 }>;
 
-export type AuthoringPackageReleaseSnapshotRow = Readonly<{
+type AuthoringPackageReleaseSnapshotRow = Readonly<{
   releaseId: string;
   packageRecordId: string;
   sourceSubmissionId: string;
@@ -24,7 +24,7 @@ export type AuthoringPackageReleaseSnapshotRow = Readonly<{
   snapshotHash: string;
 }>;
 
-export type AuthoringPackageReleaseAssetRow = Readonly<{
+type AuthoringPackageReleaseAssetRow = Readonly<{
   assetId: string;
   label: string;
   virtualPath: string;

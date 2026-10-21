@@ -1,13 +1,8 @@
 import {
   findTavernMessageElement,
   messageIdForElement,
-  type TavernBridge,
 } from './scan-eligibility';
-import {
-  collectScanRoots,
-  findTavernMessageBodyById,
-} from './scan-root-resolver';
-import type { CompiledScanRules } from '../../highlighting/scan-rules';
+import { createScanRootResolver, type ScanScope } from './scan-root-resolver';
 
 export type MessageBindingResolver = {
   activeStreamingMessageId(): number | undefined;
@@ -16,10 +11,7 @@ export type MessageBindingResolver = {
   messageIdForRoot(root: Element): number | undefined;
 };
 
-export type MessageBindingResolverOptions = {
-  root: Document | DocumentFragment | Element;
-  scanRules: CompiledScanRules;
-  tavernBridge?: TavernBridge;
+type MessageBindingResolverOptions = ScanScope & {
   /**
    * Optional host context probe. Prefer SillyTavern.getContext().streamingProcessor?.messageId.
    */
@@ -35,6 +27,7 @@ export function createMessageBindingResolver(
 ): MessageBindingResolver {
   const getStreamingProcessorMessageId = options.getStreamingProcessorMessageId
     ?? defaultStreamingProcessorMessageId;
+  const scanRoots = createScanRootResolver(options);
 
   return {
     activeStreamingMessageId() {
@@ -45,16 +38,10 @@ export function createMessageBindingResolver(
       return undefined;
     },
     rootForMessageId(messageId) {
-      return findTavernMessageBodyById(
-        options.root,
-        options.scanRules,
-        messageId,
-        options.tavernBridge,
-      );
+      return scanRoots.messageBody(messageId);
     },
     latestEligibleRoot() {
-      const roots = collectScanRoots(options.root, options.scanRules, options.tavernBridge);
-      return roots.at(-1);
+      return scanRoots.all().at(-1);
     },
     messageIdForRoot(scanRoot) {
       const messageElement = findTavernMessageElement(scanRoot) ?? scanRoot;

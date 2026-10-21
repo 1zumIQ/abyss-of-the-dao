@@ -44,7 +44,7 @@ type RegistryReleaseDocumentCleanupObject = Readonly<{
   byteLength: number;
 }>;
 
-export type LockedRegistryCleanupHandoff =
+type LockedRegistryCleanupHandoff =
   | Readonly<{ disposition: 'none' | 'in_progress' | 'published' }>
   | Readonly<{
       disposition: 'cleanup';

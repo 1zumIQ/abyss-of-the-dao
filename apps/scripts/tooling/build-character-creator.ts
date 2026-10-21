@@ -14,8 +14,8 @@ import { openingBuiltinSnapshotSchema } from '@daoyuan/catalog-data/opening/cont
 const scriptsRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const require = createRequire(import.meta.url);
 export const CHARACTER_CREATOR_REGEX_ID = 'ed4a8d68-33cc-4f66-bb7f-a1d4fd0e70c4';
-export const CHARACTER_CREATOR_GLOBAL = 'DaoYuanCharacterCreator';
-export const DEFAULT_CHARACTER_CREATOR_DIRECTORY = path.resolve(scriptsRoot, '..', '..', 'artifacts', 'character-creator');
+const CHARACTER_CREATOR_GLOBAL = 'DaoYuanCharacterCreator';
+const DEFAULT_CHARACTER_CREATOR_DIRECTORY = path.resolve(scriptsRoot, '..', '..', 'artifacts', 'character-creator');
 const publicCharacterCreatorDirectory = path.join(scriptsRoot, 'public', 'scripts', 'character-creator');
 
 /** SillyTavern's native Regex JSON is a third-party format, not a Workshop Envelope. */
@@ -26,8 +26,8 @@ export const characterCreatorRegexSchema = z.object({
   markdownOnly: z.literal(true), promptOnly: z.literal(false), runOnEdit: z.literal(true),
   substituteRegex: z.literal(0), minDepth: z.null(), maxDepth: z.null(),
 });
-export type CharacterCreatorRegex = z.infer<typeof characterCreatorRegexSchema>;
-export type BuildCharacterCreatorOptions = {
+type CharacterCreatorRegex = z.infer<typeof characterCreatorRegexSchema>;
+type BuildCharacterCreatorOptions = {
   workshopOrigin: string;
   outputDirectory?: string;
   includeDebug?: boolean;
