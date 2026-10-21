@@ -3479,7 +3479,18 @@ describe('Workshop preview Worker runtime', () => {
     }));
     expect(removed.projection.graph.verdict).toMatchObject({
       status: 'verdict',
-      verdict: 'valid-with-warnings',
+      verdict: 'invalid',
+      diagnosticCodes: expect.arrayContaining([
+        'TAVERN_APPLY_SOURCE_UNVERIFIED',
+        'TAVERN_INSTALLATION_RECOVERY_REQUIRED',
+      ]),
+    });
+    expect(removed.projection.overlay).toMatchObject({
+      state: 'blocked',
+      items: expect.arrayContaining([expect.objectContaining({
+        code: 'TAVERN_APPLY_SOURCE_UNVERIFIED',
+        severity: 'blocked',
+      })]),
     });
     expect(removed.projection.capabilities.tavernApply).toBeNull();
     expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
