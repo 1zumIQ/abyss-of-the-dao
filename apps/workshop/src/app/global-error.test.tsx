@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import WorkshopGlobalError from './global-error';
 
-vi.mock('@/platform/observability/client', () => ({
+vi.mock('@/platform/observability/browser-reporter', () => ({
   reportWorkshopClientFailure: () => null,
 }));
 

@@ -9,6 +9,7 @@ export type WorkshopHttpFailureOutcome = Readonly<{
   response: Response;
   status: number;
   code?: string;
+  workItemId?: string;
   errorProjection?: SanitizedWorkshopError;
 }>;
 
@@ -20,6 +21,7 @@ export type WorkshopHttpFailureReporter = (
     operation: string;
     httpStatus: number;
     httpCode?: string;
+    workItemId?: string;
     method?: string;
     errorProjection?: SanitizedWorkshopError;
   }>,
@@ -43,6 +45,7 @@ export function reportWorkshopHttpFailure(
       httpStatus: outcome.status,
       ...(method.success && method.data !== undefined ? { method: method.data } : {}),
       ...(outcome.code === undefined ? {} : { httpCode: outcome.code }),
+      ...(outcome.workItemId === undefined ? {} : { workItemId: outcome.workItemId }),
       ...(outcome.errorProjection === undefined
         ? {}
         : { errorProjection: outcome.errorProjection }),

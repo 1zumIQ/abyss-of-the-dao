@@ -70,8 +70,8 @@ export async function readSealedBuild(
       Object.freeze(rows.map(mapObject)),
     );
     return result ? success(result) : failure('data_integrity');
-  } catch {
-    return failure('data_integrity');
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
 }
 
@@ -171,8 +171,8 @@ export async function sealBuild(
     if (!canonicalEqual(candidateBuild, record.build.data)) {
       return failure('data_integrity');
     }
-  } catch {
-    return failure('data_integrity');
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
 
   await transaction.select({
@@ -220,8 +220,8 @@ export async function sealBuild(
       ) return failure('object_conflict');
       const result = sealedResult(publication, existingBuild, objects);
       return result ? success(result) : failure('data_integrity');
-    } catch {
-      return failure('data_integrity');
+    } catch (cause) {
+      return failure('data_integrity', cause);
     }
   }
 
@@ -324,7 +324,7 @@ export async function sealBuild(
       objectPlanHash: record.objectInventoryHash,
     }, record.build, Object.freeze(rows.map(mapObject)));
     return result ? success(result) : failure('data_integrity');
-  } catch {
-    return failure('data_integrity');
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
 }

@@ -58,6 +58,8 @@ import {
   WorkshopTavernRuntimeEntitiesInvalidError,
   readWorkshopTavernRuntimeContent,
 } from './controller';
+import * as sentryReporter from '../runtime/sentry-reporter';
+import { createWorkshopTavernOwnerBridge } from '../entrypoint/owner-bridge';
 
 const channelId = 'channel_0123456789';
 const sessionNonce = 'session_0123456789';
@@ -3313,6 +3315,60 @@ describe('Workshop Tavern controller', () => {
     expect(consoleError).not.toHaveBeenCalled();
   });
 
+  it.each(['replace', 'enabled'] as const)('reports a Worldbook %s owner read failure without claiming a partial apply', async (mutation) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+    const adapter = new FakeAdapter();
+    if (mutation === 'enabled') {
+      adapter.state = {
+        ...adapter.state,
+        bindings: { primary: 'User Primary', additional: [] },
+        worldbooks: [{ name: 'User Primary', entries: [{ ...entry(), uid: 41, name: 'Local entry' }] }],
+      };
+    }
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const selectedPlan = mutation === 'replace' ? plan(snapshot.snapshotId) : withPrimarySwitches(
+      plan(snapshot.snapshotId, { installed: false }),
+      [{ sourceId: snapshot.worldbookEntries[0]!.sourceId, enabled: false }],
+    );
+    const prepared = await prepare(harness, selectedPlan, mutation === 'replace' ? undefined : []);
+    const original = new Error('Worldbook network disconnected');
+    const write = vi.fn();
+    let reads = 0;
+    const owner = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge({
+      document,
+      fetch: async () => {
+        reads += 1;
+        if (mutation === 'replace' && reads === 1) {
+          return { ok: true, json: async () => ({ world_names: [] }) };
+        }
+        throw original;
+      },
+      getCurrentCharacterId() {}, getCurrentCharacterName() {}, getCharWorldbookNames() {},
+      setCurrentCharLorebooks() {}, eventOn() {}, eventRemoveListener() {},
+      createOrReplaceWorldbook: write, builtin: { saveSettings() {} },
+      SillyTavern: { getContext: () => ({
+        getRequestHeaders: () => ({}), getOneCharacter() {}, selectCharacterById() {},
+        reloadCurrentChat() {}, saveWorldInfo: write, reloadWorldInfoEditor() {},
+      }) },
+    } as unknown as Window));
+    adapter.replaceWorldbook = (...args) => owner.replaceWorldbook(...args);
+    adapter.setWorldbookEntriesEnabled = (...args) => owner.setWorldbookEntriesEnabled(...args);
+    const actionId = `action_worldbook_${mutation}_read_failure`;
+    await harness.send({ ...frameBase(), type: 'apply-prepared', actionId, previewId: prepared.previewId });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure', code: 'write-failed', partial: false,
+      diagnostic: { stage: 'apply-preflight', field: 'worldbook-entry', reason: 'host-request-failed' },
+    });
+    expect(report).toHaveBeenCalledWith('prepared apply', expect.objectContaining({
+      submission: 'not-submitted', cause: expect.objectContaining({ cause: expect.objectContaining({ cause: original }) }),
+    }), actionId, expect.objectContaining({ partial: false }));
+    expect(write).not.toHaveBeenCalled();
+    expect(adapter.calls).toEqual([]);
+  });
+
   it('changes one exact ordinary built-in Regex without touching its neighbors', async () => {
     const adapter = new FakeAdapter();
     const target = builtinRegex(0, 'ordinary-target');
@@ -4299,6 +4355,7 @@ describe('Workshop Tavern controller', () => {
 
   it('keeps the final capture cause while distinguishing a failed read from target drift', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
@@ -4333,6 +4390,17 @@ describe('Workshop Tavern controller', () => {
         cause: readFailure,
       }),
     );
+    expect(report).toHaveBeenCalledWith(
+      'prepared apply',
+      expect.objectContaining({ cause: readFailure }),
+      'action_apply_final_capture_failure_01',
+      expect.objectContaining({
+        diagnostic: { stage: 'apply-final-verification', field: 'worldbook-entry', reason: 'host-operation-timeout' },
+        partial: true,
+        coverage: snapshot.coverage,
+      }),
+    );
+    report.mockRestore();
     consoleError.mockRestore();
   });
 

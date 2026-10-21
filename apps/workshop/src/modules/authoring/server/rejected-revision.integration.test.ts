@@ -754,6 +754,7 @@ describe('rejected submission authoring revision persistence', () => {
     await expect(createRevision()).resolves.toEqual({
       ok: false,
       code: 'SUBMISSION_DATA_INVALID',
+      cause: expect.objectContaining({ code: 'AUTHORING_SECTION_TOO_LARGE' }),
     });
     expect(await readCreationState()).toMatchObject({
       workItemCount: 0,
@@ -915,6 +916,7 @@ describe('rejected submission authoring revision persistence', () => {
     await expect(createRevision()).resolves.toEqual({
       ok: false,
       code: 'REJECTED_REVISION_INFRASTRUCTURE_FAILED',
+      cause: expect.objectContaining({ cause: expect.objectContaining({ code: 'P0001', message: 'injected rejected revision failure' }) }),
     });
     expect(await readCreationState()).toMatchObject({
       workItemCount: 0,

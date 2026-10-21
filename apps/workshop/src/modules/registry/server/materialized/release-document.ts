@@ -41,8 +41,8 @@ export type VerifiedMaterializedReleaseDocumentV1 = Readonly<{
 export class MaterializedReleaseDocumentReadError extends Error {
   readonly code = 'MATERIALIZED_RELEASE_DOCUMENT_READ_FAILED' as const;
 
-  constructor() {
-    super('Materialized ReleaseDocument is unavailable');
+  constructor(options?: ErrorOptions) {
+    super('Materialized ReleaseDocument is unavailable', options);
     this.name = 'MaterializedReleaseDocumentReadError';
   }
 }
@@ -85,7 +85,7 @@ function resolveImmutableContentUrl(contentBaseUrl: string, pathname: string): s
   const baseUrl = registryContentBaseUrlSchema.parse(contentBaseUrl);
   const resolved = new URL(pathname, baseUrl).toString();
   if (resolved !== `${baseUrl}${pathname}`) {
-    throw new MaterializedReleaseDocumentReadError();
+    throw new TypeError('Invalid immutable release document locator');
   }
   return resolved;
 }
@@ -118,7 +118,7 @@ export async function loadVerifiedMaterializedReleaseDocument(
       release,
       document: verified.wire,
     });
-  } catch {
-    throw new MaterializedReleaseDocumentReadError();
+  } catch (cause) {
+    throw new MaterializedReleaseDocumentReadError({ cause });
   }
 }

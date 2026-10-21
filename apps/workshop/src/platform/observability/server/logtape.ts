@@ -11,7 +11,6 @@ import { serializeFailure } from '@daoyuan/monitoring/failure-phase';
 
 import {
   createSanitizedWorkshopFailure,
-  isErrorObject,
   markWorkshopErrorReported,
   sanitizedWorkshopFailureSchema,
   type SanitizedWorkshopFailure,
@@ -120,7 +119,7 @@ function sanitizeSentryRecord(record: LogRecord): LogRecord | null {
       timestamp: Number.isFinite(record.timestamp) ? record.timestamp : Date.now(),
       properties: {
         failure: parsed.data,
-        ...(isErrorObject(exception) ? { exception } : {}),
+        ...(exception === undefined ? {} : { exception }),
       },
     });
   } catch {

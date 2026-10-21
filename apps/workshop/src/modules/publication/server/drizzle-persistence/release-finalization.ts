@@ -266,7 +266,7 @@ async function sameReleaseProjectionReplay(
 function sameVerifiedReleaseObjectInventory(
   release: PackageReleasePrivateData,
   rows: readonly ObjectRow[],
-): boolean {
+): PublicationPersistenceResult<boolean> {
   try {
     const ledgers = rows.map(mapObject);
     if (
@@ -284,7 +284,7 @@ function sameVerifiedReleaseObjectInventory(
         || ledger.objectInventoryHash !== release.build.data.objectInventoryHash
         || ledger.publicOrigin !== release.build.data.buildPlan.data.publicOrigin
       ))
-    ) return false;
+    ) return success(false);
 
     const artifact = ledgers.find(({ object }) => object.kind === 'artifact');
     if (
@@ -298,12 +298,12 @@ function sameVerifiedReleaseObjectInventory(
       || artifact.destination.contentType !== release.artifact.contentType
       || artifact.object.sha256 !== release.artifact.sha256
       || artifact.object.byteLength !== release.artifact.byteLength
-    ) return false;
+    ) return success(false);
 
     const assetLedgers = new Map(ledgers.flatMap((ledger) => (
       ledger.object.kind === 'asset' ? [[ledger.objectId, ledger] as const] : []
     )));
-    return assetLedgers.size === release.assets.length
+    return success(assetLedgers.size === release.assets.length
       && release.assets.every((asset) => {
         const ledger = assetLedgers.get(asset.objectId);
         return ledger !== undefined
@@ -324,9 +324,9 @@ function sameVerifiedReleaseObjectInventory(
           && ledger.object.height === asset.height
           && ledger.object.byteLength === asset.byteLength
           && ledger.object.blurDataURL === asset.blurDataURL;
-      });
-  } catch {
-    return false;
+      }));
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
 }
 
@@ -347,7 +347,7 @@ type SubmissionPrivateImageReleasePlan = readonly Readonly<{
 async function lockSubmissionPrivateImageReleasePlan(
   transaction: WorkshopDatabaseTransaction,
   release: PackageReleasePrivateData,
-): Promise<SubmissionPrivateImageReleasePlan | null> {
+): Promise<PublicationPersistenceResult<SubmissionPrivateImageReleasePlan | null>> {
   const [submission] = await transaction.select({
     contentEnvelope: workshopSubmissionLineage.contentEnvelope,
     contentHash: workshopSubmissionLineage.contentHash,
@@ -360,17 +360,17 @@ async function lockSubmissionPrivateImageReleasePlan(
     !submission?.contentEnvelope
     || submission.payloadBytes === null
     || submission.contentHash !== release.sourceLineage.contentHash
-  ) return null;
+  ) return success(null);
   let submissionAssets: ReturnType<typeof submissionContentCodec.decode>['data']['assets'];
   try {
     const identity = publicationCanonicalIdentity(submission.contentEnvelope);
     if (
       identity.sha256 !== submission.contentHash
       || identity.payloadBytes !== submission.payloadBytes
-    ) return null;
+    ) return success(null);
     submissionAssets = submissionContentCodec.decode(submission.contentEnvelope).data.assets;
-  } catch {
-    return null;
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
   const frozenPrivateAssets = Object.entries(submissionAssets).filter((entry): entry is [
     string,
@@ -409,7 +409,7 @@ async function lockSubmissionPrivateImageReleasePlan(
     asc(workshopPrivateImageObjects.privateObjectId),
     asc(workshopSubmissionPrivateImageReferences.assetId),
   ).for('update', { of: workshopPrivateImageObjects });
-  if (references.length !== frozenPrivateAssets.length) return null;
+  if (references.length !== frozenPrivateAssets.length) return success(null);
 
   const referenceByAssetId = new Map(references.map((reference) => (
     [`asset_${reference.assetId}`, reference]
@@ -452,11 +452,11 @@ async function lockSubmissionPrivateImageReleasePlan(
         objectMetadata.data,
       )
       || !sameNormalizedPrivateImageMetadata(frozenAsset.source, publicAsset)
-    ) return null;
+    ) return success(null);
   }
-  return Object.freeze(references.map(({ privateObjectId }) => (
+  return success(Object.freeze(references.map(({ privateObjectId }) => (
     Object.freeze({ privateObjectId })
-  )));
+  ))));
 }
 
 async function releaseSubmissionPrivateImageOwners(
@@ -534,8 +534,8 @@ async function lockReleaseFinalizationContext(
     if (publicationCanonicalHash(release.authoringSnapshot) !== release.authoringSnapshotHash) {
       return failure('data_integrity');
     }
-  } catch {
-    return failure('data_integrity');
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
   const targetPackageRecordIds = release.relations.flatMap((relation) => (
     relation.targetKind === 'package' ? [relation.targetPackageRecordId] : []
@@ -617,8 +617,8 @@ async function lockReleaseFinalizationContext(
       || attempt.generation !== record.fence.generation
       || attempt.workflowRunId !== record.fence.workflowRunId
     ) return failure('data_integrity');
-  } catch {
-    return failure('data_integrity');
+  } catch (cause) {
+    return failure('data_integrity', cause);
   }
   return success(Object.freeze({
     release,
@@ -652,9 +652,9 @@ async function materializeVerifiedRelease(
     existingRelease,
     build: persistedBuild,
   } = context;
-  if (!sameVerifiedReleaseObjectInventory(release, objects)) {
-    return failure('data_integrity');
-  }
+  const inventory = sameVerifiedReleaseObjectInventory(release, objects);
+  if (!inventory.ok) return inventory;
+  if (!inventory.value) return failure('data_integrity');
   if (existingRelease) {
     return await sameReleaseProjectionReplay(
       transaction,
@@ -769,9 +769,9 @@ export async function completeFinalization(
     build,
   } = context.value;
   if (!existingRelease) return failure('state_conflict');
-  if (!sameVerifiedReleaseObjectInventory(release, objects)) {
-    return failure('data_integrity');
-  }
+  const inventory = sameVerifiedReleaseObjectInventory(release, objects);
+  if (!inventory.ok) return inventory;
+  if (!inventory.value) return failure('data_integrity');
   if (!await sameReleaseProjectionReplay(
     transaction,
     existingRelease,
@@ -850,7 +850,8 @@ async function completeVerifiedFinalization(
     transaction,
     release,
   );
-  if (privateImageReleasePlan === null) return failure('data_integrity');
+  if (!privateImageReleasePlan.ok) return privateImageReleasePlan;
+  if (privateImageReleasePlan.value === null) return failure('data_integrity');
 
   const lineage = release.sourceLineage;
   const publishedAt = new Date(release.publishedAt);
@@ -906,7 +907,7 @@ async function completeVerifiedFinalization(
   const cleanupOutboxIds = await releaseSubmissionPrivateImageOwners(
     transaction,
     lineage.submissionId,
-    privateImageReleasePlan,
+    privateImageReleasePlan.value,
   );
   const [quotaReleased] = await transaction.delete(
     workshopUnpublishedQuotaAllocations,

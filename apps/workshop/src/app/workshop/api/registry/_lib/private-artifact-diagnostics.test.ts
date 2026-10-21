@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+import { serializeFailure } from '@daoyuan/monitoring/failure-phase';
 
 import { createWorkshopPrivateArtifactHttpHandlers } from './private-artifact-handler';
 import { registryArtifactDownloadApiPath, WorkshopRegistryError } from '@/modules/registry/domain';
@@ -35,7 +36,9 @@ function fixture() {
     now: () => now,
   });
   const failures: NonNullable<ReturnType<typeof createSanitizedWorkshopFailure>>[] = [];
+  const exceptions: unknown[] = [];
   installWorkshopFailureReporter((error, context) => {
+    exceptions.push(serializeFailure(error));
     const failure = createSanitizedWorkshopFailure(error, 'cloudflare-worker', context, 'production');
     if (failure) failures.push(failure);
     return failure;
@@ -49,7 +52,7 @@ function fixture() {
     new Request(`https://daoyuan.example${registryArtifactDownloadApiPath(input.packageId, input.version)}`, { method }),
     Promise.resolve(input),
   );
-  return { request, failures, loadAdmission, loadPrivateFact, signer, record, admit };
+  return { request, failures, exceptions, loadAdmission, loadPrivateFact, signer, record, admit };
 }
 
 afterEach(() => {
@@ -76,6 +79,16 @@ describe('download failure diagnostics at the HTTP boundary', () => {
       expect(f.failures[0]!.error).toEqual({
         kind: 'ArtifactDownloadStepError', phase, classification: 'operation-failed', durationMs: 25,
       });
+      expect(f.exceptions[0]).toMatchObject({
+        properties: { diagnostics: input },
+        cause: { message: 'token=secret private-artifact-secret' },
+      });
+      expect(JSON.stringify(f.exceptions[0])).not.toContain('c'.repeat(64));
+      if (phase === 'limiter') {
+        expect(f.exceptions[0]).toMatchObject({
+          properties: { diagnostics: { method: 'GET', consumerTransport: 'cookie' } },
+        });
+      }
       const sentry = sanitizeWorkshopSentryEvent({ type: undefined, contexts: { workshop: f.failures[0]! } }, {});
       expect(sentry?.contexts?.workshop).toEqual(f.failures[0]);
       expect(JSON.stringify(sentry)).not.toMatch(/token=secret|private-artifact-secret|private\.example/u);

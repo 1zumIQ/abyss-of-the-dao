@@ -2,7 +2,8 @@ import 'server-only';
 
 import { SENTRY_MAX_VALUE_LENGTH, SENTRY_NORMALIZE_DEPTH } from '@daoyuan/monitoring/sentry';
 import type { CloudflareOptions } from '@sentry/cloudflare';
-import { extraErrorDataIntegration, linkedErrorsIntegration } from '@sentry/core';
+import { linkedErrorsIntegration } from '@sentry/core';
+import { linkedErrorDataIntegration } from '@daoyuan/monitoring/sentry-error-data';
 
 /**
  * Error-only Sentry for a Cloudflare Worker: error properties and causes, no
@@ -29,13 +30,16 @@ export function cloudflareServerSentryOptions(
         sendClientReports: false,
         enableLogs: false,
         defaultIntegrations: false,
-        integrations: [linkedErrorsIntegration(), extraErrorDataIntegration({ depth: SENTRY_NORMALIZE_DEPTH })],
+        integrations: [linkedErrorsIntegration(), linkedErrorDataIntegration()],
         skipOpenTelemetrySetup: true,
         enableRpcTracePropagation: false,
         tracePropagationTargets: [],
         debug: false,
         spotlight: false,
-        beforeSend: options.beforeSend,
+        beforeSend: (event, hint) => {
+          const identified = { ...event, tags: { ...event.tags, 'daoyuan.runtime': 'cloudflare-worker' } };
+          return options.beforeSend === undefined ? identified : options.beforeSend(identified, hint);
+        },
         beforeSendTransaction: () => null,
         beforeBreadcrumb: () => null,
       };

@@ -1,4 +1,4 @@
-import { reportWorkshopTavernErrorToSentry } from './sentry-reporter';
+import { reportWorkshopTavernErrorToSentry, type WorkshopTavernFailureDiagnostics } from './sentry-reporter';
 
 const reportedFailures = new WeakSet<object>();
 
@@ -39,8 +39,8 @@ export type WorkshopTavernRuntimeFailureCode =
   | 'port-messageerror';
 
 export class WorkshopTavernRuntimeError extends Error {
-  constructor(readonly code: WorkshopTavernRuntimeFailureCode) {
-    super(`Workshop Tavern runtime failed: ${code}`);
+  constructor(readonly code: WorkshopTavernRuntimeFailureCode, options?: ErrorOptions) {
+    super(`Workshop Tavern runtime failed: ${code}`, options);
     this.name = 'WorkshopTavernRuntimeError';
   }
 }
@@ -163,7 +163,7 @@ export function reportWorkshopTavernFailure(
   operation: WorkshopTavernFailureOperation,
   error: unknown,
   actionId?: string,
-  diagnostics?: Readonly<Record<string, unknown>>,
+  diagnostics?: WorkshopTavernFailureDiagnostics,
 ): void {
   if (isObject(error)) {
     if (reportedFailures.has(error)) return;

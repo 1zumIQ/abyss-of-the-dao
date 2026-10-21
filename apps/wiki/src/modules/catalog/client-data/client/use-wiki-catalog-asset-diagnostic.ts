@@ -1,7 +1,9 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
+
+import { reportWikiClientFailure } from '@/platform/observability/client-failure';
 
 import type { WikiCatalogDataError } from './http';
 
@@ -18,19 +20,16 @@ export function useWikiCatalogAssetFailureDiagnostic({
   resource: WikiCatalogAssetResource;
   version: VersionKey;
 }>): void {
-  const reportedErrorRef = useRef<WikiCatalogDataError | undefined>(undefined);
-
   useEffect(() => {
-    if (error === undefined || reportedErrorRef.current === error) return;
-    reportedErrorRef.current = error;
+    if (error === undefined) return;
 
-    console.error('[Wiki Catalog] asset request failed', {
+    reportWikiClientFailure(error, 'catalog_asset_read', { details: {
       code: 'WIKI_CATALOG_ASSET_REQUEST_FAILED',
       resource,
       version,
       kind: error.kind,
       status: error.status,
       pathname,
-    });
+    } });
   }, [error, pathname, resource, version]);
 }

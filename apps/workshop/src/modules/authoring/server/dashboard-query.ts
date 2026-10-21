@@ -139,15 +139,17 @@ function dashboardStage(row: DashboardRow): WorkshopAuthoringDashboardStageV1 {
     }
     try {
       return projectAuthorPublicationStage(row.workflowStatus, publication.status);
-    } catch {
+    } catch (cause) {
       return authoringReadIntegrityFailure(
         'Workshop package publication state is inconsistent',
+        { cause, releasePublicationId: publication.releasePublicationId },
       );
     }
   }
   if (row.releasePublicationId !== null) {
     return authoringReadIntegrityFailure(
       'Pre-approval Workshop package carries publication evidence',
+      { releasePublicationId: row.releasePublicationId },
     );
   }
   return row.workflowStatus;

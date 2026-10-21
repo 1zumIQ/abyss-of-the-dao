@@ -30,7 +30,7 @@ export function useWorkshopRouteFailureId(
   useEffect(() => {
     let active = true;
     // Keep the reporting SDK out of the error screen's initial render path.
-    void import('@/platform/observability/client')
+    void import('@/platform/observability/browser-reporter')
       .then(({ reportWorkshopClientFailure }) => reportWorkshopClientFailure(error, { subsystem, operation }))
       .catch(() => reportCaughtWorkshopBrowserFailure(error, { subsystem, operation }))
       .then((failureId) => { if (active) setReport({ error, failureId }); });

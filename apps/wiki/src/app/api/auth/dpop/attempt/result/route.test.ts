@@ -82,6 +82,7 @@ describe('/api/auth/dpop/attempt/result', () => {
   });
 
   it('keeps a matching in-progress attempt pending and rejects a wrong secret', async () => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     repository.read.mockResolvedValueOnce({
       status: 'started',
       attempt: ATTEMPT,
@@ -99,5 +100,18 @@ describe('/api/auth/dpop/attempt/result', () => {
     });
     expect((await POST(resultRequest('x'.repeat(43)))).status).toBe(401);
     expect(repository.consume).not.toHaveBeenCalled();
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('reports polling infrastructure failure without request credentials', async () => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const cause = new Error('poll store offline');
+    repository.read.mockRejectedValueOnce(cause);
+    expect((await POST(resultRequest())).status).toBe(503);
+    expect(JSON.parse(String(errors.mock.calls[0]![0]))).toMatchObject({
+      event: 'auth_request_failure', operation: 'poll_dpop_attempt', stage: 'poll_attempt',
+      exception: { message: cause.message },
+    });
+    expect(JSON.stringify(errors.mock.calls)).not.toContain(POLL_SECRET);
   });
 });

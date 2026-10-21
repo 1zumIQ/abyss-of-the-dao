@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  AUTH_FAILURE_ID_HEADER,
   DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   decodeDpopAttemptCreateResponse,
@@ -79,10 +80,26 @@ describe('/api/auth/dpop/attempt', () => {
   });
 
   it('rejects policy overrides and requests without same-origin attestation', async () => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect((await POST(createRequest({
       ...ATTEMPT,
       data: { ...ATTEMPT.data, scope: 'admin' },
     }))).status).toBe(400);
     expect((await POST(createRequest(ATTEMPT, false))).status).toBe(403);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('reports an unavailable attempt store with its original error and fixed stage', async () => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const cause = new Error('attempt store offline');
+    repository.create.mockRejectedValueOnce(cause);
+    const response = await POST(createRequest());
+    expect(response.status).toBe(503);
+    expect(response.headers.get(AUTH_FAILURE_ID_HEADER)).toBe(JSON.parse(String(errors.mock.calls[0]![0])).failureId);
+    expect(JSON.parse(String(errors.mock.calls[0]![0]))).toMatchObject({
+      event: 'auth_request_failure', operation: 'create_dpop_attempt', stage: 'create_attempt',
+      exception: { message: cause.message },
+    });
+    expect(JSON.stringify(errors.mock.calls)).not.toContain(ATTEMPT.data.jkt);
   });
 });

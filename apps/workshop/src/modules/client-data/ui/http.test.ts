@@ -128,6 +128,7 @@ describe('Workshop client data HTTP policy', () => {
       kind: 'http',
       status: 503,
       retryAfterMilliseconds: 4_000,
+      cause: expect.any(SyntaxError),
     });
   });
 

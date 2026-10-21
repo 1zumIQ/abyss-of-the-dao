@@ -12,7 +12,7 @@ describe('Workshop HTTP failure correlation', () => {
     });
     const outcome = {
       response: new Response('safe response', { status: 503, headers: { 'Retry-After': '5', 'Cache-Control': 'no-store' } }),
-      status: 503, code: 'SERVICE_UNAVAILABLE',
+      status: 503, code: 'SERVICE_UNAVAILABLE', workItemId: '01890d57-02d8-7cc1-98a1-123456789a01',
     };
     let reportContext: unknown;
     const reporter: WorkshopFailureReporter = (_error, context) => { reportContext = context; return failure; };
@@ -23,7 +23,7 @@ describe('Workshop HTTP failure correlation', () => {
       : mapAndReportWorkshopHttpFailure(error, 'assets', 'upload', () => outcome, request);
 
     expect(response.headers.get('X-Workshop-Failure-Id')).toBe(failure?.failureId);
-    expect(reportContext).toMatchObject({ method: 'GET' });
+    expect(reportContext).toMatchObject({ method: 'GET', workItemId: outcome.workItemId });
     expect(response.status).toBe(503);
     expect(response.headers.get('Retry-After')).toBe('5');
     expect(response.headers.get('Cache-Control')).toBe('no-store');

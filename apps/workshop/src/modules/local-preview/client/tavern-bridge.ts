@@ -586,7 +586,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     if (!decoded.success) {
       failConnection(
         'port_message_decoding',
-        new WorkshopTavernClientRuntimeError('port-message-invalid'),
+        new WorkshopTavernClientRuntimeError('port-message-invalid', { cause: decoded.error }),
       );
       return;
     }
@@ -837,7 +837,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       event.ports[0]?.close();
       failConnection(
         'window_message_decoding',
-        new WorkshopTavernClientRuntimeError('window-message-invalid'),
+        new WorkshopTavernClientRuntimeError('window-message-invalid', { cause: decoded.error }),
       );
       return;
     }

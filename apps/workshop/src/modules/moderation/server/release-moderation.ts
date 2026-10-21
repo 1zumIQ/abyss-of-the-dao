@@ -78,7 +78,7 @@ export function createWorkshopPackageReleaseModerationService<Transaction>(
   >({
     hiddenCode: 'RELEASE_NOT_FOUND',
     integrityCode: 'RELEASE_MODERATION_DATA_INTEGRITY_FAILED',
-    fail: (code) => new WorkshopReleaseModerationError(code, failureMessages[code]),
+    fail: (code, options) => new WorkshopReleaseModerationError(code, failureMessages[code], options),
     mutationSchema: workshopPackageReleaseModerationMutationSchemaV1,
     now,
   });

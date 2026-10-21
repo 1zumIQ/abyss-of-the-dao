@@ -29,6 +29,7 @@ import type { ServerOwnedBlobPathname } from '@/platform/blob';
 export type ReviewPersistenceFailure = Readonly<{
   ok: false;
   code: WorkshopReviewErrorCode;
+  cause?: unknown;
 }>;
 
 export type ReviewPersistenceSuccess<Value> = Readonly<{
