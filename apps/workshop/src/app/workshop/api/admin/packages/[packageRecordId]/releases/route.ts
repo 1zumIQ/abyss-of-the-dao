@@ -1,20 +1,15 @@
-import {
-  workshopPackageReleaseGovernanceHttpHandlers,
-} from '../../_lib/release-governance-handlers';
+import { releaseGovernanceHandlers } from '../../_lib/release-governance-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-type WorkshopPackageReleaseGovernanceRouteContext = Readonly<{
+type PackageRouteContext = Readonly<{
   params: Promise<Readonly<{ packageRecordId: string }>>;
 }>;
 
 export function GET(
   request: Request,
-  context: WorkshopPackageReleaseGovernanceRouteContext,
+  context: PackageRouteContext,
 ): Promise<Response> {
-  return workshopPackageReleaseGovernanceHttpHandlers.readPackageReleases(
-    request,
-    context.params,
-  );
+  return releaseGovernanceHandlers.readPackageReleases(request, context.params);
 }

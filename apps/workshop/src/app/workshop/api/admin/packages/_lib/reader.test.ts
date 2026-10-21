@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type {
@@ -10,18 +10,24 @@ import type {
 import type {
   WorkshopPackageReleaseGovernanceReadModelV1,
 } from '@/modules/moderation/domain';
-import {
-  createWorkshopPackageReleaseReadRequestService,
-  createWorkshopPackageReleaseReadService,
-} from './release-governance';
-import type { WorkshopPackageReleaseReadPersistence } from './persistence';
+import { readWorkshopPackageReleases } from '@/modules/moderation/server/release-governance';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+
+import { createWorkshopModerationReader } from './reader';
+
+type ReleaseReadPersistence = NonNullable<Parameters<typeof readWorkshopPackageReleases>[4]>;
+
+const persistence = {
+  readPackageReleases: vi.fn<ReleaseReadPersistence['readPackageReleases']>(),
+};
 
 const ids = {
   moderator: '019b1022-8a8e-7a86-96e8-3d458ac39c01',
   packageRecord: '019b1022-8a8e-7a86-96e8-3d458ac39c02',
 } as const;
 const publisherId = `pub_v1_${'b'.repeat(32)}`;
-const transaction = Object.freeze({ name: 'transaction' });
+const transaction = Object.freeze({ name: 'transaction' }) as unknown as
+  WorkshopDatabaseTransaction;
 const request = new Request(
   'https://daoyuan.example/workshop/api/admin/packages/example/releases',
 );
@@ -50,18 +56,11 @@ const readModel: WorkshopPackageReleaseGovernanceReadModelV1 = {
   nextCursor: null,
 };
 
-function persistence():
-WorkshopPackageReleaseReadPersistence<typeof transaction> {
-  return {
-    readPackageReleases: vi.fn(async () => readModel),
-  };
-}
-
 function identity(actor: WorkshopActor | null):
-WorkshopRequestIdentity<typeof transaction> {
+WorkshopRequestIdentity<WorkshopDatabaseTransaction> {
   const withExistingActor = async <Result>(
     _request: Request,
-    callback: WorkshopExistingProfileCallback<typeof transaction, Result>,
+    callback: WorkshopExistingProfileCallback<WorkshopDatabaseTransaction, Result>,
   ): Promise<WorkshopExistingActorOutcome<Result> | null> => {
     if (actor === null) return null;
     return {
@@ -80,69 +79,55 @@ WorkshopRequestIdentity<typeof transaction> {
   };
 }
 
-describe('Workshop package release governance request service', () => {
+function readReleases(
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>,
+  hasVerifiedSession: (request: Request, environment?: unknown) => Promise<boolean>,
+) {
+  const read = createWorkshopModerationReader(requestIdentity, {
+    authenticationRequired: 'authentication required',
+    forbidden: 'forbidden',
+  }, hasVerifiedSession);
+  return read(request, environment, (actor, scope) => readWorkshopPackageReleases(
+    actor,
+    scope,
+    ids.packageRecord,
+    query,
+    persistence,
+  ));
+}
+
+beforeEach(() => {
+  persistence.readPackageReleases.mockReset().mockResolvedValue(readModel);
+});
+
+describe('Workshop moderation reader', () => {
   it('uses an existing Discord actor without provisioning a profile', async () => {
     const requestIdentity = identity(moderator);
-    const adapter = persistence();
-    const service = createWorkshopPackageReleaseReadRequestService(
-      requestIdentity,
-      createWorkshopPackageReleaseReadService(adapter),
-      vi.fn(async () => true),
-    );
 
-    await expect(service.readPackageReleases(
-      request,
-      ids.packageRecord,
-      query,
-      environment,
-    )).resolves.toEqual(readModel);
+    await expect(readReleases(requestIdentity, vi.fn(async () => true)))
+      .resolves.toEqual(readModel);
     expect(requestIdentity.withMutationActor).not.toHaveBeenCalled();
   });
 
   it('distinguishes an unauthenticated request from a session without a profile', async () => {
     const unauthenticatedSession = vi.fn(async () => false);
-    const unauthenticated = createWorkshopPackageReleaseReadRequestService(
-      identity(null),
-      createWorkshopPackageReleaseReadService(persistence()),
-      unauthenticatedSession,
-    );
 
-    await expect(unauthenticated.readPackageReleases(
-      request,
-      ids.packageRecord,
-      query,
-      environment,
-    )).rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
+    await expect(readReleases(identity(null), unauthenticatedSession))
+      .rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
     expect(unauthenticatedSession).toHaveBeenCalledWith(request, environment);
 
-    const verifiedSession = vi.fn(async () => true);
-    const withoutProfile = createWorkshopPackageReleaseReadRequestService(
-      identity(null),
-      createWorkshopPackageReleaseReadService(persistence()),
-      verifiedSession,
-    );
-    await expect(withoutProfile.readPackageReleases(
-      request,
-      ids.packageRecord,
-      query,
-      environment,
-    )).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(readReleases(identity(null), vi.fn(async () => true)))
+      .rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 
-  it('keeps banned-profile and capability failures in the service boundary', async () => {
+  it('keeps banned-profile and capability failures in the operation boundary', async () => {
     const hasVerifiedSession = vi.fn(async () => true);
-    const banned = createWorkshopPackageReleaseReadRequestService(
-      identity({ ...moderator, status: 'banned' }),
-      createWorkshopPackageReleaseReadService(persistence()),
-      hasVerifiedSession,
-    );
 
-    await expect(banned.readPackageReleases(
-      request,
-      ids.packageRecord,
-      query,
-      environment,
+    await expect(readReleases(
+      identity({ ...moderator, status: 'banned' }),
+      hasVerifiedSession,
     )).rejects.toMatchObject({ code: 'PROFILE_BANNED' });
     expect(hasVerifiedSession).not.toHaveBeenCalled();
+    expect(persistence.readPackageReleases).not.toHaveBeenCalled();
   });
 });

@@ -11,7 +11,7 @@ import {
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
-export type WorkshopModerationSessionVerifier = (
+type WorkshopSessionVerifier = (
   request: Request,
   environment?: WorkshopEnvironment,
 ) => Promise<boolean>;
@@ -23,7 +23,7 @@ export type WorkshopModerationSessionVerifier = (
 export function createWorkshopModerationReader<Transaction>(
   identity: WorkshopRequestIdentity<Transaction>,
   denials: Readonly<{ authenticationRequired: string; forbidden: string }>,
-  hasVerifiedSession: WorkshopModerationSessionVerifier = hasWorkshopSession,
+  hasVerifiedSession: WorkshopSessionVerifier = hasWorkshopSession,
 ) {
   return async function read<Result>(
     request: Request,

@@ -1,15 +1,15 @@
-import { workshopModerationHttpHandlers } from '../../_lib/handlers';
+import { packageModerationHandlers } from '../../_lib/handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-type WorkshopPackageRestoreRouteContext = Readonly<{
+type PackageRouteContext = Readonly<{
   params: Promise<Readonly<{ packageRecordId: string }>>;
 }>;
 
 export function POST(
   request: Request,
-  context: WorkshopPackageRestoreRouteContext,
+  context: PackageRouteContext,
 ): Promise<Response> {
-  return workshopModerationHttpHandlers.restorePackage(request, context.params);
+  return packageModerationHandlers.restorePackage(request, context.params);
 }

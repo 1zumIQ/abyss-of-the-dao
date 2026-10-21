@@ -1,14 +1,23 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import {
   yankWorkshopPackageReleaseCommandCodec,
 } from '@/modules/moderation/domain';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 
-import {
-  createWorkshopPackageReleaseModerationService,
-} from './release-moderation';
 import type { WorkshopPackageReleaseModerationPersistence } from './persistence';
+import { yankWorkshopPackageRelease } from './release-moderation';
+
+type Persistence = WorkshopPackageReleaseModerationPersistence<
+  WorkshopDatabaseTransaction
+>;
+
+const adapter = {
+  yankRelease: vi.fn<Persistence['yankRelease']>(),
+  restoreRelease: vi.fn<Persistence['restoreRelease']>(),
+};
+const options = { persistence: adapter };
 
 const ids = {
   mutation: '019b1022-8a8e-7a86-96e8-3d458ac39701',
@@ -17,7 +26,8 @@ const ids = {
   release: '019b1022-8a8e-7a86-96e8-3d458ac39704',
 } as const;
 const packageId = 'dlc:daoyuan.snow';
-const transaction = Object.freeze({ name: 'transaction' });
+const transaction = Object.freeze({ name: 'transaction' }) as unknown as
+  WorkshopDatabaseTransaction;
 
 function actor(
   roles: WorkshopActor['roles'],
@@ -43,47 +53,46 @@ function command(reason = 'Security review') {
   });
 }
 
-function persistence(): WorkshopPackageReleaseModerationPersistence<
-  typeof transaction
-> {
-  return {
-    yankRelease: vi.fn(async () => ({
-      ok: true as const,
-      registryRequestId: ids.mutation,
-      value: {
-        mutationId: ids.mutation,
-        changed: true,
-        state: {
-          packageRecordId: ids.packageRecord,
-          packageId,
-          releaseId: ids.release,
-          version: '1.2.3',
-          publishedAt: '2026-07-19T00:00:00.000Z',
-          availability: 'yanked' as const,
-          availabilityRevision: 1,
-          availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
-          yankedAt: '2026-07-19T01:00:00.000Z',
-          yankedByProfileId: ids.profile,
-        },
+beforeEach(() => {
+  adapter.yankRelease.mockReset().mockResolvedValue({
+    ok: true,
+    registryRequestId: ids.mutation,
+    value: {
+      mutationId: ids.mutation,
+      changed: true,
+      state: {
+        packageRecordId: ids.packageRecord,
+        packageId,
+        releaseId: ids.release,
+        version: '1.2.3',
+        publishedAt: '2026-07-19T00:00:00.000Z',
+        availability: 'yanked',
+        availabilityRevision: 1,
+        availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
+        yankedAt: '2026-07-19T01:00:00.000Z',
+        yankedByProfileId: ids.profile,
       },
-    })),
-    restoreRelease: vi.fn(async () => ({
-      ok: false as const,
-      code: 'RELEASE_NOT_FOUND' as const,
-    })),
-  };
-}
+    },
+  });
+  adapter.restoreRelease.mockReset().mockResolvedValue({
+    ok: false,
+    code: 'RELEASE_NOT_FOUND',
+  });
+});
 
-describe('Workshop PackageRelease moderation service', () => {
+describe('Workshop PackageRelease moderation commands', () => {
   it.each<readonly [WorkshopActor['roles']]>([
     [['moderator']],
     [['admin']],
   ])('decodes V1 and delegates current %j actors', async (roles) => {
-    const adapter = persistence();
     const clock = vi.fn(() => new Date('2026-07-19T01:00:00.000Z'));
-    const service = createWorkshopPackageReleaseModerationService(adapter, clock);
 
-    await expect(service.yankRelease(actor(roles), transaction, command()))
+    await expect(yankWorkshopPackageRelease(
+      actor(roles),
+      transaction,
+      command(),
+      { ...options, now: clock },
+    ))
       .resolves.toMatchObject({
         mutation: { mutationId: ids.mutation, changed: true },
         registryRequestId: ids.mutation,
@@ -93,7 +102,7 @@ describe('Workshop PackageRelease moderation service', () => {
       command: command().data,
       createOccurredAt: expect.any(Function),
     });
-    const record = vi.mocked(adapter.yankRelease).mock.calls[0]![1];
+    const record = adapter.yankRelease.mock.calls[0]![1];
     expect(clock).not.toHaveBeenCalled();
     expect(record.createOccurredAt()).toBe('2026-07-19T01:00:00.000Z');
   });
@@ -103,43 +112,42 @@ describe('Workshop PackageRelease moderation service', () => {
     actor(['moderator'], 'banned'),
     actor(['admin'], 'banned'),
   ])('hides release existence from actors without active capability', async (denied) => {
-    const adapter = persistence();
-    const service = createWorkshopPackageReleaseModerationService(adapter);
-    await expect(service.yankRelease(denied, transaction, command()))
+    await expect(yankWorkshopPackageRelease(denied, transaction, command(), options))
       .rejects.toMatchObject({ code: 'RELEASE_NOT_FOUND' });
     expect(adapter.yankRelease).not.toHaveBeenCalled();
   });
 
   it('fails closed for future envelopes and maps persistence conflicts', async () => {
-    const adapter = persistence();
-    const service = createWorkshopPackageReleaseModerationService(adapter);
-    await expect(service.yankRelease(actor(['moderator']), transaction, {
+    await expect(yankWorkshopPackageRelease(actor(['moderator']), transaction, {
       ...command(),
       schemaVersion: 2,
-    })).rejects.toBeDefined();
+    }, options)).rejects.toBeDefined();
     expect(adapter.yankRelease).not.toHaveBeenCalled();
 
-    vi.mocked(adapter.yankRelease).mockResolvedValueOnce({
+    adapter.yankRelease.mockResolvedValueOnce({
       ok: false,
       code: 'MUTATION_ID_CONFLICT',
     });
-    await expect(service.yankRelease(actor(['moderator']), transaction, command()))
-      .rejects.toMatchObject({ code: 'MUTATION_ID_CONFLICT' });
+    await expect(yankWorkshopPackageRelease(
+      actor(['moderator']),
+      transaction,
+      command(),
+      options,
+    )).rejects.toMatchObject({ code: 'MUTATION_ID_CONFLICT' });
   });
 
   it('rejects an invalid clock only when persistence observes it', async () => {
-    const adapter = persistence();
-    vi.mocked(adapter.yankRelease).mockImplementationOnce(async (_tx, record) => {
+    adapter.yankRelease.mockImplementationOnce(async (_tx, record) => {
       record.createOccurredAt();
       return { ok: false, code: 'RELEASE_STATE_CONFLICT' };
     });
-    const service = createWorkshopPackageReleaseModerationService(
-      adapter,
-      () => new Date(Number.NaN),
-    );
-    await expect(service.yankRelease(actor(['moderator']), transaction, command()))
-      .rejects.toMatchObject({
-        code: 'RELEASE_MODERATION_DATA_INTEGRITY_FAILED',
-      });
+    await expect(yankWorkshopPackageRelease(
+      actor(['moderator']),
+      transaction,
+      command(),
+      { ...options, now: () => new Date(Number.NaN) },
+    )).rejects.toMatchObject({
+      code: 'RELEASE_MODERATION_DATA_INTEGRITY_FAILED',
+    });
   });
 });
