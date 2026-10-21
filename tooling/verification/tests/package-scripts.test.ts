@@ -466,6 +466,18 @@ describe('monorepo operational safety', () => {
     }
   });
 
+  it('caches the generated preview fixture but always checks external fixtures', () => {
+    const fixturePath = 'DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH';
+    const external = appTurbo.workshop.tasks?.['test:e2e:cloudflare-preview'];
+    const generated = appTurbo.workshop.tasks?.['test:e2e:cloudflare-preview:default'];
+
+    expect(external?.cache).toBe(false);
+    expect(external?.env).toContain(fixturePath);
+    expect(generated).toBeDefined();
+    expect(generated?.cache).not.toBe(false);
+    expect(generated?.env).not.toContain(fixturePath);
+  });
+
   it('keeps resolver verification sensitive to generated artifact drift', () => {
     const verify = workshopPackage.scripts?.['verify:resolver-wasm'] ?? '';
 
