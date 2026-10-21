@@ -3,7 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "build": {
-      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", ".env*"],
       "env": [
         "CI",
         "DAOYUAN_SCRIPTS_ZONE_ENABLED",

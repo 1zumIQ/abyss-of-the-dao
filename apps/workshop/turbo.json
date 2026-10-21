@@ -23,6 +23,15 @@
         "SOURCE_DATE_EPOCH"
       ]
     },
+    "build:resolver-wasm": {
+      "inputs": [
+        "package.json",
+        "solver/**",
+        "!solver/target/**",
+        "$TURBO_ROOT$/pnpm-lock.yaml"
+      ],
+      "outputs": ["generated/resolver/**"]
+    },
     "test:resolver-wasm": {
       "inputs": [
         "package.json",
@@ -31,11 +40,44 @@
         "$TURBO_ROOT$/pnpm-lock.yaml"
       ]
     },
+    "db:check": {
+      "dependsOn": ["transit"],
+      "env": ["CI", "NODE_ENV"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md"],
+      "outputs": []
+    },
+    "db:verify-rebaseline": {
+      "dependsOn": ["transit"],
+      "env": ["CI", "NODE_ENV"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md"],
+      "outputs": []
+    },
+    "db:verify-current-lineage": {
+      "dependsOn": ["transit"],
+      "env": ["CI", "NODE_ENV"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md"],
+      "outputs": []
+    },
+    "test:e2e:navigation": {
+      "dependsOn": ["transit"],
+      "env": ["CI", "DAOYUAN_CLOUD_SKIP_WEBKIT", "NODE_ENV"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md"],
+      "outputs": []
+    },
+    "test:e2e:cloudflare-preview": {
+      "dependsOn": ["transit"],
+      "env": ["CI", "DAOYUAN_CLOUD_SKIP_WEBKIT", "NODE_ENV"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", ".env*"],
+      "outputs": []
+    },
     "test:unit": {
       "dependsOn": ["transit"],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!**/.claude/**",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
         "$TURBO_ROOT$/packages/config/testing/**"
       ]
     },
@@ -44,6 +86,9 @@
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!**/.claude/**",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
         "$TURBO_ROOT$/packages/config/testing/**"
       ]
     }
