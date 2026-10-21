@@ -8,7 +8,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import type { WorkshopDatabaseTransaction } from './drizzle-profile-persistence';
 
-export type WorkshopAdministratorState = Readonly<{
+type WorkshopAdministratorState = Readonly<{
   status: 'active' | 'banned';
   hasAdminRole: boolean;
 }>;

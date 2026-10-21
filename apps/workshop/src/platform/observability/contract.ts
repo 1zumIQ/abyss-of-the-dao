@@ -7,13 +7,13 @@ const operationalLabelSchema = z.string()
   .max(128)
   .regex(/^[A-Za-z0-9_.:-]+$/u);
 
-export const workshopFailureRuntimeSchema = z.enum([
+const workshopFailureRuntimeSchema = z.enum([
   'browser',
   'next-node',
   'cloudflare-worker',
 ]);
 
-export const workshopFailureEnvironmentSchema = z.enum([
+const workshopFailureEnvironmentSchema = z.enum([
   'development',
   'preview',
   'production',
@@ -21,7 +21,7 @@ export const workshopFailureEnvironmentSchema = z.enum([
   'unknown',
 ]);
 
-export const workshopFailureBoundarySchema = z.enum([
+const workshopFailureBoundarySchema = z.enum([
   'http',
   'next-request',
   'react',
@@ -31,7 +31,7 @@ export const workshopFailureBoundarySchema = z.enum([
   'workflow',
 ]);
 
-export const workshopFailureSubsystemSchema = z.enum([
+const workshopFailureSubsystemSchema = z.enum([
   'administration',
   'assets',
   'authoring',

@@ -18,10 +18,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ENVIRONMENT, MemoryReplayPort, NOW, createRequest } from '../../../../tooling/testing/artifact-dpop-fixture';
 
-import {
-  WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
-  WorkshopIdentityKeyIndependenceError,
-} from './index';
+import { WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES } from './index';
+import { WorkshopIdentityKeyIndependenceError } from './key-invariants';
 import {
   WorkshopIdentityKeyConfigurationError,
   type WorkshopIdentityKeyConfig,

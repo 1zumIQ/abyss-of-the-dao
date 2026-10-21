@@ -12,7 +12,7 @@ export type WorkshopRuntimeEnvironmentVariable =
 
 const WORKSHOP_PUBLIC_SITE_ORIGIN_VARIABLE = 'PUBLIC_SITE_ORIGIN' as const;
 
-export class WorkshopRuntimeEnvironmentError extends Error {
+class WorkshopRuntimeEnvironmentError extends Error {
   readonly code = 'WORKSHOP_RUNTIME_ENVIRONMENT_INVALID';
   readonly variableName: WorkshopRuntimeEnvironmentVariable =
     WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE;

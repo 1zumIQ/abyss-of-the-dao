@@ -2,7 +2,7 @@ import 'server-only';
 
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 
-export type WorkshopAdministrationAccessHttpErrorCode =
+type WorkshopAdministrationAccessHttpErrorCode =
   | 'AUTHENTICATION_REQUIRED'
   | 'FORBIDDEN'
   | 'NOT_FOUND';

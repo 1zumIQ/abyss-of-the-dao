@@ -21,12 +21,12 @@ import type {
 
 export type PublicationIdGenerator = () => string;
 
-export type PlannedPublicationBuildInput = Readonly<{
+type PlannedPublicationBuildInput = Readonly<{
   assets: readonly PublicationPlannedObjectInput[];
   artifact: Readonly<Omit<PublicationPlannedObjectInput, 'object'>>;
 }>;
 
-export type PlannedPublicationInventory = Readonly<{
+type PlannedPublicationInventory = Readonly<{
   objectInventoryHash: string;
   objects: readonly PublicationPlannedObjectInput[];
 }>;

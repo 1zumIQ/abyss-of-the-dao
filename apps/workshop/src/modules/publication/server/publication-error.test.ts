@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createWorkshopPublicationAdministrationRuntime } from './administration-runtime';
+import { readPublicationStatus } from './administration-runtime';
 
 import {
   publicationError,
@@ -20,10 +20,12 @@ describe('publication failure privacy', () => {
   });
 
   it('classifies a failed database read without publishing the driver error', async () => {
-    const runtime = createWorkshopPublicationAdministrationRuntime({}, async () => {
-      throw new Error('private SQL and credentials');
-    });
-    const failure = await runtime.readPublicationStatus('publication').catch((error: unknown) => error);
+    const failure = await readPublicationStatus('publication', {
+      environment: {},
+      execute: async () => {
+        throw new Error('private SQL and credentials');
+      },
+    }).catch((error: unknown) => error);
     expect(projectWorkshopPublicationError(failure)).toEqual({
       kind: 'WorkshopPublicationError', code: 'PUBLICATION_INFRASTRUCTURE_FAILED',
       classification: 'infrastructure', phase: 'read_status', retryable: true,
