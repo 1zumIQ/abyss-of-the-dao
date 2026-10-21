@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const sourceBookEntrySchema = z.object({
+const sourceBookEntrySchema = z.object({
   id: z.number().int().optional(),
   comment: z.string().optional(),
   enabled: z.boolean().optional(),
@@ -10,7 +10,7 @@ export const sourceBookEntrySchema = z.object({
 
 export type SourceBookEntry = z.infer<typeof sourceBookEntrySchema>;
 
-export const sourceRegexScriptSchema = z.object({
+const sourceRegexScriptSchema = z.object({
   scriptName: z.string().optional(),
   replaceString: z.string().optional(),
 });

@@ -7,7 +7,7 @@ import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  embedCookieProbeName,
+  authCookieName,
   readAuthSessionRuntimeConfig,
 } from '@/modules/auth/server';
 import { POST } from './route';
@@ -60,7 +60,7 @@ describe('/api/auth/embed/cookie-probe', () => {
       challenge: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/u),
     });
     const cookie = response.headers.get('set-cookie');
-    expect(cookie).toContain(`${embedCookieProbeName(config)}=`);
+    expect(cookie).toContain(`${authCookieName(config, 'embed-probe')}=`);
     expect(cookie).toContain('HttpOnly');
     expect(cookie).toContain('Secure');
     expect(cookie).toContain('SameSite=none');
@@ -75,7 +75,7 @@ describe('/api/auth/embed/cookie-probe', () => {
     const challenge = 'a'.repeat(43);
     const response = await POST(browserRequest(
       encodeEmbedCookieProbeRequest({ operation: 'confirm', challenge }),
-      `${embedCookieProbeName(config)}=${challenge}`,
+      `${authCookieName(config, 'embed-probe')}=${challenge}`,
     ));
 
     expect(await responseData(response)).toEqual({
@@ -83,7 +83,7 @@ describe('/api/auth/embed/cookie-probe', () => {
       cookieRoundTrip: 'available',
     });
     expect(response.headers.get('set-cookie')).toContain(
-      `${embedCookieProbeName(config)}=`,
+      `${authCookieName(config, 'embed-probe')}=`,
     );
     expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
     expect(response.headers.get('set-cookie')).toContain('Partitioned');
@@ -94,7 +94,7 @@ describe('/api/auth/embed/cookie-probe', () => {
     const challenge = 'a'.repeat(43);
     const response = await POST(browserRequest(
       encodeEmbedCookieProbeRequest({ operation: 'confirm', challenge }),
-      `${embedCookieProbeName(config)}=${'b'.repeat(43)}`,
+      `${authCookieName(config, 'embed-probe')}=${'b'.repeat(43)}`,
     ));
 
     expect(await responseData(response)).toEqual({

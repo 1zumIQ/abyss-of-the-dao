@@ -495,7 +495,7 @@ export function parseGenerateTermSummaryArgs(argv: string[]): ParsedGenerateArgs
   return args;
 }
 
-export function loadDaoyuanEnvFile(root = projectRoot, filename = '.env'): void {
+function loadDaoyuanEnvFile(root = projectRoot, filename = '.env'): void {
   const envPath = path.join(root, filename);
   if (!fs.existsSync(envPath)) return;
   const contents = fs.readFileSync(envPath, 'utf8');

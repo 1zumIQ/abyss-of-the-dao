@@ -43,8 +43,6 @@ export const IMMORTAL_REALM_TIERS = [
   '超脱境',
 ] as const satisfies readonly RealmTier[];
 
-export const UNKNOWN_REALM_TIERS = ['未知'] as const satisfies readonly RealmTier[];
-
 export const XUANTIAN_AFFILIATIONS = [
   '广寒宫', '蜀山剑门', '昆仑道门', '大雷音寺',
   '天机阁', '太阳神宫', '万法宗', '星道宗', '桃花宗', '大周仙朝',

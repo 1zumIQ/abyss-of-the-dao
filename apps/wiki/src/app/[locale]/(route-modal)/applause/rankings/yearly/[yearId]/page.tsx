@@ -1,29 +1,9 @@
-import { messages } from '@/app/composition/route-messages';
-import { parseLocale, selectMessage, translate } from '@daoyuan/i18n/core';
-import { LocalizedMessage } from '@daoyuan/i18n/react';
-import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { enumerateYearlyBoardParams } from '@/modules/catalog/applause/server';
 
-import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
-import {
-  enumerateYearlyBoardParams,
-  isYearlyBoardPeriodId,
-  tryResolveBoardPresentation,
-  tryResolveYearlyRankingsBoard,
-} from '@/modules/catalog/applause/server';
-import {
-  RankingsBoard,
-  RankingsBoardUnavailable,
-} from '@/modules/catalog/applause/ui/rankings';
+import { rankingsPeriodBoard, rankingsPeriodMetadata } from '../../_components/period-board';
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
-  const locale = parseLocale((await params).locale);
-  if (!locale) return {};
-
-  return {
-    title: formatWikiTitle(translate(messages, locale, 'yearlyPopularityRankings')),
-    description: translate(messages, locale, 'yearlyPopularityHistory'),
-  };
+export function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
+  return rankingsPeriodMetadata('yearly', params);
 }
 
 // The yearly board is a year-to-date cumulative view while the year is open.
@@ -42,19 +22,5 @@ export default async function YearlyRankingsBoardPage({
 }: {
   params: Promise<{ yearId: string }>;
 }) {
-  const { yearId } = await params;
-  if (!isYearlyBoardPeriodId(yearId)) notFound();
-
-  const board = await tryResolveYearlyRankingsBoard(yearId);
-  const presentation = board ? await tryResolveBoardPresentation(board) : undefined;
-
-  if (!presentation) {
-    return (
-      <RankingsBoardUnavailable
-        titleId="rankings-yearly-unavailable"
-        title={<LocalizedMessage message={selectMessage(messages, 'yearlyRankingsPeriod')} params={{ p0: yearId }} />}
-      />
-    );
-  }
-  return <RankingsBoard entries={presentation.entries} />;
+  return rankingsPeriodBoard('yearly', (await params).yearId);
 }

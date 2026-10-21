@@ -62,7 +62,6 @@ const itemGetters = {
 export type DirectField = keyof typeof directGetters;
 export type ItemField = keyof typeof itemGetters;
 export type AtomicField = DirectField | ItemField;
-export type ProtagonistScalar = Exclude<DirectField, 'protagonist' | 'companion' | 'opening' | `companion.${string}`> extends `protagonist.${infer Field}` ? Field : never;
 export const OPENING_DIRECT_FIELDS = Object.freeze(Object.keys(directGetters) as DirectField[]);
 export const OPENING_ITEM_FIELDS = Object.freeze(Object.keys(itemGetters) as ItemField[]);
 const coordinateSchema = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);

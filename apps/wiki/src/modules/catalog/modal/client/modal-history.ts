@@ -17,7 +17,7 @@ const MODAL_CLOSE_TO_PATH_STORAGE_KEY = 'daoyuan_modal_close_to_path';
 const MODAL_NAVIGATION_PENDING_STALE_MS = 10_000;
 
 export const MODAL_NAVIGATION_SESSION_SCHEMA_VERSION = 2 as const;
-export const MODAL_NAVIGATION_SCALAR_STORAGE_SCHEMA_VERSION = 1 as const;
+const MODAL_NAVIGATION_SCALAR_STORAGE_SCHEMA_VERSION = 1 as const;
 
 const nextRoutePathSchema = z.custom<import('next').Route>(
   (value) => internalRoutePathSchema.safeParse(value).success,

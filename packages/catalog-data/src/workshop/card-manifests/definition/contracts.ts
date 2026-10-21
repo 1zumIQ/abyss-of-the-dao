@@ -61,11 +61,11 @@ export const cardComponentIdSchema = z.string().regex(
   message: 'CardComponent ID must use NFC normalization',
 });
 
-export const dlcPackageIdSchema = z.string().regex(
+const dlcPackageIdSchema = z.string().regex(
   /^dlc:daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/,
 );
 
-export const modPackageIdSchema = z.string().regex(
+const modPackageIdSchema = z.string().regex(
   /^mod:pub_v[1-9]\d*_[0-9a-f]{32}\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/,
 );
 

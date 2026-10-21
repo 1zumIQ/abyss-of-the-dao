@@ -48,7 +48,7 @@ export async function installWorkshopBootstrap(
 }
 
 /** Installs business/helper fixtures in a runner without changing host geometry. */
-export async function installWorkshopBootstrapInDocument({
+async function installWorkshopBootstrapInDocument({
   bundleUrl,
   waitForPublicApiBeforeLoad,
   newRunner,

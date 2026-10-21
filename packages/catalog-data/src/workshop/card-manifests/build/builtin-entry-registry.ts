@@ -10,9 +10,9 @@ import {
   CARD_MANIFEST_CORE_VERSIONS,
 } from '@daoyuan/catalog/versioning/cards';
 
-export const BUILTIN_ENTRY_REGISTRY_SCHEMA_VERSION = 2 as const;
+const BUILTIN_ENTRY_REGISTRY_SCHEMA_VERSION = 2 as const;
 
-export const V1_CARD_COMPONENT_IDS = [
+const V1_CARD_COMPONENT_IDS = [
   'daoyuan.core',
   'daoyuan.worldbook.core',
   'daoyuan.worldbook.core.mvu',

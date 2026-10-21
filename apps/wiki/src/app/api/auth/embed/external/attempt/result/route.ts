@@ -16,7 +16,7 @@ import {
   authServiceUnavailable,
   decryptDiscordSessionToken,
   readAuthSessionRuntimeConfig,
-  setEmbedSessionCookie,
+  setAuthCookie,
 } from '@/modules/auth/server';
 
 export const runtime = 'nodejs';
@@ -57,7 +57,7 @@ export async function POST(request: Request) {
         },
       },
     );
-    setEmbedSessionCookie(response, polled.result.sessionToken, config);
+    setAuthCookie(response, config, 'embed', polled.result.sessionToken);
     return response;
   } catch {
     return authServiceUnavailable();
