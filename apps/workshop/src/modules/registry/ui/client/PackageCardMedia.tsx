@@ -14,7 +14,7 @@ const PLACEHOLDER_PALETTES = Object.freeze([
   { background: '#252d21', accent: '#6f905d', text: '#e8f0e1' },
 ] as const);
 
-export const PACKAGE_CARD_IMAGE_SIZES = [
+const PACKAGE_CARD_IMAGE_SIZES = [
   '(min-width: 64rem) 11.5rem,',
   '(min-width: 40rem) 17vw,',
   '36vw',

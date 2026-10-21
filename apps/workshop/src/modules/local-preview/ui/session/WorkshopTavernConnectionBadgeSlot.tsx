@@ -6,9 +6,9 @@ import {
   useWorkshopEmbedMode,
 } from '@/modules/shell/ui/useWorkshopEmbedMode';
 
-const LazyWorkshopTavernConnectionStatusSubscriber = dynamic(
-  () => import('./WorkshopTavernConnectionStatusSubscriber').then(
-    (module) => module.WorkshopTavernConnectionStatusSubscriber,
+const LazyTavernConnectionStatusSubscriber = dynamic(
+  () => import('./TavernConnectionStatusSubscriber').then(
+    (module) => module.TavernConnectionStatusSubscriber,
   ),
   { ssr: false },
 );
@@ -22,6 +22,6 @@ const LazyWorkshopTavernConnectionStatusSubscriber = dynamic(
 export function WorkshopTavernConnectionBadgeSlot() {
   const surface = useWorkshopEmbedMode();
   return surface === 'embed'
-    ? <LazyWorkshopTavernConnectionStatusSubscriber />
+    ? <LazyTavernConnectionStatusSubscriber />
     : null;
 }

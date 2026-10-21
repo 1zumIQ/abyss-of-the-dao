@@ -13,17 +13,17 @@ import {
   LocalPreviewSelectedNodeInspector,
 } from '@/modules/local-preview/ui/components/LocalPreviewSelectedNodeInspector';
 import {
-  WorkshopPreviewActions,
-  WorkshopPreviewFilePicker,
-  WorkshopPreviewGraphSurface,
-  WorkshopTavernSnapshotPicker,
+  PanelActions,
+  LocalFilePicker,
+  GraphSurface,
+  TavernSnapshotPicker,
   useRepairFeedback,
   workshopPreviewHeaderStats,
 } from '@/modules/local-preview/ui/panel';
 import {
-  useEphemeralWorkshopPreviewFile,
-  type EphemeralWorkshopPreviewFileSelection,
-} from '@/modules/local-preview/ui/panel/useEphemeralWorkshopPreviewFile';
+  useEphemeralFileSelection,
+  type EphemeralFileSelection,
+} from '@/modules/local-preview/ui/panel/useEphemeralFileSelection';
 import {
   useWorkshopPreview,
   type WorkshopPreviewContextValue,
@@ -89,7 +89,7 @@ function LocalPreviewWorkspaceLayout({
   mobileAction?: ReactNode;
   preview: WorkshopPreviewContextValue;
   previewAction?: ReactNode;
-  selection: EphemeralWorkshopPreviewFileSelection;
+  selection: EphemeralFileSelection;
   setup?: ReactNode;
 }>) {
   const translateCopy = useTranslations(messages);
@@ -124,7 +124,7 @@ function LocalPreviewWorkspaceLayout({
           action={(
             <>
               {headerAction}
-              <WorkshopPreviewActions
+              <PanelActions
                 bare
                 busy={busy}
                 onRepairFeedback={repairFeedback.report}
@@ -156,7 +156,7 @@ function LocalPreviewWorkspaceLayout({
         </p>
         <div className={styles.projections}>
           <div className={styles.mainColumn}>
-            <WorkshopPreviewGraphSurface
+            <GraphSurface
               active
               conflictActions={preview.actions}
               headerStats={workshopPreviewHeaderStats(preview.state, translatePreview)}
@@ -196,7 +196,7 @@ export function LocalPreviewWorkspaceView({
 }: Readonly<{
   preview: WorkshopPreviewContextValue;
 }>) {
-  const selection = useEphemeralWorkshopPreviewFile(preview.actions);
+  const selection = useEphemeralFileSelection(preview.actions);
   const embedMode = useWorkshopEmbedMode();
 
   useEffect(() => {
@@ -225,13 +225,13 @@ export function LocalPreviewWorkspaceView({
   );
 
   return embedMode === 'embed' ? (
-    <WorkshopTavernSnapshotPicker preview={preview}>
+    <TavernSnapshotPicker preview={preview}>
       {renderLayout}
-    </WorkshopTavernSnapshotPicker>
+    </TavernSnapshotPicker>
   ) : (
-    <WorkshopPreviewFilePicker preview={preview} selection={selection}>
+    <LocalFilePicker preview={preview} selection={selection}>
       {renderLayout}
-    </WorkshopPreviewFilePicker>
+    </LocalFilePicker>
   );
 }
 

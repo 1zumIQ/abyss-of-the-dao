@@ -19,7 +19,7 @@ import {
   localPreviewViewModelNodeId,
 } from './shared';
 
-export const localPreviewUnifiedDiffGroupOrderV1 = [
+const localPreviewUnifiedDiffGroupOrderV1 = [
   'added',
   'version-changed',
   'removed',
@@ -29,14 +29,14 @@ export const localPreviewUnifiedDiffGroupOrderV1 = [
 export type LocalPreviewUnifiedDiffGroupIdV1 =
   typeof localPreviewUnifiedDiffGroupOrderV1[number];
 
-export const localPreviewUnifiedEntryDiffGroupOrderV1 = [
+const localPreviewUnifiedEntryDiffGroupOrderV1 = [
   'added',
   'removed',
   'enabled-changed',
   'content-changed',
 ] as const;
 
-export type LocalPreviewUnifiedEntryDiffGroupIdV1 =
+type LocalPreviewUnifiedEntryDiffGroupIdV1 =
   typeof localPreviewUnifiedEntryDiffGroupOrderV1[number];
 
 export type LocalPreviewUnifiedEntryDiffItemV1 = Readonly<{
@@ -60,7 +60,7 @@ export type LocalPreviewUnifiedEntryDiffGroupV1 = Readonly<{
  * What changes for a node, free of wording. Versions, runtime states and
  * installation ownership come from the item's own before/after fields.
  */
-export type LocalPreviewUnifiedNodeStatusV1 =
+type LocalPreviewUnifiedNodeStatusV1 =
   | Readonly<{ kind: 'switch'; from: LocalPreviewViewModelNodeLabelV1 }>
   | Readonly<{
       kind:
@@ -92,7 +92,7 @@ export type LocalPreviewUnifiedNodeDiffItemV1 = Readonly<{
   status: LocalPreviewUnifiedNodeStatusV1;
 }>;
 
-export type LocalPreviewUnifiedNodeDiffGroupV1 = Readonly<{
+type LocalPreviewUnifiedNodeDiffGroupV1 = Readonly<{
   groupId: LocalPreviewUnifiedDiffGroupIdV1;
   items: readonly LocalPreviewUnifiedNodeDiffItemV1[];
 }>;
@@ -107,7 +107,7 @@ export type LocalPreviewUnifiedDiffViewModelV1 = Readonly<{
   }>;
 }>;
 
-export type LocalPreviewUnifiedDiffViewModelInputV1 = Readonly<{
+type LocalPreviewUnifiedDiffViewModelInputV1 = Readonly<{
   diff: LocalPreviewDiffV1;
   graph?: LocalPreviewGraphViewModelV1 | null;
   registryIndex?: VerifiedPinnedRegistryIndexV1 | null;

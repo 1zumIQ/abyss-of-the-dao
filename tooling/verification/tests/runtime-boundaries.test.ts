@@ -51,7 +51,7 @@ const forbiddenRuntimeFiles = [
   'apps/workshop/src/modules/local-preview/client/tavern-bridge.ts',
   'apps/workshop/src/modules/local-preview/client/session.ts',
   'apps/workshop/src/modules/local-preview/ui/components/',
-  'apps/workshop/src/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker.tsx',
+  'apps/workshop/src/modules/local-preview/ui/panel/TavernSnapshotPicker.tsx',
   'apps/workshop/src/modules/local-preview/ui/session/create-session.ts',
   'apps/workshop/src/modules/local-preview/worker/',
 ] as const;

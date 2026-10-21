@@ -6,9 +6,7 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
 
 import { consumerExactReleasePageCodec } from '@/modules/registry/domain/public-index-query';
-import {
-  WorkshopPreviewConsumerExactReleasePage,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerExactReleasePage';
+import { ConsumerExactReleasePage } from '@/modules/registry/ui/client/ConsumerExactReleasePage';
 import {
   readWorkshopRuntimeEnvironment,
 } from '#workshop/provider/runtime-environment';
@@ -70,7 +68,7 @@ export default async function ExactReleasePage({ params }: ExactReleasePageProps
     version,
   );
   return (
-    <WorkshopPreviewConsumerExactReleasePage
+    <ConsumerExactReleasePage
       initialProjection={projection}
       packageId={packageId}
       version={version}

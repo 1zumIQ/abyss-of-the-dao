@@ -14,7 +14,7 @@ import {
   type LocalPreviewViewModelNodeLabelV1,
 } from './shared';
 
-export type LocalPreviewResolutionExplanationsInputV1 = Readonly<{
+type LocalPreviewResolutionExplanationsInputV1 = Readonly<{
   reasons: readonly LocalPreviewResolutionReasonV1[];
   hardPins: readonly Readonly<{ packageId: string; version: string }>[];
   hardExclusions: readonly string[];

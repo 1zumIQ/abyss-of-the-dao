@@ -21,26 +21,36 @@ import type {
   ConsumerReleaseContentV1,
 } from '@/modules/registry/domain/release-document-presentation';
 import {
-  WorkshopPreviewConsumerDirectoryPage as ConsumerDirectoryPage,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage';
-import {
-  WorkshopPreviewConsumerExactReleasePage as ConsumerExactReleasePage,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerExactReleasePage';
-import {
-  WorkshopPreviewConsumerNotFoundRecovery as ConsumerNotFoundRecovery,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerNotFoundRecovery';
-import {
-  WorkshopPreviewConsumerPackagePage as ConsumerPackagePage,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerPackagePage';
-import {
-  WorkshopPreviewConsumerPublisherPage as ConsumerPublisherPage,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerPublisherPage';
+  RegistryActionsProvider,
+} from '@/modules/local-preview/ui/session/RegistryActionsProvider';
 import type {
   WorkshopPreviewPackageSelection,
 } from '@/modules/local-preview/ui/session';
 
-import { ConsumerDirectoryPageFallback } from './ConsumerDirectoryPage';
-import { ConsumerPublisherPageFallback } from '../ConsumerPublisherPage';
+import {
+  ConsumerDirectoryPage as DirectoryPage,
+  ConsumerDirectoryPageFallback,
+} from './ConsumerDirectoryPage';
+import { ConsumerExactReleasePage as ExactReleasePage } from '../ConsumerExactReleasePage';
+import { ConsumerNotFoundRecovery as NotFoundRecovery } from '../ConsumerNotFoundRecovery';
+import { ConsumerPackagePage as PackagePage } from '../ConsumerPackagePage';
+import {
+  ConsumerPublisherPage as PublisherPage,
+  ConsumerPublisherPageFallback,
+} from '../ConsumerPublisherPage';
+
+/** Renders a Registry page bound to the preview's actions, as the consumer layout does. */
+function withPreviewActions<Props extends object>(Page: (props: Props) => ReactNode) {
+  return function PreviewBoundPage(props: Props) {
+    return <RegistryActionsProvider><Page {...props} /></RegistryActionsProvider>;
+  };
+}
+
+const ConsumerDirectoryPage = withPreviewActions(DirectoryPage);
+const ConsumerExactReleasePage = withPreviewActions(ExactReleasePage);
+const ConsumerNotFoundRecovery = withPreviewActions(NotFoundRecovery);
+const ConsumerPackagePage = withPreviewActions(PackagePage);
+const ConsumerPublisherPage = withPreviewActions(PublisherPage);
 
 const mockedPreview = vi.hoisted(() => ({
   packages: [] as { packageId: string; actual: boolean; proposed: boolean }[],

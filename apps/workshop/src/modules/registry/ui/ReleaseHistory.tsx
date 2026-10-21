@@ -13,7 +13,7 @@ import {
 
 import { RegistryBadge } from './RegistryBadge';
 
-export interface ReleaseHistoryProps {
+interface ReleaseHistoryProps {
   history: Readonly<{
     packageId: string;
     releases: readonly Readonly<{

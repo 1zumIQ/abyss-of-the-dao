@@ -10,15 +10,15 @@ import {
 
 const packageReleaseMarkerNamespaceSchema = z.enum(['DLC', 'MOD']);
 
-export const packageReleaseArtifactHashPrefixSchema = z.string()
+const packageReleaseArtifactHashPrefixSchema = z.string()
   .regex(/^[0-9a-f]{16}$/u);
 
-export const packageReleaseMarkerTitleSchema = packageTitleSchema.refine(
+const packageReleaseMarkerTitleSchema = packageTitleSchema.refine(
   (title) => !title.includes('[') && !title.includes(']'),
   'PackageRelease marker title must not contain brackets',
 );
 
-export const packageReleaseMarkerIdentitySchema = z.strictObject({
+const packageReleaseMarkerIdentitySchema = z.strictObject({
   packageType: packageTypeSchemaV1,
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
@@ -115,7 +115,7 @@ function addInvalidStructureIssue(context: z.RefinementCtx): typeof z.NEVER {
   return z.NEVER;
 }
 
-export const packageReleaseMarkerTextSchema = z.string().transform(
+const packageReleaseMarkerTextSchema = z.string().transform(
   (value, context): PackageReleaseMarker | typeof z.NEVER => {
     const segments = splitMarkerSegments(value);
     if (segments === null) return addInvalidStructureIssue(context);

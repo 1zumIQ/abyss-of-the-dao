@@ -71,8 +71,12 @@ vi.mock(
   },
 );
 
-vi.mock('@/modules/local-preview/ui/panel/WorkshopPreviewPanel', () => ({
-  WorkshopPreviewPanel: () => null,
+vi.mock('@/modules/local-preview/ui/panel/PreviewPanel', () => ({
+  PreviewPanel: () => null,
+}));
+
+vi.mock('@/modules/local-preview/ui/session/RegistryActionsProvider', () => ({
+  RegistryActionsProvider: ({ children }: Readonly<{ children: ReactNode }>) => children,
 }));
 
 vi.mock(

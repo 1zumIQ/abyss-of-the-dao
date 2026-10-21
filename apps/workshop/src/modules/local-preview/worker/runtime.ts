@@ -215,7 +215,7 @@ function packageIntentDirectionOf(input: Readonly<{
   }
 }
 
-export type WorkshopPreviewFirstCardMergeContextV1 = Readonly<{
+type WorkshopPreviewFirstCardMergeContextV1 = Readonly<{
   index: VerifiedPinnedRegistryIndexV1;
   snapshot: LocalSnapshotV1;
   binding: LocalCardManifestBindingV1;
@@ -224,13 +224,13 @@ export type WorkshopPreviewFirstCardMergeContextV1 = Readonly<{
 }>;
 
 /** Test-only observation seam for import commit-fence coverage. */
-export type WorkshopPreviewWorkerAnalysisHooksV1 = Readonly<{
+type WorkshopPreviewWorkerAnalysisHooksV1 = Readonly<{
   onFirstCardMerge?(
     context: WorkshopPreviewFirstCardMergeContextV1,
   ): void | Promise<void>;
 }>;
 
-export type WorkshopPreviewWorkerRuntimeOptions = Readonly<{
+type WorkshopPreviewWorkerRuntimeOptions = Readonly<{
   postMessage(message: unknown, transfer?: readonly Transferable[]): void;
   acceptRegistrySnapshotBytes: WorkshopPreviewWorkerRegistryAcceptancePort;
   resolverKernel: LocalPreviewSolverKernelV1;
@@ -239,7 +239,7 @@ export type WorkshopPreviewWorkerRuntimeOptions = Readonly<{
   hooks?: WorkshopPreviewWorkerAnalysisHooksV1;
 }>;
 
-export type WorkshopPreviewWorkerAcceptedRegistrySnapshot = Readonly<{
+type WorkshopPreviewWorkerAcceptedRegistrySnapshot = Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
   index: VerifiedPinnedRegistryIndexV1;
 }>;

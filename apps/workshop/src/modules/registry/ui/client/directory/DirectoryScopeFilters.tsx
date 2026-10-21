@@ -16,19 +16,14 @@ import {
 } from 'react';
 import { ArrowUpCircle, Boxes, CircleCheck, List, Star, type LucideIcon } from 'lucide-react';
 
+import type { IsPackageUpdatable } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
 
 type MessageTranslator = (key: keyof typeof registryMessages.en, params?: MessageParameters) => string;
 const englishTranslation: MessageTranslator = (key, params) => translate(registryMessages, DEFAULT_LOCALE, key, params);
 
-export type DirectoryScope = 'all' | 'installed';
-export type DirectoryInstalledScope = 'all' | 'updatable';
-
-/** The consumer's verdict on whether an installed package has a newer release. */
-export type IsPackageUpdatable = (
-  packageId: string,
-  latestAvailableVersion: string | null,
-) => boolean;
+type DirectoryScope = 'all' | 'installed';
+type DirectoryInstalledScope = 'all' | 'updatable';
 
 export interface DirectoryScopeControls {
   scope: DirectoryScope;
@@ -39,13 +34,11 @@ export interface DirectoryScopeControls {
 
 type ScopeItem = Readonly<{ packageId: string; latestRelease: { version: string } }>;
 
-const EMPTY_INSTALLED_PACKAGES: ReadonlySet<string> = new Set();
-
 /** Directory scope is an in-session display filter over loaded items. It does not change URL state or Registry queries. */
 export function useDirectoryScope<Item extends ScopeItem>(
   items: readonly Item[],
-  installedPackageIds: ReadonlySet<string> = EMPTY_INSTALLED_PACKAGES,
-  isPackageUpdatable?: IsPackageUpdatable,
+  installedPackageIds: ReadonlySet<string>,
+  isPackageUpdatable: IsPackageUpdatable,
 ): {
   scope: DirectoryScope;
   installedScope: DirectoryInstalledScope;
@@ -60,7 +53,7 @@ export function useDirectoryScope<Item extends ScopeItem>(
     return items.filter((item) => (
       installedPackageIds.has(item.packageId)
       && (installedScope !== 'updatable'
-        || isPackageUpdatable?.(item.packageId, item.latestRelease.version) === true)
+        || isPackageUpdatable(item.packageId, item.latestRelease.version) === true)
     ));
   }, [installedPackageIds, installedScope, isPackageUpdatable, items, scope]);
   return {

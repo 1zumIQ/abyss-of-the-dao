@@ -60,17 +60,17 @@ const regexControlledKeys = [
   'promptOnly',
 ] as const satisfies readonly (keyof RegexEntryV1)[];
 
-export type LocalPreviewWorldbookControlledContentV1 = Pick<
+type LocalPreviewWorldbookControlledContentV1 = Pick<
   WorldbookEntryV1,
   typeof worldbookControlledKeys[number]
 >;
 
-export type LocalPreviewRegexControlledContentV1 = Pick<
+type LocalPreviewRegexControlledContentV1 = Pick<
   RegexEntryV1,
   typeof regexControlledKeys[number]
 >;
 
-export type LocalPreviewPackageControlledContentV1 =
+type LocalPreviewPackageControlledContentV1 =
   | Readonly<{
     kind: 'worldbook' | 'character';
     value: LocalPreviewWorldbookControlledContentV1;
@@ -80,32 +80,32 @@ export type LocalPreviewPackageControlledContentV1 =
     value: LocalPreviewRegexControlledContentV1;
   }>;
 
-export const localPreviewPackageBodyModesV1 = [
+const localPreviewPackageBodyModesV1 = [
   'preserve-current',
   'restore-signed',
 ] as const;
 
-export type LocalPreviewPackageBodyModeV1 =
+type LocalPreviewPackageBodyModeV1 =
   typeof localPreviewPackageBodyModesV1[number];
 
-export const localPreviewPackageContentStatuses = [
+const localPreviewPackageContentStatuses = [
   'exact',
   'modified-package-content',
   'unverified',
 ] as const;
 
-export type LocalPreviewPackageContentStatusV1 =
+type LocalPreviewPackageContentStatusV1 =
   typeof localPreviewPackageContentStatuses[number];
 
-export const localPreviewPackageContentDiagnosticCodes = [
+const localPreviewPackageContentDiagnosticCodes = [
   'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED',
   'PACKAGE_RELEASE_ENTRY_CONTENT_UNVERIFIED',
 ] as const;
 
-export type LocalPreviewPackageContentDiagnosticCodeV1 =
+type LocalPreviewPackageContentDiagnosticCodeV1 =
   typeof localPreviewPackageContentDiagnosticCodes[number];
 
-export type LocalPreviewPackageContentDiagnosticV1 = Readonly<{
+type LocalPreviewPackageContentDiagnosticV1 = Readonly<{
   code: LocalPreviewPackageContentDiagnosticCodeV1;
   effect: 'warning' | 'blocking';
 }>;
@@ -137,7 +137,7 @@ type PackageEntryContentSnapshotV1 =
  * must never be used as a React view model; use the bounded detail projection
  * below at the presentation boundary.
  */
-export type LocalPreviewPackageContentEntryStateV1 = Readonly<{
+type LocalPreviewPackageContentEntryStateV1 = Readonly<{
   entryId: string;
   kind: ReleaseDocumentEntryV1['type'];
   defaultEnabled: boolean;
@@ -167,7 +167,7 @@ export function localPreviewPackageContentKeyV1(
   return `${packageId}\u0000${version}`;
 }
 
-export type LocalPreviewPackageBodyIntentProjectionV1 = Readonly<{
+type LocalPreviewPackageBodyIntentProjectionV1 = Readonly<{
   packageId: string;
   version: string;
   entries: readonly Readonly<{
@@ -198,7 +198,7 @@ const packageContentInventoryEntrySchemaV1 = z.object({
   diagnostics: z.array(packageContentDiagnosticSchemaV1).max(1),
 });
 
-export const localPreviewPackageContentInventorySchemaV1 = z.object({
+const localPreviewPackageContentInventorySchemaV1 = z.object({
   schemaVersion: z.literal(1),
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
@@ -210,11 +210,7 @@ export type LocalPreviewPackageContentInventoryV1 = z.infer<
   typeof localPreviewPackageContentInventorySchemaV1
 >;
 
-/** @deprecated Prefer the inventory name at Worker-to-React boundaries. */
-export type LocalPreviewPackageContentDetailsV1 =
-  LocalPreviewPackageContentInventoryV1;
-
-export const localPreviewPackageContentFieldIds = [
+const localPreviewPackageContentFieldIds = [
   'worldbook.keys',
   'worldbook.secondary_keys',
   'worldbook.content',
@@ -245,7 +241,7 @@ export const localPreviewPackageContentFieldIds = [
   'regex.promptOnly',
 ] as const;
 
-export type LocalPreviewPackageContentFieldIdV1 =
+type LocalPreviewPackageContentFieldIdV1 =
   typeof localPreviewPackageContentFieldIds[number];
 
 export const LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1 = Object.freeze({
@@ -351,7 +347,7 @@ export const localPreviewPackageContentEntrySelectionSchemaV1 = z.object({
   entryId: entryIdSchema,
 });
 
-export const localPreviewPackageContentOperationSchemaV1 = z.discriminatedUnion(
+const localPreviewPackageContentOperationSchemaV1 = z.discriminatedUnion(
   'kind',
   [
     z.strictObject({
@@ -385,7 +381,7 @@ export type LocalPreviewPackageContentOperationV1 = z.infer<
   typeof localPreviewPackageContentOperationSchemaV1
 >;
 
-export type LocalPreviewPackageContentInvariantErrorCode =
+type LocalPreviewPackageContentInvariantErrorCode =
   | 'RELEASE_IDENTITY_MISMATCH'
   | 'RELEASE_NOT_HYDRATABLE'
   | 'ACTION_INVALID'
