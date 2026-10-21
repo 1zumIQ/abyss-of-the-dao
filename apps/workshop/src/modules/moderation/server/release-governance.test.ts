@@ -6,10 +6,16 @@ import type {
   ListWorkshopPackageReleaseGovernanceQueryV1,
   WorkshopPackageReleaseGovernanceReadModelV1,
 } from '@/modules/moderation/domain';
-import {
-  createWorkshopPackageReleaseReadService,
-} from './release-governance';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+
 import type { WorkshopPackageReleaseReadPersistence } from './persistence';
+import { readWorkshopPackageReleases } from './release-governance';
+
+const adapter = {
+  readPackageReleases: vi.fn<
+    WorkshopPackageReleaseReadPersistence<WorkshopDatabaseTransaction>['readPackageReleases']
+  >(),
+};
 
 const ids = {
   moderator: '019b1022-8a8e-7a86-96e8-3d458ac39b01',
@@ -18,7 +24,8 @@ const ids = {
 } as const;
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.snow`;
-const transaction = Object.freeze({ name: 'transaction' });
+const transaction = Object.freeze({ name: 'transaction' }) as unknown as
+  WorkshopDatabaseTransaction;
 
 const moderator: WorkshopActor = {
   profileId: ids.moderator,
@@ -52,26 +59,24 @@ const readModel: WorkshopPackageReleaseGovernanceReadModelV1 = {
 
 function persistence(
   result: WorkshopPackageReleaseGovernanceReadModelV1 | null = readModel,
-): WorkshopPackageReleaseReadPersistence<typeof transaction> {
-  return {
-    readPackageReleases: vi.fn(async () => result),
-  };
+): void {
+  adapter.readPackageReleases.mockReset().mockResolvedValue(result);
 }
 
-describe('Workshop package release governance service', () => {
+describe('Workshop package release governance reads', () => {
   it.each<readonly [WorkshopActor['roles']]>([
     [['moderator']],
     [['admin']],
     [['moderator', 'admin']],
   ])('allows current roles %j to read exact releases', async (roles) => {
-    const adapter = persistence();
-    const service = createWorkshopPackageReleaseReadService(adapter);
+    persistence();
 
-    await expect(service.readPackageReleases(
+    await expect(readWorkshopPackageReleases(
       { ...moderator, roles },
       transaction,
       ids.packageRecord,
       {},
+      adapter,
     )).resolves.toEqual(readModel);
     expect(adapter.readPackageReleases).toHaveBeenCalledWith(
       transaction,
@@ -84,14 +89,14 @@ describe('Workshop package release governance service', () => {
   });
 
   it('preserves a missing published package as a distinct null result', async () => {
-    const adapter = persistence(null);
-    const service = createWorkshopPackageReleaseReadService(adapter);
+    persistence(null);
 
-    await expect(service.readPackageReleases(
+    await expect(readWorkshopPackageReleases(
       moderator,
       transaction,
       ids.packageRecord,
       { cursor: null, limit: 50 },
+      adapter,
     )).resolves.toBeNull();
   });
 
@@ -99,14 +104,14 @@ describe('Workshop package release governance service', () => {
     ['ordinary publisher', { ...moderator, roles: [] }],
     ['banned moderator', { ...moderator, status: 'banned' as const }],
   ])('does not expose release governance data to a %s', async (_label, actor) => {
-    const adapter = persistence();
-    const service = createWorkshopPackageReleaseReadService(adapter);
+    persistence();
 
-    await expect(service.readPackageReleases(
+    await expect(readWorkshopPackageReleases(
       actor,
       transaction,
       ids.packageRecord,
       { cursor: null, limit: 50 },
+      adapter,
     )).rejects.toMatchObject({
       code: actor.status === 'banned' ? 'PROFILE_BANNED' : 'FORBIDDEN',
     });
@@ -117,20 +122,20 @@ describe('Workshop package release governance service', () => {
     ['identity', 'not-a-package-record-id', { cursor: null, limit: 50 }],
     ['pagination', ids.packageRecord, { cursor: null, limit: 51 }],
   ] as const)('rejects invalid %s before persistence', async (_label, packageRecordId, query) => {
-    const adapter = persistence();
-    const service = createWorkshopPackageReleaseReadService(adapter);
+    persistence();
 
-    await expect(service.readPackageReleases(
+    await expect(readWorkshopPackageReleases(
       moderator,
       transaction,
       packageRecordId,
       query,
+      adapter,
     )).rejects.toMatchObject({ name: 'ZodError' });
     expect(adapter.readPackageReleases).not.toHaveBeenCalled();
   });
 
   it('fails closed when persistence returns an invalid availability projection', async () => {
-    const adapter = persistence({
+    persistence({
       ...readModel,
       items: [{
         ...readModel.items[0]!,
@@ -138,13 +143,13 @@ describe('Workshop package release governance service', () => {
         yankedAt: null,
       }],
     });
-    const service = createWorkshopPackageReleaseReadService(adapter);
 
-    await expect(service.readPackageReleases(
+    await expect(readWorkshopPackageReleases(
       moderator,
       transaction,
       ids.packageRecord,
       { cursor: null, limit: 50 },
+      adapter,
     )).rejects.toMatchObject({ name: 'ZodError' });
   });
 });

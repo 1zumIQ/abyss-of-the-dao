@@ -11,8 +11,8 @@ import {
   type WorkshopPackageModerationMutationV1,
 } from '@/modules/moderation/domain';
 import {
-  createWorkshopModerationRuntime,
-  type WorkshopModerationRequestService,
+  restoreWorkshopPackage,
+  softDeleteWorkshopPackage,
 } from '@/modules/moderation/server/package-moderation';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
@@ -22,10 +22,11 @@ import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
 
+import { createWorkshopModerationCommandRunner } from './command-runner';
 import {
   handleWorkshopModerationMutation,
   workshopModerationJsonResponse,
-  type WorkshopModerationMutationGateDependencies,
+  type WorkshopModerationMutationHandlerDependencies,
 } from './http';
 
 type DynamicParameters = Readonly<Record<string, string>>;
@@ -33,11 +34,6 @@ type DynamicParameters = Readonly<Record<string, string>>;
 const packageParametersSchema = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
 });
-
-export type WorkshopModerationHandlerDependencies =
-  WorkshopModerationMutationGateDependencies & Readonly<{
-    getRequestService: () => WorkshopModerationRequestService;
-  }>;
 
 function respond(mutation: WorkshopPackageModerationMutationV1): Response {
   return workshopModerationJsonResponse(
@@ -53,9 +49,10 @@ function targetsPackage(
   return command.data.packageRecordId === parameters.packageRecordId;
 }
 
-export function createWorkshopModerationHttpHandlers(
-  dependencies: WorkshopModerationHandlerDependencies,
+export function createPackageModerationHandlers(
+  dependencies: WorkshopModerationMutationHandlerDependencies,
 ) {
+  const run = createWorkshopModerationCommandRunner(dependencies.requestIdentity);
   return Object.freeze({
     softDeletePackage: (request: Request, params: Promise<DynamicParameters>) => (
       handleWorkshopModerationMutation(dependencies, request, params, {
@@ -63,7 +60,8 @@ export function createWorkshopModerationHttpHandlers(
         parametersSchema: packageParametersSchema,
         commandSchema: softDeleteWorkshopPackageCommandSchemaV1,
         targetsRoute: targetsPackage,
-        execute: (command) => dependencies.getRequestService().softDeletePackage(
+        execute: (command) => run(
+          softDeleteWorkshopPackage,
           request,
           command,
           dependencies.environment,
@@ -78,7 +76,8 @@ export function createWorkshopModerationHttpHandlers(
         parametersSchema: packageParametersSchema,
         commandSchema: restoreWorkshopPackageCommandSchemaV1,
         targetsRoute: targetsPackage,
-        execute: (command) => dependencies.getRequestService().restorePackage(
+        execute: (command) => run(
+          restoreWorkshopPackage,
           request,
           command,
           dependencies.environment,
@@ -89,14 +88,8 @@ export function createWorkshopModerationHttpHandlers(
   });
 }
 
-const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
-/** Adapters are composed lazily, after the Workshop zone gate passes. */
-let requestService: WorkshopModerationRequestService | undefined;
-
-export const workshopModerationHttpHandlers = createWorkshopModerationHttpHandlers({
-  getRequestService: () => (
-    requestService ??= createWorkshopModerationRuntime(requestIdentity)
-  ),
+export const packageModerationHandlers = createPackageModerationHandlers({
+  requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
   requirePrimarySession: requirePrimaryAdministrationSession,
   evaluateMutationRequest: evaluateWorkshopBrowserMutation,
   environment: process.env,
