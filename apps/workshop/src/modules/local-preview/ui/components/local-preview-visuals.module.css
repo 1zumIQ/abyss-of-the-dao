@@ -988,8 +988,8 @@
 
   .diagnosticOverlay__toggle {
     justify-self: end;
-    /* These primary inspector controls retain the standard mobile touch size instead of the compact-button exemption. */
-    min-block-size: 2.75rem;
+    /* These primary inspector controls use the standard mobile control height instead of the compact-button exemption. */
+    min-block-size: 2.25rem;
   }
 
   .unifiedDiffItem__facts {

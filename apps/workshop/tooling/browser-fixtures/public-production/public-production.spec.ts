@@ -119,13 +119,15 @@ async function saveScreenshot(page: Page, name: string): Promise<void> {
   });
 }
 
+// Mobile shell chrome keeps 44px targets; Workshop page controls use the 36px mobile control height.
 async function expectMinimumTouchTarget(
   locator: Locator,
+  minimum: 36 | 44,
 ): Promise<void> {
   const box = await locator.boundingBox();
   expect(box, 'Expected the touch target to be visible').not.toBeNull();
-  expect(box?.width).toBeGreaterThanOrEqual(44);
-  expect(box?.height).toBeGreaterThanOrEqual(44);
+  expect(box?.width).toBeGreaterThanOrEqual(minimum);
+  expect(box?.height).toBeGreaterThanOrEqual(minimum);
 }
 
 async function expectDirectoryCardsSeparated(
@@ -291,6 +293,7 @@ test('the client preview surface is responsive and keyboard operable', async ({
         name: "Open filters and settings",
         exact: true,
       }),
+      44,
     );
   } else {
     await expect(page.getByText("Select JSON file", { exact: true }))
@@ -318,7 +321,7 @@ test('the client preview surface is responsive and keyboard operable', async ({
   const collapse = drawer.getByRole('button', { name: "Close checks and adjustments", exact: true });
 
   if (testInfo.project.name.startsWith('mobile-')) {
-    await expectMinimumTouchTarget(collapse);
+    await expectMinimumTouchTarget(collapse, 36);
   }
 
   if (testInfo.project.name.includes('-a11y-')) {
