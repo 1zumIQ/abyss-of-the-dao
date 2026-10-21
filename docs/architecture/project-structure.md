@@ -27,7 +27,7 @@ Internal workspace locations, import paths, module/chunk identities, build hashe
 apps/        wiki, workshop, scripts, check-ip
 packages/    auth, catalog, catalog-data, cloudflare-waf, config, i18n,
              monitoring, notifications, rule-engine, schema, search, ui, webmcp
-tooling/     cli, dev, verification; codex contains non-workspace setup scripts
+tooling/     cli, dev, verification; codex contains non-workspace worktree setup scripts (Codex and Claude)
 e2e/         non-deployed browser acceptance, android, auth, cross-zone, fixtures
 artifacts/   ignored local build artifacts
 assets/ docs/ patches/ third-party/
