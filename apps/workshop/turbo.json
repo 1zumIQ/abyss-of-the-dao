@@ -23,27 +23,109 @@
         "SOURCE_DATE_EPOCH"
       ]
     },
+    "build:resolver-wasm": {
+      "inputs": [
+        "package.json",
+        "solver/**",
+        "!**/README.md",
+        "!solver/target/**",
+        "$TURBO_ROOT$/pnpm-lock.yaml"
+      ],
+      "outputs": ["generated/resolver/**"]
+    },
     "test:resolver-wasm": {
       "inputs": [
         "package.json",
         "solver/**",
+        "!**/README.md",
         "!solver/target/**",
         "$TURBO_ROOT$/pnpm-lock.yaml"
       ]
     },
-    "test:unit": {
-      "dependsOn": ["transit"],
+    "db:check": {
       "env": ["CI", "NODE_ENV"],
       "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/packages/config/testing/**"
-      ]
+        "package.json",
+        "tsconfig.json",
+        "drizzle.config.ts",
+        "drizzle/**",
+        "!**/README.md",
+        "tooling/database/check-migration-contract.ts",
+        "tooling/database/drizzle-config.ts",
+        "tooling/database/migration-contract.ts",
+        "$TURBO_ROOT$/packages/config/package.json",
+        "$TURBO_ROOT$/packages/config/tsconfig/**"
+      ],
+      "outputs": []
+    },
+    "db:verify-rebaseline": {
+      "env": ["CI", "NODE_ENV"],
+      "inputs": [
+        "package.json",
+        "tsconfig.json",
+        "drizzle/*.sql",
+        "drizzle/meta/_journal.json",
+        "tooling/database/verify-rebaseline-catalog.ts",
+        "tooling/database/current-lineage-verifier.ts",
+        "tooling/database/local-postgres17.ts",
+        "tooling/database/migration-contract.ts",
+        "tooling/database/migration-plumbing.ts",
+        "tooling/database/pinned-consolidation-source.ts",
+        "tooling/testing/catalog-runtime-provenance.ts",
+        "tooling/testing/database-catalog.ts",
+        "tooling/testing/database-consolidation-reference.ts",
+        "tooling/testing/database-consolidation-reference.json",
+        "$TURBO_ROOT$/packages/config/package.json",
+        "$TURBO_ROOT$/packages/config/tsconfig/**"
+      ],
+      "outputs": []
+    },
+    "db:verify-current-lineage": {
+      "env": ["CI", "NODE_ENV"],
+      "inputs": [
+        "package.json",
+        "tsconfig.json",
+        "drizzle/*.sql",
+        "drizzle/meta/_journal.json",
+        "tooling/database/verify-current-lineage-catalog.ts",
+        "tooling/database/current-lineage-verifier.ts",
+        "tooling/database/local-postgres17.ts",
+        "tooling/database/migration-contract.ts",
+        "tooling/database/migration-plumbing.ts",
+        "tooling/testing/database-catalog.ts",
+        "$TURBO_ROOT$/packages/config/package.json",
+        "$TURBO_ROOT$/packages/config/tsconfig/**"
+      ],
+      "outputs": []
+    },
+    "test:e2e:navigation": {
+      "dependsOn": ["transit"],
+      "env": ["CI", "DAOYUAN_CLOUD_SKIP_WEBKIT", "NODE_ENV"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md"],
+      "outputs": []
+    },
+    "test:e2e:cloudflare-preview": {
+      "cache": false,
+      "dependsOn": ["transit"],
+      "env": ["CI", "DAOYUAN_CLOUD_SKIP_WEBKIT", "DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH", "NODE_ENV"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md", ".env*"],
+      "outputs": []
+    },
+    "test:e2e:cloudflare-preview:default": {
+      "dependsOn": ["transit"],
+      "env": ["CI", "DAOYUAN_CLOUD_SKIP_WEBKIT", "NODE_ENV"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md", ".env*"],
+      "outputs": []
     },
     "test:workflow:cloudflare": {
       "dependsOn": ["transit"],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!**/.claude/**",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/README.md",
         "$TURBO_ROOT$/packages/config/testing/**"
       ]
     }
