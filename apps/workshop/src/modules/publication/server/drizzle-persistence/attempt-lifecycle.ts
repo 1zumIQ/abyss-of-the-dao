@@ -255,8 +255,8 @@ export async function readStatus(
 
   try {
     decodePlan(publication);
-  } catch {
-    return failure('data_integrity');
+  } catch (cause) {
+    return { ok: false, code: 'data_integrity', cause };
   }
   // Database failures must reach the caller as infrastructure failures, rather
   // than being misclassified as corrupt persisted data by the decoder below.
@@ -340,8 +340,8 @@ export async function readStatus(
       createdAt: iso(publication.createdAt),
       updatedAt: projection.updatedAt,
     }));
-  } catch {
-    return failure('data_integrity');
+  } catch (cause) {
+    return { ok: false, code: 'data_integrity', cause };
   }
 }
 
