@@ -7,7 +7,7 @@ import { tavernSnapshotMessages } from '@/modules/local-preview/ui/panel/tavern-
 
 import { useEffect, useState } from 'react';
 
-import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import { useToast } from '@daoyuan/ui/toast';
 import { CopyErrorButton } from '@/modules/shell/ui/CopyErrorButton';
 

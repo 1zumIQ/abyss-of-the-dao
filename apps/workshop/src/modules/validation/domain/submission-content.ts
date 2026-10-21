@@ -1,5 +1,6 @@
 import {
   createEnvelopeSchema,
+  createSingleVersionEnvelopeCodec,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -218,16 +219,9 @@ const submissionReviewQueueSummaryDataSchemaV1 = z.object({
   }
 });
 
-const submissionReviewQueueSummaryEnvelopeSchemaV1 = createEnvelopeSchema(
-  SubmissionReviewQueueSummarySchemaVersion,
-  submissionReviewQueueSummaryDataSchemaV1,
-);
-
-export const submissionReviewQueueSummaryCodec = createVersionedEnvelopeCodec({
+export const submissionReviewQueueSummaryCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: SubmissionReviewQueueSummarySchemaVersion,
   dataSchema: submissionReviewQueueSummaryDataSchemaV1,
-  persistedSchema: submissionReviewQueueSummaryEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 function normalizeInteger(value: number | string): number | string {

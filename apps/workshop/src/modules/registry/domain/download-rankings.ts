@@ -1,8 +1,4 @@
-import {
-  createEnvelopeSchema,
-  createSingleVersionEnvelopeCodec,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
@@ -83,11 +79,6 @@ export const packageDownloadCountDataSchemaV1 = z.object({
   ...packageDownloadCountItemShapeV1,
 });
 
-export const packageDownloadCountEnvelopeSchemaV1 = createEnvelopeSchema(
-  DownloadRankingSchemaVersion,
-  packageDownloadCountDataSchemaV1,
-);
-
 export const packageDownloadCountsDataSchemaV1 = z.object({
   asOf: z.iso.datetime({ offset: true }),
   items: z.array(packageDownloadCountItemSchemaV1)
@@ -105,24 +96,17 @@ export const packageDownloadCountsDataSchemaV1 = z.object({
   });
 });
 
-export const packageDownloadCountsEnvelopeSchemaV1 = createEnvelopeSchema(
-  DownloadRankingSchemaVersion,
-  packageDownloadCountsDataSchemaV1,
-);
-
-export const packageDownloadCountsCodec = createVersionedEnvelopeCodec({
+export const packageDownloadCountsCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: DownloadRankingSchemaVersion,
   dataSchema: packageDownloadCountsDataSchemaV1,
-  persistedSchema: packageDownloadCountsEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
+export const packageDownloadCountsEnvelopeSchemaV1 = packageDownloadCountsCodec.currentSchema;
 
-export const packageDownloadCountCodec = createVersionedEnvelopeCodec({
+export const packageDownloadCountCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: DownloadRankingSchemaVersion,
   dataSchema: packageDownloadCountDataSchemaV1,
-  persistedSchema: packageDownloadCountEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
+export const packageDownloadCountEnvelopeSchemaV1 = packageDownloadCountCodec.currentSchema;
 
 const downloadRankingSnapshotDataSchemaV1 = z.object({
   asOf: z.iso.datetime({ offset: true }),

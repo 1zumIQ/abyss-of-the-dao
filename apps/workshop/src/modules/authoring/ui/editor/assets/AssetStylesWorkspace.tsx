@@ -48,7 +48,7 @@ import {
 import { uploadAndAttachImage } from '../../api/image-upload';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
-import { PromptDialog } from '../../components/confirm-dialog/PromptDialog';
+import { PromptDialog } from '../../components/PromptDialog';
 import {
   CssCodeEditor,
 } from '@/modules/shell/ui/text-code-editor/CssCodeEditor';

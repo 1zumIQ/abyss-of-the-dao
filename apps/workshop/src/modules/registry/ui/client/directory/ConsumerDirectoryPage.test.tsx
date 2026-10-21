@@ -23,9 +23,7 @@ import type {
 import {
   RegistryActionsProvider,
 } from '@/modules/local-preview/ui/session/RegistryActionsProvider';
-import type {
-  WorkshopPreviewPackageSelection,
-} from '@/modules/local-preview/ui/session';
+import type { WorkshopPreviewPackageSelection } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 
 import {
   ConsumerDirectoryPage as DirectoryPage,

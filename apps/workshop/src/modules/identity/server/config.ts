@@ -2,10 +2,7 @@ import 'server-only';
 
 import { createSecretKey, type KeyObject } from 'node:crypto';
 
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 const WORKSHOP_IDENTITY_KEY_CONFIG_SCHEMA_VERSION = 1 as const;
@@ -118,28 +115,14 @@ const discordSubjectKeyringDataSchema = z.object({
   });
 });
 
-const discordSubjectKeyringEnvelopeSchema = createEnvelopeSchema(
-  WORKSHOP_IDENTITY_KEY_CONFIG_SCHEMA_VERSION,
-  discordSubjectKeyringDataSchema,
-);
-
-const publisherKeyEnvelopeSchema = createEnvelopeSchema(
-  WORKSHOP_IDENTITY_KEY_CONFIG_SCHEMA_VERSION,
-  publisherKeyDataSchema,
-);
-
-const discordSubjectKeyringCodec = createVersionedEnvelopeCodec({
+const discordSubjectKeyringCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WORKSHOP_IDENTITY_KEY_CONFIG_SCHEMA_VERSION,
   dataSchema: discordSubjectKeyringDataSchema,
-  persistedSchema: discordSubjectKeyringEnvelopeSchema,
-  migrate: (persisted) => persisted.data,
 });
 
-const publisherKeyCodec = createVersionedEnvelopeCodec({
+const publisherKeyCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WORKSHOP_IDENTITY_KEY_CONFIG_SCHEMA_VERSION,
   dataSchema: publisherKeyDataSchema,
-  persistedSchema: publisherKeyEnvelopeSchema,
-  migrate: (persisted) => persisted.data,
 });
 
 function materializeKey(serialized: z.infer<typeof serializedHmacKeySchema>): WorkshopIdentityHmacKey {

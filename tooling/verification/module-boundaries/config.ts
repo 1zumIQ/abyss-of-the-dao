@@ -795,10 +795,9 @@ const workshopEntries = deriveAppEntries([
   },
   {
     id: 'workshop.local-preview.session',
-    entryFile: 'apps/workshop/src/modules/local-preview/ui/session/index.ts',
+    entryFile: 'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewProvider.tsx',
     runtimeKind: 'client',
     additionalEntryFiles: [
-      'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewProvider.tsx',
       'apps/workshop/src/modules/local-preview/ui/session/WorkshopPreviewFailureNotices.tsx',
       'apps/workshop/src/modules/local-preview/ui/session/failure-messages.ts',
       'apps/workshop/src/modules/local-preview/ui/session/RegistryActionsProvider.tsx',
@@ -807,10 +806,15 @@ const workshopEntries = deriveAppEntries([
   },
   {
     id: 'workshop.local-preview.panel',
-    entryFile: 'apps/workshop/src/modules/local-preview/ui/panel/index.ts',
+    entryFile: 'apps/workshop/src/modules/local-preview/ui/panel/PreviewPanel.tsx',
     runtimeKind: 'client',
     additionalEntryFiles: [
-      'apps/workshop/src/modules/local-preview/ui/panel/PreviewPanel.tsx',
+      'apps/workshop/src/modules/local-preview/ui/panel/GraphSurface.tsx',
+      'apps/workshop/src/modules/local-preview/ui/panel/LocalFilePicker.tsx',
+      'apps/workshop/src/modules/local-preview/ui/panel/PanelActions.tsx',
+      'apps/workshop/src/modules/local-preview/ui/panel/TavernSnapshotPicker.tsx',
+      'apps/workshop/src/modules/local-preview/ui/panel/presentation.ts',
+      'apps/workshop/src/modules/local-preview/ui/panel/useRepairFeedback.ts',
       'apps/workshop/src/modules/local-preview/ui/panel/PreviewPanelContent.tsx',
       'apps/workshop/src/modules/local-preview/ui/panel/useEphemeralFileSelection.ts',
     ],
@@ -1374,7 +1378,6 @@ const testSupportEntries: TestSupportEntryDefinition[] = [
   { id: 'workshop.test.administration-data-state', entryFile: 'apps/workshop/src/modules/administration/ui/data/AdministrationDataState.tsx' },
   { id: 'workshop.test.administration-data-client', entryFile: 'apps/workshop/src/modules/administration/ui/data/client.ts' },
   { id: 'workshop.test.mobile-shell', entryFile: 'apps/workshop/src/modules/shell/ui/WorkshopMobileShell.tsx' },
-  { id: 'workshop.test.tavern-snapshot-picker', entryFile: 'apps/workshop/src/modules/local-preview/ui/panel/TavernSnapshotPicker.tsx' },
   { id: 'workshop.test.published-validation-catalog', entryFile: 'apps/workshop/src/modules/validation/server/published-catalog.ts' },
   { id: 'workshop.test.vinext-cdn-admission', entryFile: 'apps/workshop/tooling/testing/vinext-cdn-admission.ts' },
   { id: 'workshop.test.dymod-archive-fixtures', entryFile: 'apps/workshop/tooling/testing/dymod-archive-fixtures.ts' },

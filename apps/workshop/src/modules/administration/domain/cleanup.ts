@@ -1,7 +1,4 @@
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 export const WorkshopCleanupAdministrationSchemaVersion = 1 as const;
@@ -98,44 +95,28 @@ export const workshopPublicationCleanupReadModelSchemaV1 = z.object({
   nextCursor: workshopPublicationCleanupCursorSchemaV1.nullable(),
 });
 
-function responseCodec<Data>(dataSchema: z.ZodType<Data>) {
-  const persistedSchema = createEnvelopeSchema(
-    WorkshopCleanupAdministrationSchemaVersion,
-    dataSchema,
-  );
-  return createVersionedEnvelopeCodec({
-    schemaVersion: WorkshopCleanupAdministrationSchemaVersion,
-    dataSchema,
-    persistedSchema,
-    migrate: (persisted) => persisted.data,
-  });
-}
-
-export const workshopUploadCleanupListResponseCodec = responseCodec(
-  workshopUploadCleanupReadModelSchemaV1,
-);
-export const workshopPrivateObjectCleanupListResponseCodec = responseCodec(
-  workshopPrivateObjectCleanupReadModelSchemaV1,
-);
-export const workshopPublicationCleanupListResponseCodec = responseCodec(
-  workshopPublicationCleanupReadModelSchemaV1,
-);
+export const workshopUploadCleanupListResponseCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: WorkshopCleanupAdministrationSchemaVersion,
+  dataSchema: workshopUploadCleanupReadModelSchemaV1,
+});
+export const workshopPrivateObjectCleanupListResponseCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: WorkshopCleanupAdministrationSchemaVersion,
+  dataSchema: workshopPrivateObjectCleanupReadModelSchemaV1,
+});
+export const workshopPublicationCleanupListResponseCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: WorkshopCleanupAdministrationSchemaVersion,
+  dataSchema: workshopPublicationCleanupReadModelSchemaV1,
+});
 
 const cleanupReprocessCommandDataSchemaV1 = z.object({
   clientRequestId: z.uuidv7(),
 });
 
-export const cleanupReprocessCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopCleanupAdministrationSchemaVersion,
-  cleanupReprocessCommandDataSchemaV1,
-);
-
-export const cleanupReprocessCommandCodec = createVersionedEnvelopeCodec({
+export const cleanupReprocessCommandCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WorkshopCleanupAdministrationSchemaVersion,
   dataSchema: cleanupReprocessCommandDataSchemaV1,
-  persistedSchema: cleanupReprocessCommandSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
+export const cleanupReprocessCommandSchemaV1 = cleanupReprocessCommandCodec.currentSchema;
 
 export const workshopCleanupReprocessResultSchema = z.enum([
   'completed',
@@ -158,15 +139,18 @@ export const workshopPublicationCleanupReprocessDataSchemaV1 = z.object({
   view: workshopPublicationCleanupItemSchemaV1.nullable(),
 });
 
-export const workshopUploadCleanupReprocessResponseCodec = responseCodec(
-  workshopUploadCleanupReprocessDataSchemaV1,
-);
-export const workshopPrivateObjectCleanupReprocessResponseCodec = responseCodec(
-  workshopPrivateObjectCleanupReprocessDataSchemaV1,
-);
-export const workshopPublicationCleanupReprocessResponseCodec = responseCodec(
-  workshopPublicationCleanupReprocessDataSchemaV1,
-);
+export const workshopUploadCleanupReprocessResponseCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: WorkshopCleanupAdministrationSchemaVersion,
+  dataSchema: workshopUploadCleanupReprocessDataSchemaV1,
+});
+export const workshopPrivateObjectCleanupReprocessResponseCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: WorkshopCleanupAdministrationSchemaVersion,
+  dataSchema: workshopPrivateObjectCleanupReprocessDataSchemaV1,
+});
+export const workshopPublicationCleanupReprocessResponseCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: WorkshopCleanupAdministrationSchemaVersion,
+  dataSchema: workshopPublicationCleanupReprocessDataSchemaV1,
+});
 
 const uploadExpiryReprocessAuditDataSchemaV1 = z.object({
   clientRequestId: z.uuidv7(),
@@ -186,28 +170,18 @@ const publicationCleanupReprocessAuditDataSchemaV1 = z.object({
   outboxId: z.uuidv7(),
 });
 
-function auditCodec<Data>(dataSchema: z.ZodType<Data>) {
-  const persistedSchema = createEnvelopeSchema(
-    WorkshopCleanupAdministrationAuditSchemaVersion,
-    dataSchema,
-  );
-  return createVersionedEnvelopeCodec({
-    schemaVersion: WorkshopCleanupAdministrationAuditSchemaVersion,
-    dataSchema,
-    persistedSchema,
-    migrate: (persisted) => persisted.data,
-  });
-}
-
-export const uploadExpiryReprocessAuditCodec = auditCodec(
-  uploadExpiryReprocessAuditDataSchemaV1,
-);
-export const privateObjectGcReprocessAuditCodec = auditCodec(
-  privateObjectGcReprocessAuditDataSchemaV1,
-);
-export const publicationCleanupReprocessAuditCodec = auditCodec(
-  publicationCleanupReprocessAuditDataSchemaV1,
-);
+export const uploadExpiryReprocessAuditCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: WorkshopCleanupAdministrationAuditSchemaVersion,
+  dataSchema: uploadExpiryReprocessAuditDataSchemaV1,
+});
+export const privateObjectGcReprocessAuditCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: WorkshopCleanupAdministrationAuditSchemaVersion,
+  dataSchema: privateObjectGcReprocessAuditDataSchemaV1,
+});
+export const publicationCleanupReprocessAuditCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: WorkshopCleanupAdministrationAuditSchemaVersion,
+  dataSchema: publicationCleanupReprocessAuditDataSchemaV1,
+});
 
 export const workshopCleanupAdministrationErrorCodeSchema = z.enum([
   'CLEANUP_RESOURCE_NOT_FOUND',

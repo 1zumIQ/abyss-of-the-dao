@@ -1,6 +1,6 @@
 import {
   createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -389,18 +389,10 @@ const workshopPublisherAdministrationAuditDataSchemaV1 =
     }
   });
 
-const workshopPublisherAdministrationAuditEnvelopeSchemaV1 =
-  createEnvelopeSchema(
-    WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
-    workshopPublisherAdministrationAuditDataSchemaV1,
-  );
-
 export const workshopPublisherAdministrationAuditCodec =
-  createVersionedEnvelopeCodec({
+  createSingleVersionEnvelopeCodec({
     schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
     dataSchema: workshopPublisherAdministrationAuditDataSchemaV1,
-    persistedSchema: workshopPublisherAdministrationAuditEnvelopeSchemaV1,
-    migrate: (persisted) => persisted.data,
   });
 
 export const workshopPublisherAdministrationErrorCodeSchema = z.enum([

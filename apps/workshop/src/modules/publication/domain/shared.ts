@@ -1,7 +1,4 @@
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import {
   buildWorkshopDymodReleaseAssetPathnameV1,
   workshopDymodReleaseAssetPathnameSchemaV1,
@@ -115,17 +112,11 @@ export const publicationFailureDataSchemaV1 = z.object({
 /** Strict unwrapped projection keeps provider details out of Workflow records. */
 export const publicationFailureSchemaV1 = publicationFailureDataSchemaV1.strict();
 
-export const publicationFailureEnvelopeSchemaV1 = createEnvelopeSchema(
-  PublicationFailureSchemaVersion,
-  publicationFailureDataSchemaV1,
-);
-
-export const publicationFailureCodec = createVersionedEnvelopeCodec({
+export const publicationFailureCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: PublicationFailureSchemaVersion,
   dataSchema: publicationFailureDataSchemaV1,
-  persistedSchema: publicationFailureEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
+export const publicationFailureEnvelopeSchemaV1 = publicationFailureCodec.currentSchema;
 
 export const PUBLICATION_MAX_ASSET_OBJECTS = WORKSHOP_RELEASE_MAX_IMAGE_COUNT;
 export const PUBLICATION_MAX_OBJECTS = PUBLICATION_MAX_ASSET_OBJECTS + 1;

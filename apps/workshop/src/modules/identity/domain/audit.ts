@@ -1,7 +1,4 @@
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
@@ -32,16 +29,9 @@ const workshopSecurityAuditDataSchema = z.discriminatedUnion('action', [
   statusAuditDataSchema,
 ]);
 
-const currentEnvelopeSchema = createEnvelopeSchema(
-  WORKSHOP_SECURITY_AUDIT_SCHEMA_VERSION,
-  workshopSecurityAuditDataSchema,
-);
-
-export const workshopSecurityAuditCodec = createVersionedEnvelopeCodec({
+export const workshopSecurityAuditCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WORKSHOP_SECURITY_AUDIT_SCHEMA_VERSION,
   dataSchema: workshopSecurityAuditDataSchema,
-  persistedSchema: currentEnvelopeSchema,
-  migrate: (persisted) => persisted.data,
 });
 
 export type WorkshopSecurityAuditData = z.infer<typeof workshopSecurityAuditDataSchema>;

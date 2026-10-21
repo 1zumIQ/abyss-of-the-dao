@@ -7,7 +7,7 @@ import { Button } from '@daoyuan/ui/button';
 import { FolderOpen } from 'lucide-react';
 import { useId, type ChangeEvent, type ReactNode } from 'react';
 
-import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import { HelpHint } from '@/modules/shell/ui/HelpHint';
 
 import type { EphemeralFileSelection } from './useEphemeralFileSelection';

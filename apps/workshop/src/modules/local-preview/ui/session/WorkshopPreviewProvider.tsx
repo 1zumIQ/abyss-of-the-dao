@@ -77,6 +77,7 @@ export type {
 } from './failure-policy';
 export { isWorkshopTavernApplyPhaseDismissible };
 export type { WorkshopPreviewArtifactAuthorizationPort };
+export type { WorkshopPreviewPackageSelection };
 
 
 type WorkshopPreviewSessionPort = Readonly<{
