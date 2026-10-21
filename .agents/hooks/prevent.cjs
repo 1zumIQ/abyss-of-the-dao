@@ -41,7 +41,9 @@ process.stdin.on('end', () => {
 
   if (blockedCommand) {
     const suggestion = BLOCKED_COMMANDS[blockedCommand] || "Please use 'pnpm' instead.";
-    const reasonText = `The command '${blockedCommand}' is forbidden in this project. ${suggestion} (Attempted command: "${commandLine}")`;
+    const reasonText = blockedCommand === NESTING_LIMIT
+      ? `Shell scripts nested more than ${MAX_SHELL_DEPTH} levels deep cannot be checked for npm, npx, yarn or bun. Flatten the command and use 'pnpm'. (Attempted command: "${commandLine}")`
+      : `The command '${blockedCommand}' is forbidden in this project. ${suggestion} (Attempted command: "${commandLine}")`;
     const response = {
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
@@ -81,12 +83,14 @@ const HEREDOC_OPERATOR = /^<<(-?)[ \t]*(\\?)(['"]?)([A-Za-z0-9_.-]+)\3/;
 const REDIRECTION = /^(\d*|&)(>>?|<<<|<>|<|>&|<&|>\|)/;
 const BARE_REDIRECTION = /^(\d*|&)(>>?|<<<|<>|<|>&|<&|>\|)$/;
 const MAX_SHELL_DEPTH = 3;
+// Returned for a nested script beyond MAX_SHELL_DEPTH, which is denied unchecked.
+const NESTING_LIMIT = Symbol('nesting limit');
 
 /**
  * Checks if the given command line attempts to execute any forbidden command.
  * @param {string} commandLine 
- * @param {number} [depth] Nesting level of `sh -c` scripts being checked.
- * @returns {string|null} The name of the blocked command if found, otherwise null.
+ * @param {number} [depth] Nesting level of `sh -c`, `eval` and `env -S` scripts being checked.
+ * @returns {string|symbol|null} The name of the blocked command, NESTING_LIMIT, or null.
  */
 function checkBlockedCommand(commandLine, depth = 0) {
   for (const words of splitCommandSegments(commandLine)) {
@@ -99,7 +103,8 @@ function checkBlockedCommand(commandLine, depth = 0) {
 /**
  * Splits a shell command line into simple commands, each a list of words.
  * Newlines, `;`, `&`, `|`, subshells, `$(...)` and backticks start new
- * commands; quotes group words; comments and heredoc bodies are skipped.
+ * commands; quotes group words; comments are skipped, and so are heredoc
+ * bodies unless a shell runs them or they hold substitutions.
  * @param {string} commandLine
  * @returns {string[][]}
  */
@@ -109,6 +114,8 @@ function splitCommandSegments(commandLine) {
   const outer = [];
   const modes = ['shell'];
   const heredocs = [];
+  // Indexes of segments whose output a single `|` feeds to the next one.
+  const pipedSegments = new Set();
   let words = [];
   let word = '';
   let inWord = false;
@@ -138,11 +145,21 @@ function splitCommandSegments(commandLine) {
     inWord = true;
     modes.pop();
   };
-  // Heredoc bodies are data, except that an unquoted delimiter still runs
-  // the body's $(...) and backtick substitutions.
+  // Whether the heredoc's command, or one it pipes into, is a shell that
+  // reads its script from stdin.
+  const feedsShell = segmentIndex => {
+    for (let index = segmentIndex; index < segments.length; index++) {
+      if (readsScriptFromStdin(segments[index])) return true;
+      if (!pipedSegments.has(index)) return false;
+    }
+    return false;
+  };
+  // Heredoc bodies are data, except that a shell reading one runs it as a
+  // script and an unquoted delimiter still runs the body's $(...) and
+  // backtick substitutions.
   const skipHeredocBodies = newlineIndex => {
     let position = newlineIndex + 1;
-    for (const { delimiter, stripTabs, quoted } of heredocs.splice(0)) {
+    for (const { delimiter, stripTabs, quoted, segmentIndex } of heredocs.splice(0)) {
       const body = [];
       while (position < commandLine.length) {
         let lineEnd = commandLine.indexOf('\n', position);
@@ -151,6 +168,10 @@ function splitCommandSegments(commandLine) {
         position = lineEnd + 1;
         if ((stripTabs ? line.replace(/^\t+/, '') : line) === delimiter) break;
         body.push(line);
+      }
+      if (feedsShell(segmentIndex)) {
+        segments.push(...splitCommandSegments(body.join('\n')));
+        continue;
       }
       if (quoted) continue;
       // A substitution may span several body lines.
@@ -205,7 +226,8 @@ function splitCommandSegments(commandLine) {
       // `<<<` is a here-string, not a heredoc.
       const [operator, dash, backslash, quote, delimiter] = HEREDOC_OPERATOR.exec(commandLine.slice(i));
       endWord();
-      heredocs.push({ delimiter, stripTabs: dash === '-', quoted: Boolean(backslash || quote) });
+      // The heredoc's command is the segment being read, pushed at this index.
+      heredocs.push({ delimiter, stripTabs: dash === '-', quoted: Boolean(backslash || quote), segmentIndex: segments.length });
       i += operator.length - 1;
     } else if (ch === '\n') {
       endSegment();
@@ -216,6 +238,7 @@ function splitCommandSegments(commandLine) {
       inWord = true;
     } else if (SEGMENT_SEPARATORS.has(ch)) {
       endSegment();
+      if (ch === '|' && next !== '|' && commandLine[i - 1] !== '|') pipedSegments.add(segments.length - 1);
     } else if (ch === '$' && next === '(') {
       i++;
       openSubstitution('substitution');
@@ -296,14 +319,25 @@ function readEnvSplitString(word, next) {
 }
 
 /**
- * Resolves the executable of one simple command past redirections,
+ * Returns the command name of an executable word, without its directory.
+ * @param {string} word
+ * @returns {string}
+ */
+function commandName(word) {
+  return word.slice(word.lastIndexOf('/') + 1);
+}
+
+/**
+ * Locates the executable of one simple command past redirections,
  * assignments, prefix words and wrappers such as `env` or `sudo` with their
- * options, and checks `sh -c` scripts.
+ * options. An `env -S` split string replaces the words being resolved.
  * @param {string[]} words
  * @param {number} depth
- * @returns {string|null}
+ * @returns {{words: string[], index: number, depth: number, tooDeep?: boolean}}
+ *   The words resolved, the executable's index in them or -1, and the
+ *   nesting depth reached.
  */
-function findBlockedExecutable(words, depth) {
+function locateExecutable(words, depth) {
   let wrapper = null;
   // Options of the wrapper being skipped whose value is the next word.
   let wrapperOptions = null;
@@ -318,9 +352,9 @@ function findBlockedExecutable(words, depth) {
     if (wrapperOptions && word.startsWith('-')) {
       const splitString = wrapper === 'env' ? readEnvSplitString(word, words[i + 1]) : null;
       if (splitString) {
-        if (depth >= MAX_SHELL_DEPTH) return null;
+        if (depth >= MAX_SHELL_DEPTH) return { words, index: -1, depth, tooDeep: true };
         const rest = words.slice(i + (splitString.consumesNext ? 2 : 1));
-        return findBlockedExecutable(['env', ...splitCommandSegments(splitString.value).flat(), ...rest], depth + 1);
+        return locateExecutable(['env', ...splitCommandSegments(splitString.value).flat(), ...rest], depth + 1);
       }
       if (word === '--') wrapperOptions = null;
       else if (wrapperOptions.has(word)) i++;
@@ -328,21 +362,71 @@ function findBlockedExecutable(words, depth) {
     }
     if (wrapperOptions && /^\d+(\.\d+)?[smhd]?$/.test(word)) continue;
 
-    const name = word.slice(word.lastIndexOf('/') + 1);
+    const name = commandName(word);
     if (WRAPPER_COMMANDS.has(name)) {
       wrapper = name;
       wrapperOptions = WRAPPER_COMMANDS.get(name);
       continue;
     }
-    if (Object.hasOwn(BLOCKED_COMMANDS, name)) return name;
-
-    if (SHELL_COMMANDS.has(name) && depth < MAX_SHELL_DEPTH) {
-      const scriptFlag = words.findIndex((arg, index) => index > i && /^-[a-z]*c[a-z]*$/.test(arg));
-      if (scriptFlag !== -1 && words[scriptFlag + 1] !== undefined) {
-        return checkBlockedCommand(words[scriptFlag + 1], depth + 1);
-      }
-    }
-    return null;
+    return { words, index: i, depth };
   }
-  return null;
+  return { words, index: -1, depth };
+}
+
+/**
+ * Checks one simple command: its executable, the script of `sh -c`, and the
+ * arguments of `eval`, which it runs as a shell command.
+ * @param {string[]} words
+ * @param {number} depth
+ * @returns {string|symbol|null}
+ */
+function findBlockedExecutable(words, depth) {
+  const located = locateExecutable(words, depth);
+  if (located.tooDeep) return NESTING_LIMIT;
+  if (located.index === -1) return null;
+
+  const { index } = located;
+  const resolved = located.words;
+  const name = commandName(resolved[index]);
+  if (Object.hasOwn(BLOCKED_COMMANDS, name)) return name;
+
+  let script = null;
+  if (name === 'eval') {
+    script = resolved.slice(index + 1).join(' ');
+  } else if (SHELL_COMMANDS.has(name)) {
+    const scriptFlag = resolved.findIndex((arg, position) => position > index && /^-[a-z]*c[a-z]*$/.test(arg));
+    if (scriptFlag !== -1 && resolved[scriptFlag + 1] !== undefined) script = resolved[scriptFlag + 1];
+  }
+  if (script === null) return null;
+  if (located.depth >= MAX_SHELL_DEPTH) return NESTING_LIMIT;
+  return checkBlockedCommand(script, located.depth + 1);
+}
+
+/**
+ * Whether a simple command is a shell that reads its script from stdin: no
+ * `-c` script and no script file operand, or an explicit `-s`.
+ * @param {string[]} words
+ * @returns {boolean}
+ */
+function readsScriptFromStdin(words) {
+  const { words: resolved, index } = locateExecutable(words, 0);
+  if (index === -1 || !SHELL_COMMANDS.has(commandName(resolved[index]))) return false;
+  for (let i = index + 1; i < resolved.length; i++) {
+    const arg = resolved[i];
+    if (REDIRECTION.test(arg)) {
+      if (BARE_REDIRECTION.test(arg)) i++;
+      continue;
+    }
+    if (/^-[a-z]*c[a-z]*$/.test(arg)) return false;
+    if (/^-[a-z]*s[a-z]*$/.test(arg)) return true;
+    // After `--`, a following word is the script file.
+    if (arg === '--') return resolved[i + 1] === undefined;
+    // -o and -O take an option name.
+    if (/^[-+][oO]$/.test(arg)) {
+      i++;
+      continue;
+    }
+    if (!arg.startsWith('-') && !arg.startsWith('+')) return false;
+  }
+  return true;
 }

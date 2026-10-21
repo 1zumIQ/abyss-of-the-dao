@@ -83,7 +83,17 @@ const deniedCommands = [
   "/usr/bin/env -i -S 'npx tsc'",
   "cat <<EOF\n$(\nnpm --version\n)\nEOF",
   "cat <<EOF\n`\nyarn --version\n`\nEOF",
-  "cat <<EOF\nversion: $(echo\n  $(bun --version))\nEOF"
+  "cat <<EOF\nversion: $(echo\n  $(bun --version))\nEOF",
+  "bash <<'EOF'\nnpm install\nEOF",
+  "sh -s -- --flag <<'EOF'\nnpx tsc\nEOF",
+  "bash -e <<\\EOF\ncd apps\nyarn add x\nEOF",
+  "cat <<'EOF' | bash\nnpm ci\nEOF",
+  "sudo -u root bash <<'EOF'\nnpm install\nEOF",
+  "eval 'npm install'",
+  "eval \"cd apps; npx tsc\"",
+  "builtin eval npm test",
+  "bash -c \"bash -c 'bash -c \\\"bash -c npm\\\"'\"",
+  "eval 'eval \"eval \\\"eval npm\\\"\"'"
 ];
 for (const command of deniedCommands) {
   expectDenyShape(runHook(command));
@@ -107,6 +117,13 @@ const allowedCommands = [
   "env -S 'pnpm --version'",
   "env -u npm pnpm test",
   "cat <<'EOF'\n$(\nnpm --version\n)\nEOF",
+  "bash script.sh <<'EOF'\nnpm install\nEOF",
+  "bash -- script.sh <<'EOF'\nnpm install\nEOF",
+  "cat <<'EOF' > setup.sh\nnpm install\nEOF\nbash -n setup.sh",
+  "cat <<'EOF' | grep npm\nnpm install\nEOF",
+  "bash <<'EOF'\npnpm install\nEOF",
+  "eval 'pnpm install'",
+  "bash -c \"bash -c 'pnpm test'\"",
   "constructor --version"
 ];
 for (const command of allowedCommands) {
