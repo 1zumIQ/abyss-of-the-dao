@@ -27,8 +27,6 @@ import {
   type TavernJsonImportModeV1,
 } from './tavern-json-import';
 
-export const draftEntryTypeSchemaV1 = z.enum(['worldbook', 'character', 'regex']);
-
 const draftMutationBodySchemaV1 = z.object({
   expectedRevision: z.number().int().nonnegative().safe(),
 });
@@ -289,7 +287,7 @@ function importedRegexLocalId(
   return localId;
 }
 
-export type ImportedDraftEntries = Readonly<{
+type ImportedDraftEntries = Readonly<{
   draft: ReadonlyAuthoringDraftDataV2;
   createdEntryIds: readonly string[];
   deletedEntryIds: readonly string[];
@@ -416,7 +414,7 @@ export function withEntryRecursionDisabled(entry: DraftEntryV1): DraftEntryV1 {
 
 export function createDraftEntry(
   current: ReadonlyAuthoringDraftDataV2,
-  input: Readonly<{ type: z.infer<typeof draftEntryTypeSchemaV1>; label: string }>,
+  input: Readonly<{ type: DraftEntryV1['type']; label: string }>,
   identities: DraftEntryIdentityFactory,
 ): Readonly<{ draft: ReadonlyAuthoringDraftDataV2; entryId: string }> {
   const entryId = entryIdSchema.parse(identities.entryId());
@@ -534,13 +532,6 @@ export function convertDraftEntry(
     ...current,
     entries: { ...current.entries, [entryId]: withDefaultCharacterNameKey(converted) },
   };
-}
-
-export function deleteDraftEntry(
-  current: ReadonlyAuthoringDraftDataV2,
-  entryId: string,
-): ReadonlyAuthoringDraftDataV2 {
-  return deleteDraftEntries(current, [entryId]);
 }
 
 export function deleteDraftEntries(

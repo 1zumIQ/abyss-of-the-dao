@@ -31,7 +31,7 @@ import {
 const URL_SCHEME_PATTERN = /^[A-Za-z][A-Za-z\d+.-]*:/u;
 const MAX_RESOURCE_ANALYSIS_FINDINGS = 2_048;
 
-export type SnapshotResourceAnalysis = Readonly<{
+type SnapshotResourceAnalysis = Readonly<{
   findings: readonly ValidationRuleFindingV1[];
   referencedAssetIds: ReadonlySet<string>;
   complete: boolean;

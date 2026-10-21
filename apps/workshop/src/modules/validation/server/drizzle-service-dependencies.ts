@@ -23,7 +23,7 @@ const releaseAuthoringSnapshotDecoder = Object.freeze({
 });
 
 /** Shared Drizzle adapters; callers choose which ruleset capability to add. */
-export function createDrizzleWorkshopValidationServiceDependencies(
+export function createDrizzleValidationPorts(
   environment: Readonly<Record<string, string | undefined>>,
   runDatabaseOperation: WorkshopDatabaseExecutor = withWorkshopDb,
 ): Omit<

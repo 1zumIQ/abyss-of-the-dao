@@ -63,7 +63,7 @@ function equalHash(actual: string, expected: string): boolean {
     && timingSafeEqual(actualBytes, expectedBytes);
 }
 
-export type EncodedValidationSnapshot = Readonly<{
+type EncodedValidationSnapshot = Readonly<{
   envelope: typeof validationSnapshotEnvelopeSchemaV2['_output'];
   canonicalJson: string;
   snapshotHash: string;
@@ -169,7 +169,7 @@ export type ValidationSnapshotIdentity = z.infer<typeof validationSnapshotIdenti
  * snapshot row's own relational columns without a name collision: `envelope*`
  * names the copy inside the envelope, `snapshot*` names the row column.
  */
-export type ValidationSnapshotIdentityRowKey =
+type ValidationSnapshotIdentityRowKey =
   `envelope${Capitalize<keyof ValidationSnapshotIdentity & string>}`;
 
 type ValidationSnapshotIdentityField = Readonly<{
@@ -193,7 +193,7 @@ function identityRowKey(
   return `envelope${capitalized}` as ValidationSnapshotIdentityRowKey;
 }
 
-export type ValidationSnapshotIdentitySelection = Readonly<
+type ValidationSnapshotIdentitySelection = Readonly<
   Record<ValidationSnapshotIdentityRowKey, SQL<unknown>>
 >;
 

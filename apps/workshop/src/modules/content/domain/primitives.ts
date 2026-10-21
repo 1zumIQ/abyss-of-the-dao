@@ -59,6 +59,4 @@ export const entryIdSchema = z.string().regex(
 );
 
 export type BlobId = z.infer<typeof blobIdSchema>;
-export type Sha256 = z.infer<typeof sha256Schema>;
 export type AssetId = z.infer<typeof assetIdSchema>;
-export type EntryId = z.infer<typeof entryIdSchema>;

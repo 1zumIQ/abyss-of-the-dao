@@ -27,7 +27,7 @@ import {
 const RELATIONS_SLICE = [{ kind: 'relations', itemKey: '' }] as const satisfies
   readonly AuthoringDraftSliceAddressV2[];
 
-export type WorkshopDraftRelationsMutationOptions = Readonly<{
+type WorkshopDraftRelationsMutationOptions = Readonly<{
   relationCatalog?: WorkshopAuthoringRelationCatalog<WorkshopDatabaseTransaction>;
 }>;
 

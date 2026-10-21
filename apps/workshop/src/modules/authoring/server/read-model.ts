@@ -21,7 +21,7 @@ import { MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES } from '@/platform/browser-jso
 export const WORKSHOP_AUTHORING_READ_RESPONSE_MAX_BYTES =
   MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES;
 
-export type WorkshopAuthoringReadModelErrorCode =
+type WorkshopAuthoringReadModelErrorCode =
   | 'AUTHORING_READ_MODEL_INTEGRITY_FAILED'
   | 'AUTHORING_SECTION_TOO_LARGE';
 

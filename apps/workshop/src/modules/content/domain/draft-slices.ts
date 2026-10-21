@@ -14,7 +14,7 @@ import {
 } from './draft';
 import { entryIdSchema, normalizedTextSchema } from './primitives';
 
-export const AuthoringDraftSliceSchemaVersion = 2 as const;
+const AuthoringDraftSliceSchemaVersion = 2 as const;
 
 const fixedDraftSliceKindSchema = z.enum([
   'basic',
@@ -24,7 +24,7 @@ const fixedDraftSliceKindSchema = z.enum([
   'assets',
 ]);
 
-export const authoringDraftSliceAddressSchemaV1 = z.discriminatedUnion('kind', [
+const authoringDraftSliceAddressSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: fixedDraftSliceKindSchema,
     itemKey: z.literal(''),
@@ -61,10 +61,6 @@ export const authoringDraftSliceCodec = createVersionedEnvelopeCodec({
   persistedSchema: z.union([authoringDraftSliceEnvelopeSchemaV1, createEnvelopeSchema(2, authoringDraftSliceDataSchemaV1)]),
   migrate: (persisted) => persisted.data,
 });
-
-export type AuthoringDraftSliceAddressV1 = z.infer<
-  typeof authoringDraftSliceAddressSchemaV1
->;
 
 export type AuthoringDraftSliceDataV1 = z.infer<
   typeof authoringDraftSliceDataSchemaV1

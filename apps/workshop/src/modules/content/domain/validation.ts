@@ -11,46 +11,28 @@ import {
   sha256Schema,
 } from './primitives';
 
-export const ValidationReportSchemaVersion = 1 as const;
+const ValidationReportSchemaVersion = 1 as const;
 
-export const validationAreaSchema = z.enum([
-  'package',
-  'entries',
-  'assets',
-  'styles',
-  'relations',
-  'readme',
-  'version',
-]);
-
-export const packageValidationTargetSchema = z.strictObject({ kind: z.literal('package') });
-export const relationValidationTargetSchema = z.strictObject({
+const packageValidationTargetSchema = z.strictObject({ kind: z.literal('package') });
+const relationValidationTargetSchema = z.strictObject({
   kind: z.literal('relation'),
   relation: z.enum(['dependency', 'conflict']),
   targetId: labelSchema,
 });
-export const entryValidationTargetSchema = z.strictObject({
+const entryValidationTargetSchema = z.strictObject({
   kind: z.literal('entry'),
   entryId: entryIdSchema,
 });
-export const assetValidationTargetSchema = z.strictObject({
+const assetValidationTargetSchema = z.strictObject({
   kind: z.literal('asset'),
   assetId: assetIdSchema,
 });
-export const fileValidationTargetSchema = z.strictObject({
+const fileValidationTargetSchema = z.strictObject({
   kind: z.literal('file'),
   path: labelSchema,
 });
 
-export const validationTargetSchema = z.discriminatedUnion('kind', [
-  packageValidationTargetSchema,
-  relationValidationTargetSchema,
-  entryValidationTargetSchema,
-  assetValidationTargetSchema,
-  fileValidationTargetSchema,
-]);
-
-export const textRangeSchema = z.strictObject({
+const textRangeSchema = z.strictObject({
   start: z.strictObject({
     line: z.number().int().positive(),
     column: z.number().int().positive(),
@@ -128,7 +110,7 @@ export const reviewFeedbackSchemaV1 = z.strictObject({
   relatedLocators: z.array(validationLocatorSchemaV1),
 });
 
-export const validationRunFailureSchemaV1 = z.strictObject({
+const validationRunFailureSchemaV1 = z.strictObject({
   code: z.string().regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/),
   message: labelSchema,
   retryable: z.boolean(),
@@ -142,7 +124,7 @@ const validationReportBaseShape = {
   rulesetVersion: labelSchema,
 } as const;
 
-export const validationReportDataSchemaV1 = z.discriminatedUnion('status', [
+const validationReportDataSchemaV1 = z.discriminatedUnion('status', [
   z.object({
     ...validationReportBaseShape,
     status: z.literal('completed'),
@@ -155,7 +137,7 @@ export const validationReportDataSchemaV1 = z.discriminatedUnion('status', [
   }),
 ]);
 
-export const validationReportEnvelopeSchemaV1 = createEnvelopeSchema(
+const validationReportEnvelopeSchemaV1 = createEnvelopeSchema(
   ValidationReportSchemaVersion,
   validationReportDataSchemaV1,
 );
@@ -170,4 +152,3 @@ export const validationReportCodec = createVersionedEnvelopeCodec({
 export type ValidationLocatorV1 = z.infer<typeof validationLocatorSchemaV1>;
 export type ValidationFindingV1 = z.infer<typeof validationFindingSchemaV1>;
 export type ReviewFeedbackV1 = z.infer<typeof reviewFeedbackSchemaV1>;
-export type ValidationReportDataV1 = z.infer<typeof validationReportDataSchemaV1>;

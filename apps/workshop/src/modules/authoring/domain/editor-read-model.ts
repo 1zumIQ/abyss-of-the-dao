@@ -76,7 +76,7 @@ const validationIdentityShapeV1 = {
   queuedAt: timestampSchema,
 } as const;
 
-export const workshopAuthoringValidationReadModelSchemaV1 = z.discriminatedUnion('status', [
+const workshopAuthoringValidationReadModelSchemaV1 = z.discriminatedUnion('status', [
   z.strictObject({
     ...validationIdentityShapeV1,
     status: z.literal('queued'),
@@ -177,18 +177,18 @@ export const workshopAuthoringValidationFindingsPageSchemaV1 = z.object({
   nextOffset: z.number().int().nonnegative().safe().nullable(),
 });
 
-export const workshopAuthoringSubmissionDescriptorSchemaV1 = z.strictObject({
+const workshopAuthoringSubmissionDescriptorSchemaV1 = z.strictObject({
   submissionId: submissionIdSchema,
   version: packageVersionSchema,
   submittedAt: timestampSchema,
 });
 
-export const workshopAuthoringRejectionSchemaV1 = z.strictObject({
+const workshopAuthoringRejectionSchemaV1 = z.strictObject({
   reason: z.string().min(1),
   feedback: z.array(reviewFeedbackSchemaV1),
 });
 
-export const workshopAuthoringPublicationSchemaV1 = z.strictObject({
+const workshopAuthoringPublicationSchemaV1 = z.strictObject({
   releasePublicationId: releasePublicationIdSchema,
   version: packageVersionSchema,
   status: z.enum(['pending', 'running', 'failed', 'succeeded']),
@@ -197,10 +197,10 @@ export const workshopAuthoringPublicationSchemaV1 = z.strictObject({
   updatedAt: timestampSchema,
 });
 
-export const workshopAuthoringEditorStageSchemaV1 =
+const workshopAuthoringEditorStageSchemaV1 =
   workshopAuthoringDashboardStageSchemaV1.exclude(['validating', 'removed']);
 
-export const workshopAuthoringEditorPermissionsSchemaV1 = z.strictObject({
+const workshopAuthoringEditorPermissionsSchemaV1 = z.strictObject({
   canEdit: z.boolean(),
   canValidate: z.boolean(),
   canSubmit: z.boolean(),
