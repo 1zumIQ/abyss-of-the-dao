@@ -7,23 +7,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV,
   resolveWorkshopDymodPublicKeyRegistry,
-  workshopDymodPublicKeyRegistryEnvFileHints,
 } from './workshop-dymod-public-key-registry';
 
 const REGISTRY_KEY = WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV;
-
-describe('workshopDymodPublicKeyRegistryEnvFileHints', () => {
-  it('maps each channel to its scripts and workshop env files', () => {
-    expect(workshopDymodPublicKeyRegistryEnvFileHints('preview')).toEqual([
-      'apps/scripts/.env.preview.local',
-      'apps/workshop/.env.cloudflare.preview',
-    ]);
-    expect(workshopDymodPublicKeyRegistryEnvFileHints('prod')).toEqual([
-      'apps/scripts/.env.production.local',
-      'apps/workshop/.env.cloudflare.production',
-    ]);
-  });
-});
 
 describe('resolveWorkshopDymodPublicKeyRegistry', () => {
   const originalEnvValue = process.env[REGISTRY_KEY];

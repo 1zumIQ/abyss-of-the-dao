@@ -80,6 +80,7 @@ import {
 } from '../domain';
 import { diagnoseTavernHostFailure, WorkshopTavernHostError } from '../shared/diagnostics';
 import { reportWorkshopTavernFailure } from '../runtime/console-diagnostics';
+import type { WorkshopRuntimeEntity } from '../runtime/content';
 
 const SOURCE_TARGET_APPLY_HASH_DOMAIN =
   'daoyuan.workshop.tavern.source-target-apply.v1';
@@ -739,17 +740,6 @@ function validateRecoverableInventory(
   return true;
 }
 
-export type WorkshopTavernRuntimeEntity = Readonly<{
-  packageId: string;
-  packageDisplayName: string;
-  version: string;
-  entryId: string;
-  kind: 'worldbook' | 'character';
-  displayName: string;
-  primaryKeys: readonly string[];
-  images: readonly ImageV2[];
-}>;
-
 export class WorkshopTavernRuntimeEntitiesInvalidError extends Error {
   constructor() {
     super('Workshop Tavern runtime entities are invalid');
@@ -758,7 +748,7 @@ export class WorkshopTavernRuntimeEntitiesInvalidError extends Error {
 }
 
 export type WorkshopTavernRuntimeContent = Readonly<{
-  entities: readonly WorkshopTavernRuntimeEntity[];
+  entities: readonly WorkshopRuntimeEntity[];
   enabledBuiltinEntryUids: readonly number[];
   worldbookNames: readonly string[];
 }>;
@@ -793,7 +783,7 @@ export async function readWorkshopTavernRuntimeContent(
   }
 
   const { entries, releases } = inventoryIndex;
-  const entities: WorkshopTavernRuntimeEntity[] = [];
+  const entities: WorkshopRuntimeEntity[] = [];
   for (const entry of worldbook.entries) {
     if (!entry.enabled || isControlEntry(entry)) continue;
     const identity = managedIdentityForWorldbookEntry(entry, inventoryIndex);
