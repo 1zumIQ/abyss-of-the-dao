@@ -25,12 +25,21 @@ export class WorkshopRegistrySnapshotUnavailableError extends Error {
   readonly code = 'WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE' as const;
   failureId?: string;
   readonly reportedByServer: boolean;
+  diagnostic?: {
+    phase: 'descriptor-fetch' | 'descriptor-read' | 'descriptor-verify'
+      | 'index-fetch' | 'index-read' | 'index-verify';
+    descriptorBytes?: number;
+    expectedIndexBytes?: number;
+    indexBytes?: number;
+    httpStatus?: number;
+    deadlineMs?: number;
+  };
 
   constructor(
     readonly reason: WorkshopRegistrySnapshotFailureReason = 'UNKNOWN',
     options?: ErrorOptions & Readonly<{ failureId?: string | null }>,
   ) {
-    super('Workshop Registry content is temporarily unavailable', options);
+    super(`Workshop Registry content is temporarily unavailable: ${reason}`, options);
     this.name = 'WorkshopRegistrySnapshotUnavailableError';
     this.failureId = options?.failureId ?? undefined;
     this.reportedByServer = Boolean(options?.failureId);

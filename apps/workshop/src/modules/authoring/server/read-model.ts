@@ -28,13 +28,16 @@ export type WorkshopAuthoringReadModelErrorCode =
 const workshopAuthoringReadModelErrorIdentities = new WeakSet<object>();
 
 export class WorkshopAuthoringReadModelError extends Error {
+  readonly releasePublicationId: string | undefined;
+
   constructor(
     readonly code: WorkshopAuthoringReadModelErrorCode,
     message: string,
-    options?: ErrorOptions,
+    options?: ErrorOptions & Readonly<{ releasePublicationId?: string }>,
   ) {
     super(message, options);
     this.name = 'WorkshopAuthoringReadModelError';
+    this.releasePublicationId = options?.releasePublicationId;
     workshopAuthoringReadModelErrorIdentities.add(this);
   }
 }

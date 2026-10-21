@@ -66,7 +66,12 @@ describe('validation snapshot identity projection', () => {
     // would turn this shape into an accepted one.
     expect(() => decodeValidationSnapshotIdentity(selection({
       envelopeRevision: '7',
-    }))).toThrow(expect.objectContaining({ code: 'SNAPSHOT_LINEAGE_MISMATCH' }));
+    }))).toThrow(expect.objectContaining({
+      code: 'SNAPSHOT_LINEAGE_MISMATCH',
+      cause: expect.objectContaining({
+        issues: expect.arrayContaining([expect.objectContaining({ path: ['revision'] })]),
+      }),
+    }));
   });
 
   it.each([

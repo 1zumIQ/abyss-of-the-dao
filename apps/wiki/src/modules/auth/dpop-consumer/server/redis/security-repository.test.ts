@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, type Mocked } from 'vitest';
 
 import { WIKI_APPLAUSE_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
+import { z } from 'zod';
 import type { RedisStore } from '@/platform/redis/server';
 import {
   DPOP_RATE_LIMIT_SCRIPT,
@@ -69,6 +70,6 @@ describe('Redis DPoP replay and rate-limit repository', () => {
       'b'.repeat(64),
       120,
       60,
-    )).rejects.toThrow('DPoP security store unavailable');
+    )).rejects.toMatchObject({ message: 'DPoP security store unavailable', cause: expect.any(z.ZodError) });
   });
 });

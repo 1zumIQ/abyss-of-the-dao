@@ -463,7 +463,7 @@ describe('Registry immutable canonical object publisher', () => {
     expect(harness.objects.get(pathname)?.bytes).toEqual(verified.identity.bytes);
   });
 
-  it('rethrows the original PUT failure when no immutable object exists', async () => {
+  it('preserves the original PUT failure when no immutable object exists', async () => {
     const verified = await verifiedIndex();
     const harness = createPublicStore('reject');
 
@@ -472,6 +472,14 @@ describe('Registry immutable canonical object publisher', () => {
       pathname: indexPathname(verified),
       verifiedIndex: verified,
     })).rejects.toBe(harness.rejection);
+
+    const providerFailure = { code: 'R2_UNAVAILABLE', retryable: true };
+    harness.put.mockRejectedValueOnce(providerFailure);
+    await expect(publishRegistryIndexObjectV1({
+      store: harness.store,
+      pathname: indexPathname(verified),
+      verifiedIndex: verified,
+    })).rejects.toMatchObject({ cause: providerFailure });
   });
 
   it('fails closed when the provider conflict resolves to different bytes', async () => {

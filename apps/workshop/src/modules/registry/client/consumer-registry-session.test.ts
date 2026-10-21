@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as registryDomain from '@/modules/registry/domain';
 
 import {
   decodeRegistryIndexWire,
@@ -84,6 +85,28 @@ function acceptance(
 }
 
 describe('WorkshopConsumerRegistrySession', () => {
+  it('reports unexpected query failures with the verified Index size and original cause', async () => {
+    const fixed = acceptance();
+    const cause = new TypeError('Registry projection failed');
+    const createQuery = registryDomain.createPublicIndexQuery;
+    vi.spyOn(registryDomain, 'createPublicIndexQuery').mockImplementationOnce((...args) => ({
+      ...createQuery(...args),
+      getConsumerPackagePage: () => { throw cause; },
+    }));
+    const session = createWorkshopConsumerRegistrySession({
+      createSnapshotClient: () => ({ load: async () => fixed }),
+      now: () => createdAt + 1,
+    });
+    const failure = await session.consumerRegistry.query({
+      kind: 'latest-package', packageId: 'dlc:daoyuan.fixture',
+    }).catch((error: unknown) => error);
+    expect(failure).toMatchObject({
+      workerCode: 'INTERNAL', cause,
+      diagnostic: { queryKind: 'latest-package', packageCount: 0, cardManifestCount: 0, indexBytes: 3 },
+    });
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(expect.any(String), failure);
+  });
+
   it('eagerly pins one verified handle without loading Preview content', async () => {
     let now = createdAt + 1;
     const fixed = acceptance();

@@ -557,8 +557,9 @@ export class WorkshopValidationError extends Error {
   constructor(
     readonly code: z.infer<typeof workshopValidationErrorCodeSchema>,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopValidationError';
   }
 }

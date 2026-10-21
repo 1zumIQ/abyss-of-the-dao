@@ -282,6 +282,14 @@ describe('Workshop preview Session Registry transfer integration', () => {
     expect(error).toMatchObject({
       stage: 'worker-bootstrap',
       workerFailure: expect.objectContaining({ code: 'REGISTRY_INVALID' }),
+      cause: {
+        cause: {
+          cause: {
+            message: expect.stringContaining('INDEX_INTEGRITY_INVALID'),
+            cause: expect.any(Error),
+          },
+        },
+      },
     });
     expect(session.getRegistrySnapshotSource()).toBeNull();
     session.dispose();

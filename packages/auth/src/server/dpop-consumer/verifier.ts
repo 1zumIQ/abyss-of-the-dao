@@ -50,7 +50,7 @@ const dpopExchangeProofPayloadSchema = dpopProofBasePayloadSchema.strict();
 export type DpopProofVerification =
   | Readonly<{ kind: 'verified'; jkt: string; proofId: string }>
   | Readonly<{ kind: 'invalid' }>
-  | Readonly<{ kind: 'unavailable' }>;
+  | Readonly<{ kind: 'unavailable'; cause?: unknown }>;
 
 export type DpopConsumerAuthentication =
   | Readonly<{
@@ -61,7 +61,7 @@ export type DpopConsumerAuthentication =
       tokenExpiresAt: number;
     }>
   | Readonly<{ kind: 'unauthorized' }>
-  | Readonly<{ kind: 'unavailable' }>;
+  | Readonly<{ kind: 'unavailable'; cause?: unknown }>;
 
 function sameDigest(left: string, right: string): boolean {
   if (
@@ -164,8 +164,8 @@ async function verifyProof(input: Readonly<{
         proofId: proof.data.jti,
         ttlSeconds: input.policy.proofReplayTtlSeconds,
       });
-    } catch {
-      return { kind: 'unavailable' };
+    } catch (cause) {
+      return { kind: 'unavailable', cause };
     }
     return claimed
       ? { kind: 'verified', jkt, proofId: proof.data.jti }
@@ -259,7 +259,7 @@ export async function authenticateDpopConsumerRequest(
     clock: input.clock,
   });
   if (proof.kind !== 'verified') return proof.kind === 'unavailable'
-    ? { kind: 'unavailable' }
+    ? { kind: 'unavailable', cause: proof.cause }
     : { kind: 'unauthorized' };
   return {
     kind: 'authenticated',

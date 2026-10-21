@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { setWorkshopClientRemoteReporter } from '@/platform/observability/browser-reporter';
 
 import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
@@ -30,7 +31,7 @@ import {
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
   type WorkshopTavernApplyWorkerRequestV1,
-  type WorkshopTavernApplyWorkerResponseV1,
+  type WorkshopTavernApplyWorkerResponseV2,
 } from '@/modules/local-preview/worker/tavern-apply-protocol';
 
 import {
@@ -39,6 +40,7 @@ import {
   WorkshopPreviewSessionTerminatedError,
   WorkshopPreviewWorkerActionError,
   WorkshopPreviewWorkerProtocolError,
+  WorkshopPreviewWorkerRuntimeError,
   WorkshopPreviewImportError,
 } from './errors';
 import {
@@ -226,7 +228,7 @@ function createFakeWorker() {
       });
       for (const listener of messages) listener(event);
     },
-    emitTavernApply(response: WorkshopTavernApplyWorkerResponseV1): void {
+    emitTavernApply(response: WorkshopTavernApplyWorkerResponseV2): void {
       const event = new MessageEvent('message', {
         data: workshopTavernApplyWorkerResponseCodec.encode(response),
       });
@@ -281,7 +283,7 @@ function responseFor(
 
 function tavernApplyResponseFor(
   request: WorkshopTavernApplyWorkerRequestV1,
-): WorkshopTavernApplyWorkerResponseV1 {
+): WorkshopTavernApplyWorkerResponseV2 {
   return {
     source: 'daoyuan-workshop-tavern-apply-worker',
     type: 'apply-plan',
@@ -378,7 +380,18 @@ describe('Workshop preview client session', () => {
         : { category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null, exception },
     });
     await expect(action).rejects.toBeInstanceOf(WorkshopPreviewWorkerActionError);
-    if (!expired) await expect(action).rejects.toMatchObject({ cause: exception });
+    if (!expired) await expect(action).rejects.toMatchObject({
+      cause: exception,
+      workload: {
+        requestKind: 'set-package-intent',
+        projectionAtFailure: {
+          kind: initial.projection.kind,
+          graphNodeCount: initial.projection.graph.nodes.length,
+          graphEdgeCount: initial.projection.graph.edges.length,
+          packageCount: initial.projection.packages.length,
+        },
+      },
+    });
     const failed = session.getSnapshot();
     expect(failed.analysis.reason).toBe(expired ? 'snapshot-expired' : 'check-incomplete');
     expect(failed.readOnly).toBe(expired);
@@ -1151,6 +1164,9 @@ describe('Workshop preview client session', () => {
         await expect(start).rejects.toBeInstanceOf(
           WorkshopPreviewBootstrapError,
         );
+        await expect(start).rejects.toMatchObject({
+          cause: { workload: { requestKind: 'bootstrap-registry', inputBytes: 4 } },
+        });
       } else {
         await expect(start).rejects.toBeInstanceOf(
           WorkshopPreviewActionSupersededError,
@@ -1854,8 +1870,61 @@ describe('Workshop preview client session', () => {
           ? 'worker-load'
           : 'worker-communication',
       });
+      if (failure !== 'invalid-message') {
+        await expect(start).rejects.toMatchObject({
+          cause: { workload: { requestKind: 'bootstrap-registry', inputBytes: 4 } },
+        });
+      }
       expect(fake.isTerminated()).toBe(true);
       expect(session.getSnapshot().analysis.reason).toBe('ended-reload-required');
+    },
+  );
+
+  it.each(['error', 'messageerror', 'dispose', 'pagehide'] as const)(
+    'settles auxiliary requests with their original %s outcome after the main action finished',
+    async (outcome) => {
+      const reportFailure = vi.fn();
+      setWorkshopClientRemoteReporter({ reportFailure, reportWatermark: () => undefined });
+      const fake = createFakeWorker();
+      const lifecycle = createLifecycleTarget();
+      const fixture = createSessionOptions(fake);
+      const session = new WorkshopPreviewSession({ ...fixture.options, lifecycleTarget: lifecycle.target });
+      try {
+        const started = session.start();
+        await nextMicrotask();
+        fake.emit(responseFor(fake.requests[0]!));
+        await started;
+        const detail = session.loadLocalPreviewNodeDetail({
+          nodeKind: 'package', ownerId: 'dlc:daoyuan.local_detail',
+        }).catch((error: unknown) => error);
+        const plan = session.createTavernApplyPlan('snapshot_pending').catch((error: unknown) => error);
+        await vi.waitFor(() => {
+          expect(fake.detailRequests).toHaveLength(1);
+          expect(fake.tavernApplyRequests).toHaveLength(1);
+        });
+        if (outcome === 'error') fake.emitError();
+        else if (outcome === 'messageerror') fake.emitMessageError();
+        else if (outcome === 'dispose') session.dispose();
+        else lifecycle.pageHide(false);
+
+        const [detailFailure, planFailure] = await Promise.all([detail, plan]);
+        if (outcome === 'error' || outcome === 'messageerror') {
+          expect(detailFailure).toBeInstanceOf(WorkshopPreviewWorkerRuntimeError);
+          expect(planFailure).toBe(detailFailure);
+          expect(reportFailure).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ subsystem: 'session', operation: 'preview_detail' }),
+            detailFailure,
+          );
+        } else {
+          expect(detailFailure).toBeInstanceOf(WorkshopPreviewSessionTerminatedError);
+          expect(planFailure).toBeInstanceOf(WorkshopPreviewSessionTerminatedError);
+          expect(reportFailure).not.toHaveBeenCalled();
+        }
+        expect(fake.isTerminated()).toBe(true);
+      } finally {
+        session.dispose();
+        setWorkshopClientRemoteReporter({ reportFailure: () => undefined, reportWatermark: () => undefined });
+      }
     },
   );
 });

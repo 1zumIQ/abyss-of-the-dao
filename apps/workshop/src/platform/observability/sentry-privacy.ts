@@ -12,27 +12,39 @@ export function sanitizeWorkshopSentryEvent(
   event: ErrorEvent,
   hint: EventHint,
 ): ErrorEvent | null {
+  const identified = { ...event, tags: { ...event.tags, 'daoyuan.app': 'workshop' } };
   const parsed = sanitizedWorkshopFailureSchema.safeParse(
     event.extra?.failure ?? event.contexts?.workshop,
   );
   if (!parsed.success) {
-    return wasWorkshopErrorReported(hint.originalException) ? null : redactSentryEventUrlQueries(event);
+    return wasWorkshopErrorReported(hint.originalException) ? null : redactSentryEventUrlQueries(identified);
   }
   const failure = parsed.data;
   const projected = failure.error;
+  const extra = { ...event.extra };
+  // LogTape supplies this record in extra; the canonical context below owns it.
+  delete extra.failure;
+  const contexts = { ...event.contexts };
+  delete contexts.workshop;
   return redactSentryEventUrlQueries({
-    ...event,
+    ...identified,
+    ...(event.extra === undefined ? {} : { extra }),
     level: failure.level,
     environment: failure.environment === 'unknown' ? event.environment : failure.environment,
     fingerprint: workshopFailureFingerprint(failure),
     tags: {
-      ...event.tags,
+      ...identified.tags,
       'workshop.failure_id': failure.failureId,
+      'daoyuan.runtime': failure.runtime,
+      'workshop.boundary': failure.boundary,
       'workshop.subsystem': failure.subsystem,
       'workshop.operation': failure.operation,
+      ...(failure.httpStatus === undefined ? {} : { 'workshop.http_status': String(failure.httpStatus) }),
+      ...(failure.httpCode === undefined ? {} : { 'workshop.http_code': failure.httpCode }),
       ...(failure.actionId === undefined ? {} : { 'workshop.action_id': failure.actionId }),
       ...(failure.requestId === undefined ? {} : { 'workshop.request_id': failure.requestId }),
       ...(failure.executionId === undefined ? {} : { 'workshop.execution_id': failure.executionId }),
+      ...(failure.workItemId === undefined ? {} : { 'workshop.work_item_id': failure.workItemId }),
       ...(failure.attempt === undefined ? {} : { 'workshop.attempt': String(failure.attempt) }),
       ...(projected.classification === undefined ? {} : { 'workshop.classification': projected.classification }),
       ...(projected.code === undefined ? {} : { 'workshop.code': projected.code }),
@@ -41,6 +53,6 @@ export function sanitizeWorkshopSentryEvent(
       ...(projected.reason === undefined ? {} : { 'workshop.reason': projected.reason }),
       ...(projected.providerStatus === undefined ? {} : { 'workshop.provider_status': String(projected.providerStatus) }),
     },
-    contexts: { ...event.contexts, workshop: failure },
+    contexts: { workshop: failure, ...contexts },
   });
 }

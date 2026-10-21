@@ -1,4 +1,5 @@
 import {
+  AUTH_FAILURE_ID_HEADER,
   discordAuthStartResponseCodec,
   encodeDiscordAuthStartResponse,
 } from '@daoyuan/auth/contracts';
@@ -18,6 +19,7 @@ import {
   parseDiscordOAuthStartRequest,
   readDiscordOAuthRuntimeConfig,
   setOAuthStateCookie,
+  logAuthRequestFailure,
 } from '@/modules/auth/server';
 import {
   claimExternalEmbedAuthAttempt,
@@ -43,16 +45,20 @@ export async function POST(request: NextRequest) {
   if (!evaluateBrowserWriteAttestation(request).ok) {
     return isForm ? createOAuthStartErrorResponse(403) : authError('FORBIDDEN', 403);
   }
+  let stage = 'config';
   try {
     const config = readDiscordOAuthRuntimeConfig();
+    stage = 'parse_request';
     const parsed = await parseDiscordOAuthStartRequest(request, config.authOrigin);
     if (!parsed) return isForm ? createOAuthStartErrorResponse(400) : authError('INVALID_REQUEST', 400);
+    stage = 'create_state';
     const pkce = createPkcePair();
     const oauth = await createOAuthState({ ...parsed, verifier: pkce.verifier }, config);
     const authorizeUrl = createDiscordAuthorizeUrl(config, {
       state: oauth.value.state,
       challenge: pkce.challenge,
     });
+    stage = 'response';
     const response = isForm
       ? NextResponse.redirect(authorizeUrl, 303)
       : NextResponse.json(
@@ -67,20 +73,27 @@ export async function POST(request: NextRequest) {
       config,
     );
     return response;
-  } catch {
-    return isForm ? createOAuthStartErrorResponse(503) : authServiceUnavailable();
+  } catch (error) {
+    const failureId = logAuthRequestFailure('start_discord_oauth', stage, error);
+    if (!isForm) return authServiceUnavailable(failureId);
+    const response = createOAuthStartErrorResponse(503);
+    response.headers.set(AUTH_FAILURE_ID_HEADER, failureId);
+    return response;
   }
 }
 
 export async function GET(request: NextRequest) {
+  let stage = 'config';
   try {
     const config = readDiscordOAuthRuntimeConfig();
+    stage = 'parse_request';
     const parsed = parseDiscordOAuthAttemptStartRequest(
       request.nextUrl.searchParams,
       config.authOrigin,
     );
     if (!parsed) return authError('INVALID_REQUEST', 400);
     const pkce = createPkcePair();
+    stage = 'claim_attempt';
     const stateInput = parsed.mode === 'dpop'
       ? await claimDpopConsumerAttempt(
           parsed.attemptId,
@@ -102,7 +115,9 @@ export async function GET(request: NextRequest) {
           ? { ...parsed, legalVersion, verifier: pkce.verifier }
           : null);
     if (!stateInput) return authError('INVALID_REQUEST', 400);
+    stage = 'create_state';
     const oauth = await createOAuthState(stateInput, config);
+    stage = 'response';
     const response = NextResponse.redirect(createDiscordAuthorizeUrl(config, {
       state: oauth.value.state,
       challenge: pkce.challenge,
@@ -115,7 +130,7 @@ export async function GET(request: NextRequest) {
       config,
     );
     return response;
-  } catch {
-    return authServiceUnavailable();
+  } catch (error) {
+    return authServiceUnavailable(logAuthRequestFailure('start_discord_attempt', stage, error));
   }
 }

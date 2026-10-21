@@ -380,8 +380,9 @@ export class WorkshopReleaseModerationError extends Error {
   constructor(
     readonly code: WorkshopReleaseModerationErrorCode,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopReleaseModerationError';
   }
 }

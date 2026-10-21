@@ -45,7 +45,7 @@ export type ApplauseRuntimeServices = {
   authenticateAccount(request: Request): Promise<
     | { identifier: string }
     | { rateLimited: true; retryAfterSeconds: number }
-    | ({ unavailable: true } & (DpopSecurityFailure | { stage: 'config'; reason: 'invalid-config' }))
+    | ({ unavailable: true } & (DpopSecurityFailure | { stage: 'config'; reason: 'invalid-config'; cause?: unknown }))
     | null
   >;
 };
@@ -113,8 +113,8 @@ export function getApplauseRuntimeServices(
         let authConfig;
         try {
           authConfig = readDpopConsumerRuntimeConfig();
-        } catch {
-          return { unavailable: true, stage: 'config', reason: 'invalid-config' };
+        } catch (cause) {
+          return { unavailable: true, stage: 'config', reason: 'invalid-config', cause };
         }
         const authentication = await authenticateDpopConsumerRequest(
           request,
@@ -132,7 +132,7 @@ export function getApplauseRuntimeServices(
               retryAfterSeconds: authentication.retryAfterSeconds,
             };
           case 'unavailable':
-            return { unavailable: true, stage: authentication.stage, reason: authentication.reason };
+            return { unavailable: true, stage: authentication.stage, reason: authentication.reason, cause: authentication.cause };
         }
       }
       try {
@@ -142,7 +142,7 @@ export function getApplauseRuntimeServices(
           : null;
       } catch (error) {
         if (error instanceof AuthConfigError) {
-          return { unavailable: true, stage: 'config', reason: 'invalid-config' };
+          return { unavailable: true, stage: 'config', reason: 'invalid-config', cause: error };
         }
         throw error;
       }

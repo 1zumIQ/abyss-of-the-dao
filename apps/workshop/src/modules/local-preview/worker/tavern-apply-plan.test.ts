@@ -1772,6 +1772,16 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     )).rejects.toMatchObject({ code: 'NODE_NOT_EDITABLE' });
   });
 
+  it('preserves the original schema error when the final Worker reply is invalid', () => {
+    const input = fixture(true, null, 'source');
+    const proposal = createLocalPreviewProposalStateV1(input.actual);
+    expect(() => createWorkshopTavernApplyPlanDraft({
+      ...planInput(input, proposal), requestId: '',
+    })).toThrow(expect.objectContaining({
+      reason: 'plan-contract-invalid', cause: expect.objectContaining({ name: 'ZodError' }),
+    }));
+  });
+
   it('rejects a forged implementation group at the plan boundary', async () => {
     const input = fixture(true, null, 'source');
     const proposal = await executeLocalPreviewProposalActionV1(

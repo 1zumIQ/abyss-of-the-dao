@@ -132,7 +132,7 @@ import {
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
   type WorkshopTavernApplyWorkerRequestV1,
-  type WorkshopTavernApplyWorkerResponseV1,
+  type WorkshopTavernApplyWorkerResponseV2,
 } from './tavern-apply-protocol';
 
 type RegistryState = Readonly<{
@@ -475,6 +475,8 @@ export class WorkshopPreviewWorkerRuntime {
           ...(failureId ? { failureId } : {}),
           ...(error instanceof Error ? { exception: error } : {}),
         };
+      } else if (failure.code === 'REGISTRY_INVALID' && error instanceof Error) {
+        failure = { ...failure, exception: error };
       }
       this.#emit({
         kind: 'error',
@@ -748,7 +750,7 @@ export class WorkshopPreviewWorkerRuntime {
     } catch (error) {
       if (error instanceof RegistrySnapshotFreshnessError) throw error;
       if (error instanceof RegistryAcceptanceError) throw error;
-      throw new RegistryAcceptanceError();
+      throw new RegistryAcceptanceError({ cause: error });
     }
     this.#assertCommitFence(request, actionEpoch, null);
     this.#registry = Object.freeze({
@@ -1815,7 +1817,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #emitTavernApply(
-    response: WorkshopTavernApplyWorkerResponseV1,
+    response: WorkshopTavernApplyWorkerResponseV2,
     transfer: readonly Transferable[] = [],
   ): void {
     if (this.#disposed) return;
@@ -1828,7 +1830,12 @@ export class WorkshopPreviewWorkerRuntime {
 }
 
 class RegistryNotReadyError extends Error {}
-class RegistryAcceptanceError extends Error {}
+class RegistryAcceptanceError extends Error {
+  constructor(options?: ErrorOptions) {
+    super('Workshop Registry snapshot acceptance failed', options);
+    this.name = 'RegistryAcceptanceError';
+  }
+}
 class SnapshotReadOnlyError extends Error {}
 class CardAnalysisError extends Error {}
 class PackageSelectionError extends Error {}

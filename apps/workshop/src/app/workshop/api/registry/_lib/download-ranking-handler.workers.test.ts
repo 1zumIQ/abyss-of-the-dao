@@ -69,6 +69,13 @@ const r2Config = Object.freeze({
   accessKeyId: 'r2-access-key-id',
   secretAccessKey: 'r2-secret-access-key',
 } as const);
+const registryDiagnostics = {
+  trustDomain: 'preview',
+  contentBaseUrl: `${r2Config.publicOrigin}/`,
+  verifiedCacheEnabled: true,
+  verifiedCacheEntries: 0,
+  verifiedCacheBytes: 0,
+};
 
 beforeEach(() => { traceState.spans = []; });
 afterEach(() => vi.restoreAllMocks());
@@ -206,7 +213,7 @@ describe('Registry current-pointer failure diagnostics', () => {
       name: 'MaterializedRegistryReadError',
       message: 'Materialized Registry is unavailable',
       stack: expect.any(String),
-      properties: { code: 'MATERIALIZED_REGISTRY_READ_FAILED' },
+      properties: { code: 'MATERIALIZED_REGISTRY_READ_FAILED', diagnostics: registryDiagnostics },
       cause: exception.reduceRight<object | undefined>((cause, entry) => ({
         ...entry, stack: expect.any(String), ...(cause === undefined ? {} : { cause }),
       }), undefined),
@@ -228,6 +235,19 @@ describe('Registry current-pointer failure diagnostics', () => {
       'workshop.stage': phase,
     });
     expect(event?.contexts?.workshop).toEqual(failure);
+    expect(event?.contexts?.MaterializedRegistryReadError).toMatchObject({
+      diagnostics: registryDiagnostics,
+    });
+    if (phase === 'registry_current_read') {
+      expect(event?.contexts?.MaterializedRegistryReadError).toMatchObject({
+        cause: { R2Error: { code: 10001 } },
+      });
+    } else {
+      expect(event?.contexts?.MaterializedRegistryReadError).toMatchObject({
+        cause: { TypeError: { retryable: true } },
+      });
+    }
+    expect(JSON.stringify(event)).not.toMatch(/private-cookie|r2-secret-access-key/u);
 
     // One owner report: no logging span, and native-style nesting is preserved.
     // Each failed span records the error that left it.

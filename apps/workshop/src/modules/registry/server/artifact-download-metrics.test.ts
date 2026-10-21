@@ -87,6 +87,18 @@ describe('artifact download Redis adapter', () => {
     );
   });
 
+  it('preserves rejected limiter facts without including the consumer identity', async () => {
+    const fixture = createFixture(envelope({ kind: 'failure', reason: 'invalid_ttl', count: 2, ttl: -1 }));
+    const error = await fixture.authority.limiter.admit(identifier).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({
+      diagnostics: {
+        provider: 'redis', environment: 'preview', operation: 'artifact_consumer_limit',
+        reason: 'invalid_ttl', count: 2, ttl: -1, limit: 120, windowSeconds: 60,
+      },
+    });
+    expect(JSON.stringify(error)).not.toContain(identifier);
+  });
+
   it('decodes a duplicate issuance result with its unchanged aggregate count', async () => {
     const fixture = createFixture(envelope({ kind: 'duplicate', redisNowMs, downloadCount: 7 }));
     await expect(fixture.authority.counts.record({

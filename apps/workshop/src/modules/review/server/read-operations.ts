@@ -180,8 +180,8 @@ export function createWorkshopReviewReadOperations<Transaction>(
           submission.content,
           submission.validationSnapshot.trustedCatalog.data,
         );
-      } catch {
-        throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED');
+      } catch (cause) {
+        throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED', undefined, { cause });
       }
       const report = submission.validationReportEnvelope.data;
       const staleReasons: Array<'ruleset_changed' | 'catalog_changed'> = [];

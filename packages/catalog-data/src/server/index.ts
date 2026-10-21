@@ -67,17 +67,31 @@ export type {
  */
 export const CATALOG_DATASET_FINGERPRINT = APPLAUSE_FEATURED_TOP_DATASET_FINGERPRINT;
 
+function decodeFailure(message: string, cause: unknown): Error {
+  return Object.assign(new Error(message, { cause }), { reason: 'decode-failed' });
+}
+
+/** Records only the identities; never the decoded generated data. */
+function identityMismatch(message: string, expected: object, actual: object): Error {
+  return Object.assign(new Error(message), { reason: 'identity-mismatch', expected, actual });
+}
+
 export function loadCatalogChangelog(): readonly CatalogChangelogArtifactEntry[] {
   const decoded = catalogChangelogCodec.safeDecode(rawCatalogChangelog);
-  if (!decoded.success) throw new Error('Invalid generated Catalog changelog');
+  if (!decoded.success) throw decodeFailure('Invalid generated Catalog changelog', decoded.error);
   return decoded.data.data.entries;
 }
 
 export async function loadDatasetIndex(version: ConcreteVersionKey): Promise<DatasetIndex> {
   const value: unknown = await datasetIndexLoaders[version]();
   const decoded = datasetIndexCodec.safeDecode(value);
-  if (!decoded.success || decoded.data.data.sourceVersion !== version) {
-    throw new Error(`Invalid dataset index for ${version}`);
+  if (!decoded.success) throw decodeFailure(`Invalid dataset index for ${version}`, decoded.error);
+  if (decoded.data.data.sourceVersion !== version) {
+    throw identityMismatch(
+      `Invalid dataset index for ${version}`,
+      { sourceVersion: version },
+      { sourceVersion: decoded.data.data.sourceVersion },
+    );
   }
   return decoded.data.data;
 }
@@ -91,12 +105,16 @@ export async function loadDatasetCharacter(
 
   const value: unknown = await loader();
   const decoded = datasetCharacterCodec.safeDecode(value);
+  if (!decoded.success) throw decodeFailure(`Invalid dataset character ${id} for ${version}`, decoded.error);
   if (
-    !decoded.success
-    || decoded.data.data.sourceVersion !== version
+    decoded.data.data.sourceVersion !== version
     || decoded.data.data.character.id !== id
   ) {
-    throw new Error(`Invalid dataset character ${id} for ${version}`);
+    throw identityMismatch(
+      `Invalid dataset character ${id} for ${version}`,
+      { sourceVersion: version, id },
+      { sourceVersion: decoded.data.data.sourceVersion, id: decoded.data.data.character.id },
+    );
   }
   return decoded.data.data;
 }
@@ -104,8 +122,13 @@ export async function loadDatasetCharacter(
 export async function loadLoreIndex(version: ConcreteVersionKey): Promise<DatasetLoreIndex> {
   const value: unknown = await datasetLoreIndexLoaders[version]();
   const decoded = datasetLoreIndexCodec.safeDecode(value);
-  if (!decoded.success || decoded.data.data.sourceVersion !== version) {
-    throw new Error(`Invalid lore index for ${version}`);
+  if (!decoded.success) throw decodeFailure(`Invalid lore index for ${version}`, decoded.error);
+  if (decoded.data.data.sourceVersion !== version) {
+    throw identityMismatch(
+      `Invalid lore index for ${version}`,
+      { sourceVersion: version },
+      { sourceVersion: decoded.data.data.sourceVersion },
+    );
   }
   return decoded.data.data;
 }
@@ -119,12 +142,16 @@ export async function loadLoreEntry(
 
   const value: unknown = await loader();
   const decoded = datasetLoreFileCodec.safeDecode(value);
+  if (!decoded.success) throw decodeFailure(`Invalid lore entry ${id} for ${version}`, decoded.error);
   if (
-    !decoded.success
-    || decoded.data.data.sourceVersion !== version
+    decoded.data.data.sourceVersion !== version
     || decoded.data.data.entry.id !== id
   ) {
-    throw new Error(`Invalid lore entry ${id} for ${version}`);
+    throw identityMismatch(
+      `Invalid lore entry ${id} for ${version}`,
+      { sourceVersion: version, id },
+      { sourceVersion: decoded.data.data.sourceVersion, id: decoded.data.data.entry.id },
+    );
   }
   return decoded.data.data;
 }
@@ -132,8 +159,13 @@ export async function loadLoreEntry(
 export async function loadFortuneIndex(version: ConcreteVersionKey): Promise<DatasetFortuneIndex> {
   const value: unknown = await datasetFortuneIndexLoaders[version]();
   const decoded = datasetFortuneIndexCodec.safeDecode(value);
-  if (!decoded.success || decoded.data.data.sourceVersion !== version) {
-    throw new Error(`Invalid fortune index for ${version}`);
+  if (!decoded.success) throw decodeFailure(`Invalid fortune index for ${version}`, decoded.error);
+  if (decoded.data.data.sourceVersion !== version) {
+    throw identityMismatch(
+      `Invalid fortune index for ${version}`,
+      { sourceVersion: version },
+      { sourceVersion: decoded.data.data.sourceVersion },
+    );
   }
   return decoded.data.data;
 }

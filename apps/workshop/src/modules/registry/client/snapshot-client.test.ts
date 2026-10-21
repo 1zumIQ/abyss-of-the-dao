@@ -3,6 +3,8 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
+  REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
   RegistrySnapshotFreshnessError,
@@ -416,28 +418,34 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     );
   });
 
-  it('aborts an active network bootstrap when its client is disposed', async () => {
+  it.each(['fetch', 'body'] as const)('keeps an active %s cancellation unreportable when its client is disposed', async (phase) => {
     const chain = await createSignedChain();
     let capturedSignal: AbortSignal | undefined;
+    let readingBody = false;
     const fetchRegistry = vi.fn<WorkshopRegistryFetch>(
-      async (_input, init) => new Promise<Response>((_resolve, reject) => {
+      async (_input, init) => {
         capturedSignal = init?.signal ?? undefined;
-        capturedSignal?.addEventListener(
-          'abort',
-          () => reject(new DOMException('aborted', 'AbortError')),
-          { once: true },
-        );
-      }),
+        if (phase === 'body') return new Response(new ReadableStream<Uint8Array>({
+          start(controller) { controller.enqueue(new Uint8Array([1])); },
+          pull() { readingBody = true; },
+        }));
+        return new Promise<Response>((_resolve, reject) => {
+          capturedSignal?.addEventListener(
+            'abort',
+            () => reject(new DOMException('aborted', 'AbortError')),
+            { once: true },
+          );
+        });
+      },
     );
     const client = createClient(chain, {
       fetch: fetchRegistry,
       storage: null,
     });
     const loading = client.load();
-    const rejected = expect(loading).rejects.toBeInstanceOf(
-      WorkshopRegistrySnapshotUnavailableError,
-    );
+    const rejected = expect(loading).rejects.toMatchObject({ reason: 'SNAPSHOT_ABORTED' });
     await vi.waitFor(() => expect(capturedSignal).toBeInstanceOf(AbortSignal));
+    if (phase === 'body') await vi.waitFor(() => expect(readingBody).toBe(true));
 
     client.dispose?.();
 
@@ -643,6 +651,67 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     expect(outcome).not.toBe('timeout');
     expect(outcome).toMatchObject({ source: 'current' });
     await storage.writeStarted;
+  });
+
+  it.each(['descriptor-fetch', 'index-fetch', 'descriptor-read', 'index-read'] as const)('reports a cold %s timeout with only observed byte counts', async (phase) => {
+    const chain = await createSignedChain();
+    const readingIndex = phase.startsWith('index');
+    const partialBody = phase.endsWith('read');
+    const declaredBytes = readingIndex ? chain.indexBytes.byteLength : chain.descriptorBytes.byteLength;
+    const body = () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) { controller.enqueue(new Uint8Array([1])); },
+    }), { headers: { 'Content-Length': String(declaredBytes) } });
+    const fetchRegistry = vi.fn<WorkshopRegistryFetch>(async (input) => (
+      readingIndex && input.toString() === currentUrl
+        ? bodyResponse(chain.descriptorBytes)
+        : partialBody ? body() : await new Promise<Response>(() => undefined)
+    ));
+    vi.useFakeTimers();
+    try {
+      const outcome = createClient(chain, { fetch: fetchRegistry, storage: null }).load()
+        .catch((error: unknown) => error);
+      await vi.waitFor(() => expect(fetchRegistry).toHaveBeenCalledTimes(readingIndex ? 2 : 1));
+      await vi.advanceTimersByTimeAsync(WORKSHOP_REGISTRY_NETWORK_DEADLINE_MILLISECONDS);
+      expect(await outcome).toMatchObject({
+        diagnostic: {
+          phase, deadlineMs: WORKSHOP_REGISTRY_NETWORK_DEADLINE_MILLISECONDS,
+          ...(readingIndex ? {
+            descriptorBytes: chain.descriptorBytes.byteLength,
+            expectedIndexBytes: chain.indexBytes.byteLength,
+          } : {}),
+        },
+      });
+      expect((await outcome as WorkshopRegistrySnapshotUnavailableError).diagnostic)
+        .not.toHaveProperty('indexBytes');
+      if (partialBody) {
+        expect(await outcome).toMatchObject({ cause: {
+          maximumBytes: readingIndex ? REGISTRY_INDEX_MAX_CANONICAL_BYTES : REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+          declaredBytes,
+          bytesRead: 1,
+          cause: fetchRegistry.mock.calls.at(-1)?.[1]?.signal?.reason,
+        } });
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each(['header', 'body'] as const)('preserves %s overflow measurements and its snapshot classification', async (source) => {
+    const chain = await createSignedChain();
+    const maximumBytes = REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES;
+    const oversizedBytes = maximumBytes + 1;
+    const failure = await createClient(chain, {
+      storage: null,
+      fetch: async () => new Response(new Uint8Array(oversizedBytes), {
+        headers: source === 'header' ? { 'Content-Length': String(oversizedBytes) } : {},
+      }),
+    }).load().catch((error: unknown) => error);
+    expect(failure).toMatchObject({
+      reason: 'DESCRIPTOR_RESPONSE_INVALID',
+      cause: { maximumBytes, ...(source === 'header'
+        ? { declaredBytes: oversizedBytes }
+        : { bytesRead: oversizedBytes, cause: expect.any(RangeError) }) },
+    });
   });
 
   it('uses the verified LKG when current fetch, body, or a changed Index stalls past one deadline', async () => {

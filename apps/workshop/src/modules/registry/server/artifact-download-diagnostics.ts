@@ -6,11 +6,16 @@ import { ArtifactRedisTimeoutError } from './artifact-redis-deadline';
 
 type DownloadPhase = 'limiter' | 'file-check' | 'signing' | 'counting';
 
-/** Carries only owner-defined diagnostics; the original error stays local. */
+/** The response uses the safe projection; telemetry retains diagnostics and cause. */
 export class ArtifactDownloadStepError extends Error {
   readonly projection;
 
-  constructor(phase: DownloadPhase, durationMs: number, cause: unknown) {
+  constructor(
+    phase: DownloadPhase,
+    durationMs: number,
+    cause: unknown,
+    readonly diagnostics?: Readonly<{ packageId: string; version: string; method?: string; consumerTransport?: string }>,
+  ) {
     super('Artifact download step failed', { cause });
     this.name = 'ArtifactDownloadStepError';
     this.projection = Object.freeze({
@@ -27,13 +32,14 @@ export class ArtifactDownloadStepError extends Error {
 export async function runArtifactDownloadStep<T>(
   phase: DownloadPhase,
   operation: () => Promise<T>,
+  diagnostics?: ArtifactDownloadStepError['diagnostics'],
 ): Promise<T> {
   const startedAt = performance.now();
   try {
     return await operation();
   } catch (cause) {
     throw new ArtifactDownloadStepError(
-      phase, Math.max(0, Math.round(performance.now() - startedAt)), cause,
+      phase, Math.max(0, Math.round(performance.now() - startedAt)), cause, diagnostics,
     );
   }
 }

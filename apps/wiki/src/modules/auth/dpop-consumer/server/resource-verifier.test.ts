@@ -221,13 +221,14 @@ describe('DPoP protected applause resource verifier', () => {
     });
 
     const unavailable = securityRepository();
-    vi.mocked(unavailable.claimProof).mockRejectedValueOnce(new Error('Redis unavailable'));
+    const cause = new Error('Redis unavailable');
+    vi.mocked(unavailable.claimProof).mockRejectedValueOnce(cause);
     await expect(authenticateDpopConsumerRequest(
       request(value, await proof(value, { jti: 'another_proof_jti_1234567890' })),
       CONFIG,
       unavailable,
       NOW,
-    )).resolves.toEqual({ kind: 'unavailable', stage: 'auth-replay-store', reason: 'store-unavailable' });
+    )).resolves.toEqual({ kind: 'unavailable', stage: 'auth-replay-store', reason: 'store-unavailable', cause });
   });
   it.each([
     ['claimProof', 'auth-replay-store'],
@@ -235,12 +236,13 @@ describe('DPoP protected applause resource verifier', () => {
   ] as const)('retains safe diagnostics when %s fails', async (operation, stage) => {
     const value = await credential();
     const repository = securityRepository();
-    const privateMessage = 'https://private.redis.test/token-secret';
-    vi.mocked(repository[operation]).mockRejectedValueOnce(new DOMException(privateMessage, 'TimeoutError'));
+    const privateMessage = 'https://redis.example/command?token=secret';
+    const cause = new DOMException(privateMessage, 'TimeoutError');
+    vi.mocked(repository[operation]).mockRejectedValueOnce(cause);
     const result = await authenticateDpopConsumerRequest(
       request(value, await proof(value)), CONFIG, repository, NOW,
     );
-    expect(result).toEqual({ kind: 'unavailable', stage, reason: 'timeout' });
+    expect(result).toEqual({ kind: 'unavailable', stage, reason: 'timeout', cause });
     expect(JSON.stringify(result)).not.toContain(privateMessage);
   });
 
@@ -281,7 +283,7 @@ describe('Applause authentication diagnostics through runtime composition', () =
   ] as const)('carries %s failures to safe API diagnostics', async (operation, stage) => {
     vi.spyOn(RedisDpopSecurityRepository.prototype, 'claimProof').mockResolvedValue(true);
     vi.spyOn(RedisDpopSecurityRepository.prototype, operation).mockRejectedValue(
-      new DOMException('private-redis-token', 'TimeoutError'),
+      Object.assign(new DOMException('Security store timed out', 'TimeoutError'), { token: 'private-redis-token' }),
     );
     const runtime = services();
     const readQuota = vi.spyOn(runtime.repository, 'readQuota');
@@ -295,7 +297,11 @@ describe('Applause authentication diagnostics through runtime composition', () =
       path: '/api/v1/characters/applause/quota',
     }));
     expect(response.status).toBe(503);
-    expect(logs).toEqual([expect.objectContaining({ stage, reason: 'timeout' })]);
+    expect(logs).toEqual([expect.objectContaining({
+      stage, reason: 'timeout', exception: expect.objectContaining({
+        message: 'Security store timed out', properties: { token: '[Redacted]' },
+      }),
+    })]);
     expect(JSON.stringify(logs)).not.toContain('private');
     expect(JSON.stringify(logs)).not.toContain(value.accessToken);
     expect(readQuota).not.toHaveBeenCalled();
@@ -306,7 +312,7 @@ describe('Applause authentication diagnostics through runtime composition', () =
       vi.stubEnv('DAOYUAN_AUTH_SESSION_SECRET', undefined);
       await expect(services().authenticateAccount(new Request('https://wiki.example/api/v1/characters/applause/quota', {
         headers: authorization ? { Authorization: authorization } : {},
-      }))).resolves.toEqual({ unavailable: true, stage: 'config', reason: 'invalid-config' });
+      }))).resolves.toMatchObject({ unavailable: true, stage: 'config', reason: 'invalid-config', cause: expect.any(Error) });
     },
   );
 });
