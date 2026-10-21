@@ -212,7 +212,7 @@ afterEach(async () => {
 describe('Drizzle Workshop PackageRelease moderation persistence', () => {
   it('preserves persisted release state schema failures through the command owner', async () => {
     await withReplicaFixtureWrites(database, () => database.query(`
-      update workshop_package_releases set availability_updated_at = '10000-01-01'
+      update workshop_package_releases set availability_updated_at = '10000-01-01T00:00:00Z'
       where release_id = $1
     `, [ids.release]));
     await expect(inTransaction((transaction) => service(producer().value).yankRelease(
