@@ -335,7 +335,10 @@ describe('monorepo operational safety', () => {
 
   it('declares all verification tasks and their cache inputs', () => {
     const affected = rootPackage.scripts?.['check:affected'] ?? '';
-    const complete = rootPackage.scripts?.check ?? '';
+    const complete = [
+      rootPackage.scripts?.['check:static'],
+      rootPackage.scripts?.['check:test'],
+    ].join(' ');
     const testTasks = [
       'test:unit',
       'test:resolver-wasm',
@@ -348,6 +351,7 @@ describe('monorepo operational safety', () => {
     );
 
     expect(preCommitHook).toContain('pnpm check:affected');
+    expect(rootPackage.scripts?.check).toBe('pnpm check:static && pnpm check:test');
     for (const [name, command] of [['check', complete], ['check:affected', affected]]) {
       expect(command.split(/\s+/u), name)
         .toEqual(expect.arrayContaining([...staticTasks, ...testTasks]));
