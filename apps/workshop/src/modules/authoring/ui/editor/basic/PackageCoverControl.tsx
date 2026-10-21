@@ -12,7 +12,7 @@ import type { WorkshopAuthoringAssetsReadModelV1 } from '@/modules/authoring/dom
 import { ThumbnailImage } from '#workshop/image-components';
 import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
 
-import { ConfirmDialog } from '../../components/confirm-dialog';
+import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
 import { ImageQuickUpload } from '../../components/image-quick-upload';
 import {
   deleteCover,

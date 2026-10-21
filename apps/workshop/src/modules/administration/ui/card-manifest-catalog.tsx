@@ -9,7 +9,7 @@ import { useState } from 'react';
 
 import type { CardManifestAdministrationViewV1 } from '@/modules/administration/domain';
 import { cardManifestAdministrationRoute } from '@/modules/administration/routes';
-import { WorkshopNavigationLink } from '@/modules/shell/ui';
+import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLink';
 
 function CopyableHash({
   label,

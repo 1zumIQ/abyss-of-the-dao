@@ -1,9 +1,5 @@
 'use client';
-import {
-  useRef,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
+import { useRef, useSyncExternalStore } from 'react';
 
 export type WorkshopEmbedMode = 'embed' | 'independent';
 
@@ -30,16 +26,6 @@ export function resolveWorkshopEmbedMode(
     : 'independent';
 }
 
-export function getWorkshopEmbedMode(): WorkshopEmbedMode {
-  return resolveWorkshopEmbedMode(
-    typeof window === 'undefined' ? undefined : window,
-  );
-}
-
-export function getServerWorkshopEmbedMode(): WorkshopEmbedMode {
-  return 'independent';
-}
-
 /**
  * Embed-versus-independent evaluation hook for shared Workshop UI.
  *
@@ -53,8 +39,8 @@ export function getServerWorkshopEmbedMode(): WorkshopEmbedMode {
 export function useWorkshopEmbedMode(): WorkshopEmbedMode {
   return useSyncExternalStore(
     noOpSubscribe,
-    getWorkshopEmbedMode,
-    getServerWorkshopEmbedMode,
+    () => resolveWorkshopEmbedMode(),
+    () => 'independent',
   );
 }
 
@@ -68,7 +54,7 @@ export function useWorkshopSafeAreaOwner(): 'host' | 'system' {
   return useSyncExternalStore(
     noOpSubscribe,
     () => {
-      owner.current ??= getWorkshopEmbedMode() === 'embed'
+      owner.current ??= resolveWorkshopEmbedMode() === 'embed'
         && new URLSearchParams(window.location.search).get('tavernSafeArea') === 'host'
         ? 'host'
         : 'system';
@@ -76,24 +62,4 @@ export function useWorkshopSafeAreaOwner(): 'host' | 'system' {
     },
     () => 'system',
   );
-}
-
-/**
- * Higher-level convenience: render different branches per deployment surface
- * without leaking iframe logic into every consumer. Keeps callers declarative
- * and makes the embed/independent fork easy to grep for in the codebase.
- */
-export function WorkshopEmbedModeSwitch({
-  embed,
-  independent,
-  fallback,
-}: Readonly<{
-  embed?: () => ReactNode;
-  independent?: () => ReactNode;
-  fallback?: ReactNode;
-}>): ReactNode {
-  const mode = useWorkshopEmbedMode();
-  if (mode === 'embed' && embed) return embed();
-  if (mode === 'independent' && independent) return independent();
-  return fallback ?? null;
 }

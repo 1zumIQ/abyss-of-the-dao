@@ -29,10 +29,8 @@ import {
   type WorkshopPreviewWorkerViewState,
 } from '@/modules/local-preview/worker/protocol';
 
-import {
-  WorkshopBrowserAuthProvider,
-  WorkshopMobileShell,
-} from '@/modules/shell/ui';
+import { WorkshopBrowserAuthProvider } from '@/modules/shell/ui/useWorkshopBrowserAuth';
+import { WorkshopMobileShell } from '@/modules/shell/ui/WorkshopMobileShell';
 
 import { LocalPreviewWorkspaceView } from './LocalPreviewWorkspace';
 

@@ -1,8 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import {
-  AdministrationPublishersData,
-} from '@/modules/administration/ui';
+import { AdministrationPublishersData } from '@/modules/administration/ui/data/AdministrationPublishersData';
 import { parsePublisherAdministrationListQuery } from '../_lib/query';
 
 export default async function PublisherAdministrationListPage({

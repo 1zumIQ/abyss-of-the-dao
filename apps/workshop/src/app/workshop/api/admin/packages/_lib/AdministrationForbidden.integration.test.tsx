@@ -10,10 +10,8 @@ import {
 import { WorkshopDataError } from '@/modules/client-data';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 
-import {
-  AdministrationDataFailure,
-  getAdministrationPackages,
-} from '@/modules/administration/ui';
+import { AdministrationDataFailure } from '@/modules/administration/ui/data/AdministrationDataState';
+import { getAdministrationPackages } from '@/modules/administration/ui/data/client';
 
 vi.mock('next/link', () => ({
   default: ({ children, prefetch: _prefetch, ...props }: ComponentProps<'a'> & {

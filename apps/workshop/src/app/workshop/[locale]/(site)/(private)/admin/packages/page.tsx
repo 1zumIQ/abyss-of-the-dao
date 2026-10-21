@@ -1,8 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import {
-  AdministrationPackagesData,
-} from '@/modules/administration/ui';
+import { AdministrationPackagesData } from '@/modules/administration/ui/data/AdministrationPackagesData';
 import { parsePackageGovernancePageQuery } from '../_lib/package-governance-query';
 
 export default async function WorkshopPackageGovernancePage({

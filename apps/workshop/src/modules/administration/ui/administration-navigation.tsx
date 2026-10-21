@@ -37,16 +37,16 @@ export type AdministrationSection =
 
 export type ManagementNavigationSection = 'review' | AdministrationSection;
 
-export const workshopReviewPath = '/workshop/review' as Route;
+const workshopReviewPath = '/workshop/review' as Route;
 
-export type ManagementNavigationDestination = Readonly<{
+type ManagementNavigationDestination = Readonly<{
   section: ManagementNavigationSection;
   label: string;
   href: Route;
 }>;
 
 /** Shared navigation source for administration and review. Desktop segments and mobile menus use the same destinations. */
-export function getManagementNavigationDestinations(locale: Locale = DEFAULT_LOCALE): readonly ManagementNavigationDestination[] {
+function getManagementNavigationDestinations(locale: Locale = DEFAULT_LOCALE): readonly ManagementNavigationDestination[] {
   return [
   { section: 'review', label: translate(messages, locale, "managementNavigationDestinations.reviewDesk"), href: workshopReviewPath },
   { section: 'packages', label: translate(messages, locale, "managementNavigationDestinations.contentManagement"), href: packageGovernanceRoute() },
@@ -56,8 +56,6 @@ export function getManagementNavigationDestinations(locale: Locale = DEFAULT_LOC
   { section: 'notifications', label: translate(messages, locale, "managementNavigationDestinations.notifications"), href: '/workshop/admin/notifications' as Route },
 ];
 }
-
-export const MANAGEMENT_NAVIGATION_DESTINATIONS = getManagementNavigationDestinations();
 
 function opensAdministrationInNewWindow(
   href: Route,

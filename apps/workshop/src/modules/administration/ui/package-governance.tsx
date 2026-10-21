@@ -14,7 +14,7 @@ import type {
   WorkshopPackageGovernanceReadModelV1,
   WorkshopPackageGovernanceTypeFilter,
 } from '@/modules/moderation/domain';
-import { WorkshopNavigationLink } from '@/modules/shell/ui';
+import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLink';
 
 import { PackageModerationAction } from './actions/package-moderation-action';
 import { formatAdministrationDateTime } from './format';
