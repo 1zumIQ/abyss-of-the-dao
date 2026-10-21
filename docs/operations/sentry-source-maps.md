@@ -61,6 +61,9 @@ Sentry release. This preserves the SDK's existing `CF_VERSION_METADATA.id`
 release name. Source maps still upload before Wrangler publishes the Worker;
 commit and deploy metadata follow publication because Cloudflare assigns the
 version ID during that operation.
+Release tracking and the Registry Queue handoff run independently after
+Wrangler succeeds. The command waits for both and reports either or both
+failures, so a failed handoff cannot skip Sentry release registration.
 The publisher preserves the output file or directory supplied by Workers Builds
 so Cloudflare can still consume its deployment receipt and URLs.
 
