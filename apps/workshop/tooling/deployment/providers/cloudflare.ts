@@ -60,10 +60,24 @@ export async function runCloudflareDeploymentWithRegistryHook(
   enabled: boolean,
   prepareRegistryHook: () => Promise<WorkshopRegistryDeploymentHook>,
   deploy: () => Promise<void>,
+  recordRelease?: () => Promise<void>,
 ): Promise<void> {
   const registryHook = enabled ? await prepareRegistryHook() : null;
   await deploy();
-  await registryHook?.publish();
+  if (!registryHook) return;
+
+  const results = await Promise.allSettled([
+    recordRelease?.(),
+    registryHook.publish(),
+  ]);
+  const failures = results.filter((result) => result.status === 'rejected');
+  if (failures.length === 1) throw failures[0].reason;
+  if (failures.length > 1) {
+    throw new AggregateError(
+      failures.map((failure): unknown => failure.reason),
+      'Worker was deployed, but Sentry release tracking and Registry Queue handoff failed',
+    );
+  }
 }
 
 const generatedQueueConsumerSchema = z.looseObject({
@@ -797,15 +811,15 @@ export async function publishCloudflareWorkersBuildArtifact(
           }),
         },
       ),
+      async () => {
+        try {
+          const version = parseCloudflareDeployedVersion(await readFile(outputPath, 'utf8'));
+          await recordSentryRelease(sentryConfiguration, version, target);
+        } catch (cause) {
+          throw new Error('Worker was deployed, but Sentry release tracking failed', { cause });
+        }
+      },
     );
-    if (action === 'deploy') {
-      try {
-        const version = parseCloudflareDeployedVersion(await readFile(outputPath, 'utf8'));
-        await recordSentryRelease(sentryConfiguration, version, target);
-      } catch (cause) {
-        throw new Error('Worker was deployed, but Sentry release tracking failed', { cause });
-      }
-    }
   } finally {
     if (!inheritedOutput && !inheritedDirectory) await rm(outputPath, { force: true });
   }
