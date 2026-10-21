@@ -52,7 +52,6 @@ export type UseModalRouteSessionResult = {
   resolveModalPath: (path: string) => ScopedModalRouteTarget;
   modalNavigationDepth: number;
   isOpeningCancelled: boolean;
-  clearShareLanding: () => void;
   prefetchLinkedModalRoute: (path: string) => void;
   pushLinkedModalRoute: (path: string) => void;
   replaceModalRoute: (
@@ -208,6 +207,8 @@ export function useModalRouteSession({
     return false;
   }, []);
 
+  // Leaving the shared target ends the share landing, including before the
+  // share-page interceptor detours the navigation through the Gallery.
   const clearShareLanding = useCallback(() => {
     if (!modalInteraction.shareLanding) return;
     patchModalInteractionState({ shareLanding: undefined });
@@ -236,6 +237,7 @@ export function useModalRouteSession({
   }, [updateModalNavigationState]);
 
   const pushLinkedModalRoute = useCallback((path: string) => {
+    clearShareLanding();
     if (interceptLinkedNavigation?.(path)) {
       updateModalNavigationState(0);
       return;
@@ -251,7 +253,7 @@ export function useModalRouteSession({
     );
     restoreModalRouterHistoryPath(modalRouterPath);
     routerRef.current.push(targetRoute.href, MODAL_ROUTE_NAVIGATION_OPTIONS);
-  }, [interceptLinkedNavigation, modalRouterPath, reconcilePendingNavigation, resolveNavigationTarget, updateModalNavigationState]);
+  }, [clearShareLanding, interceptLinkedNavigation, modalRouterPath, reconcilePendingNavigation, resolveNavigationTarget, updateModalNavigationState]);
 
   const prefetchLinkedModalRoute = useCallback((path: string) => {
     const targetRoute = resolveNavigationTarget(path);
@@ -259,6 +261,7 @@ export function useModalRouteSession({
   }, [resolveNavigationTarget]);
 
   const replaceModalRoute = useCallback<UseModalRouteSessionResult['replaceModalRoute']>((path, options) => {
+    clearShareLanding();
     if (interceptLinkedNavigation?.(path)) {
       updateModalNavigationState(0);
       return;
@@ -277,7 +280,7 @@ export function useModalRouteSession({
       return;
     }
     navigate();
-  }, [callBeforeReplace, interceptLinkedNavigation, replaceCurrentModalNavigationEntry, resolveNavigationTarget, updateModalNavigationState]);
+  }, [callBeforeReplace, clearShareLanding, interceptLinkedNavigation, replaceCurrentModalNavigationEntry, resolveNavigationTarget, updateModalNavigationState]);
 
   const closeModal = useCallback(() => {
     if (closeRequestedRef.current) return;
@@ -425,7 +428,6 @@ export function useModalRouteSession({
     resolveModalPath: resolveNavigationTarget,
     modalNavigationDepth,
     isOpeningCancelled,
-    clearShareLanding,
     prefetchLinkedModalRoute,
     pushLinkedModalRoute,
     replaceModalRoute,
