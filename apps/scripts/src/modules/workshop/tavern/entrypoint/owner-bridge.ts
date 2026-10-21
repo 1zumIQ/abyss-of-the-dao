@@ -179,6 +179,13 @@ function throwMutationConflict(message: string): never {
   });
 }
 
+function throwMutationNotSubmitted(cause: unknown): never {
+  throw Object.assign(new TypeError('SillyTavern persistence was not confirmed', { cause }), {
+    code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED',
+    owner: MUTATION_CONFLICT_OWNER,
+  });
+}
+
 function getSillyTavernContext(sourceWindow: Window): SillyTavernContext {
   const source = sourceWindow as Window & Record<string, unknown>;
   const sillyTavern = source.SillyTavern;
@@ -243,8 +250,8 @@ function cloneHostValue<T>(sourceWindow: Window, value: T): T {
     return typeof clone === 'function'
       ? clone.call(sourceWindow, value) as T
       : structuredClone(value);
-  } catch {
-    throw new TypeError('SillyTavern host data is incompatible');
+  } catch (cause) {
+    throw new TypeError('SillyTavern host data is incompatible', { cause });
   }
 }
 
@@ -813,8 +820,8 @@ function durableWorldbookWriter(
             store,
             worldbookName,
           );
-        } catch {
-          throwMutationConflict('Workshop Worldbook target changed');
+        } catch (cause) {
+          throwMutationNotSubmitted(cause);
         }
         if (
           (expectedRaw === null && state.status !== 'absent')
@@ -1525,10 +1532,7 @@ async function mutateWorkshopCharacterRegexes(
     if (submitted || (isRecord(error) && error.code === MUTATION_CONFLICT_CODE
       && error.owner === MUTATION_CONFLICT_OWNER)) throw error;
     // Only this owner knows that the persistence POST has not been invoked.
-    throw Object.assign(new TypeError('SillyTavern persistence was not confirmed', { cause: error }), {
-      code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED',
-      owner: MUTATION_CONFLICT_OWNER,
-    });
+    throwMutationNotSubmitted(error);
   }
 }
 
@@ -1556,8 +1560,8 @@ async function setWorkshopWorldbookEntriesEnabled(
   let currentState: WorkshopWorldbookState;
   try {
     currentState = await readWorkshopWorldbookState(store, name);
-  } catch {
-    throwMutationConflict('SillyTavern Worldbook target changed');
+  } catch (cause) {
+    throwMutationNotSubmitted(cause);
   }
   if (currentState.status !== 'present') {
     throwMutationConflict('SillyTavern Worldbook target changed');

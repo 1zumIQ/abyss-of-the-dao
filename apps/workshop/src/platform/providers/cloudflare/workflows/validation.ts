@@ -61,7 +61,7 @@ async function runStep(
       return await operation(input, workflowRunId);
     } catch (error) {
       const stepError = error instanceof ValidationWorkflowBoundaryError
-        ? new NonRetryableError(error.message)
+        ? Object.assign(new NonRetryableError(error.message), { cause: error })
         : error;
       if (
         (stepError instanceof NonRetryableError || context.attempt > RETRIES.limit)

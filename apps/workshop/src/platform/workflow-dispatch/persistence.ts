@@ -45,6 +45,7 @@ import {
 export type WorkshopWorkflowDispatchClaim = Readonly<{
   work: WorkshopWorkflowDispatchWork;
   leaseToken: string;
+  dispatchAttemptCount: number;
   expectedWorkflowRunId: string | null;
   deadlineAt: Date | null;
 }>;
@@ -128,6 +129,7 @@ async function claimValidation(
       ),
     ),
   )).returning({
+    dispatchAttemptCount: workshopValidationRuns.dispatchAttemptCount,
     deadlineAt: workshopValidationRuns.deadlineAt,
     expectedWorkflowRunId: workshopValidationRuns.workflowRunId,
   });
@@ -139,6 +141,7 @@ async function claimValidation(
       dispatchId: leaseToken,
     }),
     leaseToken,
+    dispatchAttemptCount: claimed.dispatchAttemptCount,
     expectedWorkflowRunId: claimed.expectedWorkflowRunId,
     deadlineAt: claimed.deadlineAt,
   });
@@ -190,7 +193,10 @@ async function claimPublication(
         sql`statement_timestamp()`,
       ),
     ),
-  )).returning({ attemptId: workshopPublicationAttempts.attemptId });
+  )).returning({
+    attemptId: workshopPublicationAttempts.attemptId,
+    dispatchAttemptCount: workshopPublicationAttempts.dispatchAttemptCount,
+  });
   if (!claimed) return null;
   return Object.freeze({
     work: Object.freeze({
@@ -199,6 +205,7 @@ async function claimPublication(
       attemptId: claimed.attemptId,
     }),
     leaseToken,
+    dispatchAttemptCount: claimed.dispatchAttemptCount,
     expectedWorkflowRunId: null,
     deadlineAt: null,
   });

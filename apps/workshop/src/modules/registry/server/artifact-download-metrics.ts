@@ -32,7 +32,12 @@ const limiterResultSchemaV1 = z.strictObject({
       retryAfterSeconds: z.number().int().positive()
         .max(ARTIFACT_CONSUMER_WINDOW_SECONDS).safe(),
     }),
-    z.strictObject({ kind: z.literal('failure') }),
+    z.strictObject({
+      kind: z.literal('failure'),
+      reason: z.enum(['invalid_arguments', 'invalid_counter', 'invalid_ttl']).optional(),
+      count: z.number().optional(),
+      ttl: z.number().optional(),
+    }),
   ]),
 });
 
@@ -64,16 +69,20 @@ const LIMITER_SCRIPT = String.raw`
 #!lua flags=allow-key-locking
 local MAX_SAFE = 9007199254740991
 local function result(data) return cjson.encode({schemaVersion=1,data=data}) end
-local function failure() return result({kind="failure"}) end
-if #KEYS ~= 1 or #ARGV ~= 0 then return failure() end
+local function failure(reason, count, ttl)
+  return result({kind="failure",reason=reason,count=count,ttl=ttl})
+end
+if #KEYS ~= 1 or #ARGV ~= 0 then return failure("invalid_arguments") end
 local count = redis.call("INCR", KEYS[1])
 if count == 1 then
   redis.call("EXPIRE", KEYS[1], ${ARTIFACT_CONSUMER_WINDOW_SECONDS})
 end
 local ttl = redis.call("TTL", KEYS[1])
-if type(count) ~= "number" or count < 1 or count > MAX_SAFE or count % 1 ~= 0
-  or type(ttl) ~= "number" or ttl < 0 or ttl > ${ARTIFACT_CONSUMER_WINDOW_SECONDS} or ttl % 1 ~= 0 then
-  return failure()
+if type(count) ~= "number" or count < 1 or count > MAX_SAFE or count % 1 ~= 0 then
+  return failure("invalid_counter", count, ttl)
+end
+if type(ttl) ~= "number" or ttl < 0 or ttl > ${ARTIFACT_CONSUMER_WINDOW_SECONDS} or ttl % 1 ~= 0 then
+  return failure("invalid_ttl", count, ttl)
 end
 if count > ${ARTIFACT_CONSUMER_LIMIT} then
   return result({kind="rate_limited",retryAfterSeconds=math.max(1, ttl)})
@@ -228,7 +237,18 @@ export function createRedisArtifactDownloadAuthority(options: Readonly<{
           )),
         ));
         if (decoded.data.kind === 'failure') {
-          throw new Error('Artifact consumer limiter is unavailable');
+          throw Object.assign(new Error('Artifact consumer limiter is unavailable'), {
+            diagnostics: {
+              provider: 'redis',
+              environment: options.environment,
+              operation: 'artifact_consumer_limit',
+              limit: ARTIFACT_CONSUMER_LIMIT,
+              windowSeconds: ARTIFACT_CONSUMER_WINDOW_SECONDS,
+              reason: decoded.data.reason ?? 'unspecified',
+              count: decoded.data.count,
+              ttl: decoded.data.ttl,
+            },
+          });
         }
         return decoded.data.kind === 'allowed'
           ? Object.freeze({ allowed: true as const })

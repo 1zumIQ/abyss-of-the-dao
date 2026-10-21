@@ -1,4 +1,5 @@
 'use client';
+import { reportWikiClientFailure } from '@/platform/observability/client-failure';
 
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';
@@ -13,13 +14,22 @@ export type WikiCatalogDataErrorKind =
   | 'identity'
   | 'network';
 
+type WikiCatalogResponseWorkload = {
+  declaredResponseBytes?: number;
+  responseBytes?: number;
+  responseByteLimit: number;
+};
+
 export class WikiCatalogDataError extends Error {
+  workload?: Readonly<WikiCatalogResponseWorkload>;
+
   constructor(
     readonly kind: WikiCatalogDataErrorKind,
     message: string,
     readonly status: number | null = null,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WikiCatalogDataError';
   }
 }
@@ -44,16 +54,18 @@ type IdentifiedWikiCatalogData = Readonly<{
   sourceVersion: VersionKey;
 }>;
 
-function responseExceedsDeclaredByteLimit(response: Response): boolean {
+function declaredResponseBytes(response: Response): number | undefined {
   const raw = response.headers.get('content-length');
-  if (!raw || !/^\d+$/u.test(raw)) return false;
-  const declaredBytes = Number(raw);
-  return !Number.isSafeInteger(declaredBytes)
-    || declaredBytes > WIKI_CATALOG_RESPONSE_MAX_BYTES;
+  return raw && /^\d+$/u.test(raw) ? Number(raw) : undefined;
 }
 
-async function readJsonSource(response: Response): Promise<string> {
-  if (responseExceedsDeclaredByteLimit(response)) {
+async function readJsonSource(
+  response: Response,
+  workload: WikiCatalogResponseWorkload,
+): Promise<string> {
+  if (workload.declaredResponseBytes !== undefined
+    && (!Number.isSafeInteger(workload.declaredResponseBytes)
+      || workload.declaredResponseBytes > WIKI_CATALOG_RESPONSE_MAX_BYTES)) {
     throw new WikiCatalogDataError(
       'decode',
       "The server returned too much Wiki catalog data",
@@ -64,18 +76,12 @@ async function readJsonSource(response: Response): Promise<string> {
   let source: string;
   try {
     source = await response.text();
-  } catch {
-    throw new WikiCatalogDataError(
-      'network',
-      "Wiki catalog transfer was interrupted. Try again later.",
-      response.status,
-    );
+  } catch (cause) {
+    throw new WikiCatalogDataError('network', "Wiki catalog transfer was interrupted. Try again later.", response.status, { cause });
   }
 
-  if (
-    new TextEncoder().encode(source).byteLength
-    > WIKI_CATALOG_RESPONSE_MAX_BYTES
-  ) {
+  workload.responseBytes = new TextEncoder().encode(source).byteLength;
+  if (workload.responseBytes > WIKI_CATALOG_RESPONSE_MAX_BYTES) {
     throw new WikiCatalogDataError(
       'decode',
       "The server returned too much Wiki catalog data",
@@ -89,12 +95,8 @@ async function readJsonSource(response: Response): Promise<string> {
 function parseUnknownJson(source: string, status: number): unknown {
   try {
     return JSON.parse(source) as unknown;
-  } catch {
-    throw new WikiCatalogDataError(
-      'decode',
-      "The server returned unrecognized Wiki catalog data",
-      status,
-    );
+  } catch (cause) {
+    throw new WikiCatalogDataError('decode', "The server returned unrecognized Wiki catalog data", status, { cause });
   }
 }
 
@@ -105,11 +107,8 @@ async function fetchWikiCatalogResource(pathname: string): Promise<Response> {
       credentials: 'omit',
       headers: { Accept: 'application/json' },
     });
-  } catch {
-    throw new WikiCatalogDataError(
-      'network',
-      "The network connection was interrupted. Try again later.",
-    );
+  } catch (cause) {
+    throw new WikiCatalogDataError('network', "The network connection was interrupted. Try again later.", undefined, { cause });
   }
 }
 
@@ -122,12 +121,8 @@ function decodeIdentifiedData<Data extends IdentifiedWikiCatalogData>(
   let data: Data;
   try {
     data = decoder.decode(raw).data;
-  } catch {
-    throw new WikiCatalogDataError(
-      'decode',
-      "The server returned incompatible Wiki catalog data",
-      status,
-    );
+  } catch (cause) {
+    throw new WikiCatalogDataError('decode', "The server returned incompatible Wiki catalog data", status, { cause });
   }
 
   if (data.sourceVersion !== expectedIdentity.sourceVersion) {
@@ -141,6 +136,24 @@ function decodeIdentifiedData<Data extends IdentifiedWikiCatalogData>(
   return data;
 }
 
+async function decodeWikiCatalogResponse<Data extends IdentifiedWikiCatalogData>(
+  response: Response,
+  decoder: VersionedEnvelopeDecoder<Data>,
+  expectedIdentity: WikiCatalogDataIdentity,
+): Promise<Data> {
+  const workload = {
+    declaredResponseBytes: declaredResponseBytes(response),
+    responseByteLimit: WIKI_CATALOG_RESPONSE_MAX_BYTES,
+  };
+  try {
+    const source = await readJsonSource(response, workload);
+    return decodeIdentifiedData(parseUnknownJson(source, response.status), decoder, expectedIdentity, response.status);
+  } catch (error) {
+    if (error instanceof WikiCatalogDataError) error.workload = workload;
+    throw error;
+  }
+}
+
 export async function requestWikiCatalogData<
   Data extends IdentifiedWikiCatalogData,
 >(
@@ -148,34 +161,33 @@ export async function requestWikiCatalogData<
   decoder: VersionedEnvelopeDecoder<Data>,
   expectedIdentity: WikiCatalogDataIdentity,
 ): Promise<Data> {
-  const response = await fetchWikiCatalogResource(pathname);
+  try {
+    const response = await fetchWikiCatalogResource(pathname);
 
-  if (!response.ok) {
-    throw new WikiCatalogDataError(
-      'http',
-      "Wiki catalog data is temporarily unavailable",
-      response.status,
-    );
+    if (!response.ok) {
+      throw new WikiCatalogDataError(
+        'http',
+        "Wiki catalog data is temporarily unavailable",
+        response.status,
+      );
+    }
+
+    if (
+      response.headers.get(WIKI_CATALOG_PROJECTION_REVISION_HEADER)
+      !== expectedIdentity.revision
+    ) {
+      throw new WikiCatalogDataError(
+        'identity',
+        "Wiki catalog cache version mismatch",
+        response.status,
+      );
+    }
+
+    return await decodeWikiCatalogResponse(response, decoder, expectedIdentity);
+  } catch (error) {
+    reportWikiClientFailure(error, 'catalog_data_read', { details: { pathname, ...expectedIdentity }, logToConsole: false });
+    throw error;
   }
-
-  if (
-    response.headers.get(WIKI_CATALOG_PROJECTION_REVISION_HEADER)
-    !== expectedIdentity.revision
-  ) {
-    throw new WikiCatalogDataError(
-      'identity',
-      "Wiki catalog cache version mismatch",
-      response.status,
-    );
-  }
-
-  const source = await readJsonSource(response);
-  return decodeIdentifiedData(
-    parseUnknownJson(source, response.status),
-    decoder,
-    expectedIdentity,
-    response.status,
-  );
 }
 
 export async function requestWikiCatalogAssetData<
@@ -194,11 +206,5 @@ export async function requestWikiCatalogAssetData<
     );
   }
 
-  const source = await readJsonSource(response);
-  return decodeIdentifiedData(
-    parseUnknownJson(source, response.status),
-    decoder,
-    expectedIdentity,
-    response.status,
-  );
+  return decodeWikiCatalogResponse(response, decoder, expectedIdentity);
 }

@@ -95,6 +95,7 @@ function rethrowProfilePersistenceError(error: unknown): never {
     const mapped = new WorkshopIdentityError(
       'IDENTITY_CONFLICT',
       'Workshop identity maintenance conflicts with another profile',
+      { cause: error },
     );
     transferFailurePhase(error, mapped);
     throw mapped;

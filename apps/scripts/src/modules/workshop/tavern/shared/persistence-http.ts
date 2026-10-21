@@ -4,6 +4,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function persistenceFailure(
+  reason: ConstructorParameters<typeof WorkshopTavernHostError>[0],
+  message: string,
+  pathname: string,
+  startedAt: number,
+  options?: ErrorOptions,
+  providerStatus?: number,
+): WorkshopTavernHostError {
+  return Object.assign(new WorkshopTavernHostError(reason, message, options, providerStatus), {
+    request: { method: 'POST', pathname, elapsedMs: Math.round(performance.now() - startedAt) },
+  });
+}
+
 export async function postTavernJson(
   sourceWindow: Window,
   context: Record<string, unknown>,
@@ -11,6 +24,7 @@ export async function postTavernJson(
   body: Readonly<Record<string, unknown>>,
   signal?: AbortSignal,
 ): Promise<unknown> {
+  const startedAt = performance.now();
   const response = await postTavern(
     sourceWindow,
     context,
@@ -19,12 +33,12 @@ export async function postTavernJson(
     signal,
   );
   if (typeof response.json !== 'function') {
-    throw new WorkshopTavernHostError('host-response-invalid', 'SillyTavern persistence was not confirmed');
+    throw persistenceFailure('host-response-invalid', 'SillyTavern persistence was not confirmed', pathname, startedAt);
   }
   try {
     return await response.json.call(response);
   } catch (cause) {
-    throw new WorkshopTavernHostError('host-json-invalid', 'SillyTavern response JSON is invalid', { cause });
+    throw persistenceFailure('host-json-invalid', 'SillyTavern response JSON is invalid', pathname, startedAt, { cause });
   }
 }
 
@@ -62,11 +76,12 @@ export async function postTavern(
   // Preparation can still fail without submitting. Once fetch is invoked its
   // failure cannot prove that the server did not commit the mutation.
   onSubmissionStarted?.();
+  const startedAt = performance.now();
   let response: unknown;
   try {
     response = await fetch.call(sourceWindow, pathname, request);
   } catch (cause) {
-    throw new WorkshopTavernHostError('host-request-failed', 'SillyTavern request failed', { cause });
+    throw persistenceFailure('host-request-failed', 'SillyTavern request failed', pathname, startedAt, { cause });
   }
   if (
     !isRecord(response)
@@ -75,9 +90,9 @@ export async function postTavern(
     const status = isRecord(response) && typeof response.status === 'number'
       && Number.isInteger(response.status) && response.status >= 100 && response.status <= 599
       ? response.status : undefined;
-    throw new WorkshopTavernHostError(
+    throw persistenceFailure(
       status === undefined ? 'host-response-invalid' : 'host-http-error',
-      'SillyTavern persistence was not confirmed', undefined, status,
+      'SillyTavern persistence was not confirmed', pathname, startedAt, undefined, status,
     );
   }
   return response;

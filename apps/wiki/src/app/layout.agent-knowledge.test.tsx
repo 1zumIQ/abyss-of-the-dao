@@ -1,3 +1,4 @@
+import { encodeAuthSessionResponse } from '@daoyuan/auth/contracts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { waitFor } from '@testing-library/react';
@@ -21,6 +22,12 @@ const registerTool = vi.fn().mockResolvedValue(undefined);
 
 beforeEach(() => {
   isAgentFriendlyEnabled.mockReset();
+  vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    if (String(input) !== '/api/auth/session') throw new Error(`Unexpected request ${String(input)}`);
+    return Response.json(encodeAuthSessionResponse({
+      authenticated: false, reason: 'cookie-missing',
+    }));
+  }));
   vi.stubGlobal('matchMedia', (media: string) => ({
     matches: false, media, addListener: vi.fn(), removeListener: vi.fn(),
     addEventListener: vi.fn(), removeEventListener: vi.fn(),

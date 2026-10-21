@@ -997,10 +997,34 @@ describe('Workshop Tavern iframe bridge', () => {
     expect(consoleError).toHaveBeenCalledOnce();
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('window_message_decoding'),
-      expect.any(Error),
+      expect.objectContaining({
+        cause: expect.objectContaining({ issues: expect.any(Array) }),
+      }),
     );
     disconnect();
     futureChannel.port2.close();
+  });
+
+  it('reports a port decoding cause without retaining the rejected message body', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const harness = createWindowHarness();
+    const { bridge, disconnect, channel } = createBridgeHarness(harness);
+    startReadyHost(channel);
+    harness.dispatch('message', {
+      source: harness.parent, origin: 'https://tavern.example', ports: [channel.port1], data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+    channel.port2.postMessage({ schemaVersion: 999, data: { payload: 'PRIVATE_REJECTED_MESSAGE_BODY' } });
+    await waitForBridgeStatus(bridge, 'invalidated');
+    expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('port_message_decoding'),
+      expect.objectContaining({
+        code: 'port-message-invalid', cause: expect.objectContaining({ issues: expect.any(Array) }),
+      }),
+    );
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain('PRIVATE_REJECTED_MESSAGE_BODY');
+    disconnect();
+    channel.port2.close();
   });
 
   it('accepts the first offer after a cold document takes longer than five seconds', async () => {

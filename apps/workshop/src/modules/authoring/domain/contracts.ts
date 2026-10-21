@@ -150,8 +150,9 @@ export class WorkshopAuthoringError extends Error {
   constructor(
     readonly code: WorkshopAuthoringErrorCode,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopAuthoringError';
   }
 }

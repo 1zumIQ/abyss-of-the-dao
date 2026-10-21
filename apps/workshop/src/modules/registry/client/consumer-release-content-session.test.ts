@@ -1,6 +1,7 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
 
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
 
 import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
@@ -26,6 +27,12 @@ import type {
 import type {
   WorkshopRegistrySnapshotHandle,
 } from './snapshot-client';
+
+vi.mock('@/platform/observability/browser-reporter', () => ({
+  reportWorkshopClientFailure: vi.fn(),
+}));
+
+beforeEach(() => vi.mocked(reportWorkshopClientFailure).mockClear());
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const createdAt = Date.parse('2026-07-20T00:00:00.000Z');
@@ -414,6 +421,7 @@ describe('Workshop consumer ReleaseDocument session', () => {
       packageId: fixture.releases[0].packageId,
     });
     expect(fetchDocument).toHaveBeenCalledTimes(2);
+    expect(reportWorkshopClientFailure).not.toHaveBeenCalled();
   });
 
   it('rejects tampered bytes without caching and retries valid bytes', async () => {
@@ -636,7 +644,13 @@ describe('Workshop consumer ReleaseDocument session', () => {
     deadlines[0]();
     await expect(first).rejects.toMatchObject({
       workerCode: 'RELEASE_DOCUMENT_INVALID',
+      diagnostic: {
+        stage: 'fetch', documentBytes: fixture.releases[0].bytes.byteLength,
+        pendingDocumentCount: 1, cachedDocumentCount: 0,
+        deadlineMs: WORKSHOP_CONSUMER_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS,
+      },
     });
+    expect(reportWorkshopClientFailure).toHaveBeenCalledTimes(1);
     await expect(session.open(
       fixture.releases[0].packageId,
       version,
@@ -645,6 +659,39 @@ describe('Workshop consumer ReleaseDocument session', () => {
     });
     expect(fetchDocument).toHaveBeenCalledTimes(2);
     expect(cancelTimeout).toHaveBeenCalled();
+  });
+
+  it('reports one shared failure with the original transport cause and known workload', async () => {
+    const fixture = await registryFixture(1);
+    const workshopPackage = fixture.handle.index.packages[0];
+    if (workshopPackage.availability !== 'available') throw new Error('Expected available package fixture');
+    workshopPackage.releases[0].counts.openingPresets = 3;
+    const transport = new TypeError('Network connection lost');
+    const session = createWorkshopConsumerReleaseContentSession({
+      handle: fixture.handle,
+      fetch: async () => { throw transport; },
+      now: () => createdAt + 1,
+    });
+    const results = await Promise.allSettled([
+      session.open(fixture.releases[0].packageId, version),
+      session.open(fixture.releases[0].packageId, version),
+    ]);
+    expect(results[0]).toMatchObject({ status: 'rejected', reason: {
+      cause: { cause: { cause: transport } },
+      diagnostic: {
+        stage: 'fetch', packageId: fixture.releases[0].packageId, version,
+        documentBytes: fixture.releases[0].bytes.byteLength,
+        entryCount: 1, styleCount: 0, assetCount: 0,
+        worldbookEntryCount: 0, characterEntryCount: 0, regexEntryCount: 1, openingPresetCount: 3,
+        pendingDocumentCount: 1, pendingBytes: fixture.releases[0].bytes.byteLength,
+        cachedDocumentCount: 0, cachedBytes: 0,
+      },
+    } });
+    expect(reportWorkshopClientFailure).toHaveBeenCalledTimes(1);
+    expect(reportWorkshopClientFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ workerCode: 'RELEASE_DOCUMENT_INVALID' }),
+      { subsystem: 'registry', operation: 'load_release_document' },
+    );
   });
 
   it('reads both available and yanked exact releases from the pinned Index', async () => {

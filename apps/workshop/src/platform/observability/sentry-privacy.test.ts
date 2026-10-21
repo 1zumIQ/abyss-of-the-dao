@@ -21,9 +21,10 @@ const watermarkFailure = {
 };
 
 describe('Workshop Sentry privacy gate', () => {
-  it('keeps a declared warning level and bounded counters', () => {
+  it('keeps the owner warning and counters ahead of a large LogTape error context', () => {
     const event = sanitizeWorkshopSentryEvent({
-      contexts: { workshop: watermarkFailure },
+      contexts: { Error: { input: Array.from({ length: 50 }, () => Array(50).fill('value')) } },
+      extra: { failure: watermarkFailure, diagnosticCount: 3 },
       environment: 'preview',
       level: 'error',
       exception: { values: [{ type: 'Error', value: 'private' }] },
@@ -32,6 +33,7 @@ describe('Workshop Sentry privacy gate', () => {
     expect(event?.environment).toBe('production');
     expect(event?.contexts?.workshop).toEqual(watermarkFailure);
     expect(event?.tags?.['workshop.code']).toBe('client-profile-watermark');
+    expect(event?.extra).toEqual({ _diagnosticTruncation: { reason: 'event-node-budget' } });
   });
 
   it('keeps safe Registry reasons distinct in the outgoing fingerprint', () => {
@@ -91,6 +93,27 @@ describe('Workshop Sentry privacy gate', () => {
         debug_id: '12345678-1234-1234-1234-123456789abc' }] },
     } satisfies ErrorEvent;
     expect(sanitizeWorkshopSentryEvent(event, { originalException: new Error('Apply failed') }))
-      .toEqual(event);
+      .toEqual({ ...event, tags: { 'daoyuan.app': 'workshop' } });
+  });
+
+  it('exposes correlation and outcome filters without adding them to grouping', () => {
+    const failure = {
+      ...watermarkFailure,
+      boundary: 'http', runtime: 'cloudflare-worker',
+      subsystem: 'publication', operation: 'get_publication_status',
+      httpStatus: 503, httpCode: 'SERVICE_UNAVAILABLE',
+      requestId: '0123456789abcdef', workItemId: 'publication_1',
+    };
+    const event = sanitizeWorkshopSentryEvent({ type: undefined, contexts: { workshop: failure } }, {});
+    expect(event?.tags).toMatchObject({
+      'daoyuan.app': 'workshop', 'daoyuan.runtime': 'cloudflare-worker',
+      'workshop.boundary': 'http', 'workshop.http_status': '503',
+      'workshop.http_code': 'SERVICE_UNAVAILABLE',
+      'workshop.request_id': failure.requestId, 'workshop.work_item_id': failure.workItemId,
+    });
+    const another = sanitizeWorkshopSentryEvent({ type: undefined, contexts: { workshop: {
+      ...failure, workItemId: 'publication_2', requestId: 'fedcba9876543210',
+    } } }, {});
+    expect(event?.fingerprint).toEqual(another?.fingerprint);
   });
 });

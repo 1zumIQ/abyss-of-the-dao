@@ -34,10 +34,10 @@ export type WorkshopAuthoringDraftDiffErrorCode =
   | 'DRAFT_DIFF_BASELINE_INVALID';
 
 export class WorkshopAuthoringDraftDiffError extends Error {
-  constructor(readonly code: WorkshopAuthoringDraftDiffErrorCode) {
+  constructor(readonly code: WorkshopAuthoringDraftDiffErrorCode, options?: ErrorOptions) {
     super(code === 'DRAFT_DIFF_CURRENT_INVALID'
       ? 'The current Workshop Draft cannot be projected for comparison'
-      : 'The immutable Workshop release baseline cannot be projected for comparison');
+      : 'The immutable Workshop release baseline cannot be projected for comparison', options);
     this.name = 'WorkshopAuthoringDraftDiffError';
   }
 }
@@ -91,8 +91,8 @@ function projectAuthoringDraftForReviewDiff(
       package: packageProjection(source),
       ...projectContentForReviewDiff(source.draft),
     });
-  } catch {
-    throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_CURRENT_INVALID');
+  } catch (cause) {
+    throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_CURRENT_INVALID', { cause });
   }
 }
 
@@ -118,8 +118,8 @@ export function createWorkshopAuthoringDraftDiffService<Transaction>(options: Re
         }
         try {
           baseline = projectSubmissionForReviewDiff(persisted);
-        } catch {
-          throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID');
+        } catch (cause) {
+          throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID', { cause });
         }
       }
 

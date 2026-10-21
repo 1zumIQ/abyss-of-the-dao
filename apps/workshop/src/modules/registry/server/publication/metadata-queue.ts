@@ -28,6 +28,8 @@ export type RegistryMetadataQueueDrainResult =
     }>
   | Readonly<{
       status: 'failed' | 'reconciliation_required';
+      /** In-memory diagnostic only; never part of the durable Queue message or ledger. */
+      cause?: unknown;
       requestId: string;
       kind: RegistryMetadataPublicationRequestKind;
       failure: Readonly<{

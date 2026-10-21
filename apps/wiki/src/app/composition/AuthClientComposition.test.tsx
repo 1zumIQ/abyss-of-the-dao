@@ -374,7 +374,7 @@ describe('AuthProvider', () => {
   });
 
   it('checks the session on page load without opening login UI', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
       Response.json({ authenticated: false }),
     );
     renderProvider();
@@ -432,7 +432,7 @@ describe('AuthProvider', () => {
   );
 
   it('renders the Discord avatar and falls back to the account initial when it fails', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
       Response.json({
         ...AUTHENTICATED_SESSION,
         profile: {
@@ -454,7 +454,7 @@ describe('AuthProvider', () => {
   });
 
   it('keeps cancellation visible in settings and permits a fresh consented login', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
       Response.json({ authenticated: false }),
     );
     const popup = {
@@ -534,7 +534,7 @@ describe('AuthProvider', () => {
 
   it('submits the embed OAuth form only after explicit legal consent', async () => {
     pathname = '/embed/v52/characters/example';
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
       Response.json({ authenticated: false }),
     );
     vi.spyOn(window, 'open').mockReturnValue(null);
@@ -1083,6 +1083,7 @@ describe('AuthProvider', () => {
     finalSession,
     expectedStatus,
   }) => {
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     pathname = '/embed/applause';
     window.history.replaceState(null, '', pathname);
     const parent = { postMessage: vi.fn() } as unknown as Window;
@@ -1119,9 +1120,19 @@ describe('AuthProvider', () => {
     expect(screen.getByRole('heading', { name: "Sign in to view notifications" })).toBeInTheDocument();
     expect(screen.getByTestId('auth-status')).toHaveTextContent(expectedStatus);
     expect(screen.queryByText("Discord connected")).not.toBeInTheDocument();
+    if (expectedStatus === 'error') {
+      expect(output).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('[DaoYuan Wiki] auth failed'),
+        expect.any(TypeError),
+        expect.objectContaining({ stage: 'session-confirmation', reason: 'network' }),
+      );
+    } else {
+      expect(output).not.toHaveBeenCalled();
+    }
   });
 
   it('does not fall back to WebView storage access or a popup when the external relay fails', async () => {
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     pathname = '/embed/applause';
     window.history.replaceState(null, '', pathname);
     const parent = { postMessage: vi.fn() } as unknown as Window;
@@ -1152,6 +1163,10 @@ describe('AuthProvider', () => {
     expect(requestStorageAccess).not.toHaveBeenCalled();
     expect(open).not.toHaveBeenCalled();
     expect(externalAuthOpenCalls(parent)).toHaveLength(0);
+    expect(output).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('[DaoYuan Wiki] auth failed'), expect.any(Error),
+      expect.objectContaining({ stage: 'attempt-create', reason: 'server-unavailable', status: 503 }),
+    );
   });
 
   it('settles an external cancellation inline without probing WebView storage', async () => {
@@ -1294,7 +1309,7 @@ describe('AuthProvider', () => {
 
   it('settles an embed OAuth cancellation without leaving the result wait notice', async () => {
     pathname = '/embed/v52/characters/example';
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
       Response.json({ authenticated: false }),
     );
     const popup = {
@@ -1357,6 +1372,7 @@ describe('AuthProvider', () => {
   });
 
   it('keeps session confirmation failures retryable without a popup handle', async () => {
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.useFakeTimers();
     pathname = '/embed/v52/characters/example';
     let sessionRequestCount = 0;
@@ -1385,6 +1401,10 @@ describe('AuthProvider', () => {
       expect(screen.queryByText("Discord sign-in cancelled")).not.toBeInTheDocument();
       expect(screen.getByTestId('auth-status')).toHaveTextContent('error');
       expect(sessionRequestCount).toBe(2);
+      expect(output).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining('[DaoYuan Wiki] auth failed'), expect.any(TypeError),
+        expect.objectContaining({ stage: 'session-confirmation', reason: 'network' }),
+      );
       expect(screen.getByRole('button', { name: "Authorization complete, continue" })).toBeEnabled();
     } finally {
       vi.useRealTimers();
@@ -1778,7 +1798,7 @@ describe('AuthProvider', () => {
   });
 
   it('ignores an uncorrelated recovery error and lets the user close settings before starting a fresh consented attempt', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ authenticated: false }));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ authenticated: false }));
     const popup = { window: undefined as unknown, postMessage: vi.fn(), close: vi.fn() };
     popup.window = popup;
     renderProvider();
@@ -1809,7 +1829,7 @@ describe('AuthProvider', () => {
   });
 
   it('falls back to legacy redirect storage when current records are corrupt', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ authenticated: false }));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ authenticated: false }));
     window.sessionStorage.setItem(AUTH_PENDING_REDIRECT_STORAGE_KEY, '{');
     window.sessionStorage.setItem(AUTH_SESSION_STORAGE_RESULT_KEY, '{');
     window.sessionStorage.setItem(LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY, JSON.stringify({
@@ -1887,7 +1907,7 @@ describe('AuthProvider', () => {
   });
 
   it('keeps the notification login prompt distinct from applause login', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ authenticated: false }));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ authenticated: false }));
     renderProvider(undefined, undefined, <><Probe /><NotificationBell /></>);
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Notifications' })).toBeEnabled());
@@ -1940,7 +1960,7 @@ describe('AuthProvider', () => {
   });
 
   it('closes the session prompt when its iframe backdrop is clicked', async () => {
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
       Response.json({ authenticated: false }),
     );
     renderProvider();
@@ -1955,7 +1975,7 @@ describe('AuthProvider', () => {
   });
 
   it('keeps an unauthenticated long-press intent out of the applause store', async () => {
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
       Response.json({ authenticated: false }),
     );
     const storeFetch = vi.fn(() => new Promise<Response>(() => undefined));

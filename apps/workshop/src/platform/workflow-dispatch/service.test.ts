@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
 import type {
   WorkshopWorkflowDispatchProvider,
@@ -8,6 +9,12 @@ import type {
   WorkshopWorkflowDispatchPersistence,
 } from './persistence';
 import { createWorkshopWorkflowDispatchService } from './service';
+import { WORKSHOP_WORKFLOW_PROVIDER_TIMEOUT_SECONDS } from './policy';
+
+afterEach(() => {
+  installWorkshopFailureReporter(() => undefined);
+  vi.useRealTimers();
+});
 
 type TestTransaction = Readonly<{ active: true }>;
 
@@ -19,6 +26,7 @@ const validationClaim: WorkshopWorkflowDispatchClaim = Object.freeze({
     dispatchId: '019b1022-8a8e-7a86-96e8-3d458ac37111',
   }),
   leaseToken: '019b1022-8a8e-7a86-96e8-3d458ac37115',
+  dispatchAttemptCount: 2,
   expectedWorkflowRunId: null,
   deadlineAt: new Date('2030-01-01T00:03:00.000Z'),
 });
@@ -29,6 +37,7 @@ const publicationClaim: WorkshopWorkflowDispatchClaim = Object.freeze({
     attemptId: '019b1022-8a8e-7a86-96e8-3d458ac37113',
   }),
   leaseToken: '019b1022-8a8e-7a86-96e8-3d458ac37114',
+  dispatchAttemptCount: 1,
   expectedWorkflowRunId: null,
   deadlineAt: null,
 });
@@ -136,6 +145,8 @@ describe('Workshop explicit Workflow dispatch', () => {
   );
 
   it('starts and acknowledges exactly the requested committed validation run', async () => {
+    const report = vi.fn();
+    installWorkshopFailureReporter(report);
     const persistence = createPersistence();
     const provider: WorkshopWorkflowDispatchProvider = {
       start: vi.fn(async () => ({ workflowRunId: 'workflow:validation:1' })),
@@ -155,13 +166,17 @@ describe('Workshop explicit Workflow dispatch', () => {
       validationClaim,
       'workflow:validation:1',
     );
+    expect(report).not.toHaveBeenCalled();
   });
 
   it('persists a redacted failure and does not retry a provider start', async () => {
+    const report = vi.fn();
+    installWorkshopFailureReporter(report);
+    const cause = new Error('secret provider response');
     const persistence = createPersistence();
     const provider: WorkshopWorkflowDispatchProvider = {
       start: vi.fn(async () => {
-        throw new Error('secret provider response');
+        throw cause;
       }),
     };
     const service = createService(persistence, provider);
@@ -182,6 +197,36 @@ describe('Workshop explicit Workflow dispatch', () => {
         classification: 'transient_provider',
         retryable: true,
       },
+    );
+    expect(persistence.acknowledge).not.toHaveBeenCalled();
+    expect(report).toHaveBeenCalledWith(cause, expect.objectContaining({
+      level: 'warning',
+      subsystem: 'validation',
+      actionId: validationClaim.work.kind === 'validation' ? validationClaim.work.dispatchId : '',
+      workItemId: validationClaim.work.kind === 'validation' ? validationClaim.work.validationRunId : '',
+      attempt: 2,
+      retryable: true,
+      errorProjection: expect.objectContaining({ phase: 'provider_start' }),
+    }), undefined);
+  });
+
+  it('reports a provider timeout while preserving the failed dispatch outcome', async () => {
+    vi.useFakeTimers();
+    const report = vi.fn();
+    installWorkshopFailureReporter(report);
+    const persistence = createPersistence();
+    const service = createService(persistence, { start: () => new Promise(() => {}) });
+    const pending = service.dispatch({
+      kind: 'validation',
+      validationRunId: validationClaim.work.kind === 'validation' ? validationClaim.work.validationRunId : '',
+    });
+    await vi.advanceTimersByTimeAsync(WORKSHOP_WORKFLOW_PROVIDER_TIMEOUT_SECONDS * 1_000);
+    await expect(pending).resolves.toEqual({ claimed: true, acknowledged: false });
+    expect(report).toHaveBeenCalledOnce();
+    expect(report).toHaveBeenCalledWith(
+      expect.objectContaining({ timeoutMs: WORKSHOP_WORKFLOW_PROVIDER_TIMEOUT_SECONDS * 1_000 }),
+      expect.objectContaining({ errorProjection: expect.objectContaining({ phase: 'provider_start' }) }),
+      undefined,
     );
     expect(persistence.acknowledge).not.toHaveBeenCalled();
   });
@@ -227,6 +272,8 @@ describe('Workshop explicit Workflow dispatch', () => {
       },
     })],
   ])('fails %s without acknowledging it', async (_name, result) => {
+    const report = vi.fn();
+    installWorkshopFailureReporter(report);
     const persistence = createPersistence();
     const provider = {
       start: async () => result(),
@@ -250,6 +297,16 @@ describe('Workshop explicit Workflow dispatch', () => {
       },
     );
     expect(persistence.acknowledge).not.toHaveBeenCalled();
+    expect(report).toHaveBeenCalledOnce();
+    expect(report).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
+      level: 'error',
+      attempt: 2,
+      retryable: false,
+      errorProjection: expect.objectContaining({
+        code: 'provider_contract_invalid',
+        phase: 'decode_provider_result',
+      }),
+    }), undefined);
   });
 
   it('does not call a provider when the explicit target lost the database claim', async () => {

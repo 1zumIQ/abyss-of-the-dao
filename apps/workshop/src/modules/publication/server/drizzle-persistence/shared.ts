@@ -35,7 +35,10 @@ export const success = <Value>(value: Value): PublicationPersistenceResult<Value
 
 export const failure = <Value = never>(
   code: Exclude<PublicationPersistenceResult<Value>, { ok: true }>['code'],
-): PublicationPersistenceResult<Value> => ({ ok: false, code });
+  cause?: unknown,
+): PublicationPersistenceResult<Value> => ({
+  ok: false, code, ...(cause === undefined ? {} : { cause }),
+});
 
 export function canonicalEqual(left: unknown, right: unknown): boolean {
   try {

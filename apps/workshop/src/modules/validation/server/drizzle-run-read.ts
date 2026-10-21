@@ -39,7 +39,10 @@ type RunRow = typeof workshopValidationRuns.$inferSelect;
 
 const failure = <Value = never>(
   code: WorkshopValidationErrorCode,
-): ValidationPersistenceResult<Value> => ({ ok: false, code });
+  cause?: unknown,
+): ValidationPersistenceResult<Value> => ({
+  ok: false, code, ...(cause === undefined ? {} : { cause }),
+});
 
 function success<Value>(value: Value): ValidationPersistenceResult<Value> {
   return { ok: true, value };
@@ -48,7 +51,23 @@ function success<Value>(value: Value): ValidationPersistenceResult<Value> {
 export async function decodePersistedValidationRun(
   transaction: WorkshopDatabaseTransaction,
   run: RunRow,
-): Promise<PersistedValidationRunRead | null> {
+): Promise<ValidationPersistenceResult<PersistedValidationRunRead>> {
+  function invalid(reason:
+    | 'missing_lineage'
+    | 'missing_report_hash'
+    | 'report_status_or_lineage_mismatch'
+    | 'summary_count_mismatch'
+    | 'failed_report_has_counts'
+    | 'failure_start_mismatch'
+    | 'missing_report_body'
+    | 'terminal_report_mismatch'
+  ): ValidationPersistenceResult<never> {
+    return failure('VALIDATION_INFRASTRUCTURE_FAILED', Object.assign(
+      new Error(`Persisted validation run failed invariant: ${reason}`),
+      { reason, validationRunId: run.validationRunId, snapshotId: run.snapshotId },
+    ));
+  }
+
   const [lineage] = await transaction.select({
     ...validationSnapshotIdentitySelection,
     snapshotHash: workshopValidationSnapshots.snapshotHash,
@@ -70,7 +89,7 @@ export async function decodePersistedValidationRun(
       workshopValidationSnapshots.workItemId,
     ),
   ).where(eq(workshopValidationSnapshots.snapshotId, run.snapshotId));
-  if (!lineage) return null;
+  if (!lineage) return invalid('missing_lineage');
 
   try {
     const snapshotHash = sha256Schema.parse(lineage.snapshotHash);
@@ -80,7 +99,7 @@ export async function decodePersistedValidationRun(
     let reportHash: string | null = null;
     let report: ValidationExecutionReportDataV1 | null = null;
     if (run.reportEnvelope !== null) {
-      if (run.reportHash === null) return null;
+      if (run.reportHash === null) return invalid('missing_report_hash');
       reportHash = sha256Schema.parse(run.reportHash);
       report = decodeValidationExecutionReport(
         run.reportEnvelope,
@@ -99,31 +118,31 @@ export async function decodePersistedValidationRun(
           catalogHash,
           rulesetVersion: run.rulesetVersion,
         })
-      ) return null;
+      ) return invalid('report_status_or_lineage_mismatch');
       if (report.status === 'completed') {
         if (
           report.summary.errorCount !== run.errorCount
           || report.summary.warningCount !== run.warningCount
           || report.summary.infoCount !== run.infoCount
-        ) return null;
+        ) return invalid('summary_count_mismatch');
       } else if (
         run.errorCount !== null
         || run.warningCount !== null
         || run.infoCount !== null
-      ) return null;
+      ) return invalid('failed_report_has_counts');
       if (
         report.status === 'failed'
         && (report.failure.code === 'workflow_start_failed')
           !== (run.startedAt === null)
-      ) return null;
+      ) return invalid('failure_start_mismatch');
     }
     else if (run.reportHash !== null) {
-      return null;
+      return invalid('missing_report_body');
     }
     if (
       (run.status === 'completed' || run.status === 'failed') !== (report !== null)
-    ) return null;
-    return Object.freeze({
+    ) return invalid('terminal_report_mismatch');
+    return success(Object.freeze({
       validationRunId: run.validationRunId,
       snapshotId: run.snapshotId,
       draftId: lineage.draftId,
@@ -140,10 +159,10 @@ export async function decodePersistedValidationRun(
       currentRevision: lineage.currentRevision,
       currentWorkflowStatus: lineage.currentWorkflowStatus,
       draftFrozen: lineage.draftFrozenAt !== null,
-    });
+    }));
   }
-  catch {
-    return null;
+  catch (cause) {
+    return failure('VALIDATION_INFRASTRUCTURE_FAILED', cause);
   }
 }
 
@@ -196,8 +215,5 @@ export async function readDrizzleValidationRun(
   }
   const run = await readValidationRunRow(transaction, record.validationRunId);
   if (!run) return failure('VALIDATION_RUN_NOT_FOUND');
-  const persisted = await decodePersistedValidationRun(transaction, run);
-  return persisted
-    ? success(persisted)
-    : failure('VALIDATION_INFRASTRUCTURE_FAILED');
+  return decodePersistedValidationRun(transaction, run);
 }

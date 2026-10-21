@@ -8,7 +8,7 @@ import {
   workshopFailureFingerprint,
   type SanitizedWorkshopFailure,
 } from '@/platform/observability';
-import { setWorkshopClientRemoteReporter } from './index';
+import { setWorkshopClientRemoteReporter } from '@/platform/observability/browser-reporter';
 
 export function initializeWorkshopBrowserObservability(
   configuredDsn: string | undefined,
@@ -17,7 +17,13 @@ export function initializeWorkshopBrowserObservability(
   const dsn = readEnabledSentryDsn('true', configuredDsn);
   if (dsn === null) return false;
   const environment = readWorkshopFailureEnvironment({ DAOYUAN_ENVIRONMENT: configuredEnvironment });
-  if (!initializeConsentedBrowserSentry(Sentry, { dsn, environment, sanitize: sanitizeWorkshopSentryEvent })) return false;
+  if (!initializeConsentedBrowserSentry(Sentry, {
+    dsn,
+    environment,
+    // Vinext replaces this with the identity of this browser build.
+    release: process.env.__VINEXT_BUILD_ID,
+    sanitize: sanitizeWorkshopSentryEvent,
+  })) return false;
 
   const captureWithWorkshopScope = (
     record: SanitizedWorkshopFailure,

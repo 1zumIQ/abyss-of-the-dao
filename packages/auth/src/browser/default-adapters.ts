@@ -1,5 +1,6 @@
 import {
   AUTH_BROWSER_SCHEMA_VERSION,
+  readAuthFailureId,
   AUTH_PENDING_REDIRECT_STORAGE_KEY,
   AUTH_RESULT_CHANNEL_NAME,
   AUTH_SESSION_CHANNEL_NAME,
@@ -14,15 +15,15 @@ import {
   LEGACY_AUTH_SESSION_STORAGE_RESULT_KEY,
   decodeAuthResultChannelMessage,
   decodeAuthSessionBroadcast,
-  decodeAuthSessionResponse,
-  decodeExternalAuthAttemptCreateResponse,
-  decodeExternalAuthAttemptResultResponse,
+  authSessionResponseCodec,
+  externalAuthAttemptCreateResponseCodec,
+  externalAuthAttemptResultResponseCodec,
   decodeExternalAuthHostCapability,
-  decodeEmbedCookieProbeResponse,
-  decodeDpopAttemptCreateResponse,
-  decodeDpopAttemptResultResponse,
-  decodeDpopTokenExchangeError,
-  decodeDpopTokenExchangeSuccess,
+  embedCookieProbeResponseCodec,
+  dpopAttemptCreateResponseCodec,
+  dpopAttemptResultResponseCodec,
+  dpopTokenExchangeErrorCodec,
+  dpopTokenExchangeSuccessCodec,
   decodePendingAuthRedirect,
   encodeAuthSessionBroadcast,
   encodeEmbedBootstrapRequest,
@@ -86,23 +87,38 @@ const envelopeVersionSchema = z.object({
   schemaVersion: z.number().int().positive(),
 });
 
-function mapHttpFailure(stage: AuthFailureStage, status: number): AuthAdapterFailure {
+/** All Auth HTTP entry points are same-origin; never accept correlation from a redirect elsewhere. */
+function responseFailureId(response: Response): string | undefined {
+  if (response.url && new URL(response.url).origin !== globalThis.location?.origin) return undefined;
+  return readAuthFailureId(response.headers) ?? undefined;
+}
+
+function mapHttpFailure(stage: AuthFailureStage, status: number, failureId?: string): AuthAdapterFailure {
   if (status === 400) return { kind: 'terminal', stage, reason: 'invalid-request' };
   if (status === 401) return { kind: 'terminal', stage, reason: 'unauthorized' };
   if (status === 403) return { kind: 'terminal', stage, reason: 'forbidden' };
-  if (status >= 500) return { kind: 'retryable', stage, reason: 'server-unavailable' };
-  return { kind: 'terminal', stage, reason: 'unexpected-http-status', status };
+  if (status >= 500) return {
+    kind: 'retryable', stage, reason: 'server-unavailable',
+    diagnostics: { error: new Error(`Auth service returned HTTP ${status}`), status, failureId },
+  };
+  return {
+    kind: 'terminal', stage, reason: 'unexpected-http-status', status,
+    diagnostics: { error: new Error(`Auth service returned HTTP ${status}`), status, failureId },
+  };
 }
 
 function classifyDecodedFailure(
   stage: AuthFailureStage,
   value: unknown,
   currentSchemaVersion: number,
+  error: unknown,
+  status: number,
+  failureId?: string,
 ): AuthAdapterFailure {
   const envelope = envelopeVersionSchema.safeParse(value);
   return envelope.success && envelope.data.schemaVersion > currentSchemaVersion
-    ? { kind: 'terminal', stage, reason: 'unsupported-schema' }
-    : { kind: 'terminal', stage, reason: 'invalid-schema' };
+    ? { kind: 'terminal', stage, reason: 'unsupported-schema', diagnostics: { error, status, failureId } }
+    : { kind: 'terminal', stage, reason: 'invalid-schema', diagnostics: { error, status, failureId } };
 }
 
 async function requestJson<Value>(
@@ -110,17 +126,17 @@ async function requestJson<Value>(
   init: RequestInit,
   stage: AuthFailureStage,
   currentSchemaVersion: number,
-  decode: (value: unknown) => Value | null,
+  decode: (value: unknown) => Value,
 ): Promise<AuthHttpResult<Value>> {
   let response: Response;
   try {
     response = await fetch(input, init);
   } catch (error) {
     if (init.signal?.aborted) throw error;
-    return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network' } };
+    return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network', diagnostics: { error } } };
   }
   if (!response.ok) {
-    return { kind: 'failure', failure: mapHttpFailure(stage, response.status) };
+    return { kind: 'failure', failure: mapHttpFailure(stage, response.status, responseFailureId(response)) };
   }
 
   let value: unknown;
@@ -130,21 +146,15 @@ async function requestJson<Value>(
     if (init.signal?.aborted) throw error;
     return {
       kind: 'failure',
-      failure: { kind: 'terminal', stage, reason: 'response-not-json' },
+      failure: { kind: 'terminal', stage, reason: 'response-not-json', diagnostics: { error, status: response.status, failureId: responseFailureId(response) } },
     };
   }
   try {
-    const decoded = decode(value);
-    return decoded === null
-      ? {
-          kind: 'failure',
-          failure: classifyDecodedFailure(stage, value, currentSchemaVersion),
-        }
-      : { kind: 'success', value: decoded };
-  } catch {
+    return { kind: 'success', value: decode(value) };
+  } catch (error) {
     return {
       kind: 'failure',
-      failure: classifyDecodedFailure(stage, value, currentSchemaVersion),
+      failure: classifyDecodedFailure(stage, value, currentSchemaVersion, error, response.status, responseFailureId(response)),
     };
   }
 }
@@ -159,11 +169,11 @@ async function requestEmpty(
     response = await fetch(input, init);
   } catch (error) {
     if (init.signal?.aborted) throw error;
-    return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network' } };
+    return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network', diagnostics: { error } } };
   }
   return response.status === 204
     ? { kind: 'success', value: undefined }
-    : { kind: 'failure', failure: mapHttpFailure(stage, response.status) };
+    : { kind: 'failure', failure: mapHttpFailure(stage, response.status, responseFailureId(response)) };
 }
 
 export type DefaultBrowserAuthPortsOptions = Readonly<{
@@ -212,7 +222,7 @@ function createHttpPort(
         requestOptions,
         'session-confirmation',
         AUTH_BROWSER_SCHEMA_VERSION,
-        decodeAuthSessionResponse,
+        (value) => authSessionResponseCodec.decode(value).data,
       );
       return sessionFallbackPath && isMissingSessionEndpoint(primary)
         ? requestJson<AuthSessionResponse>(
@@ -220,7 +230,7 @@ function createHttpPort(
             requestOptions,
             'session-confirmation',
             AUTH_BROWSER_SCHEMA_VERSION,
-            decodeAuthSessionResponse,
+            (value) => authSessionResponseCodec.decode(value).data,
           )
         : primary;
     },
@@ -242,7 +252,7 @@ function createHttpPort(
         },
         'capability-probe',
         EMBED_COOKIE_PROBE_SCHEMA_VERSION,
-        decodeEmbedCookieProbeResponse,
+        (value) => embedCookieProbeResponseCodec.decode(value).data,
       );
       if (issued.kind === 'failure') return issued;
       if (issued.value.operation !== 'issued') {
@@ -252,6 +262,7 @@ function createHttpPort(
             kind: 'terminal',
             stage: 'capability-probe',
             reason: 'invalid-schema',
+            diagnostics: { error: new Error('Cookie probe response has an unexpected operation') },
           },
         };
       }
@@ -273,7 +284,7 @@ function createHttpPort(
         },
         'capability-probe',
         EMBED_COOKIE_PROBE_SCHEMA_VERSION,
-        decodeEmbedCookieProbeResponse,
+        (value) => embedCookieProbeResponseCodec.decode(value).data,
       );
       if (confirmed.kind === 'failure') return confirmed;
       if (confirmed.value.operation !== 'confirmed') {
@@ -283,6 +294,7 @@ function createHttpPort(
             kind: 'terminal',
             stage: 'capability-probe',
             reason: 'invalid-schema',
+            diagnostics: { error: new Error('Cookie probe response has an unexpected operation') },
           },
         };
       }
@@ -338,7 +350,7 @@ function createHttpPort(
         },
         'attempt-create',
         EXTERNAL_AUTH_SCHEMA_VERSION,
-        decodeExternalAuthAttemptCreateResponse,
+        (value) => externalAuthAttemptCreateResponseCodec.decode(value).data,
       );
     },
     pollExternalAttempt(attemptId, pollSecret, signal) {
@@ -360,7 +372,7 @@ function createHttpPort(
         },
         'result-poll',
         EXTERNAL_AUTH_SCHEMA_VERSION,
-        decodeExternalAuthAttemptResultResponse,
+        (value) => externalAuthAttemptResultResponseCodec.decode(value).data,
       );
     },
     createDpopAttempt(attempt: BoundDpopAttemptEnvelope, signal) {
@@ -379,7 +391,7 @@ function createHttpPort(
         },
         'attempt-create',
         DPOP_CONSUMER_SCHEMA_VERSION,
-        decodeDpopAttemptCreateResponse,
+        (value) => dpopAttemptCreateResponseCodec.decode(value).data,
       );
     },
     pollDpopAttempt(attempt, pollSecret, signal) {
@@ -401,7 +413,7 @@ function createHttpPort(
         },
         'result-poll',
         DPOP_CONSUMER_SCHEMA_VERSION,
-        decodeDpopAttemptResultResponse,
+        (value) => dpopAttemptResultResponseCodec.decode(value).data,
       );
     },
     async exchangeDpopToken(
@@ -431,6 +443,7 @@ function createHttpPort(
             kind: 'retryable',
             stage: 'grant-exchange',
             reason: 'network',
+            diagnostics: { error },
           },
         };
       }
@@ -445,31 +458,22 @@ function createHttpPort(
             kind: 'terminal',
             stage: 'grant-exchange',
             reason: 'response-not-json',
+            diagnostics: { error, status: response.status, failureId: responseFailureId(response) },
           },
         };
       }
-      if (response.ok) {
-        const decoded: DpopTokenExchangeSuccess | null =
-          decodeDpopTokenExchangeSuccess(value);
-        return decoded
-          ? { kind: 'success', value: decoded }
-          : {
-              kind: 'failure',
-              failure: classifyDecodedFailure(
-                'grant-exchange',
-                value,
-                DPOP_CONSUMER_SCHEMA_VERSION,
-              ),
-            };
-      }
-      const decoded = decodeDpopTokenExchangeError(value);
-      if (!decoded) {
+      let decoded: { error: DpopTokenExchangeError };
+      try {
+        if (response.ok) {
+          const decoded: DpopTokenExchangeSuccess = dpopTokenExchangeSuccessCodec.decode(value).data;
+          return { kind: 'success', value: decoded };
+        }
+        decoded = dpopTokenExchangeErrorCodec.decode(value).data;
+      } catch (error) {
         return {
           kind: 'failure',
           failure: classifyDecodedFailure(
-            'grant-exchange',
-            value,
-            DPOP_CONSUMER_SCHEMA_VERSION,
+            'grant-exchange', value, DPOP_CONSUMER_SCHEMA_VERSION, error, response.status, responseFailureId(response),
           ),
         };
       }
@@ -489,6 +493,7 @@ function createHttpPort(
             stage: 'grant-exchange',
             reason: 'unexpected-http-status',
             status: response.status,
+            diagnostics: { error: new Error('Auth token exchange returned an unexpected HTTP status'), status: response.status, failureId: responseFailureId(response) },
           },
         };
       }
@@ -497,6 +502,9 @@ function createHttpPort(
         kind: 'error',
         status: response.status,
         error: decoded.error,
+        ...(decoded.error === 'service-unavailable'
+          ? { diagnostics: { error: new Error('Auth service returned HTTP 503'), status: response.status, failureId: responseFailureId(response) } }
+          : {}),
         ...(decoded.error === 'rate-limited' && Number.isSafeInteger(retryAfter)
           && retryAfter > 0
           ? { retryAfterSeconds: retryAfter }

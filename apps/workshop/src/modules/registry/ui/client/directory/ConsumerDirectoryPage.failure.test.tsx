@@ -112,5 +112,6 @@ it.each([
   });
   expect(writeText).toHaveBeenCalledWith(expect.stringContaining(displayedId!));
   expect(writeText.mock.calls[0]?.[0]).not.toContain('https://');
-  expect(log).toHaveBeenCalledTimes(serverReported ? 0 : 1);
+  expect(log).toHaveBeenCalledTimes(1);
+  expect(log.mock.calls[0]?.[0]).toContain(displayedId!);
 });

@@ -4,6 +4,7 @@ import { reviewDecisionDetailsCodec } from '@/modules/review/domain/contracts';
 import { sha256CanonicalJson } from '@/modules/validation/server/canonical';
 
 import { authoringReadIntegrityFailure } from './draft-read-context';
+import { WorkshopAuthoringReadModelError } from './read-model';
 
 export type AuthoringRejectionEvidence = Readonly<{
   submissionId: string | null;
@@ -36,9 +37,11 @@ export function decodeAuthoringRejection(evidence: AuthoringRejectionEvidence) {
       );
     }
     return { reason: details.reason, feedback: details.feedback };
-  } catch {
+  } catch (cause) {
+    if (cause instanceof WorkshopAuthoringReadModelError) throw cause;
     return authoringReadIntegrityFailure(
       'Workshop review decision is not current-readable',
+      { cause },
     );
   }
 }

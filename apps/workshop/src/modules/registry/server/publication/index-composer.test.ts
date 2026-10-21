@@ -284,6 +284,15 @@ describe('Registry Index publication composer v1', () => {
     expect(fresh.verifiedIndex.sourceSchemaVersion).toBe(4);
     const retried = await composeRegistryIndexPublicationV1({ ...input, frozenIndexIdentity: fresh.verifiedIndex.identity });
     expect(retried.verifiedIndex.identity.bytes).toEqual(fresh.verifiedIndex.identity.bytes);
+    await expect(composeRegistryIndexPublicationV1({
+      ...input, frozenIndexIdentity: { ...historical, sha256: '0'.repeat(64) },
+    })).rejects.toMatchObject({
+      reason: 'composed-index-invalid',
+      cause: {
+        name: 'AggregateError',
+        errors: Array.from({ length: 3 }, () => expect.objectContaining({ name: 'RegistryCanonicalWireBytesVerificationError', reason: expect.any(String) })),
+      },
+    });
   });
 
   it('recovers a frozen V3 plan without requiring its historical records to fit V4', async () => {

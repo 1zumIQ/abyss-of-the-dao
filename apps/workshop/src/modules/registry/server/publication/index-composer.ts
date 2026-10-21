@@ -614,15 +614,23 @@ export async function composeRegistryIndexPublicationV1(
     const candidates: (() => unknown)[] = [() => current];
     if (sourceVersion <= 2) candidates.push(() => ({ ...current, schemaVersion: 2 }));
     candidates.push(() => encodeRegistryIndexWire(current));
+    const causes: unknown[] = [];
     for (const candidate of candidates) {
       try {
         const verifiedIndex = await materializeRegistryIndex(candidate, input.frozenIndexIdentity);
         return Object.freeze({ kind: source.kind, openingDirectory, verifiedIndex });
-      } catch {
+      } catch (cause) {
         // A different historical representation may own the frozen identity.
+        causes.push(
+          cause instanceof RegistryIndexCompositionError && cause.reason === 'composed-index-invalid'
+            ? cause.cause
+            : cause,
+        );
       }
     }
-    fail('composed-index-invalid');
+    fail('composed-index-invalid', {
+      cause: new AggregateError(causes, 'Frozen Registry Index representations did not match'),
+    });
   }
   return verifyComposedIndex(target, source.kind, openingDirectory);
 }

@@ -1,4 +1,5 @@
 'use client';
+import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
 import { z } from 'zod';
 import { readWorkshopFailureId } from '@/platform/observability/support';
 
@@ -48,19 +49,9 @@ export function jsonRequest(method: string, body: unknown): RequestInit {
   };
 }
 
-async function readJson(response: Response, uncertain: boolean): Promise<unknown> {
-  try {
-    return await response.json();
-  } catch {
-    throw new DraftMutationRequestError(
-      "The server returned an unrecognized response", uncertain, readWorkshopFailureId(response.headers),
-    );
-  }
-}
-
 type DecodeResult<Value> =
   | Readonly<{ success: true; data: Value }>
-  | Readonly<{ success: false }>;
+  | Readonly<{ success: false; error?: unknown }>;
 
 /**
  * A 5xx mutation response leaves the outcome uncertain unless its code reports
@@ -72,11 +63,12 @@ export function mutationFailureError(
   message: string,
   failureId: string | null,
   retryAfterMilliseconds: number | null = null,
+  options?: ErrorOptions,
 ): DraftMutationRequestError | WorkshopAuthoringApiError {
   return status >= 500 && code !== 'NORMALIZATION_PROVIDER_UNAVAILABLE'
-    ? new DraftMutationRequestError(message, true, failureId, code)
+    ? new DraftMutationRequestError(message, true, failureId, code, options)
     : new WorkshopAuthoringApiError(
-      status, code, message, failureId, retryAfterMilliseconds,
+      status, code, message, failureId, retryAfterMilliseconds, options,
     );
 }
 
@@ -86,86 +78,117 @@ async function requestDecodedData<Value>(
   init?: RequestInit,
   acceptedOutcomeStatuses: readonly number[] = [],
 ): Promise<Value> {
-  const mutating = Boolean(init?.method && init.method !== 'GET');
-  let response: Response;
   try {
-    response = await fetch(pathname, {
-      credentials: 'same-origin',
-      cache: 'no-store',
-      ...init,
-    });
-  } catch {
-    if (!mutating) {
-      throw new WorkshopDataError('network', "The network connection was interrupted. Try again later.");
-    }
-    throw new DraftMutationRequestError("The network connection was interrupted. Confirming the save result.", true);
-  }
-  const failureId = readWorkshopFailureId(response.headers);
-  let body: unknown;
-  try {
-    body = await readJson(response, mutating);
-  } catch (error) {
-    if (!mutating && error instanceof DraftMutationRequestError) {
-      if (!response.ok) {
+    const mutating = Boolean(init?.method && init.method !== 'GET');
+    let response: Response;
+    try {
+      response = await fetch(pathname, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        ...init,
+      });
+    } catch (cause) {
+      if (!mutating) {
         throw new WorkshopDataError(
-          'http',
-          "The Workshop service is temporarily unavailable",
-          response.status,
-          'SERVICE_UNAVAILABLE',
-          parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
-          failureId,
+          'network',
+          "The network connection was interrupted. Try again later.",
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          { cause },
         );
       }
+      throw new DraftMutationRequestError("The network connection was interrupted. Confirming the save result.", true, undefined, undefined, { cause });
+    }
+    const failureId = readWorkshopFailureId(response.headers);
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch (cause) {
+      if (!mutating) {
+        if (!response.ok) {
+          throw new WorkshopDataError(
+            'http',
+            "The Workshop service is temporarily unavailable",
+            response.status,
+            'SERVICE_UNAVAILABLE',
+            parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
+            failureId,
+            { cause },
+          );
+        }
+        throw new WorkshopDataError(
+          'decode',
+          "The server returned unrecognized Workshop data",
+          response.status,
+          undefined,
+          undefined,
+          failureId,
+          { cause },
+        );
+      }
+      throw new DraftMutationRequestError(
+        "The server returned an unrecognized response", true, failureId, undefined, { cause },
+      );
+    }
+    // A non-2xx status may carry a real submission outcome. Only a validated
+    // outcome bypasses the standard error envelope; status alone is not evidence.
+    const parsed = response.ok || acceptedOutcomeStatuses.includes(response.status)
+      ? decode(body)
+      : { success: false } as const;
+    if (parsed.success) return parsed.data;
+    if (!response.ok) {
+      const error = errorEnvelopeSchema.safeParse(body);
+      if (!error.success && mutating && acceptedOutcomeStatuses.includes(response.status)) {
+        throw new DraftMutationRequestError("The server returned an incompatible submission result", true, failureId, null, { cause: parsed.error ?? error.error });
+      }
+      const code = error.success ? error.data.data.code : 'SERVICE_UNAVAILABLE';
+      const message = error.success ? error.data.data.message : "The Workshop service is temporarily unavailable";
+      if (!mutating) {
+        throw new WorkshopDataError(
+          'http',
+          message,
+          response.status,
+          code,
+          parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
+          failureId,
+          error.success ? undefined : { cause: error.error },
+        );
+      }
+      if (
+        response.status === 409
+        && (code === 'DRAFT_REVISION_CONFLICT' || code === 'VALIDATION_RUN_STALE')
+      ) {
+        throw new DraftRevisionConflictError(message, failureId);
+      }
+      throw mutationFailureError(
+        response.status, code, message, failureId,
+        parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
+        error.success ? undefined : { cause: error.error },
+      );
+    }
+    if (!mutating) {
       throw new WorkshopDataError(
         'decode',
-        "The server returned unrecognized Workshop data",
-        response.status, undefined, undefined, failureId,
+        "The server returned incompatible Workshop data",
+        response.status,
+        undefined,
+        undefined,
+        failureId,
+        { cause: parsed.error },
       );
+    }
+    throw new DraftMutationRequestError("The server returned incompatible Workshop data", true, failureId, null, { cause: parsed.error });
+  } catch (error) {
+    if (error instanceof DraftMutationRequestError
+      || (error instanceof WorkshopDataError && (error.kind !== 'http' || (error.status ?? 0) >= 500))
+      || (error instanceof WorkshopAuthoringApiError && error.status >= 500)) {
+      reportWorkshopClientFailure(error, { subsystem: 'authoring', operation: 'authoring_request',
+        ...(error.failureId === null ? {} : { failureId: error.failureId }) }, { logToConsole: false });
     }
     throw error;
   }
-  // A non-2xx status may carry a real submission outcome. Only a validated
-  // outcome bypasses the standard error envelope; status alone is not evidence.
-  const parsed = response.ok || acceptedOutcomeStatuses.includes(response.status)
-    ? decode(body)
-    : { success: false } as const;
-  if (parsed.success) return parsed.data;
-  if (!response.ok) {
-    const error = errorEnvelopeSchema.safeParse(body);
-    if (!error.success && mutating && acceptedOutcomeStatuses.includes(response.status)) {
-      throw new DraftMutationRequestError("The server returned an incompatible submission result", true, failureId);
-    }
-    const code = error.success ? error.data.data.code : 'SERVICE_UNAVAILABLE';
-    const message = error.success ? error.data.data.message : "The Workshop service is temporarily unavailable";
-    if (!mutating) {
-      throw new WorkshopDataError(
-        'http',
-        message,
-        response.status,
-        code,
-        parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
-        failureId,
-      );
-    }
-    if (
-      response.status === 409
-      && (code === 'DRAFT_REVISION_CONFLICT' || code === 'VALIDATION_RUN_STALE')
-    ) {
-      throw new DraftRevisionConflictError(message, failureId);
-    }
-    throw mutationFailureError(
-      response.status, code, message, failureId,
-      parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
-    );
-  }
-  if (!mutating) {
-    throw new WorkshopDataError(
-      'decode',
-      "The server returned incompatible Workshop data",
-      response.status, undefined, undefined, failureId,
-    );
-  }
-  throw new DraftMutationRequestError("The server returned incompatible Workshop data", true, failureId);
 }
 
 export function requestData<Value>(
@@ -177,7 +200,7 @@ export function requestData<Value>(
     const envelope = envelopeSchema.safeParse(body);
     return envelope.success
       ? schema.safeParse(envelope.data.data)
-      : { success: false };
+      : { success: false, error: envelope.error };
   }, init);
 }
 
