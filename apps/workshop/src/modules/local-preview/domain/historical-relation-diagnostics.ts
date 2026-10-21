@@ -6,15 +6,15 @@ import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 import type { LocalPreviewProposalStateV1 } from './proposal';
 import { deepFreezeLocalPreviewValue } from './actual-state';
 
-export type LocalPreviewHistoricalRelationKindV1 = 'dependency' | 'conflict';
+type LocalPreviewHistoricalRelationKindV1 = 'dependency' | 'conflict';
 
-export type LocalPreviewHistoricalRelationNodeKindV1 = 'component' | 'package';
+type LocalPreviewHistoricalRelationNodeKindV1 = 'component' | 'package';
 
-export type LocalPreviewHistoricalRelationVerificationV1 =
+type LocalPreviewHistoricalRelationVerificationV1 =
   | 'verified'
   | 'core-unverified';
 
-export type LocalPreviewHistoricalRelationPresenceV1 =
+type LocalPreviewHistoricalRelationPresenceV1 =
   | 'installed'
   | 'unverified';
 
@@ -57,12 +57,12 @@ export type LocalPreviewHistoricalRelationV1 = Readonly<{
   > | null;
 }>;
 
-export type LocalPreviewHistoricalDependencyCycleV1 = Readonly<{
+type LocalPreviewHistoricalDependencyCycleV1 = Readonly<{
   nodeIds: readonly string[];
   relations: readonly LocalPreviewHistoricalRelationV1[];
 }>;
 
-export type LocalPreviewHistoricalRelationSideAnalysisV1 = Readonly<{
+type LocalPreviewHistoricalRelationSideAnalysisV1 = Readonly<{
   relations: readonly LocalPreviewHistoricalRelationV1[];
   cycles: readonly LocalPreviewHistoricalDependencyCycleV1[];
   diagnosticCodes: readonly LocalPreviewHistoricalRelationDiagnosticCodeV1[];

@@ -25,7 +25,7 @@ const detailRequestMetadataShape = {
   sessionRevision: sessionRevisionSchema,
 } as const;
 
-export const workshopLocalPreviewDetailRequestDataSchema =
+const workshopLocalPreviewDetailRequestDataSchema =
   z.discriminatedUnion('kind', [
     z.object({
       ...detailRequestMetadataShape,
@@ -40,7 +40,7 @@ export const workshopLocalPreviewDetailRequestDataSchema =
     }),
   ]);
 
-export const workshopLocalPreviewDetailErrorCodeSchemaV1 = z.enum([
+const workshopLocalPreviewDetailErrorCodeSchemaV1 = z.enum([
   'PREVIEW_NOT_READY',
   'PACKAGE_NOT_FOUND',
   'ENTRY_NOT_FOUND',
@@ -49,7 +49,7 @@ export const workshopLocalPreviewDetailErrorCodeSchemaV1 = z.enum([
   'INTERNAL',
 ]);
 
-export const workshopLocalPreviewDetailResponseDataSchema =
+const workshopLocalPreviewDetailResponseDataSchema =
   z.discriminatedUnion('status', [
     z.object({
       channel: z.literal('local-preview-detail'),

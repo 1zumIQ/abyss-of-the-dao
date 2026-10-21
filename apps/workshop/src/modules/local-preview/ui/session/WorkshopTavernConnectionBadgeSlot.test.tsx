@@ -36,10 +36,10 @@ vi.mock('@/modules/local-preview/client/tavern-bridge', () => ({
   },
 }));
 
-vi.mock('./WorkshopTavernConnectionStatusSubscriber', async (importOriginal) => {
+vi.mock('./TavernConnectionStatusSubscriber', async (importOriginal) => {
   testState.subscriberLoaded();
   return importOriginal<
-    typeof import('./WorkshopTavernConnectionStatusSubscriber')
+    typeof import('./TavernConnectionStatusSubscriber')
   >();
 });
 

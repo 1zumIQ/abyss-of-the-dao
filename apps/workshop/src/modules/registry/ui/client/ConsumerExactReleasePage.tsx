@@ -5,26 +5,22 @@ import { registryMessages } from '@/modules/registry/ui/messages';
 
 import { useMemo } from 'react';
 
-import type {
-  ConsumerRegistryActionSlots,
-} from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 import {
   packagePageRoute,
   workshopDirectoryPath,
 } from '@/modules/registry/domain/presentation';
+import { useConsumerRegistryActions } from './ConsumerRegistryActionsContext';
 import { ConsumerMissingContent } from './ConsumerMissingContent';
-import { ConsumerReleaseView } from './release/ConsumerReleaseView';
+import { ReleaseView } from './release/ReleaseView';
 import { usePackageCover } from './use-package-cover';
 import { usePackageDownloadCount } from './use-package-download-counts';
 import { usePinnedExactReleaseProjection } from './use-pinned-consumer-projection';
 
 export function ConsumerExactReleasePage({
-  actionSlots,
   initialProjection,
   packageId,
   version,
 }: Readonly<{
-  actionSlots: ConsumerRegistryActionSlots;
   initialProjection: unknown | null;
   packageId: string;
   version: string;
@@ -33,7 +29,7 @@ export function ConsumerExactReleasePage({
   const {
     ExactReleaseAction,
     RegistryStatus,
-  } = actionSlots;
+  } = useConsumerRegistryActions().slots;
   const query = useMemo(() => ({
     kind: 'exact-release' as const,
     packageId,
@@ -71,7 +67,7 @@ export function ConsumerExactReleasePage({
           status={pinned.status}
         />
       </div>
-      <ConsumerReleaseView
+      <ReleaseView
         cover={cover}
         downloadCount={downloadCount}
         release={page.release}

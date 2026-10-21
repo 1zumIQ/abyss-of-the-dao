@@ -9,7 +9,7 @@ import styles from './dependency-graph.module.css';
 type MessageTranslator = (key: keyof typeof localPreviewGraphMessages.en, params?: MessageParameters) => string;
 const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewGraphMessages, DEFAULT_LOCALE, key, params);
 
-export type DependencyGraphEdgeTooltip = Readonly<{
+type DependencyGraphEdgeTooltip = Readonly<{
   title: string;
   lines: readonly string[];
 }>;

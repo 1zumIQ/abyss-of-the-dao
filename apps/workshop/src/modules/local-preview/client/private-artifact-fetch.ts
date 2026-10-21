@@ -40,7 +40,7 @@ export type WorkshopArtifactCapabilityFetch = (
   init: RequestInit,
 ) => Promise<Response>;
 
-export type WorkshopPrivateArtifactFetch = (
+type WorkshopPrivateArtifactFetch = (
   input: RequestInfo | URL,
   init?: RequestInit,
 ) => Promise<Response>;

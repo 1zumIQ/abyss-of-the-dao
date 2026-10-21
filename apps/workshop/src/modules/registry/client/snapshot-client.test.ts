@@ -19,7 +19,7 @@ import {
 } from './lkg-cache';
 import {
   WorkshopRegistrySnapshotUnavailableError,
-  WORKSHOP_REGISTRY_NETWORK_DEADLINE_MILLISECONDS,
+  NETWORK_DEADLINE_MS,
   acceptWorkshopRegistrySnapshotBytes,
   acceptWorkshopRegistrySnapshotBytesCapability,
   createWorkshopRegistrySnapshotClient,
@@ -707,7 +707,7 @@ describe('Workshop browser Registry snapshot acceptance', () => {
           expect(fetchRegistry, testCase.label).toHaveBeenCalled();
         });
         await vi.advanceTimersByTimeAsync(
-          WORKSHOP_REGISTRY_NETWORK_DEADLINE_MILLISECONDS,
+          NETWORK_DEADLINE_MS,
         );
         await acceptanceExpectation;
         expect(vi.getTimerCount(), testCase.label).toBe(0);

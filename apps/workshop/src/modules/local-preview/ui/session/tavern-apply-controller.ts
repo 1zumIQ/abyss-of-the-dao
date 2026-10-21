@@ -89,14 +89,14 @@ export type WorkshopPreviewArtifactAuthorizationPort = Readonly<{
 }>;
 
 /** The preview session operations the Tavern workflow reads and writes. */
-export type WorkshopTavernApplySession = Readonly<{
+type WorkshopTavernApplySession = Readonly<{
   getRevision(): number;
   importTavernSnapshot(snapshot: WorkshopTavernCapturedSnapshotV1): Promise<unknown>;
   createTavernApplyPlan: WorkshopPreviewSession['createTavernApplyPlan'];
 }>;
 
 /** What the Tavern workflow needs from the preview store that owns its lifetime. */
-export type WorkshopTavernApplyHost<Session> = Readonly<{
+type WorkshopTavernApplyHost<Session> = Readonly<{
   /** Mounted on an active page; stale work must not publish outside it. */
   isActive(): boolean;
   isDocumentActive(): boolean;

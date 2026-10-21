@@ -9,7 +9,6 @@ import { packageListQueryCodec } from '@/modules/registry/domain/contracts';
 import { workshopDirectoryPath } from '@/modules/registry/domain/presentation';
 import type {
   ConsumerDirectoryPackageActionProps,
-  ConsumerRegistryActionSlots,
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 import { Boxes } from 'lucide-react';
 import { ConsumerDirectoryLayout, ConsumerDirectoryLayoutFallback } from './ConsumerDirectoryLayout';
@@ -17,11 +16,11 @@ import {
   DirectoryScopeFilters,
   directoryScopeEmptyState,
   useDirectoryScope,
-  type IsPackageUpdatable,
 } from './DirectoryScopeFilters';
 import { useDirectorySearchMode } from '@/modules/shell/ui/use-directory-search-mode';
 
 import { ConsumerMissingContent } from '../ConsumerMissingContent';
+import { useConsumerRegistryActions } from '../ConsumerRegistryActionsContext';
 import { ConsumerPackageDirectory } from './ConsumerPackageDirectory';
 import { DirectoryMobileChrome } from './DirectoryMobileChrome';
 import { useDirectoryQueryState, useDirectorySortState } from './use-directory-query-state';
@@ -43,22 +42,16 @@ export function ConsumerDirectoryPageFallback() {
 }
 
 export function ConsumerDirectoryPage({
-  actionSlots,
   initialProjection,
-  installedPackageIds,
-  isPackageUpdatable,
 }: Readonly<{
-  actionSlots: ConsumerRegistryActionSlots;
   initialProjection: unknown;
-  installedPackageIds?: ReadonlySet<string>;
-  isPackageUpdatable?: IsPackageUpdatable;
 }>) {
   const t = useTranslations(registryMessages);
   const {
-    DirectoryPackageAction,
-    DirectoryPackageStatus,
-    RegistryStatus,
-  } = actionSlots;
+    slots: { DirectoryPackageAction, DirectoryPackageStatus, RegistryStatus },
+    installedPackageIds,
+    isPackageUpdatable,
+  } = useConsumerRegistryActions();
   const {
     query,
     setQuery,

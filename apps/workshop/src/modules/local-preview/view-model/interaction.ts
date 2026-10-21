@@ -41,7 +41,7 @@ const interactionContentStatusSchema = z.enum([
   'unverified-withdrawn',
 ]);
 
-export const localPreviewInteractionEntrySchemaV1 = z.object({
+const localPreviewInteractionEntrySchemaV1 = z.object({
   entryId: interactionOwnerIdSchema,
   /** Display title from the original PackageRelease comment or scriptName, or null if unavailable. */
   title: z.string().min(1).max(512).nullable(),
@@ -114,7 +114,7 @@ export const localPreviewInteractionNodeSchemaV1 = z.object({
   }
 }).readonly();
 
-export const localPreviewInteractionProjectionSchemaV1 = z.object({
+const localPreviewInteractionProjectionSchemaV1 = z.object({
   schemaVersion: z.literal(1),
   readOnly: z.boolean(),
   nodes: z.array(localPreviewInteractionNodeSchemaV1)
@@ -162,7 +162,7 @@ export type LocalPreviewInteractionEntryContentDetailV1 =
 export const localPreviewInteractionEntryContentDetailSchemaV1 =
   localPreviewPackageContentEntryDetailSchemaV1;
 
-export type LocalPreviewInteractionProjectionInputV1 = Readonly<{
+type LocalPreviewInteractionProjectionInputV1 = Readonly<{
   state: LocalPreviewProposalStateV1;
   graph: LocalPreviewGraphViewModelV1;
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
