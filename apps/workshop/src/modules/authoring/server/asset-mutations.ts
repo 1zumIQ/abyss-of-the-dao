@@ -19,9 +19,9 @@ import {
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import {
-  commitWorkshopProfileMutation,
-} from '@/modules/identity/server/profile-persistence';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+  runCommittedWorkshopMutation,
+  type WorkshopRequestIdentity,
+} from '@/modules/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import { v7 as uuidV7 } from 'uuid';
 
@@ -97,14 +97,12 @@ async function loadDraftForAssetMutation(
   if (outcome) return outcome.result;
   // Preserve mutation authentication semantics: no session is 401, while a verified identity
   // with no owning Draft rolls back lazy profile creation and resolves to DRAFT_NOT_FOUND.
-  const mutationOutcome = await requestIdentity.withMutationActor(
+  return runCommittedWorkshopMutation(
+    requestIdentity,
     request,
-    async (actor, transaction) => commitWorkshopProfileMutation(
-      await readVisibleDraft(actor, transaction),
-    ),
+    readVisibleDraft,
     environment,
   );
-  return mutationOutcome.result;
 }
 
 function prepareAssetReferences(
@@ -197,14 +195,12 @@ export async function mutateWorkshopDraftAsset<Command extends DraftAssetCommand
     environment,
   );
   const references = prepareAssetReferences(loaded, { ...command.data, toPath });
-  const outcome = await requestIdentity.withMutationActor(
+  return runCommittedWorkshopMutation(
+    requestIdentity,
     request,
-    async (actor, transaction) => commitWorkshopProfileMutation(
-      await mutate(actor, transaction, command, references),
-    ),
+    (actor, transaction) => mutate(actor, transaction, command, references),
     environment,
   );
-  return outcome.result;
 }
 
 async function persistAssetMutation(

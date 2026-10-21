@@ -1,8 +1,7 @@
 import 'server-only';
 
 import { draftStylePathSchemaV1, entryIdSchema } from '@/modules/content/domain';
-import { WorkshopIdentityError } from '@/modules/identity/domain';
-import { hasWorkshopSession } from '@/modules/identity/server/request-actor';
+import { rejectMissingWorkshopActor } from '@/modules/identity/server/request-actor';
 import {
   workshopReadOnlyRequestIdentity,
 } from '@/modules/identity/server/read-only-request-identity';
@@ -37,6 +36,7 @@ import { z } from 'zod';
 
 import {
   projectWorkshopReviewHttpError,
+  reviewActorDenials,
   workshopReviewHeadResponse,
   workshopReviewHttpError,
   workshopReviewRawJsonResponse,
@@ -114,20 +114,6 @@ function parseSubmissionSectionQuery(
   return parsed.success ? parsed.data : null;
 }
 
-function authenticationRequired(): WorkshopIdentityError {
-  return new WorkshopIdentityError(
-    'AUTHENTICATION_REQUIRED',
-    'A verified Discord session is required for Workshop review',
-  );
-}
-
-function reviewPermissionRequired(): WorkshopIdentityError {
-  return new WorkshopIdentityError(
-    'FORBIDDEN',
-    'Workshop review permission is required',
-  );
-}
-
 const environment: WorkshopEnvironment = process.env;
 
 async function readAsActor<Result>(
@@ -141,12 +127,7 @@ async function readAsActor<Result>(
     operation,
     environment,
   );
-  if (!outcome) {
-    if (await hasWorkshopSession(request, environment)) {
-      throw reviewPermissionRequired();
-    }
-    throw authenticationRequired();
-  }
+  if (!outcome) return rejectMissingWorkshopActor(request, reviewActorDenials, environment);
   return outcome.result;
 }
 

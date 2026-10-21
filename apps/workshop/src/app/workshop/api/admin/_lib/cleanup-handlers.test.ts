@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type {
   WorkshopCleanupAdministration,
-} from '@/modules/administration/server/cleanup/request-service';
+} from '@/modules/administration/server/cleanup/operations';
 
 import { createWorkshopCleanupAdministrationHttpHandlers } from './cleanup-handlers';
 

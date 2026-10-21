@@ -6,7 +6,7 @@ import {
   WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES,
 } from '@/modules/authoring/domain/tavern-json-import';
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
+import type { WorkshopProfileMutation } from '@/modules/identity/server';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import type { SanitizedWorkshopFailure } from '@/platform/observability';
