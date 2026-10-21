@@ -4,7 +4,7 @@ import { useState } from 'react';
 
 import { publisherInitial } from '@/modules/registry/domain/presentation';
 
-export interface PublisherAvatarProps {
+interface PublisherAvatarProps {
   avatarUrl: string | null;
   displayName: string;
   variant?: 'profile' | 'byline';

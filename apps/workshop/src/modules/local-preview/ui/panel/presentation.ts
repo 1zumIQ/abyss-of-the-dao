@@ -14,7 +14,7 @@ const englishTranslation: MessageTranslator = (key, params) => translate(localPr
 
 export type WorkshopPreviewState = WorkshopPreviewContextValue['state'];
 
-export type WorkshopPreviewSessionStatus = Readonly<{
+type WorkshopPreviewSessionStatus = Readonly<{
   label: string;
   detail: string;
   tone: LocalPreviewOverlayToneV1;
@@ -25,9 +25,9 @@ export type WorkshopPreviewSessionStatus = Readonly<{
  * table, and module boundaries only allow panel -> components; this alias keeps call sites readable. Translated
  * labels may change freely without changing the icon; `label` is for display and accessible naming only.
  */
-export type WorkshopPreviewHeaderStatId = LocalPreviewGraphHeaderStatId;
+type WorkshopPreviewHeaderStatId = LocalPreviewGraphHeaderStatId;
 
-export type WorkshopPreviewHeaderStat = Readonly<{
+type WorkshopPreviewHeaderStat = Readonly<{
   id: WorkshopPreviewHeaderStatId;
   label: string;
   value: string;
@@ -61,7 +61,7 @@ export function workshopPreviewSessionStatus(
   };
 }
 
-export function workshopPreviewCardStatus(state: WorkshopPreviewState, t: MessageTranslator = englishTranslation): string {
+function workshopPreviewCardStatus(state: WorkshopPreviewState, t: MessageTranslator = englishTranslation): string {
   if (!state.card) return t("not_selected");
   if (state.card.status === 'exact') return t("loaded");
   if (state.card.status === 'unsupported-card') return t("full_checks_are_not_supported_yet");

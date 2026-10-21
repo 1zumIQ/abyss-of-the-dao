@@ -66,7 +66,7 @@ import {
 import styles from './dependency-graph.module.css';
 import { useDependencyGraphLayout } from './useDependencyGraphLayout';
 
-export interface DependencyGraphProps {
+interface DependencyGraphProps {
   graph: LocalPreviewGraphViewModelV1;
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   compact?: boolean;

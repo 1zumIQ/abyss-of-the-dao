@@ -18,7 +18,7 @@ export const localPreviewDiagnosticCategoryMessageKeys = {
   coverage: "check_coverage",
 } as const;
 
-export const localPreviewDiagnosticMessageKeys = {
+const localPreviewDiagnosticMessageKeys = {
   CARD_MANIFEST_NAME_MISMATCH: {
     title: "character_card_type_cannot_be_verified",
     description: "you_can_still_view_content_but_built_in_components_cannot_be_adjusted_",

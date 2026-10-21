@@ -71,7 +71,7 @@ export type LocalPreviewDiagnosticOverlayViewModelV1 = Readonly<{
  * port here prevents the overlay and full graph projector from depending on
  * each other's implementation modules.
  */
-export type LocalPreviewDiagnosticGraphV1 = Readonly<{
+type LocalPreviewDiagnosticGraphV1 = Readonly<{
   nodes: readonly Readonly<{
     nodeId: string;
     diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
@@ -107,7 +107,7 @@ export type LocalPreviewDiagnosticGraphV1 = Readonly<{
   }>[];
 }>;
 
-export type LocalPreviewDiagnosticOverlayInputV1 = Readonly<{
+type LocalPreviewDiagnosticOverlayInputV1 = Readonly<{
   graph: LocalPreviewDiagnosticGraphV1;
   verdict: LocalPreviewVerdictResultV1;
   actualDiagnostics?: readonly LocalPreviewActualDiagnosticV1[];
@@ -115,7 +115,7 @@ export type LocalPreviewDiagnosticOverlayInputV1 = Readonly<{
   minimumConflict?: LocalPreviewDiagnosticEvidenceV1 | null;
 }>;
 
-export type LocalPreviewDiagnosticCategoryV1 =
+type LocalPreviewDiagnosticCategoryV1 =
   | 'content'
   | 'matching'
   | 'relation'
@@ -305,7 +305,7 @@ function overlayState(
 }
 
 /** The state whose copy summarizes an overlay; the UI translates it. */
-export type LocalPreviewOverlayCopyStateV1 =
+type LocalPreviewOverlayCopyStateV1 =
   | Exclude<LocalPreviewDiagnosticOverlayViewModelV1['state'], 'checking' | 'no-verdict'>
   | LocalPreviewNoVerdictReason;
 

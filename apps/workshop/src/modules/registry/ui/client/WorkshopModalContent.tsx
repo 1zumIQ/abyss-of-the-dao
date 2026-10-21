@@ -5,7 +5,7 @@ import {
 } from '@daoyuan/catalog/embed/ui/modal-bridge';
 import { WorkshopEntryModalContent } from './WorkshopEntryModalContent';
 
-export type WorkshopModalContentProps = Readonly<{
+type WorkshopModalContentProps = Readonly<{
   asset: unknown;
   detailHref?: string;
 }>;
