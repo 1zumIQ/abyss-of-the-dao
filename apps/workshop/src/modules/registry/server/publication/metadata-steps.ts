@@ -308,6 +308,7 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
           requestId: claimed.request.requestId,
           kind,
           failure: persistedFailure,
+          cause: error,
         });
       }
 
@@ -329,6 +330,7 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
             requestId: claimed.request.requestId,
             kind,
             failure: persistedFailure,
+            cause: error,
           });
         }
         throw recordError;
@@ -338,6 +340,7 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
         requestId: claimed.request.requestId,
         kind,
         failure: persistedFailure,
+        cause: error,
       });
     }
   }

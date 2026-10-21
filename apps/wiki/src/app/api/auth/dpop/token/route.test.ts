@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  AUTH_FAILURE_ID_HEADER,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   decodeDpopTokenExchangeError,
   decodeDpopTokenExchangeSuccess,
@@ -104,6 +105,7 @@ describe('/api/auth/dpop/token', () => {
     ['rate-limited', 429],
     ['service-unavailable', 503],
   ] as const)('maps %s to the exact typed status', async (error, status) => {
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     exchange.mockResolvedValue({
       kind: 'error',
       error: error satisfies DpopTokenExchangeError,
@@ -112,6 +114,11 @@ describe('/api/auth/dpop/token', () => {
 
     const response = await POST(request());
     expect(response.status).toBe(status);
+    if (status === 503) {
+      expect(output).toHaveBeenCalledOnce();
+      expect(response.headers.get(AUTH_FAILURE_ID_HEADER)).toBe(JSON.parse(String(output.mock.calls[0]?.[0])).failureId);
+      expect(JSON.parse(String(output.mock.calls[0]?.[0]))).toMatchObject({ event: 'auth_request_failure', operation: 'exchange_dpop_token', stage: 'exchange' });
+    } else expect(output).not.toHaveBeenCalled();
     expect(response.headers.get('cache-control')).toContain('no-store');
     expect(decodeDpopTokenExchangeError(await response.json())).toEqual({ error });
     expect(response.headers.get('retry-after')).toBe(

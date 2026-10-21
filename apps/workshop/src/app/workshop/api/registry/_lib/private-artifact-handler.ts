@@ -103,17 +103,21 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
       });
     }
     if (authentication.kind === 'unavailable') {
-      return workshopRegistryHttpError('SERVICE_UNAVAILABLE', {
-        'Referrer-Policy': 'no-referrer',
-        'Retry-After': '5',
-      });
+      return mapAndReportWorkshopHttpFailure(
+        new Error('Artifact consumer authentication is unavailable', { cause: authentication.cause }),
+        'registry', 'authenticate_artifact_download',
+        () => workshopRegistryHttpError('SERVICE_UNAVAILABLE', {
+          'Referrer-Policy': 'no-referrer', 'Retry-After': '5',
+        }),
+        request,
+      );
     }
 
     let admission;
     try {
       admission = await runArtifactDownloadStep('limiter', () => dependencies.limiter.admit(
         authentication.principal.identifier,
-      ));
+      ), { ...input, method, consumerTransport: authentication.principal.transport });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
         error,

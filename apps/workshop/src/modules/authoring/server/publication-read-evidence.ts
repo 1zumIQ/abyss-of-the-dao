@@ -118,7 +118,9 @@ export function projectAuthoringPublication(row: AuthoringPublicationEvidenceRow
     || !row.attemptId
     || !row.attemptStatus
   ) {
-    return authoringReadIntegrityFailure('Workshop publication lineage is incomplete');
+    return authoringReadIntegrityFailure('Workshop publication lineage is incomplete', {
+      releasePublicationId: row.releasePublicationId,
+    });
   }
   try {
     return projectAuthorPublication({
@@ -143,9 +145,10 @@ export function projectAuthoringPublication(row: AuthoringPublicationEvidenceRow
         },
       },
     });
-  } catch {
+  } catch (cause) {
     return authoringReadIntegrityFailure(
       'Workshop publication state is not current-readable',
+      { cause, releasePublicationId: row.releasePublicationId },
     );
   }
 }

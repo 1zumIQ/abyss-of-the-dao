@@ -16,10 +16,12 @@ import {
   catalogSearchDocumentsCodec,
 } from '@daoyuan/catalog/search';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
+import { datasetCharacterCodec, datasetIndexCodec } from '@daoyuan/catalog-data/artifacts';
 
 describe('dataset lookup', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 
   it('lazy-loads index and single-character modules without self-fetching static files', async () => {
@@ -35,6 +37,43 @@ describe('dataset lookup', () => {
 
     expect(characterFile.character.name).toBe('林若悠');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('preserves generated-data decoding issues for the application failure reporter', async () => {
+    const invalid = datasetIndexCodec.safeDecode({ schemaVersion: 999, data: {} });
+    if (invalid.success) throw new Error('Expected the unsupported generated-data version to fail decoding');
+    vi.spyOn(datasetIndexCodec.decodedSchema, 'safeParse').mockReturnValueOnce(invalid);
+    await expect(loadDatasetIndex('v51')).rejects.toMatchObject({
+      message: 'Invalid dataset index for v51',
+      reason: 'decode-failed',
+      cause: invalid.error,
+    });
+  });
+
+  it('records expected and actual versions after successful decoding without the dataset contents', async () => {
+    const index = await loadDatasetIndex('v51');
+    const mismatched = datasetIndexCodec.encode({ ...index, sourceVersion: 'v52' });
+    vi.spyOn(datasetIndexCodec.decodedSchema, 'safeParse').mockReturnValueOnce({ success: true, data: mismatched });
+    const error: unknown = await loadDatasetIndex('v51').catch((failure: unknown) => failure);
+    expect(error).toMatchObject({
+      message: 'Invalid dataset index for v51', reason: 'identity-mismatch',
+      expected: { sourceVersion: 'v51' }, actual: { sourceVersion: 'v52' },
+    });
+    expect(JSON.stringify(error)).not.toContain(index.characters[0]!.name);
+  });
+
+  it('records a decoded character ID mismatch without the character contents', async () => {
+    const index = await loadDatasetIndex('v51');
+    const id = index.characters[0]!.id;
+    const file = await loadDatasetCharacter('v51', id);
+    const mismatched = datasetCharacterCodec.encode({ ...file, character: { ...file.character, id: id + 1 } });
+    vi.spyOn(datasetCharacterCodec.decodedSchema, 'safeParse').mockReturnValueOnce({ success: true, data: mismatched });
+    const error: unknown = await loadDatasetCharacter('v51', id).catch((failure: unknown) => failure);
+    expect(error).toMatchObject({
+      message: `Invalid dataset character ${id} for v51`, reason: 'identity-mismatch',
+      expected: { sourceVersion: 'v51', id }, actual: { sourceVersion: 'v51', id: id + 1 },
+    });
+    expect(JSON.stringify(error)).not.toContain(file.character.name);
   });
 
   it('loads validated LLM character summaries for server-owned presentation metadata', async () => {

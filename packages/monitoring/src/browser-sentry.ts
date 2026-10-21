@@ -5,6 +5,7 @@ import type * as SentryBrowser from '@sentry/browser';
 import type { Envelope, ErrorEvent, EventHint, Transport } from '@sentry/core';
 
 import { readErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
+import { linkedErrorDataIntegration } from '@daoyuan/monitoring/sentry-error-data';
 import {
   readBrowserDiagnosticContext,
   SENTRY_MAX_VALUE_LENGTH,
@@ -20,7 +21,6 @@ export type BrowserSentrySdk = Pick<typeof SentryBrowser,
   | 'functionToStringIntegration'
   | 'globalHandlersIntegration'
   | 'linkedErrorsIntegration'
-  | 'extraErrorDataIntegration'
   | 'httpContextIntegration'
   | 'breadcrumbsIntegration'
   | 'dedupeIntegration'
@@ -41,9 +41,12 @@ export function sanitizeConsentedBrowserSentryEvent(
 ): ErrorEvent | null {
   try {
     if (!readErrorReportingPreference().enabled) return null;
+    const contexts = { ...event.contexts };
+    delete contexts.client;
     const sanitized = sanitize({
       ...event,
-      contexts: { ...event.contexts, client: readBrowserDiagnosticContext(window) },
+      tags: { ...event.tags, 'daoyuan.runtime': 'browser' },
+      contexts: { client: readBrowserDiagnosticContext(window), ...contexts },
     }, hint);
     if (sanitized !== null) sanitizedEvents.add(sanitized);
     return sanitized;
@@ -81,12 +84,14 @@ export function guardConsentedBrowserTransport(transport: Transport): Transport 
 export function initializeConsentedBrowserSentry(Sentry: BrowserSentrySdk, options: Readonly<{
   dsn: string;
   environment: string;
+  release?: string;
   sanitize: BrowserSentryEventSanitizer;
 }>): boolean {
   try {
     Sentry.init({
       dsn: options.dsn,
       environment: options.environment,
+      ...(options.release ? { release: options.release } : {}),
       normalizeDepth: SENTRY_NORMALIZE_DEPTH,
       maxValueLength: SENTRY_MAX_VALUE_LENGTH,
       maxBreadcrumbs: 30,
@@ -103,7 +108,7 @@ export function initializeConsentedBrowserSentry(Sentry: BrowserSentrySdk, optio
         Sentry.functionToStringIntegration(),
         Sentry.globalHandlersIntegration(),
         Sentry.linkedErrorsIntegration(),
-        Sentry.extraErrorDataIntegration({ depth: SENTRY_NORMALIZE_DEPTH }),
+        linkedErrorDataIntegration(),
         Sentry.httpContextIntegration(),
         Sentry.breadcrumbsIntegration({ console: false, dom: false, fetch: true, history: true, xhr: true, sentry: false }),
         Sentry.dedupeIntegration(),

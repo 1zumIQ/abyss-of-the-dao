@@ -59,6 +59,19 @@ describe('module boundary verification', () => {
     });
   });
 
+  it.each([
+    { name: '__VINEXT_BUILD_ID', allowed: true },
+    { name: '__VINEXT_PRIVATE_KEY', allowed: false },
+    { name: 'DATABASE_URL', allowed: false },
+  ])('classifies browser environment value $name', ({ name, allowed }) => {
+    usingProject({
+      'src/app/client.ts': `'use client';\nvoid process.env.${name};\n`,
+    }, (projectRoot) => {
+      const report = evaluateModuleBoundaries(buildGraph(projectRoot), emptyConfig);
+      expect(report.issues.some(({ rule }) => rule === 'client-runtime-poisoning')).toBe(!allowed);
+    });
+  });
+
   it('detects transitive client poisoning and file cycles', () => {
     usingProject({
       'src/app/client.ts': "'use client';\nimport { secret } from './secret';\nvoid secret;\n",

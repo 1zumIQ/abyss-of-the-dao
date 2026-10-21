@@ -100,7 +100,7 @@ function runStep(
       });
     } catch (error) {
       const stepError = error instanceof PublicationWorkflowBoundaryError
-        ? new NonRetryableError(error.message)
+        ? Object.assign(new NonRetryableError(error.message), { cause: error })
         : error;
       if (stepError instanceof NonRetryableError || context.attempt > RETRIES.limit) {
         // Capture the thrown object with owner context before the SDK's step hook.

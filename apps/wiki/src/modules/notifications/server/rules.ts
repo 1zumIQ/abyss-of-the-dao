@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { z } from 'zod';
 import {
   compareNotificationReminderFacts,
   type NotificationContent,
@@ -25,6 +26,16 @@ export class NotificationDomainError extends Error {
   constructor(readonly code: NotificationErrorCode) {
     super(code);
     this.name = 'NotificationDomainError';
+  }
+}
+
+/** Only caller input is an expected rejection; storage and RPC decoding failures must escape. */
+export function decodeNotificationRequest<Result>(codec: Readonly<{ decode(input: unknown): Result }>, input: unknown): Result {
+  try {
+    return codec.decode(input);
+  } catch (error) {
+    if (error instanceof z.ZodError) throw new NotificationDomainError('INVALID_REQUEST');
+    throw error;
   }
 }
 

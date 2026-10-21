@@ -30,7 +30,7 @@ import type {
   ExternalAuthBridge,
   StorageAccessResult,
 } from './ports';
-import type { AuthSurface, BrowserAuthLoginResult } from './types';
+import type { AuthAdapterFailure, AuthSurface, BrowserAuthLoginResult } from './types';
 
 const AUTHENTICATED_SESSION = {
   authenticated: true,
@@ -463,11 +463,13 @@ function startFacade(
   harness: ReturnType<typeof createHarness>,
   surface: AuthSurface = 'wiki-top-level',
   adoptGrantedStorageAccessOnStart = true,
+  onFailure?: (failure: AuthAdapterFailure) => void,
 ) {
   const facade = createBrowserAuthFacade({
     surface,
     ports: harness.ports,
     adoptGrantedStorageAccessOnStart,
+    onFailure,
   });
   const results: BrowserAuthLoginResult[] = [];
   facade.subscribeLoginResults((result) => results.push(result));
@@ -760,7 +762,8 @@ describe('browser Auth facade characterization', () => {
 
   it('keeps embed bootstrap fallback behind the accepted OAuth grant', async () => {
     const harness = createHarness();
-    const { facade, results } = startFacade(harness, 'wiki-iframe');
+    const onFailure = vi.fn();
+    const { facade, results } = startFacade(harness, 'wiki-iframe', true, onFailure);
 
     facade.startLogin('prompt');
     await flushMicrotasks();
@@ -789,6 +792,7 @@ describe('browser Auth facade characterization', () => {
       kind: 'authenticated',
       context: { transport: 'embed-cookie' },
     });
+    expect(onFailure).not.toHaveBeenCalled();
   });
 
   it('adopts a granted primary Storage Access session after OAuth returns', async () => {
@@ -2125,6 +2129,37 @@ describe('browser Auth facade characterization', () => {
     expect(harness.broadcast).toHaveBeenCalledTimes(1);
   });
 
+  it.each([false, true])('preserves a failed exchange response and credential when the diagnostic owner throws: %s', async (reporterThrows) => {
+    const harness = createHarness();
+    const persistentState = persistentDpopState();
+    harness.setDpopState(persistentState);
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    const error = new TypeError('Token exchange connection lost');
+    harness.exchangeDpopToken.mockResolvedValue({
+      kind: 'failure',
+      failure: { kind: 'retryable', stage: 'grant-exchange', reason: 'network', diagnostics: { error } },
+    });
+    const onFailure = vi.fn(() => {
+      if (reporterThrows) throw new Error('Diagnostic transport unavailable');
+    });
+    const { facade } = startFacade(harness, 'wiki-iframe', true, onFailure);
+    await flushMicrotasks();
+
+    const response = await facade.fetchConsumer(
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      '/api/v1/characters/applause/quota',
+    );
+
+    expect(response.status).toBe(503);
+    expect(decodeDpopTokenExchangeError(await response.json())).toEqual({ error: 'service-unavailable' });
+    expect(onFailure).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      stage: 'grant-exchange', diagnostics: { error },
+    }));
+    expect(harness.clearDpopStorage).not.toHaveBeenCalled();
+    expect(harness.getDpopState()).toEqual(persistentState);
+    expect(harness.dpopRequest).not.toHaveBeenCalled();
+  });
+
   it('invalidates the bundle only for an exact decoded reauth-required response', async () => {
     const harness = createHarness();
     harness.setDpopState(persistentDpopState());
@@ -2383,6 +2418,27 @@ describe('browser Auth facade characterization', () => {
     expect(harness.createDpopProof).toHaveBeenCalledTimes(2);
     expect(harness.clearDpopStorage).not.toHaveBeenCalled();
     expect(harness.getDpopState().credential).not.toBeNull();
+  });
+
+  it('keeps a recovered proof retry out of diagnostics', async () => {
+    const harness = createHarness();
+    harness.setDpopState(persistentDpopState());
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.exchangeDpopToken.mockResolvedValueOnce({
+      kind: 'error', status: 400, error: 'invalid-dpop-proof',
+    });
+    const onFailure = vi.fn();
+    const { facade } = startFacade(harness, 'wiki-iframe', true, onFailure);
+    await flushMicrotasks();
+
+    const response = await facade.fetchConsumer(
+      WIKI_APPLAUSE_CONSUMER_POLICY_ID,
+      '/api/v1/characters/applause/quota',
+    );
+
+    expect(response.status).toBe(204);
+    expect(harness.exchangeDpopToken).toHaveBeenCalledTimes(2);
+    expect(onFailure).not.toHaveBeenCalled();
   });
 
   it('bounds resource 401 recovery to one exchange and one original-request retry', async () => {

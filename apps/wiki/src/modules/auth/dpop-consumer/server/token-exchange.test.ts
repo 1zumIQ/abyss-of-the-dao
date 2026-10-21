@@ -234,7 +234,8 @@ describe('Wiki DPoP grant exchange', () => {
     });
 
     const unavailable = securityRepository();
-    vi.mocked(unavailable.claimProof).mockRejectedValue(new Error('unavailable'));
+    const cause = new Error('unavailable');
+    vi.mocked(unavailable.claimProof).mockRejectedValue(cause);
     await expect(exchangeDpopConsumerToken(
       request(await proof(allowed, {
         jti: 'unavailable_123456789012345',
@@ -246,6 +247,6 @@ describe('Wiki DPoP grant exchange', () => {
       CONFIG,
       unavailable,
       NOW,
-    )).resolves.toEqual({ kind: 'error', error: 'service-unavailable' });
+    )).resolves.toEqual({ kind: 'error', error: 'service-unavailable', cause });
   });
 });

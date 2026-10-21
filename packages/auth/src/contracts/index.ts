@@ -21,6 +21,7 @@ export {
   type AuthSessionUnauthenticatedReason,
 } from './browser-session';
 
+export { AUTH_FAILURE_ID_HEADER, readAuthFailureId } from './failure-id';
 export * from './browser-flow';
 export * from './dpop-consumer';
 export * from './embed-cookie-probe';

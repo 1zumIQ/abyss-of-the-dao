@@ -24,7 +24,7 @@ export type ArtifactConsumerResource = Readonly<{
 export type ArtifactConsumerDpopResult =
   | Readonly<{ kind: 'authenticated'; subject: string }>
   | Readonly<{ kind: 'unauthenticated' }>
-  | Readonly<{ kind: 'unavailable' }>;
+  | Readonly<{ kind: 'unavailable'; cause?: unknown }>;
 
 export type ArtifactConsumerDpopVerifier = (
   request: Request,
@@ -39,7 +39,7 @@ export type ArtifactConsumerPrincipal = Readonly<{
 export type ArtifactConsumerAuthenticationResult =
   | Readonly<{ kind: 'authenticated'; principal: ArtifactConsumerPrincipal }>
   | Readonly<{ kind: 'unauthenticated' }>
-  | Readonly<{ kind: 'unavailable' }>;
+  | Readonly<{ kind: 'unavailable'; cause?: unknown }>;
 
 export type ArtifactConsumerAuthenticator = (
   request: Request,
@@ -74,8 +74,8 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
     let target: 'preview' | 'production';
     try {
       target = resolveWorkshopDeploymentEnvironment(environment);
-    } catch {
-      return Object.freeze({ kind: 'unavailable' });
+    } catch (cause) {
+      return Object.freeze({ kind: 'unavailable', cause });
     }
 
     try {
@@ -101,8 +101,8 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
           }),
         });
       }
-    } catch {
-      return Object.freeze({ kind: 'unavailable' });
+    } catch (cause) {
+      return Object.freeze({ kind: 'unavailable', cause });
     }
 
     const carriesDpop = request.headers.has('authorization')
@@ -124,8 +124,8 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
           transport: 'dpop',
         }),
       });
-    } catch {
-      return Object.freeze({ kind: 'unavailable' });
+    } catch (cause) {
+      return Object.freeze({ kind: 'unavailable', cause });
     }
   };
 }

@@ -80,6 +80,7 @@ export type AuthDpopTokenExchangeResult =
       status: number;
       error: DpopTokenExchangeError;
       retryAfterSeconds?: number;
+      diagnostics?: AuthAdapterFailure['diagnostics'];
     }>
   | Readonly<{ kind: 'failure'; failure: AuthAdapterFailure }>;
 

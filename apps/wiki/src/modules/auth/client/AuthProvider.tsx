@@ -1,5 +1,7 @@
 'use client';
 
+import { reportWikiClientFailure } from '@/platform/observability/client-failure';
+
 import { useLocale } from '@daoyuan/i18n/react';
 import {
   createBrowserAuthFacade,
@@ -123,6 +125,14 @@ export function AuthProvider({
   const { locale } = useLocale();
   const [facade] = useState<BrowserAuthFacade>(() => createBrowserAuthFacade({
     surface: isEmbed ? 'wiki-iframe' : 'wiki-top-level',
+    onFailure(failure) {
+      if (!failure.diagnostics || failure.kind === 'capability-unavailable') return;
+      reportWikiClientFailure(failure.diagnostics.error, 'auth', { failureId: failure.diagnostics.failureId, details: {
+        stage: failure.stage,
+        reason: failure.reason,
+        status: failure.diagnostics.status,
+      } });
+    },
   }));
 
   const subscribe = useCallback(

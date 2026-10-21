@@ -52,6 +52,13 @@ export function readBrowserDiagnosticContext(target: Window): Record<string, unk
     embedded: target.parent !== target,
     secureContext: target.isSecureContext,
     crossOriginIsolated: target.crossOriginIsolated,
+    pageOrigin: target.location.origin,
+    // An HTTPS iframe can still lack a secure context beneath an HTTP host.
+    // Keep origin evidence without collecting the host's path or query.
+    referrerOrigin: target.document.referrer === ''
+      ? undefined : new URL(target.document.referrer).origin,
+    ancestorOrigins: Array.from(target.location.ancestorOrigins ?? []),
+    documentVisibility: target.document.visibilityState,
     engineVersion: chromiumVersion ?? webkitVersion,
     ...(androidWebview ? { webview: 'Android WebView', webviewVersion: chromiumVersion } : {}),
     capabilities: {
@@ -76,32 +83,92 @@ export type SentryEventText = {
 };
 
 const MAX_REDACTION_DEPTH = 16;
+const MAX_DIAGNOSTIC_TEXT_CHARS = 4_096;
+const MAX_DIAGNOSTIC_TOTAL_TEXT_CHARS = 28_672;
+const MAX_DIAGNOSTIC_LABEL_CHARS = 4_096;
+const MAX_DIAGNOSTIC_COLLECTION_ITEMS = 50;
+const MAX_DIAGNOSTIC_NODES = 512;
+const MAX_DIAGNOSTIC_KEY_CHARS = 128;
+const CREDENTIAL_PROPERTY = /(?:authorization|cookie|password|secret|token|apikey|credential|privatekey|sessionkey|signature)$/iu;
 
-function redactValue(value: unknown, ancestors: readonly object[]): unknown {
-  if (typeof value === 'string') return redactUrlQueries(value);
-  if (typeof value !== 'object' || value === null || ancestors.includes(value)) return value;
+type DiagnosticBudget = { textChars: number; labelChars: number; nodes: number };
+
+function redactValue(value: unknown, ancestors: readonly object[], budget: DiagnosticBudget): unknown {
+  if (budget.nodes === 0) return '[Truncated: diagnostic node budget]';
+  budget.nodes -= 1;
+  if (typeof value === 'string') {
+    const text = redactUrlQueries(value);
+    // Reserve a bounded part of the budget for labels and identities so a large
+    // failing input cannot consume their space. Both pools have a total limit.
+    const pool = text.length <= 256 ? 'labelChars' : 'textChars';
+    const retained = Math.min(text.length, MAX_DIAGNOSTIC_TEXT_CHARS, budget[pool]);
+    budget[pool] -= retained;
+    return retained === text.length ? text
+      : `${text.slice(0, retained)} [Truncated: ${text.length} characters total]`;
+  }
+  if (typeof value !== 'object' || value === null) return value;
+  if (ancestors.includes(value)) return '[Circular]';
   if (ancestors.length >= MAX_REDACTION_DEPTH) return '[Truncated]';
   const nested = [...ancestors, value];
-  if (Array.isArray(value)) return value.map(item => redactValue(item, nested));
+  if (Array.isArray(value)) {
+    const items: unknown[] = [];
+    for (const item of value) {
+      if (items.length === MAX_DIAGNOSTIC_COLLECTION_ITEMS || budget.nodes === 0) break;
+      items.push(redactValue(item, nested, budget));
+    }
+    if (value.length > items.length) items.push({
+      _diagnosticTruncation: { totalItems: value.length, omittedItems: value.length - items.length },
+    });
+    return items;
+  }
   if (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null) return value;
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactValue(item, nested)]));
+  const entries = Object.entries(value);
+  const result: Record<string, unknown> = {};
+  let includedFields = 0;
+  for (const [key, item] of entries) {
+    if (includedFields === MAX_DIAGNOSTIC_COLLECTION_ITEMS || budget.nodes === 0) break;
+    if (key.length > MAX_DIAGNOSTIC_KEY_CHARS) continue;
+    Object.defineProperty(result, key, { enumerable: true, configurable: true, writable: true,
+      value: CREDENTIAL_PROPERTY.test(key.replaceAll(/[-_]/gu, ''))
+        ? '[Redacted]' : redactValue(item, nested, budget),
+    });
+    includedFields += 1;
+  }
+  if (entries.length > includedFields) {
+    result._diagnosticTruncation = {
+      totalFields: entries.length, omittedFields: entries.length - includedFields,
+    };
+  }
+  return result;
 }
 
-function redacted<T>(value: T): T {
-  return redactValue(value, []) as T;
+function redacted<T extends object>(value: T, budget: DiagnosticBudget): T {
+  if (budget.nodes === 0) return { _diagnosticTruncation: { reason: 'event-node-budget' } } as T;
+  return redactValue(value, [], budget) as T;
 }
 
 /**
  * Replaces every http(s) URL query in an event's error text — messages, exception
  * values including linked causes, breadcrumbs, extra data and contexts — with
- * `?[Redacted]`, because signed URLs carry credentials there.
+ * `?[Redacted]`, because signed URLs carry credentials there. Credential-valued
+ * properties are redacted by name; diagnostic fields such as token counts remain.
+ * Context excerpts and collections are bounded with explicit truncation totals;
+ * exception values and source frames retain the SDK's own limits.
  */
 export function redactSentryEventUrlQueries<T extends SentryEventText>(event: T): T {
   const values = event.exception?.values;
+  const budget = {
+    textChars: MAX_DIAGNOSTIC_TOTAL_TEXT_CHARS,
+    labelChars: MAX_DIAGNOSTIC_LABEL_CHARS,
+    nodes: MAX_DIAGNOSTIC_NODES,
+  };
+  // Owner contexts (including workload summaries) precede incidental extra data.
+  const contexts = event.contexts === undefined ? undefined : redacted(event.contexts, budget);
+  const extra = event.extra === undefined ? undefined : redacted(event.extra, budget);
   return {
     ...event,
     ...(event.message === undefined ? {} : { message: redactUrlQueries(event.message) }),
-    ...(event.logentry === undefined ? {} : { logentry: redacted(event.logentry) }),
+    ...(event.logentry === undefined ? {} : { logentry: redacted(event.logentry, budget) }),
     ...(values === undefined ? {} : {
       exception: {
         ...event.exception,
@@ -114,10 +181,10 @@ export function redactSentryEventUrlQueries<T extends SentryEventText>(event: T)
       breadcrumbs: event.breadcrumbs.map(breadcrumb => ({
         ...breadcrumb,
         ...(breadcrumb.message === undefined ? {} : { message: redactUrlQueries(breadcrumb.message) }),
-        ...(breadcrumb.data === undefined ? {} : { data: redacted(breadcrumb.data) }),
+        ...(breadcrumb.data === undefined ? {} : { data: redacted(breadcrumb.data, budget) }),
       })),
     }),
-    ...(event.extra === undefined ? {} : { extra: redacted(event.extra) }),
-    ...(event.contexts === undefined ? {} : { contexts: redacted(event.contexts) }),
+    ...(event.extra === undefined ? {} : { extra }),
+    ...(event.contexts === undefined ? {} : { contexts }),
   };
 }

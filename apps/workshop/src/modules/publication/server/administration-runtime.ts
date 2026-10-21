@@ -68,7 +68,7 @@ export function createWorkshopPublicationAdministrationRuntime(
         ),
         environment,
       );
-      if (!result.ok) throw readFailure(result.code);
+      if (!result.ok) throw readFailure(result.code, undefined, result.cause);
       return result.value;
     },
   });
