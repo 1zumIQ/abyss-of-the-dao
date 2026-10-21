@@ -53,6 +53,38 @@ Wrangler. Missing credentials or failed uploads stop publication. Uploads are
 outside cached build tasks, so a cache hit cannot silently skip delivery.
 Include `tooling/cli/**` in each trigger's watched paths.
 
+### Workshop release tracking
+
+After a successful Workshop Workers Builds **deploy**, the publisher reads the
+version ID from Wrangler's structured output and creates or updates that exact
+Sentry release. This preserves the SDK's existing `CF_VERSION_METADATA.id`
+release name. Source maps still upload before Wrangler publishes the Worker;
+commit and deploy metadata follow publication because Cloudflare assigns the
+version ID during that operation.
+The publisher preserves the output file or directory supplied by Workers Builds
+so Cloudflare can still consume its deployment receipt and URLs.
+
+The existing `sentry-cli` associates commits with `--auto --ignore-missing`,
+finalizes the release, then records its Preview or Production deploy. Shallow
+checkouts fetch their remaining history before deployment. The repository must
+remain connected to the Sentry GitHub integration; confirm it with
+`sentry-cli repos list` using the existing build credential. Version uploads
+continue to upload source maps without claiming that the version was deployed.
+
+Use the actual Sentry short ID in a fixing commit and preserve it in the PR's
+merge message, for example `Fixes DAOYUAN-WORKSHOP-6`. Keep a GitHub closing
+reference such as `Fixes #55` alongside it. Sentry can then resolve the issue
+when a release containing the fixing commit is registered. Only use `Fixes`
+for remediated issues; use `Refs` for related diagnostic work.
+
+If release tracking fails after Wrangler succeeds, the command explicitly
+reports that the Worker was already deployed. Do not infer a deployment
+rollback. After Sentry recovers, reconcile the existing version's release,
+commits and deploy, rather than publishing another Worker only to repair
+tracking. Verify a real deployed event against that release before considering
+the integration proven. This hook covers Workshop's hosted deployment path;
+Wiki, Scripts and direct operator deployments retain their existing behavior.
+
 ## Wiki remote build
 
 The Wiki browser and server reporters share the Workshop projects. Its existing
