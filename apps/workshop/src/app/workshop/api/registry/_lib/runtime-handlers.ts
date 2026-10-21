@@ -11,18 +11,16 @@ import {
   createWorkshopRegistryHttpHandlers,
   type WorkshopRegistryRouteService,
 } from './handlers';
-import { createWorkshopRegistryRequestService } from './request-service';
 
 let requestService: WorkshopRegistryRouteService | undefined;
 
 function getWorkshopMaterializedRegistryRequestService(): WorkshopRegistryRouteService {
   if (requestService === undefined) {
     const runtime = getWorkshopMaterializedRegistryRuntime();
-    const materialized = createMaterializedRegistryPublicReader({
+    requestService = createMaterializedRegistryPublicReader({
       loadSnapshot: runtime.loadSnapshot,
       fetchReleaseDocumentBytes: runtime.fetchReleaseDocumentBytes,
     });
-    requestService = createWorkshopRegistryRequestService(materialized);
   }
   return requestService;
 }
