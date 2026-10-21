@@ -15,7 +15,8 @@
 >
 > Clarified on 2026-10-21: Agent execution in a Durable Object, Sandbox analysis
 > tools, parallel scan branches, direct Workflow classification and an Agent
-> bypass threshold initially set to prevent all skips.
+> bypass threshold initially set to prevent all skips. Select Think with
+> ThinkWorkflow.
 
 ## Context
 
@@ -83,9 +84,9 @@ migration policy.
    before new writers; older peers must not silently drop the new entry kind.
 9. Add advisory analysis of each frozen script-bearing submission through the
    existing Workflow dispatch, storage and review owners. Packages without script
-   entries skip AI review. Keep the Workflow for prechecks, deterministic stage
-   dependencies and final analysis settlement. Run the Agent in a Cloudflare
-   Durable Object through the Agents SDK. Run original-source JS-X-Ray scanning
+   entries skip AI review. Use `ThinkWorkflow` for prechecks, deterministic stage
+   dependencies and final analysis settlement, with a `Think` Agent in a
+   Cloudflare Durable Object. Run original-source JS-X-Ray scanning
    and optional webcrack in parallel in the Sandbox; scan derived code after
    webcrack produces it. Call Clef directly from a Workflow step through its
    Workers AI binding. While analysis is pending/running, reviewers can inspect
@@ -105,6 +106,12 @@ migration policy.
     Validation and human review in place and is shown explicitly in the report.
     The [security review spec](../compose/spec/workshop-script-security-review.md)
     owns the detailed processing, threshold and failure rules.
+11. Scope the Think Agent and review workspace to one analysis attempt. Existing
+    dispatch starts the review through the Agent's `runWorkflow()` so the SDK
+    supplies its context. Use `step.prompt()` and the report's Zod schema for
+    durable Agent submission, result delivery and validation. Workflow code
+    retains Sandbox analysis stages, report persistence and settlement. Concrete
+    tools will be chosen during implementation based on actual review needs.
 
 ## Alternatives and tradeoffs
 
@@ -117,6 +124,7 @@ migration policy.
 | Native folder import | Adds batch/folder semantics that are not needed for the agreed individual-script workflow. |
 | Workshop execution scheduler or sandbox | Duplicates native execution ownership and materially expands the feature. Scripts coordinate their own initialization when needed. |
 | Human decisions while analysis is still running | Makes the normal review evidence depend on timing. Waiting for completion or bounded failure keeps one decision path; analysis failure still permits human approval. |
+| PiHarness or a separate Workflow-to-Agent adapter | ThinkWorkflow already supplies the durable handoff and schema-validated report needed here. A second harness or custom completion protocol adds maintenance without a current requirement. |
 
 The consequences are intentional: authors must prebundle code; an upgrade or
 downgrade can reset script configuration and progress; a disabled host master
@@ -150,7 +158,9 @@ scripts. Verify a startup variable change and a native ID conflict against the
 real host contract. The linked security review spec also requires recoverable
 analysis dispatch, parallel scan branches, remaining-stage attempts after
 individual tool failures, no first-version Agent bypass, decision timing and
-immutable contemporaneous audit evidence.
+immutable contemporaneous audit evidence. Verify ThinkWorkflow's recoverable
+structured-report handoff. Pin compatible experimental SDK versions and check
+the operator API's streaming tool calls before claiming runtime acceptance.
 
 This ADR records the agreed direction, not implementation or deployment
 completion. Existing architecture and shipped compatibility specifications
