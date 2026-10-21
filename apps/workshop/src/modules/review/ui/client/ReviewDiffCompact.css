@@ -344,7 +344,7 @@
 
 @media (max-width: 40rem) {
   .c-review-compact__tab {
-    min-height: 2.75rem;
+    min-height: 2.25rem;
   }
 
   .c-review-compact__panel {

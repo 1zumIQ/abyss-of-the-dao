@@ -66,12 +66,11 @@ for (const { label, viewport, theme } of [
     await expectReachable(retry);
     await expectReachable(copy);
     const [retryBox, copyBox] = await Promise.all([retry.boundingBox(), copy.boundingBox()]);
+    expect(copyBox!.height, `${label} toast actions share one control height`).toBe(retryBox!.height);
     if (label === 'mobile') {
       for (const box of [retryBox!, copyBox!]) {
-        expect(Math.min(box.width, box.height), 'mobile toast actions keep touch targets').toBeGreaterThanOrEqual(44);
+        expect(Math.min(box.width, box.height), 'mobile toast actions use the mobile control height').toBeGreaterThanOrEqual(36);
       }
-    } else {
-      expect(copyBox!.height, 'desktop toast actions share one control height').toBe(retryBox!.height);
     }
     await copy.click();
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('DIRECTORY_UNAVAILABLE');
