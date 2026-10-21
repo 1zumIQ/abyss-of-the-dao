@@ -7,7 +7,7 @@ import {
 } from '@/platform/database/schema';
 import { asc, eq, inArray } from 'drizzle-orm';
 
-export type LockedWorkshopPackageUsage = Readonly<{
+type LockedWorkshopPackageUsage = Readonly<{
   unpublishedContentBytes: number;
   unpublishedPrivateBlobBytes: number;
   privateBlobReservedBytes: number;

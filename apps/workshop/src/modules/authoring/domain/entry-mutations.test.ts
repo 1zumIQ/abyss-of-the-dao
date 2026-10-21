@@ -8,7 +8,6 @@ import {
   createDraftEntry,
   createDraftEntryCommandSchemaV1,
   deleteDraftEntries,
-  deleteDraftEntry,
   disableDraftEntryRecursion,
   disableEntryRecursionCommandSchemaV1,
   reorderDraftEntries,
@@ -318,7 +317,7 @@ describe('Draft entry mutation contracts', () => {
       regexOrder: [],
     })).toThrow(expect.objectContaining({ code: 'ENTRY_ORDER_INVALID' }));
 
-    const deleted = deleteDraftEntry(reordered, worldbookId);
+    const deleted = deleteDraftEntries(reordered, [worldbookId]);
     expect(deleted.entries).not.toHaveProperty(worldbookId);
     expect(deleted.ordering.worldbookOrder).toEqual([characterId]);
   });
@@ -379,9 +378,6 @@ describe('Draft entry mutation contracts', () => {
     expect(deleted.ordering.worldbookOrder).toEqual([survivorId, lastSurvivorId]);
     expect(deleted.ordering.regexOrder).toEqual([]);
     expect(draft).toEqual(before);
-    expect(deleteDraftEntry(draft, worldbookId)).toEqual(
-      deleteDraftEntries(draft, [worldbookId]),
-    );
   });
 
   it('rejects the complete deletion when any selected entry is missing', () => {

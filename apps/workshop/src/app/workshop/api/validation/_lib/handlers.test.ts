@@ -10,7 +10,7 @@ import {
 import {
   projectWorkshopAuthorSubmitDraftOutcomeTransport,
   projectWorkshopAuthorValidationRunTransport,
-} from '@/modules/validation/server';
+} from '@/modules/validation/server/author-transport';
 import {
   WorkshopValidationAdmissionError,
 } from '@/modules/validation/server/admission-error';

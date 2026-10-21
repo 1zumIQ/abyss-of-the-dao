@@ -5,7 +5,7 @@ import { sha256CanonicalJson } from '@/modules/validation/server/canonical';
 
 import { authoringReadIntegrityFailure } from './draft-read-context';
 
-export type AuthoringRejectionEvidence = Readonly<{
+type AuthoringRejectionEvidence = Readonly<{
   submissionId: string | null;
   decisionId: string | null;
   outcome: 'approved' | 'rejected' | null;
