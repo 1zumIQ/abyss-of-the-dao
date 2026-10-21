@@ -5,8 +5,22 @@
 # linked worktree, the way the Codex environment setup script does. Its stdout
 # reaches the session context, so setup output goes to a log in the worktree's
 # Git dir and only a one-line summary is printed. It never fails the session.
+#
+# Desktop worktree sessions run project hooks in the main checkout, with
+# CLAUDE_PROJECT_DIR pointing there; the session's worktree arrives only as
+# the `cwd` field of the hook input JSON, so all Git queries run from it.
 
 set -uo pipefail
+
+daoyuan_session_cwd="$(node -e '
+let input = "";
+process.stdin.on("data", (chunk) => { input += chunk; });
+process.stdin.on("end", () => {
+  try { process.stdout.write(String(JSON.parse(input).cwd || "")); } catch {}
+});
+' 2>/dev/null)"
+[[ -n "$daoyuan_session_cwd" ]] || daoyuan_session_cwd="$PWD"
+cd "$daoyuan_session_cwd" 2>/dev/null || exit 0
 
 daoyuan_repo_root="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
 daoyuan_git_dir="$(cd "$(git rev-parse --git-dir)" && pwd -P)" || exit 0
