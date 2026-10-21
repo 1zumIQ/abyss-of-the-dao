@@ -4,7 +4,7 @@ import {
 
 export const WIKI_SITE_GEO_REDIRECT_RULE_NAME = 'Main site CN geo redirect';
 
-export const WIKI_SITE_GEO_REDIRECT_TARGET_URL =
+const WIKI_SITE_GEO_REDIRECT_TARGET_URL =
   'https://status.daoyuan.mayuworld.com';
 
 export const WIKI_SITE_FIREWALL_RULES: FirewallRule[] = [

@@ -6,15 +6,9 @@ import {
 import {
   DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE,
   DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION,
-  createApplauseEmbedActionMessage,
-  createApplauseEmbedErrorMessage,
+  createApplauseEmbedMessage,
   createApplauseEmbedReadyMessage,
-  createApplauseEmbedStateMessage,
-  createApplauseEmbedSurfaceMessage,
-  createApplauseHostAnchorMessage,
-  createApplauseHostDismissMessage,
-  createApplauseHostGestureMessage,
-  createApplauseHostReleaseMessage,
+  createApplauseHostMessage,
   decodeApplauseEmbedMessage,
   decodeApplauseHostMessage,
   encodeApplauseEmbedMessage,
@@ -27,6 +21,7 @@ import {
 const channelId = 'channel-1234567890';
 const ownerId = 'owner-123456';
 const revision = 3;
+const owner = { channelId, ownerId, revision };
 const anchor: ApplauseEmbedAnchor = { height: 40, left: 20, top: 30, width: 120 };
 const target: ApplauseEmbedTarget = {
   characterId: 2,
@@ -72,32 +67,43 @@ const frozenEmbedState = {
 describe('applause embed messages', () => {
   it('writes only current envelopes and normalizes all host command variants', () => {
     const messages = [
-      createApplauseHostGestureMessage(
-        channelId,
-        ownerId,
-        revision,
-        anchor,
-        {
-          kind: 'pointer-start',
-          clientX: 50,
-          clientY: 60,
-          elapsedMs: 0,
-          pointerId: 1,
-          pointerType: 'mouse',
+      createApplauseHostMessage(owner, {
+        type: 'gesture',
+        payload: {
+          anchor,
+          intent: {
+            kind: 'pointer-start',
+            clientX: 50,
+            clientY: 60,
+            elapsedMs: 0,
+            pointerId: 1,
+            pointerType: 'mouse',
+          },
+          target,
         },
-        target,
-      ),
-      createApplauseHostGestureMessage(
-        channelId,
-        ownerId,
-        revision,
-        anchor,
-        { kind: 'pointer-move', clientX: 52, clientY: 61, pointerId: 1 },
-      ),
-      createApplauseHostAnchorMessage(channelId, ownerId, revision, anchor),
-      createApplauseHostDismissMessage(channelId, ownerId, revision),
-      createApplauseHostReleaseMessage(channelId, ownerId, revision),
+      }),
+      createApplauseHostMessage(owner, {
+        type: 'gesture',
+        payload: {
+          anchor,
+          intent: { kind: 'pointer-move', clientX: 52, clientY: 61, pointerId: 1 },
+        },
+      }),
+      createApplauseHostMessage(owner, { type: 'anchor', payload: anchor }),
+      createApplauseHostMessage(owner, { type: 'dismiss' }),
+      createApplauseHostMessage(owner, { type: 'release' }),
     ];
+
+    const moveWithUndefinedTarget = createApplauseHostMessage(owner, {
+      type: 'gesture',
+      payload: {
+        anchor,
+        intent: { kind: 'pointer-move', clientX: 52, clientY: 61, pointerId: 1 },
+        target: undefined,
+      },
+    });
+    expect(moveWithUndefinedTarget.type === 'gesture'
+      && 'target' in moveWithUndefinedTarget.payload).toBe(false);
 
     for (const message of messages) {
       const encoded = encodeApplauseHostMessage(message);
@@ -112,14 +118,16 @@ describe('applause embed messages', () => {
   it('writes only current envelopes and normalizes all iframe event variants', () => {
     const messages = [
       createApplauseEmbedReadyMessage(channelId),
-      createApplauseEmbedStateMessage(channelId, ownerId, revision, {
-        busy: false,
-        disabled: false,
-        holdState: 'idle',
+      createApplauseEmbedMessage(owner, {
+        type: 'state',
+        payload: { busy: false, disabled: false, holdState: 'idle' },
       }),
-      createApplauseEmbedActionMessage(channelId, ownerId, revision, 2, true),
-      createApplauseEmbedSurfaceMessage(channelId, ownerId, revision, 'feedback'),
-      createApplauseEmbedErrorMessage(channelId, ownerId, revision, '点赞失败'),
+      createApplauseEmbedMessage(owner, { type: 'action', payload: { count: 2, continuous: true } }),
+      createApplauseEmbedMessage(owner, { type: 'surface', payload: { surface: 'feedback' } }),
+      createApplauseEmbedMessage(owner, {
+        type: 'error',
+        payload: { code: 'action-error', message: '点赞失败' },
+      }),
     ];
 
     for (const message of messages) {
@@ -154,9 +162,10 @@ describe('applause embed messages', () => {
       payload: frozenEmbedState.payload,
     });
 
-    const embedMessage = createApplauseEmbedStateMessage(
-      channelId, ownerId, revision, { busy: false, disabled: false, holdState: 'idle' },
-    );
+    const embedMessage = createApplauseEmbedMessage(owner, {
+      type: 'state',
+      payload: { busy: false, disabled: false, holdState: 'idle' },
+    });
     const current = encodeApplauseEmbedMessage(embedMessage);
     expect(decodeApplauseEmbedMessage({
       ...current,

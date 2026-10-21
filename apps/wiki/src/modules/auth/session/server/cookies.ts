@@ -5,167 +5,108 @@ import { AUTH_SESSION_TTL_SECONDS } from './session';
 
 export const EMBED_COOKIE_PROBE_TTL_SECONDS = 60;
 
-type CookieDefinition = {
-  name: string;
-  value: string;
-  httpOnly: boolean;
-  secure: boolean;
-  sameSite: 'lax' | 'none';
-  partitioned?: boolean;
-  path: string;
-  maxAge: number;
-  expires?: Date;
-};
+/** Auth Cookies whose attributes follow the session runtime config's security mode. */
+export type AuthCookie = 'primary' | 'embed' | 'embed-probe';
 
 type CookieResponse = {
   cookies: {
-    set(cookie: CookieDefinition): unknown;
+    set(cookie: {
+      name: string;
+      value: string;
+      httpOnly: boolean;
+      secure: boolean;
+      sameSite: 'lax' | 'none';
+      partitioned?: boolean;
+      path: string;
+      maxAge: number;
+      expires?: Date;
+    }): unknown;
   };
 };
 
-type AuthCookieOptions = {
+type CookieAttributes = {
   maxAge: number;
   partitioned?: boolean;
   sameSite: 'lax' | 'none';
 };
 
-function writeAuthCookie(
+const AUTH_COOKIE_ATTRIBUTES: Record<AuthCookie, { maxAge: number; partitioned: boolean }> = {
+  primary: { maxAge: AUTH_SESSION_TTL_SECONDS, partitioned: false },
+  embed: { maxAge: AUTH_SESSION_TTL_SECONDS, partitioned: true },
+  'embed-probe': { maxAge: EMBED_COOKIE_PROBE_TTL_SECONDS, partitioned: true },
+};
+
+function sessionSameSite(config: AuthSessionRuntimeConfig): CookieAttributes['sameSite'] {
+  return config.secureCookies ? 'none' : 'lax';
+}
+
+function writeCookie(
   response: CookieResponse,
+  config: AuthSessionRuntimeConfig,
   name: string,
   value: string,
-  config: AuthSessionRuntimeConfig,
-  options: AuthCookieOptions,
+  attributes: CookieAttributes,
 ): void {
-  const expired = options.maxAge === 0;
   response.cookies.set({
     name,
     value,
     httpOnly: true,
     secure: config.secureCookies,
-    sameSite: options.sameSite,
-    ...(options.partitioned && config.secureCookies ? { partitioned: true } : {}),
+    sameSite: attributes.sameSite,
+    ...(attributes.partitioned && config.secureCookies ? { partitioned: true } : {}),
     path: '/',
-    maxAge: options.maxAge,
-    ...(expired ? { expires: new Date(0) } : {}),
+    maxAge: attributes.maxAge,
+    ...(attributes.maxAge === 0 ? { expires: new Date(0) } : {}),
   });
 }
 
-function sessionSameSite(config: AuthSessionRuntimeConfig): AuthCookieOptions['sameSite'] {
-  return config.secureCookies ? 'none' : 'lax';
-}
-
-export function setPrimarySessionCookie(
-  response: CookieResponse,
-  token: string,
-  config: AuthSessionRuntimeConfig,
-): void {
-  writeAuthCookie(response, config.primaryCookieName, token, config, {
-    maxAge: AUTH_SESSION_TTL_SECONDS,
-    sameSite: sessionSameSite(config),
-  });
-}
-
-export function setEmbedSessionCookie(
-  response: CookieResponse,
-  token: string,
-  config: AuthSessionRuntimeConfig,
-): void {
-  writeAuthCookie(response, config.embedCookieName, token, config, {
-    maxAge: AUTH_SESSION_TTL_SECONDS,
-    partitioned: true,
-    sameSite: sessionSameSite(config),
-  });
-}
-
-export function embedCookieProbeName(config: AuthSessionRuntimeConfig): string {
+export function authCookieName(config: AuthSessionRuntimeConfig, cookie: AuthCookie): string {
+  if (cookie === 'primary') return config.primaryCookieName;
+  if (cookie === 'embed') return config.embedCookieName;
   return config.secureCookies
     ? '__Host-daoyuan-embed-cookie-probe'
     : 'daoyuan-embed-cookie-probe-development';
 }
 
-export function setEmbedCookieProbe(
+export function setAuthCookie(
   response: CookieResponse,
-  challenge: string,
   config: AuthSessionRuntimeConfig,
+  cookie: AuthCookie,
+  value: string,
 ): void {
-  writeAuthCookie(response, embedCookieProbeName(config), challenge, config, {
-    maxAge: EMBED_COOKIE_PROBE_TTL_SECONDS,
-    partitioned: true,
+  writeCookie(response, config, authCookieName(config, cookie), value, {
+    ...AUTH_COOKIE_ATTRIBUTES[cookie],
     sameSite: sessionSameSite(config),
   });
 }
 
-export function clearEmbedCookieProbe(
+export function clearAuthCookies(
   response: CookieResponse,
   config: AuthSessionRuntimeConfig,
+  ...cookies: AuthCookie[]
 ): void {
-  expireCookie(
-    response,
-    embedCookieProbeName(config),
-    config,
-    true,
-    sessionSameSite(config),
-  );
-}
-
-function expireCookie(
-  response: CookieResponse,
-  name: string,
-  config: AuthSessionRuntimeConfig,
-  partitioned: boolean,
-  sameSite: AuthCookieOptions['sameSite'],
-): void {
-  writeAuthCookie(response, name, '', config, {
-    maxAge: 0,
-    partitioned,
-    sameSite,
-  });
-}
-
-export function clearSessionCookies(
-  response: CookieResponse,
-  config: AuthSessionRuntimeConfig,
-): void {
-  clearPrimarySessionCookie(response, config);
-  clearEmbedSessionCookie(response, config);
-}
-
-export function clearPrimarySessionCookie(
-  response: CookieResponse,
-  config: AuthSessionRuntimeConfig,
-): void {
-  expireCookie(
-    response,
-    config.primaryCookieName,
-    config,
-    false,
-    sessionSameSite(config),
-  );
-}
-
-export function clearEmbedSessionCookie(
-  response: CookieResponse,
-  config: AuthSessionRuntimeConfig,
-): void {
-  expireCookie(response, config.embedCookieName, config, true, sessionSameSite(config));
+  for (const cookie of cookies) {
+    writeCookie(response, config, authCookieName(config, cookie), '', {
+      maxAge: 0,
+      partitioned: AUTH_COOKIE_ATTRIBUTES[cookie].partitioned,
+      sameSite: sessionSameSite(config),
+    });
+  }
 }
 
 export function setOAuthStateCookie(
   response: CookieResponse,
+  config: AuthSessionRuntimeConfig,
   name: string,
   value: string,
-  config: AuthSessionRuntimeConfig,
 ): void {
-  writeAuthCookie(response, name, value, config, {
-    sameSite: 'lax',
-    maxAge: 10 * 60,
-  });
+  writeCookie(response, config, name, value, { sameSite: 'lax', maxAge: 10 * 60 });
 }
 
 export function clearOAuthStateCookie(
   response: CookieResponse,
-  name: string,
   config: AuthSessionRuntimeConfig,
+  name: string,
 ): void {
-  expireCookie(response, name, config, false, 'lax');
+  writeCookie(response, config, name, '', { sameSite: 'lax', maxAge: 0 });
 }

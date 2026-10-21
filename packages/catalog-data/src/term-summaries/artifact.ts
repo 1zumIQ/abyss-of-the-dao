@@ -166,7 +166,7 @@ export function encodeTermSummaryFile(file: TermSummaryFile): TermSummaryEnvelop
   });
 }
 
-export function serializeTermSummaryFile(file: TermSummaryFile): string {
+function serializeTermSummaryFile(file: TermSummaryFile): string {
   return `${JSON.stringify(encodeTermSummaryFile(file), null, 2)}\n`;
 }
 

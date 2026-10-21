@@ -8,7 +8,7 @@ describe('Auth embed bootstrap request parser', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(encodeEmbedBootstrapRequest({ grant: 'opaque_grant' })),
-    }))).resolves.toEqual({ ok: true, grant: 'opaque_grant' });
+    }))).resolves.toBe('opaque_grant');
   });
 
   it('normalizes a legacy grant body and strips additive fields', async () => {
@@ -16,7 +16,7 @@ describe('Auth embed bootstrap request parser', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ grant: 'opaque_grant', additiveField: true }),
-    }))).resolves.toEqual({ ok: true, grant: 'opaque_grant' });
+    }))).resolves.toBe('opaque_grant');
   });
 
   it('enforces the byte budget even for an otherwise valid JSON envelope', async () => {
@@ -27,8 +27,8 @@ describe('Auth embed bootstrap request parser', () => {
       body: value,
     }));
 
-    await expect(parseBody(body.padEnd(1024))).resolves.toEqual({ ok: true, grant: 'opaque_grant' });
-    await expect(parseBody(body.padEnd(1025))).resolves.toEqual({ ok: false });
+    await expect(parseBody(body.padEnd(1024))).resolves.toBe('opaque_grant');
+    await expect(parseBody(body.padEnd(1025))).resolves.toBeNull();
   });
 
   it.each([
@@ -42,6 +42,6 @@ describe('Auth embed bootstrap request parser', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body,
-    }))).resolves.toEqual({ ok: false });
+    }))).resolves.toBeNull();
   });
 });

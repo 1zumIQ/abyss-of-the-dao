@@ -31,7 +31,7 @@ const applicationVariablePrefixes = Object.freeze([
 
 const EXPECTED_WORKER_NAME = 'daoyuan-check-ip';
 
-export function parseCheckIpWorkersBuildInput(
+function parseCheckIpWorkersBuildInput(
   environment: Readonly<Record<string, string | undefined>>,
 ): WorkersBuildTarget {
   const parsed = buildInputSchema.safeParse({
@@ -43,7 +43,7 @@ export function parseCheckIpWorkersBuildInput(
   return parsed.data.DAOYUAN_ENVIRONMENT;
 }
 
-export function checkIpWorkersBuildEnvironment(
+function checkIpWorkersBuildEnvironment(
   source: Readonly<NodeJS.ProcessEnv>,
   target: WorkersBuildTarget,
 ): NodeJS.ProcessEnv {
@@ -76,7 +76,7 @@ async function readGeneratedConfig(): Promise<z.infer<typeof generatedConfigSche
   return parsed.data;
 }
 
-export function resolveCheckIpWorkersBuildArtifactPath(
+function resolveCheckIpWorkersBuildArtifactPath(
   path: string,
   boundary: 'dist' | 'server',
 ): string {
@@ -95,7 +95,7 @@ export function resolveCheckIpWorkersBuildArtifactPath(
   return absolutePath;
 }
 
-export async function assertCheckIpWorkersBuildArtifact(): Promise<void> {
+async function assertCheckIpWorkersBuildArtifact(): Promise<void> {
   const config = await readGeneratedConfig();
   if (config.name !== EXPECTED_WORKER_NAME) {
     throw new Error('Generated Check IP artifact targets another Workers Builds project');
@@ -135,11 +135,11 @@ async function runCommand(
   });
 }
 
-export function checkIpWorkersBuildCheckArguments(): readonly string[] {
+function checkIpWorkersBuildCheckArguments(): readonly string[] {
   return ['run', 'typecheck', 'lint', '--filter=@daoyuan/check-ip...'];
 }
 
-export function checkIpWorkersDeployArguments(): readonly string[] {
+function checkIpWorkersDeployArguments(): readonly string[] {
   return [
     'deploy',
     '--config',

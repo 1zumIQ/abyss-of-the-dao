@@ -64,7 +64,7 @@ const countsSchema = z.object({
   total: safeNonNegativeIntegerSchema,
 });
 
-export const applauseScriptQuotaSchema = z.object({
+const applauseScriptQuotaSchema = z.object({
   appliedDelta: z.number().int().min(0).max(APPLAUSE_DAILY_QUOTA_MAX_APPLIED),
   characters: z.array(z.object({
     characterId: safePositiveIntegerSchema,
@@ -101,7 +101,7 @@ export const applauseWriteCommandSchema = createEnvelopeSchema(
   APPLAUSE_REDIS_SCRIPT_SCHEMA_VERSION,
   writeCommandDataSchema,
 );
-export const applauseQuotaCommandSchema = createEnvelopeSchema(
+const applauseQuotaCommandSchema = createEnvelopeSchema(
   APPLAUSE_REDIS_SCRIPT_SCHEMA_VERSION,
   quotaCommandDataSchema,
 );

@@ -1,6 +1,6 @@
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import { getLoreIndexData } from '@/modules/catalog/lore/query';
-import { LoreCatalogView } from './LoreCatalogContent';
+import { LoreCatalogShell } from './LoreCatalogShell';
 import { LoreIndexPage } from './LoreDirectoryPages';
 
 export async function LoreIndexRouteContent({
@@ -11,11 +11,11 @@ export async function LoreIndexRouteContent({
   const data = await getLoreIndexData(version);
 
   return (
-    <LoreCatalogView version={version} data={data}>
+    <LoreCatalogShell version={version} generatedAt={data.generatedAt} groups={data.groups}>
       <LoreIndexPage
         version={version}
         groups={data.groups}
       />
-    </LoreCatalogView>
+    </LoreCatalogShell>
   );
 }
