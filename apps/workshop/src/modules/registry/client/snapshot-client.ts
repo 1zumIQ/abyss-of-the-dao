@@ -145,6 +145,7 @@ function classifySnapshotFailure(
       error.code === 'REGISTRY_SNAPSHOT_EXPIRED'
         ? 'DESCRIPTOR_EXPIRED'
         : 'DESCRIPTOR_NOT_YET_VALID',
+      { cause: error },
     );
   }
   return asWorkshopRegistrySnapshotUnavailableError(error, fallback);
@@ -428,6 +429,9 @@ async function fetchCurrentSnapshot(
     lifetimeSignal.addEventListener('abort', abortForLifetime, { once: true });
   }
   const signal = abortController.signal;
+  const diagnostic: NonNullable<WorkshopRegistrySnapshotUnavailableError['diagnostic']> = {
+    phase: 'descriptor-fetch',
+  };
   try {
     let response: Response;
     try {
@@ -454,6 +458,7 @@ async function fetchCurrentSnapshot(
           : 'DESCRIPTOR_SOURCE_UNAVAILABLE',
       );
     }
+    diagnostic.httpStatus = response.status;
     if (response.status !== 200) {
       throw new WorkshopRegistrySnapshotUnavailableError(
         'DESCRIPTOR_SOURCE_UNAVAILABLE',
@@ -462,6 +467,7 @@ async function fetchCurrentSnapshot(
     }
 
     let descriptorBytes: Uint8Array;
+    diagnostic.phase = 'descriptor-read';
     try {
       descriptorBytes = await readRegistryResponseBytesWithinLimit(
         response,
@@ -476,6 +482,8 @@ async function fetchCurrentSnapshot(
           : 'DESCRIPTOR_RESPONSE_INVALID',
       );
     }
+    diagnostic.descriptorBytes = descriptorBytes.byteLength;
+    diagnostic.phase = 'descriptor-verify';
     const verifiedDescriptor = await verifyDescriptorBytes(
       descriptorBytes,
       observedAt,
@@ -494,6 +502,9 @@ async function fetchCurrentSnapshot(
       verifiedDescriptor.descriptor,
       trustRoot,
     );
+    diagnostic.expectedIndexBytes = verifiedDescriptor.descriptor.indexByteLength;
+    diagnostic.phase = 'index-fetch';
+    delete diagnostic.httpStatus;
     let indexResponse: Response;
     try {
       indexResponse = await settleRegistryOperationBeforeAbort(
@@ -515,12 +526,14 @@ async function fetchCurrentSnapshot(
           : 'INDEX_SOURCE_UNAVAILABLE',
       );
     }
+    diagnostic.httpStatus = indexResponse.status;
     if (indexResponse.status !== 200) {
       throw new WorkshopRegistrySnapshotUnavailableError(
         'INDEX_SOURCE_UNAVAILABLE',
       );
     }
     let indexBytes: Uint8Array;
+    diagnostic.phase = 'index-read';
     try {
       indexBytes = await readRegistryResponseBytesWithinLimit(
         indexResponse,
@@ -535,6 +548,8 @@ async function fetchCurrentSnapshot(
           : 'INDEX_RESPONSE_INVALID',
       );
     }
+    diagnostic.indexBytes = indexBytes.byteLength;
+    diagnostic.phase = 'index-verify';
     const snapshot = await verifyCompleteSnapshotBytes(
       descriptorBytes,
       indexBytes,
@@ -542,6 +557,14 @@ async function fetchCurrentSnapshot(
       trustRoot,
     );
     return Object.freeze({ snapshot, reusedFromLkg: false });
+  } catch (error) {
+    const failure = classifySnapshotFailure(error);
+    failure.diagnostic = {
+      ...diagnostic,
+      ...(signal.aborted && !lifetimeSignal.aborted
+        ? { deadlineMs: NETWORK_DEADLINE_MS } : {}),
+    };
+    throw failure;
   } finally {
     clearTimeout(deadline);
     lifetimeSignal.removeEventListener('abort', abortForLifetime);

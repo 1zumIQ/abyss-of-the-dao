@@ -144,7 +144,9 @@ type DraftProposalFactory<Result> = (
   context: DraftProposalContext,
 ) => Awaitable<PersistenceFailure | DraftUpdateProposal<Result>>;
 
-const failure = (code: PersistenceFailure['code']): PersistenceFailure => ({ ok: false, code });
+const failure = (code: PersistenceFailure['code'], cause?: unknown): PersistenceFailure => ({
+  ok: false, code, ...(cause === undefined ? {} : { cause }),
+});
 
 function isPersistenceFailure<Result>(
   value: PersistenceFailure | DraftUpdateProposal<Result>,
@@ -309,7 +311,7 @@ async function readEditableDraft(
   const materializeStartedAt = profile ? performance.now() : 0;
   try {
     decodedDraft = await readMaterializedAuthoringDraft(transaction, lookup);
-  } catch {
+  } catch (cause) {
     // A concurrent writer may advance the parent between the two reads. Its
     // newer slices are a revision conflict, rather than corrupt Draft content.
     const [current] = await transaction.select({
@@ -317,7 +319,7 @@ async function readEditableDraft(
     }).from(workshopAuthoringDrafts).where(eq(workshopAuthoringDrafts.draftId, record.draftId));
     if (!current) return failure('DRAFT_NOT_FOUND');
     if (current.revision !== lookup.revision) return failure('DRAFT_REVISION_CONFLICT');
-    return failure('DRAFT_DATA_INVALID');
+    return failure('DRAFT_DATA_INVALID', cause);
   }
   profile?.('materialize', performance.now() - materializeStartedAt);
   return { ok: true, value: { row: lookup, draft: decodedDraft.data } };

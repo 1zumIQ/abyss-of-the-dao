@@ -26,7 +26,7 @@ export type WorkshopModerationCommandRecord<Command> = Readonly<{
 
 export type WorkshopModerationWriteResult<Mutation, FailureCode extends string> =
   | Readonly<{ ok: true; value: Mutation; registryRequestId: string | null }>
-  | Readonly<{ ok: false; code: FailureCode }>;
+  | Readonly<{ ok: false; code: FailureCode; cause?: unknown }>;
 
 export type WorkshopPackageGovernancePersistence<Transaction> = Readonly<{
   listPublishedPackages: (

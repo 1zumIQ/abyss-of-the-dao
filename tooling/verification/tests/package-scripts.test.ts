@@ -360,14 +360,37 @@ describe('monorepo operational safety', () => {
     }
     expect(turbo.globalDependencies).toBeUndefined();
     // Workspace tasks never wait for upstream tasks; the transit chain alone
-    // carries upstream sources into their cache keys.
-    expect(turbo.tasks?.transit).toEqual({ dependsOn: ['^transit'] });
+    // carries upstream sources into their cache keys. Downstream workspaces
+    // never load upstream tests, Turbo or agent configuration, so editing
+    // one keeps dependents cached.
+    const agentConfiguration = ['!**/.claude/**', '!**/AGENTS.md', '!**/CLAUDE.md'];
+    expect(turbo.tasks?.transit).toEqual({
+      dependsOn: ['^transit'],
+      inputs: expect.arrayContaining([
+        '$TURBO_DEFAULT$',
+        ...agentConfiguration,
+        '!**/__fixtures__/**',
+        '!**/__tests__/**',
+        '!**/*.test.*',
+        '!**/*.spec.*',
+        '!turbo.json',
+      ]),
+    });
+    for (const task of ['build', 'lint', 'typecheck', 'test:unit']) {
+      expect(turbo.tasks?.[task]?.inputs, task)
+        .toEqual(expect.arrayContaining(agentConfiguration));
+    }
     expect(turbo.tasks?.typecheck?.dependsOn).toEqual(['transit']);
     expect(turbo.globalEnv).toBeUndefined();
     expect(turbo.tasks?.lint).toMatchObject({
       dependsOn: ['transit'],
       inputs: expect.arrayContaining([
-        '$TURBO_ROOT$/tooling/verification/module-boundaries/**',
+        '$TURBO_ROOT$/tooling/verification/module-boundaries/config.ts',
+        '$TURBO_ROOT$/tooling/verification/module-boundaries/app-entries.ts',
+        '$TURBO_ROOT$/tooling/verification/module-boundaries/package-entries.ts',
+        '$TURBO_ROOT$/tooling/verification/module-boundaries/resolver.ts',
+        '$TURBO_ROOT$/tooling/verification/module-boundaries/eslint-plugin.mjs',
+        '$TURBO_ROOT$/tooling/verification/module-boundaries/import-policy.ts',
         '$TURBO_ROOT$/tsconfig.json',
         '$TURBO_ROOT$/apps/*/package.json',
         '$TURBO_ROOT$/packages/*/package.json',
@@ -400,6 +423,20 @@ describe('monorepo operational safety', () => {
     });
     expect(appTurbo.verification.tasks?.['validate:module-boundaries']?.cache)
       .not.toBe(false);
+    // This suite reads repository-wide files, so its inputs name them.
+    expect(appTurbo.verification.tasks?.['test:unit']?.cache).not.toBe(false);
+    expect(appTurbo.verification.tasks?.['test:unit']?.inputs).toEqual(
+      expect.arrayContaining([
+        '$TURBO_DEFAULT$',
+        '$TURBO_ROOT$/.husky/*',
+        '$TURBO_ROOT$/package.json',
+        '$TURBO_ROOT$/turbo.json',
+        '$TURBO_ROOT$/apps/**',
+        '$TURBO_ROOT$/e2e/**',
+        '$TURBO_ROOT$/packages/**',
+        '$TURBO_ROOT$/tooling/**',
+      ]),
+    );
     expect(turbo.tasks?.['test:unit']).toMatchObject({
       dependsOn: ['transit'],
       env: ['CI', 'NODE_ENV'],
@@ -414,14 +451,6 @@ describe('monorepo operational safety', () => {
     expect(appTurbo.workshop.tasks?.['test:resolver-wasm']?.inputs).toContain(
       '!solver/target/**',
     );
-    expect(appTurbo.workshop.tasks?.['test:unit']).toMatchObject({
-      dependsOn: ['transit'],
-      env: ['CI', 'NODE_ENV'],
-      inputs: expect.arrayContaining([
-        '$TURBO_DEFAULT$',
-        '$TURBO_ROOT$/packages/config/testing/**',
-      ]),
-    });
     expect(appTurbo.workshop.tasks?.['test:workflow:cloudflare']).toMatchObject({
       dependsOn: ['transit'],
       env: ['CI', 'NODE_ENV'],
@@ -437,12 +466,31 @@ describe('monorepo operational safety', () => {
     }
   });
 
+  it('caches the generated preview fixture but always checks external fixtures', () => {
+    const fixturePath = 'DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH';
+    const external = appTurbo.workshop.tasks?.['test:e2e:cloudflare-preview'];
+    const generated = appTurbo.workshop.tasks?.['test:e2e:cloudflare-preview:default'];
+
+    expect(external?.cache).toBe(false);
+    expect(external?.env).toContain(fixturePath);
+    expect(generated).toBeDefined();
+    expect(generated?.cache).not.toBe(false);
+    expect(generated?.env).not.toContain(fixturePath);
+  });
+
   it('keeps resolver verification sensitive to generated artifact drift', () => {
     const verify = workshopPackage.scripts?.['verify:resolver-wasm'] ?? '';
 
-    expect(verify).toContain('workshop-resolver-bindgen');
+    expect(workshopPackage.scripts?.['build:resolver-wasm']).toContain('workshop-resolver-bindgen');
+    // A cache hit restores the generated outputs, so the drift check below
+    // still compares them with the committed tree on every run.
+    expect(verify).toMatch(/^turbo run build:resolver-wasm\b/u);
+    expect(appTurbo.workshop.tasks?.['build:resolver-wasm']).toMatchObject({
+      inputs: expect.arrayContaining(['solver/**', '!solver/target/**']),
+      outputs: ['generated/resolver/**'],
+    });
     expect(verify).toContain('git status --porcelain=v1 --untracked-files=all');
-    expect(verify).toContain('../generated/resolver');
+    expect(verify).toContain('-- generated/resolver');
   });
 
   it('allows automatic Preview deployment only from dev', () => {
@@ -467,18 +515,24 @@ describe('monorepo operational safety', () => {
     for (const required of [
       'pnpm audit:prod',
       'pnpm check',
-      'test:e2e:auth:cookie-flow',
-      'test:e2e:auth:dpop-flow',
-      'db:check',
-      'db:verify-current-lineage',
       'verify:resolver-wasm',
-      'test:e2e:navigation',
       'pnpm build',
       'test:e2e:workshop-cloudflare-preview',
       'verify:vercel:optional',
     ]) {
       expect(verify).toContain(required);
     }
+    // One Turbo run replays the cached stages together; browser suites still run one at a time.
+    expect(verify.split(/\s+/u)).toEqual(expect.arrayContaining([
+      'test:auth-cookie-flow',
+      'test:auth-dpop-flow',
+      'test:workshop-runtime',
+      'db:check',
+      'db:verify-rebaseline',
+      'db:verify-current-lineage',
+      'test:e2e:navigation',
+      '--concurrency=1',
+    ]));
     expect(audit).toContain('--prod');
     expect(audit).toContain('--audit-level high');
     expect(verify).not.toMatch(/publish|release:script|db:migrate/u);

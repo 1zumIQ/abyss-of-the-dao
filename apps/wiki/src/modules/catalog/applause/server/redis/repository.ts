@@ -62,6 +62,8 @@ const storedCountSchema = z.union([
 ]).pipe(z.number().int().safe().nonnegative());
 const redisHashResultSchema = z.record(z.string(), z.unknown()).nullable();
 
+type ApplauseStorageWorkload = Readonly<{ characterCount: number; fieldCount?: number }>;
+
 export class ApplauseStorageError extends Error {
   /**
    * Operational / transport failures trip the process circuit.
@@ -69,11 +71,13 @@ export class ApplauseStorageError extends Error {
    * healthy signals intact and must not open the circuit.
    */
   readonly opensCircuit: boolean;
+  workload?: ApplauseStorageWorkload;
 
-  constructor(options: { opensCircuit?: boolean } = {}) {
-    super('Applause storage operation failed');
+  constructor(options: ErrorOptions & { opensCircuit?: boolean; workload?: ApplauseStorageWorkload } = {}) {
+    super('Applause storage operation failed', options);
     this.name = 'ApplauseStorageError';
     this.opensCircuit = options.opensCircuit ?? true;
+    this.workload = options.workload;
   }
 }
 
@@ -82,7 +86,7 @@ function parseStoredCount(value: unknown): number {
   const parsed = storedCountSchema.safeParse(value);
   if (parsed.success) return parsed.data;
   // Deterministic corrupt field — Redis answered; do not open the circuit.
-  throw new ApplauseStorageError({ opensCircuit: false });
+  throw new ApplauseStorageError({ opensCircuit: false, cause: parsed.error });
 }
 
 function countsFromValues(values: readonly unknown[]): ApplauseCounts {
@@ -136,9 +140,9 @@ export class RedisApplauseRepository implements ApplauseRepository {
     });
   }
 
-  private async execute<T>(operation: () => Promise<T>): Promise<T> {
+  private async execute<T>(operation: () => Promise<T>, workload?: ApplauseStorageWorkload): Promise<T> {
     const permit = this.failureCircuit.tryAcquire();
-    if (!permit) throw new ApplauseStorageError();
+    if (!permit) throw new ApplauseStorageError({ workload });
     try {
       const result = await operation();
       this.failureCircuit.succeed(permit);
@@ -146,7 +150,8 @@ export class RedisApplauseRepository implements ApplauseRepository {
     } catch (error) {
       const storageError = error instanceof ApplauseStorageError
         ? error
-        : new ApplauseStorageError();
+        : new ApplauseStorageError({ cause: error });
+      storageError.workload ??= workload;
       if (storageError.opensCircuit) {
         this.failureCircuit.fail(permit);
       } else {
@@ -170,14 +175,14 @@ export class RedisApplauseRepository implements ApplauseRepository {
           ...fields,
         );
       const parsed = redisHashResultSchema.safeParse(result);
-      if (!parsed.success) throw new ApplauseStorageError();
+      if (!parsed.success) throw new ApplauseStorageError({ cause: parsed.error });
       const hash = parsed.data;
       const weeks = new Map<number, number>();
       for (let index = 0; index < characterIds.length; index += 1) {
         weeks.set(characterIds[index], parseStoredCount(hash?.[fields[index]] ?? null));
       }
       return weeks;
-    });
+    }, { characterCount: characterIds.length, fieldCount: characterIds.length });
   }
 
   async readRankings(
@@ -204,7 +209,7 @@ export class RedisApplauseRepository implements ApplauseRepository {
         );
       }
       return rankings;
-    });
+    }, { characterCount: characterIds.length, fieldCount: characterIds.length * 5 });
   }
 
   async readQuota(
@@ -222,14 +227,14 @@ export class RedisApplauseRepository implements ApplauseRepository {
           result,
           characterId === undefined ? [] : [characterId],
         );
-      } catch {
-        throw new ApplauseStorageError();
+      } catch (cause) {
+        throw new ApplauseStorageError({ cause });
       }
       if (decoded.kind === 'failure') {
         throw new ApplauseStorageError({ opensCircuit: false });
       }
       return decoded.quota;
-    });
+    }, { characterCount: characterId === undefined ? 0 : 1 });
   }
 
   async apply(
@@ -267,8 +272,8 @@ export class RedisApplauseRepository implements ApplauseRepository {
       let data;
       try {
         data = decodeApplauseWriteResult(result, characterIds);
-      } catch {
-        throw new ApplauseStorageError();
+      } catch (cause) {
+        throw new ApplauseStorageError({ cause });
       }
       if (data.kind === 'failure') {
         throw new ApplauseStorageError({ opensCircuit: false });
@@ -300,7 +305,7 @@ export class RedisApplauseRepository implements ApplauseRepository {
         })),
         quota: data.quota,
       };
-    });
+    }, { characterCount: increments.length });
   }
 
   private validateQuotaDenial(

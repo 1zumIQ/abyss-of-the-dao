@@ -1,5 +1,3 @@
-'use client';
-
 import {
   createSanitizedWorkshopFailure,
   createWorkshopFailureId,
@@ -32,6 +30,8 @@ export function setWorkshopClientRemoteReporter(
 
 type WorkshopClientFailureReportOptions = Readonly<{
   capture?: Error;
+  /** HTTP adapters leave local failure presentation to their UI owner. */
+  logToConsole?: boolean;
 }>;
 
 /** Observation-only capacity facts: labels and counters, never user content. */
@@ -54,7 +54,7 @@ export function reportWorkshopClientFailure(
   context: Omit<WorkshopFailureContext, 'boundary' | 'level'>,
   options: WorkshopClientFailureReportOptions = {},
 ): string | null {
-  const localFailureId = reportCaughtWorkshopBrowserFailure(error, context);
+  const localFailureId = reportCaughtWorkshopBrowserFailure(error, context, options.logToConsole !== false);
 
   const capturedError = options.capture ?? error;
   if (remoteReporter === undefined) return localFailureId;

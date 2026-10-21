@@ -65,8 +65,9 @@ export class WorkshopIdentityError extends Error {
   constructor(
     readonly code: WorkshopIdentityErrorCode,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopIdentityError';
     workshopIdentityErrorIdentities.add(this);
   }

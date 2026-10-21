@@ -75,6 +75,7 @@ describe('/api/auth/embed/external/attempt', () => {
   });
 
   it('rejects non-embed return paths and missing browser attestation', async () => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const invalidBody = new Request(ROUTE_URL, {
       method: 'POST',
       headers: {
@@ -98,5 +99,17 @@ describe('/api/auth/embed/external/attempt', () => {
       })),
     });
     expect((await POST(unattested)).status).toBe(403);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('reports an unavailable attempt store with the original error', async () => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const cause = new Error('attempt store offline');
+    repository.create.mockRejectedValueOnce(cause);
+    expect((await POST(createRequest())).status).toBe(503);
+    expect(JSON.parse(String(errors.mock.calls[0]![0]))).toMatchObject({
+      event: 'auth_request_failure', operation: 'create_external_embed_attempt', stage: 'create_attempt',
+      exception: { message: cause.message },
+    });
   });
 });

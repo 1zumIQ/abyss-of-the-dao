@@ -86,7 +86,7 @@ export class RedisDpopSecurityRepository implements DpopSecurityRepository {
       ],
       [String(windowSeconds)],
     ));
-    if (!parsed.success) throw new Error('DPoP security store unavailable');
+    if (!parsed.success) throw new Error('DPoP security store unavailable', { cause: parsed.error });
     const [count, retryAfterSeconds] = parsed.data;
     return {
       allowed: count <= maxRequests,

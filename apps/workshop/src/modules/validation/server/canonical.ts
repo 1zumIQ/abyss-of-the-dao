@@ -34,7 +34,7 @@ export class ValidationCanonicalError extends Error {
     | 'SNAPSHOT_PAYLOAD_BYTES_MISMATCH'
     | 'SNAPSHOT_LINEAGE_MISMATCH'
     | 'REPORT_HASH_MISMATCH'
-    | 'SNAPSHOT_HASH_MISMATCH') {
+    | 'SNAPSHOT_HASH_MISMATCH', options?: ErrorOptions) {
     super(code === 'CATALOG_HASH_MISMATCH'
       ? 'Validation snapshot does not match its trusted catalog hash'
       : code === 'SNAPSHOT_PAYLOAD_BYTES_MISMATCH'
@@ -43,7 +43,7 @@ export class ValidationCanonicalError extends Error {
           ? 'Validation snapshot does not match its relational lineage'
         : code === 'REPORT_HASH_MISMATCH'
           ? 'Validation report hash does not match its canonical content'
-          : 'Validation snapshot hash does not match its canonical content');
+          : 'Validation snapshot hash does not match its canonical content', options);
     this.name = 'ValidationCanonicalError';
   }
 }
@@ -222,7 +222,7 @@ export function decodeValidationSnapshotIdentity(
     validationSnapshotIdentityFields.map(({ key, rowKey }) => [key, row[rowKey]]),
   ));
   if (!parsed.success) {
-    throw new ValidationCanonicalError('SNAPSHOT_LINEAGE_MISMATCH');
+    throw new ValidationCanonicalError('SNAPSHOT_LINEAGE_MISMATCH', { cause: parsed.error });
   }
   return parsed.data;
 }

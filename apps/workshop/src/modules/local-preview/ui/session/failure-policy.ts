@@ -22,6 +22,7 @@ import {
   WorkshopPreviewWorkerProtocolError,
   WorkshopPreviewWorkerRuntimeError,
   WorkshopPreviewImportError,
+  isReportableWorkshopPrivateArtifactFailure,
   type WorkshopPrivateArtifactReadStage,
   type WorkshopPreviewBootstrapStage,
   type WorkshopPreviewWorkerRuntimeStage,
@@ -378,6 +379,9 @@ function dispositionForWorkerFailure(
   };
   return error.failure.category === 'resolver'
     || error.failure.category === 'internal'
+    || (failure.code === 'RELEASE_DOCUMENT_CLOSURE_INVALID'
+      && failure.diagnostic?.stage === 'release-document-load'
+      && error.cause !== undefined)
     ? reportableDisposition(error, presentation, diagnosticCode)
     : uiOnlyDisposition(
       presentation,
@@ -529,7 +533,7 @@ export function classifyWorkshopPreviewFailure(
       status: error.status,
       retryAfterMilliseconds: error.retryAfterMilliseconds,
     });
-    if (error.reportedByServer || (error.reason !== 'temporarily-unavailable' && error.reason !== 'verification-failed')) {
+    if (error.reportedByServer || !isReportableWorkshopPrivateArtifactFailure(error)) {
       return uiOnlyDisposition(presentation);
     }
     return reportableDisposition(

@@ -93,7 +93,7 @@ type CreateDraftFromRejectedSubmissionResult =
       value: CreatedRejectedRevisionDraft;
       changed: boolean;
     }>
-  | Readonly<{ ok: false; code: RejectedRevisionFailureCode }>;
+  | Readonly<{ ok: false; code: RejectedRevisionFailureCode; cause?: unknown }>;
 
 type CreateDraftFromRejectedSubmission = (
   transaction: WorkshopDatabaseTransaction,
@@ -131,7 +131,8 @@ const success = (
 
 const failure = (
   code: RejectedRevisionFailureCode,
-): CreateDraftFromRejectedSubmissionResult => ({ ok: false, code });
+  cause?: unknown,
+): CreateDraftFromRejectedSubmissionResult => ({ ok: false, code, ...(cause === undefined ? {} : { cause }) });
 
 function hashEnvelope(envelope: unknown): Readonly<{
   contentHash: string;
@@ -336,8 +337,8 @@ async function createDraftFromRejectedSubmissionInSavepoint(
   try {
     projectedDraft = projectSubmissionContentDataToAuthoringDraft(content);
     requireWorkshopAuthoringDraftSectionSizes(projectedDraft);
-  } catch {
-    return failure('SUBMISSION_DATA_INVALID');
+  } catch (cause) {
+    return failure('SUBMISSION_DATA_INVALID', cause);
   }
   const encodedDraft = encodeAuthoringDraftForStorage(projectedDraft);
 
@@ -579,8 +580,8 @@ export const createDraftFromRejectedSubmission: CreateDraftFromRejectedSubmissio
     return await transaction.transaction((savepoint) => (
       createDraftFromRejectedSubmissionInSavepoint(savepoint, record)
     ));
-  } catch {
-    return failure('REJECTED_REVISION_INFRASTRUCTURE_FAILED');
+  } catch (cause) {
+    return failure('REJECTED_REVISION_INFRASTRUCTURE_FAILED', cause);
   }
 };
 
@@ -638,6 +639,7 @@ export async function createAuthorRejectedRevision(
       code === 'SUBMISSION_DATA_INVALID'
         ? 'REVIEW_DATA_INTEGRITY_FAILED'
         : 'REVIEW_INFRASTRUCTURE_FAILED',
+      undefined, { cause: created.cause },
     );
   }
   return Object.freeze({

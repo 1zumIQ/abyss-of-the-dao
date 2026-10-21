@@ -529,6 +529,7 @@ describe('Workshop Tavern parent host', () => {
     'rejects %s at the message port without invoking Tavern',
     async (invalidInput) => {
       vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
       const getCurrentCharacterId = vi.fn(() => 'character.png');
       installBridge(undefined, getCurrentCharacterId);
       const api = installWorkshopTavernHost(registration('release-1'));
@@ -563,6 +564,11 @@ describe('Workshop Tavern parent host', () => {
 
       await screen.findByText('frame-message-invalid');
       expect(getCurrentCharacterId).not.toHaveBeenCalled();
+      expect(report).toHaveBeenCalledWith('frame message decoding', expect.objectContaining({
+        code: 'frame-message-invalid',
+        cause: expect.objectContaining({ issues: expect.any(Array) }),
+      }), undefined, undefined);
+      expect(report.mock.calls.at(-1)?.[1]).not.toHaveProperty('input');
     },
   );
 

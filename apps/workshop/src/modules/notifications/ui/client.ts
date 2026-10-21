@@ -1,4 +1,6 @@
 'use client';
+import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
+import { readWorkshopFailureId } from '@/platform/observability/support';
 
 import {
   adminNotificationCodec,
@@ -11,8 +13,8 @@ import {
 } from '@daoyuan/notifications/contracts';
 
 export class NotificationAdministrationClientError extends Error {
-  constructor(readonly code: NotificationErrorCode) {
-    super(code);
+  constructor(readonly code: NotificationErrorCode, options?: ErrorOptions, readonly failureId: string | null = null) {
+    super(code, options);
     this.name = 'NotificationAdministrationClientError';
   }
 }
@@ -25,24 +27,35 @@ async function request<Result>(
   method = 'GET',
   command?: unknown,
 ): Promise<Result> {
-  let response: Response;
   try {
-    response = await fetch(path, {
-      method,
-      cache: 'no-store',
-      credentials: 'same-origin',
-      headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json' } : {}) },
-      ...(command ? { body: JSON.stringify(command) } : {}),
-    });
-  } catch { throw new NotificationAdministrationClientError('UNAVAILABLE'); }
-  let raw: unknown;
-  try { raw = await response.json() as unknown; }
-  catch { throw new NotificationAdministrationClientError('UNAVAILABLE'); }
-  const error = notificationErrorCodec.currentSchema.safeParse(raw);
-  if (error.success) throw new NotificationAdministrationClientError(error.data.data.code);
-  if (!response.ok) throw new NotificationAdministrationClientError('UNAVAILABLE');
-  try { return decode(raw); }
-  catch { throw new NotificationAdministrationClientError('UNAVAILABLE'); }
+    let response: Response;
+    try {
+      response = await fetch(path, {
+        method,
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json' } : {}) },
+        ...(command ? { body: JSON.stringify(command) } : {}),
+      });
+    } catch (cause) { throw new NotificationAdministrationClientError('UNAVAILABLE', { cause }); }
+    const failureId = readWorkshopFailureId(response.headers);
+    let raw: unknown;
+    try { raw = await response.json() as unknown; }
+    catch (cause) { throw new NotificationAdministrationClientError('UNAVAILABLE', { cause }, failureId); }
+    const error = notificationErrorCodec.currentSchema.safeParse(raw);
+    if (error.success) throw new NotificationAdministrationClientError(error.data.data.code, undefined, failureId);
+    if (!response.ok) throw new NotificationAdministrationClientError('UNAVAILABLE', { cause: error.error }, failureId);
+    try { return decode(raw); }
+    catch (cause) { throw new NotificationAdministrationClientError('UNAVAILABLE', { cause }, failureId); }
+  } catch (error) {
+    if (error instanceof NotificationAdministrationClientError && error.code === 'UNAVAILABLE') {
+      reportWorkshopClientFailure(error, {
+        subsystem: 'administration', operation: 'notification_request',
+        ...(error.failureId === null ? {} : { failureId: error.failureId }),
+      }, { logToConsole: false });
+    }
+    throw error;
+  }
 }
 
 export async function loadNotifications(page: number): Promise<AdminNotificationList> {

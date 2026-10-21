@@ -136,7 +136,10 @@ function monitorBody(
       }
       if (bodyTimeoutMs !== undefined) {
         timeout = timeoutHandle(
-          () => fail(new WorkshopBlobBodyTimeoutError(bodyTimeoutMs)),
+          () => fail(Object.assign(new WorkshopBlobBodyTimeoutError(bodyTimeoutMs), {
+            declaredSizeInBytes: expectedBytes,
+            bytesRead: bytes,
+          })),
           bodyTimeoutMs,
         );
       }
@@ -146,7 +149,10 @@ function monitorBody(
         const next = await reader.read();
         if (next.done) {
           if (bytes !== expectedBytes) {
-            controller.error(new WorkshopBlobProtocolError('provider'));
+            controller.error(Object.assign(new WorkshopBlobProtocolError('provider'), {
+              declaredSizeInBytes: expectedBytes,
+              bytesRead: bytes,
+            }));
           } else {
             controller.close();
           }
@@ -156,7 +162,10 @@ function monitorBody(
         }
         bytes += next.value.byteLength;
         if (bytes > expectedBytes) {
-          const error = new WorkshopBlobProtocolError('provider');
+          const error = Object.assign(new WorkshopBlobProtocolError('provider'), {
+            declaredSizeInBytes: expectedBytes,
+            bytesRead: bytes,
+          });
           controller.error(error);
           await reader.cancel(error);
           return;

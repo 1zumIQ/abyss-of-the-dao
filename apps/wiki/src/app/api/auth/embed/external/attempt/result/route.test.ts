@@ -112,6 +112,7 @@ describe('/api/auth/embed/external/attempt/result', () => {
   });
 
   it('rejects a wrong secret without consuming a completed result', async () => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     repository.read.mockResolvedValueOnce({
       status: 'completed',
       secretDigest: digestExternalAuthPollSecret(POLL_SECRET),
@@ -123,6 +124,19 @@ describe('/api/auth/embed/external/attempt/result', () => {
     expect(response.status).toBe(401);
     expect(repository.consume).not.toHaveBeenCalled();
     expect(response.headers.get('set-cookie')).toBeNull();
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('reports polling infrastructure failure without request credentials', async () => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const cause = new Error('poll store offline');
+    repository.read.mockRejectedValueOnce(cause);
+    expect((await POST(resultRequest())).status).toBe(503);
+    expect(JSON.parse(String(errors.mock.calls[0]![0]))).toMatchObject({
+      event: 'auth_request_failure', operation: 'poll_external_embed_attempt', stage: 'poll_attempt',
+      exception: { message: cause.message },
+    });
+    expect(JSON.stringify(errors.mock.calls)).not.toContain(POLL_SECRET);
   });
 
   it('rejects requests without same-origin browser attestation', async () => {

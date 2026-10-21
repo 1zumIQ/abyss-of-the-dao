@@ -138,7 +138,8 @@ describe('modal character static asset route view', () => {
     expect(linksMutate).not.toHaveBeenCalled();
     await waitFor(() => {
       expect(consoleError).toHaveBeenCalledWith(
-        '[Wiki Catalog] asset request failed',
+        expect.stringContaining('catalog_asset_read failed'),
+        expect.objectContaining({ message: 'sensitive response detail' }),
         {
           code: 'WIKI_CATALOG_ASSET_REQUEST_FAILED',
           resource: 'character',
@@ -169,7 +170,8 @@ describe('modal character static asset route view', () => {
     expect(refreshMock).not.toHaveBeenCalled();
     await waitFor(() => {
       expect(consoleError).toHaveBeenCalledWith(
-        '[Wiki Catalog] asset request failed',
+        expect.stringContaining('catalog_asset_read failed'),
+        expect.objectContaining({ message: 'sensitive response detail' }),
         {
           code: 'WIKI_CATALOG_ASSET_REQUEST_FAILED',
           resource: 'links',

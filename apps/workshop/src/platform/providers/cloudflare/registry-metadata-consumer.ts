@@ -138,20 +138,23 @@ async function handleDrainResult(
       return;
     case 'reconciliation_required':
       reportConsumerFailure(
-        new Error('Workshop Registry metadata reconciliation is required'),
+        new Error('Workshop Registry metadata reconciliation is required', { cause: result.cause }),
         'consume_registry_metadata_reconciliation',
         message,
         result.requestId,
+        true,
+        { kind: 'RegistryMetadataPublicationFailure', ...result.failure },
       );
       message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
       return;
     case 'failed':
       reportConsumerFailure(
-        new Error('Workshop Registry metadata request failed'),
+        new Error('Workshop Registry metadata request failed', { cause: result.cause }),
         'consume_registry_metadata_terminal_failure',
         message,
         result.requestId,
         result.failure.retryable,
+        { kind: 'RegistryMetadataPublicationFailure', ...result.failure },
       );
       await refreshConsumerPages(dependencies);
       message.ack();

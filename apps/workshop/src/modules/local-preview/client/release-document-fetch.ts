@@ -46,6 +46,7 @@ function requireReleaseDocumentResource(
 
 async function fetchReleaseDocumentPlan(
   resources: readonly WorkshopAuthenticatedExactResource[],
+  totalBytes: number,
   options: Readonly<{
     fetch?: WorkshopPreviewRegistryResourceFetch;
     signal: AbortSignal;
@@ -53,6 +54,12 @@ async function fetchReleaseDocumentPlan(
 ): Promise<readonly Uint8Array[]> {
   const documents = new Array<Uint8Array>(resources.length);
   let nextIndex = 0;
+  let completedDocumentCount = 0;
+  let completedBytes = 0;
+  const concurrency = Math.min(
+    resources.length,
+    RELEASE_DOCUMENT_FETCH_CONCURRENCY,
+  );
   const fetchNext = async (): Promise<void> => {
     while (true) {
       options.signal.throwIfAborted();
@@ -64,17 +71,21 @@ async function fetchReleaseDocumentPlan(
         resource,
         options,
       );
+      completedDocumentCount += 1;
+      completedBytes += resource.byteLength;
     }
   };
-  await Promise.all(Array.from(
-    {
-      length: Math.min(
-        resources.length,
-        RELEASE_DOCUMENT_FETCH_CONCURRENCY,
-      ),
-    },
-    fetchNext,
-  ));
+  try {
+    await Promise.all(Array.from({ length: concurrency }, fetchNext));
+  } catch (cause) {
+    throw new WorkshopPreviewReleaseDocumentReadError(undefined, { cause }, {
+      documentCount: resources.length,
+      totalBytes,
+      completedDocumentCount,
+      completedBytes,
+      concurrency,
+    });
+  }
   return Object.freeze(documents);
 }
 
@@ -111,7 +122,7 @@ export function createWorkshopPreviewRegistryResourceBytesPort(
             limit: REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
           });
         }
-        return await fetchReleaseDocumentPlan(authenticated, {
+        return await fetchReleaseDocumentPlan(authenticated, totalBytes, {
           fetch: options.fetch,
           signal,
         });
@@ -120,7 +131,7 @@ export function createWorkshopPreviewRegistryResourceBytesPort(
         if (error instanceof WorkshopPreviewReleaseDocumentReadError) {
           throw error;
         }
-        throw new WorkshopPreviewReleaseDocumentReadError();
+        throw new WorkshopPreviewReleaseDocumentReadError(undefined, { cause: error });
       }
     },
   });

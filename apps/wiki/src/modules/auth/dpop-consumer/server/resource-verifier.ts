@@ -17,6 +17,7 @@ type DpopVerifierConfig = Readonly<{
 export type DpopSecurityFailure = Readonly<{
   stage: 'auth-replay-store' | 'auth-rate-limit';
   reason: 'timeout' | 'aborted' | 'store-unavailable';
+  cause?: unknown;
 }>;
 
 function securityFailureReason(error: unknown): DpopSecurityFailure['reason'] {
@@ -78,7 +79,7 @@ export async function authenticateDpopConsumerRequest(
     clock: { now: () => now },
   });
   if (authentication.kind === 'unavailable') {
-    return { kind: 'unavailable', stage: 'auth-replay-store', reason: replayFailureReason };
+    return { kind: 'unavailable', stage: 'auth-replay-store', reason: replayFailureReason, cause: authentication.cause };
   }
   if (authentication.kind !== 'authenticated') return authentication;
 
@@ -91,7 +92,7 @@ export async function authenticateDpopConsumerRequest(
       policy.rateLimit.windowSeconds,
     );
   } catch (error) {
-    return { kind: 'unavailable', stage: 'auth-rate-limit', reason: securityFailureReason(error) };
+    return { kind: 'unavailable', stage: 'auth-rate-limit', reason: securityFailureReason(error), cause: error };
   }
   if (!rate.allowed) {
     return {

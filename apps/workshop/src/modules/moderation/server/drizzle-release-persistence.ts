@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { z } from 'zod';
+
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
@@ -80,10 +82,11 @@ const integrityFailure = Object.freeze({
   code: 'RELEASE_MODERATION_DATA_INTEGRITY_FAILED',
 } as const);
 
-function abortClaimedMutation(message: string): never {
+function abortClaimedMutation(message: string, options?: ErrorOptions): never {
   throw new WorkshopReleaseModerationError(
     'RELEASE_MODERATION_DATA_INTEGRITY_FAILED',
     message,
+    options,
   );
 }
 
@@ -123,7 +126,7 @@ async function lockRelease(
 
 function projectState(
   row: WorkshopPackageReleaseModerationRow,
-): WorkshopPackageReleaseModerationStateV1 | null {
+): z.ZodSafeParseResult<WorkshopPackageReleaseModerationStateV1> {
   const parsed = workshopPackageReleaseModerationStateSchemaV1.safeParse({
     packageRecordId: row.packageRecordId,
     packageId: row.packageId,
@@ -136,7 +139,10 @@ function projectState(
     yankedAt: row.yankedAt?.toISOString() ?? null,
     yankedByProfileId: row.yankedByProfileId,
   });
-  return parsed.success ? parsed.data : null;
+  if (!parsed.success) Object.assign(parsed.error, {
+    packageRecordId: row.packageRecordId, releaseId: row.releaseId,
+  });
+  return parsed;
 }
 
 function matchesExpectedState(
@@ -370,8 +376,9 @@ async function mutateRelease(
   if (row === null || row.packageId !== lockedPackage.row.packageId) {
     return notFound;
   }
-  const before = projectState(row);
-  if (!before) return integrityFailure;
+  const beforeProjection = projectState(row);
+  if (!beforeProjection.success) return { ...integrityFailure, cause: beforeProjection.error };
+  const before = beforeProjection.data;
 
   const replay = await readReplay(transaction, action, record);
   if (replay?.kind === 'conflict') return mutationIdConflict;
@@ -395,14 +402,15 @@ async function mutateRelease(
   if (availabilityRevision === null) return integrityFailure;
   const occurredAt = transitionTime(record.createOccurredAt(), row);
   const yanking = action === 'yank';
-  const projectedAfter = projectState({
+  const afterProjection = projectState({
     ...row,
     yankedAt: yanking ? occurredAt : null,
     yankedByProfileId: yanking ? record.actor.profileId : null,
     availabilityRevision,
     availabilityUpdatedAt: occurredAt,
   });
-  if (!projectedAfter) return integrityFailure;
+  if (!afterProjection.success) return { ...integrityFailure, cause: afterProjection.error };
+  const projectedAfter = afterProjection.data;
 
   const details = workshopPackageReleaseModerationAuditDataSchemaV1.parse({
     mutationId: record.command.mutationId,
@@ -450,8 +458,15 @@ async function mutateRelease(
   if (!updated) {
     abortClaimedMutation('The claimed Workshop release mutation lost its CAS token');
   }
-  const after = projectState({ ...updated, packageId: row.packageId });
-  if (!after || !sameAuthority(after, projectedAfter)) {
+  const persistedProjection = projectState({ ...updated, packageId: row.packageId });
+  if (!persistedProjection.success) {
+    abortClaimedMutation(
+      'The claimed Workshop release mutation produced invalid authority',
+      { cause: persistedProjection.error },
+    );
+  }
+  const after = persistedProjection.data;
+  if (!sameAuthority(after, projectedAfter)) {
     abortClaimedMutation('The claimed Workshop release mutation produced invalid authority');
   }
 

@@ -12,6 +12,11 @@
 > Clarified on 2026-10-20: installation confirmation, native ID changes and
 > advisory review timing. Native behavior rechecked at DaoYuan `22fc25c02`
 > and local JS-Slash-Runner `4dd4b873f191accb5dd933089ddf36b846458585`.
+>
+> Clarified on 2026-10-21: Agent execution in a Durable Object, Sandbox analysis
+> tools, parallel scan branches, direct Workflow classification and an Agent
+> bypass threshold initially set to prevent all skips. Select Think with
+> ThinkWorkflow.
 
 ## Context
 
@@ -78,14 +83,35 @@ migration policy.
    [schema evolution](../architecture/schema-evolution.md). Deliver readers
    before new writers; older peers must not silently drop the new entry kind.
 9. Add advisory analysis of each frozen script-bearing submission through the
-   existing Workflow dispatch, storage and review owners. While analysis is
-   pending/running, reviewers can inspect it but must wait to approve or reject.
-   Completed or failed analysis restores both actions; model risk never decides
-   approval. Individual tool failures preserve evidence and still attempt Agent
-   review when its source and runtime are available. The decision records the
-   specific analysis attempt/report and state, which later retries cannot
-   rewrite. The [security review spec](../compose/spec/workshop-script-security-review.md)
-   owns the detailed processing and failure rules.
+   existing Workflow dispatch, storage and review owners. Packages without script
+   entries skip AI review. Use `ThinkWorkflow` for prechecks, deterministic stage
+   dependencies and final analysis settlement, with a `Think` Agent in a
+   Cloudflare Durable Object. Run original-source JS-X-Ray scanning
+   and optional webcrack in parallel in the Sandbox; scan derived code after
+   webcrack produces it. Call Clef directly from a Workflow step through its
+   Workers AI binding. While analysis is pending/running, reviewers can inspect
+   it but must wait to approve or reject. Completed or failed analysis restores
+   both actions; model risk never decides approval. Tool or Clef failures retain
+   partial evidence, prevent Agent bypass and still attempt the remaining stages
+   when their source and runtimes are available. The decision records the
+   specific analysis attempt/report and state, which later retries cannot rewrite.
+10. Allow the Workflow to skip Agent review using one configurable threshold:
+    `bypassScore = 1 - max(riskProbabilities)` across all scripts and configured
+    security/publishing-risk questions. Bypass requires complete pre-Agent
+    analysis and `bypassScore > agentBypassThreshold`. Set the threshold to `1`
+    for the first version, so even a score of `1` cannot skip the Agent. Later
+    threshold changes use recorded classifier scores, Agent findings, human
+    outcomes and existing telemetry to assess missed risks. Retain the effective
+    threshold and bypass reason per attempt. A bypass leaves deterministic
+    Validation and human review in place and is shown explicitly in the report.
+    The [security review spec](../compose/spec/workshop-script-security-review.md)
+    owns the detailed processing, threshold and failure rules.
+11. Scope the Think Agent and review workspace to one analysis attempt. Existing
+    dispatch starts the review through the Agent's `runWorkflow()` so the SDK
+    supplies its context. Use `step.prompt()` and the report's Zod schema for
+    durable Agent submission, result delivery and validation. Workflow code
+    retains Sandbox analysis stages, report persistence and settlement. Concrete
+    tools will be chosen during implementation based on actual review needs.
 
 ## Alternatives and tradeoffs
 
@@ -98,6 +124,7 @@ migration policy.
 | Native folder import | Adds batch/folder semantics that are not needed for the agreed individual-script workflow. |
 | Workshop execution scheduler or sandbox | Duplicates native execution ownership and materially expands the feature. Scripts coordinate their own initialization when needed. |
 | Human decisions while analysis is still running | Makes the normal review evidence depend on timing. Waiting for completion or bounded failure keeps one decision path; analysis failure still permits human approval. |
+| PiHarness or a separate Workflow-to-Agent adapter | ThinkWorkflow already supplies the durable handoff and schema-validated report needed here. A second harness or custom completion protocol adds maintenance without a current requirement. |
 
 The consequences are intentional: authors must prebundle code; an upgrade or
 downgrade can reset script configuration and progress; a disabled host master
@@ -110,11 +137,14 @@ Preserve existing trust, target identity and durable write confirmation at their
 actual owners. Additional guards or recovery mechanisms require a demonstrated
 failure in the real integration, rather than being added preemptively.
 
-Server-side analysis runs in a Sandbox with recorded tool versions, Worker-held
-model credentials and restricted outbound access. It does not change Tavern's
-native runtime. Tool failures and model findings remain visible evidence for
-the existing human review, with deterministic publishing rules retaining their
-authority.
+Server-side analysis tools run in a Sandbox with recorded versions and outbound
+network access disabled. Clef calls use the Workflow's Workers AI binding;
+Agent execution and its model calls stay in the Durable Object. The Workflow
+retains deterministic orchestration and the bypass decision; an Agent turn
+completing does not by itself complete the analysis. This does not change
+Tavern's native runtime. Tool failures and model findings remain visible evidence
+for the existing human review, with deterministic publishing rules retaining
+their authority.
 
 ## Acceptance criteria
 
@@ -126,8 +156,11 @@ Prove `data` replacement on version changes, preservation on same-release switch
 changes, respect for the native master switch, and preservation of unrelated
 scripts. Verify a startup variable change and a native ID conflict against the
 real host contract. The linked security review spec also requires recoverable
-analysis dispatch, remaining-stage attempts after individual tool failures,
-decision timing and immutable contemporaneous audit evidence.
+analysis dispatch, parallel scan branches, remaining-stage attempts after
+individual tool failures, no first-version Agent bypass, decision timing and
+immutable contemporaneous audit evidence. Verify ThinkWorkflow's recoverable
+structured-report handoff. Pin compatible experimental SDK versions and check
+the operator API's streaming tool calls before claiming runtime acceptance.
 
 This ADR records the agreed direction, not implementation or deployment
 completion. Existing architecture and shipped compatibility specifications

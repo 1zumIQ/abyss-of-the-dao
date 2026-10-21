@@ -23,6 +23,18 @@ function text(result: ReturnType<typeof classifyWorkshopPreviewFailure>, locale:
 }
 
 describe('Workshop Tavern apply-plan failure presentation', () => {
+  it.each([
+    ['RELEASE_DOCUMENT_CLOSURE_INVALID', 'release-document-load', true, true],
+    ['RELEASE_DOCUMENT_CLOSURE_INVALID', 'release-document-load', false, false],
+    ['RELEASE_DOCUMENT_CLOSURE_INVALID', 'automatic-check', true, false],
+    ['CLIENT_PROFILE_LIMIT_EXCEEDED', 'release-document-load', true, false],
+  ] as const)('reports only caught document I/O for %s at %s with cause %s', (code, stage, hasCause, reportable) => {
+    const failure = new WorkshopPreviewWorkerActionError({
+      category: 'action', code, stage: null, diagnostic: { stage },
+    }, hasCause ? { cause: new TypeError('Release document fetch failed') } : undefined);
+    expect(classifyWorkshopPreviewFailure(failure).report !== null).toBe(reportable);
+  });
+
   it('retains the worker diagnostic and correlation through the import context', () => {
     const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
     const result = classifyWorkshopPreviewFailure(new WorkshopPreviewImportError('snapshot-import',

@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { z } from 'zod';
+
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
@@ -69,26 +71,42 @@ const integrityFailure = Object.freeze({
   code: 'MODERATION_DATA_INTEGRITY_FAILED',
 } as const);
 
-function abortClaimedMutation(): never {
+function abortClaimedMutation(options?: ErrorOptions): never {
   throw new WorkshopModerationError(
     'MODERATION_DATA_INTEGRITY_FAILED',
     'The claimed Workshop moderation mutation could not be committed',
+    options,
   );
 }
 
 
 function projectState(
   row: WorkshopPackageModerationRow,
-): WorkshopPackageModerationStateV1 | null {
-  const deleted = row.deletedAt !== null;
-  if (
-    row.packageId === null
-    || !Number.isSafeInteger(row.availabilityRevision)
-    || row.availabilityRevision < 0
-    || (row.availabilityRevision % 2 === 1) !== deleted
-    || row.availabilityUpdatedAt.getTime() < row.createdAt.getTime()
+): z.ZodSafeParseResult<WorkshopPackageModerationStateV1>
+  | Readonly<{ success: false; error: Error }> {
+  function invalid(reason:
+    | 'missing_package_identity'
+    | 'invalid_availability_revision'
+    | 'availability_revision_parity_mismatch'
+    | 'availability_predates_creation'
   ) {
-    return null;
+    return {
+      success: false as const,
+      error: Object.assign(new Error(`Package moderation state failed invariant: ${reason}`), {
+        reason, packageRecordId: row.packageRecordId,
+      }),
+    };
+  }
+  const deleted = row.deletedAt !== null;
+  if (row.packageId === null) return invalid('missing_package_identity');
+  if (!Number.isSafeInteger(row.availabilityRevision) || row.availabilityRevision < 0) {
+    return invalid('invalid_availability_revision');
+  }
+  if ((row.availabilityRevision % 2 === 1) !== deleted) {
+    return invalid('availability_revision_parity_mismatch');
+  }
+  if (row.availabilityUpdatedAt.getTime() < row.createdAt.getTime()) {
+    return invalid('availability_predates_creation');
   }
   const parsed = workshopPackageModerationStateSchemaV1.safeParse({
     packageRecordId: row.packageRecordId,
@@ -100,7 +118,8 @@ function projectState(
     deletedByProfileId: row.deletedByProfileId,
     updatedAt: row.updatedAt.toISOString(),
   });
-  return parsed.success ? parsed.data : null;
+  if (!parsed.success) Object.assign(parsed.error, { packageRecordId: row.packageRecordId });
+  return parsed;
 }
 
 function matchesExpectedState(
@@ -322,8 +341,9 @@ async function mutatePackage(
   const { row } = lockedPackage;
   const replay = await readExactReplay(transaction, action, record);
   if (replay) return replay;
-  const before = projectState(row);
-  if (!before) return integrityFailure;
+  const beforeProjection = projectState(row);
+  if (!beforeProjection.success) return { ...integrityFailure, cause: beforeProjection.error };
+  const before = beforeProjection.data;
   if (!matchesExpectedState(before, record.command)) return stateConflict;
 
   const changing = action === 'soft_delete'
@@ -336,13 +356,25 @@ async function mutatePackage(
   const reservation = await registryGovernance
     .lockPackageWithdrawalReservation(transaction, row.packageRecordId);
   if (reservation.status === 'blocked') return stateConflict;
-  if (reservation.status === 'integrity') return integrityFailure;
+  if (reservation.status === 'integrity') {
+    return {
+      ...integrityFailure,
+      cause: Object.assign(new Error(
+        'Registry package withdrawal reservation is inconsistent',
+        { cause: reservation.cause },
+      ), {
+        requestId: reservation.requestId,
+        requestStatus: reservation.requestStatus,
+        snapshotStatus: reservation.snapshotStatus,
+      }),
+    };
+  }
 
   const availabilityRevision = nextAvailabilityRevision(row.availabilityRevision);
   if (availabilityRevision === null) return integrityFailure;
   const occurredAt = transitionTime(record.createOccurredAt(), row);
   const withdrawing = action === 'soft_delete';
-  const projectedAfter = projectState({
+  const afterProjection = projectState({
     ...row,
     deletedAt: withdrawing ? occurredAt : null,
     deletedByProfileId: withdrawing ? record.actor.profileId : null,
@@ -350,7 +382,8 @@ async function mutatePackage(
     availabilityUpdatedAt: occurredAt,
     updatedAt: occurredAt,
   });
-  if (!projectedAfter) return integrityFailure;
+  if (!afterProjection.success) return { ...integrityFailure, cause: afterProjection.error };
+  const projectedAfter = afterProjection.data;
   const details = workshopModerationAuditDataSchemaV1.parse({
     sourceAuditSchemaVersion: 1,
     eventId: record.command.mutationId,
@@ -389,10 +422,9 @@ async function mutatePackage(
   if (!updated) {
     abortClaimedMutation();
   }
-  const after = projectState(updated);
-  if (!after) {
-    abortClaimedMutation();
-  }
+  const persistedProjection = projectState(updated);
+  if (!persistedProjection.success) abortClaimedMutation({ cause: persistedProjection.error });
+  const after = persistedProjection.data;
   if (
     after.availabilityRevision !== projectedAfter.availabilityRevision
     || after.availabilityUpdatedAt !== projectedAfter.availabilityUpdatedAt

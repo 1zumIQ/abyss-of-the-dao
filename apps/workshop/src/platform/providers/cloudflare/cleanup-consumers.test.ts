@@ -95,7 +95,12 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       subsystem: 'assets',
       operation: 'consume_asset_gc',
       attempt: 3,
+      workItemId: ids.privateObject,
       retryable: true,
+      errorProjection: {
+        kind: 'UnknownFailure',
+        counters: { batchMessages: 1, concurrency: 4 },
+      },
     }]);
   });
 

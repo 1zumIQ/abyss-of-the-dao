@@ -5,8 +5,8 @@ export const ARTIFACT_REDIS_DEADLINE_MS = 10_000;
 export class ArtifactRedisTimeoutError extends Error {
   readonly code = 'WORKSHOP_ARTIFACT_REDIS_TIMEOUT' as const;
 
-  constructor() {
-    super('Artifact Redis operation timed out');
+  constructor(options?: ErrorOptions) {
+    super('Artifact Redis operation timed out', options);
     this.name = 'ArtifactRedisTimeoutError';
   }
 }
@@ -28,7 +28,7 @@ export async function withArtifactRedisDeadline<Result>(
   } catch (error) {
     // The SDK's request signal may expire just before the whole-operation timer.
     if (error instanceof Error && error.name === 'TimeoutError') {
-      throw new ArtifactRedisTimeoutError();
+      throw new ArtifactRedisTimeoutError({ cause: error });
     }
     throw error;
   } finally {

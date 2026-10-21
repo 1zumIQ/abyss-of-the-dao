@@ -123,7 +123,7 @@ export function createArtifactConsumerDpopVerifier(options: Readonly<{
           subject: authentication.subject,
         });
       case 'unavailable':
-        return Object.freeze({ kind: 'unavailable' });
+        return Object.freeze({ kind: 'unavailable', cause: authentication.cause });
       case 'unauthorized':
         return Object.freeze({ kind: 'unauthenticated' });
     }

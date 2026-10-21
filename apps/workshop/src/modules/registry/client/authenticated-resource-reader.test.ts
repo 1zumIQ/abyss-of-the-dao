@@ -133,6 +133,47 @@ describe('authenticated exact-byte Registry resource reader', () => {
     expect(cancelled).toHaveBeenCalled();
   });
 
+  it.each([1, 3])('reports actual decoded bytes when a %s-byte body violates the authenticated length', async (length) => {
+    await expect(readWorkshopAuthenticatedExactResourceBytes({
+      url: 'https://workshop-content.example/release.json',
+      byteLength: 2,
+    }, {
+      fetch: async () => exactResponse(new Uint8Array(length), 'application/json', {
+        'Content-Length': '2',
+      }),
+      signal: new AbortController().signal,
+    })).rejects.toMatchObject({
+      diagnostic: { stage: 'body', expectedBytes: 2, receivedBytes: length, reason: 'byte-length' },
+    });
+  });
+
+  it.each(['3', '02', '9007199254740992'])('reports only a valid declared length for rejected Content-Length %s', async (length) => {
+    const failure = await readWorkshopAuthenticatedExactResourceBytes({
+      url: 'https://workshop-content.example/release.json', byteLength: 2,
+    }, {
+      fetch: async () => exactResponse(new Uint8Array([1, 2]), 'application/json', {
+        'Content-Length': length,
+      }),
+      signal: new AbortController().signal,
+    }).catch((error: unknown) => error);
+    expect(failure).toMatchObject({
+      diagnostic: { stage: 'response', expectedBytes: 2, reason: 'content-length' },
+    });
+    if (length === '3') expect(failure).toMatchObject({ diagnostic: { declaredBytes: 3 } });
+    else expect((failure as WorkshopAuthenticatedResourceReadError).diagnostic).not.toHaveProperty('declaredBytes');
+  });
+
+  it('reports HTTP rejection without claiming any body bytes were read', async () => {
+    await expect(readWorkshopAuthenticatedExactResourceBytes({
+      url: 'https://workshop-content.example/release.json', byteLength: 128,
+    }, {
+      fetch: async () => new Response('unavailable', { status: 503 }),
+      signal: new AbortController().signal,
+    })).rejects.toMatchObject({
+      diagnostic: { stage: 'response', expectedBytes: 128, httpStatus: 503, reason: 'representation' },
+    });
+  });
+
   it('does not await hostile cancellation when preserving an abort reason', async () => {
     const cancelled = vi.fn();
     const response = new Response(new ReadableStream<Uint8Array>({

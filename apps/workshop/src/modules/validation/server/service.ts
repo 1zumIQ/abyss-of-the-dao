@@ -37,7 +37,7 @@ import type {
 import {
   encodeValidatedSnapshotSubmissionCandidate,
 } from './submission-projection';
-import { runValidationRuleset } from './runner';
+import { runValidationRuleset, type ValidationRunnerFailureDiagnostics } from './runner';
 import { unwrapValidationPersistenceResult } from './persistence-result';
 import { projectPersistedValidationRun } from './run-read-model';
 
@@ -221,6 +221,7 @@ export function createWorkshopValidationService<Transaction>(
     const registryMatchesClaim = activeClaim.rulesetVersion
       === options.registry.rulesetVersion;
     let lastRenewalStartedAt = claimStartedAt;
+    const observed: { failure?: Readonly<{ error: unknown; projection: ValidationRunnerFailureDiagnostics }> } = {};
     const report = budgetExhausted
       ? deadlineExpired
         ? failedReport(
@@ -240,6 +241,7 @@ export function createWorkshopValidationService<Transaction>(
             registry: options.registry,
           }, {
             aggregateDeadlineAt: activeClaim.deadlineAt,
+            onFailure: (error, projection) => { observed.failure = { error, projection }; },
             onRuleComplete: async () => {
               // A rule is bounded to 5 seconds. Renew after one third of the
               // 45-second lease, leaving time for the next rule and database IO.
@@ -258,12 +260,24 @@ export function createWorkshopValidationService<Transaction>(
             'The validation ruleset could not be verified',
           );
 
-    if (
-      report.status === 'failed'
+    const shouldRetry = report.status === 'failed'
       && report.failure.retryable
       && activeClaim.canRetry
-      && Date.now() < activeClaim.deadlineAt.getTime()
-    ) {
+      && Date.now() < activeClaim.deadlineAt.getTime();
+    if (observed.failure !== undefined) {
+      reportWorkshopFailure(observed.failure.error, {
+        level: shouldRetry ? 'warning' : 'error',
+        boundary: 'workflow',
+        subsystem: 'validation',
+        operation: 'run_validation_rules',
+        executionId: activeClaim.claim.workflowRunId,
+        workItemId: activeClaim.claim.validationRunId,
+        attempt: activeClaim.attemptCount,
+        retryable: shouldRetry,
+        errorProjection: { ...observed.failure.projection, retryable: shouldRetry },
+      });
+    }
+    if (shouldRetry) {
       await runFailurePhase('validation_claim', async () => (
         unwrapValidationPersistenceResult(await options.runTransaction((transaction) => (
           options.persistence.releaseRunClaim(transaction, activeClaim.claim)

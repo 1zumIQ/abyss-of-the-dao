@@ -24,6 +24,7 @@ export {
   authError,
   authJson,
   authServiceUnavailable,
+  logAuthRequestFailure,
 } from './response';
 export {
   authCookieName,

@@ -27,7 +27,7 @@ export const embedCookieProbeRequestCodec = createSingleVersionEnvelopeCodec({
   dataSchema: embedCookieProbeRequestDataSchema,
 });
 
-const embedCookieProbeResponseCodec = createSingleVersionEnvelopeCodec({
+export const embedCookieProbeResponseCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: EMBED_COOKIE_PROBE_SCHEMA_VERSION,
   dataSchema: embedCookieProbeResponseDataSchema,
 });

@@ -87,7 +87,7 @@ export function createDrizzleWorkshopValidationCatalogPort(
       } catch (error) {
         if (error instanceof WorkshopValidationError) throw error;
         throw new WorkshopValidationError('CATALOG_SNAPSHOT_FAILED',
-          'The current trusted Workshop catalog could not be frozen');
+          'The current trusted Workshop catalog could not be frozen', { cause: error });
       }
     },
   });
