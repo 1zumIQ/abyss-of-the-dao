@@ -34,7 +34,7 @@ import {
   renderWorkshopModalPreviewImage,
 } from '@/modules/registry/ui/client/workshop-modal-images';
 import { ReviewBadge as Badge } from '@/modules/review/ui/display/ReviewBadge';
-import { ReviewEntryView } from '@/modules/review/ui/display/ReviewEntryView';
+import { EntryView } from '@/modules/review/ui/display/EntryView';
 import {
   RefreshActionButton,
 } from '@/modules/shell/ui/RefreshActionButton';
@@ -501,7 +501,7 @@ export function ReviewSubmissionModal({
       summaryClassName="c-workshop-modal__summary"
       summary={<ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.entry")} title={title} />}
     >
-      <ReviewEntryView entry={raw} submissionId={submissionId} />
+      <EntryView entry={raw} submissionId={submissionId} />
     </ModalEntryLayout>
   );
 }

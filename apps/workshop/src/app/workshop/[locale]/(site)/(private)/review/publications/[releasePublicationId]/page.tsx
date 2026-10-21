@@ -4,8 +4,8 @@ import {
   releasePublicationIdSchema,
 } from '@/modules/publication/domain/release-publication';
 import {
-  ReviewPublicationData,
-} from '@/modules/review/ui/data/ReviewPublicationData';
+  PublicationData,
+} from '@/modules/review/ui/data/PublicationData';
 
 interface ReviewPublicationPageProps {
   params: Promise<{ releasePublicationId: string }>;
@@ -18,5 +18,5 @@ export default async function ReviewPublicationPage({
     (await params).releasePublicationId,
   );
   if (!publicationId.success) notFound();
-  return <ReviewPublicationData releasePublicationId={publicationId.data} />;
+  return <PublicationData releasePublicationId={publicationId.data} />;
 }

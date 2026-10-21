@@ -1,8 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import {
-  AdministrationPublishersData,
-} from '@/modules/administration/ui';
+import { PublishersData } from '@/modules/administration/ui/data/PublishersData';
 import { parsePublisherAdministrationListQuery } from '../_lib/query';
 
 export default async function PublisherAdministrationListPage({
@@ -12,5 +10,5 @@ export default async function PublisherAdministrationListPage({
 }>) {
   const query = parsePublisherAdministrationListQuery(await searchParams);
   if (!query) notFound();
-  return <AdministrationPublishersData query={query} />;
+  return <PublishersData query={query} />;
 }

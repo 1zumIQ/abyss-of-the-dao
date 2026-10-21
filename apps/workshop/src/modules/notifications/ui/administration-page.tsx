@@ -10,8 +10,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@daoyuan/
 import { deleteNotificationCommandCodec, type AdminNotification } from '@daoyuan/notifications/contracts';
 import { AdministrationPage, AdministrationReturnActions } from '@/modules/administration/ui/admin-page';
 import { StatePanel } from '@daoyuan/ui/state-panel';
-import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
-import { WorkshopLoginAction } from '@/modules/shell/ui/WorkshopLoginAction';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
+import { LoginAction } from '@/modules/shell/ui/LoginAction';
 import { useWorkshopBrowserAuth } from '@/modules/shell/ui/useWorkshopBrowserAuth';
 import { messages } from './messages';
 import { deleteNotification, loadNotification, loadNotifications, NotificationAdministrationClientError } from './client';
@@ -42,10 +42,10 @@ function NotificationAccessState({ failure }: Readonly<{ failure: AccessFailure 
     title={copy('accessHeading')}
     description={<span role="alert">{copy(failure)}</span>}
     action={<div className="c-workshop-access-actions">
-      {failure === 'loginRequired' ? <WorkshopLoginAction className="c-button c-button--outline" returnTo="/workshop/admin/notifications" /> : null}
+      {failure === 'loginRequired' ? <LoginAction className="c-button c-button--outline" returnTo="/workshop/admin/notifications" /> : null}
       <AdministrationReturnActions />
     </div>}
-    details={<WorkshopFailureDetails code={failure === 'loginRequired' ? 'UNAUTHENTICATED' : 'FORBIDDEN'} />}
+    details={<FailureDetails code={failure === 'loginRequired' ? 'UNAUTHENTICATED' : 'FORBIDDEN'} />}
   />;
 }
 
@@ -116,7 +116,7 @@ function NotificationManagement() {
     title={copy('title')}
     description={state.error ? <span role="alert">{copy('unavailable')}</span> : <span role="status">{copy('loading')}</span>}
     action={state.error ? <><Button variant="outline" onClick={() => { void state.mutate(); }}>{copy('refresh')}</Button><AdministrationReturnActions /></> : undefined}
-    details={state.error instanceof NotificationAdministrationClientError ? <WorkshopFailureDetails code={state.error.code} /> : undefined}
+    details={state.error instanceof NotificationAdministrationClientError ? <FailureDetails code={state.error.code} /> : undefined}
   />;
 
   const conflict = deleteError instanceof NotificationAdministrationClientError && deleteError.code === 'CONTENT_REVISION_CONFLICT';

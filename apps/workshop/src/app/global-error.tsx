@@ -2,7 +2,7 @@
 import { LocaleProvider, useLocale, useTranslations } from '@daoyuan/i18n/react';
 
 import { messages } from '@/modules/shell/application-messages';
-import { WorkshopRouteError } from '@/modules/shell/ui/WorkshopRouteError';
+import { RouteError } from '@/modules/shell/ui/RouteError';
 
 import './globals.css';
 
@@ -25,7 +25,7 @@ function GlobalErrorDocument({ error, reset }: WorkshopGlobalErrorProps) {
   return (
     <html lang={locale}>
       <body>
-        <WorkshopRouteError
+        <RouteError
           title={translateCopy("workshopglobalerror.workshopIsTemporarilyUnavailable")}
           description={translateCopy("workshopglobalerror.thePageDidNotFinishLoadingTryAgainLater")}
           actionLabel={translateCopy("workshopembedaccessgate.tryAgain")}

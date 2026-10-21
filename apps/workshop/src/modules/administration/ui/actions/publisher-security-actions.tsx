@@ -17,11 +17,8 @@ import {
   workshopPublisherAdminMutationResponseSchemaV1,
   type WorkshopPublisherDetailReadModelV1,
 } from '@/modules/identity/domain';
-import {
-  HighRiskConfirmDialog,
-  presentWorkshopMutationFailure,
-  sendWorkshopMutation,
-} from '@/modules/shell/ui';
+import { HighRiskConfirmDialog } from '@/modules/shell/ui/HighRiskConfirmDialog';
+import { presentWorkshopMutationFailure, sendWorkshopMutation } from '@/modules/shell/ui/client-http';
 
 import {
   buildPublisherAdministrationMutation,

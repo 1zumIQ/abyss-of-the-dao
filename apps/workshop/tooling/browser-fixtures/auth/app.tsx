@@ -4,7 +4,7 @@ import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/con
 import { WorkshopConsumerPreview } from '@/modules/registry/ui/client/WorkshopConsumerPreview';
 import { workshopModalTestIds } from '../../testing/workshop-modal-asset-fixture';
 import { WorkshopAccountSettingsDialog } from '@/modules/shell/ui/WorkshopAccountSettingsDialog';
-import { WorkshopLoginAction } from '@/modules/shell/ui/WorkshopLoginAction';
+import { LoginAction } from '@/modules/shell/ui/LoginAction';
 import {
   WorkshopBrowserAuthProvider,
   useWorkshopBrowserAuth,
@@ -37,7 +37,7 @@ function WorkshopConsumerFixture() {
       : auth.snapshot.consumerAuthorizations.some((entry) => entry.consumerPolicyId === WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID)
         ? 'DPoP connected' : 'Not connected'}</output>
     <output aria-label="Download result">{resourceStatus === undefined ? 'Not downloaded' : `Resource response: ${resourceStatus}`}</output>
-    {inline ? <WorkshopLoginAction returnTo={returnTo} /> : null}
+    {inline ? <LoginAction returnTo={returnTo} /> : null}
     {auth.dialog ? <WorkshopAccountSettingsDialog
       open
       returnTo={auth.dialog.returnTo}
