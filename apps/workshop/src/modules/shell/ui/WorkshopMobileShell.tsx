@@ -22,12 +22,12 @@ import {
   useMobileShellThemeMenuItem,
 } from '@daoyuan/ui/mobile-shell';
 
-import { WorkshopNavigationLink } from './WorkshopNavigationLink';
+import { NavigationLink } from './NavigationLink';
 import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
-import { useWorkshopEmbedMode } from './useWorkshopEmbedMode';
+import { useEmbedMode } from './use-embed-mode';
 
 function WorkshopMobileShellLink({ href, ...props }: MobileShellLinkComponentProps) {
-  return <WorkshopNavigationLink href={href as Route} {...props} />;
+  return <NavigationLink href={href as Route} {...props} />;
 }
 
 function resolveWorkshopMobileTitle(pathname: string, locale: Locale = DEFAULT_LOCALE): string {
@@ -50,7 +50,7 @@ export function WorkshopMobileShell({ children }: { children?: ReactNode }) {
   const translateCopy = useTranslations(messages);
   const pathname = publicPathname(usePathname() ?? '', '/workshop');
   const auth = useWorkshopBrowserAuth();
-  const embedMode = useWorkshopEmbedMode();
+  const embedMode = useEmbedMode();
   const openAdministrationInNewWindow = embedMode === 'embed';
   const menuTriggerRef = useRef<HTMLButtonElement>(null);
   const themeMenuItem = useMobileShellThemeMenuItem();

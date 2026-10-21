@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 
-import { WorkshopDataScopeBridge } from '@/modules/shell/ui/WorkshopDataScopeBridge';
+import { DataScopeBridge } from '@/modules/shell/ui/DataScopeBridge';
 
 export default function WorkshopPrivateLayout({ children }: Readonly<{
   children: ReactNode;
 }>) {
   return (
-    <WorkshopDataScopeBridge>
+    <DataScopeBridge>
       {children}
-    </WorkshopDataScopeBridge>
+    </DataScopeBridge>
   );
 }

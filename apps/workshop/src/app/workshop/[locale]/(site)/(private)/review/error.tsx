@@ -3,7 +3,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 
 
-import { WorkshopRouteError } from '@/modules/shell/ui/WorkshopRouteError';
+import { RouteError } from '@/modules/shell/ui/RouteError';
 
 export default function WorkshopReviewError({
   error,
@@ -14,7 +14,7 @@ export default function WorkshopReviewError({
 }>) {
   const translateCopy = useTranslations(messages);
   return (
-    <WorkshopRouteError
+    <RouteError
       title={translateCopy("workshopreviewerror.reviewDataIsTemporarilyUnavailable")}
       description={translateCopy("workshopreviewerror.noSubmissionOrPublicationTaskWasChangedTryAgain")}
       actionLabel={translateCopy("workshopadministrationerror.reload")}

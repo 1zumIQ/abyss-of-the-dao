@@ -48,7 +48,7 @@ Use the existing desktop topbar composition and the mobile collapse ("...") menu
 - Workshop reuses its existing CodeMirror Markdown editor and view tabs from concrete `shell/ui` leaves. The authoring editor and notification form share those neutral controls; notification management does not import authoring business UI. The form loads when an administrator opens the editor. Preview uses the same safe Markdown renderer and includes a read-only poll preview.
 - Use authenticated, account-scoped SWR reads with periodic refresh disabled. Wiki's immutable public catalog fetcher omits credentials, and Workshop's private-page provider does not wrap its topbar; neither is the notification cache boundary.
 
-Relevant source: `packages/ui/src/components/{dialog,drawer,markdown,popover,textarea,toast,mobile-shell}.tsx`, `apps/workshop/src/modules/client-data/ui/provider.tsx` and `apps/workshop/src/modules/shell/ui/WorkshopDataScopeBridge.tsx`.
+Relevant source: `packages/ui/src/components/{dialog,drawer,markdown,popover,textarea,toast,mobile-shell}.tsx`, `apps/workshop/src/modules/client-data/ui/provider.tsx` and `apps/workshop/src/modules/shell/ui/DataScopeBridge.tsx`.
 
 Keep UI strings in typed English/Chinese resources, with English as default. Authored notification text is content, distinct from interface translations.
 

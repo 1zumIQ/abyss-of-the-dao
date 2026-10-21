@@ -17,7 +17,7 @@ import {
   WORKSHOP_IMAGE_NAME_MAX_LENGTH,
   type DraftEntryV1,
 } from '@/modules/content/domain';
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+import { HelpHint } from '@/modules/shell/ui/HelpHint';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { EntryImagePicker } from './EntryImagePicker';
@@ -98,8 +98,8 @@ export function EntryImagesEditor({
       <div className="c-entries-images__head">
         <div className="c-entries-field-label-row">
           <h4 id={`${idPrefix}-images-title`}>{translateCopy("entryimageseditor.entryImages")}</h4>
-          <WorkshopHelpHint label={translateCopy("entryimageseditor.entryImages")} size="compact">
-            {translateCopy("entryimageseditor.theseImagesWillBePublishedWithTheEntryChange")}</WorkshopHelpHint>
+          <HelpHint label={translateCopy("entryimageseditor.entryImages")} size="compact">
+            {translateCopy("entryimageseditor.theseImagesWillBePublishedWithTheEntryChange")}</HelpHint>
         </div>
         {count > 0 ? (
           <span className="c-entries-images__count">{translateCopy("entryimageseditor.total", { value1: String(count) })}</span>

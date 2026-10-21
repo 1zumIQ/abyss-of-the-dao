@@ -1,0 +1,88 @@
+'use client';
+import { LockKeyhole } from 'lucide-react';
+import { EmbedStatus } from '@daoyuan/catalog/embed/ui/status';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { OpeningDirectoryBridge } from '@/modules/registry/ui/client/OpeningDirectoryBridge';
+
+import {
+  AccessGateRefreshBridge,
+  workshopAccessMessages as messages,
+} from '@/modules/access/ui';
+import {
+  LoginAction,
+} from '@/modules/shell/ui/LoginAction';
+import {
+  normalizeWorkshopReturnTo,
+  WorkshopBrowserAuthProvider,
+} from '@/modules/shell/ui/useWorkshopBrowserAuth';
+
+export type EmbedAccessGateProps = Readonly<{
+  state: 'unauthenticated' | 'denied' | 'unavailable';
+  returnTo: string;
+  homeOrigin: string | null;
+  allowAccountSwitch?: boolean;
+}>;
+
+export function EmbedAccessGate({
+  state,
+  returnTo,
+  homeOrigin,
+  allowAccountSwitch = false,
+}: EmbedAccessGateProps) {
+  const translateCopy = useTranslations(messages);
+  const safeReturnTo = normalizeWorkshopReturnTo(returnTo);
+  const accountDenied = state === 'denied' && allowAccountSwitch;
+  const canonicalPath = new URL(
+    safeReturnTo,
+    'https://workshop.daoyuan.invalid',
+  ).pathname;
+  const openingDirectory = canonicalPath === '/workshop/embed/opening-presets';
+  const content = state === 'unauthenticated'
+    ? {
+        title: translateCopy(openingDirectory ? 'openingSignInTitle' : 'entrySignInTitle'),
+        description: openingDirectory
+          ? translateCopy('openingSignInDescription')
+          : translateCopy('entrySignInDescription'),
+      }
+    : state === 'denied'
+      ? {
+          title: translateCopy('deniedTitle'),
+          description: translateCopy(accountDenied ? 'accountDeniedDescription' : 'deniedDescription'),
+        }
+      : {
+          title: translateCopy('unavailableTitle'),
+          description: translateCopy('unavailableDescription'),
+        };
+
+  return (
+    <WorkshopBrowserAuthProvider>
+      <AccessGateRefreshBridge />
+      {openingDirectory && <OpeningDirectoryBridge accessError={state === 'denied' ? 'forbidden' : state} />}
+      <EmbedStatus
+        icon={<LockKeyhole strokeWidth={1.5} />}
+        presentation={openingDirectory ? 'page' : 'modal'}
+        canonicalPath={canonicalPath}
+        title={content.title}
+        description={content.description}
+        action={(
+          <div className="c-workshop-access-actions">
+            {state === 'unauthenticated' || accountDenied ? (
+              <LoginAction
+                className="c-button"
+                returnTo={safeReturnTo}
+              >
+                {translateCopy(accountDenied ? 'switchAccount' : 'signIn')}
+              </LoginAction>
+            ) : null}
+            <a className="c-button c-button--outline" href={safeReturnTo}>{translateCopy('retry')}</a>
+            {homeOrigin ? (
+              <a className="c-button c-button--ghost" href={`${homeOrigin}/`} target="_blank" rel="noopener noreferrer">
+                {translateCopy('home')}
+              </a>
+            ) : null}
+          </div>
+        )}
+      />
+    </WorkshopBrowserAuthProvider>
+  );
+}

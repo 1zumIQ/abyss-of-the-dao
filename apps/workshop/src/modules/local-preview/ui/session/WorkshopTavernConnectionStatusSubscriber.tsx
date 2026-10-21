@@ -7,7 +7,7 @@ import { useThemeMode } from '@daoyuan/ui/theme';
 import {
   getBrowserWorkshopTavernBridgeClient,
 } from '@/modules/local-preview/client/tavern-bridge';
-import { WorkshopTavernSessionControls } from '@/modules/shell/ui/WorkshopTavernSessionControls';
+import { TavernSessionControls } from '@/modules/shell/ui/TavernSessionControls';
 
 /**
  * The app shell renders this leaf only for an embed document, so it owns the
@@ -34,7 +34,7 @@ export function WorkshopTavernConnectionStatusSubscriber() {
     ? state.dismissible
     : undefined;
   return (
-    <WorkshopTavernSessionControls
+    <TavernSessionControls
       status={state.status}
       dismissible={dismissible}
       onDismiss={bridge.dismissModal}

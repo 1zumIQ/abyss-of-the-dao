@@ -3,7 +3,7 @@ import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components
 
 import { cn } from '@daoyuan/ui/cn';
 
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+import { HelpHint } from '@/modules/shell/ui/HelpHint';
 
 import disclosureStyles from './dependency-graph-disclosure.module.css';
 import styles from './dependency-graph.module.css';
@@ -75,8 +75,8 @@ export function DependencyGraphLegend({
         </ul>
       </details>
       <span className={styles.dependencyGraphLegend__help}>
-        <WorkshopHelpHint label={t("dependency_legend")} size="compact">
-          {t("hover_or_select_to_focus_related_content_and_dependencies")}</WorkshopHelpHint>
+        <HelpHint label={t("dependency_legend")} size="compact">
+          {t("hover_or_select_to_focus_related_content_and_dependencies")}</HelpHint>
       </span>
     </div>
   );

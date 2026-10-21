@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@/modules/authoring/domain';
 import { ThumbnailImage } from '#workshop/image-components';
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+import { HelpHint } from '@/modules/shell/ui/HelpHint';
 
 import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
 import { ImageQuickUpload } from '../../components/image-quick-upload';
@@ -127,10 +127,10 @@ export function PackageCoverControl({
       <div className="c-basic-cover__head">
         <div className="c-basic-cover__title">
           <h3 id="basic-cover-title">{translateCopy("packagecovercontrol.workCover")}</h3>
-          <WorkshopHelpHint label={translateCopy("packagecovercontrol.workCover")} size="compact">
+          <HelpHint label={translateCopy("packagecovercontrol.workCover")} size="compact">
             <p>{translateCopy("packagecovercontrol.shownOnDirectoryCardsCroppedTo169From")}</p>
             <p>{translateCopy("packagecovercontrol.withoutACoverThePublicDirectoryUsesTheFirst")}</p>
-          </WorkshopHelpHint>
+          </HelpHint>
         </div>
         <FeedbackStatus
           className="w-0 flex-1"

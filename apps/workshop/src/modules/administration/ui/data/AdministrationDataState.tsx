@@ -8,8 +8,8 @@ import type { ReactNode } from 'react';
 
 import { shouldWithdrawWorkshopData } from '@/modules/client-data';
 import { StatePanel } from '@daoyuan/ui/state-panel';
-import { WorkshopDataFailure } from '@/modules/shell/ui/WorkshopDataFailure';
-import { WorkshopStaleData } from '@/modules/shell/ui/WorkshopStaleData';
+import { DataFailure } from '@/modules/shell/ui/DataFailure';
+import { StaleData } from '@/modules/shell/ui/StaleData';
 import { AdministrationReturnActions } from '../admin-page';
 
 /**
@@ -85,14 +85,14 @@ function AdministrationStaleData({
 }>) {
   const translateCopy = useTranslations(messages);
   return (
-    <WorkshopStaleData
+    <StaleData
       error={error}
       description={translateCopy("administrationstaledata.thisRefreshFailedAllAdministrationFormsArePausedTo")}
       legend={translateCopy("administrationstaledata.outdatedAdministrationDataActionsPaused")}
       onRetry={reset}
     >
       {children}
-    </WorkshopStaleData>
+    </StaleData>
   );
 }
 
@@ -109,7 +109,7 @@ export function AdministrationDataFailure({
 }>) {
   const translateCopy = useTranslations(messages);
   return (
-    <WorkshopDataFailure
+    <DataFailure
       error={error}
       notFoundWhenMissing={notFoundWhenMissing}
       forbiddenActions={<AdministrationReturnActions />}
