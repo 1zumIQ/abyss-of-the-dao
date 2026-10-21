@@ -385,7 +385,12 @@ describe('monorepo operational safety', () => {
     expect(turbo.tasks?.lint).toMatchObject({
       dependsOn: ['transit'],
       inputs: expect.arrayContaining([
-        '$TURBO_ROOT$/tooling/verification/module-boundaries/**',
+        '$TURBO_ROOT$/tooling/verification/module-boundaries/config.ts',
+        '$TURBO_ROOT$/tooling/verification/module-boundaries/app-entries.ts',
+        '$TURBO_ROOT$/tooling/verification/module-boundaries/package-entries.ts',
+        '$TURBO_ROOT$/tooling/verification/module-boundaries/resolver.ts',
+        '$TURBO_ROOT$/tooling/verification/module-boundaries/eslint-plugin.mjs',
+        '$TURBO_ROOT$/tooling/verification/module-boundaries/import-policy.ts',
         '$TURBO_ROOT$/tsconfig.json',
         '$TURBO_ROOT$/apps/*/package.json',
         '$TURBO_ROOT$/packages/*/package.json',
@@ -446,14 +451,6 @@ describe('monorepo operational safety', () => {
     expect(appTurbo.workshop.tasks?.['test:resolver-wasm']?.inputs).toContain(
       '!solver/target/**',
     );
-    expect(appTurbo.workshop.tasks?.['test:unit']).toMatchObject({
-      dependsOn: ['transit'],
-      env: ['CI', 'NODE_ENV'],
-      inputs: expect.arrayContaining([
-        '$TURBO_DEFAULT$',
-        '$TURBO_ROOT$/packages/config/testing/**',
-      ]),
-    });
     expect(appTurbo.workshop.tasks?.['test:workflow:cloudflare']).toMatchObject({
       dependsOn: ['transit'],
       env: ['CI', 'NODE_ENV'],

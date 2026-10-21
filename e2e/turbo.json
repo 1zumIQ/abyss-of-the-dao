@@ -5,12 +5,10 @@
     "test:auth-cookie-flow": {
       "dependsOn": [
         "transit",
-        "@daoyuan/scripts#transit",
-        "@daoyuan/wiki#transit",
-        "@daoyuan/workshop#transit"
+        "@daoyuan/wiki#transit"
       ],
       "env": ["CI", "DAOYUAN_CLOUD_SKIP_WEBKIT", "NODE_ENV"],
-      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md"],
       "outputs": []
     },
     "test:auth-dpop-flow": {
@@ -21,7 +19,7 @@
         "@daoyuan/workshop#transit"
       ],
       "env": ["CI", "DAOYUAN_CLOUD_SKIP_WEBKIT", "NODE_ENV"],
-      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md"],
       "outputs": []
     },
     "test:workshop-runtime": {
@@ -31,7 +29,7 @@
         "@daoyuan/workshop#transit"
       ],
       "env": ["CI", "DAOYUAN_CLOUD_SKIP_WEBKIT", "NODE_ENV"],
-      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md"],
       "outputs": []
     }
   }
