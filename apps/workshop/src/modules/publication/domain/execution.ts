@@ -435,7 +435,7 @@ export type PublicationWorkflowInputDataV1 = z.infer<
 export type PublicationWorkflowClaimedStepInputDataV1 = z.infer<
   typeof publicationWorkflowClaimedStepInputDataSchemaV1
 >;
-export type PublicationWorkflowRunAddressV1 = z.infer<
+type PublicationWorkflowRunAddressV1 = z.infer<
   typeof publicationWorkflowRunAddressSchemaV1
 >;
 export type PublicationWorkflowFailureAddress = z.infer<
@@ -444,13 +444,13 @@ export type PublicationWorkflowFailureAddress = z.infer<
 export type PublicationWorkflowFailureRecordV1 = z.infer<
   typeof publicationWorkflowFailureRecordSchemaV1
 >;
-export type PublicationWorkflowCoreFailureRecord = z.infer<
+type PublicationWorkflowCoreFailureRecord = z.infer<
   typeof publicationWorkflowCoreFailureRecordSchema
 >;
 export type PublicationWorkflowFailurePhase = z.infer<
   typeof publicationWorkflowFailurePhaseSchema
 >;
-export type PublicationWorkflowRegistryFailurePhase = z.infer<
+type PublicationWorkflowRegistryFailurePhase = z.infer<
   typeof publicationWorkflowRegistryFailurePhaseSchema
 >;
 export type PublicationWorkflowOperationPhase = z.infer<
@@ -465,13 +465,13 @@ export type ClassifiedPublicationWorkflowFailure = z.infer<
 export type PublicationWorkflowClaimResult = z.infer<
   typeof publicationWorkflowClaimResultSchema
 >;
-export type PublicationWorkflowAssetResult = z.infer<
+type PublicationWorkflowAssetResult = z.infer<
   typeof publicationWorkflowAssetResultSchema
 >;
-export type PublicationWorkflowAssetWorkResult = z.infer<
+type PublicationWorkflowAssetWorkResult = z.infer<
   typeof publicationWorkflowAssetWorkResultSchema
 >;
-export type PublicationWorkflowArtifactResult = z.infer<
+type PublicationWorkflowArtifactResult = z.infer<
   typeof publicationWorkflowArtifactResultSchema
 >;
 export type PublicationWorkflowPublishRegistryResult = z.infer<
@@ -535,11 +535,11 @@ export interface WorkshopPublicationWorkflowStepService {
   recordExecutionFailure(record: PublicationWorkflowCoreFailureRecord): Promise<void>;
 }
 
-export type PrepareRegistryPublicationWorkflowStepInput = Readonly<{
+type PrepareRegistryPublicationWorkflowStepInput = Readonly<{
   fence: PublicationWorkflowFence;
 }>;
 
-export type PublishRegistrySnapshotWorkflowStepInput = Readonly<{
+type PublishRegistrySnapshotWorkflowStepInput = Readonly<{
   fence: PublicationWorkflowFence;
   registryRequestId: string;
 }>;

@@ -35,12 +35,12 @@ import type {
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
-export type WorkshopCleanupReprocessOutcome<Data> = Readonly<{
+type WorkshopCleanupReprocessOutcome<Data> = Readonly<{
   data: Data;
   created: boolean;
 }>;
 
-export type WorkshopCleanupAdministrationRequestService = Readonly<{
+export type WorkshopCleanupAdministration = Readonly<{
   listUploadCleanup: (
     request: Request,
     query: ListWorkshopUploadCleanupQueryV1,
@@ -82,7 +82,7 @@ export type WorkshopCleanupAdministrationRequestService = Readonly<{
   >>;
 }>;
 
-export type CreateWorkshopCleanupAdministrationRequestServiceOptions<Transaction> = Readonly<{
+type WorkshopCleanupAdministrationOptions<Transaction> = Readonly<{
   identity: WorkshopRequestIdentity<Transaction>;
   persistence: WorkshopCleanupAdministrationPersistence<Transaction>;
   generateOutboxId?: () => string;
@@ -97,9 +97,9 @@ function authenticationRequired(): WorkshopIdentityError {
   );
 }
 
-export function createWorkshopCleanupAdministrationRequestService<Transaction>(
-  options: CreateWorkshopCleanupAdministrationRequestServiceOptions<Transaction>,
-): WorkshopCleanupAdministrationRequestService {
+export function createWorkshopCleanupAdministration<Transaction>(
+  options: WorkshopCleanupAdministrationOptions<Transaction>,
+): WorkshopCleanupAdministration {
   const generateOutboxId = options.generateOutboxId ?? uuidV7;
   const now = options.now ?? (() => new Date());
   const deferOutbox = options.deferOutbox ?? deferWorkshopCleanupOutbox;

@@ -693,7 +693,6 @@ const workshopEntries = deriveAppEntries([
       'apps/workshop/src/modules/administration/server/http-access-error.ts',
       'apps/workshop/src/modules/administration/server/cleanup/drizzle-persistence.ts',
       'apps/workshop/src/modules/administration/server/cleanup/request-service.ts',
-      'apps/workshop/src/modules/administration/server/cleanup/runtime.ts',
     ],
   },
   { id: 'workshop.administration.routes', entryFile: 'apps/workshop/src/modules/administration/routes/index.ts', runtimeKind: 'browser-safe' },
@@ -714,8 +713,8 @@ const workshopEntries = deriveAppEntries([
     additionalEntryFiles: [
       'apps/workshop/src/modules/identity/server/config.ts',
       'apps/workshop/src/modules/identity/server/profile-persistence.ts',
-      'apps/workshop/src/modules/identity/server/publisher-administration/request-service.ts',
-      'apps/workshop/src/modules/identity/server/publisher-administration/runtime.ts',
+      'apps/workshop/src/modules/identity/server/publisher-administration/drizzle-persistence.ts',
+      'apps/workshop/src/modules/identity/server/publisher-administration/service.ts',
       'apps/workshop/src/modules/identity/server/request-actor.ts',
       'apps/workshop/src/modules/identity/server/read-only-request-identity.ts',
       'apps/workshop/src/modules/identity/server/read-only-identity.ts',

@@ -32,7 +32,7 @@ export type WorkshopBlobRead<
   metadata: WorkshopBlobMetadata<Access>;
 }>;
 
-export type WorkshopBlobWrite = Readonly<{
+type WorkshopBlobWrite = Readonly<{
   pathname: string;
   /** Server-only provider URL persisted as object metadata; never expose through preview DTOs. */
   url: string;
@@ -68,7 +68,7 @@ export type WorkshopBlobOperationOptions = Readonly<{
   signal?: AbortSignal;
 }>;
 
-export type WorkshopBlobDeleteOptions = WorkshopBlobOperationOptions & Readonly<{
+type WorkshopBlobDeleteOptions = WorkshopBlobOperationOptions & Readonly<{
   /** Delete only the exact object version that was read and verified. */
   ifMatch?: string;
 }>;
@@ -78,7 +78,7 @@ export type WorkshopBlobReadOptions = WorkshopBlobOperationOptions & Readonly<{
   bodyTimeoutMs?: number;
 }>;
 
-export type WorkshopRegistryCurrentPointerCasInput = Readonly<{
+type WorkshopRegistryCurrentPointerCasInput = Readonly<{
   /** Canonical signed descriptor bytes; unbounded streams and browser Blobs are excluded. */
   body: Exclude<WorkshopBlobBody, Blob>;
   contentType: 'application/json';
@@ -89,19 +89,19 @@ export type WorkshopRegistryCurrentPointerCasInput = Readonly<{
   signal?: AbortSignal;
 }>;
 
-export type WorkshopRegistryCurrentPointerCreateInput = Omit<
+type WorkshopRegistryCurrentPointerCreateInput = Omit<
   WorkshopRegistryCurrentPointerCasInput,
   'expectedEtag'
 >;
 
-export type WorkshopRegistryCurrentPointerCasResult =
+type WorkshopRegistryCurrentPointerCasResult =
   | Readonly<{
       status: 'swapped';
       blob: WorkshopBlobWrite;
     }>
   | Readonly<{ status: 'conflict' }>;
 
-export type WorkshopRegistryCurrentPointerCreateResult =
+type WorkshopRegistryCurrentPointerCreateResult =
   | Readonly<{
       status: 'created';
       blob: WorkshopBlobWrite;
@@ -141,10 +141,6 @@ export type WorkshopRegistryReadinessBlobPort = Readonly<{
   ) => Promise<WorkshopBlobRead<'public'> | null>;
 }>;
 
-export type WorkshopBlobOperationContext = Readonly<{
-  signal: AbortSignal;
-}>;
-
 export type WorkshopBlobStorePort<Access extends WorkshopBlobAccess = WorkshopBlobAccess> = Readonly<{
   access: Access;
   get: (
@@ -180,7 +176,7 @@ export type WorkshopBlobReadPlatformPort = Readonly<{
   privateStore: WorkshopBlobReadStorePort<'private'>;
 }>;
 
-export type WorkshopPrivateBlobStorePort = WorkshopBlobStorePort<'private'>;
+type WorkshopPrivateBlobStorePort = WorkshopBlobStorePort<'private'>;
 
 export type WorkshopBlobPlatformPort = Readonly<{
   environment: 'preview' | 'production';

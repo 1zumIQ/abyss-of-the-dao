@@ -16,7 +16,7 @@ import {
 
 const RECOVERY_COOLDOWN_MINUTES = 5;
 
-export type ExpiredPublicationWorkflow = Readonly<{
+type ExpiredPublicationWorkflow = Readonly<{
   kind: 'eligible';
   requestId: string;
   releasePublicationId: string;
@@ -27,7 +27,7 @@ export type ExpiredPublicationWorkflow = Readonly<{
   recoveryClaimedAt: Date | null;
 }>;
 
-export type ExpiredPublicationWorkflowHead = ExpiredPublicationWorkflow
+type ExpiredPublicationWorkflowHead = ExpiredPublicationWorkflow
   | Readonly<{ kind: 'inconsistent'; requestId: string }>;
 
 async function readExpiredHead(

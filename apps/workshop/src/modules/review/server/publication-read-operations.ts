@@ -21,7 +21,8 @@ import {
   type WorkshopPublicationStatusDataV1,
 } from '@/modules/publication/domain';
 import {
-  getWorkshopPublicationAdministrationService,
+  listPublicationOperations,
+  readPublicationStatus,
 } from '@/modules/publication/server/administration-runtime';
 import { publicationError } from '@/modules/publication/server/publication-error';
 import {
@@ -84,8 +85,7 @@ export async function readWorkshopPublicationStatus(
   releasePublicationId: string,
 ): Promise<WorkshopPublicationStatusDataV1> {
   requireWorkshopCapability(actor, 'review_mod');
-  const rawStatus = await getWorkshopPublicationAdministrationService()
-    .readPublicationStatus(releasePublicationId);
+  const rawStatus = await readPublicationStatus(releasePublicationId);
   let status: WorkshopPublicationStatusDataV1;
   try {
     status = projectPublicationStatus(rawStatus);
@@ -104,7 +104,7 @@ export async function listWorkshopPublicationOperations(
 ): Promise<WorkshopPublicationOperationsData> {
   requireWorkshopCapability(actor, 'review_mod');
   return workshopPublicationOperationsDataSchema.parse(
-    await getWorkshopPublicationAdministrationService().listPublicationOperations({
+    await listPublicationOperations({
       allowedPackageTypes: publicationOperationPackageTypes(actor),
       query,
     }),

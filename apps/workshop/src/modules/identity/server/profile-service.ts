@@ -30,7 +30,7 @@ export type {
   WorkshopReadOnlyActorOutcome,
 } from './read-only-identity';
 
-export type WorkshopProfileIdGenerator = () => string;
+type WorkshopProfileIdGenerator = () => string;
 
 export type WorkshopIdentityMutationOutcome<Result> = WorkshopProfileResolution & Readonly<{
   result: Result;

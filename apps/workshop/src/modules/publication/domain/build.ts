@@ -24,9 +24,9 @@ import {
   publicationObjectIdSchema,
 } from './shared';
 
-export const PublicationBuildSchemaVersion = 3 as const;
+const PublicationBuildSchemaVersion = 3 as const;
 
-export const publicationSignedManifestSchemaV1 = z.strictObject({
+const publicationSignedManifestSchemaV1 = z.strictObject({
   manifest: dymodManifestSchemaV1,
   sha256: sha256Schema,
   byteLength: z.number().int().positive().max(DYMOD_MAX_MANIFEST_BYTES).safe(),
@@ -37,7 +37,7 @@ export const publicationSignedManifestSchemaV1 = z.strictObject({
   }),
 });
 
-export const publicationSignedManifestSchemaV2 = publicationSignedManifestSchemaV1.extend({ manifest: dymodManifestWireSchema });
+const publicationSignedManifestSchemaV2 = publicationSignedManifestSchemaV1.extend({ manifest: dymodManifestWireSchema });
 
 export const publicationArtifactIdentitySchemaV1 = z.strictObject({
   sha256: sha256Schema,
@@ -121,8 +121,8 @@ function refinePublicationBuildDataSchemaV1(build: z.infer<typeof publicationBui
     });
   }
 }
-export const publicationBuildDataSchemaV1 = publicationBuildDataSchemaV1Base.superRefine(refinePublicationBuildDataSchemaV1);
-export const publicationBuildDataSchemaV2 = publicationBuildDataSchemaV2Base.superRefine(refinePublicationBuildDataSchemaV1);
+const publicationBuildDataSchemaV1 = publicationBuildDataSchemaV1Base.superRefine(refinePublicationBuildDataSchemaV1);
+const publicationBuildDataSchemaV2 = publicationBuildDataSchemaV2Base.superRefine(refinePublicationBuildDataSchemaV1);
 
 export const publicationBuildEnvelopeSchemaV1 = createEnvelopeSchema(
   1,
@@ -132,7 +132,7 @@ export const publicationBuildEnvelopeSchemaV1 = createEnvelopeSchema(
 export const publicationBuildEnvelopeSchemaV2 = createEnvelopeSchema(2, publicationBuildDataSchemaV2);
 
 export const publicationBuildDataSchemaV3 = publicationBuildDataSchemaV3Base.superRefine(refinePublicationBuildDataSchemaV1);
-export const publicationBuildEnvelopeSchemaV3 = createEnvelopeSchema(3, publicationBuildDataSchemaV3);
+const publicationBuildEnvelopeSchemaV3 = createEnvelopeSchema(3, publicationBuildDataSchemaV3);
 export const publicationBuildWireSchema = z.union([
   publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2, publicationBuildEnvelopeSchemaV3,
 ]);
@@ -144,14 +144,6 @@ export const publicationBuildCodec = createVersionedEnvelopeCodec({
   persistedSchema: publicationBuildWireSchema,
   migrate: (persisted) => persisted.data,
 });
-
-export type PublicationSignedManifestV1 = z.infer<
-  typeof publicationSignedManifestSchemaV1
->;
 export type PublicationArtifactIdentityV1 = z.infer<
   typeof publicationArtifactIdentitySchemaV1
 >;
-export type PublicationBuildDataV1 = z.infer<typeof publicationBuildDataSchemaV1>;
-
-export type PublicationBuildDataV2 = z.infer<typeof publicationBuildDataSchemaV2>;
-export type PublicationSignedManifestV2 = z.infer<typeof publicationSignedManifestSchemaV2>;

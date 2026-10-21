@@ -19,14 +19,13 @@ import {
   packageReleaseEnvironmentSchema,
 } from '@/modules/content/domain/release-identity';
 
-import { releasePublicationStatusSchema } from './release-publication';
 
 export {
   packageReleaseIdSchema,
   type PackageReleaseId,
 } from '@/modules/content/domain/release-identity';
 
-export const PublicationFailureSchemaVersion = 1 as const;
+const PublicationFailureSchemaVersion = 1 as const;
 
 export const publicationBuildIdSchema = z.uuidv7();
 export const publicationAttemptIdSchema = z.uuidv7();
@@ -55,18 +54,17 @@ export const publicationStoreIdentitySchema = z.union([
   publicationPrivateStoreIdentitySchema,
 ]);
 
-export const PUBLICATION_PUBLIC_STORE_BY_ENVIRONMENT = Object.freeze({
+const PUBLICATION_PUBLIC_STORE_BY_ENVIRONMENT = Object.freeze({
   production: 'workshop-blob-public',
   preview: 'workshop-preview-blob-public',
 } as const);
 
-export const PUBLICATION_PRIVATE_STORE_BY_ENVIRONMENT = Object.freeze({
+const PUBLICATION_PRIVATE_STORE_BY_ENVIRONMENT = Object.freeze({
   production: 'workshop-blob-private',
   preview: 'workshop-preview-blob-private',
 } as const);
 
 export const publicationStoreSchema = z.enum(['public', 'private']);
-export const publicationAttemptStatusSchema = releasePublicationStatusSchema;
 
 export const publicationWorkflowRunIdSchema = normalizedTextSchema
   .min(1)
@@ -129,12 +127,10 @@ export const publicationFailureCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => persisted.data,
 });
 
-export const publicationObjectKindSchema = z.enum(['asset', 'artifact']);
-
 export const PUBLICATION_MAX_ASSET_OBJECTS = WORKSHOP_RELEASE_MAX_IMAGE_COUNT;
 export const PUBLICATION_MAX_OBJECTS = PUBLICATION_MAX_ASSET_OBJECTS + 1;
-export const PUBLICATION_OBJECT_PATHNAME_MAX_BYTES = 512;
-export const PUBLICATION_OBJECT_URL_MAX_BYTES = 2_048;
+const PUBLICATION_OBJECT_PATHNAME_MAX_BYTES = 512;
+const PUBLICATION_OBJECT_URL_MAX_BYTES = 2_048;
 
 const utf8Encoder = new TextEncoder();
 const uuidV7Pattern = '[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}';
@@ -286,19 +282,8 @@ export const publicationObjectOwnerSchemaV1 = z.strictObject({
   packageId: publicationPackageIdSchema,
   version: packageVersionSchema,
 });
-
-export type PublicationBuildId = z.infer<typeof publicationBuildIdSchema>;
-export type PublicationAttemptId = z.infer<typeof publicationAttemptIdSchema>;
-export type PublicationObjectId = z.infer<typeof publicationObjectIdSchema>;
-export type BlobCleanupBatchId = z.infer<typeof blobCleanupBatchIdSchema>;
-export type BlobCleanupItemId = z.infer<typeof blobCleanupItemIdSchema>;
 export type PublicationEnvironment = z.infer<typeof publicationEnvironmentSchema>;
 export type PublicationPublicStoreIdentity = z.infer<
   typeof publicationPublicStoreIdentitySchema
 >;
-export type PublicationPrivateStoreIdentity = z.infer<
-  typeof publicationPrivateStoreIdentitySchema
->;
-export type PublicationStoreIdentity = z.infer<typeof publicationStoreIdentitySchema>;
 export type PublicationFailureV1 = z.infer<typeof publicationFailureDataSchemaV1>;
-export type PublicationAttemptStatus = z.infer<typeof publicationAttemptStatusSchema>;

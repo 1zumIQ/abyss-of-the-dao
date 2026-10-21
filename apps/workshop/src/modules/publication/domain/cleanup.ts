@@ -37,13 +37,13 @@ import {
   releaseAssetPathname,
 } from './shared';
 
-export const BlobCleanupWorkflowRunSchemaVersion = 1 as const;
-export const BlobCleanupBatchSchemaVersion = 1 as const;
-export const BlobCleanupItemSchemaVersion = 1 as const;
+const BlobCleanupWorkflowRunSchemaVersion = 1 as const;
+const BlobCleanupBatchSchemaVersion = 1 as const;
+const BlobCleanupItemSchemaVersion = 1 as const;
 export const REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE = 'application/json' as const;
-export const BLOB_CLEANUP_MAX_ITEMS = PUBLICATION_MAX_OBJECTS + 1;
+const BLOB_CLEANUP_MAX_ITEMS = PUBLICATION_MAX_OBJECTS + 1;
 
-export const blobCleanupWorkflowRunDataSchemaV1 = z.discriminatedUnion('status', [
+const blobCleanupWorkflowRunDataSchemaV1 = z.discriminatedUnion('status', [
   z.object({
     cleanupBatchId: blobCleanupBatchIdSchema,
     sourceReleasePublicationId: releasePublicationIdSchema,
@@ -73,7 +73,7 @@ export const blobCleanupWorkflowRunDataSchemaV1 = z.discriminatedUnion('status',
   }
 });
 
-export const blobCleanupWorkflowRunEnvelopeSchemaV1 = createEnvelopeSchema(
+const blobCleanupWorkflowRunEnvelopeSchemaV1 = createEnvelopeSchema(
   BlobCleanupWorkflowRunSchemaVersion,
   blobCleanupWorkflowRunDataSchemaV1,
 );
@@ -84,14 +84,6 @@ export const blobCleanupWorkflowRunCodec = createVersionedEnvelopeCodec({
   persistedSchema: blobCleanupWorkflowRunEnvelopeSchemaV1,
   migrate: (persisted) => persisted.data,
 });
-
-export const blobCleanupBatchStatusSchema = z.enum([
-  'waiting_for_workflows',
-  'pending',
-  'running',
-  'failed',
-  'succeeded',
-]);
 
 function createBlobCleanupBatchDataSchema(maxItems: number) {
   const identityShape = {
@@ -233,13 +225,8 @@ function createBlobCleanupBatchDataSchema(maxItems: number) {
   });
 }
 
-export const blobCleanupBatchDataSchemaV1 = createBlobCleanupBatchDataSchema(
+const blobCleanupBatchDataSchemaV1 = createBlobCleanupBatchDataSchema(
   BLOB_CLEANUP_MAX_ITEMS,
-);
-
-export const blobCleanupBatchEnvelopeSchemaV1 = createEnvelopeSchema(
-  BlobCleanupBatchSchemaVersion,
-  blobCleanupBatchDataSchemaV1,
 );
 
 export const blobCleanupBatchCodec = createCurrentVersionedEnvelopeCodec({
@@ -247,19 +234,12 @@ export const blobCleanupBatchCodec = createCurrentVersionedEnvelopeCodec({
   dataSchema: blobCleanupBatchDataSchemaV1,
 });
 
-export const blobCleanupItemStatusSchema = z.enum([
-  'pending',
-  'deleting',
-  'failed',
-  'deleted',
-]);
-
 const registryReleaseDocumentPathnameSchema = z.string().regex(
   /^packages\/[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\/releases\/(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\/release-document\.json$/u,
   'Registry ReleaseDocument cleanup pathname must be canonical',
 );
 
-export const blobCleanupObjectPathnameSchemaV1 = z.union([
+const blobCleanupObjectPathnameSchemaV1 = z.union([
   publicationObjectPathnameSchema,
   registryReleaseDocumentPathnameSchema,
 ]);
@@ -270,19 +250,19 @@ export function blobCleanupObjectUrlV1(origin: string, pathname: string): string
   return publicationObjectUrlSchema.parse(`${parsedOrigin}/${parsedPathname}`);
 }
 
-export const registryReleaseDocumentCleanupObjectSchemaV1 = z.strictObject({
+const registryReleaseDocumentCleanupObjectSchemaV1 = z.strictObject({
   kind: z.literal('registry_release_document'),
   sha256: sha256Schema,
   byteLength: z.number().int().positive().safe(),
   mediaType: z.literal(REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE),
 });
 
-export const blobCleanupObjectDescriptorSchemaV1 = z.discriminatedUnion('kind', [
+const blobCleanupObjectDescriptorSchemaV1 = z.discriminatedUnion('kind', [
   ...publicationObjectDescriptorSchema.options,
   registryReleaseDocumentCleanupObjectSchemaV1,
 ]);
 
-export const blobCleanupPublicObjectDestinationSchemaV1 = z.strictObject({
+const blobCleanupPublicObjectDestinationSchemaV1 = z.strictObject({
   store: z.literal('public'),
   url: publicationObjectUrlSchema,
   downloadUrl: publicationObjectDownloadUrlSchema,
@@ -302,7 +282,7 @@ export const blobCleanupPublicObjectDestinationSchemaV1 = z.strictObject({
   }
 });
 
-export const blobCleanupPrivateObjectDestinationSchemaV1 = z.strictObject({
+const blobCleanupPrivateObjectDestinationSchemaV1 = z.strictObject({
   store: z.literal('private'),
   url: publicationObjectUrlSchema,
   etag: publicationEtagSchema,
@@ -468,20 +448,10 @@ export const blobCleanupItemDataSchemaV1 = z.discriminatedUnion('status', [
   }
 });
 
-export const blobCleanupItemEnvelopeSchemaV1 = createEnvelopeSchema(
-  BlobCleanupItemSchemaVersion,
-  blobCleanupItemDataSchemaV1,
-);
-
 export const blobCleanupItemCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: BlobCleanupItemSchemaVersion,
   dataSchema: blobCleanupItemDataSchemaV1,
 });
-
-export type BlobCleanupWorkflowRunDataV1 = z.infer<
-  typeof blobCleanupWorkflowRunDataSchemaV1
->;
-export type BlobCleanupBatchDataV1 = z.infer<typeof blobCleanupBatchDataSchemaV1>;
 export type BlobCleanupItemDataV1 = z.infer<typeof blobCleanupItemDataSchemaV1>;
 export type BlobCleanupObjectDestinationV1 = z.infer<
   typeof blobCleanupObjectDestinationSchemaV1
