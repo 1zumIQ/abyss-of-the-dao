@@ -2,7 +2,7 @@ import {
   DAOYUAN_CORE_COMPONENT_ID,
   cardComponentIdSchema,
   cardCoreVersionSchema,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
 import {
   createEnvelopeSchema,
   createCurrentVersionedEnvelopeCodec,
