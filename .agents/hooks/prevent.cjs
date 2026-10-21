@@ -85,7 +85,7 @@ function checkBlockedCommand(commandLine, depth = 0) {
  * @returns {string}
  */
 function stripHeredocBodies(commandLine) {
-  return commandLine.replace(/(?<!<)<<(?!<)-?[ \t]*(['"]?)(\w+)\1([^\n]*)\n[\s\S]*?^\t*\2$/gm, '$3');
+  return commandLine.replace(/(?<!<)<<(?!<)-?[ \t]*(['"]?)([\w.-]+)\1([^\n]*)\n[\s\S]*?^\t*\2$/gm, '$3');
 }
 
 /**
