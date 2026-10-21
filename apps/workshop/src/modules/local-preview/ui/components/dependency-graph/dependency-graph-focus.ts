@@ -34,7 +34,7 @@ export type DependencyGraphFocus = Readonly<{
   id: string;
 }>;
 
-export type DependencyGraphNeighborhood = Readonly<{
+type DependencyGraphNeighborhood = Readonly<{
   nodeIds: ReadonlySet<string>;
   edgeIds: ReadonlySet<string>;
 }>;

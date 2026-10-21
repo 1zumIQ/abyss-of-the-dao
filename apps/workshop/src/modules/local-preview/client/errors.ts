@@ -16,7 +16,7 @@ import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';
 
-export const WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES = Object.freeze({
+const WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES = Object.freeze({
   'session-module-load': 'SESSION_MODULE_LOAD_FAILED',
   'session-create': 'SESSION_CREATE_FAILED',
   'worker-construction': 'WORKER_CONSTRUCTION_FAILED',
@@ -30,12 +30,12 @@ export const WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES = Object.freeze({
 export type WorkshopPreviewBootstrapStage =
   keyof typeof WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES;
 
-export type WorkshopPreviewBootstrapFailureCode =
+type WorkshopPreviewBootstrapFailureCode =
   typeof WORKSHOP_PREVIEW_BOOTSTRAP_FAILURE_CODES[
     WorkshopPreviewBootstrapStage
   ];
 
-export type WorkshopPreviewBootstrapErrorOptions = Readonly<{
+type WorkshopPreviewBootstrapErrorOptions = Readonly<{
   cause?: unknown;
   failureId?: string | null;
   reportedByServer?: boolean;
@@ -117,7 +117,7 @@ export type WorkshopPrivateArtifactReadStage =
   | 'artifact'
   | 'verification';
 
-export type WorkshopPrivateArtifactReadErrorOptions = ErrorOptions & Readonly<{
+type WorkshopPrivateArtifactReadErrorOptions = ErrorOptions & Readonly<{
   status?: number | null;
   failureId?: string | null;
   retryAfterMilliseconds?: number | null;
@@ -248,14 +248,10 @@ export class WorkshopPreviewWorkerProtocolError extends Error {
   }
 }
 
-export const workshopPreviewWorkerRuntimeStages = [
-  'worker-load',
-  'worker-runtime',
-  'worker-communication',
-] as const;
-
 export type WorkshopPreviewWorkerRuntimeStage =
-  typeof workshopPreviewWorkerRuntimeStages[number];
+  | 'worker-load'
+  | 'worker-runtime'
+  | 'worker-communication';
 
 export class WorkshopPreviewWorkerRuntimeError extends Error {
   readonly code = 'WORKSHOP_PREVIEW_WORKER_RUNTIME_FAILED' as const;

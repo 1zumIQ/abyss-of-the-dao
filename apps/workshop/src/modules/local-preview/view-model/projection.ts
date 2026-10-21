@@ -56,12 +56,12 @@ export {
   createEmptyLocalPreviewProjectionV1,
 } from './empty-projection';
 
-export type LocalPreviewDirectPackageIntentV1 =
+type LocalPreviewDirectPackageIntentV1 =
   | Readonly<{ operation: 'add-unlocked'; version: null }>
   | Readonly<{ operation: 'pin'; version: string }>
   | Readonly<{ operation: 'remove'; version: null }>;
 
-export type LocalPreviewProjectionInputV1 = Readonly<{
+type LocalPreviewProjectionInputV1 = Readonly<{
   registryIndex: VerifiedPinnedRegistryIndexV1 | null;
   actual: LocalPreviewActualStateV1 | null;
   /** Worker-owned direct edits; omitted before actual-state verification. */

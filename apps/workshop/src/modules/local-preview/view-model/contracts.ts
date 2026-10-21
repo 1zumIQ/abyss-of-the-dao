@@ -103,7 +103,7 @@ const diagnosticCodesSchema = boundedArray(
   addUniqueTextIssues(codes, context, [], 'Diagnostic codes must be unique');
 });
 
-export const localPreviewVerdictViewModelSchemaV1 = z.discriminatedUnion(
+const localPreviewVerdictViewModelSchemaV1 = z.discriminatedUnion(
   'status',
   [
     z.object({
@@ -653,7 +653,7 @@ const diffNodeGroupSchema = z.object({
   });
 });
 
-export const localPreviewUnifiedDiffViewModelSchemaV1 = z.object({
+const localPreviewUnifiedDiffViewModelSchemaV1 = z.object({
   groups: boundedArray(diffNodeGroupSchema, 4, 'Node diff groups'),
   summary: z.object({
     hasChanges: z.boolean(),
@@ -930,7 +930,7 @@ const localPreviewPackageIntentSchemaV1 = z.discriminatedUnion('operation', [
   }),
 ]);
 
-export const localPreviewPackageSelectionViewModelSchemaV1 = z.object({
+const localPreviewPackageSelectionViewModelSchemaV1 = z.object({
   packageId: ownerIdSchema,
   actualVersion: versionSchema.nullable(),
   proposedVersion: versionSchema.nullable(),
@@ -1059,7 +1059,7 @@ const localPreviewRemovalPackageIdsSchemaV1 = boundedArray(
   });
 });
 
-export const localPreviewTavernApplyCapabilitySchemaV1 = z.union([
+const localPreviewTavernApplyCapabilitySchemaV1 = z.union([
   z.strictObject({ mode: z.literal('source-target') }),
   z.strictObject({
     mode: z.literal('package-removal'),

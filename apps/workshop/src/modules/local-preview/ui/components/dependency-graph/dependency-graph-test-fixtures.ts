@@ -4,7 +4,7 @@ import type {
   LocalPreviewGraphViewModelV1,
 } from '@/modules/local-preview/view-model';
 
-export function dependencyGraphNodeFixture(
+function dependencyGraphNodeFixture(
   nodeId: string,
   kind: 'component' | 'package',
 ): LocalPreviewGraphNodeViewModelV1 {
@@ -38,7 +38,7 @@ export function dependencyGraphNodeFixture(
   };
 }
 
-export function dependencyGraphEdgeFixture(
+function dependencyGraphEdgeFixture(
   edgeId: string,
   sourceNodeId: string,
   targetNodeId: string,

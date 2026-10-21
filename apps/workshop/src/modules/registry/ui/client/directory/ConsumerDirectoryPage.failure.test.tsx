@@ -9,7 +9,9 @@ import { createWorkshopConsumerRegistrySession } from '@/modules/registry/client
 import { createWorkshopRegistrySnapshotClient } from '@/modules/registry/client';
 import { consumerDirectoryPageCodec } from '@/modules/registry/domain';
 import { WorkshopPreviewSessionBoundary } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
-import { WorkshopPreviewConsumerDirectoryPage as ConsumerDirectoryPage } from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage';
+import { RegistryActionsProvider } from '@/modules/local-preview/ui/session/RegistryActionsProvider';
+
+import { ConsumerDirectoryPage } from './ConsumerDirectoryPage';
 
 import { WorkshopConsumerRegistrySessionBoundary } from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider';
 
@@ -59,7 +61,7 @@ it.each([
         <WorkshopPreviewSessionBoundary createSession={() => {
           throw new Error('Reading registry failures must not activate a preview worker');
         }}>
-          <ConsumerDirectoryPage
+          <RegistryActionsProvider><ConsumerDirectoryPage
             initialProjection={content === 'missing' ? null : consumerDirectoryPageCodec.encode({
               items: [{
                 packageId: 'dlc:daoyuan.fallback',
@@ -77,7 +79,7 @@ it.each([
               }],
               nextCursor: 'page_two',
             })}
-          />
+          /></RegistryActionsProvider>
         </WorkshopPreviewSessionBoundary>
       </WorkshopConsumerRegistrySessionBoundary>
     </NuqsTestingAdapter>,

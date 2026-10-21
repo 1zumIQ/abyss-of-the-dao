@@ -44,7 +44,7 @@ import type { WorkshopRegistrySnapshotHandle } from './snapshot-client';
 
 const MAX_PENDING_RELEASE_DOCUMENTS = 6;
 const MAX_CACHED_RELEASE_DOCUMENTS = 4;
-export const WORKSHOP_CONSUMER_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS = 30_000;
+export const RELEASE_DOCUMENT_DEADLINE_MS = 30_000;
 
 class WorkshopConsumerReleaseDocumentDeadlineError extends Error {}
 class WorkshopConsumerReleaseDocumentSnapshotExpiryError extends Error {}
@@ -229,7 +229,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
     this.#pendingBytes += release.releaseDocument.byteLength;
     const expiresBeforeDeadline = (
       millisecondsUntilExpiry
-      <= WORKSHOP_CONSUMER_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS
+      <= RELEASE_DOCUMENT_DEADLINE_MS
     );
     const deadline = this.#scheduleTimeout(
       () => controller.abort(
@@ -238,7 +238,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
           : new WorkshopConsumerReleaseDocumentDeadlineError(),
       ),
       Math.min(
-        WORKSHOP_CONSUMER_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS,
+        RELEASE_DOCUMENT_DEADLINE_MS,
         millisecondsUntilExpiry,
       ),
     );

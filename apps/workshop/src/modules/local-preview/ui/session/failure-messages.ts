@@ -122,7 +122,7 @@ const workshopPreviewFailureMessages = defineMessages({
   },
 });
 
-export type WorkshopPreviewFailureMessageKey =
+type WorkshopPreviewFailureMessageKey =
   keyof typeof workshopPreviewFailureMessages.en;
 
 /**

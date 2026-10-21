@@ -10,7 +10,7 @@ import styles from './local-preview-visuals.module.css';
 /** Shared baseline page capacity for the node inspector and unified diff. */
 export const LOCAL_PREVIEW_ENTRY_PAGE_SIZE = 6;
 
-export interface LocalPreviewEntryPagerProps {
+interface LocalPreviewEntryPagerProps {
   /** Accessible pagination name, such as package entry pages. */
   label: string;
   /** Zero-based page index; out-of-range values clamp to the last page. */

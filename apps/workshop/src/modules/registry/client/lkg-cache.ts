@@ -14,7 +14,7 @@ import {
 
 import { readRegistryResponseBytesWithinLimit } from './bounded-response';
 
-export const WorkshopRegistryLkgPointerSchemaVersion = 1 as const;
+const WorkshopRegistryLkgPointerSchemaVersion = 1 as const;
 
 const workshopRegistryLkgPointerDataSchemaV1 = z.object({
   trustDomain: registryTrustDomainSchema,
@@ -53,13 +53,13 @@ export type WorkshopRegistryCacheStorage = Readonly<{
   ): Promise<Output>;
 }>;
 
-export type WorkshopRegistryLkgStoredBytes = Readonly<{
+type WorkshopRegistryLkgStoredBytes = Readonly<{
   pointer: WorkshopRegistryLkgPointer;
   descriptorBytes: Uint8Array;
   indexBytes: Uint8Array;
 }>;
 
-export type WorkshopRegistryLkgWrite = WorkshopRegistryLkgStoredBytes;
+type WorkshopRegistryLkgWrite = WorkshopRegistryLkgStoredBytes;
 
 const CACHE_KEY_ORIGIN = 'https://workshop-registry-cache.invalid';
 const POINTER_MAX_BYTES = 4 * 1_024;

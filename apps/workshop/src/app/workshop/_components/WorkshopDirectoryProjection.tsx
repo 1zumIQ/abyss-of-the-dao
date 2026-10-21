@@ -1,8 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import {
-  WorkshopPreviewConsumerDirectoryPage,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage';
+import { ConsumerDirectoryPage } from '@/modules/registry/ui/client/directory/ConsumerDirectoryPage';
 import {
   waitForWorkshopPublicDirectoryRequest,
 } from '#workshop/provider/public-directory-request';
@@ -26,5 +24,5 @@ export async function WorkshopDirectoryProjection() {
     if (isPublicRegistryNotFound(error)) notFound();
     throw error;
   }
-  return <WorkshopPreviewConsumerDirectoryPage initialProjection={result} />;
+  return <ConsumerDirectoryPage initialProjection={result} />;
 }
