@@ -8,7 +8,6 @@ import {
   validateDraftCommandSchemaV1,
   validationExecutionReportDataSchemaV1,
   validationRunReadModelSchemaV1,
-  validationRunResponseSchemaV1,
   validationSnapshotDataSchemaV2,
 } from '@/modules/validation/domain';
 
@@ -111,34 +110,6 @@ describe('validation domain contracts', () => {
       queuedAt: '2026-07-18T00:00:00.000Z',
       canSubmit: false,
     }).success).toBe(true);
-    expect(validationRunResponseSchemaV1.parse({
-      schemaVersion: 1,
-      additiveEnvelopeField: true,
-      data: {
-        ...identity,
-        status: 'queued',
-        queuedAt: '2026-07-18T00:00:00.000Z',
-        canSubmit: false,
-        additiveDataField: true,
-      },
-    })).toEqual({
-      schemaVersion: 1,
-      data: {
-        ...identity,
-        status: 'queued',
-        queuedAt: '2026-07-18T00:00:00.000Z',
-        canSubmit: false,
-      },
-    });
-    expect(validationRunResponseSchemaV1.safeParse({
-      schemaVersion: 2,
-      data: {
-        ...identity,
-        status: 'queued',
-        queuedAt: '2026-07-18T00:00:00.000Z',
-        canSubmit: false,
-      },
-    }).success).toBe(false);
     expect(validationRunReadModelSchemaV1.safeParse({
       ...identity,
       status: 'running',

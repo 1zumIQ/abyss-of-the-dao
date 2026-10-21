@@ -46,12 +46,12 @@ type ValidationExecutionFailureCode = Extract<
   Readonly<{ status: 'failed' }>
 >['failure']['code'];
 
-export type WorkshopValidationIdGenerator = () => string;
-export type WorkshopValidationTransactionRunner<Transaction> = <Result>(
+type WorkshopValidationIdGenerator = () => string;
+type WorkshopValidationTransactionRunner<Transaction> = <Result>(
   operation: (transaction: Transaction) => Promise<Result>,
 ) => Promise<Result>;
 
-export type WorkshopValidationSubmissionMutation = Readonly<{
+type WorkshopValidationSubmissionMutation = Readonly<{
   outcome: SubmitDraftOutcomeV1;
   cleanupOutboxIds: readonly string[];
 }>;
@@ -142,7 +142,7 @@ export type CreateWorkshopValidationRequestOperationsOptions<Transaction> = Read
   generateId?: WorkshopValidationIdGenerator;
 }>;
 
-export type CreateWorkshopValidationServiceOptions<Transaction> =
+type CreateWorkshopValidationServiceOptions<Transaction> =
   CreateWorkshopValidationRequestOperationsOptions<Transaction> & Readonly<{
   registry: Ruleset<ValidationSnapshotDataV2, ValidationRuleFindingV1>;
 }>;

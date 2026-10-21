@@ -2,7 +2,7 @@ import 'server-only';
 
 import { canonicalJsonSha256 } from '@/platform/canonical-hash';
 
-export type WorkshopCreationCommandIdentity =
+type WorkshopCreationCommandIdentity =
   | Readonly<{
       kind: 'quick_character';
       characterName: string;

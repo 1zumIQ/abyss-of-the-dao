@@ -10,7 +10,7 @@ import {
   type WorkshopValidationCatalogPort,
 } from './catalog';
 
-export type WorkshopTrustedPackageCatalogLoader<Transaction> = (
+type WorkshopTrustedPackageCatalogLoader<Transaction> = (
   transaction: Transaction,
 ) => Promise<readonly TrustedPackageV1[]>;
 

@@ -11,7 +11,7 @@ import { createWorkshopPGliteTestDatabase, type WorkshopPGliteTestDatabase } fro
 import { createWorkshopQuickCharacterDraft } from './quick-character-create';
 import { createWorkshopPackageDraft } from './package-create';
 import { readAuthoringEditorPageBundle } from './editor-query';
-import { createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence } from './drizzle-current-draft-source';
+import { readCurrentDraftSource } from './current-draft-source';
 import {
   convertWorkshopDraftEntry,
   createWorkshopDraftEntry,
@@ -31,7 +31,6 @@ const command = {
   data: { clientRequestId: '01890d57-02d8-7cc1-98a1-123456789aab', characterName: '白雪' },
 };
 let testDatabase: WorkshopPGliteTestDatabase;
-const draftSource = createDrizzleWorkshopAuthoringCurrentDraftSourcePersistence();
 
 function transaction<Result>(run: (tx: WorkshopDatabaseTransaction) => Promise<Result>) {
   return testDatabase.execute((db) => db.transaction(run));
@@ -69,7 +68,7 @@ afterEach(async () => { await testDatabase.close(); });
 describe('quick character creation persistence', () => {
   it('resolves the default published catalog by the containing manifest core version', async () => {
     const created = await transaction((tx) => createWorkshopQuickCharacterDraft(actor, tx, command));
-    const source = await transaction((tx) => draftSource.readCurrentDraftSource(tx, created.draftId));
+    const source = await transaction((tx) => readCurrentDraftSource(tx, created.draftId));
     const manifests = await loadPublishedWorkshopRegistryCardCatalog();
     const componentId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
     const range = source!.draft.dependencies[componentId]!;
@@ -78,7 +77,7 @@ describe('quick character creation persistence', () => {
   });
   it('persists the mode and entry identity, and replays the original draft without catalog access', async () => {
     const created = await create();
-    const source = await transaction((tx) => draftSource.readCurrentDraftSource(tx, created.draftId));
+    const source = await transaction((tx) => readCurrentDraftSource(tx, created.draftId));
     expect(source?.draft.dependencies).toEqual({
       [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]: '^3.0.0',
     });
@@ -97,7 +96,7 @@ describe('quick character creation persistence', () => {
     const usageBefore = await transaction((tx) => tx.select().from(workshopProfileUsage));
     await expect(create(unavailable)).resolves.toEqual(created);
     expect(unavailable).not.toHaveBeenCalled();
-    const reread = await transaction((tx) => draftSource.readCurrentDraftSource(tx, created.draftId));
+    const reread = await transaction((tx) => readCurrentDraftSource(tx, created.draftId));
     expect(reread?.draft.entries[entryId]).toMatchObject({ content: { worldbook: { content: '已编辑的角色正文' } } });
     expect(await transaction((tx) => tx.select().from(workshopProfileUsage))).toEqual(usageBefore);
     const packages = await transaction((tx) => tx.select().from(workshopPackages));
@@ -148,7 +147,7 @@ describe('quick character creation persistence', () => {
 
   it('preserves the only character when callers try collection mutations through ordinary APIs', async () => {
     const created = await create();
-    const source = await transaction((tx) => draftSource.readCurrentDraftSource(tx, created.draftId));
+    const source = await transaction((tx) => readCurrentDraftSource(tx, created.draftId));
     const entryId = Object.keys(source!.draft.entries)[0]!;
     const address = { draftId: created.draftId, expectedRevision: 0 };
     await expect(transaction((tx) => createWorkshopDraftEntry(actor, tx, {
@@ -163,7 +162,7 @@ describe('quick character creation persistence', () => {
     await expect(transaction((tx) => updateWorkshopDraftReadme(actor, tx, {
       schemaVersion: 1, data: { ...address, readme: '隐藏页面不能绕过精简编辑约束' },
     }))).rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
-    expect((await transaction((tx) => draftSource.readCurrentDraftSource(tx, created.draftId)))?.revision).toBe(0);
+    expect((await transaction((tx) => readCurrentDraftSource(tx, created.draftId)))?.revision).toBe(0);
   });
 
   it('keeps ordinary creation in full authoring mode', async () => {

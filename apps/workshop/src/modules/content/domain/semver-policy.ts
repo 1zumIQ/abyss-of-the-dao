@@ -18,8 +18,3 @@ export function hasExplicitPrereleaseComparator(range: string): boolean {
     return parsed !== null && parsed.prerelease.length > 0;
   });
 }
-
-/** Release relationships accept valid ranges that never name prereleases. */
-export function isReleaseOnlySemverRange(range: string): boolean {
-  return semver.validRange(range) !== null && !hasExplicitPrereleaseComparator(range);
-}

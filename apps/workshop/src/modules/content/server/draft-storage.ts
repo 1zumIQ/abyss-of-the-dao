@@ -25,7 +25,7 @@ export type DecodedAuthoringDraft = Readonly<{
   data: AuthoringDraftDataV2;
 }>;
 
-export type PersistedAuthoringDraftIntegrity = Readonly<{
+type PersistedAuthoringDraftIntegrity = Readonly<{
   contentHash: string;
   payloadBytes: number;
 }>;

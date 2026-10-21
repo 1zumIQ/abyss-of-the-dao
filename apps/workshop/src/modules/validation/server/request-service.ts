@@ -33,7 +33,7 @@ export type WorkshopValidationRequestService = Readonly<{
   ) => Promise<SubmitDraftOutcomeV1>;
 }>;
 
-export type WorkshopValidationExecutionDispatcher = Readonly<{
+type WorkshopValidationExecutionDispatcher = Readonly<{
   enqueueValidationRun(validationRunId: string): Promise<void>;
 }>;
 
