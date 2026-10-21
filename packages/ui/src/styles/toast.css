@@ -193,7 +193,7 @@
   }
 
   .c-toaster__actions [data-slot='button'] {
-    min-block-size: 2.75rem;
+    min-block-size: 2.25rem;
   }
 
   /* The touch target reaches into the content padding, so the icon keeps its
