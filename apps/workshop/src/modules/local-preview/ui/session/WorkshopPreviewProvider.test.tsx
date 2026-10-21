@@ -593,7 +593,6 @@ function createTestPreviewSessionPort(
     repair: async () => READY_STATE,
     undo: async () => READY_STATE,
     resetChanges: async () => READY_STATE,
-    hydrateReleaseDocuments: async () => READY_STATE,
     applyDirectSwitch: async () => READY_STATE,
     selectComponent: async () => READY_STATE,
     applyPackageContent: async () => READY_STATE,

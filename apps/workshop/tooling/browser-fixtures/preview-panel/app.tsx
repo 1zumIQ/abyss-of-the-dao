@@ -58,7 +58,6 @@ const preview: WorkshopPreviewPanelContentProps['preview'] = {
     repair: unavailable,
     undo: unavailable,
     resetChanges: unavailable,
-    hydrateReleaseDocuments: unavailable,
     applyDirectSwitch: unavailable,
     applyPackageContent: unavailable,
     prepareTavernApply: unavailable,
