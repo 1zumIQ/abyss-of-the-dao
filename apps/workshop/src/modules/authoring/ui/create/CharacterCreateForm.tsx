@@ -7,12 +7,12 @@ import { Button } from '@daoyuan/ui/button';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@daoyuan/ui/field';
 import { FeedbackHint, InputFeedback } from '@daoyuan/ui/feedback';
 import { InputGroupInput } from '@daoyuan/ui/input-group';
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+import { HelpHint } from '@/modules/shell/ui/HelpHint';
 import { useState, type FormEvent } from 'react';
 
 import { quickCharacterNameSchema, quickCharacterTitle } from '@/modules/authoring/domain/quick-character-contracts';
 import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@/modules/content/domain';
-import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 
 import { createWorkshopCharacter } from '../api/create-character';
 import { presentWorkshopAuthoringFailure } from '../api/request';
@@ -66,9 +66,9 @@ export function CharacterCreateForm() {
         <Field data-invalid={invalid}>
           <div className="flex items-center gap-2">
             <FieldLabel htmlFor="quick-character-name">{translateCopy("charactercreateform.characterName")}</FieldLabel>
-            <WorkshopHelpHint label={translateCopy("charactercreateform.characterWorkTitle")} size="compact">
+            <HelpHint label={translateCopy("charactercreateform.characterWorkTitle")} size="compact">
               {result.success ? translateCopy("charactercreateform.workTitle", { value1: String(quickCharacterTitle(result.data)) }) : translateCopy("charactercreateform.theWorkTitleIsGeneratedFromTheCharacterName")}
-            </WorkshopHelpHint>
+            </HelpHint>
           </div>
           <InputFeedback label={translateCopy("charactercreateform.characterName")} message={invalid ? translateCopy("charactercreateform.enterAValidCharacterNameWithoutColonsOrUnderscores") : null} descriptionId="quick-character-name-error">
             <InputGroupInput
@@ -92,7 +92,7 @@ export function CharacterCreateForm() {
         <p>{translateCopy("charactercreateform.nextAddCharacterContentADescriptionAndImagesThen")}</p>
         <div className="c-package-create-form__actions">
           <Button type="submit" size="lg" disabled={pending}>{pending ? translateCopy("charactercreateform.creating") : translateCopy("charactercreateform.startCreating")}</Button>
-          <FeedbackHint label={translateCopy("charactercreateform.characterCreation")} message={renderedMessage}>{failure ? <WorkshopFailureDetails {...failure} operation="authoring_create_character" /> : null}</FeedbackHint>
+          <FeedbackHint label={translateCopy("charactercreateform.characterCreation")} message={renderedMessage}>{failure ? <FailureDetails {...failure} operation="authoring_create_character" /> : null}</FeedbackHint>
         </div>
       </div>
     </form>

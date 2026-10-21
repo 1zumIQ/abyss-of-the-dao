@@ -9,8 +9,8 @@ import { usePathname } from 'next/navigation';
 import { useMemo, type ReactNode } from 'react';
 
 import {
-  WorkshopNavigationLink,
-} from '@/modules/shell/ui/WorkshopNavigationLink';
+  NavigationLink,
+} from '@/modules/shell/ui/NavigationLink';
 
 import {
   EDITOR_SECTIONS,
@@ -60,14 +60,14 @@ function EditorSectionLink({
   href: ReturnType<typeof draftEditorPath>;
 }) {
   return (
-    <WorkshopNavigationLink
+    <NavigationLink
       className="c-ed-nav__link"
       href={href}
       aria-current={current ? 'page' : undefined}
     >
       {children}
       <EditorSectionNavigationHint />
-    </WorkshopNavigationLink>
+    </NavigationLink>
   );
 }
 

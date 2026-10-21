@@ -18,18 +18,18 @@ import type {
   WorkshopAuthoringDashboardV1,
 } from '@/modules/authoring/domain';
 import {
-  WorkshopNavigationLink,
-} from '@/modules/shell/ui/WorkshopNavigationLink';
+  NavigationLink,
+} from '@/modules/shell/ui/NavigationLink';
 
 import {
-  DashboardCreateAction,
-  DashboardCreateTopbarAction,
-} from './DashboardCreateAction';
-import { PlusIcon } from './DashboardIcons';
-import { getDashboardStatItems, DashboardOverview, type DashboardStatFilter } from './DashboardOverview';
-import { getSortCopy, getTypeCopy, DashboardFilterMenu, type DashboardSort, type DashboardStageFilter, type DashboardTypeFilter } from './DashboardFilterMenu';
-import { getDashboardStageCopy, DASHBOARD_STAGE_OPTIONS } from './DashboardStatusProgress';
-import { DashboardPackageRow } from './DashboardPackageRow';
+  CreateAction,
+  CreateTopbarAction,
+} from './CreateAction';
+import { PlusIcon } from './Icons';
+import { getDashboardStatItems, Overview, type DashboardStatFilter } from './Overview';
+import { getSortCopy, getTypeCopy, FilterMenu, type DashboardSort, type DashboardStageFilter, type DashboardTypeFilter } from './FilterMenu';
+import { getDashboardStageCopy, DASHBOARD_STAGE_OPTIONS } from './StatusProgress';
+import { PackageRow } from './PackageRow';
 import { createModPath } from '../routes';
 
 // Poll only transient validation, submission persistence, approval handoff, and publication stages, matching the read model.
@@ -126,7 +126,7 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
       <MobileShellChrome
         title={translateCopy("authoringdashboard.creationCenter")}
         leadingActions={(
-          <DashboardCreateTopbarAction {...dashboard.permissions} disabled={actionsDisabled} />
+          <CreateTopbarAction {...dashboard.permissions} disabled={actionsDisabled} />
         )}
         search={hasPackages ? {
           label: translateCopy("authoringdashboard.searchWorks"),
@@ -158,11 +158,11 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
             {translateCopy("authoringdashboard.manageYourModsAndDlcEditDraftsTrackReviews")}</p>
         </div>
         <div className="c-page-head__actions">
-          <DashboardCreateAction {...dashboard.permissions} disabled={actionsDisabled} />
+          <CreateAction {...dashboard.permissions} disabled={actionsDisabled} />
         </div>
       </header>
 
-      <DashboardOverview
+      <Overview
         activeStat={activeStat}
         dashboard={dashboard}
         onToggleStat={(stat) => setActiveStat((current) => (current === stat ? null : stat))}
@@ -177,14 +177,14 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
             <div className="c-empty__action">
               {dashboard.permissions.canCreateMod ? (
                 <Button asChild>
-                  <WorkshopNavigationLink href={createModPath}>
+                  <NavigationLink href={createModPath}>
                     {translateCopy("authoringdashboard.createYourFirstMod")}<PlusIcon data-icon="inline-end" />
-                  </WorkshopNavigationLink>
+                  </NavigationLink>
                 </Button>
               ) : null}
               <Button asChild variant="outline">
-                <WorkshopNavigationLink href={publicPageRoute('/workshop')}>
-                  {translateCopy("authoringdashboard.browsePublicDirectory")}</WorkshopNavigationLink>
+                <NavigationLink href={publicPageRoute('/workshop')}>
+                  {translateCopy("authoringdashboard.browsePublicDirectory")}</NavigationLink>
               </Button>
             </div>
           </div>
@@ -201,7 +201,7 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
                 aria-label={translateCopy("authoringdashboard.searchWorks")}
               />
               <InputGroupAddon align="inline-end">
-                <DashboardFilterMenu
+                <FilterMenu
                   onClearFilters={() => {
                     setStageFilter('all');
                     setTypeFilter('all');
@@ -246,7 +246,7 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
                 <span>{translateCopy("authoringdashboard.actions")}</span>
               </div>
               {visiblePackages.map((item) => (
-                <DashboardPackageRow actionsDisabled={actionsDisabled} item={item} key={item.packageRecordId} />
+                <PackageRow actionsDisabled={actionsDisabled} item={item} key={item.packageRecordId} />
               ))}
             </div>
           )}
@@ -270,7 +270,7 @@ function selectedTrailing(selected: boolean) {
   return selected ? <Check aria-hidden="true" /> : undefined;
 }
 
-/** Mobile collapsed-menu items share copy and option contracts with the desktop DashboardFilterMenu. */
+/** Mobile collapsed-menu items share copy and option contracts with the desktop FilterMenu. */
 function buildDashboardMenuItems({
   onClearFilters,
   onSortChange,

@@ -38,8 +38,8 @@ vi.mock('next/link', async () => {
   };
 });
 
-vi.mock('./useWorkshopEmbedMode', () => ({
-  useWorkshopEmbedMode: () => mockEmbedMode(),
+vi.mock('./use-embed-mode', () => ({
+  useEmbedMode: () => mockEmbedMode(),
 }));
 
 vi.mock('./useWorkshopBrowserAuth', () => ({

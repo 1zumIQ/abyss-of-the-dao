@@ -31,7 +31,7 @@ import type {
 import {
   type RegistryTargetV1,
 } from '@/modules/registry/domain';
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+import { HelpHint } from '@/modules/shell/ui/HelpHint';
 
 import {
   getRelationsSection,
@@ -418,8 +418,8 @@ export function RelationsEditor({
       <Field className="c-relations-add__search">
         <div className="c-relations__label-row">
           <FieldLabel htmlFor="relation-search">{translateCopy("relationseditor.searchPublicDirectory")}</FieldLabel>
-          <WorkshopHelpHint label={translateCopy("relationseditor.searchPublicDirectory")} size="compact">
-            {translateCopy("relationseditor.enterAtLeastTwoCharactersDraftsAndContentAwaiting")}</WorkshopHelpHint>
+          <HelpHint label={translateCopy("relationseditor.searchPublicDirectory")} size="compact">
+            {translateCopy("relationseditor.enterAtLeastTwoCharactersDraftsAndContentAwaiting")}</HelpHint>
         </div>
         <div
           className="c-relations-add__search-control"
@@ -518,9 +518,9 @@ export function RelationsEditor({
             <Field>
               <div className="c-relations__label-row">
                 <FieldLabel htmlFor="relation-version">{translateCopy("relationseditor.applicableVersions")}</FieldLabel>
-                <WorkshopHelpHint label={translateCopy("relationseditor.applicableVersions")} size="compact">
+                <HelpHint label={translateCopy("relationseditor.applicableVersions")} size="compact">
                   {mode === 'fixed' ? translateCopy("relationseditor.pinToThisVersion") : translateCopy("relationseditor.generateARangeCompatibleWithThisMajorVersion")}
-                </WorkshopHelpHint>
+                </HelpHint>
               </div>
               <NativeSelect
                 disabled={!editable}
@@ -597,8 +597,8 @@ export function RelationsEditor({
       <header className="c-relations__head">
         <div className="c-relations__title-row">
           <h2 id="relations-title">{translateCopy("relationseditor.dependenciesAndConflicts")}</h2>
-          <WorkshopHelpHint label={translateCopy("relationseditor.dependenciesAndConflicts")}>
-            {translateCopy("relationseditor.dependenciesAreWorksOrComponentsThisWorkRequiresConflicts")}</WorkshopHelpHint>
+          <HelpHint label={translateCopy("relationseditor.dependenciesAndConflicts")}>
+            {translateCopy("relationseditor.dependenciesAreWorksOrComponentsThisWorkRequiresConflicts")}</HelpHint>
         </div>
         {!editable ? <p className="c-relations__description">{translateCopy("relationseditor.theCurrentDraftIsReadOnlyAndCannotBe")}</p> : null}
       </header>

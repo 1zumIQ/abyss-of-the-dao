@@ -21,8 +21,8 @@ import {
 } from '@/modules/registry/ui/client/registry-failure-presentation';
 import { useToast } from '@daoyuan/ui/toast';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
-import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
-import { WorkshopCopyErrorButton } from '@/modules/shell/ui/WorkshopCopyErrorButton';
+import { Notice } from '@/modules/shell/ui/Notice';
+import { CopyErrorButton } from '@/modules/shell/ui/CopyErrorButton';
 import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
 
 import {
@@ -114,7 +114,7 @@ export function PackageIntentRegistryStatus({
         persistent: true,
         actions: <>
           <RefreshActionButton label={t("retry_public_directory")} size="icon-sm" onClick={onRetry} />
-          <WorkshopCopyErrorButton failure={{ failureId, code: 'WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE' }} />
+          <CopyErrorButton failure={{ failureId, code: 'WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE' }} />
         </>,
       });
     } else {
@@ -129,8 +129,8 @@ export function PackageIntentRegistryStatus({
 
   return loading ? (
     <noscript>
-      <WorkshopNotice title={t("current_directory_content_can_be_browsed")}>
-        {t("enable_javascript_to_check_and_adjust_installation_plans")}</WorkshopNotice>
+      <Notice title={t("current_directory_content_can_be_browsed")}>
+        {t("enable_javascript_to_check_and_adjust_installation_plans")}</Notice>
     </noscript>
   ) : null;
 }

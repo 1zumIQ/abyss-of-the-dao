@@ -15,7 +15,7 @@ import {
   type WorkshopAuthoringAssetDescriptorV1,
   type WorkshopAuthoringReadmeReadModelV1,
 } from '@/modules/authoring/domain';
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+import { HelpHint } from '@/modules/shell/ui/HelpHint';
 
 import {
   getReadmeSection,
@@ -160,8 +160,8 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
       <header className="c-readme__head">
         <div className="c-readme__title-row">
           <h2 className="c-readme__title" id="readme-title">README</h2>
-          <WorkshopHelpHint label="README">
-            {translateCopy("readmeeditor.writeTheWorkIntroductionAndInstructionsHereInMarkdown")}</WorkshopHelpHint>
+          <HelpHint label="README">
+            {translateCopy("readmeeditor.writeTheWorkIntroductionAndInstructionsHereInMarkdown")}</HelpHint>
         </div>
         <FeedbackHint label={translateCopy("readmeeditor.readmeSave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />
       </header>

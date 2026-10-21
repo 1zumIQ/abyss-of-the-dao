@@ -5,7 +5,7 @@ import { messages } from '@/modules/review/ui/messages';
 
 import type { ReactNode } from 'react';
 
-import { WorkshopNavigationLink } from '@/modules/shell/ui/WorkshopNavigationLink';
+import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
 
 import { ReviewBadge as Badge } from './display/ReviewBadge';
 import { formatAbsoluteTime, formatRelativeTime } from './display/format';
@@ -34,14 +34,14 @@ export function ReviewQueue({ queue, packageType, pager }: ReviewQueueProps) {
       <div className="c-toolbar">
         <nav className="c-review-filters" aria-label={translateCopy("reviewqueue.reviewTypeFilter")}>
           {availableFilters.map((type) => (
-            <WorkshopNavigationLink
+            <NavigationLink
               aria-current={packageType === type ? 'page' : undefined}
               className="c-review-chip"
               href={reviewQueueFilterPath(type)}
               key={type}
             >
               {type === 'all' ? translateCopy("reviewqueue.all") : typeLabels[type]}
-            </WorkshopNavigationLink>
+            </NavigationLink>
           ))}
         </nav>
         <span className="c-toolbar__spacer" />
@@ -71,11 +71,11 @@ export function ReviewQueue({ queue, packageType, pager }: ReviewQueueProps) {
                 </div>
               </div>
               <div className="c-review-row__actions">
-                <WorkshopNavigationLink
+                <NavigationLink
                   className="c-button c-button--outline"
                   href={reviewSubmissionPagePath(item.submissionId, null)}
                 >
-                  {translateCopy("reviewqueue.openReview")}</WorkshopNavigationLink>
+                  {translateCopy("reviewqueue.openReview")}</NavigationLink>
               </div>
             </li>
           ))}

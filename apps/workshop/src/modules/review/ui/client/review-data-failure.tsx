@@ -9,11 +9,11 @@ import { messages } from '@/modules/review/ui/client/messages';
 import { Button } from '@daoyuan/ui/button';
 import Link from 'next/link';
 import {
-  WorkshopDataFailure,
-} from '@/modules/shell/ui/WorkshopDataFailure';
+  DataFailure,
+} from '@/modules/shell/ui/DataFailure';
 import {
-  WorkshopStaleData,
-} from '@/modules/shell/ui/WorkshopStaleData';
+  StaleData,
+} from '@/modules/shell/ui/StaleData';
 import type { ReactNode } from 'react';
 
 export function ReviewDataFailure({
@@ -35,7 +35,7 @@ export function ReviewDataFailure({
 }>) {
   const translateCopy = useTranslations(messages);
   return (
-    <WorkshopDataFailure
+    <DataFailure
       error={error}
       notFoundWhenMissing={notFoundWhenMissing}
       fallbackTitle={fallbackTitle}
@@ -65,13 +65,13 @@ export function ReviewStaleData({
 }>) {
   const translateCopy = useTranslations(messages);
   return (
-    <WorkshopStaleData
+    <StaleData
       error={error}
       description={translateCopy("reviewstaledata.thisRefreshFailedClaimingDecisionsAndPublicationRetriesAre")}
       legend={translateCopy("reviewstaledata.outdatedReviewDataActionsPaused")}
       onRetry={onRetry}
     >
       {children}
-    </WorkshopStaleData>
+    </StaleData>
   );
 }

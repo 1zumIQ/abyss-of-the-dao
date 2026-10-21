@@ -10,7 +10,7 @@ import { Textarea } from '@daoyuan/ui/textarea';
 import { useEffect } from 'react';
 
 import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@/modules/content/domain';
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+import { HelpHint } from '@/modules/shell/ui/HelpHint';
 
 import { focusEditorElement } from '../navigation';
 
@@ -100,8 +100,8 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
         <div className="c-opening-form__kind">
           <Badge variant="outline">{partial ? translateCopy("openingpresetsworkspace.partialCombination") : translateCopy("openingpresetsworkspace.completeOpening")}</Badge>
           {partial ? (
-            <WorkshopHelpHint label={translateCopy("openingpresetsworkspace.partialCombination")} size="compact">
-              {translateCopy("unselectedFieldsKeepThePlayerSExistingValuesSelecting")}</WorkshopHelpHint>
+            <HelpHint label={translateCopy("openingpresetsworkspace.partialCombination")} size="compact">
+              {translateCopy("unselectedFieldsKeepThePlayerSExistingValuesSelecting")}</HelpHint>
           ) : null}
         </div>
       </header>

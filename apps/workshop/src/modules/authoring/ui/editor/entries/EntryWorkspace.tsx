@@ -27,7 +27,7 @@ import {
   WORKSHOP_IMAGE_NAME_MAX_LENGTH,
   type DraftEntryV1,
 } from '@/modules/content/domain';
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+import { HelpHint } from '@/modules/shell/ui/HelpHint';
 
 import {
   moveByOffset,
@@ -563,8 +563,8 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         <div className="c-entries-head__copy">
           <h2 id="entries-title">{translateCopy("entryworkspace.contentEntries")}</h2>
           <Badge variant="outline">{entries.length}</Badge>
-          <WorkshopHelpHint label={translateCopy("entryworkspace.contentEntries")}>
-            {translateCopy("entryworkspace.manageWorldbookCharacterAndRegexEntriesDragToReorder")}</WorkshopHelpHint>
+          <HelpHint label={translateCopy("entryworkspace.contentEntries")}>
+            {translateCopy("entryworkspace.manageWorldbookCharacterAndRegexEntriesDragToReorder")}</HelpHint>
         </div>
         <div className="c-entries-head__actions">
           <FeedbackStatus

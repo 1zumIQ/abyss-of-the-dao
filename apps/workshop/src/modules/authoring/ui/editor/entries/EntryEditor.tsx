@@ -22,8 +22,8 @@ import { withDefaultCharacterNameKey, withEntryRecursionDisabled } from '@/modul
 import { WORKSHOP_IMAGE_NAME_MAX_LENGTH, type DraftEntryV1 } from '@/modules/content/domain';
 import { ENTRY_RECURSION_ACTIVATION_FINDING_CODE } from '@/modules/content/domain/entry-rules';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
-import { WorkshopNotice } from '@/modules/shell/ui/WorkshopNotice';
+import { HelpHint } from '@/modules/shell/ui/HelpHint';
+import { Notice } from '@/modules/shell/ui/Notice';
 
 import { convertEntry, deleteEntry, getEntry, updateEntry } from '../../api/entries';
 import { presentDraftSaveMessage } from '../../failures';
@@ -274,7 +274,7 @@ export function EntryEditor({
       )}
 
       {authoritativeIssues.length > 0 || localIssues.length > 0 ? (
-        <WorkshopNotice
+        <Notice
           role="status"
           title={
             hasErrors
@@ -320,7 +320,7 @@ export function EntryEditor({
             <p className="c-entries-issues__help">
               {translateCopy("entryeditor.afterFixingIssuesValidateAgainInVersionsAndSubmission")}</p>
           ) : null}
-        </WorkshopNotice>
+        </Notice>
       ) : null}
 
       {variant === 'full' && editable && entry.type === 'character' && entry.content.worldbook.enabled ? (
@@ -344,8 +344,8 @@ export function EntryEditor({
                 {entry.type === 'character' ? translateCopy("entryeditor.characterName") : translateCopy("entryeditor.worldbookName")}
               </FieldLabel>
               {entry.type === 'character' ? (
-                <WorkshopHelpHint label={translateCopy("entryeditor.characterName")} size="compact">
-                  {translateCopy("entryeditor.enterTheCharacterNameDirectlyWithoutColonsOrOr")}</WorkshopHelpHint>
+                <HelpHint label={translateCopy("entryeditor.characterName")} size="compact">
+                  {translateCopy("entryeditor.enterTheCharacterNameDirectlyWithoutColonsOrOr")}</HelpHint>
               ) : null}
             </div>
             <Input
@@ -375,7 +375,7 @@ export function EntryEditor({
             <div className="c-entries-subheading">
               <div className="c-entries-field-label-row">
                 <h4 id={`entry-${initial.entryId}-worldbook`}>{variant === 'single_character' ? translateCopy("entryeditor.characterSettings") : translateCopy("entryeditor.worldbookContent")}</h4>
-                <WorkshopHelpHint label={variant === 'single_character' ? translateCopy("entryeditor.characterSettings") : translateCopy("entryeditor.worldbookContent")} size="compact">{variant === 'single_character' ? translateCopy("entryeditor.describeTheCharacterSIdentityPersonalityHistoryAndOther") : translateCopy("entryeditor.thisContentMatchesKeywordsAndIsInjectedIntoConversations")}</WorkshopHelpHint>
+                <HelpHint label={variant === 'single_character' ? translateCopy("entryeditor.characterSettings") : translateCopy("entryeditor.worldbookContent")} size="compact">{variant === 'single_character' ? translateCopy("entryeditor.describeTheCharacterSIdentityPersonalityHistoryAndOther") : translateCopy("entryeditor.thisContentMatchesKeywordsAndIsInjectedIntoConversations")}</HelpHint>
               </div>
             </div>
             <WorldbookFields

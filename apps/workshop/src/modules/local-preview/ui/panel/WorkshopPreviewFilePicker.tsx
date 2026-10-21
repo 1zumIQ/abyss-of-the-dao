@@ -8,7 +8,7 @@ import { FolderOpen } from 'lucide-react';
 import { useId, type ChangeEvent, type ReactNode } from 'react';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+import { HelpHint } from '@/modules/shell/ui/HelpHint';
 
 import type { EphemeralWorkshopPreviewFileSelection } from './useEphemeralWorkshopPreviewFile';
 import styles from './workshop-preview-panel.module.css';
@@ -73,8 +73,8 @@ export function WorkshopPreviewFilePicker({
             {fileActionLabel}
           </label>
         </Button>
-        <WorkshopHelpHint label={t("json_file")}>
-          {t("sillytavern_character_card_json_up_to_16_mib")}</WorkshopHelpHint>
+        <HelpHint label={t("json_file")}>
+          {t("sillytavern_character_card_json_up_to_16_mib")}</HelpHint>
       </div>
       <input
         accept=".json,application/json"

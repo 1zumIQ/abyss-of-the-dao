@@ -25,7 +25,7 @@ import type {
   LocalPreviewInteractionPackageContentActionV1,
   LocalPreviewInteractionSwitchActionV1,
 } from '@/modules/local-preview/view-model';
-import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
+import { SectionHead } from '@/modules/shell/ui/SectionHead';
 
 import {
   LocalPreviewEntryCard,
@@ -347,7 +347,7 @@ export function LocalPreviewNodeInspector({
       data-empty-entries={node.entries.length === 0 || undefined}
       ref={sectionRef}
     >
-      <WorkshopSectionHead
+      <SectionHead
         className={styles.nodeInspector__head}
         actions={
           <>
