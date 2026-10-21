@@ -4,18 +4,12 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/administration/ui/data/messages';
 
 
-import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';
 
-import {
-  shouldWithdrawWorkshopData,
-  workshopDataAccessKind,
-} from '@/modules/client-data';
+import { shouldWithdrawWorkshopData } from '@/modules/client-data';
 import { StatePanel } from '@daoyuan/ui/state-panel';
-import {
-  WorkshopDataFailure,
-  WorkshopStaleData,
-} from '@/modules/shell/ui';
+import { DataFailure } from '@/modules/shell/ui/DataFailure';
+import { StaleData } from '@/modules/shell/ui/StaleData';
 import { AdministrationReturnActions } from '../admin-page';
 
 /**
@@ -91,20 +85,20 @@ function AdministrationStaleData({
 }>) {
   const translateCopy = useTranslations(messages);
   return (
-    <WorkshopStaleData
+    <StaleData
       error={error}
       description={translateCopy("administrationstaledata.thisRefreshFailedAllAdministrationFormsArePausedTo")}
       legend={translateCopy("administrationstaledata.outdatedAdministrationDataActionsPaused")}
       onRetry={reset}
     >
       {children}
-    </WorkshopStaleData>
+    </StaleData>
   );
 }
 
 export function AdministrationDataFailure({
   error,
-  notFoundWhenMissing = false,
+  notFoundWhenMissing,
   reset,
   returnTo,
 }: Readonly<{
@@ -114,13 +108,10 @@ export function AdministrationDataFailure({
   returnTo: string;
 }>) {
   const translateCopy = useTranslations(messages);
-  if (
-    notFoundWhenMissing
-    && workshopDataAccessKind(error) === 'not_found'
-  ) notFound();
   return (
-    <WorkshopDataFailure
+    <DataFailure
       error={error}
+      notFoundWhenMissing={notFoundWhenMissing}
       forbiddenActions={<AdministrationReturnActions />}
       forbiddenDescription={translateCopy("administrationdatafailure.administrationIsAvailableOnlyToAccountsWithAdministratorPermissions")}
       forbiddenTitle={translateCopy("administrationdatafailure.thisAccountDoesNotHaveAdministratorPermissions")}

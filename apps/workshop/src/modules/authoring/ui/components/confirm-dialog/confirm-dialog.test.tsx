@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
 import { PromptDialog } from './PromptDialog';
 
 function ConfirmHarness({ onConfirm }: { onConfirm: () => void }) {

@@ -605,7 +605,7 @@ The proxy returns 403 `WORKSHOP_ACCESS_DENIED` when Workshop access is paused
 `W/modules/authoring/ui/failures.ts:122`), but the shared read client maps every 403 to
 `forbidden` (`W/modules/client-data/ui/http.ts:123-134`), so an open page whose SWR
 refetch hits the pause shows the caller's "no permission" copy without a Reload button
-(`W/modules/shell/ui/WorkshopDataFailure.tsx:215-218`) and clears cached data
+(`W/modules/shell/ui/DataFailure.tsx`) and clears cached data
 (`http.ts:149`). Aligning reads with mutations changes user-visible copy and cache
 behaviour, so it needs a product decision. Not changed.
 

@@ -15,7 +15,7 @@ import dynamic from 'next/dynamic';
 
 import { WorkshopPreviewFailureNotices } from '@/modules/local-preview/ui/session/WorkshopPreviewFailureNotices';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
-import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
+import { SectionHead } from '@/modules/shell/ui/SectionHead';
 
 import { workshopPreviewSessionStatus } from './presentation';
 import { PanelActions } from './PanelActions';
@@ -116,7 +116,7 @@ export function PreviewPanelContent({
       data-expanded={expanded}
       role="region"
     >
-      <WorkshopSectionHead
+      <SectionHead
         actions={
           <>
             <PanelActions

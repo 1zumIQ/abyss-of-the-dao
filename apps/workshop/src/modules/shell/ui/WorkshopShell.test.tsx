@@ -7,8 +7,8 @@ import { WorkshopShell } from './WorkshopShell';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/workshop', useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 
-vi.mock('./WorkshopHeader', () => ({
-  WorkshopHeader: () => <header>Workshop navigation</header>,
+vi.mock('./Header', () => ({
+  Header: () => <header>Workshop navigation</header>,
 }));
 
 vi.mock('./WorkshopMobileShell', () => ({

@@ -32,9 +32,9 @@ import {
   WorkshopPreviewFailureNotices,
 } from '@/modules/local-preview/ui/session';
 import {
-  useWorkshopEmbedMode,
-} from '@/modules/shell/ui/useWorkshopEmbedMode';
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+  useEmbedMode,
+} from '@/modules/shell/ui/use-embed-mode';
+import { HelpHint } from '@/modules/shell/ui/HelpHint';
 
 import { LocalPreviewInspectionDrawer } from './LocalPreviewInspectionDrawer';
 import styles from './local-preview-workspace.module.css';
@@ -59,8 +59,8 @@ function LocalPreviewPageHeader({
             id="local-preview-page-title"
           >
             {translateCopy("localpreviewpageheader.configuration")}</h1>
-          <WorkshopHelpHint label={translateCopy("localpreviewpageheader.configuration")}>
-            {translateCopy("localpreviewpageheader.selectACharacterCardToViewInstalledContentAnd")}</WorkshopHelpHint>
+          <HelpHint label={translateCopy("localpreviewpageheader.configuration")}>
+            {translateCopy("localpreviewpageheader.selectACharacterCardToViewInstalledContentAnd")}</HelpHint>
         </div>
       </div>
       {action ? (
@@ -197,7 +197,7 @@ export function LocalPreviewWorkspaceView({
   preview: WorkshopPreviewContextValue;
 }>) {
   const selection = useEphemeralFileSelection(preview.actions);
-  const embedMode = useWorkshopEmbedMode();
+  const embedMode = useEmbedMode();
 
   useEffect(() => {
     void preview.actions.start();

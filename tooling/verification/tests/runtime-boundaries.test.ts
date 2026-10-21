@@ -366,9 +366,9 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     group: 'G6',
     boundary: 'route-facing Review clients avoid broad barrels, Tavern, and editor UI',
     entryFiles: [
-      'apps/workshop/src/modules/review/ui/data/ReviewQueueData.tsx',
-      'apps/workshop/src/modules/review/ui/data/ReviewSubmissionData.tsx',
-      'apps/workshop/src/modules/review/ui/data/ReviewPublicationData.tsx',
+      'apps/workshop/src/modules/review/ui/data/QueueData.tsx',
+      'apps/workshop/src/modules/review/ui/data/SubmissionData.tsx',
+      'apps/workshop/src/modules/review/ui/data/PublicationData.tsx',
       'apps/workshop/src/app/workshop/[locale]/(site)/(private)/review/error.tsx',
     ],
     forbiddenFiles: [
@@ -377,7 +377,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/review/ui/client/index.ts',
       'apps/workshop/src/modules/review/ui/data/index.ts',
       'apps/workshop/src/modules/review/ui/index.ts',
-      'apps/workshop/src/modules/shell/ui/WorkshopTavernSessionControls.tsx',
+      'apps/workshop/src/modules/shell/ui/TavernSessionControls.tsx',
       'apps/workshop/src/modules/shell/ui/WorkshopTavernLauncher.tsx',
     ],
     forbiddenImports: [

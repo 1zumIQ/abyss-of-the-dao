@@ -1,4 +1,4 @@
-import { WorkshopMutationError } from '@/modules/shell/ui';
+import { WorkshopMutationError } from '@/modules/shell/ui/client-http';
 
 export const WORKSHOP_MUTATION_OUTCOME_MISMATCH =
   'MUTATION_OUTCOME_MISMATCH' as const;

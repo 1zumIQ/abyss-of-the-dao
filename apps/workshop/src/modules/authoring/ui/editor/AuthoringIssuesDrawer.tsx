@@ -9,8 +9,8 @@ import { Button } from '@daoyuan/ui/button';
 import { useMemo, useState } from 'react';
 
 import {
-  WorkshopNavigationLink,
-} from '@/modules/shell/ui/WorkshopNavigationLink';
+  NavigationLink,
+} from '@/modules/shell/ui/NavigationLink';
 import {
   WorkshopDrawer,
   WorkshopDrawerClose,
@@ -123,12 +123,12 @@ function IssueRow({ draftId, issue }: { draftId: string; issue: AuthoringIssue }
       </div>
       <p className="c-ed-issues__message">{issue.message}</p>
       <WorkshopDrawerClose asChild>
-        <WorkshopNavigationLink
+        <NavigationLink
           className="c-ed-issues__link"
           href={validationLocatorPath(draftId, issue.locator)}
         >
           {translateCopy("issuerow.goTo", { value1: locatorLinkLabel(issue.locator, locale) })}
-        </WorkshopNavigationLink>
+        </NavigationLink>
       </WorkshopDrawerClose>
     </li>
   );

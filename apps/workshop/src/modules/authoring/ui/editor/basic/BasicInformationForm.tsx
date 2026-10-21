@@ -24,7 +24,7 @@ import {
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
 } from '@/modules/content/domain';
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+import { HelpHint } from '@/modules/shell/ui/HelpHint';
 
 import { getBasicSection, saveBasicSection } from '../../api/basic';
 import { presentDraftSaveMessage } from '../../failures';
@@ -156,8 +156,8 @@ export function BasicInformationForm({
       <header className="c-basic-head">
         <div className="c-basic-head__title">
           <h2 id="basic-title">{translateCopy("basicinformationform.basicInformation")}</h2>
-          <WorkshopHelpHint label={translateCopy("basicinformationform.basicInformation")}>
-            {translateCopy("basicinformationform.enterAWorkNameVersionAndDescriptionForReaders")}</WorkshopHelpHint>
+          <HelpHint label={translateCopy("basicinformationform.basicInformation")}>
+            {translateCopy("basicinformationform.enterAWorkNameVersionAndDescriptionForReaders")}</HelpHint>
         </div>
         <FeedbackHint label={translateCopy("basicinformationform.basicInformationSave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />
       </header>
@@ -182,8 +182,8 @@ export function BasicInformationForm({
           <Field data-invalid={versionError !== null}>
             <div className="c-basic__label-group">
               <FieldLabel htmlFor="draft-version">{translateCopy("basicinformationform.version")}</FieldLabel>
-              <WorkshopHelpHint label={translateCopy("basicinformationform.version")} size="compact">
-                {translateCopy("basicinformationform.useThreeNumericPartsSuchAs120")}</WorkshopHelpHint>
+              <HelpHint label={translateCopy("basicinformationform.version")} size="compact">
+                {translateCopy("basicinformationform.useThreeNumericPartsSuchAs120")}</HelpHint>
             </div>
             <InputFeedback label={translateCopy("basicinformationform.version")} message={versionError} descriptionId="draft-version-error">
               <InputGroupInput
@@ -206,8 +206,8 @@ export function BasicInformationForm({
               <div className="c-basic__label-row">
                 <div className="c-basic__label-group">
                   <FieldLabel htmlFor="draft-display-name">{translateCopy("basicinformationform.workName")}</FieldLabel>
-                  <WorkshopHelpHint label={translateCopy("basicinformationform.workName")} size="compact">
-                    {translateCopy("basicinformationform.shownInTheDirectoryAndWorkDetailsYouCan")}</WorkshopHelpHint>
+                  <HelpHint label={translateCopy("basicinformationform.workName")} size="compact">
+                    {translateCopy("basicinformationform.shownInTheDirectoryAndWorkDetailsYouCan")}</HelpHint>
                 </div>
                 <span className="c-basic__count">{value.displayName.length} / {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}</span>
               </div>
@@ -229,9 +229,9 @@ export function BasicInformationForm({
             <div className="c-basic__label-row">
               <div className="c-basic__label-group">
                 <FieldLabel htmlFor="draft-summary">{translateCopy("basicinformationform.shortDescription")}</FieldLabel>
-                <WorkshopHelpHint label={translateCopy("basicinformationform.shortDescription")} size="compact">
+                <HelpHint label={translateCopy("basicinformationform.shortDescription")} size="compact">
                   {variant === 'full' ? translateCopy("basicinformationform.brieflyDescribeTheWorkForDirectoryCardsAddA") : translateCopy("basicinformationform.introduceThisCharacterInOneSentence")}
-                </WorkshopHelpHint>
+                </HelpHint>
               </div>
               <span className="c-basic__count">{value.summary.length} / {WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}</span>
             </div>

@@ -19,7 +19,7 @@ vi.mock('@/modules/shell/ui/useWorkshopBrowserAuth', () => ({
 const facade = {
   fetchConsumer: auth.fetchConsumer,
 };
-vi.mock('@/modules/shell/ui/WorkshopLoginAction', () => ({ WorkshopLoginAction: ({ children }: { children: ReactNode }) => <button>{children}</button> }));
+vi.mock('@/modules/shell/ui/LoginAction', () => ({ LoginAction: ({ children }: { children: ReactNode }) => <button>{children}</button> }));
 vi.mock('@daoyuan/catalog/embed/ui/modal-bridge', () => ({ EmbedModalBridge: ({ children }: { children: ReactNode }) => children }));
 vi.mock('./WorkshopModalContent', () => ({ WorkshopModalContent: ({ asset }: { asset: { data: { document: { displayName: string } } } }) => <h1>{asset.data.document.displayName}</h1> }));
 vi.mock('@daoyuan/catalog/embed/ui/status', () => ({ EmbedStatus: ({ title, action }: { title: string; action?: ReactNode }) => <><h1>{title}</h1>{action}</> }));

@@ -4,8 +4,8 @@ import { messages } from '@/modules/authoring/ui/editor/messages';
 import { Button } from '@daoyuan/ui/button';
 
 import {
-  WorkshopNavigationLink,
-} from '@/modules/shell/ui/WorkshopNavigationLink';
+  NavigationLink,
+} from '@/modules/shell/ui/NavigationLink';
 
 import { authoringDashboardPath } from '../routes';
 
@@ -42,16 +42,16 @@ export function EditorBackLink({ appearance = 'link', className }: EditorBackLin
   if (appearance === 'ghost') {
     return (
       <Button asChild className={className} size="sm" variant="ghost">
-        <WorkshopNavigationLink href={authoringDashboardPath} aria-label={translateCopy("drafteditormobilechrome.returnToCreationCenter")}>
+        <NavigationLink href={authoringDashboardPath} aria-label={translateCopy("drafteditormobilechrome.returnToCreationCenter")}>
           {content}
-        </WorkshopNavigationLink>
+        </NavigationLink>
       </Button>
     );
   }
 
   return (
-    <WorkshopNavigationLink className={className} href={authoringDashboardPath} aria-label={translateCopy("drafteditormobilechrome.returnToCreationCenter")}>
+    <NavigationLink className={className} href={authoringDashboardPath} aria-label={translateCopy("drafteditormobilechrome.returnToCreationCenter")}>
       {content}
-    </WorkshopNavigationLink>
+    </NavigationLink>
   );
 }

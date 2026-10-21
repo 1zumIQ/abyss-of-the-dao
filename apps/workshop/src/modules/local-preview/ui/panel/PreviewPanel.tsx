@@ -11,7 +11,7 @@ import {
   useWorkshopPreview,
   type WorkshopPreviewContextValue,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
-import { useWorkshopEmbedMode } from '@/modules/shell/ui/useWorkshopEmbedMode';
+import { useEmbedMode } from '@/modules/shell/ui/use-embed-mode';
 
 import { isWorkshopConfigurationPath } from './presentation';
 import { PreviewPanelContent } from './PreviewPanelContent';
@@ -31,7 +31,7 @@ type PanelState = Readonly<{
 export function PreviewPanel() {
   const pathname = publicPathname(usePathname() ?? '', '/workshop');
   const preview = useWorkshopPreview();
-  const embedMode = useWorkshopEmbedMode();
+  const embedMode = useEmbedMode();
   const isConfiguration = isWorkshopConfigurationPath(pathname);
   const [panelState, setPanelState] = useState<PanelState>(() => ({
     expanded: preview.state.packageIntentDirection === 'install',

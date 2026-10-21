@@ -27,7 +27,7 @@ export class WorkshopBrowserJsonResponseTooLargeError extends Error {
   }
 }
 
-type EncodedWorkshopBrowserJson<Value> = Readonly<{
+export type EncodedWorkshopBrowserJson<Value> = Readonly<{
   value: Value;
   json: string;
   byteLength: number;
