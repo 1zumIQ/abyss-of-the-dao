@@ -89,17 +89,6 @@ const validationExecutionFiles = [
   'apps/workshop/src/modules/validation/server/runner.ts',
 ] as const;
 
-const validationRuleDefinitionFiles = [
-  'apps/workshop/src/modules/validation/server/rules/archive-closure.ts',
-  'apps/workshop/src/modules/validation/server/rules/character-injection-dependency.ts',
-  'apps/workshop/src/modules/validation/server/rules/entries.ts',
-  'apps/workshop/src/modules/validation/server/rules/identity-semver.ts',
-  'apps/workshop/src/modules/validation/server/rules/index.ts',
-  'apps/workshop/src/modules/validation/server/rules/relations.ts',
-  'apps/workshop/src/modules/validation/server/rules/resources.ts',
-  'apps/workshop/src/modules/validation/server/rules/schema.ts',
-] as const;
-
 const oldAuthoringAggregateFiles = [
   'apps/workshop/src/modules/authoring/server/request-service.ts',
   'apps/workshop/src/modules/authoring/server/runtime.ts',
@@ -205,12 +194,10 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/workshop/api/drafts/[draftId]/validation-runs/route.ts',
       'apps/workshop/src/app/workshop/api/drafts/[draftId]/submissions/route.ts',
     ],
-    // Promotion re-checks candidates through shared resource analysis under
-    // rules/, so this case forbids the rule definitions rather than the folder.
     forbiddenFiles: [
       'apps/workshop/src/modules/validation/server/active-ruleset.ts',
       'apps/workshop/src/modules/validation/server/execution-runtime.ts',
-      ...validationRuleDefinitionFiles,
+      'apps/workshop/src/modules/validation/server/rules/',
       'apps/workshop/src/modules/validation/workflow/',
     ],
   },
