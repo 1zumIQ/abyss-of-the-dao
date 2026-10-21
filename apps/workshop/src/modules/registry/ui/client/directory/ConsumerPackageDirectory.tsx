@@ -16,7 +16,7 @@ import { useDirectoryOrderPending, useDirectorySortedItems } from './use-directo
 import { usePackageDownloadCounts } from '../use-package-download-counts';
 import { VirtualizedPackageGrid } from './VirtualizedPackageGrid';
 
-export interface ConsumerPackageDirectoryProps<
+interface ConsumerPackageDirectoryProps<
   Item extends PublicPackageListItemV1 = PublicPackageListItemV1,
 > {
   items: readonly Item[];

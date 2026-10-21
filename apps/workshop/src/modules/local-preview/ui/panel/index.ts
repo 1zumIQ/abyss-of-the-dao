@@ -1,36 +1,36 @@
 'use client';
 
 export {
-  WorkshopPreviewActions,
-  type WorkshopPreviewActionsProps,
-} from './WorkshopPreviewActions';
+  PanelActions,
+  type PanelActionsProps,
+} from './PanelActions';
 export {
-  WorkshopPreviewFilePicker,
-  type WorkshopPreviewFilePickerProps,
-} from './WorkshopPreviewFilePicker';
+  LocalFilePicker,
+  type LocalFilePickerProps,
+} from './LocalFilePicker';
 export {
-  WorkshopPreviewGraphExplorer,
-  type WorkshopPreviewGraphExplorerProps,
-} from './WorkshopPreviewGraphExplorer';
+  GraphExplorer,
+  type GraphExplorerProps,
+} from './GraphExplorer';
 export {
-  WorkshopPreviewGraphSurface,
-  type WorkshopPreviewGraphSurfaceProps,
-} from './WorkshopPreviewGraphSurface';
-export { WorkshopPreviewPanel } from './WorkshopPreviewPanel';
+  GraphSurface,
+  type GraphSurfaceProps,
+} from './GraphSurface';
+export { PreviewPanel } from './PreviewPanel';
 export {
-  WorkshopTavernSnapshotPicker,
-  type WorkshopTavernSnapshotPickerRenderProps,
-} from './WorkshopTavernSnapshotPicker';
+  TavernSnapshotPicker,
+  type TavernSnapshotPickerRenderProps,
+} from './TavernSnapshotPicker';
 export {
-  WorkshopPreviewPanelContent,
-  type WorkshopPreviewPanelContentProps,
-} from './WorkshopPreviewPanelContent';
+  PreviewPanelContent,
+  type PreviewPanelContentProps,
+} from './PreviewPanelContent';
 export {
   isWorkshopConfigurationPath,
   workshopPreviewHeaderStats,
 } from './presentation';
 export {
-  useEphemeralWorkshopPreviewFile,
-  type EphemeralWorkshopPreviewFileSelection,
-} from './useEphemeralWorkshopPreviewFile';
+  useEphemeralFileSelection,
+  type EphemeralFileSelection,
+} from './useEphemeralFileSelection';
 export { useRepairFeedback } from './useRepairFeedback';

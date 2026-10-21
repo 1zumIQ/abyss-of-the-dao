@@ -124,7 +124,7 @@ export type WorkshopPreviewSessionFactory =
   () => WorkshopPreviewSessionPort | Promise<WorkshopPreviewSessionPort>;
 
 
-export type WorkshopPreviewPageLifecycleTarget = Readonly<{
+type WorkshopPreviewPageLifecycleTarget = Readonly<{
   addEventListener(
     type: 'pagehide',
     listener: (event: PageTransitionEvent) => void,

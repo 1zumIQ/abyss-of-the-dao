@@ -28,7 +28,7 @@ export interface LightboxImage {
   height?: number;
 }
 
-export interface ImageLightboxProps {
+interface ImageLightboxProps {
   /**
  * Full-inventory image slots; null disables navigation to unloaded neighbors. The current index must be loaded,
  * and the caller fills missing pages promptly.

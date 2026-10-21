@@ -10,7 +10,7 @@ import {
   sessionHistoryMarker,
 } from '@/platform/browser/session-history';
 
-export interface ConsumerBackLinkProps {
+interface ConsumerBackLinkProps {
   /** Fallback destination when this session has no preceding entry, including direct detail-page visits. */
   fallbackHref: Route;
   children: ReactNode;

@@ -94,11 +94,11 @@ type CompiledSolverInput = Readonly<{
   relationRanges: ReadonlyMap<string, string>;
 }>;
 
-export type LocalPreviewResolverExecutionMetricsV1 = LocalPreviewSolverMetricsV1 & Readonly<{
+type LocalPreviewResolverExecutionMetricsV1 = LocalPreviewSolverMetricsV1 & Readonly<{
   wasmMemoryByteLength: number | null;
 }>;
 
-export type LocalPreviewResolverDetailedResultV1 = Readonly<{
+type LocalPreviewResolverDetailedResultV1 = Readonly<{
   result: LocalPreviewResolutionResultV1;
   reasons: readonly LocalPreviewResolutionReasonV1[];
   metrics: LocalPreviewResolverExecutionMetricsV1 | null;

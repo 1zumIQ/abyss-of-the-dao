@@ -215,7 +215,7 @@ const currentPreviewWorkerRequestDataSchema = z.union([
  * Browser-local resolution accepts a bounded Tavern snapshot directly. The
  * snapshot bytes retain their own independently versioned decoder.
  */
-export const workshopPreviewWorkerCurrentRequestDataSchema = z.union([
+const workshopPreviewWorkerCurrentRequestDataSchema = z.union([
   currentPreviewWorkerRequestDataSchema,
   z.discriminatedUnion('kind', [
     z.object({
@@ -320,7 +320,7 @@ const failureCorrelationShape = {
   exception: z.instanceof(Error).optional(),
 };
 
-export const workshopPreviewWorkerCurrentFailureSchema = z.discriminatedUnion(
+const workshopPreviewWorkerCurrentFailureSchema = z.discriminatedUnion(
   'category',
   [
     z.object({
@@ -375,7 +375,7 @@ export function mapLocalSnapshotDecodeErrorToWorkerFailure(
   });
 }
 
-export const workshopPreviewWorkerCurrentResponseDataSchema =
+const workshopPreviewWorkerCurrentResponseDataSchema =
   z.discriminatedUnion('kind', [
     z.object({
       ...actionMetadataShape,

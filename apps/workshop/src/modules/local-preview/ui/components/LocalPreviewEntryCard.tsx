@@ -22,7 +22,7 @@ import {
 } from './entry-presentation';
 import styles from './local-preview-inspector.module.css';
 
-export interface LocalPreviewEntryCardProps {
+interface LocalPreviewEntryCardProps {
   entry: LocalPreviewInteractionEntryV1;
   ownerKind: 'component' | 'package';
   /** Disable mutation actions while checks or another mutation are pending. */

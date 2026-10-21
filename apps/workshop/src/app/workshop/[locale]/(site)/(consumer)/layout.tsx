@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react';
 
 import {
-  WorkshopPreviewPanel,
-} from '@/modules/local-preview/ui/panel/WorkshopPreviewPanel';
+  PreviewPanel,
+} from '@/modules/local-preview/ui/panel/PreviewPanel';
+import {
+  RegistryActionsProvider,
+} from '@/modules/local-preview/ui/session/RegistryActionsProvider';
 import {
   WorkshopPreviewProvider,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
@@ -19,8 +22,8 @@ export default function WorkshopConsumerLayout({ children }: Readonly<{
   return (
     <WorkshopConsumerRegistryProvider>
       <WorkshopPreviewProvider>
-        {children}
-        <WorkshopPreviewPanel />
+        <RegistryActionsProvider>{children}</RegistryActionsProvider>
+        <PreviewPanel />
       </WorkshopPreviewProvider>
     </WorkshopConsumerRegistryProvider>
   );

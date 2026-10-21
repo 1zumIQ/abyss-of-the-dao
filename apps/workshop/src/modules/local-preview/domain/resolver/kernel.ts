@@ -10,7 +10,7 @@ export const localPreviewSolverFailureStages = [
   'output-validation',
 ] as const;
 
-export type LocalPreviewSolverFailureStage =
+type LocalPreviewSolverFailureStage =
   typeof localPreviewSolverFailureStages[number];
 
 /**

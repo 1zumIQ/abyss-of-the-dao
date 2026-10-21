@@ -22,7 +22,7 @@ export type ConsumerPackageSelection = Omit<
 
 export type PackageInstallActionIcon = 'pin' | 'pin-off' | 'update';
 
-export type PackageInstallPrimaryAction = Readonly<{
+type PackageInstallPrimaryAction = Readonly<{
   label: string;
   icon: PackageInstallActionIcon | null;
   /** null marks a display-only primary that only shows the current state. */
@@ -37,7 +37,7 @@ export type PackageInstallSecondaryAction = Readonly<{
   tone: 'outline' | 'ghost';
 }>;
 
-export type PackageInstallViewModel = Readonly<{
+type PackageInstallViewModel = Readonly<{
   statusText: string;
   primary: PackageInstallPrimaryAction | null;
   secondary: readonly PackageInstallSecondaryAction[];

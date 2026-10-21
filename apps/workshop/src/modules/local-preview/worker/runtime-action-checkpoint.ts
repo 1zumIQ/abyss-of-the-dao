@@ -38,12 +38,12 @@ export type WorkshopPreviewProposalUndo = Readonly<{
   intent: WorkshopPreviewPackageIntentUndo | null;
 }>;
 
-export type WorkshopPreviewDirectIntentUndo =
+type WorkshopPreviewDirectIntentUndo =
   WorkshopPreviewPackageIntentUndo & Readonly<{
     kind: 'direct-intent';
   }>;
 
-export type WorkshopPreviewPackageContentUndo = Readonly<{
+type WorkshopPreviewPackageContentUndo = Readonly<{
   kind: 'package-content';
   key: string;
   previousPackageContent: LocalPreviewPackageContentStateV1;
@@ -73,7 +73,7 @@ export type WorkshopPreviewWorkerActionCheckpoint = Readonly<{
   lastStableProjection: LocalPreviewProjectionV1;
 }>;
 
-export type WorkshopPreviewWorkerCheckpointSource = Readonly<{
+type WorkshopPreviewWorkerCheckpointSource = Readonly<{
   sessionEpoch: number;
   readOnly: boolean;
   snapshot: LocalSnapshotV1 | null;

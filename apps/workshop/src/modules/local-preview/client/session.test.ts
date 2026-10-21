@@ -45,7 +45,7 @@ import {
   createWorkshopPreviewRegistryResourceBytesPort,
 } from './release-document-fetch';
 import {
-  WORKSHOP_PREVIEW_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS,
+  RELEASE_DOCUMENT_DEADLINE_MS,
   WorkshopPreviewReleaseDocumentReadError,
   WorkshopPreviewSession,
   type WorkshopPreviewLifecycleTarget,
@@ -1470,7 +1470,7 @@ describe('Workshop preview client session', () => {
     await vi.waitFor(() => {
       expect(scheduleTimeout).toHaveBeenCalledWith(
         expect.any(Function),
-        WORKSHOP_PREVIEW_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS,
+        RELEASE_DOCUMENT_DEADLINE_MS,
       );
     });
 
