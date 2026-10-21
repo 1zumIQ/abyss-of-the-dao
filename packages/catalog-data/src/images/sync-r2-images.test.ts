@@ -5,20 +5,22 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   IMAGE_ASSET_MANIFEST_SCHEMA_VERSION,
-  buildImageAssetKey,
   createImageAssetManifest,
   createImageProfileFingerprint,
   decodeImageAssetManifest,
-  decodeImageAssetManifestForSync,
   encodeImageAssetManifest,
+  type ImageAssetManifest,
+  type ImageAssetManifestEntry,
+} from './image-manifest';
+import {
+  buildImageAssetKey,
+  decodeImageAssetManifestForSync,
   groupEntriesBySourceUrl,
   readSourceImageEntries,
   selectHashPrefix,
   syncImageAssets,
   transformImageVariants,
   type ImageAssetUpload,
-  type ImageAssetManifest,
-  type ImageAssetManifestEntry,
   type SourceImageEntry,
 } from './sync-r2-images';
 import { DAOYUAN_CDN_ORIGIN } from './image-providers/daoyuan-cdn';
