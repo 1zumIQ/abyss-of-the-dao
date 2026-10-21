@@ -18,7 +18,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md"],
       "env": ["CI", "NODE_ENV", "SOURCE_DATE_EPOCH", "VERCEL_ENV"],
       "passThroughEnv": [
         "APPLAUSE_ALLOWED_ORIGINS",
@@ -65,13 +65,13 @@
     },
     "build:data": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md"],
       "env": ["CI", "NODE_ENV", "SOURCE_DATE_EPOCH"],
       "outputs": ["generated/**"]
     },
     "build:script": {
       "dependsOn": ["^build"],
-      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md"],
       "env": [
         "CI",
         "DAOYUAN_SENTRY_SOURCE_MAPS",
@@ -179,6 +179,7 @@
         "!**/.claude/**",
         "!**/AGENTS.md",
         "!**/CLAUDE.md",
+        "!**/README.md",
         "!**/__fixtures__/**",
         "!**/__tests__/**",
         "!**/*.test.*",
@@ -196,9 +197,15 @@
         "!**/.claude/**",
         "!**/AGENTS.md",
         "!**/CLAUDE.md",
+        "!**/README.md",
         "$TURBO_ROOT$/eslint.config.mjs",
         "$TURBO_ROOT$/tooling/verification/eslint.config.mjs",
-        "$TURBO_ROOT$/tooling/verification/module-boundaries/**",
+        "$TURBO_ROOT$/tooling/verification/module-boundaries/config.ts",
+        "$TURBO_ROOT$/tooling/verification/module-boundaries/app-entries.ts",
+        "$TURBO_ROOT$/tooling/verification/module-boundaries/package-entries.ts",
+        "$TURBO_ROOT$/tooling/verification/module-boundaries/resolver.ts",
+        "$TURBO_ROOT$/tooling/verification/module-boundaries/eslint-plugin.mjs",
+        "$TURBO_ROOT$/tooling/verification/module-boundaries/import-policy.ts",
         "$TURBO_ROOT$/tsconfig.json",
         "$TURBO_ROOT$/apps/*/package.json",
         "$TURBO_ROOT$/packages/*/package.json",
@@ -215,6 +222,7 @@
         "!**/.claude/**",
         "!**/AGENTS.md",
         "!**/CLAUDE.md",
+        "!**/README.md",
         "$TURBO_ROOT$/packages/config/tsconfig/**"
       ]
     },
@@ -226,6 +234,7 @@
         "!**/.claude/**",
         "!**/AGENTS.md",
         "!**/CLAUDE.md",
+        "!**/README.md",
         "$TURBO_ROOT$/packages/config/testing/**"
       ]
     },

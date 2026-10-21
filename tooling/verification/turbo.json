@@ -2,9 +2,13 @@
   "$schema": "https://turborepo.com/schema.json",
   "extends": ["//"],
   "tasks": {
+    "transit": {
+      "inputs": ["$TURBO_EXTENDS$", "!module-boundaries/cli.ts"]
+    },
     "test:unit": {
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!**/README.md",
         "$TURBO_ROOT$/.husky/*",
         "$TURBO_ROOT$/eslint.config.mjs",
         "$TURBO_ROOT$/package.json",
@@ -29,6 +33,7 @@
         "!$TURBO_ROOT$/**/*.tsbuildinfo",
         "!$TURBO_ROOT$/**/AGENTS.md",
         "!$TURBO_ROOT$/**/CLAUDE.md",
+        "!$TURBO_ROOT$/**/README.md",
         "!$TURBO_ROOT$/**/dist/**",
         "!$TURBO_ROOT$/**/next-env.d.ts",
         "!$TURBO_ROOT$/**/node_modules/**",
@@ -60,6 +65,7 @@
         "$TURBO_ROOT$/tooling/verification/module-boundaries/**",
         "$TURBO_ROOT$/tooling/verification/package.json",
         "$TURBO_ROOT$/tooling/verification/tsconfig.json",
+        "!$TURBO_ROOT$/**/README.md",
         "!$TURBO_ROOT$/**/__fixtures__/**",
         "!$TURBO_ROOT$/**/__tests__/**",
         "!$TURBO_ROOT$/**/*.test.{ts,tsx,mts,cts,js,jsx,mjs,cjs}",
