@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopAuthoringError } from '@/modules/authoring/domain/contracts';
 import type { WorkshopAuthoringRequestService } from '@/modules/authoring/server/request-service';
 import type { SanitizedWorkshopFailure } from '@/platform/observability';
 import { reportWorkshopServerFailure } from '@/platform/observability/server';
@@ -41,7 +40,6 @@ function serviceWith(
   };
   return {
     createNextVersionDraft: unused,
-    updateRelations: unused,
     renameAsset: unused,
     deleteAsset: unused,
     deleteCover: unused,
@@ -133,44 +131,6 @@ describe('Workshop authoring HTTP handlers', () => {
     expect(createNextVersionDraft).toHaveBeenCalledWith(
       request,
       { schemaVersion: 1, data: { clientRequestId, packageRecordId } },
-      environment,
-    );
-  });
-
-  it('passes relation CAS data and maps stale writes to 409', async () => {
-    const updateRelations = vi.fn<WorkshopAuthoringRequestService['updateRelations']>(
-      async () => {
-        throw new WorkshopAuthoringError('DRAFT_REVISION_CONFLICT', 'private DB detail');
-      },
-    );
-    const handlers = createWorkshopAuthoringHttpHandlers({
-      getRequestService: () => serviceWith({ updateRelations }),
-      environment,
-    });
-    const request = requestWith('PUT', `/workshop/api/drafts/${draftId}/relations`, {
-      schemaVersion: 1,
-      data: {
-        expectedRevision: 2,
-        dependencies: { 'dlc:daoyuan.snow': '^1.0.0' },
-        conflicts: {},
-      },
-    });
-
-    const response = await handlers.updateRelations(request, parameters({ draftId }));
-
-    expect(response.status).toBe(409);
-    await expect(response.text()).resolves.not.toContain('DB');
-    expect(updateRelations).toHaveBeenCalledWith(
-      request,
-      {
-        schemaVersion: 1,
-        data: {
-          draftId,
-          expectedRevision: 2,
-          dependencies: { 'dlc:daoyuan.snow': '^1.0.0' },
-          conflicts: {},
-        },
-      },
       environment,
     );
   });
