@@ -16,7 +16,7 @@ import { compareBinaryText } from '@/modules/resolution/domain';
 import {
   encodeSubmissionContent,
 } from './canonical';
-import { analyzeSnapshotResourceReferences } from './rules/resource-analysis';
+import { analyzeSnapshotResourceReferences } from './resource-analysis';
 
 export type ValidatedSubmissionContentProjection =
   | Readonly<{ success: true; data: SubmissionContentDataV2 }>
