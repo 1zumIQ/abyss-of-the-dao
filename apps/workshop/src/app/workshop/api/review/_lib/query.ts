@@ -6,10 +6,7 @@ import {
   reviewQueueCursorSchemaV1,
   type ListReviewQueueQueryV1,
 } from '@/modules/review/domain';
-import {
-  decodeCanonicalCursor,
-  encodeCanonicalCursor,
-} from '@/app/workshop/api/_lib/canonical-cursor';
+import { decodeCanonicalCursor } from '@/app/workshop/api/_lib/canonical-cursor';
 import { z } from 'zod';
 
 const LIMIT_PATTERN = /^(?:[1-9]|[1-9]\d|100)$/u;
@@ -19,17 +16,6 @@ const allowedReviewQueueQueryKeySchema = z.enum([
   'cursor',
   'limit',
 ]);
-
-type ReviewQueueCursor = NonNullable<ListReviewQueueQueryV1['data']['cursor']>;
-
-export function encodeWorkshopReviewQueueCursor(cursor: ReviewQueueCursor): string {
-  const parsed = listReviewQueueQuerySchemaV1.parse({
-    schemaVersion: WorkshopReviewProtocolSchemaVersion,
-    data: { cursor },
-  }).data.cursor;
-  if (parsed === null) throw new TypeError('Review queue cursor is required');
-  return encodeCanonicalCursor(parsed, reviewQueueCursorSchemaV1);
-}
 
 export function parseWorkshopReviewQueueQuery(
   request: Request,

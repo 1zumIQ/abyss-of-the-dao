@@ -19,7 +19,3 @@ export class WorkshopRegistryError extends Error {
     this.name = 'WorkshopRegistryError';
   }
 }
-
-export type WorkshopRegistryErrorCode = z.infer<
-  typeof workshopRegistryErrorCodeSchema
->;

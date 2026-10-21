@@ -2,10 +2,6 @@ import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyua
 import {
   workshopModalAssetCodecV4,
 } from '@daoyuan/catalog/modal/asset';
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
@@ -48,7 +44,7 @@ const RELEASE_ASSET_PREVIEW_ITEMS = 50;
 export const CONSUMER_RELEASE_ENTRY_PAGE_ITEMS = 80;
 export const CONSUMER_RELEASE_ASSET_PAGE_ITEMS = 50;
 export const CONSUMER_RELEASE_STYLE_PAGE_ITEMS = 80;
-export const CONSUMER_RELEASE_TEXT_PAGE_BYTES = 64 * 1024;
+const CONSUMER_RELEASE_TEXT_PAGE_BYTES = 64 * 1024;
 
 /** Search entry labels/keywords and opening preset text, excluding runtime bodies and assets. */
 export function releaseDocumentMatchesEntryQuery(document: ReleaseDocumentWire, query: string): boolean {
@@ -141,13 +137,11 @@ function addBoundedProjectionIssues(
   });
 }
 
-export const ConsumerReleaseContentSchemaVersion = 1 as const;
-
 /**
  * Consumer entry projections include the display name extracted from verified content so inventory lists show
  * meaningful titles. Published Index bytes remain unchanged.
  */
-export const consumerReleaseEntryItemSchemaV1 = publicReleaseEntrySchemaV1.extend({
+const consumerReleaseEntryItemSchemaV1 = publicReleaseEntrySchemaV1.extend({
   label: labelSchema.max(256),
 });
 
@@ -318,11 +312,6 @@ const consumerReleaseStylesSchemaV1 = z.object({
   );
 });
 
-const emptyConsumerReleaseStyles = () => ({
-  items: [],
-  totalCount: 0,
-  truncated: false,
-});
 
 const consumerOpeningPresetSummarySchema = z.object({
   entryId: entryIdSchema,
@@ -337,24 +326,13 @@ export const consumerReleaseContentSchemaV1 = z.object({
   readme: consumerReleaseReadmeSchemaV1,
   entries: consumerReleaseEntriesSchemaV1,
   assets: consumerReleaseAssetsSchemaV1,
-  styles: consumerReleaseStylesSchemaV1.default(emptyConsumerReleaseStyles),
+  styles: consumerReleaseStylesSchemaV1,
   openingPresets: z.array(consumerOpeningPresetSummarySchema).max(OPENING_PRESETS_PER_PACKAGE).optional(),
   relations: boundedReleaseRelationsSchemaV1,
 });
 
-export const consumerReleaseContentEnvelopeSchemaV1 = createEnvelopeSchema(
-  ConsumerReleaseContentSchemaVersion,
-  consumerReleaseContentSchemaV1,
-);
-
-export const consumerReleaseContentCodec = createVersionedEnvelopeCodec({
-  schemaVersion: ConsumerReleaseContentSchemaVersion,
-  dataSchema: consumerReleaseContentSchemaV1,
-  persistedSchema: consumerReleaseContentEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
-});
-
 const consumerPageOffsetSchemaV1 = z.number().int().nonnegative().safe();
+/** Client-session request schemas, re-exported across the content-domain boundary. */
 export const consumerReleaseEntryIdSchemaV1 = entryIdSchema;
 export const consumerReleaseStylePathSchemaV1 = draftStylePathSchemaV1;
 const consumerTextPageSchemaV1 = z.object({
@@ -461,7 +439,7 @@ function addConsumerPageBoundsIssues(
   }
 }
 
-export const consumerReleaseEntryPageSchemaV1 = z.object({
+const consumerReleaseEntryPageSchemaV1 = z.object({
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   offset: consumerPageOffsetSchemaV1,
@@ -478,7 +456,7 @@ export const consumerReleaseEntryPageSchemaV1 = z.object({
   pageLimit: CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
 }, context));
 
-export const consumerReleaseAssetPageSchemaV1 = z.object({
+const consumerReleaseAssetPageSchemaV1 = z.object({
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   offset: consumerPageOffsetSchemaV1,
@@ -513,7 +491,7 @@ export const consumerReleaseStylePageSchemaV1 = z.object({
   addReleaseStyleStartOrdinalIssue(page.items, page.offset, context);
 });
 
-export const consumerReleaseReadmePageSchemaV1 = z.object({
+const consumerReleaseReadmePageSchemaV1 = z.object({
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   page: consumerTextPageSchemaV1.nullable(),
@@ -522,7 +500,7 @@ export const consumerReleaseReadmePageSchemaV1 = z.object({
 const consumerReleaseEntryDetailCommonShapeV1 = {
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
-  entryId: consumerReleaseEntryIdSchemaV1,
+  entryId: entryIdSchema,
 } as const;
 
 const consumerReleaseEntryModalPageSchemaV1 = z.object({
@@ -566,80 +544,15 @@ export const consumerReleaseEntryDetailPageSchemaV1 = z.discriminatedUnion(
   ],
 );
 
-export const consumerReleaseStyleDetailPageSchemaV1 = z.object({
+const consumerReleaseStyleDetailPageSchemaV1 = z.object({
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
-  path: consumerReleaseStylePathSchemaV1,
+  path: draftStylePathSchemaV1,
   page: consumerTextPageSchemaV1,
-});
-
-export const consumerReleaseEntryPageEnvelopeSchemaV1 = createEnvelopeSchema(
-  ConsumerReleaseContentSchemaVersion,
-  consumerReleaseEntryPageSchemaV1,
-);
-export const consumerReleaseAssetPageEnvelopeSchemaV1 = createEnvelopeSchema(
-  ConsumerReleaseContentSchemaVersion,
-  consumerReleaseAssetPageSchemaV1,
-);
-export const consumerReleaseStylePageEnvelopeSchemaV1 = createEnvelopeSchema(
-  ConsumerReleaseContentSchemaVersion,
-  consumerReleaseStylePageSchemaV1,
-);
-export const consumerReleaseReadmePageEnvelopeSchemaV1 = createEnvelopeSchema(
-  ConsumerReleaseContentSchemaVersion,
-  consumerReleaseReadmePageSchemaV1,
-);
-export const consumerReleaseEntryDetailPageEnvelopeSchemaV1 = createEnvelopeSchema(
-  ConsumerReleaseContentSchemaVersion,
-  consumerReleaseEntryDetailPageSchemaV1,
-);
-export const consumerReleaseStyleDetailPageEnvelopeSchemaV1 = createEnvelopeSchema(
-  ConsumerReleaseContentSchemaVersion,
-  consumerReleaseStyleDetailPageSchemaV1,
-);
-
-export const consumerReleaseEntryPageCodec = createVersionedEnvelopeCodec({
-  schemaVersion: ConsumerReleaseContentSchemaVersion,
-  dataSchema: consumerReleaseEntryPageSchemaV1,
-  persistedSchema: consumerReleaseEntryPageEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
-});
-export const consumerReleaseAssetPageCodec = createVersionedEnvelopeCodec({
-  schemaVersion: ConsumerReleaseContentSchemaVersion,
-  dataSchema: consumerReleaseAssetPageSchemaV1,
-  persistedSchema: consumerReleaseAssetPageEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
-});
-export const consumerReleaseStylePageCodec = createVersionedEnvelopeCodec({
-  schemaVersion: ConsumerReleaseContentSchemaVersion,
-  dataSchema: consumerReleaseStylePageSchemaV1,
-  persistedSchema: consumerReleaseStylePageEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
-});
-export const consumerReleaseReadmePageCodec = createVersionedEnvelopeCodec({
-  schemaVersion: ConsumerReleaseContentSchemaVersion,
-  dataSchema: consumerReleaseReadmePageSchemaV1,
-  persistedSchema: consumerReleaseReadmePageEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
-});
-export const consumerReleaseEntryDetailPageCodec = createVersionedEnvelopeCodec({
-  schemaVersion: ConsumerReleaseContentSchemaVersion,
-  dataSchema: consumerReleaseEntryDetailPageSchemaV1,
-  persistedSchema: consumerReleaseEntryDetailPageEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
-});
-export const consumerReleaseStyleDetailPageCodec = createVersionedEnvelopeCodec({
-  schemaVersion: ConsumerReleaseContentSchemaVersion,
-  dataSchema: consumerReleaseStyleDetailPageSchemaV1,
-  persistedSchema: consumerReleaseStyleDetailPageEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 export type ConsumerReleaseContentV1 = z.infer<
   typeof consumerReleaseContentSchemaV1
->;
-export type ConsumerReleaseEntryItemV1 = z.infer<
-  typeof consumerReleaseEntryItemSchemaV1
 >;
 export type ConsumerReleaseEntryPageV1 = z.infer<
   typeof consumerReleaseEntryPageSchemaV1
@@ -661,7 +574,7 @@ export type ConsumerReleaseStyleDetailPageV1 = z.infer<
   typeof consumerReleaseStyleDetailPageSchemaV1
 >;
 
-export class ReleaseDocumentPresentationError extends Error {
+class ReleaseDocumentPresentationError extends Error {
   constructor() {
     super('ReleaseDocument cannot be projected safely');
     this.name = 'ReleaseDocumentPresentationError';
@@ -986,7 +899,7 @@ export function projectConsumerReleaseStyleDetailPage(
   path: string,
   offset: number,
 ): ConsumerReleaseStyleDetailPageV1 {
-  const parsedPath = consumerReleaseStylePathSchemaV1.parse(path);
+  const parsedPath = draftStylePathSchemaV1.parse(path);
   const source = document.styles[parsedPath];
   if (source === undefined) throw new ReleaseDocumentPresentationError();
   return consumerReleaseStyleDetailPageSchemaV1.parse({

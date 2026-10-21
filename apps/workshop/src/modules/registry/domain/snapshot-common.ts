@@ -6,7 +6,6 @@ import {
 import {
   registryByteLengthSchema,
   registrySha256Schema,
-  registrySignatureSchemaV1,
   registryTrustDomainSchema,
 } from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
 import {
@@ -21,13 +20,11 @@ import {
 } from '@/modules/assets/domain/contracts';
 import {
   normalizedTextSchema,
-  packageVersionSchema,
   publisherIdSchema,
   semverRangeSchema,
 } from '@/modules/content/domain';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@/modules/dymod/domain/artifact-media';
 import {
-  packageIdSchemaV1,
   resolutionNodeIdSchemaV1,
 } from '@/modules/resolution/domain/contracts';
 
@@ -88,7 +85,7 @@ export const registryAssetPathnameSchemaV1 = workshopDymodReleaseAssetPathnameSc
 
 const registryReleaseNonAssetLocatorPattern = /^packages\/(?<packageRecordId>[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/releases\/(?<version>(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))\/(?<resource>release-document\.json|artifact\.dymod)$/u;
 
-export type RegistryReleaseLocatorPartsV1 = Readonly<{
+type RegistryReleaseLocatorPartsV1 = Readonly<{
   packageRecordId: string;
   version: string;
   resource: 'release-document.json' | 'artifact.dymod' | `assets/${string}.webp`;
@@ -131,11 +128,6 @@ export const registryArtifactIdentitySchemaV1 = z.strictObject({
   sha256: registrySha256Schema,
   byteLength: registryByteLengthSchema,
   mediaType: z.literal(DYMOD_ARTIFACT_MEDIA_TYPE),
-});
-
-export const registryAvailableArtifactSchemaV1 = z.strictObject({
-  ...registryArtifactIdentitySchemaV1.shape,
-  pathname: registryArtifactPathnameSchemaV1,
 });
 
 export const registryReleaseDocumentLocatorSchemaV1 = z.strictObject({
@@ -192,12 +184,6 @@ export const registryRelationMapSchemaV1 = z.record(
   }
 });
 
-export const registryReleaseIdentitySchemaV1 = z.strictObject({
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
-  artifact: registryArtifactIdentitySchemaV1,
-});
-
 export function addRegistryRelationIssues(
   value: Readonly<{
     packageId: string;
@@ -240,15 +226,8 @@ export function addRegistryRelationIssues(
 }
 
 export type RegistryTrustDomain = z.infer<typeof registryTrustDomainSchema>;
-export type RegistrySignatureV1 = z.infer<typeof registrySignatureSchemaV1>;
 export type RegistryArtifactIdentityV1 = z.infer<
   typeof registryArtifactIdentitySchemaV1
->;
-export type RegistryReleaseDocumentLocatorV1 = z.infer<
-  typeof registryReleaseDocumentLocatorSchemaV1
->;
-export type RegistryReleaseThumbnailLocatorV1 = z.infer<
-  typeof registryReleaseThumbnailLocatorSchemaV1
 >;
 
 export const OPENING_DIRECTORY_MAX_CANONICAL_BYTES = 8 * 1_024 * 1_024;
@@ -264,4 +243,3 @@ export const registryOpeningDirectoryLocatorSchemaV1 = z.strictObject({
     context.addIssue({ code: 'custom', path: ['pathname'], message: 'Opening directory pathname must contain its SHA-256' });
   }
 });
-export type RegistryOpeningDirectoryLocatorV1 = z.infer<typeof registryOpeningDirectoryLocatorSchemaV1>;

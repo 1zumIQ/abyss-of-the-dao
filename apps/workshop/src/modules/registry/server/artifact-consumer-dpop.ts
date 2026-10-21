@@ -27,7 +27,7 @@ import {
 
 const replayWriteResultSchema = z.union([z.literal('OK'), z.null()]);
 
-export type ArtifactDpopReplayStore = Readonly<{
+type ArtifactDpopReplayStore = Readonly<{
   setIfAbsent(
     key: string,
     value: string,

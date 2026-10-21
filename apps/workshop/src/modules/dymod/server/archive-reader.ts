@@ -45,7 +45,7 @@ export type ReadDymodArchiveOptions = Readonly<{
   signal?: AbortSignal;
 }>;
 
-export type VerifiedDymodArchiveFile = DymodArchiveContentFile & Readonly<{
+type VerifiedDymodArchiveFile = DymodArchiveContentFile & Readonly<{
   sha256: string;
 }>;
 

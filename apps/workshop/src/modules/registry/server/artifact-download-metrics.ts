@@ -12,8 +12,8 @@ import {
   withArtifactRedisDeadline,
 } from './artifact-redis-deadline';
 
-export const ARTIFACT_CONSUMER_LIMIT = 120 as const;
-export const ARTIFACT_CONSUMER_WINDOW_MS = 60_000 as const;
+const ARTIFACT_CONSUMER_LIMIT = 120 as const;
+const ARTIFACT_CONSUMER_WINDOW_MS = 60_000 as const;
 const ARTIFACT_CONSUMER_WINDOW_SECONDS = ARTIFACT_CONSUMER_WINDOW_MS / 1_000;
 
 const redisIntegerSchema = z.union([
@@ -148,7 +148,7 @@ end
 return result({kind="snapshot",redisNowMs=now,counts=counts})
 `;
 
-export type ArtifactConsumerLimitResult =
+type ArtifactConsumerLimitResult =
   | Readonly<{ allowed: true }>
   | Readonly<{ allowed: false; retryAfterSeconds: number }>;
 
@@ -156,7 +156,7 @@ export interface ArtifactConsumerLimiter {
   admit(identifier: string): Promise<ArtifactConsumerLimitResult>;
 }
 
-export type ArtifactDownloadCountInput = Readonly<{
+type ArtifactDownloadCountInput = Readonly<{
   identifier: string;
   packageId: string;
   version: string;
@@ -164,12 +164,12 @@ export type ArtifactDownloadCountInput = Readonly<{
   now: Date;
 }>;
 
-export type ArtifactDownloadCountResult = Readonly<{
+type ArtifactDownloadCountResult = Readonly<{
   counted: boolean;
   downloadCount: number;
 }>;
 
-export type ArtifactDownloadCountSnapshot = Readonly<{
+type ArtifactDownloadCountSnapshot = Readonly<{
   asOf: string;
   counts: ReadonlyMap<string, number>;
 }>;

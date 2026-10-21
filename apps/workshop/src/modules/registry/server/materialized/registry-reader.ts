@@ -22,7 +22,7 @@ import {
 } from '@/modules/registry/domain/snapshot-verification';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
-export type MaterializedRegistryFetchOptions = Readonly<{
+type MaterializedRegistryFetchOptions = Readonly<{
   cache: 'no-store' | 'force-cache';
 }>;
 
@@ -33,7 +33,7 @@ export type MaterializedRegistryByteFetcher = (
 
 export type MaterializedRegistryCurrentPointerReader = () => Promise<Uint8Array>;
 
-export type MaterializedRegistryTrustKey = Readonly<{
+type MaterializedRegistryTrustKey = Readonly<{
   keyId: string;
   rawPublicKey: Uint8Array;
 }>;

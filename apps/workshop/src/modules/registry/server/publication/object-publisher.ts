@@ -36,7 +36,7 @@ export const REGISTRY_CANONICAL_JSON_CONTENT_TYPE = 'application/json' as const;
 
 type RegistryPublishedObjectKind = 'index' | 'release-document' | 'opening-directory';
 
-export type RegistryImmutableObjectPublicationFailure =
+type RegistryImmutableObjectPublicationFailure =
   | 'invalid-canonical-input'
   | 'unauthenticated-pathname'
   | 'provider-write-invalid'
@@ -54,7 +54,7 @@ export class RegistryImmutableObjectPublicationError extends Error {
   }
 }
 
-export type RegistryImmutableObjectDestinationV1 = Readonly<{
+type RegistryImmutableObjectDestinationV1 = Readonly<{
   pathname: ServerOwnedBlobPathname;
   url: string;
   downloadUrl: string;
@@ -64,7 +64,7 @@ export type RegistryImmutableObjectDestinationV1 = Readonly<{
   cacheControl: string;
 }>;
 
-export type PublishedRegistryImmutableObjectV1 = Readonly<{
+type PublishedRegistryImmutableObjectV1 = Readonly<{
   kind: RegistryPublishedObjectKind;
   disposition: 'created' | 'replayed';
   identity: Readonly<{
@@ -74,14 +74,14 @@ export type PublishedRegistryImmutableObjectV1 = Readonly<{
   destination: RegistryImmutableObjectDestinationV1;
 }>;
 
-export type PublishRegistryIndexObjectV1Input = Readonly<{
+type PublishRegistryIndexObjectV1Input = Readonly<{
   store: WorkshopBlobStorePort<'public'>;
   pathname: ServerOwnedBlobPathname;
   verifiedIndex: VerifiedRegistryIndex;
   signal?: AbortSignal;
 }>;
 
-export type PublishReleaseDocumentObjectV1Input = Readonly<{
+type PublishReleaseDocumentObjectV1Input = Readonly<{
   store: WorkshopBlobStorePort<'public'>;
   pathname: ServerOwnedBlobPathname;
   verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentPersistedWire>;
