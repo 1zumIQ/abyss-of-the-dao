@@ -1,6 +1,14 @@
 'use client';
 
 export {
+  buildGalleryFilterBackgroundSearch,
+  GALLERY_FILTER_RESET,
+  GALLERY_SEARCH_MODE_VALUES,
+  galleryFilterSearchParams,
+  mergeGalleryFilterSearch,
+  type GalleryFilterValues,
+} from './gallery-filter-search-params';
+export {
   buildGalleryModalBackgroundSearch,
   resolveGalleryModalRoute,
   type GalleryModalRouteScope,

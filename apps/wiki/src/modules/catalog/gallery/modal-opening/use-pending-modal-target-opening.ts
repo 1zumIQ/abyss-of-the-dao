@@ -6,6 +6,7 @@ import { versionPath } from '@daoyuan/catalog/versioning';
 import type { ModalCharacterSequenceEntry } from '@/modules/catalog/modal/contracts';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
+import { parseCanonicalModalRoute } from '@/modules/catalog/modal/routes';
 import {
   modalOpeningPortraitAsset,
   portraitVariantFromPath,
@@ -23,34 +24,32 @@ type UseSharePendingModalTargetInput = {
   consumePendingTarget: () => string | undefined;
 };
 
-function characterNameFromPath(path: string): string | undefined {
-  const match = /^\/[^/?#]+\/characters\/([^/?#]+)/.exec(path);
-  if (!match) return undefined;
-
+function decodeRouteSegment(segment: string): string {
   try {
-    return decodeURIComponent(match[1]);
+    return decodeURIComponent(segment);
   } catch {
-    return match[1];
+    return segment;
   }
 }
 
-function loreTitleFromPath(path: string): string | undefined {
-  const match = /^\/[^/?#]+\/lore\/[^/?#]+\/([^/?#]+)/.exec(path);
-  if (!match) return undefined;
-
-  const rawSlug = (() => {
-    try {
-      return decodeURIComponent(match[1]);
-    } catch {
-      return match[1];
-    }
-  })();
-  const separatorIndex = rawSlug.indexOf('-');
-  return separatorIndex > 0 ? rawSlug.slice(separatorIndex + 1) : rawSlug;
+function loreTitleFromEntrySlug(entry: string): string {
+  const slug = decodeRouteSegment(entry);
+  const separatorIndex = slug.indexOf('-');
+  return separatorIndex > 0 ? slug.slice(separatorIndex + 1) : slug;
 }
 
-function modalTargetKindFromPath(path: string): 'character' | 'lore' {
-  return /^\/[^/?#]+\/lore\/[^/?#]+\/[^/?#]+/.test(path) ? 'lore' : 'character';
+type PendingModalTarget = {
+  kind: 'character' | 'lore';
+  characterName?: string;
+  loreTitle?: string;
+};
+
+// Non-canonical pending paths keep opening as a character route, without a
+// name or portrait for the opening shell.
+function pendingModalTargetFromPath(path: string): PendingModalTarget {
+  const route = parseCanonicalModalRoute(path);
+  if (route?.kind === 'lore') return { kind: 'lore', loreTitle: loreTitleFromEntrySlug(route.entry) };
+  return { kind: 'character', characterName: route ? decodeRouteSegment(route.name) : undefined };
 }
 
 export function useGalleryPendingModalTargetOpening({
@@ -72,11 +71,9 @@ export function useGalleryPendingModalTargetOpening({
 
     const modalRouteScope = getGalleryModalRouteScope();
     const targetRoute = resolveGalleryRoute(pendingTarget);
-    const targetKind = modalTargetKindFromPath(pendingTarget);
-    const targetName = characterNameFromPath(pendingTarget);
-    const targetLoreTitle = targetKind === 'lore' ? loreTitleFromPath(pendingTarget) : undefined;
-    const targetCharacter = targetName
-      ? characters.find((character) => character.name === targetName || character.aliases.includes(targetName))
+    const { kind: targetKind, characterName, loreTitle } = pendingModalTargetFromPath(pendingTarget);
+    const targetCharacter = characterName
+      ? characters.find((character) => character.name === characterName || character.aliases.includes(characterName))
       : undefined;
     const pendingTargetPortrait = portraitVariantFromPath(pendingTarget);
     const pendingTargetAsset = modalOpeningPortraitAsset(targetCharacter, pendingTargetPortrait);
@@ -99,7 +96,7 @@ export function useGalleryPendingModalTargetOpening({
       openingImage: targetKind === 'character' && pendingTargetAsset
         ? { portrait: pendingTargetAsset }
         : undefined,
-      targetName: targetKind === 'lore' ? targetLoreTitle : targetName,
+      targetName: targetKind === 'lore' ? loreTitle : characterName,
     });
   }, [characterSequenceEntries, characters, consumePendingTarget, getGalleryModalRouteScope, openRouteModal, resolveGalleryRoute, version]);
 }
