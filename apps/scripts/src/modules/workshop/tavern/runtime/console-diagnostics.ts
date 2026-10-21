@@ -29,7 +29,7 @@ export type WorkshopTavernFailureOperation =
   | 'snapshot capture'
   | 'theme delivery';
 
-export type WorkshopTavernRuntimeFailureCode =
+type WorkshopTavernRuntimeFailureCode =
   | 'connection-timeout'
   | 'controller-result-invalid'
   | 'frame-load-invalid'

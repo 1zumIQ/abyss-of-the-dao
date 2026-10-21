@@ -49,11 +49,11 @@ const cloudflareResponseSchema = z.object({
 }).loose();
 
 export type ScriptCdnCacheRule = z.infer<typeof cacheRuleSchema>;
-export type CloudflareCacheRule = z.infer<typeof cloudflareCacheRuleSchema>;
+type CloudflareCacheRule = z.infer<typeof cloudflareCacheRuleSchema>;
 export type ScriptCdnCacheRuleset = z.infer<typeof cacheRulesetSchema>;
 export type CloudflareCacheRulesResponse = z.infer<typeof cloudflareResponseSchema>;
 
-export type ScriptCdnCacheRulePlan = Readonly<{
+type ScriptCdnCacheRulePlan = Readonly<{
   add: readonly ScriptCdnCacheRule[];
   reuse: readonly ScriptCdnCacheRule[];
   update: readonly Readonly<{

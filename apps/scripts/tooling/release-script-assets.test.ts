@@ -6,12 +6,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
+import { WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV } from './build-script-assets';
 import {
   WORKSHOP_PUBLIC_SENTRY_DSN_ENV,
   releaseScriptAssets,
+  resolveWorkshopDymodPublicKeyRegistry,
   resolveWorkshopPublicSentryDsn,
 } from './release-script-assets';
-import { WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV } from './workshop-dymod-public-key-registry';
 
 const registryStub = () => ({
   value: '{}',
@@ -48,6 +49,26 @@ describe('Workshop public Sentry DSN release resolution', () => {
       fs.writeFileSync(scripts, 'NEXT_PUBLIC_SENTRY_DSN=http://browser@example.ingest.sentry.io/2\n');
       expect(() => resolveWorkshopPublicSentryDsn('preview', [scripts, workshop]))
         .toThrow('Invalid NEXT_PUBLIC_SENTRY_DSN');
+    } finally {
+      fs.rmSync(directory, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('Workshop dymod public key registry release resolution', () => {
+  it('lets the environment win, then takes the first env file that defines the registry', () => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-release-registry-'));
+    const scripts = path.join(directory, 'scripts.env');
+    const workshop = path.join(directory, 'workshop.env');
+    vi.stubEnv(WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV, '');
+    try {
+      fs.writeFileSync(scripts, `${WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV}=from-scripts\n`);
+      fs.writeFileSync(workshop, `${WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV}=from-workshop\n`);
+      expect(resolveWorkshopDymodPublicKeyRegistry('preview', [scripts, workshop]))
+        .toEqual({ value: 'from-scripts', source: expect.stringContaining('scripts.env') });
+      vi.stubEnv(WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV, 'from-environment');
+      expect(resolveWorkshopDymodPublicKeyRegistry('preview', [scripts, workshop]))
+        .toEqual({ value: 'from-environment', source: 'environment' });
     } finally {
       fs.rmSync(directory, { recursive: true, force: true });
     }

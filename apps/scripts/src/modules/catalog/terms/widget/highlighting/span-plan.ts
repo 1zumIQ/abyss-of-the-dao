@@ -12,11 +12,11 @@ export type HighlightSpanPlan = {
   absoluteEnd: number;
 };
 
-export type SpanPlanResult =
+type SpanPlanResult =
   | { status: 'ok'; plans: HighlightSpanPlan[] }
   | { status: 'fallback-needed'; reason: string };
 
-export type SpanRangeResult =
+type SpanRangeResult =
   | { status: 'ok'; range: Range }
   | { status: 'semantic-cross'; reason: string }
   | { status: 'missing'; reason: string };
