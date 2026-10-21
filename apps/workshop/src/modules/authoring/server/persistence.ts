@@ -6,7 +6,6 @@ import type {
 } from '@/modules/authoring/domain/asset-mutations';
 import {
   WorkshopAuthoringError,
-  type CreatedNextVersionDraft,
   type DeletedUnpublishedPackage,
   type SavedAuthoringDraft,
   type WorkshopAuthoringErrorCode,
@@ -22,12 +21,10 @@ export type PersistenceFailure = Readonly<{
   code: WorkshopAuthoringErrorCode;
 }>;
 
-export type PersistenceSuccess<Value> = Readonly<{
+export type PersistenceResult<Value> = Readonly<{
   ok: true;
   value: Value;
-}>;
-
-export type PersistenceResult<Value> = PersistenceSuccess<Value> | PersistenceFailure;
+}> | PersistenceFailure;
 
 const failureMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = {
   DRAFT_NOT_FOUND: 'The requested Workshop draft does not exist',
@@ -129,30 +126,16 @@ export type PrivateImageGcHandoff = Readonly<{
   availableAt: Date;
 }>;
 
-export type SchedulePrivateImageGcHandoffRecord = PrivateImageGcHandoff & Readonly<{
-  outboxId: string;
-}>;
-
 export type PersistedDraftAssetMutation = (
   RenamedDraftAsset | DeletedDraftAsset
 ) & Readonly<{
   gcHandoffs: readonly PrivateImageGcHandoff[];
 }>;
 
-export type DeletedDraftAssetMutation = Readonly<{
-  response: DeletedDraftAsset;
-  cleanupOutboxIds: readonly string[];
-}>;
-
 export type PersistedDeletedUnpublishedPackageMutation = Readonly<{
   response: DeletedUnpublishedPackage;
   cleanupOutboxId: string | null;
   gcHandoffs: readonly PrivateImageGcHandoff[];
-}>;
-
-export type DeletedUnpublishedPackageMutation = Readonly<{
-  response: DeletedUnpublishedPackage;
-  cleanupOutboxIds: readonly string[];
 }>;
 
 export type PreparedDraftAssetReferenceRewrite = Readonly<{
@@ -173,26 +156,3 @@ export type MutateDraftAssetRecord = Readonly<{
     | Readonly<{ kind: 'delete' }>
     | Readonly<{ kind: 'delete_cover' }>;
 }>;
-
-export interface WorkshopAuthoringPersistence<Transaction> {
-  createNextVersionDraft(
-    transaction: Transaction,
-    record: CreateNextVersionDraftRecord,
-  ): Promise<PersistenceResult<CreatedNextVersionDraft>>;
-  mutateDraft<Result>(
-    transaction: Transaction,
-    record: MutateAuthoringDraftRecord<Result>,
-  ): Promise<PersistenceResult<MutatedAuthoringDraft<Result>>>;
-  mutateAsset(
-    transaction: Transaction,
-    record: MutateDraftAssetRecord,
-  ): Promise<PersistenceResult<PersistedDraftAssetMutation>>;
-  deleteUnpublishedPackage(
-    transaction: Transaction,
-    record: DeleteUnpublishedPackageRecord,
-  ): Promise<PersistenceResult<PersistedDeletedUnpublishedPackageMutation>>;
-  schedulePrivateImageGcHandoffs(
-    transaction: Transaction,
-    records: readonly SchedulePrivateImageGcHandoffRecord[],
-  ): Promise<readonly string[]>;
-}

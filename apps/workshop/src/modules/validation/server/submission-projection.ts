@@ -18,7 +18,7 @@ import {
 } from './canonical';
 import { analyzeSnapshotResourceReferences } from './resource-analysis';
 
-export type ValidatedSubmissionContentProjection =
+type ValidatedSubmissionContentProjection =
   | Readonly<{ success: true; data: SubmissionContentDataV2 }>
   | Readonly<{
     success: false;
@@ -52,7 +52,7 @@ export function projectValidatedSnapshotToSubmissionContent(
   });
 }
 
-export type EncodedValidatedSubmissionCandidate =
+type EncodedValidatedSubmissionCandidate =
   | Readonly<{
       success: true;
       data: SubmissionContentDataV2;

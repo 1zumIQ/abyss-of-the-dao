@@ -8,7 +8,7 @@ export const WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS = Object.freeze({
   stringUtf8Bytes: 4 * 1024 * 1024,
 });
 
-export type WorkshopBoundedJsonLimits = typeof WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS;
+type WorkshopBoundedJsonLimits = typeof WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS;
 
 export type WorkshopBoundedJsonUsage = Readonly<{
   utf8Bytes: number;
@@ -17,12 +17,12 @@ export type WorkshopBoundedJsonUsage = Readonly<{
   maxStringUtf8Bytes: number;
 }>;
 
-export type WorkshopBoundedJsonDocument = Readonly<{
+type WorkshopBoundedJsonDocument = Readonly<{
   value: unknown;
   resourceUsage: WorkshopBoundedJsonUsage;
 }>;
 
-export type WorkshopBoundedJsonErrorCode =
+type WorkshopBoundedJsonErrorCode =
   | 'duplicate-key'
   | 'input-bytes-exceeded'
   | 'invalid-json'
@@ -63,7 +63,7 @@ export class WorkshopBoundedJsonError extends Error {
 }
 
 const utf8Encoder = new TextEncoder();
-export const WORKSHOP_JSON_DIAGNOSTIC_PATH_SEGMENT_LENGTH = 256;
+const WORKSHOP_JSON_DIAGNOSTIC_PATH_SEGMENT_LENGTH = 256;
 
 export function workshopJsonDiagnosticPathSegment(
   segment: string | number,

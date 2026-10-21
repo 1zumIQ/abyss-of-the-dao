@@ -89,10 +89,10 @@ const validationExecutionFiles = [
   'apps/workshop/src/modules/validation/server/runner.ts',
 ] as const;
 
-const oldAuthoringAggregateFiles = [
-  'apps/workshop/src/modules/authoring/server/request-service.ts',
-  'apps/workshop/src/modules/authoring/server/runtime.ts',
-  'apps/workshop/src/modules/authoring/server/service.ts',
+const authoringPackageAndAssetFiles = [
+  'apps/workshop/src/modules/authoring/server/asset-mutations.ts',
+  'apps/workshop/src/modules/authoring/server/drizzle-persistence.ts',
+  'apps/workshop/src/modules/authoring/server/package-mutations.ts',
 ] as const;
 
 const oldReviewOperationalFiles = [
@@ -167,6 +167,10 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/registry/server/metadata-queue-publisher.ts',
       'apps/workshop/src/modules/registry/server/publication/',
       ...validationExecutionFiles,
+      ...authoringPackageAndAssetFiles,
+      'apps/workshop/src/modules/authoring/server/drizzle-draft-write.ts',
+      'apps/workshop/src/modules/authoring/server/section-mutations.ts',
+      'apps/workshop/src/modules/content/server/resource-references/',
     ],
   },
   {
@@ -221,7 +225,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/authoring/server/drizzle-registry-cleanup.ts',
       'apps/workshop/src/modules/authoring/server/drizzle-registry-relation-catalog.ts',
       'apps/workshop/src/modules/authoring/server/registry-relation-catalog.ts',
-      ...oldAuthoringAggregateFiles,
+      ...authoringPackageAndAssetFiles,
       'apps/workshop/src/modules/authoring/ui/editor/',
       'apps/workshop/src/modules/content/server/resource-references/',
       'apps/workshop/src/platform/maintenance/',
@@ -261,7 +265,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/authoring/server/drizzle-registry-cleanup.ts',
       'apps/workshop/src/modules/authoring/server/drizzle-registry-relation-catalog.ts',
       'apps/workshop/src/modules/authoring/server/registry-relation-catalog.ts',
-      ...oldAuthoringAggregateFiles,
+      ...authoringPackageAndAssetFiles,
       'apps/workshop/src/modules/content/server/resource-references/',
       'apps/workshop/src/platform/maintenance/',
     ],
@@ -269,16 +273,29 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
   },
   {
     group: 'G4',
-    boundary: 'relations mutation stays outside package deletion cleanup and the aggregate',
+    boundary: 'relations mutation stays outside package deletion cleanup and asset rewrites',
     entryFiles: [
       'apps/workshop/src/app/workshop/api/drafts/[draftId]/relations/route.ts',
     ],
     forbiddenFiles: [
       'apps/workshop/src/modules/authoring/server/drizzle-publication-cleanup.ts',
       'apps/workshop/src/modules/authoring/server/drizzle-registry-cleanup.ts',
-      ...oldAuthoringAggregateFiles,
+      ...authoringPackageAndAssetFiles,
       'apps/workshop/src/modules/content/server/resource-references/',
       'apps/workshop/src/platform/maintenance/',
+    ],
+    forbiddenImports: ['postcss', 'postcss-value-parser'],
+  },
+  {
+    group: 'G4',
+    boundary: 'package version and deletion routes stay outside asset reference rewrites',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/authoring/packages/[packageRecordId]/route.ts',
+      'apps/workshop/src/app/workshop/api/authoring/packages/[packageRecordId]/next-version/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/modules/authoring/server/asset-mutations.ts',
+      'apps/workshop/src/modules/content/server/resource-references/',
     ],
     forbiddenImports: ['postcss', 'postcss-value-parser'],
   },

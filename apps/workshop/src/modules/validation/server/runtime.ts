@@ -15,7 +15,7 @@ import {
   type WorkshopValidationRequestService,
 } from './request-service';
 import {
-  createDrizzleWorkshopValidationServiceDependencies,
+  createDrizzleValidationPorts,
 } from './drizzle-service-dependencies';
 import { ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION } from './ruleset-version';
 import { createWorkshopValidationRequestOperations } from './service';
@@ -28,7 +28,7 @@ export function createWorkshopValidationRuntime(
     requestIdentity,
     // Requests admit and promote by ruleset version; only Workflow runs rules.
     createWorkshopValidationRequestOperations({
-      ...createDrizzleWorkshopValidationServiceDependencies(environment),
+      ...createDrizzleValidationPorts(environment),
       registry: Object.freeze({
         rulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
       }),

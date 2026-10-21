@@ -24,7 +24,7 @@ import { workshopCreationCommandHash } from './creation-command';
 import { persistWorkshopPackageDraft } from './drizzle-package-create';
 import { unwrapWorkshopAuthoringPersistenceResult } from './persistence';
 
-export type QuickCharacterCreateOptions = Readonly<{
+type QuickCharacterCreateOptions = Readonly<{
   generateId?: () => string;
   loadCardCatalog?: WorkshopRegistryCardCatalogLoader;
 }>;
