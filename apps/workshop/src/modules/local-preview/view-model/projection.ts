@@ -425,6 +425,8 @@ function proposalVerdict(
     | 'registryIndex'
     | 'closure'
     | 'packageContent'
+    | 'tavernInstallationPackageIds'
+    | 'tavernSourcePlanReady'
   >,
 ): LocalPreviewVerdictResultV1 {
   const historicalDiagnostics = input.registryIndex
@@ -474,13 +476,32 @@ function proposalVerdict(
       diagnostics: historicalDiagnostics,
     });
   }
+  const closureComplete = targetEvidenceComplete(state, input.closure);
+  const diagnostics = [
+    ...historicalDiagnostics,
+    ...contentAndScopeDiagnostics(state, input.packageContent),
+  ];
+  const verdict = evaluateLocalPreviewVerdictV1({
+    state,
+    phase: 'complete',
+    closureComplete,
+    diagnostics,
+  });
+  // Hydrated Tavern evidence that the source-plan owner rejects withholds
+  // apply, so the verdict must say so instead of reporting checks passed.
+  if (
+    !isLocalPreviewVerdictApplicableV1(verdict)
+    || input.tavernInstallationPackageIds === null
+    || input.closure === null
+    || input.tavernSourcePlanReady
+  ) return verdict;
   return evaluateLocalPreviewVerdictV1({
     state,
     phase: 'complete',
-    closureComplete: targetEvidenceComplete(state, input.closure),
+    closureComplete,
     diagnostics: [
-      ...historicalDiagnostics,
-      ...contentAndScopeDiagnostics(state, input.packageContent),
+      ...diagnostics,
+      { code: 'TAVERN_APPLY_SOURCE_UNVERIFIED' },
     ],
   });
 }
