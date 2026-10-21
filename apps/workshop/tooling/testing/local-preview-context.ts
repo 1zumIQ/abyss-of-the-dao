@@ -18,7 +18,6 @@ export function createPreviewContextFixture(
       repair: vi.fn(async () => 'applied' as const),
       undo: vi.fn(async () => true),
       resetChanges: vi.fn(async () => true),
-      hydrateReleaseDocuments: vi.fn(async () => true),
       applyDirectSwitch: vi.fn(async () => true),
       selectComponent: vi.fn(async () => true),
       applyPackageContent: vi.fn(async () => true),

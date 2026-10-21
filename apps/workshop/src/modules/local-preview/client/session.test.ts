@@ -1243,65 +1243,7 @@ describe('Workshop preview client session', () => {
     await expect(imported).resolves.toEqual(genericState);
   });
 
-  it('fetches ReleaseDocuments only through a Worker-issued one-use plan', async () => {
-    const fake = createFakeWorker();
-    const fixture = createSessionOptions(fake);
-    const releaseBytes = new Uint8Array([1, 2, 3, 4]);
-    const releaseByteLength = releaseBytes.byteLength;
-    const fetchReleaseDocuments = vi.fn(async () => [releaseBytes]);
-    const session = new WorkshopPreviewSession({
-      ...fixture.options,
-      lifecycleTarget: null,
-      registryResources: { fetchReleaseDocuments },
-    });
-    const start = session.start();
-    await nextMicrotask();
-    fake.emit(responseFor(fake.requests[0]!));
-    await start;
-
-    const hydrate = session.hydrateReleaseDocuments([{
-      packageId: 'dlc:daoyuan.fixture',
-      version: '1.0.0',
-    }]);
-    await nextMicrotask();
-    const prepare = fake.requests[1]!;
-    expect(prepare.kind).toBe('prepare-release-documents');
-    fake.emit({
-      kind: 'release-document-fetch-plan',
-      sessionRevision: prepare.sessionRevision,
-      actionId: prepare.actionId,
-      requestId: prepare.actionId,
-      resources: [{
-        url: 'https://workshop-content.example/packages/release-document.json',
-        byteLength: releaseByteLength,
-      }],
-    });
-    await nextMicrotask();
-    expect(fetchReleaseDocuments).toHaveBeenCalledWith(
-      [{
-        url: 'https://workshop-content.example/packages/release-document.json',
-        byteLength: releaseByteLength,
-      }],
-      { signal: expect.any(AbortSignal) },
-    );
-    const complete = fake.requests[2]!;
-    expect(complete).toEqual(expect.objectContaining({
-      kind: 'complete-release-documents',
-      requestId: prepare.actionId,
-    }));
-    if (complete.kind !== 'complete-release-documents') {
-      throw new TypeError('Expected proposal closure completion');
-    }
-    expect([...complete.documents[0]!.bytes]).toEqual([1, 2, 3, 4]);
-    expect(releaseBytes.byteLength).toBe(0);
-    expect(complete).not.toHaveProperty('packageId');
-    expect(fake.transferCounts).toEqual([2, 0, 1]);
-    const hydratedState = viewState();
-    fake.emit(responseFor(complete, hydratedState));
-    await expect(hydrate).resolves.toEqual(hydratedState);
-  });
-
-  it('hydrates a solver-issued plan before resolving one package action', async () => {
+  it('fetches ReleaseDocuments only through a solver-issued one-use plan', async () => {
     const fake = createFakeWorker();
     const fixture = createSessionOptions(fake);
     const releaseBytes = new Uint8Array([5, 6, 7]);
@@ -1346,8 +1288,17 @@ describe('Workshop preview client session', () => {
     if (complete.kind !== 'complete-release-documents') {
       throw new TypeError('Expected proposal closure completion');
     }
+    expect(fetchReleaseDocuments).toHaveBeenCalledWith(
+      [{
+        url: 'https://workshop-content.example/resolved/release-document.json',
+        byteLength: releaseByteLength,
+      }],
+      { signal: expect.any(AbortSignal) },
+    );
     expect([...complete.documents[0]!.bytes]).toEqual([5, 6, 7]);
     expect(releaseBytes.byteLength).toBe(0);
+    expect(complete).not.toHaveProperty('packageId');
+    expect(fake.transferCounts).toEqual([2, 0, 1]);
     const committed = viewState({
       packageIntents: [{
         packageId: 'dlc:daoyuan.resolved',
@@ -1380,10 +1331,10 @@ describe('Workshop preview client session', () => {
     fake.emit(responseFor(fake.requests[0]!));
     await start;
 
-    const hydrate = session.hydrateReleaseDocuments([{
-      packageId: 'dlc:daoyuan.fixture',
-      version: '1.0.0',
-    }]);
+    const hydrate = session.setPackageIntent(
+      'dlc:daoyuan.fixture',
+      { operation: 'add-unlocked' },
+    );
     await nextMicrotask();
     const prepare = fake.requests[1]!;
     fake.emit({
@@ -1443,10 +1394,10 @@ describe('Workshop preview client session', () => {
     fake.emit(responseFor(fake.requests[0]!));
     await start;
 
-    const hydrate = session.hydrateReleaseDocuments([{
-      packageId: 'dlc:daoyuan.fixture',
-      version: '1.0.0',
-    }]);
+    const hydrate = session.setPackageIntent(
+      'dlc:daoyuan.fixture',
+      { operation: 'add-unlocked' },
+    );
     await nextMicrotask();
     const prepare = fake.requests[1]!;
     fake.emit({
@@ -1500,10 +1451,10 @@ describe('Workshop preview client session', () => {
     fake.emit(responseFor(fake.requests[0]!));
     await start;
 
-    const hydrate = session.hydrateReleaseDocuments([{
-      packageId: 'dlc:daoyuan.fixture',
-      version: '1.0.0',
-    }]);
+    const hydrate = session.setPackageIntent(
+      'dlc:daoyuan.fixture',
+      { operation: 'add-unlocked' },
+    );
     await nextMicrotask();
     const prepare = fake.requests[1]!;
     fake.emit({
@@ -1558,10 +1509,10 @@ describe('Workshop preview client session', () => {
     fake.emit(responseFor(fake.requests[0]!));
     await start;
 
-    const hydrate = session.hydrateReleaseDocuments([{
-      packageId: 'dlc:daoyuan.fixture',
-      version: '1.0.0',
-    }]);
+    const hydrate = session.setPackageIntent(
+      'dlc:daoyuan.fixture',
+      { operation: 'add-unlocked' },
+    );
     await nextMicrotask();
     const prepare = fake.requests[1]!;
     fake.emit({
@@ -1599,14 +1550,15 @@ describe('Workshop preview client session', () => {
     fake.emit(responseFor(fake.requests[0]!));
     await start;
 
-    const hydrate = session.hydrateReleaseDocuments([{
-      packageId: 'dlc:daoyuan.fixture',
-      version: '1.0.0',
-    }]);
-    await nextMicrotask();
+    const imported = session.importCardBytes(new Uint8Array([1, 2, 3]));
+    await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-card'));
     fake.emit(responseFor(fake.requests[1]!));
+    await vi.waitFor(() => {
+      expect(fake.requests[2]?.kind).toBe('prepare-actual-release-documents');
+    });
+    fake.emit(responseFor(fake.requests[2]!));
 
-    await expect(hydrate).rejects.toBeInstanceOf(
+    await expect(imported).rejects.toBeInstanceOf(
       WorkshopPreviewWorkerProtocolError,
     );
     expect(fake.isTerminated()).toBe(true);

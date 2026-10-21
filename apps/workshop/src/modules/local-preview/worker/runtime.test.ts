@@ -1372,8 +1372,7 @@ describe('Workshop preview Worker runtime', () => {
       },
     });
     const firstPlan = await harness.send({
-      kind: 'prepare-release-documents',
-      selections: [{ packageId, version }],
+      kind: 'prepare-actual-release-documents',
     });
     expect(firstPlan).toContainEqual(expect.objectContaining({
       kind: 'release-document-fetch-plan',
@@ -3576,20 +3575,8 @@ describe('Workshop preview Worker runtime', () => {
     });
     await harness.bootstrap();
     await harness.send({ kind: 'import-card', cardBytes: createCardBytes() });
-    const incompletePlan = await harness.send({
-      kind: 'prepare-release-documents',
-      selections: [],
-    });
-    expect(incompletePlan).not.toEqual(expect.arrayContaining([
-      expect.objectContaining({ kind: 'release-document-fetch-plan' }),
-    ]));
-    expect(incompletePlan.at(-1)).toEqual(expect.objectContaining({
-      kind: 'error',
-      failure: expect.objectContaining({ code: 'PACKAGE_SELECTION_INVALID' }),
-    }));
     const planResponses = await harness.send({
-      kind: 'prepare-release-documents',
-      selections: [{ packageId, version }],
+      kind: 'prepare-actual-release-documents',
     });
     const plan = planResponses.find(
       ({ kind }) => kind === 'release-document-fetch-plan',
@@ -3603,14 +3590,14 @@ describe('Workshop preview Worker runtime', () => {
       byteLength: fixture.releaseDocumentBytes.byteLength,
     }]);
     const hydrated = await harness.send({
-      kind: 'complete-release-documents',
+      kind: 'complete-actual-release-documents',
       requestId: plan.requestId,
       documents: [{ bytes: fixture.releaseDocumentBytes }],
     });
     expect(hydrated.at(-1)).toEqual(expect.objectContaining({ kind: 'state' }));
 
     const replay = await harness.send({
-      kind: 'complete-release-documents',
+      kind: 'complete-actual-release-documents',
       requestId: plan.requestId,
       documents: [{ bytes: fixture.releaseDocumentBytes }],
     });
@@ -3826,8 +3813,7 @@ describe('Workshop preview Worker runtime', () => {
     await harness.bootstrap();
     await harness.send({ kind: 'import-card', cardBytes: createCardBytes() });
     const planResponses = await harness.send({
-      kind: 'prepare-release-documents',
-      selections: [{ packageId, version }],
+      kind: 'prepare-actual-release-documents',
     });
     const plan = planResponses.find(
       ({ kind }) => kind === 'release-document-fetch-plan',
@@ -3836,7 +3822,7 @@ describe('Workshop preview Worker runtime', () => {
       throw new TypeError('Expected fetch plan');
     }
     await harness.send({
-      kind: 'complete-release-documents',
+      kind: 'complete-actual-release-documents',
       requestId: plan.requestId,
       documents: [{ bytes: fixture.releaseDocumentBytes }],
     });
