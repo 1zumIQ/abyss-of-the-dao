@@ -1,5 +1,5 @@
 import {
-  captureBrowserSentryDelivery,
+  captureConsentedBrowserSentryDelivery,
   initializeConsentedBrowserSentry,
 } from '@daoyuan/monitoring/browser-sentry';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
@@ -43,7 +43,7 @@ export function initializeWorkshopBrowserObservability(
   };
   setWorkshopClientRemoteReporter({
     reportFailure(failure, error) {
-      return captureBrowserSentryDelivery(Sentry.getClient(), () => {
+      return captureConsentedBrowserSentryDelivery(Sentry.getClient(), () => {
         let eventId = '';
         captureWithWorkshopScope(failure, () => { eventId = Sentry.captureException(error); });
         return eventId;

@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  captureBrowserSentryDelivery,
+  captureConsentedBrowserSentryDelivery,
   initializeConsentedBrowserSentry,
 } from '@daoyuan/monitoring/browser-sentry';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
@@ -27,7 +27,7 @@ export function initializeWikiBrowserSentry(
     sanitize: sanitizeWikiSentryEvent,
   })) return false;
 
-  setWikiClientRemoteReporter((error, failure) => captureBrowserSentryDelivery(Sentry.getClient(), () => (
+  setWikiClientRemoteReporter((error, failure) => captureConsentedBrowserSentryDelivery(Sentry.getClient(), () => (
     Sentry.withScope((scope) => {
       if (failure.failureId !== null) scope.setTag('wiki.failure_id', failure.failureId);
       scope.setTag('wiki.operation', failure.operation);

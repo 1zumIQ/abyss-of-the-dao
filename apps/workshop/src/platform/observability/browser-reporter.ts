@@ -15,8 +15,8 @@ import {
  * remote grouping and tags stay stable, but it never carries an error.
  */
 type WorkshopClientRemoteReporter = Readonly<{
-  /** Resolves whether the destination accepted the failure. */
-  reportFailure(failure: SanitizedWorkshopFailure, error: unknown): Promise<boolean>;
+  /** Resolves whether the destination accepted the failure; undefined when consent is off and nothing was captured. */
+  reportFailure(failure: SanitizedWorkshopFailure, error: unknown): Promise<boolean> | undefined;
   reportWatermark(watermark: SanitizedWorkshopFailure): void;
 }>;
 
@@ -25,7 +25,6 @@ type WorkshopClientFailureUpload = 'sent' | 'recorded' | 'failed';
 
 /** Covers loading the consented SDK chunk, then confirming delivery. */
 const REMOTE_REPORTER_TIMEOUT_MS = 15_000;
-const notDelivered = Promise.resolve(false);
 const capturedErrors = new WeakMap<object, Promise<boolean>>();
 const remoteReporterWaiters = new Set<() => void>();
 let remoteReporter: WorkshopClientRemoteReporter | undefined;
@@ -76,7 +75,11 @@ function hasServerDigest(error: Error): boolean {
 
 type WorkshopClientFailureContext = Omit<WorkshopFailureContext, 'boundary' | 'level'>;
 
-/** Reports locally, then remotely once per error; `delivery` is absent when nothing was sent. */
+/**
+ * Reports locally, then remotely once per error while consent allows it;
+ * `delivery` is absent when nothing was captured, so a later send can still
+ * capture the failure.
+ */
 function captureWorkshopClientFailure(
   error: unknown,
   context: WorkshopClientFailureContext,
@@ -94,11 +97,8 @@ function captureWorkshopClientFailure(
     const key = (typeof capturedError === 'object' && capturedError !== null) || typeof capturedError === 'function'
       ? capturedError
       : null;
-    if (key !== null) {
-      const previous = capturedErrors.get(key);
-      if (previous !== undefined) return { failureId: localFailureId, delivery: previous };
-      capturedErrors.set(key, notDelivered);
-    }
+    const previous = key === null ? undefined : capturedErrors.get(key);
+    if (previous !== undefined) return { failureId: localFailureId, delivery: previous };
     const failure = createSanitizedWorkshopFailure(capturedError, 'browser', {
       ...context,
       ...(localFailureId === null ? {} : { failureId: localFailureId }),
@@ -106,8 +106,9 @@ function captureWorkshopClientFailure(
       boundary: 'react',
     });
     if (failure === null) return { failureId: localFailureId };
-    const delivery = Promise.resolve(remoteReporter.reportFailure(failure, capturedError))
-      .then((accepted) => accepted === true, () => false);
+    const attempt = remoteReporter.reportFailure(failure, capturedError);
+    if (attempt === undefined) return { failureId: localFailureId };
+    const delivery = attempt.then((accepted) => accepted === true, () => false);
     if (key !== null) capturedErrors.set(key, delivery);
     return { failureId: localFailureId, delivery };
   } catch {

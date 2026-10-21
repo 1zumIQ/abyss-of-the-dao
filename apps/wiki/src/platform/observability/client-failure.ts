@@ -6,8 +6,8 @@ export type WikiClientFailure = Readonly<{
   details?: Readonly<Record<string, unknown>>;
 }>;
 
-/** Resolves whether the destination accepted the failure. */
-type WikiClientRemoteReporter = (error: unknown, failure: WikiClientFailure) => Promise<boolean>;
+/** Resolves whether the destination accepted the failure; undefined when consent is off and nothing was captured. */
+type WikiClientRemoteReporter = (error: unknown, failure: WikiClientFailure) => Promise<boolean> | undefined;
 
 type ReportedWikiFailure = { failure: WikiClientFailure; logged: boolean; delivery?: Promise<boolean> };
 
@@ -54,7 +54,10 @@ type WikiClientFailureReportOptions = Readonly<{
   logToConsole?: boolean;
 }>;
 
-/** Logs once, then sends once the reporter is installed; `delivery` is absent until then. */
+/**
+ * Logs once, then sends once the reporter is installed and consent allows it;
+ * `delivery` is absent until something was captured.
+ */
 function captureWikiClientFailure(
   error: unknown, operation: string, options: WikiClientFailureReportOptions,
 ): Readonly<ReportedWikiFailure> {
@@ -84,10 +87,8 @@ function captureWikiClientFailure(
     // A broken Console must not prevent remote diagnostics.
   }
   try {
-    if (record.delivery === undefined && remoteReporter !== undefined) {
-      record.delivery = Promise.resolve(remoteReporter(error, failure))
-        .then((accepted) => accepted === true, () => false);
-    }
+    const attempt = record.delivery === undefined ? remoteReporter?.(error, failure) : undefined;
+    if (attempt !== undefined) record.delivery = attempt.then((accepted) => accepted === true, () => false);
   } catch {
     // Error UI must remain usable when observability is unavailable.
   }

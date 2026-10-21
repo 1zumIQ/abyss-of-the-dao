@@ -245,4 +245,22 @@ describe('Wiki browser error reporting', () => {
     await getClient()!.flush(1_000);
     expect(outgoingEvents()).toHaveLength(1);
   });
+
+  it('sends a failure raised after an opt-out once the user opts back in', async () => {
+    const wiki = await startWiki('true');
+    wiki.writeErrorReportingPreference(true);
+    await vi.dynamicImportSettled();
+    const client = getClient()!;
+    wiki.writeErrorReportingPreference(false);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = new TypeError('share render failed after opt-out');
+    const failure = wiki.reportWikiClientFailure(error, 'render_share');
+    await client.flush(1_000);
+    expect(outgoingEvents()).toHaveLength(0);
+
+    wiki.writeErrorReportingPreference(true);
+    await expect(wiki.sendWikiClientFailure(error, 'render_share')).resolves.toBe('sent');
+    expect(outgoingEvents()).toHaveLength(1);
+    expect(outgoingEvents()[0]?.tags).toMatchObject({ 'wiki.failure_id': failure.failureId });
+  });
 });
