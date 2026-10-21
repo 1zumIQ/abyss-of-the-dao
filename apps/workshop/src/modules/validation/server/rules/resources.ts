@@ -10,8 +10,8 @@ import type {
   ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 
-import { assetLocator, packageLocator, ruleFinding } from './helpers';
-import { analyzeSnapshotResourceReferences } from './resource-analysis';
+import { assetLocator, packageLocator, ruleFinding } from '../rule-findings';
+import { analyzeSnapshotResourceReferences } from '../resource-analysis';
 
 export const resourceReferencesRule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
   ruleId: 'resources.references',

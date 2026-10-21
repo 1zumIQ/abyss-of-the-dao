@@ -12,7 +12,7 @@ import {
   type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
 
-import { entryLocator, ruleFinding } from './helpers';
+import { entryLocator, ruleFinding } from '../rule-findings';
 
 const snapshotEntryScope = {
   select: (snapshot: ValidationSnapshotDataV2) => (

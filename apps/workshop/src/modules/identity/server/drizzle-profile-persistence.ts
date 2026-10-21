@@ -386,7 +386,9 @@ export function createDrizzleProfilePersistence(
   }
   const readOnlyPersistence = createDrizzleReadOnlyProfilePersistence(execute);
   return Object.freeze({
-    async findProfile(rawLookup) {
+    findProfile: readOnlyPersistence.findProfile,
+
+    async findMaintainedProfile(rawLookup) {
       const lookup = runFailurePhaseSync(
         'profile_prepare', () => validateWorkshopProfileLookup(rawLookup),
       );

@@ -21,9 +21,7 @@ import { hasNoQueryParameters, hasNoRequestBody } from '../../_lib/http';
 import {
   createWorkshopAuthoringDraftDiffRuntime,
 } from '@/modules/authoring/server/draft-diff-runtime';
-import {
-  createWorkshopRegistryBackedRequestIdentity,
-} from '@/app/workshop/_lib/request-identity-runtime';
+import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
 
 type DynamicParameters = Readonly<Record<string, string | readonly string[]>>;
 const parametersSchema = z.strictObject({ draftId: workshopDraftIdSchema });
@@ -98,13 +96,12 @@ export function createWorkshopAuthoringDiffHttpHandlers(
   return Object.freeze({ getDraftDiff });
 }
 
-const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
 /** Adapters are composed lazily, after the Workshop zone gate passes. */
 let requestService: ReturnType<typeof createWorkshopAuthoringDraftDiffRuntime> | undefined;
 
 export const workshopAuthoringDiffHttpHandlers = createWorkshopAuthoringDiffHttpHandlers({
   getRequestService: () => (
-    requestService ??= createWorkshopAuthoringDraftDiffRuntime(requestIdentity)
+    requestService ??= createWorkshopAuthoringDraftDiffRuntime(workshopReadOnlyRequestIdentity)
   ),
   environment: process.env,
 });

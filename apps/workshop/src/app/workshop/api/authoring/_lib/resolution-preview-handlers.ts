@@ -20,9 +20,7 @@ import { hasNoQueryParameters, hasNoRequestBody } from '../../_lib/http';
 import {
   createWorkshopAuthoringResolutionPreviewRuntime,
 } from '@/modules/authoring/server/resolution-preview-runtime';
-import {
-  createWorkshopRegistryBackedRequestIdentity,
-} from '@/app/workshop/_lib/request-identity-runtime';
+import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
 
 type DynamicParameters = Readonly<Record<string, string | readonly string[]>>;
 
@@ -94,7 +92,6 @@ export function createWorkshopAuthoringResolutionPreviewHttpHandlers(
   return Object.freeze({ getResolutionPreview });
 }
 
-const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
 /** Adapters are composed lazily, after the Workshop zone gate passes. */
 let requestService:
   ReturnType<typeof createWorkshopAuthoringResolutionPreviewRuntime> | undefined;
@@ -103,7 +100,7 @@ export const workshopAuthoringResolutionPreviewHttpHandlers =
   createWorkshopAuthoringResolutionPreviewHttpHandlers({
     getRequestService: () => (
       requestService ??= createWorkshopAuthoringResolutionPreviewRuntime(
-        requestIdentity,
+        workshopReadOnlyRequestIdentity,
       )
     ),
     environment: process.env,
