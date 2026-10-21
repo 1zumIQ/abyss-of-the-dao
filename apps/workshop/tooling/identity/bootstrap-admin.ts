@@ -10,7 +10,7 @@ import {
 import type * as NextEnv from '@next/env';
 import { publisherIdSchema } from '@/modules/content/domain';
 import {
-  createDrizzleWorkshopAdminBootstrapPersistence,
+  createDrizzleAdminBootstrapPersistence,
   createWorkshopAdminBootstrapService,
 } from '@/modules/identity/server';
 import {
@@ -98,7 +98,7 @@ function createBootstrapService(
     environment,
   );
   return createWorkshopAdminBootstrapService(
-    createDrizzleWorkshopAdminBootstrapPersistence(execute),
+    createDrizzleAdminBootstrapPersistence(execute),
   );
 }
 

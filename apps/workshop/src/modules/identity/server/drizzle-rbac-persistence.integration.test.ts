@@ -6,7 +6,7 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 
-import { createDrizzleWorkshopAdminBootstrapPersistence } from './drizzle-rbac-persistence';
+import { createDrizzleAdminBootstrapPersistence } from './drizzle-rbac-persistence';
 import { createWorkshopAdminBootstrapService } from './rbac-service';
 
 const adminProfileId = '01890d57-02d8-7cc1-98a1-123456789abc';
@@ -79,7 +79,7 @@ describe('Drizzle Workshop RBAC persistence', () => {
   it('bootstraps exactly one existing active profile and writes its audit event', async () => {
     const { database, execute } = await createHarness();
     const service = createWorkshopAdminBootstrapService(
-      createDrizzleWorkshopAdminBootstrapPersistence(execute),
+      createDrizzleAdminBootstrapPersistence(execute),
     );
 
     await expect(service.bootstrapAdmin({ targetPublisherId: adminPublisherId }))
@@ -108,7 +108,7 @@ describe('Drizzle Workshop RBAC persistence', () => {
   it('rejects bootstrap for missing or banned profiles without partial writes', async () => {
     const { database, execute } = await createHarness();
     const service = createWorkshopAdminBootstrapService(
-      createDrizzleWorkshopAdminBootstrapPersistence(execute),
+      createDrizzleAdminBootstrapPersistence(execute),
     );
 
     await expect(service.bootstrapAdmin({
@@ -133,7 +133,7 @@ describe('Drizzle Workshop RBAC persistence', () => {
     const { database, execute } = await createHarness();
     const generateId = vi.fn(() => '01890d57-02d8-7cc1-98a1-123456789abf');
     const service = createWorkshopAdminBootstrapService(
-      createDrizzleWorkshopAdminBootstrapPersistence(execute),
+      createDrizzleAdminBootstrapPersistence(execute),
       generateId,
     );
 

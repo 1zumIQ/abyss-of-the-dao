@@ -4,7 +4,7 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-export const WorkshopCleanupMessageSchemaVersion = 1 as const;
+const WorkshopCleanupMessageSchemaVersion = 1 as const;
 
 export const WORKSHOP_CLEANUP_OUTBOX_TOPICS = [
   'asset_expiry',
@@ -28,7 +28,7 @@ const assetExpiryMessageDataSchemaV1 = z.object({
   uploadIntentId: z.uuidv7(),
 });
 
-export const assetExpiryMessageSchemaV1 = createEnvelopeSchema(
+const assetExpiryMessageSchemaV1 = createEnvelopeSchema(
   WorkshopCleanupMessageSchemaVersion,
   assetExpiryMessageDataSchemaV1,
 );
@@ -45,7 +45,7 @@ const assetGcMessageDataSchemaV1 = z.object({
   privateObjectId: z.uuidv7(),
 });
 
-export const assetGcMessageSchemaV1 = createEnvelopeSchema(
+const assetGcMessageSchemaV1 = createEnvelopeSchema(
   WorkshopCleanupMessageSchemaVersion,
   assetGcMessageDataSchemaV1,
 );
@@ -62,7 +62,7 @@ const publicationCleanupMessageDataSchemaV1 = z.object({
   cleanupBatchId: z.uuidv7(),
 });
 
-export const publicationCleanupMessageSchemaV1 = createEnvelopeSchema(
+const publicationCleanupMessageSchemaV1 = createEnvelopeSchema(
   WorkshopCleanupMessageSchemaVersion,
   publicationCleanupMessageDataSchemaV1,
 );
@@ -73,9 +73,3 @@ export const publicationCleanupMessageCodec = createVersionedEnvelopeCodec({
   persistedSchema: publicationCleanupMessageSchemaV1,
   migrate: (persisted) => persisted.data,
 });
-
-export type AssetExpiryMessageV1 = z.infer<typeof assetExpiryMessageSchemaV1>;
-export type AssetGcMessageV1 = z.infer<typeof assetGcMessageSchemaV1>;
-export type PublicationCleanupMessageV1 = z.infer<
-  typeof publicationCleanupMessageSchemaV1
->;

@@ -11,7 +11,7 @@ import {
   workshopRoleSchema,
 } from './contracts';
 
-export const WORKSHOP_SECURITY_AUDIT_SCHEMA_VERSION = 1 as const;
+const WORKSHOP_SECURITY_AUDIT_SCHEMA_VERSION = 1 as const;
 
 const roleAuditDataSchema = z.object({
   action: z.enum(['role_granted', 'role_revoked', 'bootstrap_admin']),
@@ -27,7 +27,7 @@ const statusAuditDataSchema = z.object({
   subjectProfileId: workshopProfileIdSchema,
 });
 
-export const workshopSecurityAuditDataSchema = z.discriminatedUnion('action', [
+const workshopSecurityAuditDataSchema = z.discriminatedUnion('action', [
   roleAuditDataSchema,
   statusAuditDataSchema,
 ]);

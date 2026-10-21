@@ -24,9 +24,13 @@ import {
   workshopUploadCleanupListResponseCodec,
   workshopUploadCleanupReprocessResponseCodec,
 } from '@/modules/administration/domain';
-import type {
-  WorkshopCleanupAdministrationRequestService,
+import {
+  createWorkshopCleanupAdministration,
+  type WorkshopCleanupAdministration,
 } from '@/modules/administration/server/cleanup/request-service';
+import {
+  createDrizzleCleanupAdministrationPersistence,
+} from '@/modules/administration/server/cleanup/drizzle-persistence';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
@@ -34,9 +38,6 @@ import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser
 import {
   requirePrimaryAdministrationSession,
 } from '@/modules/administration/server/access-policy';
-import {
-  createWorkshopCleanupAdministrationRuntime,
-} from '@/modules/administration/server/cleanup/runtime';
 
 import {
   projectWorkshopCleanupAdministrationHttpError,
@@ -50,8 +51,8 @@ const uploadParametersSchema = z.object({ uploadIntentId: z.uuidv7() });
 const privateObjectParametersSchema = z.object({ privateObjectId: z.uuidv7() });
 const publicationParametersSchema = z.object({ cleanupBatchId: z.uuidv7() });
 
-export type WorkshopCleanupAdministrationHandlerDependencies = Readonly<{
-  getRequestService: () => WorkshopCleanupAdministrationRequestService;
+type WorkshopCleanupAdministrationHandlerDependencies = Readonly<{
+  administration: WorkshopCleanupAdministration;
   requirePrimarySession: (
     request: Request,
     environment: WorkshopEnvironment,
@@ -187,7 +188,7 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
     const query = parseUploadQuery(request);
     if (!query) return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
     try {
-      const data = await dependencies.getRequestService().listUploadCleanup(
+      const data = await dependencies.administration.listUploadCleanup(
         request,
         query,
         dependencies.environment,
@@ -219,7 +220,7 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
     const query = parsePrivateObjectQuery(request);
     if (!query) return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
     try {
-      const data = await dependencies.getRequestService().listPrivateObjectCleanup(
+      const data = await dependencies.administration.listPrivateObjectCleanup(
         request,
         query,
         dependencies.environment,
@@ -251,7 +252,7 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
     const query = parsePublicationQuery(request);
     if (!query) return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
     try {
-      const data = await dependencies.getRequestService().listPublicationCleanup(
+      const data = await dependencies.administration.listPublicationCleanup(
         request,
         query,
         dependencies.environment,
@@ -290,7 +291,7 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
     const body = await parseWorkshopJson(request, cleanupReprocessCommandSchemaV1);
     if (!body.ok) return workshopCleanupAdministrationHttpError(body.code, body.status);
     try {
-      const outcome = await dependencies.getRequestService().reprocessUploadCleanup(
+      const outcome = await dependencies.administration.reprocessUploadCleanup(
         request,
         parameters.uploadIntentId,
         body.value,
@@ -336,7 +337,7 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
     const body = await parseWorkshopJson(request, cleanupReprocessCommandSchemaV1);
     if (!body.ok) return workshopCleanupAdministrationHttpError(body.code, body.status);
     try {
-      const outcome = await dependencies.getRequestService().reprocessPrivateObjectCleanup(
+      const outcome = await dependencies.administration.reprocessPrivateObjectCleanup(
         request,
         parameters.privateObjectId,
         body.value,
@@ -382,7 +383,7 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
     const body = await parseWorkshopJson(request, cleanupReprocessCommandSchemaV1);
     if (!body.ok) return workshopCleanupAdministrationHttpError(body.code, body.status);
     try {
-      const outcome = await dependencies.getRequestService().reprocessPublicationCleanup(
+      const outcome = await dependencies.administration.reprocessPublicationCleanup(
         request,
         parameters.cleanupBatchId,
         body.value,
@@ -417,12 +418,12 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
   });
 }
 
-const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
-const requestService = createWorkshopCleanupAdministrationRuntime(requestIdentity);
-
 export const workshopCleanupAdministrationHttpHandlers =
   createWorkshopCleanupAdministrationHttpHandlers({
-    getRequestService: () => requestService,
+    administration: createWorkshopCleanupAdministration({
+      identity: createWorkshopRegistryBackedRequestIdentity(),
+      persistence: createDrizzleCleanupAdministrationPersistence(),
+    }),
     requirePrimarySession: requirePrimaryAdministrationSession,
     evaluateMutationRequest: evaluateWorkshopBrowserMutation,
     environment: process.env,

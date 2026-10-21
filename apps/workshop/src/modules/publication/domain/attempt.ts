@@ -13,9 +13,9 @@ import {
   publicationWorkflowRunIdSchema,
 } from './shared';
 
-export const PublicationExecutionLeaseSchemaVersion = 1 as const;
-export const PublicationAttemptSchemaVersion = 1 as const;
-export const PUBLICATION_EXECUTION_LEASE_MAX_MILLISECONDS = 15 * 60 * 1_000;
+const PublicationExecutionLeaseSchemaVersion = 1 as const;
+const PublicationAttemptSchemaVersion = 1 as const;
+const PUBLICATION_EXECUTION_LEASE_MAX_MILLISECONDS = 15 * 60 * 1_000;
 
 export const publicationExecutionFenceSchemaV1 = z.strictObject({
   releasePublicationId: releasePublicationIdSchema,
@@ -56,7 +56,7 @@ export const publicationExecutionLeaseDataSchemaV1 = z.object({
   }
 });
 
-export const publicationExecutionLeaseEnvelopeSchemaV1 = createEnvelopeSchema(
+const publicationExecutionLeaseEnvelopeSchemaV1 = createEnvelopeSchema(
   PublicationExecutionLeaseSchemaVersion,
   publicationExecutionLeaseDataSchemaV1,
 );
@@ -251,7 +251,7 @@ export const publicationAttemptDataSchemaV1 = z.discriminatedUnion('status', [
   }
 });
 
-export const publicationAttemptEnvelopeSchemaV1 = createEnvelopeSchema(
+const publicationAttemptEnvelopeSchemaV1 = createEnvelopeSchema(
   PublicationAttemptSchemaVersion,
   publicationAttemptDataSchemaV1,
 );

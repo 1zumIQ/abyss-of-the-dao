@@ -9,20 +9,20 @@ import type { WorkshopDatabaseTransaction } from '@/platform/database/server/cli
 
 type Awaitable<Value> = Value | Promise<Value>;
 
-export type WorkshopImageDraftUpdateRecord = Readonly<{
+type WorkshopImageDraftUpdateRecord = Readonly<{
   actor: WorkshopActor;
   draftId: string;
   expectedRevision: number;
   requiredPrivateUsageProfileIds: readonly string[];
 }>;
 
-export type WorkshopImageLockedDraft = Readonly<{
+type WorkshopImageLockedDraft = Readonly<{
   packageRecordId: string;
   packageType: 'dlc' | 'mod';
   draft: ReadonlyAuthoringDraftDataV2;
 }>;
 
-export type WorkshopImageDraftUpdateProposal<Result> = Readonly<{
+type WorkshopImageDraftUpdateProposal<Result> = Readonly<{
   draft: ReadonlyAuthoringDraftDataV2;
   changedSlices: readonly AuthoringDraftSliceAddressV2[];
   identityDelta: Readonly<{
@@ -38,14 +38,14 @@ export type WorkshopImageDraftUpdateProposal<Result> = Readonly<{
   }>) => Awaitable<void>;
 }>;
 
-export type WorkshopImageDraftUpdateFactory<Result> = (
+type WorkshopImageDraftUpdateFactory<Result> = (
   context: Readonly<{
     transaction: Pick<WorkshopDatabaseTransaction, 'select'>;
     lockedDraft: WorkshopImageLockedDraft;
   }>,
 ) => Awaitable<WorkshopImageDraftUpdateProposal<Result>>;
 
-export type WorkshopImageDraftUpdateResult<Result> =
+type WorkshopImageDraftUpdateResult<Result> =
   | Readonly<{ ok: false; code: string }>
   | Readonly<{
       ok: true;

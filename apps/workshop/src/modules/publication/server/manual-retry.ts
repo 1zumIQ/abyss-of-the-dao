@@ -31,7 +31,7 @@ export const workshopPublicationRetryRequestSchema = z.strictObject({
   clientRequestId: z.uuidv7(),
 });
 
-export type WorkshopPublicationRetryRequest = z.infer<
+type WorkshopPublicationRetryRequest = z.infer<
   typeof workshopPublicationRetryRequestSchema
 >;
 

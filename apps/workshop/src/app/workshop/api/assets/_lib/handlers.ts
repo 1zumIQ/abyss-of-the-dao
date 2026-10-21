@@ -121,33 +121,26 @@ async function privatePreviewResponse(rawPreview: unknown): Promise<Response> {
 }
 
 type DynamicParameter = Readonly<Record<string, string>>;
-type WorkshopAssetHandlerDependencies = Readonly<{
+type WorkshopAssetHandlerDependencies<Operations> = Readonly<{
   environment: Readonly<Record<string, string | undefined>>;
   reportFailure?: WorkshopHttpFailureReporter;
+  /** Runs once, on the first request that passes the zone, origin and request checks. */
+  createOperations: () => Operations;
 }>;
 
-export type WorkshopAssetUploadHandlerDependencies =
-  WorkshopAssetHandlerDependencies & Readonly<{
-    getOperations: () => WorkshopImageUploadOperations;
-  }>;
-
-export type WorkshopAssetNormalizationHandlerDependencies =
-  WorkshopAssetHandlerDependencies & Readonly<{
-    getOperations: () => WorkshopImageNormalizationOperations;
-  }>;
-
-export type WorkshopAssetAttachmentHandlerDependencies =
-  WorkshopAssetHandlerDependencies & Readonly<{
-    getOperations: () => WorkshopImageAttachmentOperations;
-  }>;
-
-export type WorkshopAssetPreviewHandlerDependencies =
-  WorkshopAssetHandlerDependencies & Readonly<{
-    getOperations: () => WorkshopImagePreviewOperations;
-  }>;
+/** Composes operations lazily, so rejected requests never resolve provider configuration. */
+function lazyOperations<Operations>(
+  dependencies: WorkshopAssetHandlerDependencies<Operations>,
+): () => Operations {
+  let operations: Operations | undefined;
+  return () => operations ??= runFailurePhaseSync(
+    'runtime_initialization',
+    dependencies.createOperations,
+  );
+}
 
 function reportAssetFailure(
-  dependencies: WorkshopAssetHandlerDependencies,
+  dependencies: WorkshopAssetHandlerDependencies<unknown>,
   request: Request,
   error: unknown,
   operation: string,
@@ -193,7 +186,7 @@ function assembleCommand<Command>(
   });
 }
 
-function disabled(dependencies: WorkshopAssetHandlerDependencies): Response | null {
+function disabled(dependencies: WorkshopAssetHandlerDependencies<unknown>): Response | null {
   return isWorkshopEnabled(dependencies.environment)
     ? null
     : workshopAssetError('NOT_FOUND', 404);
@@ -201,7 +194,7 @@ function disabled(dependencies: WorkshopAssetHandlerDependencies): Response | nu
 
 function guardBrowserMutation(
   request: Request,
-  dependencies: WorkshopAssetHandlerDependencies,
+  dependencies: WorkshopAssetHandlerDependencies<unknown>,
   operation: string,
 ): Response | null {
   return rejectWorkshopBrowserMutation(
@@ -313,8 +306,9 @@ function openRequestImageSource(request: Request): WorkshopImageSourceUpload {
 }
 
 export function createWorkshopAssetUploadHttpHandlers(
-  dependencies: WorkshopAssetUploadHandlerDependencies,
+  dependencies: WorkshopAssetHandlerDependencies<WorkshopImageUploadOperations>,
 ) {
+  const operations = lazyOperations(dependencies);
   async function beginUpload(request: Request): Promise<Response> {
     const unavailable = disabled(dependencies);
     if (unavailable) return unavailable;
@@ -323,8 +317,7 @@ export function createWorkshopAssetUploadHttpHandlers(
     const parsed = await readCommand(request, beginImageUploadCommandCodec.decodedSchema);
     if (!parsed.ok) return parsed.response;
     try {
-      const operations = runFailurePhaseSync('runtime_initialization', () => dependencies.getOperations());
-      const result = await operations.beginUpload(
+      const result = await operations().beginUpload(
         request,
         parsed.command,
         dependencies.environment,
@@ -341,8 +334,9 @@ export function createWorkshopAssetUploadHttpHandlers(
 }
 
 export function createWorkshopAssetNormalizationHttpHandler(
-  dependencies: WorkshopAssetNormalizationHandlerDependencies,
+  dependencies: WorkshopAssetHandlerDependencies<WorkshopImageNormalizationOperations>,
 ) {
+  const operations = lazyOperations(dependencies);
   return async function normalizeUpload(
     request: Request,
     params: Promise<DynamicParameter>,
@@ -364,8 +358,7 @@ export function createWorkshopAssetNormalizationHttpHandler(
       data: { uploadIntentId: parameters.uploadIntentId },
     });
     try {
-      const operations = runFailurePhaseSync('runtime_initialization', () => dependencies.getOperations());
-      const result = await operations.normalizeUpload(
+      const result = await operations().normalizeUpload(
         request,
         command,
         () => openRequestImageSource(request),
@@ -382,8 +375,9 @@ export function createWorkshopAssetNormalizationHttpHandler(
 }
 
 export function createWorkshopAssetAttachmentHttpHandlers(
-  dependencies: WorkshopAssetAttachmentHandlerDependencies,
+  dependencies: WorkshopAssetHandlerDependencies<WorkshopImageAttachmentOperations>,
 ) {
+  const operations = lazyOperations(dependencies);
   async function attachImage(
     request: Request,
     params: Promise<DynamicParameter>,
@@ -409,8 +403,7 @@ export function createWorkshopAssetAttachmentHttpHandlers(
       { uploadIntentId },
     );
     try {
-      const operations = runFailurePhaseSync('runtime_initialization', () => dependencies.getOperations());
-      const result = await operations.attachImage(
+      const result = await operations().attachImage(
         request,
         command,
         dependencies.environment,
@@ -441,8 +434,7 @@ export function createWorkshopAssetAttachmentHttpHandlers(
       parameters,
     );
     try {
-      const operations = runFailurePhaseSync('runtime_initialization', () => dependencies.getOperations());
-      const result = await operations.cancelUpload(
+      const result = await operations().cancelUpload(
         request,
         command,
         dependencies.environment,
@@ -459,8 +451,9 @@ export function createWorkshopAssetAttachmentHttpHandlers(
 }
 
 export function createWorkshopAssetPreviewHttpHandlers(
-  dependencies: WorkshopAssetPreviewHandlerDependencies,
+  dependencies: WorkshopAssetHandlerDependencies<WorkshopImagePreviewOperations>,
 ) {
+  const operations = lazyOperations(dependencies);
   async function getPrivatePreview(
     request: Request,
     params: Promise<DynamicParameter>,
@@ -481,7 +474,7 @@ export function createWorkshopAssetPreviewHttpHandlers(
       data: { privateObjectId },
     });
     try {
-      const rawPreview = await dependencies.getOperations().getPrivatePreview(
+      const rawPreview = await operations().getPrivatePreview(
         request,
         command,
         dependencies.environment,
@@ -512,7 +505,7 @@ export function createWorkshopAssetPreviewHttpHandlers(
       data: parameters,
     });
     try {
-      const rawPreview = await dependencies.getOperations().getDraftAssetPreview(
+      const rawPreview = await operations().getDraftAssetPreview(
         request,
         command,
         dependencies.environment,

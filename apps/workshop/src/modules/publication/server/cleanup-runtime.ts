@@ -23,7 +23,7 @@ import {
   createDrizzleWorkshopPublicationCleanupPersistence,
 } from './drizzle-cleanup-persistence';
 
-export function createWorkshopPublicationCleanupRuntime(
+function createWorkshopPublicationCleanupRuntime(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopPublicationCleanupService {
   const database = resolveWorkshopRuntimeDatabaseConfig(environment);

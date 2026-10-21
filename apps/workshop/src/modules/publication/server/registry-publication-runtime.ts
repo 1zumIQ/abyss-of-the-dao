@@ -9,7 +9,7 @@ import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persisten
 import { workshopRegistryPublicationBusinessPort } from './registry-publication-business-port';
 import { resolveWorkshopPublicationRuntimeComponents } from './runtime-configuration';
 
-export function createWorkshopPublicationRegistryRuntime(
+function createWorkshopPublicationRegistryRuntime(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopRegistryPublicationRuntime {
   const {

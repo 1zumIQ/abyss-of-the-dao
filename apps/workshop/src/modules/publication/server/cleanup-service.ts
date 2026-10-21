@@ -62,7 +62,7 @@ const CLEANUP_BATCH_BLOB_BUDGET_MS = (
   * CLEANUP_ITEM_TIMEOUT_MS
 );
 
-export type WorkshopPublicationCleanupExecutionResult =
+type WorkshopPublicationCleanupExecutionResult =
   | Readonly<{ status: 'completed' }>
   | Readonly<{ status: 'terminal' }>
   | Readonly<{ status: 'continue' }>
@@ -71,7 +71,7 @@ export type WorkshopPublicationCleanupExecutionResult =
   | Readonly<{ status: 'lease_held'; retryAt: string }>
   | Readonly<{ status: 'retryable'; nextAttemptAt: string }>;
 
-export type PublicationCleanupWorkflowRun = Readonly<{
+type PublicationCleanupWorkflowRun = Readonly<{
   workflowRunId: string;
 }>;
 
@@ -174,12 +174,12 @@ export type PublicationCleanupWorkflowStatusPort = Readonly<{
   readStatus: (workflowRunId: string) => Promise<unknown>;
 }>;
 
-export type PublicationCleanupExecutionBudget = Readonly<{
+type PublicationCleanupExecutionBudget = Readonly<{
   deadlineAt: number;
   signal?: AbortSignal;
 }>;
 
-export type CreateWorkshopPublicationCleanupServiceOptions<Transaction> = Readonly<{
+type CreateWorkshopPublicationCleanupServiceOptions<Transaction> = Readonly<{
   persistence: WorkshopPublicationCleanupRuntimePersistence<Transaction>;
   runTransaction: <Result>(
     operation: (transaction: Transaction) => Promise<Result>,

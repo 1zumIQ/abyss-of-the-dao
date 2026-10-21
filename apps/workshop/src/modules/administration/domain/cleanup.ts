@@ -5,7 +5,7 @@ import {
 import { z } from 'zod';
 
 export const WorkshopCleanupAdministrationSchemaVersion = 1 as const;
-export const WorkshopCleanupAdministrationAuditSchemaVersion = 1 as const;
+const WorkshopCleanupAdministrationAuditSchemaVersion = 1 as const;
 
 export const WORKSHOP_UPLOAD_EXPIRY_REPROCESS_EVENT_TYPE =
   'workshop.upload_expiry_reprocess_requested' as const;
@@ -35,17 +35,17 @@ const cleanupAttemptShape = {
   failureSummary: safeFailureSummarySchema,
 } as const;
 
-export const workshopUploadCleanupCursorSchemaV1 = z.object({
+const workshopUploadCleanupCursorSchemaV1 = z.object({
   plannedAt: instantSchema,
   uploadIntentId: resourceIdSchema,
 });
 
-export const workshopPrivateObjectCleanupCursorSchemaV1 = z.object({
+const workshopPrivateObjectCleanupCursorSchemaV1 = z.object({
   plannedAt: instantSchema,
   privateObjectId: resourceIdSchema,
 });
 
-export const workshopPublicationCleanupCursorSchemaV1 = z.object({
+const workshopPublicationCleanupCursorSchemaV1 = z.object({
   plannedAt: instantSchema,
   cleanupBatchId: resourceIdSchema,
 });
@@ -121,7 +121,7 @@ export const workshopPublicationCleanupListResponseCodec = responseCodec(
   workshopPublicationCleanupReadModelSchemaV1,
 );
 
-export const cleanupReprocessCommandDataSchemaV1 = z.object({
+const cleanupReprocessCommandDataSchemaV1 = z.object({
   clientRequestId: z.uuidv7(),
 });
 
