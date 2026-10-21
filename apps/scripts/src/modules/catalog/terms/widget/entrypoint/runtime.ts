@@ -1437,7 +1437,7 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
       workshopEntrySource.dispose();
     });
   } catch (error) {
-    rollbackInstall(instance);
+    disposeInstance(instance);
     throw error;
   }
 
@@ -1505,20 +1505,7 @@ export function uninstall(instanceId?: string): void {
       continue;
     }
 
-    instance.disposed = true;
-    instance.observer.disconnect();
-    instance.highlightController?.dispose();
-    instance.highlightController = undefined;
-    for (const stop of instance.eventStops) {
-      stop();
-    }
-    instance.eventStops = [];
-    removeTransientElementsForInstance(id);
-    unwrapTermElementsForInstance(instance.root, id);
-    for (const registryKey of instance.registryKeys) {
-      recordRegistry.delete(registryKey);
-    }
-    instances.delete(id);
+    disposeInstance(instance);
     if (state.defaultInstanceId === id) {
       state.defaultInstanceId = undefined;
     }
@@ -1552,7 +1539,7 @@ function defineElement(name: string, constructor: CustomElementConstructor): voi
   }
 }
 
-function rollbackInstall(instance: InternalWidgetInstance): void {
+function disposeInstance(instance: InternalWidgetInstance): void {
   instance.disposed = true;
   instance.observer.disconnect();
   instance.highlightController?.dispose();
