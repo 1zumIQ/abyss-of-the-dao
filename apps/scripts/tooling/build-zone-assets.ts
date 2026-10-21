@@ -15,7 +15,7 @@ const projectRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 type ScriptAssetBuilder = (options: BuildScriptAssetsOptions) => Promise<unknown>;
 
-export type BuildZoneAssetsOptions = {
+type BuildZoneAssetsOptions = {
   enabled?: boolean;
   buildAssets?: ScriptAssetBuilder;
   deploymentEnvironment?: string;

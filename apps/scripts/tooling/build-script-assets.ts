@@ -31,7 +31,6 @@ import {
 import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';
 import { catalogDataPackageRoot } from '@daoyuan/catalog-data/paths';
 import { loadScriptsToolingEnv } from './load-env';
-import { WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV } from './workshop-dymod-public-key-registry';
 import {
   createScriptReleaseManifest,
   serializeScriptReleaseManifest,
@@ -51,15 +50,18 @@ export {
 
 const LOCAL_WORKSHOP_BUILD_ID = '__daoyuan_workshop_local_build_identity__';
 
+export const WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV =
+  'DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY';
+
 const projectRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
-export const DEFAULT_SCRIPT_ASSET_ORIGIN = 'http://127.0.0.1:3002';
-export const DEFAULT_SCRIPT_APP_ORIGIN = 'http://127.0.0.1:3000';
+const DEFAULT_SCRIPT_ASSET_ORIGIN = 'http://127.0.0.1:3002';
+const DEFAULT_SCRIPT_APP_ORIGIN = 'http://127.0.0.1:3000';
 export const DEFAULT_SCRIPT_CDN_ORIGIN = 'https://cdn.daoyuan.mayuworld.com';
 export const DEFAULT_SCRIPT_PROD_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
 export const DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN = 'https://preview.example.com';
-export const DEFAULT_SCRIPT_PROD_ZONE_ORIGIN = 'https://scripts.daoyuan.mayuworld.com';
-export const DEFAULT_SCRIPT_PREVIEW_ZONE_ORIGIN = 'https://preview.scripts.example.com';
+const DEFAULT_SCRIPT_PROD_ZONE_ORIGIN = 'https://scripts.daoyuan.mayuworld.com';
+const DEFAULT_SCRIPT_PREVIEW_ZONE_ORIGIN = 'https://preview.scripts.example.com';
 export type BuildScriptAssetsOptions = {
   outputRoot?: string;
   datasetRoot?: string;

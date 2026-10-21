@@ -6,10 +6,11 @@ import {
   type CompiledScanRules,
   type ScanBoundary,
 } from '../../highlighting/scan-rules';
+import { WIDGET_ID_ATTRIBUTE } from '../../highlighting/dom-attributes';
 
 const PROCESSED_ATTRIBUTE = 'data-daoyuan-term-processed';
-const WIDGET_ID_ATTRIBUTE = 'data-dao-widget-id';
 
+/** The widget boundary, rules and host bridge every scan in one install shares. */
 export type ScanScope = Readonly<{
   root: ScanBoundary;
   scanRules: CompiledScanRules;
@@ -17,7 +18,7 @@ export type ScanScope = Readonly<{
 }>;
 
 /** Resolves eligible scan roots inside one widget's boundary. */
-export type ScanRootResolver = Readonly<{
+type ScanRootResolver = Readonly<{
   all(): Element[];
   closestTo(element: Element): Element | undefined;
   affectedBy(mutationRecords: MutationRecord[]): Set<Element>;

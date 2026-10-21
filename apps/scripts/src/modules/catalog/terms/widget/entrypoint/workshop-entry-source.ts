@@ -15,7 +15,7 @@ export type WorkshopTermOverlay = Readonly<{
   records: readonly TermRecord[];
 }>;
 
-export type WorkshopEntrySource = Readonly<{
+type WorkshopEntrySource = Readonly<{
   dispose(): void;
 }>;
 
