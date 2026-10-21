@@ -1,9 +1,6 @@
 'use client';
 
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import {
   useCallback,
   useEffect,
@@ -71,15 +68,9 @@ const backendPersistentStateSchema = z.object({
     c: backendRecordSchema,
   }),
 });
-const backendPersistentEnvelopeSchema = createEnvelopeSchema(
-  BACKEND_SESSION_STORAGE_SCHEMA_VERSION,
-  backendPersistentStateSchema,
-);
-const backendPersistentStateCodec = createVersionedEnvelopeCodec({
+const backendPersistentStateCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: BACKEND_SESSION_STORAGE_SCHEMA_VERSION,
   dataSchema: backendPersistentStateSchema,
-  persistedSchema: backendPersistentEnvelopeSchema,
-  migrate: (persisted) => persisted.data,
 });
 
 const defaultBackendPersistentState: BackendPersistentState = {

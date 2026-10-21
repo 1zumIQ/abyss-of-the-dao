@@ -20,7 +20,7 @@ import {
 import {
   isWorkshopTavernApplyPhaseDismissible,
   type WorkshopPreviewContextValue,
-} from '@/modules/local-preview/ui/session';
+} from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 
 import { TavernApplyFeedback } from './TavernApplyFeedback';
 

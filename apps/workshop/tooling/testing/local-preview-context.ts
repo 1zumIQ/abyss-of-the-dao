@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/view-model/empty-projection';
 
 /** UI fixtures own only presentation state; Worker and Provider suites use their real boundaries. */

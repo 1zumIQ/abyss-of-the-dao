@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import {
   DAOYUAN_WIKI_LEGAL_VERSION,
@@ -45,14 +45,9 @@ const externalEmbedAttemptStateSchema = z.discriminatedUnion('status', [
     result: completionSchema,
   }),
 ]);
-const externalEmbedAttemptStateCodec = createVersionedEnvelopeCodec({
+const externalEmbedAttemptStateCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: EXTERNAL_EMBED_ATTEMPT_SCHEMA_VERSION,
   dataSchema: externalEmbedAttemptStateSchema,
-  persistedSchema: createEnvelopeSchema(
-    EXTERNAL_EMBED_ATTEMPT_SCHEMA_VERSION,
-    externalEmbedAttemptStateSchema,
-  ),
-  migrate: (persisted) => persisted.data,
 });
 
 export const CLAIM_EXTERNAL_EMBED_ATTEMPT_SCRIPT = `

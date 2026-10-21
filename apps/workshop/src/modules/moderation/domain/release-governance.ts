@@ -1,7 +1,4 @@
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
@@ -128,18 +125,10 @@ export const workshopPackageReleaseGovernanceReadModelSchemaV1 = z.object({
   nextCursor: workshopPackageReleaseGovernanceCursorSchemaV1.nullable(),
 });
 
-const workshopPackageReleaseGovernanceResponseSchemaV1 =
-  createEnvelopeSchema(
-    WorkshopPackageReleaseGovernanceSchemaVersion,
-    workshopPackageReleaseGovernanceReadModelSchemaV1,
-  );
-
 export const workshopPackageReleaseGovernanceResponseCodec =
-  createVersionedEnvelopeCodec({
+  createSingleVersionEnvelopeCodec({
     schemaVersion: WorkshopPackageReleaseGovernanceSchemaVersion,
     dataSchema: workshopPackageReleaseGovernanceReadModelSchemaV1,
-    persistedSchema: workshopPackageReleaseGovernanceResponseSchemaV1,
-    migrate: (persisted) => persisted.data,
   });
 
 export type WorkshopPackageReleaseGovernanceCursorV1 = z.infer<

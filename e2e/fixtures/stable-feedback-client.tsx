@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { PackageCreateForm } from '../../apps/workshop/src/modules/authoring/ui/create/PackageCreateForm';
 import { HelpHint } from '../../apps/workshop/src/modules/shell/ui/HelpHint';
 import { CharacterCreateForm } from '../../apps/workshop/src/modules/authoring/ui/create/CharacterCreateForm';
-import { PromptDialog } from '../../apps/workshop/src/modules/authoring/ui/components/confirm-dialog/PromptDialog';
+import { PromptDialog } from '../../apps/workshop/src/modules/authoring/ui/components/PromptDialog';
 import { StaleData } from '../../apps/workshop/src/modules/shell/ui/StaleData';
 import { OpeningPresetsWorkspace } from '../../apps/workshop/src/modules/authoring/ui/editor/opening-presets/OpeningPresetsWorkspace';
 import { DraftEditorProvider } from '../../apps/workshop/src/modules/authoring/ui/state';

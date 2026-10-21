@@ -1,7 +1,4 @@
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
@@ -140,25 +137,14 @@ const discordAuthStartResponseDataSchema = z.strictObject({
   authorizeUrl: z.string().url().max(4_096),
 });
 
-function currentCodec<CurrentData>(dataSchema: z.ZodType<CurrentData>) {
-  const persistedSchema = createEnvelopeSchema(
-    DISCORD_AUTH_START_SCHEMA_VERSION,
-    dataSchema,
-  );
-  return createVersionedEnvelopeCodec({
-    schemaVersion: DISCORD_AUTH_START_SCHEMA_VERSION,
-    dataSchema,
-    persistedSchema,
-    migrate: (persisted) => persisted.data,
-  });
-}
-
-export const discordAuthStartRequestCodec = currentCodec(
-  discordAuthStartRequestDataSchema,
-);
-export const discordAuthStartResponseCodec = currentCodec(
-  discordAuthStartResponseDataSchema,
-);
+export const discordAuthStartRequestCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: DISCORD_AUTH_START_SCHEMA_VERSION,
+  dataSchema: discordAuthStartRequestDataSchema,
+});
+export const discordAuthStartResponseCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: DISCORD_AUTH_START_SCHEMA_VERSION,
+  dataSchema: discordAuthStartResponseDataSchema,
+});
 
 export type DiscordAuthStartRequest = z.infer<typeof discordAuthStartRequestDataSchema>;
 export type DiscordAuthStartResponse = z.infer<typeof discordAuthStartResponseDataSchema>;

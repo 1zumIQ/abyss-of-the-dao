@@ -8,7 +8,7 @@ import {
   type RefObject,
 } from 'react';
 
-import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 
 export type EphemeralFileSelection = Readonly<{
   importing: boolean;
