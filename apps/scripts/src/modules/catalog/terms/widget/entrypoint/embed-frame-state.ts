@@ -9,14 +9,14 @@ export type EmbedFrameState =
   | { kind: 'ready'; src: string }
   | { kind: 'fallback'; reason: EmbedFrameFailureReason };
 
-export type EmbedFrameStateInput = {
+type EmbedFrameStateInput = {
   requestedSrc: string;
   trustedSrc: string | undefined;
   ready: boolean;
   failure?: EmbedFrameFailureReason;
 };
 
-export type EmbedSourceResolution =
+type EmbedSourceResolution =
   | { kind: 'accepted'; src: string }
   | {
       kind: 'rejected';

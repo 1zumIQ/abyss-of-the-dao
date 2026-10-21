@@ -33,7 +33,7 @@ const openingPendingSchemaV1 = z.object({
   ? value.baseline.worldbook === null && value.baseline.worldbookHash === null
   : value.baseline.worldbook !== null && value.baseline.worldbookHash !== null,
   'Original worldbook snapshot is incomplete');
-export const openingSettingEntrySchema = z.object({ comment: z.string().min(1), content: z.string().min(1) });
+const openingSettingEntrySchema = z.object({ comment: z.string().min(1), content: z.string().min(1) });
 export type OpeningSettingEntry = z.infer<typeof openingSettingEntrySchema>;
 const openingPendingSchemaV2 = z.object({
   ...openingPendingSchemaV1.shape,
@@ -54,7 +54,7 @@ const openingChatDraftSchemaV1 = z.object({
 const openingChatDraftSchemaV2 = openingChatDraftSchemaV1.extend({
   pending: openingPendingSchemaV2.nullable().default(null),
 });
-export const openingChatDraftSchema = openingChatDraftSchemaV1.extend({
+const openingChatDraftSchema = openingChatDraftSchemaV1.extend({
   pending: openingPendingSchema.nullable().default(null),
 });
 export type OpeningChatDraft = z.infer<typeof openingChatDraftSchema>;

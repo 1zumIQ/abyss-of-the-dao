@@ -17,13 +17,6 @@ import type {
 } from './normalized-text-snapshot';
 import { DEFAULT_HIGHLIGHT_SAFETY_BUDGET } from './normalized-text-snapshot';
 
-export {
-  TERM_CANDIDATE_IDS_ATTRIBUTE,
-  TERM_ID_ATTRIBUTE,
-  TERM_TAG,
-  WIDGET_ID_ATTRIBUTE,
-} from './dom-attributes';
-
 type ApplyFailureResult = {
   status: 'reapply-needed' | 'fallback-needed' | 'skipped';
   reason: string;

@@ -25,13 +25,15 @@ import {
   type HighlightSafetyBudget,
 } from './normalized-text-snapshot';
 import type { MessageBindingResolver } from '../adapters/silly-tavern/message-binding-resolver';
-import { scanBoundaryContains, type CompiledScanRules } from './scan-rules';
+import { scanBoundaryContains } from './scan-rules';
 import type { TermMatcher } from './term-matcher';
 import type { StreamEventBridge } from '../adapters/silly-tavern/tavern-event-bridge';
 import type { StreamingHighlightPainter } from './streaming-painter';
 import { resolveGenerationFinalizationTarget } from '../adapters/silly-tavern/generation-finalization-target';
-import { createScanRootResolver } from '../adapters/silly-tavern/scan-root-resolver';
-import type { TavernBridge } from '../adapters/silly-tavern/scan-eligibility';
+import {
+  createScanRootResolver,
+  type ScanScope,
+} from '../adapters/silly-tavern/scan-root-resolver';
 
 export type StreamingHighlightController = {
   refreshAll(): void;
@@ -41,12 +43,9 @@ export type StreamingHighlightController = {
   dispose(): void;
 };
 
-export type StreamingHighlightControllerOptions = {
+export type StreamingHighlightControllerOptions = ScanScope & {
   widgetId: string;
-  root: Document | DocumentFragment | Element;
-  scanRules: CompiledScanRules;
   matcher: TermMatcher;
-  tavernBridge?: TavernBridge;
   binding: MessageBindingResolver;
   eventBridge: StreamEventBridge;
   maxMatchesPerRoot?: number;

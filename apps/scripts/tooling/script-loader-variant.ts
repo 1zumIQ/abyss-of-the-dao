@@ -2,7 +2,7 @@ import type { ScriptChannel } from './script-release-manifest';
 
 export const PREVIEW_DIAGNOSTICS_MARKER = 'data-daoyuan-term-preview-diagnostics';
 
-export type ScriptLoaderVariantFile = {
+type ScriptLoaderVariantFile = {
   relativePath: string;
   bytes: Uint8Array | string;
 };
