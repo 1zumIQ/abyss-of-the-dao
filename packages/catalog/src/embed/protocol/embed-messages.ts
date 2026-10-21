@@ -48,8 +48,6 @@ export type DaoyuanEmbedMessage =
   | ParentToIframeEmbedMessage;
 export type DaoyuanEmbedMessageType = DaoyuanEmbedMessage['type'];
 export type DaoyuanEmbedMessageEnvelope = MessageEnvelope<DaoyuanEmbedMessage>;
-export type IframeToParentEmbedMessageEnvelope = MessageEnvelope<IframeToParentEmbedMessage>;
-export type ParentToIframeEmbedMessageEnvelope = MessageEnvelope<ParentToIframeEmbedMessage>;
 
 const controlCharacterPattern = /\p{Cc}/u;
 

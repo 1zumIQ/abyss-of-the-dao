@@ -8,8 +8,8 @@ vi.mock('@/modules/catalog/lore/query', () => ({
   getLoreIndexData: getLoreIndexDataMock,
 }));
 
-vi.mock('./LoreCatalogContent', () => ({
-  LoreCatalogView: ({ children }: { children: React.ReactNode }) => (
+vi.mock('./LoreCatalogShell', () => ({
+  LoreCatalogShell: ({ children }: { children: React.ReactNode }) => (
     <article data-testid="lore-catalog">{children}</article>
   ),
 }));

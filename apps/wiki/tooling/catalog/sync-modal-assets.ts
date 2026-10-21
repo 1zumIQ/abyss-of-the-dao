@@ -110,7 +110,7 @@ function materializeAssets(
   }
 }
 
-export async function syncModalCatalogAssets(
+async function syncModalCatalogAssets(
 ): Promise<void> {
   const { assets, manifest } = await generateModalCatalogAssets();
   removeRetiredModalDescriptorAssets();

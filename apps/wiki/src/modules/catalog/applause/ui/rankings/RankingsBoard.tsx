@@ -38,7 +38,7 @@ export function RankingsBoard({
   );
 }
 
-export function RankingsBoardEmpty() {
+function RankingsBoardEmpty() {
   const t = useTranslations(messages);
   return (
     <CatalogResultsState

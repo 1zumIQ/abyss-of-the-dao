@@ -51,7 +51,7 @@ const concreteVersionSchema = z.custom<ConcreteVersionKey>(
   'Expected a registered Catalog version',
 );
 
-export const imageAssetVariantRecordSchema = z.strictObject({
+const imageAssetVariantRecordSchema = z.strictObject({
   key: trimmedNonEmptyStringSchema,
   url: absoluteHttpUrlSchema,
   outputHash: sha256Schema,
@@ -66,7 +66,7 @@ const imageAssetImageVariantRecordSchema = imageAssetVariantRecordSchema.extend(
     .regex(/^data:image\/webp;base64,(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/u),
 });
 
-export const imageAssetUsageSchema = z.strictObject({
+const imageAssetUsageSchema = z.strictObject({
   version: concreteVersionSchema,
   name: trimmedNonEmptyStringSchema,
   index: z.number().int().nonnegative().safe(),
@@ -100,7 +100,7 @@ const imageAssetUsagesSchema = z.array(imageAssetUsageSchema)
   })
   .transform((usages) => [...usages].sort(compareUsages));
 
-export const imageAssetManifestEntrySchema = z.strictObject({
+const imageAssetManifestEntrySchema = z.strictObject({
   sourceUrl: absoluteHttpUrlSchema,
   sourceHash: sha256Schema,
   profileFingerprint: sha256Schema,
@@ -161,7 +161,6 @@ export const imageAssetManifestDataSchema = z.strictObject({
 });
 
 export type ImageAssetVariantRecord = z.infer<typeof imageAssetVariantRecordSchema>;
-export type ImageAssetImageVariantRecord = z.infer<typeof imageAssetImageVariantRecordSchema>;
 export type ImageAssetUsage = z.infer<typeof imageAssetUsageSchema>;
 export type ImageAssetManifestEntry = z.infer<typeof imageAssetManifestEntrySchema>;
 export type ImageAssetManifest = z.infer<typeof imageAssetManifestDataSchema>;
@@ -170,7 +169,7 @@ export type ImageAssetManifestEnvelope = SchemaEnvelope<
   ImageAssetManifest
 >;
 
-export const imageAssetManifestCodec = createCurrentVersionedEnvelopeCodec({
+const imageAssetManifestCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: IMAGE_ASSET_MANIFEST_SCHEMA_VERSION,
   dataSchema: imageAssetManifestDataSchema,
 });
@@ -199,11 +198,6 @@ export function createImageProfileFingerprint(): string {
     .digest('hex');
 }
 
-/** Compatibility name retained for callers that only need the current profile identity. */
-export function createVariantConfigFingerprint(): string {
-  return createImageProfileFingerprint();
-}
-
 export function createImageAssetManifest(now: Date = new Date(0)): ImageAssetManifest {
   return imageAssetManifestDataSchema.parse({
     generatedAt: now.toISOString(),
@@ -223,26 +217,13 @@ export function decodeImageAssetManifest(value: unknown): ImageAssetManifestEnve
   }
 }
 
-export function decodeImageAssetManifestJson(source: string): ImageAssetManifestEnvelope {
-  let value: unknown;
-  try {
-    value = JSON.parse(source) as unknown;
-  } catch (error) {
-    throw new Error(
-      'Failed to decode image asset manifest (schemaVersion: unreadable).',
-      { cause: error },
-    );
-  }
-  return decodeImageAssetManifest(value);
-}
-
 export function encodeImageAssetManifest(
   manifest: ImageAssetManifest,
 ): ImageAssetManifestEnvelope {
   return imageAssetManifestCodec.encode(imageAssetManifestDataSchema.parse(manifest));
 }
 
-export function serializeImageAssetManifest(manifest: ImageAssetManifest): string {
+function serializeImageAssetManifest(manifest: ImageAssetManifest): string {
   return `${JSON.stringify(encodeImageAssetManifest(manifest), null, 2)}\n`;
 }
 
