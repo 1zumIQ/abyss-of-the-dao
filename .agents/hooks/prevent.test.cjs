@@ -74,7 +74,16 @@ const deniedCommands = [
   "&>/dev/null npm install",
   "2>&1 npm install",
   "<<< input npm install",
-  "pnpm build 2>&1 && npm publish"
+  "pnpm build 2>&1 && npm publish",
+  "env -S 'npm --version'",
+  "env --split-string 'npm --version'",
+  "env -S'npm --version'",
+  "env --split-string='npm --version'",
+  "env -S 'FOO=1 npm' install",
+  "/usr/bin/env -i -S 'npx tsc'",
+  "cat <<EOF\n$(\nnpm --version\n)\nEOF",
+  "cat <<EOF\n`\nyarn --version\n`\nEOF",
+  "cat <<EOF\nversion: $(echo\n  $(bun --version))\nEOF"
 ];
 for (const command of deniedCommands) {
   expectDenyShape(runHook(command));
@@ -95,6 +104,9 @@ const allowedCommands = [
   "pnpm test 2>&1 | tee test.log",
   "pnpm build > build.log 2>&1 &",
   "sudo -u npm pnpm install",
+  "env -S 'pnpm --version'",
+  "env -u npm pnpm test",
+  "cat <<'EOF'\n$(\nnpm --version\n)\nEOF",
   "constructor --version"
 ];
 for (const command of allowedCommands) {
