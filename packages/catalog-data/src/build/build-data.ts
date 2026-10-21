@@ -51,7 +51,7 @@ import {
   createImageProfileFingerprint,
   type ImageAssetManifest,
   type ImageAssetManifestEntry,
-} from '../images/sync-r2-images';
+} from '../images/image-manifest';
 import {
   applySourceImageOverrides,
   appendSourceImageHistory,
