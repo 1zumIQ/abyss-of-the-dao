@@ -90,6 +90,7 @@
     "test:workflow:cloudflare": "vitest run --config vitest.workers.config.ts",
     "test:e2e:navigation": "playwright test --config tooling/browser-fixtures/navigation/playwright.config.ts",
     "test:e2e:cloudflare-preview": "playwright test --config tooling/browser-fixtures/cloudflare-preview/playwright.config.ts",
+    "test:e2e:cloudflare-preview:default": "DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH= pnpm test:e2e:cloudflare-preview",
     "verify:image-normalizer-resources": "node --conditions=react-server --expose-gc --import tsx src/modules/assets/server/image-normalizer-resource-harness.ts",
     "db:generate": "drizzle-kit generate --config=drizzle.config.ts",
     "db:check": "drizzle-kit check --config=drizzle.config.ts && tsx tooling/database/check-migration-contract.ts",

@@ -162,7 +162,10 @@ Its database, resolver and local browser stages are Turbo tasks keyed on the
 sources they exercise, so a stage replays from the shared worktree cache when
 those sources already passed. Shared verification transit keys exclude upstream
 tests. Task inputs exclude README files and agent instructions (`AGENTS.md`,
-`CLAUDE.md`, `.claude/`); product Markdown remains an input. Set
+`CLAUDE.md`, `.claude/`); product Markdown remains an input.
+The root Cloudflare preview command caches its generated default fixture.
+Setting `DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH` selects the uncached
+external-fixture task, including when that file changes in place. Set
 `TURBO_FORCE=true` to rerun every stage.
 
 Vercel build and artifact checks are opt-in. Set `DAOYUAN_VERIFY_VERCEL=true`
