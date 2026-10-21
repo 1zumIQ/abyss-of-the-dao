@@ -41,7 +41,7 @@ const addDuplicateIssues = <Item extends string | number>(
   });
 };
 
-export const sourceImageSchemaV1 = z.strictObject({
+const sourceImageSchemaV1 = z.strictObject({
   assetId: assetIdSchema,
   theme: imageNameSchema,
   tags: z.array(imageNameSchema).superRefine(addDuplicateIssues),
@@ -63,6 +63,4 @@ export const worldbookEntitySchemaV1 = z.strictObject({
 
 export const characterEntrySchemaV1 = worldbookEntitySchemaV1;
 
-export type SourceImageV1 = z.infer<typeof sourceImageSchemaV1>;
 export type WorldbookEntityV1 = z.infer<typeof worldbookEntitySchemaV1>;
-export type CharacterEntryV1 = z.infer<typeof characterEntrySchemaV1>;

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS,
@@ -8,8 +8,11 @@ import {
 } from '@/modules/authoring/domain/draft-diff';
 import {
   WorkshopAuthoringDraftDiffError,
-  type WorkshopAuthoringDraftDiffRequestService,
+  type readDraftDiff,
 } from '@/modules/authoring/server/draft-diff';
+import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-identity';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
 import {
   MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES,
   encodeWorkshopBrowserJson,
@@ -20,6 +23,48 @@ import { createWorkshopAuthoringDiffHttpHandlers } from './diff-handlers';
 const origin = 'https://daoyuan.example';
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abe';
 const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
+
+const mocks = vi.hoisted(() => ({ read: vi.fn() }));
+
+vi.mock('@/modules/authoring/server/draft-diff', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/modules/authoring/server/draft-diff')>(),
+  readDraftDiff: mocks.read,
+}));
+
+const actor: WorkshopActor = {
+  profileId: '01890d57-02d8-7cc1-98a1-123456789aaa',
+  publisherId: `pub_v1_${'a'.repeat(32)}`,
+  status: 'active',
+  roles: [],
+};
+const transaction = {} as WorkshopDatabaseTransaction;
+const requestIdentity = {
+  readActor: vi.fn(async () => actor),
+  withReadOnlyActor: vi.fn(async (
+    _request: Request,
+    read: (actor: WorkshopActor, transaction: WorkshopDatabaseTransaction) => Promise<unknown>,
+  ): Promise<Readonly<{ actor: WorkshopActor; result: unknown }> | null> => ({
+    actor,
+    result: await read(actor, transaction),
+  })),
+};
+
+function handlersFor(
+  read: (...args: Parameters<typeof readDraftDiff>) => ReturnType<typeof readDraftDiff>,
+  handlerEnvironment: Readonly<Record<string, string | undefined>> = environment,
+) {
+  mocks.read.mockReset().mockImplementation(read);
+  return createWorkshopAuthoringDiffHttpHandlers({
+    requestIdentity: requestIdentity as unknown as WorkshopReadOnlyRequestIdentity<
+      WorkshopDatabaseTransaction
+    >,
+    environment: handlerEnvironment,
+  });
+}
+
+beforeEach(() => {
+  requestIdentity.withReadOnlyActor.mockClear();
+});
 const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abf';
 const entryIds = Object.freeze({
   added: 'entry_01890d57-02d8-7cc1-98a1-123456789ac1',
@@ -62,13 +107,10 @@ const readModel = {
 
 describe('Workshop authoring Draft diff HTTP handler', () => {
   it('returns a CAS-pinned private V1 read model', async () => {
-    const getDraftDiff = vi.fn<WorkshopAuthoringDraftDiffRequestService['getDraftDiff']>(
+    const getDraftDiff = vi.fn<typeof readDraftDiff>(
       async () => readModel,
     );
-    const handlers = createWorkshopAuthoringDiffHttpHandlers({
-      getRequestService: () => ({ getDraftDiff }),
-      environment,
-    });
+    const handlers = handlersFor(getDraftDiff);
     const request = new Request(`${origin}/workshop/api/drafts/${draftId}/diff`);
 
     const response = await handlers.getDraftDiff(request, Promise.resolve({ draftId }));
@@ -79,7 +121,12 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
       schemaVersion: 1,
       data: projectWorkshopAuthoringDraftDiffTransport(readModel),
     });
-    expect(getDraftDiff).toHaveBeenCalledWith(request, draftId, environment);
+    expect(requestIdentity.withReadOnlyActor).toHaveBeenCalledWith(
+      request,
+      expect.any(Function),
+      environment,
+    );
+    expect(getDraftDiff).toHaveBeenCalledWith(transaction, actor, draftId);
   });
 
   it('replaces author-facing Blob identities with a content-changed fact', async () => {
@@ -112,10 +159,7 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
         summary: { ...readModel.diff.summary, assetChanges: 1 },
       },
     };
-    const handlers = createWorkshopAuthoringDiffHttpHandlers({
-      getRequestService: () => ({ getDraftDiff: async () => internal }),
-      environment,
-    });
+    const handlers = handlersFor(async () => internal);
 
     const response = await handlers.getDraftDiff(
       new Request(`${origin}/workshop/api/drafts/${draftId}/diff`),
@@ -212,10 +256,7 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
     expect(Buffer.byteLength(JSON.stringify(internal), 'utf8'))
       .toBeGreaterThan(MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES);
 
-    const handlers = createWorkshopAuthoringDiffHttpHandlers({
-      getRequestService: () => ({ getDraftDiff: async () => internal }),
-      environment,
-    });
+    const handlers = handlersFor(async () => internal);
     const response = await handlers.getDraftDiff(
       new Request(`${origin}/workshop/api/drafts/${draftId}/diff`),
       Promise.resolve({ draftId }),
@@ -727,40 +768,38 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
   });
 
   it('fails closed before path/auth work and hides missing, unauthorized, and unauthenticated Drafts', async () => {
-    const getRequestService = vi.fn<() => WorkshopAuthoringDraftDiffRequestService>();
-    const disabled = createWorkshopAuthoringDiffHttpHandlers({
-      getRequestService,
-      environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
-    });
+    const disabled = handlersFor(async () => null, { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' });
     const disabledResponse = await disabled.getDraftDiff(
       new Request(`${origin}/workshop/api/drafts/${draftId}/diff`),
       Promise.resolve({ draftId }),
     );
     expect(disabledResponse.status).toBe(404);
-    expect(getRequestService).not.toHaveBeenCalled();
+    expect(requestIdentity.withReadOnlyActor).not.toHaveBeenCalled();
 
-    const hidden = createWorkshopAuthoringDiffHttpHandlers({
-      getRequestService: () => ({ getDraftDiff: async () => null }),
-      environment,
-    });
+    const hidden = handlersFor(async () => null);
     const hiddenResponse = await hidden.getDraftDiff(
       new Request(`${origin}/workshop/api/drafts/${draftId}/diff`),
       Promise.resolve({ draftId }),
     );
     expect(hiddenResponse.status).toBe(404);
     await expect(hiddenResponse.text()).resolves.not.toContain(draftId);
+
+    const read = vi.fn(async () => null);
+    const unauthenticated = handlersFor(read);
+    requestIdentity.withReadOnlyActor.mockResolvedValueOnce(null);
+    const unauthenticatedResponse = await unauthenticated.getDraftDiff(
+      new Request(`${origin}/workshop/api/drafts/${draftId}/diff`),
+      Promise.resolve({ draftId }),
+    );
+    expect(unauthenticatedResponse.status).toBe(404);
+    expect(read).not.toHaveBeenCalled();
   });
 
   it('distinguishes incomplete author input from baseline integrity failure without details', async () => {
     const request = new Request(`${origin}/workshop/api/drafts/${draftId}/diff`);
     const responseFor = (code: 'DRAFT_DIFF_CURRENT_INVALID' | 'DRAFT_DIFF_BASELINE_INVALID') => (
-      createWorkshopAuthoringDiffHttpHandlers({
-        getRequestService: () => ({
-          getDraftDiff: async () => {
-            throw new WorkshopAuthoringDraftDiffError(code);
-          },
-        }),
-        environment,
+      handlersFor(async () => {
+        throw new WorkshopAuthoringDraftDiffError(code);
       }).getDraftDiff(request, Promise.resolve({ draftId }))
     );
 

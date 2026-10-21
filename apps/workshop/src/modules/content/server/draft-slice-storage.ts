@@ -21,7 +21,7 @@ import {
   type DecodedAuthoringDraft,
 } from './draft-storage';
 
-export type PersistedAuthoringDraftSlice = Readonly<{
+type PersistedAuthoringDraftSlice = Readonly<{
   draftRevision: number;
   kind: AuthoringDraftSliceAddressV2['kind'];
   itemKey: string;
@@ -42,7 +42,7 @@ export type MaterializedAuthoringDraftStorage = Readonly<{
 
 export type MaterializedAuthoringDraft = DecodedAuthoringDraft;
 
-export type EncodedAuthoringDraftSlice = Readonly<{
+type EncodedAuthoringDraftSlice = Readonly<{
   envelope: ReturnType<typeof authoringDraftSliceCodec.encode>;
   contentHash: string;
   payloadBytes: number;

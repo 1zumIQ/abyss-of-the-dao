@@ -48,7 +48,7 @@ export const workshopValidationHttpErrorSchemaV1 = createEnvelopeSchema(
   }),
 );
 
-export type WorkshopValidationHttpErrorCode = z.infer<
+type WorkshopValidationHttpErrorCode = z.infer<
   typeof workshopValidationHttpErrorCodeSchema
 >;
 

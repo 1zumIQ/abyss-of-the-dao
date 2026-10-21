@@ -7,7 +7,7 @@ import {
 import type { ReleasePublicationStatus } from '@/modules/publication/domain/release-publication';
 import { decodePersistedPublicationFailure } from '@/modules/publication/server/canonical';
 
-export type AuthorPublicationProjectionInput = Readonly<{
+type AuthorPublicationProjectionInput = Readonly<{
   releasePublicationId: string;
   version: string;
   createdAt: string;

@@ -9,10 +9,18 @@ import {
   renameDraftAssetCommandSchemaV1,
   workshopDraftIdSchema,
 } from '@/modules/authoring/domain';
-import type {
-  WorkshopAuthoringRequestService,
-} from '@/modules/authoring/server/request-service';
+import {
+  deleteWorkshopDraftAsset,
+  deleteWorkshopDraftCover,
+  mutateWorkshopDraftAsset,
+  renameWorkshopDraftAsset,
+  type DeletedDraftAssetMutation,
+} from '@/modules/authoring/server/asset-mutations';
+import type { WorkshopActor } from '@/modules/identity/domain';
+import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
 import { assetIdSchema } from '@/modules/content/domain';
+import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
@@ -24,9 +32,6 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
-import {
-  createWorkshopAuthoringRequestRuntime,
-} from '@/modules/authoring/server/runtime';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
@@ -50,8 +55,15 @@ const draftCoverParametersSchema = z.strictObject({
 type DynamicParameters = Readonly<Record<string, string>>;
 
 export type WorkshopDraftAssetHandlerDependencies = Readonly<{
-  getRequestService: () => WorkshopAuthoringRequestService;
+  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>;
   environment: Readonly<Record<string, string | undefined>>;
+  deferCleanupOutbox?: typeof deferWorkshopCleanupOutbox;
+}>;
+
+type DraftAssetReferences = Parameters<typeof renameWorkshopDraftAsset>[3];
+
+type DraftAssetCommand = Readonly<{
+  data: Readonly<{ draftId: string; assetId: string; expectedRevision: number }>;
 }>;
 
 function isWorkshopEnabled(
@@ -74,6 +86,8 @@ function assembleCommand<Command>(
 export function createWorkshopDraftAssetHttpHandlers(
   dependencies: WorkshopDraftAssetHandlerDependencies,
 ) {
+  const deferCleanupOutbox = dependencies.deferCleanupOutbox ?? deferWorkshopCleanupOutbox;
+
   function disabled(): Response | null {
     return isWorkshopEnabled(dependencies.environment)
       ? null
@@ -87,154 +101,129 @@ export function createWorkshopDraftAssetHttpHandlers(
     );
   }
 
-  async function renameAsset(
+  async function mutateAsset<
+    Body extends Readonly<{ schemaVersion: 1; data: object }>,
+    Command extends DraftAssetCommand,
+    Result,
+  >(
     request: Request,
     params: Promise<DynamicParameters>,
+    spec: Readonly<{
+      operation: 'rename_draft_asset' | 'delete_draft_asset' | 'delete_draft_cover';
+      parametersSchema: z.ZodType<object>;
+      bodySchema: z.ZodType<Body>;
+      commandSchema: z.ZodType<Command>;
+      toPath: (command: Command) => string | null;
+      invoke: (
+        actor: WorkshopActor,
+        transaction: WorkshopDatabaseTransaction,
+        command: Command,
+        references: DraftAssetReferences,
+      ) => Promise<Result>;
+      respond: (result: Result) => Response;
+    }>,
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const denied = assertMutationBoundary(request, 'rename_draft_asset');
+    const denied = assertMutationBoundary(request, spec.operation);
     if (denied) return denied;
-    const parameters = await readWorkshopRouteParameters(params, draftAssetParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, spec.parametersSchema);
     if (!parameters) return workshopDraftAssetError('NOT_FOUND', 404);
     if (!hasNoQueryParameters(request)) {
       return workshopDraftAssetError('INVALID_REQUEST', 400);
     }
     try {
       const body = await runFailurePhase('request_decode', () => parseWorkshopJson(
-        request, renameDraftAssetBodySchemaV1,
+        request, spec.bodySchema,
       ));
       if (!body.ok) return workshopDraftAssetError(body.code, body.status);
       const command = runFailurePhaseSync('request_decode', () => assembleCommand(
-        renameDraftAssetCommandSchemaV1, body.value, parameters,
+        spec.commandSchema, body.value, parameters,
       ));
-      const service = runFailurePhaseSync(
-        'runtime_initialization', () => dependencies.getRequestService(),
-      );
-      const result = await service.renameAsset(
+      const result = await mutateWorkshopDraftAsset(
+        dependencies.requestIdentity,
         request,
         command,
+        spec.toPath(command),
+        spec.invoke,
         dependencies.environment,
       );
-      return workshopBrowserJsonResponse(workshopRenamedDraftAssetHttpResponseSchemaV1, {
-        schemaVersion: WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION,
-        data: result,
-      }, {
-        headers: WORKSHOP_API_NO_STORE_HEADERS,
-      });
+      return spec.respond(result);
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
         error,
         'authoring',
-        'rename_draft_asset',
+        spec.operation,
         projectWorkshopDraftAssetError,
         request,
       );
     }
   }
 
-  async function deleteAsset(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const denied = assertMutationBoundary(request, 'delete_draft_asset');
-    if (denied) return denied;
-    const parameters = await readWorkshopRouteParameters(params, draftAssetParametersSchema);
-    if (!parameters) return workshopDraftAssetError('NOT_FOUND', 404);
-    if (!hasNoQueryParameters(request)) {
-      return workshopDraftAssetError('INVALID_REQUEST', 400);
+  function deleted(mutation: DeletedDraftAssetMutation): Response {
+    for (const outboxId of mutation.cleanupOutboxIds) {
+      deferCleanupOutbox(outboxId, dependencies.environment);
     }
-    try {
-      const body = await runFailurePhase('request_decode', () => parseWorkshopJson(
-        request, deleteDraftAssetBodySchemaV1,
-      ));
-      if (!body.ok) return workshopDraftAssetError(body.code, body.status);
-      const command = runFailurePhaseSync('request_decode', () => assembleCommand(
-        deleteDraftAssetCommandSchemaV1, body.value, parameters,
-      ));
-      const service = runFailurePhaseSync(
-        'runtime_initialization', () => dependencies.getRequestService(),
-      );
-      const result = await service.deleteAsset(
-        request,
-        command,
-        dependencies.environment,
-      );
-      return workshopBrowserJsonResponse(workshopDeletedDraftAssetHttpResponseSchemaV1, {
-        schemaVersion: WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION,
-        data: result,
-      }, {
-        headers: WORKSHOP_API_NO_STORE_HEADERS,
-      });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'authoring',
-        'delete_draft_asset',
-        projectWorkshopDraftAssetError,
-        request,
-      );
-    }
+    return workshopBrowserJsonResponse(workshopDeletedDraftAssetHttpResponseSchemaV1, {
+      schemaVersion: WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION,
+      data: mutation.response,
+    }, {
+      headers: WORKSHOP_API_NO_STORE_HEADERS,
+    });
   }
 
-  async function deleteCover(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const denied = assertMutationBoundary(request, 'delete_draft_cover');
-    if (denied) return denied;
-    const parameters = await readWorkshopRouteParameters(params, draftCoverParametersSchema);
-    if (!parameters) return workshopDraftAssetError('NOT_FOUND', 404);
-    if (!hasNoQueryParameters(request)) {
-      return workshopDraftAssetError('INVALID_REQUEST', 400);
-    }
-    try {
-      const body = await runFailurePhase('request_decode', () => parseWorkshopJson(
-        request, deleteDraftCoverBodySchemaV1,
-      ));
-      if (!body.ok) return workshopDraftAssetError(body.code, body.status);
-      const command = runFailurePhaseSync('request_decode', () => assembleCommand(
-        deleteDraftCoverCommandSchemaV1, body.value, parameters,
-      ));
-      const service = runFailurePhaseSync(
-        'runtime_initialization', () => dependencies.getRequestService(),
-      );
-      const result = await service.deleteCover(
-        request,
-        command,
-        dependencies.environment,
-      );
-      return workshopBrowserJsonResponse(workshopDeletedDraftAssetHttpResponseSchemaV1, {
-        schemaVersion: WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION,
-        data: result,
-      }, {
-        headers: WORKSHOP_API_NO_STORE_HEADERS,
-      });
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'authoring',
-        'delete_draft_cover',
-        projectWorkshopDraftAssetError,
-        request,
-      );
-    }
-  }
-
-  return Object.freeze({ renameAsset, deleteAsset, deleteCover });
+  return Object.freeze({
+    renameAsset: (request: Request, params: Promise<DynamicParameters>) => mutateAsset(
+      request,
+      params,
+      {
+        operation: 'rename_draft_asset',
+        parametersSchema: draftAssetParametersSchema,
+        bodySchema: renameDraftAssetBodySchemaV1,
+        commandSchema: renameDraftAssetCommandSchemaV1,
+        toPath: command => command.data.path,
+        invoke: renameWorkshopDraftAsset,
+        respond: result => workshopBrowserJsonResponse(
+          workshopRenamedDraftAssetHttpResponseSchemaV1,
+          { schemaVersion: WORKSHOP_DRAFT_ASSET_HTTP_SCHEMA_VERSION, data: result },
+          { headers: WORKSHOP_API_NO_STORE_HEADERS },
+        ),
+      },
+    ),
+    deleteAsset: (request: Request, params: Promise<DynamicParameters>) => mutateAsset(
+      request,
+      params,
+      {
+        operation: 'delete_draft_asset',
+        parametersSchema: draftAssetParametersSchema,
+        bodySchema: deleteDraftAssetBodySchemaV1,
+        commandSchema: deleteDraftAssetCommandSchemaV1,
+        toPath: () => null,
+        invoke: (actor, transaction, command, references) => deleteWorkshopDraftAsset(
+          actor, transaction, command, references,
+        ),
+        respond: deleted,
+      },
+    ),
+    deleteCover: (request: Request, params: Promise<DynamicParameters>) => mutateAsset(
+      request,
+      params,
+      {
+        operation: 'delete_draft_cover',
+        parametersSchema: draftCoverParametersSchema,
+        bodySchema: deleteDraftCoverBodySchemaV1,
+        commandSchema: deleteDraftCoverCommandSchemaV1,
+        toPath: () => null,
+        invoke: (actor, transaction, command, references) => deleteWorkshopDraftCover(
+          actor, transaction, command, references,
+        ),
+        respond: deleted,
+      },
+    ),
+  });
 }
 
-const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
-/** Adapters are composed lazily, after the Workshop zone gate passes. */
-let requestService: ReturnType<typeof createWorkshopAuthoringRequestRuntime> | undefined;
-
 export const workshopDraftAssetHttpHandlers = createWorkshopDraftAssetHttpHandlers({
-  getRequestService: () => (
-    requestService ??= createWorkshopAuthoringRequestRuntime(requestIdentity)
-  ),
+  requestIdentity: createWorkshopRegistryBackedRequestIdentity(),
   environment: process.env,
 });

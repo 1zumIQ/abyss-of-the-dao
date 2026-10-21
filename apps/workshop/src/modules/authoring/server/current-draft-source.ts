@@ -1,12 +1,23 @@
 import 'server-only';
 
+import { and, eq, isNull } from 'drizzle-orm';
+
 import type { AuthoringDraftDataV2 } from '@/modules/content/domain';
+import {
+  readMaterializedAuthoringDraft,
+} from '@/modules/content/server/drizzle-draft-slices';
 import {
   hasWorkshopPackageMutationCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import {
+  workshopAuthoringDrafts,
+  workshopPackages,
+  workshopPackageVersionWorkflows,
+} from '@/platform/database/schema';
 
-export type WorkshopAuthoringCurrentDraftSource = Readonly<{
+export type CurrentDraftSource = Readonly<{
   draftId: string;
   revision: number;
   packageRecordId: string;
@@ -17,23 +28,17 @@ export type WorkshopAuthoringCurrentDraftSource = Readonly<{
   draft: AuthoringDraftDataV2;
 }>;
 
-export interface WorkshopAuthoringCurrentDraftSourcePersistence<Transaction> {
-  readCurrentDraftSource(
-    transaction: Transaction,
-    draftId: string,
-  ): Promise<WorkshopAuthoringCurrentDraftSource | null>;
-}
-
-export class WorkshopAuthoringCurrentDraftSourceIntegrityError extends Error {
+export class CurrentDraftSourceIntegrityError extends Error {
   constructor(options?: ErrorOptions) {
     super('The current Workshop Draft failed storage integrity validation', options);
+    // Telemetry groups this failure by its shipped name.
     this.name = 'WorkshopAuthoringCurrentDraftSourceIntegrityError';
   }
 }
 
-export function canReadWorkshopAuthoringCurrentDraft(
+export function canReadCurrentDraft(
   actor: WorkshopActor,
-  source: WorkshopAuthoringCurrentDraftSource,
+  source: CurrentDraftSource,
 ): boolean {
   return hasWorkshopPackageMutationCapability(
     actor,
@@ -41,4 +46,58 @@ export function canReadWorkshopAuthoringCurrentDraft(
     source.ownerProfileId,
     'edit_owned_mod',
   );
+}
+
+export async function readCurrentDraftSource(
+  transaction: WorkshopDatabaseTransaction,
+  draftId: string,
+): Promise<CurrentDraftSource | null> {
+  const [row] = await transaction.select({
+    draftId: workshopAuthoringDrafts.draftId,
+    revision: workshopAuthoringDrafts.revision,
+    contentEnvelope: workshopAuthoringDrafts.contentEnvelope,
+    contentHash: workshopAuthoringDrafts.contentHash,
+    payloadBytes: workshopAuthoringDrafts.payloadBytes,
+    baseContentHash: workshopAuthoringDrafts.baseContentHash,
+    basePayloadBytes: workshopAuthoringDrafts.basePayloadBytes,
+    packageRecordId: workshopPackages.packageRecordId,
+    packageId: workshopPackages.packageId,
+    packageType: workshopPackages.type,
+    ownerProfileId: workshopPackages.ownerProfileId,
+    baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
+  }).from(workshopAuthoringDrafts).innerJoin(
+    workshopPackageVersionWorkflows,
+    eq(
+      workshopPackageVersionWorkflows.workItemId,
+      workshopAuthoringDrafts.workItemId,
+    ),
+  ).innerJoin(
+    workshopPackages,
+    eq(
+      workshopPackages.packageRecordId,
+      workshopPackageVersionWorkflows.packageRecordId,
+    ),
+  ).where(and(
+    eq(workshopAuthoringDrafts.draftId, draftId),
+    isNull(workshopPackages.deletedAt),
+  )).limit(1);
+  if (!row) return null;
+  if (row.packageId === null) {
+    throw new CurrentDraftSourceIntegrityError();
+  }
+  try {
+    const decoded = await readMaterializedAuthoringDraft(transaction, row);
+    return Object.freeze({
+      draftId: row.draftId,
+      revision: row.revision,
+      packageRecordId: row.packageRecordId,
+      packageId: row.packageId,
+      packageType: row.packageType,
+      ownerProfileId: row.ownerProfileId,
+      baseReleaseId: row.baseReleaseId,
+      draft: decoded.data,
+    });
+  } catch (error) {
+    throw new CurrentDraftSourceIntegrityError({ cause: error });
+  }
 }
