@@ -18,11 +18,11 @@ import {
   type WorkshopWorkflowDispatchPersistence,
 } from './persistence';
 
-export type WorkshopWorkflowDispatchTarget =
+type WorkshopWorkflowDispatchTarget =
   | Readonly<{ kind: 'validation'; validationRunId: string }>
   | Readonly<{ kind: 'publication'; releasePublicationId: string }>;
 
-export type WorkshopWorkflowDispatchResult = Readonly<{
+type WorkshopWorkflowDispatchResult = Readonly<{
   claimed: boolean;
   acknowledged: boolean;
 }>;
@@ -35,11 +35,11 @@ export interface WorkshopWorkflowDispatchService {
   dispatch(target: WorkshopWorkflowDispatchTarget): Promise<WorkshopWorkflowDispatchResult>;
 }
 
-export type WorkshopWorkflowDispatchTransactionRunner<Transaction> = <Result>(
+type WorkshopWorkflowDispatchTransactionRunner<Transaction> = <Result>(
   operation: (transaction: Transaction) => Promise<Result>,
 ) => Promise<Result>;
 
-export type CreateWorkshopWorkflowDispatchServiceOptions<Transaction> = Readonly<{
+type CreateWorkshopWorkflowDispatchServiceOptions<Transaction> = Readonly<{
   environment?: string;
   persistence: WorkshopWorkflowDispatchPersistence<Transaction>;
   provider: WorkshopWorkflowDispatchProvider;

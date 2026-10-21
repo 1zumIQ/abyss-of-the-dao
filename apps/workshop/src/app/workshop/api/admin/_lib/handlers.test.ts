@@ -1,14 +1,11 @@
 import {
   WorkshopIdentityError,
   WorkshopPublisherAdministrationError,
+  type WorkshopActor,
 } from '@/modules/identity/domain';
 import type {
-  WorkshopPublisherAdministrationRequestService,
   WorkshopPublisherAdministrationService,
-} from '@/modules/identity/server';
-import {
-  createWorkshopPublisherAdministrationRequestService,
-} from '@/modules/identity/server';
+} from '@/modules/identity/server/publisher-administration/service';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createWorkshopPublisherAdminHttpHandlers } from './handlers';
@@ -21,6 +18,15 @@ const enabledEnvironment = Object.freeze({
   DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
 });
 const allowPrimarySession = vi.fn(async () => undefined);
+const transaction = Object.freeze({ name: 'transaction' });
+const adminActor: WorkshopActor = {
+  profileId: '0198a111-2222-7333-8444-555555555553',
+  publisherId,
+  status: 'active',
+  roles: ['admin'],
+};
+
+type Service = WorkshopPublisherAdministrationService<object>;
 
 const summary = Object.freeze({
   publisherId,
@@ -38,17 +44,17 @@ const summary = Object.freeze({
 });
 
 function createService(
-  overrides: Partial<WorkshopPublisherAdministrationRequestService> = {},
-): WorkshopPublisherAdministrationRequestService {
+  overrides: Partial<Service> = {},
+): Service {
   return {
     listPublishers: vi.fn<
-      WorkshopPublisherAdministrationRequestService['listPublishers']
+      Service['listPublishers']
     >(async () => ({ items: [summary], nextCursor: null })),
     getPublisher: vi.fn<
-      WorkshopPublisherAdministrationRequestService['getPublisher']
+      Service['getPublisher']
     >(async () => ({ ...summary, viewerIsTarget: false })),
     listPunishments: vi.fn<
-      WorkshopPublisherAdministrationRequestService['listPunishments']
+      Service['listPunishments']
     >(async () => ({
       publisherId,
       securityRevision: 0,
@@ -56,14 +62,14 @@ function createService(
       nextCursor: null,
     })),
     listReleases: vi.fn<
-      WorkshopPublisherAdministrationRequestService['listReleases']
+      Service['listReleases']
     >(async () => ({
       publisherId,
       items: [],
       nextCursor: null,
     })),
     listRoleHistory: vi.fn<
-      WorkshopPublisherAdministrationRequestService['listRoleHistory']
+      Service['listRoleHistory']
     >(async () => ({
       publisherId,
       securityRevision: 0,
@@ -72,7 +78,7 @@ function createService(
       nextCursor: null,
     })),
     setStatus: vi.fn<
-      WorkshopPublisherAdministrationRequestService['setStatus']
+      Service['setStatus']
     >(async () => ({
       mutationId,
       publisherId,
@@ -82,7 +88,7 @@ function createService(
       occurredAt,
     })),
     grantRole: vi.fn<
-      WorkshopPublisherAdministrationRequestService['grantRole']
+      Service['grantRole']
     >(async () => ({
       mutationId,
       publisherId,
@@ -92,7 +98,7 @@ function createService(
       occurredAt,
     })),
     revokeRole: vi.fn<
-      WorkshopPublisherAdministrationRequestService['revokeRole']
+      Service['revokeRole']
     >(async () => ({
       mutationId,
       publisherId,
@@ -102,6 +108,19 @@ function createService(
       occurredAt,
     })),
     ...overrides,
+  };
+}
+
+function administrationDependencies(
+  administration: Service,
+  readActor = vi.fn(async (): Promise<WorkshopActor | null> => adminActor),
+) {
+  return {
+    requestIdentity: { readActor },
+    runInTransaction: <Result>(operation: (value: object) => Promise<Result>) => (
+      operation(transaction)
+    ),
+    administration,
   };
 }
 
@@ -121,11 +140,12 @@ function mutationRequest(
 }
 
 describe('Workshop publisher administration HTTP handlers', () => {
-  it('applies the zone gate before origin checks or runtime composition', async () => {
-    const getRequestService = vi.fn(() => createService());
+  it('applies the zone gate before origin checks or identity reads', async () => {
+    const service = createService();
+    const readActor = vi.fn(async () => adminActor);
     const evaluate = vi.fn(() => ({ ok: true as const }));
     const handlers = createWorkshopPublisherAdminHttpHandlers({
-      getRequestService,
+      ...administrationDependencies(service, readActor),
       requirePrimarySession: allowPrimarySession,
       mutationBoundary: { evaluate },
       environment: {},
@@ -147,13 +167,14 @@ describe('Workshop publisher administration HTTP handlers', () => {
     );
     expect(response.status).toBe(404);
     expect(evaluate).not.toHaveBeenCalled();
-    expect(getRequestService).not.toHaveBeenCalled();
+    expect(readActor).not.toHaveBeenCalled();
+    expect(service.setStatus).not.toHaveBeenCalled();
   });
 
   it('fails mutation origin checks closed before consuming or dispatching the body', async () => {
     const service = createService();
     const handlers = createWorkshopPublisherAdminHttpHandlers({
-      getRequestService: () => service,
+      ...administrationDependencies(service),
       requirePrimarySession: allowPrimarySession,
       mutationBoundary: {
         evaluate: () => ({ ok: false, reason: 'ORIGIN_FORBIDDEN' }),
@@ -184,7 +205,7 @@ describe('Workshop publisher administration HTTP handlers', () => {
   it('validates strict role commands and returns private no-store V1 responses', async () => {
     const service = createService();
     const handlers = createWorkshopPublisherAdminHttpHandlers({
-      getRequestService: () => service,
+      ...administrationDependencies(service),
       requirePrimarySession: allowPrimarySession,
       mutationBoundary: { evaluate: () => ({ ok: true }) },
       environment: enabledEnvironment,
@@ -240,7 +261,8 @@ describe('Workshop publisher administration HTTP handlers', () => {
     );
     expect(compatible.status).toBe(200);
     expect(service.grantRole).toHaveBeenLastCalledWith(
-      expect.any(Request),
+      adminActor,
+      transaction,
       {
         schemaVersion: 1,
         data: {
@@ -253,7 +275,6 @@ describe('Workshop publisher administration HTTP handlers', () => {
           reason: 'Add review coverage',
         },
       },
-      enabledEnvironment,
     );
   });
 
@@ -272,13 +293,13 @@ describe('Workshop publisher administration HTTP handlers', () => {
       }),
     });
     const forbiddenHandlers = createWorkshopPublisherAdminHttpHandlers({
-      getRequestService: () => forbiddenService,
+      ...administrationDependencies(forbiddenService),
       requirePrimarySession: allowPrimarySession,
       mutationBoundary: { evaluate: () => ({ ok: true }) },
       environment: enabledEnvironment,
     });
     const missingHandlers = createWorkshopPublisherAdminHttpHandlers({
-      getRequestService: () => missingService,
+      ...administrationDependencies(missingService),
       requirePrimarySession: allowPrimarySession,
       mutationBoundary: { evaluate: () => ({ ok: true }) },
       environment: enabledEnvironment,
@@ -301,18 +322,9 @@ describe('Workshop publisher administration HTTP handlers', () => {
   });
 
   it('returns 403 when the primary session has no provisioned profile', async () => {
-    const identity = {
-      readActor: vi.fn(async () => null),
-    };
-    const requestService = createWorkshopPublisherAdministrationRequestService(
-      identity,
-      {} as WorkshopPublisherAdministrationService<object>,
-      async <Result>(operation: (transaction: object) => Promise<Result>) => (
-        operation({})
-      ),
-    );
+    const service = createService();
     const handlers = createWorkshopPublisherAdminHttpHandlers({
-      getRequestService: () => requestService,
+      ...administrationDependencies(service, vi.fn(async () => null)),
       requirePrimarySession: allowPrimarySession,
       mutationBoundary: { evaluate: () => ({ ok: true }) },
       environment: enabledEnvironment,
@@ -326,6 +338,7 @@ describe('Workshop publisher administration HTTP handlers', () => {
     await expect(response.json()).resolves.toMatchObject({
       data: { code: 'FORBIDDEN' },
     });
+    expect(service.listPublishers).not.toHaveBeenCalled();
   });
 
   it('exposes paginated release history with package moderation state', async () => {
@@ -347,7 +360,7 @@ describe('Workshop publisher administration HTTP handlers', () => {
       })),
     });
     const handlers = createWorkshopPublisherAdminHttpHandlers({
-      getRequestService: () => service,
+      ...administrationDependencies(service),
       requirePrimarySession: allowPrimarySession,
       mutationBoundary: { evaluate: () => ({ ok: true }) },
       environment: enabledEnvironment,
@@ -383,7 +396,7 @@ describe('Workshop publisher administration HTTP handlers', () => {
       })),
     });
     const handlers = createWorkshopPublisherAdminHttpHandlers({
-      getRequestService: () => leakingService,
+      ...administrationDependencies(leakingService),
       requirePrimarySession: allowPrimarySession,
       mutationBoundary: { evaluate: () => ({ ok: true }) },
       environment: enabledEnvironment,

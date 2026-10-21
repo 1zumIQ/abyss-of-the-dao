@@ -83,7 +83,7 @@ export const cardManifestAdministrationViewSchemaV1 = z.object({
   }),
 });
 
-export const cardManifestAdministrationResponseSchemaV1 = createEnvelopeSchema(
+const cardManifestAdministrationResponseSchemaV1 = createEnvelopeSchema(
   WorkshopCardManifestAdministrationSchemaVersion,
   cardManifestAdministrationViewSchemaV1,
 );

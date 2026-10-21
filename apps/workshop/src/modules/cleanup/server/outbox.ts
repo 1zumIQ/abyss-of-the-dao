@@ -16,7 +16,7 @@ export type { WorkshopCleanupOutboxTopic };
 
 export type WorkshopCleanupOutboxRow = typeof workshopCleanupOutbox.$inferSelect;
 
-export type WorkshopCleanupOutboxScheduleResult = Readonly<{
+type WorkshopCleanupOutboxScheduleResult = Readonly<{
   outboxId: string;
   created: boolean;
 }>;

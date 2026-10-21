@@ -54,7 +54,7 @@ import type {
   WorkshopImagePersistenceResult,
 } from './persistence';
 
-export type PackageType = 'dlc' | 'mod';
+type PackageType = 'dlc' | 'mod';
 
 export const failure = (code: WorkshopImageErrorCode): WorkshopImagePersistenceFailure => ({
   ok: false,
@@ -70,7 +70,7 @@ export function asServerOwnedPathname(pathname: string): ServerOwnedBlobPathname
   return pathname as ServerOwnedBlobPathname;
 }
 
-export type PrivateAssetPreviewSource = Pick<
+type PrivateAssetPreviewSource = Pick<
   typeof workshopPrivateImageObjects.$inferSelect,
   | 'pathname'
   | 'blobId'
@@ -99,13 +99,13 @@ export function projectPrivateAssetPreview(
   } satisfies DraftAssetPreviewDescriptor);
 }
 
-export type EditableDraftScope = Readonly<{
+type EditableDraftScope = Readonly<{
   packageRecordId: string;
   packageType: PackageType;
   ownerProfileId: string | null;
 }>;
 
-export type AfterPackageLock = () => Promise<boolean>;
+type AfterPackageLock = () => Promise<boolean>;
 
 export async function lockEditableDraftScope(
   transaction: WorkshopDatabaseTransaction,
@@ -183,9 +183,9 @@ export async function lockEditableDraftScope(
   };
 }
 
-export type UploadIntentRow = typeof workshopImageUploadIntents.$inferSelect;
-export type PrivateObjectRow = typeof workshopPrivateImageObjects.$inferSelect;
-export type NormalizationPermitRow = typeof workshopImageNormalizationPermits.$inferSelect;
+type UploadIntentRow = typeof workshopImageUploadIntents.$inferSelect;
+type PrivateObjectRow = typeof workshopPrivateImageObjects.$inferSelect;
+type NormalizationPermitRow = typeof workshopImageNormalizationPermits.$inferSelect;
 
 export function mapIntent(row: UploadIntentRow): PersistedUploadIntent | null {
   if (row.packageRecordId === null || row.draftId === null) return null;
@@ -377,7 +377,7 @@ export async function lockNormalizationPermit(
   return permit ?? null;
 }
 
-export function firstOpenSlot(occupied: ReadonlySet<number>, maximum: number): number | null {
+function firstOpenSlot(occupied: ReadonlySet<number>, maximum: number): number | null {
   for (let slot = 1; slot <= maximum; slot += 1) {
     if (!occupied.has(slot)) return slot;
   }
@@ -466,7 +466,7 @@ export async function lockUsage(
   return usage;
 }
 
-export type LockedUsageLedger = Readonly<{
+type LockedUsageLedger = Readonly<{
   profileId: string;
   unpublishedPrivateBlobBytes: number;
   privateBlobReservedBytes: number;
@@ -509,7 +509,7 @@ export async function lockMaintenanceLedgers(
   return lockUsageLedgers(transaction, profileIds);
 }
 
-export function uploadExpiryDueAt(intent: UploadIntentRow): Date | null {
+function uploadExpiryDueAt(intent: UploadIntentRow): Date | null {
   switch (intent.state) {
     case 'reserved':
     case 'processing':
@@ -596,7 +596,7 @@ export function mapAuthoringFailure(
   return failure('DRAFT_NOT_EDITABLE');
 }
 
-export type PrivateImageReferenceOwner = Readonly<{
+type PrivateImageReferenceOwner = Readonly<{
   privateObjectId: string;
   ownerProfileId: string;
 }>;

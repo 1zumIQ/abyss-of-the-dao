@@ -14,13 +14,13 @@ import type {
   WorkshopUploadCleanupCursorV1,
 } from '@/modules/administration/domain';
 
-export type PublisherAdministrationListRouteQuery = Readonly<{
+type PublisherAdministrationListRouteQuery = Readonly<{
   cursor?: string | null;
   role?: 'admin' | 'all' | 'moderator';
   status?: 'active' | 'all' | 'banned';
 }>;
 
-export type PublisherAdministrationDetailRouteQuery = Readonly<{
+type PublisherAdministrationDetailRouteQuery = Readonly<{
   punishmentCursorEventId?: string;
   punishmentCursorOccurredAt?: string;
   releaseCursorPackageId?: string;
@@ -30,17 +30,17 @@ export type PublisherAdministrationDetailRouteQuery = Readonly<{
   roleCursorOccurredAt?: string;
 }>;
 
-export type PackageGovernanceRouteQuery = Readonly<{
+type PackageGovernanceRouteQuery = Readonly<{
   cursor?: WorkshopPackageGovernanceCursorV1 | null;
   deletion?: WorkshopPackageGovernanceDeletionFilter;
   packageType?: WorkshopPackageGovernanceTypeFilter;
 }>;
 
-export type PackageReleaseGovernanceRouteQuery = Readonly<{
+type PackageReleaseGovernanceRouteQuery = Readonly<{
   cursor?: WorkshopPackageReleaseGovernanceCursorV1 | null;
 }>;
 
-export type CleanupAdministrationRouteQuery = Readonly<{
+type CleanupAdministrationRouteQuery = Readonly<{
   uploadCursor?: WorkshopUploadCleanupCursorV1 | null;
   privateObjectCursor?: WorkshopPrivateObjectCleanupCursorV1 | null;
   publicationCursor?: WorkshopPublicationCleanupCursorV1 | null;

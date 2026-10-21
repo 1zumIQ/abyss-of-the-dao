@@ -19,7 +19,7 @@ import {
   sha256Schema,
 } from '@/modules/content/domain';
 
-export const WorkshopImageProtocolSchemaVersion = 1 as const;
+const WorkshopImageProtocolSchemaVersion = 1 as const;
 
 export const WORKSHOP_RAW_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 export const WORKSHOP_SOURCE_IMAGE_MAX_PIXELS = 40_000_000;
@@ -146,17 +146,8 @@ export const workshopImageBlurDataUrlSchema = z.string()
   );
 
 export const workshopImageUploadIntentIdSchema = z.uuidv7();
-export const workshopImageUploadClientRequestIdSchema = z.uuidv7();
+const workshopImageUploadClientRequestIdSchema = z.uuidv7();
 export const workshopPrivateImageObjectIdSchema = z.uuidv7();
-
-export const workshopImageUploadStatusSchema = z.enum([
-  'reserved',
-  'processing',
-  'ready',
-  'attached',
-  'failed',
-  'expired',
-]);
 
 const beginImageUploadCommandDataSchemaV1 = z.object({
   draftId: z.uuidv7(),
@@ -397,12 +388,6 @@ export const workshopImageErrorSchemaV1 = createEnvelopeSchema(
 export type WorkshopSourceImageMediaType = z.infer<
   typeof workshopSourceImageMediaTypeSchema
 >;
-export type WorkshopSourceImageMetadata = z.infer<
-  typeof workshopSourceImageMetadataSchema
->;
-export type WorkshopImageUploadStatus = z.infer<typeof workshopImageUploadStatusSchema>;
-export type BeginImageUploadCommandV1 = z.infer<typeof beginImageUploadCommandSchemaV1>;
-export type BeginImageUploadCommand = z.infer<typeof beginImageUploadCommandCodec.currentSchema>;
 export type NormalizeImageUploadCommandV1 = z.infer<
   typeof normalizeImageUploadCommandSchemaV1
 >;
@@ -410,19 +395,10 @@ export type CancelImageUploadCommandV1 = z.infer<typeof cancelImageUploadCommand
 export type AttachNormalizedImageCommandV1 = z.infer<
   typeof attachNormalizedImageCommandSchemaV1
 >;
-export type GetPrivateImagePreviewCommandV1 = z.infer<
-  typeof getPrivateImagePreviewCommandSchemaV1
->;
-export type GetDraftAssetPreviewCommandV1 = z.infer<
-  typeof getDraftAssetPreviewCommandSchemaV1
->;
 export type BegunImageUploadV1 = z.infer<typeof begunImageUploadSchemaV1>;
 export type CancelledImageUploadV1 = z.infer<typeof cancelledImageUploadSchemaV1>;
 export type NormalizedImageUploadV1 = z.infer<typeof normalizedImageUploadSchemaV1>;
 export type AttachedNormalizedImageV1 = z.infer<typeof attachedNormalizedImageSchemaV1>;
-export type PrivateImagePreviewMetadataV1 = z.infer<
-  typeof privateImagePreviewMetadataSchemaV1
->;
 export type NormalizedPrivateImageMetadataV1 = z.infer<
   typeof normalizedPrivateImageMetadataSchemaV1
 >;
@@ -434,7 +410,7 @@ export type WorkshopImageProviderFailureReason = z.infer<
   typeof workshopImageProviderFailureReasonSchema
 >;
 
-export type WorkshopImageErrorOptions = ErrorOptions & Readonly<{
+type WorkshopImageErrorOptions = ErrorOptions & Readonly<{
   phase?: WorkshopImageFailurePhase;
   reason?: WorkshopImageProviderFailureReason;
 }>;

@@ -12,11 +12,11 @@ import type {
   WorkshopRuntimeEnvironmentVariable,
 } from '@/platform/runtime-environment';
 
-export const WORKSHOP_PUBLICATION_RUNTIME_ENVIRONMENT_VARIABLES = Object.freeze({
+const WORKSHOP_PUBLICATION_RUNTIME_ENVIRONMENT_VARIABLES = Object.freeze({
   publicBlobOrigin: 'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
 } as const);
 
-export type WorkshopPublicationRuntimeEnvironmentVariable =
+type WorkshopPublicationRuntimeEnvironmentVariable =
   typeof WORKSHOP_PUBLICATION_RUNTIME_ENVIRONMENT_VARIABLES[
     keyof typeof WORKSHOP_PUBLICATION_RUNTIME_ENVIRONMENT_VARIABLES
   ] | WorkshopRuntimeEnvironmentVariable;
@@ -27,7 +27,7 @@ export type WorkshopPublicationRuntimeConfiguration = Readonly<{
   publicOrigin: string;
 }>;
 
-export class WorkshopPublicationRuntimeConfigurationError extends Error {
+class WorkshopPublicationRuntimeConfigurationError extends Error {
   readonly code = 'WORKSHOP_PUBLICATION_RUNTIME_CONFIGURATION_INVALID';
 
   constructor(

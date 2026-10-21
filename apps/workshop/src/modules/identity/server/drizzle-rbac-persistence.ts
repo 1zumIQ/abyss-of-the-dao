@@ -101,7 +101,7 @@ async function insertSecurityAudit(
   });
 }
 
-export function createDrizzleWorkshopAdminBootstrapPersistence(
+export function createDrizzleAdminBootstrapPersistence(
   execute: WorkshopDatabaseExecutor = withWorkshopDb,
 ): WorkshopAdminBootstrapPersistence {
   return Object.freeze({

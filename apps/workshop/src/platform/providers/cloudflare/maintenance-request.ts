@@ -14,11 +14,11 @@ const CONSUMER_CACHE_PATH = (
   '/workshop/api/internal/maintenance/consumer-cache'
 ) as const;
 
-export type WorkshopMaintenanceRequestDispatch = (
+type WorkshopMaintenanceRequestDispatch = (
   request: Request,
 ) => Promise<Response>;
 
-export type WorkshopCloudflareMaintenanceRequestEnvironment = Readonly<{
+type WorkshopCloudflareMaintenanceRequestEnvironment = Readonly<{
   DAOYUAN_ENVIRONMENT?: string;
   DAOYUAN_WORKSHOP_ZONE_ENABLED?: string;
   DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET?: string;

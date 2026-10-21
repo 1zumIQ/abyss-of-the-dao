@@ -21,12 +21,12 @@ import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
 
-export const workshopPublisherAdminHttpErrorCodeSchema = z.union([
+const workshopPublisherAdminHttpErrorCodeSchema = z.union([
   workshopApiTransportErrorCodeSchema,
   workshopPublisherAdministrationErrorCodeSchema,
 ]);
 
-export const workshopPublisherAdminHttpErrorSchemaV1 = createEnvelopeSchema(
+const workshopPublisherAdminHttpErrorSchemaV1 = createEnvelopeSchema(
   WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
   z.object({
     code: workshopPublisherAdminHttpErrorCodeSchema,
@@ -95,8 +95,4 @@ export function projectWorkshopPublisherAdminHttpError(
   }
   const response = workshopPublisherAdminHttpError(code);
   return Object.freeze({ response, code, status: response.status });
-}
-
-export function mapWorkshopPublisherAdminHttpError(error: unknown): Response {
-  return projectWorkshopPublisherAdminHttpError(error).response;
 }

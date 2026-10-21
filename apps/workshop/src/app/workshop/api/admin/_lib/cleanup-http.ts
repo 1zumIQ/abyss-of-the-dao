@@ -28,7 +28,7 @@ const cleanupPublicErrorCodeSchema = z.union([
   z.enum(['CLEANUP_STATE_CONFLICT', 'MUTATION_ID_CONFLICT']),
 ]);
 
-export const workshopCleanupAdministrationHttpErrorSchemaV1 =
+const workshopCleanupAdministrationHttpErrorSchemaV1 =
   createEnvelopeSchema(
     WorkshopCleanupAdministrationSchemaVersion,
     z.object({
