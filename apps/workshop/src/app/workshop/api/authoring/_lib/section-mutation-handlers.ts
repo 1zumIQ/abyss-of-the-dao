@@ -35,10 +35,7 @@ import {
   updateDraftStyleBodySchemaV1,
   updateDraftStyleCommandSchemaV1,
 } from '@/modules/authoring/domain/section-mutations';
-import {
-  workshopDraftIdSchema,
-  type SavedAuthoringDraft,
-} from '@/modules/authoring/domain/contracts';
+import { workshopDraftIdSchema } from '@/modules/authoring/domain/contracts';
 import {
   convertWorkshopDraftEntry,
   createWorkshopDraftEntry,
@@ -58,41 +55,28 @@ import {
 } from '@/modules/authoring/server/section-mutations';
 import { draftStylePathSchemaV1 } from '@/modules/content/domain/draft';
 import { entryIdSchema } from '@/modules/content/domain/primitives';
-import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
-import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import { z } from 'zod';
 
 import {
   WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,
-  projectWorkshopAuthoringHttpError,
-  workshopAuthoringHttpError,
   workshopCreatedDraftEntryHttpResponseSchemaV1,
-  workshopSavedAuthoringDraftHttpResponseSchemaV1,
 } from './http';
 import {
-  assembleAuthoringCommand,
-  readAuthoringCommand,
   WORKSHOP_ENTRY_COMMAND_JSON_MAX_BYTES,
   WORKSHOP_README_COMMAND_JSON_MAX_BYTES,
   WORKSHOP_OPENING_PRESETS_COMMAND_JSON_MAX_BYTES,
   WORKSHOP_STYLE_COMMAND_JSON_MAX_BYTES,
   WORKSHOP_TAVERN_IMPORT_COMMAND_JSON_MAX_BYTES,
-  type AuthoringMutationBody,
   type DynamicParameters,
-  type WorkshopEnvironment,
 } from './mutation-http';
 import {
-  WORKSHOP_API_JSON_MAX_BYTES,
-  WORKSHOP_API_NO_STORE_HEADERS,
-  readWorkshopRouteParameters,
-} from '../../_lib/http';
+  createWorkshopSectionMutationExecutor,
+  workshopDraftParametersSchema,
+  type WorkshopSectionMutationHandlerDependencies,
+} from './section-mutation-executor';
+import { WORKSHOP_API_NO_STORE_HEADERS } from '../../_lib/http';
 
-const draftParametersSchema = z.strictObject({ draftId: workshopDraftIdSchema });
 const entryParametersSchema = z.strictObject({
   draftId: workshopDraftIdSchema,
   entryId: entryIdSchema,
@@ -105,81 +89,12 @@ const styleParametersSchema = z.strictObject({
   path: draftStylePathSchemaV1.parse(`assets/${styleName}`),
 }));
 
-export type WorkshopSectionMutationHandlerDependencies = Readonly<{
-  requestIdentity: WorkshopRequestIdentity<WorkshopDatabaseTransaction>;
-  environment: WorkshopEnvironment;
-}>;
+export type { WorkshopSectionMutationHandlerDependencies };
 
 export function createWorkshopSectionMutationHttpHandlers(
   dependencies: WorkshopSectionMutationHandlerDependencies,
 ) {
-  async function execute<Body extends AuthoringMutationBody, Locator, Command, Result>(
-    request: Request,
-    params: Promise<DynamicParameters>,
-    options: Readonly<{
-      method: 'DELETE' | 'POST' | 'PUT';
-      bodySchema: z.ZodType<Body>;
-      parametersSchema: z.ZodType<Locator>;
-      commandSchema: z.ZodType<Command>;
-      operation: string;
-      maxBytes?: number;
-      invoke: (
-        actor: WorkshopActor,
-        transaction: WorkshopDatabaseTransaction,
-        command: Command,
-      ) => Promise<Result>;
-    }>,
-    respond: (result: Result) => Response,
-  ): Promise<Response> {
-    try {
-      const parsed = await runFailurePhase('request_decode', () => readAuthoringCommand(
-        request,
-        options.method,
-        options.bodySchema,
-        dependencies.environment,
-        options.operation,
-        options.maxBytes ?? WORKSHOP_API_JSON_MAX_BYTES,
-      ));
-      if (!parsed.ok) return parsed.response;
-      const parameters = await readWorkshopRouteParameters(params, options.parametersSchema);
-      if (!parameters) return workshopAuthoringHttpError('NOT_FOUND', 404);
-      const command = runFailurePhaseSync('request_decode', () => assembleAuthoringCommand(
-        options.commandSchema,
-        parsed.command,
-        parameters as object,
-      ));
-      const outcome = await dependencies.requestIdentity.withMutationActor(
-        request,
-        async (actor, transaction) => commitWorkshopProfileMutation(
-          await runFailurePhase('draft_persistence', () => options.invoke(
-            actor, transaction, command,
-          )),
-        ),
-        dependencies.environment,
-      );
-      return respond(outcome.result);
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'authoring',
-        options.operation,
-        projectWorkshopAuthoringHttpError,
-        request,
-      );
-    }
-  }
-
-  async function saved<Body extends AuthoringMutationBody, Locator, Command>(
-    request: Request,
-    params: Promise<DynamicParameters>,
-    options: Parameters<typeof execute<Body, Locator, Command, SavedAuthoringDraft>>[2],
-  ): Promise<Response> {
-    return execute(request, params, options, result => workshopBrowserJsonResponse(
-      workshopSavedAuthoringDraftHttpResponseSchemaV1,
-      { schemaVersion: WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION, data: result },
-      { headers: WORKSHOP_API_NO_STORE_HEADERS },
-    ));
-  }
+  const { execute, saved } = createWorkshopSectionMutationExecutor(dependencies);
 
   return Object.freeze({
     updateBasic: (request: Request, params: Promise<DynamicParameters>) => saved(
@@ -188,7 +103,7 @@ export function createWorkshopSectionMutationHttpHandlers(
       {
         method: 'PUT',
         bodySchema: updateDraftBasicBodySchemaV1,
-        parametersSchema: draftParametersSchema,
+        parametersSchema: workshopDraftParametersSchema,
         commandSchema: updateDraftBasicCommandSchemaV1,
         operation: 'updateBasic',
         invoke: updateWorkshopDraftBasic,
@@ -200,7 +115,7 @@ export function createWorkshopSectionMutationHttpHandlers(
       {
         method: 'PUT',
         bodySchema: updateDraftReadmeBodySchemaV1,
-        parametersSchema: draftParametersSchema,
+        parametersSchema: workshopDraftParametersSchema,
         commandSchema: updateDraftReadmeCommandSchemaV1,
         operation: 'updateReadme',
         maxBytes: WORKSHOP_README_COMMAND_JSON_MAX_BYTES,
@@ -213,7 +128,7 @@ export function createWorkshopSectionMutationHttpHandlers(
       {
         method: 'PUT',
         bodySchema: updateDraftOpeningPresetsBodySchemaV2,
-        parametersSchema: draftParametersSchema,
+        parametersSchema: workshopDraftParametersSchema,
         commandSchema: updateDraftOpeningPresetsCommandSchemaV2,
         operation: 'updateOpeningPresets',
         maxBytes: WORKSHOP_OPENING_PRESETS_COMMAND_JSON_MAX_BYTES,
@@ -226,7 +141,7 @@ export function createWorkshopSectionMutationHttpHandlers(
       {
         method: 'POST',
         bodySchema: createDraftStyleBodySchemaV1,
-        parametersSchema: draftParametersSchema,
+        parametersSchema: workshopDraftParametersSchema,
         commandSchema: createDraftStyleCommandSchemaV1,
         operation: 'createStyle',
         maxBytes: WORKSHOP_STYLE_COMMAND_JSON_MAX_BYTES,
@@ -264,7 +179,7 @@ export function createWorkshopSectionMutationHttpHandlers(
       {
         method: 'PUT',
         bodySchema: reorderDraftStylesBodySchemaV1,
-        parametersSchema: draftParametersSchema,
+        parametersSchema: workshopDraftParametersSchema,
         commandSchema: reorderDraftStylesCommandSchemaV1,
         operation: 'reorderStyles',
         invoke: reorderWorkshopDraftStyles,
@@ -277,7 +192,7 @@ export function createWorkshopSectionMutationHttpHandlers(
         {
           method: 'POST',
           bodySchema: createDraftEntryBodySchemaV1,
-          parametersSchema: draftParametersSchema,
+          parametersSchema: workshopDraftParametersSchema,
           commandSchema: createDraftEntryCommandSchemaV1,
           operation: 'create_entry',
           invoke: createWorkshopDraftEntry,
@@ -294,7 +209,7 @@ export function createWorkshopSectionMutationHttpHandlers(
       {
         method: 'POST',
         bodySchema: importDraftEntriesBodySchemaV1,
-        parametersSchema: draftParametersSchema,
+        parametersSchema: workshopDraftParametersSchema,
         commandSchema: importDraftEntriesCommandSchemaV1,
         operation: 'importEntries',
         maxBytes: WORKSHOP_TAVERN_IMPORT_COMMAND_JSON_MAX_BYTES,
@@ -344,7 +259,7 @@ export function createWorkshopSectionMutationHttpHandlers(
       {
         method: 'DELETE',
         bodySchema: deleteDraftEntriesBodySchemaV1,
-        parametersSchema: draftParametersSchema,
+        parametersSchema: workshopDraftParametersSchema,
         commandSchema: deleteDraftEntriesCommandSchemaV1,
         operation: 'deleteEntries',
         maxBytes: WORKSHOP_ENTRY_COMMAND_JSON_MAX_BYTES,
@@ -357,7 +272,7 @@ export function createWorkshopSectionMutationHttpHandlers(
       {
         method: 'POST',
         bodySchema: disableEntryRecursionBodySchemaV1,
-        parametersSchema: draftParametersSchema,
+        parametersSchema: workshopDraftParametersSchema,
         commandSchema: disableEntryRecursionCommandSchemaV1,
         operation: 'disableEntryRecursion',
         invoke: disableWorkshopDraftEntryRecursion,
@@ -369,7 +284,7 @@ export function createWorkshopSectionMutationHttpHandlers(
       {
         method: 'PUT',
         bodySchema: reorderDraftEntriesBodySchemaV1,
-        parametersSchema: draftParametersSchema,
+        parametersSchema: workshopDraftParametersSchema,
         commandSchema: reorderDraftEntriesCommandSchemaV1,
         operation: 'reorderEntries',
         invoke: reorderWorkshopDraftEntries,
