@@ -69,6 +69,7 @@ const allowedCommands = [
   "echo \"run npm install; then npx tsc\"",
   "grep -rn npm package.json",
   "git commit -F - <<'EOF'\nfix: stop using npm\n\nnpm install was replaced\nEOF\npnpm test",
+  "cat <<'END-MSG' > notes.txt\nnpm install is forbidden\nEND-MSG",
   "constructor --version"
 ];
 for (const command of allowedCommands) {
