@@ -1378,8 +1378,8 @@ describe('Drizzle Workshop moderation persistence', () => {
 
   it('preserves persisted package state schema failures without writing an audit', async () => {
     await withReplicaFixtureWrites(database, () => database.query(`
-      update workshop_packages set availability_updated_at = '10000-01-01',
-        updated_at = '10000-01-01'
+      update workshop_packages set availability_updated_at = '10000-01-01T00:00:00Z',
+        updated_at = '10000-01-01T00:00:00Z'
       where package_record_id = $1
     `, [ids.publishedPackage]));
     await expect(inTransaction((transaction) => moderation().softDeletePackage(
