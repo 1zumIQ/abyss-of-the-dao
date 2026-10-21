@@ -12,7 +12,7 @@ export type WikiCardFrame = {
 export const CARD_SELECTOR = 'section[aria-label="Character list"] article';
 
 /** Every mounted card's viewport frame, keyed by the name the card shows. */
-export async function readCardFrames(page: Page): Promise<WikiCardFrame[]> {
+async function readCardFrames(page: Page): Promise<WikiCardFrame[]> {
   return page.evaluate((selector) => (
     Array.from(document.querySelectorAll(selector), (card) => {
       const { x, y, width, height } = card.getBoundingClientRect();

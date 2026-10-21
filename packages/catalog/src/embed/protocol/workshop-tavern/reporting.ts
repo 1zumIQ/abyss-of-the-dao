@@ -24,4 +24,3 @@ export const workshopTavernReportingMessageCodec = createCurrentVersionedEnvelop
   dataSchema: reportingMessageSchemaV1,
 });
 
-export type WorkshopTavernReportingMessageV1 = z.infer<typeof reportingMessageSchemaV1>;

@@ -52,7 +52,7 @@ function isAbsoluteHttpUrl(value: string): boolean {
   });
 }
 
-export function parsePortraitUrl(value: unknown, label: string): string {
+function parsePortraitUrl(value: unknown, label: string): string {
   if (typeof value !== 'string') {
     throw new Error(`${label} must be a string`);
   }
@@ -87,7 +87,7 @@ export function parsePortraitUrlArray(value: unknown, label: string): string[] {
   return urls;
 }
 
-export function parseDelimitedPortraitUrls(value: unknown, label: string): string[] {
+function parseDelimitedPortraitUrls(value: unknown, label: string): string[] {
   if (typeof value !== 'string') {
     throw new Error(`${label} must be a string`);
   }
@@ -133,7 +133,7 @@ export function characterImagesFromIndex(index: ImageIndexV2): SourceImageMap {
   );
 }
 
-export function sectImagesFromIndex(index: ImageIndexV2): SourceImageMap {
+function sectImagesFromIndex(index: ImageIndexV2): SourceImageMap {
   return Object.fromEntries(
     Object.entries(index.data.entities)
       .filter(([, entity]) => entity.type === 'sect')

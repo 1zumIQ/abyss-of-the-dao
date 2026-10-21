@@ -73,7 +73,7 @@ const sourceRegexLocatorSchema = z.strictObject({
   sourceName: z.string(),
 });
 
-export const cardManifestSourceMappingSchema = z.union([
+const cardManifestSourceMappingSchema = z.union([
   z.strictObject({
     entryId: builtinEntryIdSchema,
     kind: z.literal('worldbook'),
@@ -336,7 +336,7 @@ export class CardManifestSourceCoverageError extends Error {
   }
 }
 
-export function computeCardSourceRecordHash(
+function computeCardSourceRecordHash(
   sourceRecord: Readonly<Record<string, unknown>>,
 ): string {
   let canonicalRecord: string | undefined;
@@ -356,7 +356,7 @@ export function computeCardSourceRecordHash(
   return `sha256:${createHash('sha256').update(canonicalRecord, 'utf8').digest('hex')}`;
 }
 
-export function computeTavernObservableHash(
+function computeTavernObservableHash(
   entry: WorkshopTavernObservableEntryV1,
 ): string {
   const canonical = canonicalizeJson(workshopTavernObservableHashPayloadV1(entry));

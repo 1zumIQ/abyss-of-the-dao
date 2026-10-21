@@ -105,10 +105,8 @@ export const workshopModalAssetCodecV4 = createCurrentVersionedEnvelopeCodec({
   dataSchema: workshopModalAssetDataSchemaV4,
 });
 
-export type ModalAssetDataV4 = z.infer<typeof modalAssetDataSchemaV4>;
 export type WikiModalAssetDataV4 = z.infer<typeof wikiModalAssetDataSchemaV4>;
 export type WorkshopModalAssetDataV4 = z.infer<typeof workshopModalAssetDataSchemaV4>;
-export type ModalAssetEnvelopeV4 = z.infer<typeof modalAssetCodecV4.currentSchema>;
 export type WorkshopModalAssetEnvelopeV4 = z.infer<
   typeof workshopModalAssetCodecV4.currentSchema
 >;

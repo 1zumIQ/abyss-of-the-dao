@@ -35,7 +35,7 @@ export const embedCookieProbeRequestCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => persisted.data,
 });
 
-export const embedCookieProbeResponseCodec = createVersionedEnvelopeCodec({
+const embedCookieProbeResponseCodec = createVersionedEnvelopeCodec({
   schemaVersion: EMBED_COOKIE_PROBE_SCHEMA_VERSION,
   dataSchema: embedCookieProbeResponseDataSchema,
   persistedSchema: createEnvelopeSchema(

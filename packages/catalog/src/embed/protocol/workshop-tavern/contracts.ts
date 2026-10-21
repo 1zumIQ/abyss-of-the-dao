@@ -491,11 +491,6 @@ export const workshopTavernObservedRegexSchemaV1 =
 
 export const WORKSHOP_TAVERN_OBSERVABLE_HASH_DOMAIN_V1 =
   'daoyuan.workshop.tavern-observable.v1' as const;
-export const WORKSHOP_TAVERN_HELPER_EXTENSION_ID =
-  'JS-Slash-Runner' as const;
-/** Historical metadata; the running helper is not probed for installation. */
-export const WORKSHOP_TAVERN_HELPER_VERSION_RANGE =
-  '>=4.8.14' as const;
 
 const workshopTavernWorldbookObservableContentSchemaV1 =
   workshopTavernObservedWorldbookEntrySchemaV1.omit({
@@ -2036,9 +2031,6 @@ export type WorkshopTavernRegistryIdentityV1 = z.infer<
 export type WorkshopTavernRegistrySnapshotTransferV1 = z.infer<
   typeof workshopTavernRegistrySnapshotTransferSchemaV1
 >;
-export type WorkshopTavernComponentSelectionStateV1 = z.infer<
-  typeof workshopTavernComponentSelectionStateSchemaV1
->;
 export type WorkshopTavernCapturedComponentSelectionV1 = z.infer<
   typeof workshopTavernCapturedComponentSelectionSchemaV1
 >;
@@ -2068,9 +2060,6 @@ export type WorkshopTavernRegexV2 = z.infer<
 >;
 export type WorkshopTavernObservedRegexV1 = z.infer<
   typeof workshopTavernObservedRegexSchemaV1
->;
-export type WorkshopTavernDeclaredExtensionV1 = z.infer<
-  typeof workshopTavernDeclaredExtensionSchemaV1
 >;
 export type WorkshopTavernRegexExecutionV1 = z.infer<
   typeof workshopTavernRegexExecutionSchemaV1
@@ -2108,12 +2097,6 @@ export type WorkshopTavernArtifactTransferV1 = z.infer<
 >;
 export type WorkshopTavernFrameMessageV1 = z.infer<
   typeof workshopTavernFrameMessageDataSchemaV1
->;
-export type WorkshopTavernHostMessageV1 = z.infer<
-  typeof workshopTavernHostMessageDataSchemaV1
->;
-export type WorkshopTavernFailureDiagnosticV1 = z.infer<
-  typeof workshopTavernFailureDiagnosticSchemaV1
 >;
 export type WorkshopTavernFrameMessage = WorkshopTavernFrameMessageV1;
 export type WorkshopTavernFailureDiagnostic = z.infer<

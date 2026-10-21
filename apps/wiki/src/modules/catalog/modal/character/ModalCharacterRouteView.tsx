@@ -9,6 +9,7 @@ import { CircleAlert } from 'lucide-react';
 import { characterPath } from '@daoyuan/catalog/character/routes';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import { useRouter } from 'next/navigation';
+import { useEffect, useRef } from 'react';
 
 import {
   modalCharacterAssetCodec,
@@ -17,7 +18,7 @@ import {
 } from '@/modules/catalog/client-data/domain';
 import {
   useWikiCatalogAssetData,
-  useWikiCatalogAssetFailureDiagnostic,
+  type WikiCatalogDataError,
 } from '@/modules/catalog/client-data/client';
 import {
   CharacterModalLoadingState,
@@ -105,6 +106,30 @@ function ModalCharacterAssetPendingState({
   );
 }
 
+/** Logs each distinct asset request failure once. */
+function useAssetFailureLog(
+  error: WikiCatalogDataError | undefined,
+  pathname: string,
+  resource: 'character' | 'links',
+  version: VersionKey,
+): void {
+  const reportedErrorRef = useRef<WikiCatalogDataError | undefined>(undefined);
+
+  useEffect(() => {
+    if (error === undefined || reportedErrorRef.current === error) return;
+    reportedErrorRef.current = error;
+
+    console.error('[Wiki Catalog] asset request failed', {
+      code: 'WIKI_CATALOG_ASSET_REQUEST_FAILED',
+      resource,
+      version,
+      kind: error.kind,
+      status: error.status,
+      pathname,
+    });
+  }, [error, pathname, resource, version]);
+}
+
 function FoundModalCharacterRouteView({
   data,
   surface,
@@ -127,18 +152,8 @@ function FoundModalCharacterRouteView({
     data.linksAsset.identity,
     true,
   );
-  useWikiCatalogAssetFailureDiagnostic({
-    error: characterResource.error,
-    pathname: data.characterAsset.pathname,
-    resource: 'character',
-    version,
-  });
-  useWikiCatalogAssetFailureDiagnostic({
-    error: linksResource.error,
-    pathname: data.linksAsset.pathname,
-    resource: 'links',
-    version,
-  });
+  useAssetFailureLog(characterResource.error, data.characterAsset.pathname, 'character', version);
+  useAssetFailureLog(linksResource.error, data.linksAsset.pathname, 'links', version);
   const error = characterResource.error ?? linksResource.error;
   const hasMissingAsset = (
     characterResource.error?.kind === 'http'

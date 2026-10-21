@@ -517,34 +517,6 @@ function resolveRegexFieldsV2(
   return checkedProjection(facts, facts.target);
 }
 
-function assertWorkshopDymodTavernInstallable(
-  input: WorkshopDymodTavernInstallabilityInput,
-): void {
-  const facts = prepareWorkshopDymodTavernProjection(input);
-  const result = runRulesetSync(tavernInstallationRuleset, facts);
-  if (result.summary.gate === 'blocked') {
-    incompatible(result.results.flatMap((rule) => rule.findings));
-  }
-}
-
-export function assertWorkshopDymodWorldbookTavernProjectable(
-  rawSource: WorkshopDymodWorldbookEntryV1,
-): void {
-  assertWorkshopDymodTavernInstallable({
-    kind: 'worldbook',
-    content: rawSource,
-  });
-}
-
-export function assertWorkshopDymodRegexTavernProjectable(
-  rawSource: WorkshopDymodRegexEntryV1,
-): void {
-  assertWorkshopDymodTavernInstallable({
-    kind: 'regex',
-    content: rawSource,
-  });
-}
-
 function isLegacyWorldbookV1Source(
   source: WorkshopDymodWorldbookEntryV1,
 ): boolean {

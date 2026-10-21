@@ -15,7 +15,7 @@ import {
 } from '@daoyuan/notifications/contracts';
 
 const notificationAccountKeySchema = z.string().min(1).max(256);
-export const notificationLastReadStageSchema = z.union([z.literal(0), notificationReadStageSchema]);
+const notificationLastReadStageSchema = z.union([z.literal(0), notificationReadStageSchema]);
 const storedNotificationAudienceSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('global') }),
   z.object({ type: z.literal('personal'), recipientAccountKey: notificationAccountKeySchema }),

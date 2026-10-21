@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 export const APPLAUSE_GLOBAL_LIMITER_SCHEMA_VERSION = 2 as const;
 export const APPLAUSE_SOURCE_LIMITER_SCHEMA_VERSION = 2 as const;
-export const LEGACY_APPLAUSE_SOURCE_LIMITER_STATE_LENGTH = 17;
+const LEGACY_APPLAUSE_SOURCE_LIMITER_STATE_LENGTH = 17;
 
 const safeNonNegativeIntegerSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const globalLimiterDataSchema = z.object({
