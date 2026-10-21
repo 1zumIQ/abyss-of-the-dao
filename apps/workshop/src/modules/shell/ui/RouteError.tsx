@@ -1,9 +1,11 @@
 'use client';
+import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { Button } from '@daoyuan/ui/button';
+import { DiagnosticsUploadSwitch } from '@daoyuan/ui/diagnostics-upload';
 import { StatePanel } from '@daoyuan/ui/state-panel';
 import { CircleAlert } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 import { reportCaughtWorkshopBrowserFailure, type WorkshopFailureSubsystem } from '@/platform/observability';
 import { FailureDetails } from './FailureDetails';
@@ -49,6 +51,13 @@ export function RouteError({
   operation,
 }: Readonly<RouteErrorProps>) {
   const failureId = useRouteFailureId(error, subsystem, operation);
+  const reportingAvailable = readEnabledSentryDsn(
+    process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED,
+    process.env.NEXT_PUBLIC_SENTRY_DSN,
+  ) !== null;
+  const upload = useCallback(() => import('@/platform/observability/browser-reporter')
+    .then(({ sendWorkshopClientFailure }) => sendWorkshopClientFailure(error, { subsystem, operation })),
+  [error, operation, subsystem]);
 
   return (
     <div role="alert" aria-live="assertive" aria-atomic="true">
@@ -61,7 +70,11 @@ export function RouteError({
             {actionLabel}
           </Button>
         )}
-        details={<FailureDetails failureId={failureId} operation={operation} />}
+        details={(
+          <FailureDetails failureId={failureId} operation={operation}>
+            {reportingAvailable ? <DiagnosticsUploadSwitch upload={upload} /> : null}
+          </FailureDetails>
+        )}
       />
     </div>
   );

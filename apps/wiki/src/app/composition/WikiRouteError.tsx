@@ -1,11 +1,13 @@
 'use client';
 
+import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { Button } from '@daoyuan/ui/button';
 import { DiagnosticsDisclosure } from '@daoyuan/ui/diagnostics';
+import { DiagnosticsUploadSwitch } from '@daoyuan/ui/diagnostics-upload';
 import { StatePanel } from '@daoyuan/ui/state-panel';
 import { CircleAlert } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 
 import type { WikiClientFailure } from '@/platform/observability/client-failure';
 
@@ -30,13 +32,16 @@ export function useWikiRouteFailure(error: Error, operation: string): WikiClient
   return report?.error === error ? report.failure : null;
 }
 
-export function WikiFailureDetails({ failure }: Readonly<{ failure: WikiClientFailure | null }>) {
+export function WikiFailureDetails({ failure, children }: Readonly<{
+  failure: WikiClientFailure | null;
+  children?: ReactNode;
+}>) {
   if (failure === null) return null;
   const report = [
     ...(failure.failureId === null ? [] : [`Diagnostic ID: ${failure.failureId}`]),
     `Operation: ${failure.operation}`,
   ].join('\n');
-  return <DiagnosticsDisclosure report={report} />;
+  return <DiagnosticsDisclosure report={report}>{children}</DiagnosticsDisclosure>;
 }
 
 export function WikiRouteError({
@@ -55,6 +60,12 @@ export function WikiRouteError({
   operation: string;
 }>) {
   const failure = useWikiRouteFailure(error, operation);
+  const reportingAvailable = readEnabledSentryDsn(
+    process.env.NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED,
+    process.env.NEXT_PUBLIC_SENTRY_DSN,
+  ) !== null;
+  const upload = useCallback(() => import('@/platform/observability/client-failure')
+    .then(({ sendWikiClientFailure }) => sendWikiClientFailure(error, operation)), [error, operation]);
   return (
     <div role="alert" aria-live="assertive" aria-atomic="true">
       <StatePanel
@@ -62,7 +73,11 @@ export function WikiRouteError({
         title={title}
         description={description}
         action={<Button type="button" onClick={retry}>{actionLabel}</Button>}
-        details={<WikiFailureDetails failure={failure} />}
+        details={(
+          <WikiFailureDetails failure={failure}>
+            {reportingAvailable ? <DiagnosticsUploadSwitch upload={upload} /> : null}
+          </WikiFailureDetails>
+        )}
       />
     </div>
   );

@@ -7,6 +7,7 @@ import * as Sentry from '@sentry/nextjs';
 import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
 
 const delivered = vi.hoisted(() => [] as Envelope[]);
+const destination = vi.hoisted(() => ({ statusCode: 200 }));
 
 vi.mock('@sentry/browser', async () => {
   const sdk = await vi.importActual<typeof import('@sentry/browser')>('@sentry/browser');
@@ -15,7 +16,7 @@ vi.mock('@sentry/browser', async () => {
     ...sdk,
     makeFetchTransport: (options: Parameters<typeof sdk.makeFetchTransport>[0]) => createTransport(options, async request => {
       delivered.push(parseEnvelope(request.body));
-      return { statusCode: 200 };
+      return { statusCode: destination.statusCode };
     }),
   };
 });
@@ -49,10 +50,12 @@ beforeEach(() => {
   vi.stubEnv('__VINEXT_BUILD_ID', browserBuildId);
   window.localStorage.clear();
   delivered.length = 0;
+  destination.statusCode = 200;
   vi.doUnmock('./bootstrap');
 });
 
 afterEach(async () => {
+  vi.useRealTimers();
   await vi.dynamicImportSettled();
   await getClient()?.close(1_000);
   getCurrentScope().setClient(undefined);
@@ -419,5 +422,63 @@ describe('caught HTTP diagnostics', () => {
     await getClient()!.flush(1_000);
     expect(outgoingEvents()).toHaveLength(1);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('Workshop error screen diagnostics upload', () => {
+  const context = { subsystem: 'session', operation: 'render_workshop' } as const;
+
+  it('sends a failure already on screen once the user opts in, under its diagnostic ID', async () => {
+    const fixture = await createFixture();
+    fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
+    await vi.dynamicImportSettled();
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = new TypeError('route render failed');
+    const failureId = fixture.reportWorkshopClientFailure(error, context);
+    expect(getClient()).toBeUndefined();
+
+    const upload = fixture.sendWorkshopClientFailure(error, context);
+    fixture.writeErrorReportingPreference(true);
+    await expect(upload).resolves.toBe('sent');
+    expect(outgoingEvents()).toHaveLength(1);
+    expect(outgoingEvents()[0]).toMatchObject({
+      environment: 'preview',
+      tags: { 'workshop.failure_id': failureId, 'workshop.operation': context.operation },
+      contexts: {
+        workshop: { failureId, subsystem: context.subsystem },
+        client: expect.objectContaining({ userAgent: navigator.userAgent }),
+      },
+      exception: { values: [expect.objectContaining({ type: 'TypeError', value: error.message })] },
+    });
+    expect(output).toHaveBeenCalledOnce();
+
+    expect(fixture.reportWorkshopClientFailure(error, context)).toBe(failureId);
+    await expect(fixture.sendWorkshopClientFailure(error, context)).resolves.toBe('sent');
+    await getClient()!.flush(1_000);
+    expect(outgoingEvents()).toHaveLength(1);
+  });
+
+  it('leaves server-rendered failures to the server and reports a rejected send', async () => {
+    const fixture = await createFixture();
+    fixture.writeErrorReportingPreference(true);
+    fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
+    await vi.dynamicImportSettled();
+    const rendered = Object.assign(new Error('server render failed'), { digest: '2840911327' });
+    await expect(fixture.sendWorkshopClientFailure(rendered, context)).resolves.toBe('recorded');
+
+    destination.statusCode = 503;
+    await expect(fixture.sendWorkshopClientFailure(new Error('rejected upload'), context)).resolves.toBe('failed');
+    expect(outgoingEvents().map((event) => event.exception?.values?.at(-1)?.value)).toEqual(['rejected upload']);
+  });
+
+  it('stops waiting when the reporting SDK never starts', async () => {
+    const fixture = await createFixture();
+    fixture.writeErrorReportingPreference(true);
+    fixture.loadWorkshopBrowserObservability('false', dsn, 'preview');
+    vi.useFakeTimers();
+    const upload = fixture.sendWorkshopClientFailure(new Error('blocked upload'), context);
+    await vi.advanceTimersByTimeAsync(15_000);
+    await expect(upload).resolves.toBe('failed');
+    expect(delivered).toEqual([]);
   });
 });

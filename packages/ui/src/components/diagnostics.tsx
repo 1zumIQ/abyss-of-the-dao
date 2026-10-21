@@ -3,7 +3,7 @@
 import { defineMessages } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Check, ChevronDown, CircleAlert, Copy } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
 import { Button } from '@daoyuan/ui/button';
 
@@ -87,8 +87,11 @@ export function CopyDiagnosticsButton({ report, label: idleLabel, failureHint }:
   );
 }
 
-/** Collapsed diagnostic report with a copy action; renders nothing when the report is empty. */
-export function DiagnosticsDisclosure({ report }: Readonly<{ report: string }>) {
+/**
+ * Collapsed diagnostic report with a copy action; renders nothing when the report is empty.
+ * `children` adds report controls, such as an error screen's upload switch, above the copy action.
+ */
+export function DiagnosticsDisclosure({ report, children }: Readonly<{ report: string; children?: ReactNode }>) {
   const t = useTranslations(diagnosticsMessages);
   if (!report) return null;
 
@@ -99,6 +102,7 @@ export function DiagnosticsDisclosure({ report }: Readonly<{ report: string }>) 
         {t('diagnostics')}
       </summary>
       <pre className="c-diagnostics__report">{report}</pre>
+      {children}
       <CopyDiagnosticsButton
         report={report}
         label={t('copyDiagnostics')}
