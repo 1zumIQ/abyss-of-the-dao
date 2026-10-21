@@ -22,7 +22,6 @@ export {
   type WorkshopPreviewDirectSwitchAction,
   type WorkshopPreviewPackageContentAction,
   type WorkshopPreviewPackageIntent,
-  type WorkshopPreviewReleaseSelections,
   type WorkshopPreviewRepairOutcome,
   type WorkshopPreviewRegistryAvailability,
   type WorkshopPreviewUiError,

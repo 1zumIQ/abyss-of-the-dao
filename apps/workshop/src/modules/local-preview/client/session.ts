@@ -675,17 +675,6 @@ export class WorkshopPreviewSession {
     return this.#dispatch({ kind: 'reset-changes' });
   }
 
-  async hydrateReleaseDocuments(
-    selections: readonly Readonly<{ packageId: string; version: string }>[],
-  ): Promise<WorkshopPreviewWorkerViewState> {
-    this.#supersedePendingCardImports();
-    await this.start();
-    return this.#hydrateReleaseDocumentLane(
-      { kind: 'prepare-release-documents', selections: [...selections] },
-      'proposal',
-    );
-  }
-
   async applyDirectSwitch(
     action: Extract<WorkshopPreviewWorkerRequest, {
       kind: 'apply-direct-switch';
@@ -833,7 +822,7 @@ export class WorkshopPreviewSession {
 
   async #hydrateReleaseDocumentLane(
     prepare: Extract<WorkshopPreviewWorkerRequestPayload, {
-      kind: 'prepare-release-documents' | 'prepare-actual-release-documents';
+      kind: 'prepare-actual-release-documents';
     }>,
     lane: 'actual' | 'proposal',
   ): Promise<WorkshopPreviewWorkerViewState> {
@@ -1164,7 +1153,7 @@ export class WorkshopPreviewSession {
 
   #dispatchForFetchPlan(
     payload: Extract<WorkshopPreviewWorkerRequestPayload, {
-      kind: 'prepare-release-documents' | 'prepare-actual-release-documents';
+      kind: 'prepare-actual-release-documents';
     }>,
   ): Promise<ReleaseDocumentFetchPlan> {
     return this.#dispatchInternal(payload, 'release-document-fetch-plan');

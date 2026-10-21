@@ -90,11 +90,6 @@ const actionMetadataShape = {
 const publicPackageIdSchema = z.string().min(1).max(512);
 const publicPackageVersionSchema = z.string().min(1).max(64);
 
-const exactReleaseSelectionSchemaV1 = z.object({
-  packageId: publicPackageIdSchema,
-  version: publicPackageVersionSchema,
-});
-
 const releaseDocumentBytesSchemaV1 = z.object({
   bytes: releaseDocumentBytesValueSchema,
 });
@@ -162,12 +157,6 @@ const workshopPreviewWorkerBaseRequestDataSchema = z.discriminatedUnion(
     z.object({
       ...actionMetadataShape,
       kind: z.literal('reset-changes'),
-    }),
-    z.object({
-      ...actionMetadataShape,
-      kind: z.literal('prepare-release-documents'),
-      selections: z.array(exactReleaseSelectionSchemaV1)
-        .max(REGISTRY_PREVIEW_MAX_RELEASES),
     }),
     z.object({
       ...actionMetadataShape,
