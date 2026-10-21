@@ -52,8 +52,24 @@ daoyuan_lock_is_live() {
   ps -p "$owner" -o command= 2>/dev/null | grep -q 'claude-session-start'
 }
 
-daoyuan_report_running() {
-  printf 'Worktree setup is already running in another session (log: %s).\n' "$daoyuan_setup_log"
+# A session that finds setup running elsewhere waits for it, so it never
+# starts on a half-initialized worktree. The wait stays within the hook
+# timeout in .claude/settings.json.
+readonly daoyuan_wait_seconds=1080
+
+daoyuan_wait_for_setup() {
+  local waited=0
+  while daoyuan_lock_is_live && ((waited < daoyuan_wait_seconds)); do
+    sleep 2
+    ((waited += 2))
+  done
+  if [[ -f "$daoyuan_marker" ]]; then
+    printf 'Another session initialized this worktree (log: %s).\n' "$daoyuan_setup_log"
+  elif daoyuan_lock_is_live; then
+    printf 'Worktree setup is still running in another session after %ss; dependencies may be incomplete (log: %s).\n' "$waited" "$daoyuan_setup_log"
+  else
+    printf 'Worktree setup did not finish in another session; the next session start retries it (log: %s).\n' "$daoyuan_setup_log"
+  fi
   exit 0
 }
 
@@ -80,7 +96,7 @@ daoyuan_reclaim_lock() {
 # A session killed before its EXIT trap leaves the lock behind, so a lock
 # whose owner is gone is reclaimed rather than blocking setup forever.
 if ! daoyuan_claim_lock; then
-  daoyuan_reclaim_lock || daoyuan_report_running
+  daoyuan_reclaim_lock || daoyuan_wait_for_setup
 fi
 trap 'rm -rf "$daoyuan_lock"' EXIT
 
