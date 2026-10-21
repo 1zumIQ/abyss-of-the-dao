@@ -713,6 +713,61 @@ describe('local preview projection historical diagnostics', () => {
     expect(projection.capabilities.tavernApply).toBeNull();
   });
 
+  it('blocks the verdict when hydrated Tavern source evidence cannot be planned', () => {
+    const actual = characterActual();
+    const hydrated = {
+      status: 'complete',
+      registryIndexIdentity: { sha256: 'a'.repeat(64), byteLength: 1 },
+      releases: [],
+      withdrawn: [],
+      usage: { releases: 0, entries: 0, releaseDocumentBytes: 0 },
+    } as unknown as Parameters<typeof createLocalPreviewProjectionV1>[0]['closure'];
+    const project = (
+      tavernInstallationPackageIds: readonly string[] | null,
+      tavernSourcePlanReady: boolean,
+      closure = hydrated,
+    ) => createLocalPreviewProjectionV1({
+      registryIndex: characterIndex(),
+      actual,
+      proposalState: createLocalPreviewProposalStateV1(actual),
+      closure,
+      packageContent: new Map(),
+      packageIntents: new Map(),
+      sessionRevision: 1,
+      checking: false,
+      readOnly: false,
+      tavernInstallationPackageIds,
+      tavernSourcePlanReady,
+      missingActualReason: 'pending-card-context',
+    });
+
+    const code = 'TAVERN_APPLY_SOURCE_UNVERIFIED';
+    const withheld = project([], false);
+    expect(withheld.graph.verdict).toMatchObject({
+      status: 'verdict',
+      verdict: 'invalid',
+    });
+    expect(withheld.graph.verdict.diagnosticCodes).toContain(code);
+    expect(withheld.overlay.state).toBe('blocked');
+    expect(withheld.overlay.items).toContainEqual(expect.objectContaining({
+      code,
+      severity: 'blocked',
+      nodeIds: [],
+    }));
+    expect(withheld.capabilities).toEqual({ repair: false, tavernApply: null });
+
+    const ready = project([], true);
+    expect(ready.graph.verdict.verdict).toBe('valid-with-warnings');
+    expect(ready.graph.verdict.diagnosticCodes).not.toContain(code);
+    expect(ready.capabilities.tavernApply).toEqual({ mode: 'source-target' });
+    // Ordinary files never apply, and unhydrated evidence has not been preflighted.
+    for (const unplanned of [project(null, false), project([], false, null)]) {
+      expect(unplanned.graph.verdict.verdict).toBe('valid-with-warnings');
+      expect(unplanned.graph.verdict.diagnosticCodes).not.toContain(code);
+      expect(unplanned.capabilities.tavernApply).toBeNull();
+    }
+  });
+
   it('exposes removal-only apply only for ledger-backed unsupported removes', () => {
     const sourceEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789aba';
     const targetEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abb';

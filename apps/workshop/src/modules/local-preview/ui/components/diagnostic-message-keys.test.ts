@@ -36,6 +36,12 @@ describe('local preview diagnostic copy', () => {
     }
   });
 
+  it.each(['en', 'zh'] as const)('explains why saving to Tavern is unavailable in %s', (locale) => {
+    const { title, description } = copy({ code: 'TAVERN_APPLY_SOURCE_UNVERIFIED' }, locale);
+    expect(title).toContain(locale === 'en' ? 'Cannot save' : '无法保存');
+    expect(description).toMatch(locale === 'en' ? /read the character again/i : /重新读取角色/u);
+  });
+
   it('does not describe ownership internals for ambiguous installations', () => {
     expect(copy({ code: 'TAVERN_OWNERSHIP_AMBIGUOUS' }).description).not.toContain('ownership');
   });

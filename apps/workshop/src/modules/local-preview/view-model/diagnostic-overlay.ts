@@ -175,6 +175,7 @@ export const localPreviewDiagnosticCategoriesV1 = {
   MODIFIED_LOCAL_CONTENT: 'content',
   SOFT_CONTENT_CONFLICT: 'relation',
   EXTERNAL_SCOPE_UNVERIFIED: 'coverage',
+  TAVERN_APPLY_SOURCE_UNVERIFIED: 'coverage',
 } as const satisfies Readonly<Record<
   LocalPreviewVerdictDiagnosticCode,
   LocalPreviewDiagnosticCategoryV1
