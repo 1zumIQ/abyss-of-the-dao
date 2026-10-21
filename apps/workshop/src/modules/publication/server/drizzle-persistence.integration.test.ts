@@ -90,7 +90,10 @@ import {
 import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
 import { publicationCanonicalIdentity } from './canonical';
 import type { SealPublicationBuildRecord } from './persistence';
-import { unwrapPublicationPersistenceResult } from './publication-error';
+import {
+  projectWorkshopPublicationError,
+  unwrapPublicationPersistenceResult,
+} from './publication-error';
 import { projectPackageRelease } from './release-projector';
 import { createWorkshopPublicationAdministrationRuntime } from './administration-runtime';
 import {
@@ -2254,18 +2257,31 @@ describe('Drizzle Workshop publication runtime', () => {
     await expect(inTransaction((transaction) => publication.readStatus(
       transaction,
       ids.publication,
-    ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
+    ))).resolves.toMatchObject({
+      ok: false, code: 'data_integrity', cause: expect.any(TypeError),
+    });
+
+    const administration = createWorkshopPublicationAdministrationRuntime({}, testDatabase.execute);
+    const error = await administration.readPublicationStatus(ids.publication).catch((cause: unknown) => cause);
+    expect(error).toMatchObject({ cause: expect.any(TypeError) });
+    expect(projectWorkshopPublicationError(error)).toEqual({
+      kind: 'WorkshopPublicationError', code: 'PUBLICATION_INPUT_INVALID',
+      classification: 'source_integrity', retryable: false, phase: 'decode_status',
+    });
   });
 
   it('fails closed when a canonical BuildPlan drifts from relational approval lineage', async () => {
     const publication = createDrizzleWorkshopPublicationPersistence();
-    const driftedEnvelope = publicationBuildPlanCodec.encode({
-      ...buildPlan,
-      sourceLineage: {
-        ...buildPlan.sourceLineage,
-        approvalDecisionId: ids.retryAttempt,
+    const driftedEnvelope = {
+      ...buildPlanEnvelope,
+      data: {
+        ...buildPlanEnvelope.data,
+        sourceLineage: {
+          ...buildPlanEnvelope.data.sourceLineage,
+          approvalDecisionId: ids.retryAttempt,
+        },
       },
-    });
+    };
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query(`
         update workshop_release_publications
@@ -2279,10 +2295,17 @@ describe('Drizzle Workshop publication runtime', () => {
       ]);
     });
 
-    await expect(inTransaction((transaction) => publication.readStatus(
+    const result = await inTransaction((transaction) => publication.readStatus(
       transaction,
       ids.publication,
-    ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
+    ));
+    expect(result).toMatchObject({
+      ok: false, code: 'data_integrity', cause: expect.any(TypeError),
+    });
+    if (result.ok) throw new Error('Expected invalid publication lineage');
+    expect(() => unwrapPublicationPersistenceResult(result)).toThrow(
+      expect.objectContaining({ cause: result.cause }),
+    );
   });
 
   it('blocks manual retry until an active dispatch lease expires', async () => {

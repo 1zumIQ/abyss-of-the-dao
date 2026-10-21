@@ -79,3 +79,16 @@ export async function uploadSentrySourceMaps(
     'sourcemaps', 'upload', '--strict', '--validate', '--wait', artifactDirectory,
   ], true);
 }
+
+/** Associate a published version with its commits and deployment environment. */
+export async function recordSentryRelease(
+  configuration: SentryUploadConfiguration,
+  version: string,
+  environment: 'preview' | 'production',
+): Promise<void> {
+  const cli = new SentryCli(null, configuration);
+  await cli.execute(['releases', 'new', version], true);
+  await cli.execute(['releases', 'set-commits', version, '--auto', '--ignore-missing'], true);
+  await cli.execute(['releases', 'finalize', version], true);
+  await cli.execute(['deploys', 'new', '--release', version, '--env', environment], true);
+}

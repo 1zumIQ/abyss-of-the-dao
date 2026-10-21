@@ -35,7 +35,7 @@ export type PublicationPersistenceFailureCode =
 
 export type PublicationPersistenceResult<Value> =
   | Readonly<{ ok: true; value: Value }>
-  | Readonly<{ ok: false; code: PublicationPersistenceFailureCode }>;
+  | Readonly<{ ok: false; code: PublicationPersistenceFailureCode; cause?: unknown }>;
 
 export type PublicationDispatchPreparation =
   | Readonly<{
