@@ -8,7 +8,7 @@ import {
   type LocalPreviewInteractionNodeV1,
 } from '@/modules/local-preview/view-model';
 import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/view-model/empty-projection';
-import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import {
   CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
   type ConsumerReleaseContentV1,

@@ -96,7 +96,7 @@ function persistedIntent(overrides: Readonly<Record<string, unknown>> = {}) {
   };
 }
 
-describe('Workshop image asset request service', () => {
+describe('Workshop image asset operations', () => {
   it('runs attach mutations with only the session-derived actor', async () => {
     const attachImage = vi.fn(async (_tx, _record) => ({
       ok: true as const,

@@ -89,6 +89,12 @@ const validationExecutionFiles = [
   'apps/workshop/src/modules/validation/server/runner.ts',
 ] as const;
 
+const oldAuthoringAggregateFiles = [
+  'apps/workshop/src/modules/authoring/server/request-service.ts',
+  'apps/workshop/src/modules/authoring/server/runtime.ts',
+  'apps/workshop/src/modules/authoring/server/service.ts',
+] as const;
+
 const authoringPackageAndAssetFiles = [
   'apps/workshop/src/modules/authoring/server/asset-mutations.ts',
   'apps/workshop/src/modules/authoring/server/drizzle-persistence.ts',
@@ -225,6 +231,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/authoring/server/drizzle-registry-cleanup.ts',
       'apps/workshop/src/modules/authoring/server/drizzle-registry-relation-catalog.ts',
       'apps/workshop/src/modules/authoring/server/registry-relation-catalog.ts',
+      ...oldAuthoringAggregateFiles,
       ...authoringPackageAndAssetFiles,
       'apps/workshop/src/modules/authoring/ui/editor/',
       'apps/workshop/src/modules/content/server/resource-references/',
@@ -265,6 +272,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/authoring/server/drizzle-registry-cleanup.ts',
       'apps/workshop/src/modules/authoring/server/drizzle-registry-relation-catalog.ts',
       'apps/workshop/src/modules/authoring/server/registry-relation-catalog.ts',
+      ...oldAuthoringAggregateFiles,
       ...authoringPackageAndAssetFiles,
       'apps/workshop/src/modules/content/server/resource-references/',
       'apps/workshop/src/platform/maintenance/',
@@ -280,6 +288,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     forbiddenFiles: [
       'apps/workshop/src/modules/authoring/server/drizzle-publication-cleanup.ts',
       'apps/workshop/src/modules/authoring/server/drizzle-registry-cleanup.ts',
+      ...oldAuthoringAggregateFiles,
       ...authoringPackageAndAssetFiles,
       'apps/workshop/src/modules/content/server/resource-references/',
       'apps/workshop/src/platform/maintenance/',

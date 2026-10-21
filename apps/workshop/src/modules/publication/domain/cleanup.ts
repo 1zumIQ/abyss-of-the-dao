@@ -1,7 +1,6 @@
 import {
   createCurrentVersionedEnvelopeCodec,
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -73,16 +72,9 @@ const blobCleanupWorkflowRunDataSchemaV1 = z.discriminatedUnion('status', [
   }
 });
 
-const blobCleanupWorkflowRunEnvelopeSchemaV1 = createEnvelopeSchema(
-  BlobCleanupWorkflowRunSchemaVersion,
-  blobCleanupWorkflowRunDataSchemaV1,
-);
-
-export const blobCleanupWorkflowRunCodec = createVersionedEnvelopeCodec({
+export const blobCleanupWorkflowRunCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: BlobCleanupWorkflowRunSchemaVersion,
   dataSchema: blobCleanupWorkflowRunDataSchemaV1,
-  persistedSchema: blobCleanupWorkflowRunEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 function createBlobCleanupBatchDataSchema(maxItems: number) {

@@ -1,7 +1,4 @@
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 const WorkshopCleanupMessageSchemaVersion = 1 as const;
@@ -28,16 +25,9 @@ const assetExpiryMessageDataSchemaV1 = z.object({
   uploadIntentId: z.uuidv7(),
 });
 
-const assetExpiryMessageSchemaV1 = createEnvelopeSchema(
-  WorkshopCleanupMessageSchemaVersion,
-  assetExpiryMessageDataSchemaV1,
-);
-
-export const assetExpiryMessageCodec = createVersionedEnvelopeCodec({
+export const assetExpiryMessageCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WorkshopCleanupMessageSchemaVersion,
   dataSchema: assetExpiryMessageDataSchemaV1,
-  persistedSchema: assetExpiryMessageSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 const assetGcMessageDataSchemaV1 = z.object({
@@ -45,16 +35,9 @@ const assetGcMessageDataSchemaV1 = z.object({
   privateObjectId: z.uuidv7(),
 });
 
-const assetGcMessageSchemaV1 = createEnvelopeSchema(
-  WorkshopCleanupMessageSchemaVersion,
-  assetGcMessageDataSchemaV1,
-);
-
-export const assetGcMessageCodec = createVersionedEnvelopeCodec({
+export const assetGcMessageCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WorkshopCleanupMessageSchemaVersion,
   dataSchema: assetGcMessageDataSchemaV1,
-  persistedSchema: assetGcMessageSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 const publicationCleanupMessageDataSchemaV1 = z.object({
@@ -62,14 +45,7 @@ const publicationCleanupMessageDataSchemaV1 = z.object({
   cleanupBatchId: z.uuidv7(),
 });
 
-const publicationCleanupMessageSchemaV1 = createEnvelopeSchema(
-  WorkshopCleanupMessageSchemaVersion,
-  publicationCleanupMessageDataSchemaV1,
-);
-
-export const publicationCleanupMessageCodec = createVersionedEnvelopeCodec({
+export const publicationCleanupMessageCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WorkshopCleanupMessageSchemaVersion,
   dataSchema: publicationCleanupMessageDataSchemaV1,
-  persistedSchema: publicationCleanupMessageSchemaV1,
-  migrate: (persisted) => persisted.data,
 });

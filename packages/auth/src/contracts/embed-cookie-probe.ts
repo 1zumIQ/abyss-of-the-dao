@@ -1,7 +1,4 @@
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 export const EMBED_COOKIE_PROBE_SCHEMA_VERSION = 1 as const;
@@ -25,24 +22,14 @@ const embedCookieProbeResponseDataSchema = z.discriminatedUnion('operation', [
   }),
 ]);
 
-export const embedCookieProbeRequestCodec = createVersionedEnvelopeCodec({
+export const embedCookieProbeRequestCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: EMBED_COOKIE_PROBE_SCHEMA_VERSION,
   dataSchema: embedCookieProbeRequestDataSchema,
-  persistedSchema: createEnvelopeSchema(
-    EMBED_COOKIE_PROBE_SCHEMA_VERSION,
-    embedCookieProbeRequestDataSchema,
-  ),
-  migrate: (persisted) => persisted.data,
 });
 
-const embedCookieProbeResponseCodec = createVersionedEnvelopeCodec({
+const embedCookieProbeResponseCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: EMBED_COOKIE_PROBE_SCHEMA_VERSION,
   dataSchema: embedCookieProbeResponseDataSchema,
-  persistedSchema: createEnvelopeSchema(
-    EMBED_COOKIE_PROBE_SCHEMA_VERSION,
-    embedCookieProbeResponseDataSchema,
-  ),
-  migrate: (persisted) => persisted.data,
 });
 
 export type EmbedCookieProbeRequest = z.infer<typeof embedCookieProbeRequestDataSchema>;

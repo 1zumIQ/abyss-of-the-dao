@@ -38,6 +38,7 @@ export function RegistryActionsProvider({ children }: Readonly<{ children: React
   const { state } = useWorkshopPreview();
   // Applied packages only: an unapplied install plan is not an installation. Keying on
   // this projection keeps the value stable across Worker snapshots that leave it unchanged.
+  // The projection lists each package once, so the map below cannot drop a selection.
   const installationKey = JSON.stringify(state.projection.packages.flatMap((selection) => (
     selection.actual
       ? [[selection.packageId, selection.actualVersion, selection.proposedVersion]]

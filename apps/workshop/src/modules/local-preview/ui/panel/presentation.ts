@@ -1,3 +1,5 @@
+'use client';
+
 import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
 
@@ -6,7 +8,7 @@ import {
   localPreviewOverlayCopyStateV1,
   type LocalPreviewOverlayToneV1,
 } from '@/modules/local-preview/view-model';
-import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import type { LocalPreviewGraphHeaderStatId } from '@/modules/local-preview/ui/components/LocalPreviewGraph';
 
 type MessageTranslator = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => string;

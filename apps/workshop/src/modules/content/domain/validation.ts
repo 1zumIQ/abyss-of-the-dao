@@ -1,7 +1,4 @@
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
@@ -137,16 +134,9 @@ const validationReportDataSchemaV1 = z.discriminatedUnion('status', [
   }),
 ]);
 
-const validationReportEnvelopeSchemaV1 = createEnvelopeSchema(
-  ValidationReportSchemaVersion,
-  validationReportDataSchemaV1,
-);
-
-export const validationReportCodec = createVersionedEnvelopeCodec({
+export const validationReportCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: ValidationReportSchemaVersion,
   dataSchema: validationReportDataSchemaV1,
-  persistedSchema: validationReportEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 export type ValidationLocatorV1 = z.infer<typeof validationLocatorSchemaV1>;

@@ -1,6 +1,5 @@
 import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createSingleVersionEnvelopeCodec,
   type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -42,17 +41,11 @@ const boundDpopAttemptDataSchema = z.object({
   jkt: dpopJwkThumbprintSchema,
   legalVersion: daoyuanWikiLegalVersionSchema,
 });
-const boundDpopAttemptEnvelopeSchema = createEnvelopeSchema(
-  DPOP_CONSUMER_SCHEMA_VERSION,
-  boundDpopAttemptDataSchema,
-);
-
-export const boundDpopAttemptCodec = createVersionedEnvelopeCodec({
+export const boundDpopAttemptCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION,
   dataSchema: boundDpopAttemptDataSchema,
-  persistedSchema: boundDpopAttemptEnvelopeSchema,
-  migrate: (persisted) => persisted.data,
 });
+const boundDpopAttemptEnvelopeSchema = boundDpopAttemptCodec.currentSchema;
 
 const dpopAttemptCreateResponseDataSchema = z.strictObject({
   attempt: boundDpopAttemptEnvelopeSchema,
@@ -75,25 +68,18 @@ const dpopAttemptResultResponseDataSchema = z.discriminatedUnion('status', [
   }),
 ]);
 
-function currentCodec<CurrentData>(dataSchema: z.ZodType<CurrentData>) {
-  const persistedSchema = createEnvelopeSchema(DPOP_CONSUMER_SCHEMA_VERSION, dataSchema);
-  return createVersionedEnvelopeCodec({
-    schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION,
-    dataSchema,
-    persistedSchema,
-    migrate: (persisted) => persisted.data,
-  });
-}
-
-export const dpopAttemptCreateResponseCodec = currentCodec(
-  dpopAttemptCreateResponseDataSchema,
-);
-export const dpopAttemptResultRequestCodec = currentCodec(
-  dpopAttemptResultRequestDataSchema,
-);
-export const dpopAttemptResultResponseCodec = currentCodec(
-  dpopAttemptResultResponseDataSchema,
-);
+export const dpopAttemptCreateResponseCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION,
+  dataSchema: dpopAttemptCreateResponseDataSchema,
+});
+export const dpopAttemptResultRequestCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION,
+  dataSchema: dpopAttemptResultRequestDataSchema,
+});
+export const dpopAttemptResultResponseCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION,
+  dataSchema: dpopAttemptResultResponseDataSchema,
+});
 
 const dpopTokenExchangeErrorSchema = z.enum([
   'invalid-request',
@@ -118,15 +104,18 @@ const dpopTokenExchangeErrorDataSchema = z.strictObject({
   error: dpopTokenExchangeErrorSchema,
 });
 
-export const dpopTokenExchangeRequestCodec = currentCodec(
-  dpopTokenExchangeRequestDataSchema,
-);
-export const dpopTokenExchangeSuccessCodec = currentCodec(
-  dpopTokenExchangeSuccessDataSchema,
-);
-export const dpopTokenExchangeErrorCodec = currentCodec(
-  dpopTokenExchangeErrorDataSchema,
-);
+export const dpopTokenExchangeRequestCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION,
+  dataSchema: dpopTokenExchangeRequestDataSchema,
+});
+export const dpopTokenExchangeSuccessCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION,
+  dataSchema: dpopTokenExchangeSuccessDataSchema,
+});
+export const dpopTokenExchangeErrorCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: DPOP_CONSUMER_SCHEMA_VERSION,
+  dataSchema: dpopTokenExchangeErrorDataSchema,
+});
 
 export type ConsumerPolicyId = z.infer<typeof consumerPolicyIdSchema>;
 export type BoundDpopAttempt = z.infer<typeof boundDpopAttemptDataSchema>;

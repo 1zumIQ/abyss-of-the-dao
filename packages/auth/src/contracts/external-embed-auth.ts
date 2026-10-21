@@ -1,7 +1,4 @@
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import { daoyuanWikiLegalVersionSchema } from './legal';
 
@@ -76,37 +73,34 @@ const externalAuthOpenRequestDataSchema = z.strictObject({
   href: z.string().url().max(4_096),
 });
 
-function currentCodec<CurrentData>(dataSchema: z.ZodType<CurrentData>) {
-  const persistedSchema = createEnvelopeSchema(EXTERNAL_AUTH_SCHEMA_VERSION, dataSchema);
-  return createVersionedEnvelopeCodec({
-    schemaVersion: EXTERNAL_AUTH_SCHEMA_VERSION,
-    dataSchema,
-    persistedSchema,
-    migrate: (persisted) => persisted.data,
-  });
-}
-
-const externalAuthAttemptCreateRequestCodec = currentCodec(
-  externalAuthAttemptCreateRequestDataSchema,
-);
-export const externalAuthAttemptCreateResponseCodec = currentCodec(
-  externalAuthAttemptCreateResponseDataSchema,
-);
-const externalAuthAttemptResultRequestCodec = currentCodec(
-  externalAuthAttemptResultRequestDataSchema,
-);
-export const externalAuthAttemptResultResponseCodec = currentCodec(
-  externalAuthAttemptResultResponseDataSchema,
-);
-const externalAuthHostCapabilityCodec = currentCodec(
-  externalAuthHostCapabilityDataSchema,
-);
-const externalAuthCapabilityRequestCodec = currentCodec(
-  externalAuthCapabilityRequestDataSchema,
-);
-const externalAuthOpenRequestCodec = currentCodec(
-  externalAuthOpenRequestDataSchema,
-);
+const externalAuthAttemptCreateRequestCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: EXTERNAL_AUTH_SCHEMA_VERSION,
+  dataSchema: externalAuthAttemptCreateRequestDataSchema,
+});
+export const externalAuthAttemptCreateResponseCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: EXTERNAL_AUTH_SCHEMA_VERSION,
+  dataSchema: externalAuthAttemptCreateResponseDataSchema,
+});
+const externalAuthAttemptResultRequestCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: EXTERNAL_AUTH_SCHEMA_VERSION,
+  dataSchema: externalAuthAttemptResultRequestDataSchema,
+});
+export const externalAuthAttemptResultResponseCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: EXTERNAL_AUTH_SCHEMA_VERSION,
+  dataSchema: externalAuthAttemptResultResponseDataSchema,
+});
+const externalAuthHostCapabilityCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: EXTERNAL_AUTH_SCHEMA_VERSION,
+  dataSchema: externalAuthHostCapabilityDataSchema,
+});
+const externalAuthCapabilityRequestCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: EXTERNAL_AUTH_SCHEMA_VERSION,
+  dataSchema: externalAuthCapabilityRequestDataSchema,
+});
+const externalAuthOpenRequestCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: EXTERNAL_AUTH_SCHEMA_VERSION,
+  dataSchema: externalAuthOpenRequestDataSchema,
+});
 
 export type ExternalAuthAttemptCreateRequest = z.infer<
   typeof externalAuthAttemptCreateRequestDataSchema

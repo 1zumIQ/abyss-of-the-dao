@@ -1,7 +1,4 @@
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import { packageVersionSchema } from '@/modules/content/domain';
@@ -50,31 +47,19 @@ const restoreWorkshopPackageReleaseCommandDataSchemaV1 = z.object({
   expectedAvailability: z.literal('yanked'),
 });
 
-export const yankWorkshopPackageReleaseCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopReleaseYankCommandSchemaVersion,
-  yankWorkshopPackageReleaseCommandDataSchemaV1,
-);
-
-export const restoreWorkshopPackageReleaseCommandSchemaV1 = createEnvelopeSchema(
-  WorkshopReleaseRestoreCommandSchemaVersion,
-  restoreWorkshopPackageReleaseCommandDataSchemaV1,
-);
-
 export const yankWorkshopPackageReleaseCommandCodec =
-  createVersionedEnvelopeCodec({
+  createSingleVersionEnvelopeCodec({
     schemaVersion: WorkshopReleaseYankCommandSchemaVersion,
     dataSchema: yankWorkshopPackageReleaseCommandDataSchemaV1,
-    persistedSchema: yankWorkshopPackageReleaseCommandSchemaV1,
-    migrate: (persisted) => persisted.data,
   });
+export const yankWorkshopPackageReleaseCommandSchemaV1 = yankWorkshopPackageReleaseCommandCodec.currentSchema;
 
 export const restoreWorkshopPackageReleaseCommandCodec =
-  createVersionedEnvelopeCodec({
+  createSingleVersionEnvelopeCodec({
     schemaVersion: WorkshopReleaseRestoreCommandSchemaVersion,
     dataSchema: restoreWorkshopPackageReleaseCommandDataSchemaV1,
-    persistedSchema: restoreWorkshopPackageReleaseCommandSchemaV1,
-    migrate: (persisted) => persisted.data,
   });
+export const restoreWorkshopPackageReleaseCommandSchemaV1 = restoreWorkshopPackageReleaseCommandCodec.currentSchema;
 
 type ReleaseAvailabilityProjection = Readonly<{
   publishedAt: string;
@@ -196,18 +181,10 @@ const workshopPackageReleaseModerationHttpMutationSchemaV1 = z.object({
   state: workshopPackageReleaseModerationHttpStateSchemaV1,
 });
 
-const workshopPackageReleaseModerationHttpResponseSchemaV1 =
-  createEnvelopeSchema(
-    WorkshopReleaseModerationHttpSchemaVersion,
-    workshopPackageReleaseModerationHttpMutationSchemaV1,
-  );
-
 export const workshopPackageReleaseModerationHttpResponseCodec =
-  createVersionedEnvelopeCodec({
+  createSingleVersionEnvelopeCodec({
     schemaVersion: WorkshopReleaseModerationHttpSchemaVersion,
     dataSchema: workshopPackageReleaseModerationHttpMutationSchemaV1,
-    persistedSchema: workshopPackageReleaseModerationHttpResponseSchemaV1,
-    migrate: (persisted) => persisted.data,
   });
 
 export function projectWorkshopPackageReleaseModerationHttpMutation(
@@ -318,18 +295,10 @@ export const workshopPackageReleaseModerationAuditDataSchemaV1 = z.object({
   }
 });
 
-const workshopPackageReleaseModerationAuditEnvelopeSchemaV1 =
-  createEnvelopeSchema(
-    WorkshopReleaseModerationAuditSchemaVersion,
-    workshopPackageReleaseModerationAuditDataSchemaV1,
-  );
-
 export const workshopPackageReleaseModerationAuditCodec =
-  createVersionedEnvelopeCodec({
+  createSingleVersionEnvelopeCodec({
     schemaVersion: WorkshopReleaseModerationAuditSchemaVersion,
     dataSchema: workshopPackageReleaseModerationAuditDataSchemaV1,
-    persistedSchema: workshopPackageReleaseModerationAuditEnvelopeSchemaV1,
-    migrate: (persisted) => persisted.data,
   });
 
 export const workshopReleaseModerationErrorCodeSchema = z.enum([

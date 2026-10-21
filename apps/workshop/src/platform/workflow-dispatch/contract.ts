@@ -1,9 +1,6 @@
 import 'server-only';
 
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import { publicationWorkflowRunIdSchema } from '@/modules/publication/domain';
@@ -28,16 +25,9 @@ export const workshopWorkflowDispatchFailureDataSchemaV1 = z.strictObject({
   retryable: z.boolean(),
 });
 
-const workshopWorkflowDispatchFailureEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopWorkflowDispatchFailureSchemaVersion,
-  workshopWorkflowDispatchFailureDataSchemaV1,
-);
-
-export const workshopWorkflowDispatchFailureCodec = createVersionedEnvelopeCodec({
+export const workshopWorkflowDispatchFailureCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WorkshopWorkflowDispatchFailureSchemaVersion,
   dataSchema: workshopWorkflowDispatchFailureDataSchemaV1,
-  persistedSchema: workshopWorkflowDispatchFailureEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 export type WorkshopWorkflowDispatchFailure = z.infer<

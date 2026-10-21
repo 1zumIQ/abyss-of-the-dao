@@ -12,14 +12,12 @@ import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
 import {
   LocalPreviewSelectedNodeInspector,
 } from '@/modules/local-preview/ui/components/LocalPreviewSelectedNodeInspector';
-import {
-  PanelActions,
-  LocalFilePicker,
-  GraphSurface,
-  TavernSnapshotPicker,
-  useRepairFeedback,
-  workshopPreviewHeaderStats,
-} from '@/modules/local-preview/ui/panel';
+import { PanelActions } from '@/modules/local-preview/ui/panel/PanelActions';
+import { LocalFilePicker } from '@/modules/local-preview/ui/panel/LocalFilePicker';
+import { GraphSurface } from '@/modules/local-preview/ui/panel/GraphSurface';
+import { TavernSnapshotPicker } from '@/modules/local-preview/ui/panel/TavernSnapshotPicker';
+import { useRepairFeedback } from '@/modules/local-preview/ui/panel/useRepairFeedback';
+import { workshopPreviewHeaderStats } from '@/modules/local-preview/ui/panel/presentation';
 import {
   useEphemeralFileSelection,
   type EphemeralFileSelection,
@@ -28,9 +26,7 @@ import {
   useWorkshopPreview,
   type WorkshopPreviewContextValue,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
-import {
-  WorkshopPreviewFailureNotices,
-} from '@/modules/local-preview/ui/session';
+import { WorkshopPreviewFailureNotices } from '@/modules/local-preview/ui/session/WorkshopPreviewFailureNotices';
 import {
   useEmbedMode,
 } from '@/modules/shell/ui/use-embed-mode';

@@ -1,5 +1,6 @@
 import {
   createEnvelopeSchema,
+  createSingleVersionEnvelopeCodec,
   createUnversionedLegacySchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
@@ -29,16 +30,9 @@ const authErrorCodeSchema = z.enum([
   'UNAUTHORIZED',
 ]);
 const authErrorResponseDataSchema = z.object({ error: authErrorCodeSchema });
-const authErrorResponseEnvelopeSchema = createEnvelopeSchema(
-  AUTH_BROWSER_SCHEMA_VERSION,
-  authErrorResponseDataSchema,
-);
-
-const authErrorResponseCodec = createVersionedEnvelopeCodec({
+const authErrorResponseCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: authErrorResponseDataSchema,
-  persistedSchema: authErrorResponseEnvelopeSchema,
-  migrate: (persisted) => persisted.data,
 });
 
 export const authHttpResponseSchema = z.union([

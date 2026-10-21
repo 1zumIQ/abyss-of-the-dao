@@ -1,5 +1,6 @@
 import {
   createEnvelopeSchema,
+  createSingleVersionEnvelopeCodec,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -335,17 +336,11 @@ export const validationExecutionReportDataSchemaV1 = z.union([
   failedValidationExecutionReportSchemaV1,
 ]);
 
-export const validationExecutionReportEnvelopeSchemaV1 = createEnvelopeSchema(
-  ValidationExecutionReportSchemaVersion,
-  validationExecutionReportDataSchemaV1,
-);
-
-export const validationExecutionReportCodec = createVersionedEnvelopeCodec({
+export const validationExecutionReportCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: ValidationExecutionReportSchemaVersion,
   dataSchema: validationExecutionReportDataSchemaV1,
-  persistedSchema: validationExecutionReportEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
+export const validationExecutionReportEnvelopeSchemaV1 = validationExecutionReportCodec.currentSchema;
 
 const validationRunReadIdentityShape = {
   validationRunId: validationRunIdSchema,

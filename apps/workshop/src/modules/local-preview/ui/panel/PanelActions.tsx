@@ -10,7 +10,7 @@ import { RotateCcw, Undo2, WandSparkles } from 'lucide-react';
 import type {
   WorkshopPreviewContextValue,
   WorkshopPreviewRepairOutcome,
-} from '@/modules/local-preview/ui/session';
+} from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 
 import styles from './workshop-preview-panel.module.css';
 

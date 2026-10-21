@@ -16,7 +16,10 @@ type WorkshopModerationCommit<Mutation> = Readonly<{
   registryRequestId: string | null;
 }>;
 
-/** Overrides the Drizzle adapter and system clock a moderation command writes with. */
+/**
+ * Overrides the Drizzle adapter and system clock a moderation command writes
+ * with. Only the Drizzle integration tests pass these; routes use the defaults.
+ */
 type WorkshopModerationCommandOptions<Persistence> = Readonly<{
   persistence?: Persistence;
   now?: () => Date;

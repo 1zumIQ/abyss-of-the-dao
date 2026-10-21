@@ -6,10 +6,7 @@ import {
   dpopCompactJwtSchema,
   type BoundDpopAttemptEnvelope,
 } from '@daoyuan/auth/contracts';
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import type { AuthEnvironment } from '@/modules/auth/session/server';
 import {
@@ -49,14 +46,9 @@ const dpopAttemptStateSchema = z.discriminatedUnion('status', [
     result: completionSchema,
   }),
 ]);
-const dpopAttemptStateCodec = createVersionedEnvelopeCodec({
+const dpopAttemptStateCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: DPOP_ATTEMPT_REDIS_SCHEMA_VERSION,
   dataSchema: dpopAttemptStateSchema,
-  persistedSchema: createEnvelopeSchema(
-    DPOP_ATTEMPT_REDIS_SCHEMA_VERSION,
-    dpopAttemptStateSchema,
-  ),
-  migrate: (persisted) => persisted.data,
 });
 
 const CLAIM_DPOP_ATTEMPT_SCRIPT = `

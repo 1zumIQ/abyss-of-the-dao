@@ -19,7 +19,7 @@ import {
   MobileShell,
   type MobileShellLinkComponentProps,
 } from '@daoyuan/ui/mobile-shell';
-import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import {
   createEmptyLocalPreviewProjectionV1,
   type LocalPreviewProjectionV1,

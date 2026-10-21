@@ -8,7 +8,7 @@ import { useState } from 'react';
 import {
   LocalPreviewSelectedNodeInspector,
 } from '@/modules/local-preview/ui/components/LocalPreviewSelectedNodeInspector';
-import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
+import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 
 import { workshopPreviewHeaderStats } from './presentation';
 import { GraphSurface } from './GraphSurface';

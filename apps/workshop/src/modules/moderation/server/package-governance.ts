@@ -18,6 +18,7 @@ import type { WorkshopPackageGovernancePersistence } from './persistence';
 
 const drizzlePersistence = createDrizzleWorkshopPackageGovernancePersistence();
 
+/** `persistence` is overridden only by the Drizzle integration tests. */
 export async function listWorkshopPublishedPackages(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
