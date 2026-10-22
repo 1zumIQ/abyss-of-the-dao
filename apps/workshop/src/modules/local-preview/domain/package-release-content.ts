@@ -391,8 +391,8 @@ type LocalPreviewPackageContentInvariantErrorCode =
   | 'SWITCH_IDENTITY_MISMATCH';
 
 export class LocalPreviewPackageContentInvariantError extends Error {
-  constructor(readonly code: LocalPreviewPackageContentInvariantErrorCode) {
-    super('Local preview package content invariant failed');
+  constructor(readonly code: LocalPreviewPackageContentInvariantErrorCode, options?: ErrorOptions) {
+    super('Local preview package content invariant failed', options);
     this.name = 'LocalPreviewPackageContentInvariantError';
   }
 }

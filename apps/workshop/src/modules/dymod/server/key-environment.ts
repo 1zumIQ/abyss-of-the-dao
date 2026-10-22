@@ -29,8 +29,9 @@ export class WorkshopDymodKeyConfigurationError extends Error {
   constructor(
     readonly trustDomain: DymodTrustDomain,
     readonly variableName: WorkshopDymodKeyEnvironmentVariable,
+    options?: ErrorOptions,
   ) {
-    super(`Workshop ${trustDomain} .dymod key configuration is invalid`);
+    super(`Workshop ${trustDomain} .dymod key configuration is invalid`, options);
     this.name = 'WorkshopDymodKeyConfigurationError';
   }
 }

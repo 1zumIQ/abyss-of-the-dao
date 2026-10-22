@@ -107,8 +107,8 @@ export type OpeningIssueCode = keyof typeof openingIssueMessages.en;
 export class OpeningRuleError extends Error {
   readonly code: OpeningIssueCode;
 
-  constructor(code: OpeningIssueCode) {
-    super(translate(openingIssueMessages, 'en', code));
+  constructor(code: OpeningIssueCode, options?: ErrorOptions) {
+    super(translate(openingIssueMessages, 'en', code), options);
     this.name = 'OpeningRuleError';
     this.code = code;
   }

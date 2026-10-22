@@ -273,8 +273,9 @@ class WorkshopTavernTargetMaterializationError extends TypeError {
       'plan' | 'regexes' | 'worldbook' | 'worldbook-bindings'
     >,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopTavernTargetMaterializationError';
   }
 }
@@ -347,8 +348,9 @@ class WorkshopTavernFinalSessionInvalidatedError extends TypeError {
   // that could not be re-validated; 'session-closed' is a host or frame close.
   constructor(
     readonly invalidation: SessionInvalidationReason | 'session-closed',
+    options?: ErrorOptions,
   ) {
-    super('Final installation verification failed: session-invalidated');
+    super('Final installation verification failed: session-invalidated', options);
     this.name = 'WorkshopTavernFinalSessionInvalidatedError';
   }
 }
@@ -793,8 +795,8 @@ function validateRecoverableInventory(
 }
 
 export class WorkshopTavernRuntimeEntitiesInvalidError extends Error {
-  constructor() {
-    super('Workshop Tavern runtime entities are invalid');
+  constructor(options?: ErrorOptions) {
+    super('Workshop Tavern runtime entities are invalid', options);
     this.name = 'WorkshopTavernRuntimeEntitiesInvalidError';
   }
 }

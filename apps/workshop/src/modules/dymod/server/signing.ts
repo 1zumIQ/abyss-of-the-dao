@@ -68,8 +68,8 @@ export type DymodManifestVerifier = Readonly<{
 export class DymodSignatureVerificationError extends Error {
   readonly code = 'DYMOD_SIGNATURE_INVALID';
 
-  constructor() {
-    super('.dymod signature verification failed');
+  constructor(options?: ErrorOptions) {
+    super('.dymod signature verification failed', options);
     this.name = 'DymodSignatureVerificationError';
   }
 }
@@ -77,8 +77,8 @@ export class DymodSignatureVerificationError extends Error {
 class DymodUnknownSigningKeyError extends Error {
   readonly code = 'DYMOD_SIGNING_KEY_UNKNOWN';
 
-  constructor(readonly keyId: string) {
-    super('.dymod signing key is not trusted');
+  constructor(readonly keyId: string, options?: ErrorOptions) {
+    super('.dymod signing key is not trusted', options);
     this.name = 'DymodUnknownSigningKeyError';
   }
 }

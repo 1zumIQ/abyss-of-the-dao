@@ -88,10 +88,12 @@ export class CardManifestNameConflictError extends Error {
     readonly recognizedName: string,
     readonly firstCoreVersion: string,
     readonly secondCoreVersion: string,
+    options?: ErrorOptions,
   ) {
     super(
       `CardManifest name ${JSON.stringify(recognizedName)} is registered by both `
       + `${firstCoreVersion} and ${secondCoreVersion}`,
+      options,
     );
     this.name = 'CardManifestNameConflictError';
   }

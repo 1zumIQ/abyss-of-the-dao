@@ -7,8 +7,8 @@ import type { WorkshopIdentityKeyConfig } from './config';
 export class WorkshopIdentityKeyIndependenceError extends Error {
   readonly code = 'WORKSHOP_IDENTITY_KEY_INDEPENDENCE_VIOLATION';
 
-  constructor() {
-    super('Workshop identity keys must be independent from the authentication session key');
+  constructor(options?: ErrorOptions) {
+    super('Workshop identity keys must be independent from the authentication session key', options);
     this.name = 'WorkshopIdentityKeyIndependenceError';
   }
 }

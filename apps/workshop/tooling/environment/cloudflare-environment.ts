@@ -326,7 +326,7 @@ async function readOptionalEnvironmentFile(
       return {};
     }
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      throw new Error(`Cloudflare deployment input file is unavailable: ${path}`);
+      throw new Error(`Cloudflare deployment input file is unavailable: ${path}`, { cause: error });
     }
     throw error;
   }

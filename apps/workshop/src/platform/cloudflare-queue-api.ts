@@ -65,8 +65,9 @@ class WorkshopCloudflareQueueApiError extends Error {
     phase: QueueApiErrorPhase,
     providerStatus?: number,
     message?: string,
+    options?: ErrorOptions,
   ) {
-    super(message ?? errorMessages[code]);
+    super(message ?? errorMessages[code], options);
     this.name = 'WorkshopCloudflareQueueApiError';
     errorIdentities.add(this);
     const projection = sanitizedWorkshopErrorSchema.safeParse({

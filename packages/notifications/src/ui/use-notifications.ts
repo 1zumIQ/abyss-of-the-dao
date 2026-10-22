@@ -24,8 +24,8 @@ import {
 import { useChangedSocket } from './changed-socket';
 
 export class NotificationRequestError extends Error {
-  constructor(readonly code: NotificationErrorCode, readonly status: number) {
-    super(code);
+  constructor(readonly code: NotificationErrorCode, readonly status: number, options?: ErrorOptions) {
+    super(code, options);
     this.name = 'NotificationRequestError';
   }
 }

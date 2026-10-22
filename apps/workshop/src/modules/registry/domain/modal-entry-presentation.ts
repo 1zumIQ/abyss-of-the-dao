@@ -10,8 +10,8 @@ import {
 import { registryContentBaseUrlSchema } from './snapshot-common';
 
 class WorkshopModalEntryPresentationError extends Error {
-  constructor() {
-    super('Workshop modal entry cannot be projected safely');
+  constructor(options?: ErrorOptions) {
+    super('Workshop modal entry cannot be projected safely', options);
     this.name = 'WorkshopModalEntryPresentationError';
   }
 }

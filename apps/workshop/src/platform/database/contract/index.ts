@@ -45,8 +45,9 @@ export class WorkshopDatabaseConfigurationError extends Error {
   constructor(
     readonly environment: WorkshopDatabaseEnvironment,
     readonly variableName: WorkshopDatabaseConfigurationVariable,
+    options?: ErrorOptions,
   ) {
-    super(`Workshop ${environment} database configuration is invalid`);
+    super(`Workshop ${environment} database configuration is invalid`, options);
     this.name = 'WorkshopDatabaseConfigurationError';
     workshopDatabaseConfigurationErrorIdentities.add(this);
   }

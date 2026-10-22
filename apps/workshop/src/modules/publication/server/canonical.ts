@@ -47,8 +47,8 @@ type PublicationCanonicalErrorCode =
   | 'PUBLICATION_APPROVAL_CATALOG_HASH_MISMATCH';
 
 class PublicationCanonicalError extends Error {
-  constructor(readonly code: PublicationCanonicalErrorCode) {
-    super(code);
+  constructor(readonly code: PublicationCanonicalErrorCode, options?: ErrorOptions) {
+    super(code, options);
     this.name = 'PublicationCanonicalError';
   }
 }

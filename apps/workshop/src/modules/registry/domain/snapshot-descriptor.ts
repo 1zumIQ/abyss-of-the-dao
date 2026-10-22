@@ -40,8 +40,8 @@ export type RegistrySnapshotSignatureVerificationKey = Readonly<{
 export class RegistrySnapshotSignatureVerificationError extends Error {
   readonly code = 'REGISTRY_SNAPSHOT_SIGNATURE_INVALID' as const;
 
-  constructor() {
-    super('RegistrySnapshot descriptor signature verification failed');
+  constructor(options?: ErrorOptions) {
+    super('RegistrySnapshot descriptor signature verification failed', options);
     this.name = 'RegistrySnapshotSignatureVerificationError';
   }
 }
@@ -51,10 +51,14 @@ export class RegistrySnapshotFreshnessError extends RangeError {
     readonly code:
       | 'REGISTRY_SNAPSHOT_NOT_YET_VALID'
       | 'REGISTRY_SNAPSHOT_EXPIRED',
+    options?: ErrorOptions,
   ) {
-    super(code === 'REGISTRY_SNAPSHOT_EXPIRED'
-      ? 'RegistrySnapshot descriptor has expired'
-      : 'RegistrySnapshot descriptor is not valid yet');
+    super(
+      code === 'REGISTRY_SNAPSHOT_EXPIRED'
+        ? 'RegistrySnapshot descriptor has expired'
+        : 'RegistrySnapshot descriptor is not valid yet',
+      options,
+    );
     this.name = 'RegistrySnapshotFreshnessError';
   }
 }

@@ -38,8 +38,8 @@ export type WorkshopResolverWorkerLike = Readonly<{
 
 export class WorkshopResolverSolveCancelledError
   extends LocalPreviewSolverCancelledError {
-  constructor() {
-    super();
+  constructor(options?: ErrorOptions) {
+    super(options);
     this.name = 'WorkshopResolverSolveCancelledError';
   }
 }
