@@ -60,3 +60,56 @@ for (const width of [320, 344, 360, 375, 390, 412, 430, 480, 507, 1280]) {
   });
 }
 
+const ledgerCases = [
+  { width: 360, identity: 162.5, counter: 80.75 },
+  { width: 390, identity: 177.5, counter: 88.25 },
+  { width: 412, identity: 188.5, counter: 93.75 },
+];
+
+async function readLedger(page: Page, name: string) {
+  return page.getByRole('definition').first().locator('xpath=ancestor::dl[1]').evaluate((ledger) => {
+    const cells = [...ledger.children].map((cell) => {
+      const rect = cell.getBoundingClientRect();
+      const term = cell.querySelector('dt')!;
+      const value = cell.querySelector('dd')!;
+      return {
+        label: term.textContent ?? '',
+        top: Math.round(rect.top),
+        width: rect.width,
+        clipped: term.scrollWidth > term.clientWidth || value.scrollWidth > value.clientWidth,
+      };
+    });
+    return { name: ledger.getAttribute('aria-label'), height: ledger.getBoundingClientRect().height, cells };
+  }).then((ledger) => {
+    expect(ledger.name).toBe(name);
+    return ledger;
+  });
+}
+
+for (const card of ['none', 'loaded']) {
+  for (const { width, identity, counter } of ledgerCases) {
+    test(`Chinese dependency ledger splits identity and counters 2 + 4 at ${width}px (${card} card)`, async ({ page }) => {
+      await open(page, width, `/ledger?locale=zh&card=${card}`);
+      const ledger = await readLedger(page, '本地预览统计');
+      const rows = [...new Set(ledger.cells.map((cell) => cell.top))].map((top) => ledger.cells.filter((cell) => cell.top === top).map((cell) => cell.label));
+      expect(rows).toEqual([['角色卡', '核心'], ['已安装', '调整', '锁定', '移除']]);
+      for (const cell of ledger.cells) {
+        expect(cell.width).toBeCloseTo(cell.label === '角色卡' || cell.label === '核心' ? identity : counter, 0);
+        expect(cell.clipped, cell.label).toBe(false);
+      }
+      expect(ledger.height).toBeCloseTo(59.38, 0);
+      await expectNoPageScroll(page);
+    });
+  }
+}
+
+for (const { width, truncated } of [{ width: 360, truncated: 3 }, { width: 390, truncated: 3 }, { width: 412, truncated: 2 }]) {
+  test(`English dependency ledger keeps three equal columns at ${width}px`, async ({ page }) => {
+    await open(page, width, '/ledger?locale=en&card=none');
+    const ledger = await readLedger(page, 'Local preview statistics');
+    expect(new Set(ledger.cells.map((cell) => cell.top)).size).toBe(2);
+    expect(new Set(ledger.cells.map((cell) => Math.round(cell.width))).size).toBe(1);
+    expect(ledger.cells.filter((cell) => cell.clipped).length).toBeLessThanOrEqual(truncated);
+    await expectNoPageScroll(page);
+  });
+}

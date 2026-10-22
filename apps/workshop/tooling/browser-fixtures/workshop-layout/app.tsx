@@ -3,8 +3,11 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import type { ReactNode } from 'react';
 
-import type { Locale } from '@daoyuan/i18n/core';
+import { translate, type Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
+import { LocalPreviewGraph } from '@/modules/local-preview/ui/components/LocalPreviewGraph';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { workshopPreviewHeaderStats } from '@/modules/local-preview/ui/panel/presentation';
 import { PublicationOperations } from '@/modules/review/ui/publication-operations';
 import { ReviewPage } from '@/modules/review/ui/review-page';
 
@@ -58,8 +61,41 @@ function Publications() {
   );
 }
 
+function Ledger() {
+  const t = (key: keyof typeof localPreviewMessages.en) => translate(localPreviewMessages, locale, key);
+  const card = parameters.get('card') === 'loaded' ? { status: 'exact', coreVersion: '5.2.0' } : null;
+  const state = { projection: { packages: [] }, card } as unknown as Parameters<typeof workshopPreviewHeaderStats>[0];
+  return (
+    <Shell workspace>
+      <div className="l-container">
+        <LocalPreviewGraph
+          graph={{
+            nodes: [],
+            edges: [],
+            unresolvedRelations: [],
+            componentChoices: [],
+            verdict: { status: 'no-verdict', verdict: null, reason: 'checking', diagnosticCodes: [] },
+            summary: {
+              nodeCount: 0, edgeCount: 0, addedNodes: 0, removedNodes: 0, changedNodes: 0,
+              conflictNodes: 0, blockedNodes: 0, unresolvedRelations: 0, componentsToActivate: 0,
+              rolePoolSwitches: 0, packagesToInstall: 0, componentsToDeactivate: 0, packagesToUninstall: 0,
+            },
+          }}
+          headerStats={workshopPreviewHeaderStats(state, t)}
+          overlay={{
+            state: 'checking', ariaLive: 'polite', items: [], minimumConflict: null,
+            highlightedNodeIds: [], highlightedEdgeIds: [], highlightedUnresolvedRelationIds: [],
+          }}
+          renderOverlay={false}
+        />
+      </div>
+    </Shell>
+  );
+}
+
 const views: Readonly<Record<string, () => ReactNode>> = {
   publications: Publications,
+  ledger: Ledger,
 };
 const View = views[view] ?? Publications;
 
