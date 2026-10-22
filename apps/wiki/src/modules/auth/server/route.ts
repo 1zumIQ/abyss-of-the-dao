@@ -9,14 +9,14 @@ import {
   logAuthRequestFailure,
 } from './response';
 
-export type AuthRouteContext = Readonly<{
+type AuthRouteContext = Readonly<{
   /** Names the step that runs next; a failure report carries the last one named. */
   stage(name: string): void;
   /** Reports a service failure at the current stage and returns the route's failure response. */
   fail(error: unknown): Response;
 }>;
 
-export type AuthRouteDefinition<RouteRequest extends Request> = Readonly<{
+type AuthRouteDefinition<RouteRequest extends Request> = Readonly<{
   /** Names the route in failure reports. */
   operation: string;
   /** Rejects browser writes from other origins before any work. */
