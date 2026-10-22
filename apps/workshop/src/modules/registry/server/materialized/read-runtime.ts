@@ -67,8 +67,8 @@ type WorkshopMaterializedRegistryEnvironmentVariable =
 class WorkshopMaterializedRegistryRuntimeConfigurationError extends Error {
   readonly code = 'WORKSHOP_MATERIALIZED_REGISTRY_RUNTIME_CONFIGURATION_INVALID' as const;
 
-  constructor(readonly variableName: WorkshopMaterializedRegistryEnvironmentVariable) {
-    super('Workshop materialized Registry runtime configuration is invalid');
+  constructor(readonly variableName: WorkshopMaterializedRegistryEnvironmentVariable, options?: ErrorOptions) {
+    super('Workshop materialized Registry runtime configuration is invalid', options);
     this.name = 'WorkshopMaterializedRegistryRuntimeConfigurationError';
   }
 }

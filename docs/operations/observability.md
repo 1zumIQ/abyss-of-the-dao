@@ -18,7 +18,21 @@ Workshop and the Wiki share one browser reporter in `@daoyuan/monitoring`:
 `browser-sentry-loader` keeps the SDK out of the entry and starts it only after
 opt-in, `browser-sentry` owns the error-only SDK configuration and the consent
 checks in `beforeSend` and the transport, and `error-reporting-preference` stores
-the single opt-in. Both apps share an origin, so one choice in Settings >
+the single opt-in. `browser-failure-channel` owns the state around caught
+failures: the reporter slot the consented bootstrap installs and the wait for
+it, sending each error at most once, and the `sent`/`recorded`/`failed` outcome
+of an error screen's upload. `createConsentedSentryFailureReporter` captures each
+failure in its own scope and confirms delivery. Each app keeps its failure
+record, diagnostic ID, console format and scope tags; Workshop also keeps its
+capacity watermarks and leaves failures with a server digest to the server.
+The route error screen in `@daoyuan/ui/route-error` reports through a
+`RouteFailureReporting` interface, which each app implements once in its
+observability layer (Workshop `route-failure-reporting.ts`, Wiki
+`route-failure.ts`); the screen offers the upload switch
+only when that implementation can upload. Client code asks the observability
+layer whether browser reporting is available (`isWorkshopBrowserReportingAvailable`,
+`isWikiBrowserReportingAvailable`) instead of reading the public variables
+itself. Both apps share an origin, so one choice in Settings >
 Diagnostics (`@daoyuan/ui/error-reporting-settings`) applies to both. Each app
 passes its own `@sentry/nextjs` module and event processing: Workshop adds its
 failure projection; Wiki events carry `daoyuan.app: wiki`, and Wiki route error
@@ -53,6 +67,14 @@ objects, with identity-based cycle handling. Linear properties retain
 `cause_<depth>_<name>` contexts; aggregate paths also include `errors_<index>` so
 siblings with the same Error name do not overwrite each other. All contexts pass
 through the same final credential redaction.
+Lint keeps those causes attached in production code. ESLint's
+`preserve-caught-error` covers built-in errors thrown from a `catch` block, and
+the `daoyuan-errors` plugin (`tooling/verification/error-causes`) applies the
+same rule to custom `*Error` classes (`caught-error-cause`) and requires their
+constructors to accept `ErrorOptions` or a cause and pass it to `super()`
+(`error-options`). An intentional exception, such as a cause that could carry
+secrets, uses an inline disable with its reason; Sentry redaction still applies
+to causes.
 Failed Tavern entry/regex projections retain that specific input;
 failed applies include their scope and relevant environment settings. Do not
 traverse all chats, characters, worldbooks, local storage or unrelated settings.

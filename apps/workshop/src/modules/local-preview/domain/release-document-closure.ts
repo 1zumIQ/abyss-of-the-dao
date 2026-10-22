@@ -126,8 +126,8 @@ type ReleaseDocumentClosureHydrationFailureReason =
 export class ReleaseDocumentClosureHydrationError extends Error {
   readonly code = 'RELEASE_DOCUMENT_CLOSURE_INVALID' as const;
 
-  constructor(readonly reason: ReleaseDocumentClosureHydrationFailureReason) {
-    super('ReleaseDocument closure hydration failed');
+  constructor(readonly reason: ReleaseDocumentClosureHydrationFailureReason, options?: ErrorOptions) {
+    super('ReleaseDocument closure hydration failed', options);
     this.name = 'ReleaseDocumentClosureHydrationError';
   }
 }

@@ -216,15 +216,15 @@ export const PUBLICATION_CLEANUP_INCOMPLETE_FAILURE = (
 );
 
 class PublicationCleanupDeadlineError extends Error {
-  constructor() {
-    super('Publication cleanup reached its bounded execution deadline');
+  constructor(options?: ErrorOptions) {
+    super('Publication cleanup reached its bounded execution deadline', options);
     this.name = 'PublicationCleanupDeadlineError';
   }
 }
 
 class PublicationCleanupFenceLostError extends Error {
-  constructor() {
-    super('Publication cleanup no longer owns its claim');
+  constructor(options?: ErrorOptions) {
+    super('Publication cleanup no longer owns its claim', options);
     this.name = 'PublicationCleanupFenceLostError';
   }
 }
@@ -627,7 +627,7 @@ export function createWorkshopPublicationCleanupService<Transaction>(
       return Object.freeze({ ok: true });
     } catch (error) {
       if (budget.signal?.aborted) {
-        throw new PublicationCleanupDeadlineError();
+        throw new PublicationCleanupDeadlineError({ cause: error });
       }
       if (
         error instanceof PublicationCleanupFenceLostError

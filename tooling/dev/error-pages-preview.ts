@@ -31,11 +31,12 @@ async function compileApp(app: 'wiki' | 'workshop') {
       plugins: [{
         name: 'fixture-reporting',
         setup(builder) {
-          const reporter = app === 'workshop'
-            ? /^@\/platform\/observability(?:\/client|\/browser-reporter)?$/
-            : /^@\/platform\/observability\/client-failure$/;
-          builder.onResolve({ filter: reporter }, () => ({
-            path: fileURLToPath(new URL('observability-stub.ts', fixture)),
+          // Route error screens report through one module per app; its typed stub sends nothing.
+          const reporting = app === 'workshop'
+            ? /^@\/platform\/observability\/route-failure-reporting$/
+            : /^@\/platform\/observability\/route-failure$/;
+          builder.onResolve({ filter: reporting }, () => ({
+            path: fileURLToPath(new URL('route-failure-stub.ts', fixture)),
           }));
         },
       }],
@@ -43,9 +44,6 @@ async function compileApp(app: 'wiki' | 'workshop') {
       define: {
         'process.env': '{}',
         'process.env.NODE_ENV': '"production"',
-        // Error screens offer the diagnostics opt-in only on a reporting deployment; the stub sends nothing.
-        [`process.env.NEXT_PUBLIC_DAOYUAN_${app.toUpperCase()}_SENTRY_ENABLED`]: '"true"',
-        'process.env.NEXT_PUBLIC_SENTRY_DSN': '"https://fixture@sentry.invalid/1"',
       },
       loader: { '.css': 'empty', '.min.js': 'file' },
       bundle: true,

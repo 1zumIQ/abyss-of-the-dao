@@ -193,14 +193,14 @@
   }
 
   .c-toaster__actions [data-slot='button'] {
-    min-block-size: 2.25rem;
+    min-block-size: var(--control-block-size-mobile);
   }
 
   /* The touch target reaches into the content padding, so the icon keeps its
      desktop position and a one-line toast keeps its height. */
   .c-toaster__close {
-    min-inline-size: 2.75rem;
-    min-block-size: 2.75rem;
+    min-inline-size: var(--touch-target-min-size);
+    min-block-size: var(--touch-target-min-size);
     margin: -0.75rem -0.75rem -0.75rem 0;
   }
 }

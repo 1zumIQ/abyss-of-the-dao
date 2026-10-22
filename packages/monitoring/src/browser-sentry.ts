@@ -2,8 +2,9 @@
 
 import { makeFetchTransport } from '@sentry/browser';
 import type * as SentryBrowser from '@sentry/browser';
-import type { Client, Envelope, ErrorEvent, EventHint, Transport } from '@sentry/core';
+import type { Client, Envelope, ErrorEvent, EventHint, Scope, Transport } from '@sentry/core';
 
+import type { BrowserFailureReporter } from '@daoyuan/monitoring/browser-failure-channel';
 import { readErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { linkedErrorDataIntegration } from '@daoyuan/monitoring/sentry-error-data';
 import {
@@ -113,6 +114,33 @@ export function captureConsentedBrowserSentryDelivery(
       settle(false);
     }
   });
+}
+
+/** The SDK calls a failure reporter makes; apps pass their framework SDK. */
+export type BrowserSentryCaptureSdk = {
+  getClient(): Pick<Client, 'on'> | undefined;
+  withScope<T>(callback: (scope: Scope) => T): T;
+  captureException(exception: unknown): string;
+};
+
+/** Covers the asynchronous send and the destination's response. */
+const FAILURE_DELIVERY_TIMEOUT_MS = 15_000;
+
+/**
+ * Reports each failure as an exception in its own scope, which `annotate`
+ * fills with the app's tags and context, and resolves whether Sentry
+ * accepted it. Without consent nothing is captured.
+ */
+export function createConsentedSentryFailureReporter<Failure>(
+  Sentry: BrowserSentryCaptureSdk,
+  annotate: (scope: Scope, failure: Failure) => void,
+): BrowserFailureReporter<Failure> {
+  return (failure, error) => captureConsentedBrowserSentryDelivery(Sentry.getClient(), () => (
+    Sentry.withScope((scope) => {
+      annotate(scope, failure);
+      return Sentry.captureException(error);
+    })
+  ), FAILURE_DELIVERY_TIMEOUT_MS);
 }
 
 /**

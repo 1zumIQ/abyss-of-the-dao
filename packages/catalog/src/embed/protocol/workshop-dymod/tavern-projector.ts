@@ -83,8 +83,8 @@ function finding(
 export class WorkshopDymodTavernIncompatibilityError extends TypeError {
   readonly findings: readonly WorkshopDymodTavernIncompatibilityFinding[];
 
-  constructor(findings: readonly WorkshopDymodTavernIncompatibilityFinding[]) {
-    super('Workshop entry uses settings unavailable in the supported Tavern API');
+  constructor(findings: readonly WorkshopDymodTavernIncompatibilityFinding[], options?: ErrorOptions) {
+    super('Workshop entry uses settings unavailable in the supported Tavern API', options);
     this.name = 'WorkshopDymodTavernIncompatibilityError';
     this.findings = Object.freeze([...findings]);
   }

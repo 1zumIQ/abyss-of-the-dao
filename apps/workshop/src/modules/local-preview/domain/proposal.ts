@@ -478,8 +478,8 @@ type LocalPreviewProposalInvariantErrorCode =
   | 'RESOLUTION_RESULT_INVALID';
 
 export class LocalPreviewProposalInvariantError extends Error {
-  constructor(readonly code: LocalPreviewProposalInvariantErrorCode) {
-    super('Local preview proposal invariant failed');
+  constructor(readonly code: LocalPreviewProposalInvariantErrorCode, options?: ErrorOptions) {
+    super('Local preview proposal invariant failed', options);
     this.name = 'LocalPreviewProposalInvariantError';
   }
 }

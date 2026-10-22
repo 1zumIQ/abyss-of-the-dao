@@ -29,8 +29,9 @@ export class PublicationWorkflowTerminalError extends Error {
   constructor(
     phase: PublicationWorkflowFailurePhaseContextV1,
     failure: PublicationFailureV1,
+    options?: ErrorOptions,
   ) {
-    super('Release publication failed safely');
+    super('Release publication failed safely', options);
     this.code = failure.code;
     this.classification = failure.classification;
     this.phase = phase.phase;

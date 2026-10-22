@@ -32,8 +32,9 @@ class WorkshopPublicationRuntimeConfigurationError extends Error {
 
   constructor(
     readonly variableName: WorkshopPublicationRuntimeEnvironmentVariable,
+    options?: ErrorOptions,
   ) {
-    super('Workshop publication runtime configuration is invalid');
+    super('Workshop publication runtime configuration is invalid', options);
     this.name = 'WorkshopPublicationRuntimeConfigurationError';
   }
 }

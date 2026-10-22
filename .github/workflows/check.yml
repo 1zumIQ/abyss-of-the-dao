@@ -48,6 +48,16 @@ jobs:
         with:
           require-lockfile: true
 
+      # Report-only: the pull request's change surface goes to the job summary.
+      # It measures coupling and is not a gate, so its failure never fails the job.
+      - name: Report change surface
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: pnpm --silent report:change-surface --base "origin/$BASE_REF" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Install the solver Rust toolchain
         working-directory: apps/workshop/solver
         # rustup 1.28 and later install the rust-toolchain.toml toolchain with no

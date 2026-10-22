@@ -18,8 +18,8 @@ export type PublishedSigningKeyIdReader = (
 export class DymodPublicKeyRegistryPreflightError extends Error {
   readonly code = 'WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_PREFLIGHT_FAILED';
 
-  constructor() {
-    super('The public .dymod key registry cannot cover published artifacts');
+  constructor(options?: ErrorOptions) {
+    super('The public .dymod key registry cannot cover published artifacts', options);
     this.name = 'DymodPublicKeyRegistryPreflightError';
   }
 }

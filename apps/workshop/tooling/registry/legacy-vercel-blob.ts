@@ -45,8 +45,9 @@ export class LegacyVercelBlobConfigurationError
   constructor(
     readonly environment: LegacyVercelBlobEnvironment,
     readonly variableName: LegacyVercelBlobTokenVariable,
+    options?: ErrorOptions,
   ) {
-    super(`Workshop ${environment} legacy Blob configuration is invalid`);
+    super(`Workshop ${environment} legacy Blob configuration is invalid`, options);
     this.name = 'LegacyVercelBlobConfigurationError';
   }
 }

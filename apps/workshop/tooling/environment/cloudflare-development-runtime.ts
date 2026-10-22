@@ -42,6 +42,7 @@ export async function withCloudflareDevelopmentVariablesFile<T>(
     if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
       throw new Error(
         'Workshop Cloudflare development refuses to overwrite an existing .dev.vars',
+        { cause: error },
       );
     }
     throw error;

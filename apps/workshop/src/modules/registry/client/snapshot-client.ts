@@ -701,7 +701,7 @@ export function createWorkshopRegistrySnapshotClient(
       return Object.freeze({ handle: current.snapshot.handle, source: 'current' });
     } catch (error) {
       if (lifetimeSignal.aborted) {
-        throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED');
+        throw new WorkshopRegistrySnapshotUnavailableError('SNAPSHOT_ABORTED', { cause: error });
       }
       if (cached) {
         try {

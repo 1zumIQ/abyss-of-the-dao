@@ -9,8 +9,9 @@ export class WorkshopBlobReadLimitError extends Error {
     readonly maximumSizeInBytes: number,
     readonly declaredSizeInBytes: number,
     readonly bytesRead: number,
+    options?: ErrorOptions,
   ) {
-    super('Workshop Blob exceeds the permitted read size');
+    super('Workshop Blob exceeds the permitted read size', options);
     this.name = 'WorkshopBlobReadLimitError';
   }
 }
@@ -18,8 +19,8 @@ export class WorkshopBlobReadLimitError extends Error {
 export class WorkshopBlobReadIntegrityError extends Error {
   readonly code = 'WORKSHOP_BLOB_READ_SIZE_MISMATCH';
 
-  constructor(readonly declaredSizeInBytes?: number, readonly bytesRead?: number) {
-    super('Workshop Blob size does not match its metadata');
+  constructor(readonly declaredSizeInBytes?: number, readonly bytesRead?: number, options?: ErrorOptions) {
+    super('Workshop Blob size does not match its metadata', options);
     this.name = 'WorkshopBlobReadIntegrityError';
   }
 }

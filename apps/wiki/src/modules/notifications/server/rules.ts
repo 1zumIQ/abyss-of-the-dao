@@ -23,8 +23,8 @@ import type {
 } from '@/modules/notifications/server/contracts';
 
 export class NotificationDomainError extends Error {
-  constructor(readonly code: NotificationErrorCode) {
-    super(code);
+  constructor(readonly code: NotificationErrorCode, options?: ErrorOptions) {
+    super(code, options);
     this.name = 'NotificationDomainError';
   }
 }
@@ -34,7 +34,7 @@ export function decodeNotificationRequest<Result>(codec: Readonly<{ decode(input
   try {
     return codec.decode(input);
   } catch (error) {
-    if (error instanceof z.ZodError) throw new NotificationDomainError('INVALID_REQUEST');
+    if (error instanceof z.ZodError) throw new NotificationDomainError('INVALID_REQUEST', { cause: error });
     throw error;
   }
 }

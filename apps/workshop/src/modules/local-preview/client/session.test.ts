@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
+import type { SanitizedWorkshopFailure } from '@/platform/observability';
 import { setWorkshopClientRemoteReporter } from '@/platform/observability/browser-reporter';
 
 import {
@@ -1835,8 +1837,8 @@ describe('Workshop preview client session', () => {
   it.each(['error', 'messageerror', 'dispose', 'pagehide'] as const)(
     'settles auxiliary requests with their original %s outcome after the main action finished',
     async (outcome) => {
-      const reportFailure = vi.fn();
-      setWorkshopClientRemoteReporter({ reportFailure, reportWatermark: () => undefined });
+      const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
+      setWorkshopClientRemoteReporter(reporter);
       const fake = createFakeWorker();
       const lifecycle = createLifecycleTarget();
       const fixture = createSessionOptions(fake);
@@ -1863,19 +1865,19 @@ describe('Workshop preview client session', () => {
         if (outcome === 'error' || outcome === 'messageerror') {
           expect(detailFailure).toBeInstanceOf(WorkshopPreviewWorkerRuntimeError);
           expect(planFailure).toBe(detailFailure);
-          expect(reportFailure).toHaveBeenCalledExactlyOnceWith(
-            expect.objectContaining({ subsystem: 'session', operation: 'preview_detail' }),
-            detailFailure,
-          );
+          expect(reporter.reports).toEqual([{
+            failure: expect.objectContaining({ subsystem: 'session', operation: 'preview_detail' }),
+            error: detailFailure,
+          }]);
         } else {
           expect(detailFailure).toBeInstanceOf(WorkshopPreviewSessionTerminatedError);
           expect(planFailure).toBeInstanceOf(WorkshopPreviewSessionTerminatedError);
-          expect(reportFailure).not.toHaveBeenCalled();
+          expect(reporter.reports).toEqual([]);
         }
         expect(fake.isTerminated()).toBe(true);
       } finally {
         session.dispose();
-        setWorkshopClientRemoteReporter({ reportFailure: async () => false, reportWatermark: () => undefined });
+        setWorkshopClientRemoteReporter(createFakeBrowserFailureReporter('rejected'));
       }
     },
   );

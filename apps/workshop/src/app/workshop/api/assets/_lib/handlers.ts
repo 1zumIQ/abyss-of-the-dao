@@ -272,8 +272,8 @@ async function readExactBody(
 
 /** An unusable binary request frame, answered with its fixed asset error. */
 class WorkshopAssetFramingRejection extends Error {
-  constructor(readonly response: Response) {
-    super('The Workshop asset request frame was rejected');
+  constructor(readonly response: Response, options?: ErrorOptions) {
+    super('The Workshop asset request frame was rejected', options);
   }
 }
 
