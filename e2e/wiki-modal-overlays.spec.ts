@@ -1,0 +1,139 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { startWikiModalOverlaysServer } from './fixtures/wiki-modal-overlays-server';
+
+let fixture: Awaited<ReturnType<typeof startWikiModalOverlaysServer>>;
+test.use({ isMobile: false, hasTouch: false });
+test.beforeAll(async () => {
+  test.setTimeout(90_000);
+  fixture = await startWikiModalOverlaysServer();
+});
+test.afterAll(async () => { await fixture?.close(); });
+
+async function openModal(page: Page) {
+  await page.goto(fixture.origin);
+  const modal = page.getByRole('dialog', { name: '蓬莱仙岛', exact: true });
+  await expect(modal).toBeVisible();
+  return modal;
+}
+
+async function expectFocusInTermCard(page: Page) {
+  const focusedInCard = await page.evaluate(() => {
+    let active = document.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    const root = active?.getRootNode();
+    return root instanceof ShadowRoot && root.host.localName === 'dao-term-popover' && active?.localName === 'button';
+  });
+  expect(focusedInCard, 'focus stays on a term card control').toBe(true);
+}
+
+async function pressUntilFocused(page: Page, key: string, target: Locator) {
+  for (let index = 0; index < 6; index += 1) {
+    if (await target.evaluate((element) => element === (element.getRootNode() as Document | ShadowRoot).activeElement)) return;
+    await page.keyboard.press(key);
+  }
+  await expect(target).toBeFocused();
+}
+
+/** Tab from the focused toast region to a control, failing if focus leaves the region. */
+async function tabWithinToasts(page: Page, region: Locator, control: Locator) {
+  for (let index = 0; index < 4 && !(await control.evaluate((element) => element === document.activeElement)); index += 1) {
+    await page.keyboard.press('Tab');
+    expect(await region.evaluate((element) => element.contains(document.activeElement)), 'Tab stays in the toast region').toBe(true);
+  }
+}
+
+for (const { label, viewport } of [
+  { label: 'desktop', viewport: { width: 1280, height: 900 } },
+  { label: 'mobile', viewport: { width: 390, height: 844 } },
+]) {
+  test(`ambiguous term card is keyboard reachable inside the detail modal on ${label}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const modal = await openModal(page);
+    const term = modal.getByRole('link', { name: '东极青木域', exact: true });
+    await term.focus();
+    await page.keyboard.press('Enter');
+
+    const card = page.getByRole('dialog', { name: '东极青木域', exact: true });
+    const open = card.getByRole('button', { name: 'Open entry', exact: true });
+    const character = card.getByRole('button', { name: /苏琉璃/u });
+    await expect(term, 'opening the card leaves focus on its term').toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(open, 'Tab from the term enters the card').toBeFocused();
+    for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+      await page.keyboard.press(key);
+      await expectFocusInTermCard(page);
+    }
+
+    await pressUntilFocused(page, 'Tab', character);
+    await page.keyboard.press('Enter');
+    const selected = page.getByRole('dialog', { name: '苏琉璃', exact: true });
+    await expect(selected.getByRole('button', { name: /苏琉璃/u }), 'choosing a candidate keeps its focus').toBeFocused();
+    await pressUntilFocused(page, 'Shift+Tab', selected.getByRole('button', { name: 'Open entry', exact: true }));
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('status')).toHaveText('Opened /v54/characters/%E8%8B%8F%E7%90%89%E7%92%83');
+    await expect(selected).toHaveCount(0);
+
+    await term.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Shift+Tab');
+    await expectFocusInTermCard(page);
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+    await expect(term, 'closing the card returns focus to its term').toBeFocused();
+    await expect(modal, 'Escape closes only the card').toBeVisible();
+
+    await term.click();
+    await card.getByRole('button', { name: 'Open entry', exact: true }).click();
+    await expect(page.getByRole('status'), 'pointer navigation still works').toHaveText(/^Opened \/v54\//u);
+  });
+}
+
+test('Share inside the detail modal owns Escape and keyboard focus', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const modal = await openModal(page);
+  const trigger = modal.getByRole('button', { name: 'Share', exact: true });
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+
+  const share = page.getByRole('dialog', { name: /苏琉璃/u });
+  const draft = share.getByRole('textbox');
+  await expect(draft, 'opening Share moves focus into it').toBeFocused();
+  await page.keyboard.type('来自蓬莱的邀请');
+  for (let index = 0; index < 5; index += 1) {
+    await page.keyboard.press('Tab');
+    expect(await share.evaluate((element) => element.contains(document.activeElement)), 'Tab stays in Share').toBe(true);
+  }
+  await page.keyboard.press('Shift+Tab');
+  expect(await share.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+
+  await page.keyboard.press('Escape');
+  await expect(share).toHaveCount(0);
+  await expect(modal, 'Escape closes only Share').toBeVisible();
+  await expect(trigger, 'focus returns to the Share trigger').toBeFocused();
+  await expect(page.getByRole('status')).toHaveText('');
+
+  await trigger.click();
+  await expect(draft).toBeFocused();
+  await page.mouse.click(8, 8);
+  await expect(share, 'a backdrop press closes Share').toHaveCount(0);
+  await expect(modal).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('status'), 'Escape without Share closes the detail').toHaveText('Detail closed');
+});
+
+test('toast controls stay keyboard reachable inside the detail modal', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const modal = await openModal(page);
+  await modal.getByRole('button', { name: 'Dismiss notice', exact: true }).click();
+  const region = page.getByRole('region', { name: 'Notifications', exact: true });
+  const undo = region.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeVisible();
+  await page.keyboard.press('F6');
+  await expect(region).toBeFocused();
+  await tabWithinToasts(page, region, undo);
+  await expect(undo, 'the modal Tab trap does not pull focus out of the toast').toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('status')).toHaveText('Undo restored');
+  await expect(modal).toBeVisible();
+});
