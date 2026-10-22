@@ -1,0 +1,77 @@
+import { useMemo, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import {
+  Bell,
+  BookOpen,
+  ClipboardCheck,
+  FileWarning,
+  House,
+  Inbox,
+  Settings,
+  ShieldCheck,
+  Sun,
+  Users,
+} from 'lucide-react';
+
+import {
+  MobileShell,
+  MobileShellChrome,
+  type MobileShellLinkComponentProps,
+  type MobileShellMenuItem,
+} from '@daoyuan/ui/mobile-shell';
+
+const parameters = new URLSearchParams(window.location.search);
+const rootFontSize = parameters.get('root');
+if (rootFontSize) document.documentElement.style.fontSize = `${rootFontSize}px`;
+
+function Link({ href, ...props }: MobileShellLinkComponentProps) {
+  return <a {...props} href={href} />;
+}
+
+/** Mirrors the Workshop administration menu: six destinations plus the shell footer. */
+const administrationItems: readonly MobileShellMenuItem[] = [
+  { kind: 'action', key: 'queue', label: 'Review queue', icon: Inbox },
+  { kind: 'action', key: 'reports', label: 'Reports', icon: FileWarning },
+  { kind: 'action', key: 'audits', label: 'Audits', icon: ClipboardCheck },
+  { kind: 'action', key: 'members', label: 'Members', icon: Users },
+  { kind: 'action', key: 'policies', label: 'Policies', icon: ShieldCheck },
+  { kind: 'action', key: 'catalog', label: 'Catalog', icon: BookOpen },
+];
+
+function App() {
+  const [lightMode, setLightMode] = useState(false);
+  const [events, setEvents] = useState<readonly string[]>([]);
+  const record = (event: string) => setEvents((current) => [...current, event]);
+
+  const footerItems = useMemo<readonly MobileShellMenuItem[]>(() => [
+    { kind: 'action', key: 'notifications', label: 'Notifications', icon: Bell, onSelect: () => record('notifications') },
+    { kind: 'toggle', key: 'theme', label: 'Light mode', icon: Sun, checked: lightMode, onCheckedChange: setLightMode },
+    { kind: 'action', key: 'settings', label: 'Settings', icon: Settings, onSelect: () => record('settings') },
+  ], [lightMode]);
+  const menu = useMemo(() => ({ label: 'Administration', items: administrationItems }), []);
+
+  return (
+    <MobileShell
+      title="Workshop"
+      tabs={[
+        { key: 'directory', label: 'Directory', href: '#directory', icon: House },
+        { key: 'review', label: 'Review', href: '#review', icon: ClipboardCheck, active: true },
+        { key: 'configurations', label: 'Configurations', href: '#configurations', icon: BookOpen },
+        { key: 'settings', label: 'Settings', href: '#settings', icon: Settings },
+      ]}
+      menuFooterItems={footerItems}
+      linkComponent={Link}
+      navigationLabel="Workshop tabs"
+    >
+      <MobileShellChrome menu={menu} />
+      <main className="c-workshop-main">
+        <h2>Shared mobile shell preview</h2>
+        <ul aria-label="Events">
+          {events.map((event, index) => <li key={index}>{event}</li>)}
+        </ul>
+      </main>
+    </MobileShell>
+  );
+}
+
+createRoot(document.getElementById('root')!).render(<App />);
