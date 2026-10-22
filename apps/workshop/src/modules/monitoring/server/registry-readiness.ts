@@ -254,11 +254,10 @@ function assertDurableRegistryStateMatchesPointer(
   expectedIndexUrl: string,
 ): void {
   const { descriptor } = pointer;
+  const { descriptorEnvelope, ...durableSnapshot } = durable.snapshot;
   let durableDescriptor: RegistrySnapshotDescriptorWireV1;
   try {
-    durableDescriptor = registrySnapshotDescriptorWireSchemaV1.parse(
-      durable.snapshot.descriptorEnvelope,
-    );
+    durableDescriptor = registrySnapshotDescriptorWireSchemaV1.parse(descriptorEnvelope);
   } catch (cause) {
     throw readinessError('Workshop Registry durable state is invalid', { cause });
   }
@@ -301,19 +300,7 @@ function assertDurableRegistryStateMatchesPointer(
           },
           durable: {
             head: durable.head,
-            snapshot: {
-              snapshotId: durable.snapshot.snapshotId,
-              indexObjectId: durable.snapshot.indexObjectId,
-              environment: durable.snapshot.environment,
-              trustDomain: durable.snapshot.trustDomain,
-              generation: durable.snapshot.generation,
-              indexPathname: durable.snapshot.indexPathname,
-              indexSha256: durable.snapshot.indexSha256,
-              indexByteLength: durable.snapshot.indexByteLength,
-              status: durable.snapshot.status,
-              descriptorHash: durable.snapshot.descriptorHash,
-              publishedPointerEtag: durable.snapshot.publishedPointerEtag,
-            },
+            snapshot: durableSnapshot,
             indexObject: durable.indexObject,
             descriptor: registryDescriptorDiagnostics(durableDescriptor),
           },

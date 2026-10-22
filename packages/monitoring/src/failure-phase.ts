@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { redactUrlQueries } from '@daoyuan/monitoring/redaction';
+import { parameterizedQueryMessage, redactUrlQueries } from '@daoyuan/monitoring/redaction';
 import { isFrameworkControlFlow, traceOperation } from '@daoyuan/monitoring/tracing';
 
 export type FailurePhase = Readonly<{ phase: string; durationMs: number }>;
@@ -224,12 +224,8 @@ function serializeValue(value: unknown, ancestors: readonly object[]): Serialize
   if (!isObject(value)) return { name: value === null ? 'null' : typeof value, message: loggedText(String(value)) };
   const nested = [...ancestors, value];
   const rawMessage = readText(value, 'message') ?? '';
-  const query: unknown = Object.getOwnPropertyDescriptor(value, 'query')?.value;
-  const params: unknown = Object.getOwnPropertyDescriptor(value, 'params')?.value;
   // Drizzle includes bound values in both the message and its stack header.
-  const queryMessage = typeof query === 'string' && Array.isArray(params)
-    && rawMessage.startsWith(`Failed query: ${query}\nparams: `)
-    ? `Failed query: ${query}` : undefined;
+  const queryMessage = parameterizedQueryMessage(value, rawMessage);
   const message = queryMessage ?? rawMessage;
   const rawStack = readText(value, 'stack');
   const stack = rawStack === undefined ? undefined
@@ -252,14 +248,26 @@ function serializeValue(value: unknown, ancestors: readonly object[]): Serialize
   };
 }
 
+function serializeOrigin(error: unknown): SerializedFailure | undefined {
+  const origin = recordedPhase(error)?.origin;
+  return origin === undefined || errorChain(error).includes(origin) ? undefined : serializeValue(origin, []);
+}
+
+/** The original failure after an owner mapping replaced it; otherwise undefined. */
+export function serializeFailureOrigin(error: unknown): SerializedFailure | undefined {
+  try {
+    return serializeOrigin(error);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Serializes the thrown failure and, after an owner mapping, its original failure. */
 export function serializeFailure(error: unknown): SerializedFailure {
   try {
     const serialized = serializeValue(error, []);
-    const origin = recordedPhase(error)?.origin;
-    return origin === undefined || errorChain(error).includes(origin)
-      ? serialized
-      : { ...serialized, origin: serializeValue(origin, []) };
+    const origin = serializeOrigin(error);
+    return origin === undefined ? serialized : { ...serialized, origin };
   } catch {
     return { name: 'Unserializable', message: '' };
   }
