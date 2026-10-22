@@ -330,6 +330,23 @@
   .previewGraph__sessionStats > div {
     flex-grow: 0;
   }
+
+  /*
+   * Chinese identity labels and values outgrow a third of a phone ledger, so the identity pair takes the first row
+   * at twice a counter's width and the four counters share the second. English counters need the wider 3 + 3 cells.
+   */
+  :global(html:lang(zh)) .previewGraph:not([data-compact="true"]) .previewGraph__sessionStats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  :global(html:lang(zh)) .previewGraph:not([data-compact="true"]) .previewGraph__sessionStats > [data-emphasis="identity"] {
+    grid-column: span 2;
+  }
+
+  :global(html:lang(zh)) .previewGraph:not([data-compact="true"]) .previewGraph__sessionStats > [data-emphasis="count"] {
+    gap: 0.25rem;
+    padding-inline: 0.375rem;
+  }
 }
 
 .previewGraph[data-compact="true"] .previewGraph__counts {
