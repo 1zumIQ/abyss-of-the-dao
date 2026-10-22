@@ -107,7 +107,7 @@ describe('DirectoryMobileChrome', () => {
       { button: 0, ctrlKey: false },
     );
     const filterActions = await screen.findByRole('group', { name: "Public directory filter actions" });
-    fireEvent.click(within(filterActions).getByRole('button', { name: "Reset filters" }));
+    fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Reset filters" }));
 
     await waitFor(() => {
       expect(onUrlUpdate.mock.calls.at(-1)?.[0]).toMatchObject({
@@ -128,7 +128,7 @@ describe('DirectoryMobileChrome', () => {
       { button: 0, ctrlKey: false },
     );
     const filterActions = await screen.findByRole('group', { name: "Public directory filter actions" });
-    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
+    fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
 
     const sheet = await screen.findByRole('dialog', { name: "Public directory filters" });
     expect(within(sheet).getByRole('radiogroup', { name: "Content type" }))
@@ -163,7 +163,7 @@ describe('DirectoryMobileChrome', () => {
       { button: 0, ctrlKey: false },
     );
     const filterActions = await screen.findByRole('group', { name: "Public directory filter actions" });
-    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
+    fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
 
     const sheet = await screen.findByRole('dialog', { name: "Public directory filters" });
     const all = within(sheet).getByRole('radio', { name: "All types" });
@@ -208,7 +208,7 @@ describe('DirectoryMobileChrome', () => {
     const menuTrigger = screen.getByRole('button', { name: "Open filters and settings" });
     fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false });
     const filterActions = await screen.findByRole('group', { name: "Public directory filter actions" });
-    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
+    fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
 
     const sheet = await screen.findByRole('dialog', { name: "Public directory filters" });
     fireEvent.click(within(sheet).getByRole('button', { name: "Close" }));

@@ -696,7 +696,8 @@
 }
 
 .c-mobile-menu__filter-trigger:hover,
-.c-mobile-menu__filter-trigger:focus-visible {
+.c-mobile-menu__filter-trigger:focus-visible,
+.c-mobile-menu__filter-reset[data-highlighted] {
   background: color-mix(in oklab, var(--gold, #c8a45a) 14%, transparent);
 }
 

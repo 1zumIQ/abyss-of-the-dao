@@ -81,3 +81,102 @@ test.describe('mobile menu height', () => {
     await expect(page.getByRole('list', { name: 'Events' }).getByRole('listitem')).toHaveText(['settings']);
   });
 });
+
+test.describe('mobile menu filter controls', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  function events(page: Page) {
+    return page.getByRole('list', { name: 'Events' }).getByRole('listitem');
+  }
+
+  async function openFromKeyboard(page: Page) {
+    await menuTrigger(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toBeVisible();
+  }
+
+  test('joins arrow, Home/End and typeahead navigation with standard rows', async ({ page }) => {
+    await openFixture(page, '?scenario=filters');
+    await openFromKeyboard(page);
+    const menu = page.getByRole('menu');
+    const filters = menu.getByRole('menuitem', { name: 'Filters', exact: true });
+    const reset = menu.getByRole('menuitem', { name: 'Reset filters' });
+    const sort = menu.getByRole('menuitem', { name: 'Sort' });
+    const settings = menu.getByRole('menuitem', { name: 'Settings' });
+
+    await expect(menu.getByRole('group', { name: 'Filter actions' })).toContainText('Filters');
+    await expect(filters).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(reset).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(sort).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(settings).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(filters).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(settings).toBeFocused();
+    await page.keyboard.press('r');
+    await expect(reset).toBeFocused();
+
+    // Standard toggle and submenu rows keep working beside the custom row.
+    await page.keyboard.press('End');
+    await expect(settings).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    const lightMode = menu.getByRole('menuitemcheckbox', { name: 'Light mode' });
+    await expect(lightMode).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(lightMode).toBeChecked();
+    await page.keyboard.press('Home');
+    await expect(filters).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(reset).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(sort).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByRole('menuitem', { name: 'Newest' })).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(sort).toBeFocused();
+    expect(await events(page).count()).toBe(0);
+  });
+
+  test('keyboard activation runs the same actions as touch and returns focus', async ({ page }) => {
+    await openFixture(page, '?scenario=filters');
+    await openFromKeyboard(page);
+    await expect(page.getByRole('menuitem', { name: 'Filters', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(events(page)).toHaveText(['open filters']);
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(menuTrigger(page)).toBeFocused();
+
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menuitem', { name: 'Filters', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('menuitem', { name: 'Reset filters' })).toBeFocused();
+    await page.keyboard.press(' ');
+    await expect(events(page)).toHaveText(['open filters', 'reset filters']);
+    await expect(page.getByRole('menu')).toBeHidden();
+    await expect(menuTrigger(page)).toBeFocused();
+
+    await menuTrigger(page).tap();
+    await page.getByRole('menuitem', { name: 'Filters', exact: true }).tap();
+    await menuTrigger(page).tap();
+    await page.getByRole('menuitem', { name: 'Reset filters' }).tap();
+    await expect(events(page)).toHaveText(['open filters', 'reset filters', 'open filters', 'reset filters']);
+  });
+
+  test('keeps a disabled reset control unavailable', async ({ page }) => {
+    await openFixture(page, '?scenario=filters&reset-disabled');
+    await openFromKeyboard(page);
+    const menu = page.getByRole('menu');
+    await expect(menu.getByRole('menuitem', { name: 'Reset filters' })).toBeDisabled();
+    await expect(menu.getByRole('menuitem', { name: 'Filters', exact: true })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu.getByRole('menuitem', { name: 'Sort' })).toBeFocused();
+    await page.keyboard.press('r');
+    await expect(menu.getByRole('menuitem', { name: 'Reset filters' })).not.toBeFocused();
+    await menu.getByRole('menuitem', { name: 'Reset filters' }).click({ force: true });
+    await expect(menu).toBeVisible();
+    expect(await events(page).count()).toBe(0);
+  });
+});

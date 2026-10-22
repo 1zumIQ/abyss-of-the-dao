@@ -588,7 +588,7 @@ describe('LoreEntryPage detail route prefetching', () => {
 
     fireEvent.pointerDown(within(topbar).getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
     const filterActions = await screen.findByRole('group', { name: "Lore filter actions" });
-    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
+    fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
     const directorySheet = await screen.findByRole('dialog', { name: "Lore directory" });
     expect(within(directorySheet).getByRole('navigation', { name: "Lore directory" })).toBeInTheDocument();
   });
