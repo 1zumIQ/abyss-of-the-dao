@@ -224,8 +224,9 @@
 
 .c-notifications__dismiss {
   position: absolute;
-  top: 0.25rem;
+  top: 50%;
   right: 0.25rem;
+  transform: translateY(-50%);
 }
 
 @media (hover: hover) and (pointer: fine) and (min-width: 40.001rem) {
@@ -492,6 +493,16 @@
   padding-block: 0.25rem;
   color: var(--text-muted);
   font-size: 0.8125rem;
+}
+
+.c-notifications--drawer .c-notifications__more--end {
+  padding: 0 0.75rem 0.5rem;
+}
+
+.c-notifications--drawer .c-notifications__more-end {
+  padding-block: 0;
+  font-size: 0.75rem;
+  line-height: 1.5;
 }
 
 .c-notifications__feedback {
