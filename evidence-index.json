@@ -426,6 +426,17 @@
       "comment_urls": [
         "https://github.com/1zumIQ/abyss-of-the-dao/issues/79#issuecomment-6338608023"
       ]
+    },
+    {
+      "path": "issues/issue-83/2026-10-22/issue-83-dependency-ledger-3x2-original.jpg",
+      "original_path": "user-supplied/2026-10-22/issue-83-dependency-ledger-3x2-original.jpg",
+      "git_blob_sha": "bc7d971062ed28be28bfcee3bc7db00063d09f72",
+      "bytes": 174590,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/83",
+      "source_url": null,
+      "source_note": "Original phone screenshot supplied by the reporter in the agent session on 2026-10-22 18:59 UTC+8; bytes copied unchanged.",
+      "report_date_utc_plus_8": "2026-10-22",
+      "comment_urls": []
     }
   ]
 }
