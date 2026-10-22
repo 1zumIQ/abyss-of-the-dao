@@ -9,6 +9,7 @@
   "include": [
     "android-modal",
     "change-surface",
+    "error-causes",
     "module-boundaries",
     "performance",
     "tests",

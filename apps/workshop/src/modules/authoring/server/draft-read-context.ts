@@ -142,6 +142,7 @@ export function boundedAuthoringResponse<Result>(section: string, result: Result
     throw new WorkshopAuthoringReadModelError(
       'AUTHORING_SECTION_TOO_LARGE',
       `Workshop editor ${section} response exceeds its safe response limit`,
+      { cause: error },
     );
   }
   return result;

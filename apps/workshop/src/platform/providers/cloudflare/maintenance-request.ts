@@ -44,8 +44,9 @@ export class WorkshopCloudflareMaintenanceRequestError extends Error {
   constructor(
     reason: MaintenanceRequestFailureReason,
     providerStatus?: number,
+    options?: ErrorOptions,
   ) {
-    super('Workshop Cloudflare maintenance request failed');
+    super('Workshop Cloudflare maintenance request failed', options);
     this.name = 'WorkshopCloudflareMaintenanceRequestError';
     const projection = sanitizedWorkshopErrorSchema.safeParse({
       kind: 'WorkshopCloudflareMaintenanceRequestError',

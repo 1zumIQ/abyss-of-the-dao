@@ -63,8 +63,8 @@ export type WorkshopMigrationFailureCode =
 export class WorkshopMigrationError extends Error {
   readonly code: WorkshopMigrationFailureCode;
 
-  constructor(code: WorkshopMigrationFailureCode, detail?: string) {
-    super(detail === undefined ? code : `${code}: ${detail}`);
+  constructor(code: WorkshopMigrationFailureCode, detail?: string, options?: ErrorOptions) {
+    super(detail === undefined ? code : `${code}: ${detail}`, options);
     this.name = 'WorkshopMigrationError';
     this.code = code;
   }

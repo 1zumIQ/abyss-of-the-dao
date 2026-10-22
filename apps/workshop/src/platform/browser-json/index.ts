@@ -21,8 +21,9 @@ export class WorkshopBrowserJsonResponseTooLargeError extends Error {
   constructor(
     readonly byteLength: number,
     readonly maxBytes: number = MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES,
+    options?: ErrorOptions,
   ) {
-    super('The Workshop browser JSON response exceeds its safe byte budget');
+    super('The Workshop browser JSON response exceeds its safe byte budget', options);
     this.name = 'WorkshopBrowserJsonResponseTooLargeError';
   }
 }

@@ -6,8 +6,8 @@ export type { RedisRestConfig } from '@/platform/redis';
 
 export class RedisRestConfigError extends Error {
   /** Names of the missing or malformed variables; values are never kept. */
-  constructor(readonly invalidVariables: readonly string[]) {
-    super('Redis REST runtime is unavailable');
+  constructor(readonly invalidVariables: readonly string[], options?: ErrorOptions) {
+    super('Redis REST runtime is unavailable', options);
     this.name = 'RedisRestConfigError';
   }
 }

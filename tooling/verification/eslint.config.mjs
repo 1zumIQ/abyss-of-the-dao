@@ -3,6 +3,7 @@ import vue from "eslint-plugin-vue";
 import tseslint from "typescript-eslint";
 
 import { createNextEslintConfig } from "@daoyuan/config/eslint/next";
+import { errorCausePlugin } from "@daoyuan/verification/error-causes/eslint-plugin";
 import { moduleBoundaryConfig } from "@daoyuan/verification/module-boundaries/config";
 import { createModuleBoundaryPlugin } from "@daoyuan/verification/module-boundaries/eslint-plugin";
 import { createProjectModuleResolver } from "@daoyuan/verification/module-boundaries/resolver";
@@ -58,6 +59,25 @@ export default createNextEslintConfig(
   {
     settings: {
       react: { version: "19.2" },
+    },
+  },
+  {
+    // Production code keeps the error it replaces; tests may throw freely.
+    files: [
+      "apps/*/src/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+      "apps/*/tooling/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+      "packages/*/src/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+      "packages/*/generated/**/*.{js,mjs,ts,mts,cts}",
+      "tooling/*/**/*.{js,mjs,ts,mts,cts}",
+    ],
+    ignores: ["**/*.test.{js,jsx,mjs,ts,tsx,mts,cts}", "**/*.spec.{js,jsx,mjs,ts,tsx,mts,cts}"],
+    plugins: {
+      "daoyuan-errors": errorCausePlugin,
+    },
+    rules: {
+      "preserve-caught-error": "error",
+      "daoyuan-errors/caught-error-cause": "error",
+      "daoyuan-errors/error-options": "error",
     },
   },
   {

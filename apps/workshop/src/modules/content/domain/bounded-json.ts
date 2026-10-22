@@ -50,8 +50,9 @@ export class WorkshopBoundedJsonError extends Error {
     code: WorkshopBoundedJsonErrorCode,
     message: string,
     context: WorkshopBoundedJsonErrorContext = {},
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopBoundedJsonError';
     this.code = code;
     this.actual = context.actual;

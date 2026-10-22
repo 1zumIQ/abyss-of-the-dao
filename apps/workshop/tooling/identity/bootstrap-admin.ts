@@ -41,8 +41,8 @@ export type WorkshopBootstrapAdminCliOptions = Readonly<{
 export class WorkshopBootstrapAdminConfigurationError extends Error {
   readonly code = 'WORKSHOP_BOOTSTRAP_ADMIN_CONFIGURATION_INVALID';
 
-  constructor() {
-    super('Workshop administrator bootstrap configuration is invalid');
+  constructor(options?: ErrorOptions) {
+    super('Workshop administrator bootstrap configuration is invalid', options);
     this.name = 'WorkshopBootstrapAdminConfigurationError';
   }
 }

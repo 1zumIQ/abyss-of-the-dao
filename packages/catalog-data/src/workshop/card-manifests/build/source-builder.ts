@@ -326,11 +326,12 @@ export class CardManifestSourceMappingError extends Error {
 export class CardManifestSourceCoverageError extends Error {
   readonly code = 'INCOMPLETE_CARD_MANIFEST_SOURCE_COVERAGE' as const;
 
-  constructor(readonly coverage: CardManifestSourceCoverage) {
+  constructor(readonly coverage: CardManifestSourceCoverage, options?: ErrorOptions) {
     super(
       'CardManifest source mapping is incomplete: '
       + `${coverage.unmappedWorldbooks.length} Worldbook and `
       + `${coverage.unmappedRegex.length} Regex entries are unmapped`,
+      options,
     );
     this.name = 'CardManifestSourceCoverageError';
   }

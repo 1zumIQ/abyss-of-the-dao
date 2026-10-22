@@ -49,8 +49,8 @@ type RegistrySnapshotLinkageFailure =
 export class RegistrySnapshotLinkageVerificationError extends Error {
   readonly code = 'REGISTRY_SNAPSHOT_LINKAGE_INVALID' as const;
 
-  constructor(readonly reason: RegistrySnapshotLinkageFailure) {
-    super(`RegistrySnapshot content linkage failed: ${reason}`);
+  constructor(readonly reason: RegistrySnapshotLinkageFailure, options?: ErrorOptions) {
+    super(`RegistrySnapshot content linkage failed: ${reason}`, options);
     this.name = 'RegistrySnapshotLinkageVerificationError';
   }
 }

@@ -1034,8 +1034,8 @@ const fatalUtf8Decoder = new TextDecoder('utf-8', { fatal: true });
 export class WorkshopTavernSnapshotLimitError extends TypeError {
   readonly resource = 'snapshotBytes' as const;
 
-  constructor(readonly limit: number, readonly actual: number) {
-    super('Workshop Tavern snapshot exceeds its byte budget');
+  constructor(readonly limit: number, readonly actual: number, options?: ErrorOptions) {
+    super('Workshop Tavern snapshot exceeds its byte budget', options);
     this.name = 'WorkshopTavernSnapshotLimitError';
   }
 }
