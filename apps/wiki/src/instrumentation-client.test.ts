@@ -221,4 +221,46 @@ describe('Wiki browser error reporting', () => {
     await client.flush(1_000);
     expect(outgoingEvents()).toHaveLength(2);
   });
+
+  it('sends a failure already on screen once the user opts in, under its diagnostic ID', async () => {
+    const wiki = await startWiki('true');
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = new TypeError('share render failed');
+    const failure = wiki.reportWikiClientFailure(error, 'render_share');
+    expect(getClient()).toBeUndefined();
+
+    const upload = wiki.sendWikiClientFailure(error, 'render_share');
+    wiki.writeErrorReportingPreference(true);
+    await expect(upload).resolves.toBe('sent');
+    expect(outgoingEvents()).toHaveLength(1);
+    expect(outgoingEvents()[0]).toMatchObject({
+      tags: { 'daoyuan.app': 'wiki', 'wiki.failure_id': failure.failureId, 'wiki.operation': 'render_share' },
+      contexts: { wiki: failure, client: expect.objectContaining({ userAgent: navigator.userAgent }) },
+      exception: { values: [expect.objectContaining({ type: 'TypeError', value: error.message })] },
+    });
+    expect(output).toHaveBeenCalledOnce();
+
+    expect(wiki.reportWikiClientFailure(error, 'render_share')).toBe(failure);
+    await expect(wiki.sendWikiClientFailure(error, 'render_share')).resolves.toBe('sent');
+    await getClient()!.flush(1_000);
+    expect(outgoingEvents()).toHaveLength(1);
+  });
+
+  it('sends a failure raised after an opt-out once the user opts back in', async () => {
+    const wiki = await startWiki('true');
+    wiki.writeErrorReportingPreference(true);
+    await vi.dynamicImportSettled();
+    const client = getClient()!;
+    wiki.writeErrorReportingPreference(false);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = new TypeError('share render failed after opt-out');
+    const failure = wiki.reportWikiClientFailure(error, 'render_share');
+    await client.flush(1_000);
+    expect(outgoingEvents()).toHaveLength(0);
+
+    wiki.writeErrorReportingPreference(true);
+    await expect(wiki.sendWikiClientFailure(error, 'render_share')).resolves.toBe('sent');
+    expect(outgoingEvents()).toHaveLength(1);
+    expect(outgoingEvents()[0]?.tags).toMatchObject({ 'wiki.failure_id': failure.failureId });
+  });
 });

@@ -56,6 +56,137 @@
   user-select: text;
 }
 
+/* Error-screen opt-in that also sends the failure in view. */
+.c-diagnostics-upload {
+  display: grid;
+  gap: 0.625rem;
+  margin-block-end: 1rem;
+  padding: 0.875rem 1.25rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-card-md);
+  background: var(--panel-soft);
+  text-align: start;
+}
+
+.c-diagnostics-upload__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.c-diagnostics-upload__text {
+  display: grid;
+  gap: 0.25rem;
+  min-inline-size: 0;
+}
+
+.c-diagnostics-upload__label {
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.c-diagnostics-upload__description,
+.c-diagnostics-upload__privacy {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+
+.c-diagnostics-upload__privacy {
+  padding-block-start: 0.625rem;
+  border-block-start: 0.0625rem solid var(--line);
+}
+
+.c-diagnostics-upload__switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  inline-size: 2.5rem;
+  block-size: 1.375rem;
+  padding: 0.125rem;
+  border: 0.0625rem solid var(--button-border);
+  border-radius: 999rem;
+  background: var(--panel);
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.c-diagnostics-upload__switch[aria-checked="true"] {
+  border-color: var(--gold);
+  background: var(--gold);
+}
+
+.c-diagnostics-upload__switch:focus-visible {
+  outline: 0.125rem solid var(--gold-bright);
+  outline-offset: 0.1875rem;
+}
+
+.c-diagnostics-upload__thumb {
+  inline-size: 1rem;
+  block-size: 1rem;
+  border-radius: 999rem;
+  background: var(--text-muted);
+  transition: transform 150ms ease, background-color 150ms ease;
+}
+
+.c-diagnostics-upload__switch[aria-checked="true"] .c-diagnostics-upload__thumb {
+  background: var(--primary-foreground);
+  transform: translateX(1.125rem);
+}
+
+.c-diagnostics-upload__status {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  line-height: 1.6;
+}
+
+.c-diagnostics-upload__status > svg {
+  flex: none;
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+  margin-block-start: 0.1875rem;
+}
+
+.c-diagnostics-upload__status[data-state="sent"],
+.c-diagnostics-upload__status[data-state="recorded"] {
+  color: var(--jade);
+}
+
+.c-diagnostics-upload__status[data-state="failed"],
+.c-diagnostics-upload__status[data-state="notSaved"] {
+  color: var(--red);
+}
+
+.c-diagnostics-upload__spinner {
+  animation: c-diagnostics-upload-spin 900ms linear infinite;
+}
+
+@keyframes c-diagnostics-upload-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .c-diagnostics-upload__switch,
+  .c-diagnostics-upload__thumb {
+    transition: none;
+  }
+
+  .c-diagnostics-upload__spinner {
+    animation: none;
+  }
+}
+
 .c-diagnostics-copy {
   max-inline-size: 100%;
   gap: 0.5rem;
@@ -105,6 +236,16 @@
   .c-diagnostics-copy {
     min-block-size: 2.75rem;
   }
+
+  .c-diagnostics-upload__switch {
+    position: relative;
+  }
+
+  .c-diagnostics-upload__switch::before {
+    content: "";
+    position: absolute;
+    inset: -0.75rem -0.25rem;
+  }
 }
 
 @media (forced-colors: active) {
@@ -124,5 +265,24 @@
   .c-diagnostics-copy[data-state="failed"] {
     border-color: LinkText;
     color: LinkText;
+  }
+
+  .c-diagnostics-upload__switch {
+    border-color: ButtonText;
+    background: ButtonFace;
+  }
+
+  .c-diagnostics-upload__thumb {
+    background: ButtonText;
+  }
+
+  .c-diagnostics-upload__switch[aria-checked="true"] {
+    border-color: Highlight;
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .c-diagnostics-upload__switch[aria-checked="true"] .c-diagnostics-upload__thumb {
+    background: HighlightText;
   }
 }
