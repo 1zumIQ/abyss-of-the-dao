@@ -4,7 +4,8 @@ import { createContext, lazy, Suspense, useCallback, useContext, useEffect, useE
 import { SWRConfig } from 'swr';
 import { Bell } from 'lucide-react';
 
-import { useTranslations } from '@daoyuan/i18n/react';
+import { selectMessage } from '@daoyuan/i18n/core';
+import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import type { MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
@@ -97,7 +98,6 @@ const MAX_ARRIVAL_TOASTS = 2;
 const ARRIVAL_TOAST_DURATION_MS = 5_000;
 
 function useArrivalToasts(client: NotificationsClient, open: boolean, onOpenDetail: (id: string) => void) {
-  const t = useTranslations(notificationMessages);
   const { showToast } = useToast();
   const trail = useRef<{ baseline: number | null; toasted: Set<string> }>({ baseline: null, toasted: new Set() });
   // Read through a ref so a changing callback identity cannot cancel an in-flight arrival check.
@@ -125,18 +125,18 @@ function useArrivalToasts(client: NotificationsClient, open: boolean, onOpenDeta
       for (const item of arrivals.slice(0, MAX_ARRIVAL_TOASTS)) {
         showToast({
           message: item.title,
-          description: [
-            t(item.audience === 'global' ? 'global' : 'personal'),
-            item.pollCount > 0 ? t(item.currentStage === 1 ? 'active' : 'ended') : null,
-          ].filter(Boolean).join(' · '),
+          description: <>
+            <LocalizedMessage message={selectMessage(notificationMessages, item.audience === 'global' ? 'global' : 'personal')} />
+            {item.pollCount > 0 ? <> · <LocalizedMessage message={selectMessage(notificationMessages, item.currentStage === 1 ? 'active' : 'ended')} /></> : null}
+          </>,
           duration: ARRIVAL_TOAST_DURATION_MS,
-          action: { label: t('view'), onClick: () => openDetailRef.current(item.id) },
+          action: { label: <LocalizedMessage message={selectMessage(notificationMessages, 'view')} />, onClick: () => openDetailRef.current(item.id) },
         });
       }
-      if (arrivals.length > MAX_ARRIVAL_TOASTS) showToast({ message: t('moreNewNotifications') });
+      if (arrivals.length > MAX_ARRIVAL_TOASTS) showToast({ message: <LocalizedMessage message={selectMessage(notificationMessages, 'moreNewNotifications')} /> });
     }).catch(() => undefined);
     return () => { cancelled = true; };
-  }, [client.countLoaded, client.unreadCount, client.readLatest, open, showToast, t]);
+  }, [client.countLoaded, client.unreadCount, client.readLatest, open, showToast]);
 }
 
 function AccountNotificationSession({ auth, open, detailId, surface, anchor, onCountChange, onOpenChange, onDetailChange, onOpenDetail }: NotificationSessionProps) {
