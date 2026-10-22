@@ -723,30 +723,41 @@ export function MobileShellFilterMenuActions({
     onResetFilters();
   }
 
+  // Both controls join the menu's roving collection so arrows, Home/End and typeahead reach them.
   return (
-    <div className="c-mobile-menu__filter-actions" role="group" aria-label={ariaLabel ?? t('filterActions')}>
-      <button
-        type="button"
-        className="c-mobile-menu__item c-mobile-menu__filter-trigger"
-        onClick={openFilters}
-      >
-        <SlidersHorizontal aria-hidden="true" className="c-mobile-menu__item-icon" />
-        <span className="c-mobile-menu__item-label">{t('filters')}</span>
-        {activeFilterCount > 0 ? (
-          <Badge variant="secondary" aria-hidden="true">{activeFilterCount}</Badge>
-        ) : null}
-      </button>
-      <button
-        type="button"
-        className="c-mobile-menu__filter-reset"
-        aria-label={resetLabel ?? t('resetFilters')}
-        title={resetLabel ?? t('resetFilters')}
+    <DropdownMenuPrimitive.Group
+      className="c-mobile-menu__filter-actions"
+      aria-label={ariaLabel ?? t('filterActions')}
+    >
+      <DropdownMenuPrimitive.Item asChild textValue={t('filters')} onSelect={openFilters}>
+        <button
+          type="button"
+          className="c-mobile-menu__item c-mobile-menu__filter-trigger"
+        >
+          <SlidersHorizontal aria-hidden="true" className="c-mobile-menu__item-icon" />
+          <span className="c-mobile-menu__item-label">{t('filters')}</span>
+          {activeFilterCount > 0 ? (
+            <Badge variant="secondary" aria-hidden="true">{activeFilterCount}</Badge>
+          ) : null}
+        </button>
+      </DropdownMenuPrimitive.Item>
+      <DropdownMenuPrimitive.Item
+        asChild
         disabled={resetDisabled}
-        onClick={resetFilters}
+        textValue={resetLabel ?? t('resetFilters')}
+        onSelect={resetFilters}
       >
-        <RotateCcw aria-hidden="true" />
-      </button>
-    </div>
+        <button
+          type="button"
+          className="c-mobile-menu__filter-reset"
+          aria-label={resetLabel ?? t('resetFilters')}
+          title={resetLabel ?? t('resetFilters')}
+          disabled={resetDisabled}
+        >
+          <RotateCcw aria-hidden="true" />
+        </button>
+      </DropdownMenuPrimitive.Item>
+    </DropdownMenuPrimitive.Group>
   );
 }
 
