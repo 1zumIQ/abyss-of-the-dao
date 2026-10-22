@@ -35,6 +35,18 @@ async function box(locator: Locator) {
   return rect!;
 }
 
+/** Fits the element's content box, so neither scrollbar can appear. */
+async function expectNoOverflow(locator: Locator) {
+  const size = await locator.evaluate((element) => ({
+    clientWidth: element.clientWidth,
+    scrollWidth: element.scrollWidth,
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+  }));
+  expect(size.scrollWidth).toBeLessThanOrEqual(size.clientWidth);
+  expect(size.scrollHeight).toBeLessThanOrEqual(size.clientHeight);
+}
+
 for (const width of [320, 344, 360, 375, 390, 412, 430, 480, 507, 1280]) {
   test(`publication task identifiers stay readable inside their row at ${width}px`, async ({ page }) => {
     await open(page, width, '/publications');
@@ -56,6 +68,28 @@ for (const width of [320, 344, 360, 375, 390, 412, 430, 480, 507, 1280]) {
     expect(badgeBox.x).toBeGreaterThanOrEqual(rowBox.x);
     expect(badgeBox.x + badgeBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
     if (width >= 1024) expect(Math.abs(badgeBox.y + badgeBox.height / 2 - (headingBox.y + headingBox.height / 2))).toBeLessThanOrEqual(4);
+    await expectNoPageScroll(page);
+  });
+}
+
+for (const width of [320, 360, 390, 412, 1280]) {
+  test(`version diffs keep text rows inside both panels without scrollbars at ${width}px`, async ({ page }) => {
+    await open(page, width, '/diffs');
+    for (const surface of ['Review version diff', 'Release version diff']) {
+      const section = page.getByRole('region', { name: surface, exact: true });
+      await section.getByRole('tab', { name: /^Text/ }).click();
+      const panel = section.getByRole('tabpanel');
+      await expect(panel.getByRole('button', { name: 'View help for Text diff', exact: true })).toBeVisible();
+      await expectNoOverflow(panel);
+      const panelBox = await box(panel);
+      for (const row of await panel.getByRole('listitem').all()) {
+        const metadata = row.getByText(/Content size/);
+        await expectNoOverflow(metadata);
+        const metadataBox = await box(metadata);
+        expect(metadataBox.width).toBeGreaterThan(0);
+        expect(metadataBox.x + metadataBox.width).toBeLessThanOrEqual(panelBox.x + panelBox.width);
+      }
+    }
     await expectNoPageScroll(page);
   });
 }

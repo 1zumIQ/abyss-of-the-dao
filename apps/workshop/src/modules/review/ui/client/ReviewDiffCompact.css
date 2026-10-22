@@ -238,6 +238,21 @@
   white-space: nowrap;
 }
 
+/* Text rows keep path, order and line stats on the first line; size metadata moves below and wraps when the panel is narrow. */
+.c-review-compact__row--text {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+
+.c-review-compact__row--text .c-review-compact__pointer {
+  flex: 1 1 6rem;
+}
+
+.c-review-compact__row--text .c-review-compact__meta {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .c-review-compact__tag {
   flex: 0 0 auto;
   padding: 0 var(--space-2);
@@ -308,9 +323,11 @@
   padding-block: var(--space-2);
 }
 
+/* The compact help trigger's hit area extends 0.1875rem beyond its glyph; the inset keeps it inside the scrolling panel. */
 .c-review-compact__panel-hint {
   display: flex;
   justify-content: flex-end;
+  padding-inline-end: var(--space-1);
 }
 
 .c-review-compact__diffstat {

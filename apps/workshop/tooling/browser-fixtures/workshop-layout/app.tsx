@@ -8,11 +8,13 @@ import { LocaleProvider } from '@daoyuan/i18n/react';
 import { LocalPreviewGraph } from '@/modules/local-preview/ui/components/LocalPreviewGraph';
 import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
 import { workshopPreviewHeaderStats } from '@/modules/local-preview/ui/panel/presentation';
+import { ReviewDiffCompact, type ReviewDiffCompactProps } from '@/modules/review/ui/client/ReviewDiffCompact';
 import { PublicationOperations } from '@/modules/review/ui/publication-operations';
 import { ReviewPage } from '@/modules/review/ui/review-page';
 
 import { createFixtureAppRouter } from '../fixture-app-router';
 
+import '@/modules/authoring/ui/editor/release/release.css';
 import './fixture.css';
 
 const parameters = new URLSearchParams(window.location.search);
@@ -61,6 +63,100 @@ function Publications() {
   );
 }
 
+const diff: ReviewDiffCompactProps['diff'] = {
+  isInitialRelease: false,
+  baselinePackage: {
+    type: 'mod',
+    id: longPackageId,
+    name: 'pub_v1_0c5522ff738afa3499f16d8a1daafe79',
+    version: '11.0.1',
+    displayName: 'Snow',
+    publisherId: 'pub_v1_0c5522ff738afa3499f16d8a1daafe79',
+  },
+  currentPackage: {
+    type: 'mod',
+    id: longPackageId,
+    name: 'pub_v1_0c5522ff738afa3499f16d8a1daafe79',
+    version: '11.1.1',
+    displayName: 'Snow',
+    publisherId: 'pub_v1_0c5522ff738afa3499f16d8a1daafe79',
+  },
+  packageChanges: [],
+  relationChanges: [],
+  entryChanges: [],
+  assetChanges: [],
+  readmeChange: {
+    path: 'README.md',
+    kind: 'changed',
+    beforeIndex: 0,
+    afterIndex: 0,
+    moved: false,
+    contentChanged: true,
+    beforeLineCount: 24,
+    afterLineCount: 25,
+    addedLineCount: 2,
+    removedLineCount: 1,
+    beforeByteLength: 1098,
+    afterByteLength: 1125,
+  },
+  styleChanges: [{
+    path: 'styles/a-very-long-stylesheet-name-for-the-character-card-theme.css',
+    kind: 'changed',
+    beforeIndex: 0,
+    afterIndex: 1,
+    moved: true,
+    contentChanged: true,
+    beforeLineCount: 1200,
+    afterLineCount: 1315,
+    addedLineCount: 140,
+    removedLineCount: 25,
+    beforeByteLength: 104_857,
+    afterByteLength: 118_203,
+  }],
+  summary: { packageFieldChanges: 0, relationChanges: 0, entryChanges: 0, assetChanges: 0, textFileChanges: 2 },
+  sections: {
+    packageChanges: { totalCount: 0, visibleCount: 0, truncated: false },
+    relationChanges: { totalCount: 0, visibleCount: 0, truncated: false },
+    entryChanges: { totalCount: 0, visibleCount: 0, truncated: false },
+    entryFieldChanges: { totalCount: 0, visibleCount: 0, truncated: false },
+    valueChanges: { totalCount: 0, visibleCount: 0, truncated: false },
+    assetChanges: { totalCount: 0, visibleCount: 0, truncated: false },
+    styleChanges: { totalCount: 1, visibleCount: 1, truncated: false },
+  },
+};
+
+/** The review desk and the editor's release workspace both embed the compact diff. */
+function Diffs() {
+  return (
+    <Shell>
+      <div className="l-container l-stack">
+        <section aria-labelledby="review-diff-title" className="c-panel c-review-section">
+          <div className="c-panel__head c-review-section__head">
+            <h2 className="c-panel__title" id="review-diff-title">Review version diff</h2>
+          </div>
+          <div className="c-panel__body c-review-section__body">
+            <ReviewDiffCompact diff={diff} />
+          </div>
+        </section>
+        <div className="c-release">
+          <div className="c-release__layout">
+            <section aria-labelledby="release-diff-title" className="c-panel c-release-card c-release-diff">
+              <div className="c-panel__head">
+                <h3 className="c-panel__title" id="release-diff-title">Release version diff</h3>
+              </div>
+              <div className="c-panel__body c-release-diff__body">
+                <div className="c-release-diff__content">
+                  <ReviewDiffCompact diff={diff} />
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </Shell>
+  );
+}
+
 function Ledger() {
   const t = (key: keyof typeof localPreviewMessages.en) => translate(localPreviewMessages, locale, key);
   const card = parameters.get('card') === 'loaded' ? { status: 'exact', coreVersion: '5.2.0' } : null;
@@ -95,6 +191,7 @@ function Ledger() {
 
 const views: Readonly<Record<string, () => ReactNode>> = {
   publications: Publications,
+  diffs: Diffs,
   ledger: Ledger,
 };
 const View = views[view] ?? Publications;
