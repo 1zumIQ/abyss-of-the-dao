@@ -28,7 +28,7 @@
   bottom: var(--catalog-sticky-panel-offset, 0);
   z-index: var(--z-sticky);
   border: 0.0625rem solid var(--catalog-sticky-panel-border);
-  border-radius: var(--radius-card-md);
+  border-radius: var(--radius-lg);
   background:
     var(--catalog-sticky-panel-surface),
     radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--gold-bright) 12%, transparent), transparent 34%);

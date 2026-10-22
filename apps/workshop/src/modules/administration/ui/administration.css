@@ -409,18 +409,21 @@
   font-size: var(--text-xs);
 }
 
-/* Route loading skeleton. */
+/* Route loading skeleton in the final shapes: a capsule for the tabs, card corners for content. */
 .c-admin-skel__tabs {
   width: min(22rem, 80%);
-  height: 2rem;
+  height: 2.25rem;
+  border-radius: var(--radius-full);
 }
 
 .c-admin-skel__panel {
   height: 12rem;
+  border-radius: var(--radius-lg);
 }
 
 .c-admin-skel__row {
   height: 4.75rem;
+  border-radius: var(--radius-lg);
 }
 
 /* Responsive layout. */

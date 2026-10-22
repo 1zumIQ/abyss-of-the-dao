@@ -461,15 +461,14 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
       <div
         aria-label={translateCopy("reviewdiffcompact.diffSection")}
         aria-orientation="horizontal"
-        className="c-review-compact__tabs"
+        className="c-segmented c-review-compact__tabs"
         role="tablist"
       >
         {getDiffTabs(locale).map((tab, index) => (
           <button
             aria-controls={`review-compact-panel-${tab.id}`}
             aria-selected={active === tab.id}
-            className="c-review-compact__tab"
-            data-active={active === tab.id ? 'true' : undefined}
+            className="c-segmented__item c-review-compact__tab"
             id={`review-compact-tab-${tab.id}`}
             key={tab.id}
             onClick={() => setActive(tab.id)}

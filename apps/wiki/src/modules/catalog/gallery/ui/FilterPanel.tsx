@@ -2,7 +2,7 @@
 
 import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { PillButton } from '@/shared/ui/PillButton';
+import { Button } from '@daoyuan/ui/button';
 import { Checkbox } from '@daoyuan/ui/checkbox';
 import { Field, FieldContent, FieldGroup, FieldLabel, FieldLegend, FieldSet } from '@daoyuan/ui/field';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@daoyuan/ui/input-group';
@@ -182,7 +182,7 @@ export function FilterPanel(props: FilterPanelProps) {
             </div>
 
             <div className="c-filter-panel__toolbar-actions">
-              <PillButton
+              <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
@@ -192,7 +192,7 @@ export function FilterPanel(props: FilterPanelProps) {
                 title={t('backToTop')}
               >
                 <ArrowUpToLine aria-hidden="true" />
-              </PillButton>
+              </Button>
               <SortModeControl
                 mode={props.orderMode}
                 rankingState={props.rankingState}
@@ -291,10 +291,10 @@ function MobileFilterSheet(props: FilterPanelProps & { canResetFilters: boolean 
   return (
     <Drawer>
       <DrawerTrigger asChild>
-        <PillButton type="button" variant="outline" size="sm" className="c-filter-panel__mobile-filter-trigger">
+        <Button type="button" variant="outline" size="sm" className="c-filter-panel__mobile-filter-trigger">
           <SlidersHorizontal data-icon="inline-start" />
           {t('filter')}{props.activeFilterCount > 0 ? <Badge variant="secondary">{props.activeFilterCount}</Badge> : null}
-        </PillButton>
+        </Button>
       </DrawerTrigger>
       <DrawerContent showCloseButton={false} className="c-filter-sheet">
         <DrawerHeader className="c-filter-sheet__header">
@@ -308,11 +308,11 @@ function MobileFilterSheet(props: FilterPanelProps & { canResetFilters: boolean 
           <FilterGroups {...props} idPrefix="mobile" />
         </div>
         <DrawerFooter className="c-filter-sheet__footer">
-          <PillButton type="button" variant="ghost" onClick={props.onResetFilters} disabled={!props.canResetFilters}>
+          <Button type="button" variant="ghost" onClick={props.onResetFilters} disabled={!props.canResetFilters}>
             <RotateCcw data-icon="inline-start" />
-            {t('resetConditions')}</PillButton>
+            {t('resetConditions')}</Button>
           <DrawerClose asChild>
-            <PillButton type="button">{t('applyFilters')}</PillButton>
+            <Button type="button">{t('applyFilters')}</Button>
           </DrawerClose>
         </DrawerFooter>
       </DrawerContent>
@@ -339,11 +339,11 @@ export function GalleryFilterSheetFooter({
   const t = useTranslations(messages);
   return (
     <DrawerFooter className="c-filter-sheet__footer c-filter-sheet__footer--gallery">
-      <PillButton type="button" variant="ghost" onClick={onReset} disabled={!canReset}>
+      <Button type="button" variant="ghost" onClick={onReset} disabled={!canReset}>
         <RotateCcw data-icon="inline-start" />
-        {t('resetConditions')}</PillButton>
+        {t('resetConditions')}</Button>
       <DrawerClose asChild>
-        <PillButton type="button">{t('done')}</PillButton>
+        <Button type="button">{t('done')}</Button>
       </DrawerClose>
     </DrawerFooter>
   );
@@ -479,14 +479,14 @@ function FilterAccordionSection({
     <FieldSet className={className ? `c-filter-group ${className}` : 'c-filter-group'} aria-label={title}>
       <FieldLegend className="sr-only">{title}</FieldLegend>
       <div className="c-filter-group__head">
-        <PillButton type="button" variant="ghost" size="sm" className="c-filter-group__accordion-trigger" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
+        <Button type="button" variant="ghost" size="sm" className="c-filter-group__accordion-trigger" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen((value) => !value)}>
           <span className="c-filter-group__accordion-label">
             <span>{title}</span>
             <span>{countLabel}</span>
           </span>
-        </PillButton>
+        </Button>
         <div className="c-filter-group__actions">{actions}</div>
-        <PillButton
+        <Button
           type="button"
           variant="ghost"
           size="icon"
@@ -497,7 +497,7 @@ function FilterAccordionSection({
           onClick={() => setOpen((value) => !value)}
         >
           <ChevronDown data-icon="inline-end" aria-hidden="true" />
-        </PillButton>
+        </Button>
       </div>
       <div id={panelId} className="c-filter-group__accordion-panel" hidden={!open}>
         {children}
@@ -530,10 +530,10 @@ function CheckboxGroup<T extends string>({
       countLabel={`${selectedCount}/${values.length}`}
       actions={
         <>
-          <PillButton type="button" variant="ghost" size="xs" onClick={() => onChange(setAllValues(allValues))} disabled={selectedCount === values.length}>
-            {t('selectAll')}</PillButton>
-          <PillButton type="button" variant="ghost" size="xs" onClick={() => onChange(new Set())} disabled={selectedCount === 0}>
-            {t('clear')}</PillButton>
+          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(setAllValues(allValues))} disabled={selectedCount === values.length}>
+            {t('selectAll')}</Button>
+          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(new Set())} disabled={selectedCount === 0}>
+            {t('clear')}</Button>
         </>
       }
     >
@@ -606,10 +606,10 @@ function WorldGroupedCheckboxGroup<T extends string>({
       defaultOpen={defaultOpen}
       actions={
         <>
-          <PillButton type="button" variant="ghost" size="xs" onClick={() => onChange(setAllValues(allValues))} disabled={selectedCount === values.length}>
-            {t('selectAll')}</PillButton>
-          <PillButton type="button" variant="ghost" size="xs" onClick={() => onChange(new Set())} disabled={selectedCount === 0}>
-            {t('clear')}</PillButton>
+          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(setAllValues(allValues))} disabled={selectedCount === values.length}>
+            {t('selectAll')}</Button>
+          <Button type="button" variant="ghost" size="xs" onClick={() => onChange(new Set())} disabled={selectedCount === 0}>
+            {t('clear')}</Button>
         </>
       }
     >
