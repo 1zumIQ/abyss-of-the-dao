@@ -52,26 +52,36 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Queue-row columns within c-rowlist. */
+/* Queue-row columns within c-rowlist. The single track follows the row width, so a long heading cannot widen it past the clipping row list. */
 .c-review-row__main {
   display: grid;
   min-width: min(100%, 14rem);
   flex: 1 1 18rem;
   gap: var(--space-1);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .c-review-row__title {
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
 }
 
+/* Unbreakable package identifiers wrap anywhere and stop at two lines; the full value stays in the heading title. */
 .c-review-row__name {
+  display: -webkit-box;
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
   font-size: var(--text-md);
   font-weight: 600;
   line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .c-review-row__id {
