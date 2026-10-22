@@ -5,12 +5,15 @@ import type { ReactNode } from 'react';
 
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
+import { AdministrationPage } from '@/modules/administration/ui/admin-page';
 import { LocalPreviewGraph } from '@/modules/local-preview/ui/components/LocalPreviewGraph';
 import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
 import { workshopPreviewHeaderStats } from '@/modules/local-preview/ui/panel/presentation';
 import { ReviewDiffCompact, type ReviewDiffCompactProps } from '@/modules/review/ui/client/ReviewDiffCompact';
+import { ReviewStaleData } from '@/modules/review/ui/client/review-data-failure';
 import { PublicationOperations } from '@/modules/review/ui/publication-operations';
 import { ReviewPage } from '@/modules/review/ui/review-page';
+import { StaleData } from '@/modules/shell/ui/StaleData';
 
 import { createFixtureAppRouter } from '../fixture-app-router';
 
@@ -189,10 +192,37 @@ function Ledger() {
   );
 }
 
+/** Both management pages wrap loaded content in the shared stale-data boundary. */
+function ManagementPages() {
+  return (
+    <Shell>
+      {view === 'review-desk' ? (
+        <ReviewPage lead="Review submitted content." title="Review queue">
+          <ReviewStaleData error={null} onRetry={() => undefined}>
+            <nav aria-label="Review filters" className="c-review-filters">
+              <a className="c-review-chip" href="#all">All</a>
+            </nav>
+          </ReviewStaleData>
+        </ReviewPage>
+      ) : (
+        <AdministrationPage lead="Unlist or restore published content." section="packages" title="Content management">
+          <StaleData error={null} onRetry={() => undefined}>
+            <form aria-label="Content filters" className="c-toolbar c-admin-filters">
+              <button type="submit">Filter</button>
+            </form>
+          </StaleData>
+        </AdministrationPage>
+      )}
+    </Shell>
+  );
+}
+
 const views: Readonly<Record<string, () => ReactNode>> = {
   publications: Publications,
   diffs: Diffs,
   ledger: Ledger,
+  'review-desk': ManagementPages,
+  'content-management': ManagementPages,
 };
 const View = views[view] ?? Publications;
 

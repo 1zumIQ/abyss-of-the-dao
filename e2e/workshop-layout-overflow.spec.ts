@@ -94,6 +94,26 @@ for (const width of [320, 360, 390, 412, 1280]) {
   });
 }
 
+for (const width of [390, 1280]) {
+  for (const [path, title, content] of [
+    ['/review-desk', 'Review queue', { role: 'navigation', name: 'Review filters' }],
+    ['/content-management', 'Content management', { role: 'form', name: 'Content filters' }],
+  ] as const) {
+    test(`${title} content starts one stack gap below the page header at ${width}px`, async ({ page }) => {
+      await open(page, width, path);
+      const body = await box(page.getByRole(content.role, { name: content.name, exact: true }));
+      const heading = page.getByRole('heading', { level: 1, name: title, exact: true });
+      // Mobile content management moves its header into the top bar, so content follows the main padding instead.
+      const reference = await heading.isVisible()
+        ? await heading.locator('xpath=ancestor::header[1]').evaluate((element) => element.getBoundingClientRect().bottom)
+        : await page.getByRole('main').evaluate((element) => element.getBoundingClientRect().top + parseFloat(getComputedStyle(element).paddingTop));
+      const stackGap = await page.getByRole('main').evaluate((element) => parseFloat(getComputedStyle(element.firstElementChild!).rowGap));
+      expect(body.y - reference).toBeLessThanOrEqual(Math.max(stackGap, 0) + 1);
+      await expectNoPageScroll(page);
+    });
+  }
+}
+
 const ledgerCases = [
   { width: 360, identity: 162.5, counter: 80.75 },
   { width: 390, identity: 177.5, counter: 88.25 },
