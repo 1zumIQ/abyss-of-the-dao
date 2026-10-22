@@ -65,9 +65,9 @@ export function ReviewQueue({ queue, packageType, pager }: ReviewQueueProps) {
                 </div>
                 <p className="c-rowlist__id c-mono c-truncate">{item.packageId}</p>
                 <div className="c-rowlist__meta">
-                  <span>{translateCopy("reviewqueue.version")}{item.version}</span>
+                  <span>{translateCopy("reviewqueue.version", { value1: item.version })}</span>
                   <span title={formatAbsoluteTime(item.submittedAt, locale)}>
-                    {translateCopy("reviewqueue.submittedAt")}{formatRelativeTime(item.submittedAt, undefined, locale)}
+                    {translateCopy("reviewqueue.submittedAt", { value1: formatRelativeTime(item.submittedAt, undefined, locale) })}
                   </span>
                 </div>
               </div>
