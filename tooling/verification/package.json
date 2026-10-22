@@ -7,6 +7,7 @@
     "./static-chunk-closure": "./performance/static-chunk-closure.ts",
     "./android-modal/display-analysis": "./android-modal/display-analysis.ts",
     "./module-boundaries/config": "./module-boundaries/config.ts",
+    "./module-boundaries/entry-selection": "./module-boundaries/entry-selection.ts",
     "./module-boundaries/graph": "./module-boundaries/graph.ts",
     "./module-boundaries/rules": "./module-boundaries/rules.ts",
     "./module-boundaries/resolver": "./module-boundaries/resolver.ts",
