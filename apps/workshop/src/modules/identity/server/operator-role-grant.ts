@@ -74,7 +74,7 @@ export type WorkshopOperatorRoleGrantOutcome = Readonly<{
   status: WorkshopProfileStatus;
 }>;
 
-export type WorkshopOperatorRoleGrantErrorCode =
+type WorkshopOperatorRoleGrantErrorCode =
   | 'BOOTSTRAP_REQUIRED'
   | 'TARGET_PROFILE_NOT_FOUND';
 
@@ -82,14 +82,15 @@ export class WorkshopOperatorRoleGrantError extends Error {
   constructor(
     readonly code: WorkshopOperatorRoleGrantErrorCode,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopOperatorRoleGrantError';
   }
 }
 
-export type WorkshopOperatorRoleGrantIdGenerator = () => string;
-export type WorkshopOperatorRoleGrantClock = () => Date;
+type WorkshopOperatorRoleGrantIdGenerator = () => string;
+type WorkshopOperatorRoleGrantClock = () => Date;
 
 function currentTime(now: WorkshopOperatorRoleGrantClock): Date {
   const value = now();

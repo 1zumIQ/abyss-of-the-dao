@@ -426,6 +426,12 @@
   }
 }
 
+@media (max-width: 40rem) {
+  .c-modal-frame__action {
+    --modal-frame-action-size: var(--touch-target-min-size);
+  }
+}
+
 /*
  * ModalEntryLayout: optional cover media beside an app-owned summary +
  * markdown body. Without media the entry degrades to a single-column

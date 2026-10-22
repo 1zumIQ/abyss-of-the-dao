@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  encodeWorkshopPublicationOperationsCursor,
-  parseWorkshopPublicationOperationsQuery,
-} from './query';
+import { encodeCanonicalCursor } from '@/app/workshop/api/_lib/canonical-cursor';
+import { workshopPublicationOperationsCursorSchema } from '@/modules/publication/domain';
+
+import { parseWorkshopPublicationOperationsQuery } from './query';
 
 const cursor = {
   updatedAt: '2026-08-20T01:02:03.000Z',
@@ -12,7 +12,7 @@ const cursor = {
 
 describe('publication operations query', () => {
   it('round-trips a strict canonical cursor and bounded filter', () => {
-    const encoded = encodeWorkshopPublicationOperationsCursor(cursor);
+    const encoded = encodeCanonicalCursor(cursor, workshopPublicationOperationsCursorSchema);
     const request = new Request(
       `https://daoyuan.example/workshop/api/review/publications?packageType=mod&limit=17&cursor=${encoded}`,
     );

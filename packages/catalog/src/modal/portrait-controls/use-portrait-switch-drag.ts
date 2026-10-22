@@ -2,10 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-const SEGMENT_SELECTOR = '.c-modal-portrait-switch__button';
-
 /** Distance the finger must travel before a tap turns into a drag. */
-export const PORTRAIT_SWITCH_DRAG_THRESHOLD_PX = 10;
+const PORTRAIT_SWITCH_DRAG_THRESHOLD_PX = 10;
 /** Flick speed (px/ms) that moves exactly one segment even below half a pitch. */
 const FLICK_VELOCITY_PX_PER_MS = 0.45;
 /** Resistance applied when dragging past the first/last segment. */
@@ -37,10 +35,11 @@ export function resolvePortraitSwitchTarget({
 
 function measureSegmentPitchPx(
   root: HTMLElement,
+  segmentSelector: string,
   count: number,
   vertical: boolean,
 ): number {
-  const segments = root.querySelectorAll(SEGMENT_SELECTOR);
+  const segments = root.querySelectorAll(segmentSelector);
   if (segments.length > 1) {
     const firstRect = segments[0].getBoundingClientRect();
     const secondRect = segments[1].getBoundingClientRect();
@@ -76,6 +75,8 @@ type PendingDragFrame = {
 };
 
 type UsePortraitSwitchDragParams = {
+  /** Selects the switch segments inside the root to measure the drag pitch. */
+  segmentSelector: string;
   count: number;
   activeIndex: number;
   onIndexChange?: (index: number) => void;
@@ -89,6 +90,7 @@ type UsePortraitSwitchDragParams = {
  * while visual updates are limited to one per animation frame.
  */
 export function usePortraitSwitchDrag({
+  segmentSelector,
   count,
   activeIndex,
   onIndexChange,
@@ -104,6 +106,7 @@ export function usePortraitSwitchDrag({
   const pendingFrameRef = useRef<PendingDragFrame | null>(null);
   const animationFrameRef = useRef<number | null>(null);
   const latestRef = useRef({
+    segmentSelector,
     count,
     activeIndex,
     onIndexChange,
@@ -113,13 +116,14 @@ export function usePortraitSwitchDrag({
 
   useEffect(() => {
     latestRef.current = {
+      segmentSelector,
       count,
       activeIndex,
       onIndexChange,
       onPreviewIndexChange,
       vertical,
     };
-  }, [count, activeIndex, onIndexChange, onPreviewIndexChange, vertical]);
+  }, [segmentSelector, count, activeIndex, onIndexChange, onPreviewIndexChange, vertical]);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -191,6 +195,7 @@ export function usePortraitSwitchDrag({
         startIndex: latestRef.current.activeIndex,
         pitchPx: measureSegmentPitchPx(
           root,
+          latestRef.current.segmentSelector,
           latestRef.current.count,
           gestureVertical,
         ),

@@ -50,9 +50,18 @@ vi.mock(
 );
 
 vi.mock(
-  '@/modules/local-preview/ui/panel/WorkshopPreviewPanel',
+  '@/modules/local-preview/ui/session/RegistryActionsProvider',
   () => ({
-    WorkshopPreviewPanel: () => <aside aria-label="共享预览面板" />,
+    RegistryActionsProvider: ({
+      children,
+    }: Readonly<{ children: ReactNode }>) => children,
+  }),
+);
+
+vi.mock(
+  '@/modules/local-preview/ui/panel/PreviewPanel',
+  () => ({
+    PreviewPanel: () => <aside aria-label="共享预览面板" />,
   }),
 );
 

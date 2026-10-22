@@ -18,7 +18,7 @@ import {
   vi,
 } from 'vitest';
 
-import { useWorkshopBrowserAuth } from '@/modules/shell/ui';
+import { useWorkshopBrowserAuth } from '@/modules/shell/ui/useWorkshopBrowserAuth';
 
 import WorkshopConsumerLayout from './(consumer)/layout';
 import WorkshopLayout from './layout';
@@ -71,8 +71,12 @@ vi.mock(
   },
 );
 
-vi.mock('@/modules/local-preview/ui/panel/WorkshopPreviewPanel', () => ({
-  WorkshopPreviewPanel: () => null,
+vi.mock('@/modules/local-preview/ui/panel/PreviewPanel', () => ({
+  PreviewPanel: () => null,
+}));
+
+vi.mock('@/modules/local-preview/ui/session/RegistryActionsProvider', () => ({
+  RegistryActionsProvider: ({ children }: Readonly<{ children: ReactNode }>) => children,
 }));
 
 vi.mock(

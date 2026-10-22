@@ -1,10 +1,10 @@
 import { z } from 'zod';
 
 import {
-  packageListQueryEnvelopeSchemaV1,
-  publisherPackageListQueryEnvelopeSchemaV1,
+  packageListQueryCodec,
+  publisherPackageListQueryCodec,
 } from '@/modules/registry/domain';
-import {
+import type {
   consumerDirectoryPageEnvelopeSchemaV1,
   consumerExactReleasePageEnvelopeSchemaV1,
   consumerPackagePageEnvelopeSchemaV1,
@@ -28,12 +28,12 @@ export const workshopConsumerRegistryQuerySchemaV1 = z.discriminatedUnion(
   [
     z.object({
       kind: z.literal('directory'),
-      query: packageListQueryEnvelopeSchemaV1,
+      query: packageListQueryCodec.currentSchema,
     }),
     z.object({
       kind: z.literal('publisher'),
       publisherId: z.string().min(1).max(512),
-      query: publisherPackageListQueryEnvelopeSchemaV1,
+      query: publisherPackageListQueryCodec.currentSchema,
     }),
     z.object({
       kind: z.literal('latest-package'),
@@ -47,38 +47,30 @@ export const workshopConsumerRegistryQuerySchemaV1 = z.discriminatedUnion(
   ],
 );
 
-export const workshopConsumerRegistryQueryResultSchemaV1 = z.discriminatedUnion(
-  'kind',
-  [
-    z.object({
-      kind: z.literal('directory'),
-      projection: consumerDirectoryPageEnvelopeSchemaV1,
-    }),
-    z.object({
-      kind: z.literal('publisher'),
-      projection: consumerPublisherPageEnvelopeSchemaV1,
-    }),
-    z.object({
-      kind: z.literal('latest-package'),
-      projection: consumerPackagePageEnvelopeSchemaV1,
-    }),
-    z.object({
-      kind: z.literal('exact-release'),
-      projection: consumerExactReleasePageEnvelopeSchemaV1,
-    }),
-    z.object({
-      kind: z.literal('not-found'),
-      resource: z.enum(['publisher', 'package', 'release']),
-    }),
-  ],
-);
-
 export type WorkshopConsumerRegistryQueryV1 = z.infer<
   typeof workshopConsumerRegistryQuerySchemaV1
 >;
-export type WorkshopConsumerRegistryQueryResultV1 = z.infer<
-  typeof workshopConsumerRegistryQueryResultSchemaV1
->;
+export type WorkshopConsumerRegistryQueryResultV1 =
+  | {
+    kind: 'directory';
+    projection: z.infer<typeof consumerDirectoryPageEnvelopeSchemaV1>;
+  }
+  | {
+    kind: 'publisher';
+    projection: z.infer<typeof consumerPublisherPageEnvelopeSchemaV1>;
+  }
+  | {
+    kind: 'latest-package';
+    projection: z.infer<typeof consumerPackagePageEnvelopeSchemaV1>;
+  }
+  | {
+    kind: 'exact-release';
+    projection: z.infer<typeof consumerExactReleasePageEnvelopeSchemaV1>;
+  }
+  | {
+    kind: 'not-found';
+    resource: 'publisher' | 'package' | 'release';
+  };
 
 export type WorkshopConsumerRegistryErrorCodeV1 =
   | 'REGISTRY_NOT_READY'
@@ -88,8 +80,17 @@ export type WorkshopConsumerRegistryErrorCodeV1 =
 export class WorkshopConsumerRegistryQueryError extends Error {
   readonly code = 'WORKSHOP_CONSUMER_REGISTRY_QUERY_FAILED' as const;
 
-  constructor(readonly workerCode: WorkshopConsumerRegistryErrorCodeV1) {
-    super('Workshop consumer Registry query failed');
+  constructor(
+    readonly workerCode: WorkshopConsumerRegistryErrorCodeV1,
+    options?: ErrorOptions,
+    readonly diagnostic?: Readonly<{
+      queryKind: WorkshopConsumerRegistryQueryV1['kind'];
+      packageCount?: number;
+      cardManifestCount?: number;
+      indexBytes?: number;
+    }>,
+  ) {
+    super('Workshop consumer Registry query failed', options);
     this.name = 'WorkshopConsumerRegistryQueryError';
   }
 }
@@ -139,8 +140,31 @@ export type WorkshopConsumerReleaseContentErrorCodeV1 =
 export class WorkshopConsumerReleaseContentError extends Error {
   readonly code = 'WORKSHOP_CONSUMER_RELEASE_CONTENT_FAILED' as const;
 
-  constructor(readonly workerCode: WorkshopConsumerReleaseContentErrorCodeV1) {
-    super('Workshop release content could not be loaded');
+  constructor(
+    readonly workerCode: WorkshopConsumerReleaseContentErrorCodeV1,
+    options?: ErrorOptions,
+    readonly diagnostic?: Readonly<{
+      stage: 'fetch' | 'verify' | 'project' | 'query';
+      packageId: string;
+      version: string;
+      documentBytes: number;
+      entryCount?: number;
+      worldbookEntryCount?: number;
+      characterEntryCount?: number;
+      regexEntryCount?: number;
+      openingPresetCount?: number;
+      styleCount?: number;
+      assetCount?: number;
+      cachedDocumentCount?: number;
+      cachedBytes?: number;
+      pendingDocumentCount?: number;
+      pendingBytes?: number;
+      deadlineMs?: number;
+      viewKind?: WorkshopConsumerReleaseContentViewV1['kind'];
+      offset?: number;
+    }>,
+  ) {
+    super('Workshop release content could not be loaded', options);
     this.name = 'WorkshopConsumerReleaseContentError';
   }
 }
@@ -148,8 +172,8 @@ export class WorkshopConsumerReleaseContentError extends Error {
 export class WorkshopConsumerReleaseContentCancelledError extends Error {
   readonly code = 'WORKSHOP_CONSUMER_RELEASE_CONTENT_CANCELLED' as const;
 
-  constructor() {
-    super('Workshop release content request was cancelled');
+  constructor(options?: ErrorOptions) {
+    super('Workshop release content request was cancelled', options);
     this.name = 'WorkshopConsumerReleaseContentCancelledError';
   }
 }

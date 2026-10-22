@@ -1,8 +1,8 @@
 import { notFound } from 'next/navigation';
 
 import {
-  ReviewQueueData,
-} from '@/modules/review/ui/data/ReviewQueueData';
+  QueueData,
+} from '@/modules/review/ui/data/QueueData';
 import {
   parseWorkshopReviewQueueQuery,
 } from '@/app/workshop/api/review/_lib/query';
@@ -33,5 +33,5 @@ export default async function WorkshopReviewQueuePage({
     queueQueryRequest(await searchParams),
   );
   if (!query) notFound();
-  return <ReviewQueueData query={query} />;
+  return <QueueData query={query} />;
 }

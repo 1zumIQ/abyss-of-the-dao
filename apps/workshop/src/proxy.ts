@@ -54,6 +54,5 @@ export const config = {
     '/workshop/api/registry/publishers/:publisherId/((?!packages/?$).*)',
     '/workshop/api/registry/packages/:packageId/((?!downloads/?$|releases(?:/|$)).*)',
     '/workshop/api/registry/packages/:packageId/releases/:version/((?!readme(?:/raw)?/?$|entries/?$|entries/[^/]+/preview/?$|assets/?$|relations/?$).*)',
-    '/.well-known/workflow/:path*',
   ],
 };

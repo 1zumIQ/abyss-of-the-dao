@@ -30,7 +30,7 @@ function validEnvironment(
   overrides: Readonly<Record<string, string | undefined>> = {},
 ): Readonly<Record<string, string | undefined>> {
   return {
-    VERCEL_ENV: 'preview',
+    DAOYUAN_ENVIRONMENT: 'preview',
     [WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.signingKeyring]: JSON.stringify({
       schemaVersion: 1,
       data: {
@@ -260,8 +260,8 @@ describe('Workshop .dymod signing configuration', () => {
       [WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.trustedPublicKeyRegistry]: productionRegistry,
     }))).toThrow(WorkshopDymodKeyConfigurationError);
     expect(() => readDymodTrustedPublicKeyRegistry(validEnvironment({
-      VERCEL_ENV: 'staging',
-    }))).toThrow(expect.objectContaining({ variableName: 'VERCEL_ENV' }));
+      DAOYUAN_ENVIRONMENT: 'staging',
+    }))).toThrow(expect.objectContaining({ variableName: 'DAOYUAN_ENVIRONMENT' }));
   });
 
   it('rejects a signing seed that does not match the trusted key ID', () => {

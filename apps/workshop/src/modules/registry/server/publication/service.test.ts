@@ -57,10 +57,8 @@ import type {
 } from '@/platform/blob';
 
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from './signer';
-import {
-  createWorkshopRegistryPublicationService,
-  projectReleaseThumbnail,
-} from './service';
+import { projectReleaseThumbnail } from './release-projection';
+import { createWorkshopRegistryPublicationService } from './service';
 
 vi.mock('./release-document-projector', async (importOriginal) => {
   const original = await importOriginal<typeof import('./release-document-projector')>();
@@ -504,7 +502,6 @@ function unsupported(): Promise<never> {
 function createHarness(options: Readonly<{
   pointerMode?: PointerMode;
   loseFirstPrepareResponse?: boolean;
-  failCleanupDeferral?: boolean;
   claimBlocker?: RegistryClaimBlocker;
   corruptOpeningDirectoryReadback?: boolean;
 }> = {}) {
@@ -1110,9 +1107,6 @@ function createHarness(options: Readonly<{
     ]),
     deferCleanupOutbox: (outboxId) => {
       if (transactionActive) throw new Error('Cleanup Outbox deferred before commit');
-      if (options.failCleanupDeferral) {
-        throw new Error('Cleanup deferral unavailable');
-      }
       deferredCleanupOutboxIds.push(outboxId);
     },
     generateId: () => generatedIds[generatedIdIndex++]!,
@@ -1272,9 +1266,20 @@ function createHarness(options: Readonly<{
   };
 }
 
+type RegistryPublicationService = ReturnType<typeof createHarness>['service'];
+
+/** Runs the two durable Registry steps in the order the Cloudflare Workflow does. */
+async function sealAndCommit(
+  service: RegistryPublicationService,
+  input: Parameters<RegistryPublicationService['commitRegistrySnapshot']>[0],
+) {
+  await service.sealRegistrySnapshot(input);
+  return service.commitRegistrySnapshot(input);
+}
+
 async function prepareAndPublish(harness: ReturnType<typeof createHarness>) {
   const prepared = await harness.service.prepareRegistryPublication({ fence: harness.fence });
-  const published = await harness.service.publishRegistrySnapshot({
+  const published = await sealAndCommit(harness.service, {
     fence: harness.fence,
     registryRequestId: prepared.registryRequestId,
   });
@@ -1289,7 +1294,7 @@ describe('Workshop Registry publication orchestration', () => {
     if (version === 2) harness.restoreV2RequestSource();
     const frozen = harness.getRequest()!;
     harness.advanceAvatar();
-    await expect(harness.service.publishRegistrySnapshot({ fence: harness.retryFence, registryRequestId: prepared.registryRequestId }))
+    await expect(sealAndCommit(harness.service, { fence: harness.retryFence, registryRequestId: prepared.registryRequestId }))
       .resolves.toMatchObject({ releaseId: IDS.release });
     expect(harness.getRequest()).toMatchObject({ status: 'succeeded', sourceHash: frozen.sourceHash, sourceEnvelope: frozen.sourceEnvelope });
   });
@@ -1302,7 +1307,7 @@ describe('Workshop Registry publication orchestration', () => {
     const frozenRequest = harness.getRequest()!;
     const frozenSnapshot = harness.getSnapshot()!;
 
-    await expect(harness.service.publishRegistrySnapshot({
+    await expect(sealAndCommit(harness.service, {
       fence: harness.retryFence,
       registryRequestId: prepared.registryRequestId,
     })).resolves.toMatchObject({ releaseId: IDS.release });
@@ -1330,7 +1335,7 @@ describe('Workshop Registry publication orchestration', () => {
       const fence = execution === 'original' ? harness.fence : harness.retryFence;
 
       await expect(harness.service.prepareRegistryPublication({ fence })).resolves.toEqual(prepared);
-      await expect(harness.service.publishRegistrySnapshot({
+      await expect(sealAndCommit(harness.service, {
         fence,
         registryRequestId: prepared.registryRequestId,
       })).resolves.toMatchObject({ releaseId: IDS.release, recovery: 'committed' });
@@ -1390,7 +1395,7 @@ describe('Workshop Registry publication orchestration', () => {
     });
     blocked.failEligibilityAt(3);
 
-    await expect(blocked.service.publishRegistrySnapshot({
+    await expect(sealAndCommit(blocked.service, {
       fence: blocked.fence,
       registryRequestId: prepared.registryRequestId,
     })).rejects.toMatchObject({
@@ -1410,7 +1415,7 @@ describe('Workshop Registry publication orchestration', () => {
     const first = await harness.service.prepareRegistryPublication({
       fence: harness.fence,
     });
-    await expect(harness.service.publishRegistrySnapshot({
+    await expect(sealAndCommit(harness.service, {
       fence: harness.fence,
       registryRequestId: first.registryRequestId,
     })).rejects.toThrow('current pointer update conflicted');
@@ -1435,7 +1440,7 @@ describe('Workshop Registry publication orchestration', () => {
     // and safely completes both ledgers from the same durable request.
     harness.setPointerToSnapshot();
     harness.setPointerMode('normal');
-    await expect(harness.service.publishRegistrySnapshot({
+    await expect(sealAndCommit(harness.service, {
       fence: harness.retryFence,
       registryRequestId: retry.registryRequestId,
     })).resolves.toEqual({
@@ -1542,7 +1547,7 @@ describe('Workshop Registry publication orchestration', () => {
     const harness = createHarness({ pointerMode: 'previous-conflict' });
     const prepared = await harness.service.prepareRegistryPublication({ fence: harness.fence });
 
-    const failure = await harness.service.publishRegistrySnapshot({
+    const failure = await sealAndCommit(harness.service, {
       fence: harness.fence,
       registryRequestId: prepared.registryRequestId,
     }).catch((error: unknown) => error);
@@ -1558,7 +1563,7 @@ describe('Workshop Registry publication orchestration', () => {
     const harness = createHarness({ pointerMode: 'unknown-conflict' });
     const prepared = await harness.service.prepareRegistryPublication({ fence: harness.fence });
 
-    const failure = await harness.service.publishRegistrySnapshot({
+    const failure = await sealAndCommit(harness.service, {
       fence: harness.fence,
       registryRequestId: prepared.registryRequestId,
     }).catch((error: unknown) => error);
@@ -1618,18 +1623,6 @@ describe('Workshop Registry publication orchestration', () => {
     expect(harness.getRequest()?.status).toBe('succeeded');
   });
 
-  it('keeps a committed publication successful when immediate cleanup deferral is unavailable', async () => {
-    const harness = createHarness({ failCleanupDeferral: true });
-
-    await expect(prepareAndPublish(harness)).resolves.toMatchObject({
-      published: {
-        releaseId: IDS.release,
-        changed: true,
-      },
-    });
-    expect(harness.deferredCleanupOutboxIds).toEqual([]);
-  });
-
   it('renews the execution fence and schedules from the current FIFO blocker', async () => {
     const harness = createHarness({
       claimBlocker: {
@@ -1641,7 +1634,7 @@ describe('Workshop Registry publication orchestration', () => {
       fence: harness.fence,
     });
 
-    const publishFailure = await harness.service.publishRegistrySnapshot({
+    const publishFailure = await sealAndCommit(harness.service, {
       fence: harness.fence,
       registryRequestId: prepared.registryRequestId,
     }).catch((error: unknown) => error);
@@ -1704,7 +1697,7 @@ describe('Workshop Registry publication orchestration', () => {
       fence: harness.fence,
     });
 
-    const failure = await harness.service.publishRegistrySnapshot({
+    const failure = await sealAndCommit(harness.service, {
       fence: harness.fence,
       registryRequestId: prepared.registryRequestId,
     }).catch((error: unknown) => error);
@@ -1753,7 +1746,7 @@ describe('Workshop Registry publication orchestration', () => {
     const { prepared } = await prepareAndPublish(harness);
     harness.advanceHeadPastSnapshot();
 
-    await expect(harness.service.publishRegistrySnapshot({
+    await expect(sealAndCommit(harness.service, {
       fence: harness.fence,
       registryRequestId: prepared.registryRequestId,
     })).resolves.toEqual({

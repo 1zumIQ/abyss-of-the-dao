@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
 import {
@@ -25,6 +26,9 @@ import {
   type PublicationCleanupClaim,
   type WorkshopPublicationCleanupRuntimePersistence,
 } from './cleanup-service';
+import { PublicationObjectStorageError } from './object-storage';
+
+afterEach(() => installWorkshopFailureReporter(() => undefined));
 
 type Transaction = Readonly<{ kind: 'cleanup-test' }>;
 const transaction: Transaction = Object.freeze({ kind: 'cleanup-test' });
@@ -458,6 +462,8 @@ describe('Workshop publication cleanup service', () => {
   });
 
   it('aborts stalled Blob work at the per-item deadline and durably releases the batch', async () => {
+    const report = vi.fn();
+    installWorkshopFailureReporter(report);
     vi.useFakeTimers();
     try {
       const item = pendingItem({ destination });
@@ -494,6 +500,16 @@ describe('Workshop publication cleanup service', () => {
       });
       expect(port.recordItemFailure).toHaveBeenCalledOnce();
       expect(port.recordBatchFailure).toHaveBeenCalledOnce();
+      expect(report).toHaveBeenCalledOnce();
+      expect(report).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
+        level: 'warning',
+        workItemId: ids.batch,
+        attempt: 1,
+        retryable: true,
+        errorProjection: expect.objectContaining({ counters: {
+          claimedItems: 1, attemptedItems: 1, completedItems: 0, failedItems: 1, concurrency: 2,
+        } }),
+      }), undefined);
     } finally {
       vi.useRealTimers();
     }
@@ -536,6 +552,8 @@ describe('Workshop publication cleanup service', () => {
   });
 
   it('recovers a delete whose ledger acknowledgement was lost before retry', async () => {
+    const report = vi.fn();
+    installWorkshopFailureReporter(report);
     const initial = pendingItem({ destination });
     const firstPort = persistence([cleanupClaim([initial])]);
     firstPort.recordItemDeleted = vi.fn(async () => {
@@ -554,6 +572,43 @@ describe('Workshop publication cleanup service', () => {
       .toEqual({ status: 'completed' });
     expect(retryPort.recordItemDeleted).toHaveBeenCalledOnce();
     expect(blobs.deleteObject).toHaveBeenCalledOnce();
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it.each([0, 1])('reports one representative failure when cleanup wave %s contains multiple errors', async (failedWave) => {
+    const report = vi.fn();
+    installWorkshopFailureReporter(report);
+    const items = [ids.item, ids.item2,
+      '01890d57-02d8-7cc1-98a1-123456789a08',
+      '01890d57-02d8-7cc1-98a1-123456789a09',
+    ].map((cleanupItemId, ordinal) => pendingItem({ cleanupItemId, ordinal, destination }));
+    const port = persistence([cleanupClaim(items)]);
+    const blobs = blobPlatform(false);
+    for (let index = 0; index < failedWave * 2; index += 1) {
+      blobs.head.mockResolvedValueOnce(null);
+    }
+    const transient = new Error('R2 unavailable');
+    const terminal = new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
+    blobs.head.mockRejectedValueOnce(transient).mockRejectedValueOnce(terminal);
+
+    await expect(service(port, blobs.platform).runCleanup()).resolves.toEqual({ status: 'terminal' });
+    expect(report).toHaveBeenCalledOnce();
+    expect(report).toHaveBeenCalledWith(terminal, expect.objectContaining({
+      level: 'error',
+      workItemId: ids.batch,
+      attempt: 1,
+      retryable: false,
+      errorProjection: expect.objectContaining({ counters: {
+        claimedItems: 4,
+        attemptedItems: (failedWave + 1) * 2,
+        completedItems: failedWave * 2,
+        failedItems: 2,
+        concurrency: 2,
+      } }),
+    }), undefined);
+    expect(blobs.head).toHaveBeenCalledTimes((failedWave + 1) * 2);
+    expect(port.recordItemDeleted).toHaveBeenCalledTimes(failedWave * 2);
+    expect(port.completeBatch).not.toHaveBeenCalled();
   });
 
   it('records only completed, failed, or cancelled Workflow runs as terminal', async () => {

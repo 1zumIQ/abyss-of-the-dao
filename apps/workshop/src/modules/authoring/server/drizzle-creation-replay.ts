@@ -11,7 +11,7 @@ import {
   workshopPackageVersionWorkflows,
 } from '@/platform/database/schema';
 
-export type WorkshopCreationReplay =
+type WorkshopCreationReplay =
   | Readonly<{
       disposition: 'discarded';
       commandHash: string;

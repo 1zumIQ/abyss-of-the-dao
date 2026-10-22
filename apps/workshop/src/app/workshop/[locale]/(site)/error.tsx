@@ -3,7 +3,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 
 
-import { WorkshopRouteError } from '@/modules/shell/ui/WorkshopRouteError';
+import { RouteError } from '@/modules/shell/ui/RouteError';
 
 export default function WorkshopError({
   error,
@@ -14,7 +14,7 @@ export default function WorkshopError({
 }) {
   const translateCopy = useTranslations(messages);
   return (
-    <WorkshopRouteError
+    <RouteError
       title={translateCopy("workshoperror.workshopCouldNotBeOpened")}
       description={translateCopy("workshoperror.publicContentHasBeenPreservedTryAgainLaterOr")}
       actionLabel={translateCopy("workshoperror.reload")}

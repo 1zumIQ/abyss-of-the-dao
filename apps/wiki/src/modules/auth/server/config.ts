@@ -9,7 +9,6 @@ import {
   type DiscordOAuthRuntimeConfig,
 } from '@/modules/auth/config';
 
-export type { AuthEnvironment } from '@/modules/auth/config';
 export type {
   AuthSessionRuntimeConfig,
   DpopConsumerRuntimeConfig,
@@ -17,8 +16,9 @@ export type {
 } from '@/modules/auth/config';
 
 export class AuthConfigError extends Error {
-  constructor() {
-    super('Authentication runtime is unavailable');
+  /** Names of the missing or malformed variables; values are never kept. */
+  constructor(readonly invalidVariables: readonly string[], options?: ErrorOptions) {
+    super('Authentication runtime is unavailable', options);
     this.name = 'AuthConfigError';
   }
 }
@@ -26,23 +26,23 @@ export class AuthConfigError extends Error {
 export function readAuthSessionRuntimeConfig(
   env: Record<string, string | undefined> = process.env,
 ): AuthSessionRuntimeConfig {
-  const owned = parseAuthSessionRuntimeConfigSchema(env).config;
-  if (!owned) throw new AuthConfigError();
-  return owned;
+  const { config, invalidVariables } = parseAuthSessionRuntimeConfigSchema(env);
+  if (!config) throw new AuthConfigError(invalidVariables);
+  return config;
 }
 
 export function readDiscordOAuthRuntimeConfig(
   env: Record<string, string | undefined> = process.env,
 ): DiscordOAuthRuntimeConfig {
-  const owned = parseDiscordOAuthRuntimeConfigSchema(env).config;
-  if (!owned) throw new AuthConfigError();
-  return owned;
+  const { config, invalidVariables } = parseDiscordOAuthRuntimeConfigSchema(env);
+  if (!config) throw new AuthConfigError(invalidVariables);
+  return config;
 }
 
 export function readDpopConsumerRuntimeConfig(
   env: Record<string, string | undefined> = process.env,
 ): DpopConsumerRuntimeConfig {
-  const owned = parseDpopConsumerRuntimeConfigSchema(env).config;
-  if (!owned) throw new AuthConfigError();
-  return owned;
+  const { config, invalidVariables } = parseDpopConsumerRuntimeConfigSchema(env);
+  if (!config) throw new AuthConfigError(invalidVariables);
+  return config;
 }

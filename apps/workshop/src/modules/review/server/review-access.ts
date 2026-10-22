@@ -33,18 +33,19 @@ const failureMessages: Readonly<Record<WorkshopReviewErrorCode, string>> = {
 export function reviewFailure(
   code: WorkshopReviewErrorCode,
   message = failureMessages[code],
+  options?: ErrorOptions,
 ): WorkshopReviewError {
-  return new WorkshopReviewError(code, message);
+  return new WorkshopReviewError(code, message, options);
 }
 
 export function unwrapReviewPersistence<Value>(
   result: ReviewPersistenceResult<Value>,
 ): Value {
   if (result.ok) return result.value;
-  throw reviewFailure(result.code);
+  throw reviewFailure(result.code, undefined, { cause: result.cause });
 }
 
-export function canReviewPackageType(
+function canReviewPackageType(
   actor: WorkshopActor,
   packageType: 'dlc' | 'mod',
 ): boolean {
@@ -64,7 +65,7 @@ export function allowedReviewPackageTypes(
   ));
 }
 
-export function canReviewSubmission(
+function canReviewSubmission(
   actor: WorkshopActor,
   submission: ReviewSubmissionRead,
 ): boolean {

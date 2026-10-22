@@ -200,7 +200,7 @@ function featuredRowLabel(source: ReadyFeaturedRow['source'], count: number, loc
 function FeaturedRowMarker({ source, count }: Pick<ReadyFeaturedRow, 'source' | 'count'>) {
   const { locale } = useLocale();
   return (
-    <span className="c-character-virtual-grid__featured-label" aria-hidden="true">
+    <span className="c-character-virtual-grid__featured-label c-app-entrance__frame-label" aria-hidden="true">
       <Flame aria-hidden="true" />
       <span className="c-character-virtual-grid__featured-label-text">
         {featuredRowLabel(source, count, locale)}
@@ -211,7 +211,7 @@ function FeaturedRowMarker({ source, count }: Pick<ReadyFeaturedRow, 'source' | 
 
 function FeaturedRowLabelPlaceholder() {
   return (
-    <span className="c-character-virtual-grid__featured-label">
+    <span className="c-character-virtual-grid__featured-label c-app-entrance__frame-label">
       <LoadingSkeleton className="c-skeleton--featured-label" />
     </span>
   );
@@ -276,7 +276,7 @@ const CharacterRowGrid = memo(function CharacterRowGrid({
   return (
     <div className={className} aria-hidden={isLoading ? 'true' : undefined}>
       {isFeatured ? (
-        <div className="c-character-virtual-grid__featured-group"
+        <div className="c-character-virtual-grid__featured-group c-app-entrance__frame"
           role={isLoading ? undefined : 'group'}
           aria-label={isLoading ? undefined : t('featuredCharacterCount', { p0: featuredLabel, p1: featuredSlots })}
           style={{ gridColumn: `span ${featuredSlots}`, '--featured-columns': featuredSlots } as CSSProperties}>
@@ -626,7 +626,7 @@ export function VirtualizedCharacterGrid({
       aria-busy={isFeaturedRowLoading ? 'true' : undefined} style={gridStyle}>
       <div className="c-character-virtual-grid__spacer" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
         {feature && featuredVirtualRow && featuredCharacters.length > 0 ? (
-          <div className="c-character-virtual-grid__featured-group c-character-virtual-grid__featured-group--virtual"
+          <div className="c-character-virtual-grid__featured-group c-character-virtual-grid__featured-group--virtual c-app-entrance__frame"
             role="group" aria-label={t('featuredCharacterCount', { p0: featuredRowLabel(feature.source, featuredCharacters.length, locale), p1: featuredCharacters.length })}
             style={{
               '--featured-columns': featuredCharacters.length,

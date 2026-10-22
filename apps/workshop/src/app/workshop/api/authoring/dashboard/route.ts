@@ -1,6 +1,6 @@
 import {
   getWorkshopAuthoringDashboard,
-} from '../../_lib/authoring-dashboard-read-handler';
+} from '../_lib/dashboard-read-handler';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

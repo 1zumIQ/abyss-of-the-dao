@@ -22,8 +22,9 @@ import {
   createDrizzleWorkshopPackageReleaseModerationPersistence,
 } from './drizzle-release-persistence';
 import {
-  createWorkshopPackageReleaseModerationService,
-} from './release-service';
+  restoreWorkshopPackageRelease,
+  yankWorkshopPackageRelease,
+} from './release-moderation';
 
 const ids = {
   moderator: '019b1022-8a8e-7a86-96e8-3d458ac39a01',
@@ -122,10 +123,22 @@ function service(
   registry: RegistryAvailabilityGovernanceProducer<WorkshopDatabaseTransaction>,
   times: Date[] = [new Date('2026-07-19T03:00:00.000Z')],
 ) {
-  return createWorkshopPackageReleaseModerationService(
-    createDrizzleWorkshopPackageReleaseModerationPersistence(registry),
-    () => times.shift() ?? new Date('2026-07-19T06:00:00.000Z'),
-  );
+  const options = {
+    persistence: createDrizzleWorkshopPackageReleaseModerationPersistence(registry),
+    now: () => times.shift() ?? new Date('2026-07-19T06:00:00.000Z'),
+  };
+  return Object.freeze({
+    yankRelease: (
+      actor: WorkshopActor,
+      transaction: WorkshopDatabaseTransaction,
+      command: unknown,
+    ) => yankWorkshopPackageRelease(actor, transaction, command, options),
+    restoreRelease: (
+      actor: WorkshopActor,
+      transaction: WorkshopDatabaseTransaction,
+      command: unknown,
+    ) => restoreWorkshopPackageRelease(actor, transaction, command, options),
+  });
 }
 
 async function readAuthority() {
@@ -210,6 +223,24 @@ afterEach(async () => {
 });
 
 describe('Drizzle Workshop PackageRelease moderation persistence', () => {
+  it('preserves persisted release state schema failures through the command owner', async () => {
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_package_releases set availability_updated_at = '10000-01-01T00:00:00Z'
+      where release_id = $1
+    `, [ids.release]));
+    await expect(inTransaction((transaction) => service(producer().value).yankRelease(
+      moderator, transaction, yankCommand(),
+    ))).rejects.toMatchObject({
+      code: 'RELEASE_MODERATION_DATA_INTEGRITY_FAILED',
+      cause: {
+        name: 'ZodError', issues: expect.any(Array),
+        packageRecordId: ids.packageRecord, releaseId: ids.release,
+      },
+    });
+    expect((await readAuthority()).yanked_at).toBeNull();
+    expect(await auditCount()).toBe(0);
+  });
+
   it('yanks and restores inside a withdrawn package with atomic audit and producer calls', async () => {
     const registry = producer([
       'release_yanked',

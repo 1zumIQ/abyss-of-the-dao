@@ -1,30 +1,9 @@
-import { fileURLToPath } from 'node:url';
+import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
 
-import { defineConfig } from 'vitest/config';
-
-const serverOnlyMarkerPath = fileURLToPath(
-  import.meta.resolve('@daoyuan/config/testing/server-only'),
-);
-
-export default defineConfig({
-  resolve: {
-    alias: [
-      {
-        find: /^server-only$/u,
-        replacement: serverOnlyMarkerPath,
-      },
-    ],
-  },
+// Card-manifest and dataset regeneration is CPU-bound.
+export default defineDaoyuanVitestConfig({
   test: {
-    clearMocks: true,
     environment: 'node',
-    globals: false,
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
-    // Bound concurrent forks while Turbo runs the other workspace test pools.
-    maxWorkers: '33%',
-    pool: 'forks',
-    // Card-manifest and dataset regeneration is CPU-bound and shares the
-    // machine with other workspace test pools during the root Turbo gate.
-    testTimeout: 30_000,
   },
-});
+}, { heavy: true });

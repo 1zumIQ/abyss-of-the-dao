@@ -1,6 +1,5 @@
 import {
-  AUTH_NO_STORE_HEADERS,
-  authServiceUnavailable,
+  defineAuthRoute,
   fetchDiscordAvatar,
   readAuthSessionRuntimeConfig,
   readRequestSession,
@@ -9,18 +8,19 @@ import {
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(request: Request) {
-  try {
+export const GET = defineAuthRoute({
+  operation: 'read_discord_avatar',
+  async handler(request, { stage }) {
     const config = readAuthSessionRuntimeConfig();
+    stage('read_session');
     const requestSession = await readRequestSession(request, config);
     if (!requestSession?.session.avatarHash) {
-      return new Response(null, { status: requestSession ? 404 : 401, headers: AUTH_NO_STORE_HEADERS });
+      return new Response(null, { status: requestSession ? 404 : 401 });
     }
+    stage('fetch_avatar');
     return await fetchDiscordAvatar({
       id: requestSession.session.id,
       avatarHash: requestSession.session.avatarHash,
     });
-  } catch {
-    return authServiceUnavailable();
-  }
-}
+  },
+});

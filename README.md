@@ -12,7 +12,8 @@ its original language.
 
 The repository uses pnpm workspaces, one lockfile and Turborepo. Cloudflare is
 the default development, build and verification target; explicit Vercel commands
-support the retained Vercel runtime.
+support the retained Wiki, Scripts and Check IP Vercel runtimes. Workshop runs
+only on Cloudflare.
 
 ## Repository structure
 
@@ -62,10 +63,9 @@ filled with development/Preview values.
 ```bash
 pnpm dev                         # All Cloudflare zones; ports 3000–3003
 pnpm dev:cloudflare               # Explicit Cloudflare equivalent
-pnpm dev:vercel                   # All linked Vercel zones
+pnpm dev:vercel                   # Linked Wiki, Scripts and Check IP Vercel zones
 pnpm dev:wiki                     # Wiki only
 pnpm dev:workshop:cloudflare      # Workshop Cloudflare runtime
-pnpm dev:workshop:vercel          # Workshop Vercel runtime
 pnpm dev:scripts                  # Scripts with its zone enabled
 pnpm dev:check-ip                 # Check IP only
 # Optional: DAOYUAN_DEV_PORT_OFFSET=1000 shifts all dev ports/origins (all Cloudflare zones)
@@ -112,7 +112,7 @@ assets and requires no Scripts zone. The command only builds locally. See the
 [creator release runbook](./docs/operations/character-creator-release.md).
 
 `pnpm build` and `pnpm build:cloudflare` build the Cloudflare target;
-`pnpm build:vercel` builds its counterpart. They do not connect Redis, write R2
+`pnpm build:vercel` builds the Wiki, Scripts and Check IP Vercel counterparts. They do not connect Redis, write R2
 or release CDN assets. Vercel Wiki requires explicit nonempty
 `NEXT_PUBLIC_ASSET_CDN_BASE_URL`, including each Preview/Production Project.
 
@@ -145,18 +145,41 @@ pnpm lint
 pnpm test
 pnpm build:cloudflare
 pnpm validate:module-boundaries
+pnpm validate:unused
 pnpm validate:catalog-versions
 pnpm peers check
 ```
+
+`pnpm validate:unused` runs Knip across the workspace graph and fails on unused
+files, exports, types, dependencies and catalog entries; `pnpm check` runs it
+with the other static checks.
+`tooling/verification/code-health/knip.config.ts` declares the entries only
+fixture servers, esbuild builds, Vitest aliases or manual runbooks reach;
+extend it rather than ignoring a finding. Tag an intentional second name for an
+export `@alias`, and an export only a declaration file names `@public`.
+`pnpm validate:unused --fix` removes unused exports and dependency declarations
+for review; then delete the declarations lint reports as unused.
+`pnpm audit:duplicates` reports copy-pasted code with jscpd; it is advisory and
+skips generated output, tests and immutable published manifests.
 
 Run the narrowest relevant checks first. Cloudflare is the current default for
 production artifacts, HTTP and browser verification. Changes crossing workspace,
 build, runtime or deployment boundaries require `pnpm check` and
 `pnpm build:cloudflare` (also root `pnpm build`). Report verification limits.
 Husky pre-commit owns `pnpm check:affected`; pre-push owns `pnpm verify:local`.
+GitHub runs `pnpm check` for pull requests to `dev-cf`.
 The default gate runs full checks, database/schema verification, Cloudflare
 builds and artifact constraints, and Cloudflare HTTP and production browser
 regressions. Wait for final hook exit status; truncated output is not success.
+Its database, resolver and local browser stages are Turbo tasks keyed on the
+sources they exercise, so a stage replays from the shared worktree cache when
+those sources already passed. Shared verification transit keys exclude upstream
+tests. Task inputs exclude README files and agent instructions (`AGENTS.md`,
+`CLAUDE.md`, `.claude/`); product Markdown remains an input.
+The root Cloudflare preview command caches its generated default fixture.
+Setting `DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH` selects the uncached
+external-fixture task, including when that file changes in place. Set
+`TURBO_FORCE=true` to rerun every stage.
 
 Vercel build and artifact checks are opt-in. Set `DAOYUAN_VERIFY_VERCEL=true`
 in the repository root `.env.local` to append them to local verification;
@@ -226,12 +249,18 @@ Root `deploy:wiki:check:preview|production` and `deploy:check-ip:check` are dry
 runs. Their write variants, all other deploy/release commands and pushes require
 explicit authorization; a code-change request does not grant it.
 
-Cloudflare branch ownership is `dev-cf`→Preview and `main-cf`→Production. At the
-recorded topology update, only Wiki/Workshop Preview Workers Builds projects
-were connected to `dev-cf`; Production projects/triggers were not configured.
+`dev-cf` is the GitHub default branch and day-to-day integration trunk. Task PRs
+target `dev-cf`; its configured Wiki/Workshop Workers Builds update Preview.
+For Production, create a release PR from `dev-cf` to `main-cf` for review.
+Merge it after the required checks and explicit Production release authorization.
+The merge triggers the existing Wiki, Workshop and Check IP Production builds
+according to their watch paths. GitHub's default branch and Cloudflare's
+deployment branches are configured independently.
+
 Resolve live deployment topology from checked-in architecture/configuration
-before acting. Historical Vercel auto-builds only `dev`; all three app configs
-disable `main` automatic Production deployment without stopping existing releases.
+and provider readback before acting. Historical Vercel auto-builds only `dev`;
+all three app configs disable `main` automatic Production deployment without
+stopping existing releases.
 
 ## Documentation
 

@@ -13,9 +13,8 @@ import {
   type MaterializedRegistrySnapshot,
 } from '@/modules/registry/server';
 
-import { WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS } from './contracts';
 import {
-  createWorkshopMaterializedRegistryArtifactHttpHandlers,
+  createArtifactHttpHandlers,
 } from './materialized-artifact-runtime-handler';
 
 const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
@@ -193,7 +192,7 @@ function createFixture(overrides: Readonly<{
     url: capabilityUrl,
     validUntil: new Date(observedAt + 300_000).toISOString(),
   }));
-  const handlers = createWorkshopMaterializedRegistryArtifactHttpHandlers({
+  const handlers = createArtifactHttpHandlers({
     environment,
     loadSnapshot,
     loadPrivateFact,
@@ -264,10 +263,10 @@ describe('materialized Registry private artifact HTTP handlers', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('location')).toBeNull();
     expect(response.headers.get(
-      WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS.sha256,
+      'X-Daoyuan-Artifact-SHA256',
     )).toBe(sha('b'));
     expect(response.headers.get(
-      WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS.byteLength,
+      'X-Daoyuan-Artifact-Byte-Length',
     )).toBe('2048');
     await expect(response.text()).resolves.toBe('');
     expect(fixture.signer).not.toHaveBeenCalled();

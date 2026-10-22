@@ -2,7 +2,7 @@ import type {
   LocalPreviewDiagnosticDetailV1,
   LocalPreviewDiagnosticOverlayItemV1,
   LocalPreviewLocatorTitleVariantV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 type LocalPreviewVerdictDiagnosticCode = LocalPreviewDiagnosticOverlayItemV1['code'];
 import type { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
@@ -18,7 +18,7 @@ export const localPreviewDiagnosticCategoryMessageKeys = {
   coverage: "check_coverage",
 } as const;
 
-export const localPreviewDiagnosticMessageKeys = {
+const localPreviewDiagnosticMessageKeys = {
   CARD_MANIFEST_NAME_MISMATCH: {
     title: "character_card_type_cannot_be_verified",
     description: "you_can_still_view_content_but_built_in_components_cannot_be_adjusted_",
@@ -226,6 +226,10 @@ export const localPreviewDiagnosticMessageKeys = {
   EXTERNAL_SCOPE_UNVERIFIED: {
     title: "verify_the_effects_in_sillytavern",
     description: "current_tavern_does_not_provide_complete_regex_plugin_or_runtime_envir",
+  },
+  TAVERN_APPLY_SOURCE_UNVERIFIED: {
+    title: "cannot_save_to_sillytavern_yet",
+    description: "some_workshop_content_in_sillytavern_could_not_be_verified_so_saving_i",
   },
 } as const satisfies Record<LocalPreviewVerdictDiagnosticCode, Readonly<{ title: GraphMessageKey; description: GraphMessageKey }>>;
 

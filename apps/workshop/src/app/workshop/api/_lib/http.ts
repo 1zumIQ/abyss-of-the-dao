@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { z } from 'zod';
+import type { WorkshopIdentityErrorCode } from '@/modules/identity/domain';
 import { WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@/platform/browser-json';
 export { WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@/platform/browser-json';
 
@@ -14,21 +15,116 @@ export const WORKSHOP_API_NO_STORE_HEADERS = Object.freeze({
   ...WORKSHOP_API_RESPONSE_SECURITY_HEADERS,
 } satisfies Readonly<Record<string, string>>);
 
+/** Administration responses are also unreadable from other origins. */
+export const WORKSHOP_ADMIN_API_NO_STORE_HEADERS = Object.freeze({
+  ...WORKSHOP_API_NO_STORE_HEADERS,
+  'Cross-Origin-Resource-Policy': 'same-origin',
+} satisfies Readonly<Record<string, string>>);
+
 export const WORKSHOP_API_JSON_MAX_BYTES = 64 * 1024;
 
 export type WorkshopJsonParseOptions = Readonly<{
   maxBytes?: number;
 }>;
 
-export const workshopApiJsonErrorCodeSchema = z.enum([
+const workshopApiJsonErrorCodeSchema = z.enum([
   'INVALID_REQUEST',
   'PAYLOAD_TOO_LARGE',
   'UNSUPPORTED_MEDIA_TYPE',
 ]);
 
-export type WorkshopApiJsonErrorCode = z.infer<
+type WorkshopApiJsonErrorCode = z.infer<
   typeof workshopApiJsonErrorCodeSchema
 >;
+
+export const workshopApiTransportErrorCodeSchema = z.union([
+  workshopApiJsonErrorCodeSchema,
+  z.enum([
+    'AUTHENTICATION_REQUIRED',
+    'FORBIDDEN',
+    'NOT_FOUND',
+    'SERVICE_UNAVAILABLE',
+  ]),
+]);
+
+export type WorkshopApiTransportErrorCode = z.infer<
+  typeof workshopApiTransportErrorCodeSchema
+>;
+
+export type WorkshopApiErrorMapping = Readonly<{
+  message: string;
+  status: number;
+}>;
+
+export type WorkshopApiTransportErrors = Readonly<Record<
+  WorkshopApiTransportErrorCode,
+  WorkshopApiErrorMapping
+>>;
+
+export const WORKSHOP_API_TRANSPORT_ERROR_STATUSES = Object.freeze({
+  INVALID_REQUEST: 400,
+  PAYLOAD_TOO_LARGE: 413,
+  UNSUPPORTED_MEDIA_TYPE: 415,
+  AUTHENTICATION_REQUIRED: 401,
+  FORBIDDEN: 403,
+  NOT_FOUND: 404,
+  SERVICE_UNAVAILABLE: 503,
+} as const satisfies Record<WorkshopApiTransportErrorCode, number>);
+
+/**
+ * Builds an area's transport error table in the shared wording for `subject`;
+ * `messages` keeps the wording an area shipped differently.
+ */
+export function workshopApiTransportErrors(
+  subject: string,
+  messages: Readonly<Partial<Record<WorkshopApiTransportErrorCode, string>>> = {},
+): WorkshopApiTransportErrors {
+  const defaults: Readonly<Record<WorkshopApiTransportErrorCode, string>> = {
+    INVALID_REQUEST: `The Workshop ${subject} request is invalid`,
+    PAYLOAD_TOO_LARGE: `The Workshop ${subject} request is too large`,
+    UNSUPPORTED_MEDIA_TYPE: `The Workshop ${subject} request media type is not supported`,
+    AUTHENTICATION_REQUIRED: 'A verified Discord session is required',
+    FORBIDDEN: `The Workshop ${subject} operation is not permitted`,
+    NOT_FOUND: `The requested Workshop ${subject} endpoint does not exist`,
+    SERVICE_UNAVAILABLE: `The Workshop ${subject} service is temporarily unavailable`,
+  };
+  const mapping = (code: WorkshopApiTransportErrorCode) => Object.freeze({
+    message: messages[code] ?? defaults[code],
+    status: WORKSHOP_API_TRANSPORT_ERROR_STATUSES[code],
+  });
+  return Object.freeze({
+    INVALID_REQUEST: mapping('INVALID_REQUEST'),
+    PAYLOAD_TOO_LARGE: mapping('PAYLOAD_TOO_LARGE'),
+    UNSUPPORTED_MEDIA_TYPE: mapping('UNSUPPORTED_MEDIA_TYPE'),
+    AUTHENTICATION_REQUIRED: mapping('AUTHENTICATION_REQUIRED'),
+    FORBIDDEN: mapping('FORBIDDEN'),
+    NOT_FOUND: mapping('NOT_FOUND'),
+    SERVICE_UNAVAILABLE: mapping('SERVICE_UNAVAILABLE'),
+  });
+}
+
+/** Resolves area codes before transport codes; anything else is unavailable. */
+export function workshopApiErrorMapping(
+  code: string,
+  areaErrors: Readonly<Partial<Record<string, WorkshopApiErrorMapping>>>,
+  transportErrors: WorkshopApiTransportErrors,
+): WorkshopApiErrorMapping {
+  return areaErrors[code]
+    ?? transportErrors[code as WorkshopApiTransportErrorCode]
+    ?? transportErrors.SERVICE_UNAVAILABLE;
+}
+
+/**
+ * Maps a session failure to its transport code. Administration APIs hide
+ * banned profiles instead, through workshopAdministrationAccessHttpErrorCode.
+ */
+export function workshopApiIdentityErrorCode(
+  code: WorkshopIdentityErrorCode,
+): 'AUTHENTICATION_REQUIRED' | 'FORBIDDEN' | null {
+  if (code === 'AUTHENTICATION_REQUIRED') return 'AUTHENTICATION_REQUIRED';
+  if (code === 'PROFILE_BANNED' || code === 'FORBIDDEN') return 'FORBIDDEN';
+  return null;
+}
 
 export type ParsedWorkshopJson<Value> =
   | Readonly<{ ok: true; value: Value }>
@@ -155,6 +251,19 @@ export async function parseWorkshopJson<Value>(
 const emptyQueryParametersSchema = z.array(
   z.tuple([z.string(), z.string()]),
 ).max(0);
+
+/** Parses dynamic route parameters; an invalid or unavailable value is null. */
+export async function readWorkshopRouteParameters<Parameters>(
+  params: Promise<unknown>,
+  schema: z.ZodType<Parameters>,
+): Promise<Parameters | null> {
+  try {
+    const parsed = schema.safeParse(await params);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
 
 export function hasNoQueryParameters(request: Request): boolean {
   return emptyQueryParametersSchema.safeParse(

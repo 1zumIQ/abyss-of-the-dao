@@ -6,8 +6,8 @@ import {
 } from '#test/pglite-database';
 
 import {
-  createDrizzleWorkshopOperatorRoleGrantPersistence,
-} from './drizzle-publisher-administration';
+  createDrizzleOperatorRoleGrantPersistence,
+} from './publisher-administration/drizzle-persistence';
 import {
   createWorkshopOperatorRoleGrantService,
   WORKSHOP_OPERATOR_ROLE_GRANT_REASON,
@@ -100,7 +100,7 @@ describe('Drizzle Workshop operator role grants', () => {
       secondRoleGrantId,
     ][Symbol.iterator]();
     const service = createWorkshopOperatorRoleGrantService(
-      createDrizzleWorkshopOperatorRoleGrantPersistence(),
+      createDrizzleOperatorRoleGrantPersistence(),
       () => ids.next().value!,
       () => occurredAt,
     );
@@ -197,7 +197,7 @@ describe('Drizzle Workshop operator role grants', () => {
   it('refuses operator grants before the one-time admin bootstrap', async () => {
     const { database, execute } = await createHarness(false);
     const service = createWorkshopOperatorRoleGrantService(
-      createDrizzleWorkshopOperatorRoleGrantPersistence(),
+      createDrizzleOperatorRoleGrantPersistence(),
     );
 
     await expect(execute(

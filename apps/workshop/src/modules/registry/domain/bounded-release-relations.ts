@@ -1,13 +1,13 @@
 import { z } from 'zod';
 
-import { compareBinaryText } from '@/modules/resolution/domain';
+import { compareBinaryText } from '@/modules/resolution/domain/graph';
 
 import {
   MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
   publicReleaseRelationItemSchemaV1,
 } from './contracts';
 
-export const boundedReleaseRelationItemsSchemaV1 = z.array(
+const boundedReleaseRelationItemsSchemaV1 = z.array(
   publicReleaseRelationItemSchemaV1,
 ).max(MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS).superRefine((items, context) => {
   const targetIds = new Set<string>();
@@ -66,7 +66,7 @@ export const boundedReleaseRelationsSchemaV1 = z.object({
   }
 });
 
-export type BoundedReleaseRelationsV1 = z.infer<
+type BoundedReleaseRelationsV1 = z.infer<
   typeof boundedReleaseRelationsSchemaV1
 >;
 

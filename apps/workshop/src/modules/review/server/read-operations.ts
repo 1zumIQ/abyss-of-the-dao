@@ -24,16 +24,20 @@ import type {
 } from '@/modules/validation/server/catalog';
 
 import {
+  createDrizzleWorkshopContentDiffBaselinePort,
+  createReviewDiff,
+  createReviewDiffMetadata,
+} from '@/modules/content-diff/server';
+
+import {
   resolveSubmissionPublicationCandidate,
 } from './current-publication-policy';
-import { createReviewDiff, createReviewDiffMetadata } from './diff-engine';
 import { createDrizzleWorkshopReviewReadPersistence } from './drizzle-read-persistence';
 import type {
   ReviewBaselinePort,
   ReviewSubmissionRead,
   WorkshopReviewReadPersistence,
 } from './persistence';
-import { createDrizzleWorkshopReviewBaselinePort } from './release-baseline';
 import {
   allowedReviewPackageTypes,
   canReadSubmissionDiff,
@@ -50,7 +54,7 @@ import {
   projectReviewSubmissionSectionTransport,
 } from './transport';
 
-export type WorkshopReviewReadOperations<Transaction> = Readonly<{
+type WorkshopReviewReadOperations<Transaction> = Readonly<{
   listQueue: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -97,7 +101,7 @@ export type WorkshopReviewReadOperations<Transaction> = Readonly<{
   ) => Promise<SubmissionRejectionReadModelV1>;
 }>;
 
-export type CreateWorkshopReviewReadOperationsOptions<Transaction> = Readonly<{
+type CreateWorkshopReviewReadOperationsOptions<Transaction> = Readonly<{
   persistence: WorkshopReviewReadPersistence<Transaction>;
   baseline: ReviewBaselinePort<Transaction>;
   catalog: WorkshopValidationCatalogPort<Transaction>;
@@ -176,8 +180,8 @@ export function createWorkshopReviewReadOperations<Transaction>(
           submission.content,
           submission.validationSnapshot.trustedCatalog.data,
         );
-      } catch {
-        throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED');
+      } catch (cause) {
+        throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED', undefined, { cause });
       }
       const report = submission.validationReportEnvelope.data;
       const staleReasons: Array<'ruleset_changed' | 'catalog_changed'> = [];
@@ -280,7 +284,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
 
 export const workshopReviewReadOperations = createWorkshopReviewReadOperations({
   persistence: createDrizzleWorkshopReviewReadPersistence(),
-  baseline: createDrizzleWorkshopReviewBaselinePort(),
+  baseline: createDrizzleWorkshopContentDiffBaselinePort(),
   catalog: createDrizzleWorkshopValidationCatalogPort(),
   currentRulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
 });

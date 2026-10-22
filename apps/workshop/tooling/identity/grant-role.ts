@@ -11,7 +11,7 @@ import type * as NextEnv from '@next/env';
 import { publisherIdSchema } from '@/modules/content/domain';
 import { workshopRoleSchema, type WorkshopRole } from '@/modules/identity/domain';
 import {
-  createDrizzleWorkshopOperatorRoleGrantPersistence,
+  createDrizzleOperatorRoleGrantPersistence,
   createWorkshopOperatorRoleGrantService,
   type WorkshopOperatorRoleGrantOutcome,
 } from '@/modules/identity/server';
@@ -101,7 +101,7 @@ export async function runWorkshopRoleGrant(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): Promise<WorkshopOperatorRoleGrantOutcome> {
   const service = createWorkshopOperatorRoleGrantService(
-    createDrizzleWorkshopOperatorRoleGrantPersistence(),
+    createDrizzleOperatorRoleGrantPersistence(),
   );
   return withWorkshopDb(
     (database) => database.transaction((transaction) => service.grantRole(transaction, {
@@ -109,7 +109,7 @@ export async function runWorkshopRoleGrant(
       role: options.role,
       targetPublisherId: options.targetPublisherId,
     })),
-    { ...environment, VERCEL_ENV: options.environment },
+    { ...environment, DAOYUAN_ENVIRONMENT: options.environment },
   );
 }
 

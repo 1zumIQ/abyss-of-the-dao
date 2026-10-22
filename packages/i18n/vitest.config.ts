@@ -1,9 +1,8 @@
-import { defineConfig } from 'vitest/config';
+import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
 
-export default defineConfig({
+export default defineDaoyuanVitestConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
-    restoreMocks: true,
   },
 });

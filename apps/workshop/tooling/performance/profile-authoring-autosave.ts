@@ -20,7 +20,7 @@ import {
   createDrizzleProfilePersistence,
   createWorkshopIdentityService,
   createWorkshopRequestIdentity,
-  commitWorkshopProfileMutation,
+  runCommittedWorkshopMutation,
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
 } from '@/modules/identity/server';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
@@ -139,55 +139,52 @@ async function main(): Promise<void> {
     });
     const request = await createRequest();
     const environmentValues = environment();
-    await requestIdentity.withMutationActor(
+    await runCommittedWorkshopMutation(
+      requestIdentity,
       request,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await createWorkshopPackageDraft(actor, transaction, 'mod', {
-          schemaVersion: 1,
-          data: {
-            clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac39600',
-            displayName: 'Autosave Profile',
-            slug: 'autosave_profile',
-          },
-        }, generateAuthoringId),
-      ),
+      (actor, transaction) => createWorkshopPackageDraft(actor, transaction, 'mod', {
+        schemaVersion: 1,
+        data: {
+          clientRequestId: '019b1022-8a8e-7a86-96e8-3d458ac39600',
+          displayName: 'Autosave Profile',
+          slug: 'autosave_profile',
+        },
+      }, generateAuthoringId),
       environmentValues,
     );
 
     let revision = 0;
     for (let index = 0; index < styleCount; index += 1) {
-      const saved = (await requestIdentity.withMutationActor(
+      const saved = await runCommittedWorkshopMutation(
+        requestIdentity,
         request,
-        async (actor, transaction) => commitWorkshopProfileMutation(
-          await createWorkshopDraftStyle(actor, transaction, {
-            schemaVersion: 1,
-            data: {
-              draftId,
-              expectedRevision: revision,
-              path: `assets/profile-${String(index).padStart(2, '0')}.css`,
-              content: 's'.repeat(styleBytes),
-            },
-          }, sectionMutationOptions),
-        ),
-        environmentValues,
-      )).result;
-      revision = saved.revision;
-    }
-    const created = (await requestIdentity.withMutationActor(
-      request,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await createWorkshopDraftEntry(actor, transaction, {
+        (actor, transaction) => createWorkshopDraftStyle(actor, transaction, {
           schemaVersion: 1,
           data: {
             draftId,
             expectedRevision: revision,
-            type: 'worldbook',
-            label: 'Profile entry',
+            path: `assets/profile-${String(index).padStart(2, '0')}.css`,
+            content: 's'.repeat(styleBytes),
           },
         }, sectionMutationOptions),
-      ),
+        environmentValues,
+      );
+      revision = saved.revision;
+    }
+    const created = await runCommittedWorkshopMutation(
+      requestIdentity,
+      request,
+      (actor, transaction) => createWorkshopDraftEntry(actor, transaction, {
+        schemaVersion: 1,
+        data: {
+          draftId,
+          expectedRevision: revision,
+          type: 'worldbook',
+          label: 'Profile entry',
+        },
+      }, sectionMutationOptions),
       environmentValues,
-    )).result;
+    );
     revision = created.revision;
     const blankEntry = createDraftEntry(
       createBlankAuthoringDraft('Autosave Profile'),
@@ -199,27 +196,25 @@ async function main(): Promise<void> {
     ).draft.entries[entryId];
     if (!blankEntry) throw new Error('Profile entry fixture was not created');
     let currentEntry = withEntryContent(blankEntry, 'e'.repeat(entryBytes));
-    let saved = (await requestIdentity.withMutationActor(
+    let saved = await runCommittedWorkshopMutation(
+      requestIdentity,
       request,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await updateWorkshopDraftEntry(actor, transaction, {
-          schemaVersion: 1,
-          data: { draftId, expectedRevision: revision, entryId, entry: currentEntry },
-        }, sectionMutationOptions),
-      ),
+      (actor, transaction) => updateWorkshopDraftEntry(actor, transaction, {
+        schemaVersion: 1,
+        data: { draftId, expectedRevision: revision, entryId, entry: currentEntry },
+      }, sectionMutationOptions),
       environmentValues,
-    )).result;
+    );
     revision = saved.revision;
-    saved = (await requestIdentity.withMutationActor(
+    saved = await runCommittedWorkshopMutation(
+      requestIdentity,
       request,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await updateWorkshopDraftReadme(actor, transaction, {
-          schemaVersion: 1,
-          data: { draftId, expectedRevision: revision, readme: 'r'.repeat(readmeBytes) },
-        }, sectionMutationOptions),
-      ),
+      (actor, transaction) => updateWorkshopDraftReadme(actor, transaction, {
+        schemaVersion: 1,
+        data: { draftId, expectedRevision: revision, readme: 'r'.repeat(readmeBytes) },
+      }, sectionMutationOptions),
       environmentValues,
-    )).result;
+    );
     revision = saved.revision;
 
     const fixturePayloadBytes = saved.payloadBytes;
@@ -228,20 +223,19 @@ async function main(): Promise<void> {
       const startedAt = performance.now();
       try {
         if (operation === 'readme') {
-          const result = (await requestIdentity.withMutationActor(
+          const result = await runCommittedWorkshopMutation(
+            requestIdentity,
             request,
-            async (actor, transaction) => commitWorkshopProfileMutation(
-              await updateWorkshopDraftReadme(actor, transaction, {
-                schemaVersion: 1,
-                data: {
-                  draftId,
-                  expectedRevision: revision,
-                  readme: (variant % 2 === 0 ? 'r' : 'q').repeat(readmeBytes),
-                },
-              }, sectionMutationOptions),
-            ),
+            (actor, transaction) => updateWorkshopDraftReadme(actor, transaction, {
+              schemaVersion: 1,
+              data: {
+                draftId,
+                expectedRevision: revision,
+                readme: (variant % 2 === 0 ? 'r' : 'q').repeat(readmeBytes),
+              },
+            }, sectionMutationOptions),
             environmentValues,
-          )).result;
+          );
           revision = result.revision;
           return;
         }
@@ -249,16 +243,15 @@ async function main(): Promise<void> {
           currentEntry,
           (variant % 2 === 0 ? 'e' : 'f').repeat(entryBytes),
         );
-        const result = (await requestIdentity.withMutationActor(
+        const result = await runCommittedWorkshopMutation(
+          requestIdentity,
           request,
-          async (actor, transaction) => commitWorkshopProfileMutation(
-            await updateWorkshopDraftEntry(actor, transaction, {
-              schemaVersion: 1,
-              data: { draftId, expectedRevision: revision, entryId, entry: currentEntry },
-            }, sectionMutationOptions),
-          ),
+          (actor, transaction) => updateWorkshopDraftEntry(actor, transaction, {
+            schemaVersion: 1,
+            data: { draftId, expectedRevision: revision, entryId, entry: currentEntry },
+          }, sectionMutationOptions),
           environmentValues,
-        )).result;
+        );
         revision = result.revision;
       } finally {
         record(operation, 'request-total', performance.now() - startedAt);

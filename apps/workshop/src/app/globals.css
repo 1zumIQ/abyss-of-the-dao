@@ -17,6 +17,9 @@
 @import "@daoyuan/notifications/notification-center.css";
 @import "@daoyuan/ui/account-settings-dialog.css";
 @import "@daoyuan/ui/legal-consent.css";
+@import "@daoyuan/ui/state-panel.css";
+@import "@daoyuan/ui/diagnostics.css";
+@import "@daoyuan/catalog/embed/ui/status.css";
 @import "@daoyuan/ui/mobile-shell.css";
 @import "../modules/shell/ui/workshop-overlay.css";
 @import "../modules/shell/ui/primitives.css";

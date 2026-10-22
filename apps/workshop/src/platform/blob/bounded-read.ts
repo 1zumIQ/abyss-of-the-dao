@@ -5,8 +5,13 @@ import type { WorkshopBlobRead } from './port';
 export class WorkshopBlobReadLimitError extends Error {
   readonly code = 'WORKSHOP_BLOB_READ_LIMIT_EXCEEDED';
 
-  constructor(readonly maximumSizeInBytes: number) {
-    super('Workshop Blob exceeds the permitted read size');
+  constructor(
+    readonly maximumSizeInBytes: number,
+    readonly declaredSizeInBytes: number,
+    readonly bytesRead: number,
+    options?: ErrorOptions,
+  ) {
+    super('Workshop Blob exceeds the permitted read size', options);
     this.name = 'WorkshopBlobReadLimitError';
   }
 }
@@ -14,8 +19,8 @@ export class WorkshopBlobReadLimitError extends Error {
 export class WorkshopBlobReadIntegrityError extends Error {
   readonly code = 'WORKSHOP_BLOB_READ_SIZE_MISMATCH';
 
-  constructor() {
-    super('Workshop Blob size does not match its metadata');
+  constructor(readonly declaredSizeInBytes?: number, readonly bytesRead?: number, options?: ErrorOptions) {
+    super('Workshop Blob size does not match its metadata', options);
     this.name = 'WorkshopBlobReadIntegrityError';
   }
 }
@@ -34,7 +39,7 @@ export async function readWorkshopBlobWithinLimit(
   assertMaximumSize(maximumSizeInBytes);
   if (blob.metadata.size > maximumSizeInBytes) {
     await blob.stream.cancel();
-    throw new WorkshopBlobReadLimitError(maximumSizeInBytes);
+    throw new WorkshopBlobReadLimitError(maximumSizeInBytes, blob.metadata.size, 0);
   }
 
   const reader = blob.stream.getReader();
@@ -47,7 +52,7 @@ export async function readWorkshopBlobWithinLimit(
       byteLength += value.byteLength;
       if (byteLength > maximumSizeInBytes) {
         await reader.cancel();
-        throw new WorkshopBlobReadLimitError(maximumSizeInBytes);
+        throw new WorkshopBlobReadLimitError(maximumSizeInBytes, blob.metadata.size, byteLength);
       }
       chunks.push(Buffer.from(value));
     }
@@ -56,7 +61,7 @@ export async function readWorkshopBlobWithinLimit(
   }
 
   if (byteLength !== blob.metadata.size) {
-    throw new WorkshopBlobReadIntegrityError();
+    throw new WorkshopBlobReadIntegrityError(blob.metadata.size, byteLength);
   }
   return Buffer.concat(chunks, byteLength);
 }

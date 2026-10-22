@@ -24,7 +24,7 @@ function createKey(): Readonly<{ privateSeed: string; publicKey: string }> {
 const active = createKey();
 const retained = createKey();
 const environment = {
-  VERCEL_ENV: 'preview',
+  DAOYUAN_ENVIRONMENT: 'preview',
   [WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.signingKeyring]: JSON.stringify({
     schemaVersion: 1,
     data: {

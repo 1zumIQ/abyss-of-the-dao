@@ -47,8 +47,3 @@ export function getWorkshopPublicationWorkflowStepService():
   stepService ??= createWorkshopPublicationWorkflowStepRuntime();
   return stepService;
 }
-
-export {
-  createWorkshopPublicationCleanupRuntime,
-  getWorkshopPublicationCleanupService,
-} from './cleanup-runtime';

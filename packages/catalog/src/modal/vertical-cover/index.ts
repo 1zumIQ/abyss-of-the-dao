@@ -45,14 +45,14 @@ function getMobileModalMediaQueryList(): MediaQueryList | undefined {
   return window.matchMedia(MOBILE_MODAL_QUERY);
 }
 
-export function isModalVerticalCoverViewport(): boolean {
+function isModalVerticalCoverViewport(): boolean {
   const mediaQueryList = getMobileModalMediaQueryList();
   if (mediaQueryList) return mediaQueryList.matches;
   return typeof window !== 'undefined'
     && window.innerWidth <= MOBILE_MODAL_FALLBACK_MAX_WIDTH;
 }
 
-export function subscribeToModalVerticalCoverViewport(
+function subscribeToModalVerticalCoverViewport(
   onStoreChange: () => void,
 ): () => void {
   const mediaQueryList = getMobileModalMediaQueryList();
@@ -66,7 +66,7 @@ export function subscribeToModalVerticalCoverViewport(
   return () => mediaQueryList.removeEventListener('change', onStoreChange);
 }
 
-export function getModalVerticalCoverServerSnapshot(): boolean {
+function getModalVerticalCoverServerSnapshot(): boolean {
   return false;
 }
 

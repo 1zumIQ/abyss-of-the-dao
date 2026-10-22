@@ -1,16 +1,19 @@
 import 'server-only';
 
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import type {
-  NotificationContent,
-  NotificationDetails,
-  NotificationErrorCode,
-  NotificationPoll,
-  NotificationPollDetails,
-  NotificationRankedOption,
-  NotificationReadStage,
-  NotificationSummary,
-  VoteNotificationCommand,
+import { z } from 'zod';
+import {
+  compareNotificationReminderFacts,
+  type NotificationContent,
+  type NotificationDetails,
+  type NotificationErrorCode,
+  type NotificationPoll,
+  type NotificationPollDetails,
+  type NotificationRankedOption,
+  type NotificationReadStage,
+  type NotificationReminderFacts,
+  type NotificationSummary,
+  type VoteNotificationCommand,
 } from '@daoyuan/notifications/contracts';
 import type {
   NotificationDiscoveryMetadata,
@@ -20,9 +23,19 @@ import type {
 } from '@/modules/notifications/server/contracts';
 
 export class NotificationDomainError extends Error {
-  constructor(readonly code: NotificationErrorCode) {
-    super(code);
+  constructor(readonly code: NotificationErrorCode, options?: ErrorOptions) {
+    super(code, options);
     this.name = 'NotificationDomainError';
+  }
+}
+
+/** Only caller input is an expected rejection; storage and RPC decoding failures must escape. */
+export function decodeNotificationRequest<Result>(codec: Readonly<{ decode(input: unknown): Result }>, input: unknown): Result {
+  try {
+    return codec.decode(input);
+  } catch (error) {
+    if (error instanceof z.ZodError) throw new NotificationDomainError('INVALID_REQUEST', { cause: error });
+    throw error;
   }
 }
 
@@ -207,22 +220,24 @@ export function createNotificationDetails(
 
 type ReminderMetadata = Pick<NotificationDiscoveryMetadata, 'id' | 'publishedAt' | 'closesAt'>;
 
-/** Open polls, other unread, then read; reminder time and ID order each tier. */
+/** Orders discovery metadata by the shared reminder order for one reader's read stages. */
 export function compareNotificationReminders(
   left: ReminderMetadata,
   right: ReminderMetadata,
   now: number,
   readStages: ReadonlyMap<string, NotificationLastReadStage>,
 ): number {
-  const rank = (metadata: ReminderMetadata) => {
+  const facts = (metadata: ReminderMetadata): NotificationReminderFacts => {
     const stage = getNotificationStage(metadata, now);
-    // Validated notification content gives a deadline only to voting notices.
-    const tier = metadata.closesAt !== null && stage === 1 ? 0 : (readStages.get(metadata.id) ?? 0) < stage ? 1 : 2;
-    return { tier, reminderAt: stage === 2 ? metadata.closesAt ?? metadata.publishedAt : metadata.publishedAt };
+    return {
+      id: metadata.id,
+      // Validated notification content gives a deadline only to voting notices.
+      voting: metadata.closesAt !== null,
+      stage,
+      unread: (readStages.get(metadata.id) ?? 0) < stage,
+      publishedAt: metadata.publishedAt,
+      closesAt: metadata.closesAt,
+    };
   };
-  const leftRank = rank(left);
-  const rightRank = rank(right);
-  return leftRank.tier - rightRank.tier
-    || rightRank.reminderAt - leftRank.reminderAt
-    || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
+  return compareNotificationReminderFacts(facts(left), facts(right));
 }

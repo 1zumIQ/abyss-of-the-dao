@@ -36,7 +36,7 @@ export const REGISTRY_CANONICAL_JSON_CONTENT_TYPE = 'application/json' as const;
 
 type RegistryPublishedObjectKind = 'index' | 'release-document' | 'opening-directory';
 
-export type RegistryImmutableObjectPublicationFailure =
+type RegistryImmutableObjectPublicationFailure =
   | 'invalid-canonical-input'
   | 'unauthenticated-pathname'
   | 'provider-write-invalid'
@@ -48,13 +48,13 @@ export type RegistryImmutableObjectPublicationFailure =
 export class RegistryImmutableObjectPublicationError extends Error {
   readonly code = 'REGISTRY_IMMUTABLE_OBJECT_PUBLICATION_FAILED' as const;
 
-  constructor(readonly reason: RegistryImmutableObjectPublicationFailure) {
-    super(`Registry immutable object publication failed: ${reason}`);
+  constructor(readonly reason: RegistryImmutableObjectPublicationFailure, options?: ErrorOptions) {
+    super(`Registry immutable object publication failed: ${reason}`, options);
     this.name = 'RegistryImmutableObjectPublicationError';
   }
 }
 
-export type RegistryImmutableObjectDestinationV1 = Readonly<{
+type RegistryImmutableObjectDestinationV1 = Readonly<{
   pathname: ServerOwnedBlobPathname;
   url: string;
   downloadUrl: string;
@@ -64,7 +64,7 @@ export type RegistryImmutableObjectDestinationV1 = Readonly<{
   cacheControl: string;
 }>;
 
-export type PublishedRegistryImmutableObjectV1 = Readonly<{
+type PublishedRegistryImmutableObjectV1 = Readonly<{
   kind: RegistryPublishedObjectKind;
   disposition: 'created' | 'replayed';
   identity: Readonly<{
@@ -74,14 +74,14 @@ export type PublishedRegistryImmutableObjectV1 = Readonly<{
   destination: RegistryImmutableObjectDestinationV1;
 }>;
 
-export type PublishRegistryIndexObjectV1Input = Readonly<{
+type PublishRegistryIndexObjectV1Input = Readonly<{
   store: WorkshopBlobStorePort<'public'>;
   pathname: ServerOwnedBlobPathname;
   verifiedIndex: VerifiedRegistryIndex;
   signal?: AbortSignal;
 }>;
 
-export type PublishReleaseDocumentObjectV1Input = Readonly<{
+type PublishReleaseDocumentObjectV1Input = Readonly<{
   store: WorkshopBlobStorePort<'public'>;
   pathname: ServerOwnedBlobPathname;
   verifiedDocument: VerifiedRegistryCanonicalWireBytes<ReleaseDocumentPersistedWire>;
@@ -116,8 +116,8 @@ type PreparedRegistryObjectV1 =
   | PreparedReleaseDocumentObjectV1
   | Readonly<{ kind: 'opening-directory'; pathname: ServerOwnedBlobPathname; verified: VerifiedOpeningDirectoryV1; maximumReadBytes: number; verifyReadback: (bytes: Uint8Array) => Promise<VerifiedOpeningDirectoryV1> }>;
 
-function fail(reason: RegistryImmutableObjectPublicationFailure): never {
-  throw new RegistryImmutableObjectPublicationError(reason);
+function fail(reason: RegistryImmutableObjectPublicationFailure, cause?: unknown): never {
+  throw new RegistryImmutableObjectPublicationError(reason, { cause });
 }
 
 function canonicalIdentityMatches(
@@ -157,7 +157,7 @@ async function prepareRegistryIndex(
     });
   } catch (error) {
     if (error instanceof RegistryImmutableObjectPublicationError) throw error;
-    return fail('invalid-canonical-input');
+    return fail('invalid-canonical-input', error);
   }
 }
 
@@ -207,7 +207,7 @@ async function prepareReleaseDocument(
     });
   } catch (error) {
     if (error instanceof RegistryImmutableObjectPublicationError) throw error;
-    return fail('invalid-canonical-input');
+    return fail('invalid-canonical-input', error);
   }
 }
 
@@ -307,7 +307,7 @@ async function verifyReadback(
     }
   } catch (error) {
     if (error instanceof RegistryImmutableObjectPublicationError) throw error;
-    return fail('readback-content-invalid');
+    return fail('readback-content-invalid', error);
   }
 
   return Object.freeze({
@@ -340,7 +340,7 @@ async function publishPreparedObject(
   } catch (error) {
     putFailure = error instanceof Error
       ? error
-      : new Error('Registry immutable Blob write failed');
+      : new Error('Registry immutable Blob write failed', { cause: error });
   }
 
   if (written !== undefined && !writeMatches(written, prepared.pathname)) {
@@ -369,7 +369,7 @@ async function publishPreparedObject(
       }
     } catch (error) {
       if (error instanceof RegistryImmutableObjectPublicationError) throw error;
-      return fail('readback-content-invalid');
+      return fail('readback-content-invalid', error);
     }
     return Object.freeze({
       kind: prepared.kind,

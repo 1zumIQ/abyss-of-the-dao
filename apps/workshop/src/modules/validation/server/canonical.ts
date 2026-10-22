@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { timingSafeEqual } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { sql, type SQL } from 'drizzle-orm';
@@ -17,10 +17,13 @@ import {
   completedValidationExecutionReportSchemaV1,
   failedValidationExecutionReportSchemaV1,
   validationSnapshotEnvelopeSchemaV2,
+  validationSnapshotMatchesRowLineage,
   type SubmissionContentDataV2,
   type ValidationExecutionReportDataV1,
   type ValidationSnapshotDataV2,
+  type ValidationSnapshotRelationalLineage,
 } from '@/modules/validation/domain';
+import { canonicalJsonIdentity } from '@/platform/canonical-hash';
 import { workshopValidationSnapshots } from '@/platform/database/schema/validation';
 
 import { deepFreeze } from './deep-freeze';
@@ -31,7 +34,7 @@ export class ValidationCanonicalError extends Error {
     | 'SNAPSHOT_PAYLOAD_BYTES_MISMATCH'
     | 'SNAPSHOT_LINEAGE_MISMATCH'
     | 'REPORT_HASH_MISMATCH'
-    | 'SNAPSHOT_HASH_MISMATCH') {
+    | 'SNAPSHOT_HASH_MISMATCH', options?: ErrorOptions) {
     super(code === 'CATALOG_HASH_MISMATCH'
       ? 'Validation snapshot does not match its trusted catalog hash'
       : code === 'SNAPSHOT_PAYLOAD_BYTES_MISMATCH'
@@ -40,7 +43,7 @@ export class ValidationCanonicalError extends Error {
           ? 'Validation snapshot does not match its relational lineage'
         : code === 'REPORT_HASH_MISMATCH'
           ? 'Validation report hash does not match its canonical content'
-          : 'Validation snapshot hash does not match its canonical content');
+          : 'Validation snapshot hash does not match its canonical content', options);
     this.name = 'ValidationCanonicalError';
   }
 }
@@ -49,11 +52,8 @@ export function sha256CanonicalJson(value: unknown): Readonly<{
   canonicalJson: string;
   sha256: string;
 }> {
-  const canonicalJson = requireCanonicalJson(value);
-  return Object.freeze({
-    canonicalJson,
-    sha256: createHash('sha256').update(canonicalJson, 'utf8').digest('hex'),
-  });
+  const { canonicalJson, sha256 } = canonicalJsonIdentity(value);
+  return Object.freeze({ canonicalJson, sha256 });
 }
 
 function equalHash(actual: string, expected: string): boolean {
@@ -63,7 +63,7 @@ function equalHash(actual: string, expected: string): boolean {
     && timingSafeEqual(actualBytes, expectedBytes);
 }
 
-export type EncodedValidationSnapshot = Readonly<{
+type EncodedValidationSnapshot = Readonly<{
   envelope: typeof validationSnapshotEnvelopeSchemaV2['_output'];
   canonicalJson: string;
   snapshotHash: string;
@@ -169,7 +169,7 @@ export type ValidationSnapshotIdentity = z.infer<typeof validationSnapshotIdenti
  * snapshot row's own relational columns without a name collision: `envelope*`
  * names the copy inside the envelope, `snapshot*` names the row column.
  */
-export type ValidationSnapshotIdentityRowKey =
+type ValidationSnapshotIdentityRowKey =
   `envelope${Capitalize<keyof ValidationSnapshotIdentity & string>}`;
 
 type ValidationSnapshotIdentityField = Readonly<{
@@ -193,7 +193,7 @@ function identityRowKey(
   return `envelope${capitalized}` as ValidationSnapshotIdentityRowKey;
 }
 
-export type ValidationSnapshotIdentitySelection = Readonly<
+type ValidationSnapshotIdentitySelection = Readonly<
   Record<ValidationSnapshotIdentityRowKey, SQL<unknown>>
 >;
 
@@ -222,19 +222,11 @@ export function decodeValidationSnapshotIdentity(
     validationSnapshotIdentityFields.map(({ key, rowKey }) => [key, row[rowKey]]),
   ));
   if (!parsed.success) {
-    throw new ValidationCanonicalError('SNAPSHOT_LINEAGE_MISMATCH');
+    throw new ValidationCanonicalError('SNAPSHOT_LINEAGE_MISMATCH', { cause: parsed.error });
   }
   return parsed.data;
 }
 
-/** The snapshot row's own lineage columns, of which the envelope carries a copy. */
-export type ValidationSnapshotRelationalLineage = Readonly<{
-  packageRecordId: string;
-  workItemId: string;
-  draftId: string;
-  revision: number;
-  sourceDraftHash: string;
-}>;
 
 /**
  * Keeps the invariant `decodeValidationSnapshotWithLineage` enforced while it
@@ -245,13 +237,7 @@ export function assertValidationSnapshotIdentityMatchesRow(
   identity: ValidationSnapshotIdentity,
   lineage: ValidationSnapshotRelationalLineage,
 ): void {
-  if (
-    identity.packageRecordId !== lineage.packageRecordId
-    || identity.workItemId !== lineage.workItemId
-    || identity.draftId !== lineage.draftId
-    || identity.revision !== lineage.revision
-    || identity.sourceDraftHash !== lineage.sourceDraftHash
-  ) {
+  if (!validationSnapshotMatchesRowLineage(identity, lineage)) {
     throw new ValidationCanonicalError('SNAPSHOT_LINEAGE_MISMATCH');
   }
 }

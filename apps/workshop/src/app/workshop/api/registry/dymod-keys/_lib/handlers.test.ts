@@ -38,7 +38,7 @@ function environment(
 ): Readonly<Record<string, string | undefined>> {
   return {
     DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
-    VERCEL_ENV: 'preview',
+    DAOYUAN_ENVIRONMENT: 'preview',
     [WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES.trustedPublicKeyRegistry]:
       registryJson(),
     ...overrides,
@@ -77,7 +77,7 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
     expect(response.headers.get('cache-control')).toBe(
       'public, max-age=0, must-revalidate',
     );
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe(
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe(
       'no-store',
     );
     expect(response.headers.get('access-control-allow-origin')).toBe('*');
@@ -131,7 +131,7 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
     expect(response.headers.get('cache-control')).toBe(
       'public, max-age=0, must-revalidate',
     );
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('content-type')).toBeNull();
     expect(response.headers.get('access-control-allow-origin')).toBe('*');
     expect(response.headers.get('access-control-allow-credentials')).toBeNull();
@@ -224,7 +224,7 @@ describe('Workshop public .dymod key registry HTTP handlers', () => {
     expect(response.status).toBe(503);
     await expect(response.text()).resolves.toBe('');
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('retry-after')).toBe('60');
     expect(response.headers.get('access-control-allow-origin')).toBe('*');
     expect(response.headers.get('access-control-allow-credentials')).toBeNull();
@@ -404,7 +404,7 @@ it('correlates a published-key read failure with one sanitized report', async ()
   expect(response.status).toBe(503);
   expect(response.body).toBeNull();
   expect(response.headers.get('cache-control')).toBe('no-store');
-  expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+  expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
   expect(response.headers.get('retry-after')).toBe('60');
   expect(response.headers.get('access-control-allow-origin')).toBe('*');
   expect(response.headers.get('access-control-expose-headers')).toBe('ETag');

@@ -8,8 +8,10 @@ import {
   requireWorkshopCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
-import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import {
+  runCommittedWorkshopMutation,
+  type WorkshopRequestIdentity,
+} from '@/modules/identity/server/request-actor';
 
 import type { WorkshopImagePersistenceResult } from './persistence';
 
@@ -53,15 +55,15 @@ export async function runCommittedImageMutation<Transaction, Result>(
   environment: Readonly<Record<string, string | undefined>> | undefined,
   mutation: (actor: WorkshopActor, transaction: Transaction) => Promise<Result>,
 ): Promise<Result> {
-  const outcome = await requestIdentity.withMutationActor(
+  return runCommittedWorkshopMutation(
+    requestIdentity,
     request,
-    async (actor, transaction) => {
+    (actor, transaction) => {
       requireWorkshopCapability(actor, 'edit_owned_mod');
-      return commitWorkshopProfileMutation(await mutation(actor, transaction));
+      return mutation(actor, transaction);
     },
     environment,
   );
-  return outcome.result;
 }
 
 export type WorkshopImageTransactionRunner<Transaction> = <Result>(
@@ -77,9 +79,5 @@ export function deferCommittedCleanupOutbox(
   deferCleanupOutbox: WorkshopCleanupOutboxDeferrer | undefined,
 ): void {
   if (outboxId === null || deferCleanupOutbox === undefined) return;
-  try {
-    deferCleanupOutbox(outboxId);
-  } catch {
-    // Queue availability cannot replace an already committed response.
-  }
+  deferCleanupOutbox(outboxId);
 }

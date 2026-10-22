@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { IDBFactory } from 'fake-indexeddb';
 import { StrictMode } from 'react';
 import {
-  createApplauseHostGestureMessage,
+  createApplauseHostMessage,
   decodeApplauseEmbedMessage,
   encodeApplauseHostMessage,
   type ApplauseEmbedMessage,
@@ -32,6 +32,7 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
 
 const CHANNEL_ID = 'fixture-channel-1234';
 const OWNER_ID = 'fixture-owner-1234';
+const owner = (revision: number) => ({ channelId: CHANNEL_ID, ownerId: OWNER_ID, revision });
 const originalParentDescriptor = Object.getOwnPropertyDescriptor(window, 'parent');
 const originalRequestStorageAccessDescriptor = Object.getOwnPropertyDescriptor(
   document,
@@ -169,28 +170,28 @@ describe('ApplauseEmbedClient', () => {
     const anchor = { height: 32, left: 40, top: 80, width: 32 };
     const target = { characterId: 2, label: '林若悠', version: 'v52' as const };
     act(() => {
-      dispatchHostMessage(createApplauseHostGestureMessage(
-        CHANNEL_ID,
-        OWNER_ID,
-        1,
-        anchor,
-        {
-          kind: 'pointer-start',
-          clientX: 56,
-          clientY: 96,
-          elapsedMs: 0,
-          pointerId: 1,
-          pointerType: 'mouse',
+      dispatchHostMessage(createApplauseHostMessage(owner(1), {
+        type: 'gesture',
+        payload: {
+          anchor,
+          intent: {
+            kind: 'pointer-start',
+            clientX: 56,
+            clientY: 96,
+            elapsedMs: 0,
+            pointerId: 1,
+            pointerType: 'mouse',
+          },
+          target,
         },
-        target,
-      ), parent);
-      dispatchHostMessage(createApplauseHostGestureMessage(
-        CHANNEL_ID,
-        OWNER_ID,
-        1,
-        anchor,
-        { kind: 'pointer-end', pointerId: 1 },
-      ), parent);
+      }), parent);
+      dispatchHostMessage(createApplauseHostMessage(owner(1), {
+        type: 'gesture',
+        payload: {
+          anchor,
+          intent: { kind: 'pointer-end', pointerId: 1 },
+        },
+      }), parent);
     });
 
     await waitFor(() => {
@@ -357,21 +358,21 @@ describe('ApplauseEmbedClient', () => {
     const anchor = { height: 32, left: 40, top: 80, width: 32 };
     const target = { characterId: 2, label: '林若悠', version: 'v52' as const };
     act(() => {
-      dispatchHostMessage(createApplauseHostGestureMessage(
-        CHANNEL_ID,
-        OWNER_ID,
-        1,
-        anchor,
-        {
-          kind: 'pointer-start',
-          clientX: 56,
-          clientY: 96,
-          elapsedMs: 0,
-          pointerId: 1,
-          pointerType: 'touch',
+      dispatchHostMessage(createApplauseHostMessage(owner(1), {
+        type: 'gesture',
+        payload: {
+          anchor,
+          intent: {
+            kind: 'pointer-start',
+            clientX: 56,
+            clientY: 96,
+            elapsedMs: 0,
+            pointerId: 1,
+            pointerType: 'touch',
+          },
+          target,
         },
-        target,
-      ), parent);
+      }), parent);
     });
 
     const login = await screen.findByRole('button', { name: /Sign in with Discord/u });
@@ -389,28 +390,28 @@ describe('ApplauseEmbedClient', () => {
 
     postMessage.mockClear();
     act(() => {
-      dispatchHostMessage(createApplauseHostGestureMessage(
-        CHANNEL_ID,
-        OWNER_ID,
-        2,
-        anchor,
-        {
-          kind: 'pointer-start',
-          clientX: 56,
-          clientY: 96,
-          elapsedMs: 0,
-          pointerId: 2,
-          pointerType: 'touch',
+      dispatchHostMessage(createApplauseHostMessage(owner(2), {
+        type: 'gesture',
+        payload: {
+          anchor,
+          intent: {
+            kind: 'pointer-start',
+            clientX: 56,
+            clientY: 96,
+            elapsedMs: 0,
+            pointerId: 2,
+            pointerType: 'touch',
+          },
+          target,
         },
-        target,
-      ), parent);
-      dispatchHostMessage(createApplauseHostGestureMessage(
-        CHANNEL_ID,
-        OWNER_ID,
-        2,
-        anchor,
-        { kind: 'pointer-end', pointerId: 2 },
-      ), parent);
+      }), parent);
+      dispatchHostMessage(createApplauseHostMessage(owner(2), {
+        type: 'gesture',
+        payload: {
+          anchor,
+          intent: { kind: 'pointer-end', pointerId: 2 },
+        },
+      }), parent);
     });
 
     await waitFor(() => {
@@ -455,21 +456,21 @@ describe('ApplauseEmbedClient', () => {
 
     const target = { characterId: 2, label: '林若悠', version: 'v52' as const };
     act(() => {
-      dispatchHostMessage(createApplauseHostGestureMessage(
-        CHANNEL_ID,
-        OWNER_ID,
-        1,
-        { height: 32, left: 40, top: 80, width: 32 },
-        {
-          kind: 'pointer-start',
-          clientX: 56,
-          clientY: 96,
-          elapsedMs: 0,
-          pointerId: 1,
-          pointerType: 'touch',
+      dispatchHostMessage(createApplauseHostMessage(owner(1), {
+        type: 'gesture',
+        payload: {
+          anchor: { height: 32, left: 40, top: 80, width: 32 },
+          intent: {
+            kind: 'pointer-start',
+            clientX: 56,
+            clientY: 96,
+            elapsedMs: 0,
+            pointerId: 1,
+            pointerType: 'touch',
+          },
+          target,
         },
-        target,
-      ), parent);
+      }), parent);
     });
 
     expect(await screen.findByRole('heading', { name: "Sign in to applaud" })).toBeInTheDocument();

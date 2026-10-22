@@ -9,14 +9,12 @@ import {
   enumerateMonthlyBoardParams,
   enumerateWeeklyBoardParams,
   enumerateYearlyBoardParams,
-  isMonthlyBoardPeriodId,
-  isWeeklyBoardPeriodId,
-  isYearlyBoardPeriodId,
+  isBoardPeriodId,
   monthIdFor,
   resolveMonthlyRankingsBoard,
   resolveWeeklyRankingsBoard,
   resolveYearlyRankingsBoard,
-  tryResolveWeeklyRankingsBoard,
+  tryResolveRankingsBoard,
 } from './rankings-board';
 
 const NOW = new Date('2026-08-07T12:00:00.000Z');
@@ -38,13 +36,13 @@ describe('rankings board period enumeration', () => {
   });
 
   it('accepts only well-formed period ids', () => {
-    expect(isWeeklyBoardPeriodId('2026-W31')).toBe(true);
-    expect(isWeeklyBoardPeriodId('2026-W1')).toBe(false);
-    expect(isWeeklyBoardPeriodId('2026-07')).toBe(false);
-    expect(isMonthlyBoardPeriodId('2026-07')).toBe(true);
-    expect(isMonthlyBoardPeriodId('2026-W31')).toBe(false);
-    expect(isYearlyBoardPeriodId('2026')).toBe(true);
-    expect(isYearlyBoardPeriodId('26')).toBe(false);
+    expect(isBoardPeriodId('weekly', '2026-W31')).toBe(true);
+    expect(isBoardPeriodId('weekly', '2026-W1')).toBe(false);
+    expect(isBoardPeriodId('weekly', '2026-07')).toBe(false);
+    expect(isBoardPeriodId('monthly', '2026-07')).toBe(true);
+    expect(isBoardPeriodId('monthly', '2026-W31')).toBe(false);
+    expect(isBoardPeriodId('yearly', '2026')).toBe(true);
+    expect(isBoardPeriodId('yearly', '26')).toBe(false);
   });
 
   it('formats month ids with zero padding', () => {
@@ -134,7 +132,7 @@ describe('rankings board resolvers', () => {
     vi.stubEnv('DAOYUAN_ENVIRONMENT', undefined);
     vi.stubEnv('KV_REST_API_URL', undefined);
     vi.stubEnv('KV_REST_API_TOKEN', undefined);
-    await expect(tryResolveWeeklyRankingsBoard('2026-W31')).resolves.toBeUndefined();
+    await expect(tryResolveRankingsBoard('weekly', '2026-W31')).resolves.toBeUndefined();
     vi.unstubAllEnvs();
   });
 });

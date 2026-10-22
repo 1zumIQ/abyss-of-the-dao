@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { Blob, File } from 'node:buffer';
 import { webcrypto } from 'node:crypto';
 import { ReadableStream, TransformStream } from 'node:stream/web';
@@ -117,6 +117,11 @@ if (typeof document !== 'undefined') {
   style.textContent = '[data-vaul-drawer], [data-vaul-overlay] { animation-name: none !important; transition: none !important; }';
   document.head.append(style);
 }
+
+// findBy*/waitFor default to 1s, which a render or lazy chunk can exceed when
+// several worktrees' test pools share the machine. Stay under Vitest's 5s
+// default test timeout so a missing element still reports the DOM.
+configure({ asyncUtilTimeout: 4_000 });
 
 afterEach(() => {
   cleanup();

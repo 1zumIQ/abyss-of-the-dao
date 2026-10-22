@@ -11,7 +11,10 @@ describe('Tavern persistence diagnostics', () => {
     const source = { fetch } as unknown as Window;
     const error = await postTavernJson(source, { getRequestHeaders: () => ({}) }, '/api/settings/get', {})
       .catch((error: unknown) => error);
-    expect(error).toMatchObject({ reason });
+    expect(error).toMatchObject({
+      reason,
+      request: { method: 'POST', pathname: '/api/settings/get', elapsedMs: expect.any(Number) },
+    });
     if (reason === 'host-http-error') expect(error).toMatchObject({ providerStatus: 403 });
   });
 });

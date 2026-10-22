@@ -1,10 +1,9 @@
 import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
-import { publicPageRoute } from '@/platform/navigation/public-page-route';
 
 import type { Metadata } from 'next';
 
 import { messages } from '@/modules/shell/application-messages';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 
 import {
   decodeEditorNavigationSearchParams,
@@ -37,9 +36,6 @@ export default async function DraftReadmePage({ params, searchParams }: {
   const navigation = decodeEditorNavigationSearchParams(await searchParams);
   const bundle = await loadEditorPageBundle(draftId, 'readme');
   if (!bundle) notFound();
-  if (bundle.authoringMode === 'single_character') {
-    redirect(publicPageRoute(`/workshop/drafts/${encodeURIComponent(draftId)}/basic`));
-  }
   const props = assertWorkshopBrowserJsonSize({
     initial: bundle.readme,
     assets: bundle.assets.assets,

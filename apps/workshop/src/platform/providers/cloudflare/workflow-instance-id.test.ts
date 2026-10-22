@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   cloudflareValidationWorkflowInstanceId,
   cloudflareWorkflowInstanceId,
+  isCloudflareValidationWorkflowInstanceOf,
 } from './workflow-instance-id';
 
 describe('Cloudflare Workflow instance IDs', () => {
@@ -19,6 +20,21 @@ describe('Cloudflare Workflow instance IDs', () => {
     )).toBe(
       `validation-${businessId}-019fc38b-be1a-7018-84c3-142030d9be3f`,
     );
+  });
+
+  it('recognizes only dispatch instances of the same validation run', () => {
+    const validationRunId = '019fc38b-be1a-7018-84c3-142030d9be3e';
+    const instanceId = cloudflareValidationWorkflowInstanceId(
+      validationRunId,
+      '019fc38b-be1a-7018-84c3-142030d9be3f',
+    );
+
+    expect(isCloudflareValidationWorkflowInstanceOf(instanceId, validationRunId))
+      .toBe(true);
+    expect(isCloudflareValidationWorkflowInstanceOf(
+      instanceId,
+      '019fc38b-be1a-7018-84c3-142030d9be40',
+    )).toBe(false);
   });
 
   it.each(['contains:colon', '', 'x'.repeat(100)])(

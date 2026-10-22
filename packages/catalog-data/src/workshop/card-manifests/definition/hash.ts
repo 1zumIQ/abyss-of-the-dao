@@ -4,7 +4,7 @@ import {
   type CardManifestEnvelopeV1,
   type SourceContentHash,
 } from './contracts';
-import { canonicalizeJson } from './jcs';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 /**
  * Returns the RFC 8785 JCS representation of the normalized current envelope.

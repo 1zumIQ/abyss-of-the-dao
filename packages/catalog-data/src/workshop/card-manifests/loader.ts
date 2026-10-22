@@ -27,8 +27,8 @@ export type PublishedCardManifestLoaderOptions = Readonly<{
 export class UnsupportedCardCoreVersionError extends Error {
   readonly code = 'UNSUPPORTED_CARD_CORE_VERSION' as const;
 
-  constructor(readonly coreVersion: unknown) {
-    super(`Unsupported CardManifest core version: ${String(coreVersion)}`);
+  constructor(readonly coreVersion: unknown, options?: ErrorOptions) {
+    super(`Unsupported CardManifest core version: ${String(coreVersion)}`, options);
     this.name = 'UnsupportedCardCoreVersionError';
   }
 }

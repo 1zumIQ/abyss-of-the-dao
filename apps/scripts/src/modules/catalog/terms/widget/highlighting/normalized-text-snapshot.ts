@@ -1,3 +1,4 @@
+import { TERM_TAG, WIDGET_ID_ATTRIBUTE } from './dom-attributes';
 import {
   matchesDefaultAutoInstallSkip,
   usesDefaultAutoInstallSkipPolicy,
@@ -9,9 +10,7 @@ import {
   type SnapshotBoundaryKind,
 } from './text-snapshot-policy';
 
-export type { SnapshotBoundaryKind };
-
-export type TextNodeLocator = {
+type TextNodeLocator = {
   kind: 'text-node';
   node: Text;
 };
@@ -47,7 +46,7 @@ export type HighlightSafetyBudget = {
   maxApplyOperationsPerMessage: number;
 };
 
-export type SnapshotExtractionResult =
+type SnapshotExtractionResult =
   | { status: 'ok'; snapshot: NormalizedTextSnapshot }
   | { status: 'skipped'; reason: string }
   | { status: 'budget-exceeded'; reason: string };
@@ -62,7 +61,7 @@ export const DEFAULT_HIGHLIGHT_SAFETY_BUDGET: HighlightSafetyBudget = {
   maxApplyOperationsPerMessage: 768,
 };
 
-export type ExtractSnapshotOptions = {
+type ExtractSnapshotOptions = {
   scanRules: CompiledScanRules;
   budget?: Partial<HighlightSafetyBudget>;
   /**
@@ -433,13 +432,13 @@ function hashString(value: string): string {
 }
 
 function isOwnWidgetTerm(element: Element, widgetId?: string): boolean {
-  if (element.tagName.toLowerCase() !== 'dao-term') {
+  if (element.tagName.toLowerCase() !== TERM_TAG) {
     return false;
   }
   if (!widgetId) {
     return false;
   }
-  return element.getAttribute('data-dao-widget-id') === widgetId;
+  return element.getAttribute(WIDGET_ID_ATTRIBUTE) === widgetId;
 }
 
 function isSkippedElement(

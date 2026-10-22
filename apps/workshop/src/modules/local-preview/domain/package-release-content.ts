@@ -1,4 +1,5 @@
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import {
   projectWorkshopDymodRegexObservableV2,
   projectWorkshopDymodWorldbookObservableV2,
@@ -59,17 +60,17 @@ const regexControlledKeys = [
   'promptOnly',
 ] as const satisfies readonly (keyof RegexEntryV1)[];
 
-export type LocalPreviewWorldbookControlledContentV1 = Pick<
+type LocalPreviewWorldbookControlledContentV1 = Pick<
   WorldbookEntryV1,
   typeof worldbookControlledKeys[number]
 >;
 
-export type LocalPreviewRegexControlledContentV1 = Pick<
+type LocalPreviewRegexControlledContentV1 = Pick<
   RegexEntryV1,
   typeof regexControlledKeys[number]
 >;
 
-export type LocalPreviewPackageControlledContentV1 =
+type LocalPreviewPackageControlledContentV1 =
   | Readonly<{
     kind: 'worldbook' | 'character';
     value: LocalPreviewWorldbookControlledContentV1;
@@ -79,32 +80,32 @@ export type LocalPreviewPackageControlledContentV1 =
     value: LocalPreviewRegexControlledContentV1;
   }>;
 
-export const localPreviewPackageBodyModesV1 = [
+const localPreviewPackageBodyModesV1 = [
   'preserve-current',
   'restore-signed',
 ] as const;
 
-export type LocalPreviewPackageBodyModeV1 =
+type LocalPreviewPackageBodyModeV1 =
   typeof localPreviewPackageBodyModesV1[number];
 
-export const localPreviewPackageContentStatuses = [
+const localPreviewPackageContentStatuses = [
   'exact',
   'modified-package-content',
   'unverified',
 ] as const;
 
-export type LocalPreviewPackageContentStatusV1 =
+type LocalPreviewPackageContentStatusV1 =
   typeof localPreviewPackageContentStatuses[number];
 
-export const localPreviewPackageContentDiagnosticCodes = [
+const localPreviewPackageContentDiagnosticCodes = [
   'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED',
   'PACKAGE_RELEASE_ENTRY_CONTENT_UNVERIFIED',
 ] as const;
 
-export type LocalPreviewPackageContentDiagnosticCodeV1 =
+type LocalPreviewPackageContentDiagnosticCodeV1 =
   typeof localPreviewPackageContentDiagnosticCodes[number];
 
-export type LocalPreviewPackageContentDiagnosticV1 = Readonly<{
+type LocalPreviewPackageContentDiagnosticV1 = Readonly<{
   code: LocalPreviewPackageContentDiagnosticCodeV1;
   effect: 'warning' | 'blocking';
 }>;
@@ -136,7 +137,7 @@ type PackageEntryContentSnapshotV1 =
  * must never be used as a React view model; use the bounded detail projection
  * below at the presentation boundary.
  */
-export type LocalPreviewPackageContentEntryStateV1 = Readonly<{
+type LocalPreviewPackageContentEntryStateV1 = Readonly<{
   entryId: string;
   kind: ReleaseDocumentEntryV1['type'];
   defaultEnabled: boolean;
@@ -155,7 +156,18 @@ export type LocalPreviewPackageContentStateV1 = Readonly<{
   entries: readonly LocalPreviewPackageContentEntryStateV1[];
 }>;
 
-export type LocalPreviewPackageBodyIntentProjectionV1 = Readonly<{
+/**
+ * Key of package content and its inventories in every per-release lookup. The
+ * Worker writes these maps and projections and Tavern planning read them.
+ */
+export function localPreviewPackageContentKeyV1(
+  packageId: string,
+  version: string,
+): string {
+  return `${packageId}\u0000${version}`;
+}
+
+type LocalPreviewPackageBodyIntentProjectionV1 = Readonly<{
   packageId: string;
   version: string;
   entries: readonly Readonly<{
@@ -163,20 +175,6 @@ export type LocalPreviewPackageBodyIntentProjectionV1 = Readonly<{
     kind: ReleaseDocumentEntryV1['type'];
     body: Readonly<{ mode: LocalPreviewPackageBodyModeV1 }>;
   }>[];
-}>;
-
-export type LocalPreviewPackageContentEntryDetailV1 = Readonly<{
-  detailId: string;
-  entryId: string;
-  kind: ReleaseDocumentEntryV1['type'];
-  actualContentStatus: LocalPreviewPackageContentStatusV1;
-  proposedContentStatus: LocalPreviewPackageContentStatusV1;
-  contentChangedFromActual: boolean;
-  actualEnabled: boolean | null;
-  proposedEnabled: boolean | null;
-  defaultEnabled: boolean;
-  switchChangedFromActual: boolean;
-  diagnostics: readonly LocalPreviewPackageContentDiagnosticV1[];
 }>;
 
 const packageContentDiagnosticSchemaV1 = z.object({
@@ -200,7 +198,7 @@ const packageContentInventoryEntrySchemaV1 = z.object({
   diagnostics: z.array(packageContentDiagnosticSchemaV1).max(1),
 });
 
-export const localPreviewPackageContentInventorySchemaV1 = z.object({
+const localPreviewPackageContentInventorySchemaV1 = z.object({
   schemaVersion: z.literal(1),
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
@@ -212,11 +210,7 @@ export type LocalPreviewPackageContentInventoryV1 = z.infer<
   typeof localPreviewPackageContentInventorySchemaV1
 >;
 
-/** @deprecated Prefer the inventory name at Worker-to-React boundaries. */
-export type LocalPreviewPackageContentDetailsV1 =
-  LocalPreviewPackageContentInventoryV1;
-
-export const localPreviewPackageContentFieldIds = [
+const localPreviewPackageContentFieldIds = [
   'worldbook.keys',
   'worldbook.secondary_keys',
   'worldbook.content',
@@ -247,7 +241,7 @@ export const localPreviewPackageContentFieldIds = [
   'regex.promptOnly',
 ] as const;
 
-export type LocalPreviewPackageContentFieldIdV1 =
+type LocalPreviewPackageContentFieldIdV1 =
   typeof localPreviewPackageContentFieldIds[number];
 
 export const LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1 = Object.freeze({
@@ -353,11 +347,7 @@ export const localPreviewPackageContentEntrySelectionSchemaV1 = z.object({
   entryId: entryIdSchema,
 });
 
-export type LocalPreviewPackageContentEntrySelectionV1 = z.infer<
-  typeof localPreviewPackageContentEntrySelectionSchemaV1
->;
-
-export const localPreviewPackageContentOperationSchemaV1 = z.discriminatedUnion(
+const localPreviewPackageContentOperationSchemaV1 = z.discriminatedUnion(
   'kind',
   [
     z.strictObject({
@@ -372,7 +362,7 @@ export const localPreviewPackageContentOperationSchemaV1 = z.discriminatedUnion(
   ],
 );
 
-export const localPreviewPackageContentSwitchesSchemaV1 = z.array(
+const localPreviewPackageContentSwitchesSchemaV1 = z.array(
   z.strictObject({
     entryId: entryIdSchema,
     enabled: z.boolean().nullable(),
@@ -387,15 +377,11 @@ export const localPreviewPackageContentSwitchesSchemaV1 = z.array(
   }
 });
 
-export type LocalPreviewPackageContentSwitchesV1 = z.infer<
-  typeof localPreviewPackageContentSwitchesSchemaV1
->;
-
 export type LocalPreviewPackageContentOperationV1 = z.infer<
   typeof localPreviewPackageContentOperationSchemaV1
 >;
 
-export type LocalPreviewPackageContentInvariantErrorCode =
+type LocalPreviewPackageContentInvariantErrorCode =
   | 'RELEASE_IDENTITY_MISMATCH'
   | 'RELEASE_NOT_HYDRATABLE'
   | 'ACTION_INVALID'
@@ -405,8 +391,8 @@ export type LocalPreviewPackageContentInvariantErrorCode =
   | 'SWITCH_IDENTITY_MISMATCH';
 
 export class LocalPreviewPackageContentInvariantError extends Error {
-  constructor(readonly code: LocalPreviewPackageContentInvariantErrorCode) {
-    super('Local preview package content invariant failed');
+  constructor(readonly code: LocalPreviewPackageContentInvariantErrorCode, options?: ErrorOptions) {
+    super('Local preview package content invariant failed', options);
     this.name = 'LocalPreviewPackageContentInvariantError';
   }
 }
@@ -421,12 +407,6 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
 
 function isLocalJsonObject(value: unknown): value is LocalJsonObject {
   return isRecord(value);
-}
-
-function compareBinaryText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
 }
 
 function pickFields<
@@ -755,7 +735,7 @@ export function createLocalPreviewPackageContentStateV1(input: Readonly<{
     [claim.entryId, claim] as const
   )));
   const entries = Object.entries(document.entries)
-    .sort(([left], [right]) => compareBinaryText(left, right))
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([entryId, definition]) => createEntryState(
       input.snapshot,
       claims,
@@ -948,34 +928,6 @@ export function applyLocalPreviewPackageContentOperationV1(
       ? restoreEntryOriginal(entry)
       : resetEntrySwitchDefault(entry),
   );
-}
-
-export function restoreLocalPreviewPackageEntryOriginalV1(
-  state: LocalPreviewPackageContentStateV1,
-  entryId: string,
-): LocalPreviewPackageContentStateV1 {
-  return applyLocalPreviewPackageContentOperationV1(state, {
-    kind: 'restore-entry-original',
-    entryId,
-  });
-}
-
-export function restoreAllLocalPreviewPackageContentV1(
-  state: LocalPreviewPackageContentStateV1,
-): LocalPreviewPackageContentStateV1 {
-  return applyLocalPreviewPackageContentOperationV1(state, {
-    kind: 'restore-package-original',
-  });
-}
-
-export function resetLocalPreviewPackageEntrySwitchDefaultV1(
-  state: LocalPreviewPackageContentStateV1,
-  entryId: string,
-): LocalPreviewPackageContentStateV1 {
-  return applyLocalPreviewPackageContentOperationV1(state, {
-    kind: 'reset-entry-switch-default',
-    entryId,
-  });
 }
 
 function rawEntryEnabled(
@@ -1192,13 +1144,6 @@ export function hasLocalPreviewPackageWorkspaceChangesV1(
     contentChangedFromActual,
     switchChangedFromActual,
   }) => contentChangedFromActual || switchChangedFromActual);
-}
-
-/** @deprecated Prefer `projectLocalPreviewPackageContentInventoryV1`. */
-export function projectLocalPreviewPackageContentDetailsV1(
-  state: LocalPreviewPackageContentStateV1,
-): LocalPreviewPackageContentDetailsV1 {
-  return projectLocalPreviewPackageContentInventoryV1(state);
 }
 
 type ContentFieldDescriptor = Readonly<{

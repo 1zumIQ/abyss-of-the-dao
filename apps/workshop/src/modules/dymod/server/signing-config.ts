@@ -35,7 +35,7 @@ export {
   WorkshopDymodKeyConfigurationError,
 } from './key-environment';
 
-export const DymodSigningKeyringConfigSchemaVersion = 1 as const;
+const DymodSigningKeyringConfigSchemaVersion = 1 as const;
 export const DYMOD_MAX_RETAINED_PRIVATE_KEYS = 7;
 
 export const dymodRawPrivateKeySeedSchema = z.string().regex(
@@ -43,7 +43,7 @@ export const dymodRawPrivateKeySeedSchema = z.string().regex(
   'Expected a canonical unpadded Base64URL 32-byte Ed25519 private key seed',
 );
 
-export const dymodSerializedPrivateKeySchemaV1 = z.strictObject({
+const dymodSerializedPrivateKeySchemaV1 = z.strictObject({
   keyId: dymodKeyIdSchema,
   algorithm: dymodSignatureAlgorithmSchema,
   format: z.literal('raw-seed'),
@@ -76,7 +76,7 @@ export const dymodSigningKeyringConfigDataSchemaV1 = withDymodCryptographicJsonP
   }),
 );
 
-export const dymodSigningKeyringConfigSchemaV1 = withDymodCryptographicJsonPrecondition(
+const dymodSigningKeyringConfigSchemaV1 = withDymodCryptographicJsonPrecondition(
   createEnvelopeSchema(
     DymodSigningKeyringConfigSchemaVersion,
     dymodSigningKeyringConfigDataSchemaV1,
@@ -121,8 +121,8 @@ export type WorkshopDymodSigningConfiguration = Readonly<{
 export class DymodSigningKeyUnavailableError extends Error {
   readonly code = 'DYMOD_SIGNING_KEY_UNAVAILABLE';
 
-  constructor(readonly keyId: string) {
-    super('Required .dymod private signing key is unavailable');
+  constructor(readonly keyId: string, options?: ErrorOptions) {
+    super('Required .dymod private signing key is unavailable', options);
     this.name = 'DymodSigningKeyUnavailableError';
   }
 }

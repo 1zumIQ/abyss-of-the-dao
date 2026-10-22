@@ -54,7 +54,7 @@ const IDS = Object.freeze({
 const NOW = '2026-07-21T03:04:05.006Z';
 const CONTENT_BASE = 'https://workshop-content.example/';
 type Transaction = Readonly<{ id: number }>;
-type PointerMode = 'normal' | 'lost-response';
+type PointerMode = 'normal' | 'lost-response' | 'write-failed';
 
 function sha256Canonical(value: unknown): string {
   return createHash('sha256').update(requireCanonicalJson(value), 'utf8').digest('hex');
@@ -124,6 +124,7 @@ async function createHarness(options: Readonly<{
   source?: RegistrySnapshotPublicationSourceDataV2;
   pointerMode?: PointerMode;
   expiredRunningLease?: boolean;
+  finalizeFails?: boolean;
 }> = {}) {
   const [v51, v52] = await Promise.all([
     loadPublishedCardManifest('5.1.0'),
@@ -475,6 +476,7 @@ async function createHarness(options: Readonly<{
     lockPackageWithdrawalReservation: unsupported,
     hasPublishedReleases: async () => true,
     finalizePostCas: async (_transaction, input) => {
+      if (options.finalizeFails) throw new Error('post-CAS ledger write failed');
       if (snapshot === null || request.claimToken !== input.fence.claimToken) {
         throw new Error('fence_lost');
       }
@@ -563,6 +565,9 @@ async function createHarness(options: Readonly<{
     WorkshopRegistryCurrentPointerStorePort['compareAndSwap']
   >(async (input) => {
     if (input.expectedEtag !== pointer.etag) return { status: 'conflict' as const };
+    if (options.pointerMode === 'write-failed') {
+      throw new Error('pointer write failed before commit');
+    }
     pointer = {
       bytes: bytesFromBody(input.body),
       etag: `pointer-${++pointerSequence}`,
@@ -652,6 +657,36 @@ describe('Workshop Registry metadata queue drainer', () => {
     });
     expect(harness.getRequest().status).toBe('succeeded');
     expect(harness.compareAndSwap).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports a failed pointer write as reconciliation without a pre-CAS failure', async () => {
+    const harness = await createHarness({ pointerMode: 'write-failed' });
+    const initialPointer = harness.getPointer();
+
+    await expect(harness.service.drainNextMetadataRequest()).resolves.toMatchObject({
+      status: 'reconciliation_required',
+      requestId: IDS.request,
+      kind: 'card_manifests_changed',
+      failure: { phase: 'switch_pointer' },
+    });
+    expect(harness.compareAndSwap).toHaveBeenCalledTimes(1);
+    expect(harness.getPointer()).toEqual(initialPointer);
+    expect(harness.getRequest().status).toBe('running');
+    expect(harness.getSnapshot()?.status).toBe('ready');
+  });
+
+  it('reports a post-CAS finalization failure as reconciliation after the pointer moved', async () => {
+    const harness = await createHarness({ finalizeFails: true });
+    const initialPointer = harness.getPointer();
+
+    await expect(harness.service.drainNextMetadataRequest()).resolves.toMatchObject({
+      status: 'reconciliation_required',
+      requestId: IDS.request,
+      failure: { phase: 'reconcile' },
+    });
+    expect(harness.getPointer()).not.toEqual(initialPointer);
+    expect(harness.getRequest().status).toBe('running');
+    expect(harness.getSnapshot()?.status).toBe('ready');
   });
 
   it('records a safe pre-CAS failure, preserves current, and consumes the terminal item', async () => {

@@ -6,16 +6,25 @@ import {
 } from '@/modules/administration/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import {
+  readCardManifestAdministrationView,
+} from '@/modules/administration/server/card-manifest';
+import {
+  requireCardManifestAdministrationAccess,
+} from '@/modules/administration/server/access-policy';
+import {
+  createWorkshopRegistryBackedRequestIdentity,
+} from '@/app/workshop/_lib/request-identity-runtime';
+import { WORKSHOP_ADMIN_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
 
 import {
-  WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS,
   projectWorkshopPublisherAdminHttpError,
   workshopPublisherAdminHttpError,
 } from '../../_lib/http';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
-export type WorkshopCardManifestAdminHandlerDependencies = Readonly<{
+type WorkshopCardManifestAdminHandlerDependencies = Readonly<{
   environment: WorkshopEnvironment;
   requireAccess: (
     request: Request,
@@ -56,7 +65,7 @@ export function createWorkshopCardManifestAdminHttpHandlers(
         return workshopBrowserJsonResponse(
           cardManifestAdministrationResponseCodec.currentSchema,
           cardManifestAdministrationResponseCodec.encode(view),
-          { headers: WORKSHOP_PUBLISHER_ADMIN_NO_STORE_HEADERS },
+          { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
         );
       } catch (error) {
         return mapAndReportWorkshopHttpFailure(
@@ -70,3 +79,18 @@ export function createWorkshopCardManifestAdminHttpHandlers(
     },
   });
 }
+
+const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
+
+export const workshopCardManifestAdminHttpHandlers =
+  createWorkshopCardManifestAdminHttpHandlers({
+    environment: process.env,
+    requireAccess: (request, environment) => (
+      requireCardManifestAdministrationAccess(
+        request,
+        requestIdentity,
+        environment,
+      )
+    ),
+    readView: readCardManifestAdministrationView,
+  });

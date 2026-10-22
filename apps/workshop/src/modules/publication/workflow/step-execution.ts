@@ -44,6 +44,8 @@ export async function executePublicationWorkflowOperation<
   valueSchema: z.ZodType<Value>;
   operation: () => Promise<unknown>;
   attempt: number;
+  /** Provider execution identity, reported with failures of this attempt. */
+  workflowRunId?: string;
   maxRetries: number;
   waitingFailureCode?: string;
 }>): Promise<PublicationWorkflowStepExecution<Value>> {
@@ -52,15 +54,40 @@ export async function executePublicationWorkflowOperation<
       status: 'completed' as const,
       value: await traceOperation(`publication.${options.phase}`, async () => (
         options.valueSchema.parse(await options.operation())
-      )),
+      ), { 'daoyuan.attempt': options.attempt }),
     });
   } catch (error) {
+    // Only the classified failure survives the durable step boundary; report
+    // the original exception here, inside the attempt that observed it.
+    const report = (
+      level: 'warning' | 'error',
+      operation: string,
+      classified?: ClassifiedPublicationWorkflowFailure,
+    ) => reportWorkshopFailure(error, {
+      level,
+      boundary: 'workflow',
+      subsystem: 'publication',
+      operation,
+      attempt: options.attempt,
+      ...(options.workflowRunId === undefined ? {} : { executionId: options.workflowRunId }),
+      ...(classified === undefined ? {} : {
+        retryable: classified.failure.retryable,
+        errorProjection: {
+          kind: 'PublicationWorkflowOperationError',
+          code: classified.failure.code,
+          classification: classified.failure.classification,
+          phase: options.phase,
+          retryable: classified.failure.retryable,
+        },
+      }),
+    });
     const classified = classifyPublicationWorkflowOperationFailure(
       options.service,
       options.phase,
       error,
     );
     if (classified === null) {
+      report('error', `classify_${options.phase}`);
       return Object.freeze({
         status: 'failed' as const,
         failure: Object.freeze({
@@ -95,13 +122,7 @@ export async function executePublicationWorkflowOperation<
       classified.failure.retryable
       && options.attempt <= options.maxRetries
     ) {
-      reportWorkshopFailure(error, {
-        level: 'warning',
-        boundary: 'workflow',
-        subsystem: 'publication',
-        operation: `retry_${options.phase}`,
-        retryable: true,
-      });
+      report('warning', `retry_${options.phase}`, classified);
       return Object.freeze({
         status: 'retry' as const,
         failure: classified.failure,
@@ -110,6 +131,7 @@ export async function executePublicationWorkflowOperation<
           : { retryAfterMs: classified.retryAfterMs }),
       });
     }
+    report('error', `fail_${options.phase}`, classified);
     return Object.freeze({
       status: 'failed' as const,
       failure: classified.failure,

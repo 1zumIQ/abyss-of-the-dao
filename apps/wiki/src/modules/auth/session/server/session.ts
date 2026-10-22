@@ -13,21 +13,14 @@ import {
 } from '@daoyuan/auth/session/server';
 
 export {
-  AUTH_SESSION_AUDIENCE,
-  AUTH_SESSION_PRIMARY_ONLY,
-  AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
-  AUTH_SESSION_SCHEMA_VERSION,
   AUTH_SESSION_TTL_SECONDS,
   createDiscordSessionToken,
   decryptDiscordSessionToken,
 } from '@daoyuan/auth/session/server';
 export type {
-  AuthSessionSource,
-  DiscordIdentity,
   DiscordSession,
   RequestSession,
   RequestSessionInspection,
-  RequestSessionUnauthenticatedReason,
 } from '@daoyuan/auth/session/server';
 
 export function inspectRequestSession(

@@ -8,6 +8,15 @@
 >
 > Evidence: DaoYuan `3e8d262232495ff27c00e7f7ef30a5542e310ff4` and local
 > JS-Slash-Runner `333e8a13dfabca359d0105cd0f3c90e9d341ea52`.
+>
+> Clarified on 2026-10-20: installation confirmation, native ID changes and
+> advisory review timing. Native behavior rechecked at DaoYuan `22fc25c02`
+> and local JS-Slash-Runner `4dd4b873f191accb5dd933089ddf36b846458585`.
+>
+> Clarified on 2026-10-21: Agent execution in a Durable Object, Sandbox analysis
+> tools, parallel scan branches, direct Workflow classification and an Agent
+> bypass threshold initially set to prevent all skips. Select Think with
+> ThinkWorkflow.
 
 ## Context
 
@@ -24,6 +33,12 @@ are ordered by script ID, not Workshop dependency order, and collection updates
 do not synchronously confirm persistent character writes. The specification
 links the inspected source owners.
 
+An enabled script can change its own `data` or buttons as soon as it starts.
+Helper can also rewrite native IDs when character/preset scripts conflict with
+another scope. Installation confirmation therefore needs a durable write
+boundary before activation, and ownership cannot depend on a permanently stable
+native ID alone.
+
 The agreed feature is deliberately limited to character scripts, bundled code,
 single-script JSON import and existing package behavior. In particular, version
 changes replace `data` instead of adding a separate local-state preservation or
@@ -37,7 +52,9 @@ migration policy.
 2. Install only into the current character's native script collection. Extend
    the existing Scripts adapter, controller and installation ledger. Existing
    ownership evidence determines which entries may be updated or removed;
-   ordinary scripts are not adopted by name or imported ID.
+   ordinary scripts are not adopted by name or imported ID. A native ID that no
+   longer matches the ledger follows existing ownership/source-conflict handling,
+   without heuristic adoption or automatic deletion.
 3. Publish self-contained, directly executable JavaScript with the package.
    Authors bundle dependencies; native Helper APIs remain available. Remote
    code loading is outside the publishing contract. Validation checks normal
@@ -52,7 +69,10 @@ migration policy.
 6. Apply the existing content rules: first installation and version changes use
    verified release content; same-release switch changes preserve current
    content. Upgrade, downgrade and explicit restoration replace `data` along
-   with the rest of the authored script. Uninstall removes the managed entry,
+   with the rest of the authored script. Confirm replacement content in durable
+   storage before exposing it to native execution; subsequent startup changes
+   are local changes and do not invalidate that write confirmation. Keep this
+   ordering in the existing apply owner. Uninstall removes the managed entry,
    not arbitrary effects it previously produced elsewhere.
 7. Let Tavern Helper own execution and lifecycle. Package dependencies select
    installed content; they do not schedule startup or wait for script readiness.
@@ -62,6 +82,36 @@ migration policy.
    Preserve shipped readers and original signed bytes under
    [schema evolution](../architecture/schema-evolution.md). Deliver readers
    before new writers; older peers must not silently drop the new entry kind.
+9. Add advisory analysis of each frozen script-bearing submission through the
+   existing Workflow dispatch, storage and review owners. Packages without script
+   entries skip AI review. Use `ThinkWorkflow` for prechecks, deterministic stage
+   dependencies and final analysis settlement, with a `Think` Agent in a
+   Cloudflare Durable Object. Run original-source JS-X-Ray scanning
+   and optional webcrack in parallel in the Sandbox; scan derived code after
+   webcrack produces it. Call Clef directly from a Workflow step through its
+   Workers AI binding. While analysis is pending/running, reviewers can inspect
+   it but must wait to approve or reject. Completed or failed analysis restores
+   both actions; model risk never decides approval. Tool or Clef failures retain
+   partial evidence, prevent Agent bypass and still attempt the remaining stages
+   when their source and runtimes are available. The decision records the
+   specific analysis attempt/report and state, which later retries cannot rewrite.
+10. Allow the Workflow to skip Agent review using one configurable threshold:
+    `bypassScore = 1 - max(riskProbabilities)` across all scripts and configured
+    security/publishing-risk questions. Bypass requires complete pre-Agent
+    analysis and `bypassScore > agentBypassThreshold`. Set the threshold to `1`
+    for the first version, so even a score of `1` cannot skip the Agent. Later
+    threshold changes use recorded classifier scores, Agent findings, human
+    outcomes and existing telemetry to assess missed risks. Retain the effective
+    threshold and bypass reason per attempt. A bypass leaves deterministic
+    Validation and human review in place and is shown explicitly in the report.
+    The [security review spec](../compose/spec/workshop-script-security-review.md)
+    owns the detailed processing, threshold and failure rules.
+11. Scope the Think Agent and review workspace to one analysis attempt. Existing
+    dispatch starts the review through the Agent's `runWorkflow()` so the SDK
+    supplies its context. Use `step.prompt()` and the report's Zod schema for
+    durable Agent submission, result delivery and validation. Workflow code
+    retains Sandbox analysis stages, report persistence and settlement. Concrete
+    tools will be chosen during implementation based on actual review needs.
 
 ## Alternatives and tradeoffs
 
@@ -73,6 +123,8 @@ migration policy.
 | Preserve or merge `data` across versions | Introduces field-specific state and migration behavior. Complete replacement follows the current release-restoration model, at the cost of resetting local script values. |
 | Native folder import | Adds batch/folder semantics that are not needed for the agreed individual-script workflow. |
 | Workshop execution scheduler or sandbox | Duplicates native execution ownership and materially expands the feature. Scripts coordinate their own initialization when needed. |
+| Human decisions while analysis is still running | Makes the normal review evidence depend on timing. Waiting for completion or bounded failure keeps one decision path; analysis failure still permits human approval. |
+| PiHarness or a separate Workflow-to-Agent adapter | ThinkWorkflow already supplies the durable handoff and schema-validated report needed here. A second harness or custom completion protocol adds maintenance without a current requirement. |
 
 The consequences are intentional: authors must prebundle code; an upgrade or
 downgrade can reset script configuration and progress; a disabled host master
@@ -85,6 +137,15 @@ Preserve existing trust, target identity and durable write confirmation at their
 actual owners. Additional guards or recovery mechanisms require a demonstrated
 failure in the real integration, rather than being added preemptively.
 
+Server-side analysis tools run in a Sandbox with recorded versions and outbound
+network access disabled. Clef calls use the Workflow's Workers AI binding;
+Agent execution and its model calls stay in the Durable Object. The Workflow
+retains deterministic orchestration and the bypass decision; an Agent turn
+completing does not by itself complete the analysis. This does not change
+Tavern's native runtime. Tool failures and model findings remain visible evidence
+for the existing human review, with deterministic publishing rules retaining
+their authority.
+
 ## Acceptance criteria
 
 The [specification](../compose/spec/workshop-package-scripts.md#acceptance-and-delivery)
@@ -93,7 +154,13 @@ script with a button and initial variables must complete import, authoring,
 publication, preview, installation, switching, upgrade/downgrade and uninstall.
 Prove `data` replacement on version changes, preservation on same-release switch
 changes, respect for the native master switch, and preservation of unrelated
-scripts. Verify persistence and execution against the real native contract.
+scripts. Verify a startup variable change and a native ID conflict against the
+real host contract. The linked security review spec also requires recoverable
+analysis dispatch, parallel scan branches, remaining-stage attempts after
+individual tool failures, no first-version Agent bypass, decision timing and
+immutable contemporaneous audit evidence. Verify ThinkWorkflow's recoverable
+structured-report handoff. Pin compatible experimental SDK versions and check
+the operator API's streaming tool calls before claiming runtime acceptance.
 
 This ADR records the agreed direction, not implementation or deployment
 completion. Existing architecture and shipped compatibility specifications

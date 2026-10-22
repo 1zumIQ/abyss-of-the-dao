@@ -3,14 +3,14 @@ import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 
-import { ConsumerPublisherPageFallback } from '@/modules/registry/ui/client/ConsumerPublisherPage';
+import {
+  ConsumerPublisherPage,
+  ConsumerPublisherPageFallback,
+} from '@/modules/registry/ui/client/ConsumerPublisherPage';
 
 import { consumerPublisherPageCodec } from '@/modules/registry/domain/public-index-query';
 import { workshopPublisherPagePath } from '@/modules/registry/domain/routes';
 import { messages } from '@/modules/shell/application-messages';
-import {
-  WorkshopPreviewConsumerPublisherPage,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerPublisherPage';
 import {
   readWorkshopRuntimeEnvironment,
 } from '#workshop/provider/runtime-environment';
@@ -71,7 +71,7 @@ export default async function PublisherPage({ params }: PublisherPageProps) {
   const projection = await publisherPageData(publisherId);
   return (
     <Suspense fallback={<ConsumerPublisherPageFallback />}>
-      <WorkshopPreviewConsumerPublisherPage
+      <ConsumerPublisherPage
         initialProjection={projection}
         publisherId={publisherId}
       />

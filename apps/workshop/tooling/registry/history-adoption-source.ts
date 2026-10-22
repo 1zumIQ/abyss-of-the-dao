@@ -35,18 +35,18 @@ import {
 
 import {
   WorkshopRegistryHistoryAdoptionError,
-  type WorkshopRegistryHistoryAdoptionCandidate,
-  type WorkshopRegistryHistoryAdoptionObject,
-  type WorkshopRegistryHistoryAdoptionEnvironment,
-  type WorkshopRegistryHistoryAdoptionOperatorStage,
-  type WorkshopRegistryHistoryAdoptionSourcePort,
+  type HistoryAdoptionCandidate,
+  type HistoryAdoptionObject,
+  type HistoryAdoptionEnvironment,
+  type HistoryAdoptionOperatorStage,
+  type HistoryAdoptionSource,
 } from '@/modules/registry/server/history-adoption';
 
 const pointerEtagSchema = publicationEtagSchema.max(512);
 const immutableCacheControl = 'public, max-age=31536000';
 
 function fail(
-  operatorStage: WorkshopRegistryHistoryAdoptionOperatorStage,
+  operatorStage: HistoryAdoptionOperatorStage,
   cause?: unknown,
 ): never {
   throw new WorkshopRegistryHistoryAdoptionError(
@@ -59,7 +59,7 @@ function fail(
 
 async function rejectBlob(
   blob: WorkshopBlobRead,
-  operatorStage: WorkshopRegistryHistoryAdoptionOperatorStage,
+  operatorStage: HistoryAdoptionOperatorStage,
 ): Promise<never> {
   try {
     await blob.stream.cancel();
@@ -71,7 +71,7 @@ async function rejectBlob(
 
 function rawEd25519PublicKey(
   key: KeyObject,
-  operatorStage: WorkshopRegistryHistoryAdoptionOperatorStage,
+  operatorStage: HistoryAdoptionOperatorStage,
 ): Uint8Array {
   try {
     const exported = key.export({ format: 'jwk' });
@@ -92,7 +92,7 @@ function rawEd25519PublicKey(
 
 function safeDate(
   input: unknown,
-  operatorStage: WorkshopRegistryHistoryAdoptionOperatorStage,
+  operatorStage: HistoryAdoptionOperatorStage,
 ): Date {
   const parsed = z.date().safeParse(input);
   if (!parsed.success || !Number.isFinite(parsed.data.getTime())) {
@@ -101,8 +101,8 @@ function safeDate(
   return new Date(parsed.data);
 }
 
-export type WorkshopRegistryHistoryAdoptionSourceOptions = Readonly<{
-  environment: WorkshopRegistryHistoryAdoptionEnvironment;
+export type HistoryAdoptionSourceOptions = Readonly<{
+  environment: HistoryAdoptionEnvironment;
   publicOrigin: string;
   blob: WorkshopRegistryReadinessBlobPort;
   trustedPublicKeys: DymodTrustedPublicKeyRegistry;
@@ -115,9 +115,9 @@ export type WorkshopRegistryHistoryAdoptionSourceOptions = Readonly<{
  * adoption gate: recovery must be able to restore an authentic expired head so
  * the normal maintenance path can renew it.
  */
-export function createWorkshopRegistryHistoryAdoptionSource(
-  options: WorkshopRegistryHistoryAdoptionSourceOptions,
-): WorkshopRegistryHistoryAdoptionSourcePort {
+export function createHistoryAdoptionSource(
+  options: HistoryAdoptionSourceOptions,
+): HistoryAdoptionSource {
   const publicOrigin = publicationPublicOriginSchema.parse(options.publicOrigin);
   if (
     options.blob.environment !== options.environment
@@ -128,7 +128,7 @@ export function createWorkshopRegistryHistoryAdoptionSource(
 
   return Object.freeze({
     async readAuthenticatedEmptyCurrent() {
-      let operatorStage: WorkshopRegistryHistoryAdoptionOperatorStage =
+      let operatorStage: HistoryAdoptionOperatorStage =
         'current-read';
       try {
         const current = await options.blob.readCurrentPointerFresh({
@@ -226,7 +226,7 @@ export function createWorkshopRegistryHistoryAdoptionSource(
         if (verifiedIndex.current.packages.length !== 0) {
           return fail(operatorStage);
         }
-        let openingDirectory: WorkshopRegistryHistoryAdoptionObject | null = null;
+        let openingDirectory: HistoryAdoptionObject | null = null;
         const directoryLocator = verifiedIndex.current.openingDirectory;
         if (directoryLocator !== null) {
           operatorStage = 'opening-directory-read';
@@ -304,7 +304,7 @@ export function createWorkshopRegistryHistoryAdoptionSource(
             `registry-history-adoption:${verifiedDescriptor.identity.sha256}`,
           sourceEnvelope,
           sourceHash,
-        } satisfies WorkshopRegistryHistoryAdoptionCandidate);
+        } satisfies HistoryAdoptionCandidate);
       } catch (error) {
         if (error instanceof WorkshopRegistryHistoryAdoptionError) throw error;
         return fail(operatorStage, error);

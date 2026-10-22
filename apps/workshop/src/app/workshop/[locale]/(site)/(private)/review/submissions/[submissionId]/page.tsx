@@ -4,8 +4,8 @@ import {
   reviewSubmissionIdSchema,
 } from '@/modules/review/domain';
 import {
-  ReviewSubmissionData,
-} from '@/modules/review/ui/data/ReviewSubmissionData';
+  SubmissionData,
+} from '@/modules/review/ui/data/SubmissionData';
 import {
   parseReviewSubmissionSectionSearch,
 } from '@/modules/review/ui/routes';
@@ -26,7 +26,7 @@ export default async function ReviewSubmissionPage({
   const sectionQuery = parseReviewSubmissionSectionSearch(await searchParams);
   if (sectionQuery === undefined) notFound();
   return (
-    <ReviewSubmissionData
+    <SubmissionData
       initialSectionQuery={sectionQuery}
       submissionId={parsedSubmissionId.data}
     />

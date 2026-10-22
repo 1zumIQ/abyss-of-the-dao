@@ -13,13 +13,13 @@ import { normalizeOrigin, parseOriginList } from '@/platform/http';
 
 export { normalizeOrigin, parseOriginList } from '@/platform/http';
 
-export const MIGRATION_SCHEMA_VERSION = 2;
+const MIGRATION_SCHEMA_VERSION = 2;
 export const MIGRATION_DISMISS_SESSION_KEY = 'daoyuan_domain_migration_dismissed';
 export const MIGRATION_STARTED_STORAGE_KEY = 'daoyuan_domain_migration_started_at';
 export const MIGRATION_IMPORTED_STORAGE_KEY = 'daoyuan_domain_migration_imported_at';
 
-export const MIGRATION_MAX_JSON_BYTES = 1024;
-export const MIGRATION_MAX_CODE_LENGTH = 1400;
+const MIGRATION_MAX_JSON_BYTES = 1024;
+const MIGRATION_MAX_CODE_LENGTH = 1400;
 export const MIGRATION_MAX_FAVORITES = 50;
 export const MIGRATION_MAX_FAVORITE_NAME_LENGTH = 80;
 

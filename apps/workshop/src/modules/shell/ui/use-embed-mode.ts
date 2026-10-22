@@ -1,0 +1,65 @@
+'use client';
+import { useRef, useSyncExternalStore } from 'react';
+
+export type EmbedMode = 'embed' | 'independent';
+
+const noOpSubscribe = (): (() => void) => () => undefined;
+
+/**
+ * Resolve the deployment surface that is hosting Workshop at runtime.
+ *
+ * In the Tavern iframe ("embed") the Workshop UI hosts inside a parent origin
+ * driven by the Tavern controller. On the canonical Workshop site, or any other
+ * top-level location, Workshop is "independent" and there is no parent bridge.
+ *
+ * The verdict never changes within a single session — a top-level tab never
+ * becomes an iframe — so this is a stable client-derived fact rather than an
+ * observed store. The callable form lets tests stub `window.parent` between
+ * cases and read a fresh verdict without invalidating module state.
+ */
+export function resolveEmbedMode(
+  source: Pick<Window, 'parent'> | undefined =
+    typeof window === 'undefined' ? undefined : window,
+): EmbedMode {
+  return source !== undefined && source.parent !== source
+    ? 'embed'
+    : 'independent';
+}
+
+/**
+ * Embed-versus-independent evaluation hook for shared Workshop UI.
+ *
+ * Defaults to "independent" during SSR markup (the Tavern iframe cannot run on
+ * the server anyway) so hydration matches the canonical consumer page. On the
+ * client iframe surface the reconciled "embed" verdict is read after mount.
+ *
+ * Reads the live verdict on every snapshot so tests that stub `window.parent`
+ * between cases get a fresh response without invalidating module state.
+ */
+export function useEmbedMode(): EmbedMode {
+  return useSyncExternalStore(
+    noOpSubscribe,
+    () => resolveEmbedMode(),
+    () => 'independent',
+  );
+}
+
+/**
+ * The persistent Workshop layout retains the initial iframe layout hint across
+ * navigation. SSR still renders system insets, then reconciles after hydration.
+ * This hint controls spacing only; it is not an authentication/bridge signal.
+ */
+export function useSafeAreaOwner(): 'host' | 'system' {
+  const owner = useRef<'host' | 'system' | undefined>(undefined);
+  return useSyncExternalStore(
+    noOpSubscribe,
+    () => {
+      owner.current ??= resolveEmbedMode() === 'embed'
+        && new URLSearchParams(window.location.search).get('tavernSafeArea') === 'host'
+        ? 'host'
+        : 'system';
+      return owner.current;
+    },
+    () => 'system',
+  );
+}

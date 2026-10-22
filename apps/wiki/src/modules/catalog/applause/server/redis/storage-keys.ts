@@ -25,7 +25,7 @@ export function createApplauseStorageKeyspace(
   });
 }
 
-export function getApplauseTotalField(characterId: number): string {
+function getApplauseTotalField(characterId: number): string {
   return `t:${characterId}`;
 }
 

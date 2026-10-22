@@ -13,10 +13,10 @@ export type GridTarget = {
   transformX?: number;
   transformY?: number;
 };
-export const GRID_REFLOW_INTERVAL = 150;
+const GRID_REFLOW_INTERVAL = 150;
 export const GRID_REFLOW_DURATION = 320;
 /** Web Animations API cannot read CSS variables, so retain one TypeScript easing literal here. Its CSS counterpart is --ease-standard in tokens.css. */
-export const GRID_REFLOW_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const GRID_REFLOW_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 

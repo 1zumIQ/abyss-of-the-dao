@@ -7,14 +7,18 @@ import {
   assetExpiryMessageCodec,
   assetGcMessageCodec,
   publicationCleanupMessageCodec,
+  WORKSHOP_CLEANUP_TOPIC_OWNERS,
+  type WorkshopCleanupOutboxTopic,
 } from '@/modules/cleanup/domain';
 import type {
   WorkshopImageAssetMaintenanceOperations,
+  WorkshopImageCleanupResult,
 } from '@/modules/assets/server/maintenance-operations';
 import type {
   WorkshopPublicationCleanupService,
 } from '@/modules/publication/server';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 import {
   workshopCleanupQueueNames,
@@ -26,229 +30,180 @@ import {
   type WorkshopCloudflareQueueMessage,
 } from './queue-consumer';
 
-const ASSET_MESSAGE_CONCURRENCY = 4;
-const PUBLICATION_MESSAGE_CONCURRENCY = 2;
 const INFRASTRUCTURE_RETRY_SECONDS = 60;
 const PUBLICATION_WORK_WINDOW_MS = 2 * 60 * 1_000;
 const PUBLICATION_WORKFLOW_POLL_SECONDS = 60;
 
 type WorkshopCleanupQueueSender = typeof sendWorkshopCleanupQueueMessage;
 
-type WorkshopCleanupConsumerDependencies = Readonly<{
-  getAssetService: () => WorkshopImageAssetMaintenanceOperations;
-  getPublicationService: () => WorkshopPublicationCleanupService;
-  now?: () => number;
-  sendQueueMessage?: WorkshopCleanupQueueSender;
+/**
+ * How a delivered message settles. `handoff` sends a fresh copy and acknowledges
+ * this one, so DB-authoritative waits do not spend Queue retries; `retry`
+ * redelivers this message and counts as a failed attempt.
+ */
+type CleanupDecision =
+  | Readonly<{ kind: 'ack' }>
+  | Readonly<{ kind: 'handoff'; delaySeconds?: number }>
+  | Readonly<{ kind: 'retry'; delaySeconds: number }>;
+
+type CleanupLane<Service, Data> = Readonly<{
+  topic: WorkshopCleanupOutboxTopic;
+  concurrency: number;
+  decode(body: unknown): Readonly<{ data: Data }>;
+  workItemId(data: Data): string;
+  run(service: Service, data: Data, now: () => number): Promise<CleanupDecision>;
 }>;
 
-function reportConsumerFailure(
-  error: unknown,
-  subsystem: 'assets' | 'publication',
-  operation: string,
-): void {
-  reportWorkshopFailure(error, {
-    boundary: 'maintenance',
-    subsystem,
-    operation,
-    retryable: true,
-  });
+const ACK: CleanupDecision = Object.freeze({ kind: 'ack' });
+
+function assetDecision(result: WorkshopImageCleanupResult, now: number): CleanupDecision {
+  switch (result.status) {
+    case 'completed':
+    case 'terminal':
+      return ACK;
+    case 'not_due':
+    case 'lease_held':
+      return { kind: 'handoff', delaySeconds: retryWorkshopQueueUntil(result.retryAt, now) };
+    case 'retryable':
+      return { kind: 'retry', delaySeconds: retryWorkshopQueueUntil(result.retryAt, now) };
+  }
 }
 
-function retryInfrastructure(message: WorkshopCloudflareQueueMessage): void {
-  message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
-}
+const assetExpiryLane: CleanupLane<
+  WorkshopImageAssetMaintenanceOperations,
+  ReturnType<typeof assetExpiryMessageCodec.decode>['data']
+> = {
+  topic: 'asset_expiry',
+  concurrency: 4,
+  decode: body => assetExpiryMessageCodec.decode(body),
+  workItemId: data => data.uploadIntentId,
+  run: async (service, data, now) => assetDecision(
+    await service.runExpiryCleanup(data.uploadIntentId),
+    now(),
+  ),
+};
 
-async function handoffCleanupContinuation(
-  topic: Parameters<WorkshopCleanupQueueSender>[0],
-  message: WorkshopCloudflareQueueMessage,
-  payload: unknown,
-  sendQueueMessage: WorkshopCleanupQueueSender,
-  delaySeconds?: number,
-): Promise<void> {
-  await sendQueueMessage(
-    topic,
-    payload,
-    delaySeconds === undefined ? {} : { delaySeconds },
-  );
-  message.ack();
-}
+const assetGcLane: CleanupLane<
+  WorkshopImageAssetMaintenanceOperations,
+  ReturnType<typeof assetGcMessageCodec.decode>['data']
+> = {
+  topic: 'asset_gc',
+  concurrency: 4,
+  decode: body => assetGcMessageCodec.decode(body),
+  workItemId: data => data.privateObjectId,
+  run: async (service, data, now) => assetDecision(
+    await service.runGcCleanup(data.privateObjectId),
+    now(),
+  ),
+};
 
-export async function handleAssetExpiryBatch(
+const publicationCleanupLane: CleanupLane<
+  WorkshopPublicationCleanupService,
+  ReturnType<typeof publicationCleanupMessageCodec.decode>['data']
+> = {
+  topic: 'publication_cleanup',
+  concurrency: 2,
+  decode: body => publicationCleanupMessageCodec.decode(body),
+  workItemId: data => data.cleanupBatchId,
+  async run(service, data, now) {
+    const result = await service.runCleanupById(
+      data.cleanupBatchId,
+      { deadlineAt: now() + PUBLICATION_WORK_WINDOW_MS },
+    );
+    switch (result.status) {
+      case 'completed':
+      case 'terminal':
+        return ACK;
+      case 'continue':
+        return { kind: 'handoff' };
+      case 'workflow_wait':
+        return { kind: 'handoff', delaySeconds: PUBLICATION_WORKFLOW_POLL_SECONDS };
+      case 'not_due':
+        return { kind: 'handoff', delaySeconds: retryWorkshopQueueUntil(result.nextAttemptAt, now()) };
+      case 'lease_held':
+        return { kind: 'handoff', delaySeconds: retryWorkshopQueueUntil(result.retryAt, now()) };
+      case 'retryable':
+        return { kind: 'retry', delaySeconds: retryWorkshopQueueUntil(result.nextAttemptAt, now()) };
+    }
+  },
+};
+
+async function consumeCleanupBatch<Service, Data>(
+  lane: CleanupLane<Service, Data>,
   batch: WorkshopCloudflareQueueBatch,
-  getService: () => WorkshopImageAssetMaintenanceOperations,
+  getService: () => Service,
   now: () => number = Date.now,
   sendQueueMessage: WorkshopCleanupQueueSender = sendWorkshopCleanupQueueMessage,
 ): Promise<void> {
-  let service: WorkshopImageAssetMaintenanceOperations | undefined;
-  await pMap(batch.messages, async (message) => {
+  let service: Service | undefined;
+  await pMap(batch.messages, async (message: WorkshopCloudflareQueueMessage) => {
+    let workItemId: string | undefined;
     try {
-      const envelope = assetExpiryMessageCodec.decode(message.body);
-      service ??= getService();
-      const result = await service.runExpiryCleanup(
-        envelope.data.uploadIntentId,
+      const envelope = lane.decode(message.body);
+      workItemId = lane.workItemId(envelope.data);
+      const current = service ??= getService();
+      // One span per delivery; Queue retries appear as separate attempts.
+      const decision = await traceOperation(
+        `workshop.cleanup.${lane.topic}`,
+        () => lane.run(current, envelope.data, now),
+        { 'daoyuan.attempt': message.attempts },
       );
-      switch (result.status) {
-        case 'completed':
-        case 'terminal':
-          message.ack();
-          return;
-        case 'not_due': {
-          await handoffCleanupContinuation(
-            'asset_expiry',
-            message,
-            envelope,
-            sendQueueMessage,
-            retryWorkshopQueueUntil(result.retryAt, now()),
-          );
-          return;
-        }
-        case 'lease_held': {
-          await handoffCleanupContinuation(
-            'asset_expiry',
-            message,
-            envelope,
-            sendQueueMessage,
-            retryWorkshopQueueUntil(result.retryAt, now()),
-          );
-          return;
-        }
-        case 'retryable': {
-          message.retry({
-            delaySeconds: retryWorkshopQueueUntil(result.retryAt, now()),
-          });
-          return;
-        }
+      if (decision.kind === 'retry') {
+        message.retry({ delaySeconds: decision.delaySeconds });
+        return;
       }
+      if (decision.kind === 'handoff') {
+        // Re-send the decoded envelope: writers emit only the current version.
+        await sendQueueMessage(
+          lane.topic,
+          envelope,
+          decision.delaySeconds === undefined ? {} : { delaySeconds: decision.delaySeconds },
+        );
+      }
+      message.ack();
     } catch (error) {
-      reportConsumerFailure(error, 'assets', 'consume_asset_expiry');
-      retryInfrastructure(message);
+      reportWorkshopFailure(error, {
+        boundary: 'maintenance',
+        subsystem: WORKSHOP_CLEANUP_TOPIC_OWNERS[lane.topic],
+        operation: `consume_${lane.topic}`,
+        attempt: message.attempts,
+        ...(workItemId === undefined ? {} : { workItemId }),
+        retryable: true,
+        errorProjection: {
+          kind: 'UnknownFailure',
+          counters: { batchMessages: batch.messages.length, concurrency: lane.concurrency },
+        },
+      });
+      message.retry({ delaySeconds: INFRASTRUCTURE_RETRY_SECONDS });
     }
-  }, { concurrency: ASSET_MESSAGE_CONCURRENCY });
+  }, { concurrency: lane.concurrency });
 }
 
-export async function handleAssetGcBatch(
+export function handleAssetExpiryBatch(
   batch: WorkshopCloudflareQueueBatch,
   getService: () => WorkshopImageAssetMaintenanceOperations,
-  now: () => number = Date.now,
-  sendQueueMessage: WorkshopCleanupQueueSender = sendWorkshopCleanupQueueMessage,
+  now?: () => number,
+  sendQueueMessage?: WorkshopCleanupQueueSender,
 ): Promise<void> {
-  let service: WorkshopImageAssetMaintenanceOperations | undefined;
-  await pMap(batch.messages, async (message) => {
-    try {
-      const envelope = assetGcMessageCodec.decode(message.body);
-      service ??= getService();
-      const result = await service.runGcCleanup(envelope.data.privateObjectId);
-      switch (result.status) {
-        case 'completed':
-        case 'terminal':
-          message.ack();
-          return;
-        case 'not_due': {
-          await handoffCleanupContinuation(
-            'asset_gc',
-            message,
-            envelope,
-            sendQueueMessage,
-            retryWorkshopQueueUntil(result.retryAt, now()),
-          );
-          return;
-        }
-        case 'lease_held': {
-          await handoffCleanupContinuation(
-            'asset_gc',
-            message,
-            envelope,
-            sendQueueMessage,
-            retryWorkshopQueueUntil(result.retryAt, now()),
-          );
-          return;
-        }
-        case 'retryable': {
-          message.retry({
-            delaySeconds: retryWorkshopQueueUntil(result.retryAt, now()),
-          });
-          return;
-        }
-      }
-    } catch (error) {
-      reportConsumerFailure(error, 'assets', 'consume_asset_gc');
-      retryInfrastructure(message);
-    }
-  }, { concurrency: ASSET_MESSAGE_CONCURRENCY });
+  return consumeCleanupBatch(assetExpiryLane, batch, getService, now, sendQueueMessage);
 }
 
-export async function handlePublicationCleanupBatch(
+export function handleAssetGcBatch(
+  batch: WorkshopCloudflareQueueBatch,
+  getService: () => WorkshopImageAssetMaintenanceOperations,
+  now?: () => number,
+  sendQueueMessage?: WorkshopCleanupQueueSender,
+): Promise<void> {
+  return consumeCleanupBatch(assetGcLane, batch, getService, now, sendQueueMessage);
+}
+
+export function handlePublicationCleanupBatch(
   batch: WorkshopCloudflareQueueBatch,
   getService: () => WorkshopPublicationCleanupService,
-  now: () => number = Date.now,
-  sendQueueMessage: WorkshopCleanupQueueSender = sendWorkshopCleanupQueueMessage,
+  now?: () => number,
+  sendQueueMessage?: WorkshopCleanupQueueSender,
 ): Promise<void> {
-  let service: WorkshopPublicationCleanupService | undefined;
-  await pMap(batch.messages, async (message) => {
-    try {
-      const envelope = publicationCleanupMessageCodec.decode(message.body);
-      service ??= getService();
-      const startedAt = now();
-      const result = await service.runCleanupById(
-        envelope.data.cleanupBatchId,
-        { deadlineAt: startedAt + PUBLICATION_WORK_WINDOW_MS },
-      );
-      switch (result.status) {
-        case 'completed':
-        case 'terminal':
-          message.ack();
-          return;
-        case 'continue': {
-          await handoffCleanupContinuation(
-            'publication_cleanup',
-            message,
-            envelope,
-            sendQueueMessage,
-          );
-          return;
-        }
-        case 'workflow_wait': {
-          await handoffCleanupContinuation(
-            'publication_cleanup',
-            message,
-            envelope,
-            sendQueueMessage,
-            PUBLICATION_WORKFLOW_POLL_SECONDS,
-          );
-          return;
-        }
-        case 'not_due': {
-          await handoffCleanupContinuation(
-            'publication_cleanup',
-            message,
-            envelope,
-            sendQueueMessage,
-            retryWorkshopQueueUntil(result.nextAttemptAt, now()),
-          );
-          return;
-        }
-        case 'retryable': {
-          message.retry({
-            delaySeconds: retryWorkshopQueueUntil(result.nextAttemptAt, now()),
-          });
-          return;
-        }
-        case 'lease_held': {
-          await handoffCleanupContinuation(
-            'publication_cleanup',
-            message,
-            envelope,
-            sendQueueMessage,
-            retryWorkshopQueueUntil(result.retryAt, now()),
-          );
-          return;
-        }
-      }
-    } catch (error) {
-      reportConsumerFailure(error, 'publication', 'consume_publication_cleanup');
-      retryInfrastructure(message);
-    }
-  }, { concurrency: PUBLICATION_MESSAGE_CONCURRENCY });
+  return consumeCleanupBatch(publicationCleanupLane, batch, getService, now, sendQueueMessage);
 }
 
 function requireDeploymentEnvironment(
@@ -262,36 +217,24 @@ function requireDeploymentEnvironment(
 export async function routeWorkshopCleanupQueueBatch(
   batch: WorkshopCloudflareQueueBatch,
   environment: Readonly<{ DAOYUAN_ENVIRONMENT?: string }>,
-  dependencies: WorkshopCleanupConsumerDependencies,
+  dependencies: Readonly<{
+    getAssetService: () => WorkshopImageAssetMaintenanceOperations;
+    getPublicationService: () => WorkshopPublicationCleanupService;
+    now?: () => number;
+    sendQueueMessage?: WorkshopCleanupQueueSender;
+  }>,
 ): Promise<void> {
-  const deploymentEnvironment = requireDeploymentEnvironment(environment);
-  const expected = workshopCleanupQueueNames[deploymentEnvironment];
-  if (batch.queue === expected.asset_expiry) {
-    await handleAssetExpiryBatch(
-      batch,
-      dependencies.getAssetService,
-      dependencies.now,
-      dependencies.sendQueueMessage,
-    );
-    return;
-  }
-  if (batch.queue === expected.asset_gc) {
-    await handleAssetGcBatch(
-      batch,
-      dependencies.getAssetService,
-      dependencies.now,
-      dependencies.sendQueueMessage,
-    );
-    return;
-  }
-  if (batch.queue === expected.publication_cleanup) {
-    await handlePublicationCleanupBatch(
-      batch,
-      dependencies.getPublicationService,
-      dependencies.now,
-      dependencies.sendQueueMessage,
-    );
-    return;
+  const expected = workshopCleanupQueueNames[requireDeploymentEnvironment(environment)];
+  const { now, sendQueueMessage } = dependencies;
+  switch (batch.queue) {
+    case expected.asset_expiry:
+      return handleAssetExpiryBatch(batch, dependencies.getAssetService, now, sendQueueMessage);
+    case expected.asset_gc:
+      return handleAssetGcBatch(batch, dependencies.getAssetService, now, sendQueueMessage);
+    case expected.publication_cleanup:
+      return handlePublicationCleanupBatch(
+        batch, dependencies.getPublicationService, now, sendQueueMessage,
+      );
   }
   throw new Error('Workshop cleanup Queue source is invalid');
 }

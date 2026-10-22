@@ -6,7 +6,6 @@ import type {
 } from '@/modules/authoring/domain/asset-mutations';
 import {
   WorkshopAuthoringError,
-  type CreatedNextVersionDraft,
   type DeletedUnpublishedPackage,
   type SavedAuthoringDraft,
   type WorkshopAuthoringErrorCode,
@@ -14,20 +13,19 @@ import {
 import type { ReadonlyAuthoringDraftDataV2 } from '@/modules/content/domain/draft';
 import type { AuthoringDraftSliceAddressV2 } from '@/modules/content/domain/draft-slices';
 import type { EncodedAuthoringDraft } from '@/modules/content/server/draft-storage';
-import type { WorkshopAuthoringMode } from '@/modules/authoring/domain/quick-character-contracts';
+import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 
 export type PersistenceFailure = Readonly<{
   ok: false;
   code: WorkshopAuthoringErrorCode;
+  cause?: unknown;
 }>;
 
-export type PersistenceSuccess<Value> = Readonly<{
+export type PersistenceResult<Value> = Readonly<{
   ok: true;
   value: Value;
-}>;
-
-export type PersistenceResult<Value> = PersistenceSuccess<Value> | PersistenceFailure;
+}> | PersistenceFailure;
 
 const failureMessages: Readonly<Record<WorkshopAuthoringErrorCode, string>> = {
   DRAFT_NOT_FOUND: 'The requested Workshop draft does not exist',
@@ -61,7 +59,7 @@ export function unwrapWorkshopAuthoringPersistenceResult<Value>(
   result: PersistenceResult<Value>,
 ): Value {
   if (result.ok) return result.value;
-  throw new WorkshopAuthoringError(result.code, failureMessages[result.code]);
+  throw new WorkshopAuthoringError(result.code, failureMessages[result.code], { cause: result.cause });
 }
 
 export type CreatePackageDraftRecord = Readonly<{
@@ -129,30 +127,16 @@ export type PrivateImageGcHandoff = Readonly<{
   availableAt: Date;
 }>;
 
-export type SchedulePrivateImageGcHandoffRecord = PrivateImageGcHandoff & Readonly<{
-  outboxId: string;
-}>;
-
 export type PersistedDraftAssetMutation = (
   RenamedDraftAsset | DeletedDraftAsset
 ) & Readonly<{
   gcHandoffs: readonly PrivateImageGcHandoff[];
 }>;
 
-export type DeletedDraftAssetMutation = Readonly<{
-  response: DeletedDraftAsset;
-  cleanupOutboxIds: readonly string[];
-}>;
-
 export type PersistedDeletedUnpublishedPackageMutation = Readonly<{
   response: DeletedUnpublishedPackage;
   cleanupOutboxId: string | null;
   gcHandoffs: readonly PrivateImageGcHandoff[];
-}>;
-
-export type DeletedUnpublishedPackageMutation = Readonly<{
-  response: DeletedUnpublishedPackage;
-  cleanupOutboxIds: readonly string[];
 }>;
 
 export type PreparedDraftAssetReferenceRewrite = Readonly<{
@@ -173,26 +157,3 @@ export type MutateDraftAssetRecord = Readonly<{
     | Readonly<{ kind: 'delete' }>
     | Readonly<{ kind: 'delete_cover' }>;
 }>;
-
-export interface WorkshopAuthoringPersistence<Transaction> {
-  createNextVersionDraft(
-    transaction: Transaction,
-    record: CreateNextVersionDraftRecord,
-  ): Promise<PersistenceResult<CreatedNextVersionDraft>>;
-  mutateDraft<Result>(
-    transaction: Transaction,
-    record: MutateAuthoringDraftRecord<Result>,
-  ): Promise<PersistenceResult<MutatedAuthoringDraft<Result>>>;
-  mutateAsset(
-    transaction: Transaction,
-    record: MutateDraftAssetRecord,
-  ): Promise<PersistenceResult<PersistedDraftAssetMutation>>;
-  deleteUnpublishedPackage(
-    transaction: Transaction,
-    record: DeleteUnpublishedPackageRecord,
-  ): Promise<PersistenceResult<PersistedDeletedUnpublishedPackageMutation>>;
-  schedulePrivateImageGcHandoffs(
-    transaction: Transaction,
-    records: readonly SchedulePrivateImageGcHandoffRecord[],
-  ): Promise<readonly string[]>;
-}

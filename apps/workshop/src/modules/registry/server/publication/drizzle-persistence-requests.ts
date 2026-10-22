@@ -16,7 +16,7 @@ import {
 import type {
   RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain/snapshot-publication';
-import { compareBinaryText } from '@/modules/resolution/domain';
+import { compareBinaryText } from '@/modules/resolution/domain/graph';
 import {
   workshopPackageReleaseLineage,
   workshopPackageReleases,

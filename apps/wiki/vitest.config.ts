@@ -1,14 +1,12 @@
 import { fileURLToPath } from 'node:url';
 
 import react from '@vitejs/plugin-react';
-import { configDefaults, defineConfig } from 'vitest/config';
+import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
+import { configDefaults } from 'vitest/config';
 
 import { cloudflareProviderAliases } from './tooling/platform/cloudflare-provider-aliases';
 
 const fromProjectRoot = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-const serverOnlyMarkerPath = fileURLToPath(
-  import.meta.resolve('@daoyuan/config/testing/server-only'),
-);
 
 // Components and the few TypeScript suites that exercise browser state need a
 // DOM. Server, domain and tooling tests otherwise use Node's native web APIs.
@@ -22,12 +20,13 @@ const browserTests = [
   'src/modules/catalog/modal/client/modal-history.test.ts',
   'src/modules/catalog/modal/routes/index.test.ts',
   'src/modules/catalog/sharing/modal-opening/share-modal-handoff.test.ts',
-  'tooling/platform/vinext-browser-route-manifest.test.ts',
-  'tooling/platform/vinext-interception-ownership.test.ts',
-  'tooling/platform/vinext-prefetch-cache.test.ts',
+  'src/instrumentation-client.test.ts',
+  'tooling/vinext/browser-route-manifest.test.ts',
+  'tooling/vinext/interception-ownership.test.ts',
+  'tooling/vinext/prefetch-cache.test.ts',
 ];
 
-export default defineConfig({
+export default defineDaoyuanVitestConfig({
   plugins: [react()],
   resolve: {
     alias: [
@@ -60,10 +59,6 @@ export default defineConfig({
         replacement: fromProjectRoot('./src/shared/testing/font-inline-bytes.ts'),
       },
       {
-        find: /^server-only$/u,
-        replacement: serverOnlyMarkerPath,
-      },
-      {
         find: /^cloudflare:workers$/u,
         replacement: fromProjectRoot('./tooling/testing/cloudflare-workers.ts'),
       },
@@ -74,20 +69,11 @@ export default defineConfig({
     noExternal: ['next-intl', 'nuqs', '@vinext/cloudflare'],
   },
   test: {
-    clearMocks: true,
-    // Bound concurrent workers while Turbo runs the other workspaces (and
-    // parallel turbo test gates), matching the Workshop and catalog-data
-    // suites. The gallery SSR tests otherwise exceed Vitest's 5s default.
-    maxWorkers: '33%',
-    pool: 'forks',
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
     exclude: [
       ...configDefaults.exclude,
       'scratch/**',
       '.worktrees/**',
     ],
-    globals: false,
     projects: [
       {
         test: {
@@ -105,10 +91,6 @@ export default defineConfig({
         },
       },
     ],
-    setupFiles: [
-      '@daoyuan/config/testing/vitest-setup',
-      './tooling/testing/vitest-setup.ts',
-      '@daoyuan/config/testing/fail-on-unexpected-console',
-    ],
+    setupFiles: ['./tooling/testing/vitest-setup.ts'],
   },
-});
+}, { heavy: true });

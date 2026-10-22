@@ -5,17 +5,28 @@
   "type": "module",
   "exports": {
     "./sentry": "./src/sentry.ts",
+    "./sentry-error-data": "./src/sentry-error-data.ts",
+    "./cloudflare-sentry": "./src/cloudflare-sentry.ts",
+    "./browser-sentry": "./src/browser-sentry.ts",
+    "./browser-sentry-loader": "./src/browser-sentry-loader.ts",
+    "./browser-failure-channel": "./src/browser-failure-channel.ts",
+    "./error-reporting-preference": "./src/error-reporting-preference.ts",
     "./server": "./src/server.ts",
     "./tracing": "./src/tracing/index.ts",
-    "./failure-phase": "./src/failure-phase.ts"
+    "./failure-phase": "./src/failure-phase.ts",
+    "./redaction": "./src/redaction.ts",
+    "./testing/browser-failure-reporter": "./testing/browser-failure-reporter.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.cloudflare.json --noEmit && tsc -p tsconfig.test.json --noEmit",
-    "lint": "eslint src vitest.config.ts --max-warnings=0",
+    "lint": "eslint src testing vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run"
   },
   "dependencies": {
     "@daoyuan/schema": "workspace:*",
+    "@sentry/browser": "catalog:",
+    "@sentry/cloudflare": "catalog:",
+    "@sentry/core": "catalog:",
     "server-only": "catalog:",
     "zod": "catalog:"
   },
@@ -23,11 +34,13 @@
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "jsdom": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "@cloudflare/workers-types": "catalog:"
   },
   "imports": {
+    "#monitoring/control-flow": "./src/tracing/control-flow.ts",
     "#monitoring/tracing-provider": {
       "workerd": "./src/tracing/cloudflare.ts",
       "default": "./src/tracing/vercel.ts"

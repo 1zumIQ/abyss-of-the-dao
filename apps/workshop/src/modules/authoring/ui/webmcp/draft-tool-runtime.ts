@@ -8,7 +8,6 @@ import {
   workshopAuthoringEntrySummarySchemaV1,
   type WorkshopAuthoringEditorReadModelV1,
 } from '@/modules/authoring/domain/editor-read-model';
-import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@/modules/validation/domain';
 import { draftStylePathSchemaV1 } from '@/modules/content/domain/draft';
 import {
   entryIdSchema,
@@ -53,6 +52,7 @@ import type {
   renameAsset,
 } from '../api/assets';
 import { draftEditorPath, type DraftEditorSection } from '../routes';
+import type { DraftReleaseCommandResult } from '../state/release-command';
 import {
   DraftMutationObservationError,
   DraftMutationRequestError,
@@ -136,9 +136,7 @@ export interface DraftToolRuntime {
   getStructuralAnchor: () => string | null;
   invalidateCurrentBinding: (token: string) => void;
   mutationToolsEnabled: boolean;
-  onSubmitted: (
-    outcome: Extract<WorkshopAuthorSubmitDraftOutcomeTransportV1, { outcome: 'submitted' }>,
-  ) => void;
+  applyReleaseCommand: (result: DraftReleaseCommandResult) => void;
 }
 
 export class WorkshopWebMcpError extends Error {
@@ -146,8 +144,9 @@ export class WorkshopWebMcpError extends Error {
     readonly code: string,
     message: string,
     readonly details?: unknown,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopWebMcpError';
   }
 }

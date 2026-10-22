@@ -26,20 +26,15 @@ import {
   DYMOD_MAX_ARCHIVE_ENTRIES,
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
 } from '@/modules/dymod/domain';
-import { cardComponentIdSchemaV1 } from '@/modules/resolution/domain';
+import { cardComponentIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 import {
   packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
   packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
 } from '@/modules/validation/domain/published-authoring-snapshot';
 export {
-  PackageReleaseAuthoringSnapshotSchemaVersion,
   packageReleaseAuthoringSnapshotCodec,
-  packageReleaseAuthoringSnapshotDataSchemaV1,
-  packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
-  type PackageReleaseAuthoringSnapshotDataV1,
   type PackageReleaseAuthoringSnapshotDataV2,
   packageReleaseAuthoringSnapshotDataSchemaV2,
-  packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
 } from '@/modules/validation/domain/published-authoring-snapshot';
 
 import { publicationSourceLineageSchemaV1 } from './build-plan';
@@ -66,14 +61,14 @@ import {
   releaseAssetPathname,
 } from './shared';
 
-export const PackageReleaseSchemaVersion = 3 as const;
+const PackageReleaseSchemaVersion = 3 as const;
 
 const packageReleaseRelationIdentityShapeV1 = {
   relationKind: z.enum(['dependency', 'conflict']),
   versionRange: semverRangeSchema,
 } as const;
 
-export const packageReleaseRelationSchemaV1 = z.discriminatedUnion('targetKind', [
+const packageReleaseRelationSchemaV1 = z.discriminatedUnion('targetKind', [
   z.strictObject({
     ...packageReleaseRelationIdentityShapeV1,
     targetKind: z.literal('component'),
@@ -88,7 +83,7 @@ export const packageReleaseRelationSchemaV1 = z.discriminatedUnion('targetKind',
   }),
 ]);
 
-export const packageReleaseEntrySchemaV1 = z.strictObject({
+const packageReleaseEntrySchemaV1 = z.strictObject({
   entryId: entryIdSchema,
   kind: z.enum(['worldbook', 'character', 'regex']),
   orderGroup: z.enum(['worldbook', 'regex']),
@@ -455,10 +450,10 @@ function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof package
     });
   }
 }
-export const packageReleasePrivateDataSchemaV1 = packageReleasePrivateDataSchemaV1Base.superRefine(refinePackageReleasePrivateDataSchemaV1);
-export const packageReleasePrivateDataSchemaV2 = packageReleasePrivateDataSchemaV2Base.superRefine(refinePackageReleasePrivateDataSchemaV1);
+const packageReleasePrivateDataSchemaV1 = packageReleasePrivateDataSchemaV1Base.superRefine(refinePackageReleasePrivateDataSchemaV1);
+const packageReleasePrivateDataSchemaV2 = packageReleasePrivateDataSchemaV2Base.superRefine(refinePackageReleasePrivateDataSchemaV1);
 
-export const packageReleaseEnvelopeSchemaV1 = createEnvelopeSchema(
+const packageReleaseEnvelopeSchemaV1 = createEnvelopeSchema(
   1,
   packageReleasePrivateDataSchemaV1,
 );
@@ -466,7 +461,7 @@ export const packageReleaseEnvelopeSchemaV1 = createEnvelopeSchema(
 export const packageReleaseEnvelopeSchemaV2 = createEnvelopeSchema(2, packageReleasePrivateDataSchemaV2);
 
 export const packageReleasePrivateDataSchemaV3 = packageReleasePrivateDataSchemaV3Base.superRefine(refinePackageReleasePrivateDataSchemaV1);
-export const packageReleaseEnvelopeSchemaV3 = createEnvelopeSchema(3, packageReleasePrivateDataSchemaV3);
+const packageReleaseEnvelopeSchemaV3 = createEnvelopeSchema(3, packageReleasePrivateDataSchemaV3);
 export type PackageReleasePrivateData = z.infer<typeof packageReleasePrivateDataSchemaV3>;
 
 export const packageReleaseCodec = createVersionedEnvelopeCodec({
@@ -480,8 +475,3 @@ export type PackageReleaseRelationV1 = z.infer<
   typeof packageReleaseRelationSchemaV1
 >;
 export type PackageReleaseEntryV1 = z.infer<typeof packageReleaseEntrySchemaV1>;
-export type PackageReleasePrivateDataV1 = z.infer<
-  typeof packageReleasePrivateDataSchemaV1
->;
-
-export type PackageReleasePrivateDataV2 = z.infer<typeof packageReleasePrivateDataSchemaV2>;

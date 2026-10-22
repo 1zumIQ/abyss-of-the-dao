@@ -1,5 +1,5 @@
 import { createProductionReadinessHandler } from '@daoyuan/monitoring/server';
-import { readFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { readFailurePhase, readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
 import {
   createWikiProviderCacheHeaders,
 } from '#wiki/provider/cache-headers';
@@ -8,6 +8,7 @@ import {
   probeWikiCommunityReadiness,
   projectWikiReadinessFailure,
 } from '@/modules/community-monitoring/server';
+import { logWikiServerFailure } from '@/platform/observability/server-failure';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -18,11 +19,12 @@ export const GET = createProductionReadinessHandler({
   zone: 'wiki',
   probe: probeWikiCommunityReadiness,
   onProbeFailure(error) {
-    console.error(JSON.stringify({
+    logWikiServerFailure({
       event: 'wiki_readiness_failure',
       component: 'community',
       ...projectWikiReadinessFailure(error),
+      ...readRuntimeFailureFacts(error),
       ...readFailurePhase(error),
-    }));
+    }, error);
   },
 });

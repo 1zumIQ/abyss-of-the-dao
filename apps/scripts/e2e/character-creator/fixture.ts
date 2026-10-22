@@ -16,7 +16,7 @@ const cards = OPENING_CORE_VERSIONS.map((version) => {
   return { version, avatar: `opening-v${label.replaceAll('.', '')}.png`,
     name: `《道渊》v${label}`, primaryWorldbook: `道渊原书 v${label.replaceAll('.', '')} E2E` };
 });
-export const fixtureManifestSchema = z.object({
+const fixtureManifestSchema = z.object({
   kind: z.literal('daoyuan-opening-isolated-tavern'),
   root: z.string(), runtime: z.string(), data: z.string(), config: z.string(),
   url: z.literal(`http://127.0.0.1:${OPENING_TAVERN_PORT}`), modelUrl: z.url().refine((value) => {

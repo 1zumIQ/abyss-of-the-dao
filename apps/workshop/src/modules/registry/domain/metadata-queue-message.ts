@@ -4,9 +4,9 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-export const RegistryMetadataQueueMessageSchemaVersion = 1 as const;
+const RegistryMetadataQueueMessageSchemaVersion = 1 as const;
 
-export const registryMetadataQueueMessageDataSchemaV1 = z.discriminatedUnion(
+const registryMetadataQueueMessageDataSchemaV1 = z.discriminatedUnion(
   'kind',
   [
     z.strictObject({

@@ -6,7 +6,7 @@ import { ApplauseButton } from './ApplauseButton';
 import { ApplauseStatsPopover } from './ApplauseStatsPopover';
 import { useApplauseRankBadgeVisual } from './useApplauseRankBadgeVisual';
 
-export type CharacterApplausePillVariant = 'card' | 'modal';
+type CharacterApplausePillVariant = 'card' | 'modal';
 
 export interface CharacterApplausePillProps {
   character: Pick<CharacterRecord, 'id' | 'name'>;

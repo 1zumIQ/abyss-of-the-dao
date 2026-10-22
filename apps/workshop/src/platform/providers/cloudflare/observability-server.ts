@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { cloudflareServerSentryOptions } from '@daoyuan/monitoring/cloudflare-sentry';
 import * as Sentry from '@sentry/cloudflare';
 import type { CloudflareOptions } from '@sentry/cloudflare';
 import { env } from 'cloudflare:workers';
@@ -9,8 +10,6 @@ import {
   readWorkshopFailureEnvironment,
   readWorkshopSentryDsn,
   sanitizeWorkshopSentryEvent,
-  WORKSHOP_SENTRY_NORMALIZE_DEPTH,
-  WORKSHOP_SENTRY_MAX_VALUE_LENGTH,
   type WorkshopFailureContext,
 } from '@/platform/observability';
 import {
@@ -18,9 +17,17 @@ import {
   installWorkshopFailureReporter,
   reportWorkshopServerFailure,
 } from '@/platform/observability/server';
+import { readWorkshopRequestHeader } from '@/platform/providers/request-identity';
 import { readWorkshopProviderRequestId } from './request-identity';
 
 let sentryEnabled = false;
+const REQUEST_DIAGNOSTIC_HEADERS = [
+  'accept',
+  'rsc',
+  'next-router-prefetch',
+  'next-router-segment-prefetch',
+  'x-vinext-rsc-render-mode',
+] as const;
 
 function withProviderRequestId(
   context: WorkshopFailureContext,
@@ -39,32 +46,10 @@ export function workshopCloudflareSentryOptions(
     : {};
   const dsn = readWorkshopSentryDsn(candidate);
   sentryEnabled = dsn !== null;
-  return dsn === null
-    ? {
-        enabled: false,
-        sendClientReports: false,
-        defaultIntegrations: false,
-        skipOpenTelemetrySetup: true,
-      }
-    : {
-        dsn,
-        environment: readWorkshopFailureEnvironment(candidate),
-        normalizeDepth: WORKSHOP_SENTRY_NORMALIZE_DEPTH,
-        maxValueLength: WORKSHOP_SENTRY_MAX_VALUE_LENGTH,
-        sendDefaultPii: false,
-        sendClientReports: false,
-        enableLogs: false,
-        defaultIntegrations: false,
-        integrations: [Sentry.linkedErrorsIntegration(), Sentry.extraErrorDataIntegration({ depth: WORKSHOP_SENTRY_NORMALIZE_DEPTH })],
-        skipOpenTelemetrySetup: true,
-        enableRpcTracePropagation: false,
-        tracePropagationTargets: [],
-        debug: false,
-        spotlight: false,
-        beforeSend: sanitizeWorkshopSentryEvent,
-        beforeSendTransaction: () => null,
-        beforeBreadcrumb: () => null,
-      };
+  return cloudflareServerSentryOptions(dsn, {
+    environment: readWorkshopFailureEnvironment(candidate),
+    beforeSend: sanitizeWorkshopSentryEvent,
+  });
 }
 
 export function workshopCloudflareWorkflowSentryOptions(
@@ -114,6 +99,19 @@ export const onWorkshopRequestError: Instrumentation.onRequestError = (
     Sentry.withScope((scope) => {
       scope.setTag('workshop.failure_id', failure.failureId);
       scope.setContext('workshop', failure);
+      scope.setContext('next_request', {
+        path: request.path.split(/[?#]/u, 1)[0],
+        method: request.method,
+        routerKind: context.routerKind,
+        routePath: context.routePath,
+        routeType: context.routeType,
+        renderSource: context.renderSource ?? null,
+        revalidateReason: context.revalidateReason ?? null,
+        headers: Object.fromEntries(REQUEST_DIAGNOSTIC_HEADERS.flatMap((name) => {
+          const value = readWorkshopRequestHeader(request, name);
+          return value === null ? [] : [[name, value]];
+        })),
+      });
       Sentry.captureException(error);
     });
   } catch {

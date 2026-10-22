@@ -6,9 +6,11 @@ import type {
   WorkshopBrowserMutationGuardResult,
 } from '@/app/workshop/api/_lib/browser-mutation';
 import {
+  WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
   hasNoRequestBody,
   parseWorkshopJson,
+  readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import {
   cleanupReprocessCommandSchemaV1,
@@ -22,14 +24,22 @@ import {
   workshopUploadCleanupListResponseCodec,
   workshopUploadCleanupReprocessResponseCodec,
 } from '@/modules/administration/domain';
-import type {
-  WorkshopCleanupAdministrationRequestService,
-} from '@/modules/administration/server/cleanup-request-service';
+import {
+  createWorkshopCleanupAdministration,
+  type WorkshopCleanupAdministration,
+} from '@/modules/administration/server/cleanup/operations';
+import {
+  createDrizzleCleanupAdministrationPersistence,
+} from '@/modules/administration/server/cleanup/drizzle-persistence';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
+import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
+import {
+  requirePrimaryAdministrationSession,
+} from '@/modules/administration/server/access-policy';
 
 import {
-  WORKSHOP_CLEANUP_ADMINISTRATION_NO_STORE_HEADERS,
   projectWorkshopCleanupAdministrationHttpError,
   workshopCleanupAdministrationHttpError,
 } from './cleanup-http';
@@ -41,8 +51,8 @@ const uploadParametersSchema = z.object({ uploadIntentId: z.uuidv7() });
 const privateObjectParametersSchema = z.object({ privateObjectId: z.uuidv7() });
 const publicationParametersSchema = z.object({ cleanupBatchId: z.uuidv7() });
 
-export type WorkshopCleanupAdministrationHandlerDependencies = Readonly<{
-  getRequestService: () => WorkshopCleanupAdministrationRequestService;
+type WorkshopCleanupAdministrationHandlerDependencies = Readonly<{
+  administration: WorkshopCleanupAdministration;
   requirePrimarySession: (
     request: Request,
     environment: WorkshopEnvironment,
@@ -56,18 +66,6 @@ export type WorkshopCleanupAdministrationHandlerDependencies = Readonly<{
 
 function isWorkshopEnabled(environment: WorkshopEnvironment): boolean {
   return environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
-}
-
-async function readParameters<Parameters>(
-  params: Promise<DynamicParameters>,
-  schema: z.ZodType<Parameters>,
-): Promise<Parameters | null> {
-  try {
-    const parsed = schema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
 }
 
 function singletonSearch(
@@ -141,6 +139,11 @@ function parsePublicationQuery(request: Request) {
   return parsed.success ? parsed.data : null;
 }
 
+type ResponseCodec<Data> = Readonly<{
+  currentSchema: z.ZodType<unknown>;
+  encode: (data: Data) => unknown;
+}>;
+
 export function createWorkshopCleanupAdministrationHttpHandlers(
   dependencies: WorkshopCleanupAdministrationHandlerDependencies,
 ) {
@@ -179,243 +182,159 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
     }
   }
 
-  async function listUploadCleanup(request: Request): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request, 'list_upload_cleanup');
-    if (unauthenticated) return unauthenticated;
-    if (!hasNoRequestBody(request)) {
-      return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
-    }
-    const query = parseUploadQuery(request);
-    if (!query) return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
+  async function respond<Data>(
+    request: Request,
+    operation: string,
+    codec: ResponseCodec<Data>,
+    run: () => Promise<Readonly<{ data: Data; status?: number }>>,
+  ): Promise<Response> {
     try {
-      const data = await dependencies.getRequestService().listUploadCleanup(
-        request,
-        query,
-        dependencies.environment,
-      );
+      const { data, status } = await run();
       return workshopBrowserJsonResponse(
-        workshopUploadCleanupListResponseCodec.currentSchema,
-        workshopUploadCleanupListResponseCodec.encode(data),
-        { headers: WORKSHOP_CLEANUP_ADMINISTRATION_NO_STORE_HEADERS },
+        codec.currentSchema,
+        codec.encode(data),
+        { status: status ?? 200, headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
       );
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
         error,
         'administration',
-        'list_upload_cleanup',
+        operation,
         projectWorkshopCleanupAdministrationHttpError,
         request,
       );
     }
   }
 
-  async function listPrivateObjectCleanup(request: Request): Promise<Response> {
+  async function list<Query, Data>(
+    request: Request,
+    operation: string,
+    parseQuery: (request: Request) => Query | null,
+    codec: ResponseCodec<Data>,
+    read: (
+      request: Request,
+      query: Query,
+      environment: WorkshopEnvironment,
+    ) => Promise<Data>,
+  ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request, 'list_private_object_cleanup');
+    const unauthenticated = await assertPrimarySession(request, operation);
     if (unauthenticated) return unauthenticated;
     if (!hasNoRequestBody(request)) {
       return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
     }
-    const query = parsePrivateObjectQuery(request);
+    const query = parseQuery(request);
     if (!query) return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
-    try {
-      const data = await dependencies.getRequestService().listPrivateObjectCleanup(
-        request,
-        query,
-        dependencies.environment,
-      );
-      return workshopBrowserJsonResponse(
-        workshopPrivateObjectCleanupListResponseCodec.currentSchema,
-        workshopPrivateObjectCleanupListResponseCodec.encode(data),
-        { headers: WORKSHOP_CLEANUP_ADMINISTRATION_NO_STORE_HEADERS },
-      );
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'administration',
-        'list_private_object_cleanup',
-        projectWorkshopCleanupAdministrationHttpError,
-        request,
-      );
-    }
+    return respond(request, operation, codec, async () => ({
+      data: await read(request, query, dependencies.environment),
+    }));
   }
 
-  async function listPublicationCleanup(request: Request): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request, 'list_publication_cleanup');
-    if (unauthenticated) return unauthenticated;
-    if (!hasNoRequestBody(request)) {
-      return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
-    }
-    const query = parsePublicationQuery(request);
-    if (!query) return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
-    try {
-      const data = await dependencies.getRequestService().listPublicationCleanup(
-        request,
-        query,
-        dependencies.environment,
-      );
-      return workshopBrowserJsonResponse(
-        workshopPublicationCleanupListResponseCodec.currentSchema,
-        workshopPublicationCleanupListResponseCodec.encode(data),
-        { headers: WORKSHOP_CLEANUP_ADMINISTRATION_NO_STORE_HEADERS },
-      );
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'administration',
-        'list_publication_cleanup',
-        projectWorkshopCleanupAdministrationHttpError,
-        request,
-      );
-    }
-  }
-
-  async function reprocessUploadCleanup(
+  async function reprocess<Target, Data>(
     request: Request,
     params: Promise<DynamicParameters>,
+    operation: string,
+    parametersSchema: z.ZodType<Target>,
+    codec: ResponseCodec<Data>,
+    run: (
+      target: Target,
+      command: z.infer<typeof cleanupReprocessCommandSchemaV1>,
+      environment: WorkshopEnvironment,
+    ) => Promise<Readonly<{ data: Data; created: boolean }>>,
   ): Promise<Response> {
     const unavailable = disabled();
     if (unavailable) return unavailable;
     const denied = assertMutationBoundary(request);
     if (denied) return denied;
-    const unauthenticated = await assertPrimarySession(request, 'reprocess_upload_cleanup');
+    const unauthenticated = await assertPrimarySession(request, operation);
     if (unauthenticated) return unauthenticated;
-    const parameters = await readParameters(params, uploadParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, parametersSchema);
     if (!parameters) return workshopCleanupAdministrationHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
     }
     const body = await parseWorkshopJson(request, cleanupReprocessCommandSchemaV1);
     if (!body.ok) return workshopCleanupAdministrationHttpError(body.code, body.status);
-    try {
-      const outcome = await dependencies.getRequestService().reprocessUploadCleanup(
-        request,
-        parameters.uploadIntentId,
-        body.value,
-        dependencies.environment,
-      );
-      return workshopBrowserJsonResponse(
-        workshopUploadCleanupReprocessResponseCodec.currentSchema,
-        workshopUploadCleanupReprocessResponseCodec.encode(outcome.data),
-        {
-          status: outcome.created ? 201 : 200,
-          headers: WORKSHOP_CLEANUP_ADMINISTRATION_NO_STORE_HEADERS,
-        },
-      );
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'administration',
-        'reprocess_upload_cleanup',
-        projectWorkshopCleanupAdministrationHttpError,
-        request,
-      );
-    }
+    return respond(request, operation, codec, async () => {
+      const outcome = await run(parameters, body.value, dependencies.environment);
+      return { data: outcome.data, status: outcome.created ? 201 : 200 };
+    });
   }
 
-  async function reprocessPrivateObjectCleanup(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const denied = assertMutationBoundary(request);
-    if (denied) return denied;
-    const unauthenticated = await assertPrimarySession(
-      request,
-      'reprocess_private_object_cleanup',
-    );
-    if (unauthenticated) return unauthenticated;
-    const parameters = await readParameters(params, privateObjectParametersSchema);
-    if (!parameters) return workshopCleanupAdministrationHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
-    }
-    const body = await parseWorkshopJson(request, cleanupReprocessCommandSchemaV1);
-    if (!body.ok) return workshopCleanupAdministrationHttpError(body.code, body.status);
-    try {
-      const outcome = await dependencies.getRequestService().reprocessPrivateObjectCleanup(
-        request,
-        parameters.privateObjectId,
-        body.value,
-        dependencies.environment,
-      );
-      return workshopBrowserJsonResponse(
-        workshopPrivateObjectCleanupReprocessResponseCodec.currentSchema,
-        workshopPrivateObjectCleanupReprocessResponseCodec.encode(outcome.data),
-        {
-          status: outcome.created ? 201 : 200,
-          headers: WORKSHOP_CLEANUP_ADMINISTRATION_NO_STORE_HEADERS,
-        },
-      );
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'administration',
-        'reprocess_private_object_cleanup',
-        projectWorkshopCleanupAdministrationHttpError,
-        request,
-      );
-    }
-  }
-
-  async function reprocessPublicationCleanup(
-    request: Request,
-    params: Promise<DynamicParameters>,
-  ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const denied = assertMutationBoundary(request);
-    if (denied) return denied;
-    const unauthenticated = await assertPrimarySession(
-      request,
-      'reprocess_publication_cleanup',
-    );
-    if (unauthenticated) return unauthenticated;
-    const parameters = await readParameters(params, publicationParametersSchema);
-    if (!parameters) return workshopCleanupAdministrationHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
-    }
-    const body = await parseWorkshopJson(request, cleanupReprocessCommandSchemaV1);
-    if (!body.ok) return workshopCleanupAdministrationHttpError(body.code, body.status);
-    try {
-      const outcome = await dependencies.getRequestService().reprocessPublicationCleanup(
-        request,
-        parameters.cleanupBatchId,
-        body.value,
-        dependencies.environment,
-      );
-      return workshopBrowserJsonResponse(
-        workshopPublicationCleanupReprocessResponseCodec.currentSchema,
-        workshopPublicationCleanupReprocessResponseCodec.encode(outcome.data),
-        {
-          status: outcome.created ? 201 : 200,
-          headers: WORKSHOP_CLEANUP_ADMINISTRATION_NO_STORE_HEADERS,
-        },
-      );
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'administration',
-        'reprocess_publication_cleanup',
-        projectWorkshopCleanupAdministrationHttpError,
-        request,
-      );
-    }
-  }
+  const { administration } = dependencies;
 
   return Object.freeze({
-    listPrivateObjectCleanup,
-    listPublicationCleanup,
-    listUploadCleanup,
-    reprocessPrivateObjectCleanup,
-    reprocessPublicationCleanup,
-    reprocessUploadCleanup,
+    listPrivateObjectCleanup: (request: Request) => list(
+      request,
+      'list_private_object_cleanup',
+      parsePrivateObjectQuery,
+      workshopPrivateObjectCleanupListResponseCodec,
+      administration.listPrivateObjectCleanup,
+    ),
+    listPublicationCleanup: (request: Request) => list(
+      request,
+      'list_publication_cleanup',
+      parsePublicationQuery,
+      workshopPublicationCleanupListResponseCodec,
+      administration.listPublicationCleanup,
+    ),
+    listUploadCleanup: (request: Request) => list(
+      request,
+      'list_upload_cleanup',
+      parseUploadQuery,
+      workshopUploadCleanupListResponseCodec,
+      administration.listUploadCleanup,
+    ),
+    reprocessPrivateObjectCleanup: (
+      request: Request,
+      params: Promise<DynamicParameters>,
+    ) => reprocess(
+      request,
+      params,
+      'reprocess_private_object_cleanup',
+      privateObjectParametersSchema,
+      workshopPrivateObjectCleanupReprocessResponseCodec,
+      ({ privateObjectId }, command, environment) => (
+        administration.reprocessPrivateObjectCleanup(request, privateObjectId, command, environment)
+      ),
+    ),
+    reprocessPublicationCleanup: (
+      request: Request,
+      params: Promise<DynamicParameters>,
+    ) => reprocess(
+      request,
+      params,
+      'reprocess_publication_cleanup',
+      publicationParametersSchema,
+      workshopPublicationCleanupReprocessResponseCodec,
+      ({ cleanupBatchId }, command, environment) => (
+        administration.reprocessPublicationCleanup(request, cleanupBatchId, command, environment)
+      ),
+    ),
+    reprocessUploadCleanup: (
+      request: Request,
+      params: Promise<DynamicParameters>,
+    ) => reprocess(
+      request,
+      params,
+      'reprocess_upload_cleanup',
+      uploadParametersSchema,
+      workshopUploadCleanupReprocessResponseCodec,
+      ({ uploadIntentId }, command, environment) => (
+        administration.reprocessUploadCleanup(request, uploadIntentId, command, environment)
+      ),
+    ),
   });
 }
+
+export const workshopCleanupAdministrationHttpHandlers =
+  createWorkshopCleanupAdministrationHttpHandlers({
+    administration: createWorkshopCleanupAdministration({
+      identity: createWorkshopRegistryBackedRequestIdentity(),
+      persistence: createDrizzleCleanupAdministrationPersistence(),
+    }),
+    requirePrimarySession: requirePrimaryAdministrationSession,
+    evaluateMutationRequest: evaluateWorkshopBrowserMutation,
+    environment: process.env,
+  });

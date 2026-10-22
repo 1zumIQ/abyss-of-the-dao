@@ -2,7 +2,7 @@ import { cn } from '@daoyuan/ui/cn';
 
 export type LocalPreviewStatusPointTone = 'positive' | 'negative' | 'neutral';
 
-export interface LocalPreviewStatusPointProps {
+interface LocalPreviewStatusPointProps {
   label: string;
   tone: LocalPreviewStatusPointTone;
   className?: string;

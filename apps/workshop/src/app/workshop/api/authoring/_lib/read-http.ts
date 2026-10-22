@@ -1,0 +1,134 @@
+import 'server-only';
+
+import { WorkshopAuthoringReadModelError, projectWorkshopAuthoringReadModelError } from '@/modules/authoring/server/read-model';
+import { workshopDraftIdSchema } from '@/modules/authoring/domain/contracts';
+import { WorkshopIdentityError, type WorkshopActor } from '@/modules/identity/domain/contracts';
+import type { WorkshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-identity';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
+import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { z } from 'zod';
+
+import {
+  workshopAuthoringHttpError,
+  workshopAuthoringHttpFailure,
+} from './http';
+import {
+  WORKSHOP_API_TRANSPORT_ERROR_STATUSES,
+  hasNoQueryParameters,
+  hasNoRequestBody,
+  workshopApiIdentityErrorCode,
+} from '../../_lib/http';
+
+export type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
+export type DynamicParameters = Readonly<Record<string, string | readonly string[]>>;
+
+export function preflightAuthoringRead(
+  request: Request,
+  environment: WorkshopEnvironment,
+  allowQuery = false,
+): Response | null {
+  if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+    return workshopAuthoringHttpError('NOT_FOUND', 404);
+  }
+  if (
+    request.method !== 'GET'
+    || !hasNoRequestBody(request)
+    || (!allowQuery && !hasNoQueryParameters(request))
+  ) {
+    return workshopAuthoringHttpError('INVALID_REQUEST', 400);
+  }
+  return null;
+}
+
+function mapAuthoringReadError(error: unknown) {
+  if (error instanceof WorkshopIdentityError) {
+    const code = workshopApiIdentityErrorCode(error.code);
+    if (code) {
+      return workshopAuthoringHttpFailure(code, WORKSHOP_API_TRANSPORT_ERROR_STATUSES[code]);
+    }
+  }
+  if (error instanceof WorkshopAuthoringReadModelError) {
+    return {
+      ...workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE', 503),
+      errorProjection: projectWorkshopAuthoringReadModelError(error),
+    };
+  }
+  return workshopAuthoringHttpFailure('SERVICE_UNAVAILABLE', 503);
+}
+
+export function reportAuthoringReadError(
+  error: unknown,
+  operation: string,
+  request: Request,
+) {
+  return mapAndReportWorkshopHttpFailure(
+    error,
+    'authoring',
+    operation,
+    mapAuthoringReadError,
+    request,
+  );
+}
+
+export type WorkshopDraftViewHandlerDependencies = Readonly<{
+  requestIdentity: WorkshopReadOnlyRequestIdentity<WorkshopDatabaseTransaction>;
+  environment: WorkshopEnvironment;
+}>;
+
+const draftViewParametersSchema = z.strictObject({ draftId: workshopDraftIdSchema });
+
+/** Reads one derived Draft view; failures outside its own errors are unavailable, never identity-specific. */
+export async function readDraftView<Result>(
+  request: Request,
+  params: Promise<DynamicParameters>,
+  dependencies: WorkshopDraftViewHandlerDependencies,
+  options: Readonly<{
+    operation: string;
+    parametersOperation: string;
+    read: (
+      transaction: WorkshopDatabaseTransaction,
+      actor: WorkshopActor,
+      draftId: string,
+    ) => Promise<Result | null>;
+    respond: (result: Result) => Response;
+    mapError: (error: unknown) => WorkshopHttpFailureOutcome;
+  }>,
+): Promise<Response> {
+  const rejected = preflightAuthoringRead(request, dependencies.environment);
+  if (rejected) return rejected;
+  let rawParameters: DynamicParameters;
+  try {
+    rawParameters = await params;
+  } catch (error) {
+    return mapAndReportWorkshopHttpFailure(
+      error,
+      'authoring',
+      options.parametersOperation,
+      () => workshopAuthoringHttpFailure('NOT_FOUND', 404),
+      request,
+    );
+  }
+  const parsed = draftViewParametersSchema.safeParse(rawParameters);
+  if (!parsed.success) return workshopAuthoringHttpError('NOT_FOUND', 404);
+
+  try {
+    const outcome = await dependencies.requestIdentity.withReadOnlyActor(
+      request,
+      (actor, transaction) => options.read(transaction, actor, parsed.data.draftId),
+      dependencies.environment,
+    );
+    const result = outcome?.result ?? null;
+    return result === null
+      ? workshopAuthoringHttpError('NOT_FOUND', 404)
+      : options.respond(result);
+  } catch (error) {
+    return mapAndReportWorkshopHttpFailure(
+      error,
+      'authoring',
+      options.operation,
+      options.mapError,
+      request,
+    );
+  }
+}

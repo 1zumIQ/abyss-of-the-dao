@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
 import type { PublicDirectorySort } from '@/modules/registry/domain/directory-sort';
-import { ConsumerPackageDirectory } from '@/modules/registry/ui/client/ConsumerPackageDirectory';
+import { ConsumerPackageDirectory } from '@/modules/registry/ui/client/directory/ConsumerPackageDirectory';
 
 import { beginSample, installDownloadCountsStub, recordDirectoryCommit } from './instrumentation';
 

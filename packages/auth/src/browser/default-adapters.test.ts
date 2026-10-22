@@ -1,5 +1,6 @@
 import {
   AUTH_BROWSER_SCHEMA_VERSION,
+  AUTH_FAILURE_ID_HEADER,
   DAOYUAN_WIKI_LEGAL_VERSION,
   EMBED_COOKIE_PROBE_SCHEMA_VERSION,
   encodeAuthSessionResponse,
@@ -155,13 +156,21 @@ describe('default embed Cookie probe HTTP adapter', () => {
   ) => {
     const result = await probeWithResponses(response);
 
-    expect(result).toEqual({ kind: 'failure', failure });
+    expect(result).toMatchObject({ kind: 'failure', failure });
+    if (result.kind !== 'failure') throw new Error('Expected an adapter failure');
+    if (['invalid-request', 'unauthorized', 'forbidden'].includes(failure.reason)) {
+      expect(result.failure.diagnostics).toBeUndefined();
+    } else {
+      expect(result.failure.diagnostics?.error).toBeInstanceOf(Error);
+      if (response instanceof Error) expect(result.failure.diagnostics?.error).toBe(response);
+    }
   });
 });
 
 describe('default session HTTP adapter', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
   });
 
   const authenticatedSession = encodeAuthSessionResponse({
@@ -218,6 +227,25 @@ describe('default session HTTP adapter', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     },
   );
+
+  it.each([
+    { id: 'd98249f0-385e-4242-a3b9-1a1f9f143c8a', url: '', accepted: true },
+    { id: 'd98249f0-385e-4242-a3b9-1a1f9f143c8a', url: 'https://wiki.example/api/auth/session', accepted: true },
+    { id: 'invalid-id', url: '', accepted: false },
+    { id: '00000000-0000-4000-8000-000000000000', url: '', accepted: false },
+    { id: 'd98249f0-385e-4242-a3b9-1a1f9f143c8a', url: 'https://other.example/api/auth/session', accepted: false },
+  ])('accepts only a validated same-origin diagnostic ID: $id $url', async ({ id, url, accepted }) => {
+    vi.stubGlobal('location', new URL('https://wiki.example/'));
+    const response = new Response(null, { status: 503, headers: { [AUTH_FAILURE_ID_HEADER]: id } });
+    Object.defineProperty(response, 'url', { value: url });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
+
+    const result = await createDefaultBrowserAuthPorts().http.readSession();
+
+    expect(result).toMatchObject({ kind: 'failure', failure: { reason: 'server-unavailable' } });
+    if (result.kind !== 'failure') throw new Error('Expected an HTTP failure');
+    expect(result.failure.diagnostics?.failureId).toBe(accepted ? id : undefined);
+  });
 
   it('does not hide an invalid successful response behind the fallback', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(jsonResponse({

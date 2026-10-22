@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import semver from 'semver';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { WorkshopRegistrySnapshotUnavailableError } from '@/modules/registry/client';
 
 import { initSync, solve_json as solveJson } from '#resolver-wasm';
 import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
@@ -27,7 +28,7 @@ import {
 } from '@/modules/local-preview/domain';
 import {
   localPreviewViewModelProfileV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
@@ -50,7 +51,7 @@ import {
   decodeWorkshopLocalPreviewDetailResponse,
   encodeWorkshopLocalPreviewDetailRequest,
   type WorkshopLocalPreviewDetailResponse,
-} from './local-preview-detail-protocol';
+} from './detail-protocol';
 import {
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
@@ -60,7 +61,7 @@ import {
 import {
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
-  type WorkshopTavernApplyWorkerResponseV1,
+  type WorkshopTavernApplyWorkerResponseV2,
 } from './tavern-apply-protocol';
 import {
   WorkshopPreviewWorkerRuntime,
@@ -967,7 +968,7 @@ function createHarness(options: Readonly<{
 }>) {
   const responses: WorkshopPreviewWorkerResponse[] = [];
   const detailResponses: WorkshopLocalPreviewDetailResponse[] = [];
-  const tavernApplyResponses: WorkshopTavernApplyWorkerResponseV1[] = [];
+  const tavernApplyResponses: WorkshopTavernApplyWorkerResponseV2[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
     postMessage(message, transfer = []) {
       const delivered = structuredClone(message, { transfer: [...transfer] });
@@ -1035,7 +1036,7 @@ function createHarness(options: Readonly<{
     currentRevision: () => revision,
     async createTavernApplyPlan(
       snapshotId: string,
-    ): Promise<readonly WorkshopTavernApplyWorkerResponseV1[]> {
+    ): Promise<readonly WorkshopTavernApplyWorkerResponseV2[]> {
       tavernApplyResponses.length = 0;
       await runtime.handleMessage(workshopTavernApplyWorkerRequestCodec.encode({
         source: 'daoyuan-workshop-tavern-apply-worker',
@@ -1372,8 +1373,7 @@ describe('Workshop preview Worker runtime', () => {
       },
     });
     const firstPlan = await harness.send({
-      kind: 'prepare-release-documents',
-      selections: [{ packageId, version }],
+      kind: 'prepare-actual-release-documents',
     });
     expect(firstPlan).toContainEqual(expect.objectContaining({
       kind: 'release-document-fetch-plan',
@@ -2552,16 +2552,25 @@ describe('Workshop preview Worker runtime', () => {
 
   it('keeps generic local preview available when Registry acceptance fails', async () => {
     const fixture = await createSignedFixture();
+    const original = new SyntaxError('Registry descriptor JSON is invalid');
     const harness = createHarness({
       fixture,
       acceptance: async () => {
-        throw new Error('unavailable');
+        throw new WorkshopRegistrySnapshotUnavailableError('DESCRIPTOR_RESPONSE_INVALID', { cause: original });
       },
     });
     const bootstrap = await harness.bootstrap();
     expect(bootstrap.at(-1)).toEqual(expect.objectContaining({
       kind: 'error',
-      failure: expect.objectContaining({ code: 'REGISTRY_INVALID' }),
+      failure: expect.objectContaining({
+        code: 'REGISTRY_INVALID',
+        exception: expect.objectContaining({
+          cause: expect.objectContaining({
+            message: expect.stringContaining('DESCRIPTOR_RESPONSE_INVALID'),
+            cause: expect.objectContaining({ message: original.message }),
+          }),
+        }),
+      }),
     }));
 
     const imported = await harness.send({
@@ -3058,8 +3067,17 @@ describe('Workshop preview Worker runtime', () => {
               entries: expect.arrayContaining([
                 expect.objectContaining({
                   entryId: missingEntryId,
+                  title: missingEntryKind === 'worldbook'
+                    ? 'Deleted managed Worldbook'
+                    : 'Deleted managed Regex',
                   enabled: { installed: null, next: true, default: true },
                   editable: true,
+                  content: expect.objectContaining({
+                    installedStatus: 'missing',
+                    nextStatus: 'exact',
+                    detailAvailable: false,
+                    canRestoreOriginal: false,
+                  }),
                 }),
                 expect.objectContaining({
                   entryId,
@@ -3097,6 +3115,93 @@ describe('Workshop preview Worker runtime', () => {
       }));
     },
   );
+
+  it('shows signed titles and ready recovery when all managed package entries are missing', async () => {
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(1, '', false, card.manifest, {
+      missingEntryKind: 'worldbook',
+    });
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.bootstrap();
+    const snapshotId = 'snapshot_all_managed_package_entries_missing';
+    await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId,
+      snapshotBytes: await installedPackageTavernSnapshotBytes(
+        card, fixture, snapshotId, card.manifest.source.formalName, false, [],
+        { ledgerPackageIndexes: [0] },
+      ),
+    });
+    const actualPlan = releaseDocumentFetchPlan(await harness.send({
+      kind: 'prepare-actual-release-documents',
+    }));
+    await harness.send({
+      kind: 'complete-actual-release-documents',
+      requestId: actualPlan.requestId,
+      documents: fixtureDocumentsForPlan(fixture, actualPlan),
+    });
+
+    expect(await harness.detailNode(packageId, 'package')).toContainEqual(
+      expect.objectContaining({
+        status: 'success',
+        result: expect.objectContaining({
+          kind: 'node',
+          node: expect.objectContaining({
+            entries: expect.arrayContaining([
+              expect.objectContaining({
+                entryId,
+                title: 'Worker fixture entry',
+                enabled: { installed: null, next: true, default: true },
+                editable: true,
+                content: expect.objectContaining({
+                  installedStatus: 'missing',
+                  nextStatus: 'exact',
+                  detailAvailable: false,
+                  canRestoreOriginal: false,
+                }),
+              }),
+              expect.objectContaining({
+                entryId: missingEntryId,
+                title: 'Deleted managed Worldbook',
+                enabled: { installed: null, next: true, default: true },
+                editable: true,
+                content: expect.objectContaining({
+                  installedStatus: 'missing',
+                  nextStatus: 'exact',
+                  detailAvailable: false,
+                  canRestoreOriginal: false,
+                }),
+              }),
+            ]),
+          }),
+        }),
+      }),
+    );
+    expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
+      expect.objectContaining({
+        type: 'apply-plan',
+        plan: expect.objectContaining({
+          source: expect.objectContaining({
+            packages: [],
+          }),
+          target: expect.objectContaining({
+            packages: [expect.objectContaining({
+              release: expect.objectContaining({ packageId, version }),
+              installationOwnership: 'manual',
+              entries: expect.arrayContaining([
+                { entryId, kind: 'regex', enabled: true, body: { mode: 'restore-signed' } },
+                { entryId: missingEntryId, kind: 'worldbook', enabled: true, body: { mode: 'restore-signed' } },
+              ]),
+            })],
+          }),
+          evidence: [expect.objectContaining({ packageId, version })],
+        }),
+        releaseDocuments: [expect.objectContaining({
+          release: expect.objectContaining({ packageId, version }),
+        })],
+      }),
+    );
+  });
 
   it('carries Worker-owned package body provenance into Tavern planning', async () => {
     const card = await customRegexCardFixture();
@@ -3374,7 +3479,18 @@ describe('Workshop preview Worker runtime', () => {
     }));
     expect(removed.projection.graph.verdict).toMatchObject({
       status: 'verdict',
-      verdict: 'valid-with-warnings',
+      verdict: 'invalid',
+      diagnosticCodes: expect.arrayContaining([
+        'TAVERN_APPLY_SOURCE_UNVERIFIED',
+        'TAVERN_INSTALLATION_RECOVERY_REQUIRED',
+      ]),
+    });
+    expect(removed.projection.overlay).toMatchObject({
+      state: 'blocked',
+      items: expect.arrayContaining([expect.objectContaining({
+        code: 'TAVERN_APPLY_SOURCE_UNVERIFIED',
+        severity: 'blocked',
+      })]),
     });
     expect(removed.projection.capabilities.tavernApply).toBeNull();
     expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
@@ -3480,20 +3596,8 @@ describe('Workshop preview Worker runtime', () => {
     });
     await harness.bootstrap();
     await harness.send({ kind: 'import-card', cardBytes: createCardBytes() });
-    const incompletePlan = await harness.send({
-      kind: 'prepare-release-documents',
-      selections: [],
-    });
-    expect(incompletePlan).not.toEqual(expect.arrayContaining([
-      expect.objectContaining({ kind: 'release-document-fetch-plan' }),
-    ]));
-    expect(incompletePlan.at(-1)).toEqual(expect.objectContaining({
-      kind: 'error',
-      failure: expect.objectContaining({ code: 'PACKAGE_SELECTION_INVALID' }),
-    }));
     const planResponses = await harness.send({
-      kind: 'prepare-release-documents',
-      selections: [{ packageId, version }],
+      kind: 'prepare-actual-release-documents',
     });
     const plan = planResponses.find(
       ({ kind }) => kind === 'release-document-fetch-plan',
@@ -3507,14 +3611,14 @@ describe('Workshop preview Worker runtime', () => {
       byteLength: fixture.releaseDocumentBytes.byteLength,
     }]);
     const hydrated = await harness.send({
-      kind: 'complete-release-documents',
+      kind: 'complete-actual-release-documents',
       requestId: plan.requestId,
       documents: [{ bytes: fixture.releaseDocumentBytes }],
     });
     expect(hydrated.at(-1)).toEqual(expect.objectContaining({ kind: 'state' }));
 
     const replay = await harness.send({
-      kind: 'complete-release-documents',
+      kind: 'complete-actual-release-documents',
       requestId: plan.requestId,
       documents: [{ bytes: fixture.releaseDocumentBytes }],
     });
@@ -3730,8 +3834,7 @@ describe('Workshop preview Worker runtime', () => {
     await harness.bootstrap();
     await harness.send({ kind: 'import-card', cardBytes: createCardBytes() });
     const planResponses = await harness.send({
-      kind: 'prepare-release-documents',
-      selections: [{ packageId, version }],
+      kind: 'prepare-actual-release-documents',
     });
     const plan = planResponses.find(
       ({ kind }) => kind === 'release-document-fetch-plan',
@@ -3740,7 +3843,7 @@ describe('Workshop preview Worker runtime', () => {
       throw new TypeError('Expected fetch plan');
     }
     await harness.send({
-      kind: 'complete-release-documents',
+      kind: 'complete-actual-release-documents',
       requestId: plan.requestId,
       documents: [{ bytes: fixture.releaseDocumentBytes }],
     });

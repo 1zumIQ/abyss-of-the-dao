@@ -17,7 +17,6 @@ export {
   DraftStructuralReloadError,
   DraftRevisionConflictError,
   DraftMutationRequestError,
-  presentWorkshopAuthoringFailure as presentDraftMutationFailure,
 } from '../failures';
 
 type DraftMessageKey = keyof typeof messages.en;
@@ -53,7 +52,7 @@ export type DraftStructuralMutationResult = Readonly<{
   revision: number;
 }>;
 
-export type DraftDirtyOrigin = 'human' | 'agent';
+type DraftDirtyOrigin = 'human' | 'agent';
 
 export type DraftStructuralOperation =
   | 'validate_draft'
@@ -87,8 +86,6 @@ export type DraftSectionSnapshot<Value = unknown> = Readonly<{
   operation?: DraftDiagnosticOperation | null;
   dirtyOrigin?: DraftDirtyOrigin;
 }>;
-
-export type { DraftMutationObservationErrorCode } from '../failures';
 
 export type DraftAgentReplaceAndFlushInput<Value> = Readonly<{
   sectionId: string;

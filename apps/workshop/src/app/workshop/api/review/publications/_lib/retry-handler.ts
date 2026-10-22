@@ -4,13 +4,12 @@ import { z } from 'zod';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
+import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
-  evaluateWorkshopBrowserMutation,
-  reportWorkshopBrowserMutationConfigurationFailure,
-} from '@/app/workshop/api/_lib/browser-mutation';
-import {
+  WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
   parseWorkshopJson,
+  readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import {
   getWorkshopPublicationStatusCommandSchemaV1,
@@ -21,13 +20,12 @@ import {
 import {
   retryWorkshopPublication,
   workshopPublicationRetryRequestSchema,
-} from '@/modules/review/server/publication-retry-operation';
+} from '@/modules/publication/server/manual-retry';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
-  WORKSHOP_PUBLICATION_NO_STORE_HEADERS,
   projectWorkshopPublicationHttpError,
   workshopPublicationHttpError,
 } from './http';
@@ -40,17 +38,6 @@ const publicationParametersSchema = z.strictObject({
 });
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
 
-async function readPublicationParameters(
-  params: Promise<DynamicParameters>,
-): Promise<z.infer<typeof publicationParametersSchema> | null> {
-  try {
-    const parsed = publicationParametersSchema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 export async function workshopPublicationRetryHttpHandler(
   request: Request,
   params: Promise<DynamicParameters>,
@@ -58,15 +45,11 @@ export async function workshopPublicationRetryHttpHandler(
   if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
     return workshopPublicationHttpError('NOT_FOUND');
   }
-  const boundary = evaluateWorkshopBrowserMutation(request, process.env);
-  if (!boundary.ok) {
-    return boundary.reason === 'CONFIGURATION_INVALID'
-      ? reportWorkshopBrowserMutationConfigurationFailure(
-        request, workshopPublicationHttpError('SERVICE_UNAVAILABLE'), 'publication', 'retry_publication',
-      )
-      : workshopPublicationHttpError('FORBIDDEN');
-  }
-  const parameters = await readPublicationParameters(params);
+  const rejected = rejectWorkshopBrowserMutation(
+    request, process.env, 'publication', 'retry_publication', workshopPublicationHttpError,
+  );
+  if (rejected) return rejected;
+  const parameters = await readWorkshopRouteParameters(params, publicationParametersSchema);
   if (!parameters) return workshopPublicationHttpError('NOT_FOUND');
   if (request.method !== 'POST' || !hasNoQueryParameters(request)) {
     return workshopPublicationHttpError('INVALID_REQUEST');
@@ -90,7 +73,7 @@ export async function workshopPublicationRetryHttpHandler(
         data: result,
       }, {
         status: result.changed ? 201 : 200,
-        headers: WORKSHOP_PUBLICATION_NO_STORE_HEADERS,
+        headers: WORKSHOP_API_NO_STORE_HEADERS,
       });
     } catch (error) {
       throw new WorkshopMutationOutcomeUnknownError(error);

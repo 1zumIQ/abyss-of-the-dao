@@ -280,6 +280,8 @@ export const localPreviewGraphMessages = defineMessages({
     you_can_continue_using_it_verify_the_effects_in_sillytavern: "You can continue using it; verify the effects in SillyTavern.",
     verify_the_effects_in_sillytavern: "Verify the effects in SillyTavern",
     current_tavern_does_not_provide_complete_regex_plugin_or_runtime_envir: "Some Tavern or plugin settings could not be checked. Test the result in SillyTavern.",
+    cannot_save_to_sillytavern_yet: "Cannot save to SillyTavern yet",
+    some_workshop_content_in_sillytavern_could_not_be_verified_so_saving_i: "Some Workshop content in SillyTavern could not be verified, so saving is unavailable to avoid overwriting it. Read the character again to recheck.",
     checking_522: "Checking"
   },
   zh: {
@@ -559,6 +561,8 @@ export const localPreviewGraphMessages = defineMessages({
     you_can_continue_using_it_verify_the_effects_in_sillytavern: "可以继续使用，建议在 SillyTavern 中确认效果。",
     verify_the_effects_in_sillytavern: "请在 SillyTavern 中确认效果",
     current_tavern_does_not_provide_complete_regex_plugin_or_runtime_envir: "部分酒馆或插件设置无法检查，请在 SillyTavern 中确认效果。",
+    cannot_save_to_sillytavern_yet: "暂时无法保存到 SillyTavern",
+    some_workshop_content_in_sillytavern_could_not_be_verified_so_saving_i: "SillyTavern 中的部分工坊内容无法验证，为避免覆盖，暂时无法保存。请重新读取角色后再检查。",
     checking_522: "正在检查"
   },
 });

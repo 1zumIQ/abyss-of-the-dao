@@ -8,8 +8,9 @@ import {
 import {
   createBlankAuthoringDraft,
   createDraftEntry,
-  projectRejectedSubmissionToAuthoringDraft,
+  projectSubmissionContentToAuthoringDraft,
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
+  type WorkshopAuthoringMode,
 } from '@/modules/authoring/domain';
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
@@ -115,7 +116,7 @@ async function seedUploadReservations(totalReservedBytes: number): Promise<void>
 }
 
 type SeedOptions = Readonly<{
-  authoringMode?: 'full' | 'single_character';
+  authoringMode?: WorkshopAuthoringMode;
   packageType?: 'dlc' | 'mod';
   decisionOutcome?: 'approved' | 'rejected';
   workItemStatus?: 'awaiting_review' | 'rejected';
@@ -692,7 +693,7 @@ describe('rejected submission authoring revision persistence', () => {
       contentHash: state.contentHash,
       payloadBytes: state.payloadBytes,
     }).data).toEqual(
-      projectRejectedSubmissionToAuthoringDraft(envelope),
+      projectSubmissionContentToAuthoringDraft(envelope),
     );
     expect(state).toMatchObject({
       workItemCount: 1,
@@ -753,6 +754,7 @@ describe('rejected submission authoring revision persistence', () => {
     await expect(createRevision()).resolves.toEqual({
       ok: false,
       code: 'SUBMISSION_DATA_INVALID',
+      cause: expect.objectContaining({ code: 'AUTHORING_SECTION_TOO_LARGE' }),
     });
     expect(await readCreationState()).toMatchObject({
       workItemCount: 0,
@@ -914,6 +916,7 @@ describe('rejected submission authoring revision persistence', () => {
     await expect(createRevision()).resolves.toEqual({
       ok: false,
       code: 'REJECTED_REVISION_INFRASTRUCTURE_FAILED',
+      cause: expect.objectContaining({ cause: expect.objectContaining({ code: 'P0001', message: 'injected rejected revision failure' }) }),
     });
     expect(await readCreationState()).toMatchObject({
       workItemCount: 0,

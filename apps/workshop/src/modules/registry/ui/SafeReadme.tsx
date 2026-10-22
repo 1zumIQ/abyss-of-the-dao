@@ -7,7 +7,7 @@ import { SafeMarkdown } from './SafeMarkdown';
 
 export { isAllowedReadmeImageUrl } from './SafeMarkdown';
 
-export interface SafeReadmeProps {
+interface SafeReadmeProps {
   source: string;
   allowedImageUrls: readonly string[];
 }

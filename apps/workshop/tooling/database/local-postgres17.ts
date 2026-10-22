@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 
 import { z } from 'zod';
 
-export const workshopPostgres17Image =
+const workshopPostgres17Image =
   'postgres@sha256:a426e44bac0b759c95894d68e1a0ac03ecc20b619f498a91aae373bf06d8508d';
 export const workshopPostgres17ServerVersionNumber = 170_010;
 
@@ -24,7 +24,7 @@ export type RunLocalProcessOptions = Readonly<{
   label: string;
 }>;
 
-export type Postgres17ReadinessEvidence = Readonly<{
+type Postgres17ReadinessEvidence = Readonly<{
   attemptCount: number;
   pidOneCommand: 'postgres';
   sqlProbe: 1;
@@ -375,6 +375,7 @@ export async function startLocalPostgres17(
     try {
       await stopLocalPostgres17(containerId);
     } catch (cleanupError) {
+      // eslint-disable-next-line preserve-caught-error -- The aggregate already carries both failures.
       throw new AggregateError(
         [error, cleanupError],
         'PostgreSQL 17 startup and cleanup failed',

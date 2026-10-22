@@ -10,18 +10,18 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
-  workshopTavernApplyWorkerResponseDataSchemaV1,
+  workshopTavernApplyWorkerResponseDataSchemaV2,
 } from '@/modules/local-preview/worker/protocol';
 import type {
   WorkshopTavernApplyPlanDraftV1,
-} from './workshop-preview-session';
+} from './session';
 
-export type WorkshopTavernArtifactDownloadInputV1 = Readonly<{
+type WorkshopTavernArtifactDownloadInputV1 = Readonly<{
   release: WorkshopTavernReleaseIdentityV1;
   releaseDocumentBytes: Uint8Array;
 }>;
 
-export type WorkshopTavernApplyPreparationV1 = Readonly<{
+type WorkshopTavernApplyPreparationV1 = Readonly<{
   plan: WorkshopTavernApplyPlanV1;
   registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
   downloads: readonly WorkshopTavernArtifactDownloadInputV1[];
@@ -38,7 +38,7 @@ function releaseKey(packageId: string, version: string): string {
 export function createWorkshopTavernApplyPreparation(
   draft: WorkshopTavernApplyPlanDraftV1,
 ): WorkshopTavernApplyPreparationV1 {
-  const response = workshopTavernApplyWorkerResponseDataSchemaV1.parse(
+  const response = workshopTavernApplyWorkerResponseDataSchemaV2.parse(
     draft.workerResponse,
   );
   if (response.type !== 'apply-plan') {

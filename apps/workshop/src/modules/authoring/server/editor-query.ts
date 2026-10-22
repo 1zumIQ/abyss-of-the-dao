@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
 import {
   WORKSHOP_EDITOR_VALIDATION_FINDINGS_PAGE_SIZE,
   workshopAuthoringEditorReadModelSchemaV1,
@@ -175,8 +176,8 @@ function decodeValidation(
       revision: row.persistedSnapshotRevision,
       sourceDraftHash: row.persistedSnapshotSourceDraftHash,
     });
-  } catch {
-    return integrityFailure('Workshop validation snapshot is not current-readable');
+  } catch (cause) {
+    return integrityFailure('Workshop validation snapshot is not current-readable', { cause });
   }
 
   if (
@@ -269,7 +270,7 @@ function decodeValidation(
     }
   } catch (error) {
     if (error instanceof WorkshopAuthoringReadModelError) throw error;
-    return integrityFailure('Workshop validation report is not current-readable');
+    return integrityFailure('Workshop validation report is not current-readable', { cause: error });
   }
   if (
     report.status !== row.validationStatus
@@ -377,7 +378,7 @@ function assertApprovedDecision(row: EditorContextRow): void {
     }
   } catch (error) {
     if (error instanceof WorkshopAuthoringReadModelError) throw error;
-    return integrityFailure('Approved Workshop decision is not current-readable');
+    return integrityFailure('Approved Workshop decision is not current-readable', { cause: error });
   }
 }
 
@@ -388,22 +389,30 @@ function assertEditorLineageByStatus(row: EditorContextRow): void {
 
   if (row.workflowStatus === 'draft') {
     if (hasSubmission || hasDecision || hasPublication) {
-      return integrityFailure('Editable Workshop workflow carries terminal evidence');
+      return integrityFailure('Editable Workshop workflow carries terminal evidence', {
+        releasePublicationId: row.releasePublicationId ?? undefined,
+      });
     }
     return;
   }
   if (!hasSubmission) {
-    return integrityFailure('Non-draft Workshop workflow has no submission');
+    return integrityFailure('Non-draft Workshop workflow has no submission', {
+      releasePublicationId: row.releasePublicationId ?? undefined,
+    });
   }
   if (row.workflowStatus === 'awaiting_review') {
     if (hasDecision || hasPublication) {
-      return integrityFailure('Pending Workshop review carries a decision');
+      return integrityFailure('Pending Workshop review carries a decision', {
+        releasePublicationId: row.releasePublicationId ?? undefined,
+      });
     }
     return;
   }
   if (row.workflowStatus === 'rejected') {
     if (row.decisionOutcome !== 'rejected' || hasPublication) {
-      return integrityFailure('Rejected Workshop workflow lineage is inconsistent');
+      return integrityFailure('Rejected Workshop workflow lineage is inconsistent', {
+        releasePublicationId: row.releasePublicationId ?? undefined,
+      });
     }
     void projectRejection(row);
     return;
@@ -412,12 +421,16 @@ function assertEditorLineageByStatus(row: EditorContextRow): void {
   assertApprovedDecision(row);
   const publication = projectPublication(row);
   if (!hasPublication || !publication) {
-    return integrityFailure('Approved Workshop publication state is inconsistent');
+    return integrityFailure('Approved Workshop publication state is inconsistent', {
+      releasePublicationId: row.releasePublicationId ?? undefined,
+    });
   }
   try {
     projectAuthorPublicationStage(row.workflowStatus, publication.status);
-  } catch {
-    return integrityFailure('Approved Workshop publication state is inconsistent');
+  } catch (cause) {
+    return integrityFailure('Approved Workshop publication state is inconsistent', {
+      cause, releasePublicationId: publication.releasePublicationId,
+    });
   }
 }
 
@@ -685,7 +698,7 @@ export async function readAuthoringEditorShell(
 
 function editorPageSelection(
   request: Exclude<WorkshopAuthoringEditorPageRequest, { section: 'shell' }>,
-  authoringMode: 'full' | 'single_character',
+  authoringMode: WorkshopAuthoringMode,
 ): AuthoringDraftReadSelection {
   switch (request.section) {
     case 'basic':

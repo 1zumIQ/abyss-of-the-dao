@@ -10,9 +10,9 @@ import {
   workshopDataKeys,
   WorkshopDataError,
 } from '@/modules/client-data';
-import { StatePanel } from '@/modules/shell/static-ui/StatePanel';
-import { WorkshopDataFailure } from '@/modules/shell/ui/WorkshopDataFailure';
-import { WorkshopStaleData } from '@/modules/shell/ui/WorkshopStaleData';
+import { StatePanel } from '@daoyuan/ui/state-panel';
+import { DataFailure } from '@/modules/shell/ui/DataFailure';
+import { StaleData } from '@/modules/shell/ui/StaleData';
 import {
   useWorkshopBrowserAuth,
 } from '@/modules/shell/ui/useWorkshopBrowserAuth';
@@ -74,7 +74,7 @@ export function AuthoringDashboardData({
     || (initialActive && initial.kind === 'unauthenticated')
   ) {
     return (
-      <WorkshopDataFailure
+      <DataFailure
         error={new WorkshopDataError('http', 'Authentication required', 401)}
         forbiddenDescription={translateCopy("authoringdashboarddata.thisAccountCannotUseTheCreationCenter")}
         forbiddenTitle={translateCopy("authoringdashboarddata.thisAccountDoesNotHaveCreationPermissions")}
@@ -97,7 +97,7 @@ export function AuthoringDashboardData({
 
   if (!data || shouldWithdrawWorkshopData(error)) {
     return (
-      <WorkshopDataFailure
+      <DataFailure
         error={error}
         forbiddenDescription={translateCopy("authoringdashboarddata.thisAccountCannotUseTheCreationCenter")}
         forbiddenTitle={translateCopy("authoringdashboarddata.thisAccountDoesNotHaveCreationPermissions")}
@@ -109,14 +109,13 @@ export function AuthoringDashboardData({
   }
 
   return (
-    <WorkshopStaleData
-      active={Boolean(error)}
+    <StaleData
       error={error}
       description={translateCopy("authoringdashboarddata.thisRefreshFailedYouCanViewWorksButCreation")}
       legend={translateCopy("authoringdashboarddata.outdatedCreationDataRelatedActionsArePaused")}
       onRetry={mutate}
     >
       <AuthoringDashboard actionsDisabled={Boolean(error)} dashboard={data} />
-    </WorkshopStaleData>
+    </StaleData>
   );
 }

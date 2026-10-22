@@ -19,7 +19,7 @@ import {
   type TrustedPackageV1,
 } from '@/modules/resolution/domain';
 
-export type RegistryCardManifestDriftFailureReason =
+type RegistryCardManifestDriftFailureReason =
   | 'catalog_invalid'
   | 'release_incompatible'
   | 'solver_failed';
@@ -45,7 +45,7 @@ export class RegistryCardManifestDriftError extends Error {
   }
 }
 
-export type RegistryCardManifestDriftProofV1 = Readonly<{
+type RegistryCardManifestDriftProofV1 = Readonly<{
   coreVersionCount: number;
   packageCount: number;
   releaseCount: number;

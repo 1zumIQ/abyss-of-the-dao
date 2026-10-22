@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  filterLoreEntries,
-  groupRankedLoreEntries,
-} from './lore-filtering';
+import { groupRankedLoreEntries } from './lore-filtering';
 
 const entries = [
   {
@@ -21,10 +18,6 @@ const entries = [
 ];
 
 describe('Lore filtering composition', () => {
-  it('keeps the lightweight local directory fallback deterministic', () => {
-    expect(filterLoreEntries(entries, '报名').map(({ id }) => id)).toEqual([88]);
-  });
-
   it('projects ranked provider hits back into the existing groups', () => {
     const groups = [{
       category: '其它底层机制' as const,

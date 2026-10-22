@@ -37,7 +37,7 @@ const queueListResponseSchema = z.looseObject({
 });
 const queuePushResponseSchema = z.looseObject({ success: z.literal(true) });
 
-export type WorkshopCloudflareQueueApiConfiguration = z.output<
+type WorkshopCloudflareQueueApiConfiguration = z.output<
   typeof configurationSchema
 >;
 
@@ -65,8 +65,9 @@ class WorkshopCloudflareQueueApiError extends Error {
     phase: QueueApiErrorPhase,
     providerStatus?: number,
     message?: string,
+    options?: ErrorOptions,
   ) {
-    super(message ?? errorMessages[code]);
+    super(message ?? errorMessages[code], options);
     this.name = 'WorkshopCloudflareQueueApiError';
     errorIdentities.add(this);
     const projection = sanitizedWorkshopErrorSchema.safeParse({

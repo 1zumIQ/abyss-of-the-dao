@@ -1,6 +1,6 @@
 import type { DraftEntryV1 } from './draft';
 
-export type DraftEntryPlatformIdentity = Readonly<{
+type DraftEntryPlatformIdentity = Readonly<{
   type: DraftEntryV1['type'];
   localId: number | string;
 }>;

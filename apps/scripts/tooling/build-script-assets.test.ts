@@ -21,11 +21,11 @@ import {
 } from './script-release-manifest';
 import {
   type TermSummaryFile,
-  generateTermSummaries,
   readTermSummaryFile,
   termSummaryOutputPath,
   writeTermSummaryFile,
 } from '@daoyuan/catalog-data/term-summaries';
+import { generateTermSummaries } from '@daoyuan/catalog-data/term-summaries/generate';
 import { catalogDataPackageRoot } from '@daoyuan/catalog-data/paths';
 import { PREVIEW_DIAGNOSTICS_MARKER } from './script-loader-variant';
 
@@ -119,7 +119,7 @@ describe('buildScriptAssets', () => {
       fs.rmSync(outputRoot, { recursive: true, force: true });
       fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   it('writes the channel latest package with schema v3 term index envelopes and release manifest', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));

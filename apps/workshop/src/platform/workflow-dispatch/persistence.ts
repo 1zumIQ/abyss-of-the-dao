@@ -1,8 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   and,
   asc,
@@ -23,7 +20,12 @@ import {
   validationExecutionReportCodec,
   validationExecutionReportDataSchemaV1,
   validationSnapshotCodec,
+  validationSnapshotMatchesRowLineage,
 } from '@/modules/validation/domain';
+import {
+  canonicalJsonIdentity,
+  canonicalJsonSha256,
+} from '@/platform/canonical-hash';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import {
   workshopPublicationAttempts,
@@ -43,11 +45,12 @@ import {
 export type WorkshopWorkflowDispatchClaim = Readonly<{
   work: WorkshopWorkflowDispatchWork;
   leaseToken: string;
+  dispatchAttemptCount: number;
   expectedWorkflowRunId: string | null;
   deadlineAt: Date | null;
 }>;
 
-export type WorkshopWorkflowDispatchAcknowledgement =
+type WorkshopWorkflowDispatchAcknowledgement =
   | Readonly<{ status: 'acknowledged' }>
   | Readonly<{ status: 'lost' }>;
 
@@ -77,15 +80,9 @@ export interface WorkshopWorkflowDispatchPersistence<Transaction> {
   ): Promise<boolean>;
 }
 
-function canonicalHash(value: unknown): string {
-  return createHash('sha256')
-    .update(requireCanonicalJson(value), 'utf8')
-    .digest('hex');
-}
-
 function encodedDispatchFailure(failure: WorkshopWorkflowDispatchFailure) {
   const envelope = workshopWorkflowDispatchFailureCodec.encode(failure);
-  return Object.freeze({ envelope, hash: canonicalHash(envelope) });
+  return Object.freeze({ envelope, hash: canonicalJsonSha256(envelope) });
 }
 
 const dispatchLeaseInterval = sql.raw(
@@ -132,6 +129,7 @@ async function claimValidation(
       ),
     ),
   )).returning({
+    dispatchAttemptCount: workshopValidationRuns.dispatchAttemptCount,
     deadlineAt: workshopValidationRuns.deadlineAt,
     expectedWorkflowRunId: workshopValidationRuns.workflowRunId,
   });
@@ -143,6 +141,7 @@ async function claimValidation(
       dispatchId: leaseToken,
     }),
     leaseToken,
+    dispatchAttemptCount: claimed.dispatchAttemptCount,
     expectedWorkflowRunId: claimed.expectedWorkflowRunId,
     deadlineAt: claimed.deadlineAt,
   });
@@ -194,7 +193,10 @@ async function claimPublication(
         sql`statement_timestamp()`,
       ),
     ),
-  )).returning({ attemptId: workshopPublicationAttempts.attemptId });
+  )).returning({
+    attemptId: workshopPublicationAttempts.attemptId,
+    dispatchAttemptCount: workshopPublicationAttempts.dispatchAttemptCount,
+  });
   if (!claimed) return null;
   return Object.freeze({
     work: Object.freeze({
@@ -203,6 +205,7 @@ async function claimPublication(
       attemptId: claimed.attemptId,
     }),
     leaseToken,
+    dispatchAttemptCount: claimed.dispatchAttemptCount,
     expectedWorkflowRunId: null,
     deadlineAt: null,
   });
@@ -313,20 +316,15 @@ async function failValidation(
 
   let reportEnvelope: ReturnType<typeof validationExecutionReportCodec.encode>;
   try {
-    const canonicalSnapshot = requireCanonicalJson(identity.contentEnvelope);
+    const canonicalSnapshot = canonicalJsonIdentity(identity.contentEnvelope);
     if (
-      createHash('sha256').update(canonicalSnapshot, 'utf8').digest('hex')
-        !== identity.snapshotHash
-      || Buffer.byteLength(canonicalSnapshot, 'utf8') !== identity.payloadBytes
+      canonicalSnapshot.sha256 !== identity.snapshotHash
+      || canonicalSnapshot.payloadBytes !== identity.payloadBytes
     ) return false;
     const snapshot = validationSnapshotCodec.decode(identity.contentEnvelope).data;
     if (
-      canonicalHash(snapshot.trustedCatalog) !== snapshot.catalogHash
-      || snapshot.packageRecordId !== identity.packageRecordId
-      || snapshot.workItemId !== identity.workItemId
-      || snapshot.draftId !== identity.draftId
-      || snapshot.revision !== identity.revision
-      || snapshot.sourceDraftHash !== identity.sourceDraftHash
+      canonicalJsonSha256(snapshot.trustedCatalog) !== snapshot.catalogHash
+      || !validationSnapshotMatchesRowLineage(snapshot, identity)
     ) return false;
     reportEnvelope = validationExecutionReportCodec.encode(
       validationExecutionReportDataSchemaV1.parse({
@@ -359,7 +357,7 @@ async function failValidation(
     dispatchLeaseExpiresAt: null,
     dispatchUpdatedAt: sql`statement_timestamp()`,
     reportEnvelope,
-    reportHash: canonicalHash(reportEnvelope),
+    reportHash: canonicalJsonSha256(reportEnvelope),
     completedAt: sql`statement_timestamp()`,
     updatedAt: sql`statement_timestamp()`,
   }).where(and(
@@ -410,7 +408,7 @@ async function failPublication(
     dispatchFailureHash: dispatchFailure.hash,
     dispatchUpdatedAt: sql`statement_timestamp()`,
     failureEnvelope: executionFailure,
-    failureHash: canonicalHash(executionFailure),
+    failureHash: canonicalJsonSha256(executionFailure),
     finishedAt: sql`statement_timestamp()`,
     updatedAt: sql`statement_timestamp()`,
   }).where(and(

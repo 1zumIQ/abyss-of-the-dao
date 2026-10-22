@@ -15,7 +15,7 @@ import {
   type WorkshopMigrationPlan,
 } from './migration-contract';
 
-export type WorkshopMigrationQueryResult = Readonly<{
+type WorkshopMigrationQueryResult = Readonly<{
   rows: readonly unknown[];
 }>;
 
@@ -132,6 +132,7 @@ async function assertCompatibleTarget(
     throw new WorkshopMigrationError(
       'target-incompatible',
       'database identity preflight could not be verified',
+      { cause: error },
     );
   }
   try {
@@ -175,6 +176,7 @@ async function readDatabaseState(session: WorkshopMigrationSession) {
     throw new WorkshopMigrationError(
       'unknown-lineage',
       'database migration state could not be verified',
+      { cause: error },
     );
   }
   if (!state.journalExists) {
@@ -294,6 +296,7 @@ async function applyMigration(
     throw new WorkshopMigrationError(
       'migration-execution-failed',
       `migration ${migration.tag} did not commit`,
+      { cause: error },
     );
   }
 }
@@ -317,6 +320,7 @@ async function acquireMigrationLock(session: WorkshopMigrationSession): Promise<
     throw new WorkshopMigrationError(
       'lock-unavailable',
       'migration mutex could not be acquired',
+      { cause: error },
     );
   }
   if (!result.acquired) {

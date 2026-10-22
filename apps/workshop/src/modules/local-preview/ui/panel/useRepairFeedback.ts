@@ -5,7 +5,7 @@ import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { WorkshopPreviewRepairOutcome } from '@/modules/local-preview/ui/session';
+import type { WorkshopPreviewRepairOutcome } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 
 const REPAIR_FEEDBACK_MILLISECONDS = 5_000;
 

@@ -14,6 +14,7 @@ import {
   type FrozenPublicationPlan,
 } from '@/modules/publication/domain';
 import type { ReviewFeedbackV1 } from '@/modules/content/domain';
+import { canonicalJsonSha256 } from '@/platform/canonical-hash';
 
 function encodeCanonicalEnvelope<Envelope>(envelope: Envelope): Readonly<{
   envelope: Envelope;
@@ -29,9 +30,7 @@ function encodeCanonicalEnvelope<Envelope>(envelope: Envelope): Readonly<{
 }
 
 export function hashPersistedReviewEnvelope(value: unknown): string {
-  return createHash('sha256')
-    .update(requireCanonicalJson(value), 'utf8')
-    .digest('hex');
+  return canonicalJsonSha256(value);
 }
 
 export function encodeReviewDecisionDetails(details: ReviewDecisionDetailsDataV1) {

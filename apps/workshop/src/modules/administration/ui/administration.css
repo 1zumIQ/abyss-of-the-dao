@@ -374,7 +374,7 @@
 
 .c-admin-component > summary {
   display: flex;
-  min-height: 2.75rem;
+  min-height: var(--touch-target-min-size);
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -542,7 +542,7 @@
   .c-admin-filters [data-slot="button"],
   .c-admin-row__actions [data-slot="button"],
   .c-admin-form__footer [data-slot="button"] {
-    min-height: 2.75rem;
+    min-height: var(--control-block-size-mobile);
   }
 
   .c-admin-filters [data-slot="button"] {

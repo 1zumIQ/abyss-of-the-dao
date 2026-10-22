@@ -2,6 +2,10 @@
 
 > Release amendment (2026-08-30): Workshop is released. The pre-launch database decision cited here is historical gate context and grants no new rebaseline authority. Follow [post-launch compatibility](./2026-08-30-workshop-post-launch-compatibility.md).
 >
+> CI amendment (2026-10-20): [Run `pnpm check` on pull requests to dev-cf](./2026-10-20-github-check-workflow.md) restores a narrow GitHub check. The local pre-push gate below is unchanged.
+>
+> Cache amendment (2026-10-20): the gate's stages are unchanged, but its database, resolver drift and local browser stages run as Turbo tasks keyed on the sources they exercise and replay from cache when those sources already passed; `TURBO_FORCE=true` reruns them.
+>
 > Status: Superseded on 2026-07-28 by the user's decision to disable automatic GitHub CI.
 >
 > Original date: 2026-07-27. Supersession date: 2026-07-28.

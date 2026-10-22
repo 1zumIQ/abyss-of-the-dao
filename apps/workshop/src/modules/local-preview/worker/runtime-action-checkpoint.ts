@@ -21,7 +21,7 @@ import type {
 } from '@/modules/local-preview/domain/local-snapshot';
 import type {
   LocalPreviewProjectionV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 import {
   type WorkshopPreviewPackageIntentCheckpoint,
@@ -38,12 +38,12 @@ export type WorkshopPreviewProposalUndo = Readonly<{
   intent: WorkshopPreviewPackageIntentUndo | null;
 }>;
 
-export type WorkshopPreviewDirectIntentUndo =
+type WorkshopPreviewDirectIntentUndo =
   WorkshopPreviewPackageIntentUndo & Readonly<{
     kind: 'direct-intent';
   }>;
 
-export type WorkshopPreviewPackageContentUndo = Readonly<{
+type WorkshopPreviewPackageContentUndo = Readonly<{
   kind: 'package-content';
   key: string;
   previousPackageContent: LocalPreviewPackageContentStateV1;
@@ -70,11 +70,10 @@ export type WorkshopPreviewWorkerActionCheckpoint = Readonly<{
   packageIntentState: WorkshopPreviewPackageIntentCheckpoint;
   undo: readonly WorkshopPreviewWorkerUndo[];
   actualReleases: readonly (readonly [string, string])[];
-  proposedReleases: readonly (readonly [string, string | null])[];
   lastStableProjection: LocalPreviewProjectionV1;
 }>;
 
-export type WorkshopPreviewWorkerCheckpointSource = Readonly<{
+type WorkshopPreviewWorkerCheckpointSource = Readonly<{
   sessionEpoch: number;
   readOnly: boolean;
   snapshot: LocalSnapshotV1 | null;
@@ -88,7 +87,6 @@ export type WorkshopPreviewWorkerCheckpointSource = Readonly<{
   packageIntents: WorkshopPreviewPackageIntentCoordinator;
   undo: readonly WorkshopPreviewWorkerUndo[];
   actualReleases: ReadonlyMap<string, string>;
-  proposedReleases: ReadonlyMap<string, string | null>;
   lastStableProjection: LocalPreviewProjectionV1;
 }>;
 
@@ -109,7 +107,6 @@ export function createWorkshopPreviewWorkerActionCheckpoint(
     packageIntentState: source.packageIntents.capture(),
     undo: Object.freeze([...source.undo]),
     actualReleases: Object.freeze([...source.actualReleases]),
-    proposedReleases: Object.freeze([...source.proposedReleases]),
     lastStableProjection: source.lastStableProjection,
   });
 }
@@ -121,7 +118,6 @@ export function restoreWorkshopPreviewWorkerCheckpointCollections(
     packageIntents: WorkshopPreviewPackageIntentCoordinator;
     undo: WorkshopPreviewWorkerUndo[];
     actualReleases: Map<string, string>;
-    proposedReleases: Map<string, string | null>;
   }>,
 ): void {
   target.packageContent.clear();
@@ -134,9 +130,5 @@ export function restoreWorkshopPreviewWorkerCheckpointCollections(
   target.actualReleases.clear();
   checkpoint.actualReleases.forEach(([packageId, version]) => {
     target.actualReleases.set(packageId, version);
-  });
-  target.proposedReleases.clear();
-  checkpoint.proposedReleases.forEach(([packageId, version]) => {
-    target.proposedReleases.set(packageId, version);
   });
 }

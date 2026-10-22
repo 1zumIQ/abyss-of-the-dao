@@ -1,13 +1,12 @@
 import 'server-only';
 
+import type { z } from 'zod';
+
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   workshopPackageReleaseModerationAuditCodec,
   workshopPackageReleaseModerationAuditDataSchemaV1,
-  workshopPackageReleaseGovernanceItemSchemaV1,
-  workshopPackageReleaseGovernancePackageSchemaV1,
-  workshopPackageReleaseGovernanceReadModelSchemaV1,
   workshopPackageReleaseModerationMutationSchemaV1,
   workshopPackageReleaseModerationStateSchemaV1,
   WorkshopReleaseModerationError,
@@ -24,28 +23,23 @@ import {
   workshopPackageAuditEvents,
   workshopPackageReleases,
   workshopPackages,
-  workshopPublisherProfiles,
 } from '@/platform/database/schema';
 import {
   and,
-  desc,
   eq,
   isNotNull,
   isNull,
-  lt,
-  or,
   sql,
-  type SQL,
   type SQLWrapper,
 } from 'drizzle-orm';
 
 import type {
   WorkshopPackageReleaseModerationPersistence,
   WorkshopPackageReleaseModerationPersistenceResult,
-  WorkshopPackageReleaseReadPersistence,
   WorkshopRestorePackageReleaseRecord,
   WorkshopYankPackageReleaseRecord,
-} from './release-persistence';
+} from './persistence';
+import { lockPublishedPackage } from './published-package-row';
 
 type WorkshopPackageReleaseModerationAction = 'yank' | 'restore';
 type WorkshopPackageReleaseModerationRecord =
@@ -88,10 +82,11 @@ const integrityFailure = Object.freeze({
   code: 'RELEASE_MODERATION_DATA_INTEGRITY_FAILED',
 } as const);
 
-function abortClaimedMutation(message: string): never {
+function abortClaimedMutation(message: string, options?: ErrorOptions): never {
   throw new WorkshopReleaseModerationError(
     'RELEASE_MODERATION_DATA_INTEGRITY_FAILED',
     message,
+    options,
   );
 }
 
@@ -105,175 +100,6 @@ const releaseRowProjection = Object.freeze({
   availabilityRevision: workshopPackageReleases.availabilityRevision,
   availabilityUpdatedAt: workshopPackageReleases.availabilityUpdatedAt,
 });
-
-const packageFirstPublishedAtMilliseconds = sql<Date>`date_trunc(
-  'milliseconds', ${workshopPackages.firstPublishedAt}
-)`.mapWith(workshopPackages.firstPublishedAt);
-
-const packageAvailabilityUpdatedAtMilliseconds = sql<Date>`date_trunc(
-  'milliseconds', ${workshopPackages.availabilityUpdatedAt}
-)`.mapWith(workshopPackages.availabilityUpdatedAt);
-
-const releasePublishedAtMilliseconds = sql<Date>`date_trunc(
-  'milliseconds', ${workshopPackageReleases.publishedAt}
-)`.mapWith(workshopPackageReleases.publishedAt);
-
-const releaseAvailabilityUpdatedAtMilliseconds = sql<Date>`date_trunc(
-  'milliseconds', ${workshopPackageReleases.availabilityUpdatedAt}
-)`.mapWith(workshopPackageReleases.availabilityUpdatedAt);
-
-const releaseYankedAtMilliseconds = sql<Date | null>`date_trunc(
-  'milliseconds', ${workshopPackageReleases.yankedAt}
-)`.mapWith(workshopPackageReleases.yankedAt);
-
-function releaseCursorCondition(cursor: Readonly<{
-  publishedAt: string;
-  releaseId: string;
-}> | null): SQL | undefined {
-  if (!cursor) return undefined;
-  const publishedAt = new Date(cursor.publishedAt);
-  return or(
-    lt(releasePublishedAtMilliseconds, publishedAt),
-    and(
-      eq(releasePublishedAtMilliseconds, publishedAt),
-      lt(workshopPackageReleases.releaseId, cursor.releaseId),
-    ),
-  );
-}
-
-async function readPackageReleases(
-  transaction: WorkshopDatabaseTransaction,
-  packageRecordId: string,
-  query: Parameters<
-    WorkshopPackageReleaseReadPersistence<WorkshopDatabaseTransaction>[
-      'readPackageReleases'
-    ]
-  >[2],
-) {
-  const [packageRow] = await transaction.select({
-    packageRecordId: workshopPackages.packageRecordId,
-    packageId: workshopPackages.packageId,
-    packageType: workshopPackages.type,
-    ownerPublisherId: workshopPackages.publisherId,
-    firstPublishedAt: packageFirstPublishedAtMilliseconds,
-    deletedAt: workshopPackages.deletedAt,
-    availabilityRevision: workshopPackages.availabilityRevision,
-    availabilityUpdatedAt: packageAvailabilityUpdatedAtMilliseconds,
-  }).from(workshopPackages).innerJoin(
-    workshopPackageReleases,
-    eq(
-      workshopPackageReleases.packageRecordId,
-      workshopPackages.packageRecordId,
-    ),
-  ).where(and(
-    eq(workshopPackages.packageRecordId, packageRecordId),
-    isNotNull(workshopPackages.firstPublishedAt),
-    isNotNull(workshopPackages.packageId),
-  )).limit(1);
-  if (
-    packageRow === undefined
-    || packageRow.packageId === null
-    || packageRow.firstPublishedAt === null
-  ) {
-    return null;
-  }
-
-  const releaseRows = await transaction.select({
-    releaseId: workshopPackageReleases.releaseId,
-    version: workshopPackageReleases.version,
-    publishedAt: releasePublishedAtMilliseconds,
-    yankedAt: releaseYankedAtMilliseconds,
-    availabilityRevision: workshopPackageReleases.availabilityRevision,
-    availabilityUpdatedAt: releaseAvailabilityUpdatedAtMilliseconds,
-  }).from(workshopPackageReleases).where(and(
-    eq(workshopPackageReleases.packageRecordId, packageRecordId),
-    releaseCursorCondition(query.cursor),
-  )).orderBy(
-    desc(releasePublishedAtMilliseconds),
-    desc(workshopPackageReleases.releaseId),
-  ).limit(query.limit + 1);
-
-  const packageSummary = workshopPackageReleaseGovernancePackageSchemaV1.parse({
-    packageRecordId: packageRow.packageRecordId,
-    packageId: packageRow.packageId,
-    packageType: packageRow.packageType,
-    ownerPublisherId: packageRow.ownerPublisherId,
-    firstPublishedAt: packageRow.firstPublishedAt.toISOString(),
-    availability: packageRow.deletedAt === null ? 'available' : 'withdrawn',
-    availabilityRevision: packageRow.availabilityRevision,
-    availabilityUpdatedAt: packageRow.availabilityUpdatedAt.toISOString(),
-  });
-  const page = releaseRows.slice(0, query.limit).map((row) => (
-    workshopPackageReleaseGovernanceItemSchemaV1.parse({
-      releaseId: row.releaseId,
-      version: row.version,
-      publishedAt: row.publishedAt.toISOString(),
-      availability: row.yankedAt === null ? 'available' : 'yanked',
-      availabilityRevision: row.availabilityRevision,
-      availabilityUpdatedAt: row.availabilityUpdatedAt.toISOString(),
-      yankedAt: row.yankedAt?.toISOString() ?? null,
-    })
-  ));
-  const last = releaseRows.length > query.limit ? page.at(-1) : undefined;
-
-  return workshopPackageReleaseGovernanceReadModelSchemaV1.parse({
-    package: packageSummary,
-    items: page,
-    nextCursor: last
-      ? { publishedAt: last.publishedAt, releaseId: last.releaseId }
-      : null,
-  });
-}
-
-async function lockPublishedPackage(
-  transaction: WorkshopDatabaseTransaction,
-  packageRecordId: string,
-): Promise<string | null> {
-  const [hint] = await transaction.select({
-    packageType: workshopPackages.type,
-    ownerProfileId: workshopPackages.ownerProfileId,
-    packageId: workshopPackages.packageId,
-    firstPublishedAt: workshopPackages.firstPublishedAt,
-  }).from(workshopPackages).where(eq(
-    workshopPackages.packageRecordId,
-    packageRecordId,
-  )).limit(1);
-  if (!hint?.firstPublishedAt || !hint.packageId) return null;
-  if (
-    (hint.packageType === 'mod' && hint.ownerProfileId === null)
-    || (hint.packageType === 'dlc' && hint.ownerProfileId !== null)
-  ) {
-    return null;
-  }
-  const owner = hint.ownerProfileId === null
-    ? null
-    : (await transaction.select({
-        profileId: workshopPublisherProfiles.profileId,
-      }).from(workshopPublisherProfiles).where(eq(
-        workshopPublisherProfiles.profileId,
-        hint.ownerProfileId,
-      )).limit(1).for('update'))[0] ?? null;
-  if (hint.packageType === 'mod' && owner === null) return null;
-
-  const [pkg] = await transaction.select({
-    packageType: workshopPackages.type,
-    ownerProfileId: workshopPackages.ownerProfileId,
-    packageId: workshopPackages.packageId,
-    firstPublishedAt: workshopPackages.firstPublishedAt,
-  }).from(workshopPackages).where(eq(
-    workshopPackages.packageRecordId,
-    packageRecordId,
-  )).limit(1).for('update');
-  if (
-    !pkg?.firstPublishedAt
-    || !pkg.packageId
-    || pkg.packageType !== hint.packageType
-    || pkg.ownerProfileId !== (owner?.profileId ?? null)
-  ) {
-    return null;
-  }
-  return pkg.packageId;
-}
 
 async function lockRelease(
   transaction: WorkshopDatabaseTransaction,
@@ -300,7 +126,7 @@ async function lockRelease(
 
 function projectState(
   row: WorkshopPackageReleaseModerationRow,
-): WorkshopPackageReleaseModerationStateV1 | null {
+): z.ZodSafeParseResult<WorkshopPackageReleaseModerationStateV1> {
   const parsed = workshopPackageReleaseModerationStateSchemaV1.safeParse({
     packageRecordId: row.packageRecordId,
     packageId: row.packageId,
@@ -313,7 +139,10 @@ function projectState(
     yankedAt: row.yankedAt?.toISOString() ?? null,
     yankedByProfileId: row.yankedByProfileId,
   });
-  return parsed.success ? parsed.data : null;
+  if (!parsed.success) Object.assign(parsed.error, {
+    packageRecordId: row.packageRecordId, releaseId: row.releaseId,
+  });
+  return parsed;
 }
 
 function matchesExpectedState(
@@ -532,11 +361,11 @@ async function mutateRelease(
     };
   }
 
-  const canonicalPackageId = await lockPublishedPackage(
+  const lockedPackage = await lockPublishedPackage(
     transaction,
     record.command.packageRecordId,
   );
-  if (canonicalPackageId === null) {
+  if (lockedPackage.status !== 'found') {
     return notFound;
   }
   const row = await lockRelease(
@@ -544,11 +373,12 @@ async function mutateRelease(
     record.command.packageRecordId,
     record.command.releaseId,
   );
-  if (row === null || row.packageId !== canonicalPackageId) {
+  if (row === null || row.packageId !== lockedPackage.row.packageId) {
     return notFound;
   }
-  const before = projectState(row);
-  if (!before) return integrityFailure;
+  const beforeProjection = projectState(row);
+  if (!beforeProjection.success) return { ...integrityFailure, cause: beforeProjection.error };
+  const before = beforeProjection.data;
 
   const replay = await readReplay(transaction, action, record);
   if (replay?.kind === 'conflict') return mutationIdConflict;
@@ -572,14 +402,15 @@ async function mutateRelease(
   if (availabilityRevision === null) return integrityFailure;
   const occurredAt = transitionTime(record.createOccurredAt(), row);
   const yanking = action === 'yank';
-  const projectedAfter = projectState({
+  const afterProjection = projectState({
     ...row,
     yankedAt: yanking ? occurredAt : null,
     yankedByProfileId: yanking ? record.actor.profileId : null,
     availabilityRevision,
     availabilityUpdatedAt: occurredAt,
   });
-  if (!projectedAfter) return integrityFailure;
+  if (!afterProjection.success) return { ...integrityFailure, cause: afterProjection.error };
+  const projectedAfter = afterProjection.data;
 
   const details = workshopPackageReleaseModerationAuditDataSchemaV1.parse({
     mutationId: record.command.mutationId,
@@ -627,8 +458,15 @@ async function mutateRelease(
   if (!updated) {
     abortClaimedMutation('The claimed Workshop release mutation lost its CAS token');
   }
-  const after = projectState({ ...updated, packageId: row.packageId });
-  if (!after || !sameAuthority(after, projectedAfter)) {
+  const persistedProjection = projectState({ ...updated, packageId: row.packageId });
+  if (!persistedProjection.success) {
+    abortClaimedMutation(
+      'The claimed Workshop release mutation produced invalid authority',
+      { cause: persistedProjection.error },
+    );
+  }
+  const after = persistedProjection.data;
+  if (!sameAuthority(after, projectedAfter)) {
     abortClaimedMutation('The claimed Workshop release mutation produced invalid authority');
   }
 
@@ -662,9 +500,4 @@ export function createDrizzleWorkshopPackageReleaseModerationPersistence(
       return mutateRelease(transaction, 'restore', record, producer);
     },
   });
-}
-
-export function createDrizzleWorkshopPackageReleaseReadPersistence():
-WorkshopPackageReleaseReadPersistence<WorkshopDatabaseTransaction> {
-  return Object.freeze({ readPackageReleases });
 }

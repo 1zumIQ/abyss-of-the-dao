@@ -2,6 +2,7 @@ import 'server-only';
 
 import pMapImport from 'p-map';
 import { z } from 'zod';
+import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
 import {
@@ -62,7 +63,7 @@ const CLEANUP_BATCH_BLOB_BUDGET_MS = (
   * CLEANUP_ITEM_TIMEOUT_MS
 );
 
-export type WorkshopPublicationCleanupExecutionResult =
+type WorkshopPublicationCleanupExecutionResult =
   | Readonly<{ status: 'completed' }>
   | Readonly<{ status: 'terminal' }>
   | Readonly<{ status: 'continue' }>
@@ -71,7 +72,7 @@ export type WorkshopPublicationCleanupExecutionResult =
   | Readonly<{ status: 'lease_held'; retryAt: string }>
   | Readonly<{ status: 'retryable'; nextAttemptAt: string }>;
 
-export type PublicationCleanupWorkflowRun = Readonly<{
+type PublicationCleanupWorkflowRun = Readonly<{
   workflowRunId: string;
 }>;
 
@@ -174,12 +175,12 @@ export type PublicationCleanupWorkflowStatusPort = Readonly<{
   readStatus: (workflowRunId: string) => Promise<unknown>;
 }>;
 
-export type PublicationCleanupExecutionBudget = Readonly<{
+type PublicationCleanupExecutionBudget = Readonly<{
   deadlineAt: number;
   signal?: AbortSignal;
 }>;
 
-export type CreateWorkshopPublicationCleanupServiceOptions<Transaction> = Readonly<{
+type CreateWorkshopPublicationCleanupServiceOptions<Transaction> = Readonly<{
   persistence: WorkshopPublicationCleanupRuntimePersistence<Transaction>;
   runTransaction: <Result>(
     operation: (transaction: Transaction) => Promise<Result>,
@@ -215,15 +216,15 @@ export const PUBLICATION_CLEANUP_INCOMPLETE_FAILURE = (
 );
 
 class PublicationCleanupDeadlineError extends Error {
-  constructor() {
-    super('Publication cleanup reached its bounded execution deadline');
+  constructor(options?: ErrorOptions) {
+    super('Publication cleanup reached its bounded execution deadline', options);
     this.name = 'PublicationCleanupDeadlineError';
   }
 }
 
 class PublicationCleanupFenceLostError extends Error {
-  constructor() {
-    super('Publication cleanup no longer owns its claim');
+  constructor(options?: ErrorOptions) {
+    super('Publication cleanup no longer owns its claim', options);
     this.name = 'PublicationCleanupFenceLostError';
   }
 }
@@ -241,6 +242,8 @@ type CleanupItemOutcome =
       ok: false;
       failure: PublicationFailureV1;
       nextAttemptAt: string | null;
+      cause: unknown;
+      attemptCount: number;
     }>;
 
 function laterThan(now: Date, lowerBound: string): string {
@@ -462,6 +465,8 @@ export function createWorkshopPublicationCleanupService<Transaction>(
       ok: false,
       failure: classified.failure,
       nextAttemptAt,
+      cause: error,
+      attemptCount: item.attemptCount,
     });
   }
 
@@ -622,7 +627,7 @@ export function createWorkshopPublicationCleanupService<Transaction>(
       return Object.freeze({ ok: true });
     } catch (error) {
       if (budget.signal?.aborted) {
-        throw new PublicationCleanupDeadlineError();
+        throw new PublicationCleanupDeadlineError({ cause: error });
       }
       if (
         error instanceof PublicationCleanupFenceLostError
@@ -729,6 +734,28 @@ export function createWorkshopPublicationCleanupService<Transaction>(
       const firstFailure = failures.find(({ failure }) => !failure.retryable)
         ?? failures[0];
       if (firstFailure) {
+        reportWorkshopFailure(firstFailure.cause, {
+          level: firstFailure.failure.retryable ? 'warning' : 'error',
+          boundary: 'maintenance',
+          subsystem: 'publication',
+          operation: 'cleanup_publication_objects',
+          workItemId: claim.cleanupBatchId,
+          ...(firstFailure.attemptCount > 0 ? { attempt: firstFailure.attemptCount } : {}),
+          retryable: firstFailure.failure.retryable,
+          errorProjection: {
+            kind: 'PublicationCleanupError',
+            code: firstFailure.failure.code,
+            classification: firstFailure.failure.classification,
+            retryable: firstFailure.failure.retryable,
+            counters: {
+              claimedItems: claim.items.length,
+              attemptedItems: offset + results.length,
+              completedItems: offset + results.length - failures.length,
+              failedItems: failures.length,
+              concurrency: CLEANUP_ITEM_CONCURRENCY,
+            },
+          },
+        });
         await releaseCleanupClaim(
           claim.cleanupBatchId,
           claimUpdatedAt,

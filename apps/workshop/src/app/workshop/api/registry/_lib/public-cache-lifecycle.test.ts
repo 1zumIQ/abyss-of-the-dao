@@ -15,8 +15,8 @@ import {
   registrySnapshotDescriptorWireSchemaV1, releaseDocumentWireSchemaV1,
   registryMetadataQueueMessageCodec,
 } from '@/modules/registry/domain';
-import { createMaterializedRegistryPublicReader } from '@/modules/registry/server/materialized-public-reader';
-import type { MaterializedRegistrySnapshot } from '@/modules/registry/server/materialized-registry-reader';
+import { createMaterializedRegistryPublicReader } from '@/modules/registry/server/materialized/public-reader';
+import type { MaterializedRegistrySnapshot } from '@/modules/registry/server/materialized/registry-reader';
 import { revalidateWorkshopConsumerCache } from '@/modules/registry/server/consumer-cache';
 import { createWorkshopAccessProxy } from '@/modules/access/server';
 import { routeWorkshopRegistryMetadataQueueBatch } from '@/platform/providers/cloudflare/registry-metadata-consumer';
@@ -24,7 +24,6 @@ import { refreshWorkshopConsumerPages } from '@/platform/providers/cloudflare/ma
 import { createWorkshopConsumerCacheRefreshHandler } from '@/app/workshop/api/internal/maintenance/consumer-cache/_lib/handler';
 import { cacheabilityRequestIdentity } from '../../../../../../node_modules/vinext/dist/server/cacheability-manifest.js';
 import { createWorkshopRegistryHttpHandlers } from './handlers';
-import { createWorkshopRegistryRequestService } from './request-service';
 
 vi.mock('next/cache', () => import('vinext/shims/cache'));
 vi.mock('#workshop/provider/cache-headers', () => vi.importActual<Record<string, unknown>>(
@@ -45,7 +44,7 @@ const betaId = `mod:${publisherId}.beta`;
 const baseUrl = 'https://registry-objects.example/';
 const secret = 'cHJldmlldy1jb25zdW1lci1jYWNoZS1yZWZyZXNoLXNlY3JldA';
 const environment = {
-  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', DAOYUAN_ENVIRONMENT: 'preview', VERCEL_ENV: 'preview',
+  DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', DAOYUAN_ENVIRONMENT: 'preview',
   DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET: secret,
 };
 
@@ -82,7 +81,7 @@ async function publishedRelease(slug: string, version: string) {
 
 it('updates real published projections through content events and retains them for renewal-only events', async () => {
   setCdnCacheAdapter(createResponseStoreCdnCacheAdapter({}));
-  vi.stubEnv('VERCEL_ENV', 'preview'); vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview');
+  vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview');
   const [alpha1, alpha2, beta] = await Promise.all([
     publishedRelease('alpha', '1.0.0'), publishedRelease('alpha', '2.0.0'), publishedRelease('beta', '1.0.0'),
   ]);
@@ -117,8 +116,7 @@ it('updates real published projections through content events and retains them f
       const bytes = objects.get(url); if (!bytes) throw new Error('missing object'); return bytes;
     },
   });
-  const service = createWorkshopRegistryRequestService(reader);
-  const handlers = createWorkshopRegistryHttpHandlers({ environment, getRequestService: () => service });
+  const handlers = createWorkshopRegistryHttpHandlers({ environment, getRequestService: () => reader });
   const edge = new Map<string, Response>();
   const context = { waitUntil() {} };
   installResponseStorePurge(async ({ tags = [] }) => {

@@ -8,7 +8,7 @@ import {
   dymodPublicKeyRegistryCodec,
 } from '@/modules/dymod/domain';
 
-export type WorkshopRegistryBuildTrustKey = Readonly<{
+type WorkshopRegistryBuildTrustKey = Readonly<{
   keyId: string;
   rawPublicKey: Uint8Array;
 }>;

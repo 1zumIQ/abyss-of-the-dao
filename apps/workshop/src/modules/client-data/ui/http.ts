@@ -1,4 +1,5 @@
 'use client';
+import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
 import { z } from 'zod';
 import { readWorkshopFailureId } from '@/platform/observability/support';
 
@@ -30,8 +31,9 @@ export class WorkshopDataError extends Error {
     readonly code: string | null = null,
     readonly retryAfterMilliseconds: number | null = null,
     readonly failureId: string | null = null,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopDataError';
   }
 }
@@ -58,7 +60,7 @@ export function isRetryableWorkshopDataError(error: unknown): boolean {
 async function readUnknownJson(response: Response): Promise<unknown> {
   try {
     return await response.json() as unknown;
-  } catch {
+  } catch (cause) {
     throw new WorkshopDataError(
       'decode',
       "The server returned unrecognized Workshop data",
@@ -66,6 +68,7 @@ async function readUnknownJson(response: Response): Promise<unknown> {
       null,
       null,
       readWorkshopFailureId(response.headers),
+      { cause },
     );
   }
 }
@@ -75,49 +78,65 @@ export async function requestWorkshopData<Value>(
   schema: z.ZodType<Value>,
   options?: Pick<RequestInit, 'cache' | 'credentials'>,
 ): Promise<Value> {
-  let response: Response;
   try {
-    response = await fetch(pathname, {
-      cache: options?.cache ?? 'no-store',
-      credentials: options?.credentials ?? 'same-origin',
-      headers: { Accept: 'application/json' },
-    });
-  } catch {
-    throw new WorkshopDataError('network', "The network connection was interrupted. Try again later.");
-  }
-
-  if (!response.ok) {
-    let raw: unknown = null;
+    let response: Response;
     try {
-      raw = await response.json() as unknown;
-    } catch {
-      // Status and Retry-After remain authoritative even when an intermediary
-      // returns an empty or non-JSON error body.
+      response = await fetch(pathname, {
+        cache: options?.cache ?? 'no-store',
+        credentials: options?.credentials ?? 'same-origin',
+        headers: { Accept: 'application/json' },
+      });
+    } catch (cause) {
+      throw new WorkshopDataError(
+        'network',
+        "The network connection was interrupted. Try again later.",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { cause },
+      );
     }
-    const parsed = errorEnvelopeSchema.safeParse(raw);
-    throw new WorkshopDataError(
-      'http',
-      parsed.success ? parsed.data.data.message : "The Workshop service is temporarily unavailable",
-      response.status,
-      parsed.success ? parsed.data.data.code : null,
-      parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
-      readWorkshopFailureId(response.headers),
-    );
-  }
 
-  const raw = await readUnknownJson(response);
-  const parsed = schema.safeParse(raw);
-  if (!parsed.success) {
-    throw new WorkshopDataError(
-      'decode',
-      "The server returned incompatible Workshop data",
-      response.status,
-      null,
-      null,
-      readWorkshopFailureId(response.headers),
-    );
+    if (!response.ok) {
+      // Status and Retry-After remain authoritative for non-JSON error bodies;
+      // retain the body-read failure as the diagnostic cause.
+      const parsed = await response.json().then(
+        (raw: unknown) => errorEnvelopeSchema.safeParse(raw),
+        (error: unknown) => ({ success: false as const, error }),
+      );
+      throw new WorkshopDataError(
+        'http',
+        parsed.success ? parsed.data.data.message : "The Workshop service is temporarily unavailable",
+        response.status,
+        parsed.success ? parsed.data.data.code : null,
+        parseRetryAfterMilliseconds(response.headers.get('Retry-After')),
+        readWorkshopFailureId(response.headers),
+        parsed.success ? undefined : { cause: parsed.error },
+      );
+    }
+
+    const raw = await readUnknownJson(response);
+    const parsed = schema.safeParse(raw);
+    if (!parsed.success) {
+      throw new WorkshopDataError(
+        'decode',
+        "The server returned incompatible Workshop data",
+        response.status,
+        null,
+        null,
+        readWorkshopFailureId(response.headers),
+        { cause: parsed.error },
+      );
+    }
+    return parsed.data;
+  } catch (error) {
+    if (error instanceof WorkshopDataError && (error.kind !== 'http' || (error.status ?? 0) >= 500)) {
+      reportWorkshopClientFailure(error, { subsystem: 'observability', operation: 'request_data',
+        ...(error.failureId === null ? {} : { failureId: error.failureId }) }, { logToConsole: false });
+    }
+    throw error;
   }
-  return parsed.data;
 }
 
 export function workshopDataFailureKind(
@@ -133,7 +152,7 @@ export function workshopDataFailureKind(
   return 'unavailable';
 }
 
-export function workshopDataAccessKind(
+function workshopDataAccessKind(
   error: unknown,
 ): 'authentication' | 'forbidden' | 'not_found' | null {
   const kind = workshopDataFailureKind(error);

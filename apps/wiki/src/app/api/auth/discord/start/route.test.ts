@@ -1,4 +1,5 @@
 import {
+  AUTH_FAILURE_ID_HEADER,
   DAOYUAN_WIKI_LEGAL_VERSION,
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   decodeDiscordAuthStartResponse,
@@ -134,12 +135,18 @@ describe('/api/auth/discord/start', () => {
   });
 
   it('renders a readable unavailable form error when OAuth configuration is unavailable', async () => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     vi.stubEnv('DAOYUAN_DISCORD_CLIENT_SECRET', '');
     const response = await POST(formRequest());
 
     expect(response.status).toBe(503);
+    expect(response.headers.get(AUTH_FAILURE_ID_HEADER)).toBe(JSON.parse(String(errors.mock.calls[0]?.[0])).failureId);
     expect(response.headers.get('content-type')).toBe('text/html; charset=utf-8');
     expect(response.headers.get('set-cookie')).toBeNull();
+    expect(JSON.parse(String(errors.mock.calls[0]![0]))).toMatchObject({
+      event: 'auth_request_failure', operation: 'start_discord_oauth', stage: 'config',
+      exception: { message: expect.any(String) },
+    });
   });
 
   it('creates ordinary OAuth state only from an attested current consent POST', async () => {
@@ -173,6 +180,7 @@ describe('/api/auth/discord/start', () => {
   });
 
   it('rejects missing, stale, and unattested consent POSTs', async () => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const current = encodeDiscordAuthStartRequest({
       surface: 'settings',
       mode: 'redirect',
@@ -194,6 +202,20 @@ describe('/api/auth/discord/start', () => {
     expect(unattested.status).toBe(403);
     expect(missing.headers.get('set-cookie')).toBeNull();
     expect(stale.headers.get('set-cookie')).toBeNull();
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('reports an attempt claim failure without logging OAuth request inputs', async () => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const cause = new Error('attempt claim unavailable');
+    dpopRepository.claim.mockRejectedValueOnce(cause);
+    const response = await GET(getRequest({ mode: 'dpop', attemptId: ATTEMPT_ID }));
+    expect(response.status).toBe(503);
+    expect(JSON.parse(String(errors.mock.calls[0]![0]))).toMatchObject({
+      event: 'auth_request_failure', operation: 'start_discord_attempt', stage: 'claim_attempt',
+      exception: { message: cause.message },
+    });
+    expect(JSON.stringify(errors.mock.calls)).not.toContain(ATTEMPT_ID);
   });
 
   it('claims a version-bound external attempt before redirecting to Discord', async () => {

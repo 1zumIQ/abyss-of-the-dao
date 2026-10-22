@@ -129,7 +129,6 @@ export function LoreCatalogShell({
       <article className="c-character-detail__shell c-lore-page__shell" onClickCapture={handleLoreLinkClick}>
         <LoreDirectory
           version={version}
-          groups={groups}
           query={query}
           onQueryChange={setQuery}
           onSearchIntent={searchIndex.preload}

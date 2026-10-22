@@ -39,12 +39,12 @@ export const cloudflareRuntimeVariableNames = Object.freeze({
   ]),
 } as const);
 
-export const cloudflareOptionalRuntimeVariableNames = Object.freeze([
+const cloudflareOptionalRuntimeVariableNames = Object.freeze([
   'DAOYUAN_WORKSHOP_SENTRY_ENABLED',
   'SENTRY_DSN',
 ] as const);
 
-export const cloudflareOptionalBrowserBuildVariableNames = Object.freeze([
+const cloudflareOptionalBrowserBuildVariableNames = Object.freeze([
   'NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED',
   'NEXT_PUBLIC_SENTRY_DSN',
 ] as const);
@@ -326,7 +326,7 @@ async function readOptionalEnvironmentFile(
       return {};
     }
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      throw new Error(`Cloudflare deployment input file is unavailable: ${path}`);
+      throw new Error(`Cloudflare deployment input file is unavailable: ${path}`, { cause: error });
     }
     throw error;
   }
@@ -393,7 +393,7 @@ async function namesFromLocalEnvironmentFiles(
   return names;
 }
 
-export async function cleanCloudflareEnvironment(
+async function cleanCloudflareEnvironment(
   projectRoot: string,
   source: Readonly<NodeJS.ProcessEnv>,
 ): Promise<NodeJS.ProcessEnv> {

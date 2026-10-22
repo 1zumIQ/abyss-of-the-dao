@@ -75,7 +75,7 @@ const preferencesUiClientReferenceExpectations = [
   },
 ] as const;
 
-export type WikiRouteRuntimeMeasurement = Readonly<{
+type WikiRouteRuntimeMeasurement = Readonly<{
   pathname: string;
   initialChunkCount: number;
   /** Static source reachability from emitted client entries, not tree-shaken byte size. */
@@ -93,17 +93,17 @@ export type WikiRouteRuntimeBoundaryReport = Readonly<{
 export class WikiRouteRuntimeBoundaryError extends Error {
   readonly violations: readonly string[];
 
-  constructor(violations: readonly string[]) {
+  constructor(violations: readonly string[], options?: ErrorOptions) {
     super([
       'Wiki production route runtime boundaries failed:',
       ...violations.map((violation) => `- ${violation}`),
-    ].join('\n'));
+    ].join('\n'), options);
     this.name = 'WikiRouteRuntimeBoundaryError';
     this.violations = violations;
   }
 }
 
-export function readWikiRouteRuntimeBoundaryReport(
+function readWikiRouteRuntimeBoundaryReport(
   appRoot: string,
   distDir = '.next',
 ): WikiRouteRuntimeBoundaryReport {

@@ -1,6 +1,10 @@
 import 'server-only';
 
 import {
+  WORKSHOP_CLEANUP_TOPIC_OWNERS,
+  type WorkshopCleanupOutboxTopic,
+} from '@/modules/cleanup/domain';
+import {
   reconcileWorkshopCleanupOutbox,
   type WorkshopCleanupOutboxReconciliationResult,
 } from '@/modules/cleanup/server/reconciliation';
@@ -8,12 +12,13 @@ import {
   readOldestOverduePrivateObjectCleanupIssue,
   readOldestOverduePublicationCleanupIssue,
   readOldestOverdueUploadCleanupIssue,
-} from '@/modules/administration/server/drizzle-cleanup-administration';
+} from '@/modules/administration/server/cleanup/drizzle-persistence';
 import {
   withWorkshopDb,
   type WorkshopDatabaseTransaction,
 } from '@/platform/database/server/client';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 type DeployedWorkshopEnvironment = 'preview' | 'production';
 type WorkshopRuntimeEnvironment = DeployedWorkshopEnvironment | 'development';
@@ -44,7 +49,7 @@ async function runBranch<Result>(
   branch: () => Promise<Result>,
 ): Promise<Result> {
   try {
-    return await branch();
+    return await traceOperation(`workshop.maintenance.${operation}`, branch);
   } catch (error) {
     reportWorkshopFailure(error, {
       boundary: 'scheduled',
@@ -62,37 +67,40 @@ type OldestOverdueReader = (
   now: Date,
 ) => Promise<unknown | null>;
 
-async function reconcileCleanupLane(
-  topic: 'asset_expiry' | 'asset_gc' | 'publication_cleanup',
+/** Each Outbox lane's domain evidence that committed cleanup is overdue. */
+const OVERDUE_READERS: Readonly<Record<WorkshopCleanupOutboxTopic, OldestOverdueReader>> = Object.freeze({
+  asset_expiry: readOldestOverdueUploadCleanupIssue,
+  asset_gc: readOldestOverduePrivateObjectCleanupIssue,
+  publication_cleanup: readOldestOverduePublicationCleanupIssue,
+});
+
+function reconcileCleanupLane(
+  topic: WorkshopCleanupOutboxTopic,
   environment: Readonly<{ DAOYUAN_ENVIRONMENT: DeployedWorkshopEnvironment }>,
   now: Date,
-  readOldestOverdue: OldestOverdueReader,
-  subsystem: 'assets' | 'publication',
-  overdueOperation: string,
 ): Promise<WorkshopCleanupOutboxReconciliationResult> {
-  const reconciliation = await reconcileWorkshopCleanupOutbox(
-    topic,
-    environment,
-    now,
-  );
-  const oldestOverdue = await withWorkshopDb(
-    database => database.transaction(transaction => readOldestOverdue(
-      transaction,
-      environment.DAOYUAN_ENVIRONMENT,
-      now,
-    )),
-    environment,
-  );
-  if (oldestOverdue !== null) {
-    reportWorkshopFailure(new Error('Workshop cleanup lane is overdue'), {
-      level: 'warning',
-      boundary: 'scheduled',
-      subsystem,
-      operation: overdueOperation,
-      retryable: false,
-    });
-  }
-  return reconciliation;
+  const subsystem = WORKSHOP_CLEANUP_TOPIC_OWNERS[topic];
+  return runBranch(subsystem, `reconcile_${topic}_outbox`, async () => {
+    const reconciliation = await reconcileWorkshopCleanupOutbox(topic, environment, now);
+    const oldestOverdue = await withWorkshopDb(
+      database => database.transaction(transaction => OVERDUE_READERS[topic](
+        transaction,
+        environment.DAOYUAN_ENVIRONMENT,
+        now,
+      )),
+      environment,
+    );
+    if (oldestOverdue !== null) {
+      reportWorkshopFailure(new Error('Workshop cleanup lane is overdue'), {
+        level: 'warning',
+        boundary: 'scheduled',
+        subsystem,
+        operation: `observe_overdue_${topic}`,
+        retryable: false,
+      });
+    }
+    return reconciliation;
+  });
 }
 
 /**
@@ -112,36 +120,9 @@ export async function runWorkshopScheduledMaintenance(
   const now = new Date(Math.max(Date.now(), scheduledAt));
 
   const [assetExpiry, assetGc, publicationCleanup, registryResult] = await Promise.allSettled([
-    runBranch('assets', 'reconcile_asset_expiry_outbox', () => (
-      reconcileCleanupLane(
-        'asset_expiry',
-        environment,
-        now,
-        readOldestOverdueUploadCleanupIssue,
-        'assets',
-        'observe_overdue_asset_expiry',
-      )
-    )),
-    runBranch('assets', 'reconcile_asset_gc_outbox', () => (
-      reconcileCleanupLane(
-        'asset_gc',
-        environment,
-        now,
-        readOldestOverduePrivateObjectCleanupIssue,
-        'assets',
-        'observe_overdue_asset_gc',
-      )
-    )),
-    runBranch('publication', 'reconcile_publication_cleanup_outbox', () => (
-      reconcileCleanupLane(
-        'publication_cleanup',
-        environment,
-        now,
-        readOldestOverduePublicationCleanupIssue,
-        'publication',
-        'observe_overdue_publication_cleanup',
-      )
-    )),
+    reconcileCleanupLane('asset_expiry', environment, now),
+    reconcileCleanupLane('asset_gc', environment, now),
+    reconcileCleanupLane('publication_cleanup', environment, now),
     runBranch('registry', 'reconcile_registry_metadata_queue', () => (
       dependencies.sendRegistryReconciliation()
     )),

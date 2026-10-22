@@ -1,0 +1,84 @@
+# Observability coverage matrix
+
+Companion to [application and platform observability](./observability.md). The
+inventory follows the Worker entry points (`fetch`, `scheduled`, `queue`,
+Workflow `run`, Durable Object RPC/Alarm/WebSocket) and their owning modules.
+"Platform" means native Cloudflare spans/invocation logs; it needs no code.
+
+Legend: **span** = application `traceOperation`/`runFailurePhase` name;
+**record** = structured failure log (Workshop `workshop.failure`, Wiki JSON event).
+
+## Workshop (Worker `daoyuan-workshop[-preview]`)
+
+| Workflow | Entry → owner | Stages (span / phase) | Terminal records | Remaining gaps |
+| --- | --- | --- | --- | --- |
+| Session, identity | Route Handlers → `modules/identity` | `profile_prepare`, session phases, `database_close` | `subsystem: identity/session`, `X-Workshop-Failure-Id` | — |
+| Authoring reads/mutations | `api/authoring/_lib` → `modules/authoring` | `request_decode`, `draft_read`, `draft_projection`, `draft_persistence` | `subsystem: authoring`, HTTP status/code | Per-section mutation internals share one phase |
+| Validation request | `api/validation` → `modules/validation` | `validation_admission`, `validation_snapshot`, `catalog_snapshot`, `workflow_dispatch`, submission phases | `subsystem: validation` | — |
+| Workflow dispatch | Publication/Validation → `workflow-dispatch/service` | `provider_start`, `decode_provider_result` in failure projection | `dispatch_workflow`, original exception, action/work item IDs and dispatch attempt; retryable warning / terminal error | — |
+| Validation Workflow | `WorkshopValidationWorkflow.run` | Workflows are not natively traced; step code inherits phases | `run_validation_workflow` + `executionId`, `attempt`; `retry_*_validation` warnings + `executionId` | Retry warnings lack `attempt` (operation signature carries only the run ID) |
+| Publication Workflow | `WorkshopReleasePublicationWorkflow.run` → `modules/publication/workflow` | `publication.<phase>` per attempt with `daoyuan.attempt`; durable waits outside spans | `retry_/fail_/classify_<phase>` with original exception, `executionId`, `attempt`, classified code; terminal `run_publication_workflow` warning | Vercel Workflow adapter has no native spans |
+| Workflow recovery (`*/10` Cron) | `scheduled` → `workflow-recovery` | `workshop.recovery.publication`, `.validation` | `recover_*` errors, `recover_*_restarted` warnings, `workItemId` + `executionId` | — |
+| Maintenance (`10 */2` Cron) | `scheduled` → `scheduled-maintenance` | `workshop.maintenance.<operation>` | `reconcile_*` errors, `observe_overdue_*` warnings | — |
+| Cleanup Queues | `queue` → `cleanup-consumers` → asset/publication services | `workshop.cleanup.<topic>` (`asset_expiry`, `asset_gc`, `publication_cleanup`) with `daoyuan.attempt` | `consume_*` + `attempt`; Publication `cleanup_publication_objects` reports one representative error per failed execution wave, batch identity and item counts | Asset service-level recovery results retain their existing reporting behavior |
+| Registry metadata Queue | `queue` → `registry-metadata-consumer` | `consume_registry_metadata_*` phases | `consume_registry_metadata_*` + `attempt`, `workItemId` | — |
+| Registry reads, current/Index | `api/registry`, `workshop-static` → `materialized/registry-reader` | `registry_read`, `registry_current_read` → `registry_current_body_read`, `registry_descriptor_verify`, `registry_index_read`, `registry_index_verify`; R2/fetch platform spans | `subsystem: registry` | — |
+| Downloads, counters | registry artifact/ranking handlers | `registry_read`, `download_counts_snapshot`; Redis/R2 platform spans | `subsystem: registry` | — |
+| Asset upload/normalization | `api/assets`, `api/drafts/*/assets` | `request_decode`; Images/R2 platform spans | `subsystem: assets` | Normalization lifecycle has no named stage spans |
+| Notification administration | `api/admin/notifications` → `modules/notifications` → Wiki DO RPC | Native cross-script RPC spans | `notifications_<op>`, classification/flags, original RPC exception as `cause`, `X-Workshop-Failure-Id` | — |
+| Readiness | `api/readyz/*` | probe phases | `boundary: readiness` | — |
+| Unhandled render/route errors | vinext `onRequestError` | — | `handle_next_request` + Sentry exception | — |
+
+## Wiki (Worker `daoyuan-wiki[-preview]`)
+
+| Workflow | Entry → owner | Stages | Terminal records | Remaining gaps |
+| --- | --- | --- | --- | --- |
+| Notification API | `api/notifications/**` → `notifications/server/consumer` | `wiki.notifications.<op>` → `.session` → `.<op>.storage` → `.visibility`; DO RPC platform spans | `notification_failure` (`surface: api`) only for 5xx, with `exception`, `accountKey`, `notificationId` | — |
+| Notification WebSocket upgrade | native `fetch` → `notifications/socket` → Actor `fetch` | `.session`, `.visibility`, `.socket_upgrade` | `notification_failure` (`surface: socket`) with `exception`, `accountKey`, `notificationId` | Post-upgrade close/error frames are not logged (client-driven, high volume) |
+| Notification Actor RPC | Consumer → `NotificationActor` | Fixed RPC operation | Original internal error before RPC transport, Actor/notification IDs; consumer 503 retains the failing notification ID | Actor has no independent Sentry client |
+| Actor discovery/deletion recovery | Actor RPC/Alarm | — | `notification_failure` warnings, `outcome: rescheduled` | Alarm exhaustion after platform retries appears only as an invocation failure |
+| Applause read/write | `api/applause/**` | `wiki.applause.*`, `wiki.redis.*` | `applause_api_failure` | — |
+| Weekly Cron revalidation | `scheduled` → `cron-revalidate` | fetch dispatch | `[applause-cron]` info; failure throws → failed scheduled invocation | No dedicated failure record |
+| Image optimization | native `fetch` → `WikiImageBinding` | `wiki.image.source_fetch`, `wiki.image.transform` | `wiki_image_failure` (non-404) | — |
+| Discord OAuth callback | `api/auth/discord/callback` | stage variable | `oauth_callback_failure` + `providerRequest/Reason/Status`, runtime facts | — |
+| Other Auth routes (session, logout, avatar, embed, OAuth start, DPoP and external attempts) | `api/auth/**` except the callback, through `defineAuthRoute` in `modules/auth/server` | Fixed operation and actual route stage | `auth_request_failure` with original exception and a correlated 503; normal 4xx/pending responses stay silent | — |
+| Catalog/search, pages | vinext | platform | Workers Issues (5xx, uncaught) | No application spans; static data reads |
+
+## Browser and Tavern
+
+Workshop browser and Tavern Sentry clients (consented) report exceptions with
+client context; the Local Preview Worker preserves Worker stacks via structured
+clone. Browser errors correlate to the server only through a copied
+`X-Workshop-Failure-Id` diagnostic report; no trace propagation is enabled.
+Worker runtime failures reject all pending main/detail/Tavern requests with the
+same original error; deliberate session disposal remains a normal termination.
+Tavern pre-write read failures retain the existing not-submitted proof and are
+reported without being mistaken for a confirmed CAS conflict. Both live protocol
+decoders retain Zod causes without copying rejected messages. Wiki Auth reports
+unexpected terminal transport/decode/5xx failures through the existing consented
+browser reporter, including token-exchange failures projected to a safe response.
+Check IP relies on platform telemetry only.
+
+## Investigation queries
+
+Workers Logs (Query Builder or `wrangler`):
+
+- From a response header: filter `failureId = "<X-Workshop-Failure-Id>"`, then open
+  the record's `$workers.requestId` invocation and, when sampled, its trace.
+- From a Sentry event: take tag `workshop.failure_id`; `release` is the Worker
+  version (`$workers.scriptVersion.id`); `workshop.execution_id`/`workshop.attempt`
+  identify background executions.
+- A publication incident: filter `executionId = "publication-<attemptId>"` to list
+  every `retry_*`, `fail_*`, terminal and `recover_*` record across attempts and
+  invocations, ordered by `attempt`.
+- A validation run across dispatches: filter `workItemId = "<validationRunId>"`.
+- Queue retries: filter `operation = "consume_asset_gc"` and group by `attempt`.
+- Wiki notifications: `event = "notification_failure" AND outcome = "failed"`,
+  group by `operation`, `phase`, `retryable`, `overloaded`, `exception.message`.
+  Filter `accountKey` and compare with that inbox's `$workers.durableObjectId`
+  invocations.
+
+Unsampled traces: Production traces are head-sampled at 10%, so a failure record
+can exist without a trace. The record's own `exception`, `phase`, `durationMs`,
+`classification` and attempt plus invocation `wallTimeMs`/`cpuTimeMs` remain the
+evidence; do not infer causality from neighbouring timestamps.

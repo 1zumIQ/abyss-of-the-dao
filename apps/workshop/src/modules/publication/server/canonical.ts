@@ -1,8 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
@@ -10,6 +7,12 @@ import {
   publicationBuildPlanCodec,
   publicationFailureCodec,
 } from '@/modules/publication/domain';
+import { canonicalJsonIdentity } from '@/platform/canonical-hash';
+
+export {
+  canonicalJsonIdentity as publicationCanonicalIdentity,
+  canonicalJsonSha256 as publicationCanonicalHash,
+} from '@/platform/canonical-hash';
 
 const publicationBuildPlanIdentityWireSchema = z.object({
   schemaVersion: z.union([z.literal(1), z.literal(2)]),
@@ -34,7 +37,7 @@ const publicationBuildIdentityWireSchema = z.object({
   }),
 });
 
-export type PublicationCanonicalErrorCode =
+type PublicationCanonicalErrorCode =
   | 'PUBLICATION_BUILD_HASH_MISMATCH'
   | 'PUBLICATION_BUILD_PLAN_HASH_MISMATCH'
   | 'PUBLICATION_BUILD_PROFILE_HASH_MISMATCH'
@@ -43,24 +46,11 @@ export type PublicationCanonicalErrorCode =
   | 'PUBLICATION_MANIFEST_PAYLOAD_BYTES_MISMATCH'
   | 'PUBLICATION_APPROVAL_CATALOG_HASH_MISMATCH';
 
-export class PublicationCanonicalError extends Error {
-  constructor(readonly code: PublicationCanonicalErrorCode) {
-    super(code);
+class PublicationCanonicalError extends Error {
+  constructor(readonly code: PublicationCanonicalErrorCode, options?: ErrorOptions) {
+    super(code, options);
     this.name = 'PublicationCanonicalError';
   }
-}
-
-export function publicationCanonicalIdentity(value: unknown): Readonly<{
-  canonicalJson: string;
-  sha256: string;
-  payloadBytes: number;
-}> {
-  const canonicalJson = requireCanonicalJson(value);
-  return Object.freeze({
-    canonicalJson,
-    sha256: createHash('sha256').update(canonicalJson, 'utf8').digest('hex'),
-    payloadBytes: Buffer.byteLength(canonicalJson, 'utf8'),
-  });
 }
 
 function requireHash(
@@ -68,7 +58,7 @@ function requireHash(
   expectedHash: string,
   code: PublicationCanonicalErrorCode,
 ) {
-  const identity = publicationCanonicalIdentity(value);
+  const identity = canonicalJsonIdentity(value);
   if (identity.sha256 !== expectedHash) throw new PublicationCanonicalError(code);
   return identity;
 }

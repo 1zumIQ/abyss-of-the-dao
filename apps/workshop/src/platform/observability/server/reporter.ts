@@ -1,7 +1,6 @@
 import 'server-only';
 
 import {
-  normalizeSanitizedWorkshopError,
   reportWorkshopHttpFailure,
   type WorkshopFailureContext,
   type WorkshopFailureSubsystem,
@@ -35,27 +34,6 @@ export function reportWorkshopFailure(
     return (globalThis as ReporterGlobal)[reporterSymbol]?.(error, context, request);
   } catch {
     return undefined;
-  }
-}
-
-/**
- * Reports only an already-sanitized projection at a runtime-capable step.
- * Workflow event logs therefore never persist the original Error or message.
- */
-export function reportProjectedWorkshopFailure(
-  projected: unknown,
-  context: WorkshopFailureContext,
-): boolean {
-  try {
-    const projection = normalizeSanitizedWorkshopError(projected);
-    if (projection === null) return false;
-    const result = reportWorkshopFailure(
-      new Error('Workshop terminal failure'),
-      { ...context, errorProjection: projection },
-    );
-    return result !== null && result !== undefined;
-  } catch {
-    return false;
   }
 }
 

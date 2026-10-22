@@ -10,7 +10,7 @@ import { catalogDataPackageRoot, catalogDataPath } from '@daoyuan/catalog-data/p
 import {
   readImageAssetManifest,
   type ImageAssetManifest,
-} from './sync-r2-images';
+} from './image-manifest';
 
 const execFileAsync = promisify(execFile);
 
@@ -102,7 +102,7 @@ export function normalizeImageCleanupDirectory(value: string): string {
   return directory;
 }
 
-export function isImmediateChildKey(key: string, directory: string): boolean {
+function isImmediateChildKey(key: string, directory: string): boolean {
   const prefix = `${directory}/`;
   if (!key.startsWith(prefix)) return false;
   const basename = key.slice(prefix.length);
@@ -316,7 +316,7 @@ export function parseImageCleanupArgs(argv: string[]): ImageCleanupArgs {
   return args;
 }
 
-export function printImageCleanupHelp(): void {
+function printImageCleanupHelp(): void {
   console.log(`
 ${pc.bold('Usage:')}
   pnpm sync:image:clean [options]

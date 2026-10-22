@@ -10,9 +10,9 @@ const generatedRoots = Object.freeze([
   '.next/dev/types',
 ]);
 
-// Vercel WDK owns this ignored source tree. A previous Vercel build must not
-// leak its generated HTTP runtime or incompatible route types into a
-// Cloudflare Provider build.
+// Retired Vercel builds generated the ignored Workflow DevKit route tree. A
+// checkout that still holds one must not leak its generated HTTP runtime or
+// incompatible route types into the Cloudflare build.
 for (const generatedRoot of generatedRoots) {
   const target = resolve(workshopRoot, generatedRoot);
   if (relative(workshopRoot, target) !== generatedRoot) {

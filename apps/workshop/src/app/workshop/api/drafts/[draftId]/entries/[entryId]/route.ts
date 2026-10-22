@@ -1,9 +1,9 @@
 import {
   workshopAuthoringSectionMutationHandlers,
-} from '../../../../_lib/authoring-section-mutation-handlers';
+} from '../../../../authoring/_lib/section-mutation-handlers';
 import {
   workshopAuthoringSectionReadHandlers,
-} from '../../../../_lib/authoring-section-read-handlers';
+} from '../../../../authoring/_lib/section-read-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

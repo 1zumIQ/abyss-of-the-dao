@@ -9,7 +9,7 @@ import {
 } from '@/modules/catalog/character/query';
 import { getLoreIndexData } from '@/modules/catalog/lore/query';
 
-export type CharacterLoreLinkEntry = Pick<
+type CharacterLoreLinkEntry = Pick<
   LoreIndexEntry,
   'id' | 'category' | 'title' | 'keys'
 >;

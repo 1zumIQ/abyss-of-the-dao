@@ -2,8 +2,10 @@
 import { messages } from '../messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { PillButton } from '@/shared/ui/PillButton';
 import { ModalFrame } from '@daoyuan/catalog/modal/frame';
+import { Button } from '@daoyuan/ui/button';
+import { StatePanel } from '@daoyuan/ui/state-panel';
+import { CircleAlert } from 'lucide-react';
 import { characterPath } from '@daoyuan/catalog/character/routes';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import { useRouter } from 'next/navigation';
@@ -91,12 +93,13 @@ function ModalCharacterAssetPendingState({
       controlsClassName="c-character-modal__absolute-controls"
       closeButtonClassName="c-icon-button c-character-modal__control-btn c-character-modal__close-btn"
     >
-      <div className="c-character-modal__content c-scroll-region">
-        <div className="c-state-view c-state-view--error" role="alert">
-          <h2>{t('characterDetailsFailed')}</h2>
-          <PillButton type="button" onClick={onRetry}>
-            {t('reloadCharacterDetails')}</PillButton>
-        </div>
+      <div className="c-character-modal__content c-scroll-region" role="alert">
+        <StatePanel
+          icon={<CircleAlert strokeWidth={1.5} />}
+          title={t('characterDetailsFailed')}
+          description={t('characterDetailsFailedDescription')}
+          action={<Button type="button" onClick={onRetry}>{t('reloadCharacterDetails')}</Button>}
+        />
       </div>
     </ModalFrame>
   );

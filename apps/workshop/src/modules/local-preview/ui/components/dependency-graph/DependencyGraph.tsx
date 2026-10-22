@@ -34,13 +34,13 @@ import {
 import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
   LocalPreviewGraphViewModelV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 import {
   localPreviewConflictNodeAction,
   localPreviewConflictNodeActionLabel,
   type LocalPreviewConflictNodeAction,
-} from '../local-preview-conflict-action';
+} from '../conflict-action';
 import {
   localPreviewGraphEdgeAccessibleText,
   localPreviewGraphNodeAccessibleText,
@@ -66,7 +66,7 @@ import {
 import styles from './dependency-graph.module.css';
 import { useDependencyGraphLayout } from './useDependencyGraphLayout';
 
-export interface DependencyGraphProps {
+interface DependencyGraphProps {
   graph: LocalPreviewGraphViewModelV1;
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   compact?: boolean;

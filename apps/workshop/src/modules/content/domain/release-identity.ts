@@ -9,8 +9,3 @@ export const packageReleaseEnvironmentSchema = z.enum([
   'preview',
   'production',
 ]);
-
-export type PackageReleaseId = z.infer<typeof packageReleaseIdSchema>;
-export type PackageReleaseEnvironment = z.infer<
-  typeof packageReleaseEnvironmentSchema
->;

@@ -11,7 +11,7 @@ import type {
   DraftEntryV1,
 } from '@/modules/content/domain';
 
-import { assetLocator, packageLocator } from './rules/helpers';
+import { assetLocator, packageLocator } from './rule-findings';
 import { activeWorkshopValidationRuleset } from './active-ruleset';
 import { encodeValidationSnapshot } from './canonical';
 import { runValidationRuleset } from './runner';
@@ -251,18 +251,26 @@ describe('validation ruleset runner', () => {
   });
 
   it('turns thrown exceptions into infrastructure failure without findings', async () => {
+    const cause = new Error('secret internal details');
+    const onFailure = vi.fn();
+    const completed = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
+      ruleId: 'test.completes',
+      ruleVersion: '1',
+      target: 'snapshot',
+      evaluate: () => [],
+    });
     const broken = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
       ruleId: 'test.throws',
       ruleVersion: '1',
       target: 'snapshot',
-      evaluate: () => { throw new Error('secret internal details'); },
+      evaluate: () => { throw cause; },
     });
     const registry = defineRuleset<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
       rulesetVersion: 'test-v1',
-      rules: [{ definition: broken, severity: 'error' }],
+      rules: [completed, broken].map(definition => ({ definition, severity: 'error' as const })),
     });
 
-    const report = await runValidationRuleset(runInput(registry));
+    const report = await runValidationRuleset(runInput(registry), { onFailure });
 
     expect(report.status).toBe('failed');
     if (report.status !== 'failed') return;
@@ -273,6 +281,25 @@ describe('validation ruleset runner', () => {
     });
     expect(JSON.stringify(report)).not.toContain('secret internal details');
     expect(report).not.toHaveProperty('findings');
+    expect(onFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ cause, ruleId: 'test.throws' }),
+      expect.objectContaining({
+        code: 'rule_execution_failed',
+        phase: 'evaluate',
+        counters: {
+          ruleCount: 2,
+          completedRuleCount: 1,
+          findingCount: 0,
+          entryCount: 1,
+          regexCount: 0,
+          styleCount: 0,
+          assetCount: 0,
+          assetBytes: 0,
+          openingPresetCount: 0,
+          ruleTimeoutMs: 5_000,
+        },
+      }),
+    );
   });
 
   it('bounds a never-resolving async rule with a retryable infrastructure timeout', async () => {
@@ -287,7 +314,8 @@ describe('validation ruleset runner', () => {
       rules: [{ definition: stalled, severity: 'error' }],
     });
 
-    await expect(runValidationRuleset(runInput(registry), { ruleTimeoutMs: 5 }))
+    const onFailure = vi.fn(() => { throw new Error('diagnostics unavailable'); });
+    await expect(runValidationRuleset(runInput(registry), { ruleTimeoutMs: 5, onFailure }))
       .resolves.toMatchObject({
         status: 'failed',
         failure: {
@@ -296,6 +324,10 @@ describe('validation ruleset runner', () => {
           failedRuleId: 'test.stalls',
         },
       });
+    expect(onFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ cause: expect.objectContaining({ name: 'ValidationRuleTimeoutError' }) }),
+      expect.objectContaining({ counters: expect.objectContaining({ ruleCount: 1, completedRuleCount: 0 }) }),
+    );
   });
 
   it('applies one deadline to all scoped entries and never renews a partial rule', async () => {

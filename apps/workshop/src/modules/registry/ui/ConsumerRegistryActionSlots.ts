@@ -2,7 +2,7 @@ import type { ComponentType } from 'react';
 
 import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain/public-index-query';
 
-export type ConsumerRegistryProjectionStatus =
+type ConsumerRegistryProjectionStatus =
   | 'loading'
   | 'ready'
   | 'failed'
@@ -22,14 +22,14 @@ export type ConsumerDirectoryPackageActionProps = Readonly<{
   interactive: boolean;
 }>;
 
-export type ConsumerExactReleaseActionProps = Readonly<{
+type ConsumerExactReleaseActionProps = Readonly<{
   packageId: string;
   version: string;
   availability: 'available' | 'yanked';
   interactive: boolean;
 }>;
 
-export type ConsumerUnavailablePackageActionProps = Readonly<{
+type ConsumerUnavailablePackageActionProps = Readonly<{
   packageId: string;
   interactive: boolean;
 }>;
@@ -46,7 +46,7 @@ export type ConsumerRegistryStatusProps = Readonly<{
  * Registry presentation owns layout and projection state. Feature-specific
  * behavior is supplied by the app composition layer as stable component slots.
  */
-export type ConsumerRegistryActionSlots = Readonly<{
+type ConsumerRegistryActionSlots = Readonly<{
   /** Card actions: primary install action, version pin, and secondary actions. */
   DirectoryPackageAction: ComponentType<ConsumerDirectoryPackageActionProps>;
   /** Installation status beneath the card actions; shares command state with them. */
@@ -55,4 +55,20 @@ export type ConsumerRegistryActionSlots = Readonly<{
   RegistryStatus: ComponentType<ConsumerRegistryStatusProps>;
   UnavailablePackageAction:
     ComponentType<ConsumerUnavailablePackageActionProps>;
+}>;
+
+/** The consumer's verdict on whether an installed package has a newer release. */
+export type IsPackageUpdatable = (
+  packageId: string,
+  latestAvailableVersion: string | null,
+) => boolean;
+
+/**
+ * What the app composition layer binds into every consumer Registry page: the
+ * action slots plus the installation state the directory scopes filter on.
+ */
+export type ConsumerRegistryActions = Readonly<{
+  slots: ConsumerRegistryActionSlots;
+  installedPackageIds: ReadonlySet<string>;
+  isPackageUpdatable: IsPackageUpdatable;
 }>;

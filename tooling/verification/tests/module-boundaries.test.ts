@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ModuleBoundaryConfig } from '@daoyuan/verification/module-boundaries/config';
+import { selectEntryIds } from '@daoyuan/verification/module-boundaries/entry-selection';
 import { buildImportGraph } from '@daoyuan/verification/module-boundaries/graph';
 import { evaluateModuleBoundaries } from '@daoyuan/verification/module-boundaries/rules';
 
@@ -56,6 +57,19 @@ describe('module boundary verification', () => {
     }, (projectRoot) => {
       const report = evaluateModuleBoundaries(buildGraph(projectRoot), emptyConfig);
       expect(report.issues).toEqual([]);
+    });
+  });
+
+  it.each([
+    { name: '__VINEXT_BUILD_ID', allowed: true },
+    { name: '__VINEXT_PRIVATE_KEY', allowed: false },
+    { name: 'DATABASE_URL', allowed: false },
+  ])('classifies browser environment value $name', ({ name, allowed }) => {
+    usingProject({
+      'src/app/client.ts': `'use client';\nvoid process.env.${name};\n`,
+    }, (projectRoot) => {
+      const report = evaluateModuleBoundaries(buildGraph(projectRoot), emptyConfig);
+      expect(report.issues.some(({ rule }) => rule === 'client-runtime-poisoning')).toBe(!allowed);
     });
   });
 
@@ -263,7 +277,7 @@ describe('module boundary verification', () => {
       writeProjectFile(
         projectRoot,
         'src/app/composition.ts',
-        "import { privateValue } from '../services/private';\nexport const composed = privateValue;\n",
+        "import { value } from '@/modules/catalog/public';\nimport { privateValue } from '../services/private';\nexport const composed = privateValue + value;\n",
       );
       expect(evaluateModuleBoundaries(buildGraph(projectRoot), appConfig).issues).toEqual([
         expect.objectContaining({
@@ -302,6 +316,7 @@ describe('module boundary verification', () => {
           '#publishing/agent-friendly': './src/modules/catalog/publishing/config/agent-friendly.mjs',
         },
       }, null, 2)}\n`,
+      'src/app/page.ts': "import '@/modules/catalog/consumer';\n",
       'src/modules/catalog/consumer/index.ts': "import { enabled } from '#publishing/agent-friendly';\nexport { enabled };\n",
       'src/modules/catalog/publishing/config/agent-friendly.mjs': 'export const enabled = true;\n',
       'src/modules/catalog/publishing/config/agent-friendly.d.mts': 'export const enabled: true;\n',
@@ -360,6 +375,8 @@ describe('module boundary verification', () => {
       allowedEntryEdges: [{ from: 'catalog.a', to: 'catalog.b' }],
     };
     usingProject({
+      'src/app/page.ts':
+        "import '@/modules/catalog/a';\nimport '@/modules/catalog/b';\nimport '@/modules/catalog/b/read';\n",
       'src/modules/catalog/a/index.ts': "import { value } from '@/modules/catalog/b/internal';\nexport { value };\n",
       'src/modules/catalog/b/index.ts': "export { value } from './internal';\n",
       'src/modules/catalog/b/read.ts': "export { value } from './internal';\n",
@@ -395,6 +412,79 @@ describe('module boundary verification', () => {
     });
   });
 
+  it('reports explicit edges that no import uses', () => {
+    const edgeConfig: ModuleBoundaryConfig = {
+      ...emptyConfig,
+      publicEntries: [
+        publicEntry('catalog.reader', 'reader'),
+        publicEntry('catalog.used', 'used'),
+        publicEntry('catalog.stale', 'stale'),
+      ],
+      allowedEntryEdges: [
+        { from: 'catalog.reader', to: 'catalog.used' },
+        { from: 'catalog.reader', to: 'catalog.stale' },
+      ],
+    };
+    usingProject({
+      'src/app/page.ts': "import '@/modules/catalog/reader';\nimport '@/modules/catalog/stale';\n",
+      'src/modules/catalog/reader/index.ts':
+        "import { value } from '@/modules/catalog/used';\nexport const reader = value;\n",
+      'src/modules/catalog/used/index.ts': 'export const value = 1;\n',
+      'src/modules/catalog/stale/index.ts': 'export const stale = 1;\n',
+    }, (projectRoot) => {
+      const report = evaluateModuleBoundaries(buildGraph(projectRoot), edgeConfig);
+      expect(report.issues).toEqual([
+        expect.objectContaining({
+          rule: 'unused-entry-edge',
+          from: 'catalog.reader',
+          to: 'catalog.stale',
+        }),
+      ]);
+    });
+  });
+
+  it('reports public entries that no production or tooling import outside their area reaches', () => {
+    const entryConfig: ModuleBoundaryConfig = {
+      ...emptyConfig,
+      publicEntries: [
+        {
+          ...publicEntry('catalog.reader', 'reader'),
+          additionalEntries: ['internal', 'tested', 'tool'].map((leaf) => ({
+            entryFile: `src/modules/catalog/reader/${leaf}.ts`,
+            importPath: `@/modules/catalog/reader/${leaf}`,
+          })),
+        },
+        { ...publicEntry('catalog.package', 'package'), importPath: '@scope/catalog/package' },
+      ],
+    };
+    usingProject({
+      'src/app/page.ts': "import { reader } from '@/modules/catalog/reader';\nexport default reader;\n",
+      'src/app/page.test.ts': "import { tested } from '@/modules/catalog/reader/tested';\nvoid tested;\n",
+      'src/modules/catalog/reader/index.ts': "import { internal } from './internal';\nexport const reader = internal;\n",
+      'src/modules/catalog/reader/internal.ts': 'export const internal = 1;\n',
+      'src/modules/catalog/reader/tested.ts': 'export const tested = 1;\n',
+      'src/modules/catalog/reader/tool.ts': 'export const tool = 1;\n',
+      'src/modules/catalog/package/index.ts': 'export const value = 1;\n',
+      'tooling/profile.ts': "import { tool } from '@/modules/catalog/reader/tool';\nvoid tool;\n",
+    }, (projectRoot) => {
+      const graph = buildGraph(projectRoot);
+      const unusedEntries = (...toolingRoots: string[]) => evaluateModuleBoundaries(
+        graph,
+        entryConfig,
+        toolingRoots.length > 0 ? buildGraph(projectRoot, toolingRoots) : undefined,
+      ).issues.map(({ rule, from }) => ({ rule, from }));
+
+      expect(unusedEntries()).toEqual(['internal', 'tested', 'tool'].map((leaf) => ({
+        rule: 'unused-public-entry',
+        from: `src/modules/catalog/reader/${leaf}.ts`,
+      })));
+      expect(unusedEntries('tooling')).toEqual(['internal', 'tested'].map((leaf) => ({
+        rule: 'unused-public-entry',
+        from: `src/modules/catalog/reader/${leaf}.ts`,
+      })));
+    });
+  });
+
   it('allows an entry family only for its exact eligible sources and targets', () => {
     const familyConfig: ModuleBoundaryConfig = {
       ...emptyConfig,
@@ -410,6 +500,7 @@ describe('module boundary verification', () => {
       }],
     };
     usingProject({
+      'src/app/page.ts': "import '@/modules/catalog/eligible';\nimport '@/modules/catalog/outside';\n",
       'src/modules/catalog/eligible/index.ts':
         "import { value } from '@/modules/catalog/target';\nexport const eligible = value;\n",
       'src/modules/catalog/outside/index.ts':
@@ -424,6 +515,104 @@ describe('module boundary verification', () => {
           to: 'src/modules/catalog/target/index.ts',
         }),
       ]);
+    });
+  });
+
+  describe('entry predicates', () => {
+    const registered = {
+      publicEntries: [
+        publicEntry('catalog.reader', 'reader', 'client'),
+        publicEntry('catalog.writer', 'writer', 'client'),
+        publicEntry('catalog.server', 'server', 'server'),
+        { ...publicEntry('design.tokens', 'tokens'), ...designPaths('tokens') },
+        { ...publicEntry('design.button', 'button', 'client'), ...designPaths('button') },
+      ],
+      privateAreas: [
+        { id: 'design.internal', sourceRoot: 'src/modules/design/internal', runtimeKind: 'browser-safe' as const },
+      ],
+    };
+    const predicateConfig: ModuleBoundaryConfig = {
+      ...emptyConfig,
+      ...registered,
+      allowedEntryFamilies: [{
+        id: 'catalog-design-system',
+        sourceIds: selectEntryIds(registered, { under: ['src/modules/catalog'] }),
+        targetIds: selectEntryIds(registered, { under: ['src/modules/design'], publicEntriesOnly: true }),
+      }],
+    };
+    const projectFiles = {
+      'src/modules/catalog/reader/index.ts': "'use client';\nexport const reader = 1;\n",
+      'src/modules/catalog/writer/index.ts': "'use client';\nexport const writer = 1;\n",
+      'src/modules/catalog/server/index.ts': "import 'server-only';\nexport const server = 1;\n",
+      'src/modules/design/tokens/index.ts': 'export const tokens = 1;\n',
+      'src/modules/design/button/index.ts': "'use client';\nexport const button = 1;\n",
+      'src/modules/design/internal/scale.ts': 'export const scale = 1;\n',
+    };
+    const boundaryIssues = (projectRoot: string) => evaluateModuleBoundaries(
+      buildGraph(projectRoot),
+      predicateConfig,
+    ).issues
+      .filter(({ rule }) => rule !== 'unused-public-entry')
+      .map(({ rule, from, to }) => ({ rule, from, to }));
+
+    it('resolves into exact IDs by owning root, runtime kind and visibility', () => {
+      expect(selectEntryIds(registered, { under: ['src/modules/catalog'], runtimeKinds: ['client'] }))
+        .toEqual(['catalog.reader', 'catalog.writer']);
+      expect(selectEntryIds(registered, { under: ['src/modules/design'] }))
+        .toEqual(['design.tokens', 'design.button', 'design.internal']);
+      expect(selectEntryIds(registered, { under: ['src/modules/design'], publicEntriesOnly: true }))
+        .toEqual(['design.tokens', 'design.button']);
+      expect(() => selectEntryIds(registered, { under: ['src/modules/missing'] }))
+        .toThrow('selects no registered area');
+    });
+
+    it('grants every selected target without an explicit edge', () => {
+      usingProject({
+        ...projectFiles,
+        'src/modules/catalog/reader/index.ts':
+          "'use client';\nimport { button } from '@/modules/design/button';\nimport { tokens } from '@/modules/design/tokens';\nexport const reader = button + tokens;\n",
+      }, (projectRoot) => {
+        expect(boundaryIssues(projectRoot)).toEqual([]);
+      });
+    });
+
+    it('keeps the runtime-kind check for selected pairs', () => {
+      usingProject({
+        ...projectFiles,
+        'src/modules/catalog/server/index.ts':
+          "import 'server-only';\nimport { button } from '@/modules/design/button';\nexport const server = button;\n",
+      }, (projectRoot) => {
+        expect(boundaryIssues(projectRoot)).toEqual([{
+          rule: 'runtime-boundary',
+          from: 'src/modules/catalog/server/index.ts',
+          to: 'src/modules/design/button/index.ts',
+        }]);
+      });
+    });
+
+    it('keeps cross-module imports between selected sources and private targets denied', () => {
+      usingProject({
+        ...projectFiles,
+        'src/modules/catalog/writer/index.ts': [
+          "'use client';",
+          "import { reader } from '@/modules/catalog/reader';",
+          "import { scale } from '@/modules/design/internal/scale';",
+          'export const writer = reader + scale;',
+        ].join('\n'),
+      }, (projectRoot) => {
+        expect(boundaryIssues(projectRoot)).toEqual([
+          {
+            rule: 'disallowed-entry-edge',
+            from: 'src/modules/catalog/writer/index.ts',
+            to: 'src/modules/catalog/reader/index.ts',
+          },
+          {
+            rule: 'disallowed-entry-edge',
+            from: 'src/modules/catalog/writer/index.ts',
+            to: 'src/modules/design/internal/scale.ts',
+          },
+        ]);
+      });
     });
   });
 
@@ -604,6 +793,14 @@ function publicEntry(
     entryFile: `src/modules/catalog/${directory}/index.ts`,
     importPath: `@/modules/catalog/${directory}`,
     runtimeKind,
+  };
+}
+
+function designPaths(directory: string) {
+  return {
+    sourceRoot: `src/modules/design/${directory}`,
+    entryFile: `src/modules/design/${directory}/index.ts`,
+    importPath: `@/modules/design/${directory}`,
   };
 }
 

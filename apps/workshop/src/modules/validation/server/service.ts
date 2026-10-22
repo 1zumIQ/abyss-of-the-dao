@@ -37,16 +37,21 @@ import type {
 import {
   encodeValidatedSnapshotSubmissionCandidate,
 } from './submission-projection';
-import { runValidationRuleset } from './runner';
+import { runValidationRuleset, type ValidationRunnerFailureDiagnostics } from './runner';
 import { unwrapValidationPersistenceResult } from './persistence-result';
 import { projectPersistedValidationRun } from './run-read-model';
 
-export type WorkshopValidationIdGenerator = () => string;
-export type WorkshopValidationTransactionRunner<Transaction> = <Result>(
+type ValidationExecutionFailureCode = Extract<
+  ValidationExecutionReportDataV1,
+  Readonly<{ status: 'failed' }>
+>['failure']['code'];
+
+type WorkshopValidationIdGenerator = () => string;
+type WorkshopValidationTransactionRunner<Transaction> = <Result>(
   operation: (transaction: Transaction) => Promise<Result>,
 ) => Promise<Result>;
 
-export type WorkshopValidationSubmissionMutation = Readonly<{
+type WorkshopValidationSubmissionMutation = Readonly<{
   outcome: SubmitDraftOutcomeV1;
   cleanupOutboxIds: readonly string[];
 }>;
@@ -82,7 +87,8 @@ function createSubmittedOutcome(
   return outcome.data;
 }
 
-export type WorkshopValidationService<Transaction> = Readonly<{
+/** Request admission and promotion, which never execute validation rules. */
+export type WorkshopValidationRequestOperations<Transaction> = Readonly<{
   prepareValidationRun: (
     actor: WorkshopActor,
     transaction: Transaction,
@@ -92,6 +98,15 @@ export type WorkshopValidationService<Transaction> = Readonly<{
     created: boolean;
     run: ValidationRunReadModelV1;
   }>>;
+  promoteValidatedSubmission: (
+    actor: WorkshopActor,
+    transaction: Transaction,
+    command: SubmitDraftCommandV1,
+  ) => Promise<WorkshopValidationSubmissionMutation>;
+}>;
+
+export type WorkshopValidationService<Transaction> =
+  WorkshopValidationRequestOperations<Transaction> & Readonly<{
   executeValidationAttempt: (
     validationRunId: string,
     workflowRunId: string,
@@ -103,15 +118,6 @@ export type WorkshopValidationService<Transaction> = Readonly<{
   settleExhaustedRecoveryClaim: (
     recovery: ValidationWorkflowRecoveryClaim,
   ) => Promise<WorkshopValidationExecutionAttemptResult | Readonly<{ kind: 'lost' }>>;
-  executeValidationRun: (
-    validationRunId: string,
-    workflowRunId?: string,
-  ) => Promise<ValidationRunReadModelV1>;
-  promoteValidatedSubmission: (
-    actor: WorkshopActor,
-    transaction: Transaction,
-    command: SubmitDraftCommandV1,
-  ) => Promise<WorkshopValidationSubmissionMutation>;
 }>;
 
 export type WorkshopValidationExecutionAttemptResult =
@@ -127,22 +133,34 @@ export type WorkshopValidationExecutionAttemptResult =
     retryAfterSeconds: number;
   }>;
 
-export type CreateWorkshopValidationServiceOptions<Transaction> = Readonly<{
+export type CreateWorkshopValidationRequestOperationsOptions<Transaction> = Readonly<{
   persistence: WorkshopValidationPersistence<Transaction>;
   catalog: WorkshopValidationCatalogPort<Transaction>;
-  registry: Ruleset<ValidationSnapshotDataV2, ValidationRuleFindingV1>;
+  /** Admission and promotion bind runs to the active ruleset by version only. */
+  registry: Readonly<{ rulesetVersion: string }>;
   runTransaction: WorkshopValidationTransactionRunner<Transaction>;
   generateId?: WorkshopValidationIdGenerator;
 }>;
+
+type CreateWorkshopValidationServiceOptions<Transaction> =
+  CreateWorkshopValidationRequestOperationsOptions<Transaction> & Readonly<{
+  registry: Ruleset<ValidationSnapshotDataV2, ValidationRuleFindingV1>;
+}>;
+
+function createValidationCurrentIdentity(
+  registry: Readonly<{ rulesetVersion: string }>,
+) {
+  return (catalogHash: string) => Object.freeze({
+    rulesetVersion: registry.rulesetVersion,
+    catalogHash,
+  });
+}
 
 export function createWorkshopValidationService<Transaction>(
   options: CreateWorkshopValidationServiceOptions<Transaction>,
 ): WorkshopValidationService<Transaction> {
   const generateId = options.generateId ?? uuidV7;
-  const currentIdentity = (catalogHash: string) => Object.freeze({
-    rulesetVersion: options.registry.rulesetVersion,
-    catalogHash,
-  });
+  const currentIdentity = createValidationCurrentIdentity(options.registry);
   const readCurrentIdentity = () => runFailurePhase('catalog_snapshot', () => (
     options.runTransaction(async (transaction) => (
       currentIdentity((await options.catalog.readCurrent(transaction)).catalogHash)
@@ -183,7 +201,11 @@ export function createWorkshopValidationService<Transaction>(
       || claimed.kind === 'exhausted'
       || deadlineExpired;
 
-    const budgetFailure = () => validationExecutionReportDataSchemaV1.parse({
+    // Every terminal failure decided here keeps the claimed run's identity.
+    const failedReport = (
+      code: ValidationExecutionFailureCode,
+      message: string,
+    ) => validationExecutionReportDataSchemaV1.parse({
       validationRunId: activeClaim.claim.validationRunId,
       snapshotId: activeClaim.snapshotId,
       draftId: activeClaim.snapshot.draftId,
@@ -193,20 +215,23 @@ export function createWorkshopValidationService<Transaction>(
       catalogHash: activeClaim.snapshot.catalogHash,
       rulesetVersion: activeClaim.rulesetVersion,
       status: 'failed',
-      failure: {
-        code: deadlineExpired ? 'rule_execution_timed_out' : 'rule_execution_failed',
-        message: deadlineExpired
-          ? 'The validation execution deadline was exceeded'
-          : 'The validation execution attempts were exhausted',
-        retryable: false,
-      },
+      failure: { code, message, retryable: false },
     });
 
     const registryMatchesClaim = activeClaim.rulesetVersion
       === options.registry.rulesetVersion;
     let lastRenewalStartedAt = claimStartedAt;
+    const observed: { failure?: Readonly<{ error: unknown; projection: ValidationRunnerFailureDiagnostics }> } = {};
     const report = budgetExhausted
-      ? budgetFailure()
+      ? deadlineExpired
+        ? failedReport(
+            'rule_execution_timed_out',
+            'The validation execution deadline was exceeded',
+          )
+        : failedReport(
+            'rule_execution_failed',
+            'The validation execution attempts were exhausted',
+          )
       : registryMatchesClaim
         ? await runValidationRuleset({
             validationRunId: activeClaim.claim.validationRunId,
@@ -216,6 +241,7 @@ export function createWorkshopValidationService<Transaction>(
             registry: options.registry,
           }, {
             aggregateDeadlineAt: activeClaim.deadlineAt,
+            onFailure: (error, projection) => { observed.failure = { error, projection }; },
             onRuleComplete: async () => {
               // A rule is bounded to 5 seconds. Renew after one third of the
               // 45-second lease, leaving time for the next rule and database IO.
@@ -229,29 +255,29 @@ export function createWorkshopValidationService<Transaction>(
               lastRenewalStartedAt = renewalStartedAt;
             },
           })
-        : validationExecutionReportDataSchemaV1.parse({
-            validationRunId: activeClaim.claim.validationRunId,
-            snapshotId: activeClaim.snapshotId,
-            draftId: activeClaim.snapshot.draftId,
-            revision: activeClaim.snapshot.revision,
-            sourceDraftHash: activeClaim.snapshot.sourceDraftHash,
-            snapshotHash: activeClaim.snapshotHash,
-            catalogHash: activeClaim.snapshot.catalogHash,
-            rulesetVersion: activeClaim.rulesetVersion,
-            status: 'failed',
-            failure: {
-              code: 'ruleset_integrity_failed',
-              message: 'The validation ruleset could not be verified',
-              retryable: false,
-            },
-          });
+        : failedReport(
+            'ruleset_integrity_failed',
+            'The validation ruleset could not be verified',
+          );
 
-    if (
-      report.status === 'failed'
+    const shouldRetry = report.status === 'failed'
       && report.failure.retryable
       && activeClaim.canRetry
-      && Date.now() < activeClaim.deadlineAt.getTime()
-    ) {
+      && Date.now() < activeClaim.deadlineAt.getTime();
+    if (observed.failure !== undefined) {
+      reportWorkshopFailure(observed.failure.error, {
+        level: shouldRetry ? 'warning' : 'error',
+        boundary: 'workflow',
+        subsystem: 'validation',
+        operation: 'run_validation_rules',
+        executionId: activeClaim.claim.workflowRunId,
+        workItemId: activeClaim.claim.validationRunId,
+        attempt: activeClaim.attemptCount,
+        retryable: shouldRetry,
+        errorProjection: { ...observed.failure.projection, retryable: shouldRetry },
+      });
+    }
+    if (shouldRetry) {
       await runFailurePhase('validation_claim', async () => (
         unwrapValidationPersistenceResult(await options.runTransaction((transaction) => (
           options.persistence.releaseRunClaim(transaction, activeClaim.claim)
@@ -294,22 +320,10 @@ export function createWorkshopValidationService<Transaction>(
           assetIds: encoded.assetIds,
         };
       } else {
-        terminalReport = validationExecutionReportDataSchemaV1.parse({
-          validationRunId: terminalReport.validationRunId,
-          snapshotId: terminalReport.snapshotId,
-          draftId: terminalReport.draftId,
-          revision: terminalReport.revision,
-          sourceDraftHash: terminalReport.sourceDraftHash,
-          snapshotHash: terminalReport.snapshotHash,
-          catalogHash: terminalReport.catalogHash,
-          rulesetVersion: terminalReport.rulesetVersion,
-          status: 'failed',
-          failure: {
-            code: 'ruleset_integrity_failed',
-            message: 'The passing ruleset did not produce a strict submission candidate',
-            retryable: false,
-          },
-        });
+        terminalReport = failedReport(
+          'ruleset_integrity_failed',
+          'The passing ruleset did not produce a strict submission candidate',
+        );
       }
     }
     const persisted = await runFailurePhase('validation_finalize', () => (
@@ -371,6 +385,40 @@ export function createWorkshopValidationService<Transaction>(
       throw error;
     }
   }
+
+  return Object.freeze({
+    ...createWorkshopValidationRequestOperations(options),
+
+    executeValidationAttempt(validationRunId, workflowRunId) {
+      return executeAttempt(validationRunId, workflowRunId, false);
+    },
+
+    settleValidationRun(validationRunId, workflowRunId) {
+      return executeAttempt(validationRunId, workflowRunId, true);
+    },
+
+    async settleExhaustedRecoveryClaim(recovery) {
+      const claimed = await options.runTransaction(async (transaction) => (
+        unwrapValidationPersistenceResult(
+          await options.persistence.claimRunForRecovery(
+            transaction,
+            recovery,
+            generateId(),
+          ),
+        )
+      ));
+      return claimed === null
+        ? Object.freeze({ kind: 'lost' as const })
+        : finishAttempt(claimed, true);
+    },
+  });
+}
+
+export function createWorkshopValidationRequestOperations<Transaction>(
+  options: CreateWorkshopValidationRequestOperationsOptions<Transaction>,
+): WorkshopValidationRequestOperations<Transaction> {
+  const generateId = options.generateId ?? uuidV7;
+  const currentIdentity = createValidationCurrentIdentity(options.registry);
 
   return Object.freeze({
     async prepareValidationRun(actor, transaction, command) {
@@ -458,33 +506,6 @@ export function createWorkshopValidationService<Transaction>(
           currentIdentity(frozenCatalog.catalogHash),
         )),
       });
-    },
-
-    executeValidationAttempt(validationRunId, workflowRunId) {
-      return executeAttempt(validationRunId, workflowRunId, false);
-    },
-
-    settleValidationRun(validationRunId, workflowRunId) {
-      return executeAttempt(validationRunId, workflowRunId, true);
-    },
-
-    async settleExhaustedRecoveryClaim(recovery) {
-      const claimed = await options.runTransaction(async (transaction) => (
-        unwrapValidationPersistenceResult(
-          await options.persistence.claimRunForRecovery(
-            transaction,
-            recovery,
-            generateId(),
-          ),
-        )
-      ));
-      return claimed === null
-        ? Object.freeze({ kind: 'lost' as const })
-        : finishAttempt(claimed, true);
-    },
-
-    async executeValidationRun(validationRunId, workflowRunId = `direct:${generateId()}`) {
-      return (await executeAttempt(validationRunId, workflowRunId, false)).run;
     },
 
     async promoteValidatedSubmission(actor, transaction, command) {

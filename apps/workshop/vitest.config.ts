@@ -1,9 +1,10 @@
 import { fileURLToPath } from 'node:url';
 
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vitest/config';
+import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
 
-export default defineConfig({
+// PGlite integration work is CPU-bound, so the pool shares the worker budget.
+export default defineDaoyuanVitestConfig({
   plugins: [react()],
   resolve: {
     tsconfigPaths: true,
@@ -18,9 +19,19 @@ export default defineConfig({
           new URL('./tooling/testing/pglite-database.ts', import.meta.url),
         ),
       },
+      // Provider imports resolve to the Cloudflare leaves; Node tests replace
+      // only the Workers runtime modules those leaves import.
       {
-        find: 'server-only',
-        replacement: '@daoyuan/config/testing/server-only',
+        find: /^cloudflare:workers$/u,
+        replacement: fileURLToPath(
+          new URL('./tooling/testing/cloudflare-workers-stub.ts', import.meta.url),
+        ),
+      },
+      {
+        find: /^cloudflare:workflows$/u,
+        replacement: fileURLToPath(
+          new URL('./tooling/testing/cloudflare-workflows-stub.ts', import.meta.url),
+        ),
       },
     ],
   },
@@ -28,16 +39,7 @@ export default defineConfig({
     noExternal: ['next-intl', 'nuqs'],
   },
   test: {
-    globals: false,
-    clearMocks: true,
     environment: 'node',
-    // Bound concurrent PGlite files while Turbo runs the other workspaces.
-    maxWorkers: '33%',
-    pool: 'forks',
-    // PGlite integration work is CPU-bound and shares the machine with other
-    // workspace test pools during the root Turbo gate.
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
     include: [
       'src/**/*.test.ts',
       'src/**/*.test.tsx',
@@ -45,10 +47,6 @@ export default defineConfig({
       'tooling/**/*.test.tsx',
     ],
     exclude: ['**/*.workflow.integration.test.ts', '**/*.workers.test.ts'],
-    setupFiles: [
-      '@daoyuan/config/testing/vitest-setup',
-      './tooling/testing/setup/vitest-setup.ts',
-      '@daoyuan/config/testing/fail-on-unexpected-console',
-    ],
+    setupFiles: ['./tooling/testing/setup/vitest-setup.ts'],
   },
-});
+}, { heavy: true });

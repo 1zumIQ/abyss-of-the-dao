@@ -1,6 +1,6 @@
 import {
   getWorkshopAuthoringEditor,
-} from '../../../_lib/authoring-editor-read-handler';
+} from '../../../authoring/_lib/editor-read-handler';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

@@ -59,7 +59,8 @@ import type {
 
 export const reviewPersistenceFailure = <Value = never>(
   code: WorkshopReviewErrorCode,
-): ReviewPersistenceResult<Value> => ({ ok: false, code });
+  cause?: unknown,
+): ReviewPersistenceResult<Value> => ({ ok: false, code, ...(cause === undefined ? {} : { cause }) });
 
 export const reviewPersistenceSuccess = <Value>(
   value: Value,
@@ -85,7 +86,7 @@ export type ReviewSubmissionContextRows = Readonly<{
   baseReleaseId: string | null;
 }>;
 
-export async function readReviewSubmissionContextRows(
+async function readReviewSubmissionContextRows(
   transaction: WorkshopDatabaseTransaction,
   submissionId: string,
 ): Promise<ReviewSubmissionContextRows | null> {
@@ -135,30 +136,38 @@ export async function readPersistedReviewDecision(
   transaction: WorkshopDatabaseTransaction,
   lineage: ReviewSubmissionLineageV1,
   baseReleaseId: string | null,
-): Promise<ReviewDecisionReadModelV1 | null | undefined> {
+): Promise<ReviewPersistenceResult<ReviewDecisionReadModelV1 | null>> {
   const [decision] = await transaction.select().from(
     workshopReviewDecisions,
   ).where(eq(workshopReviewDecisions.submissionId, lineage.submissionId));
-  if (!decision) return null;
+  if (!decision) return reviewPersistenceSuccess(null);
+
+  const [audit] = await transaction.select({
+    eventType: workshopPackageAuditEvents.eventType,
+    packageRecordId: workshopPackageAuditEvents.packageRecordId,
+    actorProfileId: workshopPackageAuditEvents.actorProfileId,
+    detailsEnvelope: workshopPackageAuditEvents.detailsEnvelope,
+  }).from(workshopPackageAuditEvents).where(eq(
+    workshopPackageAuditEvents.eventId,
+    decision.auditEventId,
+  ));
+  const [publication] = await transaction.select().from(
+    workshopReleasePublications,
+  ).where(eq(
+    workshopReleasePublications.submissionId,
+    lineage.submissionId,
+  ));
 
   try {
     if (
       decision.detailsHash !== hashPersistedReviewEnvelope(decision.detailsEnvelope)
       || decision.packageRecordId !== lineage.packageRecordId
     ) {
-      return undefined;
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
     const detailsEnvelope = reviewDecisionDetailsCodec.decode(decision.detailsEnvelope);
-    if (detailsEnvelope.data.outcome !== decision.outcome) return undefined;
-    const [audit] = await transaction.select({
-      eventType: workshopPackageAuditEvents.eventType,
-      packageRecordId: workshopPackageAuditEvents.packageRecordId,
-      actorProfileId: workshopPackageAuditEvents.actorProfileId,
-      detailsEnvelope: workshopPackageAuditEvents.detailsEnvelope,
-    }).from(workshopPackageAuditEvents).where(eq(
-      workshopPackageAuditEvents.eventId,
-      decision.auditEventId,
-    ));
+    if (detailsEnvelope.data.outcome !== decision.outcome) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+
     if (
       !audit
       || audit.packageRecordId !== lineage.packageRecordId
@@ -171,18 +180,12 @@ export async function readPersistedReviewDecision(
         data: { decisionId: decision.decisionId },
       })
     ) {
-      return undefined;
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
     const feedback = detailsEnvelope.data.outcome === 'rejected'
       ? detailsEnvelope.data.feedback
       : [];
 
-    const [publication] = await transaction.select().from(
-      workshopReleasePublications,
-    ).where(eq(
-      workshopReleasePublications.submissionId,
-      lineage.submissionId,
-    ));
     const identity = {
       decisionId: decision.decisionId,
       ...lineage,
@@ -193,21 +196,21 @@ export async function readPersistedReviewDecision(
     };
 
     if (detailsEnvelope.data.outcome === 'rejected') {
-      if (publication) return undefined;
-      return reviewDecisionReadModelSchemaV1.parse({
+      if (publication) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+      return reviewPersistenceSuccess(reviewDecisionReadModelSchemaV1.parse({
         ...identity,
         outcome: 'rejected',
         reason: detailsEnvelope.data.reason,
         feedback,
-      });
+      }));
     }
 
-    if (!publication) return undefined;
+    if (!publication) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     if (
       publication.approvalDecisionId !== decision.decisionId
       || publication.decisionOutcome !== 'approved'
     ) {
-      return undefined;
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
     const input = decodePersistedPublicationBuildPlan(
       publication.inputEnvelope,
@@ -218,7 +221,7 @@ export async function readPersistedReviewDecision(
       || publication.plannedReleaseId !== input.plannedReleaseId
       || input.sourceLineage.baseReleaseId !== baseReleaseId
     ) {
-      return undefined;
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
     const sourceLineage = input.sourceLineage;
     if (!canonicalReviewValueEqual({
@@ -240,9 +243,9 @@ export async function readPersistedReviewDecision(
       approvalDecisionId: decision.decisionId,
       ...lineage,
     })) {
-      return undefined;
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
-    return reviewDecisionReadModelSchemaV1.parse({
+    return reviewPersistenceSuccess(reviewDecisionReadModelSchemaV1.parse({
       ...identity,
       outcome: 'approved',
       note: detailsEnvelope.data.note,
@@ -250,9 +253,9 @@ export async function readPersistedReviewDecision(
         releasePublicationId: publication.releasePublicationId,
         status: publication.status,
       },
-    });
-  } catch {
-    return undefined;
+    }));
+  } catch (cause) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', cause);
   }
 }
 
@@ -273,18 +276,26 @@ function decisionMatchesWorkflow(
 export async function projectPersistedReviewSubmission(
   transaction: WorkshopDatabaseTransaction,
   context: ReviewSubmissionContextRows,
-): Promise<ReviewSubmissionRead | null> {
+): Promise<ReviewPersistenceResult<ReviewSubmissionRead>> {
   const row = context.submission;
   const lineage = submissionLineage(row);
-  if (!lineage || context.packageDeletedAt !== null) return null;
+  if (!lineage || context.packageDeletedAt !== null) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  const decisionResult = await readPersistedReviewDecision(
+    transaction,
+    lineage,
+    context.baseReleaseId,
+  );
+  if (!decisionResult.ok) return decisionResult;
+  const decision = decisionResult.value;
+
   try {
-    if (row.contentEnvelope === null || row.payloadBytes === null) return null;
+    if (row.contentEnvelope === null || row.payloadBytes === null) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     const persistedContent = sha256CanonicalJson(row.contentEnvelope);
     if (
       persistedContent.sha256 !== row.contentHash
       || Buffer.byteLength(persistedContent.canonicalJson, 'utf8') !== row.payloadBytes
     ) {
-      return null;
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
     const contentEnvelope = submissionContentCodec.decode(row.contentEnvelope);
     const content = contentEnvelope.data;
@@ -293,14 +304,14 @@ export async function projectPersistedReviewSubmission(
       || content.package.version !== row.version
       || content.package.type !== context.packageType
     ) {
-      return null;
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
     if (
       !row.reportEnvelope
       || !row.reportHash
       || row.validationStatus !== 'completed'
     ) {
-      return null;
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
     const validationReportEnvelope = decodeValidationExecutionReport(
       row.reportEnvelope,
@@ -315,7 +326,7 @@ export async function projectPersistedReviewSubmission(
       || report.snapshotHash !== row.snapshotHash
       || report.rulesetVersion !== row.rulesetVersion
     ) {
-      return null;
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
     const validationSnapshot = decodeValidationSnapshotWithLineage(
       row.snapshotEnvelope,
@@ -339,7 +350,7 @@ export async function projectPersistedReviewSubmission(
       || validationSnapshot.sourceDraftHash !== report.sourceDraftHash
       || validationSnapshot.catalogHash !== report.catalogHash
     ) {
-      return null;
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
     const queueItem = reviewQueueItemSchemaV1.parse({
       ...lineage,
@@ -348,21 +359,16 @@ export async function projectPersistedReviewSubmission(
       ownerProfileId: context.ownerProfileId,
       submittedAt: context.submittedAt,
     });
-    const decision = await readPersistedReviewDecision(
-      transaction,
-      lineage,
-      context.baseReleaseId,
-    );
-    if (decision === undefined) return null;
+
     if (decision !== null && !decisionMatchesWorkflow(
       decision,
       context.workflowStatus,
       context.packageType,
     )) {
-      return null;
+      return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
 
-    return Object.freeze({
+    return reviewPersistenceSuccess(Object.freeze({
       queueItem,
       baseReleaseId: context.baseReleaseId,
       workflowStatus: context.workflowStatus,
@@ -372,9 +378,9 @@ export async function projectPersistedReviewSubmission(
       validationReportEnvelope: validationReportEnvelope as
         ReviewSubmissionRead['validationReportEnvelope'],
       decision,
-    });
-  } catch {
-    return null;
+    }));
+  } catch (cause) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', cause);
   }
 }
 
@@ -492,8 +498,8 @@ async function listQueue(
         ? { submittedAt: last.submittedAt, submissionId: last.submissionId }
         : null,
     }));
-  } catch {
-    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  } catch (cause) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', cause);
   }
 }
 
@@ -509,10 +515,7 @@ WorkshopReviewReadPersistence<WorkshopDatabaseTransaction> {
       if (!context || context.packageDeletedAt !== null) {
         return reviewPersistenceFailure('SUBMISSION_NOT_FOUND');
       }
-      const projected = await projectPersistedReviewSubmission(transaction, context);
-      return projected
-        ? reviewPersistenceSuccess(projected)
-        : reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+      return projectPersistedReviewSubmission(transaction, context);
     },
   });
 }

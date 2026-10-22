@@ -107,7 +107,7 @@ export const draftWorldbookEntitySchemaV1 = z.strictObject({
   images: z.array(draftSourceImageSchemaV1),
 });
 
-export const draftCharacterEntrySchemaV1 = draftWorldbookEntitySchemaV1;
+const draftCharacterEntrySchemaV1 = draftWorldbookEntitySchemaV1;
 
 export const draftEntrySchemaV1 = z.discriminatedUnion('type', [
   z.strictObject({
@@ -124,25 +124,25 @@ export const draftEntrySchemaV1 = z.discriminatedUnion('type', [
   }),
 ]);
 
-export const inheritedReleaseAssetSourceSchemaV1 = z.strictObject({
+const inheritedReleaseAssetSourceSchemaV1 = z.strictObject({
   kind: z.literal('inherited_release'),
   releaseId: z.uuidv7(),
   assetId: assetIdSchema,
   blobId: blobIdSchema,
 });
 
-export const draftPrivateAssetSourceSchemaV1 = z.strictObject({
+const draftPrivateAssetSourceSchemaV1 = z.strictObject({
   kind: z.literal('draft_private'),
   privateObjectId: z.uuidv7(),
   blobId: blobIdSchema,
 });
 
-export const draftAssetSourceSchemaV1 = z.discriminatedUnion('kind', [
+const draftAssetSourceSchemaV1 = z.discriminatedUnion('kind', [
   inheritedReleaseAssetSourceSchemaV1,
   draftPrivateAssetSourceSchemaV1,
 ]);
 
-export const draftAssetSchemaV1 = z.strictObject({
+const draftAssetSchemaV1 = z.strictObject({
   label: displayTextSchema,
   path: assetPathSchemaV1,
   blobId: blobIdSchema,
@@ -191,7 +191,7 @@ function addUniqueIdentityIssue<Value extends string | number>(
   seen.add(value);
 }
 
-export const authoringDraftAssetsSchemaV1 = z.record(assetIdSchema, draftAssetSchemaV1).superRefine((assets, context) => {
+const authoringDraftAssetsSchemaV1 = z.record(assetIdSchema, draftAssetSchemaV1).superRefine((assets, context) => {
   const assetPaths = new Set<string>();
   for (const [assetId, asset] of Object.entries(assets)) {
     if (assetPaths.has(asset.path)) {
@@ -310,7 +310,7 @@ export const authoringDraftOpeningPresetsSliceValueSchemaV2 = z.object({
 }).superRefine((value, context) => {
   addExactOrderingIssues(value.openingPresetOrder, Object.keys(value.openingPresets), ['openingPresetOrder'], context);
 });
-export function migrateAuthoringDraftV1(data: AuthoringDraftDataV1): AuthoringDraftDataV2 {
+function migrateAuthoringDraftV1(data: AuthoringDraftDataV1): AuthoringDraftDataV2 {
   return { ...data, openingPresets: {}, ordering: { ...data.ordering, openingPresetOrder: [] } };
 }
 export const authoringDraftCodec = createVersionedEnvelopeCodec({
@@ -325,8 +325,6 @@ export type AuthoringDraftDataV2 = z.infer<typeof authoringDraftDataSchemaV2>;
 export type DraftEntryV1 = z.infer<typeof draftEntrySchemaV1>;
 export type DraftAssetSourceV1 = z.infer<typeof draftAssetSourceSchemaV1>;
 export type DraftAssetV1 = z.infer<typeof draftAssetSchemaV1>;
-export type AuthoringDraftDataV1 = z.infer<typeof authoringDraftDataSchemaV1>;
-
-export type ReadonlyAuthoringDraftDataV1 = Readonly<AuthoringDraftDataV1>;
+type AuthoringDraftDataV1 = z.infer<typeof authoringDraftDataSchemaV1>;
 
 export type ReadonlyAuthoringDraftDataV2 = Readonly<AuthoringDraftDataV2>;

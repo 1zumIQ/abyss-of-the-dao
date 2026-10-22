@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+
 import {
   workshopDraftIdSchema,
   workshopDraftResolutionPreviewSchemaV1,
@@ -9,25 +11,26 @@ import {
 } from '@/modules/authoring/domain';
 import { packageVersionSchema } from '@/modules/content/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type {
-  WorkshopReadOnlyRequestIdentity,
-} from '@/modules/identity/server/request-actor';
 import {
   prePublicationPackageCandidateSchemaV1,
   resolvePrePublicationCandidate,
   type PrePublicationPackageCandidateV1,
   type PrePublicationCandidateResolutionV1,
   type ResolverIssueV1,
-  type TrustedCatalogSnapshotDataV1,
 } from '@/modules/resolution/domain';
+import {
+  createDrizzleWorkshopTrustedPackageCatalogReadPort,
+} from '@/modules/resolution/server/drizzle-trusted-package-catalog';
+import {
+  createPublishedWorkshopTrustedCatalogLoader,
+} from '@/modules/resolution/server/published-catalog';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
 
 import {
-  canReadWorkshopAuthoringCurrentDraft,
-  type WorkshopAuthoringCurrentDraftSource,
-  type WorkshopAuthoringCurrentDraftSourcePersistence,
+  canReadCurrentDraft,
+  readCurrentDraftSource,
+  type CurrentDraftSource,
 } from './current-draft-source';
-
-type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
 const RESOLUTION_PREVIEW_VERSION_PLACEHOLDER = '0.0.0';
 
@@ -40,29 +43,9 @@ export class WorkshopDraftResolutionPreviewError extends Error {
   }
 }
 
-export type WorkshopTrustedCatalogLoader<Transaction> = (
-  transaction: Transaction,
-) => Promise<TrustedCatalogSnapshotDataV1>;
-
-export type WorkshopDraftResolutionPreviewService<Transaction> = Readonly<{
-  readResolutionPreview(
-    transaction: Transaction,
-    actor: WorkshopActor,
-    draftId: string,
-  ): Promise<WorkshopDraftResolutionPreviewV1 | null>;
-}>;
-
-export type WorkshopDraftResolutionPreviewRequestService = Readonly<{
-  getResolutionPreview(
-    request: Request,
-    draftId: string,
-    environment?: WorkshopEnvironment,
-  ): Promise<WorkshopDraftResolutionPreviewV1 | null>;
-}>;
-
-function compareBinaryText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
+const loadTrustedCatalog = createPublishedWorkshopTrustedCatalogLoader(
+  createDrizzleWorkshopTrustedPackageCatalogReadPort(),
+);
 
 function projectDraftVersion(
   value: string,
@@ -86,7 +69,7 @@ function projectDraftVersion(
 }
 
 function parseResolutionCandidate(
-  source: WorkshopAuthoringCurrentDraftSource,
+  source: CurrentDraftSource,
   version: string,
 ): PrePublicationPackageCandidateV1 {
   return prePublicationPackageCandidateSchemaV1.parse({
@@ -96,7 +79,7 @@ function parseResolutionCandidate(
     dependencies: source.draft.dependencies,
     conflicts: source.draft.conflicts,
     entries: Object.entries(source.draft.entries)
-      .sort(([left], [right]) => compareBinaryText(left, right))
+      .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
       .map(([entryId, entry]) => ({
         entryId,
         kind: entry.type,
@@ -146,76 +129,42 @@ function projectInvalidVersionResolution(
   };
 }
 
-export function projectAuthoringDraftResolutionCandidate(
-  source: WorkshopAuthoringCurrentDraftSource,
-): PrePublicationPackageCandidateV1 {
+export async function readDraftResolutionPreview(
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  rawDraftId: string,
+): Promise<WorkshopDraftResolutionPreviewV1 | null> {
+  const draftId = workshopDraftIdSchema.parse(rawDraftId);
+  const source = await readCurrentDraftSource(transaction, draftId);
+  if (!source || !canReadCurrentDraft(actor, source)) return null;
+
+  const version = projectDraftVersion(source.draft.version);
+  let candidate: PrePublicationPackageCandidateV1;
   try {
-    return parseResolutionCandidate(source, source.draft.version);
+    // The placeholder exists only to let the authoritative resolver inspect
+    // the dependency graph while an author is between valid version values.
+    // Consumers must evaluate this independent version diagnostic as well
+    // as `resolvable`; the placeholder is removed from resolver diagnostics.
+    candidate = parseResolutionCandidate(
+      source,
+      version.status === 'valid'
+        ? version.value
+        : RESOLUTION_PREVIEW_VERSION_PLACEHOLDER,
+    );
   } catch (error) {
     throw new WorkshopDraftResolutionPreviewError({ cause: error });
   }
-}
-
-export function createWorkshopDraftResolutionPreviewService<Transaction>(
-  persistence: WorkshopAuthoringCurrentDraftSourcePersistence<Transaction>,
-  loadTrustedCatalog: WorkshopTrustedCatalogLoader<Transaction>,
-): WorkshopDraftResolutionPreviewService<Transaction> {
-  return Object.freeze({
-    async readResolutionPreview(transaction, actor, rawDraftId) {
-      const draftId = workshopDraftIdSchema.parse(rawDraftId);
-      const source = await persistence.readCurrentDraftSource(transaction, draftId);
-      if (!source || !canReadWorkshopAuthoringCurrentDraft(actor, source)) return null;
-
-      const version = projectDraftVersion(source.draft.version);
-      let candidate: PrePublicationPackageCandidateV1;
-      try {
-        // The placeholder exists only to let the authoritative resolver inspect
-        // the dependency graph while an author is between valid version values.
-        // Consumers must evaluate this independent version diagnostic as well
-        // as `resolvable`; the placeholder is removed from resolver diagnostics.
-        candidate = parseResolutionCandidate(
-          source,
-          version.status === 'valid'
-            ? version.value
-            : RESOLUTION_PREVIEW_VERSION_PLACEHOLDER,
-        );
-      } catch (error) {
-        throw new WorkshopDraftResolutionPreviewError({ cause: error });
-      }
-      const rawResolution = resolvePrePublicationCandidate(
-        candidate,
-        await loadTrustedCatalog(transaction),
-      );
-      const resolution = version.status === 'valid'
-        ? rawResolution
-        : projectInvalidVersionResolution(rawResolution, candidate.id);
-      return workshopDraftResolutionPreviewSchemaV1.parse({
-        draftId: source.draftId,
-        revision: source.revision,
-        version,
-        ...resolution,
-      });
-    },
-  });
-}
-
-export function createWorkshopDraftResolutionPreviewRequestService<Transaction>(
-  identity: WorkshopReadOnlyRequestIdentity<Transaction>,
-  service: WorkshopDraftResolutionPreviewService<Transaction>,
-): WorkshopDraftResolutionPreviewRequestService {
-  return Object.freeze({
-    async getResolutionPreview(request, rawDraftId, environment) {
-      const draftId = workshopDraftIdSchema.parse(rawDraftId);
-      const outcome = await identity.withReadOnlyActor(
-        request,
-        (actor, transaction) => service.readResolutionPreview(
-          transaction,
-          actor,
-          draftId,
-        ),
-        environment,
-      );
-      return outcome?.result ?? null;
-    },
+  const rawResolution = resolvePrePublicationCandidate(
+    candidate,
+    await loadTrustedCatalog(transaction),
+  );
+  const resolution = version.status === 'valid'
+    ? rawResolution
+    : projectInvalidVersionResolution(rawResolution, candidate.id);
+  return workshopDraftResolutionPreviewSchemaV1.parse({
+    draftId: source.draftId,
+    revision: source.revision,
+    version,
+    ...resolution,
   });
 }

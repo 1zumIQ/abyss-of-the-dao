@@ -1,9 +1,9 @@
 import {
-  workshopAuthoringHttpHandlers,
-} from '../../../_lib/authoring-runtime-handlers';
+  workshopAuthoringRelationsMutationHandlers,
+} from '../../../authoring/_lib/relations-mutation-handler';
 import {
   workshopAuthoringSectionReadHandlers,
-} from '../../../_lib/authoring-section-read-handlers';
+} from '../../../authoring/_lib/section-read-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -17,5 +17,5 @@ export function GET(request: Request, context: DraftRelationsRouteContext): Prom
 }
 
 export function PUT(request: Request, context: DraftRelationsRouteContext): Promise<Response> {
-  return workshopAuthoringHttpHandlers.updateRelations(request, context.params);
+  return workshopAuthoringRelationsMutationHandlers.updateRelations(request, context.params);
 }

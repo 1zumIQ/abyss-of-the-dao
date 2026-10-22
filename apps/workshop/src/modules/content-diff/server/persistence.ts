@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { SubmissionContentDataV2 } from '@/modules/validation/domain';
 
-export type ContentDiffBaselineAddress = Readonly<{
+type ContentDiffBaselineAddress = Readonly<{
   packageRecordId: string;
   baseReleaseId: string;
 }>;
