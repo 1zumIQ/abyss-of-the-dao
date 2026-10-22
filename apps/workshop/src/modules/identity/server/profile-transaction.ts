@@ -4,7 +4,7 @@ import type {
   WorkshopDatabase,
   WorkshopDatabaseTransaction,
 } from '@/platform/database/server';
-import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { recordFailurePhase, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 function phaseTime(): number {
   try {
@@ -21,13 +21,22 @@ export async function runProfileTransaction<Result>(
 ): Promise<Result> {
   const startedAt = phaseTime();
   let commitStartedAt: number | undefined;
+  let callbackError: unknown;
   try {
     return await database.transaction(async (transaction) => {
-      const result = await callback(transaction);
-      commitStartedAt = phaseTime();
-      return result;
+      try {
+        const result = await callback(transaction);
+        commitStartedAt = phaseTime();
+        return result;
+      } catch (error) {
+        recordFailurePhase(error, 'profile_prepare', phaseTime() - startedAt);
+        callbackError = error;
+        throw error;
+      }
     }, config);
   } catch (error) {
+    // Drizzle can replace the callback error when its rollback also fails.
+    transferFailurePhase(callbackError, error);
     recordFailurePhase(
       error,
       commitStartedAt === undefined ? 'profile_prepare' : 'transaction_commit',
