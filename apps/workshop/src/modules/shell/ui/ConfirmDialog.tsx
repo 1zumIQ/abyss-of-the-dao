@@ -12,6 +12,7 @@ import {
   WorkshopModalContent,
   WorkshopModalDescription,
   WorkshopModalTitle,
+  WorkshopOverlayBody,
   WorkshopOverlayFooter,
   WorkshopOverlayHeader,
 } from './WorkshopOverlay';
@@ -25,6 +26,8 @@ export interface ConfirmDialogProps {
   cancelLabel?: string;
   destructive?: boolean;
   busy?: boolean;
+  /** Failure of the confirmed action, shown inside the dialog so it can be read before retrying or cancelling. */
+  error?: string | null;
   onConfirm: () => void;
   onCloseAutoFocus?: ComponentProps<
     typeof WorkshopModalContent
@@ -44,6 +47,7 @@ export function ConfirmDialog({
   cancelLabel,
   destructive = false,
   busy = false,
+  error = null,
   onConfirm,
   onCloseAutoFocus,
 }: ConfirmDialogProps) {
@@ -57,6 +61,11 @@ export function ConfirmDialog({
           <WorkshopModalTitle>{title}</WorkshopModalTitle>
           <WorkshopModalDescription>{description}</WorkshopModalDescription>
         </WorkshopOverlayHeader>
+        {error ? (
+          <WorkshopOverlayBody>
+            <p className="m-0 text-sm text-destructive break-words [overflow-wrap:anywhere]" role="alert">{error}</p>
+          </WorkshopOverlayBody>
+        ) : null}
         <WorkshopOverlayFooter>
           <WorkshopModalClose asChild>
             <Button type="button" variant="outline" disabled={busy}>

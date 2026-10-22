@@ -15,7 +15,9 @@ import { AutosaveStatus } from '../AutosaveStatus';
 import { AssetStylesWorkspace } from './AssetStylesWorkspace';
 
 const api = vi.hoisted(() => ({
+  deleteAsset: vi.fn(),
   deleteStyle: vi.fn(),
+  renameAsset: vi.fn(),
   getStyleList: vi.fn(),
   reorderStyles: vi.fn(),
   uploadAndAttachImage: vi.fn(),
@@ -24,7 +26,9 @@ const api = vi.hoisted(() => ({
 
 vi.mock('../../api/assets', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/assets')>()),
+  deleteAsset: api.deleteAsset,
   deleteStyle: api.deleteStyle,
+  renameAsset: api.renameAsset,
   getStyleList: api.getStyleList,
   reorderStyles: api.reorderStyles,
   getAssets: api.getAssets,
@@ -110,6 +114,35 @@ describe('AssetStylesWorkspace asset library', () => {
     expect(screen.getAllByRole('img', { name: '角色主肖像' })).toHaveLength(1);
     expect(screen.getAllByRole('button', { name: "Change path" })).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: "Delete" })).toHaveLength(2);
+  });
+
+  it('shows rename and delete failures inside the open dialog', async () => {
+    api.renameAsset.mockReset().mockRejectedValue(new Error('Offline'));
+    api.deleteAsset.mockReset().mockRejectedValue(new Error('Offline'));
+    render(
+      <DraftEditorProvider draftId={draftId} revision={1}>
+        <AssetStylesWorkspace assets={libraryAssets} editable selectedStyle={null} styles={styles} />
+      </DraftEditorProvider>,
+    );
+    await act(async () => { await Promise.resolve(); });
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Change path' })[0]!);
+    const renameDialog = screen.getByRole('dialog');
+    fireEvent.change(within(renameDialog).getByLabelText('New file path'), {
+      target: { value: 'assets/renamed.webp' },
+    });
+    fireEvent.click(within(renameDialog).getByRole('button', { name: 'Change path' }));
+    expect(await within(renameDialog).findByRole('alert')).toHaveTextContent('The image could not be renamed');
+    expect(within(renameDialog).getByRole('button', { name: 'Change path' })).toBeEnabled();
+    fireEvent.click(within(renameDialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]!);
+    const deleteDialog = screen.getByRole('dialog');
+    expect(within(deleteDialog).queryByRole('alert')).not.toBeInTheDocument();
+    fireEvent.click(within(deleteDialog).getByRole('button', { name: 'Delete' }));
+    expect(await within(deleteDialog).findByRole('alert')).toHaveTextContent('The image could not be deleted');
+    expect(within(deleteDialog).getByRole('button', { name: 'Delete' })).toBeEnabled();
   });
 
   it('focuses a deep-linked asset beyond the initial gallery window', async () => {
