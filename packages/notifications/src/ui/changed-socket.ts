@@ -113,6 +113,8 @@ export function useChangedSocket(
       clearTimeout(handshake);
       clearTimeout(retry);
       socket?.close();
+      // A reopened path settles on its own subscription, not a previous one.
+      setSettledPath(null);
     };
   }, [path]);
 
