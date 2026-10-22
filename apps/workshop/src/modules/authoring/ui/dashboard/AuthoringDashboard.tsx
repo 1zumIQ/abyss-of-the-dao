@@ -17,6 +17,7 @@ import type {
   WorkshopAuthoringDashboardStageV1,
   WorkshopAuthoringDashboardV1,
 } from '@/modules/authoring/domain';
+import { PageIntro } from '@/modules/shell/static-ui';
 import {
   NavigationLink,
 } from '@/modules/shell/ui/NavigationLink';
@@ -122,7 +123,7 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
   const hasPackages = dashboard.packages.length > 0;
 
   return (
-    <div className="c-dashboard l-container l-stack" data-workshop-surface="workspace">
+    <div className="c-dashboard l-container l-page" data-workshop-surface="workspace">
       <MobileShellChrome
         title={translateCopy("authoringdashboard.creationCenter")}
         leadingActions={(
@@ -151,16 +152,13 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
           }, locale),
         } : undefined}
       />
-      <header className="c-page-head c-page-head--landing c-page-head--mobile-hidden c-dashboard__page-head">
-        <div className="c-page-head__copy">
-          <h1 className="c-page-head__title">{translateCopy("authoringdashboard.creationCenter")}</h1>
-          <p className="c-page-head__description">
-            {translateCopy("authoringdashboard.manageYourModsAndDlcEditDraftsTrackReviews")}</p>
-        </div>
-        <div className="c-page-head__actions">
-          <CreateAction {...dashboard.permissions} disabled={actionsDisabled} />
-        </div>
-      </header>
+      <PageIntro
+        landing
+        mobileHidden
+        title={translateCopy("authoringdashboard.creationCenter")}
+        description={translateCopy("authoringdashboard.manageYourModsAndDlcEditDraftsTrackReviews")}
+        actions={<CreateAction {...dashboard.permissions} disabled={actionsDisabled} />}
+      />
 
       <Overview
         activeStat={activeStat}

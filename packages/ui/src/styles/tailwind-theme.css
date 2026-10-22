@@ -1,7 +1,8 @@
-/* Tailwind v4 semantic color namespace for @daoyuan/ui components.
-   Runtime values come from shared UI tokens and Workshop extension tokens. */
+/* Tailwind v4 bridge shared by Wiki and Workshop. Utilities used by @daoyuan/ui components
+   resolve to the runtime values in tokens.css, so both apps render shared components alike.
+   Import it after "tailwindcss" and before tokens.css. */
 
-/* Bind dark variants to html data-theme instead of OS media so shared UI classes follow the selected site theme deterministically. */
+/* Dark variants follow html data-theme rather than the OS media query, giving shared UI deterministic site theming. */
 @custom-variant dark (&:is([data-theme='dark'] *));
 
 @theme inline {
@@ -20,6 +21,9 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -36,4 +40,6 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --font-sans: var(--font-family-sans);
+  --font-serif: var(--font-family-serif);
 }

@@ -300,7 +300,7 @@ export function SubmissionData({
                       />
                     ) : null}
                   </PublicationStatus>
-                  <p className="c-review-note">
+                  <p className="c-workshop-notice" data-tone="neutral">
                     <NavigationLink
                       href={reviewPublicationPagePath(
                         publication.releasePublicationId,

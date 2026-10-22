@@ -5,6 +5,7 @@ import { messages } from '@/modules/authoring/ui/editor/messages';
 
 import { HeaderLeading } from '@/modules/shell/ui/HeaderActions';
 import { Badge } from '@daoyuan/ui/badge';
+import { packageTypeBadgeVariant } from '@/modules/shell/static-ui';
 import { MobileShellTopBarActions } from '@daoyuan/ui/mobile-shell';
 import type { ReactNode } from 'react';
 
@@ -93,7 +94,7 @@ function DraftEditorShellContent({ children, authoringMode }: Readonly<{ childre
               <div className="c-ed-heading__line">
                 <h1 className="c-ed-heading__title">{title}</h1>
                 <div className="c-ed-heading__badges">
-                  <Badge variant={editor.package.packageType === 'dlc' ? 'default' : 'secondary'}>
+                  <Badge variant={packageTypeBadgeVariant(editor.package.packageType)}>
                     {editor.package.packageType === 'dlc' ? translateCopy("drafteditorshellcontent.officialDlc") : translateCopy("drafteditorshellcontent.communityMod")}
                   </Badge>
                   <Badge variant="outline">{STATUS_COPY[editor.stage]}</Badge>

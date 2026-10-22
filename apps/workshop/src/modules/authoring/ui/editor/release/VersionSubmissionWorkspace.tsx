@@ -9,6 +9,7 @@ import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 import { getWorkshopAuthoringFailureDetails, type WorkshopAuthoringFailureDetails } from '../../failures';
 import { Badge } from '@daoyuan/ui/badge';
+import { severityBadgeVariant } from '@/modules/shell/static-ui';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { Button } from '@daoyuan/ui/button';
 import { Trash2 } from 'lucide-react';
@@ -728,7 +729,7 @@ export function VersionSubmissionWorkspace({
                             key={`${finding.ruleId}:${finding.code}:${index}`}
                           >
                             <div className="c-ed-issues__meta">
-                              <Badge variant={finding.severity === 'error' ? 'destructive' : 'outline'}>
+                              <Badge variant={severityBadgeVariant(finding.severity)}>
                                 {SEVERITY_COPY[finding.severity]}
                               </Badge>
                             </div>

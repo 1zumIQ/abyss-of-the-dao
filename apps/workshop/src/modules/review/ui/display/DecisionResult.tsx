@@ -45,7 +45,7 @@ export function DecisionResult({
     >
       <div className="c-panel__head c-review-section__head">
         <h2 className="c-panel__title" id="review-decision-result-title">{translateCopy("reviewdecision.reviewDecision")}</h2>
-        <Badge variant={approved ? 'secondary' : 'destructive'}>
+        <Badge variant={approved ? 'success' : 'destructive'}>
           {approved ? translateCopy("reviewdecision.approved") : translateCopy("reviewdecision.rejected")}
         </Badge>
       </div>
@@ -67,12 +67,12 @@ export function DecisionResult({
         </dl>
 
         {approved ? (
-          <div className="c-review-note c-review-note--info">
+          <div className="c-workshop-notice" data-tone="success">
             <strong>{translateCopy("reviewdecision.approvalNotes")}</strong>{decision.note ?? translateCopy("reviewdecision.theReviewerDidNotAddNotes")}
           </div>
         ) : (
           <>
-            <div className="c-review-failure">
+            <div className="c-workshop-notice c-review-failure" data-tone="error">
               <strong>{translateCopy("reviewdecision.overallRejectionReason")}</strong>
               <p>{decision.reason}</p>
             </div>
@@ -82,7 +82,7 @@ export function DecisionResult({
                 <Badge variant="outline">{decision.feedbackCount} {translateCopy("reviewdecision.items")}</Badge>
               </div>
               {decision.feedbackCount === 0 ? (
-                <p className="c-review-empty">{translateCopy("reviewdecision.thisRejectionHasNoPreciseLocationFeedback")}</p>
+                <p className="c-empty-note">{translateCopy("reviewdecision.thisRejectionHasNoPreciseLocationFeedback")}</p>
               ) : feedback === null ? (
                 <div>
                   <ReviewSectionLink
