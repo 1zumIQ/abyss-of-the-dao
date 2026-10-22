@@ -45,7 +45,7 @@ type CancelledRouteModal = Pick<
 };
 type RouteModalIdentity = Pick<OpeningRouteModal, 'href' | 'displayPath'>;
 
-export type OpenRouteModalInput = {
+type OpenRouteModalInput = {
   source: RouteModalSource;
   targetRoute: ScopedModalRouteTarget;
   backgroundPath: import('next').Route;

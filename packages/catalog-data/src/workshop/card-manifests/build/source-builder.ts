@@ -295,12 +295,12 @@ export function buildWorkshopCharacterPoolArtifacts(
   };
 }
 
-export type UnmappedWorldbookSource = Readonly<{
+type UnmappedWorldbookSource = Readonly<{
   sourceId: number;
   sourceName: string;
 }>;
 
-export type UnmappedRegexSource = Readonly<{
+type UnmappedRegexSource = Readonly<{
   sourceId: string;
   sourceName: string;
 }>;

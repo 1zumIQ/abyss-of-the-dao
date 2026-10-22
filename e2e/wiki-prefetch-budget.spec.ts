@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { getPreviousBeijingWeekId } from '@daoyuan/catalog/applause/domain/periods';
-import { createRscRequestUrl } from '../apps/wiki/node_modules/vinext/dist/server/app-rsc-cache-busting.js';
+import { createRscRequestUrl } from 'vinext/internal/server/app-rsc-cache-busting';
 
 type RscRequest = {
   pathname: string;

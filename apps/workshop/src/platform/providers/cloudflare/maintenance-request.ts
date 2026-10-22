@@ -38,7 +38,7 @@ const unknownFailure = Object.freeze({
 const errorIdentities = new WeakSet<object>();
 const errorProjections = new WeakMap<object, SanitizedWorkshopError>();
 
-export class WorkshopCloudflareMaintenanceRequestError extends Error {
+class WorkshopCloudflareMaintenanceRequestError extends Error {
   readonly code = 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED';
 
   constructor(

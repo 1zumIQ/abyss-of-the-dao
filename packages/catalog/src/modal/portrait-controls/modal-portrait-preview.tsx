@@ -15,7 +15,7 @@ const MAX_VISIBLE_IMAGES = 5;
 const TARGET_OFFSET = Math.floor(MAX_VISIBLE_IMAGES / 2);
 const EXIT_ANIMATION_FALLBACK_MS = 400;
 
-export type ModalPortraitPreviewPresentation = 'strip' | 'stack';
+type ModalPortraitPreviewPresentation = 'strip' | 'stack';
 
 export type ModalPortraitPreviewRenderRequest<Image extends ModalMediaImage> = {
   image: Image;

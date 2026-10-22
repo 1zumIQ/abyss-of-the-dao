@@ -26,7 +26,7 @@ import { defaultShareStore, type ShareStore } from './share-repository';
 export const SHARE_LANDING_EXPIRED_TOAST = "This share link has expired";
 const SHARE_EXPIRED_DESCRIPTION = `This share link has expired. Visit the ${WIKI_SITE_NAME} home page.`;
 
-export type ShareLandingInvalidReason =
+type ShareLandingInvalidReason =
   | 'share-id-required'
   | 'version-required'
   | 'invalid-version'
@@ -48,7 +48,7 @@ export type ReadyShareLanding = {
   shareId?: string;
 };
 
-export type ExpiredShareLanding = {
+type ExpiredShareLanding = {
   kind: 'expired';
   backgroundVersion: VersionKey;
   modalClosePath: import('next').Route;
@@ -58,7 +58,7 @@ export type ExpiredShareLanding = {
   ogImagePath: string;
 };
 
-export type InvalidShareLanding = {
+type InvalidShareLanding = {
   kind: 'invalid';
   reason: ShareLandingInvalidReason;
 };
@@ -126,7 +126,7 @@ function buildDirectShareOgImagePath(name: string, version: VersionKey, payload:
   return `/api/og?${params.toString()}`;
 }
 
-export function buildExpiredShareLanding(): ExpiredShareLanding {
+function buildExpiredShareLanding(): ExpiredShareLanding {
   const params = new URLSearchParams();
   params.set('expired', '1');
   return {

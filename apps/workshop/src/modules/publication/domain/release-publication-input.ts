@@ -34,7 +34,3 @@ export const releasePublicationInputDataSchemaV1 = z.object({
   packageId: publicationPackageIdSchema,
   version: packageVersionSchema,
 });
-
-export type ReleasePublicationInputDataV1 = z.infer<
-  typeof releasePublicationInputDataSchemaV1
->;

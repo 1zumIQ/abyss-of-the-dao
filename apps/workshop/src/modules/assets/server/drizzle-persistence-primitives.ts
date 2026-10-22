@@ -472,7 +472,7 @@ type LockedUsageLedger = Readonly<{
   privateBlobReservedBytes: number;
 }>;
 
-export async function lockUsageLedgers(
+async function lockUsageLedgers(
   transaction: WorkshopDatabaseTransaction,
   profileIds: readonly string[],
 ): Promise<Map<string, LockedUsageLedger>> {

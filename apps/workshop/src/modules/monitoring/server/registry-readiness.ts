@@ -235,6 +235,17 @@ async function readDurableRegistryState(
   return durable;
 }
 
+function registryDescriptorDiagnostics(
+  descriptor: RegistrySnapshotDescriptorWireV1,
+) {
+  const { signature, ...payload } = descriptor;
+  return {
+    ...payload,
+    algorithm: signature.algorithm,
+    keyId: signature.keyId,
+  };
+}
+
 function assertDurableRegistryStateMatchesPointer(
   durable: WorkshopRegistryReadinessDurableState,
   pointer: VerifiedCurrentRegistryPointer,
@@ -243,14 +254,15 @@ function assertDurableRegistryStateMatchesPointer(
   expectedIndexUrl: string,
 ): void {
   const { descriptor } = pointer;
+  const { descriptorEnvelope, ...durableSnapshot } = durable.snapshot;
   let durableDescriptor: RegistrySnapshotDescriptorWireV1;
   try {
-    durableDescriptor = registrySnapshotDescriptorWireSchemaV1.parse(
-      durable.snapshot.descriptorEnvelope,
-    );
+    durableDescriptor = registrySnapshotDescriptorWireSchemaV1.parse(descriptorEnvelope);
   } catch (cause) {
     throw readinessError('Workshop Registry durable state is invalid', { cause });
   }
+  const descriptorMatchesPointer = JSON.stringify(durableDescriptor)
+    === JSON.stringify(descriptor);
 
   if (
     durable.head.trustDomain !== trustDomain
@@ -265,7 +277,7 @@ function assertDurableRegistryStateMatchesPointer(
     || durable.indexObject.status !== 'verified'
     || durable.snapshot.generation !== descriptor.generation
     || durable.snapshot.descriptorHash !== pointer.descriptorHash
-    || JSON.stringify(durableDescriptor) !== JSON.stringify(descriptor)
+    || !descriptorMatchesPointer
     || durable.snapshot.publishedPointerEtag !== pointer.currentEtag
     || durable.snapshot.indexPathname !== descriptor.indexPath
     || durable.indexObject.pathname !== descriptor.indexPath
@@ -276,7 +288,26 @@ function assertDurableRegistryStateMatchesPointer(
     || durable.indexObject.url !== expectedIndexUrl
     || durable.indexObject.etag === null
   ) {
-    throw readinessError('Workshop Registry durable state is invalid');
+    throw Object.assign(
+      readinessError('Workshop Registry durable state is invalid'),
+      {
+        registryState: {
+          expected: { environment, trustDomain, indexUrl: expectedIndexUrl },
+          pointer: {
+            descriptorHash: pointer.descriptorHash,
+            currentEtag: pointer.currentEtag,
+            descriptor: registryDescriptorDiagnostics(descriptor),
+          },
+          durable: {
+            head: durable.head,
+            snapshot: durableSnapshot,
+            indexObject: durable.indexObject,
+            descriptor: registryDescriptorDiagnostics(durableDescriptor),
+          },
+          descriptorMatchesPointer,
+        },
+      },
+    );
   }
 }
 

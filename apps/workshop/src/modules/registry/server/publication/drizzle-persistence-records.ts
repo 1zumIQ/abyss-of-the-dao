@@ -58,6 +58,7 @@ export const uuidV7Schema = z.uuidv7();
 export const environmentSchema = z.enum(['preview', 'production']);
 const sha256Schema = registrySha256Schema;
 const safeNonnegativeIntegerSchema = z.number().int().nonnegative().safe();
+/** @alias Publication request IDs are UUIDv7 values. */
 export const requestIdSchema = uuidV7Schema;
 const claimTokenSchema = uuidV7Schema;
 const idempotencyKeySchema = z.string().min(1).max(255).refine(

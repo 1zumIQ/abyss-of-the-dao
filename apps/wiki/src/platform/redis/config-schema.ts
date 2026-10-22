@@ -3,7 +3,7 @@ export type RedisRestConfig = {
   token: string;
 };
 
-export type RedisRuntimeEnvVariable = 'KV_REST_API_URL' | 'KV_REST_API_TOKEN';
+type RedisRuntimeEnvVariable = 'KV_REST_API_URL' | 'KV_REST_API_TOKEN';
 
 export type RedisRestConfigSchemaResult = {
   config: RedisRestConfig | null;

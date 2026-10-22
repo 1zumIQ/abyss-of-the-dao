@@ -310,8 +310,9 @@ authorization, cookie, password, secret, token, API key, credential, private key
 session key or signature are recorded as `[Redacted]`, and the query of any
 `http(s)` URL in a message, stack or string property, and in a failed span's
 recorded exception, becomes `?[Redacted]`, since signed URLs carry credentials
-there. Messages are otherwise recorded as thrown,
-so code must not put other credentials into error messages. OAuth codes and
+there. Parameterized query errors keep the statement and driver cause while
+omitting bound values from serialized properties, messages and stacks. Other
+messages are recorded as thrown, so code must not put credentials into them. OAuth codes and
 state, provider tokens and session cookies are never logged; configuration errors
 name invalid variables, never their values; a rejected Discord response keeps up
 to 4 KiB of its body, an accepted one never. Workers Logs stores the request
@@ -376,6 +377,28 @@ Registry readiness, download-count snapshot and artifact download step mappings
 keep the original error as `cause` behind their fixed public message, so the
 chain, and Sentry's LinkedErrors, show the provider failure while HTTP responses
 stay unchanged.
+
+Profile transactions retain a callback failure's phase and original exception
+when Drizzle replaces it with a failed rollback. Workers Logs keeps that error in
+`exception.origin`; the Sentry event keeps the bounded, credential-redacted
+original in `extra.failureOrigin`. The thrown rollback error remains the captured
+exception. This does not recover a COMMIT error replaced inside Drizzle after the
+callback has returned.
+
+Registry readiness comparison failures carry `registryState` on the exception:
+the expected environment/trust domain/Index URL and both observed durable and
+pointer metadata, including generations, hashes, ETags and descriptor equality.
+Signature values and raw descriptor envelopes are excluded. A mismatch does not
+identify data corruption or a failed download: pointer CAS and database
+finalization are separate operations, and readiness reads the stores independently.
+
+The framework request-error hook adds Sentry's `next_request` context with the
+query-free request path, framework route/render/revalidation context and selected
+RSC/prefetch negotiation headers. A generic React render-aborted error remains
+reportable: its message alone cannot distinguish a canceled navigation from an
+internal response-stream cancellation. Use the matching Cloudflare invocation's
+outcome and related logs to investigate the initiator.
+
 The `workshop.failure` identity fields are not interchangeable:
 
 | Field | Meaning |
@@ -394,6 +417,11 @@ Filter by its structured subsystem, operation, phase and failure ID. Warning-lev
 records remain warnings; error/fatal records use `console.error`. Sentry still
 receives only the existing filtered application-error events, with the same
 failure ID.
+
+Sentry's `user.ip` is not a request correlation key. Cloudflare uses the fixed
+`2a06:98c0:3600::103` address for cross-zone Worker subrequests; the same address
+on multiple server events cannot establish a shared visitor, location or user
+count. See [Cloudflare's header behavior](https://developers.cloudflare.com/fundamentals/reference/http-headers/#cf-connecting-ip-in-worker-subrequests).
 
 Workers Issues detects uncaught exceptions, failed invocations, HTTP 5xx responses
 and error logs. Detection does not require trace sampling, but related logs and
@@ -505,6 +533,9 @@ event back from Sentry. Old events cannot acquire context from a later code chan
 | Publication status decode failure | Decoder cause/validation issues plus `workshop.work_item_id`; compare the same ID with publication Workflow events and the persisted publication. |
 | Artifact limiter failure | Package/version, `limiter` phase, Redis failure reason and observed count/TTL; no consumer credential or identifier. |
 | Registry read failure | Original provider error in the failed span and owner exception chain; trust domain/content base URL, cache facts and snapshot identity when decoding reached that stage. |
+| Profile callback and rollback both fail | Captured rollback exception plus original callback message/code/stack in `extra.failureOrigin`; phase and classification follow the original callback failure. |
+| Registry durable/pointer mismatch | `registryState` contains both observed generations/hashes/ETags and the relevant durable status/Index metadata; no Index read is implied after the comparison failed. |
+| Framework RSC render failure | `next_request` includes the query-free request path, route pattern, render source, revalidation reason and available RSC/prefetch negotiation headers; the generic hook still captures the exception once. |
 | Tavern timeout | Search `workshop.action_id` for both runtimes; host method, timeout/elapsed time, final stage/field/reason, `partial`, capture coverage and host versions. `tavern_workload` includes all loaded applicable regex/script source counts even if ownership scanning timed out early. |
 | Large input or batch failure | Owner counts, browser client and Tavern version contexts remain visible; oversized input excerpts/collections have explicit truncation totals, with no duplicate full input or automatic attachment. |
 | Consent revoked before delivery | No browser/Tavern event or attachment leaves the transport, including an already queued report. |

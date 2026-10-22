@@ -6,30 +6,30 @@ import type { WorkshopRegistryRouteService } from '../handlers';
 export const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
 export const publisherId = `pub_v1_${'a'.repeat(32)}`;
 export const packageId = 'dlc:daoyuan.winter';
-export const modPackageId = `mod:${publisherId}.snow`;
+const modPackageId = `mod:${publisherId}.snow`;
 export const version = '1.2.0';
-export const publishedAt = '2026-07-19T02:00:00.000Z';
-export const artifactSha256 = 'c'.repeat(64);
-export const thumbnail = Object.freeze({
+const publishedAt = '2026-07-19T02:00:00.000Z';
+const artifactSha256 = 'c'.repeat(64);
+const thumbnail = Object.freeze({
   url: 'https://assets.example/packages/01890d57-02d8-7cc1-98a1-123456789abc/releases/1.2.0/assets/cover.webp',
   width: 1_200,
   height: 675,
   blurDataURL: 'data:image/webp;base64,AAAA',
 });
 
-export const releaseSummary = Object.freeze({
+const releaseSummary = Object.freeze({
   version,
   displayName: 'Winter',
   summary: 'Official winter content',
   tags: ['story'] as ['story'],
   publishedAt,
 });
-export const publisher = Object.freeze({
+const publisher = Object.freeze({
   publisherId,
   currentDisplayName: 'Snow Author',
   currentAvatarUrl: null,
 });
-export const modReleaseSummary = Object.freeze({
+const modReleaseSummary = Object.freeze({
   version: '1.0.0',
   displayName: 'Snow',
   summary: 'A quiet snow package',

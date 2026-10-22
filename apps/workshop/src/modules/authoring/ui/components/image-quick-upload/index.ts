@@ -1,1 +1,1 @@
-export { ImageQuickUpload, type ImageQuickUploadProps } from './ImageQuickUpload';
+export { ImageQuickUpload } from './ImageQuickUpload';
