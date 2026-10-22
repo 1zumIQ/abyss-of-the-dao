@@ -400,6 +400,28 @@
       "comment_urls": [
         "https://github.com/1zumIQ/abyss-of-the-dao/issues/38#issuecomment-6255054316"
       ]
+    },
+    {
+      "path": "issues/issue-78/2026-10-22/issue-78-publication-task-clip-original.jpg",
+      "original_path": "user-supplied/2026-10-22/issue-78-publication-task-clip-original.jpg",
+      "git_blob_sha": "8bdf34cab9c2d1d42241e8713bcef32e76209bdc",
+      "bytes": 191626,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/78",
+      "source_url": null,
+      "source_note": "Original phone screenshot supplied by the reporter in the agent session on 2026-10-22 17:08 UTC+8; bytes copied unchanged.",
+      "report_date_utc_plus_8": "2026-10-22",
+      "comment_urls": []
+    },
+    {
+      "path": "issues/issue-79/2026-10-22/issue-79-mobile-menu-scroll-original.jpg",
+      "original_path": "user-supplied/2026-10-22/issue-79-mobile-menu-scroll-original.jpg",
+      "git_blob_sha": "1d59e9acec090627deb448ada4ea91eaba78ca3a",
+      "bytes": 207082,
+      "issue_url": "https://github.com/1zumIQ/abyss-of-the-dao/issues/79",
+      "source_url": null,
+      "source_note": "Original phone screenshot supplied by the reporter in the agent session on 2026-10-22 17:08 UTC+8; bytes copied unchanged.",
+      "report_date_utc_plus_8": "2026-10-22",
+      "comment_urls": []
     }
   ]
 }

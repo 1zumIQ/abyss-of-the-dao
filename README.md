@@ -3,7 +3,7 @@
 此分支的当前文件树包含原始反馈图片、证据索引和两份禁部署配置，不包含应用源码。
 
 - 按 `issues/issue-编号/YYYY-MM-DD/` 分类；日期为原帖 UTC+8 日期。
-- 共33张去重原图，涉及14个issue。图片保持原字节；Git blob SHA可核验。
+- 共35张去重原图，涉及16个issue。图片保持原字节；Git blob SHA可核验。
 - [完整证据索引](evidence-index.json)包含每张图片的原消息、对应issue、已发布证据评论、大小和哈希。
 - 讨论原文与判断边界保留在对应issue及证据评论，不将截图作为根因或恢复证明。
 - #28 Oct8/Oct12发布的是同一张图，只存一份；索引保留两个评论入口。
@@ -24,6 +24,8 @@
 - [Issue #35](issues/issue-35/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/35)
 - [Issue #37](issues/issue-37/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/37)
 - [Issue #38](issues/issue-38/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/38)
+- [Issue #78](issues/issue-78/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/78)
+- [Issue #79](issues/issue-79/) · [问题及讨论](https://github.com/1zumIQ/abyss-of-the-dao/issues/79)
 
 ## 链接与历史
 
