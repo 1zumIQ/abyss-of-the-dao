@@ -78,7 +78,7 @@
 }
 
 .c-state-panel__actions > [data-slot="button"] {
-  min-block-size: 2.75rem;
+  min-block-size: var(--touch-target-min-size);
   gap: 0.5rem;
   padding-inline: 1.5rem;
   border-radius: 999rem;

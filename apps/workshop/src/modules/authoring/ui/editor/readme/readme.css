@@ -223,7 +223,7 @@
 
   .c-readme__toolbar .c-segmented__item,
   .c-readme__insert > summary {
-    min-height: 2.25rem;
+    min-height: var(--control-block-size-mobile);
   }
 
   .c-readme__insert .c-menu__panel {

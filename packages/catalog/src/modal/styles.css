@@ -428,7 +428,7 @@
 
 @media (max-width: 40rem) {
   .c-modal-frame__action {
-    --modal-frame-action-size: 2.75rem;
+    --modal-frame-action-size: var(--touch-target-min-size);
   }
 }
 

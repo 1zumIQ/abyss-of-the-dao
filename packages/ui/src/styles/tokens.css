@@ -50,6 +50,11 @@
   --radius-card-sm: calc(var(--radius) + 0.25rem);
   --radius-card-md: calc(var(--radius) + 0.5rem);
   --radius-card-lg: calc(var(--radius) + 0.875rem);
+  /* Control sizes. In mobile layouts (40rem and narrower) ordinary controls share one height;
+     anything a finger must hit, including compact controls through .c-touch-target, reaches
+     the touch target floor. */
+  --control-block-size-mobile: 2.25rem;
+  --touch-target-min-size: 2.75rem;
   --background: var(--bg);
   --foreground: var(--text);
   --card: var(--panel);
@@ -139,6 +144,17 @@
   --sidebar-accent-foreground: var(--text);
   --sidebar-border: var(--line);
   --sidebar-ring: var(--ring);
+}
+
+/* Extends a compact control's hit area to the touch target floor in mobile layouts without
+   changing its layout box, so space reserved around the control still fits. The control
+   must be a positioning context. */
+@media (max-width: 40rem) {
+  .c-touch-target::before {
+    position: absolute;
+    inset: min(0rem, calc((100% - var(--touch-target-min-size)) / 2));
+    content: "";
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
