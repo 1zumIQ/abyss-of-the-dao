@@ -1385,7 +1385,13 @@ const testSupportEntries: TestSupportEntryDefinition[] = [
   { id: 'workshop.test.query-log', entryFile: 'apps/workshop/tooling/testing/query-log.ts' },
   { id: 'workshop.test.validation-catalog', entryFile: 'apps/workshop/tooling/testing/validation-catalog.ts' },
   { id: 'workshop.test.workshop-modal-asset-fixture', entryFile: 'apps/workshop/tooling/testing/workshop-modal-asset-fixture.ts' },
-].map((entry) => ({ ...entry, importPath: appImportPath(entry.entryFile) }));
+].map((entry): TestSupportEntryDefinition => ({ ...entry, importPath: appImportPath(entry.entryFile) })).concat([
+  {
+    id: 'monitoring.test.browser-failure-reporter',
+    entryFile: 'packages/monitoring/testing/browser-failure-reporter.ts',
+    importPath: '@daoyuan/monitoring/testing/browser-failure-reporter',
+  },
+]);
 
 const retiredSourceRoots: readonly string[] = [
     'apps/wiki/src/applause',
@@ -2002,6 +2008,9 @@ const monitoringAllowedEdges: AllowedEntryEdge[] = [
   { from: 'monitoring.cloudflare-sentry', to: 'monitoring.sentry' },
   { from: 'monitoring.browser-sentry', to: 'monitoring.error-reporting-preference' },
   { from: 'monitoring.browser-sentry', to: 'monitoring.sentry' },
+  { from: 'monitoring.browser-sentry', to: 'monitoring.browser-failure-channel' },
+  { from: 'workshop.observability', to: 'monitoring.browser-failure-channel' },
+  { from: 'platform.observability.client', to: 'monitoring.browser-failure-channel' },
   { from: 'monitoring.browser-sentry-loader', to: 'monitoring.error-reporting-preference' },
   { from: 'monitoring.error-reporting-preference', to: 'schema.versioned-envelope' },
   { from: 'workshop.observability.server', to: 'monitoring.failure-phase' },
