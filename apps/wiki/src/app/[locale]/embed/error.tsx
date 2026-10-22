@@ -6,9 +6,11 @@ import { useEffect } from 'react';
 import { postEmbedError } from '@daoyuan/catalog/embed/ui/modal-bridge';
 import { EmbedStatus } from '@daoyuan/catalog/embed/ui/status';
 import { Button } from '@daoyuan/ui/button';
+import { DiagnosticsDisclosure } from '@daoyuan/ui/diagnostics';
+import { useRouteFailureDiagnostics } from '@daoyuan/ui/route-error';
 import { CircleAlert } from 'lucide-react';
 
-import { useWikiRouteFailure, WikiFailureDetails } from '@/app/composition/WikiRouteError';
+import { useWikiRouteFailureReporting } from '@/platform/observability/route-failure';
 
 export default function EmbedError({
   error,
@@ -18,7 +20,7 @@ export default function EmbedError({
   unstable_retry: () => void;
 }) {
   const t = useTranslations(messages);
-  const failure = useWikiRouteFailure(error, 'render_embed');
+  const diagnostics = useRouteFailureDiagnostics(error, useWikiRouteFailureReporting('render_embed'));
   useEffect(() => {
     postEmbedError('Wiki embed failed', '/embed/error');
   }, [error]);
@@ -30,7 +32,7 @@ export default function EmbedError({
       title={t('embedUnavailable')}
       description={t('hostPageAvailable')}
       action={<Button type="button" onClick={unstable_retry}>{t('retry')}</Button>}
-      details={<WikiFailureDetails failure={failure} />}
+      details={<DiagnosticsDisclosure report={diagnostics} />}
     />
   );
 }

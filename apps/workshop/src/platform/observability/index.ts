@@ -13,6 +13,7 @@ export {
   WORKSHOP_FAILURE_SCHEMA_VERSION,
 } from './contract';
 export {
+  isWorkshopBrowserReportingAvailable,
   readWorkshopFailureEnvironment,
   readWorkshopSentryDsn,
 } from './environment';

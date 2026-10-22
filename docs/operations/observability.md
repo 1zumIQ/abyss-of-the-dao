@@ -24,7 +24,15 @@ it, sending each error at most once, and the `sent`/`recorded`/`failed` outcome
 of an error screen's upload. `createConsentedSentryFailureReporter` captures each
 failure in its own scope and confirms delivery. Each app keeps its failure
 record, diagnostic ID, console format and scope tags; Workshop also keeps its
-capacity watermarks and leaves failures with a server digest to the server. Both apps share an origin, so one choice in Settings >
+capacity watermarks and leaves failures with a server digest to the server.
+The route error screen in `@daoyuan/ui/route-error` reports through a
+`RouteFailureReporting` interface, which each app implements once in its
+observability layer (Workshop `route-failure-reporting.ts`, Wiki
+`route-failure.ts`); the screen offers the upload switch
+only when that implementation can upload. Client code asks the observability
+layer whether browser reporting is available (`isWorkshopBrowserReportingAvailable`,
+`isWikiBrowserReportingAvailable`) instead of reading the public variables
+itself. Both apps share an origin, so one choice in Settings >
 Diagnostics (`@daoyuan/ui/error-reporting-settings`) applies to both. Each app
 passes its own `@sentry/nextjs` module and event processing: Workshop adds its
 failure projection; Wiki events carry `daoyuan.app: wiki`, and Wiki route error
