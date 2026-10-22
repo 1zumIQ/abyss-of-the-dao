@@ -1,12 +1,7 @@
 import { resolveRuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
 import { z } from 'zod';
 
-export const ASSET_ORIGIN_VARIABLES = Object.freeze([
-  'DAOYUAN_ASSET_ORIGIN',
-  'NEXT_PUBLIC_ASSET_CDN_BASE_URL',
-] as const);
-
-export type AssetOriginVariable = typeof ASSET_ORIGIN_VARIABLES[number];
+export type AssetOriginVariable = 'DAOYUAN_ASSET_ORIGIN' | 'NEXT_PUBLIC_ASSET_CDN_BASE_URL';
 
 const bareHttpOriginSchema = z.string().superRefine((value, context) => {
   if (value.trim() !== value) {

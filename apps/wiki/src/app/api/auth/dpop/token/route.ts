@@ -1,4 +1,5 @@
 import {
+  AUTH_FAILURE_ID_HEADER,
   dpopTokenExchangeErrorCodec,
   dpopTokenExchangeSuccessCodec,
   encodeDpopTokenExchangeError,
@@ -12,7 +13,7 @@ import {
   parseDpopTokenExchangeRequest,
 } from '@/modules/auth/dpop-consumer/server';
 import {
-  AUTH_NO_STORE_HEADERS,
+  defineAuthRoute,
   readDpopConsumerRuntimeConfig,
 } from '@/modules/auth/server';
 
@@ -32,12 +33,13 @@ const ERROR_STATUS: Readonly<Record<DpopTokenExchangeError, number>> =
 function errorJson(
   error: DpopTokenExchangeError,
   retryAfterSeconds?: number,
+  failureId?: string,
 ): Response {
   const body = encodeDpopTokenExchangeError({ error });
   return Response.json(dpopTokenExchangeErrorCodec.currentSchema.parse(body), {
     status: ERROR_STATUS[error],
     headers: {
-      ...AUTH_NO_STORE_HEADERS,
+      ...(failureId === undefined ? {} : { [AUTH_FAILURE_ID_HEADER]: failureId }),
       ...(error === 'rate-limited' && retryAfterSeconds
         ? { 'Retry-After': String(retryAfterSeconds) }
         : {}),
@@ -47,16 +49,17 @@ function errorJson(
 
 function successJson(value: DpopTokenExchangeSuccess): Response {
   const body = encodeDpopTokenExchangeSuccess(value);
-  return Response.json(dpopTokenExchangeSuccessCodec.currentSchema.parse(body), {
-    headers: AUTH_NO_STORE_HEADERS,
-  });
+  return Response.json(dpopTokenExchangeSuccessCodec.currentSchema.parse(body));
 }
 
-export async function POST(request: Request) {
-  const parsed = await parseDpopTokenExchangeRequest(request);
-  if (!parsed) return errorJson('invalid-request');
-
-  try {
+export const POST = defineAuthRoute({
+  operation: 'exchange_dpop_token',
+  // DPoP clients read the token exchange error envelope, not the Auth one.
+  unavailable: (failureId) => errorJson('service-unavailable', undefined, failureId),
+  async handler(request, { stage, fail }) {
+    stage('exchange');
+    const parsed = await parseDpopTokenExchangeRequest(request);
+    if (!parsed) return errorJson('invalid-request');
     const config = readDpopConsumerRuntimeConfig();
     const result = await exchangeDpopConsumerToken(
       request,
@@ -64,10 +67,9 @@ export async function POST(request: Request) {
       config,
       createRuntimeDpopSecurityRepository(config.environment),
     );
+    if (result.kind === 'error' && result.error === 'service-unavailable') return fail(result.cause);
     return result.kind === 'success'
       ? successJson(result.value)
       : errorJson(result.error, result.retryAfterSeconds);
-  } catch {
-    return errorJson('service-unavailable');
-  }
-}
+  },
+});

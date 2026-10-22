@@ -40,7 +40,7 @@ export function unwrapValidationPersistenceResult<Value>(
       || result.code === 'VALIDATION_INFRASTRUCTURE_FAILED'
     )
   ) {
-    throw new WorkshopValidationAdmissionError(result.retryAfterSeconds, result.code);
+    throw new WorkshopValidationAdmissionError(result.retryAfterSeconds, result.code, { cause: result.cause });
   }
-  throw new WorkshopValidationError(result.code, failureMessages[result.code]);
+  throw new WorkshopValidationError(result.code, failureMessages[result.code], { cause: result.cause });
 }

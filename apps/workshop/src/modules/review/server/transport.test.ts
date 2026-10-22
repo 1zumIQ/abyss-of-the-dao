@@ -163,6 +163,14 @@ describe('Workshop review server transport', () => {
     expect(projectReviewSubmissionSectionTransport(detail, { kind: 'opening-presets', offset: 0 })).toMatchObject({ kind: 'opening-presets', items: [{ entryId: presetId, displayName: '青丘开局', scope: 'complete', position: 0 }] });
     expect(projectReviewSubmissionSectionTransport(detail, { kind: 'opening-preset', entryId: presetId })).toEqual({ kind: 'opening-preset', entryId: presetId, preset });
   });
+  it('derives dependency and conflict locator targets only from immutable submission content', () => {
+    const draft = createReviewTestDraft();
+    draft.conflicts = { 'dlc:daoyuan.rain': '^2.0.0' };
+    expect(projectReviewSubmissionDetailTransport(reviewDetail(draft)).locatorOptions.relations).toEqual({
+      dependency: [{ id: 'daoyuan.core', label: 'daoyuan.core · ^5.2.0' }],
+      conflict: [{ id: 'dlc:daoyuan.rain', label: 'dlc:daoyuan.rain · ^2.0.0' }],
+    });
+  });
   it('keeps the author rejection CAS opaque and bound to the exact snapshot', () => {
     const rejection = {
       decisionId: '01890d57-02d8-7cc1-98a1-123456789a10',

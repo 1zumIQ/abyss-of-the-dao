@@ -7,19 +7,10 @@ import {
   workshopPublicationOperationsQuerySchema,
   type WorkshopPublicationOperationsQuery,
 } from '@/modules/publication/domain';
-import {
-  decodeCanonicalCursor,
-  encodeCanonicalCursor,
-} from '@/app/workshop/api/_lib/canonical-cursor';
+import { decodeCanonicalCursor } from '@/app/workshop/api/_lib/canonical-cursor';
 
 const LIMIT_PATTERN = /^(?:[1-9]|[1-4]\d|50)$/u;
 const allowedQueryKeySchema = z.enum(['packageType', 'cursor', 'limit']);
-
-export function encodeWorkshopPublicationOperationsCursor(
-  cursor: NonNullable<WorkshopPublicationOperationsQuery['cursor']>,
-): string {
-  return encodeCanonicalCursor(cursor, workshopPublicationOperationsCursorSchema);
-}
 
 export function parseWorkshopPublicationOperationsQuery(
   request: Request,

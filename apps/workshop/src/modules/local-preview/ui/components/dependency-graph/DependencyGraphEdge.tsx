@@ -6,7 +6,7 @@ import type {
 } from './dependency-graph-layout';
 import styles from './dependency-graph.module.css';
 
-export function dependencyGraphEdgePath(
+function dependencyGraphEdgePath(
   points: readonly DependencyGraphPoint[],
 ): string {
   return points
@@ -15,7 +15,7 @@ export function dependencyGraphEdgePath(
 }
 
 /** Point halfway along the polyline for the attention marker. */
-export function dependencyGraphEdgeMidpoint(
+function dependencyGraphEdgeMidpoint(
   points: readonly DependencyGraphPoint[],
 ): DependencyGraphPoint {
   if (points.length < 2) return points[0] ?? { x: 0, y: 0 };

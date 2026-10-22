@@ -8,7 +8,7 @@ export const workshopRoleGrantIdSchema = z.uuidv7();
 export const workshopSecurityAuditEventIdSchema = z.uuidv7();
 export const workshopProfileStatusSchema = z.enum(['active', 'banned']);
 export const workshopRoleSchema = z.enum(['moderator', 'admin']);
-export const workshopPublisherPublicProjectionRevisionSchema =
+const workshopPublisherPublicProjectionRevisionSchema =
   z.number().int().nonnegative().safe();
 
 export const workshopPublisherPublicProjectionSchema = z.strictObject({
@@ -30,18 +30,6 @@ export const workshopActorSchema = z.strictObject({
   roles: uniqueRolesSchema,
 });
 
-export const workshopCapabilitySchema = z.enum([
-  'create_mod',
-  'edit_owned_mod',
-  'submit_owned_mod',
-  'review_mod',
-  'moderate_packages',
-  'manage_dlc',
-  'manage_roles',
-  'manage_cleanup',
-  'manage_notifications',
-]);
-
 export const workshopIdentityErrorCodeSchema = z.enum([
   'AUTHENTICATION_REQUIRED',
   'PROFILE_BANNED',
@@ -55,11 +43,17 @@ export const workshopIdentityErrorCodeSchema = z.enum([
 
 export type WorkshopProfileStatus = z.infer<typeof workshopProfileStatusSchema>;
 export type WorkshopRole = z.infer<typeof workshopRoleSchema>;
-export type WorkshopPublisherPublicProjection = z.infer<
-  typeof workshopPublisherPublicProjectionSchema
->;
 export type WorkshopActor = z.infer<typeof workshopActorSchema>;
-export type WorkshopCapability = z.infer<typeof workshopCapabilitySchema>;
+export type WorkshopCapability =
+  | 'create_mod'
+  | 'edit_owned_mod'
+  | 'submit_owned_mod'
+  | 'review_mod'
+  | 'moderate_packages'
+  | 'manage_dlc'
+  | 'manage_roles'
+  | 'manage_cleanup'
+  | 'manage_notifications';
 export type WorkshopIdentityErrorCode = z.infer<typeof workshopIdentityErrorCodeSchema>;
 
 const workshopIdentityErrorIdentities = new WeakSet<object>();
@@ -68,8 +62,9 @@ export class WorkshopIdentityError extends Error {
   constructor(
     readonly code: WorkshopIdentityErrorCode,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopIdentityError';
     workshopIdentityErrorIdentities.add(this);
   }

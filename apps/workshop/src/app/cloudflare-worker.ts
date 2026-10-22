@@ -6,7 +6,7 @@ import {
 } from '@/app/workshop/api/internal/maintenance/_lib/scheduled-maintenance';
 import {
   loadWorkshopImageAssetMaintenanceOperations,
-} from '@/app/workshop/api/_lib/image-asset-maintenance-operations';
+} from '@/app/workshop/api/assets/_lib/maintenance-operations';
 import {
   getWorkshopPublicationCleanupService,
 } from '@/modules/publication/server/cleanup-runtime';

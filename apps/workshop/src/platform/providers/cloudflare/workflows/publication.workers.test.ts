@@ -153,6 +153,7 @@ it('refreshes after failure recording recovers an already committed publish', as
   const fetch = vi.fn(async () => new Response(null, { status: 204 }));
   installVinextFetchHandlerStub(fetch);
   const publishFailure = new Error('lost Registry publish response');
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const { registryService } = installPublicationWorkflowTestContext();
   registryService.commitRegistrySnapshot.mockRejectedValue(publishFailure);
   registryService.classifyFailure.mockReturnValue({
@@ -188,6 +189,14 @@ it('refreshes after failure recording recovers an already committed publish', as
   );
   expect(registryService.recordExecutionFailure).toHaveBeenCalledOnce();
   expect(fetch).toHaveBeenCalledOnce();
+  // The failed commit attempt is still a real dependency failure; the
+  // successful run outcome shows that reconciliation recovered it.
+  expect(consoleError).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(consoleError.mock.calls[0]?.[0]))).toMatchObject({
+    operation: 'fail_publish_registry_snapshot',
+    executionId: 'wf-publication-workers-test',
+    error: { code: 'REGISTRY_POINTER_RESULT_AMBIGUOUS' },
+  });
 });
 
 it('refreshes a terminal succeeded claim and skips a terminated claim', async () => {
@@ -310,13 +319,17 @@ it('maps a boundary failure to a non-retryable step error', async () => {
   expect(registerCall?.attempts).toBe(1);
   expect(registerCall?.delays).toEqual([]);
   expect(service.registerAndClaimAttempt).not.toHaveBeenCalled();
-  expect(JSON.parse(String(consoleError.mock.calls[0]?.[0]))).toMatchObject({
+  const boundaryFailure = JSON.parse(String(consoleError.mock.calls[0]?.[0]));
+  expect(boundaryFailure).toMatchObject({
     event: 'workshop.failure',
     level: 'error',
     boundary: 'workflow',
     subsystem: 'publication',
     operation: 'run_publication_workflow',
+    attempt: 1,
   });
+  // The invalid provider identity is omitted; the failure itself is kept.
+  expect(boundaryFailure).not.toHaveProperty('executionId');
 });
 
 it('retries a retryable step failure with the classified delay', async () => {
@@ -396,6 +409,7 @@ it('durably waits to reconcile Registry failure without stranding the head', asy
   const publishFailure = new Error('Registry publish failed');
   const queueBusy = new Error('Registry writer is still active');
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const { registryService } = installPublicationWorkflowTestContext();
   registryService.commitRegistrySnapshot.mockRejectedValue(publishFailure);
   registryService.classifyFailure.mockImplementation((_phase, error) => (
@@ -430,17 +444,25 @@ it('durably waits to reconcile Registry failure without stranding the head', asy
   );
   expect(waits).toHaveLength(5);
   expect(waits.every((call) => call.delays[0] === 60_000)).toBe(true);
-  expect(consoleError).toHaveBeenCalled();
+  // The original commit exception is the error; the terminal outcome a warning.
+  expect(consoleError.mock.calls.map(([line]) => JSON.parse(String(line)).operation))
+    .toEqual(['fail_publish_registry_snapshot']);
+  expect(JSON.parse(String(consoleWarn.mock.calls.at(-1)?.[0]))).toMatchObject({
+    level: 'warning',
+    operation: 'run_publication_workflow',
+    executionId: 'wf-publication-workers-test',
+    error: { code: 'REGISTRY_POINTER_RESULT_AMBIGUOUS' },
+  });
 });
 
 it('bounds retries at three and records the classified failure', async () => {
   const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  const transientError = new Error('persistent artifact build failure');
   const { service, order } = installPublicationWorkflowTestContext();
+  // Each provider attempt observes its own exception.
   service.buildAndPublishArtifact.mockImplementation(async () => {
     order.push('build_artifact');
-    throw transientError;
+    throw new Error('persistent artifact build failure');
   });
   const harness = createRecordingWorkflowStep();
 
@@ -475,9 +497,25 @@ it('bounds retries at three and records the classified failure', async () => {
     subsystem: 'publication',
     operation: 'retry_build_artifact',
   });
+  expect(consoleWarn.mock.calls.map(([line]) => JSON.parse(String(line)).attempt))
+    .toEqual([1, 2, 3, undefined]);
+  expect(consoleError).toHaveBeenCalledOnce();
   expect(JSON.parse(String(consoleError.mock.calls[0]?.[0]))).toMatchObject({
     event: 'workshop.failure',
     level: 'error',
+    subsystem: 'publication',
+    operation: 'fail_build_artifact',
+    executionId: 'wf-publication-workers-test',
+    attempt: 4,
+    error: {
+      kind: 'PublicationWorkflowOperationError',
+      code: 'PUBLICATION_INFRASTRUCTURE_FAILED',
+      phase: 'build_artifact',
+    },
+  });
+  expect(JSON.parse(String(consoleWarn.mock.calls.at(-1)?.[0]))).toMatchObject({
+    event: 'workshop.failure',
+    level: 'warning',
     subsystem: 'publication',
     operation: 'run_publication_workflow',
     error: {

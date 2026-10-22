@@ -1,54 +1,43 @@
 import { NextResponse } from 'next/server';
-import { evaluateBrowserWriteAttestation } from '@/platform/http/server';
 import {
-  AUTH_NO_STORE_HEADERS,
-  authError,
-  authServiceUnavailable,
-  clearEmbedSessionCookie,
-  clearPrimarySessionCookie,
-  clearSessionCookies,
+  clearAuthCookies,
+  defineAuthRoute,
   inspectRequestSession,
   readAuthSessionRuntimeConfig,
-  setEmbedSessionCookie,
+  setAuthCookie,
 } from '@/modules/auth/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function PUT(request: Request) {
-  if (!evaluateBrowserWriteAttestation(request).ok) {
-    return authError('FORBIDDEN', 403);
-  }
-  try {
+export const PUT = defineAuthRoute({
+  operation: 'synchronize_embed_fallback',
+  attestation: 'browser-write',
+  async handler(request, { stage }) {
     const config = readAuthSessionRuntimeConfig();
+    stage('inspect_session');
     const inspection = await inspectRequestSession(request, config);
-    const response = new NextResponse(null, {
-      status: inspection.authenticated ? 204 : 401,
-      headers: AUTH_NO_STORE_HEADERS,
-    });
+    stage('update_cookies');
+    const response = new NextResponse(null, { status: inspection.authenticated ? 204 : 401 });
     if (inspection.authenticated && inspection.requestSession.source === 'primary') {
-      setEmbedSessionCookie(response, inspection.requestSession.token, config);
+      setAuthCookie(response, config, 'embed', inspection.requestSession.token);
     } else if (inspection.authenticated) {
-      clearPrimarySessionCookie(response, config);
+      clearAuthCookies(response, config, 'primary');
     } else if (inspection.reason === 'session-invalid') {
-      clearSessionCookies(response, config);
+      clearAuthCookies(response, config, 'primary', 'embed');
     }
     return response;
-  } catch {
-    return authServiceUnavailable();
-  }
-}
+  },
+});
 
-export function DELETE(request: Request) {
-  if (!evaluateBrowserWriteAttestation(request).ok) {
-    return authError('FORBIDDEN', 403);
-  }
-  try {
+export const DELETE = defineAuthRoute({
+  operation: 'clear_embed_fallback',
+  attestation: 'browser-write',
+  handler(_request, { stage }) {
     const config = readAuthSessionRuntimeConfig();
-    const response = new NextResponse(null, { status: 204, headers: AUTH_NO_STORE_HEADERS });
-    clearEmbedSessionCookie(response, config);
+    stage('update_cookies');
+    const response = new NextResponse(null, { status: 204 });
+    clearAuthCookies(response, config, 'embed');
     return response;
-  } catch {
-    return authServiceUnavailable();
-  }
-}
+  },
+});

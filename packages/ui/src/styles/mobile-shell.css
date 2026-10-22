@@ -199,8 +199,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
+  inline-size: var(--touch-target-min-size);
+  block-size: var(--touch-target-min-size);
   padding: 0;
   color: var(--text, #f2ead8);
   cursor: pointer;
@@ -287,7 +287,7 @@
   align-items: center;
   gap: 0.375rem;
   min-inline-size: 0;
-  block-size: 2.75rem;
+  block-size: var(--touch-target-min-size);
   padding-inline: 0.75rem;
   background: var(--mobile-shell-field);
   border: 1px solid var(--mobile-shell-line);
@@ -309,7 +309,7 @@
   flex: 1 1 auto;
   align-self: stretch;
   min-inline-size: 0;
-  min-block-size: 2.75rem;
+  min-block-size: var(--touch-target-min-size);
   block-size: 100%;
   padding: 0;
   font-size: 1rem;
@@ -332,8 +332,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
+  inline-size: var(--touch-target-min-size);
+  block-size: var(--touch-target-min-size);
   padding: 0;
   color: var(--text-muted, #a89f8a);
   cursor: pointer;
@@ -357,14 +357,14 @@
 .c-mobile-topbar__search-action-slot {
   display: flex;
   flex: none;
-  inline-size: 2.75rem;
+  inline-size: var(--touch-target-min-size);
 }
 
 .c-mobile-topbar__search-cancel {
   flex: none;
   inline-size: 100%;
   min-inline-size: 0;
-  min-block-size: 2.75rem;
+  min-block-size: var(--touch-target-min-size);
   padding: 0;
   font-size: 0.9375rem;
   color: var(--gold-bright, #e4c878);
@@ -374,7 +374,7 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* At 320px, reduce only non-interactive space; every control retains a hit area of at least 2.75rem. */
+/* At 320px, reduce only non-interactive space; every control keeps the touch target floor. */
 
 @media (max-width: 20rem) {
   .c-mobile-topbar {
@@ -555,7 +555,7 @@
   align-items: center;
   gap: 0.625rem;
   inline-size: 100%;
-  min-block-size: 2.75rem;
+  min-block-size: var(--touch-target-min-size);
   padding: 0.5rem 0.625rem;
   overflow: hidden;
   font-size: 0.9375rem;
@@ -680,7 +680,7 @@
 
 .c-mobile-menu__filter-trigger {
   min-inline-size: 0;
-  min-block-size: 2.75rem;
+  min-block-size: var(--touch-target-min-size);
   padding-inline: 0.375rem;
   font-family: inherit;
   background: transparent;
@@ -700,8 +700,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 2.75rem;
-  block-size: 2.75rem;
+  inline-size: var(--touch-target-min-size);
+  block-size: var(--touch-target-min-size);
   padding: 0;
   color: var(--gold-bright, #e4c878);
   font-family: inherit;

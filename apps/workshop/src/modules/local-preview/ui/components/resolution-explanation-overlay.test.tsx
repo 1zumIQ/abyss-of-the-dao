@@ -21,7 +21,7 @@ import {
   type LocalPreviewActualStateV1,
   type VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain';
-import { createLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model';
+import { createLocalPreviewProjectionV1 } from '@/modules/local-preview/view-model';
 
 import { LocalPreviewDiagnosticOverlay } from './LocalPreviewDiagnosticOverlay';
 import { LocalPreviewUnifiedDiff } from './LocalPreviewUnifiedDiff';

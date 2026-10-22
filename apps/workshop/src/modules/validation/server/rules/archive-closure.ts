@@ -11,8 +11,8 @@ import {
   assetLocator,
   packageLocator,
   ruleFinding,
-} from './helpers';
-import { analyzeSnapshotResourceReferences } from './resource-analysis';
+} from '../rule-findings';
+import { analyzeSnapshotResourceReferences } from '../resource-analysis';
 
 function sameExactMembers(actual: readonly string[], expected: readonly string[]): boolean {
   const expectedSet = new Set(expected);

@@ -1,6 +1,7 @@
 import 'server-only';
 
-import { traceOperation } from '@daoyuan/monitoring/tracing';
+import { parameterizedQueryMessage, redactUrlQueries } from '@daoyuan/monitoring/redaction';
+import { isFrameworkControlFlow, traceOperation } from '@daoyuan/monitoring/tracing';
 
 export type FailurePhase = Readonly<{ phase: string; durationMs: number }>;
 
@@ -40,7 +41,7 @@ function recordedPhase(error: unknown): RecordedPhase | undefined {
   }
 }
 
-/** Only the fixed caller-owned phase and elapsed time are exposed as diagnostics. */
+/** The caller-owned phase and elapsed time of the first/deepest failed operation. */
 export function readFailurePhase(error: unknown): FailurePhase | undefined {
   return recordedPhase(error)?.diagnostic;
 }
@@ -51,7 +52,7 @@ export function readFailureErrorChain(error: unknown): readonly object[] {
 }
 
 export function recordFailurePhase(error: unknown, phase: string, durationMs: number): void {
-  if (!isObject(error) || recordedPhase(error) !== undefined) return;
+  if (!isObject(error) || recordedPhase(error) !== undefined || isFrameworkControlFlow(error)) return;
   phases().set(error, {
     origin: error,
     diagnostic: Object.freeze({
@@ -94,5 +95,206 @@ export function runFailurePhaseSync<Result>(
   } catch (error) {
     recordFailurePhase(error, phase, performance.now() - startedAt);
     throw error;
+  }
+}
+
+/**
+ * The failure as thrown: name, message, stack, own properties and cause chain.
+ * When an owner mapping replaced the error, `origin` is the original failure.
+ */
+export type SerializedFailure = Readonly<{
+  name: string;
+  message: string;
+  stack?: string;
+  properties?: Readonly<Record<string, unknown>>;
+  cause?: SerializedFailure;
+  origin?: SerializedFailure;
+}>;
+
+/**
+ * Runtime facts for any log: the original failure's error type, the documented
+ * Workers/Durable Object exception flags and the serialized exception.
+ * Classification remains with the owning application.
+ */
+export type RuntimeFailureFacts = Readonly<{
+  errorType: string;
+  retryable?: boolean;
+  overloaded?: boolean;
+  remote?: boolean;
+  exception?: SerializedFailure;
+}>;
+
+// Sentry's normalization depth and exception message limit.
+const MAX_DEPTH = 8;
+const MAX_TEXT_LENGTH = 16_384;
+const MAX_COLLECTION_ITEMS = 50;
+const ERROR_FIELDS: ReadonlySet<string> = new Set(['name', 'message', 'stack', 'cause']);
+const QUERY_ERROR_FIELDS: ReadonlySet<string> = new Set([...ERROR_FIELDS, 'params']);
+// Credentials stay out of telemetry; error details do not.
+const CREDENTIAL_KEY = /authorization|cookie|password|secret|token|api[-_]?key|credential|private[-_]?key|session[-_]?key|signature/iu;
+
+function ownBoolean(error: object, key: string): boolean | undefined {
+  const value: unknown = Object.getOwnPropertyDescriptor(error, key)?.value;
+  return typeof value === 'boolean' ? value : undefined;
+}
+
+/** Reads `name` without invoking user getters; DOMException exposes a native one. */
+function errorName(error: object): string {
+  if (typeof DOMException !== 'undefined' && error instanceof DOMException) return error.name;
+  for (let target: object | null = error; target !== null; target = Object.getPrototypeOf(target) as object | null) {
+    const property = Object.getOwnPropertyDescriptor(target, 'name');
+    if (property !== undefined) return 'value' in property && typeof property.value === 'string' ? property.value : 'Object';
+  }
+  return 'Object';
+}
+
+/** Redacts URL queries, then bounds the text. */
+function loggedText(value: string): string {
+  const redacted = redactUrlQueries(value);
+  return redacted.length <= MAX_TEXT_LENGTH ? redacted : `${redacted.slice(0, MAX_TEXT_LENGTH)}…`;
+}
+
+// V8 exposes `stack` through one shared accessor and DOMException its `message`
+// through a prototype accessor. Reporting calls only these, never an application
+// getter (V8 may still read `name`/`message` while first formatting a stack).
+const ENGINE_ACCESSORS: ReadonlySet<unknown> = new Set([
+  Object.getOwnPropertyDescriptor(new Error(), 'stack')?.get,
+  typeof DOMException === 'undefined' ? undefined : Object.getOwnPropertyDescriptor(DOMException.prototype, 'message')?.get,
+].filter(getter => getter !== undefined));
+
+function readText(error: object, key: 'message' | 'stack'): string | undefined {
+  try {
+    for (let target: object | null = error; target !== null; target = Object.getPrototypeOf(target) as object | null) {
+      const property = Object.getOwnPropertyDescriptor(target, key);
+      if (property === undefined) continue;
+      const value: unknown = 'value' in property ? property.value
+        : ENGINE_ACCESSORS.has(property.get) ? property.get!.call(error) : undefined;
+      return typeof value === 'string' ? value : undefined;
+    }
+  } catch {
+    // A throwing accessor or proxy leaves the text unavailable.
+  }
+  return undefined;
+}
+
+function jsonValue(value: unknown, ancestors: readonly object[]): unknown {
+  if (typeof value === 'string') return loggedText(value);
+  if (typeof value === 'number' || typeof value === 'boolean' || value === null) return value;
+  if (typeof value === 'bigint') return value.toString();
+  if (typeof value !== 'object') return undefined;
+  if (ancestors.includes(value)) return '[Circular]';
+  if (ancestors.length >= MAX_DEPTH) return '[Truncated]';
+  if (value instanceof Error) return serializeValue(value, ancestors);
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  const nested = [...ancestors, value];
+  return Array.isArray(value)
+    ? value.slice(0, MAX_COLLECTION_ITEMS).map(item => jsonValue(item, nested) ?? null)
+    : ownProperties(value, nested);
+}
+
+/** Own data properties only: reporting never runs a getter. */
+function ownProperties(
+  value: object,
+  ancestors: readonly object[],
+  skipped?: ReadonlySet<string>,
+): Record<string, unknown> {
+  const properties: Record<string, unknown> = {};
+  try {
+    let count = 0;
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key !== 'string' || skipped?.has(key)) continue;
+      if (count++ >= MAX_COLLECTION_ITEMS) break;
+      const descriptor = Reflect.getOwnPropertyDescriptor(value, key);
+      if (descriptor === undefined || !('value' in descriptor)) continue;
+      const item = CREDENTIAL_KEY.test(key) ? '[Redacted]' : jsonValue(descriptor.value, ancestors);
+      if (item !== undefined) properties[key] = item;
+    }
+  } catch {
+    // A throwing proxy keeps the properties read before it threw.
+  }
+  return properties;
+}
+
+function serializeCause(cause: unknown, ancestors: readonly object[]): SerializedFailure {
+  if (isObject(cause) && ancestors.includes(cause)) return { name: 'Circular', message: '' };
+  return ancestors.length >= MAX_DEPTH ? { name: 'Truncated', message: '' } : serializeValue(cause, ancestors);
+}
+
+function serializeValue(value: unknown, ancestors: readonly object[]): SerializedFailure {
+  if (!isObject(value)) return { name: value === null ? 'null' : typeof value, message: loggedText(String(value)) };
+  const nested = [...ancestors, value];
+  const rawMessage = readText(value, 'message') ?? '';
+  // Drizzle includes bound values in both the message and its stack header.
+  const queryMessage = parameterizedQueryMessage(value, rawMessage);
+  const message = queryMessage ?? rawMessage;
+  const rawStack = readText(value, 'stack');
+  const stack = rawStack === undefined ? undefined
+    : loggedText(queryMessage === undefined ? rawStack : rawStack.replaceAll(rawMessage, () => message));
+  const properties = ownProperties(value, nested, queryMessage === undefined ? ERROR_FIELDS : QUERY_ERROR_FIELDS);
+  if (queryMessage !== undefined) properties.params = '[Redacted]';
+  let cause: unknown;
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(value, 'cause');
+    cause = descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined;
+  } catch {
+    cause = undefined;
+  }
+  return {
+    name: errorName(value),
+    message: loggedText(message),
+    ...(stack === undefined ? {} : { stack }),
+    ...(Object.keys(properties).length === 0 ? {} : { properties }),
+    ...(cause === undefined ? {} : { cause: serializeCause(cause, nested) }),
+  };
+}
+
+function serializeOrigin(error: unknown): SerializedFailure | undefined {
+  const origin = recordedPhase(error)?.origin;
+  return origin === undefined || errorChain(error).includes(origin) ? undefined : serializeValue(origin, []);
+}
+
+/** The original failure after an owner mapping replaced it; otherwise undefined. */
+export function serializeFailureOrigin(error: unknown): SerializedFailure | undefined {
+  try {
+    return serializeOrigin(error);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Serializes the thrown failure and, after an owner mapping, its original failure. */
+export function serializeFailure(error: unknown): SerializedFailure {
+  try {
+    const serialized = serializeValue(error, []);
+    const origin = serializeOrigin(error);
+    return origin === undefined ? serialized : { ...serialized, origin };
+  } catch {
+    return { name: 'Unserializable', message: '' };
+  }
+}
+
+/** Reads the original failure, following owner mappings and causes. */
+export function readRuntimeFailureFacts(error: unknown): RuntimeFailureFacts {
+  try {
+    const exception = serializeFailure(error);
+    const chain = readFailureErrorChain(error);
+    if (chain.length === 0) return { errorType: 'non_error', exception };
+    let retryable: boolean | undefined;
+    let overloaded: boolean | undefined;
+    let remote: boolean | undefined;
+    for (const cause of chain) {
+      retryable ??= ownBoolean(cause, 'retryable');
+      overloaded ??= ownBoolean(cause, 'overloaded');
+      remote ??= ownBoolean(cause, 'remote');
+    }
+    return {
+      errorType: errorName(chain.at(-1)!),
+      ...(retryable === undefined ? {} : { retryable }),
+      ...(overloaded === undefined ? {} : { overloaded }),
+      ...(remote === undefined ? {} : { remote }),
+      exception,
+    };
+  } catch {
+    return { errorType: 'other' };
   }
 }

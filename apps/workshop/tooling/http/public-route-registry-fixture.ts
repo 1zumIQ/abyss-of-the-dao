@@ -1,5 +1,3 @@
-import { createServer, type ServerResponse } from 'node:http';
-
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
 
 import {
@@ -10,17 +8,10 @@ import {
   registrySnapshotDescriptorWireSchemaV1,
 } from '@/modules/registry/domain';
 
-const HOST = '127.0.0.1';
 const PUBLIC_BLOB_ORIGIN = 'https://workshop-http-semantics.invalid';
 const CONTENT_BASE_URL = `${PUBLIC_BLOB_ORIGIN}/`;
 const CURRENT_PATHNAME = '/workshop-static/registry/v1/current.json';
 const KEY_ID = 'workshop-http-semantics-v1';
-const PRIVATE_BLOB_ORIGIN =
-  'https://httpsemanticsprivate.private.blob.vercel-storage.com';
-const PRIVATE_BLOB_TOKEN =
-  'vercel_blob_rw_httpsemanticsprivate_not-a-credential';
-const PUBLIC_BLOB_TOKEN =
-  'vercel_blob_rw_httpsemanticspublic_not-a-credential';
 export const PUBLIC_ROUTE_FIXTURE_PUBLISHER_ID =
   `pub_v1_${'a'.repeat(32)}`;
 const PACKAGE_RECORD_ID = '018f0000-0000-7000-8000-000000000001';
@@ -46,39 +37,8 @@ type SignedPublicRouteRegistryFixtureOptions = Readonly<{
   directoryPackageCount?: number;
 }>;
 
-type FixtureMetrics = Readonly<{
-  currentReads: number;
-  indexReads: number;
-  unexpectedRequests: number;
-}>;
-
-export type PublicRouteRegistryFixture = Readonly<{
-  origin: URL;
-  targetOrigins: readonly [string, string];
-  environment: Readonly<Record<string, string>>;
-  metrics(): FixtureMetrics;
-  close(): Promise<void>;
-}>;
-
 function base64Url(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('base64url');
-}
-
-function respondJson(
-  response: ServerResponse,
-  bytes: Uint8Array,
-  etag: string,
-): void {
-  response.writeHead(200, {
-    'cache-control': 'no-store',
-    'content-disposition': 'inline',
-    'content-length': String(bytes.byteLength),
-    'content-type': 'application/json',
-    etag,
-    'last-modified': 'Sun, 27 Jul 2026 00:00:00 GMT',
-    'x-content-type-options': 'nosniff',
-  });
-  response.end(Buffer.from(bytes));
 }
 
 function createFixturePackage(index: number, fixtureIdentity: string) {
@@ -232,91 +192,5 @@ Promise<SignedPublicRouteRegistryFixture> {
         },
       },
     }),
-  });
-}
-
-export async function startPublicRouteRegistryFixture(
-  signedFixture?: SignedPublicRouteRegistryFixture,
-): Promise<PublicRouteRegistryFixture> {
-  const fixture = signedFixture
-    ?? await createSignedPublicRouteRegistryFixture();
-  let currentReads = 0;
-  let indexReads = 0;
-  let unexpectedRequests = 0;
-  const server = createServer((request, response) => {
-    const url = new URL(request.url ?? '/', `http://${HOST}`);
-    if (
-      request.method === 'GET'
-      && url.pathname === CURRENT_PATHNAME
-      && request.headers.authorization === `Bearer ${PRIVATE_BLOB_TOKEN}`
-    ) {
-      currentReads += 1;
-      respondJson(response, fixture.descriptorBytes, '"fixture-current"');
-      return;
-    }
-    if (request.method === 'GET' && url.pathname === fixture.indexPathname) {
-      indexReads += 1;
-      respondJson(
-        response,
-        fixture.indexBytes,
-        `"${fixture.indexPathname.slice(-69, -5)}"`,
-      );
-      return;
-    }
-    unexpectedRequests += 1;
-    response.writeHead(404, {
-      'cache-control': 'no-store',
-      'content-length': '0',
-    });
-    response.end();
-  });
-
-  await new Promise<void>((resolve, reject) => {
-    const fail = (error: Error) => {
-      server.off('listening', ready);
-      reject(error);
-    };
-    const ready = () => {
-      server.off('error', fail);
-      resolve();
-    };
-    server.once('error', fail);
-    server.once('listening', ready);
-    server.listen(0, HOST);
-  });
-  const address = server.address();
-  if (address === null || typeof address === 'string') {
-    server.close();
-    throw new Error('Failed to start the Registry HTTP fixture');
-  }
-  const origin = new URL(`http://${HOST}:${address.port}/`);
-
-  return Object.freeze({
-    origin,
-    targetOrigins: [PRIVATE_BLOB_ORIGIN, PUBLIC_BLOB_ORIGIN],
-    environment: {
-      BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN: PRIVATE_BLOB_TOKEN,
-      BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN: PUBLIC_BLOB_TOKEN,
-      DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY:
-        fixture.trustedPublicKeyRegistry,
-      DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: PUBLIC_BLOB_ORIGIN,
-      NODE_ENV: 'development',
-      VERCEL_ENV: 'development',
-    },
-    metrics: () => Object.freeze({
-      currentReads,
-      indexReads,
-      unexpectedRequests,
-    }),
-    close: async () => {
-      server.closeAllConnections();
-      if (!server.listening) return;
-      await new Promise<void>((resolve, reject) => {
-        server.close((error) => {
-          if (error) reject(error);
-          else resolve();
-        });
-      });
-    },
   });
 }

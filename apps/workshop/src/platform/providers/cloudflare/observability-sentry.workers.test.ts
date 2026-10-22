@@ -1,0 +1,263 @@
+import * as Sentry from '@sentry/cloudflare';
+import type { ErrorEvent } from '@sentry/core';
+import { DrizzleQueryError } from 'drizzle-orm';
+import { recordFailurePhase, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
+import { env } from 'cloudflare:workers';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { reportWorkshopServerFailure } from '@/platform/observability/server';
+import {
+  registerWorkshopObservability,
+  workshopCloudflareSentryOptions,
+} from '@/platform/providers/cloudflare/observability';
+import { onWorkshopRequestError } from './observability-server';
+
+import { recordWorkflowSentryEvents } from '../../../../tooling/testing/workflow-sentry-transport';
+
+const signature = 'X-Amz-Signature=0123456789abcdef';
+const signedUrl = `https://account.r2.cloudflarestorage.com/private/object.json?X-Amz-Credential=key&${signature}`;
+const redactedUrl = 'https://account.r2.cloudflarestorage.com/private/object.json?[Redacted]';
+
+afterEach(() => vi.restoreAllMocks());
+
+/** A storage failure whose message, cause and own property each carry the signed URL. */
+function signedUrlFailure(): Error {
+  const provider = Object.assign(new Error('Storage unavailable'), {
+    diagnostics: { status: 503, url: signedUrl, accessToken: 'provider-secret' },
+  });
+  const cause = new TypeError(`fetch ${signedUrl} failed: Network connection lost.`, { cause: provider });
+  return Object.assign(
+    new Error(`GET ${signedUrl} returned 503`, { cause }),
+    { url: signedUrl, diagnostics: { provider: 'r2', pathname: 'private/object.json' } },
+  );
+}
+
+async function invoke(fetch: () => Promise<Response>): Promise<void> {
+  const worker = Sentry.withSentry<CloudflareEnv>(workshopCloudflareSentryOptions, {
+    fetch() {
+      registerWorkshopObservability();
+      return fetch();
+    },
+  } satisfies ExportedHandler<CloudflareEnv>);
+  const waits: Promise<unknown>[] = [];
+  await Promise.resolve(worker.fetch!(
+    new Request('https://daoyuan.example/workshop') as Parameters<NonNullable<typeof worker.fetch>>[0],
+    env,
+    { waitUntil: (promise: Promise<unknown>) => waits.push(promise), passThroughOnException() {}, props: {} } as unknown as ExecutionContext,
+  )).catch(() => undefined);
+  await Promise.all(waits);
+}
+
+function expectRedacted(event: ErrorEvent | undefined): void {
+  expect(event?.exception?.values?.map(({ value }) => value)).toEqual([
+    'Storage unavailable',
+    `fetch ${redactedUrl} failed: Network connection lost.`,
+    `GET ${redactedUrl} returned 503`,
+  ]);
+  expect(JSON.stringify(event)).toContain(redactedUrl);
+  expect(JSON.stringify(event)).not.toContain(signature);
+  expect(event?.contexts?.cause_2_Error).toMatchObject({
+    diagnostics: { status: 503, url: redactedUrl, accessToken: '[Redacted]' },
+  });
+}
+
+describe('Cloudflare Sentry URL query redaction', () => {
+  it('redacts a signed URL in a reported failure, its cause and its properties', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { events } = recordWorkflowSentryEvents();
+
+    await invoke(async () => {
+      reportWorkshopServerFailure(signedUrlFailure(), 'cloudflare-worker', {
+        boundary: 'http',
+        subsystem: 'registry',
+        operation: 'get_package_count',
+        httpStatus: 503,
+        httpCode: 'SERVICE_UNAVAILABLE',
+        requestId: '0123456789abcdef',
+        workItemId: 'publication_1',
+      });
+      return new Response(null, { status: 503 });
+    });
+
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expectRedacted(events[0]);
+    expect(events[0]?.tags).toMatchObject({
+      'daoyuan.app': 'workshop', 'daoyuan.runtime': 'cloudflare-worker',
+      'workshop.request_id': '0123456789abcdef', 'workshop.work_item_id': 'publication_1',
+      'workshop.http_status': '503', 'workshop.http_code': 'SERVICE_UNAVAILABLE',
+    });
+    expect(events[0]?.contexts?.Error).toMatchObject({
+      diagnostics: { provider: 'r2', pathname: 'private/object.json' },
+    });
+    expect(events[0]?.extra).not.toHaveProperty('failure');
+    expect(events[0]?.contexts?.workshop).toMatchObject({ workItemId: 'publication_1' });
+  });
+
+  it('redacts a signed URL in an uncaught Worker exception and its cause', async () => {
+    const { events } = recordWorkflowSentryEvents();
+
+    await invoke(async () => { throw signedUrlFailure(); });
+
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expectRedacted(events[0]);
+    expect(events[0]?.tags).toMatchObject({
+      'daoyuan.app': 'workshop', 'daoyuan.runtime': 'cloudflare-worker',
+    });
+  });
+
+  it('preserves the original database failure when rollback replaces its exception', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { events } = recordWorkflowSentryEvents();
+    const cause = Object.assign(new Error(`Connection failed: ${signedUrl}`), {
+      code: '08006', accessToken: 'private-original-token',
+    });
+    const privateAccountId = '123456789012345678';
+    const original = new DrizzleQueryError(
+      'select profile_id from publisher_profiles where discord_account_id = $1',
+      [privateAccountId],
+      cause,
+    );
+    recordFailurePhase(original, 'profile_prepare', 42);
+    const rollback = new Error('Failed query: rollback');
+    transferFailurePhase(original, rollback);
+
+    await invoke(async () => {
+      reportWorkshopServerFailure(rollback, 'cloudflare-worker', {
+        boundary: 'http', subsystem: 'authoring', operation: 'get_dashboard',
+      });
+      return new Response(null, { status: 503 });
+    });
+
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expect(events[0]?.exception?.values?.map(({ value }) => value)).toEqual([
+      'Failed query: rollback',
+    ]);
+    expect(events[0]?.extra?.failureOrigin).toMatchObject({
+      name: 'Error',
+      message: 'Failed query: select profile_id from publisher_profiles where discord_account_id = $1',
+      stack: expect.stringContaining('discord_account_id = $1'),
+      cause: {
+        message: `Connection failed: ${redactedUrl}`,
+        properties: { code: '08006', accessToken: '[Redacted]' },
+      },
+    });
+    expect(events[0]?.contexts?.workshop).toMatchObject({
+      error: {
+        code: '08006', phase: 'profile_prepare', durationMs: 42,
+        classification: 'database_connection',
+      },
+    });
+    expect(JSON.stringify(events)).not.toContain(signature);
+    expect(JSON.stringify(events)).not.toContain('private-original-token');
+    expect(JSON.stringify(events)).not.toContain(privateAccountId);
+  });
+
+  it('omits bound values when the captured exception is a Drizzle query failure', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { events } = recordWorkflowSentryEvents();
+    const privateAccountId = '123456789012345678';
+    const query = 'select profile_id from publisher_profiles where discord_account_id = $1';
+    const failure = new DrizzleQueryError(query, [privateAccountId], Object.assign(
+      new Error('Connection terminated unexpectedly'), { code: '08006' },
+    ));
+
+    await invoke(async () => {
+      reportWorkshopServerFailure(new Error('Profile lookup failed', { cause: failure }), 'cloudflare-worker', {
+        boundary: 'http', subsystem: 'authoring', operation: 'get_dashboard',
+      });
+      return new Response(null, { status: 503 });
+    });
+
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expect(events[0]?.exception?.values?.map(({ value }) => value)).toContain(`Failed query: ${query}`);
+    expect(JSON.stringify(events[0]?.contexts)).toContain('[Redacted]');
+    expect(JSON.stringify(events)).not.toContain(privateAccountId);
+  });
+});
+
+describe('Cloudflare framework request diagnostics', () => {
+  it.each([undefined, 'stale'] as const)(
+    'captures one exception with request selectors and framework context (revalidation: %s)',
+    async (revalidateReason) => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const { events } = recordWorkflowSentryEvents();
+      const error = new Error('Rendering stream was aborted');
+      const path = '/workshop/drafts/example/assets';
+      const request = {
+        path: `${path}?token=private-query#private-fragment`,
+        method: 'GET',
+        headers: {
+          Accept: ['text/x-component'],
+          RSC: '1',
+          'Next-Router-Prefetch': '1',
+          'Next-Router-Segment-Prefetch': '1',
+          'X-Vinext-Rsc-Render-Mode': 'prefetch-loading-shell',
+          'cf-ray': 'abcdef0123456789-LAX',
+          Cookie: 'session=private-cookie',
+          Authorization: 'Bearer private-auth',
+          'Next-Url': '/workshop?token=private-next-url',
+          'Next-Router-State-Tree': 'private-router-state',
+          'X-User-Input': 'private-arbitrary-header',
+        },
+      };
+      const context = {
+        routerKind: 'App Router',
+        routePath: '/workshop/drafts/[draftId]/assets',
+        routeType: 'render',
+        renderSource: 'react-server-components-payload',
+        revalidateReason,
+      } as const;
+
+      await invoke(async () => {
+        await onWorkshopRequestError(error, request, context);
+        await onWorkshopRequestError(error, request, context);
+        return new Response(null, { status: 500 });
+      });
+
+      await vi.waitFor(() => expect(events).toHaveLength(1));
+      expect(events[0]?.contexts?.next_request).toEqual({
+        path,
+        method: 'GET',
+        ...context,
+        revalidateReason: revalidateReason ?? null,
+        headers: {
+          accept: 'text/x-component',
+          rsc: '1',
+          'next-router-prefetch': '1',
+          'next-router-segment-prefetch': '1',
+          'x-vinext-rsc-render-mode': 'prefetch-loading-shell',
+        },
+      });
+      expect(events[0]?.contexts?.workshop).toMatchObject({
+        boundary: 'next-request',
+        operation: 'handle_next_request',
+        requestId: 'abcdef0123456789-LAX',
+      });
+      expect(JSON.stringify(events)).not.toContain('private-');
+    },
+  );
+
+  it('keeps the original business owner when the framework reports the same error', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { events } = recordWorkflowSentryEvents();
+    const error = new Error('Draft storage unavailable');
+
+    await invoke(async () => {
+      reportWorkshopServerFailure(error, 'cloudflare-worker', {
+        boundary: 'http', subsystem: 'authoring', operation: 'get_draft',
+      });
+      await onWorkshopRequestError(error, {
+        path: '/workshop/drafts/example/assets', method: 'GET', headers: {},
+      }, {
+        routerKind: 'App Router', routePath: '/workshop/drafts/[draftId]/assets',
+        routeType: 'render', revalidateReason: undefined,
+      });
+      return new Response(null, { status: 503 });
+    });
+
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expect(events[0]?.contexts?.workshop).toMatchObject({
+      boundary: 'http', subsystem: 'authoring', operation: 'get_draft',
+    });
+  });
+});

@@ -58,7 +58,7 @@ import { v7 as uuidV7 } from 'uuid';
 
 import { lockWorkshopPackageUsage } from './drizzle-package-usage-lock';
 
-export type RejectedRevisionFailureCode =
+type RejectedRevisionFailureCode =
   | 'SUBMISSION_NOT_FOUND'
   | 'SUBMISSION_NOT_REJECTED'
   | 'SUBMISSION_SNAPSHOT_CONFLICT'
@@ -70,7 +70,7 @@ export type RejectedRevisionFailureCode =
   | 'PRIVATE_BLOB_QUOTA_EXCEEDED'
   | 'REJECTED_REVISION_INFRASTRUCTURE_FAILED';
 
-export type CreateDraftFromRejectedSubmissionRecord = Readonly<{
+type CreateDraftFromRejectedSubmissionRecord = Readonly<{
   actor: WorkshopActor;
   submissionId: string;
   expectedSnapshotHash: string;
@@ -78,7 +78,7 @@ export type CreateDraftFromRejectedSubmissionRecord = Readonly<{
   draftId: string;
 }>;
 
-export type CreatedRejectedRevisionDraft = Readonly<{
+type CreatedRejectedRevisionDraft = Readonly<{
   revisedFromSubmissionId: string;
   packageRecordId: string;
   workItemId: string;
@@ -87,15 +87,15 @@ export type CreatedRejectedRevisionDraft = Readonly<{
   createdAt: string;
 }>;
 
-export type CreateDraftFromRejectedSubmissionResult =
+type CreateDraftFromRejectedSubmissionResult =
   | Readonly<{
       ok: true;
       value: CreatedRejectedRevisionDraft;
       changed: boolean;
     }>
-  | Readonly<{ ok: false; code: RejectedRevisionFailureCode }>;
+  | Readonly<{ ok: false; code: RejectedRevisionFailureCode; cause?: unknown }>;
 
-export type CreateDraftFromRejectedSubmission = (
+type CreateDraftFromRejectedSubmission = (
   transaction: WorkshopDatabaseTransaction,
   record: CreateDraftFromRejectedSubmissionRecord,
 ) => Promise<CreateDraftFromRejectedSubmissionResult>;
@@ -131,7 +131,8 @@ const success = (
 
 const failure = (
   code: RejectedRevisionFailureCode,
-): CreateDraftFromRejectedSubmissionResult => ({ ok: false, code });
+  cause?: unknown,
+): CreateDraftFromRejectedSubmissionResult => ({ ok: false, code, ...(cause === undefined ? {} : { cause }) });
 
 function hashEnvelope(envelope: unknown): Readonly<{
   contentHash: string;
@@ -336,8 +337,8 @@ async function createDraftFromRejectedSubmissionInSavepoint(
   try {
     projectedDraft = projectSubmissionContentDataToAuthoringDraft(content);
     requireWorkshopAuthoringDraftSectionSizes(projectedDraft);
-  } catch {
-    return failure('SUBMISSION_DATA_INVALID');
+  } catch (cause) {
+    return failure('SUBMISSION_DATA_INVALID', cause);
   }
   const encodedDraft = encodeAuthoringDraftForStorage(projectedDraft);
 
@@ -579,8 +580,8 @@ export const createDraftFromRejectedSubmission: CreateDraftFromRejectedSubmissio
     return await transaction.transaction((savepoint) => (
       createDraftFromRejectedSubmissionInSavepoint(savepoint, record)
     ));
-  } catch {
-    return failure('REJECTED_REVISION_INFRASTRUCTURE_FAILED');
+  } catch (cause) {
+    return failure('REJECTED_REVISION_INFRASTRUCTURE_FAILED', cause);
   }
 };
 
@@ -638,6 +639,7 @@ export async function createAuthorRejectedRevision(
       code === 'SUBMISSION_DATA_INVALID'
         ? 'REVIEW_DATA_INTEGRITY_FAILED'
         : 'REVIEW_INFRASTRUCTURE_FAILED',
+      undefined, { cause: created.cause },
     );
   }
   return Object.freeze({

@@ -6,7 +6,7 @@ import type { WorkshopRegistrySnapshotFailureReason } from '@/modules/registry/c
 import type { WorkshopRegistryFailureCategory } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
-export type WorkshopRegistryFailurePresentation = Readonly<{
+type WorkshopRegistryFailurePresentation = Readonly<{
   category: WorkshopRegistryFailureCategory;
   title: string;
   description: string;

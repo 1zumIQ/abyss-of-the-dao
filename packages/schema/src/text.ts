@@ -40,3 +40,13 @@ export function isWellFormedUnicode(value: string): boolean {
 export const wellFormedUnicodeTextSchema = z.string().refine(isWellFormedUnicode, {
   message: 'Text must be well-formed Unicode',
 });
+
+/**
+ * Orders text by unsigned UTF-16 code units (JavaScript `<`). This differs
+ * from UTF-8 byte order when a supplementary-plane character meets U+E000–U+FFFF.
+ */
+export function compareUtf16CodeUnits(left: string, right: string): number {
+  if (left < right) return -1;
+  if (left > right) return 1;
+  return 0;
+}

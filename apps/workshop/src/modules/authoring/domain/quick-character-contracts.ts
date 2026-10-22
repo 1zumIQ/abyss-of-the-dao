@@ -16,7 +16,6 @@ export const createQuickCharacterCommandSchemaV1 = createEnvelopeSchema(1, z.obj
 }));
 
 export type CreateQuickCharacterCommandV1 = z.infer<typeof createQuickCharacterCommandSchemaV1>;
-export type WorkshopAuthoringMode = 'full' | 'single_character';
 
 export function quickCharacterTitle(name: string): string {
   return `${QUICK_CHARACTER_TITLE_PREFIX}${name}`;

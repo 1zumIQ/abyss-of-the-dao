@@ -5,8 +5,7 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@/modules/assets/domain';
 import { assetIdSchema } from '@/modules/content/domain';
-import { WorkshopIdentityError } from '@/modules/identity/domain';
-import { hasWorkshopSession } from '@/modules/identity/server/request-actor';
+import { rejectMissingWorkshopActor } from '@/modules/identity/server/request-actor';
 import {
   workshopReadOnlyRequestIdentity,
 } from '@/modules/identity/server/read-only-request-identity';
@@ -28,14 +27,18 @@ import {
   requireVisibleReviewAccess,
   unwrapReviewPersistence,
 } from '@/modules/review/server/review-access';
-import { hasNoQueryParameters } from '@/app/workshop/api/_lib/http';
+import {
+  WORKSHOP_API_NO_STORE_HEADERS,
+  hasNoQueryParameters,
+  readWorkshopRouteParameters,
+} from '@/app/workshop/api/_lib/http';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
 import { z } from 'zod';
 
 import {
-  WORKSHOP_REVIEW_NO_STORE_HEADERS,
   projectWorkshopReviewHttpError,
+  reviewActorDenials,
   workshopReviewHttpError,
 } from './http';
 
@@ -56,7 +59,7 @@ const previewResultSchema = z.strictObject({
 });
 
 const REVIEW_PREVIEW_HEADERS = Object.freeze({
-  ...WORKSHOP_REVIEW_NO_STORE_HEADERS,
+  ...WORKSHOP_API_NO_STORE_HEADERS,
   'Content-Security-Policy': "default-src 'none'; sandbox",
   'Cross-Origin-Resource-Policy': 'same-origin',
 } satisfies Readonly<Record<string, string>>);
@@ -66,31 +69,6 @@ type DynamicParameters = Readonly<Record<string, string | string[]>>;
 const readPersistence = createDrizzleWorkshopReviewReadPersistence();
 const assetPersistence = createDrizzleWorkshopReviewAssetPersistence();
 
-async function readParameters(
-  params: Promise<DynamicParameters>,
-): Promise<{ submissionId: string; assetId: string } | null> {
-  try {
-    const parsed = submissionAssetParametersSchema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
-function authenticationRequired(): WorkshopIdentityError {
-  return new WorkshopIdentityError(
-    'AUTHENTICATION_REQUIRED',
-    'A verified Discord session is required for Workshop review',
-  );
-}
-
-function reviewPermissionRequired(): WorkshopIdentityError {
-  return new WorkshopIdentityError(
-    'FORBIDDEN',
-    'Workshop review permission is required',
-  );
-}
-
 export async function workshopReviewAssetPreviewHttpHandler(
   request: Request,
   params: Promise<DynamicParameters>,
@@ -98,7 +76,7 @@ export async function workshopReviewAssetPreviewHttpHandler(
   if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
     return workshopReviewHttpError('NOT_FOUND');
   }
-  const parameters = await readParameters(params);
+  const parameters = await readWorkshopRouteParameters(params, submissionAssetParametersSchema);
   if (!parameters) return workshopReviewHttpError('NOT_FOUND');
   if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
   const command = getReviewAssetPreviewCommandSchemaV1.parse({
@@ -127,10 +105,7 @@ export async function workshopReviewAssetPreviewHttpHandler(
       process.env,
     );
     if (!prepared) {
-      if (await hasWorkshopSession(request, process.env)) {
-        throw reviewPermissionRequired();
-      }
-      throw authenticationRequired();
+      return await rejectMissingWorkshopActor(request, reviewActorDenials, process.env);
     }
     // The read-only database transaction is closed before Blob I/O starts.
     const previewPort = createWorkshopReviewAssetPreviewPort(

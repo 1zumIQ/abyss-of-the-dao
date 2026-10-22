@@ -19,8 +19,9 @@
   min-width: 0;
 }
 
-/* Keep editor forms compact while preserving control-specific icon and list touch targets. */
-.c-ed-shell .c-ed-content input:is(
+/* Keep editor forms compact while preserving control-specific icon and list touch targets. Input group controls
+   fill their bordered group, which takes the shared mobile height. */
+.c-ed-shell .c-ed-content input:not([data-slot="input-group-control"]):is(
   :not([type]),
   [type="email"],
   [type="number"],
@@ -164,7 +165,7 @@
 /* Shared mobile shell chrome is visible at 40rem or narrower. */
 .c-ed-mobile-chrome__save {
   display: flex;
-  min-block-size: 2.75rem;
+  min-block-size: var(--control-block-size-mobile);
   align-items: center;
   padding-inline: var(--space-1);
 }
@@ -177,8 +178,8 @@
 
 .c-ed-mobile-chrome__save .c-ed-save__action {
   display: inline-flex;
-  min-inline-size: 2.75rem;
-  min-block-size: 2.75rem;
+  min-inline-size: var(--control-block-size-mobile);
+  min-block-size: var(--control-block-size-mobile);
   align-items: center;
   justify-content: center;
   padding-inline: var(--space-2);
@@ -327,7 +328,7 @@
 
 .c-ed-nav__link {
   display: flex;
-  min-height: 2.75rem;
+  min-height: var(--touch-target-min-size);
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
@@ -557,7 +558,7 @@
 /* Compact mobile toolbar below 40rem. */
 @media (max-width: 40rem) {
   .c-ed-shell {
-    --ed-form-control-block-size: 2.75rem;
+    --ed-form-control-block-size: var(--control-block-size-mobile);
 
     gap: var(--space-2);
     padding-block-start: var(--space-2);
@@ -568,8 +569,8 @@
   }
 
   .c-ed-shell .c-ed-content [data-slot="button"][data-size^="icon"] {
-    min-inline-size: 2.75rem;
-    min-block-size: 2.75rem;
+    min-inline-size: var(--control-block-size-mobile);
+    min-block-size: var(--control-block-size-mobile);
   }
 
   .c-ed-topbar__back {
@@ -618,7 +619,7 @@
   }
 
   .c-ed-copy {
-    width: 2.75rem;
+    width: var(--control-block-size-mobile);
   }
 }
 

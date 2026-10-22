@@ -146,7 +146,6 @@ export type ProtagonistFields = z.infer<typeof protagonistFieldsSchema>;
 export type CompanionFields = z.infer<typeof companionFieldsSchema>;
 export type Companion = z.infer<typeof companionSchema>;
 export type Opening = z.infer<typeof openingSchema>;
-export type OpeningPatch = z.infer<typeof openingPatchSchema>;
 export type OpeningPartialValues = z.infer<typeof openingPartialValuesSchema>;
 export type OpeningPresetContent = z.infer<typeof openingPresetContentSchema>;
 export type OpeningPresetData = z.infer<typeof openingPresetDataSchema>;

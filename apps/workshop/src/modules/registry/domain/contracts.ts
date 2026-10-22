@@ -1,6 +1,7 @@
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
+  createSingleVersionEnvelopeCodec,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import semver from 'semver';
@@ -39,8 +40,8 @@ import {
   packageIdSchemaV1,
   packageTypeSchemaV1,
   resolutionNodeIdSchemaV1,
-} from '@/modules/resolution/domain';
-import { compareBinaryText } from '@/modules/resolution/domain';
+} from '@/modules/resolution/domain/contracts';
+import { compareBinaryText } from '@/modules/resolution/domain/graph';
 
 import {
   registryArtifactDownloadPathSchemaV1,
@@ -50,15 +51,15 @@ import { registryReleaseAvailabilitySchemaV1 } from './snapshot-common';
 
 export const WorkshopRegistryProtocolSchemaVersion = 1 as const;
 export const WorkshopRegistryPackageListResponseSchemaVersion = 1 as const;
-export const WorkshopRegistryReleaseHistoryResponseSchemaVersion = 1 as const;
-export const WorkshopRegistryExactReleaseResponseSchemaVersion = 2 as const;
-export const WorkshopRegistryPackageDetailResponseSchemaVersion = 2 as const;
-export const WorkshopRegistryReleaseEntriesResponseSchemaVersion = 2 as const;
-export const WorkshopRegistryReleaseRelationsResponseSchemaVersion = 1 as const;
+const WorkshopRegistryReleaseHistoryResponseSchemaVersion = 1 as const;
+const WorkshopRegistryExactReleaseResponseSchemaVersion = 2 as const;
+const WorkshopRegistryPackageDetailResponseSchemaVersion = 2 as const;
+const WorkshopRegistryReleaseEntriesResponseSchemaVersion = 2 as const;
+const WorkshopRegistryReleaseRelationsResponseSchemaVersion = 1 as const;
 export const MAX_PACKAGE_LIST_PAGE_SIZE = 100;
 export const DEFAULT_PACKAGE_LIST_PAGE_SIZE = 30;
 export const MAX_REGISTRY_TARGETS_PAGE_SIZE = 50;
-export const DEFAULT_REGISTRY_TARGETS_PAGE_SIZE = 20;
+const DEFAULT_REGISTRY_TARGETS_PAGE_SIZE = 20;
 export const MAX_REGISTRY_TARGET_AVAILABLE_VERSIONS = 32;
 export const MAX_REGISTRY_TARGET_CORE_PATH_STEPS = 64;
 export const MAX_REGISTRY_SEARCH_QUERY_CHARS = 256;
@@ -207,7 +208,7 @@ export const packageListQueryScopeSchemaV1 = z.object({
   tag: workshopPackageTagIdSchema.nullable().default(null),
 });
 
-export const packageListQueryDataSchemaV1 = z.object({
+const packageListQueryDataSchemaV1 = z.object({
   ...packageListQueryScopeSchemaV1.shape,
   cursor: opaqueRegistryCursorSchemaV1.nullable().default(null),
   limit: z.number()
@@ -217,19 +218,12 @@ export const packageListQueryDataSchemaV1 = z.object({
     .default(DEFAULT_PACKAGE_LIST_PAGE_SIZE),
 });
 
-export const packageListQueryEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopRegistryProtocolSchemaVersion,
-  packageListQueryDataSchemaV1,
-);
-
-export const packageListQueryCodec = createVersionedEnvelopeCodec({
+export const packageListQueryCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WorkshopRegistryProtocolSchemaVersion,
   dataSchema: packageListQueryDataSchemaV1,
-  persistedSchema: packageListQueryEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
-export const publisherPackageListQueryDataSchemaV1 = z.object({
+const publisherPackageListQueryDataSchemaV1 = z.object({
   query: registrySearchQuerySchemaV1.default(null),
   cursor: opaqueRegistryCursorSchemaV1.nullable().default(null),
   limit: z.number()
@@ -239,19 +233,12 @@ export const publisherPackageListQueryDataSchemaV1 = z.object({
     .default(DEFAULT_PACKAGE_LIST_PAGE_SIZE),
 });
 
-export const publisherPackageListQueryEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopRegistryProtocolSchemaVersion,
-  publisherPackageListQueryDataSchemaV1,
-);
-
-export const publisherPackageListQueryCodec = createVersionedEnvelopeCodec({
+export const publisherPackageListQueryCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WorkshopRegistryProtocolSchemaVersion,
   dataSchema: publisherPackageListQueryDataSchemaV1,
-  persistedSchema: publisherPackageListQueryEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
-export const registryTargetsQueryDataSchemaV1 = z.object({
+const registryTargetsQueryDataSchemaV1 = z.object({
   query: registryTargetSearchQuerySchemaV1,
   cursor: opaqueRegistryCursorSchemaV1.nullable().default(null),
   limit: z.number()
@@ -261,16 +248,9 @@ export const registryTargetsQueryDataSchemaV1 = z.object({
     .default(DEFAULT_REGISTRY_TARGETS_PAGE_SIZE),
 });
 
-export const registryTargetsQueryEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopRegistryProtocolSchemaVersion,
-  registryTargetsQueryDataSchemaV1,
-);
-
-export const registryTargetsQueryCodec = createVersionedEnvelopeCodec({
+export const registryTargetsQueryCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WorkshopRegistryProtocolSchemaVersion,
   dataSchema: registryTargetsQueryDataSchemaV1,
-  persistedSchema: registryTargetsQueryEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 export const publicPublisherSummarySchemaV1 = z.object({
@@ -301,7 +281,7 @@ const publicModPackageListItemBaseSchema = z.object({
   publisher: publicPublisherSummarySchemaV1,
 }).superRefine(validatePublisherProjection);
 
-export const publicThumbnailSchemaV1 = z.object({
+const publicThumbnailSchemaV1 = z.object({
   url: z.url().startsWith('https://').max(2_048),
   width: z.number().int().positive().safe(),
   height: z.number().int().positive().safe(),
@@ -367,7 +347,7 @@ export const packageListResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   packageListResponseDataSchemaV1,
 );
 
-export const publicReleaseHistoryItemSchemaV1 = z.object({
+const publicReleaseHistoryItemSchemaV1 = z.object({
   ...publicReleaseSummarySchemaV1.shape,
   availability: registryReleaseAvailabilitySchemaV1,
 });
@@ -388,29 +368,9 @@ export const publicReleaseHistorySchemaV1 = z.object({
     }),
 }).superRefine(validatePackageType);
 
-export const releaseHistoryResponseEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopRegistryReleaseHistoryResponseSchemaVersion,
-  publicReleaseHistorySchemaV1,
-);
-
 export const releaseHistoryResponseCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryReleaseHistoryResponseSchemaVersion,
   dataSchema: publicReleaseHistorySchemaV1,
-});
-
-export const publicReleaseRelationMapSchemaV1 = z.record(
-  z.string().min(1),
-  semverRangeSchema,
-).superRefine((relations, context) => {
-  for (const targetId of Object.keys(relations)) {
-    if (!resolutionNodeIdSchemaV1.safeParse(targetId).success) {
-      context.addIssue({
-        code: 'custom',
-        path: [targetId],
-        message: 'Relation target must be a known CardComponent or package ID',
-      });
-    }
-  }
 });
 
 export const publicReleaseEntrySchemaV1 = z.object({
@@ -420,7 +380,7 @@ export const publicReleaseEntrySchemaV1 = z.object({
   defaultEnabled: z.boolean(),
 });
 
-export const publicReleaseEntriesSchemaV2 = z.array(publicReleaseEntrySchemaV1)
+const publicReleaseEntriesSchemaV2 = z.array(publicReleaseEntrySchemaV1)
   .max(DYMOD_MAX_ARCHIVE_ENTRIES - 1)
   .superRefine((entries, context) => {
     addDuplicateIssues(
@@ -446,7 +406,7 @@ export const publicReleaseEntriesSchemaV2 = z.array(publicReleaseEntrySchemaV1)
     });
   });
 
-export const publicReleaseEntriesSchemaV1 = publicReleaseEntriesSchemaV2.min(1);
+const publicReleaseEntriesSchemaV1 = publicReleaseEntriesSchemaV2.min(1);
 
 export const publicReleaseAssetSchemaV1 = z.object({
   assetId: assetIdSchema,
@@ -469,21 +429,14 @@ export const publicReleaseAssetSchemaV1 = z.object({
   }
 });
 
-export const artifactDownloadMetadataSchemaV1 = z.object({
-  sha256: sha256Schema,
-  byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
-  contentType: z.literal(DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
-  downloadUrl: registryArtifactDownloadPathSchemaV1,
-});
-
-export const publicReleaseArtifactSchemaV1 = z.object({
+const publicReleaseArtifactSchemaV1 = z.object({
   sha256: sha256Schema,
   byteLength: z.number().int().positive().max(DYMOD_MAX_ARTIFACT_BYTES).safe(),
   contentType: z.literal(DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
   downloadUrl: registryArtifactDownloadPathSchemaV1.nullable(),
 });
 
-export const publicReleaseAssetsSchemaV1 = z.array(publicReleaseAssetSchemaV1)
+const publicReleaseAssetsSchemaV1 = z.array(publicReleaseAssetSchemaV1)
   .max(MAX_PUBLIC_RELEASE_ASSET_ITEMS)
   .superRefine((assets, context) => {
     addDuplicateIssues(
@@ -526,7 +479,7 @@ export const publicReleaseAssetsSchemaV1 = z.array(publicReleaseAssetSchemaV1)
     });
   });
 
-export const publicReleaseContentCountsSchemaV1 = z.object({
+const publicReleaseContentCountsSchemaV1 = z.object({
   worldbook: z.number().int().nonnegative().max(DYMOD_MAX_ARCHIVE_ENTRIES - 1).safe(),
   character: z.number().int().nonnegative().max(DYMOD_MAX_ARCHIVE_ENTRIES - 1).safe(),
   regex: z.number().int().nonnegative().max(DYMOD_MAX_ARCHIVE_ENTRIES - 1).safe(),
@@ -541,12 +494,12 @@ export const publicReleaseContentCountsSchemaV1 = z.object({
   }
 });
 
-export const publicReleaseRelationCountsSchemaV1 = z.object({
+const publicReleaseRelationCountsSchemaV1 = z.object({
   dependencies: z.number().int().positive().safe(),
   conflicts: z.number().int().nonnegative().safe(),
 });
 
-export const publicReleaseContentCountsSchemaV2 = z.object({
+const publicReleaseContentCountsSchemaV2 = z.object({
   ...publicReleaseContentCountsSchemaV1.shape,
   openingPresets: z.number().int().nonnegative().safe(),
 }).superRefine((counts, context) => {
@@ -559,7 +512,7 @@ export const publicReleaseContentCountsSchemaV2 = z.object({
   }
 });
 
-export const publicReleaseRelationCountsSchemaV2 = publicReleaseRelationCountsSchemaV1
+const publicReleaseRelationCountsSchemaV2 = publicReleaseRelationCountsSchemaV1
   .safeExtend({ dependencies: z.number().int().nonnegative().safe() });
 
 /**
@@ -567,7 +520,7 @@ export const publicReleaseRelationCountsSchemaV2 = publicReleaseRelationCountsSc
  * asset inventory use separately bounded projections below and never ride in
  * the initial detail/RSC payload.
  */
-export const publicReleaseOverviewSchemaV1 = z.object({
+const publicReleaseOverviewSchemaV1 = z.object({
   packageId: packageIdSchemaV1,
   type: packageTypeSchemaV1,
   version: packageVersionSchema,
@@ -600,15 +553,16 @@ export const publicReleaseOverviewSchemaV2 = publicReleaseOverviewSchemaV1.safeE
   relationCounts: publicReleaseRelationCountsSchemaV2,
 });
 
-export const publicExactReleaseDetailSchemaV1 = publicReleaseOverviewSchemaV1;
+const publicExactReleaseDetailSchemaV1 = publicReleaseOverviewSchemaV1;
+/** @alias An exact release detail shares the release overview shape. */
 export const publicExactReleaseDetailSchemaV2 = publicReleaseOverviewSchemaV2;
 
-export const exactReleaseDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(
+const exactReleaseDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   1,
   publicExactReleaseDetailSchemaV1,
 );
 
-export const exactReleaseDetailResponseEnvelopeSchemaV2 = createEnvelopeSchema(
+const exactReleaseDetailResponseEnvelopeSchemaV2 = createEnvelopeSchema(
   WorkshopRegistryExactReleaseResponseSchemaVersion,
   publicExactReleaseDetailSchemaV2,
 );
@@ -682,12 +636,12 @@ export const releaseReadmeResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   publicReleaseReadmeSchemaV1,
 );
 
-export const publicReleaseEntriesProjectionSchemaV1 = z.object({
+const publicReleaseEntriesProjectionSchemaV1 = z.object({
   ...publicReleasePartitionIdentityShapeV1,
   entries: publicReleaseEntriesSchemaV1,
 });
 
-export const releaseEntriesResponseEnvelopeSchemaV1 = createEnvelopeSchema(
+const releaseEntriesResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   WorkshopRegistryProtocolSchemaVersion,
   publicReleaseEntriesProjectionSchemaV1,
 );
@@ -695,7 +649,7 @@ export const releaseEntriesResponseEnvelopeSchemaV1 = createEnvelopeSchema(
 export const publicReleaseEntriesProjectionSchemaV2 = publicReleaseEntriesProjectionSchemaV1
   .safeExtend({ entries: publicReleaseEntriesSchemaV2 });
 
-export const releaseEntriesResponseEnvelopeSchemaV2 = createEnvelopeSchema(
+const releaseEntriesResponseEnvelopeSchemaV2 = createEnvelopeSchema(
   WorkshopRegistryReleaseEntriesResponseSchemaVersion,
   publicReleaseEntriesProjectionSchemaV2,
 );
@@ -783,17 +737,12 @@ export const publicReleaseRelationsProjectionSchemaV1 = z.object({
   }
 });
 
-export const releaseRelationsResponseEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopRegistryReleaseRelationsResponseSchemaVersion,
-  publicReleaseRelationsProjectionSchemaV1,
-);
-
 export const releaseRelationsResponseCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryReleaseRelationsResponseSchemaVersion,
   dataSchema: publicReleaseRelationsProjectionSchemaV1,
 });
 
-export const publicPackageDetailSchemaV1 = z.object({
+const publicPackageDetailSchemaV1 = z.object({
   packageId: packageIdSchemaV1,
   type: packageTypeSchemaV1,
   publisher: publicPublisherSummarySchemaV1.nullable(),
@@ -819,12 +768,12 @@ export const publicPackageDetailSchemaV2 = publicPackageDetailSchemaV1.safeExten
   latestRelease: publicReleaseOverviewSchemaV2.nullable(),
 });
 
-export const packageDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(
+const packageDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(
   1,
   publicPackageDetailSchemaV1,
 );
 
-export const packageDetailResponseEnvelopeSchemaV2 = createEnvelopeSchema(
+const packageDetailResponseEnvelopeSchemaV2 = createEnvelopeSchema(
   WorkshopRegistryPackageDetailResponseSchemaVersion,
   publicPackageDetailSchemaV2,
 );
@@ -1015,46 +964,26 @@ export const registryTargetsResponseEnvelopeSchemaV1 = createEnvelopeSchema(
 );
 
 export type PackageListQueryScopeV1 = z.infer<typeof packageListQueryScopeSchemaV1>;
-export type PackageListQueryScopeInputV1 = z.input<typeof packageListQueryScopeSchemaV1>;
-export type PackageListQueryV1 = z.infer<typeof packageListQueryEnvelopeSchemaV1>;
+export type PackageListQueryV1 = z.infer<typeof packageListQueryCodec.currentSchema>;
 export type PublisherPackageListQueryV1 = z.infer<
-  typeof publisherPackageListQueryEnvelopeSchemaV1
+  typeof publisherPackageListQueryCodec.currentSchema
 >;
-export type RegistryTargetsQueryV1 = z.infer<typeof registryTargetsQueryEnvelopeSchemaV1>;
+export type RegistryTargetsQueryV1 = z.infer<typeof registryTargetsQueryCodec.currentSchema>;
 export type RegistryTargetsResponseDataV1 = z.infer<
   typeof registryTargetsResponseDataSchemaV1
 >;
 export type PublicPublisherSummaryV1 = z.infer<typeof publicPublisherSummarySchemaV1>;
-export type PublicReleaseSummaryV1 = z.infer<typeof publicReleaseSummarySchemaV1>;
 export type PublicPackageListItemV1 = z.infer<typeof publicPackageListItemSchemaV1>;
 export type PackageListResponseDataV1 = z.infer<typeof packageListResponseDataSchemaV1>;
 export type PublicThumbnailV1 = z.infer<typeof publicThumbnailSchemaV1>;
 export type PublicReleaseHistoryV1 = z.infer<typeof publicReleaseHistorySchemaV1>;
 export type PublicReleaseEntryV1 = z.infer<typeof publicReleaseEntrySchemaV1>;
-export type PublicReleaseAssetV1 = z.infer<typeof publicReleaseAssetSchemaV1>;
-export type ArtifactDownloadMetadataV1 = z.infer<typeof artifactDownloadMetadataSchemaV1>;
-export type PublicReleaseContentCountsV1 = z.infer<
-  typeof publicReleaseContentCountsSchemaV1
->;
-export type PublicReleaseContentCountsV2 = z.infer<
-  typeof publicReleaseContentCountsSchemaV2
->;
-export type PublicReleaseRelationCountsV1 = z.infer<
-  typeof publicReleaseRelationCountsSchemaV1
->;
-export type PublicReleaseRelationCountsV2 = z.infer<
-  typeof publicReleaseRelationCountsSchemaV2
->;
-export type PublicReleaseOverviewV1 = z.infer<typeof publicReleaseOverviewSchemaV1>;
+type PublicReleaseOverviewV1 = z.infer<typeof publicReleaseOverviewSchemaV1>;
 export type PublicReleaseOverviewV2 = z.infer<typeof publicReleaseOverviewSchemaV2>;
-export type PublicExactReleaseDetailV1 = z.infer<typeof publicExactReleaseDetailSchemaV1>;
 export type PublicExactReleaseDetailV2 = z.infer<typeof publicExactReleaseDetailSchemaV2>;
 export type PublicReleaseReadmeV1 = z.infer<typeof publicReleaseReadmeSchemaV1>;
 export type PublicReleaseReadmeSourceV1 = z.infer<
   typeof publicReleaseReadmeSourceSchemaV1
->;
-export type PublicReleaseEntriesV1 = z.infer<
-  typeof publicReleaseEntriesProjectionSchemaV1
 >;
 export type PublicReleaseEntriesV2 = z.infer<
   typeof publicReleaseEntriesProjectionSchemaV2
@@ -1065,7 +994,6 @@ export type PublicReleaseAssetsV1 = z.infer<
 export type PublicReleaseRelationsV1 = z.infer<
   typeof publicReleaseRelationsProjectionSchemaV1
 >;
-export type PublicPackageDetailV1 = z.infer<typeof publicPackageDetailSchemaV1>;
 export type PublicPackageDetailV2 = z.infer<typeof publicPackageDetailSchemaV2>;
 export type PublicPublisherDetailV1 = z.infer<typeof publicPublisherDetailSchemaV1>;
 export type RegistryTargetV1 = z.infer<typeof registryTargetSchemaV1>;

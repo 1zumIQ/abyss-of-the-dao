@@ -59,7 +59,7 @@ export function cleanModalRoutePath(path: string): string {
   return `${pathname}${hash}`;
 }
 
-export function buildModalRoutePushPath(path: string): import('next').Route {
+function buildModalRoutePushPath(path: string): import('next').Route {
   return cleanModalRoutePath(path) as import('next').Route;
 }
 

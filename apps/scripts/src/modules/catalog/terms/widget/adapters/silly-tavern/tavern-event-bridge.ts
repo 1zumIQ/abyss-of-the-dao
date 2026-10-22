@@ -1,6 +1,6 @@
 import type { TavernBridge } from './scan-eligibility';
 
-export type Stop = () => void;
+type Stop = () => void;
 
 export type GenerationEndedSignal = {
   /** Host-provided value only; controller-side root validation is required. */
@@ -132,7 +132,7 @@ export function createTavernEventBridge(bridge: TavernBridge | undefined): Strea
   };
 }
 
-export function normalizeMessageIdArg(value: unknown): number | undefined {
+function normalizeMessageIdArg(value: unknown): number | undefined {
   if (typeof value !== 'number' && typeof value !== 'string') {
     return undefined;
   }

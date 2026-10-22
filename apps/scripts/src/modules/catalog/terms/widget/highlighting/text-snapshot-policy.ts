@@ -61,7 +61,7 @@ const WIDGET_TRANSPARENT_TAGS = new Set([
   'dao-term',
 ]);
 
-export function isTransparentHostElement(element: Element): boolean {
+function isTransparentHostElement(element: Element): boolean {
   const tagName = element.tagName.toLowerCase();
   if (WIDGET_TRANSPARENT_TAGS.has(tagName)) {
     return true;
@@ -81,11 +81,11 @@ export function isTransparentHostElement(element: Element): boolean {
   return false;
 }
 
-export function isForcedBreakElement(element: Element): boolean {
+function isForcedBreakElement(element: Element): boolean {
   return FORCED_BREAK_TAGS.has(element.tagName.toLowerCase());
 }
 
-export function isBlockLikeElement(element: Element): boolean {
+function isBlockLikeElement(element: Element): boolean {
   return BLOCK_LIKE_TAGS.has(element.tagName.toLowerCase());
 }
 

@@ -4,19 +4,17 @@ import {
   assetExpiryMessageCodec,
   assetGcMessageCodec,
   publicationCleanupMessageCodec,
-  WORKSHOP_CLEANUP_OUTBOX_TOPICS,
   type WorkshopCleanupOutboxTopic,
 } from '@/modules/cleanup/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
 import { workshopCleanupOutbox } from '@/platform/database/schema';
 import { and, asc, eq } from 'drizzle-orm';
 
-export { WORKSHOP_CLEANUP_OUTBOX_TOPICS };
 export type { WorkshopCleanupOutboxTopic };
 
 export type WorkshopCleanupOutboxRow = typeof workshopCleanupOutbox.$inferSelect;
 
-export type WorkshopCleanupOutboxScheduleResult = Readonly<{
+type WorkshopCleanupOutboxScheduleResult = Readonly<{
   outboxId: string;
   created: boolean;
 }>;

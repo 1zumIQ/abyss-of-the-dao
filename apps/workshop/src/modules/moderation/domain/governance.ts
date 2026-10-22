@@ -2,28 +2,27 @@ import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-e
 import { z } from 'zod';
 
 import {
-  dlcPackageSchemaV1,
-  modPackageSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
 } from '@/modules/content/domain';
 
 import {
+  workshopModerationPackageIdSchema,
   workshopPackageAvailabilityRevisionSchema,
   workshopPackageAvailabilitySchema,
   workshopPackageAvailabilityUpdatedAtSchema,
   workshopModerationPackageRecordIdSchema,
 } from './contracts';
 
-export const WORKSHOP_PACKAGE_GOVERNANCE_MAX_ITEMS = 100;
+const WORKSHOP_PACKAGE_GOVERNANCE_MAX_ITEMS = 100;
 export const WorkshopPackageGovernanceSchemaVersion = 1 as const;
 
-export const workshopPackageGovernanceTypeFilterSchema = z.enum([
+const workshopPackageGovernanceTypeFilterSchema = z.enum([
   'all',
   'dlc',
   'mod',
 ]);
-export const workshopPackageGovernanceDeletionFilterSchema = z.enum([
+const workshopPackageGovernanceDeletionFilterSchema = z.enum([
   'all',
   'active',
   'deleted',
@@ -31,10 +30,7 @@ export const workshopPackageGovernanceDeletionFilterSchema = z.enum([
 
 export const workshopPackageGovernanceCursorSchemaV1 = z.object({
   firstPublishedAt: z.iso.datetime({ offset: true }),
-  packageId: z.union([
-    dlcPackageSchemaV1.shape.id,
-    modPackageSchemaV1.shape.id,
-  ]),
+  packageId: workshopModerationPackageIdSchema,
 });
 
 export const listWorkshopPackageGovernanceQuerySchemaV1 = z.object({
@@ -45,17 +41,14 @@ export const listWorkshopPackageGovernanceQuerySchemaV1 = z.object({
     .default(50),
 });
 
-export const workshopPackageGovernanceReleaseSummarySchemaV1 = z.object({
+const workshopPackageGovernanceReleaseSummarySchemaV1 = z.object({
   version: packageVersionSchema,
   publishedAt: z.iso.datetime({ offset: true }),
 });
 
 export const workshopPackageGovernanceItemSchemaV1 = z.object({
   packageRecordId: workshopModerationPackageRecordIdSchema,
-  packageId: z.union([
-    dlcPackageSchemaV1.shape.id,
-    modPackageSchemaV1.shape.id,
-  ]),
+  packageId: workshopModerationPackageIdSchema,
   packageType: z.enum(['dlc', 'mod']),
   ownerPublisherId: publisherIdSchema.nullable(),
   firstPublishedAt: z.iso.datetime({ offset: true }),
@@ -141,9 +134,6 @@ export type WorkshopPackageGovernanceCursorV1 = z.infer<
 >;
 export type ListWorkshopPackageGovernanceQueryV1 = z.infer<
   typeof listWorkshopPackageGovernanceQuerySchemaV1
->;
-export type WorkshopPackageGovernanceItemV1 = z.infer<
-  typeof workshopPackageGovernanceItemSchemaV1
 >;
 export type WorkshopPackageGovernanceReadModelV1 = z.infer<
   typeof workshopPackageGovernanceReadModelSchemaV1

@@ -3,13 +3,15 @@ import 'server-only';
 import { z } from 'zod';
 
 import {
-  requireWorkshopRuntimeEnvironmentVariable,
+  WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
+  requireWorkshopDeploymentEnvironment,
+  type WorkshopRuntimeEnvironmentVariable,
 } from '@/platform/runtime-environment';
 import {
   WorkshopBlobProviderConfigurationError,
 } from './errors';
 
-export type WorkshopR2Environment = 'preview' | 'production';
+type WorkshopR2Environment = 'preview' | 'production';
 
 export type WorkshopR2RuntimeConfig = Readonly<{
   environment: WorkshopR2Environment;
@@ -28,8 +30,8 @@ const VARIABLES = Object.freeze({
   secretAccessKey: 'DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY',
 } as const);
 
-export type WorkshopR2ConfigurationVariable =
-  | 'DAOYUAN_ENVIRONMENT'
+type WorkshopR2ConfigurationVariable =
+  | WorkshopRuntimeEnvironmentVariable
   | typeof VARIABLES[keyof typeof VARIABLES];
 
 const accountIdSchema = z.string().regex(/^[a-f0-9]{32}$/u);
@@ -50,8 +52,8 @@ const workshopR2ConfigurationErrorIdentities = new WeakSet<object>();
 
 export class WorkshopR2ConfigurationError
   extends WorkshopBlobProviderConfigurationError {
-  constructor(readonly variableName: WorkshopR2ConfigurationVariable) {
-    super('Workshop R2 configuration is invalid');
+  constructor(readonly variableName: WorkshopR2ConfigurationVariable, options?: ErrorOptions) {
+    super('Workshop R2 configuration is invalid', options);
     this.name = 'WorkshopR2ConfigurationError';
     workshopR2ConfigurationErrorIdentities.add(this);
   }
@@ -78,18 +80,12 @@ function required<Value>(
 export function resolveWorkshopR2RuntimeConfig(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopR2RuntimeConfig {
-  let runtimeEnvironment;
+  let target: WorkshopR2Environment;
   try {
-    runtimeEnvironment = requireWorkshopRuntimeEnvironmentVariable(
-      environment,
-      'DAOYUAN_ENVIRONMENT',
-    );
+    target = requireWorkshopDeploymentEnvironment(environment);
   } catch {
-    throw new WorkshopR2ConfigurationError('DAOYUAN_ENVIRONMENT');
+    throw new WorkshopR2ConfigurationError(WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE);
   }
-  const target: WorkshopR2Environment = runtimeEnvironment === 'production'
-    ? 'production'
-    : 'preview';
   const prefix = target === 'production'
     ? 'daoyuan-workshop'
     : 'daoyuan-workshop-preview';

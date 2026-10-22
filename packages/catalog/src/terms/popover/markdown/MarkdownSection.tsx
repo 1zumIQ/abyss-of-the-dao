@@ -40,8 +40,6 @@ import {
 } from '@daoyuan/catalog/terms/popover';
 import { createResolvedTermMatcher, resolveTermCandidates } from '@daoyuan/catalog/terms/domain';
 
-export type { MarkdownTermLink } from './markdown-term-links';
-
 export type MarkdownLinkComponentProps = Omit<ComponentPropsWithoutRef<'a'>, 'href'> & {
   href: string;
 };

@@ -27,21 +27,21 @@ import type {
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
 
 import {
-  readPinnedConsumerRoute,
-  usePinnedConsumerRegistrySession,
-} from './pinned-consumer-registry-session';
+  readPinnedRoute,
+  usePinnedRouteStore,
+} from './pinned-route-store';
 import {
   useWorkshopConsumerRegistry,
 } from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext';
 import { presentWorkshopRegistryFailure } from './registry-failure-presentation';
 
-export type PinnedConsumerProjectionStatus =
+type PinnedConsumerProjectionStatus =
   | 'loading'
   | 'ready'
   | 'failed'
   | 'not-found';
 
-export type PinnedConsumerProjection<Value> = Readonly<{
+type PinnedConsumerProjection<Value> = Readonly<{
   projection: Value | null;
   failureCategory: WorkshopRegistryFailureCategory;
   failureReason: WorkshopRegistrySnapshotFailureReason | null;
@@ -127,7 +127,7 @@ function usePinnedConsumerProjection<Value>({
   const {
     session: pinnedSession,
     snapshot: pinnedSnapshot,
-  } = usePinnedConsumerRegistrySession(consumerRegistry);
+  } = usePinnedRouteStore(consumerRegistry);
   const [settled, setSettled] = useState<SettledProjection<Value> | null>(null);
   const [requestRevision, setRequestRevision] = useState(0);
   const [retrying, setRetrying] = useState(false);
@@ -202,7 +202,7 @@ function usePinnedConsumerProjection<Value>({
     serverProjection,
   ]);
 
-  const cached = readPinnedConsumerRoute(
+  const cached = readPinnedRoute(
     pinnedSnapshot,
     routeKey,
     query.kind,

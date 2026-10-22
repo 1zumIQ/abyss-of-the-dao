@@ -87,7 +87,6 @@ export function createWorkshopCommandEnvironment(
   return Object.assign(environment, {
     NODE_ENV: 'production',
     DAOYUAN_ENVIRONMENT: command.target,
-    VERCEL_ENV: command.target,
     ...(candidate ? { STORAGE_PROD_DATABASE_TARGET: JSON.stringify(identity) } : {}),
     ...(providerProjectId === null ? {} : { [`${prefix}_NEON_PROJECT_ID`]: providerProjectId }),
     ...(rebaseline ? {

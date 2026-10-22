@@ -10,9 +10,6 @@ import {
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
-import {
-  isWorkshopProviderWorkflowMachineRoute,
-} from '#workshop/provider/workflow-machine-route';
 import { readWorkshopRuntimeEnvironment } from '#workshop/provider/runtime-environment';
 
 export const WORKSHOP_ACCESS_GATE_PREPARING_PATH =
@@ -34,7 +31,6 @@ export const WORKSHOP_REGISTRY_PACKAGE_LIST_PATH =
   '/workshop/api/registry/packages';
 export const WORKSHOP_REGISTRY_DISCOVERY_PATH =
   '/workshop-static/registry/v1/current.json';
-export const WORKSHOP_WORKFLOW_ROOT_PATH = '/.well-known/workflow';
 
 const WORKSHOP_MAINTENANCE_PATHS = new Set([
   '/workshop/api/internal/maintenance/consumer-cache',
@@ -73,8 +69,7 @@ export type WorkshopAccessRouteClass =
   | 'registry-artifact-consumer'
   | 'registry-preview-consumer'
   | 'consumer-preview-shell'
-  | 'public-reference-read'
-  | 'workflow-machine';
+  | 'public-reference-read';
 
 // Keep the published read boundary exact; artifact and future routes are not public by prefix.
 const PUBLIC_REGISTRY_READ_PATH = /^\/workshop\/api\/registry\/(?:downloads\/(?:rankings|counts)|packages(?:\/[^\/]+(?:\/downloads|\/releases(?:\/[^\/]+(?:\/(?:readme(?:\/raw)?|entries|assets|relations))?)?)?)?|publishers\/[^\/]+(?:\/packages)?|targets)\/?$/u;
@@ -104,9 +99,6 @@ export function classifyWorkshopAccessRequest(
     || pathname === WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH
   ) {
     return 'gate-display';
-  }
-  if (isWorkshopProviderWorkflowMachineRoute(pathname)) {
-    return 'workflow-machine';
   }
   if (
     pathname === WORKSHOP_HEALTHZ_PATH
@@ -186,7 +178,6 @@ function isRscTransportRequest(request: NextRequest): boolean {
 
 function rejectedApiResponse(
   result: Exclude<WorkshopAccessResult, { kind: 'allowed' }>,
-  workflowCallback: boolean,
 ): NextResponse {
   let status: 401 | 403 | 503;
   let code: string;
@@ -198,7 +189,7 @@ function rejectedApiResponse(
       message = 'Sign in to continue to Workshop.';
       break;
     case 'denied':
-      status = workflowCallback ? 503 : 403;
+      status = 403;
       code = 'WORKSHOP_ACCESS_DENIED';
       message = 'Workshop access is currently paused for this request. Try again later.';
       break;
@@ -292,7 +283,6 @@ export function createWorkshopAccessProxy(
       'X-Robots-Tag': 'noindex, nofollow, noarchive',
     });
     const databaseConsumer = routeClass === 'registry-artifact-consumer'
-      || routeClass === 'workflow-machine'
       || (routeClass === 'monitoring-machine'
         && isPathOrDescendant(request.nextUrl.pathname, WORKSHOP_READINESS_ROOT_PATH));
     let checkDatabaseAdmission = databaseConsumer;
@@ -311,7 +301,7 @@ export function createWorkshopAccessProxy(
     }
 
     const access = await dependencies.readAccess(request, environment, {
-      // Artifact, readiness and Workflow handlers retain their own credential
+      // Artifact and readiness handlers retain their own credential
       // verification. Flag admission never replaces those owners.
       allowAnonymous: checkDatabaseAdmission,
     });
@@ -323,8 +313,8 @@ export function createWorkshopAccessProxy(
       case 'unauthenticated':
       case 'denied':
       case 'unavailable':
-        return isUserApi(request.nextUrl.pathname) || routeClass === 'workflow-machine'
-          ? rejectedApiResponse(access, routeClass === 'workflow-machine')
+        return isUserApi(request.nextUrl.pathname)
+          ? rejectedApiResponse(access)
           : rejectedPageResponse(request, access);
       default:
         return assertNever(access);

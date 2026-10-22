@@ -13,7 +13,7 @@ export type WorkshopImagePersistenceFailure = Readonly<{
   code: WorkshopImageErrorCode;
 }>;
 
-export type WorkshopImagePersistenceSuccess<Value> = Readonly<{
+type WorkshopImagePersistenceSuccess<Value> = Readonly<{
   ok: true;
   value: Value;
 }>;
@@ -64,7 +64,7 @@ export type CancelImageUploadRecord = Readonly<{
   gcOutboxId: string;
 }>;
 
-export type CancelledImageUpload = Readonly<{
+type CancelledImageUpload = Readonly<{
   uploadIntentId: string;
   gcOutboxId: string | null;
 }>;
@@ -105,14 +105,14 @@ export type NormalizeImageAdmission = Readonly<{
   uploadDeadlineAt: Date;
 }>;
 
-export type AuthorizeImageNormalizationRecord = Readonly<{
+type AuthorizeImageNormalizationRecord = Readonly<{
   actor: WorkshopActor;
   environment: 'preview' | 'production';
   uploadIntentId: string;
   authorizedAt: Date;
 }>;
 
-export type RejectImageNormalizationRecord = Readonly<{
+type RejectImageNormalizationRecord = Readonly<{
   actor: WorkshopActor;
   environment: 'preview' | 'production';
   uploadIntentId: string;
@@ -120,11 +120,11 @@ export type RejectImageNormalizationRecord = Readonly<{
   gcOutboxId: string;
 }>;
 
-export type RejectedImageNormalization = Readonly<{
+type RejectedImageNormalization = Readonly<{
   gcOutboxId: string | null;
 }>;
 
-export type ClaimImageNormalizationRecord = Readonly<{
+type ClaimImageNormalizationRecord = Readonly<{
   actor: WorkshopActor;
   environment: 'preview' | 'production';
   uploadIntentId: string;
@@ -141,7 +141,7 @@ export type PlanNormalizedImageRecord = Readonly<{
   plannedAt: Date;
 }>;
 
-export type FinalizeImageNormalizationRecord = Readonly<{
+type FinalizeImageNormalizationRecord = Readonly<{
   claim: NormalizeImageClaim;
   pathname: ServerOwnedBlobPathname;
   metadata: NormalizedPrivateImageMetadataV1;
@@ -150,18 +150,18 @@ export type FinalizeImageNormalizationRecord = Readonly<{
   completedAt: Date;
 }>;
 
-export type FinalizedImageNormalization = Readonly<{
+type FinalizedImageNormalization = Readonly<{
   metadata: NormalizedPrivateImageMetadataV1;
 }>;
 
-export type FailImageNormalizationRecord = Readonly<{
+type FailImageNormalizationRecord = Readonly<{
   claim: NormalizeImageClaim;
   failureCode: WorkshopImageErrorCode;
   failedAt: Date;
   gcOutboxId: string;
 }>;
 
-export type FailedImageNormalization = Readonly<{
+type FailedImageNormalization = Readonly<{
   /** Present when this transition established a pending-delete GC lifecycle. */
   gcOutboxId: string | null;
 }>;
@@ -180,7 +180,7 @@ export type AttachImageRecord = Readonly<{
   gcOutboxId: string;
 }>;
 
-export type AttachedImage = Readonly<{
+type AttachedImage = Readonly<{
   draftId: string;
   assetId: string;
   revision: number;
@@ -204,7 +204,7 @@ export type PrivateImagePreviewDescriptor = Readonly<{
   etag: string;
 }>;
 
-export type GetPrivateImagePreviewRecord = Readonly<{
+type GetPrivateImagePreviewRecord = Readonly<{
   actor: WorkshopActor;
   environment: 'preview' | 'production';
   privateObjectId: string;
@@ -222,7 +222,7 @@ export type DraftAssetPreviewDescriptor = Readonly<{
   etag: string;
 }>;
 
-export type GetDraftAssetPreviewRecord = Readonly<{
+type GetDraftAssetPreviewRecord = Readonly<{
   actor: WorkshopActor;
   environment: 'preview' | 'production';
   draftId: string;
@@ -236,9 +236,9 @@ export type ExpireUploadRecord = Readonly<{
   gcOutboxId: string;
 }>;
 
-export type PrivateImageGcCompletion = Readonly<{ status: 'completed' }>;
+type PrivateImageGcCompletion = Readonly<{ status: 'completed' }>;
 
-export type PrivateImageGcContinuation = Readonly<{
+type PrivateImageGcContinuation = Readonly<{
   status: 'retryable';
   retryAt: Date;
 }>;
@@ -270,13 +270,13 @@ export type PrivateImageGcClaimResult =
   | Readonly<{ status: 'not_due'; retryAt: Date }>
   | Readonly<{ status: 'lease_held'; retryAt: Date }>;
 
-export type CompletePrivateImageGcRecord = Readonly<{
+type CompletePrivateImageGcRecord = Readonly<{
   privateObjectId: string;
   leaseId: string;
   completedAt: Date;
 }>;
 
-export type FailPrivateImageGcRecord = Readonly<{
+type FailPrivateImageGcRecord = Readonly<{
   privateObjectId: string;
   leaseId: string;
   failureCode: string;

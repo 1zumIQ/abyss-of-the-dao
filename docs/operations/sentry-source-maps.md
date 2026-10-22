@@ -1,6 +1,6 @@
 # Sentry source maps
 
-The existing Workshop and Tavern error reporters use the `mayuworld` organization.
+The existing Workshop, Wiki and Tavern error reporters use the `mayuworld` organization.
 Preview builds upload to `daoyuan-workshop-preview`; Production builds upload to
 `daoyuan-workshop`. The project mapping and build credential reader belong to
 `@daoyuan/cli/sentry`.
@@ -52,6 +52,68 @@ the private artifact bundle, and wait for Sentry processing before invoking
 Wrangler. Missing credentials or failed uploads stop publication. Uploads are
 outside cached build tasks, so a cache hit cannot silently skip delivery.
 Include `tooling/cli/**` in each trigger's watched paths.
+
+### Workshop release tracking
+
+After a successful Workshop Workers Builds **deploy**, the publisher reads the
+version ID from Wrangler's structured output and creates or updates that exact
+Sentry release. This preserves the SDK's existing `CF_VERSION_METADATA.id`
+release name. Source maps still upload before Wrangler publishes the Worker;
+commit and deploy metadata follow publication because Cloudflare assigns the
+version ID during that operation.
+Release tracking and the Registry Queue handoff run independently after
+Wrangler succeeds. The command waits for both and reports either or both
+failures, so a failed handoff cannot skip Sentry release registration.
+The publisher preserves the output file or directory supplied by Workers Builds
+so Cloudflare can still consume its deployment receipt and URLs.
+
+The existing `sentry-cli` associates commits with `--auto --ignore-missing`,
+finalizes the release, then records its Preview or Production deploy. Shallow
+checkouts fetch their remaining history before deployment. The repository must
+remain connected to the Sentry GitHub integration; confirm it with
+`sentry-cli repos list` using the existing build credential. Version uploads
+continue to upload source maps without claiming that the version was deployed.
+
+Use the actual Sentry short ID in a fixing commit and preserve it in the PR's
+merge message, for example `Fixes DAOYUAN-WORKSHOP-6`. Keep a GitHub closing
+reference such as `Fixes #55` alongside it. Sentry can then resolve the issue
+when a release containing the fixing commit is registered. Only use `Fixes`
+for remediated issues; use `Refs` for related diagnostic work.
+
+If release tracking fails after Wrangler succeeds, the command explicitly
+reports that the Worker was already deployed. Do not infer a deployment
+rollback. After Sentry recovers, reconcile the existing version's release,
+commits and deploy, rather than publishing another Worker only to repair
+tracking. Verify a real deployed event against that release before considering
+the integration proven. This hook covers Workshop's hosted deployment path;
+Wiki, Scripts and direct operator deployments retain their existing behavior.
+
+## Wiki remote build
+
+The Wiki browser and server reporters share the Workshop projects. Its existing
+Workers Builds commands upload source maps only for the reporters the trigger
+enables:
+
+- Browser: `NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED=true` with a valid
+  `NEXT_PUBLIC_SENTRY_DSN` builds hidden client maps and stages them in
+  `apps/wiki/.sentry-sourcemaps/client`. Public client assets contain no `.map`
+  files.
+- Server: `DAOYUAN_WIKI_SENTRY_ENABLED=true` stages the Worker's JavaScript and
+  maps from `dist/server` in `apps/wiki/.sentry-sourcemaps/server`. The maps
+  stay in the private Worker artifact so Wrangler's own source-map upload keeps
+  serving Workers Logs and Issues.
+
+Either one makes preparation require `SENTRY_AUTH_TOKEN` and inject Debug IDs.
+Deploy and version upload then send the staged artifacts to Sentry before
+invoking Wrangler. The token stays out of the application compiler. With both
+reporters disabled the build is unchanged.
+
+The server reporter itself reads Worker variables, not build inputs. Set
+`DAOYUAN_WIKI_SENTRY_ENABLED=true` and `SENTRY_DSN` (the Workshop server's DSN)
+on the `daoyuan-wiki` and `daoyuan-wiki-preview` Workers, where `keep_vars`
+preserves them across deployments. Set the same flag on each trigger so its
+maps are uploaded. The direct `cf:*` deployment commands materialize both
+variables from `.env.cloudflare.<target>` but do not upload Sentry maps.
 
 ## Scripts CDN release
 

@@ -4,8 +4,12 @@ import { CreatorError, type CreatorMessageKey } from '../i18n';
 import { openingChatDraftCodec, type OpeningChatDraft, type OpeningTarget } from './contracts';
 
 export class OpeningStorageError extends CreatorError {
-  constructor(readonly code: 'unavailable' | 'quota' | 'corrupt' | 'future' | 'conflict', key: CreatorMessageKey) {
-    super(key); this.name = 'OpeningStorageError';
+  constructor(
+    readonly code: 'unavailable' | 'quota' | 'corrupt' | 'future' | 'conflict',
+    key: CreatorMessageKey,
+    options?: ErrorOptions,
+  ) {
+    super(key, undefined, undefined, options); this.name = 'OpeningStorageError';
   }
 }
 export function openingDraftKey(target: Pick<OpeningTarget, 'avatar' | 'chatId'>): string {
@@ -53,7 +57,7 @@ export function createOpeningDraftStore(storage: Storage, target: Pick<OpeningTa
         const parsed = z.object({ name: z.string() }).safeParse(error);
         const quota = parsed.success && /quota/i.test(parsed.data.name);
         throw new OpeningStorageError(quota ? 'quota' : 'unavailable', quota
-          ? 'Browser storage is full. Export the draft before retrying.' : 'The draft was not saved in this browser. Export a backup before retrying.');
+          ? 'Browser storage is full. Export the draft before retrying.' : 'The draft was not saved in this browser. Export a backup before retrying.', { cause: error });
       }
     },
     reset(): void {

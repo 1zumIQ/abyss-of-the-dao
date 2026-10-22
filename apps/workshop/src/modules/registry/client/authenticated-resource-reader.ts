@@ -11,8 +11,18 @@ export type WorkshopAuthenticatedExactResource = Readonly<{
 }>;
 
 export class WorkshopAuthenticatedResourceReadError extends Error {
-  constructor() {
-    super('Workshop authenticated resource could not be read safely');
+  constructor(
+    options?: ErrorOptions,
+    readonly diagnostic?: Readonly<{
+      stage: 'response' | 'body' | 'fetch';
+      expectedBytes: number;
+      declaredBytes?: number;
+      receivedBytes?: number;
+      httpStatus?: number;
+      reason?: 'representation' | 'content-length' | 'empty-body' | 'chunk' | 'byte-length';
+    }>,
+  ) {
+    super('Workshop authenticated resource could not be read safely', options);
     this.name = 'WorkshopAuthenticatedResourceReadError';
   }
 }
@@ -33,8 +43,8 @@ export function assertWorkshopAuthenticatedExactResource(
   let parsedUrl: URL;
   try {
     parsedUrl = new URL(input.url);
-  } catch {
-    throw new WorkshopAuthenticatedResourceReadError();
+  } catch (cause) {
+    throw new WorkshopAuthenticatedResourceReadError({ cause });
   }
   if (
     parsedUrl.protocol !== 'https:'
@@ -68,13 +78,19 @@ function assertAuthenticatedRepresentation(
     || response.type === 'opaqueredirect'
     || responseMediaType(response) !== 'application/json'
   ) {
-    throw new WorkshopAuthenticatedResourceReadError();
+    throw new WorkshopAuthenticatedResourceReadError(undefined, {
+      stage: 'response', expectedBytes: resource.byteLength,
+      httpStatus: response.status, reason: 'representation',
+    });
   }
 
   const contentLength = response.headers.get('content-length');
   if (contentLength === null) return;
   if (!/^(?:0|[1-9][0-9]*)$/u.test(contentLength)) {
-    throw new WorkshopAuthenticatedResourceReadError();
+    throw new WorkshopAuthenticatedResourceReadError(undefined, {
+      stage: 'response', expectedBytes: resource.byteLength,
+      httpStatus: response.status, reason: 'content-length',
+    });
   }
   const parsedContentLength = Number(contentLength);
   const contentEncoding = response.headers.get('content-encoding')
@@ -91,7 +107,11 @@ function assertAuthenticatedRepresentation(
       && parsedContentLength !== resource.byteLength
     )
   ) {
-    throw new WorkshopAuthenticatedResourceReadError();
+    throw new WorkshopAuthenticatedResourceReadError(undefined, {
+      stage: 'response', expectedBytes: resource.byteLength,
+      httpStatus: response.status, reason: 'content-length',
+      ...(Number.isSafeInteger(parsedContentLength) ? { declaredBytes: parsedContentLength } : {}),
+    });
   }
 }
 
@@ -113,7 +133,10 @@ async function readExactResponseBytes(
   signal: AbortSignal,
 ): Promise<Uint8Array> {
   const reader = response.body?.getReader();
-  if (!reader) throw new WorkshopAuthenticatedResourceReadError();
+  if (!reader) throw new WorkshopAuthenticatedResourceReadError(undefined, {
+    stage: 'body', expectedBytes: expectedByteLength,
+    receivedBytes: 0, reason: 'empty-body',
+  });
 
   const output = new Uint8Array(expectedByteLength);
   let offset = 0;
@@ -125,10 +148,16 @@ async function readExactResponseBytes(
       );
       if (result.done) break;
       if (!(result.value instanceof Uint8Array)) {
-        throw new WorkshopAuthenticatedResourceReadError();
+        throw new WorkshopAuthenticatedResourceReadError(undefined, {
+          stage: 'body', expectedBytes: expectedByteLength,
+          receivedBytes: offset, reason: 'chunk',
+        });
       }
       if (offset + result.value.byteLength > expectedByteLength) {
-        throw new WorkshopAuthenticatedResourceReadError();
+        throw new WorkshopAuthenticatedResourceReadError(undefined, {
+          stage: 'body', expectedBytes: expectedByteLength,
+          receivedBytes: offset + result.value.byteLength, reason: 'byte-length',
+        });
       }
       output.set(result.value, offset);
       offset += result.value.byteLength;
@@ -136,7 +165,10 @@ async function readExactResponseBytes(
   } catch (error) {
     void reader.cancel(signal.aborted ? signal.reason : error)
       .catch(() => undefined);
-    throw error;
+    if (signal.aborted || error instanceof WorkshopAuthenticatedResourceReadError) throw error;
+    throw new WorkshopAuthenticatedResourceReadError({ cause: error }, {
+      stage: 'body', expectedBytes: expectedByteLength, receivedBytes: offset,
+    });
   } finally {
     try {
       reader.releaseLock();
@@ -145,7 +177,10 @@ async function readExactResponseBytes(
     }
   }
   if (offset !== expectedByteLength) {
-    throw new WorkshopAuthenticatedResourceReadError();
+    throw new WorkshopAuthenticatedResourceReadError(undefined, {
+      stage: 'body', expectedBytes: expectedByteLength,
+      receivedBytes: offset, reason: 'byte-length',
+    });
   }
   return output;
 }
@@ -190,6 +225,8 @@ export async function readWorkshopAuthenticatedExactResourceBytes(
   } catch (error) {
     if (options.signal.aborted) throw error;
     if (error instanceof WorkshopAuthenticatedResourceReadError) throw error;
-    throw new WorkshopAuthenticatedResourceReadError();
+    throw new WorkshopAuthenticatedResourceReadError({ cause: error }, {
+      stage: 'fetch', expectedBytes: rawResource.byteLength,
+    });
   }
 }

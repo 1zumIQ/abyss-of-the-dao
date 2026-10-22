@@ -11,7 +11,7 @@ import {
 } from '@/modules/registry/domain/presentation';
 import type { PublicPublisherSummaryV1 } from '@/modules/registry/domain/contracts';
 
-export interface PublisherIdentityProps {
+interface PublisherIdentityProps {
   publisher: PublicPublisherSummaryV1 | null;
   linked?: boolean;
   /** Compact identity shows avatar and name for dense card metadata; the full variant also shows publisherId. */

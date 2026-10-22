@@ -15,13 +15,17 @@ import {
   listWorkshopPublicationOperations,
   readWorkshopPublicationStatus,
 } from '@/modules/review/server/publication-read-operations';
-import { hasNoQueryParameters } from '@/app/workshop/api/_lib/http';
+import {
+  WORKSHOP_API_NO_STORE_HEADERS,
+  hasNoQueryParameters,
+  hasNoRequestBody,
+  readWorkshopRouteParameters,
+} from '@/app/workshop/api/_lib/http';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import { parseWorkshopPublicationOperationsQuery } from './query';
 import {
-  WORKSHOP_PUBLICATION_NO_STORE_HEADERS,
   projectWorkshopPublicationHttpError,
   workshopPublicationHttpError,
 } from './http';
@@ -40,23 +44,6 @@ function authenticationRequired(): WorkshopIdentityError {
   );
 }
 
-function hasNoRequestBody(request: Request): boolean {
-  if (request.body !== null || request.headers.has('transfer-encoding')) return false;
-  const contentLength = request.headers.get('content-length');
-  return contentLength === null || /^\s*0\s*$/u.test(contentLength);
-}
-
-async function readPublicationParameters(
-  params: Promise<DynamicParameters>,
-): Promise<z.infer<typeof publicationParametersSchema> | null> {
-  try {
-    const parsed = publicationParametersSchema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 function disabled(): Response | null {
   return process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true'
     ? null
@@ -69,7 +56,7 @@ export async function getWorkshopPublicationStatusHttpHandler(
 ): Promise<Response> {
   const unavailable = disabled();
   if (unavailable) return unavailable;
-  const parameters = await readPublicationParameters(params);
+  const parameters = await readWorkshopRouteParameters(params, publicationParametersSchema);
   if (!parameters) return workshopPublicationHttpError('NOT_FOUND');
   if (
     request.method !== 'GET'
@@ -88,13 +75,16 @@ export async function getWorkshopPublicationStatusHttpHandler(
     return workshopBrowserJsonResponse(workshopPublicationStatusResponseSchemaV1, {
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       data: status,
-    }, { headers: WORKSHOP_PUBLICATION_NO_STORE_HEADERS });
+    }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
   } catch (error) {
     return mapAndReportWorkshopHttpFailure(
       error,
       'publication',
       'get_publication_status',
-      projectWorkshopPublicationHttpError,
+      (caught) => ({
+        ...projectWorkshopPublicationHttpError(caught),
+        workItemId: parameters.releasePublicationId,
+      }),
       request,
     );
   }
@@ -116,7 +106,7 @@ export async function listWorkshopPublicationOperationsHttpHandler(
     return workshopBrowserJsonResponse(workshopPublicationOperationsResponseSchema, {
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       data: operations,
-    }, { headers: WORKSHOP_PUBLICATION_NO_STORE_HEADERS });
+    }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
   } catch (error) {
     return mapAndReportWorkshopHttpFailure(
       error,

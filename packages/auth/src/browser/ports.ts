@@ -19,19 +19,19 @@ export type AuthHttpResult<Value> =
   | Readonly<{ kind: 'success'; value: Value }>
   | Readonly<{ kind: 'failure'; failure: AuthAdapterFailure }>;
 
-export type AuthEmptyHttpResult = AuthHttpResult<undefined>;
+type AuthEmptyHttpResult = AuthHttpResult<undefined>;
 
 export type AuthDpopKeyHandle = Readonly<{
   privateKey: CryptoKey;
   publicJwk: JsonWebKey;
 }>;
 
-export type AuthDpopKeyBinding = Readonly<{
+type AuthDpopKeyBinding = Readonly<{
   key: AuthDpopKeyHandle;
   jkt: string;
 }>;
 
-export type AuthDpopProofInput = Readonly<{
+type AuthDpopProofInput = Readonly<{
   method: string;
   url: string;
   accessToken?: string;
@@ -54,7 +54,7 @@ export type AuthDpopStorageFailure = Readonly<{
   reason: 'storage-unavailable';
 }>;
 
-export type AuthDpopStorageReadResult =
+type AuthDpopStorageReadResult =
   | Readonly<{ kind: 'success'; state: AuthDpopPersistentState }>
   | AuthDpopStorageFailure;
 
@@ -80,6 +80,7 @@ export type AuthDpopTokenExchangeResult =
       status: number;
       error: DpopTokenExchangeError;
       retryAfterSeconds?: number;
+      diagnostics?: AuthAdapterFailure['diagnostics'];
     }>
   | Readonly<{ kind: 'failure'; failure: AuthAdapterFailure }>;
 

@@ -20,7 +20,7 @@ import {
   packageLocator,
   relationLocator,
   ruleFinding,
-} from './helpers';
+} from '../rule-findings';
 
 export const relationsGraphRule = defineRule<ValidationSnapshotDataV2, ValidationRuleFindingV1>({
   ruleId: 'relations.graph',

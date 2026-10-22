@@ -66,7 +66,7 @@ export function formatRuntimeEnvValidationFailure(
   ].join('\n');
 }
 
-export function runRuntimeEnvValidation(
+function runRuntimeEnvValidation(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): boolean {
   const issues = validateRuntimeEnvironment(env);

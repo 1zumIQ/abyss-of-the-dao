@@ -17,10 +17,11 @@ import {
   useSyncExternalStore,
   type PropsWithChildren,
 } from 'react';
+import { useSWRConfig } from 'swr';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/domain/editor-read-model';
-import { isWorkshopDataPaused } from '@/modules/client-data';
-import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@/modules/validation/domain';
+import { isWorkshopDataPaused, workshopDataInvalidations } from '@/modules/client-data';
+import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
 import {
   sessionHistoryMarker,
   sessionHistoryMarkersEqual,
@@ -29,8 +30,9 @@ import {
 } from '@/platform/browser/session-history';
 
 import { getEditorShell } from '../api/editor-shell';
-import { ConfirmDialog } from '../components/confirm-dialog';
+import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
 import { DraftWebMcpProvider } from '../webmcp/DraftWebMcpProvider';
+import type { DraftReleaseCommandResult } from './release-command';
 import {
   DraftMutationCoordinator,
   type DraftCoordinatorSnapshot,
@@ -89,9 +91,9 @@ type DraftEditorContextValue = Readonly<{
   editor: WorkshopAuthoringEditorReadModelV1 | null;
   replaceEditor: (editor: WorkshopAuthoringEditorReadModelV1) => boolean;
   refreshEditor: (fresh?: boolean) => Promise<WorkshopAuthoringEditorReadModelV1>;
-  applySubmittedDraft: (
-    outcome: Extract<WorkshopAuthorSubmitDraftOutcomeTransportV1, { outcome: 'submitted' }>,
-  ) => void;
+  applyReleaseCommand: (result: DraftReleaseCommandResult) => void;
+  /** The validation run returned by the latest committed release command. */
+  committedValidationRun: Readonly<{ run: WorkshopAuthorValidationRunTransportV1 }> | null;
   shouldDiscardOnUnmount: () => boolean;
   discardAndReload: () => void;
   savePendingChanges: () => Promise<void>;
@@ -219,17 +221,30 @@ export function DraftEditorProvider({
     () => coordinator.getSnapshot().revision,
     fresh,
   ), [coordinator, editorLifecycle]);
-  const applySubmittedDraft = useCallback((
-    outcome: Extract<WorkshopAuthorSubmitDraftOutcomeTransportV1, { outcome: 'submitted' }>,
-  ) => {
+  const { mutate } = useSWRConfig();
+  const [committedValidationRun, setCommittedValidationRun] = useState<
+    DraftEditorContextValue['committedValidationRun']
+  >(null);
+  // Agents may validate or submit from any section, while the release section
+  // reloads only when mounted, so every release command reports here.
+  const applyReleaseCommand = useCallback((result: DraftReleaseCommandResult) => {
+    // A fresh wrapper lets the validation view adopt even an identical run.
+    setCommittedValidationRun({
+      run: result.command === 'validate_draft' ? result.run : result.outcome.validation,
+    });
+    for (const key of workshopDataInvalidations.authoringPackageChanged()) {
+      void mutate(key);
+    }
+    if (result.command !== 'submit_draft' || result.outcome.outcome !== 'submitted') return;
+    const { submission } = result.outcome;
     editorLifecycle.update((current) => ({
       ...current,
       stage: 'awaiting_review',
       draft: { ...current.draft, frozen: true },
       submission: {
-        submissionId: outcome.submission.submissionId,
-        version: outcome.submission.version,
-        submittedAt: outcome.submission.submittedAt,
+        submissionId: submission.submissionId,
+        version: submission.version,
+        submittedAt: submission.submittedAt,
       },
       permissions: {
         ...current.permissions,
@@ -239,7 +254,7 @@ export function DraftEditorProvider({
       },
     }));
     void refreshEditor().catch(() => undefined);
-  }, [editorLifecycle, refreshEditor]);
+  }, [editorLifecycle, mutate, refreshEditor]);
   const shouldDiscardOnUnmount = useCallback(() => discardOnUnmount.current, []);
   const discardAndReload = useCallback(() => {
     // The author confirmed discarding local input; reload without the native
@@ -324,13 +339,15 @@ export function DraftEditorProvider({
     editor: currentEditor,
     replaceEditor,
     refreshEditor,
-    applySubmittedDraft,
+    applyReleaseCommand,
+    committedValidationRun,
     shouldDiscardOnUnmount,
     discardAndReload,
     savePendingChanges,
     prepareProtectedNavigation,
   }), [
-    applySubmittedDraft,
+    applyReleaseCommand,
+    committedValidationRun,
     coordinator,
     currentEditor,
     discardAndReload,
@@ -677,7 +694,7 @@ export function DraftEditorProvider({
       <DraftWebMcpProvider
         coordinator={coordinator}
         editor={currentEditor ?? undefined}
-        onSubmitted={applySubmittedDraft}
+        applyReleaseCommand={applyReleaseCommand}
       >
         {children}
       </DraftWebMcpProvider>
@@ -704,8 +721,13 @@ export function useDraftEditorLifecycle() {
     editor: context.editor,
     replaceEditor: context.replaceEditor,
     refreshEditor: context.refreshEditor,
-    applySubmittedDraft: context.applySubmittedDraft,
+    applyReleaseCommand: context.applyReleaseCommand,
   } as const;
+}
+
+/** Latest validation run a committed validate or submit command returned. */
+export function useDraftCommittedValidationRun(): DraftEditorContextValue['committedValidationRun'] {
+  return useContext(DraftEditorContext)?.committedValidationRun ?? null;
 }
 
 export function useDraftCoordinator(): DraftMutationCoordinator {

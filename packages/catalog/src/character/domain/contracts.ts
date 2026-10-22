@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import {
   managedImageSchema,
-  managedImageSizeSchema,
   type ManagedImage,
   type ManagedImageAsset,
   type ManagedImageSize,
@@ -35,9 +34,6 @@ export type RealmTier = (typeof REALM_TIERS)[number];
 
 const positiveSafeIntegerSchema = z.number().int().safe().positive();
 
-export const characterImageSizeSchema = managedImageSizeSchema;
-export const characterImageSchema = managedImageSchema;
-
 const characterRecordBaseShape = {
   id: positiveSafeIntegerSchema,
   name: z.string().min(1),
@@ -62,7 +58,7 @@ const characterRecordBaseShape = {
 
 export const characterRecordSchema = z.strictObject({
   ...characterRecordBaseShape,
-  images: z.array(characterImageSchema),
+  images: z.array(managedImageSchema),
 });
 
 export type CharacterImageSize = ManagedImageSize;

@@ -6,7 +6,7 @@ import { messages } from '@/modules/authoring/ui/editor/release/messages';
 
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 
-import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 import { getWorkshopAuthoringFailureDetails, type WorkshopAuthoringFailureDetails } from '../../failures';
 import { Badge } from '@daoyuan/ui/badge';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
@@ -21,9 +21,9 @@ import type {
   WorkshopAuthoringEditorReadModelV1,
 } from '@/modules/authoring/domain';
 import {
-  WorkshopNavigationLink,
-} from '@/modules/shell/ui/WorkshopNavigationLink';
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+  NavigationLink,
+} from '@/modules/shell/ui/NavigationLink';
+import { HelpHint } from '@/modules/shell/ui/HelpHint';
 import {
   workshopDataInvalidations,
   WorkshopDataError,
@@ -48,8 +48,8 @@ import {
   type DraftDiagnosticOperation,
 } from '../../state';
 import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
-import { ConfirmDialog } from '../../components/confirm-dialog';
-import { DashboardStatusProgress } from '../../dashboard/DashboardStatusProgress';
+import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
+import { StatusProgress } from '../../dashboard/StatusProgress';
 import { formatAbsoluteTime, formatRelativeTime } from '../../dashboard/format';
 import { useAuthoringValidation } from '../AuthoringIssues';
 import { LoadMoreFindingsButton } from '../LoadMoreFindingsButton';
@@ -154,7 +154,7 @@ function releaseDescription(editor: WorkshopAuthoringEditorReadModelV1, locale: 
 }
 
 /* Publication pipeline: validation → review → publication. */
-export type ReleasePipelineStepState = 'done' | 'current' | 'failed' | 'pending';
+type ReleasePipelineStepState = 'done' | 'current' | 'failed' | 'pending';
 
 export interface ReleasePipelineStep {
   readonly id: 'validation' | 'review' | 'publish';
@@ -300,7 +300,7 @@ function ReleaseCard({
               tone={notice?.tone ?? 'error'}
             >
               {notice?.tone === 'error' ? (
-                <WorkshopFailureDetails failureId={notice.failureId} code={notice.code} operation={notice.operation} />
+                <FailureDetails failureId={notice.failureId} code={notice.code} operation={notice.operation} />
               ) : null}
             </FeedbackStatus>
           </div>
@@ -362,7 +362,7 @@ export function VersionSubmissionWorkspace({
   const { mutate } = useSWRConfig();
   const { openReplayableCreatedDraft } = useOpenCreatedDraft();
   const {
-    applySubmittedDraft,
+    applyReleaseCommand,
     editor: lifecycleEditor,
     refreshEditor,
     replaceEditor,
@@ -426,10 +426,9 @@ export function VersionSubmissionWorkspace({
     try {
       await releaseController.structural('validate_draft', async (expectedRevision) => {
         const nextRun = await startValidation(editor.draft.draftId, expectedRevision);
-        validationState.replaceValidationRun(nextRun);
+        applyReleaseCommand({ command: 'validate_draft', run: nextRun });
         return { revision: nextRun.revision };
       });
-      revalidateAuthoringDashboard();
     } catch (error) {
       setNotice({
         tone: 'error',
@@ -447,7 +446,7 @@ export function VersionSubmissionWorkspace({
     try {
       await releaseController.structural('submit_draft', async (expectedRevision) => {
         const outcome = await submitDraft(editor.draft.draftId, expectedRevision);
-        validationState.replaceValidationRun(outcome.validation);
+        applyReleaseCommand({ command: 'submit_draft', outcome });
         if (
           outcome.outcome === 'validation_failed'
           && outcome.validation.status === 'failed'
@@ -455,12 +454,10 @@ export function VersionSubmissionWorkspace({
           setNotice({ tone: 'error', text: { messageKey: "versionsubmissionworkspace.theCheckServiceCouldNotCompleteValidationNoReview" }, code: outcome.validation.failure.code, operation: 'submit_draft' });
         }
         if (outcome.outcome === 'submitted') {
-          applySubmittedDraft(outcome);
           setNotice({ tone: 'success', text: { messageKey: "versionsubmissionworkspace.submittedForReviewEditingIsDisabledDuringReview" } });
         }
         return { revision: outcome.validation.revision };
       });
-      revalidateAuthoringDashboard();
     } catch (error) {
       setNotice({
         tone: 'error',
@@ -551,8 +548,8 @@ export function VersionSubmissionWorkspace({
       <header className="c-release__head">
         <div className="c-release__head-title">
           <h2 id="release-title">{translateCopy("versionsubmissionworkspace.versionsAndSubmission")}</h2>
-          <WorkshopHelpHint label={translateCopy("versionsubmissionworkspace.versionsAndSubmission")}>
-            {translateCopy("versionsubmissionworkspace.submitForReviewAfterValidationPassesEditingIsDisabled")}</WorkshopHelpHint>
+          <HelpHint label={translateCopy("versionsubmissionworkspace.versionsAndSubmission")}>
+            {translateCopy("versionsubmissionworkspace.submitForReviewAfterValidationPassesEditingIsDisabled")}</HelpHint>
         </div>
         {releaseNote ? (
           <div className="c-release__head-meta">
@@ -570,7 +567,7 @@ export function VersionSubmissionWorkspace({
         >
           <div className="c-panel__body c-release-pipeline__body">
             <div className="c-release-pipeline__track">
-              <DashboardStatusProgress
+              <StatusProgress
                 stage={releaseDashboardStage(editor.stage, validationState.validation)}
               />
               {pipelineDetail ? (
@@ -649,9 +646,9 @@ export function VersionSubmissionWorkspace({
                     >
                       <p className="c-release-rejection__message">{feedback.message}</p>
                       <div className="c-release-rejection__meta">
-                        <WorkshopNavigationLink href={validationLocatorPath(editor.draft.draftId, feedback.locator)}>
+                        <NavigationLink href={validationLocatorPath(editor.draft.draftId, feedback.locator)}>
                           {translateCopy("issuerow.goTo", { value1: locatorLinkLabel(feedback.locator, locale) })}
-                        </WorkshopNavigationLink>
+                        </NavigationLink>
                       </div>
                     </li>
                   ))}
@@ -711,7 +708,7 @@ export function VersionSubmissionWorkspace({
                 {pollFailure ? (
                   <div className="c-ed-note c-ed-note--warning c-release-validation__poll" role="alert">
                     <span>{translateCopy("versionsubmissionworkspace.validationStatusCouldNotBeRefreshedRepeatedly")}{pollFailure}</span>
-                    <WorkshopFailureDetails {...validationState.pollFailureDetails} operation="read_validation_run" />
+                    <FailureDetails {...validationState.pollFailureDetails} operation="read_validation_run" />
                     <button
                       className="c-release-validation__retry"
                       onClick={validationState.retryPoll}
@@ -738,12 +735,12 @@ export function VersionSubmissionWorkspace({
                             <p className="c-ed-issues__message">
                               {validationFindingMessage(finding, locale)}
                             </p>
-                            <WorkshopNavigationLink
+                            <NavigationLink
                               className="c-ed-issues__link"
                               href={validationLocatorPath(editor.draft.draftId, finding.locator)}
                             >
                               {translateCopy("issuerow.goTo", { value1: locatorLinkLabel(finding.locator, locale) })}
-                            </WorkshopNavigationLink>
+                            </NavigationLink>
                           </li>
                         ))}
                       </ul>

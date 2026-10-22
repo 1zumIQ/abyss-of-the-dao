@@ -1,32 +1,37 @@
 import 'server-only';
 
-import {
-  evaluateWorkshopBrowserMutation,
-  reportWorkshopBrowserMutationConfigurationFailure,
-} from '@/app/workshop/api/_lib/browser-mutation';
+import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import { workshopDraftIdSchema } from '@/modules/authoring/domain';
 import {
   submitDraftCommandSchemaV1,
   validateDraftCommandSchemaV1,
   workshopAuthorValidationRunTransportResponseSchemaV1,
-  type SubmitDraftOutcomeV1,
-  type SubmitDraftCommandV1,
-  type ValidateDraftCommandV1,
-  type ValidationRunReadModelV1,
 } from '@/modules/validation/domain';
 import {
   projectWorkshopAuthorValidationRunTransport,
 } from '@/modules/validation/server/author-transport';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { parseWorkshopJson } from '@/app/workshop/api/_lib/http';
+import {
+  WORKSHOP_API_NO_STORE_HEADERS,
+  parseWorkshopJson,
+  readWorkshopRouteParameters,
+} from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
+import {
+  createWorkshopValidationRuntime,
+} from '@/modules/validation/server/runtime';
+import {
+  createWorkshopRegistryBackedRequestIdentity,
+} from '@/app/workshop/_lib/request-identity-runtime';
+import type {
+  WorkshopValidationRequestService,
+} from '@/modules/validation/server/request-service';
 
 import {
   WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
-  WORKSHOP_VALIDATION_NO_STORE_HEADERS,
   hasNoQueryParameters,
   projectWorkshopValidationHttpError,
   workshopSubmitDraftHttpResponse,
@@ -47,38 +52,13 @@ const draftMutationBodySchemaV1 = createEnvelopeSchema(
 type DynamicParameters = Readonly<Record<string, string>>;
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
-export type WorkshopValidationHttpRequestService = Readonly<{
-  validateDraft: (
-    request: Request,
-    command: ValidateDraftCommandV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<ValidationRunReadModelV1>;
-  submitDraft: (
-    request: Request,
-    command: SubmitDraftCommandV1,
-    environment?: WorkshopEnvironment,
-  ) => Promise<SubmitDraftOutcomeV1>;
-}>;
-
 export type WorkshopValidationHandlerDependencies = Readonly<{
-  getRequestService: () => WorkshopValidationHttpRequestService;
+  getRequestService: () => WorkshopValidationRequestService;
   environment: WorkshopEnvironment;
 }>;
 
 function isWorkshopEnabled(environment: WorkshopEnvironment): boolean {
   return environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
-}
-
-async function readParameters<Parameters>(
-  params: Promise<DynamicParameters>,
-  schema: z.ZodType<Parameters>,
-): Promise<Parameters | null> {
-  try {
-    const parsed = schema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
 }
 
 export function createWorkshopValidationHttpHandlers(
@@ -94,21 +74,9 @@ export function createWorkshopValidationHttpHandlers(
     request: Request,
     operation: 'validate_draft' | 'submit_draft',
   ): Response | null {
-    const result = evaluateWorkshopBrowserMutation(
-      request,
-      dependencies.environment,
+    return rejectWorkshopBrowserMutation(
+      request, dependencies.environment, 'validation', operation, workshopValidationHttpError,
     );
-    if (result.ok) return null;
-    const response = workshopValidationHttpError(
-      result.reason === 'CONFIGURATION_INVALID'
-        ? 'SERVICE_UNAVAILABLE'
-        : 'FORBIDDEN',
-    );
-    return result.reason === 'CONFIGURATION_INVALID'
-      ? reportWorkshopBrowserMutationConfigurationFailure(
-          request, response, 'validation', operation,
-        )
-      : response;
   }
 
   async function validateDraft(
@@ -120,7 +88,7 @@ export function createWorkshopValidationHttpHandlers(
     const denied = assertMutationBoundary(request, 'validate_draft');
     if (denied) return denied;
 
-    const parameters = await readParameters(params, draftParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, draftParametersSchema);
     if (!parameters) return workshopValidationHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopValidationHttpError('INVALID_REQUEST');
@@ -153,7 +121,7 @@ export function createWorkshopValidationHttpHandlers(
       }, {
         status: run.status === 'queued' || run.status === 'running' ? 202 : 200,
         headers: {
-          ...WORKSHOP_VALIDATION_NO_STORE_HEADERS,
+          ...WORKSHOP_API_NO_STORE_HEADERS,
           ...(run.status === 'queued' || run.status === 'running'
             ? {
                 Location:
@@ -182,7 +150,7 @@ export function createWorkshopValidationHttpHandlers(
     const denied = assertMutationBoundary(request, 'submit_draft');
     if (denied) return denied;
 
-    const parameters = await readParameters(params, draftParametersSchema);
+    const parameters = await readWorkshopRouteParameters(params, draftParametersSchema);
     if (!parameters) return workshopValidationHttpError('NOT_FOUND');
     if (!hasNoQueryParameters(request)) {
       return workshopValidationHttpError('INVALID_REQUEST');
@@ -226,3 +194,19 @@ export function createWorkshopValidationHttpHandlers(
     submitDraft,
   });
 }
+
+let requestService: WorkshopValidationRequestService | undefined;
+
+function getWorkshopValidationRequestService(): WorkshopValidationRequestService {
+  requestService ??= createWorkshopValidationRuntime(
+    createWorkshopRegistryBackedRequestIdentity(),
+    process.env,
+  );
+  return requestService;
+}
+
+export const workshopValidationExecutionHttpHandlers =
+  createWorkshopValidationHttpHandlers({
+    getRequestService: getWorkshopValidationRequestService,
+    environment: process.env,
+  });

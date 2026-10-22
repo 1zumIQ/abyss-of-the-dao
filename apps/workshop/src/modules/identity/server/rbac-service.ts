@@ -28,8 +28,8 @@ const failureMessages = {
   BOOTSTRAP_ALREADY_COMPLETED: 'A Workshop administrator has already been granted',
 } as const satisfies Record<WorkshopRbacFailureCode, string>;
 
-export type WorkshopRbacIdGenerator = () => string;
-export type WorkshopRbacClock = () => Date;
+type WorkshopRbacIdGenerator = () => string;
+type WorkshopRbacClock = () => Date;
 
 function unwrapRbacResult<Value>(result: WorkshopRbacResult<Value>): Value {
   if (result.ok) return result.value;

@@ -13,19 +13,24 @@ import {
   type ArtifactConsumerLimiter,
   type ArtifactDownloadService,
 } from '@/modules/registry/server/artifact-download-runtime';
-import { packageIdSchemaV1 } from '@/modules/resolution/domain';
+import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 import { packageVersionSchema } from '@/modules/content/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import {
+  WORKSHOP_API_NO_STORE_HEADERS,
+  readWorkshopRouteParameters,
+} from '@/app/workshop/api/_lib/http';
 
 import {
-  WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS,
-} from './contracts';
-import {
-  WORKSHOP_REGISTRY_NO_STORE_HEADERS,
   projectWorkshopRegistryHttpError,
   workshopRegistryHttpError,
 } from './http';
+
+const ARTIFACT_RESPONSE_HEADERS = Object.freeze({
+  sha256: 'X-Daoyuan-Artifact-SHA256',
+  byteLength: 'X-Daoyuan-Artifact-Byte-Length',
+} as const);
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type DynamicParameters = Readonly<Record<string, string>>;
@@ -37,20 +42,9 @@ const artifactParametersSchema = z.strictObject({
 
 function privateHeaders(): Headers {
   return new Headers({
-    ...WORKSHOP_REGISTRY_NO_STORE_HEADERS,
+    ...WORKSHOP_API_NO_STORE_HEADERS,
     'Referrer-Policy': 'no-referrer',
   });
-}
-
-async function readParameters(
-  params: Promise<DynamicParameters>,
-): Promise<z.infer<typeof artifactParametersSchema> | null> {
-  try {
-    const parsed = artifactParametersSchema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
 }
 
 function hasCanonicalRequestShape(
@@ -87,7 +81,7 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
     if (dependencies.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
       return workshopRegistryHttpError('NOT_FOUND');
     }
-    const input = await readParameters(params);
+    const input = await readWorkshopRouteParameters(params, artifactParametersSchema);
     if (
       input === null
       || !hasCanonicalRequestShape(
@@ -111,17 +105,21 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
       });
     }
     if (authentication.kind === 'unavailable') {
-      return workshopRegistryHttpError('SERVICE_UNAVAILABLE', {
-        'Referrer-Policy': 'no-referrer',
-        'Retry-After': '5',
-      });
+      return mapAndReportWorkshopHttpFailure(
+        new Error('Artifact consumer authentication is unavailable', { cause: authentication.cause }),
+        'registry', 'authenticate_artifact_download',
+        () => workshopRegistryHttpError('SERVICE_UNAVAILABLE', {
+          'Referrer-Policy': 'no-referrer', 'Retry-After': '5',
+        }),
+        request,
+      );
     }
 
     let admission;
     try {
       admission = await runArtifactDownloadStep('limiter', () => dependencies.limiter.admit(
         authentication.principal.identifier,
-      ));
+      ), { ...input, method, consumerTransport: authentication.principal.transport });
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
         error,
@@ -152,11 +150,11 @@ export function createWorkshopPrivateArtifactHttpHandlers(dependencies: Readonly
         const headers = privateHeaders();
         headers.set('Content-Length', '0');
         headers.set(
-          WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS.sha256,
+          ARTIFACT_RESPONSE_HEADERS.sha256,
           preflight.artifact.sha256,
         );
         headers.set(
-          WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS.byteLength,
+          ARTIFACT_RESPONSE_HEADERS.byteLength,
           String(preflight.artifact.byteLength),
         );
         return new Response(null, { status: 200, headers });

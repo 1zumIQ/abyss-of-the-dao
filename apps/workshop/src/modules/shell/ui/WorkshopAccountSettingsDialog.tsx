@@ -11,28 +11,18 @@ import {
   type ConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
 import {
-  AccountPrivacyDisclosure,
   AccountSettingsDialog,
-  SettingsToggleRow,
   type AccountSettingsDialogProps,
 } from '@daoyuan/ui/account-settings-dialog';
-import { FeedbackStatus } from '@daoyuan/ui/feedback';
-import { ShieldAlert } from 'lucide-react';
+import { useErrorReportingSettingsSection } from '@daoyuan/ui/error-reporting-settings';
 import {
   useCallback,
   useEffect,
-  useId,
   useRef,
   useState,
 } from 'react';
 
-import { readWorkshopBrowserSentryDsn } from '@/platform/observability';
-import {
-  readWorkshopErrorReportingPreference,
-  subscribeWorkshopErrorReportingPreference,
-  writeWorkshopErrorReportingPreference,
-} from '@/platform/observability/client/error-reporting-preference';
-
+import { isWorkshopBrowserReportingAvailable } from '@/platform/observability';
 import {
   normalizeWorkshopReturnTo,
   useWorkshopBrowserAuth,
@@ -47,67 +37,6 @@ export type WorkshopAccountSettingsDialogProps = Readonly<{
   onConsumerAuthorized?(): void;
   onCloseAutoFocus?: AccountSettingsDialogProps['onCloseAutoFocus'];
 }>;
-
-function WorkshopErrorReportingSettings() {
-  const translateCopy = useTranslations(messages);
-  const privacyId = useId();
-  const scopeId = useId();
-  const [preference, setPreference] = useState(() => ({
-    enabled: false,
-    storageAvailable: true,
-  }));
-  const reportingAvailable = readWorkshopBrowserSentryDsn(
-    process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED,
-    process.env.NEXT_PUBLIC_SENTRY_DSN,
-  ) !== null;
-
-  useEffect(() => {
-    const refresh = () => setPreference(readWorkshopErrorReportingPreference());
-    refresh();
-    return subscribeWorkshopErrorReportingPreference(refresh);
-  }, []);
-
-  return (
-    <div className="c-settings-rows">
-      <p>{translateCopy("workshoperrorreportingsettings.whenEnabledYourBrowserAutomaticallySendsDiagnosticsToDaoyuan")}</p>
-      <SettingsToggleRow
-        label={translateCopy("workshoperrorreportingsettings.automaticallySendDiagnostics")}
-        description={translateCopy("workshoperrorreportingsettings.offByDefaultTurningThisOffStopsNewDiagnostics")}
-        aria-describedby={`${privacyId} ${scopeId}`}
-        checked={preference.enabled}
-        disabled={!reportingAvailable && !preference.enabled}
-        onCheckedChange={(enabled) => {
-          writeWorkshopErrorReportingPreference(enabled);
-          setPreference(readWorkshopErrorReportingPreference());
-        }}
-      />
-      <AccountPrivacyDisclosure id={privacyId}>
-        {translateCopy("workshoperrorreportingsettings.diagnosticsIncludeErrorDetailsLocationsAndRuntimeWarningsThey")}
-      </AccountPrivacyDisclosure>
-      <p id={scopeId}>
-        {translateCopy("workshoperrorreportingsettings.thisChoiceIsSavedInThisBrowserCheckIt")}
-      </p>
-      {!reportingAvailable ? (
-        <FeedbackStatus
-          className="justify-start"
-          label={translateCopy("workshoperrorreportingsettings.diagnostics")}
-          tone="info"
-          summary={translateCopy("workshoperrorreportingsettings.diagnosticReportingIsUnavailable")}
-          message={translateCopy("workshoperrorreportingsettings.diagnosticsCannotBeSentRightNowYouCanContinue")}
-        />
-      ) : null}
-      {!preference.storageAvailable ? (
-        <FeedbackStatus
-          className="justify-start"
-          label={translateCopy("workshoperrorreportingsettings.diagnostics")}
-          tone="error"
-          summary={translateCopy("workshoperrorreportingsettings.settingNotSavedReportingStoppedOnThisPage")}
-          message={translateCopy("workshoperrorreportingsettings.theSettingCouldNotBeSavedThisPageHas")}
-        />
-      ) : null}
-    </div>
-  );
-}
 
 export function WorkshopAccountSettingsDialog({
   open,
@@ -211,6 +140,7 @@ export function WorkshopAccountSettingsDialog({
     setLogoutPending(false);
   }
 
+  const errorReportingSection = useErrorReportingSettingsSection(isWorkshopBrowserReportingAvailable());
   const session = snapshot.session;
   const hasDownloadAuthorization = snapshot.consumerAuthorizations.some(
     (authorization) => authorization.consumerPolicyId === WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
@@ -218,14 +148,7 @@ export function WorkshopAccountSettingsDialog({
 
   return (
     <AccountSettingsDialog
-      sections={[{
-        id: 'error-reporting',
-        label: translateCopy("workshoperrorreportingsettings.diagnostics"),
-        icon: <ShieldAlert aria-hidden="true" />,
-        eyebrow: translateCopy("workshoperrorreportingsettings.privacyPreferences"),
-        title: translateCopy("workshoperrorreportingsettings.diagnostics"),
-        content: <WorkshopErrorReportingSettings />,
-      }]}
+      sections={[errorReportingSection]}
       open={open}
       onOpenChange={(nextOpen) => {
         if (!nextOpen) cancelOwnLogin();

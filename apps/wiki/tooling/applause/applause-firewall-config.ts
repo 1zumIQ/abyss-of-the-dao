@@ -10,7 +10,6 @@ import {
 } from '@daoyuan/cloudflare-waf/fingerprint';
 
 export type {
-  FirewallCondition,
   FirewallConfiguration,
   FirewallRule,
   FirewallRuleUpdate,

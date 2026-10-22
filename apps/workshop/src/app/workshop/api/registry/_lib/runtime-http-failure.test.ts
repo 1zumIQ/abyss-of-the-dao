@@ -8,7 +8,7 @@ import { installWorkshopFailureReporter } from '@/platform/observability/server/
 import { enrichWorkshopFailureContext } from '@/platform/observability/server/failure-phase';
 
 import { workshopDownloadRankingRuntimeHandlers } from './download-ranking-runtime-handler';
-import { workshopMaterializedRegistryArtifactHttpHandlers } from './materialized-artifact-runtime-handler';
+import { artifactHttpHandlers } from './materialized-artifact-runtime-handler';
 
 // Fail at the production runtime's first configuration boundary, before any IO.
 vi.mock(import('#workshop/provider/runtime-environment'), async (importOriginal) => ({
@@ -28,13 +28,13 @@ const cases = [
     operation: 'initialize_private_artifact_download',
     method: 'GET',
     cacheControl: 'private, no-store',
-    invoke: (request: Request) => workshopMaterializedRegistryArtifactHttpHandlers.GET(request, Promise.resolve({})),
+    invoke: (request: Request) => artifactHttpHandlers.GET(request, Promise.resolve({})),
   },
   {
     operation: 'initialize_private_artifact_download',
     method: 'HEAD',
     cacheControl: 'private, no-store',
-    invoke: (request: Request) => workshopMaterializedRegistryArtifactHttpHandlers.HEAD(request, Promise.resolve({})),
+    invoke: (request: Request) => artifactHttpHandlers.HEAD(request, Promise.resolve({})),
   },
   {
     operation: 'initialize_download_rankings',
@@ -83,7 +83,7 @@ describe('Registry HTTP bootstrap failure correlation', () => {
     expect(response.status).toBe(503);
     expect(response.body).toBeNull();
     expect(response.headers.get('cache-control')).toBe(cacheControl);
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('retry-after')).toBe('5');
     if (cacheControl === 'private, no-store') {
       expect(response.headers.get('referrer-policy')).toBe('no-referrer');

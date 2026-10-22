@@ -10,7 +10,9 @@ import {
 
 describe('Registry availability governance runtime', () => {
   it('defers database configuration until the first producer operation', () => {
-    const producer = createWorkshopRegistryAvailabilityGovernanceProducer({});
+    const producer = createWorkshopRegistryAvailabilityGovernanceProducer({
+      DAOYUAN_ENVIRONMENT: 'staging',
+    });
 
     expect(() => Reflect.apply(
       producer.prepareCurrentPublisherProfile,

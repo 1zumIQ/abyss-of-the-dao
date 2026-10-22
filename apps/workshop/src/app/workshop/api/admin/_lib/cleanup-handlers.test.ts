@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
-  WorkshopCleanupAdministrationRequestService,
-} from '@/modules/administration/server';
+  WorkshopCleanupAdministration,
+} from '@/modules/administration/server/cleanup/operations';
 
 import { createWorkshopCleanupAdministrationHttpHandlers } from './cleanup-handlers';
 
@@ -32,7 +32,7 @@ function mutationRequest(pathname: string, requestOrigin = origin): Request {
   });
 }
 
-function service(): WorkshopCleanupAdministrationRequestService {
+function service(): WorkshopCleanupAdministration {
   return {
     listUploadCleanup: vi.fn(async () => ({ items: [], nextCursor: null })),
     listPrivateObjectCleanup: vi.fn(async () => ({ items: [], nextCursor: null })),
@@ -61,7 +61,7 @@ function handlers(
   return {
     routeService,
     handlers: createWorkshopCleanupAdministrationHttpHandlers({
-      getRequestService: () => routeService,
+      administration: routeService,
       requirePrimarySession: async () => undefined,
       evaluateMutationRequest: () => ({ ok: true }),
       environment,
@@ -71,15 +71,21 @@ function handlers(
 }
 
 describe('Workshop cleanup administration HTTP handlers', () => {
-  it('runs the browser guard before primary-session and service composition', async () => {
+  it('runs the browser guard before primary-session and service calls', async () => {
     const order: string[] = [];
     const routeService = service();
-    const getRequestService = vi.fn(() => {
-      order.push('service');
-      return routeService;
-    });
+    const reprocess = routeService.reprocessUploadCleanup;
+    const administration = {
+      ...routeService,
+      reprocessUploadCleanup: vi.fn<WorkshopCleanupAdministration['reprocessUploadCleanup']>(
+        (...args) => {
+          order.push('service');
+          return reprocess(...args);
+        },
+      ),
+    };
     const http = createWorkshopCleanupAdministrationHttpHandlers({
-      getRequestService,
+      administration,
       evaluateMutationRequest: () => {
         order.push('browser');
         return { ok: true };
@@ -98,7 +104,7 @@ describe('Workshop cleanup administration HTTP handlers', () => {
 
     order.length = 0;
     const denied = createWorkshopCleanupAdministrationHttpHandlers({
-      getRequestService,
+      administration,
       evaluateMutationRequest: () => {
         order.push('browser');
         return { ok: false, reason: 'ORIGIN_FORBIDDEN' };

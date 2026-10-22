@@ -4,7 +4,9 @@ import { messages } from './messages';
 import type { Route } from 'next';
 
 import {
+  authoringModeSection,
   workshopDraftEditorPath,
+  type WorkshopAuthoringMode,
   type WorkshopDraftEditorSection,
 } from '@/modules/authoring/domain';
 import type { ValidationLocatorV1 } from '@/modules/content/domain';
@@ -16,62 +18,65 @@ export const createDlcPath = '/workshop/create/dlc' as Route;
 
 export type DraftEditorSection = WorkshopDraftEditorSection;
 
+type EditorSectionGroupKey = 'content' | 'assets' | 'publish' | 'create';
+
 export type DraftEditorSectionDescriptor = Readonly<{
   id: DraftEditorSection;
   label: string;
-  group: string;
+  group: EditorSectionGroupKey;
   /** Sections whose edits and findings are presented at this destination. */
   statusSections?: readonly DraftEditorSection[];
 }>;
 
-/** Canonical editor sections in sidebar order, grouped for navigation. */
-export const EDITOR_SECTIONS: readonly DraftEditorSectionDescriptor[] = [
-  { id: 'basic', label: "Basic information", group: "Content" },
-  { id: 'entries', label: "Content entries", group: "Content" },
-  { id: 'opening-presets', label: "Opening presets", group: "Content" },
-  { id: 'readme', label: 'README', group: "Content" },
-  { id: 'assets', label: "Images and styles", group: "Assets" },
-  { id: 'relations', label: "Dependencies and conflicts", group: "Publish" },
-  { id: 'release', label: "Versions and submission", group: "Publish" },
-];
-
-export const EDITOR_SECTION_GROUPS: readonly Readonly<{
+export type DraftEditorSectionGroup = Readonly<{
+  key: EditorSectionGroupKey;
   label: string;
   sections: readonly DraftEditorSectionDescriptor[];
-}>[] = ["Content", "Assets", "Publish"].map((label) => ({
-  label,
-  sections: EDITOR_SECTIONS.filter((section) => section.group === label),
-}));
+}>;
 
-export const CHARACTER_EDITOR_SECTION_GROUPS: typeof EDITOR_SECTION_GROUPS = [
-  { label: "Create", sections: [
-    { id: 'basic', label: "Character content", group: "Create", statusSections: ['basic', 'entries', 'assets'] },
-    { id: 'release', label: "Versions and submission", group: "Create" },
-  ] },
+/** Canonical editor sections in sidebar order, grouped for navigation. */
+export const EDITOR_SECTIONS: readonly DraftEditorSectionDescriptor[] = [
+  { id: 'basic', label: "Basic information", group: 'content' },
+  { id: 'entries', label: "Content entries", group: 'content' },
+  { id: 'opening-presets', label: "Opening presets", group: 'content' },
+  { id: 'readme', label: 'README', group: 'content' },
+  { id: 'assets', label: "Images and styles", group: 'assets' },
+  { id: 'relations', label: "Dependencies and conflicts", group: 'publish' },
+  { id: 'release', label: "Versions and submission", group: 'publish' },
 ];
 
 export function getEditorSections(locale: Locale = DEFAULT_LOCALE): readonly DraftEditorSectionDescriptor[] {
   return EDITOR_SECTIONS.map((section) => ({
     ...section,
     label: translate(messages, locale, `route.${section.id}`),
-    group: translate(messages, locale, section.group === 'Content' ? 'group.content' : section.group === 'Assets' ? 'group.assets' : 'group.publish'),
   }));
 }
 
-export function getEditorSectionGroups(locale: Locale = DEFAULT_LOCALE, mode: 'full' | 'single_character' = 'full'): typeof EDITOR_SECTION_GROUPS {
+/** Navigation groups for the sections a draft's authoring mode shows. */
+export function getEditorSectionGroups(
+  locale: Locale = DEFAULT_LOCALE,
+  mode: WorkshopAuthoringMode = 'full',
+): readonly DraftEditorSectionGroup[] {
+  const sections = getEditorSections(locale).filter(({ id }) => authoringModeSection(mode, id) === id);
   if (mode === 'single_character') {
-    const group = translate(messages, locale, 'group.create');
-    return [{ label: group, sections: CHARACTER_EDITOR_SECTION_GROUPS[0]!.sections.map((section) => ({
-      ...section,
-      label: translate(messages, locale, section.id === 'basic' ? 'route.character' : `route.${section.id}`),
-      group,
-    })) }];
+    return [{
+      key: 'create',
+      label: translate(messages, locale, 'group.create'),
+      sections: sections.map((section) => (section.id === 'basic'
+        ? {
+          ...section,
+          label: translate(messages, locale, 'route.character'),
+          group: 'create',
+          statusSections: ['basic', 'entries', 'assets'],
+        }
+        : { ...section, group: 'create' })),
+    }];
   }
-  const sections = getEditorSections(locale);
-  return ['group.content', 'group.assets', 'group.publish'].map((key) => {
-    const label = translate(messages, locale, key as 'group.content' | 'group.assets' | 'group.publish');
-    return { label, sections: sections.filter((section) => section.group === label) };
-  });
+  return (['content', 'assets', 'publish'] as const).map((key) => ({
+    key,
+    label: translate(messages, locale, `group.${key}`),
+    sections: sections.filter(({ group }) => group === key),
+  }));
 }
 
 export function draftEditorPath(draftId: string, section: DraftEditorSection): Route {

@@ -1,7 +1,6 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -10,7 +9,7 @@ import { sha256Schema } from '@/modules/content/domain';
 import {
   packageIdSchemaV1,
   resolutionNodeIdSchemaV1,
-} from '@/modules/resolution/domain';
+} from '@/modules/resolution/domain/contracts';
 
 import {
   MAX_REGISTRY_CURSOR_CHARS,
@@ -20,8 +19,8 @@ import {
 } from './contracts';
 import { WorkshopRegistryError } from './errors';
 
-export const PackageListCursorSchemaVersion = 1 as const;
-export const RegistryTargetsCursorSchemaVersion = 1 as const;
+const PackageListCursorSchemaVersion = 1 as const;
+const RegistryTargetsCursorSchemaVersion = 1 as const;
 
 const utf8Encoder = new TextEncoder();
 const utf8Decoder = new TextDecoder('utf-8', {
@@ -30,56 +29,42 @@ const utf8Decoder = new TextDecoder('utf-8', {
 });
 const cursorJsonRootSchema = z.record(z.string(), z.json());
 
-export const packageListCursorPositionSchemaV1 = z.strictObject({
+const packageListCursorPositionSchemaV1 = z.strictObject({
   latestPublishedAt: z.iso.datetime({ offset: true }),
   packageId: packageIdSchemaV1,
 });
 
-export const packageListCursorScopeSchemaV1 = z.object({
+const packageListCursorScopeSchemaV1 = z.object({
   ...packageListQueryScopeSchemaV1.shape,
   publisherId: publisherIdSchema.nullable().default(null),
 });
 
-export const packageListCursorDataSchemaV1 = z.object({
+const packageListCursorDataSchemaV1 = z.object({
   ...packageListCursorPositionSchemaV1.shape,
   queryFingerprint: sha256Schema,
 });
 
-export const packageListCursorEnvelopeSchemaV1 = createEnvelopeSchema(
-  PackageListCursorSchemaVersion,
-  packageListCursorDataSchemaV1,
-);
-
-export const packageListCursorCodec = createVersionedEnvelopeCodec({
+export const packageListCursorCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: PackageListCursorSchemaVersion,
   dataSchema: packageListCursorDataSchemaV1,
-  persistedSchema: packageListCursorEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
-export const registryTargetsCursorPositionSchemaV1 = z.strictObject({
+const registryTargetsCursorPositionSchemaV1 = z.strictObject({
   targetId: resolutionNodeIdSchemaV1,
 });
 
-export const registryTargetsCursorScopeSchemaV1 = z.object({
+const registryTargetsCursorScopeSchemaV1 = z.object({
   query: registryTargetSearchQuerySchemaV1,
 });
 
-export const registryTargetsCursorDataSchemaV1 = z.object({
+const registryTargetsCursorDataSchemaV1 = z.object({
   ...registryTargetsCursorPositionSchemaV1.shape,
   queryFingerprint: sha256Schema,
 });
 
-export const registryTargetsCursorEnvelopeSchemaV1 = createEnvelopeSchema(
-  RegistryTargetsCursorSchemaVersion,
-  registryTargetsCursorDataSchemaV1,
-);
-
-export const registryTargetsCursorCodec = createVersionedEnvelopeCodec({
+export const registryTargetsCursorCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: RegistryTargetsCursorSchemaVersion,
   dataSchema: registryTargetsCursorDataSchemaV1,
-  persistedSchema: registryTargetsCursorEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
 function encodeBase64Url(bytes: Uint8Array): string {
@@ -253,19 +238,15 @@ export async function decodeRegistryTargetsCursor(
   }
 }
 
-export type PackageListCursorPositionV1 = z.infer<
+type PackageListCursorPositionV1 = z.infer<
   typeof packageListCursorPositionSchemaV1
 >;
-export type PackageListCursorDataV1 = z.infer<typeof packageListCursorDataSchemaV1>;
-export type PackageListCursorScopeInputV1 = z.input<
+type PackageListCursorScopeInputV1 = z.input<
   typeof packageListCursorScopeSchemaV1
 >;
-export type RegistryTargetsCursorPositionV1 = z.infer<
+type RegistryTargetsCursorPositionV1 = z.infer<
   typeof registryTargetsCursorPositionSchemaV1
 >;
-export type RegistryTargetsCursorDataV1 = z.infer<
-  typeof registryTargetsCursorDataSchemaV1
->;
-export type RegistryTargetsCursorScopeInputV1 = z.input<
+type RegistryTargetsCursorScopeInputV1 = z.input<
   typeof registryTargetsCursorScopeSchemaV1
 >;

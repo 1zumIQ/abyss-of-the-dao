@@ -6,9 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   cardManifestAdministrationResponseCodec,
 } from '@/modules/administration/domain';
-import {
-  readCardManifestAdministrationView,
-} from '@/modules/administration/server';
+import { readCardManifestAdministrationView } from '@/modules/administration/server/card-manifest';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 
 import { createWorkshopCardManifestAdminHttpHandlers } from './handlers';

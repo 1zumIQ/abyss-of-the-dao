@@ -18,16 +18,13 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md"],
       "env": ["CI", "NODE_ENV", "SOURCE_DATE_EPOCH", "VERCEL_ENV"],
       "passThroughEnv": [
         "APPLAUSE_ALLOWED_ORIGINS",
         "APPLAUSE_IP_HMAC_SECRET",
         "BLOB_STORE_ID",
         "BLOB_WEBHOOK_PUBLIC_KEY",
-        "BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN",
-        "BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN",
-        "BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN",
-        "BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN",
         "CRON_SECRET",
         "DAOYUAN_AUTH_ORIGIN",
         "DAOYUAN_AUTH_SESSION_SECRET",
@@ -47,6 +44,7 @@
         "KV_REST_API_TOKEN",
         "KV_REST_API_URL",
         "KV_URL",
+        "NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED",
         "NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED",
         "NEXT_PUBLIC_SENTRY_DSN",
         "OG_FONT_CDN_BASE_URL",
@@ -60,7 +58,6 @@
         ".next/**",
         "!.next/cache/**",
         "!.next/dev/**",
-        "src/app/.well-known/workflow/**",
         "dist/**",
         "generated/**",
         "public/scripts/*/latest/**"
@@ -68,11 +65,13 @@
     },
     "build:data": {
       "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md"],
       "env": ["CI", "NODE_ENV", "SOURCE_DATE_EPOCH"],
       "outputs": ["generated/**"]
     },
     "build:script": {
       "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/.claude/**", "!**/AGENTS.md", "!**/CLAUDE.md", "!**/README.md"],
       "env": [
         "CI",
         "DAOYUAN_SENTRY_SOURCE_MAPS",
@@ -109,13 +108,10 @@
         "DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN",
         "DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY",
         "DAOYUAN_WORKSHOP_SENTRY_ENABLED",
-        "BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN",
-        "BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN",
-        "BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN",
-        "BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN",
         "CRON_SECRET",
         "DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET",
         "NEXT_PUBLIC_CANONICAL_ORIGIN",
+        "NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED",
         "NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED",
         "NEXT_PUBLIC_LEGACY_ORIGINS",
         "NEXT_PUBLIC_SCRIPT_APP_ORIGIN",
@@ -154,13 +150,10 @@
         "DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN",
         "DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY",
         "DAOYUAN_WORKSHOP_SENTRY_ENABLED",
-        "BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN",
-        "BLOB_PRIVATE_WORKSHOP_READ_WRITE_TOKEN",
-        "BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN",
-        "BLOB_PUBLIC_WORKSHOP_READ_WRITE_TOKEN",
         "CRON_SECRET",
         "DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET",
         "NEXT_PUBLIC_CANONICAL_ORIGIN",
+        "NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED",
         "NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED",
         "NEXT_PUBLIC_LEGACY_ORIGINS",
         "NEXT_PUBLIC_SCRIPT_APP_ORIGIN",
@@ -179,14 +172,42 @@
       ],
       "persistent": true
     },
+    "transit": {
+      "dependsOn": ["^transit"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/.claude/**",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/README.md",
+        "!**/__fixtures__/**",
+        "!**/__tests__/**",
+        "!**/*.test.*",
+        "!**/*.spec.*",
+        "!tests/**",
+        "!turbo.json",
+        "!vitest*.config.*"
+      ]
+    },
     "lint": {
-      "dependsOn": ["^lint"],
+      "dependsOn": ["transit"],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!**/.claude/**",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/README.md",
         "$TURBO_ROOT$/eslint.config.mjs",
         "$TURBO_ROOT$/tooling/verification/eslint.config.mjs",
-        "$TURBO_ROOT$/tooling/verification/module-boundaries/**",
+        "$TURBO_ROOT$/tooling/verification/module-boundaries/config.ts",
+        "$TURBO_ROOT$/tooling/verification/module-boundaries/app-entries.ts",
+        "$TURBO_ROOT$/tooling/verification/module-boundaries/entry-selection.ts",
+        "$TURBO_ROOT$/tooling/verification/module-boundaries/package-entries.ts",
+        "$TURBO_ROOT$/tooling/verification/module-boundaries/resolver.ts",
+        "$TURBO_ROOT$/tooling/verification/module-boundaries/eslint-plugin.mjs",
+        "$TURBO_ROOT$/tooling/verification/error-causes/eslint-plugin.mjs",
+        "$TURBO_ROOT$/tooling/verification/module-boundaries/import-policy.ts",
         "$TURBO_ROOT$/tsconfig.json",
         "$TURBO_ROOT$/apps/*/package.json",
         "$TURBO_ROOT$/packages/*/package.json",
@@ -196,18 +217,26 @@
       ]
     },
     "typecheck": {
-      "dependsOn": ["^typecheck"],
+      "dependsOn": ["transit"],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!**/.claude/**",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/README.md",
         "$TURBO_ROOT$/packages/config/tsconfig/**"
       ]
     },
     "test:unit": {
-      "dependsOn": ["^typecheck"],
+      "dependsOn": ["transit"],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
+        "!**/.claude/**",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/README.md",
         "$TURBO_ROOT$/packages/config/testing/**"
       ]
     },

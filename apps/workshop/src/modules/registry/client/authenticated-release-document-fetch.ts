@@ -11,8 +11,8 @@ export type WorkshopConsumerReleaseDocumentFetch =
   WorkshopAuthenticatedResourceFetch;
 
 export class WorkshopConsumerReleaseDocumentReadError extends Error {
-  constructor() {
-    super('Workshop ReleaseDocument could not be read safely');
+  constructor(options?: ErrorOptions) {
+    super('Workshop ReleaseDocument could not be read safely', options);
     this.name = 'WorkshopConsumerReleaseDocumentReadError';
   }
 }
@@ -45,6 +45,6 @@ export async function fetchAuthenticatedReleaseDocumentBytes(
   } catch (error) {
     if (options.signal.aborted) throw error;
     if (error instanceof WorkshopConsumerReleaseDocumentReadError) throw error;
-    throw new WorkshopConsumerReleaseDocumentReadError();
+    throw new WorkshopConsumerReleaseDocumentReadError({ cause: error });
   }
 }

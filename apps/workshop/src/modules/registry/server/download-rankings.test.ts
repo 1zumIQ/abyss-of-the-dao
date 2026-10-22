@@ -13,7 +13,7 @@ import {
   DOWNLOAD_RANKING_MAX_SHARED_AGE_SECONDS,
   createDownloadRankingService,
 } from './download-rankings';
-import type { MaterializedRegistrySnapshot } from './materialized-registry-reader';
+import type { MaterializedRegistrySnapshot } from './materialized/registry-reader';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const alphaPackageId = `mod:${publisherId}.alpha`;
@@ -314,7 +314,8 @@ describe('download ranking service', () => {
   });
 
   it.each([
-    ['fresh at the last admitted millisecond', 10_999, false, 0],
+    ['fresh at the last whole shared second', 10_000, false, 1],
+    ['inside the final partial shared second', 10_500, true, 0],
     ['at the four-second safety headroom', 11_000, true, 0],
     ['at the complete authority budget', 15_000, true, 0],
     ['future authority timestamp', -1, true, 11],

@@ -33,8 +33,9 @@ import {
 import type {
   EditorTextPosition,
   WorkshopAuthoringAssetDescriptorV1,
+  WorkshopAuthoringMode,
 } from '@/modules/authoring/domain';
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+import { HelpHint } from '@/modules/shell/ui/HelpHint';
 
 import {
   WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
@@ -97,11 +98,11 @@ function AdvancedFieldCopy({ controlId, field, label }: Readonly<{
     <div className="c-entries-advanced-field__copy">
       <div className="c-entries-field-label-row">
         <FieldLabel htmlFor={controlId}>{label}</FieldLabel>
-        <WorkshopHelpHint label={label} size="compact">
+        <HelpHint label={label} size="compact">
           <span className="c-entries-field-meta">{metadata.meaning}</span>
           <span className="c-entries-field-meta__range">{metadata.validRange}</span>
           <span className="c-entries-field-meta__range">{translateCopy("advancedfieldcopy.default", { value1: metadata.defaultValue })}</span>
-        </WorkshopHelpHint>
+        </HelpHint>
       </div>
     </div>
   );
@@ -513,7 +514,7 @@ function AdvancedSettingsGroup({ children, description, extension, fields, title
 export interface WorldbookFieldsProps {
   assets?: readonly WorkshopAuthoringAssetDescriptorV1[];
   content: WorldbookDraft;
-  variant?: 'full' | 'single_character';
+  variant?: WorkshopAuthoringMode;
   disabled: boolean;
   idPrefix: string;
   onChange: (content: WorldbookDraft) => void;
@@ -570,7 +571,7 @@ export const WorldbookFields = forwardRef<
         <Field>
           <div className="c-entries-field-label-row">
             <FieldLabel htmlFor={`${idPrefix}-keys`}>{translateCopy("worldbookfields.primaryKeywords")}</FieldLabel>
-            <WorkshopHelpHint label={translateCopy("worldbookfields.primaryKeywords")} size="compact">{translateCopy("worldbookfields.activateWhenAnyPrimaryKeywordMatches")}</WorkshopHelpHint>
+            <HelpHint label={translateCopy("worldbookfields.primaryKeywords")} size="compact">{translateCopy("worldbookfields.activateWhenAnyPrimaryKeywordMatches")}</HelpHint>
           </div>
           <KeywordChips
             id={`${idPrefix}-keys`}
@@ -582,7 +583,7 @@ export const WorldbookFields = forwardRef<
         {variant === 'full' ? <Field>
           <div className="c-entries-field-label-row">
             <FieldLabel htmlFor={`${idPrefix}-secondary-keys`}>{translateCopy("worldbookfields.secondaryKeywords")}</FieldLabel>
-            <WorkshopHelpHint label={translateCopy("worldbookfields.secondaryKeywords")} size="compact">{translateCopy("worldbookfields.participateInCombinedMatchingWhenSelectiveMatchingIsEnabled")}</WorkshopHelpHint>
+            <HelpHint label={translateCopy("worldbookfields.secondaryKeywords")} size="compact">{translateCopy("worldbookfields.participateInCombinedMatchingWhenSelectiveMatchingIsEnabled")}</HelpHint>
           </div>
           <KeywordChips
             id={`${idPrefix}-secondary-keys`}
@@ -648,7 +649,7 @@ export const WorldbookFields = forwardRef<
         <Field className="c-entries-fields__position">
           <div className="c-entries-field-label-row">
             <FieldLabel htmlFor={`${idPrefix}-position`}>{translateCopy("worldbookfields.insertionPosition")}</FieldLabel>
-            <WorkshopHelpHint label={translateCopy("worldbookfields.insertionPosition")} size="compact">{translateCopy("worldbookfields.chooseWhereToInsertThisContentInTheConversation")}</WorkshopHelpHint>
+            <HelpHint label={translateCopy("worldbookfields.insertionPosition")} size="compact">{translateCopy("worldbookfields.chooseWhereToInsertThisContentInTheConversation")}</HelpHint>
           </div>
           <Select
             value={String(extension.position)}

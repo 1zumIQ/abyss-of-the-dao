@@ -3,21 +3,13 @@ import {
   cleanModalRoutePath,
   parseCanonicalModalRoute,
 } from '@/modules/catalog/modal/routes';
+import { GALLERY_FILTER_KEYS } from './gallery-filter-search-params';
 
 export type GalleryModalRouteScope = {
   backgroundSearch?: string;
 };
 
-const GALLERY_BACKGROUND_QUERY_KEYS = new Set([
-  'q',
-  'gender',
-  'world',
-  'realm',
-  'affiliation',
-  'favorites',
-  'sort',
-  'searchMode',
-]);
+const GALLERY_BACKGROUND_QUERY_KEYS = new Set<string>(GALLERY_FILTER_KEYS);
 
 export function buildGalleryModalBackgroundSearch(
   search: string | URLSearchParams | undefined,

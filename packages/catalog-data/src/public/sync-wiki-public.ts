@@ -13,7 +13,7 @@ const searchAssetTargetRoots = [
 ] as const;
 const materializeSearchAssets = process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER !== 'vercel';
 
-export function syncWikiPublicCatalogArtifacts(): void {
+function syncWikiPublicCatalogArtifacts(): void {
   if (!fs.existsSync(sourcePath)) {
     throw new Error('Catalog public artifacts are missing. Run pnpm build:data first.');
   }

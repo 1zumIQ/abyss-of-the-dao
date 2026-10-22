@@ -1,8 +1,7 @@
 import 'server-only';
 
 import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
@@ -12,9 +11,9 @@ import type {
   RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain';
 
-export const RegistryPublicationFailureSchemaVersion = 1 as const;
+const RegistryPublicationFailureSchemaVersion = 1 as const;
 
-export const registryPublicationFailureDataSchemaV1 = z.object({
+const registryPublicationFailureDataSchemaV1 = z.object({
   code: z.string().trim().min(1).max(96).regex(/^[A-Z][A-Z0-9_]*$/u),
   phase: z.enum([
     'prepare',
@@ -27,27 +26,17 @@ export const registryPublicationFailureDataSchemaV1 = z.object({
   retryable: z.boolean(),
 });
 
-export const registryPublicationFailureEnvelopeSchemaV1 = createEnvelopeSchema(
-  RegistryPublicationFailureSchemaVersion,
-  registryPublicationFailureDataSchemaV1,
-);
-
 /**
  * Registry failures are durable operational facts. Writers always emit V1;
  * readers reject unknown future versions while allowing additive V1 fields.
  */
-export const registryPublicationFailureCodec = createVersionedEnvelopeCodec({
+export const registryPublicationFailureCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: RegistryPublicationFailureSchemaVersion,
   dataSchema: registryPublicationFailureDataSchemaV1,
-  persistedSchema: registryPublicationFailureEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
 
-export type RegistryPublicationFailureDataV1 = z.infer<
+type RegistryPublicationFailureDataV1 = z.infer<
   typeof registryPublicationFailureDataSchemaV1
->;
-export type RegistryPublicationFailureEnvelopeV1 = z.infer<
-  typeof registryPublicationFailureEnvelopeSchemaV1
 >;
 
 export type RegistryPublicationEnvironment = 'preview' | 'production';
@@ -60,20 +49,20 @@ export type RegistryPublicationRequestKind =
   | 'publisher_profile_changed'
   | 'card_manifests_changed'
   | 'snapshot_renewal';
-export type RegistryPublicationRequestStatus =
+type RegistryPublicationRequestStatus =
   | 'pending'
   | 'running'
   | 'failed'
   | 'succeeded';
-export type RegistryPublicationObjectKind = 'index' | 'release_document' | 'opening_directory';
-export type RegistryPublicationObjectStatus = 'planned' | 'written' | 'verified';
-export type RegistryPublicationSnapshotStatus =
+type RegistryPublicationObjectKind = 'index' | 'release_document' | 'opening_directory';
+type RegistryPublicationObjectStatus = 'planned' | 'written' | 'verified';
+type RegistryPublicationSnapshotStatus =
   | 'building'
   | 'ready'
   | 'published'
   | 'failed';
 
-export type RegistryPublicationPersistenceErrorCode =
+type RegistryPublicationPersistenceErrorCode =
   | 'invalid_input'
   | 'not_found'
   | 'fence_lost'
@@ -434,26 +423,8 @@ export type RegistryPackageWithdrawalReservationRead =
     requestId: string;
     requestStatus: RegistryPublicationRequestStatus;
     snapshotStatus: RegistryPublicationSnapshotStatus | null;
+    cause?: unknown;
   }>;
-
-/**
- * Transaction-scoped package withdrawal fence owned by Registry publication.
- *
- * Callers must enter through their normal identity/profile transaction first.
- * The implementation then follows package -> ReleasePublication -> Registry
- * request -> snapshot lock order, matching finalization so a source
- * reservation cannot appear after moderation has checked it.
- */
-export type RegistryPackageWithdrawalReservationPersistence<Transaction> = Readonly<{
-  lockPackageWithdrawalReservation(
-    transaction: Transaction,
-    input: Readonly<{
-      packageRecordId: string;
-      environment: RegistryPublicationEnvironment;
-      trustDomain: RegistryPublicationEnvironment;
-    }>,
-  ): Promise<RegistryPackageWithdrawalReservationRead>;
-}>;
 
 /**
  * Transaction-scoped persistence port. Callers own transaction boundaries;
@@ -565,6 +536,14 @@ export interface RegistryPublicationPersistence<Transaction> {
       environment: RegistryPublicationEnvironment;
     }>,
   ): Promise<RegistryReleasePackageProjectionRead | null>;
+  /**
+   * Transaction-scoped package withdrawal fence owned by Registry publication.
+   *
+   * Callers must enter through their normal identity/profile transaction first.
+   * The implementation then follows package -> ReleasePublication -> Registry
+   * request -> snapshot lock order, matching finalization so a source
+   * reservation cannot appear after moderation has checked it.
+   */
   lockPackageWithdrawalReservation(
     transaction: Transaction,
     input: Readonly<{

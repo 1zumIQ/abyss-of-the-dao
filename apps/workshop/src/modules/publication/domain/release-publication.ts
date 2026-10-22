@@ -12,6 +12,4 @@ export const releasePublicationStatusSchema = z.enum([
   'failed',
   'succeeded',
 ]);
-
-export type ReleasePublicationId = z.infer<typeof releasePublicationIdSchema>;
 export type ReleasePublicationStatus = z.infer<typeof releasePublicationStatusSchema>;

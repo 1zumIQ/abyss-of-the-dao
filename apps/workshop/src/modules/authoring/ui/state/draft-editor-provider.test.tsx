@@ -125,7 +125,7 @@ function LifecycleSubmitProbe() {
       <output>
         {lifecycle.editor.stage}:{String(lifecycle.editor.draft.frozen)}
       </output>
-      <button type="button" onClick={() => lifecycle.applySubmittedDraft(submittedOutcome)}>
+      <button type="button" onClick={() => lifecycle.applyReleaseCommand({ command: 'submit_draft', outcome: submittedOutcome })}>
         apply submission
       </button>
     </>

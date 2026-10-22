@@ -18,10 +18,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ENVIRONMENT, MemoryReplayPort, NOW, createRequest } from '../../../../tooling/testing/artifact-dpop-fixture';
 
-import {
-  WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
-  WorkshopIdentityKeyIndependenceError,
-} from './index';
+import { WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES } from './index';
+import { WorkshopIdentityKeyIndependenceError } from './key-invariants';
 import {
   WorkshopIdentityKeyConfigurationError,
   type WorkshopIdentityKeyConfig,
@@ -42,6 +40,8 @@ import {
   createWorkshopRequestIdentity,
   hasWorkshopPrimarySession,
   hasWorkshopSession,
+  rejectMissingWorkshopActor,
+  runCommittedWorkshopMutation,
 } from './request-actor';
 
 const actor: WorkshopActor = {
@@ -68,7 +68,7 @@ function environment(
   lookupSecret = Buffer.alloc(32, 1),
 ): Readonly<Record<string, string>> {
   return {
-    VERCEL_ENV: 'development',
+    DAOYUAN_ENVIRONMENT: 'development',
     DAOYUAN_AUTH_SESSION_SECRET: sessionSecret.toString('base64'),
     [WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES.discordSubjectKeyring]: JSON.stringify({
       schemaVersion: 1,
@@ -426,7 +426,7 @@ describe('Workshop request identity composition', () => {
       new Request('http://127.0.0.1:3001/workshop/api/drafts'),
       async () => commitWorkshopProfileMutation('unused'),
       {
-        VERCEL_ENV: 'development',
+        DAOYUAN_ENVIRONMENT: 'development',
         DAOYUAN_AUTH_SESSION_SECRET: sessionSecret.toString('base64'),
       },
     )).rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED' });
@@ -487,7 +487,7 @@ describe('Workshop request identity composition', () => {
     const requestIdentity = createWorkshopRequestIdentity(fake.service);
 
     const result = requestIdentity.readActor(request, {
-      VERCEL_ENV: configEnvironment.VERCEL_ENV,
+      DAOYUAN_ENVIRONMENT: configEnvironment.DAOYUAN_ENVIRONMENT,
       DAOYUAN_AUTH_SESSION_SECRET: configEnvironment.DAOYUAN_AUTH_SESSION_SECRET,
     });
     await expect(result).rejects.toBeInstanceOf(WorkshopIdentityKeyConfigurationError);
@@ -498,5 +498,57 @@ describe('Workshop request identity composition', () => {
       code: 'WORKSHOP_IDENTITY_KEY_CONFIGURATION_INVALID',
     });
     expect(fake.readActor).not.toHaveBeenCalled();
+  });
+});
+
+describe('Workshop request actor helpers', () => {
+  const request = new Request('https://daoyuan.example/workshop/api/example');
+  const transaction = Object.freeze({ name: 'transaction' });
+
+  function mutationIdentity() {
+    const decisions: unknown[] = [];
+    return {
+      decisions,
+      identity: {
+        async withMutationActor<Result>(
+          _request: Request,
+          mutation: WorkshopProfileMutation<typeof transaction, Result>,
+        ): Promise<WorkshopIdentityMutationOutcome<Result>> {
+          const decision = await mutation(actor, transaction);
+          decisions.push(decision);
+          if (decision.status !== 'commit') throw decision.error;
+          return { actor, created: false, lookupKeyRotated: false, result: decision.value };
+        },
+      },
+    };
+  }
+
+  it('commits the mutation result and returns it', async () => {
+    const { decisions, identity } = mutationIdentity();
+    const mutation = vi.fn(async () => 'saved');
+
+    await expect(runCommittedWorkshopMutation(identity, request, mutation))
+      .resolves.toBe('saved');
+    expect(mutation).toHaveBeenCalledWith(actor, transaction);
+    expect(decisions).toEqual([{ status: 'commit', value: 'saved' }]);
+  });
+
+  it('commits nothing when the mutation throws', async () => {
+    const { decisions, identity } = mutationIdentity();
+    const failure = new Error('write failed');
+
+    await expect(runCommittedWorkshopMutation(identity, request, async () => {
+      throw failure;
+    })).rejects.toBe(failure);
+    expect(decisions).toEqual([]);
+  });
+
+  it('forbids a verified session and asks anyone else to sign in', async () => {
+    const denials = { authenticationRequired: 'Sign in first', forbidden: 'Not allowed' };
+
+    await expect(rejectMissingWorkshopActor(request, denials, {}, async () => true))
+      .rejects.toMatchObject({ code: 'FORBIDDEN', message: 'Not allowed' });
+    await expect(rejectMissingWorkshopActor(request, denials, {}, async () => false))
+      .rejects.toMatchObject({ code: 'AUTHENTICATION_REQUIRED', message: 'Sign in first' });
   });
 });

@@ -62,8 +62,8 @@ export function deriveTavernWorldbookImportDisplayName(comment: string): string 
   return comment.trim();
 }
 
-export type TavernJsonImportFormat = 'worldbook' | 'regex-single' | 'regex-batch';
-export type TavernJsonImportIssueCode =
+type TavernJsonImportFormat = 'worldbook' | 'regex-single' | 'regex-batch';
+type TavernJsonImportIssueCode =
   | 'collection-empty'
   | 'collection-too-large'
   | 'compatibility-conversion'
@@ -80,7 +80,7 @@ export type TavernJsonImportIssueCode =
   | 'unsupported-field'
   | 'unsupported-root';
 
-export type TavernJsonImportIssue = Readonly<{
+type TavernJsonImportIssue = Readonly<{
   severity: 'error' | 'warning';
   code: TavernJsonImportIssueCode;
   path: string;
@@ -100,7 +100,7 @@ export type TavernJsonImportPreview = Readonly<{
   canImport: boolean;
 }>;
 
-export type TavernJsonImportParseOptions = Readonly<{
+type TavernJsonImportParseOptions = Readonly<{
   mode: TavernJsonImportModeV1;
   existingEntries: readonly TavernJsonImportExistingEntry[];
 }>;

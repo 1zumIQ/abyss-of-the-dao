@@ -23,6 +23,7 @@ export function cloudflareWorkflowInstanceId(
   return instanceId;
 }
 
+/** Each validation dispatch gets its own instance under the run's prefix. */
 export function cloudflareValidationWorkflowInstanceId(
   validationRunId: string,
   dispatchId: string,
@@ -31,4 +32,11 @@ export function cloudflareValidationWorkflowInstanceId(
     'validation',
     `${validationRunId}-${dispatchId}`,
   );
+}
+
+export function isCloudflareValidationWorkflowInstanceOf(
+  workflowRunId: string,
+  validationRunId: string,
+): boolean {
+  return workflowRunId.startsWith(`validation-${validationRunId}-`);
 }

@@ -4,14 +4,13 @@ import { dirname } from 'node:path';
 
 import { z } from 'zod';
 
-import { platformProviderSchema } from '@daoyuan/schema/platform-provider';
-
-export const workshopPlatformProviderSchema = platformProviderSchema;
+/** Cloudflare is Workshop's only platform; the explicit argument stays fail-closed. */
+const workshopPlatformProviderSchema = z.enum(['cloudflare']);
 export const workshopDeploymentTargetSchema = z.enum([
   'preview',
   'production',
 ]);
-export const workshopDeploymentActionSchema = z.enum([
+const workshopDeploymentActionSchema = z.enum([
   'build',
   'prepare',
   'publish',
@@ -25,7 +24,7 @@ export type WorkshopPlatformProvider = z.infer<
 export type WorkshopDeploymentTarget = z.infer<
   typeof workshopDeploymentTargetSchema
 >;
-export type WorkshopDeploymentAction = z.infer<
+type WorkshopDeploymentAction = z.infer<
   typeof workshopDeploymentActionSchema
 >;
 
@@ -40,7 +39,7 @@ export type WorkshopCommandOptions = Readonly<{
   environment: NodeJS.ProcessEnv;
 }>;
 
-export type WorkshopCommandRunner = (
+type WorkshopCommandRunner = (
   command: string,
   arguments_: readonly string[],
   options: WorkshopCommandOptions,

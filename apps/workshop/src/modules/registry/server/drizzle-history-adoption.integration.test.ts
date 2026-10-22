@@ -45,15 +45,15 @@ import {
   createDrizzleRegistryPublicationPersistence,
 } from './publication/drizzle-persistence';
 import {
-  createDrizzleRegistryHistoryAdoptionPersistence,
+  createDrizzleHistoryAdoptionPersistence,
 } from './drizzle-history-adoption';
 import {
-  createWorkshopRegistryHistoryAdoptionService,
+  createHistoryAdoptionService,
   WorkshopRegistryHistoryAdoptionError,
-  type WorkshopRegistryHistoryAdoptionCandidate,
+  type HistoryAdoptionCandidate,
 } from './history-adoption';
 import {
-  createWorkshopRegistryHistoryAdoptionSource,
+  createHistoryAdoptionSource,
 } from '../../../../tooling/registry/history-adoption-source';
 
 const ids = {
@@ -138,7 +138,7 @@ function base64Url(bytes: Uint8Array): string {
 async function sourceFixture(
   packages: readonly unknown[] = [],
   options: Readonly<{version?: 1 | 2; directoryInput?: unknown; corruptDirectory?: boolean; invalidDirectoryMetadata?: boolean}> = {},
-): Promise<ReturnType<typeof createWorkshopRegistryHistoryAdoptionSource>> {
+): Promise<ReturnType<typeof createHistoryAdoptionSource>> {
   const directory = options.version === 2
     ? await identifyOpeningDirectory(options.directoryInput ?? buildOpeningDirectory([])) : null;
   const indexCanonical = directory === null
@@ -196,7 +196,7 @@ async function sourceFixture(
       return blobRead<'public'>(bytes, options.invalidDirectoryMetadata ? {...metadata, cacheControl: 'public, max-age=60'} : metadata);
     },
   });
-  return createWorkshopRegistryHistoryAdoptionSource({
+  return createHistoryAdoptionSource({
     environment: 'preview',
     publicOrigin,
     blob,
@@ -224,7 +224,7 @@ function adoptionPersistence(
     ids.adoptionClaim,
     ids.directoryObject,
   ][Symbol.iterator]();
-  return createDrizzleRegistryHistoryAdoptionPersistence({
+  return createDrizzleHistoryAdoptionPersistence({
     execute: testDatabase.execute,
     expectedJournal,
     generateId: () => generatedIds.next().value!,
@@ -232,7 +232,7 @@ function adoptionPersistence(
 }
 
 async function expectDatabaseMismatchWithoutRegistryWrites(
-  service: ReturnType<typeof createWorkshopRegistryHistoryAdoptionService>,
+  service: ReturnType<typeof createHistoryAdoptionService>,
 ): Promise<void> {
   await expect(service.apply()).rejects.toMatchObject({
     code: 'REGISTRY_HISTORY_DATABASE_MISMATCH',
@@ -243,7 +243,7 @@ async function expectDatabaseMismatchWithoutRegistryWrites(
   expect(count.rows[0]?.count).toBe(0);
 }
 
-async function candidate(): Promise<WorkshopRegistryHistoryAdoptionCandidate> {
+async function candidate(): Promise<HistoryAdoptionCandidate> {
   return (await sourceFixture()).readAuthenticatedEmptyCurrent();
 }
 
@@ -265,7 +265,7 @@ describe('Drizzle Registry current-history adoption', () => {
         conflicts: {},
       }],
     }]);
-    const service = createWorkshopRegistryHistoryAdoptionService(
+    const service = createHistoryAdoptionService(
       source,
       adoptionPersistence(),
     );
@@ -296,7 +296,7 @@ describe('Drizzle Registry current-history adoption', () => {
 
   it('adopts and exactly replays the complete V2 empty directory closure', async () => {
     const source = await sourceFixture([], {version: 2});
-    const service = createWorkshopRegistryHistoryAdoptionService(source, adoptionPersistence());
+    const service = createHistoryAdoptionService(source, adoptionPersistence());
     await expect(service.prepare()).resolves.toMatchObject({changed: false});
     await expect(service.apply()).resolves.toMatchObject({changed: true});
     await expect(service.apply()).resolves.toMatchObject({changed: false});
@@ -315,7 +315,7 @@ describe('Drizzle Registry current-history adoption', () => {
     [{invalidDirectoryMetadata: true}, 'opening-directory-metadata'],
   ] as const)('rejects invalid V2 provider evidence %j before adoption', async (fault, stage) => {
     const source = await sourceFixture([], {version: 2, ...fault});
-    const service = createWorkshopRegistryHistoryAdoptionService(source, adoptionPersistence());
+    const service = createHistoryAdoptionService(source, adoptionPersistence());
     await expect(service.apply()).rejects.toMatchObject({code: 'REGISTRY_HISTORY_SOURCE_INVALID', operatorStage: stage});
     const rows = await testDatabase.database.query<{count: number}>('select count(*)::int as count from workshop_registry_objects');
     expect(rows.rows[0]?.count).toBe(0);
@@ -332,7 +332,7 @@ describe('Drizzle Registry current-history adoption', () => {
     if (original.openingDirectory === null) throw new Error('Expected V2 directory');
     const directory = {...original.openingDirectory, [field]: field === 'etag' ? 'changed-directory-etag' : new Date(original.openingDirectory.uploadedAt.getTime() - 1000)};
     let reads = 0;
-    const service = createWorkshopRegistryHistoryAdoptionService({readAuthenticatedEmptyCurrent: async () => ++reads === 1 ? original : {...original, openingDirectory: directory}}, adoptionPersistence());
+    const service = createHistoryAdoptionService({readAuthenticatedEmptyCurrent: async () => ++reads === 1 ? original : {...original, openingDirectory: directory}}, adoptionPersistence());
     await expect(service.apply()).rejects.toMatchObject({code: 'REGISTRY_HISTORY_FENCE_CHANGED'});
     const rows = await testDatabase.database.query<{count: number}>('select count(*)::int as count from workshop_registry_objects');
     expect(rows.rows[0]?.count).toBe(0);
@@ -340,7 +340,7 @@ describe('Drizzle Registry current-history adoption', () => {
 
   it('rejects a partial V2 adoption whose directory closure has been removed', async () => {
     const source = await sourceFixture([], {version: 2});
-    const service = createWorkshopRegistryHistoryAdoptionService(source, adoptionPersistence());
+    const service = createHistoryAdoptionService(source, adoptionPersistence());
     await service.apply();
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.exec(`update workshop_registry_snapshots set opening_directory_object_id = null; delete from workshop_registry_objects where kind::text = 'opening_directory'`);
@@ -357,14 +357,14 @@ describe('Drizzle Registry current-history adoption', () => {
     const historical = {...current, sourceEnvelope, sourceHash: createHash('sha256').update(requireCanonicalJson(sourceEnvelope)).digest('hex')};
     const persistence = adoptionPersistence();
     await persistence.apply(historical, async () => undefined);
-    await expect(createWorkshopRegistryHistoryAdoptionService(source, persistence).apply()).resolves.toMatchObject({changed: false});
+    await expect(createHistoryAdoptionService(source, persistence).apply()).resolves.toMatchObject({changed: false});
     const rows = await testDatabase.database.query<{source_schema: number; source_hash: string}>("select (source_envelope->>'schemaVersion')::int as source_schema, source_hash from workshop_registry_publication_requests");
     expect(rows.rows).toEqual([{source_schema: 1, source_hash: historical.sourceHash}]);
   });
 
   it('keeps dry-run read-only and applies one complete current history', async () => {
     const source = await sourceFixture();
-    const service = createWorkshopRegistryHistoryAdoptionService(
+    const service = createHistoryAdoptionService(
       source,
       adoptionPersistence(),
     );
@@ -444,7 +444,7 @@ describe('Drizzle Registry current-history adoption', () => {
     ) => index === 0
       ? Object.freeze({ ...entry, hash: 'f'.repeat(64) })
       : entry);
-    const service = createWorkshopRegistryHistoryAdoptionService(
+    const service = createHistoryAdoptionService(
       await sourceFixture(),
       adoptionPersistence(expectedJournal),
     );
@@ -512,7 +512,7 @@ describe('Drizzle Registry current-history adoption', () => {
     },
   ])('rejects $name without writing Registry state', async ({ mutate }) => {
     await mutate();
-    const service = createWorkshopRegistryHistoryAdoptionService(
+    const service = createHistoryAdoptionService(
       await sourceFixture(),
       adoptionPersistence(),
     );
@@ -523,7 +523,7 @@ describe('Drizzle Registry current-history adoption', () => {
   it('returns unchanged for an exact retry', async () => {
     const source = await sourceFixture();
     const persistence = adoptionPersistence();
-    const service = createWorkshopRegistryHistoryAdoptionService(
+    const service = createHistoryAdoptionService(
       source,
       persistence,
     );
@@ -553,7 +553,7 @@ describe('Drizzle Registry current-history adoption', () => {
   it('fails closed on partial durable state without adding rows', async () => {
     const source = await sourceFixture();
     const persistence = adoptionPersistence();
-    const service = createWorkshopRegistryHistoryAdoptionService(
+    const service = createHistoryAdoptionService(
       source,
       persistence,
     );
@@ -588,7 +588,7 @@ describe('Drizzle Registry current-history adoption', () => {
   it('fails closed when an adopted durable row no longer matches exactly', async () => {
     const source = await sourceFixture();
     const persistence = adoptionPersistence();
-    const service = createWorkshopRegistryHistoryAdoptionService(
+    const service = createHistoryAdoptionService(
       source,
       persistence,
     );
@@ -612,7 +612,7 @@ describe('Drizzle Registry current-history adoption', () => {
   it('rolls back when the authenticated provider fence changes', async () => {
     const original = await candidate();
     let reads = 0;
-    const service = createWorkshopRegistryHistoryAdoptionService(
+    const service = createHistoryAdoptionService(
       {
         async readAuthenticatedEmptyCurrent() {
           reads += 1;
@@ -639,7 +639,7 @@ describe('Drizzle Registry current-history adoption', () => {
   it.each([
     {
       name: 'Index ETag',
-      change: (original: WorkshopRegistryHistoryAdoptionCandidate) =>
+      change: (original: HistoryAdoptionCandidate) =>
         Object.freeze({
           ...original,
           index: Object.freeze({
@@ -650,7 +650,7 @@ describe('Drizzle Registry current-history adoption', () => {
     },
     {
       name: 'Index provider timestamp',
-      change: (original: WorkshopRegistryHistoryAdoptionCandidate) =>
+      change: (original: HistoryAdoptionCandidate) =>
         Object.freeze({
           ...original,
           index: Object.freeze({
@@ -661,7 +661,7 @@ describe('Drizzle Registry current-history adoption', () => {
     },
     {
       name: 'current pointer provider timestamp',
-      change: (original: WorkshopRegistryHistoryAdoptionCandidate) =>
+      change: (original: HistoryAdoptionCandidate) =>
         Object.freeze({
           ...original,
           currentUploadedAt: new Date(original.currentUploadedAt.getTime() + 1),
@@ -669,7 +669,7 @@ describe('Drizzle Registry current-history adoption', () => {
     },
     {
       name: 'Index provider URL',
-      change: (original: WorkshopRegistryHistoryAdoptionCandidate) =>
+      change: (original: HistoryAdoptionCandidate) =>
         Object.freeze({
           ...original,
           index: Object.freeze({
@@ -680,7 +680,7 @@ describe('Drizzle Registry current-history adoption', () => {
     },
     {
       name: 'descriptor canonical identity',
-      change: (original: WorkshopRegistryHistoryAdoptionCandidate) =>
+      change: (original: HistoryAdoptionCandidate) =>
         Object.freeze({
           ...original,
           descriptorCanonicalJson: `${original.descriptorCanonicalJson}\n`,
@@ -688,7 +688,7 @@ describe('Drizzle Registry current-history adoption', () => {
     },
     {
       name: 'Index canonical identity',
-      change: (original: WorkshopRegistryHistoryAdoptionCandidate) =>
+      change: (original: HistoryAdoptionCandidate) =>
         Object.freeze({
           ...original,
           index: Object.freeze({
@@ -699,7 +699,7 @@ describe('Drizzle Registry current-history adoption', () => {
     },
     {
       name: 'source identity',
-      change: (original: WorkshopRegistryHistoryAdoptionCandidate) =>
+      change: (original: HistoryAdoptionCandidate) =>
         Object.freeze({
           ...original,
           sourceHash: 'f'.repeat(64),
@@ -710,7 +710,7 @@ describe('Drizzle Registry current-history adoption', () => {
   }) => {
     const original = await candidate();
     let reads = 0;
-    const service = createWorkshopRegistryHistoryAdoptionService(
+    const service = createHistoryAdoptionService(
       {
         async readAuthenticatedEmptyCurrent() {
           reads += 1;
@@ -731,7 +731,7 @@ describe('Drizzle Registry current-history adoption', () => {
 
   it('allocates the next normal publication at adopted generation plus one', async () => {
     const adoptedCandidate = await candidate();
-    const service = createWorkshopRegistryHistoryAdoptionService(
+    const service = createHistoryAdoptionService(
       {
         readAuthenticatedEmptyCurrent: async () => adoptedCandidate,
       },

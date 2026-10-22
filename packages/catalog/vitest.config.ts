@@ -1,13 +1,10 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vitest/config';
+import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
 
-export default defineConfig({
+export default defineDaoyuanVitestConfig({
   plugins: [react()],
   test: {
-    globals: false,
-    clearMocks: true,
     environment: 'jsdom',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
-    setupFiles: ['@daoyuan/config/testing/vitest-setup'],
   },
 });

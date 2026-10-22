@@ -41,7 +41,7 @@ import {
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
-export function createWorkshopMaterializedRegistryArtifactHttpHandlers(
+export function createArtifactHttpHandlers(
   dependencies: Readonly<{
     environment: WorkshopEnvironment;
     loadSnapshot: MaterializedRegistryReader;
@@ -87,7 +87,7 @@ function createRuntimeHandlers(
   createWorkshopBlobPlatform(blobConfig);
   const consumer = createArtifactConsumerRuntime(environment);
   const now = Date.now;
-  return createWorkshopMaterializedRegistryArtifactHttpHandlers({
+  return createArtifactHttpHandlers({
     environment,
     loadSnapshot: () => getWorkshopMaterializedRegistryRuntime().loadSnapshot(),
     loadPrivateFact: (input) => withWorkshopDb(
@@ -108,7 +108,7 @@ function createRuntimeHandlers(
 }
 
 let runtimeHandlers: ReturnType<
-  typeof createWorkshopMaterializedRegistryArtifactHttpHandlers
+  typeof createArtifactHttpHandlers
 > | undefined;
 
 function getRuntimeHandlers() {
@@ -116,59 +116,45 @@ function getRuntimeHandlers() {
   return runtimeHandlers;
 }
 
-export const workshopMaterializedRegistryArtifactHttpHandlers = Object.freeze({
-  GET(request: Request, params: Promise<Readonly<Record<string, string>>>) {
-    if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-      return Promise.resolve(workshopRegistryHttpError('NOT_FOUND', {
+type ArtifactRouteParameters = Promise<Readonly<Record<string, string>>>;
+
+function handleArtifactRequest(
+  method: 'GET' | 'HEAD',
+  request: Request,
+  params: ArtifactRouteParameters,
+): Promise<Response> {
+  if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+    return Promise.resolve(workshopRegistryHttpError('NOT_FOUND', {
+      'Referrer-Policy': 'no-referrer',
+    }));
+  }
+  try {
+    return getRuntimeHandlers()[method](request, params);
+  } catch (error) {
+    const response = new Response(null, {
+      status: 503,
+      headers: {
+        'Cache-Control': 'private, no-store',
         'Referrer-Policy': 'no-referrer',
-      }));
-    }
-    try {
-      return getRuntimeHandlers().GET(request, params);
-    } catch (error) {
-      const response = new Response(null, {
-        status: 503,
-        headers: {
-          'Cache-Control': 'private, no-store',
-          'Referrer-Policy': 'no-referrer',
-          'Retry-After': '5',
-          ...createWorkshopProviderCacheHeaders('no-store'),
-        },
-      });
-      return Promise.resolve(mapAndReportWorkshopHttpFailure(
-        error,
-        'registry',
-        'initialize_private_artifact_download',
-        () => response,
-        request,
-      ));
-    }
+        'Retry-After': '5',
+        ...createWorkshopProviderCacheHeaders('no-store'),
+      },
+    });
+    return Promise.resolve(mapAndReportWorkshopHttpFailure(
+      error,
+      'registry',
+      'initialize_private_artifact_download',
+      () => response,
+      request,
+    ));
+  }
+}
+
+export const artifactHttpHandlers = Object.freeze({
+  GET(request: Request, params: ArtifactRouteParameters) {
+    return handleArtifactRequest('GET', request, params);
   },
-  HEAD(request: Request, params: Promise<Readonly<Record<string, string>>>) {
-    if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-      return Promise.resolve(workshopRegistryHttpError('NOT_FOUND', {
-        'Referrer-Policy': 'no-referrer',
-      }));
-    }
-    try {
-      return getRuntimeHandlers().HEAD(request, params);
-    } catch (error) {
-      const response = new Response(null, {
-        status: 503,
-        headers: {
-          'Cache-Control': 'private, no-store',
-          'Referrer-Policy': 'no-referrer',
-          'Retry-After': '5',
-          ...createWorkshopProviderCacheHeaders('no-store'),
-        },
-      });
-      return Promise.resolve(mapAndReportWorkshopHttpFailure(
-        error,
-        'registry',
-        'initialize_private_artifact_download',
-        () => response,
-        request,
-      ));
-    }
+  HEAD(request: Request, params: ArtifactRouteParameters) {
+    return handleArtifactRequest('HEAD', request, params);
   },
 });

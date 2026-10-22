@@ -22,12 +22,12 @@ import type {
   LocalPreviewDiagnosticOverlayViewModelV1,
   LocalPreviewGraphComponentChoiceV1,
   LocalPreviewGraphViewModelV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 import { DependencyGraph } from './dependency-graph/DependencyGraph';
 import type {
   LocalPreviewConflictNodeAction,
-} from './local-preview-conflict-action';
+} from './conflict-action';
 import disclosureStyles from './dependency-graph/dependency-graph-disclosure.module.css';
 import { LocalPreviewDiagnosticOverlay } from './LocalPreviewDiagnosticOverlay';
 import {

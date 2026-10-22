@@ -9,8 +9,9 @@ export const WORKSHOP_API_RESPONSE_SECURITY_HEADERS = Object.freeze({
 } satisfies Readonly<Record<string, string>>);
 
 /**
- * Leaves one megabyte of headroom under Vercel's non-streaming 4.5 MiB
- * request/response limit for platform framing, headers, and React Flight.
+ * Bounds non-streaming browser JSON responses. The budget was first sized one
+ * megabyte under the retired Vercel 4.5 MiB response limit and remains the
+ * Workshop browser contract.
  */
 export const MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES = 3_500_000;
 
@@ -20,8 +21,9 @@ export class WorkshopBrowserJsonResponseTooLargeError extends Error {
   constructor(
     readonly byteLength: number,
     readonly maxBytes: number = MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES,
+    options?: ErrorOptions,
   ) {
-    super('The Workshop browser JSON response exceeds its safe byte budget');
+    super('The Workshop browser JSON response exceeds its safe byte budget', options);
     this.name = 'WorkshopBrowserJsonResponseTooLargeError';
   }
 }

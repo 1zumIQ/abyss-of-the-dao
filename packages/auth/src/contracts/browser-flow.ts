@@ -1,5 +1,6 @@
 import {
   createEnvelopeSchema,
+  createSingleVersionEnvelopeCodec,
   createUnversionedLegacySchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
@@ -20,7 +21,6 @@ export const LEGACY_AUTH_PENDING_REDIRECT_STORAGE_KEY = 'daoyuan:auth-pending-re
 export const LEGACY_AUTH_POPUP_MESSAGE_TYPE = 'daoyuan:discord-auth-result:v1';
 
 const authSurfaceSchema = z.enum(['settings', 'prompt', 'embed']);
-const authWindowModeSchema = z.enum(['popup', 'redirect']);
 const authRequestIdSchema = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u);
 
 const authErrorCodeSchema = z.enum([
@@ -30,16 +30,9 @@ const authErrorCodeSchema = z.enum([
   'UNAUTHORIZED',
 ]);
 const authErrorResponseDataSchema = z.object({ error: authErrorCodeSchema });
-const authErrorResponseEnvelopeSchema = createEnvelopeSchema(
-  AUTH_BROWSER_SCHEMA_VERSION,
-  authErrorResponseDataSchema,
-);
-
-export const authErrorResponseCodec = createVersionedEnvelopeCodec({
+const authErrorResponseCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: authErrorResponseDataSchema,
-  persistedSchema: authErrorResponseEnvelopeSchema,
-  migrate: (persisted) => persisted.data,
 });
 
 export const authHttpResponseSchema = z.union([
@@ -99,7 +92,7 @@ function normalizeAuthResultMessage(persisted: PersistedAuthResultMessage): Auth
   return { ...message, type: AUTH_POPUP_MESSAGE_TYPE };
 }
 
-export const authResultMessageCodec = createVersionedEnvelopeCodec({
+const authResultMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: currentAuthResultMessageSchema,
   persistedSchema: authResultMessagePersistedSchema,
@@ -126,7 +119,7 @@ const authResultChannelPersistedSchema = z.union([
   legacyAuthResultChannelSchema,
 ]);
 
-export const authResultChannelCodec = createVersionedEnvelopeCodec({
+const authResultChannelCodec = createVersionedEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: authResultChannelDataSchema,
   persistedSchema: authResultChannelPersistedSchema,
@@ -153,7 +146,7 @@ const pendingAuthRedirectPersistedSchema = z.union([
   createUnversionedLegacySchema(pendingAuthRedirectDataSchema),
 ]);
 
-export const pendingAuthRedirectCodec = createVersionedEnvelopeCodec({
+const pendingAuthRedirectCodec = createVersionedEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: pendingAuthRedirectDataSchema,
   persistedSchema: pendingAuthRedirectPersistedSchema,
@@ -170,7 +163,7 @@ const embedBootstrapRequestPersistedSchema = z.union([
   createUnversionedLegacySchema(embedBootstrapRequestDataSchema),
 ]);
 
-export const embedBootstrapRequestCodec = createVersionedEnvelopeCodec({
+const embedBootstrapRequestCodec = createVersionedEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: embedBootstrapRequestDataSchema,
   persistedSchema: embedBootstrapRequestPersistedSchema,
@@ -180,7 +173,6 @@ export const embedBootstrapRequestCodec = createVersionedEnvelopeCodec({
 export type AuthErrorCode = z.infer<typeof authErrorCodeSchema>;
 export type AuthErrorResponse = z.infer<typeof authErrorResponseDataSchema>;
 export type AuthSurface = z.infer<typeof authSurfaceSchema>;
-export type AuthWindowMode = z.infer<typeof authWindowModeSchema>;
 export type AuthStatus = 'unknown' | 'loading' | 'authenticated' | 'unauthenticated' | 'error';
 export type AuthPromptReason = 'required' | 'expired';
 export type AuthResultMessage = z.infer<typeof currentAuthResultMessageSchema>;
@@ -195,18 +187,6 @@ export type AuthPromptState = {
   error?: string;
   notice?: string;
 };
-
-export function isAuthSurface(value: unknown): value is AuthSurface {
-  return authSurfaceSchema.safeParse(value).success;
-}
-
-export function isAuthWindowMode(value: unknown): value is AuthWindowMode {
-  return authWindowModeSchema.safeParse(value).success;
-}
-
-export function isAuthRequestId(value: unknown): value is string {
-  return authRequestIdSchema.safeParse(value).success;
-}
 
 export function encodeAuthErrorResponse(error: AuthErrorCode) {
   return authErrorResponseCodec.encode({ error });
@@ -238,10 +218,6 @@ export function decodeAuthResultChannelMessage(value: unknown): AuthResultChanne
   return decoded.success ? decoded.data.data : null;
 }
 
-export function isAuthResultChannelMessage(value: unknown): boolean {
-  return decodeAuthResultChannelMessage(value) !== null;
-}
-
 export function encodePendingAuthRedirect(value: PendingAuthRedirect) {
   return pendingAuthRedirectCodec.encode(value);
 }
@@ -249,10 +225,6 @@ export function encodePendingAuthRedirect(value: PendingAuthRedirect) {
 export function decodePendingAuthRedirect(value: unknown): PendingAuthRedirect | null {
   const decoded = pendingAuthRedirectCodec.safeDecode(value);
   return decoded.success ? decoded.data.data : null;
-}
-
-export function isPendingAuthRedirect(value: unknown): value is PendingAuthRedirect {
-  return pendingAuthRedirectDataSchema.safeParse(value).success;
 }
 
 export function encodeEmbedBootstrapRequest(value: EmbedBootstrapRequestData) {

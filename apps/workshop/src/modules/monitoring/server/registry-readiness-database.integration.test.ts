@@ -19,7 +19,7 @@ describe('Workshop Registry readiness database', () => {
     testDatabase = await createWorkshopPGliteTestDatabase();
     const port = createDrizzleRegistryReadinessDatabasePort(
       {
-        VERCEL_ENV: 'preview',
+        DAOYUAN_ENVIRONMENT: 'preview',
         STORAGE_PREVIEW_DATABASE_URL: (
           'postgresql://test:test@workshop-pooler.example/neondb?sslmode=require'
         ),

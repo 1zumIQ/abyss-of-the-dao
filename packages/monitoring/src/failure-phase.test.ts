@@ -5,9 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   readFailureErrorChain,
   readFailurePhase,
+  readRuntimeFailureFacts,
   recordFailurePhase,
   runFailurePhase,
   runFailurePhaseSync,
+  serializeFailure,
   transferFailurePhase,
 } from '@daoyuan/monitoring/failure-phase';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
@@ -72,5 +74,124 @@ describe('shared failure-phase diagnostics', () => {
     const error = new Error('caller owned');
     await expect(traceOperation('business.read', () => { throw error; })).rejects.toBe(error);
     expect(readFailurePhase(error)).toBeUndefined();
+  });
+
+  it('projects documented runtime flags and the original exception with its cause chain', () => {
+    const remote = Object.assign(new Error('Durable Object storage state'), {
+      retryable: true, overloaded: false, remote: true,
+    });
+    const mapped = new Error('Notification storage is unavailable', { cause: remote });
+    recordFailurePhase(mapped, 'notifications.read', 3);
+    expect(readRuntimeFailureFacts(new Error('owner mapping', { cause: mapped }))).toEqual({
+      errorType: 'Error', retryable: true, overloaded: false, remote: true,
+      exception: {
+        name: 'Error', message: 'owner mapping', stack: expect.any(String),
+        cause: {
+          name: 'Error', message: 'Notification storage is unavailable', stack: expect.any(String),
+          cause: {
+            name: 'Error', message: 'Durable Object storage state', stack: expect.any(String),
+            properties: { retryable: true, overloaded: false, remote: true },
+          },
+        },
+      },
+    });
+    expect(readRuntimeFailureFacts(new DOMException('aborted', 'AbortError'))).toMatchObject({
+      errorType: 'AbortError', exception: { name: 'AbortError', message: 'aborted' },
+    });
+    expect(readRuntimeFailureFacts(Object.assign(new Error('x'), { name: 'ProviderError' })).errorType)
+      .toBe('ProviderError');
+    expect(readRuntimeFailureFacts('timeout')).toEqual({
+      errorType: 'non_error', exception: { name: 'string', message: 'timeout' },
+    });
+  });
+
+  it('serializes the original failure behind an owner mapping without credentials or getters', () => {
+    const original = Object.assign(new Error(
+      'Internal error in Durable Object storage caused object to be reset; reference = v3t0s5c1qe58cc5uuetkleu8',
+    ), {
+      retryable: true,
+      providerStatus: 503,
+      request: { url: 'https://provider.example/v1/items?X-Amz-Signature=provider-token', headers: { Authorization: 'Bearer provider-token' } },
+      accessToken: 'provider-token',
+    });
+    const getter = vi.fn(() => 'application getter');
+    Object.defineProperty(original, 'detail', { enumerable: true, get: getter });
+    recordFailurePhase(original, 'registry.read', 4);
+    const mapped = new Error('Registry read failed: "https://r2.example/current.json?token=provider-token#v1"');
+    transferFailurePhase(original, mapped);
+
+    expect(serializeFailure(mapped)).toEqual({
+      name: 'Error', message: 'Registry read failed: "https://r2.example/current.json?[Redacted]#v1"',
+      stack: expect.stringContaining('https://r2.example/current.json?[Redacted]#v1'),
+      origin: {
+        name: 'Error', message: original.message, stack: expect.any(String),
+        properties: {
+          retryable: true,
+          providerStatus: 503,
+          request: { url: 'https://provider.example/v1/items?[Redacted]', headers: { Authorization: '[Redacted]' } },
+          accessToken: '[Redacted]',
+        },
+      },
+    });
+    expect(JSON.stringify(serializeFailure(mapped))).not.toContain('provider-token');
+    // Neither the error text nor its properties come from an application getter.
+    expect(serializeFailure(Object.defineProperties({}, {
+      message: { get: getter }, detail: { get: getter, enumerable: true },
+      query: { get: getter, enumerable: true }, params: { get: getter, enumerable: true },
+    }))).toEqual({ name: 'Object', message: '' });
+    expect(getter).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['multiline', 'raw-discord-id\nprivate-bound-value'],
+    ['long', `raw-discord-id-${'x'.repeat(20_000)}\nprivate-bound-value`],
+  ])('excludes %s bound query values while preserving SQL, frames and the driver cause', (_kind, boundValue) => {
+    const query = 'select "discord_id", \'$&\' from "profiles" where "discord_id" = $1';
+    const cause = Object.assign(new Error('Connection terminated unexpectedly'), { code: 'ECONNRESET' });
+    const error = Object.assign(new Error(`Failed query: ${query}\nparams: ${boundValue}`), {
+      query, params: [boundValue], cause, stage: 'profile_lookup',
+    });
+    error.stack = `Error: ${error.message}\n    at lookup (profile.ts:42:7)`;
+
+    const serialized = serializeFailure(error);
+    expect(serialized).toEqual({
+      name: 'Error', message: `Failed query: ${query}`,
+      stack: `Error: Failed query: ${query}\n    at lookup (profile.ts:42:7)`,
+      properties: { query, params: '[Redacted]', stage: 'profile_lookup' },
+      cause: {
+        name: 'Error', message: cause.message, stack: expect.any(String),
+        properties: { code: 'ECONNRESET' },
+      },
+    });
+    const logged = JSON.stringify(serialized);
+    expect(logged).not.toContain('raw-discord-id');
+    expect(logged).not.toContain('private-bound-value');
+  });
+
+  it('preserves ordinary error text and unrelated query properties', () => {
+    const message = 'Lookup failed for identifier 123456789012345678\nparams: diagnostic context';
+    const error = Object.assign(new Error(message), { query: 'lookup', params: ['diagnostic context'] });
+    expect(serializeFailure(error)).toEqual({
+      name: 'Error', message, stack: error.stack,
+      properties: { query: 'lookup', params: ['diagnostic context'] },
+    });
+  });
+
+  it('bounds circular causes and serializes primitive throws', () => {
+    const first = new Error('first');
+    const second = new Error('second', { cause: first });
+    Object.assign(first, { cause: second });
+    expect(serializeFailure(second)).toMatchObject({
+      message: 'second', cause: { message: 'first', cause: { name: 'Circular' } },
+    });
+    expect(serializeFailure(undefined)).toEqual({ name: 'undefined', message: 'undefined' });
+  });
+
+  it('treats framework navigation as control flow rather than a failed phase', async () => {
+    const redirect = Object.assign(new Error('NEXT_REDIRECT'), {
+      digest: 'NEXT_REDIRECT;replace;/workshop/login;307;',
+    });
+    await expect(runFailurePhase('draft_read', async () => { throw redirect; })).rejects.toBe(redirect);
+    expect(readFailurePhase(redirect)).toBeUndefined();
   });
 });

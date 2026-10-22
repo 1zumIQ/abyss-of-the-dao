@@ -1,7 +1,7 @@
 import { resolveRuntimeEnvironment } from '@daoyuan/schema/runtime-environment';
 import { z } from 'zod';
 
-export const CLOUDFLARE_WEB_ANALYTICS_TOKEN_VARIABLE =
+const CLOUDFLARE_WEB_ANALYTICS_TOKEN_VARIABLE =
   'CLOUDFLARE_WEB_ANALYTICS_TOKEN' as const;
 
 const cloudflareWebAnalyticsTokenSchema = z.string()

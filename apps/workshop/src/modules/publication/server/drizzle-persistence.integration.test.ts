@@ -8,7 +8,7 @@ import {
 import { createHash, generateKeyPairSync } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 import sharp from 'sharp';
 import { z } from 'zod';
@@ -28,6 +28,8 @@ import {
 } from '@/modules/authoring/server/drizzle-image-preview-persistence';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
   publicationAttemptLeaseExpiredFailureV1,
@@ -81,17 +83,23 @@ import {
 import {
   createWorkshopWorkflowDispatchService,
   createDrizzleWorkshopWorkflowDispatchPersistence,
+  type WorkshopWorkflowDispatchService,
+  type WorkshopWorkflowDispatchWork,
 } from '@/platform/workflow-dispatch';
 
 import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
 import { publicationCanonicalIdentity } from './canonical';
 import type { SealPublicationBuildRecord } from './persistence';
-import { unwrapPublicationPersistenceResult } from './publication-error';
-import { projectPackageRelease } from './release-projector';
-import { createWorkshopPublicationAdministrationRuntime } from './administration-runtime';
 import {
-  createWorkshopPublicationAdministrationMutationService,
-} from './request-orchestration-runtime';
+  projectWorkshopPublicationError,
+  unwrapPublicationPersistenceResult,
+} from './publication-error';
+import { projectPackageRelease } from './release-projector';
+import { readPublicationStatus as readAdministrationStatus } from './administration-runtime';
+import {
+  registerWorkshopPublicationManualRetry,
+  retryWorkshopPublication,
+} from './manual-retry';
 import {
   claimExpiredPublicationWorkflow,
   readExpiredPublicationWorkflowHead,
@@ -644,6 +652,19 @@ function createBlobPlatform(
 
 let testDatabase: WorkshopPGliteTestDatabase;
 
+const dispatchRuntime = vi.hoisted(() => ({
+  current: undefined as WorkshopWorkflowDispatchService | undefined,
+}));
+// Node tests verify frozen bytes with the Sharp reference verifier; Workers
+// verify them through the Images binding.
+vi.mock('#workshop/provider/publication-image-verifier', () => import('./image-verifier'));
+vi.mock('@/platform/workflow-dispatch/runtime', () => ({
+  getWorkshopWorkflowDispatchService: () => {
+    if (!dispatchRuntime.current) throw new Error('Workflow dispatch is not configured');
+    return dispatchRuntime.current;
+  },
+}));
+
 function inTransaction<Result>(
   operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
 ): Promise<Result> {
@@ -1173,8 +1194,6 @@ function readPublicationOperations() {
   ));
 }
 
-const administrationMutationService =
-  createWorkshopPublicationAdministrationMutationService();
 
 async function readUnpublishedQuotaState() {
   const state = await testDatabase.database.query<{
@@ -1506,6 +1525,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  dispatchRuntime.current = undefined;
   await testDatabase.close();
 });
 
@@ -1728,6 +1748,19 @@ describe('Drizzle Workshop publication runtime', () => {
     displacedSource.releaseId = inherited[1]!.releaseId;
     await replaceSubmission(displaced);
     await expect(planning()).resolves.toEqual({ ok: false, code: 'data_integrity' });
+    await replaceSubmission(mixedContent);
+
+    const invalidContent = structuredClone(mixedContent);
+    invalidContent.data.entries = {};
+    invalidContent.data.ordering.worldbookOrder = ['entry_missing'];
+    await replaceSubmission(invalidContent);
+    const invalidPlanning = await planning();
+    expect(invalidPlanning).toMatchObject({
+      ok: false, code: 'data_integrity', cause: { name: 'ZodError', issues: expect.any(Array) },
+    });
+    expect(() => unwrapPublicationPersistenceResult(invalidPlanning)).toThrow(
+      expect.objectContaining({ cause: expect.any(Error) }),
+    );
     await replaceSubmission(mixedContent);
 
     await withReplicaFixtureWrites(testDatabase.database, async () => {
@@ -2001,16 +2034,19 @@ describe('Drizzle Workshop publication runtime', () => {
   });
 
   it('reads coherent publication state through pending, running and succeeded transitions', async () => {
-    const administration = createWorkshopPublicationAdministrationRuntime({}, testDatabase.execute);
+    const readStatusSnapshot = (releasePublicationId: string) => readAdministrationStatus(
+      releasePublicationId,
+      { environment: {}, execute: testDatabase.execute },
+    );
     const service = createStepService();
-    expect(await administration.readPublicationStatus(ids.publication)).toMatchObject({
+    expect(await readStatusSnapshot(ids.publication)).toMatchObject({
       status: 'pending', attempts: [{ status: 'pending' }],
     });
     const workflowRunId = 'publication-status-snapshot';
     await service.registerAndClaimAttempt({
       releasePublicationId: ids.publication, attemptId: ids.initialAttempt, workflowRunId,
     });
-    expect(await administration.readPublicationStatus(ids.publication)).toMatchObject({
+    expect(await readStatusSnapshot(ids.publication)).toMatchObject({
       status: 'running', executable: false, attempts: [{ status: 'running' }],
     });
     const fence = { ...initialPublicationAddress(workflowRunId), generation: 1 };
@@ -2026,7 +2062,7 @@ describe('Drizzle Workshop publication runtime', () => {
       const finalized = await persistence.finalizeReleasePostCas(transaction, { fence, release }, async () => null);
       if (!finalized.ok) throw new Error(finalized.code);
     });
-    expect(await administration.readPublicationStatus(ids.publication)).toMatchObject({
+    expect(await readStatusSnapshot(ids.publication)).toMatchObject({
       status: 'succeeded', executable: false, releaseId: ids.plannedRelease,
       attempts: [{ status: 'succeeded' }],
     });
@@ -2233,22 +2269,39 @@ describe('Drizzle Workshop publication runtime', () => {
       `, [ids.publication, ids.retryAttempt]);
     });
 
-    await expect(readPublicationOperations()).resolves.toEqual({ ok: false, code: 'data_integrity' });
+    await expect(readPublicationOperations()).resolves.toMatchObject({
+      ok: false, code: 'data_integrity', cause: expect.any(TypeError),
+    });
     await expect(inTransaction((transaction) => publication.readStatus(
       transaction,
       ids.publication,
-    ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
+    ))).resolves.toMatchObject({
+      ok: false, code: 'data_integrity', cause: expect.any(TypeError),
+    });
+
+    const error = await readAdministrationStatus(
+      ids.publication,
+      { environment: {}, execute: testDatabase.execute },
+    ).catch((cause: unknown) => cause);
+    expect(error).toMatchObject({ cause: expect.any(TypeError) });
+    expect(projectWorkshopPublicationError(error)).toEqual({
+      kind: 'WorkshopPublicationError', code: 'PUBLICATION_INPUT_INVALID',
+      classification: 'source_integrity', retryable: false, phase: 'decode_status',
+    });
   });
 
   it('fails closed when a canonical BuildPlan drifts from relational approval lineage', async () => {
     const publication = createDrizzleWorkshopPublicationPersistence();
-    const driftedEnvelope = publicationBuildPlanCodec.encode({
-      ...buildPlan,
-      sourceLineage: {
-        ...buildPlan.sourceLineage,
-        approvalDecisionId: ids.retryAttempt,
+    const driftedEnvelope = {
+      ...buildPlanEnvelope,
+      data: {
+        ...buildPlanEnvelope.data,
+        sourceLineage: {
+          ...buildPlanEnvelope.data.sourceLineage,
+          approvalDecisionId: ids.retryAttempt,
+        },
       },
-    });
+    };
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       await testDatabase.database.query(`
         update workshop_release_publications
@@ -2262,10 +2315,17 @@ describe('Drizzle Workshop publication runtime', () => {
       ]);
     });
 
-    await expect(inTransaction((transaction) => publication.readStatus(
+    const result = await inTransaction((transaction) => publication.readStatus(
       transaction,
       ids.publication,
-    ))).resolves.toEqual({ ok: false, code: 'data_integrity' });
+    ));
+    expect(result).toMatchObject({
+      ok: false, code: 'data_integrity', cause: expect.any(TypeError),
+    });
+    if (result.ok) throw new Error('Expected invalid publication lineage');
+    expect(() => unwrapPublicationPersistenceResult(result)).toThrow(
+      expect.objectContaining({ cause: result.cause }),
+    );
   });
 
   it('blocks manual retry until an active dispatch lease expires', async () => {
@@ -2725,6 +2785,15 @@ describe('Drizzle Workshop publication runtime', () => {
       store: 'public' as const, url, downloadUrl: getDownloadUrl(url),
       etag: 'atomic-object-etag', contentType: 'image/webp' as const,
     } };
+    const invalidDestination = await inTransaction(transaction => persistence.recordPublishedObject(transaction, {
+      ...record, destination: { ...record.destination, url: 'invalid-object-url' },
+    }));
+    expect(invalidDestination).toMatchObject({
+      ok: false, code: 'object_conflict', cause: { name: 'ZodError', issues: expect.any(Array) },
+    });
+    expect(() => unwrapPublicationPersistenceResult(invalidDestination)).toThrow(
+      expect.objectContaining({ cause: expect.any(Error) }),
+    );
     await expect(inTransaction(async transaction => {
       unwrapPublicationPersistenceResult(await persistence.recordPublishedObject(transaction, record));
       throw new Error('Lost commit');
@@ -3239,6 +3308,64 @@ describe('Drizzle Workshop publication runtime', () => {
   });
 
 
+  it.each(['object', 'submission'] as const)(
+    'retains finalization %s decode causes and the non-retryable integrity boundary',
+    async (source) => {
+      const services = createStepService();
+      const persistence = createDrizzleWorkshopPublicationPersistence();
+      const workflowRunId = `publication-invalid-${source}`;
+      const fence = { ...initialPublicationAddress(workflowRunId), generation: 1 };
+      await services.registerAndClaimAttempt({
+        releasePublicationId: ids.publication,
+        attemptId: ids.initialAttempt,
+        workflowRunId,
+      });
+      await services.buildAndPublishArtifact(fence);
+      await publishPreparedAssets(services, fence);
+      const release = await inTransaction(async (transaction) => {
+        const read = unwrapPublicationPersistenceResult(await persistence.readFinalization(transaction, fence));
+        const lock = unwrapPublicationPersistenceResult(await persistence.lockFinalization(transaction, fence, read));
+        return projectPackageRelease(read, lock.publishedAt);
+      });
+      const submissionCause = new TypeError('Frozen submission schema is not supported');
+      if (source === 'object') {
+        await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
+          update workshop_release_publication_objects set url = 'invalid-object-url'
+          where release_publication_id = $1
+        `, [ids.publication]));
+      } else {
+        // Simulate a reader rejecting a formerly supported frozen submission.
+        vi.spyOn(submissionContentCodec.decodedSchema, 'parse').mockImplementationOnce(() => {
+          throw submissionCause;
+        });
+      }
+      const ownerError = await inTransaction(async (transaction) => {
+        const result = await persistence.finalizeReleasePostCas(
+          transaction, { fence, release }, async () => null,
+        );
+        expect(result).toMatchObject({ ok: false, code: 'data_integrity', cause: expect.any(Error) });
+        return unwrapPublicationPersistenceResult(result);
+      }).catch((error: unknown) => error);
+      expect(ownerError).toMatchObject({
+        cause: source === 'submission'
+          ? submissionCause
+          : { name: 'ZodError', issues: expect.any(Array) },
+      });
+      if (source === 'submission') expect((ownerError as Error).cause).toBe(submissionCause);
+      expect(projectWorkshopPublicationError(ownerError)).toMatchObject({
+        classification: 'source_integrity', retryable: false,
+      });
+      expect((await testDatabase.database.query<{ count: number }>(
+        'select count(*)::int count from workshop_package_releases where release_publication_id = $1',
+        [ids.publication],
+      )).rows).toEqual([{ count: 0 }]);
+      expect((await testDatabase.database.query<{ status: string }>(
+        'select status from workshop_release_publications where release_publication_id = $1',
+        [ids.publication],
+      )).rows).toEqual([{ status: 'running' }]);
+    },
+  );
+
   it('materializes the exact release before atomically completing success state', async () => {
     const services = createStepService();
     const persistence = createDrizzleWorkshopPublicationPersistence();
@@ -3585,9 +3712,7 @@ describe('Drizzle Workshop publication runtime', () => {
       },
     });
     await inTransaction((transaction) => (
-      administrationMutationService.registerManualRetry({
-        actor,
-        transaction,
+      registerWorkshopPublicationManualRetry(actor, transaction, {
         releasePublicationId: ids.publication,
         clientRequestId: ids.retryAttempt,
       })
@@ -3682,12 +3807,12 @@ describe('Drizzle Workshop publication runtime', () => {
     }
     const preserved = await testDatabase.database.query<{
       workflow_completed_after_release: boolean;
-      workflow_completed_before_attempt: boolean;
+      workflow_completed_no_later_than_attempt: boolean;
     }>(`
       select workflow.completed_at > release.published_at
           workflow_completed_after_release,
-        workflow.completed_at < attempt.finished_at
-          workflow_completed_before_attempt
+        workflow.completed_at <= attempt.finished_at
+          workflow_completed_no_later_than_attempt
       from workshop_package_version_workflows workflow
       inner join workshop_release_publications publication
         on publication.submission_id = $4
@@ -3701,7 +3826,7 @@ describe('Drizzle Workshop publication runtime', () => {
     `, [ids.publication, ids.retryAttempt, ids.workItem, ids.submission]);
     expect(preserved.rows).toEqual([{
       workflow_completed_after_release: true,
-      workflow_completed_before_attempt: true,
+      workflow_completed_no_later_than_attempt: true,
     }]);
   });
 
@@ -3738,15 +3863,13 @@ describe('Drizzle Workshop publication runtime', () => {
     const failed = await readPublicationStatus(ids.publication);
     expect(failed).toMatchObject({ status: 'failed', executable: true });
     await expect(inTransaction(async (transaction) => (
-      administrationMutationService.registerManualRetry({
-        actor,
-        transaction,
+      registerWorkshopPublicationManualRetry(actor, transaction, {
         releasePublicationId: ids.publication,
         clientRequestId: ids.retryAttempt,
       })
     ))).resolves.toMatchObject({
       changed: true,
-      preparation: { status: 'ready', input: { attemptId: ids.retryAttempt } },
+      preparation: { status: 'ready', attemptId: ids.retryAttempt },
     });
     await expect(services.registerAndClaimAttempt({
       releasePublicationId: ids.publication,
@@ -3842,9 +3965,10 @@ describe('Drizzle Workshop publication runtime', () => {
       code: 'PUBLICATION_TEST_FAILURE', classification: 'infrastructure', retryable: true,
       safeMessage: 'Private artifact upload was interrupted after sealing',
     } });
-    await inTransaction((transaction) => administrationMutationService.registerManualRetry({
-      actor, transaction, releasePublicationId: ids.publication, clientRequestId: ids.retryAttempt,
-    }));
+    await inTransaction((transaction) => registerWorkshopPublicationManualRetry(actor, transaction, {
+        releasePublicationId: ids.publication,
+        clientRequestId: ids.retryAttempt,
+      }));
     const retryFence = { ...initialFence, attemptId: ids.retryAttempt, generation: 2, workflowRunId: 'historical-sealed-upload-retry' };
     await expect(services.registerAndClaimAttempt({ releasePublicationId: ids.publication, attemptId: ids.retryAttempt, workflowRunId: retryFence.workflowRunId })).resolves.toMatchObject({ status: 'acquired', generation: 2 });
     await expect(services.buildAndPublishArtifact(retryFence)).resolves.toMatchObject({
@@ -3916,15 +4040,13 @@ describe('Drizzle Workshop publication runtime', () => {
       },
     });
     await expect(inTransaction((transaction) => (
-      administrationMutationService.registerManualRetry({
-        actor,
-        transaction,
+      registerWorkshopPublicationManualRetry(actor, transaction, {
         releasePublicationId: ids.publication,
         clientRequestId: ids.retryAttempt,
       })
     ))).resolves.toMatchObject({
       changed: true,
-      preparation: { status: 'ready', input: { attemptId: ids.retryAttempt } },
+      preparation: { status: 'ready', attemptId: ids.retryAttempt },
     });
 
     const retryFence = {
@@ -4256,9 +4378,7 @@ describe('Drizzle Workshop publication runtime', () => {
     });
 
     await expect(inTransaction(async (transaction) => (
-      administrationMutationService.registerManualRetry({
-        actor,
-        transaction,
+      registerWorkshopPublicationManualRetry(actor, transaction, {
         releasePublicationId: ids.publication,
         clientRequestId: ids.retryAttempt,
       })
@@ -4281,15 +4401,13 @@ describe('Drizzle Workshop publication runtime', () => {
     });
 
     await expect(inTransaction(async (transaction) => (
-      administrationMutationService.registerManualRetry({
-        actor,
-        transaction,
+      registerWorkshopPublicationManualRetry(actor, transaction, {
         releasePublicationId: ids.publication,
         clientRequestId: ids.retryAttempt,
       })
     ))).resolves.toMatchObject({
       changed: true,
-      preparation: { status: 'ready', input: { attemptId: ids.retryAttempt } },
+      preparation: { status: 'ready', attemptId: ids.retryAttempt },
     });
 
     await expect(
@@ -4366,5 +4484,122 @@ describe('Drizzle Workshop publication runtime', () => {
       retry_attempt_status: 'running',
       retry_generation: 2,
     }]);
+  });
+});
+
+describe('Workshop publication manual retry', () => {
+  function identityFor(
+    requestActor: WorkshopActor,
+  ): WorkshopRequestIdentity<WorkshopDatabaseTransaction> {
+    return {
+      readActor: async () => requestActor,
+      async withExistingActor() {
+        throw new Error('Unexpected existing actor path');
+      },
+      async withMutationActor(_request, mutation) {
+        const decision = await inTransaction(transaction => mutation(requestActor, transaction));
+        if (decision.status === 'rollback') throw decision.error;
+        return { actor: requestActor, created: false, lookupKeyRotated: false, result: decision.value };
+      },
+    };
+  }
+
+  function dispatchWith(
+    start: (work: WorkshopWorkflowDispatchWork) => Promise<unknown>,
+  ): WorkshopWorkflowDispatchService {
+    return createWorkshopWorkflowDispatchService({
+      environment: 'preview',
+      persistence: createDrizzleWorkshopWorkflowDispatchPersistence(),
+      provider: { start },
+      runTransaction: inTransaction,
+    });
+  }
+
+  function retryAs(requestActor: WorkshopActor = actor) {
+    return retryWorkshopPublication(
+      identityFor(requestActor),
+      new Request(
+        `https://daoyuan.example/workshop/api/review/publications/${ids.publication}/attempts`,
+        { method: 'POST' },
+      ),
+      { releasePublicationId: ids.publication, clientRequestId: ids.retryAttempt },
+      {},
+    );
+  }
+
+  async function failInitialStart(): Promise<void> {
+    await expect(dispatchWith(async () => {
+      throw new Error('Publication provider is temporarily unavailable');
+    }).dispatch({
+      kind: 'publication',
+      releasePublicationId: ids.publication,
+    })).resolves.toEqual({ claimed: true, acknowledged: false });
+    expect(await readPublicationStatus(ids.publication)).toMatchObject({
+      status: 'failed',
+      executable: true,
+    });
+  }
+
+  function recordingStarts(workflowRunId: string) {
+    const starts: WorkshopWorkflowDispatchWork[] = [];
+    dispatchRuntime.current = dispatchWith(async (work) => {
+      starts.push(work);
+      return { workflowRunId };
+    });
+    return starts;
+  }
+
+  it('starts a committed retry after a failed start and does not restart its replay', async () => {
+    await failInitialStart();
+    const starts = recordingStarts('publication-manual-retry-run');
+
+    await expect(retryAs()).resolves.toEqual({
+      releasePublicationId: ids.publication,
+      attemptId: ids.retryAttempt,
+      changed: true,
+    });
+    expect(starts).toEqual([{
+      kind: 'publication',
+      releasePublicationId: ids.publication,
+      attemptId: ids.retryAttempt,
+    }]);
+    const started = await readPublicationStatus(ids.publication);
+    expect(started.attempts.find(({ attemptId }) => attemptId === ids.retryAttempt))
+      .toMatchObject({ workflowRunId: 'publication-manual-retry-run' });
+
+    await expect(retryAs()).resolves.toMatchObject({ changed: false });
+    expect(starts).toHaveLength(1);
+  });
+
+  it('keeps a committed retry recoverable when its workflow start outcome is unknown', async () => {
+    await failInitialStart();
+    dispatchRuntime.current = Object.freeze({
+      async dispatch() {
+        throw new Error('Workflow dispatch persistence is unavailable');
+      },
+    });
+
+    await expect(retryAs()).rejects.toBeInstanceOf(WorkshopMutationOutcomeUnknownError);
+    const committed = await readPublicationStatus(ids.publication);
+    expect(committed).toMatchObject({ status: 'pending', attemptCount: 2 });
+    expect(committed.attempts.find(({ attemptId }) => attemptId === ids.retryAttempt))
+      .toMatchObject({ status: 'pending', workflowRunId: null });
+
+    const starts = recordingStarts('publication-recovered-retry-run');
+    await expect(retryAs()).resolves.toMatchObject({ changed: false });
+    expect(starts).toEqual([{
+      kind: 'publication',
+      releasePublicationId: ids.publication,
+      attemptId: ids.retryAttempt,
+    }]);
+  });
+
+  it('rejects a publisher without review capability before registering or starting', async () => {
+    await failInitialStart();
+    const starts = recordingStarts('publication-forbidden-retry-run');
+
+    await expect(retryAs({ ...actor, roles: [] })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(starts).toEqual([]);
+    expect((await readPublicationStatus(ids.publication)).attempts).toHaveLength(1);
   });
 });

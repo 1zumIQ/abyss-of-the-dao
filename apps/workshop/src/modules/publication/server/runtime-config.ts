@@ -6,17 +6,17 @@ import {
 } from '@/modules/publication/domain/shared';
 import {
   WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
-  resolveWorkshopRuntimeEnvironment,
+  requireWorkshopDeploymentEnvironment,
 } from '#workshop/provider/runtime-environment';
 import type {
   WorkshopRuntimeEnvironmentVariable,
 } from '@/platform/runtime-environment';
 
-export const WORKSHOP_PUBLICATION_RUNTIME_ENVIRONMENT_VARIABLES = Object.freeze({
+const WORKSHOP_PUBLICATION_RUNTIME_ENVIRONMENT_VARIABLES = Object.freeze({
   publicBlobOrigin: 'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
 } as const);
 
-export type WorkshopPublicationRuntimeEnvironmentVariable =
+type WorkshopPublicationRuntimeEnvironmentVariable =
   typeof WORKSHOP_PUBLICATION_RUNTIME_ENVIRONMENT_VARIABLES[
     keyof typeof WORKSHOP_PUBLICATION_RUNTIME_ENVIRONMENT_VARIABLES
   ] | WorkshopRuntimeEnvironmentVariable;
@@ -27,13 +27,14 @@ export type WorkshopPublicationRuntimeConfiguration = Readonly<{
   publicOrigin: string;
 }>;
 
-export class WorkshopPublicationRuntimeConfigurationError extends Error {
+class WorkshopPublicationRuntimeConfigurationError extends Error {
   readonly code = 'WORKSHOP_PUBLICATION_RUNTIME_CONFIGURATION_INVALID';
 
   constructor(
     readonly variableName: WorkshopPublicationRuntimeEnvironmentVariable,
+    options?: ErrorOptions,
   ) {
-    super('Workshop publication runtime configuration is invalid');
+    super('Workshop publication runtime configuration is invalid', options);
     this.name = 'WorkshopPublicationRuntimeConfigurationError';
   }
 }
@@ -45,17 +46,14 @@ export class WorkshopPublicationRuntimeConfigurationError extends Error {
 export function resolveWorkshopPublicationRuntimeConfiguration(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopPublicationRuntimeConfiguration {
-  let runtimeEnvironment;
+  let target: PublicationEnvironment;
   try {
-    runtimeEnvironment = resolveWorkshopRuntimeEnvironment(environment);
+    target = requireWorkshopDeploymentEnvironment(environment);
   } catch {
     throw new WorkshopPublicationRuntimeConfigurationError(
       WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
     );
   }
-  const target: PublicationEnvironment = runtimeEnvironment === 'production'
-    ? 'production'
-    : 'preview';
   const variableName = WORKSHOP_PUBLICATION_RUNTIME_ENVIRONMENT_VARIABLES.publicBlobOrigin;
   const publicOrigin = publicationPublicOriginSchema.safeParse(
     environment[variableName],

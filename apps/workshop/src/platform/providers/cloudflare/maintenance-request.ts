@@ -14,11 +14,11 @@ const CONSUMER_CACHE_PATH = (
   '/workshop/api/internal/maintenance/consumer-cache'
 ) as const;
 
-export type WorkshopMaintenanceRequestDispatch = (
+type WorkshopMaintenanceRequestDispatch = (
   request: Request,
 ) => Promise<Response>;
 
-export type WorkshopCloudflareMaintenanceRequestEnvironment = Readonly<{
+type WorkshopCloudflareMaintenanceRequestEnvironment = Readonly<{
   DAOYUAN_ENVIRONMENT?: string;
   DAOYUAN_WORKSHOP_ZONE_ENABLED?: string;
   DAOYUAN_WORKSHOP_PREVIEW_MAINTENANCE_SECRET?: string;
@@ -38,14 +38,15 @@ const unknownFailure = Object.freeze({
 const errorIdentities = new WeakSet<object>();
 const errorProjections = new WeakMap<object, SanitizedWorkshopError>();
 
-export class WorkshopCloudflareMaintenanceRequestError extends Error {
+class WorkshopCloudflareMaintenanceRequestError extends Error {
   readonly code = 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED';
 
   constructor(
     reason: MaintenanceRequestFailureReason,
     providerStatus?: number,
+    options?: ErrorOptions,
   ) {
-    super('Workshop Cloudflare maintenance request failed');
+    super('Workshop Cloudflare maintenance request failed', options);
     this.name = 'WorkshopCloudflareMaintenanceRequestError';
     const projection = sanitizedWorkshopErrorSchema.safeParse({
       kind: 'WorkshopCloudflareMaintenanceRequestError',

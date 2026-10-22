@@ -22,6 +22,7 @@ import type { LocalSnapshotV1 } from './local-snapshot';
 import {
   LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1,
   LocalPreviewPackageContentInvariantError,
+  applyLocalPreviewPackageContentOperationV1,
   createLocalPreviewPackageContentStateV1,
   hasLocalPreviewPackageContentChangesV1,
   hasLocalPreviewPackageWorkspaceChangesV1,
@@ -29,13 +30,29 @@ import {
   projectLocalPreviewPackageBodyIntentV1,
   projectLocalPreviewPackageContentEntryDetailV1,
   projectLocalPreviewPackageContentInventoryV1,
-  resetLocalPreviewPackageEntrySwitchDefaultV1,
-  restoreAllLocalPreviewPackageContentV1,
-  restoreLocalPreviewPackageEntryOriginalV1,
+  type LocalPreviewPackageContentStateV1,
   synchronizeLocalPreviewPackageContentSwitchesV1,
 } from './package-release-content';
 import type { HydratedReleaseDocumentV1 } from './release-document-closure';
 import { createLocalSnapshotFromWorkshopTavern } from './tavern-local-snapshot';
+
+const restoreEntryOriginal = (
+  state: LocalPreviewPackageContentStateV1,
+  entryId: string,
+) => applyLocalPreviewPackageContentOperationV1(state, {
+  kind: 'restore-entry-original',
+  entryId,
+});
+const restoreAllOriginal = (state: LocalPreviewPackageContentStateV1) => (
+  applyLocalPreviewPackageContentOperationV1(state, { kind: 'restore-package-original' })
+);
+const resetSwitchDefault = (
+  state: LocalPreviewPackageContentStateV1,
+  entryId: string,
+) => applyLocalPreviewPackageContentOperationV1(state, {
+  kind: 'reset-entry-switch-default',
+  entryId,
+});
 
 const PACKAGE_ID = 'dlc:daoyuan.content_fixture';
 const VERSION = '1.2.3';
@@ -401,7 +418,7 @@ describe('local PackageRelease controlled content', () => {
   });
 
   it('projects an inherited-to-explicit group-scoring restore as a body change', () => {
-    const restored = restoreLocalPreviewPackageEntryOriginalV1(
+    const restored = restoreEntryOriginal(
       createTavernState('Original body', '', 0, 'same_as_global'),
       WORLDBOOK_ENTRY_ID,
     );
@@ -424,7 +441,7 @@ describe('local PackageRelease controlled content', () => {
     expect(hasLocalPreviewPackageWorkspaceChangesV1(inventory)).toBe(true);
 
     const unchangedInventory = projectLocalPreviewPackageContentInventoryV1(
-      restoreLocalPreviewPackageEntryOriginalV1(
+      restoreEntryOriginal(
         createTavernState('Original body', '', 0, false),
         WORLDBOOK_ENTRY_ID,
       ),
@@ -480,7 +497,7 @@ describe('local PackageRelease controlled content', () => {
 
   it('restores one controlled body without changing its marker or current switch', () => {
     const before = createState();
-    const restored = restoreLocalPreviewPackageEntryOriginalV1(
+    const restored = restoreEntryOriginal(
       before,
       CHARACTER_ENTRY_ID,
     );
@@ -520,7 +537,7 @@ describe('local PackageRelease controlled content', () => {
 
   it('resets the switch independently without restoring a modified body', () => {
     const before = createState();
-    const reset = resetLocalPreviewPackageEntrySwitchDefaultV1(
+    const reset = resetSwitchDefault(
       before,
       CHARACTER_ENTRY_ID,
     );
@@ -542,8 +559,8 @@ describe('local PackageRelease controlled content', () => {
       switchChangedFromActual: true,
     });
 
-    const restoredThenReset = resetLocalPreviewPackageEntrySwitchDefaultV1(
-      restoreLocalPreviewPackageEntryOriginalV1(before, CHARACTER_ENTRY_ID),
+    const restoredThenReset = resetSwitchDefault(
+      restoreEntryOriginal(before, CHARACTER_ENTRY_ID),
       CHARACTER_ENTRY_ID,
     );
     expect(restoredThenReset.entries.find(
@@ -555,7 +572,7 @@ describe('local PackageRelease controlled content', () => {
   });
 
   it('does not infer a body change from switch-only edits to invalid local content', () => {
-    const reset = resetLocalPreviewPackageEntrySwitchDefaultV1(
+    const reset = resetSwitchDefault(
       createInvalidWorldbookState(),
       WORLDBOOK_ENTRY_ID,
     );
@@ -594,7 +611,7 @@ describe('local PackageRelease controlled content', () => {
   });
 
   it('restores the complete package body atomically while preserving every switch', () => {
-    const restored = restoreAllLocalPreviewPackageContentV1(createState());
+    const restored = restoreAllOriginal(createState());
 
     expect(restored.entries.map(({ proposed }) => proposed.contentStatus)).toEqual([
       'exact',
@@ -621,7 +638,7 @@ describe('local PackageRelease controlled content', () => {
 
     const unavailable = createState(REGEX_ENTRY_ID);
     expectInvariant(
-      () => restoreAllLocalPreviewPackageContentV1(unavailable),
+      () => restoreAllOriginal(unavailable),
       'ENTRY_UNAVAILABLE',
     );
     expect(unavailable.entries.find(({ entryId }) => entryId === CHARACTER_ENTRY_ID)
@@ -629,7 +646,7 @@ describe('local PackageRelease controlled content', () => {
   });
 
   it('synchronizes an exact Proposal switch projection without touching content', () => {
-    const before = restoreLocalPreviewPackageEntryOriginalV1(
+    const before = restoreEntryOriginal(
       createState(),
       REGEX_ENTRY_ID,
     );
@@ -737,7 +754,7 @@ describe('local PackageRelease controlled content', () => {
           body: { mode: 'preserve-current' },
         })));
 
-    const restored = restoreLocalPreviewPackageEntryOriginalV1(
+    const restored = restoreEntryOriginal(
       createState(),
       CHARACTER_ENTRY_ID,
     );

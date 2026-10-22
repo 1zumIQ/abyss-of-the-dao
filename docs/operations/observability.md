@@ -2,9 +2,9 @@
 
 Sentry owns application errors. Cloudflare Workers owns runtime logs, invocation
 metrics, platform traces and Workers Issues. Keep these destinations separate:
-the Workshop server, browser and Tavern Sentry clients disable Sentry Logs,
-transactions and trace propagation. Browser and Tavern reporting keeps its
-existing user opt-in. Do not add a second tracing SDK or export Workers logs
+the Workshop and Wiki server, Workshop and Wiki browser, and Tavern Sentry
+clients disable Sentry Logs, transactions and trace propagation. Browser and Tavern
+reporting keeps its existing user opt-in. Do not add a second tracing SDK or export Workers logs
 and traces to Sentry.
 
 ## Consented Sentry diagnostics
@@ -14,8 +14,45 @@ source context, Debug IDs, error properties, contexts and attached diagnostic
 files. The Workshop failure projection adds correlation tags and grouping; it
 does not replace the original error or act as an event-field whitelist.
 
+Workshop and the Wiki share one browser reporter in `@daoyuan/monitoring`:
+`browser-sentry-loader` keeps the SDK out of the entry and starts it only after
+opt-in, `browser-sentry` owns the error-only SDK configuration and the consent
+checks in `beforeSend` and the transport, and `error-reporting-preference` stores
+the single opt-in. `browser-failure-channel` owns the state around caught
+failures: the reporter slot the consented bootstrap installs and the wait for
+it, sending each error at most once, and the `sent`/`recorded`/`failed` outcome
+of an error screen's upload. `createConsentedSentryFailureReporter` captures each
+failure in its own scope and confirms delivery. Each app keeps its failure
+record, diagnostic ID, console format and scope tags; Workshop also keeps its
+capacity watermarks and leaves failures with a server digest to the server.
+The route error screen in `@daoyuan/ui/route-error` reports through a
+`RouteFailureReporting` interface, which each app implements once in its
+observability layer (Workshop `route-failure-reporting.ts`, Wiki
+`route-failure.ts`); the screen offers the upload switch
+only when that implementation can upload. Client code asks the observability
+layer whether browser reporting is available (`isWorkshopBrowserReportingAvailable`,
+`isWikiBrowserReportingAvailable`) instead of reading the public variables
+itself. Both apps share an origin, so one choice in Settings >
+Diagnostics (`@daoyuan/ui/error-reporting-settings`) applies to both. Each app
+passes its own `@sentry/nextjs` module and event processing: Workshop adds its
+failure projection; Wiki events carry `daoyuan.app: wiki`, and Wiki route error
+pages add `wiki.failure_id` and `wiki.operation`. The Wiki uses the Workshop
+Sentry project and DSN with its own build flag,
+`NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED`.
+
+Both Workers build their server SDK options with `cloudflareServerSentryOptions`
+from `@daoyuan/monitoring/cloudflare-sentry`: errors only, with LinkedErrors and
+ExtraErrorData, no default integrations (so no request headers or cookies) and
+default PII off. Each app gates it on its own Worker variable plus `SENTRY_DSN`:
+`DAOYUAN_WORKSHOP_SENTRY_ENABLED` or `DAOYUAN_WIKI_SENTRY_ENABLED`, which must be
+exactly `true` with a valid DSN. See [Wiki server failures](#wiki-server-failures).
+
 Browser and Tavern events share client context: user agent, reported engine
 version, viewport, secure/embedded state and relevant runtime capabilities.
+The page origin, referrer origin, browser-provided ancestor origins and document
+visibility distinguish insecure embedding and background-tab timing. A missing
+referrer or unsupported ancestor-origin API does not prove the absence of an
+embedding host; paths and queries from the referrer are not collected.
 Android WebView reports its Chromium version when the user agent exposes it.
 Other hosts retain their reported engine and user agent rather than inventing a
 WebView version. Tavern additionally reads the public
@@ -23,22 +60,191 @@ WebView version. Tavern additionally reads the public
 is the JS-Slash-Runner version. Missing version APIs leave the value unavailable.
 
 Use the SDK's ExtraErrorData and LinkedErrors integrations for error properties
-and causes. Failed Tavern entry/regex projections retain that specific input;
+and causes. ExtraErrorData only extracts the root error and its direct cause;
+the shared adapter also applies that SDK extractor to deeper causes and bounded
+AggregateError children. It visits at most the root plus five related Error
+objects, with identity-based cycle handling. Linear properties retain
+`cause_<depth>_<name>` contexts; aggregate paths also include `errors_<index>` so
+siblings with the same Error name do not overwrite each other. All contexts pass
+through the same final credential redaction.
+Lint keeps those causes attached in production code. ESLint's
+`preserve-caught-error` covers built-in errors thrown from a `catch` block, and
+the `daoyuan-errors` plugin (`tooling/verification/error-causes`) applies the
+same rule to custom `*Error` classes (`caught-error-cause`) and requires their
+constructors to accept `ErrorOptions` or a cause and pass it to `super()`
+(`error-options`). An intentional exception, such as a cause that could carry
+secrets, uses an inline disable with its reason; Sentry redaction still applies
+to causes.
+Failed Tavern entry/regex projections retain that specific input;
 failed applies include their scope and relevant environment settings. Do not
 traverse all chats, characters, worldbooks, local storage or unrelated settings.
 SDK normalization depth is 8 and exception message length is 16 KiB. The browser
 keeps at most 30 request/navigation breadcrumbs; DOM and console breadcrumb
 collection are disabled. Default automatic PII collection remains disabled.
 
+### Bounded workload context
+
+Report the scale of the operation, not a copy of every input. Owners reuse values
+already available to the failing operation: counts, declared/received bytes,
+completed/total items, configured limits and elapsed time. Unknown values remain
+absent or `null`; zero means the collection was read and was empty. Diagnostics do
+not trigger another database query, host request, download or full serialization.
+
+Tavern reports a `tavern_workload` snapshot from synchronous host memory at the
+time of capture, after consent and before lazy SDK loading. It covers global,
+current-character and active-preset regex/script collections independently. Each
+available source contains the exact count, configured-enabled count, source enable
+state, source-text character total, invalid-item count and at most the five largest
+items' IDs/names/sizes. Script counts include folder enable state; they do not claim
+to count running iframes. Labels are limited to 120 characters and `omittedItems`
+records the rest of the collection. Loaded chat message count is also available.
+Unread or unsupported host settings are `null`. Other inactive presets or unloaded
+characters are outside this snapshot. Source text, script variables and chat bodies
+are not copied into this inventory. Prepared apply scope carries counts rather than
+duplicating its regex identity list.
+
+All Sentry error reporters share the existing final context scrubber. In `extra`,
+contexts and breadcrumb data, each text excerpt is at most 4,096 characters. Values
+share a 32,768-character retained-text budget per event, with 4,096 reserved for
+labels of at most 256 characters. Traversal shares a 512-node budget and field names
+are at most 128 characters; nested short-string collections cannot bypass these
+limits. Small owner, browser client and Tavern host contexts precede raw Error
+input and incidental extra data, so large excerpts cannot consume their budget.
+Collections
+retain at most 50 items/fields plus a marker stating the totals visible before
+this scrubber and the omitted counts. SDK normalization may already have bounded
+raw inputs; business workload totals are therefore computed by their owners before
+capture. Text truncation states the pre-truncation character count. This bounds
+excerpts, not the whole event: SDK exception messages, stack/source frames, tags and
+correlation IDs keep their own contracts. No automatic diagnostic attachments are
+created. Workshop keeps one canonical failure record in `contexts.workshop`, removing
+the identical LogTape `extra.failure` copy.
+
+Workload context also covers Preview Worker inputs and known projections, batched
+ReleaseDocument downloads, Registry/artifact streams, Validation rules and snapshot
+counts, cleanup queue batches, Wiki catalog payloads, notification pagination/RPC
+progress, applause Redis batches and shared search resources. A pending Worker
+request captures input byte counts before transfer can detach its buffers; known
+projection counts are not represented as the solver's internal search progress.
+Validation reports retryable attempts as warnings and terminal execution failures
+as errors using the service's existing retry decision. Normal cache fallback,
+expected unavailability, user cancellation and successful work do not gain new
+error events merely to collect workload information.
+
 The local Preview and nested resolver Worker channels preserve `Error` objects
 through structured clone, so the browser can report the original Worker stack
 and cause. They do not publish those exceptions through the Tavern wire protocol
 or persist them in exported configurations.
 
+Signed URLs carry credentials in their query string. Before delivery, the
+Workshop and Wiki server/browser and Tavern `beforeSend` hooks replace the query of every `http(s)`
+URL with `?[Redacted]` in the event message, exception values (including
+LinkedErrors causes), breadcrumb messages and data, extra data and contexts
+(where ExtraErrorData puts error properties). The origin and path stay intact,
+as do stack frames, which hold code locations rather than error text.
+Credential-valued properties such as authorization, access tokens and private keys
+are also redacted; counters such as `tokenCount` are retained. Cyclic diagnostic
+references become `[Circular]` rather than restoring unredacted input. The
+shared step is `redactSentryEventUrlQueries` from `@daoyuan/monitoring/sentry`,
+built on `redactUrlQueries` from the browser-safe `@daoyuan/monitoring/redaction`,
+which Workers Logs and failed spans also use.
+
 Consent is checked at capture and delivery. Attachments accompany an approved
 error event; standalone SDK telemetry and replayed envelopes remain blocked.
-Revoking consent also blocks queued diagnostic attachments. This richer Sentry
-path does not widen the safe operational format used by Workers Logs.
+Revoking consent also blocks queued diagnostic attachments. Workers Logs records
+carry the same original exception; see [exceptions in Workers Logs](#exceptions-in-workers-logs).
+
+## Diagnostic ownership at error boundaries
+
+Public error codes and messages are presentation contracts. When an owner maps a
+caught exception to one of those errors, retain the original value as `cause`.
+Publication, validation, authoring and review persistence results carry an optional
+in-memory cause through their existing unwrap functions. Neither that cause nor its
+stack enters a persisted failure envelope or an HTTP response.
+Validation, Authoring and Moderation projection failures also retain known target
+IDs and fixed invariant reasons when no decoder exception was thrown. Frozen
+Registry recovery reports at most three candidate root causes only after every
+representation fails; redundant composition wrappers are removed so LinkedErrors
+can retain all three within its normal exception budget. A successful historical
+fallback remains silent.
+
+Registry metadata drain outcomes also carry an in-memory cause to the Queue
+consumer, which reports it before acknowledging or retrying. Durable Queue
+messages and Registry failure records retain their existing schemas. DPoP replay
+and rate-limit storage failures carry their cause to the Wiki or Workshop HTTP
+owner; invalid proofs remain ordinary authentication rejections. Request headers,
+proofs and tokens are not diagnostic context.
+
+Workflow dispatch records provider-start/timeouts and invalid provider results
+before projecting them into durable failure data, with the actual dispatch attempt
+and target identity. Publication cleanup reports one representative original error
+at the first failed wave, with claimed/attempted/completed/failed counts. Retryable
+failures are warnings and terminal failures are errors; neither reporter changes
+dispatch acknowledgement, Queue ACK/retry or settlement behavior.
+
+Caught browser network and response-decoding errors use the existing consented
+reporters, including their transport Error or Zod validation issues. Expected
+HTTP access and domain rejections keep their response behavior. The lightweight
+Workshop emitter is `platform/observability/browser-reporter`; it imports no SDK
+and can be used by browser-safe Registry code. The client loader still owns lazy
+SDK initialization. HTTP adapters forward diagnostics without adding console
+output. A later UI report reuses the same diagnostic ID and logs once; remote
+capture and local logging are deduplicated separately. Wiki modal asset failures
+belong to the existing UI diagnostic hook, which includes the resource identity;
+the HTTP reader preserves the cause without reporting ahead of that owner.
+Browser Auth adapters likewise retain only in-memory error/stage/status diagnostics;
+the facade delivers them to Wiki's existing consented reporter at the final failure
+boundary. A diagnostic callback cannot alter authentication state or its response.
+Cancellation, permission rejection and successful cookie/DPoP fallback stay silent.
+Wiki Auth 503 responses carry the server's diagnostic UUID in
+`X-DaoYuan-Failure-Id`. Fixed same-origin Auth fetch adapters validate that UUID and
+reject it after a cross-origin redirect; the Wiki browser event reuses it as
+`wiki.failure_id`. Old responses without the header still get a local ID. Navigation
+and popup responses do not gain a synthetic cross-window correlation channel.
+
+Workshop HTTP failures can produce both server and browser events. The browser
+reuses the response's `X-Workshop-Failure-Id` as `workshop.failure_id`; the
+`daoyuan.runtime` tag distinguishes the two contexts. Notification requests use
+the same correlation path. Generic browser errors without an owner classification
+retain Sentry's default exception grouping through `{{ default }}`, scoped by
+subsystem and operation, instead of grouping every adapter failure as one issue.
+An existing server failure ID never suppresses a Registry browser report. Private
+Artifact authorization, permission, missing-release and rate-limit outcomes remain
+UI-only before they reach the SDK; actual service/transport/verification failures
+still report with the existing ID. ReleaseDocument load exceptions retain their
+batch workload through the Session and UI owner into the error event, while profile
+limits, cancellation and superseded actions keep their existing handling.
+`daoyuan.app` and `daoyuan.runtime` distinguish Workshop, Wiki, and Tavern events,
+including unhandled exceptions. Workshop also indexes boundary, HTTP status/code,
+request ID, action ID and work item ID as tags when present. These identities are
+correlation filters, not fingerprint components. Publication status failures reuse
+the release publication ID as `workshop.work_item_id`, matching Workflow reports.
+
+Artifact download failures retain package/version and phase; limiter failures
+include Redis policy, failure reason, count and TTL without the consumer identifier.
+Registry read failures retain the verified-cache state and decoded snapshot
+identity (generation, index hash, expiry), trust domain and content base URL.
+Provider errors reach the failing span unchanged, with their original type,
+message and stack; the owner report retains their properties and cause chain.
+These details never enter the
+public HTTP failure envelope.
+
+Tavern host timeouts retain the host method, configured timeout and measured elapsed
+time. Host HTTP failures retain the method, pathname, elapsed time and response
+status when available. Controller reports use the same final stage/field/reason
+as the iframe failure, and include `partial` and capture coverage. Coverage explains
+which environment values were not read; an empty list or `null` must not be treated
+as proof that the host has no extensions or runtime. Both events keep the same
+`workshop.action_id` and their own exception stacks.
+
+Selected-detail Worker replies preserve the originating Error through structured
+clone. Tavern apply-planning replies use current-only v2 within the same build/session;
+the Error stays in the private Worker reply and is never sent in a Tavern apply
+plan. The browser maps it to the displayed failure through `cause`. Wiki framework
+request errors produce the same original exception in Workers Logs and Sentry,
+with the route pattern and method as context. Every Wiki server failure also
+carries one `failureId` in its log and the matching `wiki.failure_id` Sentry tag,
+so it can be correlated without relying on sampled traces.
 
 ## Workers configuration
 
@@ -64,22 +270,60 @@ conditional imports select Cloudflare's native `tracing.enterSpan()` under the
 `workerd` condition. Vercel and Node tooling use the default implementation;
 selecting Cloudflare app adapters alone does not load Worker-only APIs into Node.
 Business modules do not import providers or native Span types.
-Rejected Cloudflare operations set span status to `error`; tracing does not log,
-classify exceptions, copy raw errors into attributes or install another SDK.
+Rejected Cloudflare operations set span status to `error` and record the
+exception's name, message and stack with the native `recordException`; tracing
+does not log, classify exceptions or install another SDK.
+Next.js navigation control flow (`redirect()`, `notFound()`, `forbidden()`,
+`unauthorized()` and dynamic-rendering bailouts, recognised by their stable
+`digest`) is not a failure: it leaves the span status unset and records no
+failure phase. An optional third argument sets fixed attributes known before the
+operation starts; currently only `daoyuan.attempt` for Queue deliveries and
+publication step attempts.
 
 `@daoyuan/monitoring/failure-phase` composes tracing with optional failure-phase
 diagnostics: first/deepest phase, bounded elapsed time, safe cause traversal and
 transfer through an owner's error mapping. It preserves the originating error for
 application classifiers while exposing only phase/time through `readFailurePhase`.
 The synchronous helper records diagnostics without creating spans for small
-synchronous operations. Workshop retains its allowlisted error classification and
-safe report projection; those business rules are not part of the shared tracker.
+synchronous operations. `readRuntimeFailureFacts` reports the original failure's
+error type, the documented Workers/Durable Object exception flags `retryable`,
+`overloaded` and `remote`, and the serialized `exception`; `serializeFailure`
+produces that exception on its own.
+Workshop uses the flags as the fallback classification (`cancelled`, `network_timeout`,
+`provider_capacity`, `provider_transient`) when no allowlisted code matches. Workshop retains its allowlisted error classification and
+report projection; those business rules are not part of the shared tracker.
+
+### Exceptions in Workers Logs
+
+Every structured failure record carries the `exception` that caused it: `name`,
+`message`, `stack`, own `properties` and the `cause` chain. When an owner mapping
+replaced the error and transferred its failure phase, `origin` is the original
+failure, so a public-boundary mapping no longer hides the provider error from
+logs. Errors received over Workers RPC keep the remote name, message, own
+properties and cause; their stack is the caller's. Serialization is bounded to
+depth 8, 16 KiB strings and 50 keys or items per object, and marks circular
+references. It reads data properties and the engine accessors for V8 `stack` and
+DOMException `message`, never an application getter.
+
+Credentials stay out of telemetry. Properties whose names contain
+authorization, cookie, password, secret, token, API key, credential, private key,
+session key or signature are recorded as `[Redacted]`, and the query of any
+`http(s)` URL in a message, stack or string property, and in a failed span's
+recorded exception, becomes `?[Redacted]`, since signed URLs carry credentials
+there. Parameterized query errors keep the statement and driver cause while
+omitting bound values from serialized properties, messages and stacks. Other
+messages are recorded as thrown, so code must not put credentials into them. OAuth codes and
+state, provider tokens and session cookies are never logged; configuration errors
+name invalid variables, never their values; a rejected Discord response keeps up
+to 4 KiB of its body, an accepted one never. Workers Logs stores the request
+`cookie` header as `REDACTED`; client IP headers are retained.
 
 The operation names contain no request, package, draft, Redis key or asset IDs:
 
 - Workshop keeps existing diagnostic phases such as `registry_read`,
-  `registry_current_read`, `registry_index_read`, `download_counts_snapshot`,
-  database, identity, draft, validation and submission phases.
+  `registry_current_read`, `registry_current_body_read`, `registry_index_read`,
+  `download_counts_snapshot`, database, identity, draft, validation and
+  submission phases.
 - Publication uses `publication.register_attempt`, `publication.publish_assets`,
   `publication.build_artifact`, `publication.prepare_registry_publication` and
   `publication.publish_registry_snapshot`. These wrap actual operation attempts;
@@ -92,7 +336,11 @@ The operation names contain no request, package, draft, Redis key or asset IDs:
   present; their sampling, rate limiting and response contracts are unchanged.
 
 Platform fetch, R2, Hyperdrive and framework spans still own individual platform
-calls. The application spans identify business work across those calls.
+calls. The application spans identify business work across those calls. R2
+binding spans already record `cloudflare.r2.error.code` and `.message`, so the
+Registry adds no span around `get`. The object body streams after that call
+settles; `registry_current_body_read` covers its bounded read as a child of
+`registry_current_read`.
 
 There is no separate `workshop.failure` span around console writes. Such a span
 measured logging time, not the failed operation. Failure IDs, safe classifications
@@ -110,16 +358,70 @@ log. Correlate that log with operation spans using its invocation and trace IDs.
   add timers, dummy I/O or a minimum duration to fabricate timing precision.
 - An Issue's trail is a snapshot taken at the failure, not a completed waterfall.
   An `ongoing` trail entry does not by itself prove a leaked span. CPU termination
-  can also prevent application cleanup from completing.
+  can also prevent application cleanup from completing. The trail is recorded
+  without trace sampling and names the last spans, including the RPC method
+  (`unreadState`, `fetch`), so it identifies which binding call failed.
+- Durable Object invocation events are not guaranteed for every call that ran:
+  a minority of successful RPCs have no matching event. A missing event does not
+  prove that a request never reached the object; the caller's `exception` and
+  the object's own Issue are the evidence.
 - Native span duration and invocation wall/CPU time describe different scopes.
   `error.durationMs` describes only the deepest annotated failed phase. None is a
   substitute for the others.
 
-Workshop console records retain the existing strict `workshop.failure` format.
+Workshop console records keep the strict `workshop.failure` projection and add
+the serialized `exception` that produced it, including on warnings. A projection
+that fails validation is not dropped: `workshop.observability.internal_failure`
+records its boundary, subsystem, operation and exception. The Registry reader,
+Registry readiness, download-count snapshot and artifact download step mappings
+keep the original error as `cause` behind their fixed public message, so the
+chain, and Sentry's LinkedErrors, show the provider failure while HTTP responses
+stay unchanged.
+
+Profile transactions retain a callback failure's phase and original exception
+when Drizzle replaces it with a failed rollback. Workers Logs keeps that error in
+`exception.origin`; the Sentry event keeps the bounded, credential-redacted
+original in `extra.failureOrigin`. The thrown rollback error remains the captured
+exception. This does not recover a COMMIT error replaced inside Drizzle after the
+callback has returned.
+
+Registry readiness comparison failures carry `registryState` on the exception:
+the expected environment/trust domain/Index URL and both observed durable and
+pointer metadata, including generations, hashes, ETags and descriptor equality.
+Signature values and raw descriptor envelopes are excluded. A mismatch does not
+identify data corruption or a failed download: pointer CAS and database
+finalization are separate operations, and readiness reads the stores independently.
+
+The framework request-error hook adds Sentry's `next_request` context with the
+query-free request path, framework route/render/revalidation context and selected
+RSC/prefetch negotiation headers. A generic React render-aborted error remains
+reportable: its message alone cannot distinguish a canceled navigation from an
+internal response-stream cancellation. Use the matching Cloudflare invocation's
+outcome and related logs to investigate the initiator.
+
+The `workshop.failure` identity fields are not interchangeable:
+
+| Field | Meaning |
+| --- | --- |
+| `failureId` | Application report identity; also `X-Workshop-Failure-Id` and the Sentry `workshop.failure_id` tag |
+| `requestId` | Cloudflare Ray ID of the HTTP request only |
+| `executionId` | Provider execution: the Workflow instance ID |
+| `workItemId` | Durable application work item: publication/registry request or validation run |
+| `attempt` | 1-based Workflow step attempt or Queue delivery attempt |
+
+Workers Logs adds the invocation (`$workers.requestId`), script version
+(`$workers.scriptVersion.id`) and, for sampled invocations, trace and span IDs.
+The Sentry `release` is the same Worker version ID (`CF_VERSION_METADATA.id`).
+Background records written before this format used `requestId` for business IDs.
 Filter by its structured subsystem, operation, phase and failure ID. Warning-level
 records remain warnings; error/fatal records use `console.error`. Sentry still
 receives only the existing filtered application-error events, with the same
 failure ID.
+
+Sentry's `user.ip` is not a request correlation key. Cloudflare uses the fixed
+`2a06:98c0:3600::103` address for cross-zone Worker subrequests; the same address
+on multiple server events cannot establish a shared visitor, location or user
+count. See [Cloudflare's header behavior](https://developers.cloudflare.com/fundamentals/reference/http-headers/#cf-connecting-ip-in-worker-subrequests).
 
 Workers Issues detects uncaught exceptions, failed invocations, HTTP 5xx responses
 and error logs. Detection does not require trace sampling, but related logs and
@@ -127,13 +429,64 @@ traces are only available when captured. Issues begins with new traffic and does
 not backfill historical failures. Its Worker-level issue lifecycle is separate
 from Sentry's application-error lifecycle.
 
+Publication step attempts report the original exception inside the attempt that
+observed it (`retry_<phase>` warning, `fail_<phase>` or `classify_<phase>`
+error), because only the classified failure survives the durable step boundary.
+The workflow-level `run_publication_workflow` record for a classified terminal
+outcome is therefore a warning; unclassified runtime failures remain errors. A
+`fail_<phase>` error remains when later failure recording reconciles the run to
+success (for example an ambiguous Registry pointer result): the dependency did
+fail, and the run's successful outcome shows the recovery.
+Workflow recovery records each restart as a `recover_*_restarted` warning.
+
+### Wiki server failures
+
+The Wiki's unexpected server failures are single JSON console records
+(`notification_failure`, `wiki_image_failure`, `oauth_callback_failure`, `auth_request_failure`,
+`applause_api_failure`, `wiki_readiness_failure`) with stage/operation labels,
+runtime facts including the `exception`, and failure phase. Notification records
+add `accountKey` (the InboxActor ID, equal to `$workers.durableObjectId` of that
+inbox's invocations) and `notificationId`; image records add `assetPath` and
+`width`. Expected domain rejections and missing
+images write nothing; client cancellation and recovered work are `console.warn`
+so Workers Issues tracks only `console.error` failures.
+
+`logWikiServerFailure` writes each `console.error` record. On Cloudflare, with
+the server reporter enabled, it also sends the record's original error to
+Sentry. The event carries `daoyuan.app: wiki`, `wiki.event`, and
+`wiki.stage`/`wiki.operation` tags, plus the record (minus its serialized
+`exception`) as the `wiki` context. Records without an exception (rate-limit
+samples, provider status without a thrown error) and warnings stay in Workers
+Logs only. The Worker's `fetch` and `scheduled` handlers and the `WikiImageBinding`
+entrypoint run under `withSentry`, so uncaught exceptions are captured. The
+`onRequestError` hook in `src/instrumentation.ts` captures render and route-handler
+errors that the framework turns into 500 responses, with the method and route
+pattern (never the concrete path, whose query can carry OAuth codes) as context.
+Durable Object actors do not initialize their own Sentry client. NotificationActor
+records unexpected SQL/RPC decode errors through its existing diagnostic owner
+before rethrowing, with its Actor ID and available notification ID. Caller-input
+decode failures remain ordinary 400 responses; internal data/protocol failures reach
+the consumer's 503 reporter. Concurrent participation failures retain the failing
+notification ID in the consumer cause so both records can be correlated. Recovery
+records remain warnings, and uncaught exceptions also appear in Workers Issues.
+On Vercel no server Sentry client is initialized, so capture is a no-op there.
+
+See the [workflow coverage matrix](./observability-coverage.md) for per-workflow
+stages, remaining gaps and query examples.
+
 ## Source maps and release behavior
 
 All three Cloudflare apps generate private RSC/SSR source maps and set
 `upload_source_maps: true`, so Workers Logs and Issues can resolve original server
 frames after the next deployment. Browser source maps are not part of public
-assets. Workshop and Scripts Sentry uploads retain the separate
+assets. Workshop, Wiki and Scripts Sentry uploads retain the separate
 [release source-map pipeline](./sentry-source-maps.md).
+
+Cloudflare browser reporters use the Vinext build ID compiled into that bundle as
+Sentry `release`; it matches that app's `dist/server/BUILD_ID`. This remains the old
+build's identity when an existing tab survives a deployment. Worker events keep
+the SDK's Cloudflare version UUID, and Tavern keeps its independent Scripts release
+ID. These three release identifiers have different owners and need not be equal.
 
 Script-level observability settings can be changed through the Cloudflare API
 without creating a deployment. Always mirror them in Wrangler: dashboard-only
@@ -156,6 +509,44 @@ attributes and new source maps require the next authorized deployment.
 5. After the next code release, verify the shared failure ID and application
    attributes on a new failure, and check original source locations. Configuration
    readback alone does not prove deployed application instrumentation.
+
+### Diagnostic acceptance
+
+Use synthetic failures through the owning code paths locally. SDK acceptance tests
+use the installed Sentry integrations and `createTransport` serialization, then
+inspect the request with `parseEnvelope`; they do not merely inspect an Error or
+the object passed to `captureException`. The `*.workers.test.ts` configuration uses
+Node with Cloudflare runtime stubs, not workerd. It establishes application behavior,
+serialized SDK events, console JSON and calls to the trace stub; it does not prove
+real RPC exception serialization, native trace export, remote Workers Logs/Issues
+collection, Sentry ingestion or source-map processing.
+After an authorized release, repeat the relevant case in Preview and read its new
+event back from Sentry. Old events cannot acquire context from a later code change.
+
+| Case | Required evidence in the received event |
+| --- | --- |
+| Browser error or rejected promise | Original exception/cause and mapped frames; `release` equals the shipping app's build ID; `daoyuan.app` and `daoyuan.runtime` identify the source. |
+| HTTP 503 seen on both sides | Both events retain their own exception; `workshop.failure_id` matches the response header; server `workshop.request_id` locates the Cloudflare invocation even without a sampled trace. |
+| Wiki Auth 503 | Server log, HTTP `X-DaoYuan-Failure-Id`, server SDK event and consented browser SDK event carry the same `wiki.failure_id`; invalid IDs are not trusted. |
+| Expected Artifact outcomes followed by 503 | 401/403/404/429 produce no error events; the subsequent 503 still produces one event in the same SDK client, with its server failure ID. |
+| Aggregate failure | Every retained candidate's Error attributes, including crypto reason/algorithm/operation/code, survive the final serialized event, alongside exception messages and stacks. |
+| Publication status decode failure | Decoder cause/validation issues plus `workshop.work_item_id`; compare the same ID with publication Workflow events and the persisted publication. |
+| Artifact limiter failure | Package/version, `limiter` phase, Redis failure reason and observed count/TTL; no consumer credential or identifier. |
+| Registry read failure | Original provider error in the failed span and owner exception chain; trust domain/content base URL, cache facts and snapshot identity when decoding reached that stage. |
+| Profile callback and rollback both fail | Captured rollback exception plus original callback message/code/stack in `extra.failureOrigin`; phase and classification follow the original callback failure. |
+| Registry durable/pointer mismatch | `registryState` contains both observed generations/hashes/ETags and the relevant durable status/Index metadata; no Index read is implied after the comparison failed. |
+| Framework RSC render failure | `next_request` includes the query-free request path, route pattern, render source, revalidation reason and available RSC/prefetch negotiation headers; the generic hook still captures the exception once. |
+| Tavern timeout | Search `workshop.action_id` for both runtimes; host method, timeout/elapsed time, final stage/field/reason, `partial`, capture coverage and host versions. `tavern_workload` includes all loaded applicable regex/script source counts even if ownership scanning timed out early. |
+| Large input or batch failure | Owner counts, browser client and Tavern version contexts remain visible; oversized input excerpts/collections have explicit truncation totals, with no duplicate full input or automatic attachment. |
+| Consent revoked before delivery | No browser/Tavern event or attachment leaves the transport, including an already queued report. |
+
+For example, filter by `workshop.failure_id:<uuid>`,
+`workshop.action_id:<action-id>` or `workshop.work_item_id:<publication-id>`;
+then compare `release`, `environment`, `daoyuan.runtime` and occurrence times.
+Contexts retain richer diagnostic facts; searchable tags provide the pivots.
+Sentry's received/dropped-event statistics help detect ingestion rejection, but
+cannot prove delivery of errors suppressed before transport: client reports remain
+disabled, and lack of a new event alone is not successful regression acceptance.
 
 References: [Workers Issues](https://developers.cloudflare.com/workers/observability/issues/),
 [issue context](https://developers.cloudflare.com/workers/observability/issues/investigate/),

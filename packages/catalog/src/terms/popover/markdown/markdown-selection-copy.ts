@@ -255,10 +255,6 @@ function selectionPointCoordinate(
   return Math.min(record.end, Math.max(record.start, record.start + localOffset));
 }
 
-function rangeOverlaps(range: CopyRange | undefined, start: number, end: number): range is CopyRange {
-  return Boolean(range && range.end > start && range.start < end);
-}
-
 function generatedLinkUrl(url: string): boolean {
   return (
     url.startsWith(CHARACTER_LINK_PROTOCOL)
@@ -268,130 +264,116 @@ function generatedLinkUrl(url: string): boolean {
   );
 }
 
-function sliceTextValue(value: string, range: CopyRange, start: number, end: number): string {
-  const sliceStart = Math.max(0, start - range.start);
-  const sliceEnd = Math.min(value.length, end - range.start);
-  return value.slice(sliceStart, sliceEnd);
-}
-
-function slicePhrasingChildren(
-  state: MarkdownSelectionCopyState,
-  children: readonly PhrasingContent[],
-  start: number,
-  end: number,
-): PhrasingContent[] {
-  return children.flatMap((child) => slicePhrasingContent(state, child, start, end));
-}
-
-function slicePhrasingContent(
-  state: MarkdownSelectionCopyState,
-  node: PhrasingContent,
-  start: number,
-  end: number,
-): PhrasingContent[] {
-  const range = state.rangesByNode.get(node);
-  if (!rangeOverlaps(range, start, end)) return [];
-
-  switch (node.type) {
-    case 'text': {
-      const value = sliceTextValue(node.value, range, start, end);
-      return value ? [{ ...node, value }] : [];
-    }
-    case 'inlineCode': {
-      const value = sliceTextValue(node.value, range, start, end);
-      return value ? [{ ...node, value }] : [];
-    }
-    case 'break':
-      return [{ ...node }];
-    case 'strong': {
-      const children = slicePhrasingChildren(state, node.children, start, end);
-      return children.length ? [{ ...node, children } satisfies Strong] : [];
-    }
-    case 'emphasis': {
-      const children = slicePhrasingChildren(state, node.children, start, end);
-      return children.length ? [{ ...node, children } satisfies Emphasis] : [];
-    }
-    case 'delete': {
-      const children = slicePhrasingChildren(state, node.children, start, end);
-      return children.length ? [{ ...node, children } satisfies Delete] : [];
-    }
-    case 'link': {
-      const children = slicePhrasingChildren(state, node.children, start, end);
-      if (!children.length) return [];
-      if (generatedLinkUrl(node.url)) return children;
-      return [{ ...node, children } satisfies Link];
-    }
-    case 'image': {
-      const alt = sliceTextValue(node.alt ?? '', range, start, end);
-      return alt ? [{ ...node, alt } satisfies Image] : [];
-    }
-    default: {
-      if ('children' in node && Array.isArray(node.children)) {
-        return slicePhrasingChildren(state, node.children as PhrasingContent[], start, end);
-      }
-      return [];
-    }
-  }
-}
-
-function sliceBlockContent(
-  state: MarkdownSelectionCopyState,
-  node: SerializableBlockContent,
-  start: number,
-  end: number,
-): SerializableBlockContent | null {
-  const range = state.rangesByNode.get(node);
-  if (!rangeOverlaps(range, start, end)) return null;
-
-  switch (node.type) {
-    case 'paragraph': {
-      const children = slicePhrasingChildren(state, node.children, start, end);
-      return children.length ? { ...node, children } satisfies Paragraph : null;
-    }
-    case 'heading': {
-      const children = slicePhrasingChildren(state, node.children, start, end);
-      return children.length ? { ...node, children } satisfies Heading : null;
-    }
-    case 'code': {
-      const value = sliceTextValue(node.value, range, start, end);
-      return value ? { ...node, value } satisfies Code : null;
-    }
-    case 'blockquote': {
-      const children = sliceBlockChildren(state, node.children as SerializableBlockContent[], start, end);
-      return children.length ? { ...node, children: children as ParentBlockContent[] } satisfies Blockquote : null;
-    }
-    case 'list': {
-      const children = sliceBlockChildren(state, node.children as SerializableBlockContent[], start, end) as ListItem[];
-      return children.length ? { ...node, children } satisfies List : null;
-    }
-    case 'listItem': {
-      const children = sliceBlockChildren(state, node.children as SerializableBlockContent[], start, end);
-      return children.length ? { ...node, children: children as ParentBlockContent[] } satisfies ListItem : null;
-    }
-    default:
-      return null;
-  }
-}
-
-function sliceBlockChildren(
-  state: MarkdownSelectionCopyState,
-  children: readonly SerializableBlockContent[],
-  start: number,
-  end: number,
-): SerializableBlockContent[] {
-  return children
-    .map((child) => sliceBlockContent(state, child, start, end))
-    .filter((child): child is SerializableBlockContent => Boolean(child));
-}
-
-function sliceRoot(state: MarkdownSelectionCopyState, start: number, end: number): Root | null {
+function sliceRoot(state: MarkdownSelectionCopyState, selection: CopyRange): Root | null {
   const root = state.root;
   if (!root) return null;
 
-  const children = sliceBlockChildren(state, root.children as SerializableBlockContent[], start, end) as RootContent[];
-  if (!children.length) return null;
+  function overlapping(node: CopyableNode): CopyRange | undefined {
+    const range = state.rangesByNode.get(node);
+    return range && range.end > selection.start && range.start < selection.end ? range : undefined;
+  }
 
-  return { ...root, children };
+  function sliceText(value: string, range: CopyRange): string {
+    return value.slice(
+      Math.max(0, selection.start - range.start),
+      Math.min(value.length, selection.end - range.start),
+    );
+  }
+
+  function slicePhrasingChildren(children: readonly PhrasingContent[]): PhrasingContent[] {
+    return children.flatMap(slicePhrasingContent);
+  }
+
+  function slicePhrasingContent(node: PhrasingContent): PhrasingContent[] {
+    const range = overlapping(node);
+    if (!range) return [];
+
+    switch (node.type) {
+      case 'text': {
+        const value = sliceText(node.value, range);
+        return value ? [{ ...node, value }] : [];
+      }
+      case 'inlineCode': {
+        const value = sliceText(node.value, range);
+        return value ? [{ ...node, value }] : [];
+      }
+      case 'break':
+        return [{ ...node }];
+      case 'strong': {
+        const children = slicePhrasingChildren(node.children);
+        return children.length ? [{ ...node, children } satisfies Strong] : [];
+      }
+      case 'emphasis': {
+        const children = slicePhrasingChildren(node.children);
+        return children.length ? [{ ...node, children } satisfies Emphasis] : [];
+      }
+      case 'delete': {
+        const children = slicePhrasingChildren(node.children);
+        return children.length ? [{ ...node, children } satisfies Delete] : [];
+      }
+      case 'link': {
+        const children = slicePhrasingChildren(node.children);
+        if (!children.length) return [];
+        if (generatedLinkUrl(node.url)) return children;
+        return [{ ...node, children } satisfies Link];
+      }
+      case 'image': {
+        const alt = sliceText(node.alt ?? '', range);
+        return alt ? [{ ...node, alt } satisfies Image] : [];
+      }
+      default: {
+        if ('children' in node && Array.isArray(node.children)) {
+          return slicePhrasingChildren(node.children as PhrasingContent[]);
+        }
+        return [];
+      }
+    }
+  }
+
+  function sliceBlockContent(node: SerializableBlockContent): SerializableBlockContent | null {
+    const range = overlapping(node);
+    if (!range) return null;
+
+    switch (node.type) {
+      case 'paragraph': {
+        const children = slicePhrasingChildren(node.children);
+        return children.length ? { ...node, children } satisfies Paragraph : null;
+      }
+      case 'heading': {
+        const children = slicePhrasingChildren(node.children);
+        return children.length ? { ...node, children } satisfies Heading : null;
+      }
+      case 'code': {
+        const value = sliceText(node.value, range);
+        return value ? { ...node, value } satisfies Code : null;
+      }
+      case 'blockquote': {
+        const children = sliceBlockChildren(node.children as SerializableBlockContent[]);
+        return children.length ? { ...node, children: children as ParentBlockContent[] } satisfies Blockquote : null;
+      }
+      case 'list': {
+        const children = sliceBlockChildren(node.children as SerializableBlockContent[]) as ListItem[];
+        return children.length ? { ...node, children } satisfies List : null;
+      }
+      case 'listItem': {
+        const children = sliceBlockChildren(node.children as SerializableBlockContent[]);
+        return children.length ? { ...node, children: children as ParentBlockContent[] } satisfies ListItem : null;
+      }
+      default:
+        return null;
+    }
+  }
+
+  function sliceBlockChildren(
+    children: readonly SerializableBlockContent[],
+  ): SerializableBlockContent[] {
+    return children
+      .map(sliceBlockContent)
+      .filter((child): child is SerializableBlockContent => Boolean(child));
+  }
+
+  const children = sliceBlockChildren(root.children as SerializableBlockContent[]) as RootContent[];
+  return children.length ? { ...root, children } : null;
 }
 
 function fenceFor(value: string): string {
@@ -520,7 +502,7 @@ export function copyMarkdownSelectionToClipboard({
   });
   if (start == null || end == null || start === end) return false;
 
-  const markdownRoot = sliceRoot(state, Math.min(start, end), Math.max(start, end));
+  const markdownRoot = sliceRoot(state, { start: Math.min(start, end), end: Math.max(start, end) });
   if (!markdownRoot) return false;
 
   const markdown = serializeRoot(markdownRoot);

@@ -5,18 +5,11 @@ import {
   resolveWorkshopDeploymentRequest,
   runWorkshopCommand,
   type WorkshopDeploymentContext,
-  type WorkshopDeploymentProvider,
 } from './contracts';
 import { cloudflareDeploymentProvider } from './providers/cloudflare';
-import { vercelDeploymentProvider } from './providers/vercel';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');
-
-const deploymentProviders = Object.freeze({
-  cloudflare: cloudflareDeploymentProvider,
-  vercel: vercelDeploymentProvider,
-}) satisfies Readonly<Record<string, WorkshopDeploymentProvider>>;
 
 export async function runWorkshopDeployment(
   arguments_: readonly unknown[],
@@ -26,7 +19,7 @@ export async function runWorkshopDeployment(
     arguments_,
     context.environment,
   );
-  const provider = deploymentProviders[request.provider];
+  const provider = cloudflareDeploymentProvider;
 
   if (request.action === 'build') {
     await provider.build(context, request.target);

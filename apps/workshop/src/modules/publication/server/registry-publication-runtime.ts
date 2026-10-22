@@ -7,18 +7,22 @@ import {
 
 import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
 import { workshopRegistryPublicationBusinessPort } from './registry-publication-business-port';
-import { resolveWorkshopPublicationRuntimeConfiguration } from './runtime-config';
-import { assertWorkshopPublicationSigningKeyIsolation } from './runtime-key-isolation';
+import { resolveWorkshopPublicationRuntimeComponents } from './runtime-configuration';
 
-export function createWorkshopPublicationRegistryRuntime(
+function createWorkshopPublicationRegistryRuntime(
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopRegistryPublicationRuntime {
-  const publication = resolveWorkshopPublicationRuntimeConfiguration(environment);
+  const {
+    publication,
+    blob,
+    signing,
+  } = resolveWorkshopPublicationRuntimeComponents(environment);
   return createWorkshopRegistryPublicationRuntime({
-    ...publication,
+    publicOrigin: publication.publicOrigin,
+    blob,
+    signing,
     publicationPersistence: createDrizzleWorkshopPublicationPersistence(),
     publicationBusiness: workshopRegistryPublicationBusinessPort,
-    assertSigningKeyIsolation: assertWorkshopPublicationSigningKeyIsolation,
   }, environment);
 }
 

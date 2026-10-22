@@ -1,7 +1,9 @@
 import 'server-only';
 
+import type { z } from 'zod';
+
 import {
-  downloadRankingPageEnvelopeSchemaV1,
+  downloadRankingPageCodec,
   packageDownloadCountEnvelopeSchemaV1,
   packageDownloadCountsEnvelopeSchemaV1,
   registryDownloadRankingsApiPath,
@@ -13,7 +15,7 @@ import type {
   DownloadRankingService,
   DownloadRankingSnapshotRead,
 } from '@/modules/registry/server/download-rankings';
-import { packageIdSchemaV1 } from '@/modules/resolution/domain';
+import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 import {
@@ -36,7 +38,7 @@ function canonicalPositiveInteger(
   return Number.isSafeInteger(parsed) && parsed <= maximum ? parsed : null;
 }
 
-export function parseDownloadRankingPageRequest(
+function parseDownloadRankingPageRequest(
   request: Request,
 ): Readonly<{ pageNumber: number; pageSize: number }> | null {
   try {
@@ -99,44 +101,61 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
   environment: Readonly<Record<string, string | undefined>>;
   service: DownloadRankingService;
 }>) {
-  async function rankings(request: Request): Promise<Response> {
+  function admit(request: Request): Response | null {
     if (options.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
       return workshopRegistryHttpError('NOT_FOUND');
     }
-    if (!acceptsReadMethod(request)) return workshopRegistryHttpError('INVALID_REQUEST');
-    const query = parseDownloadRankingPageRequest(request);
-    if (!query) return workshopRegistryHttpError('INVALID_REQUEST');
+    return acceptsReadMethod(request) ? null : workshopRegistryHttpError('INVALID_REQUEST');
+  }
+
+  async function respond<Data>(
+    request: Request,
+    operation: string,
+    schema: z.ZodType<Readonly<{ schemaVersion: 1; data: Data }>>,
+    read: () => Promise<Readonly<{ data: Data; cache: DownloadRankingSnapshotRead }>>,
+  ): Promise<Response> {
     try {
-      const read = await options.service.readPage(query);
-      const headers = publicCacheHeaders(read.cache);
+      const { data, cache } = await read();
+      const headers = publicCacheHeaders(cache);
       if (request.method === 'HEAD') {
         headers.set('Content-Length', '0');
         return new Response(null, { status: 200, headers });
       }
       return workshopBrowserJsonResponse(
-        downloadRankingPageEnvelopeSchemaV1,
-        { schemaVersion: 1, data: read.data },
+        schema,
+        { schemaVersion: 1, data },
         { status: 200, headers },
       );
     } catch (error) {
       return mapAndReportWorkshopHttpFailure(
         error,
         'registry',
-        'get_download_rankings',
+        operation,
         projectWorkshopRegistryHttpError,
         request,
       );
     }
   }
 
+  async function rankings(request: Request): Promise<Response> {
+    const rejected = admit(request);
+    if (rejected) return rejected;
+    const query = parseDownloadRankingPageRequest(request);
+    if (!query) return workshopRegistryHttpError('INVALID_REQUEST');
+    return respond(
+      request,
+      'get_download_rankings',
+      downloadRankingPageCodec.currentSchema,
+      () => options.service.readPage(query),
+    );
+  }
+
   async function packageCount(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    if (options.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-      return workshopRegistryHttpError('NOT_FOUND');
-    }
-    if (!acceptsReadMethod(request)) return workshopRegistryHttpError('INVALID_REQUEST');
+    const rejected = admit(request);
+    if (rejected) return rejected;
     let rawParams: DynamicParameters;
     try {
       rawParams = await params;
@@ -151,34 +170,17 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
       || url.search !== ''
       || url.hash !== ''
     ) return workshopRegistryHttpError('INVALID_REQUEST');
-    try {
-      const read = await options.service.readPackage(packageId.data);
-      const headers = publicCacheHeaders(read.cache);
-      if (request.method === 'HEAD') {
-        headers.set('Content-Length', '0');
-        return new Response(null, { status: 200, headers });
-      }
-      return workshopBrowserJsonResponse(
-        packageDownloadCountEnvelopeSchemaV1,
-        { schemaVersion: 1, data: read.data },
-        { status: 200, headers },
-      );
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'registry',
-        'get_package_count',
-        projectWorkshopRegistryHttpError,
-        request,
-      );
-    }
+    return respond(
+      request,
+      'get_package_count',
+      packageDownloadCountEnvelopeSchemaV1,
+      () => options.service.readPackage(packageId.data),
+    );
   }
 
   async function packageCounts(request: Request): Promise<Response> {
-    if (options.environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-      return workshopRegistryHttpError('NOT_FOUND');
-    }
-    if (!acceptsReadMethod(request)) return workshopRegistryHttpError('INVALID_REQUEST');
+    const rejected = admit(request);
+    if (rejected) return rejected;
     let url: URL;
     try {
       url = new URL(request.url);
@@ -200,28 +202,12 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
       || keys.some((key) => key !== 'packageId')
       || `${url.pathname}${url.search}` !== canonicalUrl
     ) return workshopRegistryHttpError('INVALID_REQUEST');
-
-    try {
-      const read = await options.service.readPackages(packageIds);
-      const headers = publicCacheHeaders(read.cache);
-      if (request.method === 'HEAD') {
-        headers.set('Content-Length', '0');
-        return new Response(null, { status: 200, headers });
-      }
-      return workshopBrowserJsonResponse(
-        packageDownloadCountsEnvelopeSchemaV1,
-        { schemaVersion: 1, data: read.data },
-        { status: 200, headers },
-      );
-    } catch (error) {
-      return mapAndReportWorkshopHttpFailure(
-        error,
-        'registry',
-        'get_package_counts',
-        projectWorkshopRegistryHttpError,
-        request,
-      );
-    }
+    return respond(
+      request,
+      'get_package_counts',
+      packageDownloadCountsEnvelopeSchemaV1,
+      () => options.service.readPackages(packageIds),
+    );
   }
 
   return Object.freeze({ rankings, packageCount, packageCounts });

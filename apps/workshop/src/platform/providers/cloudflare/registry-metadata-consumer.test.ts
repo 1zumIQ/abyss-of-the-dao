@@ -319,7 +319,8 @@ describe('Workshop Registry metadata Queue consumer', () => {
       maintenanceFailure,
       expect.objectContaining({
         operation: 'consume_registry_metadata_refresh',
-        requestId,
+        workItemId: requestId,
+        attempt: 1,
         errorProjection: {
           kind: 'WorkshopCloudflareMaintenanceRequestError',
           code: 'WORKSHOP_CLOUDFLARE_MAINTENANCE_REQUEST_FAILED',
@@ -358,8 +359,10 @@ describe('Workshop Registry metadata Queue consumer', () => {
       requestId,
     }));
     const fixture = dependencies();
+    const cause = new Error('R2 upload rejected', { cause: new TypeError('Provider disconnected') });
     fixture.drainer.drainNextMetadataRequest.mockResolvedValue({
       status: 'failed',
+      cause,
       requestId,
       kind: 'package_withdrawn',
       failure: {
@@ -378,11 +381,12 @@ describe('Workshop Registry metadata Queue consumer', () => {
     expect(message.ack).toHaveBeenCalledOnce();
     expect(message.retry).not.toHaveBeenCalled();
     expect(mocks.report).toHaveBeenCalledWith(
-      expect.any(Error),
+      expect.objectContaining({ cause }),
       expect.objectContaining({
         operation: 'consume_registry_metadata_terminal_failure',
-        requestId,
+        workItemId: requestId,
         retryable: false,
+        errorProjection: { kind: 'RegistryMetadataPublicationFailure', code: 'REGISTRY_PUBLICATION_FAILED', phase: 'publish_objects', retryable: false },
       }),
     );
   });

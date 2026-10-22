@@ -275,15 +275,25 @@ export async function startCookieAuthFixture(
         }
         builder.onResolve({ filter: /^next\/server$/ }, () => ({ path: wikiRequire.resolve('next/server'), external: true }));
         builder.onResolve({ filter: /^server-only$/ }, () => ({ path: 'server-only', namespace: 'fixture' }));
-        builder.onResolve({ filter: /\/redis-embed-grant-repository$/ }, () => ({ path: 'grant-store', namespace: 'fixture' }));
-        builder.onResolve({ filter: /\/redis-dpop-(attempt|security)-repository$/ }, () => ({
-          path: path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts'),
-        }));
-        builder.onResolve({ filter: /\/redis-external-attempt-repository$/ }, () => ({
-          path: path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts'),
-        }));
+        // Workshop provider leaves target Workers; this fixture injects its own ports.
+        builder.onResolve({ filter: /^cloudflare:workers$/ }, () => ({ path: 'cloudflare-workers', namespace: 'fixture' }));
+        // Redis adapter basenames repeat across Auth owners, so each stub also checks its owning importer.
+        builder.onResolve({ filter: /\/redis\/grant-repository$/ }, args => (
+          args.importer.includes('/apps/wiki/src/modules/auth/embed-session/server/')
+            ? { path: 'grant-store', namespace: 'fixture' } : undefined
+        ));
+        builder.onResolve({ filter: /\/redis\/(attempt|security)-repository$/ }, args => (
+          args.importer.includes('/apps/wiki/src/modules/auth/dpop-consumer/server/')
+            ? { path: path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts') } : undefined
+        ));
+        builder.onResolve({ filter: /\/redis\/attempt-repository$/ }, args => (
+          args.importer.includes('/apps/wiki/src/modules/auth/external-embed/server/')
+            ? { path: path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts') } : undefined
+        ));
         builder.onLoad({ filter: /.*/, namespace: 'fixture' }, ({ path: fixture }) => ({
-          contents: fixture === 'server-only' ? '' : `
+          contents: fixture === 'server-only' ? '' : fixture === 'cloudflare-workers'
+            ? 'export const env = {}; export function waitUntil(promise) { void promise; }'
+            : `
             const grants = new Map();
             export class RedisEmbedGrantRepository {
               async storeOneTimeGrant(grant, token, seconds) {

@@ -15,14 +15,14 @@ import type {
   LocalPreviewUnifiedEntryDiffGroupV1,
   LocalPreviewUnifiedEntryDiffItemV1,
   LocalPreviewUnifiedNodeDiffItemV1,
-} from '@/modules/local-preview/ui/view-model';
-import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
+} from '@/modules/local-preview/view-model';
+import { SectionHead } from '@/modules/shell/ui/SectionHead';
 
 import {
   LOCAL_PREVIEW_ENTRY_PAGE_SIZE,
   LocalPreviewEntryPager,
 } from './LocalPreviewEntryPager';
-import { entryKindLabel } from './local-preview-entry';
+import { entryKindLabel } from './entry-presentation';
 import { localPreviewNodeLabelText } from './node-label-text';
 import styles from './local-preview-visuals.module.css';
 
@@ -258,7 +258,7 @@ export function LocalPreviewUnifiedDiff({
       aria-labelledby={headingId}
       className={cn(styles.unifiedDiff, className)}
     >
-      <WorkshopSectionHead
+      <SectionHead
         actions={diff.summary.hasChanges ? (
           <>
             <Badge variant="outline">{diff.summary.changedNodes} {t("adjustments")}</Badge>

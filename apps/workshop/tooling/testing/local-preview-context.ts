@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
 
-import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session';
-import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/ui/view-model/empty-projection';
+import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
+import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/view-model/empty-projection';
 
 /** UI fixtures own only presentation state; Worker and Provider suites use their real boundaries. */
 export function createPreviewContextFixture(
@@ -18,7 +18,6 @@ export function createPreviewContextFixture(
       repair: vi.fn(async () => 'applied' as const),
       undo: vi.fn(async () => true),
       resetChanges: vi.fn(async () => true),
-      hydrateReleaseDocuments: vi.fn(async () => true),
       applyDirectSwitch: vi.fn(async () => true),
       selectComponent: vi.fn(async () => true),
       applyPackageContent: vi.fn(async () => true),

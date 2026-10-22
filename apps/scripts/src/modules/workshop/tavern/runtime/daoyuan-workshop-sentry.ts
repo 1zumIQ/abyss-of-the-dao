@@ -3,6 +3,6 @@ export {
   Scope,
   defaultStackParser,
   linkedErrorsIntegration,
-  extraErrorDataIntegration,
   makeFetchTransport,
 } from '@sentry/browser';
+export { linkedErrorDataIntegration } from '@daoyuan/monitoring/sentry-error-data';

@@ -13,7 +13,7 @@ export {
   WORKSHOP_FAILURE_SCHEMA_VERSION,
 } from './contract';
 export {
-  readWorkshopBrowserSentryDsn,
+  isWorkshopBrowserReportingAvailable,
   readWorkshopFailureEnvironment,
   readWorkshopSentryDsn,
 } from './environment';
@@ -25,7 +25,6 @@ export { reportWorkshopHttpFailure } from './http';
 export {
   createSanitizedWorkshopFailure,
   createWorkshopFailureId,
-  isErrorObject,
   markWorkshopErrorReported,
   normalizeSanitizedWorkshopError,
   projectWorkshopError,
@@ -36,4 +35,4 @@ export {
   reportCaughtWorkshopBrowserFailure,
   type WorkshopBrowserFailureContext,
 } from './browser-console';
-export { sanitizeWorkshopSentryEvent, WORKSHOP_SENTRY_NORMALIZE_DEPTH, WORKSHOP_SENTRY_MAX_VALUE_LENGTH } from './sentry-privacy';
+export { sanitizeWorkshopSentryEvent } from './sentry-privacy';

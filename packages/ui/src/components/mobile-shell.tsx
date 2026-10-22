@@ -360,7 +360,7 @@ export function MobileShellTopBarActions({ children }: { children?: ReactNode })
   return target && children ? createPortal(children, target) : null;
 }
 
-export function MobileShellTitle({
+function MobileShellTitle({
   brand,
   brandMarkSrc,
   children,
@@ -918,7 +918,7 @@ const SCROLL_TOP_VISIBILITY_THRESHOLD = 24;
  * Tracks whether the document has left the page top and batches scroll reads to
  * one animation frame. Consumers can coordinate related chrome from one state.
  */
-function useScrollTopVisibility(enabled = true): boolean {
+function useScrollTopVisibility(enabled: boolean): boolean {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -972,14 +972,4 @@ function ScrollTopAction() {
       <ArrowUpToLine aria-hidden="true" />
     </button>
   );
-}
-
-/**
- * Standalone shared affordance for consumers that do not use MobileTopBar.
- */
-export function MobileShellScrollTopAction() {
-  const visible = useScrollTopVisibility();
-  if (!visible) return null;
-
-  return <ScrollTopAction />;
 }

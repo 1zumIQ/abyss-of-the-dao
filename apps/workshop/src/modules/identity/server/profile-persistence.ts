@@ -16,7 +16,7 @@ export type WorkshopExistingProfileResolution = Omit<
   'created'
 > & Readonly<{ created: false }>;
 
-export type WorkshopReadOnlyProfileResolution = Readonly<{
+type WorkshopReadOnlyProfileResolution = Readonly<{
   actor: WorkshopActor;
 }>;
 
@@ -126,10 +126,10 @@ export type WorkshopProfilePersistence<Transaction> =
   WorkshopReadOnlyProfilePersistence<Transaction> & Readonly<{
   /**
    * Reads the current actor and applies bounded identity observation
-   * maintenance. Read-only request paths use WorkshopReadOnlyProfilePersistence
-   * instead and never enter this mutation-capable persistence.
+   * maintenance, which may update the profile, prepare Registry metadata and
+   * hand off to the Queue. Read-only request paths use findProfile instead.
    */
-  findProfile: (
+  findMaintainedProfile: (
     lookup: WorkshopProfileLookup,
   ) => Promise<WorkshopProfileResolution | null>;
   /**

@@ -69,10 +69,14 @@ export function createReleaseTools(runtime: DraftToolRuntime): WebMcpTool[] {
             runtime,
             'validate_draft',
             input.expectedRevision,
-            (expectedRevision) => runtime.api.startValidation(
-              runtime.draftId,
-              expectedRevision,
-            ),
+            async (expectedRevision) => {
+              const run = await runtime.api.startValidation(
+                runtime.draftId,
+                expectedRevision,
+              );
+              runtime.applyReleaseCommand({ command: 'validate_draft', run });
+              return run;
+            },
             ['release'],
           );
         },
@@ -100,7 +104,7 @@ export function createReleaseTools(runtime: DraftToolRuntime): WebMcpTool[] {
                 runtime.draftId,
                 expectedRevision,
               );
-              if (outcome.outcome === 'submitted') runtime.onSubmitted(outcome);
+              runtime.applyReleaseCommand({ command: 'submit_draft', outcome });
               return { ...outcome, revision: outcome.validation.revision };
             },
             ['release'],

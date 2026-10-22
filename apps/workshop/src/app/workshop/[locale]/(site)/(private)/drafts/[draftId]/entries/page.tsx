@@ -1,10 +1,9 @@
 import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
-import { publicPageRoute } from '@/platform/navigation/public-page-route';
 
 import type { Metadata } from 'next';
 
 import { messages } from '@/modules/shell/application-messages';
-import { notFound, redirect } from 'next/navigation';
+import { notFound } from 'next/navigation';
 
 import {
   decodeEditorNavigationSearchParams,
@@ -34,17 +33,11 @@ export default async function DraftEntriesPage({ params, searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { draftId } = await params;
-  const navigation = decodeEditorNavigationSearchParams(await searchParams);
-  const bundle = await loadEditorPageBundle(draftId, 'entries', navigation.entryId ?? undefined);
+  const search = await searchParams;
+  const navigation = decodeEditorNavigationSearchParams(search);
+  // Entry validation links keep their selection when the draft edits entries elsewhere.
+  const bundle = await loadEditorPageBundle(draftId, 'entries', navigation.entryId ?? undefined, search);
   if (!bundle) notFound();
-  if (bundle.authoringMode === 'single_character') {
-    const search = new URLSearchParams();
-    const params = await searchParams;
-    for (const [key, value] of Object.entries(params)) {
-      if (typeof value === 'string') search.set(key, value);
-    }
-    redirect(publicPageRoute(`/workshop/drafts/${encodeURIComponent(draftId)}/basic?${search.toString()}`));
-  }
   const props = assertWorkshopBrowserJsonSize({
     initialList: bundle.entryList,
     initialEntry: bundle.selectedEntry,

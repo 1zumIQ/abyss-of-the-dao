@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
@@ -43,6 +43,15 @@ import {
 
 import { createDrizzleWorkshopTrustedPackageCatalogReadPort } from './drizzle-trusted-package-catalog';
 import { WorkshopTrustedPackageCatalogIntegrityError } from './trusted-package-catalog';
+
+vi.mock('#workshop/provider/database', async (importOriginal) => ({
+  ...await importOriginal<typeof import('#workshop/provider/database')>(),
+  // Each PGlite database is its own catalog cache scope; the provider owns the
+  // production namespace derived from its database binding.
+  resolveWorkshopDatabaseCacheNamespace: (
+    environment: Readonly<Record<string, string | undefined>>,
+  ) => environment.WORKSHOP_TEST_DATABASE_NAMESPACE,
+}));
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const profileId = '01890d57-02d8-7cc1-98a1-123456789a00';
@@ -470,8 +479,7 @@ function inTransaction<Result>(
 beforeEach(async () => {
   testDatabase = await createWorkshopPGliteTestDatabase();
   catalogEnvironment = {
-    STORAGE_PREVIEW_DATABASE_URL:
-      `postgresql://test:local@ep-${randomUUID()}-pooler.test/workshop`,
+    WORKSHOP_TEST_DATABASE_NAMESPACE: randomUUID(),
   };
   await seedCatalog();
 });
@@ -865,7 +873,7 @@ describe('current trusted catalog identity and reuse', () => {
       await clone.database.query(`update workshop_trusted_catalog_identity
         set database_id = $1, revision = $2`, [row.database_id, row.revision]);
       const clonePort = createDrizzleWorkshopValidationCatalogPort({
-        STORAGE_PREVIEW_DATABASE_URL: 'postgresql://test:local@ep-clone-pooler.test/workshop',
+        WORKSHOP_TEST_DATABASE_NAMESPACE: 'clone',
       });
       const cloned = await clone.execute((database) => database.transaction(
         (transaction) => clonePort.readCurrent(transaction),

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
 
 import {
   WorkshopRegistryError,
@@ -6,6 +7,7 @@ import {
   type PackageListResponseDataV1,
   type PublicExactReleaseDetailV2,
   type RegistryTargetsQueryV1,
+  type RegistryTargetsResponseDataV1,
 } from '@/modules/registry/domain';
 
 import {
@@ -51,23 +53,19 @@ describe('Workshop Registry HTTP handlers', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('public, s-maxage=31536000');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('public, s-maxage=31536000');
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
-    expect(listPackages).toHaveBeenCalledWith(
-      expect.any(Request),
-      {
-        schemaVersion: 1,
-        data: { query: 'winter', type: 'dlc', tag: null, cursor: null, limit: 10 },
-      },
-      environment,
-    );
+    expect(listPackages).toHaveBeenCalledWith({
+      schemaVersion: 1,
+      data: { query: 'winter', type: 'dlc', tag: null, cursor: null, limit: 10 },
+    });
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
       data: listData(),
     });
   });
 
-  it('serves latest, history, exact, publisher, publisher packages, and targets', async () => {
+  it('serves latest, history, exact, publisher, publisher packages, and stripped targets', async () => {
     const listTargets = vi.fn<WorkshopRegistryRouteService['listTargets']>(
       async () => ({
         targets: [{
@@ -79,11 +77,15 @@ describe('Workshop Registry HTTP handlers', () => {
           knownCoreDependencyPath: [],
         }],
         nextCursor: null,
-      }),
+        databaseCursor: 'private',
+      } as RegistryTargetsResponseDataV1),
+    );
+    const listPublisherPackages = vi.fn<WorkshopRegistryRouteService['listPublisherPackages']>(
+      async () => publisherPackages(),
     );
     const handlers = createWorkshopRegistryHttpHandlers({
       environment,
-      getRequestService: () => serviceWith({ listTargets }),
+      getRequestService: () => serviceWith({ listTargets, listPublisherPackages }),
     });
 
     const responses = await Promise.all([
@@ -126,14 +128,28 @@ describe('Workshop Registry HTTP handlers', () => {
       schemaVersion: 1,
       data: publisherPackages(),
     });
-    expect(listTargets).toHaveBeenCalledWith(
-      expect.any(Request),
-      {
-        schemaVersion: 1,
-        data: { query: 'core', cursor: null, limit: 20 },
-      } satisfies RegistryTargetsQueryV1,
-      environment,
-    );
+    expect(listTargets).toHaveBeenCalledWith({
+      schemaVersion: 1,
+      data: { query: 'core', cursor: null, limit: 20 },
+    } satisfies RegistryTargetsQueryV1);
+    expect(listPublisherPackages).toHaveBeenCalledWith(publisherId, {
+      schemaVersion: 1,
+      data: { query: 'snow', cursor: null, limit: 5 },
+    });
+    await expect(responses[5].json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: {
+        targets: [{
+          kind: 'component',
+          targetId: 'daoyuan.core',
+          displayName: 'Daoyuan Core',
+          availableVersions: ['5.2.0'],
+          availableVersionsTruncated: false,
+          knownCoreDependencyPath: [],
+        }],
+        nextCursor: null,
+      },
+    });
   });
 
   it('serves yanked history read-only and an all-yanked package shell', async () => {
@@ -365,9 +381,7 @@ describe('Workshop Registry HTTP handlers', () => {
       );
       await expect(headResponse.text()).resolves.toBe('');
       expect(getLatestPackage).toHaveBeenCalledTimes(2);
-      expect(getLatestPackage.mock.calls.map(([serviceRequest]) => (
-        serviceRequest.method
-      ))).toEqual(['GET', 'GET']);
+      expect(getLatestPackage.mock.calls).toEqual([[{ packageId }], [{ packageId }]]);
     },
   );
 
@@ -397,8 +411,10 @@ describe('published Registry cache policy', () => {
       const response = await call();
       expect(response.status).toBe(200);
       expect(response.headers.get('cache-control')).toBe('public, max-age=0, must-revalidate');
-      expect(response.headers.get('vercel-cdn-cache-control')).toBe('public, s-maxage=31536000');
-      expect(response.headers.get('vercel-cache-tag')).toBe('workshop-registry-public:v1:preview');
+      expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('public, s-maxage=31536000');
+      expect(response.headers.get('cache-tag')).toBe(
+        encodeCloudflareCacheTag('workshop-registry-public:v1:preview'),
+      );
     }
   });
 });

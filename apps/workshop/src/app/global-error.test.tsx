@@ -7,12 +7,16 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import WorkshopGlobalError from './global-error';
 
-vi.mock('@/platform/observability/client', () => ({
+const reporter = vi.hoisted(() => ({ sendWorkshopClientFailure: vi.fn(async () => 'sent' as const) }));
+vi.mock('@/platform/observability/browser-reporter', () => ({
   reportWorkshopClientFailure: () => null,
+  sendWorkshopClientFailure: reporter.sendWorkshopClientFailure,
 }));
 
 afterEach(() => {
   document.cookie = 'daoyuan.locale=; Path=/; Max-Age=0';
+  window.localStorage.clear();
+  vi.unstubAllEnvs();
 });
 
 it('renders the required global error document without exposing the error', () => {
@@ -47,6 +51,32 @@ it('uses the saved locale for the error document and diagnostic controls without
     expect(reset).toHaveBeenCalledOnce();
     fireEvent.click(page.getByText('诊断信息'));
     expect(page.getByRole('button', { name: '复制诊断信息' })).toBeEnabled();
+    expect(page.queryByRole('switch')).not.toBeInTheDocument();
+  } finally {
+    await act(() => root.unmount());
+  }
+});
+
+it('sends the root failure from its diagnostics when the user turns on reporting there', async () => {
+  vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED', 'true');
+  vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://public@sentry.example/42');
+  const error = new Error('private root failure');
+  const root = createRoot(document);
+  try {
+    await act(async () => {
+      root.render(<WorkshopGlobalError error={error} reset={vi.fn()} />);
+    });
+
+    const page = within(document.body);
+    fireEvent.click(page.getByText('Diagnostics'));
+    const toggle = page.getByRole('switch', { name: 'Send diagnostics automatically' });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
+    expect(await page.findByText(/this error was sent/iu)).toBeVisible();
+    expect(reporter.sendWorkshopClientFailure).toHaveBeenCalledExactlyOnceWith(error, {
+      subsystem: 'observability', operation: 'render_root',
+    });
   } finally {
     await act(() => root.unmount());
   }

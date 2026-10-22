@@ -33,13 +33,13 @@ export const reviewJsonValueChangeSchemaV1 = z.discriminatedUnion('kind', [
   }),
 ]);
 
-export const reviewTextDiffPartSchemaV1 = z.strictObject({
+const reviewTextDiffPartSchemaV1 = z.strictObject({
   kind: z.enum(['equal', 'added', 'removed']),
   value: normalizedTextSchema.min(1),
   lineCount: z.number().int().nonnegative().safe(),
 });
 
-export const reviewTextFileDiffSchemaV1 = z.strictObject({
+const reviewTextFileDiffSchemaV1 = z.strictObject({
   path: z.union([z.literal('README.md'), draftStylePathSchemaV1]),
   kind: z.enum(['added', 'removed', 'changed']),
   beforeIndex: z.number().int().nonnegative().safe().nullable(),
@@ -81,7 +81,7 @@ export const reviewTextFileDiffSchemaV1 = z.strictObject({
   }
 });
 
-export const reviewRelationDiffSchemaV1 = z.strictObject({
+const reviewRelationDiffSchemaV1 = z.strictObject({
   kind: z.enum(['added', 'removed', 'changed']),
   relation: z.enum(['dependency', 'conflict']),
   targetId: labelSchema,
@@ -109,7 +109,7 @@ const projectedEntrySchemaV1 = z.strictObject({
   content: z.json(),
 });
 
-export const reviewEntryDiffSchemaV1 = z.discriminatedUnion('kind', [
+const reviewEntryDiffSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('added'),
     entryId: entryIdSchema,
@@ -159,7 +159,7 @@ const projectedAssetSchemaV1 = z.strictObject({
   blobId: blobIdSchema,
 });
 
-export const reviewAssetDiffSchemaV1 = z.discriminatedUnion('kind', [
+const reviewAssetDiffSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('added'),
     assetId: assetIdSchema,
@@ -251,7 +251,6 @@ export const reviewDiffDataSchemaV1 = z.object({
 });
 
 export type ReviewJsonValueChangeV1 = z.infer<typeof reviewJsonValueChangeSchemaV1>;
-export type ReviewTextDiffPartV1 = z.infer<typeof reviewTextDiffPartSchemaV1>;
 export type ReviewTextFileDiffV1 = z.infer<typeof reviewTextFileDiffSchemaV1>;
 export type ReviewRelationDiffV1 = z.infer<typeof reviewRelationDiffSchemaV1>;
 export type ReviewEntryDiffV1 = z.infer<typeof reviewEntryDiffSchemaV1>;

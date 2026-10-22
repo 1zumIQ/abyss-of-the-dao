@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { MarkdownSection } from '@/modules/catalog/terms/ui';
 import { LoreCatalogShell } from '@/app/composition/lore/LoreCatalogShell';
 import { LoreDirectory } from '@/app/composition/lore/LoreDirectory';
+import { groupRankedLoreEntries } from '@/app/composition/lore/lore-filtering';
 import {
   LoreCategoryPage,
   LoreIndexPage,
@@ -499,6 +500,16 @@ const loreEntries: LoreIndexEntry[] = [
   { id: 98, title: '炼气期', category: '境界体系', keys: [] },
 ];
 
+const unfilteredDirectoryProps = {
+  version: 'v51',
+  query: '',
+  onQueryChange: () => {},
+  normalizedQuery: '',
+  filteredGroups: loreGroups,
+  resultCount: loreEntries.length,
+  totalCount: loreEntries.length,
+} as const;
+
 const loreEntry = {
   id: 10,
   title: '境界',
@@ -517,8 +528,11 @@ describe('LoreEntryPage detail route prefetching', () => {
     window.history.replaceState(null, '', '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C');
   });
 
-  it('filters a standalone directory while retaining canonical entry links', () => {
-    render(<LoreDirectory version="v51" groups={loreGroups} />);
+  it('renders shell-filtered directory groups with canonical entry links', () => {
+    const onQueryChange = vi.fn();
+    const { rerender } = render(
+      <LoreDirectory {...unfilteredDirectoryProps} onQueryChange={onQueryChange} />,
+    );
 
     const directory = screen.getAllByRole('navigation', { name: "Lore directory" })[0];
     expect(within(directory).getByRole('link', { name: '炼气期' })).toHaveAttribute(
@@ -528,6 +542,18 @@ describe('LoreEntryPage detail route prefetching', () => {
 
     const searchBox = screen.getAllByRole('searchbox', { name: "Search lore" })[0];
     fireEvent.change(searchBox, { target: { value: '炼气' } });
+    expect(onQueryChange).toHaveBeenCalledWith('炼气');
+
+    rerender(
+      <LoreDirectory
+        {...unfilteredDirectoryProps}
+        onQueryChange={onQueryChange}
+        query="炼气"
+        normalizedQuery="炼气"
+        filteredGroups={groupRankedLoreEntries(loreGroups, [loreEntries[1]!])}
+        resultCount={1}
+      />,
+    );
     expect(within(directory).getByRole('link', { name: /境界体系\s*1/u })).toBeInTheDocument();
     expect(within(directory).getByRole('link', { name: '炼气期' })).toBeInTheDocument();
     expect(within(directory).queryByRole('link', { name: '境界' })).not.toBeInTheDocument();
@@ -568,7 +594,7 @@ describe('LoreEntryPage detail route prefetching', () => {
   });
 
   it('keeps mobile lore controls out of the desktop directory component', () => {
-    render(<LoreDirectory version="v51" groups={loreGroups} />);
+    render(<LoreDirectory {...unfilteredDirectoryProps} />);
 
     expect(screen.queryByLabelText('移动设定目录控制')).not.toBeInTheDocument();
   });

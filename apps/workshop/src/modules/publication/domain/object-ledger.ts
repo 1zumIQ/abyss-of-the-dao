@@ -40,13 +40,13 @@ import {
 export const PUBLICATION_ASSET_CONTENT_TYPE = 'image/webp' as const;
 
 /** One logical asset maps to one physical Blob within a release. */
-export const publicationAssetObjectDescriptorSchema = z.strictObject({
+const publicationAssetObjectDescriptorSchema = z.strictObject({
   kind: z.literal('asset'),
   assetId: assetIdSchema,
   ...normalizedPrivateImageMetadataSchemaV1.shape,
 });
 
-export const publicationArtifactObjectDescriptorSchema = z.strictObject({
+const publicationArtifactObjectDescriptorSchema = z.strictObject({
   kind: z.literal('artifact'),
   sha256: sha256Schema,
   byteLength: z.number()
@@ -61,7 +61,7 @@ export const publicationObjectDescriptorSchema = z.discriminatedUnion('kind', [
   publicationArtifactObjectDescriptorSchema,
 ]);
 
-export const publicationPublicObjectDestinationSchema = z.strictObject({
+const publicationPublicObjectDestinationSchema = z.strictObject({
   store: z.literal('public'),
   url: publicationObjectUrlSchema,
   downloadUrl: publicationObjectDownloadUrlSchema,
@@ -79,7 +79,7 @@ export const publicationPublicObjectDestinationSchema = z.strictObject({
   }
 });
 
-export const publicationPrivateObjectDestinationSchema = z.strictObject({
+const publicationPrivateObjectDestinationSchema = z.strictObject({
   store: z.literal('private'),
   /** Provider object metadata only; this is not a signed read capability. */
   url: publicationObjectUrlSchema,
@@ -87,7 +87,7 @@ export const publicationPrivateObjectDestinationSchema = z.strictObject({
   contentType: z.literal(DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
 });
 
-export const publicationObjectDestinationSchema = z.discriminatedUnion('store', [
+const publicationObjectDestinationSchema = z.discriminatedUnion('store', [
   publicationPublicObjectDestinationSchema,
   publicationPrivateObjectDestinationSchema,
 ]);
@@ -213,7 +213,7 @@ export const publicationObjectLedgerSchema = z.discriminatedUnion('status', [
   }
 });
 
-export type PublicationAssetObjectDescriptor = z.infer<
+type PublicationAssetObjectDescriptor = z.infer<
   typeof publicationAssetObjectDescriptorSchema
 >;
 
@@ -231,9 +231,6 @@ export function publicationAssetImageMetadata(
     blurDataURL: descriptor.blurDataURL,
   });
 }
-export type PublicationArtifactObjectDescriptor = z.infer<
-  typeof publicationArtifactObjectDescriptorSchema
->;
 export type PublicationObjectDescriptor = z.infer<
   typeof publicationObjectDescriptorSchema
 >;

@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
 import {
   readAuthoringDraftProjections,
   type AuthoringDraftReadProjection,
@@ -46,7 +47,7 @@ export type AuthoringDraftContextRow = Readonly<{
   packageRecordId: string;
   packageId: string | null;
   packageType: AuthoringPackageType;
-  authoringMode: 'full' | 'single_character';
+  authoringMode: WorkshopAuthoringMode;
   slug: string;
   ownerProfileId: string | null;
   firstPublishedAt: Date | null;
@@ -119,7 +120,10 @@ export async function loadAuthoringDraftProjection(
   });
 }
 
-export function authoringReadIntegrityFailure(message: string, options?: ErrorOptions): never {
+export function authoringReadIntegrityFailure(
+  message: string,
+  options?: ConstructorParameters<typeof WorkshopAuthoringReadModelError>[2],
+): never {
   throw new WorkshopAuthoringReadModelError(
     'AUTHORING_READ_MODEL_INTEGRITY_FAILED',
     message,
@@ -138,6 +142,7 @@ export function boundedAuthoringResponse<Result>(section: string, result: Result
     throw new WorkshopAuthoringReadModelError(
       'AUTHORING_SECTION_TOO_LARGE',
       `Workshop editor ${section} response exceeds its safe response limit`,
+      { cause: error },
     );
   }
   return result;

@@ -18,7 +18,7 @@ export type WorkshopBrowserMutationGuardResult =
   }>;
 
 /** Report the fixed configuration failure without exposing origin or session values. */
-export function reportWorkshopBrowserMutationConfigurationFailure(
+function reportWorkshopBrowserMutationConfigurationFailure(
   request: Request,
   response: Response,
   subsystem: WorkshopFailureSubsystem,
@@ -119,4 +119,30 @@ export function evaluateWorkshopBrowserMutation(
   }
 
   return { ok: true };
+}
+
+export type WorkshopBrowserMutationRejectionCode = 'SERVICE_UNAVAILABLE' | 'FORBIDDEN';
+
+/**
+ * Applies the browser mutation boundary for one operation and returns null
+ * when the request may proceed. Otherwise it returns the caller's envelope:
+ * a cross-site request is forbidden, while invalid origin configuration is
+ * unavailable and reported because no browser mutation can succeed until fixed.
+ */
+export function rejectWorkshopBrowserMutation(
+  request: Request,
+  environment: Readonly<Record<string, string | undefined>>,
+  subsystem: WorkshopFailureSubsystem,
+  operation: string,
+  errorResponse: (code: WorkshopBrowserMutationRejectionCode, status: 403 | 503) => Response,
+): Response | null {
+  const result = evaluateWorkshopBrowserMutation(request, environment);
+  if (result.ok) return null;
+  if (result.reason !== 'CONFIGURATION_INVALID') return errorResponse('FORBIDDEN', 403);
+  return reportWorkshopBrowserMutationConfigurationFailure(
+    request,
+    errorResponse('SERVICE_UNAVAILABLE', 503),
+    subsystem,
+    operation,
+  );
 }

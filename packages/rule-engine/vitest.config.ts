@@ -1,10 +1,8 @@
-import { defineConfig } from 'vitest/config';
+import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
 
-export default defineConfig({
+export default defineDaoyuanVitestConfig({
   test: {
-    clearMocks: true,
     environment: 'node',
-    globals: false,
     include: ['src/**/*.test.ts'],
   },
 });

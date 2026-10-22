@@ -6,7 +6,6 @@ import {
 import type {
   WorkshopDatabase,
   WorkshopDatabaseExecutor,
-  WorkshopDatabaseSession,
   WorkshopDatabaseSessionFactory,
 } from '@/platform/database/contract';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
@@ -14,7 +13,6 @@ import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 export type {
   WorkshopDatabase,
   WorkshopDatabaseExecutor,
-  WorkshopDatabaseSession,
   WorkshopDatabaseSessionFactory,
   WorkshopDatabaseTransaction,
 } from '@/platform/database/contract';
@@ -35,15 +33,6 @@ export function createWorkshopDatabaseExecutor(
       await runFailurePhase('database_close', () => session.close());
     }
   };
-}
-
-/** Opens the provider-selected session; callers must release it with `close()`. */
-export function getWorkshopDb(
-  environment: Readonly<Record<string, string | undefined>> = process.env,
-): Promise<WorkshopDatabaseSession> {
-  return runFailurePhase(
-    'database_connect', () => openWorkshopDatabaseSession(environment),
-  );
 }
 
 /** Preferred operation-scoped API. */

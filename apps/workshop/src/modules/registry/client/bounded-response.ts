@@ -8,13 +8,18 @@ export async function readRegistryResponseBytesWithinLimit(
     throw new TypeError('Registry response byte limit must be a positive safe integer');
   }
   const declaredLength = response.headers.get('content-length');
+  let declaredBytes: number | undefined;
   if (declaredLength !== null) {
     if (!/^(?:0|[1-9][0-9]*)$/u.test(declaredLength)) {
-      throw new TypeError('Registry response content length is invalid');
+      throw Object.assign(new TypeError('Registry response content length is invalid'), { maximumBytes });
     }
     const parsedLength = Number(declaredLength);
+    if (Number.isSafeInteger(parsedLength)) declaredBytes = parsedLength;
     if (!Number.isSafeInteger(parsedLength) || parsedLength > maximumBytes) {
-      throw new RangeError('Registry response exceeds its byte limit');
+      throw Object.assign(new RangeError('Registry response exceeds its byte limit'), {
+        maximumBytes,
+        ...(declaredBytes === undefined ? {} : { declaredBytes }),
+      });
     }
   }
 
@@ -38,6 +43,12 @@ export async function readRegistryResponseBytesWithinLimit(
       }
       chunks.push(chunk);
     }
+  } catch (cause) {
+    throw Object.assign(new Error('Registry response body could not be read', { cause }), {
+      maximumBytes,
+      ...(declaredBytes === undefined ? {} : { declaredBytes }),
+      bytesRead: byteLength,
+    });
   } finally {
     if (signal?.aborted) void reader.cancel(signal.reason).catch(() => undefined);
     try {

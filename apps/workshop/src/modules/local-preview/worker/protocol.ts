@@ -34,7 +34,7 @@ import {
   createEmptyLocalPreviewProjectionV1,
   localPreviewProfileViolationSchemaV1,
   localPreviewProjectionSchemaV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 import {
   localPreviewNoVerdictReasons,
   type LocalPreviewNoVerdictReason,
@@ -89,11 +89,6 @@ const actionMetadataShape = {
 
 const publicPackageIdSchema = z.string().min(1).max(512);
 const publicPackageVersionSchema = z.string().min(1).max(64);
-
-const exactReleaseSelectionSchemaV1 = z.object({
-  packageId: publicPackageIdSchema,
-  version: publicPackageVersionSchema,
-});
 
 const releaseDocumentBytesSchemaV1 = z.object({
   bytes: releaseDocumentBytesValueSchema,
@@ -165,12 +160,6 @@ const workshopPreviewWorkerBaseRequestDataSchema = z.discriminatedUnion(
     }),
     z.object({
       ...actionMetadataShape,
-      kind: z.literal('prepare-release-documents'),
-      selections: z.array(exactReleaseSelectionSchemaV1)
-        .max(REGISTRY_PREVIEW_MAX_RELEASES),
-    }),
-    z.object({
-      ...actionMetadataShape,
       kind: z.literal('complete-release-documents'),
       requestId: releaseDocumentRequestIdSchema,
       documents: releaseDocumentClosureBytesSchemaV1,
@@ -226,7 +215,7 @@ const currentPreviewWorkerRequestDataSchema = z.union([
  * Browser-local resolution accepts a bounded Tavern snapshot directly. The
  * snapshot bytes retain their own independently versioned decoder.
  */
-export const workshopPreviewWorkerCurrentRequestDataSchema = z.union([
+const workshopPreviewWorkerCurrentRequestDataSchema = z.union([
   currentPreviewWorkerRequestDataSchema,
   z.discriminatedUnion('kind', [
     z.object({
@@ -331,7 +320,7 @@ const failureCorrelationShape = {
   exception: z.instanceof(Error).optional(),
 };
 
-export const workshopPreviewWorkerCurrentFailureSchema = z.discriminatedUnion(
+const workshopPreviewWorkerCurrentFailureSchema = z.discriminatedUnion(
   'category',
   [
     z.object({
@@ -386,7 +375,7 @@ export function mapLocalSnapshotDecodeErrorToWorkerFailure(
   });
 }
 
-export const workshopPreviewWorkerCurrentResponseDataSchema =
+const workshopPreviewWorkerCurrentResponseDataSchema =
   z.discriminatedUnion('kind', [
     z.object({
       ...actionMetadataShape,
@@ -499,5 +488,5 @@ export function decodeWorkshopPreviewWorkerResponse(
 ): WorkshopPreviewWorkerResponse {
   return responseCodec.decode(input).data;
 }
-export * from './local-preview-detail-protocol';
+export * from './detail-protocol';
 export * from './tavern-apply-protocol';

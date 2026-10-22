@@ -15,7 +15,7 @@ import type {
   LocalPreviewGraphNodeViewModelV1,
   LocalPreviewGraphViewModelV1,
   LocalPreviewViewModelNodeLabelV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 /** Compact node geometry in canvas coordinates, independent of mobile layout sizing. */
 export const dependencyGraphNodeSize = Object.freeze({
@@ -47,7 +47,7 @@ export type DependencyGraphPoint = Readonly<{
   y: number;
 }>;
 
-export type DependencyGraphNodeData = Record<string, unknown> & Readonly<{
+type DependencyGraphNodeData = Record<string, unknown> & Readonly<{
   viewModel: LocalPreviewGraphNodeViewModelV1;
   highlighted: boolean;
   unresolvedCount: number;

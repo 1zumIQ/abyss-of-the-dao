@@ -73,7 +73,7 @@ const sourceRegexLocatorSchema = z.strictObject({
   sourceName: z.string(),
 });
 
-export const cardManifestSourceMappingSchema = z.union([
+const cardManifestSourceMappingSchema = z.union([
   z.strictObject({
     entryId: builtinEntryIdSchema,
     kind: z.literal('worldbook'),
@@ -295,12 +295,12 @@ export function buildWorkshopCharacterPoolArtifacts(
   };
 }
 
-export type UnmappedWorldbookSource = Readonly<{
+type UnmappedWorldbookSource = Readonly<{
   sourceId: number;
   sourceName: string;
 }>;
 
-export type UnmappedRegexSource = Readonly<{
+type UnmappedRegexSource = Readonly<{
   sourceId: string;
   sourceName: string;
 }>;
@@ -326,17 +326,18 @@ export class CardManifestSourceMappingError extends Error {
 export class CardManifestSourceCoverageError extends Error {
   readonly code = 'INCOMPLETE_CARD_MANIFEST_SOURCE_COVERAGE' as const;
 
-  constructor(readonly coverage: CardManifestSourceCoverage) {
+  constructor(readonly coverage: CardManifestSourceCoverage, options?: ErrorOptions) {
     super(
       'CardManifest source mapping is incomplete: '
       + `${coverage.unmappedWorldbooks.length} Worldbook and `
       + `${coverage.unmappedRegex.length} Regex entries are unmapped`,
+      options,
     );
     this.name = 'CardManifestSourceCoverageError';
   }
 }
 
-export function computeCardSourceRecordHash(
+function computeCardSourceRecordHash(
   sourceRecord: Readonly<Record<string, unknown>>,
 ): string {
   let canonicalRecord: string | undefined;
@@ -356,7 +357,7 @@ export function computeCardSourceRecordHash(
   return `sha256:${createHash('sha256').update(canonicalRecord, 'utf8').digest('hex')}`;
 }
 
-export function computeTavernObservableHash(
+function computeTavernObservableHash(
   entry: WorkshopTavernObservableEntryV1,
 ): string {
   const canonical = canonicalizeJson(workshopTavernObservableHashPayloadV1(entry));

@@ -9,6 +9,8 @@
 > Amendment (2026-08-10): Flagship replaced Production access KV and extended gating to Preview. The neutral port, raw Discord-ID targeting, default deny, and fail-closed rules are owned by [Flagship access](../compose/spec/workshop-cloudflare-flagship-access.md); KV below is historical context.
 >
 > Amendment (2026-08-14): The section 5 frozen/no-new-migration baseline was superseded by [database consolidation](./2026-08-13-workshop-database-consolidation-rebaseline.md). Freeze continued until remote cutover under that decision.
+>
+> Amendment (2026-10-20): [Retiring the Workshop Vercel target](./2026-10-20-retire-workshop-vercel-target.md) supersedes the retained Vercel provider in section 0 and the historical WDK adapters, routes, and tests in section 4. Cloudflare is Workshop's only provider; the rest of this decision stands.
 
 ## Context
 

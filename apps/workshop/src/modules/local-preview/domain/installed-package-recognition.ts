@@ -1,3 +1,5 @@
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+
 import type { LocalSnapshotV1 } from './local-snapshot';
 import {
   safeParsePackageReleaseMarker,
@@ -5,16 +7,12 @@ import {
 } from './package-release-marker';
 import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
-export const installedPackageReleaseRecognitionStatuses = [
-  'available',
-  'yanked',
-  'withdrawn',
-  'not-in-snapshot',
-  'artifact-mismatch',
-] as const;
-
 export type InstalledPackageReleaseRecognitionStatus =
-  typeof installedPackageReleaseRecognitionStatuses[number];
+  | 'available'
+  | 'yanked'
+  | 'withdrawn'
+  | 'not-in-snapshot'
+  | 'artifact-mismatch';
 
 export const installedPackageReleaseRecognitionDiagnosticCodes = [
   'PACKAGE_RELEASE_NOT_IN_SNAPSHOT',
@@ -28,7 +26,7 @@ export const installedPackageReleaseRecognitionDiagnosticCodes = [
 export type InstalledPackageReleaseRecognitionDiagnosticCode =
   typeof installedPackageReleaseRecognitionDiagnosticCodes[number];
 
-export type InstalledPackageReleaseRecognitionDiagnostic = Readonly<{
+type InstalledPackageReleaseRecognitionDiagnostic = Readonly<{
   code: InstalledPackageReleaseRecognitionDiagnosticCode;
   effect: 'blocking' | 'no-verdict';
 }>;
@@ -38,7 +36,7 @@ export type InstalledPackageMarkerSourceV1 = Readonly<{
   sourceIndex: number;
 }>;
 
-export type InstalledPackageEntryClaimV1 = Readonly<{
+type InstalledPackageEntryClaimV1 = Readonly<{
   entryId: string;
   sources: readonly InstalledPackageMarkerSourceV1[];
 }>;
@@ -126,7 +124,7 @@ type RegistryReleaseRecognitionFact = Readonly<{
   artifactSha256: string;
 }>;
 
-const diagnosticEffects = {
+export const installedPackageReleaseRecognitionDiagnosticEffects = {
   PACKAGE_RELEASE_NOT_IN_SNAPSHOT: 'no-verdict',
   PACKAGE_RELEASE_ARTIFACT_MISMATCH: 'blocking',
   PACKAGE_RELEASE_PACKAGE_CONTRADICTION: 'blocking',
@@ -283,12 +281,6 @@ function createRegistryReleaseKey(packageId: string, version: string): string {
   return `${packageId}\u0000${version}`;
 }
 
-function compareBinaryText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
-
 function compareSources(
   left: InstalledPackageMarkerSourceV1,
   right: InstalledPackageMarkerSourceV1,
@@ -301,9 +293,9 @@ function compareGroups(
   left: MutableRecognitionGroup,
   right: MutableRecognitionGroup,
 ): number {
-  return compareBinaryText(left.identity.packageId, right.identity.packageId)
-    || compareBinaryText(left.identity.version, right.identity.version)
-    || compareBinaryText(
+  return compareUtf16CodeUnits(left.identity.packageId, right.identity.packageId)
+    || compareUtf16CodeUnits(left.identity.version, right.identity.version)
+    || compareUtf16CodeUnits(
       left.identity.artifactSha256Prefix,
       right.identity.artifactSha256Prefix,
     );
@@ -437,7 +429,7 @@ function materializeEntries(
   group: MutableRecognitionGroup,
 ): readonly InstalledPackageEntryClaimV1[] {
   const entries = [...group.entries.entries()]
-    .sort(([left], [right]) => compareBinaryText(left, right))
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([entryId, unsortedSources]) => {
       const sources = Object.freeze([...unsortedSources].sort(compareSources));
       if (sources.length > 1) {
@@ -456,7 +448,7 @@ function materializeDiagnostics(
 ): readonly InstalledPackageReleaseRecognitionDiagnostic[] {
   return Object.freeze([...codes]
     .sort((left, right) => diagnosticOrder.get(left)! - diagnosticOrder.get(right)!)
-    .map((code) => Object.freeze({ code, effect: diagnosticEffects[code] })));
+    .map((code) => Object.freeze({ code, effect: installedPackageReleaseRecognitionDiagnosticEffects[code] })));
 }
 
 function isRecognizedReleaseCoveredByLedgerPackage(

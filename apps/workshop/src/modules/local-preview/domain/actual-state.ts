@@ -4,6 +4,7 @@ import {
   type WorkshopTavernSnapshotCoverageV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import type { ManagedEntryDefinitionV1 } from '@daoyuan/catalog-data/workshop-card-manifests';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import type { ReleaseDocumentEntryV1 } from '@/modules/registry/domain';
 
@@ -15,6 +16,8 @@ import type {
   LocalRegexImplementationGroupBindingV1,
 } from './card-manifest-binding';
 import {
+  installedPackageReleaseRecognitionDiagnosticCodes,
+  installedPackageReleaseRecognitionDiagnosticEffects,
   isWorkshopTavernLedgerPackageInventoryExactV1,
   isWorkshopTavernRecognizedInventoryCoveredByLedgerV1,
   type InstalledPackageRecognitionV1,
@@ -42,12 +45,7 @@ export const localPreviewActualDiagnosticCodes = [
   'CARD_COMPONENT_SELECTION_INVALID',
   'CARD_COMPONENT_SELECTED_UNAVAILABLE',
   'CARD_COMPONENT_SELECTION_RESET',
-  'PACKAGE_RELEASE_NOT_IN_SNAPSHOT',
-  'PACKAGE_RELEASE_ARTIFACT_MISMATCH',
-  'PACKAGE_RELEASE_PACKAGE_CONTRADICTION',
-  'PACKAGE_RELEASE_ENTRY_CONTRADICTION',
-  'PACKAGE_RELEASE_ENTRY_DUPLICATE',
-  'PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION',
+  ...installedPackageReleaseRecognitionDiagnosticCodes,
   'PACKAGE_RELEASE_DOCUMENT_MISSING',
   'PACKAGE_RELEASE_ENTRY_MISSING',
   'PACKAGE_RELEASE_ENTRY_UNEXPECTED',
@@ -131,7 +129,7 @@ export type LocalPreviewComponentImplementationV1 = Readonly<{
   observation: LocalRegexImplementationGroupBindingV1['observation'];
 }>;
 
-export type LocalPreviewAvailableEntryV1 = Readonly<{
+type LocalPreviewAvailableEntryV1 = Readonly<{
   entryId: string;
   kind: ManagedEntryDefinitionV1['kind'];
   enabled: boolean | null;
@@ -167,7 +165,7 @@ export type LocalPreviewActualComponentV1 = Readonly<{
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
 
-export type LocalPreviewObservedPackageReleaseV1 = Readonly<{
+type LocalPreviewObservedPackageReleaseV1 = Readonly<{
   version: string;
   artifactSha256: string | null;
   availability: InstalledPackageReleaseRecognitionStatus;
@@ -213,12 +211,7 @@ export const localPreviewActualDiagnosticEffectsV1 = {
   CARD_COMPONENT_SELECTION_INVALID: 'blocking',
   CARD_COMPONENT_SELECTED_UNAVAILABLE: 'blocking',
   CARD_COMPONENT_SELECTION_RESET: 'warning',
-  PACKAGE_RELEASE_NOT_IN_SNAPSHOT: 'no-verdict',
-  PACKAGE_RELEASE_ARTIFACT_MISMATCH: 'blocking',
-  PACKAGE_RELEASE_PACKAGE_CONTRADICTION: 'blocking',
-  PACKAGE_RELEASE_ENTRY_CONTRADICTION: 'blocking',
-  PACKAGE_RELEASE_ENTRY_DUPLICATE: 'blocking',
-  PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION: 'blocking',
+  ...installedPackageReleaseRecognitionDiagnosticEffects,
   PACKAGE_RELEASE_DOCUMENT_MISSING: 'no-verdict',
   PACKAGE_RELEASE_ENTRY_MISSING: 'blocking',
   PACKAGE_RELEASE_ENTRY_UNEXPECTED: 'blocking',
@@ -249,12 +242,6 @@ export const localPreviewActualDiagnosticEffectsV1 = {
 const actualDiagnosticOrder = new Map(
   localPreviewActualDiagnosticCodes.map((code, index) => [code, index] as const),
 );
-
-function compareBinaryText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
 
 /** Deep-freezes JSON-like local preview projections without retaining raw input. */
 export function deepFreezeLocalPreviewValue<Value>(value: Value): Readonly<Value> {
@@ -410,7 +397,7 @@ function componentCatalogAndStates(
   }
 
   const availableComponents = [...binding.manifest.components]
-    .sort((left, right) => compareBinaryText(left.id, right.id))
+    .sort((left, right) => compareUtf16CodeUnits(left.id, right.id))
     .map((component): LocalPreviewAvailableComponentV1 => {
       const implementationProjection = implementationByComponentId.get(component.id);
       const implementation: LocalPreviewComponentImplementationV1 | null =
@@ -423,7 +410,7 @@ function componentCatalogAndStates(
               observation: implementationProjection.group.observation,
             });
       const entries = Object.freeze([...component.memberEntryIds]
-        .sort(compareBinaryText)
+        .sort(compareUtf16CodeUnits)
         .map((entryId): LocalPreviewAvailableEntryV1 => {
           const definition = definitions.get(entryId);
           if (!definition) {
@@ -629,7 +616,7 @@ function verifiedPackageEntries(
   )));
   const diagnosticCodes: LocalPreviewActualDiagnosticCode[] = [];
   const entries = Object.freeze(Object.entries(hydrated.document.entries)
-    .sort(([left], [right]) => compareBinaryText(left, right))
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([entryId, definition]): LocalPreviewActualEntryV1 => {
       const claim = claims.get(entryId);
       claims.delete(entryId);
@@ -829,11 +816,11 @@ function packageStates(
     return Object.freeze({ packages, hasMissingDocument });
   }
   const packages = Object.freeze([...releasesByPackage.entries()]
-    .sort(([left], [right]) => compareBinaryText(left, right))
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([packageId, unsortedReleases]): LocalPreviewActualPackageV1 => {
       const releases = [...unsortedReleases].sort((left, right) => (
-        compareBinaryText(left.version, right.version)
-        || compareBinaryText(left.artifactSha256Prefix, right.artifactSha256Prefix)
+        compareUtf16CodeUnits(left.version, right.version)
+        || compareUtf16CodeUnits(left.artifactSha256Prefix, right.artifactSha256Prefix)
       ));
       const diagnosticCodes: LocalPreviewActualDiagnosticCode[] = releases.flatMap(
         ({ diagnostics }) => diagnostics.map(({ code }) => recognitionDiagnosticCode(code)),

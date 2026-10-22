@@ -20,7 +20,7 @@ export type ReleaseGalleryImage = LightboxImage & Readonly<{
   anchorId?: string;
 }>;
 
-export interface ReleaseImageGalleryProps {
+interface ReleaseImageGalleryProps {
   /** Image slots in full inventory order; null renders an unloaded placeholder. */
   images: readonly (ReleaseGalleryImage | null)[];
 }

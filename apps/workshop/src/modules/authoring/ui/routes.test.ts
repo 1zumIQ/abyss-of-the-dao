@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { editorSectionFromPathname, validationLocatorPath } from './routes';
+import { editorSectionFromPathname, getEditorSectionGroups, validationLocatorPath } from './routes';
 
 describe('validationLocatorPath', () => {
   const draftId = '019f7920-0000-7000-8000-000000000001';
@@ -88,5 +88,57 @@ describe('editorSectionFromPathname', () => {
   it('resolves known sections and fails closed to basic for an unknown draft suffix', () => {
     expect(editorSectionFromPathname('/workshop/drafts/draft-1/release').id).toBe('release');
     expect(editorSectionFromPathname('/workshop/drafts/draft-1/unknown').id).toBe('basic');
+  });
+});
+
+describe('getEditorSectionGroups', () => {
+  function navigation(...args: Parameters<typeof getEditorSectionGroups>) {
+    return getEditorSectionGroups(...args).map(({ key, label, sections }) => ({
+      key, label, sections: sections.map(({ id, label: sectionLabel }) => [id, sectionLabel]),
+    }));
+  }
+
+  it('groups every full-draft section in each locale', () => {
+    expect(navigation('en', 'full')).toEqual([
+      { key: 'content', label: 'Content', sections: [
+        ['basic', 'Basic information'],
+        ['entries', 'Content entries'],
+        ['opening-presets', 'Opening presets'],
+        ['readme', 'README'],
+      ] },
+      { key: 'assets', label: 'Assets', sections: [['assets', 'Images and styles']] },
+      { key: 'publish', label: 'Publish', sections: [
+        ['relations', 'Dependencies and conflicts'],
+        ['release', 'Versions and submission'],
+      ] },
+    ]);
+    expect(navigation('zh', 'full')).toEqual([
+      { key: 'content', label: '内容', sections: [
+        ['basic', '基本信息'],
+        ['entries', '内容条目'],
+        ['opening-presets', '开局预设'],
+        ['readme', 'README'],
+      ] },
+      { key: 'assets', label: '资源', sections: [['assets', '图片与样式']] },
+      { key: 'publish', label: '发布', sections: [
+        ['relations', '依赖与冲突'],
+        ['release', '版本与提交'],
+      ] },
+    ]);
+  });
+
+  it('shows only the character editor and submission for a single-character draft', () => {
+    expect(navigation('en', 'single_character')).toEqual([
+      { key: 'create', label: 'Create', sections: [
+        ['basic', 'Character content'],
+        ['release', 'Versions and submission'],
+      ] },
+    ]);
+    expect(navigation('zh', 'single_character')).toEqual([
+      { key: 'create', label: '创作', sections: [
+        ['basic', '角色内容'],
+        ['release', '版本与提交'],
+      ] },
+    ]);
   });
 });

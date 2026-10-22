@@ -35,9 +35,9 @@ vi.mock('#workshop/provider/cache-headers', () => vi.importActual<Record<string,
 const { config } = await vi.importActual<{ config: { matcher: readonly string[] } }>(
   pathToFileURL(resolve(process.cwd(), 'src/proxy.ts')).href,
 );
-const environment = { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', VERCEL_ENV: 'preview', DAOYUAN_ENVIRONMENT: 'preview' };
+const environment = { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', DAOYUAN_ENVIRONMENT: 'preview' };
 let previous: ReturnType<typeof getCdnCacheAdapter>;
-beforeEach(() => { previous = getCdnCacheAdapter(); setCdnCacheAdapter(createResponseStoreCdnCacheAdapter({})); vi.stubEnv('VERCEL_ENV', 'preview'); vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview'); });
+beforeEach(() => { previous = getCdnCacheAdapter(); setCdnCacheAdapter(createResponseStoreCdnCacheAdapter({})); vi.stubEnv('DAOYUAN_ENVIRONMENT', 'preview'); });
 afterEach(() => { setCdnCacheAdapter(previous); vi.unstubAllEnvs(); });
 
 const packagePath = `/workshop/api/registry/packages/${encodeURIComponent(packageId)}`;
@@ -71,7 +71,7 @@ describe('published Registry final CDN responses', () => {
   it.each(['directory', 'entry'] as const)('admits only successful published Production %s previews to the existing public cache', async kind => {
     const params = workshopModalTestIds;
     const path = kind === 'directory' ? '/workshop/api/registry/opening-directory' : workshopEntryPreviewApiPath(params);
-    const production = { ...environment, VERCEL_ENV: 'production', DAOYUAN_ENVIRONMENT: 'production' };
+    const production = { ...environment, DAOYUAN_ENVIRONMENT: 'production' };
     const asset = workshopModalAssetCodecV4.encode({
       type: 'workshop', ...params, entryType: 'character', document: createWorkshopModalTestDocument(),
     });

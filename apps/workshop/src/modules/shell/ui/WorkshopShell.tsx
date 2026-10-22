@@ -10,11 +10,11 @@ import { usePathname } from 'next/navigation';
 import { cn } from '@daoyuan/ui/cn';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
 
-import { WorkshopHeaderLeadingContext } from './WorkshopHeaderActions';
-import { WorkshopHeader } from './WorkshopHeader';
-import { WorkshopNavigationProgress } from './WorkshopNavigationLink';
+import { HeaderLeadingContext } from './HeaderActions';
+import { Header } from './Header';
+import { NavigationProgress } from './NavigationLink';
 import { WorkshopMobileShell } from './WorkshopMobileShell';
-import { useWorkshopSafeAreaOwner } from './useWorkshopEmbedMode';
+import { useSafeAreaOwner } from './use-embed-mode';
 
 export interface WorkshopShellProps {
   children: ReactNode;
@@ -26,7 +26,7 @@ export function WorkshopShell({
   headerAccessory,
 }: WorkshopShellProps) {
   const translateCopy = useTranslations(messages);
-  const safeAreaOwner = useWorkshopSafeAreaOwner();
+  const safeAreaOwner = useSafeAreaOwner();
   const pathname = publicPathname(usePathname() ?? '', '/workshop');
   const directory = pathname === '/workshop' || pathname.startsWith('/workshop/publishers/');
   const workspace = ['/workshop/configurations', '/workshop/drafts', '/workshop/review']
@@ -34,7 +34,7 @@ export function WorkshopShell({
   const [sidebarOpen, setSidebarOpen] = useSidebarState(true);
   const [leadingTarget, setLeadingTarget] = useState<HTMLDivElement | null>(null);
   return (
-    <WorkshopHeaderLeadingContext.Provider value={leadingTarget}>
+    <HeaderLeadingContext.Provider value={leadingTarget}>
     <div className={cn('c-workshop-shell',
       safeAreaOwner === 'host' && 'c-workshop-shell--host-safe-area',
       directory && 'c-workshop-shell--directory',
@@ -42,8 +42,8 @@ export function WorkshopShell({
       !sidebarOpen && 'c-workshop-shell--sidebar-collapsed')}>
       <a className="c-workshop-skip-link" href="#workshop-main-content">
         {translateCopy("workshopshell.skipToMainContent")}</a>
-      <WorkshopNavigationProgress><WorkshopMobileShell>
-        <WorkshopHeader leadingRef={setLeadingTarget} brandAccessory={headerAccessory}
+      <NavigationProgress><WorkshopMobileShell>
+        <Header leadingRef={setLeadingTarget} brandAccessory={headerAccessory}
           sidebarOpen={sidebarOpen}
           onToggleSidebar={directory ? () => setSidebarOpen((open) => !open) : undefined} />
         <main
@@ -53,8 +53,8 @@ export function WorkshopShell({
         >
           {children}
         </main>
-      </WorkshopMobileShell></WorkshopNavigationProgress>
+      </WorkshopMobileShell></NavigationProgress>
     </div>
-    </WorkshopHeaderLeadingContext.Provider>
+    </HeaderLeadingContext.Provider>
   );
 }

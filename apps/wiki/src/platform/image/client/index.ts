@@ -9,13 +9,3 @@ export const { ProgressiveImage, ThumbnailImage } = createImageComponents(
   getImageRequest,
 );
 export { progressiveImageThumbnailDimensions } from '@daoyuan/ui/image/components';
-export type {
-  ImageProps,
-  ImageRequest,
-  ImageRequestOptions,
-} from '@daoyuan/ui/image';
-export type {
-  ImageSource,
-  ProgressiveImageProps,
-  ThumbnailImageProps,
-} from '@daoyuan/ui/image/components';

@@ -6,14 +6,14 @@ import { messages } from '@/modules/authoring/ui/editor/messages';
 
 import { useState } from 'react';
 import { Button } from '@daoyuan/ui/button';
-import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 import {
   WorkshopModal, WorkshopModalClose, WorkshopModalContent,
   WorkshopModalTitle, WorkshopModalDescription,
   WorkshopOverlayHeader, WorkshopOverlayBody, WorkshopOverlayFooter,
 } from '@/modules/shell/ui/WorkshopOverlay';
 
-import { ConfirmDialog } from '../components/confirm-dialog';
+import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
 import { presentDraftSaveMessage } from '../failures';
 import {
   useDraftCoordinatorSelector,
@@ -157,7 +157,7 @@ export function AutosaveStatus({ compact = false }: AutosaveStatusProps) {
             </WorkshopModalDescription>
           </WorkshopOverlayHeader>
           <WorkshopOverlayBody>
-            <WorkshopFailureDetails failureId={failure?.failureId} code={failure?.code} operation={failure?.operation} />
+            <FailureDetails failureId={failure?.failureId} code={failure?.code} operation={failure?.operation} />
           </WorkshopOverlayBody>
           <WorkshopOverlayFooter>
             <WorkshopModalClose asChild><Button variant="outline">{currentState === 'conflict' ? translateCopy("autosavestatus.returnToDraft") : translateCopy("autosavestatus.continueEditing")}</Button></WorkshopModalClose>

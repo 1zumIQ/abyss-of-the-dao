@@ -3,7 +3,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { CHARACTER_EDITOR_SECTION_GROUPS } from '../routes';
+import { getEditorSectionGroups } from '../routes';
 import { DraftEditorProvider, useDraftSection } from '../state';
 import { EditorSectionNav } from './EditorSectionNav';
 
@@ -28,7 +28,7 @@ function EditCharacter() {
 function renderNavigation(singleCharacter: boolean) {
   render(
     <DraftEditorProvider draftId="draft-1" revision={1}>
-      <EditorSectionNav draftId="draft-1" groups={singleCharacter ? CHARACTER_EDITOR_SECTION_GROUPS : undefined} />
+      <EditorSectionNav draftId="draft-1" groups={singleCharacter ? getEditorSectionGroups('en', 'single_character') : undefined} />
       <EditCharacter />
     </DraftEditorProvider>,
   );

@@ -1,10 +1,20 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopIdentityError } from '@/modules/identity/domain';
+import { WorkshopIdentityError, type WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import { WorkshopModerationError } from '@/modules/moderation/domain';
-import type { WorkshopModerationRequestService } from '@/modules/moderation/server';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 
-import { createWorkshopModerationHttpHandlers } from './handlers';
+import { createPackageModerationHandlers } from './handlers';
+
+type PackageModeration = typeof import('@/modules/moderation/server/package-moderation');
+
+const operations = vi.hoisted(() => ({
+  softDeleteWorkshopPackage: vi.fn<PackageModeration['softDeleteWorkshopPackage']>(),
+  restoreWorkshopPackage: vi.fn<PackageModeration['restoreWorkshopPackage']>(),
+}));
+
+vi.mock('@/modules/moderation/server/package-moderation', () => operations);
 
 const origin = 'https://daoyuan.example';
 const environment = Object.freeze({
@@ -18,6 +28,13 @@ const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.snow`;
 const deletedAt = '2026-07-19T01:00:00.000Z';
 const allowPrimarySession = vi.fn(async () => undefined);
+const transaction = {} as WorkshopDatabaseTransaction;
+const moderator: WorkshopActor = {
+  profileId: actorProfileId,
+  publisherId,
+  status: 'active',
+  roles: ['moderator'],
+};
 
 function request(
   pathname: string,
@@ -76,15 +93,33 @@ function obsoleteRestoreCommand(expectedDeletedAt = deletedAt) {
   };
 }
 
-function service(): WorkshopModerationRequestService {
+function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction> {
   return {
-    softDeletePackage: vi.fn(async (_request, command) => ({
-      sourceCommandSchemaVersion: command.schemaVersion,
-      mutationId: command.data.mutationId,
+    readActor: vi.fn(async () => moderator),
+    withExistingActor: vi.fn(async () => null),
+    withMutationActor: vi.fn(async (_request, mutation) => {
+      const decision = await mutation(moderator, transaction);
+      if (decision.status === 'rollback') throw decision.error;
+      return {
+        actor: moderator,
+        created: false,
+        lookupKeyRotated: false,
+        result: decision.value,
+      };
+    }),
+  };
+}
+
+beforeEach(() => {
+  operations.softDeleteWorkshopPackage.mockReset().mockResolvedValue({
+    registryRequestId: null,
+    mutation: {
+      sourceCommandSchemaVersion: 1,
+      mutationId,
       state: {
         packageRecordId,
         packageId,
-        availability: 'withdrawn' as const,
+        availability: 'withdrawn',
         availabilityRevision: 9,
         availabilityUpdatedAt: deletedAt,
         deletedAt,
@@ -92,14 +127,17 @@ function service(): WorkshopModerationRequestService {
         updatedAt: deletedAt,
       },
       changed: true,
-    })),
-    restorePackage: vi.fn(async (_request, command) => ({
-      sourceCommandSchemaVersion: command.schemaVersion,
-      mutationId: command.data.mutationId,
+    },
+  });
+  operations.restoreWorkshopPackage.mockReset().mockResolvedValue({
+    registryRequestId: null,
+    mutation: {
+      sourceCommandSchemaVersion: 1,
+      mutationId,
       state: {
         packageRecordId,
         packageId,
-        availability: 'available' as const,
+        availability: 'available',
         availabilityRevision: 10,
         availabilityUpdatedAt: '2026-07-19T02:00:00.000Z',
         deletedAt: null,
@@ -107,40 +145,35 @@ function service(): WorkshopModerationRequestService {
         updatedAt: '2026-07-19T02:00:00.000Z',
       },
       changed: true,
-    })),
-  };
-}
+    },
+  });
+});
 
 function handlers(
-  routeService = service(),
-  overrides: Partial<Parameters<typeof createWorkshopModerationHttpHandlers>[0]> = {},
+  overrides: Partial<Parameters<typeof createPackageModerationHandlers>[0]> = {},
 ) {
-  return {
-    routeService,
-    handlers: createWorkshopModerationHttpHandlers({
-      getRequestService: () => routeService,
-      evaluateMutationRequest: () => ({ ok: true }),
-      environment,
-      ...overrides,
-      requirePrimarySession:
-        overrides.requirePrimarySession ?? allowPrimarySession,
-    }),
-  };
+  return createPackageModerationHandlers({
+    requestIdentity: requestIdentity(),
+    evaluateMutationRequest: () => ({ ok: true }),
+    environment,
+    ...overrides,
+    requirePrimarySession:
+      overrides.requirePrimarySession ?? allowPrimarySession,
+  });
 }
 
 const params = Promise.resolve({ packageRecordId });
 
 describe('Workshop moderation HTTP handlers', () => {
   it('soft-deletes a package through a private same-origin v1 response', async () => {
-    const { handlers: http, routeService } = handlers();
-    const response = await http.softDeletePackage(
+    const response = await handlers().softDeletePackage(
       request(`/workshop/api/admin/packages/${packageRecordId}`, deleteCommand(), 'DELETE'),
       params,
     );
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
@@ -159,16 +192,15 @@ describe('Workshop moderation HTTP handlers', () => {
         },
       },
     });
-    expect(routeService.softDeletePackage).toHaveBeenCalledWith(
-      expect.any(Request),
+    expect(operations.softDeleteWorkshopPackage).toHaveBeenCalledWith(
+      moderator,
+      transaction,
       deleteCommand(),
-      environment,
     );
   });
 
   it('rejects the obsolete pre-rebaseline command structure', async () => {
-    const { handlers: http, routeService } = handlers();
-    const response = await http.restorePackage(
+    const response = await handlers().restorePackage(
       request(
         `/workshop/api/admin/packages/${packageRecordId}/restore`,
         obsoleteRestoreCommand(),
@@ -178,17 +210,17 @@ describe('Workshop moderation HTTP handlers', () => {
     );
 
     expect(response.status).toBe(400);
-    expect(routeService.restorePackage).not.toHaveBeenCalled();
+    expect(operations.restoreWorkshopPackage).not.toHaveBeenCalled();
   });
 
-  it('runs the exact zone and browser-mutation gates before service composition', async () => {
-    const getRequestService = vi.fn(() => service());
+  it('runs the exact zone and browser-mutation gates before identity resolution', async () => {
+    const identity = requestIdentity();
     const evaluateMutationRequest = vi.fn(() => ({
       ok: false as const,
       reason: 'ORIGIN_FORBIDDEN' as const,
     }));
-    const disabled = createWorkshopModerationHttpHandlers({
-      getRequestService,
+    const disabled = createPackageModerationHandlers({
+      requestIdentity: identity,
       requirePrimarySession: allowPrimarySession,
       evaluateMutationRequest,
       environment: { ...environment, DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
@@ -199,10 +231,10 @@ describe('Workshop moderation HTTP handlers', () => {
     );
     expect(disabledResponse.status).toBe(404);
     expect(evaluateMutationRequest).not.toHaveBeenCalled();
-    expect(getRequestService).not.toHaveBeenCalled();
+    expect(identity.withMutationActor).not.toHaveBeenCalled();
 
-    const enabled = createWorkshopModerationHttpHandlers({
-      getRequestService,
+    const enabled = createPackageModerationHandlers({
+      requestIdentity: identity,
       requirePrimarySession: allowPrimarySession,
       evaluateMutationRequest,
       environment,
@@ -218,11 +250,23 @@ describe('Workshop moderation HTTP handlers', () => {
     );
     expect(deniedResponse.status).toBe(404);
     expect(evaluateMutationRequest).toHaveBeenCalledTimes(1);
-    expect(getRequestService).not.toHaveBeenCalled();
+    expect(identity.withMutationActor).not.toHaveBeenCalled();
+
+    const deniedMalformedResponse = await enabled.restorePackage(
+      request(
+        `/workshop/api/admin/packages/${packageRecordId}/restore?unexpected=1`,
+        { malformed: true },
+        'POST',
+        'https://foreign.example',
+      ),
+      params,
+    );
+    expect(deniedMalformedResponse.status).toBe(404);
+    expect(evaluateMutationRequest).toHaveBeenCalledTimes(2);
   });
 
   it('fails closed for future versions, empty reasons, and path/body mismatches', async () => {
-    const { handlers: http, routeService } = handlers();
+    const http = handlers();
     const inputs = [
       { ...deleteCommand(), schemaVersion: 2 },
       deleteCommand(''),
@@ -249,24 +293,21 @@ describe('Workshop moderation HTTP handlers', () => {
       );
       expect(response.status).toBe(400);
     }
-    expect(routeService.softDeletePackage).not.toHaveBeenCalled();
+    expect(operations.softDeleteWorkshopPackage).not.toHaveBeenCalled();
   });
 
   it('makes absent and unauthorized packages the same 404 response', async () => {
-    const absentService = service();
-    vi.mocked(absentService.softDeletePackage).mockRejectedValueOnce(
+    operations.softDeleteWorkshopPackage.mockRejectedValueOnce(
       new WorkshopModerationError('PACKAGE_NOT_FOUND', 'private package fact'),
     );
-    const unauthorizedService = service();
-    vi.mocked(unauthorizedService.softDeletePackage).mockRejectedValueOnce(
-      new WorkshopIdentityError('PROFILE_BANNED', 'private moderation status'),
-    );
-
-    const absent = await handlers(absentService).handlers.softDeletePackage(
+    const absent = await handlers().softDeletePackage(
       request(`/workshop/api/admin/packages/${packageRecordId}`, deleteCommand(), 'DELETE'),
       params,
     );
-    const unauthorized = await handlers(unauthorizedService).handlers.softDeletePackage(
+    operations.softDeleteWorkshopPackage.mockRejectedValueOnce(
+      new WorkshopIdentityError('PROFILE_BANNED', 'private moderation status'),
+    );
+    const unauthorized = await handlers().softDeletePackage(
       request(`/workshop/api/admin/packages/${packageRecordId}`, deleteCommand(), 'DELETE'),
       params,
     );
@@ -277,11 +318,10 @@ describe('Workshop moderation HTTP handlers', () => {
   });
 
   it('returns a no-store conflict without exposing internal errors', async () => {
-    const routeService = service();
-    vi.mocked(routeService.restorePackage).mockRejectedValueOnce(
+    operations.restoreWorkshopPackage.mockRejectedValueOnce(
       new WorkshopModerationError('PACKAGE_STATE_CONFLICT', 'private timestamp'),
     );
-    const response = await handlers(routeService).handlers.restorePackage(
+    const response = await handlers().restorePackage(
       request(
         `/workshop/api/admin/packages/${packageRecordId}/restore`,
         restoreCommand(),
@@ -296,11 +336,10 @@ describe('Workshop moderation HTTP handlers', () => {
   });
 
   it('maps mutation ID reuse to a safe v1 error-lineage conflict', async () => {
-    const routeService = service();
-    vi.mocked(routeService.softDeletePackage).mockRejectedValueOnce(
+    operations.softDeleteWorkshopPackage.mockRejectedValueOnce(
       new WorkshopModerationError('MUTATION_ID_CONFLICT', 'private command fingerprint'),
     );
-    const response = await handlers(routeService).handlers.softDeletePackage(
+    const response = await handlers().softDeletePackage(
       request(`/workshop/api/admin/packages/${packageRecordId}`, deleteCommand(), 'DELETE'),
       params,
     );
@@ -310,17 +349,16 @@ describe('Workshop moderation HTTP handlers', () => {
       schemaVersion: 1,
       data: {
         code: 'MUTATION_ID_CONFLICT',
-        message: expect.any(String),
+        message: 'The Workshop package moderation mutation ID is already in use',
       },
     });
   });
 
   it('maps a stale active-generation delete token to the same safe conflict', async () => {
-    const routeService = service();
-    vi.mocked(routeService.softDeletePackage).mockRejectedValueOnce(
+    operations.softDeleteWorkshopPackage.mockRejectedValueOnce(
       new WorkshopModerationError('PACKAGE_STATE_CONFLICT', 'private ABA state'),
     );
-    const response = await handlers(routeService).handlers.softDeletePackage(
+    const response = await handlers().softDeletePackage(
       request(`/workshop/api/admin/packages/${packageRecordId}`, deleteCommand(), 'DELETE'),
       params,
     );
@@ -329,14 +367,13 @@ describe('Workshop moderation HTTP handlers', () => {
   });
 
   it('projects integrity failures to a generic service-unavailable envelope', async () => {
-    const routeService = service();
-    vi.mocked(routeService.softDeletePackage).mockRejectedValueOnce(
+    operations.softDeleteWorkshopPackage.mockRejectedValueOnce(
       new WorkshopModerationError(
         'MODERATION_DATA_INTEGRITY_FAILED',
         'private database state',
       ),
     );
-    const response = await handlers(routeService).handlers.softDeletePackage(
+    const response = await handlers().softDeletePackage(
       request(`/workshop/api/admin/packages/${packageRecordId}`, deleteCommand(), 'DELETE'),
       params,
     );

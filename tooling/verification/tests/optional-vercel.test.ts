@@ -43,6 +43,7 @@ afterEach(() => {
   }
 });
 
+// Each case starts the gate through tsx in a child process.
 describe('optional Vercel verification command', () => {
   it.each([undefined, 'false', 'TRUE'])('skips unless explicitly true (%s)', (value) => {
     const result = runGate(value);
@@ -69,4 +70,4 @@ describe('optional Vercel verification command', () => {
     expect(result.status, result.stderr).toBe(0);
     expect(existsSync(join(result.directory, 'invocation.json'))).toBe(false);
   });
-});
+}, 30_000);

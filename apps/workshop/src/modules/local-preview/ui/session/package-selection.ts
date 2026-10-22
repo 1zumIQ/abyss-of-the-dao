@@ -1,9 +1,6 @@
 import type {
   LocalPreviewPackageSelectionViewModelV1,
-} from '@/modules/local-preview/ui/view-model';
-import type {
-  WorkshopPreviewWorkerViewState,
-} from '@/modules/local-preview/worker/protocol';
+} from '@/modules/local-preview/view-model';
 
 export type WorkshopPreviewPackageSelection = Readonly<{
   actualVersion: string | null;
@@ -68,15 +65,3 @@ export function equalWorkshopPreviewPackageSelection(
     && left.intent?.version === right.intent?.version;
 }
 
-export function selectWorkshopPreviewPackageSelection(
-  state: WorkshopPreviewWorkerViewState,
-  packageId: string,
-): WorkshopPreviewPackageSelection {
-  const unsupportedCard = state.card?.status === 'unsupported-card';
-  const selection = state.projection.packages.find((candidate) => (
-    candidate.packageId === packageId
-  ));
-  return selection
-    ? createWorkshopPreviewPackageSelection(selection, unsupportedCard)
-    : emptyWorkshopPreviewPackageSelection(unsupportedCard);
-}

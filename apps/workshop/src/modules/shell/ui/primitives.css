@@ -351,14 +351,6 @@
   text-align: center;
 }
 
-.c-empty--full {
-  width: min(42rem, 100%);
-  min-height: min(34rem, 68dvh);
-  margin-inline: auto;
-  place-content: center;
-  border: 0;
-}
-
 .c-empty__icon {
   color: var(--text-faint);
   font-size: var(--text-xl);
@@ -391,42 +383,6 @@
   min-block-size: 100svh;
 }
 
-.c-empty__details {
-  min-inline-size: 0;
-  inline-size: min(30rem, 100%);
-  margin-block-start: var(--space-4);
-  padding-block-start: var(--space-3);
-  border-block-start: 0.0625rem solid var(--line);
-  text-align: start;
-}
-
-.c-empty__illustration {
-  display: grid;
-  place-items: center;
-  inline-size: clamp(4.5rem, 14vw, 5.5rem);
-  aspect-ratio: 1;
-  margin: 0 auto var(--space-3);
-  border: 0.0625rem solid var(--line-gold);
-  border-radius: var(--radius-full);
-  color: var(--gold-bright);
-  background: var(--gold-softer);
-}
-
-.c-empty__illustration > svg {
-  inline-size: 55%;
-  block-size: 55%;
-}
-
-.c-empty--illustrated .c-empty__title {
-  font-size: clamp(1.25rem, 3vw, 1.75rem);
-  line-height: 1.35;
-  text-wrap: balance;
-}
-
-.c-empty--illustrated .c-empty__action {
-  inline-size: min(30rem, 100%);
-}
-
 .c-workshop-access-actions {
   display: grid;
   gap: var(--space-3);
@@ -434,13 +390,34 @@
   margin-inline: auto;
 }
 
+.c-workshop-login-action {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+.c-workshop-login-action__buttons {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
 .c-empty__action > :is(.c-button, [data-slot="button"]),
-.c-workshop-access-actions .c-button {
-  min-block-size: 2.75rem;
+.c-workshop-access-actions :is(.c-button, [data-slot="button"]) {
+  min-block-size: var(--touch-target-min-size);
   gap: var(--space-2);
   padding-inline: var(--space-6);
   border-radius: var(--radius-full);
   font-weight: 600;
+}
+
+.c-workshop-login-action__buttons > :is(button, [data-slot="button"]) {
+  min-inline-size: 0;
+  padding-block: var(--space-2);
+  padding-inline: var(--space-3);
+  white-space: normal;
 }
 
 .c-empty__action > [data-variant="default"] {
@@ -881,7 +858,6 @@ button.c-stat:hover {
 
   .c-list-pagination--outline .c-button {
     flex: 1 1 auto;
-    min-height: 2.75rem;
   }
 }
 
@@ -999,22 +975,6 @@ button.c-stat:hover {
 
 /* Mobile below 40rem. */
 @media (max-width: 40rem) {
-  /* Touch minimums apply to ordinary and icon controls. Compact xs, sm, and icon-xs buttons retain their designed heights for dense actions. */
-  .c-button,
-  .c-input,
-  .c-select,
-  .c-menu__item,
-  [data-slot="input"],
-  [data-slot="native-select"]:not([data-size="sm"]),
-  [data-slot="select-trigger"]:not([data-size="sm"]),
-  [data-slot="button"]:not([data-size="xs"]):not([data-size="sm"]):not([data-size="icon-xs"]) {
-    min-block-size: 2.75rem;
-  }
-
-  [data-slot="button"][data-size^="icon"]:not([data-size="icon-xs"]) {
-    min-inline-size: 2.75rem;
-  }
-
   .c-page-head {
     align-items: stretch;
     flex-direction: column;
@@ -1064,123 +1024,32 @@ button.c-stat:hover {
     box-shadow: none;
   }
 }
-/* Optional diagnostic detail, shared by query, mutation and preview feedback. */
-.c-workshop-failure-details {
-  margin-block-start: var(--space-2);
-  min-inline-size: 0;
-  max-inline-size: 100%;
-  font-size: var(--text-sm);
-}
 
-.c-workshop-failure-details > summary {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  inline-size: fit-content;
-  min-block-size: 2.75rem;
-  margin-inline: auto;
-  padding-inline: var(--space-4);
-  border-radius: var(--radius-full);
-  color: var(--text-muted);
-  font-weight: 500;
-  list-style: none;
-  cursor: pointer;
-}
-
-.c-workshop-failure-details > summary::-webkit-details-marker {
-  display: none;
-}
-
-.c-workshop-failure-details > summary:hover {
-  color: var(--text);
-  background: var(--muted);
-}
-
-.c-workshop-failure-details__chevron {
-  inline-size: 0.875rem;
-  block-size: 0.875rem;
-  transition: rotate 160ms var(--ease-standard);
-}
-
-.c-workshop-failure-details[open] .c-workshop-failure-details__chevron {
-  rotate: 180deg;
-}
-
-.c-workshop-failure-details__text {
-  margin-block: var(--space-3) var(--space-4);
-  padding: var(--space-4) var(--space-5);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-card-md);
-  background: var(--panel-soft);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  line-height: 1.8;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-
-.c-workshop-copy-button {
-  min-block-size: 2.75rem;
-  max-inline-size: 100%;
-  gap: var(--space-2);
-  padding-inline: var(--space-5);
-  border-color: var(--line-strong);
-  border-radius: var(--radius-full);
-  background: var(--panel);
-  color: var(--text-muted);
-  font-weight: 500;
-  white-space: normal;
-}
-
-.c-workshop-failure-details > .c-workshop-copy-button {
-  display: flex;
-  inline-size: min(13rem, 100%);
-  margin-inline: auto;
-}
-
-.c-workshop-copy-button:hover {
-  border-color: var(--text-faint);
-  background: var(--panel-raised);
-  color: var(--text);
-}
-
-.c-workshop-copy-button[data-state="copied"] {
-  border-color: var(--text);
-  background: var(--text);
-  color: var(--bg);
-}
-
-.c-workshop-copy-button[data-state="failed"] {
-  border-color: var(--error);
-  color: var(--error);
-}
-
-.c-workshop-copy-failure {
-  display: block;
-  margin-block-start: var(--space-2);
-  color: var(--error);
-  font-size: var(--text-xs);
-  text-align: center;
-}
-
-@media (forced-colors: active) {
-  .c-workshop-copy-button {
-    border-color: ButtonText;
-    color: ButtonText;
-    background: ButtonFace;
+/* Mobile control height below 40rem. Ordinary controls share --control-block-size-mobile; component mobile rules
+   use the same token. Desktop keeps the @daoyuan/ui Button size scale. Compact xs, sm, and icon-xs buttons retain their
+   designed heights for dense actions. It follows the primitives above so it wins their size declarations. */
+@media (max-width: 40rem) {
+  .c-button,
+  .c-input,
+  .c-select,
+  .c-menu__item,
+  .c-workshop-overlay__close,
+  [data-slot="input"],
+  [data-slot="input-group"],
+  [data-slot="native-select"]:not([data-size="sm"]),
+  [data-slot="select-trigger"]:not([data-size="sm"]),
+  [data-slot="button"]:not([data-size="xs"]):not([data-size="sm"]):not([data-size="icon-xs"]) {
+    min-block-size: var(--control-block-size-mobile);
   }
 
-  .c-workshop-copy-button[data-state="copied"] {
-    border-color: Highlight;
-    color: HighlightText;
-    background: Highlight;
-    forced-color-adjust: none;
+  .c-workshop-overlay__close,
+  [data-slot="button"][data-size^="icon"]:not([data-size="icon-xs"]) {
+    min-inline-size: var(--control-block-size-mobile);
   }
 
-  .c-workshop-copy-button[data-state="failed"] {
-    border-color: LinkText;
-    color: LinkText;
+  /* The bordered group takes the control height; its input fills the group so the whole box is clickable. */
+  [data-slot="input-group"] > [data-slot="input-group-control"] {
+    align-self: stretch;
+    block-size: auto;
   }
 }

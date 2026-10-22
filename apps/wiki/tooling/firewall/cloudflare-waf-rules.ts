@@ -21,7 +21,7 @@ const RULE_REF_BY_NAME: ReadonlyMap<string, string> = new Map([
   ],
 ]);
 
-export const CLOUDFLARE_WAF_MANAGED_REFS: ReadonlySet<string> = new Set(
+const CLOUDFLARE_WAF_MANAGED_REFS: ReadonlySet<string> = new Set(
   Object.values(CLOUDFLARE_WAF_RULE_REFS),
 );
 
@@ -37,19 +37,12 @@ export const cloudflareWafToolkit = createCloudflareWafRuleToolkit({
   desiredRules: WIKI_SITE_FIREWALL_RULES,
 });
 
-export const cloudflareWafExpression =
-  cloudflareWafToolkit.cloudflareWafExpression;
-
 export function createCloudflareWafRules(): readonly CloudflareWafDesiredRule[] {
   return cloudflareWafToolkit.createCloudflareWafRules(WIKI_SITE_FIREWALL_RULES);
 }
 
-export const cloudflareWafRuleFingerprint =
-  cloudflareWafToolkit.cloudflareWafRuleFingerprint;
 export const cloudflareWafPreservationFingerprint =
   cloudflareWafToolkit.cloudflareWafPreservationFingerprint;
-export const decodeManagedCloudflareWafRule =
-  cloudflareWafToolkit.decodeManagedCloudflareWafRule;
 
 export function planCloudflareWafRules(
   phase: CloudflareWafPhase,

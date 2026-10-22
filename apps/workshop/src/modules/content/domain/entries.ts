@@ -9,17 +9,12 @@ import { z } from 'zod';
 import { assetIdSchema, labelSchema } from './primitives';
 
 export {
-  timedEffectSchemaV1,
-  worldbookTriggerSchemaV1,
   worldbookExtensionsSchemaV1,
   worldbookEntrySchemaV1,
   regexPlacementSchemaV1,
   regexEntrySchemaV1,
-  type TimedEffectV1,
   type WorldbookTriggerV1,
-  type WorldbookExtensionsV1,
   type WorldbookEntryV1,
-  type RegexPlacementV1,
   type RegexEntryV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/content-schemas';
 
@@ -41,7 +36,7 @@ const addDuplicateIssues = <Item extends string | number>(
   });
 };
 
-export const sourceImageSchemaV1 = z.strictObject({
+const sourceImageSchemaV1 = z.strictObject({
   assetId: assetIdSchema,
   theme: imageNameSchema,
   tags: z.array(imageNameSchema).superRefine(addDuplicateIssues),
@@ -61,8 +56,7 @@ export const worldbookEntitySchemaV1 = z.strictObject({
   images: z.array(sourceImageSchemaV1),
 });
 
+/** @alias Character entries share the worldbook entity shape. */
 export const characterEntrySchemaV1 = worldbookEntitySchemaV1;
 
-export type SourceImageV1 = z.infer<typeof sourceImageSchemaV1>;
 export type WorldbookEntityV1 = z.infer<typeof worldbookEntitySchemaV1>;
-export type CharacterEntryV1 = z.infer<typeof characterEntrySchemaV1>;

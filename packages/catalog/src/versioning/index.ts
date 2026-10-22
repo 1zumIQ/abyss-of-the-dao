@@ -1,6 +1,5 @@
 export {
   CATALOG_VERSION_REGISTRY,
-  CONCRETE_VERSION_KEYS,
   REGISTERED_VERSION_KEYS,
   VERSION_LABELS,
   getCatalogVersionRegistration,
@@ -17,7 +16,6 @@ export {
   PUBLISHED_CORE_VERSIONS,
   PUBLISHED_VERSION_KEYS,
   TERM_INDEX_LATEST_VERSION_KEY,
-  VERSION_KEYS,
   VERSION_SELECTOR_ORDER,
   type CatalogVersionPolicy,
   type PublishedCoreVersion,

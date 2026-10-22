@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 
-import { verifyVinextPatches } from './verify-vinext-patches';
+import { verifyVinextPatches } from '../vinext/verify-patches';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 

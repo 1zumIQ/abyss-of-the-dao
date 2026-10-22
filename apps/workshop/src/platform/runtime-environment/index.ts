@@ -5,63 +5,70 @@ import {
   type RuntimeEnvironment,
 } from '@daoyuan/schema/runtime-environment';
 
+export const WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE = 'DAOYUAN_ENVIRONMENT' as const;
+
 export type WorkshopRuntimeEnvironmentVariable =
-  | 'DAOYUAN_ENVIRONMENT'
-  | 'VERCEL_ENV';
+  typeof WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE;
 
 const WORKSHOP_PUBLIC_SITE_ORIGIN_VARIABLE = 'PUBLIC_SITE_ORIGIN' as const;
 
-export class WorkshopRuntimeEnvironmentError extends Error {
+class WorkshopRuntimeEnvironmentError extends Error {
   readonly code = 'WORKSHOP_RUNTIME_ENVIRONMENT_INVALID';
+  readonly variableName: WorkshopRuntimeEnvironmentVariable =
+    WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE;
 
-  constructor(readonly variableName: WorkshopRuntimeEnvironmentVariable) {
-    super('Workshop runtime environment is invalid');
+  constructor(options?: ErrorOptions) {
+    super('Workshop runtime environment is invalid', options);
     this.name = 'WorkshopRuntimeEnvironmentError';
   }
 }
 
-function parseWorkshopRuntimeEnvironment(
-  environment: Readonly<Record<string, string | undefined>>,
-  variableName: WorkshopRuntimeEnvironmentVariable,
-): RuntimeEnvironment {
-  const parsed = runtimeEnvironmentSchema.safeParse(environment[variableName]);
-  if (!parsed.success) {
-    throw new WorkshopRuntimeEnvironmentError(variableName);
-  }
-  return parsed.data;
+function deploymentEnvironment(
+  runtimeEnvironment: RuntimeEnvironment,
+): 'preview' | 'production' {
+  return runtimeEnvironment === 'production'
+    ? 'production'
+    : 'preview';
 }
 
-export function readWorkshopRuntimeEnvironmentVariable(
-  environment: Readonly<Record<string, string | undefined>>,
-  variableName: WorkshopRuntimeEnvironmentVariable,
+export function readWorkshopRuntimeEnvironment(
+  environment: Readonly<Record<string, string | undefined>> = process.env,
 ): RuntimeEnvironment | null {
-  const value = environment[variableName];
+  const value = environment[WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE];
   return value === undefined || value === ''
     ? null
-    : parseWorkshopRuntimeEnvironment(environment, variableName);
+    : resolveWorkshopRuntimeEnvironment(environment);
 }
 
-export function requireWorkshopRuntimeEnvironmentVariable(
-  environment: Readonly<Record<string, string | undefined>>,
-  variableName: WorkshopRuntimeEnvironmentVariable,
+export function resolveWorkshopRuntimeEnvironment(
+  environment: Readonly<Record<string, string | undefined>> = process.env,
 ): RuntimeEnvironment {
-  return parseWorkshopRuntimeEnvironment(environment, variableName);
+  const parsed = runtimeEnvironmentSchema.safeParse(
+    environment[WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE],
+  );
+  if (!parsed.success) {
+    throw new WorkshopRuntimeEnvironmentError();
+  }
+  return parsed.data;
 }
 
 /**
  * Maps local development to Preview data isolation. An absent provider value
  * retains the historical local Preview default; an invalid value fails closed.
  */
-export function resolveWorkshopDeploymentEnvironmentVariable(
-  environment: Readonly<Record<string, string | undefined>>,
-  variableName: WorkshopRuntimeEnvironmentVariable,
+export function resolveWorkshopDeploymentEnvironment(
+  environment: Readonly<Record<string, string | undefined>> = process.env,
 ): 'preview' | 'production' {
-  const value = environment[variableName] === undefined
-    ? 'development'
-    : parseWorkshopRuntimeEnvironment(environment, variableName);
-  return value === 'production'
-    ? 'production'
-    : 'preview';
+  return environment[WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE] === undefined
+    ? 'preview'
+    : deploymentEnvironment(resolveWorkshopRuntimeEnvironment(environment));
+}
+
+/** Storage and trust isolation that must not default an absent provider value. */
+export function requireWorkshopDeploymentEnvironment(
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): 'preview' | 'production' {
+  return deploymentEnvironment(resolveWorkshopRuntimeEnvironment(environment));
 }
 
 function isLoopback(hostname: string): boolean {

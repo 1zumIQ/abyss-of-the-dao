@@ -15,12 +15,12 @@ import {
   cardComponentIdSchemaV1,
   packageIdSchemaV1,
   packageTypeSchemaV1,
-} from '@/modules/resolution/domain';
+} from '@/modules/resolution/domain/contracts';
 import {
   compareBinaryText,
   findSelectedDependencyPathToCore,
   type SelectedResolutionNode,
-} from '@/modules/resolution/domain';
+} from '@/modules/resolution/domain/graph';
 
 import {
   boundedReleaseRelationsSchemaV1,
@@ -185,17 +185,17 @@ const materializedYankedExactReleaseSchemaV1 = z.strictObject({
  * or README-presence facts that are not in the Registry Index. A yanked release
  * structurally cannot expose an install pathname or download URL.
  */
-export const materializedExactReleaseSchemaV1 = z.union([
+const materializedExactReleaseSchemaV1 = z.union([
   materializedAvailableExactReleaseSchemaV1,
   materializedYankedExactReleaseSchemaV1,
 ]);
 
-export const materializedReleaseHistoryItemSchemaV1 = z.strictObject({
+const materializedReleaseHistoryItemSchemaV1 = z.strictObject({
   ...publicReleaseSummarySchemaV1.shape,
   availability: registryReleaseAvailabilitySchemaV1,
 });
 
-export const materializedReleaseHistorySchemaV1 = z.strictObject({
+const materializedReleaseHistorySchemaV1 = z.strictObject({
   packageId: packageIdSchemaV1,
   type: packageTypeSchemaV1,
   releases: z.array(materializedReleaseHistoryItemSchemaV1)
@@ -232,7 +232,7 @@ export const materializedReleaseHistorySchemaV1 = z.strictObject({
   });
 });
 
-export const materializedPackageDetailSchemaV1 = z.strictObject({
+const materializedPackageDetailSchemaV1 = z.strictObject({
   packageId: packageIdSchemaV1,
   type: packageTypeSchemaV1,
   publisher: publicPublisherSummarySchemaV1.nullable(),
@@ -301,12 +301,12 @@ function addLatestReleaseHistoryIssues(
   }
 }
 
-export const ConsumerDirectoryPageSchemaVersion = 1 as const;
-export const ConsumerPublisherPageSchemaVersion = 1 as const;
-export const ConsumerPackagePageSchemaVersion = 1 as const;
-export const ConsumerExactReleasePageSchemaVersion = 1 as const;
-export const CONSUMER_DIRECTORY_MAX_PAGE_SIZE = 30;
-export const CONSUMER_DIRECTORY_RECENT_VERSION_LIMIT = 3;
+const ConsumerDirectoryPageSchemaVersion = 1 as const;
+const ConsumerPublisherPageSchemaVersion = 1 as const;
+const ConsumerPackagePageSchemaVersion = 1 as const;
+const ConsumerExactReleasePageSchemaVersion = 1 as const;
+const CONSUMER_DIRECTORY_MAX_PAGE_SIZE = 30;
+const CONSUMER_DIRECTORY_RECENT_VERSION_LIMIT = 3;
 
 const consumerRecentAvailableVersionsSchemaV1 = z.array(packageVersionSchema)
   .min(1)
@@ -322,7 +322,7 @@ const consumerRecentAvailableVersionsSchemaV1 = z.array(packageVersionSchema)
     });
   });
 
-export const consumerDirectoryItemSchemaV1 = z.intersection(
+const consumerDirectoryItemSchemaV1 = z.intersection(
   publicPackageListItemSchemaV1,
   z.object({
     recentAvailableVersions: consumerRecentAvailableVersionsSchemaV1,
@@ -337,7 +337,7 @@ export const consumerDirectoryItemSchemaV1 = z.intersection(
   }
 });
 
-export const consumerDirectoryPageSchemaV1 = z.object({
+const consumerDirectoryPageSchemaV1 = z.object({
   items: z.array(consumerDirectoryItemSchemaV1)
     .max(CONSUMER_DIRECTORY_MAX_PAGE_SIZE)
     .superRefine((items, context) => {
@@ -374,7 +374,7 @@ export const consumerDirectoryPageSchemaV1 = z.object({
   nextCursor: packageListResponseDataSchemaV1.shape.nextCursor,
 });
 
-export const consumerPublisherPageSchemaV1 = z.object({
+const consumerPublisherPageSchemaV1 = z.object({
   publisher: publicPublisherDetailSchemaV1,
   packages: consumerDirectoryPageSchemaV1,
 }).superRefine((page, context) => {
@@ -497,7 +497,7 @@ const consumerYankedExactReleaseSchemaV1 = z.object({
   availability: z.literal(registryReleaseAvailabilitySchemaV1.enum.yanked),
 }).superRefine(addConsumerExactReleaseIssues);
 
-export const consumerExactReleaseSchemaV1 = z.union([
+const consumerExactReleaseSchemaV1 = z.union([
   consumerAvailableExactReleaseSchemaV1,
   consumerYankedExactReleaseSchemaV1,
 ]);
@@ -531,7 +531,7 @@ const consumerPackageDetailSchemaV1 = z.object({
   }
 });
 
-export const consumerPackagePageSchemaV1 = z.object({
+const consumerPackagePageSchemaV1 = z.object({
   detail: consumerPackageDetailSchemaV1,
   history: consumerReleaseHistorySchemaV1,
 }).superRefine((page, context) => {
@@ -552,7 +552,7 @@ export const consumerPackagePageSchemaV1 = z.object({
   );
 });
 
-export const consumerExactReleasePageSchemaV1 = z.object({
+const consumerExactReleasePageSchemaV1 = z.object({
   package: consumerPackageSummarySchemaV1,
   release: consumerExactReleaseSchemaV1,
   history: consumerReleaseHistorySchemaV1,
@@ -623,13 +623,13 @@ export const consumerExactReleasePageCodec = createCurrentVersionedEnvelopeCodec
   dataSchema: consumerExactReleasePageSchemaV1,
 });
 
-export type MaterializedExactReleaseV1 = z.infer<
+type MaterializedExactReleaseV1 = z.infer<
   typeof materializedExactReleaseSchemaV1
 >;
-export type MaterializedReleaseHistoryV1 = z.infer<
+type MaterializedReleaseHistoryV1 = z.infer<
   typeof materializedReleaseHistorySchemaV1
 >;
-export type MaterializedPackageDetailV1 = z.infer<
+type MaterializedPackageDetailV1 = z.infer<
   typeof materializedPackageDetailSchemaV1
 >;
 export type ConsumerDirectoryItemV1 = z.infer<

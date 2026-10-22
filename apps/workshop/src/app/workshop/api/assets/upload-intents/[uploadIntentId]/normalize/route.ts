@@ -1,6 +1,6 @@
 import {
   workshopAssetNormalizeUploadHandler,
-} from '@/app/workshop/api/_lib/image-asset-normalization-operations';
+} from '@/app/workshop/api/assets/_lib/normalization-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

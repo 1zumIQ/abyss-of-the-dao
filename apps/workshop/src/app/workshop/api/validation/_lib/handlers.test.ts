@@ -10,7 +10,7 @@ import {
 import {
   projectWorkshopAuthorSubmitDraftOutcomeTransport,
   projectWorkshopAuthorValidationRunTransport,
-} from '@/modules/validation/server';
+} from '@/modules/validation/server/author-transport';
 import {
   WorkshopValidationAdmissionError,
 } from '@/modules/validation/server/admission-error';
@@ -20,10 +20,11 @@ import { reportWorkshopServerFailure } from '@/platform/observability/server';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
-import {
-  createWorkshopValidationHttpHandlers,
-  type WorkshopValidationHttpRequestService,
-} from './handlers';
+import type {
+  WorkshopValidationRequestService,
+} from '@/modules/validation/server/request-service';
+
+import { createWorkshopValidationHttpHandlers } from './handlers';
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const validationRunId = '01890d57-02d8-7cc1-98a1-123456789abe';
@@ -192,8 +193,8 @@ function draftParameters(
 }
 
 function serviceWith(
-  overrides: Partial<WorkshopValidationHttpRequestService> = {},
-): WorkshopValidationHttpRequestService {
+  overrides: Partial<WorkshopValidationRequestService> = {},
+): WorkshopValidationRequestService {
   const unused = async (): Promise<never> => {
     throw new Error('Unexpected Workshop validation request operation');
   };
@@ -223,7 +224,7 @@ afterEach(() => installWorkshopFailureReporter(() => undefined));
 
 describe('Workshop validation HTTP handlers', () => {
   it('checks the exact zone enable flag before the mutation boundary or request input', async () => {
-    const getRequestService = vi.fn<() => WorkshopValidationHttpRequestService>();
+    const getRequestService = vi.fn<() => WorkshopValidationRequestService>();
     const handlers = createWorkshopValidationHttpHandlers({
       getRequestService,
       environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
@@ -252,7 +253,7 @@ describe('Workshop validation HTTP handlers', () => {
     'maps invalid PUBLIC_SITE_ORIGIN to 503 before %s input or service resolution',
     async (_name, operation, pathname) => {
       const reports = collectFailureReports();
-      const getRequestService = vi.fn<() => WorkshopValidationHttpRequestService>();
+      const getRequestService = vi.fn<() => WorkshopValidationRequestService>();
       const handlers = createWorkshopValidationHttpHandlers({
         getRequestService,
         environment: { DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' },
@@ -296,7 +297,7 @@ describe('Workshop validation HTTP handlers', () => {
   ] as const)(
     'maps %s to 403 before mutation params, query, body, or services',
     async (_name, headers) => {
-      const getRequestService = vi.fn<() => WorkshopValidationHttpRequestService>();
+      const getRequestService = vi.fn<() => WorkshopValidationRequestService>();
       const handlers = createWorkshopValidationHttpHandlers({
         getRequestService,
         environment,
@@ -325,7 +326,7 @@ describe('Workshop validation HTTP handlers', () => {
   );
 
   it('assembles a versioned Draft command from the body and URL', async () => {
-    const validateDraft = vi.fn<WorkshopValidationHttpRequestService['validateDraft']>(
+    const validateDraft = vi.fn<WorkshopValidationRequestService['validateDraft']>(
       async () => queuedRun,
     );
     const handlers = createWorkshopValidationHttpHandlers({
@@ -343,7 +344,7 @@ describe('Workshop validation HTTP handlers', () => {
     expect(response.status).toBe(202);
     expect(response.headers.get('location')).toBe(validationRunPath);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
       data: projectWorkshopAuthorValidationRunTransport(queuedRun),
@@ -388,7 +389,7 @@ describe('Workshop validation HTTP handlers', () => {
     ['failed infrastructure', failedRun],
     ['blocked content', blockedRun],
   ] as const)('returns a persisted %s run as a successful run fact', async (_name, run) => {
-    const validateDraft = vi.fn<WorkshopValidationHttpRequestService['validateDraft']>(
+    const validateDraft = vi.fn<WorkshopValidationRequestService['validateDraft']>(
       async () => run,
     );
     const handlers = createWorkshopValidationHttpHandlers({
@@ -417,7 +418,7 @@ describe('Workshop validation HTTP handlers', () => {
   });
 
   it('creates a submission with 201 and returns an idempotent replay with 200', async () => {
-    const submitDraft = vi.fn<WorkshopValidationHttpRequestService['submitDraft']>(
+    const submitDraft = vi.fn<WorkshopValidationRequestService['submitDraft']>(
       async () => createdOutcome,
     );
     const handlers = createWorkshopValidationHttpHandlers({
@@ -470,7 +471,7 @@ describe('Workshop validation HTTP handlers', () => {
       503,
     ],
   ] as const)('returns the summary-only %s outcome with %s', async (_name, outcome, status) => {
-    const submitDraft = vi.fn<WorkshopValidationHttpRequestService['submitDraft']>(
+    const submitDraft = vi.fn<WorkshopValidationRequestService['submitDraft']>(
       async () => outcome,
     );
     const handlers = createWorkshopValidationHttpHandlers({
@@ -565,7 +566,7 @@ describe('Workshop validation HTTP handlers', () => {
   });
 
   it('rejects params before query, query before body, and malformed path/body input', async () => {
-    const validateDraft = vi.fn<WorkshopValidationHttpRequestService['validateDraft']>(
+    const validateDraft = vi.fn<WorkshopValidationRequestService['validateDraft']>(
       async () => queuedRun,
     );
     const handlers = createWorkshopValidationHttpHandlers({
@@ -595,7 +596,7 @@ describe('Workshop validation HTTP handlers', () => {
   });
 
   it('strips additive fields while rejecting future schemas and invalid transport', async () => {
-    const validateDraft = vi.fn<WorkshopValidationHttpRequestService['validateDraft']>(
+    const validateDraft = vi.fn<WorkshopValidationRequestService['validateDraft']>(
       async () => queuedRun,
     );
     const handlers = createWorkshopValidationHttpHandlers({
@@ -683,7 +684,7 @@ describe('Workshop validation HTTP handlers', () => {
     ['VALIDATION_RUN_NOT_FOUND', 404],
     ['SUBMISSION_CONFLICT', 409],
   ] as const)('maps %s to %s without leaking service details', async (code, status) => {
-    const validateDraft = vi.fn<WorkshopValidationHttpRequestService['validateDraft']>(
+    const validateDraft = vi.fn<WorkshopValidationRequestService['validateDraft']>(
       async () => {
         throw new WorkshopValidationError(
           code,
@@ -744,7 +745,7 @@ describe('Workshop validation HTTP handlers', () => {
       data: { expectedRevision: 7 },
     };
     const handlerFor = (
-      validateDraft: WorkshopValidationHttpRequestService['validateDraft'],
+      validateDraft: WorkshopValidationRequestService['validateDraft'],
     ) => createWorkshopValidationHttpHandlers({
       getRequestService: () => serviceWith({ validateDraft }),
       environment,
@@ -804,7 +805,7 @@ describe('Workshop validation HTTP handlers', () => {
       data: { expectedRevision: 7 },
     };
     const handlerFor = (
-      submitDraft: WorkshopValidationHttpRequestService['submitDraft'],
+      submitDraft: WorkshopValidationRequestService['submitDraft'],
     ) => createWorkshopValidationHttpHandlers({
       getRequestService: () => serviceWith({ submitDraft }),
       environment,

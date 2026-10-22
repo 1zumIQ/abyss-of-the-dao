@@ -16,13 +16,14 @@ export class RegistryClientProfileLimitExceededError extends RangeError {
     readonly budget: RegistryClientProfileBudgetName,
     readonly actual: number,
     readonly limit: number,
+    options?: ErrorOptions,
   ) {
-    super(`Registry client ${budget} limit exceeded: ${actual} > ${limit}`);
+    super(`Registry client ${budget} limit exceeded: ${actual} > ${limit}`, options);
     this.name = 'RegistryClientProfileLimitExceededError';
   }
 }
 
-export type RegistryPreviewClosureBudgetUsageV1 = Readonly<{
+type RegistryPreviewClosureBudgetUsageV1 = Readonly<{
   releases: number;
   releaseDocumentBytes: number;
   entries: number;

@@ -3,13 +3,13 @@ import 'server-only';
 import type { ValidationLocatorV1 } from '@/modules/content/domain';
 import type { SubmissionContentDataV1 } from '@/modules/validation/domain';
 
-export type ReviewFeedbackLocatorFailureReason =
+type ReviewFeedbackLocatorFailureReason =
   | 'target_not_found'
   | 'pointer_not_found'
   | 'text_target_required'
   | 'text_range_out_of_bounds';
 
-export type ReviewFeedbackLocatorResolution =
+type ReviewFeedbackLocatorResolution =
   | Readonly<{ ok: true }>
   | Readonly<{ ok: false; reason: ReviewFeedbackLocatorFailureReason }>;
 

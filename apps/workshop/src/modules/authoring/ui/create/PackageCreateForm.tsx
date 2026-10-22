@@ -12,7 +12,7 @@ import {
 } from '@daoyuan/ui/field';
 import { FeedbackHint, InputFeedback } from '@daoyuan/ui/feedback';
 import { InputGroupInput } from '@daoyuan/ui/input-group';
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+import { HelpHint } from '@/modules/shell/ui/HelpHint';
 import { useRef, useState, type FormEvent } from 'react';
 
 import {
@@ -23,7 +23,7 @@ import {
   WORKSHOP_PACKAGE_SLUG_MAX_LENGTH,
   workshopPackageSlugSchema,
 } from '@/modules/authoring/domain/contracts';
-import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 import { getWorkshopAuthoringFailureDetails, type WorkshopAuthoringFailureDetails } from '../failures';
 import { createWorkshopPackage } from '../api/create-package';
 import {
@@ -149,11 +149,11 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
         <Field data-invalid={slugConflict !== null || (slug.length > 0 && !slugResult.success)}>
           <div className="flex items-center gap-2">
             <FieldLabel htmlFor="package-slug">{translateCopy("packagecreateform.packageId")}</FieldLabel>
-            <WorkshopHelpHint label={translateCopy("packagecreateform.packageIdentifier")} size="compact">
+            <HelpHint label={translateCopy("packagecreateform.packageIdentifier")} size="compact">
               {publicIdPreview ? <>{translateCopy("packageIdentifier2")}<code className="c-mono">{publicIdPreview}</code></> : translateCopy("packagecreateform.enterAValidPackageIdToPreviewItsIdentifier")}
-            </WorkshopHelpHint>
+            </HelpHint>
           </div>
-          <InputFeedback label={translateCopy("packagecreateform.packageId")} message={slugError} descriptionId="package-slug-conflict" details={slugConflict && failure ? <WorkshopFailureDetails {...failure} operation="authoring_create_package" /> : null}>
+          <InputFeedback label={translateCopy("packagecreateform.packageId")} message={slugError} descriptionId="package-slug-conflict" details={slugConflict && failure ? <FailureDetails {...failure} operation="authoring_create_package" /> : null}>
             <InputGroupInput
               ref={slugInput}
               id="package-slug"
@@ -184,7 +184,7 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
           <Button type="submit" size="lg" disabled={pending}>
             {pending ? translateCopy("charactercreateform.creating") : translateCopy(type === 'dlc' ? 'packagecreateform.createOfficialDlc' : 'packagecreateform.createMod')}
           </Button>
-          <FeedbackHint label={translateCopy("packagecreateform.workCreation")} message={renderedMessage}>{failure ? <WorkshopFailureDetails {...failure} operation="authoring_create_package" /> : null}</FeedbackHint>
+          <FeedbackHint label={translateCopy("packagecreateform.workCreation")} message={renderedMessage}>{failure ? <FailureDetails {...failure} operation="authoring_create_package" /> : null}</FeedbackHint>
         </div>
       </div>
     </form>

@@ -22,7 +22,7 @@ import {
   type ValidationLocatorV1,
 } from './validation';
 
-export type ManifestSemanticIssueCode =
+type ManifestSemanticIssueCode =
   | 'asset_blob_mismatch'
   | 'asset_path_duplicate'
   | 'asset_reference_missing'
@@ -40,7 +40,7 @@ export type ManifestSemanticIssueCode =
   | 'package_identity_mismatch'
   | 'semver_prerelease_range';
 
-export type ManifestSemanticValidationResult =
+type ManifestSemanticValidationResult =
   | Readonly<{ success: true; manifest: DymodManifestWire }>
   | Readonly<{ success: false; findings: readonly ValidationFindingV1[] }>;
 

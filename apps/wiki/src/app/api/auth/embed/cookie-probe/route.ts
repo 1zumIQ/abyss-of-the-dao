@@ -5,15 +5,13 @@ import {
 } from '@daoyuan/auth/contracts';
 import { NextRequest, NextResponse } from 'next/server';
 
-import { evaluateBrowserWriteAttestation } from '@/platform/http/server';
 import {
-  AUTH_NO_STORE_HEADERS,
   authError,
-  authServiceUnavailable,
-  clearEmbedCookieProbe,
-  embedCookieProbeName,
+  authCookieName,
+  clearAuthCookies,
+  defineAuthRoute,
   readAuthSessionRuntimeConfig,
-  setEmbedCookieProbe,
+  setAuthCookie,
 } from '@/modules/auth/server';
 
 export const runtime = 'nodejs';
@@ -27,34 +25,35 @@ function matchesChallenge(actual: string | undefined, expected: string): boolean
     && timingSafeEqual(actualBytes, expectedBytes);
 }
 
-export async function POST(request: NextRequest) {
-  if (!evaluateBrowserWriteAttestation(request).ok) {
-    return authError('FORBIDDEN', 403);
-  }
-
-  let payload: unknown;
+async function readProbeRequest(request: NextRequest) {
   try {
-    payload = await request.json();
+    return decodeEmbedCookieProbeRequest(await request.json());
   } catch {
-    return authError('INVALID_REQUEST', 400);
+    return null;
   }
-  const parsed = decodeEmbedCookieProbeRequest(payload);
-  if (!parsed) return authError('INVALID_REQUEST', 400);
+}
 
-  try {
+export const POST = defineAuthRoute<NextRequest>({
+  operation: 'probe_embed_cookie',
+  attestation: 'browser-write',
+  async handler(request, { stage }) {
+    const parsed = await readProbeRequest(request);
+    if (!parsed) return authError('INVALID_REQUEST', 400);
+
     const config = readAuthSessionRuntimeConfig();
+    stage(parsed.operation === 'issue' ? 'issue_probe' : 'confirm_probe');
     if (parsed.operation === 'issue') {
       const challenge = randomBytes(32).toString('base64url');
       const response = NextResponse.json(encodeEmbedCookieProbeResponse({
         operation: 'issued',
         challenge,
-      }), { headers: AUTH_NO_STORE_HEADERS });
-      setEmbedCookieProbe(response, challenge, config);
+      }));
+      setAuthCookie(response, config, 'embed-probe', challenge);
       return response;
     }
 
     const cookieRoundTrip = matchesChallenge(
-      request.cookies.get(embedCookieProbeName(config))?.value,
+      request.cookies.get(authCookieName(config, 'embed-probe'))?.value,
       parsed.challenge,
     )
       ? 'available'
@@ -62,10 +61,8 @@ export async function POST(request: NextRequest) {
     const response = NextResponse.json(encodeEmbedCookieProbeResponse({
       operation: 'confirmed',
       cookieRoundTrip,
-    }), { headers: AUTH_NO_STORE_HEADERS });
-    clearEmbedCookieProbe(response, config);
+    }));
+    clearAuthCookies(response, config, 'embed-probe');
     return response;
-  } catch {
-    return authServiceUnavailable();
-  }
-}
+  },
+});

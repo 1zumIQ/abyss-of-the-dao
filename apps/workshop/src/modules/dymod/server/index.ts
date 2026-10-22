@@ -7,10 +7,8 @@ export * from './archive-reader';
 export {
   decodeDymodArchiveVerificationContext,
   DymodArchiveVerificationContextSchemaVersion,
-  dymodArchiveVerificationContextSchemaV1,
 } from './archive-closure';
 export type {
-  DymodArchiveContentFile,
   DymodArchiveVerificationContextV1,
 } from './archive-closure';
 export * from './content-compiler';

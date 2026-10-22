@@ -23,7 +23,7 @@ const authProfileSchema = z.object({
   avatarUrl: z.literal('/api/auth/discord/avatar').nullable(),
 });
 
-export const authSessionUnauthenticatedReasonSchema = z.enum([
+const authSessionUnauthenticatedReasonSchema = z.enum([
   'cookie-missing',
   'session-invalid',
   'unknown',
@@ -96,7 +96,7 @@ const authSessionBroadcastPersistedSchema = z.union([
   legacyAuthSessionBroadcastSchema,
 ]);
 
-export const authSessionBroadcastCodec = createVersionedEnvelopeCodec({
+const authSessionBroadcastCodec = createVersionedEnvelopeCodec({
   schemaVersion: AUTH_BROWSER_SCHEMA_VERSION,
   dataSchema: authSessionBroadcastDataSchema,
   persistedSchema: authSessionBroadcastPersistedSchema,

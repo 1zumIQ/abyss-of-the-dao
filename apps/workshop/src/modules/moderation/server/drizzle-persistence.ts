@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { z } from 'zod';
+
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
@@ -21,7 +23,6 @@ import {
   workshopPackageAuditEvents,
   workshopPackageReleases,
   workshopPackages,
-  workshopPublisherProfiles,
 } from '@/platform/database/schema';
 import {
   and,
@@ -38,20 +39,12 @@ import type {
   WorkshopRestorePackageRecord,
   WorkshopSoftDeletePackageRecord,
 } from './persistence';
+import {
+  lockPublishedPackage,
+  packageModerationRowProjection,
+  type WorkshopPackageModerationRow,
+} from './published-package-row';
 
-type WorkshopPackageModerationRow = Readonly<{
-  packageRecordId: string;
-  packageId: string | null;
-  packageType: 'dlc' | 'mod';
-  ownerProfileId: string | null;
-  firstPublishedAt: Date | null;
-  deletedAt: Date | null;
-  deletedByProfileId: string | null;
-  availabilityRevision: number;
-  availabilityUpdatedAt: Date;
-  createdAt: Date;
-  updatedAt: Date;
-}>;
 
 type WorkshopPackageModerationAction = 'soft_delete' | 'restore';
 type WorkshopPackageModerationRecord =
@@ -78,104 +71,42 @@ const integrityFailure = Object.freeze({
   code: 'MODERATION_DATA_INTEGRITY_FAILED',
 } as const);
 
-function abortClaimedMutation(): never {
+function abortClaimedMutation(options?: ErrorOptions): never {
   throw new WorkshopModerationError(
     'MODERATION_DATA_INTEGRITY_FAILED',
     'The claimed Workshop moderation mutation could not be committed',
+    options,
   );
 }
 
-const rowProjection = Object.freeze({
-  packageRecordId: workshopPackages.packageRecordId,
-  packageId: workshopPackages.packageId,
-  packageType: workshopPackages.type,
-  ownerProfileId: workshopPackages.ownerProfileId,
-  firstPublishedAt: workshopPackages.firstPublishedAt,
-  deletedAt: workshopPackages.deletedAt,
-  deletedByProfileId: workshopPackages.deletedByProfileId,
-  availabilityRevision: workshopPackages.availabilityRevision,
-  availabilityUpdatedAt: workshopPackages.availabilityUpdatedAt,
-  createdAt: workshopPackages.createdAt,
-  updatedAt: workshopPackages.updatedAt,
-});
-
-type LockedPublishedPackage =
-  | Readonly<{ status: 'found'; row: WorkshopPackageModerationRow }>
-  | Readonly<{ status: 'not_found' }>
-  | Readonly<{ status: 'integrity' }>;
-
-async function lockPublishedPackage(
-  transaction: WorkshopDatabaseTransaction,
-  packageRecordId: string,
-): Promise<LockedPublishedPackage> {
-  const [hint] = await transaction.select({
-    packageType: workshopPackages.type,
-    ownerProfileId: workshopPackages.ownerProfileId,
-    packageId: workshopPackages.packageId,
-    firstPublishedAt: workshopPackages.firstPublishedAt,
-  }).from(workshopPackages).where(eq(
-    workshopPackages.packageRecordId,
-    packageRecordId,
-  ));
-  if (!hint || hint.firstPublishedAt === null || hint.packageId === null) {
-    return Object.freeze({ status: 'not_found' });
-  }
-  if (
-    (hint.packageType === 'mod' && hint.ownerProfileId === null)
-    || (hint.packageType === 'dlc' && hint.ownerProfileId !== null)
-  ) {
-    return Object.freeze({ status: 'integrity' });
-  }
-  const owner = hint.ownerProfileId === null
-    ? null
-    : (await transaction.select({
-        profileId: workshopPublisherProfiles.profileId,
-      }).from(workshopPublisherProfiles).where(eq(
-        workshopPublisherProfiles.profileId,
-        hint.ownerProfileId,
-      )).for('update'))[0] ?? null;
-  if (hint.packageType === 'mod' && owner === null) {
-    return Object.freeze({ status: 'integrity' });
-  }
-
-  const [row] = await transaction.select(rowProjection)
-    .from(workshopPackages)
-    .where(eq(workshopPackages.packageRecordId, packageRecordId))
-    .for('update');
-
-  if (!row || row.firstPublishedAt === null || row.packageId === null) {
-    return Object.freeze({ status: 'not_found' });
-  }
-  if (
-    row.packageType !== hint.packageType
-    || row.ownerProfileId !== (owner?.profileId ?? null)
-    || row.packageType === 'mod' && row.ownerProfileId === null
-  ) {
-    return Object.freeze({ status: 'integrity' });
-  }
-  const [release] = await transaction.select({
-    releaseId: workshopPackageReleases.releaseId,
-  }).from(workshopPackageReleases).where(eq(
-    workshopPackageReleases.packageRecordId,
-    packageRecordId,
-  )).limit(1);
-  return release
-    ? Object.freeze({ status: 'found', row })
-    : Object.freeze({ status: 'not_found' });
-}
 
 function projectState(
   row: WorkshopPackageModerationRow,
-): WorkshopPackageModerationStateV1 | null {
-  const deleted = row.deletedAt !== null;
-  if (
-    row.packageId === null
-    || !Number.isSafeInteger(row.availabilityRevision)
-    || row.availabilityRevision < 0
-    || (row.availabilityRevision % 2 === 1) !== deleted
-    || row.availabilityUpdatedAt.getTime() < row.createdAt.getTime()
+): z.ZodSafeParseResult<WorkshopPackageModerationStateV1>
+  | Readonly<{ success: false; error: Error }> {
+  function invalid(reason:
+    | 'missing_package_identity'
+    | 'invalid_availability_revision'
+    | 'availability_revision_parity_mismatch'
+    | 'availability_predates_creation'
   ) {
-    return null;
+    return {
+      success: false as const,
+      error: Object.assign(new Error(`Package moderation state failed invariant: ${reason}`), {
+        reason, packageRecordId: row.packageRecordId,
+      }),
+    };
+  }
+  const deleted = row.deletedAt !== null;
+  if (row.packageId === null) return invalid('missing_package_identity');
+  if (!Number.isSafeInteger(row.availabilityRevision) || row.availabilityRevision < 0) {
+    return invalid('invalid_availability_revision');
+  }
+  if ((row.availabilityRevision % 2 === 1) !== deleted) {
+    return invalid('availability_revision_parity_mismatch');
+  }
+  if (row.availabilityUpdatedAt.getTime() < row.createdAt.getTime()) {
+    return invalid('availability_predates_creation');
   }
   const parsed = workshopPackageModerationStateSchemaV1.safeParse({
     packageRecordId: row.packageRecordId,
@@ -187,7 +118,8 @@ function projectState(
     deletedByProfileId: row.deletedByProfileId,
     updatedAt: row.updatedAt.toISOString(),
   });
-  return parsed.success ? parsed.data : null;
+  if (!parsed.success) Object.assign(parsed.error, { packageRecordId: row.packageRecordId });
+  return parsed;
 }
 
 function matchesExpectedState(
@@ -399,11 +331,19 @@ async function mutatePackage(
   );
   if (lockedPackage.status === 'not_found') return notFound;
   if (lockedPackage.status === 'integrity') return integrityFailure;
+  const [release] = await transaction.select({
+    releaseId: workshopPackageReleases.releaseId,
+  }).from(workshopPackageReleases).where(eq(
+    workshopPackageReleases.packageRecordId,
+    record.command.packageRecordId,
+  )).limit(1);
+  if (!release) return notFound;
   const { row } = lockedPackage;
   const replay = await readExactReplay(transaction, action, record);
   if (replay) return replay;
-  const before = projectState(row);
-  if (!before) return integrityFailure;
+  const beforeProjection = projectState(row);
+  if (!beforeProjection.success) return { ...integrityFailure, cause: beforeProjection.error };
+  const before = beforeProjection.data;
   if (!matchesExpectedState(before, record.command)) return stateConflict;
 
   const changing = action === 'soft_delete'
@@ -416,13 +356,25 @@ async function mutatePackage(
   const reservation = await registryGovernance
     .lockPackageWithdrawalReservation(transaction, row.packageRecordId);
   if (reservation.status === 'blocked') return stateConflict;
-  if (reservation.status === 'integrity') return integrityFailure;
+  if (reservation.status === 'integrity') {
+    return {
+      ...integrityFailure,
+      cause: Object.assign(new Error(
+        'Registry package withdrawal reservation is inconsistent',
+        { cause: reservation.cause },
+      ), {
+        requestId: reservation.requestId,
+        requestStatus: reservation.requestStatus,
+        snapshotStatus: reservation.snapshotStatus,
+      }),
+    };
+  }
 
   const availabilityRevision = nextAvailabilityRevision(row.availabilityRevision);
   if (availabilityRevision === null) return integrityFailure;
   const occurredAt = transitionTime(record.createOccurredAt(), row);
   const withdrawing = action === 'soft_delete';
-  const projectedAfter = projectState({
+  const afterProjection = projectState({
     ...row,
     deletedAt: withdrawing ? occurredAt : null,
     deletedByProfileId: withdrawing ? record.actor.profileId : null,
@@ -430,7 +382,8 @@ async function mutatePackage(
     availabilityUpdatedAt: occurredAt,
     updatedAt: occurredAt,
   });
-  if (!projectedAfter) return integrityFailure;
+  if (!afterProjection.success) return { ...integrityFailure, cause: afterProjection.error };
+  const projectedAfter = afterProjection.data;
   const details = workshopModerationAuditDataSchemaV1.parse({
     sourceAuditSchemaVersion: 1,
     eventId: record.command.mutationId,
@@ -465,14 +418,13 @@ async function mutatePackage(
     availabilityUpdatedAt: occurredAt,
     updatedAt: occurredAt,
   }).where(and(...updateConditions(action, row, record.command)))
-    .returning(rowProjection);
+    .returning(packageModerationRowProjection);
   if (!updated) {
     abortClaimedMutation();
   }
-  const after = projectState(updated);
-  if (!after) {
-    abortClaimedMutation();
-  }
+  const persistedProjection = projectState(updated);
+  if (!persistedProjection.success) abortClaimedMutation({ cause: persistedProjection.error });
+  const after = persistedProjection.data;
   if (
     after.availabilityRevision !== projectedAfter.availabilityRevision
     || after.availabilityUpdatedAt !== projectedAfter.availabilityUpdatedAt

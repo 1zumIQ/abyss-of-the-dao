@@ -13,7 +13,7 @@ function discoverRedisProviderTests(): readonly string[] {
   return tests;
 }
 
-export async function runRedisProviderTests(): Promise<number> {
+async function runRedisProviderTests(): Promise<number> {
   loadProjectRuntimeEnv('provider-test');
   const redisConfig = parseRedisRestConfigSchema(process.env);
   if (!redisConfig.config) {

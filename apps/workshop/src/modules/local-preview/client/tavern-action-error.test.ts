@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { presentWorkshopTavernActionError } from './tavern-action-error';
-import { WorkshopTavernBridgeActionError } from './workshop-preview-errors';
+import { WorkshopTavernBridgeActionError } from './errors';
 
 describe('Tavern action failure presentation', () => {
   it('requires verification after an apply acknowledgement times out', () => {
@@ -65,14 +65,18 @@ describe('Tavern action failure presentation', () => {
       }))).toContain("Local Tavern data cannot be read safely");
   });
 
-  it('tells the user the write completed when final verification found later changes', () => {
+  it.each([['unexpected-error' as const], [undefined]])('does not claim later local changes when final verification reason is %s', (reason) => {
+    const diagnostic = { stage: 'apply-final-verification' as const, field: 'snapshot' as const, ...(reason === undefined ? {} : { reason }) };
     const message = presentWorkshopTavernActionError('apply',
-      new WorkshopTavernBridgeActionError('partial-apply', true, {
-        stage: 'apply-final-verification', field: 'snapshot', reason: 'unexpected-error',
-      }));
+      new WorkshopTavernBridgeActionError('partial-apply', true, diagnostic));
     expect(message).toContain("Content was written");
-    expect(message).toContain("subsequent local changes");
+    expect(message).toContain("could not confirm that local state matches the installation target");
+    expect(message).not.toMatch(/subsequent|later local change/i);
     expect(message).not.toContain("Writing failed partway through");
+    const chinese = presentWorkshopTavernActionError('apply',
+      new WorkshopTavernBridgeActionError('partial-apply', true, diagnostic), 'zh');
+    expect(chinese).toContain('未能确认本地状态与安装目标一致');
+    expect(chinese).not.toContain('随后有变化');
   });
 
   it('does not claim later changes when the final readback itself failed', () => {

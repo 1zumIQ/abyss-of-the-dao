@@ -2,12 +2,12 @@
 
 import { workshopTavernFailureDiagnosticSchemaV2 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
-import { reportWorkshopClientFailure } from '@/platform/observability/client';
+import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
 import type { WorkshopFailureDetailsData } from '@/platform/observability/support';
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
-} from './workshop-preview-errors';
+} from './errors';
 
 export type WorkshopTavernClientFailureOperation =
   | 'connection_deadline'
@@ -26,7 +26,7 @@ export type WorkshopTavernClientFailureOperation =
   | 'window_message_sequencing'
   | 'window_messageerror';
 
-export type WorkshopTavernClientRuntimeFailureCode =
+type WorkshopTavernClientRuntimeFailureCode =
   | 'connection-timeout'
   | 'port-message-invalid'
   | 'port-message-mismatched'
@@ -38,8 +38,8 @@ export type WorkshopTavernClientRuntimeFailureCode =
   | 'window-messageerror';
 
 export class WorkshopTavernClientRuntimeError extends Error {
-  constructor(readonly code: WorkshopTavernClientRuntimeFailureCode) {
-    super(`Workshop Tavern client runtime failed: ${code}`);
+  constructor(readonly code: WorkshopTavernClientRuntimeFailureCode, options?: ErrorOptions) {
+    super(`Workshop Tavern client runtime failed: ${code}`, options);
     this.name = 'WorkshopTavernClientRuntimeError';
   }
 }

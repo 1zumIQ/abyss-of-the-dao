@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain';
+import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain/contracts';
 import { WorkshopValidationError } from '@/modules/validation/domain';
 
 import { deepFreeze } from './deep-freeze';
@@ -26,10 +26,6 @@ export type WorkshopValidationCatalogPort<Transaction> = Readonly<{
    */
   readCurrent: (transaction: Transaction) => Promise<FrozenWorkshopValidationCatalog>;
 }>;
-
-export type WorkshopTrustedCatalogLoader = (
-  transaction: unknown,
-) => unknown | Promise<unknown>;
 
 function freezeCatalog(rawCatalog: unknown): FrozenWorkshopValidationCatalog {
   // Zod owns and clones this parsed tree; freezing it cannot freeze loader data.
@@ -58,6 +54,7 @@ export function createWorkshopValidationCatalogPort<Transaction>(
         throw new WorkshopValidationError(
           'CATALOG_SNAPSHOT_FAILED',
           'The current trusted Workshop catalog could not be frozen',
+          { cause: error },
         );
       }
     },

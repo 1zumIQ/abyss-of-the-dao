@@ -2,19 +2,17 @@
 
 import { messages } from '@/app/composition/route-messages';
 import { useTranslations } from '@daoyuan/i18n/react';
-import {
-  EmbedModalBridge,
-} from '@daoyuan/catalog/embed/ui/modal-bridge';
-import { EmbedCloseSurface } from '@/modules/catalog/modal/embed/client/EmbedCloseSurface';
+import { EmbedStatus } from '@daoyuan/catalog/embed/ui/status';
+import { FileQuestion } from 'lucide-react';
 
 export default function EmbedNotFound() {
   const t = useTranslations(messages);
   return (
-    <EmbedModalBridge canonicalPath="/embed/not-found">
-      <EmbedCloseSurface
-        title={t('embedNotFound')}
-        description={t('embedNotFoundDescription')}
-      />
-    </EmbedModalBridge>
+    <EmbedStatus
+      canonicalPath="/embed/not-found"
+      icon={<FileQuestion strokeWidth={1.5} />}
+      title={t('embedNotFound')}
+      description={t('embedNotFoundDescription')}
+    />
   );
 }

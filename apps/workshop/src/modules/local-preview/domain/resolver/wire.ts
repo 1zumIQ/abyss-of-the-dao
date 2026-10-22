@@ -1,14 +1,14 @@
 import { z } from 'zod';
 
-import { resolutionNodeIdSchemaV1 } from '@/modules/resolution/domain';
+import { resolutionNodeIdSchemaV1 } from '@/modules/resolution/domain/contracts';
 
 export const LocalPreviewSolverWireSchemaVersion = 1 as const;
-export const LOCAL_PREVIEW_SOLVER_MAX_NODES_V1 = 10_128;
-export const LOCAL_PREVIEW_SOLVER_MAX_VERSIONS_V1 = 10_128;
-export const LOCAL_PREVIEW_SOLVER_MAX_RELATIONS_V1 = 100_000;
-export const LOCAL_PREVIEW_SOLVER_MAX_REASONS_V1 = 4_096;
-export const LOCAL_PREVIEW_SOLVER_MAX_ITERATIONS_V1 = 10_000_000;
-export const LOCAL_PREVIEW_SOLVER_MAX_DURATION_MS_V1 = 60_000;
+const LOCAL_PREVIEW_SOLVER_MAX_NODES_V1 = 10_128;
+const LOCAL_PREVIEW_SOLVER_MAX_VERSIONS_V1 = 10_128;
+const LOCAL_PREVIEW_SOLVER_MAX_RELATIONS_V1 = 100_000;
+const LOCAL_PREVIEW_SOLVER_MAX_REASONS_V1 = 4_096;
+const LOCAL_PREVIEW_SOLVER_MAX_ITERATIONS_V1 = 10_000_000;
+const LOCAL_PREVIEW_SOLVER_MAX_DURATION_MS_V1 = 60_000;
 
 const versionIdSchemaV1 = z.number().int().positive().safe()
   .max(LOCAL_PREVIEW_SOLVER_MAX_VERSIONS_V1);
@@ -200,7 +200,7 @@ const solverReasonSchemaV1 = z.discriminatedUnion('kind', [
   }),
 ]);
 
-export const localPreviewSolverOutputSchemaV1 = z.discriminatedUnion('status', [
+const localPreviewSolverOutputSchemaV1 = z.discriminatedUnion('status', [
   z.strictObject({
     status: z.literal('resolved'),
     schemaVersion: z.literal(LocalPreviewSolverWireSchemaVersion),
