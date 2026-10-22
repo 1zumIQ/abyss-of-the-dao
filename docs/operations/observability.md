@@ -18,7 +18,13 @@ Workshop and the Wiki share one browser reporter in `@daoyuan/monitoring`:
 `browser-sentry-loader` keeps the SDK out of the entry and starts it only after
 opt-in, `browser-sentry` owns the error-only SDK configuration and the consent
 checks in `beforeSend` and the transport, and `error-reporting-preference` stores
-the single opt-in. Both apps share an origin, so one choice in Settings >
+the single opt-in. `browser-failure-channel` owns the state around caught
+failures: the reporter slot the consented bootstrap installs and the wait for
+it, sending each error at most once, and the `sent`/`recorded`/`failed` outcome
+of an error screen's upload. `createConsentedSentryFailureReporter` captures each
+failure in its own scope and confirms delivery. Each app keeps its failure
+record, diagnostic ID, console format and scope tags; Workshop also keeps its
+capacity watermarks and leaves failures with a server digest to the server. Both apps share an origin, so one choice in Settings >
 Diagnostics (`@daoyuan/ui/error-reporting-settings`) applies to both. Each app
 passes its own `@sentry/nextjs` module and event processing: Workshop adds its
 failure projection; Wiki events carry `daoyuan.app: wiki`, and Wiki route error
