@@ -137,8 +137,44 @@ describe('shared failure-phase diagnostics', () => {
     // Neither the error text nor its properties come from an application getter.
     expect(serializeFailure(Object.defineProperties({}, {
       message: { get: getter }, detail: { get: getter, enumerable: true },
+      query: { get: getter, enumerable: true }, params: { get: getter, enumerable: true },
     }))).toEqual({ name: 'Object', message: '' });
     expect(getter).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['multiline', 'raw-discord-id\nprivate-bound-value'],
+    ['long', `raw-discord-id-${'x'.repeat(20_000)}\nprivate-bound-value`],
+  ])('excludes %s bound query values while preserving SQL, frames and the driver cause', (_kind, boundValue) => {
+    const query = 'select "discord_id", \'$&\' from "profiles" where "discord_id" = $1';
+    const cause = Object.assign(new Error('Connection terminated unexpectedly'), { code: 'ECONNRESET' });
+    const error = Object.assign(new Error(`Failed query: ${query}\nparams: ${boundValue}`), {
+      query, params: [boundValue], cause, stage: 'profile_lookup',
+    });
+    error.stack = `Error: ${error.message}\n    at lookup (profile.ts:42:7)`;
+
+    const serialized = serializeFailure(error);
+    expect(serialized).toEqual({
+      name: 'Error', message: `Failed query: ${query}`,
+      stack: `Error: Failed query: ${query}\n    at lookup (profile.ts:42:7)`,
+      properties: { query, params: '[Redacted]', stage: 'profile_lookup' },
+      cause: {
+        name: 'Error', message: cause.message, stack: expect.any(String),
+        properties: { code: 'ECONNRESET' },
+      },
+    });
+    const logged = JSON.stringify(serialized);
+    expect(logged).not.toContain('raw-discord-id');
+    expect(logged).not.toContain('private-bound-value');
+  });
+
+  it('preserves ordinary error text and unrelated query properties', () => {
+    const message = 'Lookup failed for identifier 123456789012345678\nparams: diagnostic context';
+    const error = Object.assign(new Error(message), { query: 'lookup', params: ['diagnostic context'] });
+    expect(serializeFailure(error)).toEqual({
+      name: 'Error', message, stack: error.stack,
+      properties: { query: 'lookup', params: ['diagnostic context'] },
+    });
   });
 
   it('bounds circular causes and serializes primitive throws', () => {

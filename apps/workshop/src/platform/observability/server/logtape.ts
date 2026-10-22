@@ -111,6 +111,7 @@ function sanitizeSentryRecord(record: LogRecord): LogRecord | null {
       && parsed.data.operation === 'handle_next_request'
     )) return null;
     const exception = record.properties.exception;
+    const failureOrigin = exception === undefined ? undefined : serializeFailure(exception).origin;
     return Object.freeze({
       category: [...FAILURE_CATEGORY, parsed.data.subsystem],
       level: record.level,
@@ -120,6 +121,7 @@ function sanitizeSentryRecord(record: LogRecord): LogRecord | null {
       properties: {
         failure: parsed.data,
         ...(exception === undefined ? {} : { exception }),
+        ...(failureOrigin === undefined ? {} : { failureOrigin }),
       },
     });
   } catch {
