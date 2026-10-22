@@ -4404,33 +4404,185 @@ describe('Workshop Tavern controller', () => {
     consoleError.mockRestore();
   });
 
-  it('labels a session invalidated during final verification without changing recovery', async () => {
+  it.each(['session-closed', 'character-changed'] as const)('labels a %s invalidation during final verification without changing recovery', async (invalidation) => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
     const adapter = new FakeAdapter();
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
     const prepared = await prepare(harness, plan(snapshot.snapshotId));
-    tamperBeforeFinalCapture(adapter, () => { harness.controller.invalidate(); });
+    tamperBeforeFinalCapture(adapter, () => {
+      if (invalidation === 'session-closed') {
+        harness.controller.invalidate();
+        return;
+      }
+      // The final scan still sees the pinned character; the host event lands during readback.
+      adapter.getCurrentCharacterId = async () => 'switched-avatar.png';
+      void harness.controller.handleCharacterChange((event) => harness.emitted.push(event));
+    });
+    const actionId = `action_apply_final_${invalidation}_01`;
 
     await harness.send({
       ...frameBase(),
       type: 'apply-prepared',
-      actionId: 'action_apply_final_invalidation_01',
+      actionId,
       previewId: prepared.previewId,
     });
+
+    expect(harness.emitted.find((event) => event.type === 'failure' && event.actionId === actionId)).toMatchObject({
+      code: 'partial-apply',
+      partial: true,
+      diagnostic: { stage: 'apply-final-verification', field: 'snapshot', reason: 'unexpected-error' },
+    });
+    const reported = expect.objectContaining({
+      name: 'WorkshopTavernFinalSessionInvalidatedError',
+      message: expect.stringContaining('session-invalidated'),
+      invalidation,
+    });
+    expect(consoleError).toHaveBeenCalledWith(expect.stringContaining(actionId), reported);
+    expect(report).toHaveBeenCalledWith('prepared apply', reported, actionId, expect.objectContaining({ partial: true }));
+    report.mockRestore();
+    consoleError.mockRestore();
+  });
+
+  it('reports where final readback departs from the target without compared content', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, plan(snapshot.snapshotId));
+    const managedName = `DaoYuan Workshop · ${installationId}`;
+    tamperBeforeFinalCapture(adapter, () => {
+      adapter.state = {
+        ...adapter.state,
+        worldbooks: adapter.state.worldbooks.map((worldbook) => (
+          worldbook.name === managedName ? {
+            ...worldbook,
+            entries: worldbook.entries.map((candidate) => (
+              candidate.name.startsWith('[MOD]')
+                ? { ...candidate, content: 'private concurrent edit' }
+                : candidate
+            )),
+          } : worldbook
+        )),
+      };
+    });
+    const actionId = 'action_apply_final_difference_01';
+
+    await harness.send({ ...frameBase(), type: 'apply-prepared', actionId, previewId: prepared.previewId });
 
     expect(harness.emitted.at(-1)).toMatchObject({
       type: 'failure',
       code: 'partial-apply',
-      partial: true,
-      diagnostic: { stage: 'apply-final-verification', field: 'snapshot' },
+      diagnostic: { stage: 'apply-final-verification', field: 'snapshot', reason: 'unexpected-error' },
     });
-    expect(consoleError).toHaveBeenCalledWith(
-      expect.stringContaining('action_apply_final_invalidation_01'),
-      expect.objectContaining({
-        message: expect.stringContaining('session-invalidated'),
-      }),
-    );
+    expect(report).toHaveBeenCalledTimes(1);
+    const [operation, reported, reportedActionId, diagnostics] = report.mock.calls[0]!;
+    expect(operation).toBe('prepared apply');
+    expect(reportedActionId).toBe(actionId);
+    expect(diagnostics).toMatchObject({ partial: true });
+    expect(reported).toMatchObject({
+      name: 'WorkshopTavernApplyReadbackMismatchError',
+      slot: 'managed-worldbook',
+      message: expect.stringContaining('first difference at $.entries[0].content'),
+      differences: [{
+        path: '$.entries[0].content',
+        observed: 'string',
+        target: 'string',
+        observedLength: 'private concurrent edit'.length,
+        targetLength: 'managed content'.length,
+      }],
+      differencesTruncated: false,
+    });
+    const uploaded = JSON.stringify({ ...(reported as object), message: (reported as Error).message });
+    expect(uploaded).not.toContain('private concurrent edit');
+    expect(uploaded).not.toContain('managed content');
+    expect(consoleError).toHaveBeenCalledWith(expect.stringContaining(actionId), reported);
+    report.mockRestore();
+    consoleError.mockRestore();
+  });
+
+  it('masks host-persisted metadata keys and bounds the reported differences', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, plan(snapshot.snapshotId));
+    const managedName = `DaoYuan Workshop · ${installationId}`;
+    const planted = Object.fromEntries(Array.from({ length: 9 }, (_, index) => (
+      [`AliceSecretLore${index}`, `planted secret ${index}`]
+    )));
+    tamperBeforeFinalCapture(adapter, () => {
+      adapter.state = {
+        ...adapter.state,
+        worldbooks: adapter.state.worldbooks.map((worldbook) => (
+          worldbook.name === managedName ? {
+            ...worldbook,
+            entries: worldbook.entries.map((candidate) => {
+              if (!candidate.name.startsWith('[MOD]')) return candidate;
+              const identity = candidate.extra?.daoyuanWorkshopEntry as Readonly<{ data: object }>;
+              return {
+                ...candidate,
+                extra: { ...candidate.extra, daoyuanWorkshopEntry: { ...identity, data: { ...identity.data, ...planted } } },
+              };
+            }),
+          } : worldbook
+        )),
+      };
+    });
+
+    await harness.send({ ...frameBase(), type: 'apply-prepared', actionId: 'action_apply_final_masked_01', previewId: prepared.previewId });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'partial-apply',
+      diagnostic: { stage: 'apply-final-verification', field: 'snapshot', reason: 'unexpected-error' },
+    });
+    const reported = report.mock.calls[0]?.[1];
+    const masked = { path: '$.entries[0].extra.daoyuanWorkshopEntry[?][?]', observed: 'string', target: 'missing' };
+    expect(reported).toMatchObject({
+      slot: 'managed-worldbook',
+      differences: Array.from({ length: 8 }, () => masked),
+      differencesTruncated: true,
+    });
+    const uploaded = JSON.stringify({ ...(reported as object), message: (reported as Error).message });
+    expect(uploaded).not.toContain('AliceSecretLore');
+    expect(uploaded).not.toContain('planted secret');
+    report.mockRestore();
+    consoleError.mockRestore();
+  });
+
+  it('keeps an uncomparable final readback as the cause instead of a bare mismatch', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, plan(snapshot.snapshotId));
+    tamperBeforeFinalCapture(adapter, () => {
+      adapter.state = {
+        ...adapter.state,
+        bindings: { ...adapter.state.bindings, additional: [...adapter.state.bindings.additional, '\uD800'] },
+      };
+    });
+
+    await harness.send({ ...frameBase(), type: 'apply-prepared', actionId: 'action_apply_final_uncomparable_01', previewId: prepared.previewId });
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'partial-apply',
+      diagnostic: { stage: 'apply-final-verification', field: 'snapshot', reason: 'unexpected-error' },
+    });
+    expect(report).toHaveBeenCalledWith('prepared apply', expect.objectContaining({
+      name: 'WorkshopTavernApplyReadbackMismatchError',
+      slot: 'bindings',
+      message: expect.stringContaining('could not compare slot bindings'),
+      cause: expect.objectContaining({ message: expect.stringContaining('unpaired Unicode surrogate') }),
+      differences: [{ path: '$.additional', observed: 'array', target: 'array', observedLength: 2, targetLength: 1 }],
+    }), 'action_apply_final_uncomparable_01', expect.objectContaining({ partial: true }));
+    report.mockRestore();
     consoleError.mockRestore();
   });
 
