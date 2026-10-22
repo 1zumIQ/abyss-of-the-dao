@@ -2,6 +2,7 @@ import { defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
 import { z } from 'zod';
 
 export const DAOYUAN_WIKI_LEGAL_VERSION = '2026-08-28' as const;
+/** @alias The legal version is the date the terms take effect. */
 export const DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE = DAOYUAN_WIKI_LEGAL_VERSION;
 
 export const daoyuanWikiLegalVersionSchema = z.literal(DAOYUAN_WIKI_LEGAL_VERSION);
@@ -24,8 +25,6 @@ const legalMessages = defineMessages({
 export function getDiscordLoginDisclosure(locale: Locale = 'en'): string {
   return translate(legalMessages, locale, 'discordDisclosure');
 }
-
-export const DAOYUAN_DISCORD_LOGIN_DISCLOSURE = getDiscordLoginDisclosure();
 
 export function getDaoyuanWikiLegalDocument(locale: Locale = 'en') {
   return Object.freeze({

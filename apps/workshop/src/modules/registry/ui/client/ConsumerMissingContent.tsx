@@ -8,16 +8,19 @@ import { registryMessages } from '@/modules/registry/ui/messages';
 
 import Link from 'next/link';
 import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
+import { Button } from '@daoyuan/ui/button';
+import { StatePanel } from '@daoyuan/ui/state-panel';
+import { CircleAlert, FileQuestion } from 'lucide-react';
 
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';
-import { WorkshopFailureDetails } from '@/modules/shell/ui/WorkshopFailureDetails';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
 
 import { presentWorkshopRegistryFailure } from './registry-failure-presentation';
-import { DirectoryOrderSkeleton } from './DirectoryOrderSkeleton';
-import { INITIAL_VISIBLE_ITEMS } from './directory-grid-geometry';
+import { DirectoryOrderSkeleton } from './directory/DirectoryOrderSkeleton';
+import { INITIAL_VISIBLE_ITEMS } from './directory/grid-geometry';
 
 type ConsumerMissingContentProps = Readonly<{
   checking?: boolean;
@@ -54,38 +57,40 @@ export function ConsumerMissingContent(props: ConsumerMissingContentProps) {
     locale,
   );
   return (
-    <section
-      className="l-container c-empty c-pub-missing"
+    <div
+      className="l-container"
       role={unavailable ? 'alert' : undefined}
       aria-atomic={unavailable ? 'true' : undefined}
     >
-      <h1 className="c-empty__title">
-        {unavailable ? failure.title : t("public_content_not_found")}
-      </h1>
-      <p className="c-empty__description">
-        {unavailable
+      <StatePanel
+        icon={unavailable ? <CircleAlert strokeWidth={1.5} /> : <FileQuestion strokeWidth={1.5} />}
+        title={unavailable ? failure.title : t("public_content_not_found")}
+        description={unavailable
           ? failure.description
           : t("it_may_be_unpublished_withdrawn_or_linked_incompletely")}
-      </p>
-      {props.unavailable ? (
-        <WorkshopFailureDetails
-          failureId={props.failureId}
-          code="WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE"
-          stage={props.failureReason}
-        />
-      ) : null}
-      <div className="c-empty__action">
-        {props.unavailable ? (
-          <RefreshActionButton
-            label={t("reload_public_directory")}
-            onClick={props.onRetry}
-            presentation="label"
-            variant="default"
+        action={(
+          <>
+            {props.unavailable ? (
+              <RefreshActionButton
+                label={t("reload_public_directory")}
+                onClick={props.onRetry}
+                presentation="label"
+                variant="default"
+              />
+            ) : null}
+            <Button asChild variant="outline">
+              <Link href={publicPageRoute('/workshop')}>{t("back_to_public_directory")}</Link>
+            </Button>
+          </>
+        )}
+        details={props.unavailable ? (
+          <FailureDetails
+            failureId={props.failureId}
+            code="WORKSHOP_REGISTRY_SNAPSHOT_UNAVAILABLE"
+            stage={props.failureReason}
           />
         ) : null}
-        <Link className="c-button c-button--outline" href={publicPageRoute('/workshop')}>
-          {t("back_to_public_directory")}</Link>
-      </div>
-    </section>
+      />
+    </div>
   );
 }

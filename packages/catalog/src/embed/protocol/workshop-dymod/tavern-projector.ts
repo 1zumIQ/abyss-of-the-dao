@@ -14,7 +14,7 @@ import {
   type WorkshopTavernRegexV2,
   type WorkshopTavernWorldbookEntryV1,
   type WorkshopTavernWorldbookEntryV2,
-} from '../workshop-tavern';
+} from '../workshop-tavern/contracts';
 import {
   regexEntrySchemaV1 as workshopDymodRegexEntrySchemaV1,
   worldbookEntrySchemaV1 as workshopDymodWorldbookEntrySchemaV1,
@@ -83,8 +83,8 @@ function finding(
 export class WorkshopDymodTavernIncompatibilityError extends TypeError {
   readonly findings: readonly WorkshopDymodTavernIncompatibilityFinding[];
 
-  constructor(findings: readonly WorkshopDymodTavernIncompatibilityFinding[]) {
-    super('Workshop entry uses settings unavailable in the supported Tavern API');
+  constructor(findings: readonly WorkshopDymodTavernIncompatibilityFinding[], options?: ErrorOptions) {
+    super('Workshop entry uses settings unavailable in the supported Tavern API', options);
     this.name = 'WorkshopDymodTavernIncompatibilityError';
     this.findings = Object.freeze([...findings]);
   }
@@ -515,34 +515,6 @@ function resolveRegexFieldsV2(
 ): ProjectionResult<RegexProjectionTarget> {
   const facts = prepareRegexProjection(source);
   return checkedProjection(facts, facts.target);
-}
-
-function assertWorkshopDymodTavernInstallable(
-  input: WorkshopDymodTavernInstallabilityInput,
-): void {
-  const facts = prepareWorkshopDymodTavernProjection(input);
-  const result = runRulesetSync(tavernInstallationRuleset, facts);
-  if (result.summary.gate === 'blocked') {
-    incompatible(result.results.flatMap((rule) => rule.findings));
-  }
-}
-
-export function assertWorkshopDymodWorldbookTavernProjectable(
-  rawSource: WorkshopDymodWorldbookEntryV1,
-): void {
-  assertWorkshopDymodTavernInstallable({
-    kind: 'worldbook',
-    content: rawSource,
-  });
-}
-
-export function assertWorkshopDymodRegexTavernProjectable(
-  rawSource: WorkshopDymodRegexEntryV1,
-): void {
-  assertWorkshopDymodTavernInstallable({
-    kind: 'regex',
-    content: rawSource,
-  });
 }
 
 function isLegacyWorldbookV1Source(

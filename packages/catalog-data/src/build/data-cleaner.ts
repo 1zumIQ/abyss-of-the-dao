@@ -66,7 +66,7 @@ export interface VersionedCharacterOverlayMap {
 }
 
 const KNOWN_FACTIONS_STATIC = AFFILIATIONS;
-export interface CharacterOverlay {
+interface CharacterOverlay {
   name?: string;
   aliases?: string[];
   description?: string;
@@ -339,7 +339,7 @@ function applyEntryTextReplacements(entry: RawEntry, replacements: TextReplaceme
   };
 }
 
-export function parseCharacterOverlayMap(value: unknown, label = 'character overlay'): CharacterOverlayMap {
+function parseCharacterOverlayMap(value: unknown, label = 'character overlay'): CharacterOverlayMap {
   if (!isPlainObject(value)) {
     throw new Error(`${label} must be an object keyed by character name`);
   }
@@ -690,7 +690,7 @@ export function mergeCharacterOverlayMaps(...maps: CharacterOverlayMap[]): Chara
   return merged;
 }
 
-export function applyCharacterOverlay(
+function applyCharacterOverlay(
   character: ExtractedCharacterRecord,
   overlays: CharacterOverlayMap,
 ): ExtractedCharacterRecord {
@@ -717,7 +717,7 @@ export function applyCharacterOverlay(
   };
 }
 
-export function applyCharacterTextReplacements(
+function applyCharacterTextReplacements(
   character: ExtractedCharacterRecord,
   replacements: TextReplacementMap,
 ): ExtractedCharacterRecord {
@@ -1083,7 +1083,7 @@ export function extractAffiliationMap(entries: RawEntry[]): AffiliationMap {
   return map;
 }
 
-export function extractGenderMap(entries: RawEntry[]): GenderMap {
+function extractGenderMap(entries: RawEntry[]): GenderMap {
   const map: GenderMap = {};
   const keyPersonEntries = entries.filter((e) => keyPersonCommentPattern.test(e.comment ?? ''));
 

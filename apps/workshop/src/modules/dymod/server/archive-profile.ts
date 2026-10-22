@@ -32,7 +32,7 @@ export type DymodRawZipEntry = Readonly<{
   dataOffset: number;
 }>;
 
-export type DymodRawZipProfile = Readonly<{
+type DymodRawZipProfile = Readonly<{
   entries: readonly DymodRawZipEntry[];
   centralDirectoryOffset: number;
 }>;

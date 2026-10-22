@@ -11,8 +11,11 @@ import {
   submissionContentDataSchemaV1,
 } from '@/modules/validation/domain';
 
+import {
+  createDrizzleWorkshopContentDiffBaselinePort,
+} from '@/modules/content-diff/server';
+
 import { hashPersistedReviewEnvelope } from './canonical';
-import { createDrizzleWorkshopReviewBaselinePort } from './release-baseline';
 import {
   createReviewTestSnapshot,
   reviewTestIds,
@@ -93,13 +96,13 @@ describe('PackageRelease-backed review baseline', () => {
       worldbookOrder: content.ordering.worldbookOrder, regexOrder: content.ordering.regexOrder, styleOrder: content.ordering.styleOrder,
     } });
     const legacy = { schemaVersion: 1, data: { ...snapshotEnvelope.data, content: { schemaVersion: 1, data: legacyContent } } };
-    const baseline = createDrizzleWorkshopReviewBaselinePort();
+    const baseline = createDrizzleWorkshopContentDiffBaselinePort();
     expect(await baseline.readBaseline(transactionReturning(row(legacy)), { packageRecordId: reviewTestIds.packageRecordId, baseReleaseId: releaseId })).toEqual(content);
     const wrongHash = { ...row(legacy), snapshotHash: hashPersistedReviewEnvelope(snapshotEnvelope) };
     expect(await baseline.readBaseline(transactionReturning(wrongHash), { packageRecordId: reviewTestIds.packageRecordId, baseReleaseId: releaseId })).toBeNull();
   });
   it('returns only the strict immutable content for the exact package release', async () => {
-    const baseline = createDrizzleWorkshopReviewBaselinePort();
+    const baseline = createDrizzleWorkshopContentDiffBaselinePort();
     await expect(baseline.readBaseline(transactionReturning(row()), {
       packageRecordId: reviewTestIds.packageRecordId,
       baseReleaseId: releaseId,
@@ -112,7 +115,7 @@ describe('PackageRelease-backed review baseline', () => {
   });
 
   it('accepts same-version additions only when the raw envelope hash matches', async () => {
-    const baseline = createDrizzleWorkshopReviewBaselinePort();
+    const baseline = createDrizzleWorkshopContentDiffBaselinePort();
     const additiveEnvelope = {
       ...snapshotEnvelope,
       data: { ...snapshotEnvelope.data, addedDataField: true },
@@ -134,7 +137,7 @@ describe('PackageRelease-backed review baseline', () => {
   });
 
   it('fails closed on a future or hash-poisoned authoring snapshot', async () => {
-    const baseline = createDrizzleWorkshopReviewBaselinePort();
+    const baseline = createDrizzleWorkshopContentDiffBaselinePort();
     const futureEnvelope = {
       ...snapshotEnvelope,
       schemaVersion: snapshotEnvelope.schemaVersion + 1,

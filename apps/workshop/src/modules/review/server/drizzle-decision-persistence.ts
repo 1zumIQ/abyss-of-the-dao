@@ -334,8 +334,8 @@ async function persistDecision(
     ) {
       return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
-  } catch {
-    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  } catch (cause) {
+    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', cause);
   }
 
   await transaction.insert(workshopPackageAuditEvents).values({
@@ -429,9 +429,10 @@ async function persistDecision(
     }),
     record.target.baseReleaseId,
   );
-  return persisted
-    ? reviewPersistenceSuccess(persisted)
-    : reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+  if (!persisted.ok) return persisted;
+  return persisted.value === null
+    ? reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED')
+    : reviewPersistenceSuccess(persisted.value);
 }
 
 export function createDrizzleWorkshopReviewDecisionPersistence():
@@ -450,11 +451,12 @@ WorkshopReviewDecisionPersistence<WorkshopDatabaseTransaction> {
       if (locked.value.submission.snapshotHash !== record.expectedSnapshotHash) {
         return reviewPersistenceFailure('SUBMISSION_SNAPSHOT_CONFLICT');
       }
-      const submission = await projectPersistedReviewSubmission(
+      const projected = await projectPersistedReviewSubmission(
         transaction,
         locked.value,
       );
-      if (!submission) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
+      if (!projected.ok) return projected;
+      const submission = projected.value;
       if (
         submission.decision === null
         && submission.workflowStatus !== 'awaiting_review'

@@ -21,7 +21,7 @@ import {
   type DecodedAuthoringDraft,
 } from './draft-storage';
 
-export type PersistedAuthoringDraftSlice = Readonly<{
+type PersistedAuthoringDraftSlice = Readonly<{
   draftRevision: number;
   kind: AuthoringDraftSliceAddressV2['kind'];
   itemKey: string;
@@ -42,7 +42,7 @@ export type MaterializedAuthoringDraftStorage = Readonly<{
 
 export type MaterializedAuthoringDraft = DecodedAuthoringDraft;
 
-export type EncodedAuthoringDraftSlice = Readonly<{
+type EncodedAuthoringDraftSlice = Readonly<{
   envelope: ReturnType<typeof authoringDraftSliceCodec.encode>;
   contentHash: string;
   payloadBytes: number;
@@ -65,8 +65,8 @@ export class AuthoringDraftSliceIntegrityError extends Error {
   | 'PROJECTION_ENTRY_IDENTITY_DUPLICATE'
   | 'DUPLICATE_SLICE'
   | 'MATERIALIZED_CONTENT_HASH_MISMATCH'
-  | 'MATERIALIZED_PAYLOAD_BYTES_MISMATCH') {
-    super(`Workshop Authoring Draft slice integrity failed: ${code}`);
+  | 'MATERIALIZED_PAYLOAD_BYTES_MISMATCH', options?: ErrorOptions) {
+    super(`Workshop Authoring Draft slice integrity failed: ${code}`, options);
     this.name = 'AuthoringDraftSliceIntegrityError';
   }
 }

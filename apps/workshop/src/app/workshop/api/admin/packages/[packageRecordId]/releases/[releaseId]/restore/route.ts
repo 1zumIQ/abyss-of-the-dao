@@ -1,20 +1,15 @@
-import {
-  workshopPackageReleaseHttpHandlers,
-} from '../../../../_lib/release-runtime-handlers';
+import { releaseModerationHandlers } from '../../../../_lib/release-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-type WorkshopPackageReleaseRestoreRouteContext = Readonly<{
+type ReleaseRouteContext = Readonly<{
   params: Promise<Readonly<{ packageRecordId: string; releaseId: string }>>;
 }>;
 
 export function POST(
   request: Request,
-  context: WorkshopPackageReleaseRestoreRouteContext,
+  context: ReleaseRouteContext,
 ): Promise<Response> {
-  return workshopPackageReleaseHttpHandlers.restoreRelease(
-    request,
-    context.params,
-  );
+  return releaseModerationHandlers.restoreRelease(request, context.params);
 }

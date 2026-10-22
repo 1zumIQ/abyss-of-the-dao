@@ -16,7 +16,7 @@ export type HighRiskConfirmationPolicy = Readonly<{
   selfActionWarning?: string;
 }>;
 
-export function highRiskConfirmationDescription(
+function highRiskConfirmationDescription(
   policy: HighRiskConfirmationPolicy, locale: Locale = DEFAULT_LOCALE,
 ): string {
   const selfWarning = policy.selfActionWarning

@@ -20,7 +20,6 @@ import {
 import { ENVIRONMENT, MemoryReplayPort, NOW, createRequest } from '../../../../../../tooling/testing/artifact-dpop-fixture';
 
 import { createWorkshopPrivateArtifactHttpHandlers } from './private-artifact-handler';
-import { WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS } from './contracts';
 
 const { config } = await vi.importActual<{ config: { matcher: readonly string[] } }>(
   pathToFileURL(resolve(process.cwd(), 'src/proxy.ts')).href,
@@ -158,7 +157,7 @@ describe('private artifact consumer through the deployed Proxy matcher', () => {
     const response = await app.read(await createRequest({ path, method: 'HEAD' }));
     expect(response.status).toBe(200);
     expectPrivate(response);
-    expect(response.headers.get(WORKSHOP_REGISTRY_ARTIFACT_RESPONSE_HEADERS.sha256)).toBe(capability.artifact.sha256);
+    expect(response.headers.get('X-Daoyuan-Artifact-SHA256')).toBe(capability.artifact.sha256);
     expect(await response.text()).toBe('');
     expect(app.service.issue).not.toHaveBeenCalled();
   });

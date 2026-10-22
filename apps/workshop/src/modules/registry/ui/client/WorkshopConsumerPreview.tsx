@@ -7,13 +7,15 @@ import { useCallback, useEffect, useState } from 'react';
 import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
 import { workshopModalAssetCodecV4, type WorkshopModalAssetEnvelopeV4 } from '@daoyuan/catalog/modal/asset';
 import { EmbedModalBridge } from '@daoyuan/catalog/embed/ui/modal-bridge';
+import { EmbedStatus } from '@daoyuan/catalog/embed/ui/status';
+import { Button } from '@daoyuan/ui/button';
+import { CircleAlert, FileQuestion, LockKeyhole } from 'lucide-react';
 import { workshopExactReleasePagePath, workshopModalEntryEmbedPath } from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
 import { WorkshopBrowserAuthProvider, useWorkshopBrowserAuth } from '@/modules/shell/ui/useWorkshopBrowserAuth';
-import { WorkshopLoginAction } from '@/modules/shell/ui/WorkshopLoginAction';
+import { LoginAction } from '@/modules/shell/ui/LoginAction';
 import { workshopEntryPreviewApiPath, type WorkshopModalEntryRouteParams } from '@/modules/registry/domain/preview-route';
 import { fetchOpeningDirectory, installOpeningDirectoryBridge, OpeningDirectoryBridgeError } from './opening-directory-bridge';
 import { WorkshopModalContent } from './WorkshopModalContent';
-import { WorkshopEmbedStatus } from './WorkshopEmbedStatus';
 
 type PreviewContent = (
   | Readonly<{ kind: 'loading' | 'login' | 'denied' | 'error' | 'missing' | 'directory' }>
@@ -85,14 +87,15 @@ function ConsumerPreview({ entry, request, sessionRevision, publicPreview }: Pre
   );
   if (current.kind === 'directory') return null;
   const login = !publicPreview && (current.kind === 'login' || current.kind === 'denied');
-  return <WorkshopEmbedStatus
+  return <EmbedStatus
     canonicalPath={canonicalPath}
     presentation={entry ? 'modal' : 'page'}
     busy={current.kind === 'loading'}
+    icon={current.kind === 'loading' ? undefined : login ? <LockKeyhole strokeWidth={1.5} /> : current.kind === 'missing' ? <FileQuestion strokeWidth={1.5} /> : <CircleAlert strokeWidth={1.5} />}
     title={current.kind === 'loading' ? t("loading_preview") : login ? current.kind === 'login' ? t("sign_in_to_continue_previewing") : t("this_account_has_no_access") : current.kind === 'missing' ? t("content_unavailable") : t("preview_temporarily_unavailable")}
     description={login ? t("sign_in_with_discord_to_continue_previewing") : t("previews_contain_only_published_content_currently_available")}
-    action={login ? <WorkshopLoginAction returnTo={canonicalPath}>{t("sign_in_with_discord")}</WorkshopLoginAction>
-      : current.kind === 'error' || (publicPreview && (current.kind === 'login' || current.kind === 'denied')) ? <button type="button" onClick={() => setRetry(value => value + 1)}>{t("try_again")}</button> : undefined}
+    action={login ? <LoginAction returnTo={canonicalPath}>{t("sign_in_with_discord")}</LoginAction>
+      : current.kind === 'error' || (publicPreview && (current.kind === 'login' || current.kind === 'denied')) ? <Button type="button" onClick={() => setRetry(value => value + 1)}>{t("try_again")}</Button> : undefined}
   />;
 }
 

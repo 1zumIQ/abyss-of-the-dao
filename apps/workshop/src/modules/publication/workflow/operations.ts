@@ -25,18 +25,11 @@ import {
   publicationWorkflowSealRegistryStepOutputCodec,
   publicationWorkflowRunIdSchema,
   type ClassifiedPublicationWorkflowFailure,
-  type PublicationWorkflowArtifactStepOutputEnvelopeV1,
-  type PublicationWorkflowAssetStepOutputEnvelopeV1,
-  type PublicationWorkflowAssetWorkStepOutputEnvelopeV1,
   type PublicationWorkflowClaimedStepInputDataV1,
-  type PublicationWorkflowClaimStepOutputEnvelopeV1,
   type PublicationWorkflowFailureAddress,
   type PublicationWorkflowFailureRecordStepResultDataV2,
-  type PublicationWorkflowFailureRecordStepResultEnvelopeV2,
   type PublicationWorkflowFence,
   type PublicationWorkflowOperationPhase,
-  type PublicationWorkflowPrepareRegistryStepOutputEnvelopeV1,
-  type PublicationWorkflowPublishRegistryStepOutputEnvelopeV2,
   type PublicationWorkflowRegistryWaitResult,
   type PublicationWorkflowStepOutcome,
 } from '@/modules/publication/domain';
@@ -80,42 +73,38 @@ function runId(value: string): string {
   return parsed.data;
 }
 
-function workflowInput(persisted: unknown) {
-  const parsed = publicationWorkflowInputCodec.safeDecode(persisted);
+type StepInputCodec<Data> = Readonly<{
+  safeDecode: (persisted: unknown) =>
+    | { success: true; data: Readonly<{ data: Data }> }
+    | { success: false };
+}>;
+
+function decodeInput<Data>(
+  codec: StepInputCodec<Data>,
+  persisted: unknown,
+  invalidMessage: string,
+): Data {
+  const parsed = codec.safeDecode(persisted);
   if (!parsed.success) {
-    throw new PublicationWorkflowBoundaryError('Publication Workflow input is invalid');
+    throw new PublicationWorkflowBoundaryError(invalidMessage);
   }
   return parsed.data.data;
 }
 
 function claimedInput(persisted: unknown) {
-  const parsed = publicationWorkflowClaimedStepInputCodec.safeDecode(persisted);
-  if (!parsed.success) {
-    throw new PublicationWorkflowBoundaryError(
-      'Publication Workflow claimed step input is invalid',
-    );
-  }
-  return parsed.data.data;
-}
-
-function assetInput(persisted: unknown) {
-  const parsed = publicationWorkflowAssetWorkStepInputCodec.safeDecode(persisted);
-  if (!parsed.success) {
-    throw new PublicationWorkflowBoundaryError(
-      'Publication Workflow asset work input is invalid',
-    );
-  }
-  return parsed.data.data;
+  return decodeInput(
+    publicationWorkflowClaimedStepInputCodec,
+    persisted,
+    'Publication Workflow claimed step input is invalid',
+  );
 }
 
 function registryInput(persisted: unknown) {
-  const parsed = publicationWorkflowPublishRegistryStepInputCodec.safeDecode(persisted);
-  if (!parsed.success) {
-    throw new PublicationWorkflowBoundaryError(
-      'Registry publication Workflow step input is invalid',
-    );
-  }
-  return parsed.data.data;
+  return decodeInput(
+    publicationWorkflowPublishRegistryStepInputCodec,
+    persisted,
+    'Registry publication Workflow step input is invalid',
+  );
 }
 
 function fence(
@@ -140,7 +129,7 @@ type FailureClassifier<Phase> = Readonly<{
 async function executeOperation<Value, Phase extends PublicationWorkflowOperationPhase>(
   service: FailureClassifier<Phase>,
   phase: Phase,
-  attempt: number,
+  { attempt, workflowRunId }: PublicationWorkflowOperationContext,
   valueSchema: z.ZodType<Value>,
   operation: () => Promise<unknown>,
 ): Promise<PublicationWorkflowStepOutcome<Value>> {
@@ -150,6 +139,7 @@ async function executeOperation<Value, Phase extends PublicationWorkflowOperatio
     valueSchema,
     operation,
     attempt,
+    workflowRunId,
     maxRetries: PUBLICATION_WORKFLOW_STEP_MAX_RETRIES,
   });
   if (execution.status === 'retry') {
@@ -163,15 +153,12 @@ async function executeOperation<Value, Phase extends PublicationWorkflowOperatio
       'Publication Workflow operation returned an unsupported wait state',
     );
   }
-  if (execution.status === 'failed') {
-    return execution;
-  }
   return execution;
 }
 
 async function executeRegistryQueueOperation<Value>(
   service: FailureClassifier<'publish_registry_snapshot'>,
-  attempt: number,
+  { attempt, workflowRunId }: PublicationWorkflowOperationContext,
   valueSchema: z.ZodType<Value>,
   operation: () => Promise<unknown>,
 ): Promise<PublicationWorkflowStepOutcome<Value> | PublicationWorkflowRegistryWaitResult> {
@@ -181,6 +168,7 @@ async function executeRegistryQueueOperation<Value>(
     valueSchema,
     operation,
     attempt,
+    workflowRunId,
     maxRetries: PUBLICATION_WORKFLOW_STEP_MAX_RETRIES,
     waitingFailureCode: REGISTRY_PUBLICATION_QUEUE_BUSY,
   });
@@ -196,14 +184,18 @@ async function executeRegistryQueueOperation<Value>(
 export async function registerPublicationAttemptOperation(
   persisted: unknown,
   context: PublicationWorkflowOperationContext,
-): Promise<PublicationWorkflowClaimStepOutputEnvelopeV1> {
-  const address = workflowInput(persisted);
+) {
+  const address = decodeInput(
+    publicationWorkflowInputCodec,
+    persisted,
+    'Publication Workflow input is invalid',
+  );
   const workflowRunId = runId(context.workflowRunId);
   const service = getWorkshopPublicationWorkflowStepService();
   const outcome = await executeOperation(
     service,
     'register_attempt',
-    context.attempt,
+    context,
     publicationWorkflowClaimResultSchema,
     () => service.registerAndClaimAttempt({ ...address, workflowRunId }),
   );
@@ -213,7 +205,7 @@ export async function registerPublicationAttemptOperation(
 export async function listUnverifiedPublicationAssetsOperation(
   persisted: unknown,
   context: PublicationWorkflowOperationContext,
-): Promise<PublicationWorkflowAssetWorkStepOutputEnvelopeV1> {
+) {
   const input = claimedInput(persisted);
   const workflowRunId = runId(context.workflowRunId);
   const executionFence = fence(input, workflowRunId);
@@ -221,7 +213,7 @@ export async function listUnverifiedPublicationAssetsOperation(
   const outcome = await executeOperation(
     service,
     'publish_assets',
-    context.attempt,
+    context,
     publicationWorkflowAssetWorkResultSchema,
     () => service.listUnverifiedAssetObjectIds(executionFence),
   );
@@ -231,16 +223,19 @@ export async function listUnverifiedPublicationAssetsOperation(
 export async function publishPublicationAssetOperation(
   persisted: unknown,
   context: PublicationWorkflowOperationContext,
-): Promise<PublicationWorkflowAssetStepOutputEnvelopeV1> {
-  const input = assetInput(persisted);
-  const { objectId, ...claimed } = input;
+) {
+  const { objectId, ...claimed } = decodeInput(
+    publicationWorkflowAssetWorkStepInputCodec,
+    persisted,
+    'Publication Workflow asset work input is invalid',
+  );
   const workflowRunId = runId(context.workflowRunId);
   const executionFence = fence(claimed, workflowRunId);
   const service = getWorkshopPublicationWorkflowStepService();
   const outcome = await executeOperation(
     service,
     'publish_assets',
-    context.attempt,
+    context,
     publicationWorkflowAssetResultSchema,
     () => service.publishAsset(executionFence, objectId),
   );
@@ -250,7 +245,7 @@ export async function publishPublicationAssetOperation(
 export async function buildPublicationArtifactOperation(
   persisted: unknown,
   context: PublicationWorkflowOperationContext,
-): Promise<PublicationWorkflowArtifactStepOutputEnvelopeV1> {
+) {
   const input = claimedInput(persisted);
   const workflowRunId = runId(context.workflowRunId);
   const executionFence = fence(input, workflowRunId);
@@ -258,7 +253,7 @@ export async function buildPublicationArtifactOperation(
   const outcome = await executeOperation(
     service,
     'build_artifact',
-    context.attempt,
+    context,
     publicationWorkflowArtifactResultSchema,
     () => service.buildAndPublishArtifact(executionFence),
   );
@@ -268,7 +263,7 @@ export async function buildPublicationArtifactOperation(
 export async function prepareRegistryPublicationOperation(
   persisted: unknown,
   context: PublicationWorkflowOperationContext,
-): Promise<PublicationWorkflowPrepareRegistryStepOutputEnvelopeV1> {
+) {
   const input = claimedInput(persisted);
   const workflowRunId = runId(context.workflowRunId);
   const executionFence = fence(input, workflowRunId);
@@ -276,7 +271,7 @@ export async function prepareRegistryPublicationOperation(
   const outcome = await executeOperation(
     service,
     'prepare_registry_publication',
-    context.attempt,
+    context,
     publicationWorkflowPrepareRegistryResultSchema,
     async () => Object.freeze({
       fence: executionFence,
@@ -284,27 +279,6 @@ export async function prepareRegistryPublicationOperation(
     }),
   );
   return publicationWorkflowPrepareRegistryStepOutputCodec.encode(outcome);
-}
-
-export async function publishRegistrySnapshotOperation(
-  persisted: unknown,
-  context: PublicationWorkflowOperationContext,
-): Promise<PublicationWorkflowPublishRegistryStepOutputEnvelopeV2> {
-  const input = registryInput(persisted);
-  const workflowRunId = runId(context.workflowRunId);
-  if (input.fence.workflowRunId !== workflowRunId) {
-    throw new PublicationWorkflowBoundaryError(
-      'Registry publication Workflow fence is invalid',
-    );
-  }
-  const service = getWorkshopRegistryPublicationWorkflowStepService();
-  const outcome = await executeRegistryQueueOperation(
-    service,
-    context.attempt,
-    publicationWorkflowPublishRegistryResultSchema,
-    () => service.publishRegistrySnapshot(input),
-  );
-  return publicationWorkflowPublishRegistryStepOutputCodec.encode(outcome);
 }
 
 export async function sealRegistrySnapshotOperation(
@@ -321,7 +295,7 @@ export async function sealRegistrySnapshotOperation(
   const service = getWorkshopRegistryPublicationWorkflowStepService();
   const outcome = await executeRegistryQueueOperation(
     service,
-    context.attempt,
+    context,
     z.null(),
     async () => {
       await service.sealRegistrySnapshot(input);
@@ -345,7 +319,7 @@ export async function commitRegistrySnapshotOperation(
   const service = getWorkshopRegistryPublicationWorkflowStepService();
   const outcome = await executeRegistryQueueOperation(
     service,
-    context.attempt,
+    context,
     publicationWorkflowPublishRegistryResultSchema,
     () => service.commitRegistrySnapshot(input),
   );
@@ -355,19 +329,17 @@ export async function commitRegistrySnapshotOperation(
 export async function recordPublicationExecutionFailureOperation(
   persisted: unknown,
   context: PublicationWorkflowOperationContext,
-): Promise<PublicationWorkflowFailureRecordStepResultEnvelopeV2> {
-  const parsed = publicationWorkflowFailureStepInputCodec.safeDecode(persisted);
-  if (!parsed.success) {
-    throw new PublicationWorkflowBoundaryError(
-      'Publication Workflow failure record is invalid',
-    );
-  }
+) {
   const {
     generation,
     phase,
     failure,
     ...address
-  } = parsed.data.data;
+  } = decodeInput(
+    publicationWorkflowFailureStepInputCodec,
+    persisted,
+    'Publication Workflow failure record is invalid',
+  );
   const workflowRunId = runId(context.workflowRunId);
   const failureAddress: PublicationWorkflowFailureAddress = Object.freeze({
     ...address,
@@ -391,10 +363,11 @@ export async function recordPublicationExecutionFailureOperation(
       if (error instanceof WorkshopPublicationError && !error.failure.retryable) {
         throw new PublicationWorkflowBoundaryError(
           'Publication failure record is already terminal',
+          { cause: error },
         );
       }
       throw new PublicationWorkflowRetryError(
-        'Publication failure status could not be persisted safely',
+        'Publication failure status could not be persisted safely', undefined, { cause: error },
       );
     }
   } else {
@@ -419,6 +392,8 @@ export async function recordPublicationExecutionFailureOperation(
       } else {
         throw new PublicationWorkflowRetryError(
           'Registry publication failure could not be reconciled safely',
+          undefined,
+          { cause: error },
         );
       }
     }

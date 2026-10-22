@@ -23,8 +23,8 @@ import {
 import { createArtifactDownloadService } from '@/modules/registry/server/artifact-download-service';
 import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
 import { createDownloadRankingService } from '@/modules/registry/server/download-rankings';
-import { createMaterializedArtifactAdmissionLoader } from '@/modules/registry/server/materialized-artifact';
-import { createMaterializedRegistryReader } from '@/modules/registry/server/materialized-registry-reader';
+import { createMaterializedArtifactAdmissionLoader } from '@/modules/registry/server/materialized/artifact';
+import { createMaterializedRegistryReader } from '@/modules/registry/server/materialized/registry-reader';
 import type { PrivateArtifactFactV1 } from '@/modules/registry/server/artifact-download-runtime';
 import { createWorkshopPrivateArtifactSigner } from '#workshop/provider/artifact-signer';
 import { createWorkshopDownloadRankingRuntimeCache } from '#workshop/provider/download-ranking-runtime';

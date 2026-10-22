@@ -8,9 +8,7 @@ import {
 
 import { consumerPackagePageCodec } from '@/modules/registry/domain/public-index-query';
 import { messages } from '@/modules/shell/application-messages';
-import {
-  WorkshopPreviewConsumerPackagePage,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerPackagePage';
+import { ConsumerPackagePage } from '@/modules/registry/ui/client/ConsumerPackagePage';
 import {
   readWorkshopRuntimeEnvironment,
 } from '#workshop/provider/runtime-environment';
@@ -68,7 +66,7 @@ export default async function PackagePage({ params }: PackagePageProps) {
   if (packageId === null) notFound();
   const projection = await packagePageData(packageId);
   return (
-    <WorkshopPreviewConsumerPackagePage
+    <ConsumerPackagePage
       initialProjection={projection}
       packageId={packageId}
     />

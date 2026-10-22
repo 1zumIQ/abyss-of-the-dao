@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
   entryIdSchema,
@@ -52,7 +53,7 @@ export const localPreviewResolutionDiagnosticCodes = [
 export type LocalPreviewResolutionDiagnosticCode =
   typeof localPreviewResolutionDiagnosticCodes[number];
 
-export const localPreviewResolutionIncompleteReasons = [
+const localPreviewResolutionIncompleteReasons = [
   'cancelled',
   'resource-exhausted',
   'network-incomplete',
@@ -60,7 +61,7 @@ export const localPreviewResolutionIncompleteReasons = [
   'resolution-incomplete',
 ] as const;
 
-export type LocalPreviewResolutionIncompleteReason =
+type LocalPreviewResolutionIncompleteReason =
   typeof localPreviewResolutionIncompleteReasons[number];
 
 export type LocalPreviewProposedEntryV1 = Readonly<{
@@ -75,7 +76,7 @@ export type LocalPreviewProposedEntryV1 = Readonly<{
   source: 'actual' | 'release-default';
 }>;
 
-export type LocalPreviewProposedComponentV1 = Readonly<{
+type LocalPreviewProposedComponentV1 = Readonly<{
   kind: 'component';
   id: string;
   version: string;
@@ -104,7 +105,7 @@ export type LocalPreviewProposedPackageV1 = Readonly<{
   provenance: LocalPreviewPackageProvenanceV1;
 }>;
 
-export type LocalPreviewPackageHardPinV1 = Readonly<{
+type LocalPreviewPackageHardPinV1 = Readonly<{
   packageId: string;
   version: string;
 }>;
@@ -137,7 +138,7 @@ export type LocalPreviewProposalSnapshotV1 = Readonly<{
   resolution: LocalPreviewProposalResolutionStateV1;
 }>;
 
-export type LocalPreviewProposalUndoFrameV1 = Readonly<{
+type LocalPreviewProposalUndoFrameV1 = Readonly<{
   actionId: string;
   before: LocalPreviewProposalSnapshotV1;
 }>;
@@ -154,7 +155,7 @@ const exactReleaseEntrySchemaV1 = z.strictObject({
   defaultEnabled: z.boolean(),
 });
 
-export const localPreviewExactReleaseSchemaV1 = z.strictObject({
+const localPreviewExactReleaseSchemaV1 = z.strictObject({
   packageId: packageIdSchemaV1,
   packageType: z.enum(['dlc', 'mod']),
   version: packageVersionSchema,
@@ -182,7 +183,7 @@ export type LocalPreviewExactReleaseV1 = z.infer<
   typeof localPreviewExactReleaseSchemaV1
 >;
 
-export const localPreviewResolvedPackageSelectionSchemaV1 = z.strictObject({
+const localPreviewResolvedPackageSelectionSchemaV1 = z.strictObject({
   packageId: packageIdSchemaV1,
   packageType: z.enum(['dlc', 'mod']),
   version: packageVersionSchema,
@@ -240,7 +241,7 @@ export type LocalPreviewResolutionResultV1 = z.infer<
   typeof localPreviewResolutionResultSchemaV1
 >;
 
-export const LocalPreviewResolutionRequestSchemaVersion = 1 as const;
+const LocalPreviewResolutionRequestSchemaVersion = 1 as const;
 
 const localPreviewComponentCandidateSchemaV1 = z.strictObject({
   componentId: componentIdSchema,
@@ -345,7 +346,7 @@ export type LocalPreviewResolverPortV1 = Readonly<{
     Promise<LocalPreviewResolutionResultV1>;
 }>;
 
-export const localPreviewReleaseDefaultsResultSchemaV1 = z.discriminatedUnion(
+const localPreviewReleaseDefaultsResultSchemaV1 = z.discriminatedUnion(
   'status',
   [
     z.object({
@@ -370,12 +371,12 @@ export type LocalPreviewReleaseDefaultsResultV1 = z.infer<
 >;
 
 /** Authenticated ReleaseDocument hydration stays outside the WASM solver port. */
-export type LocalPreviewReleaseDefaultsPortV1 = Readonly<{
+type LocalPreviewReleaseDefaultsPortV1 = Readonly<{
   hydrate(selections: readonly LocalPreviewResolvedPackageSelectionV1[]):
     Promise<LocalPreviewReleaseDefaultsResultV1>;
 }>;
 
-export const localPreviewProposalActionSchemaV1 = z.discriminatedUnion('kind', [
+const localPreviewProposalActionSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('add-package'),
     packageId: packageIdSchemaV1,
@@ -463,7 +464,7 @@ export type LocalPreviewDirectSwitchActionV1 = z.infer<
   typeof localPreviewDirectSwitchActionSchemaV1
 >;
 
-export type LocalPreviewProposalInvariantErrorCode =
+type LocalPreviewProposalInvariantErrorCode =
   | 'ACTION_INVALID'
   | 'ACTION_ID_REUSED'
   | 'CARD_CONTEXT_UNSUPPORTED'
@@ -477,20 +478,14 @@ export type LocalPreviewProposalInvariantErrorCode =
   | 'RESOLUTION_RESULT_INVALID';
 
 export class LocalPreviewProposalInvariantError extends Error {
-  constructor(readonly code: LocalPreviewProposalInvariantErrorCode) {
-    super('Local preview proposal invariant failed');
+  constructor(readonly code: LocalPreviewProposalInvariantErrorCode, options?: ErrorOptions) {
+    super('Local preview proposal invariant failed', options);
     this.name = 'LocalPreviewProposalInvariantError';
   }
 }
 
 function fail(code: LocalPreviewProposalInvariantErrorCode): never {
   throw new LocalPreviewProposalInvariantError(code);
-}
-
-function compareBinaryText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
 }
 
 function proposedEffectiveEnabled(
@@ -661,16 +656,16 @@ function createState(input: Readonly<{
   return deepFreezeLocalPreviewValue({
     ...input,
     components: [...input.components].sort((left, right) => (
-      compareBinaryText(left.id, right.id)
+      compareUtf16CodeUnits(left.id, right.id)
     )),
     packages: [...input.packages],
     hardPins: [...input.hardPins].sort((left, right) => (
-      compareBinaryText(left.packageId, right.packageId)
+      compareUtf16CodeUnits(left.packageId, right.packageId)
     )),
-    hardExclusions: [...new Set(input.hardExclusions)].sort(compareBinaryText),
+    hardExclusions: [...new Set(input.hardExclusions)].sort(compareUtf16CodeUnits),
     componentExclusions: [...new Set(input.componentExclusions)]
-      .sort(compareBinaryText),
-    usedActionIds: [...new Set(input.usedActionIds)].sort(compareBinaryText),
+      .sort(compareUtf16CodeUnits),
+    usedActionIds: [...new Set(input.usedActionIds)].sort(compareUtf16CodeUnits),
     undoStack: [...input.undoStack],
   }) as LocalPreviewProposalStateV1;
 }
@@ -737,7 +732,7 @@ export function rebaseLocalPreviewExactReleaseV1(
     && current.version === target.version
     && current.artifactSha256 === target.artifactSha256;
   const entries = Object.freeze([...target.entries]
-    .sort((left, right) => compareBinaryText(left.entryId, right.entryId))
+    .sort((left, right) => compareUtf16CodeUnits(left.entryId, right.entryId))
     .map((entry): LocalPreviewProposedEntryV1 => {
       const currentEntry = currentEntries.get(entry.entryId);
       const carriesObservedActualSwitch = exactCurrentRelease
@@ -869,7 +864,7 @@ function replacePackage(
   return Object.freeze([
     ...packages.filter(({ id }) => id !== replacement.id),
     replacement,
-  ].sort((left, right) => compareBinaryText(left.id, right.id)));
+  ].sort((left, right) => compareUtf16CodeUnits(left.id, right.id)));
 }
 
 function implementationIsAddressable(
@@ -938,7 +933,7 @@ function selectAvailableImplementation(
   return Object.freeze([
     ...components.filter(({ id }) => !groupIds.has(id)),
     replacement,
-  ].sort((left, right) => compareBinaryText(left.id, right.id)));
+  ].sort((left, right) => compareUtf16CodeUnits(left.id, right.id)));
 }
 
 function proposedComponentFromAvailable(
@@ -990,7 +985,7 @@ function selectAvailableComponent(
   return Object.freeze([
     ...components.filter(({ id }) => id !== targetComponentId),
     replacement,
-  ].sort((left, right) => compareBinaryText(left.id, right.id)));
+  ].sort((left, right) => compareUtf16CodeUnits(left.id, right.id)));
 }
 
 function isEntrySwitchEditable(entry: LocalPreviewProposedEntryV1): boolean {
@@ -1385,7 +1380,7 @@ function resolutionRequest(
     const candidateComponentIds = [
       implementation.sourceComponentId,
       implementation.generatedComponentId,
-    ].sort(compareBinaryText);
+    ].sort(compareUtf16CodeUnits);
     implementationPreferences.set(implementationGroupKey(implementation), {
       preferredComponentId: component.id,
       version: component.version,
@@ -1414,7 +1409,7 @@ function resolutionRequest(
       && !direct.componentExclusions.includes(id)
     ))
     .map(({ id }) => id)
-    .sort(compareBinaryText);
+    .sort(compareUtf16CodeUnits);
   return deepFreezeLocalPreviewValue({
     schemaVersion: LocalPreviewResolutionRequestSchemaVersion,
     actionId,
@@ -1424,11 +1419,11 @@ function resolutionRequest(
     availableComponents: availableComponents
       .filter(({ addressable }) => addressable)
       .map(({ id, version }) => ({ componentId: id, version })),
-    rootComponents: [...rootComponents].sort(compareBinaryText),
+    rootComponents: [...rootComponents].sort(compareUtf16CodeUnits),
     preferredComponents,
     excludedComponents: direct.componentExclusions,
     implementationPreferences: [...implementationPreferences.values()]
-      .sort((left, right) => compareBinaryText(
+      .sort((left, right) => compareUtf16CodeUnits(
         left.preferredComponentId,
         right.preferredComponentId,
       )),
@@ -1632,7 +1627,7 @@ function applyResolvedComponentSelections(
     [component.id, component] as const
   )));
   for (const selection of [...selections]
-    .sort((left, right) => compareBinaryText(left.componentId, right.componentId))) {
+    .sort((left, right) => compareUtf16CodeUnits(left.componentId, right.componentId))) {
     const target = direct.actual?.availableComponents.find(
       ({ id }) => id === selection.componentId,
     );
@@ -1660,7 +1655,7 @@ function applyResolvedComponentSelections(
     ]);
   }
   return Object.freeze([...components].sort((left, right) => (
-    compareBinaryText(left.id, right.id)
+    compareUtf16CodeUnits(left.id, right.id)
   )));
 }
 

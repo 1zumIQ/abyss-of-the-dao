@@ -1,5 +1,6 @@
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 import {
   adminNotificationCodec,
   adminNotificationListCodec,
@@ -41,8 +42,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** Recovered cross-Actor failures are intentional warnings, never error records. */
+function captureRecoveries() {
+  const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  return () => warnings.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+}
+
 function identity(name: string) {
-  return { toString: () => name, equals: (other: { toString(): string }) => other.toString() === name };
+  return { name, toString: () => name, equals: (other: { toString(): string }) => other.toString() === name };
 }
 
 function deferred() {
@@ -149,6 +156,33 @@ function connect(actor: NotificationActor | InboxActor) {
 }
 
 describe('notification deletion', () => {
+  it('keeps malformed caller commands separate from internal Actor failures', async () => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { owner, create } = setup();
+    expect(notificationErrorCodec.decode(await owner.create({ schemaVersion: 999, data: {} })).data.code).toBe('INVALID_REQUEST');
+    await owner.create(create);
+    expect(notificationErrorCodec.decode(await owner.details({})).data.code).toBe('INVALID_REQUEST');
+    expect(notificationErrorCodec.decode(await owner.vote(account, {})).data.code).toBe('INVALID_REQUEST');
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it.each(['storage', 'rpc'] as const)('records original decoder issues from %s before propagating the Actor failure', async (failure) => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { owner, ownerState, inbox, create } = setup();
+    await owner.create(create);
+    if (failure === 'storage') {
+      ownerState.storage.sql.exec('UPDATE notification_owner SET document = ?', JSON.stringify({ schemaVersion: 999, data: {} }));
+    } else {
+      // RPC data is unknown at the receiver, including malformed producer replies.
+      vi.spyOn(inbox, 'readStage').mockResolvedValueOnce({ schemaVersion: 999, data: 0 } as never);
+    }
+    await expect(owner.details(account)).rejects.toBeInstanceOf(z.ZodError);
+    expect(JSON.parse(String(errors.mock.calls[0]![0]))).toMatchObject({
+      event: 'notification_failure', surface: 'actor', operation: 'details', notificationId: id, actorId: id,
+      exception: { name: 'ZodError', properties: { issues: expect.any(Array) } },
+    });
+  });
+
   it.each(['global', 'personal'] as const)('removes a %s notice, prevents reuse and survives owner reconstruction', async (audience) => {
     const { owner, ownerState, environment, feed, inbox, create } = setup(audience);
     const published = adminNotificationCodec.decode(await owner.create(create)).data;
@@ -203,10 +237,15 @@ describe('notification deletion', () => {
   });
 
   it.each(['create', 'edit', 'delete'] as const)('does not commit a %s when durable recovery cannot be scheduled', async (operation) => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { owner, ownerState, feed, mutate } = setup();
     const published = operation === 'create' ? null : adminNotificationCodec.decode(await mutate.create()).data;
     vi.spyOn(ownerState.storage, 'setAlarm').mockRejectedValueOnce(new Error('Alarm storage unavailable'));
     await expect(mutate[operation]()).rejects.toThrow('Alarm storage unavailable');
+    expect(JSON.parse(String(errors.mock.calls[0]![0]))).toMatchObject({
+      surface: 'actor', operation: operation === 'delete' ? 'remove' : operation,
+      notificationId: id, exception: { message: 'Alarm storage unavailable' },
+    });
     if (published) {
       expect(adminNotificationCodec.decode(await owner.adminGet()).data).toEqual(published);
       expect(await ownerState.storage.getAlarm()).toBe(published.closesAt);
@@ -218,6 +257,7 @@ describe('notification deletion', () => {
 
   it.each(['feed', 'inbox'] as const)('repairs a failed %s removal after reconstruction without a client retry', async (failure) => {
     const { owner, ownerState, feed, inbox, create, fireAlarm } = setup('personal');
+    const recoveries = captureRecoveries();
     await owner.create(create);
     const removal = vi.spyOn(failure === 'feed' ? feed : inbox, 'remove');
     removal.mockRejectedValueOnce(new Error('Temporary discovery failure'));
@@ -234,6 +274,11 @@ describe('notification deletion', () => {
     expect(adminNotificationListCodec.decode(await feed.adminList(0)).data.items).toEqual([]);
     expect(referenceExistsCodec.decode(await inbox.contains(lookup)).data).toBe(false);
     expect(await ownerState.storage.getAlarm()).toBeNull();
+    expect(recoveries()).toEqual(['Temporary discovery failure', 'Discovery is still unavailable'].map(message => ({
+      event: 'notification_failure', surface: 'actor', operation: 'remove_discovery',
+      outcome: 'rescheduled', notificationId: create.data.notificationId, errorType: 'Error',
+      exception: { name: 'Error', message, stack: expect.any(String) },
+    })));
   });
 
   it('keeps a live poll deadline when its alarm arrives before the current cutoff', async () => {
@@ -246,6 +291,7 @@ describe('notification deletion', () => {
 
   it.each(['create', 'edit'] as const)('repairs a committed ordinary-notice %s after the administrator leaves', async (operation) => {
     const { ownerState, feed, create, mutate, fireAlarm } = setup('global', { polls: [], closesAt: null });
+    const recoveries = captureRecoveries();
     if (operation === 'edit') await mutate.create();
     vi.spyOn(feed, 'upsert').mockRejectedValueOnce(new Error('Discovery is unavailable'));
     const result = await mutate[operation]();
@@ -256,10 +302,12 @@ describe('notification deletion', () => {
       { id, title: operation === 'create' ? create.data.title : 'Updated title', audience: 'global' },
     ]);
     expect(await ownerState.storage.getAlarm()).toBeNull();
+    expect(recoveries().map(record => record.operation)).toEqual([`${operation}_discovery`]);
   });
 
   it('preserves deletion recovery when an older publication completes later', async () => {
     const { owner, ownerState, feed, create, fireAlarm } = setup();
+    const recoveries = captureRecoveries();
     const delayed = delayNextUpsert(feed);
     const publication = owner.create(create);
     await delayed.entered;
@@ -271,10 +319,12 @@ describe('notification deletion', () => {
     await fireAlarm();
     expect(adminNotificationListCodec.decode(await feed.adminList(0)).data.items).toEqual([]);
     expect(await ownerState.storage.getAlarm()).toBeNull();
+    expect(recoveries().map(record => record.operation)).toEqual(['remove_discovery']);
   });
 
   it('preserves recovery for a newer failed edit when an older edit finishes', async () => {
     const { owner, ownerState, feed, create, fireAlarm } = setup('global', { polls: [], closesAt: null });
+    const recoveries = captureRecoveries();
     await owner.create(create);
     const delayed = delayNextUpsert(feed);
     delayed.mutation.mockRejectedValueOnce(new Error('Discovery is unavailable'));
@@ -288,6 +338,7 @@ describe('notification deletion', () => {
     await fireAlarm();
     expect(adminNotificationListCodec.decode(await feed.adminList(0)).data.items[0]?.title).toBe('Latest edit');
     expect(await ownerState.storage.getAlarm()).toBeNull();
+    expect(recoveries().map(record => record.operation)).toEqual(['edit_discovery']);
   });
 
   it('does not let a delayed pre-delete publication recreate discovery', async () => {
@@ -327,6 +378,7 @@ describe('notification dismissal', () => {
   });
 
   it('saves the acknowledgement and dismissal together, signals once and retries safely', async () => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { owner, inbox, inboxState, create } = setup('global', { polls: [], closesAt: null });
     await owner.create(create);
     const socket = connect(inbox);
@@ -335,6 +387,10 @@ describe('notification dismissal', () => {
         SELECT RAISE(ABORT, 'Dismissal storage unavailable');
       END`);
     await expect(owner.dismiss(account)).rejects.toThrow('Dismissal storage unavailable');
+    expect(JSON.parse(String(errors.mock.calls[0]![0]))).toMatchObject({
+      surface: 'actor', operation: 'dismiss', notificationId: id,
+      exception: { message: 'Dismissal storage unavailable' },
+    });
     expect(await accountState(inbox)).toEqual({ reads: [], dismissals: [] });
     expect(socket.send).not.toHaveBeenCalled();
 

@@ -1,8 +1,6 @@
 import { registryOpeningDirectoryLocatorSchemaV1 } from '@/modules/registry/domain/snapshot-common';
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
@@ -23,10 +21,9 @@ import {
   type RegistrySnapshotPublicationSourceEnvelopeV3,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain/snapshot-publication';
-import {
-  cardComponentIdSchemaV1,
-  compareBinaryText,
-} from '@/modules/resolution/domain';
+import { cardComponentIdSchemaV1 } from '@/modules/resolution/domain/contracts';
+import { compareBinaryText } from '@/modules/resolution/domain/graph';
+import { canonicalJsonSha256 } from '@/platform/canonical-hash';
 import {
   workshopRegistryHeads,
   workshopRegistryHeadProjection,
@@ -61,6 +58,7 @@ export const uuidV7Schema = z.uuidv7();
 export const environmentSchema = z.enum(['preview', 'production']);
 const sha256Schema = registrySha256Schema;
 const safeNonnegativeIntegerSchema = z.number().int().nonnegative().safe();
+/** @alias Publication request IDs are UUIDv7 values. */
 export const requestIdSchema = uuidV7Schema;
 const claimTokenSchema = uuidV7Schema;
 const idempotencyKeySchema = z.string().min(1).max(255).refine(
@@ -270,9 +268,7 @@ export async function protect<Value>(operation: () => Promise<Value>): Promise<V
 
 function canonicalHash(value: unknown): string {
   try {
-    return createHash('sha256')
-      .update(requireCanonicalJson(value), 'utf8')
-      .digest('hex');
+    return canonicalJsonSha256(value);
   } catch (error) {
     throw persistenceError(
       'data_integrity',

@@ -21,7 +21,7 @@ import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directo
 
 import { OPENING_MODE_LABELS, openingModeLabel, openingValueLabel } from '@/modules/content/domain/opening-preset-fields';
 import { OpeningValuePreview } from '@/modules/registry/ui/OpeningPresetValues';
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+import { HelpHint } from '@/modules/shell/ui/HelpHint';
 
 const PREVIEW_ISSUE_MESSAGE_KEYS: Partial<Record<OpeningIssueCode, keyof typeof messages.en>> = {
   spiritRootRollRequired: 'openingpresetpreview.spiritRootRollRequired',
@@ -105,8 +105,8 @@ export function OpeningPresetPreview({ entryId, value, source }: Readonly<{
     <aside className="c-opening-preview c-panel" aria-label={translateCopy("openingpresetpreview.openingPresetPreview")}>
       <header className="c-opening-preview__head">
         <h3>{translateCopy("preview")}</h3>
-        <WorkshopHelpHint label={translateCopy("openingpresetpreview.openingPresetPreview")} size="compact">
-          {translateCopy("viewTheEffectOfLoadingThePresetAndThe")}</WorkshopHelpHint>
+        <HelpHint label={translateCopy("openingpresetpreview.openingPresetPreview")} size="compact">
+          {translateCopy("viewTheEffectOfLoadingThePresetAndThe")}</HelpHint>
       </header>
       {value.scope === 'partial' ? (
         <Field>

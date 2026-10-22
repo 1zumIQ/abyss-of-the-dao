@@ -9,7 +9,7 @@ import { LORE_CATEGORIES, type LoreCategory } from '@daoyuan/catalog/lore/domain
 import { catalogDataPackageRoot, catalogDataPath } from '@daoyuan/catalog-data/paths';
 
 export type EntryBucket = 'character' | 'excluded' | `lore:${LoreCategory}`;
-export type ImageDiscovery = 'legacy' | 'images-json';
+type ImageDiscovery = 'legacy' | 'images-json';
 
 const LORE_CATEGORY_SET = new Set<string>(LORE_CATEGORIES);
 const VALID_BUCKETS = new Set<string>(['character', 'excluded']);
@@ -18,12 +18,12 @@ const SCHEMA_VERSION = 2;
 const VERSION_BUCKET_KEYS = new Set<string>(REGISTERED_VERSION_KEYS);
 const DEFAULT_EXTRACTION_SETTING_PATH = catalogDataPath('data', 'catalog', 'extraction-settings.json');
 
-export interface CompiledMatch {
+interface CompiledMatch {
   any: readonly RegExp[];
   none: readonly RegExp[];
 }
 
-export interface CompiledClassificationRule {
+interface CompiledClassificationRule {
   bucket: EntryBucket;
   match: CompiledMatch;
 }

@@ -1,6 +1,7 @@
 import {
   findAccessibleParentWindow,
   injectWindowModule,
+  normalizeHttpOrigin,
 } from '@/platform/embedded';
 import {
   configureDaoyuanApplauseVersionPolicy,
@@ -12,7 +13,6 @@ import {
   DEFAULT_APPLAUSE_APP_ORIGIN,
   getApplauseSurfaceRuntime,
   installApplauseSurfaceRuntime,
-  normalizeApplauseOrigin,
 } from '../runtime';
 
 export type ApplauseWidgetEntrypointOptions = {
@@ -40,7 +40,7 @@ export function findApplauseSurfaceOwnerWindow(
 }
 
 async function boot(): Promise<void> {
-  const appOrigin = normalizeApplauseOrigin(
+  const appOrigin = normalizeHttpOrigin(
     findApplauseScriptAppOrigin() ?? DEFAULT_APPLAUSE_APP_ORIGIN,
   ) ?? DEFAULT_APPLAUSE_APP_ORIGIN;
   const isSurfaceRuntime = new URL(import.meta.url).searchParams.has(

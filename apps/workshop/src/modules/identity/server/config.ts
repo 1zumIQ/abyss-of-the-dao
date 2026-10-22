@@ -2,20 +2,17 @@ import 'server-only';
 
 import { createSecretKey, type KeyObject } from 'node:crypto';
 
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-export const WORKSHOP_IDENTITY_KEY_CONFIG_SCHEMA_VERSION = 1 as const;
+const WORKSHOP_IDENTITY_KEY_CONFIG_SCHEMA_VERSION = 1 as const;
 
 export const WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES = Object.freeze({
   discordSubjectKeyring: 'DAOYUAN_WORKSHOP_DISCORD_SUBJECT_HMAC_KEYRING',
   publisherKey: 'DAOYUAN_WORKSHOP_PUBLISHER_HMAC_KEY',
 } as const);
 
-export type WorkshopIdentityKeyEnvironmentVariable =
+type WorkshopIdentityKeyEnvironmentVariable =
   typeof WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES[keyof typeof WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES];
 
 export type WorkshopIdentityHmacKey = Readonly<{
@@ -35,7 +32,7 @@ export type WorkshopIdentityKeyConfig = Readonly<{
   publisher: WorkshopIdentityHmacKey;
 }>;
 
-export type WorkshopIdentityKeyConfigSchemaResult = Readonly<{
+type WorkshopIdentityKeyConfigSchemaResult = Readonly<{
   config: WorkshopIdentityKeyConfig | null;
   invalidVariables: readonly WorkshopIdentityKeyEnvironmentVariable[];
 }>;
@@ -45,8 +42,8 @@ const workshopIdentityKeyConfigurationErrorIdentities = new WeakSet<object>();
 export class WorkshopIdentityKeyConfigurationError extends Error {
   readonly code = 'WORKSHOP_IDENTITY_KEY_CONFIGURATION_INVALID';
 
-  constructor(readonly invalidVariables: readonly WorkshopIdentityKeyEnvironmentVariable[]) {
-    super('Workshop identity key configuration is unavailable');
+  constructor(readonly invalidVariables: readonly WorkshopIdentityKeyEnvironmentVariable[], options?: ErrorOptions) {
+    super('Workshop identity key configuration is unavailable', options);
     this.name = 'WorkshopIdentityKeyConfigurationError';
     workshopIdentityKeyConfigurationErrorIdentities.add(this);
   }
@@ -118,28 +115,14 @@ const discordSubjectKeyringDataSchema = z.object({
   });
 });
 
-const discordSubjectKeyringEnvelopeSchema = createEnvelopeSchema(
-  WORKSHOP_IDENTITY_KEY_CONFIG_SCHEMA_VERSION,
-  discordSubjectKeyringDataSchema,
-);
-
-const publisherKeyEnvelopeSchema = createEnvelopeSchema(
-  WORKSHOP_IDENTITY_KEY_CONFIG_SCHEMA_VERSION,
-  publisherKeyDataSchema,
-);
-
-const discordSubjectKeyringCodec = createVersionedEnvelopeCodec({
+const discordSubjectKeyringCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WORKSHOP_IDENTITY_KEY_CONFIG_SCHEMA_VERSION,
   dataSchema: discordSubjectKeyringDataSchema,
-  persistedSchema: discordSubjectKeyringEnvelopeSchema,
-  migrate: (persisted) => persisted.data,
 });
 
-const publisherKeyCodec = createVersionedEnvelopeCodec({
+const publisherKeyCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: WORKSHOP_IDENTITY_KEY_CONFIG_SCHEMA_VERSION,
   dataSchema: publisherKeyDataSchema,
-  persistedSchema: publisherKeyEnvelopeSchema,
-  migrate: (persisted) => persisted.data,
 });
 
 function materializeKey(serialized: z.infer<typeof serializedHmacKeySchema>): WorkshopIdentityHmacKey {

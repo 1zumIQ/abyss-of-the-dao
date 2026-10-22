@@ -10,14 +10,13 @@ import {
 } from '@daoyuan/catalog/versioning';
 import {
   createCurrentVersionedEnvelopeCodec,
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
+  createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 export const FORTUNE_DESCRIPTIONS_SCHEMA_VERSION = 1 as const;
 export const MODAL_CHARACTER_ASSET_SCHEMA_VERSION = MODAL_ASSET_SCHEMA_VERSION;
-export const MODAL_LINKS_ASSET_SCHEMA_VERSION = 2 as const;
+const MODAL_LINKS_ASSET_SCHEMA_VERSION = 2 as const;
 export const MODAL_ASSETS_MANIFEST_SCHEMA_VERSION = 2 as const;
 export const WIKI_CATALOG_PROJECTION_REVISION_HEADER =
   'X-Daoyuan-Catalog-Revision';
@@ -87,19 +86,11 @@ const fortuneDescriptionsDataSchema = z.object({
     context,
   );
 });
-const fortuneDescriptionsEnvelopeSchema = createEnvelopeSchema(
-  FORTUNE_DESCRIPTIONS_SCHEMA_VERSION,
-  fortuneDescriptionsDataSchema,
-);
-
-export const fortuneDescriptionsCodec = createVersionedEnvelopeCodec({
+export const fortuneDescriptionsCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: FORTUNE_DESCRIPTIONS_SCHEMA_VERSION,
   dataSchema: fortuneDescriptionsDataSchema,
-  persistedSchema: fortuneDescriptionsEnvelopeSchema,
-  migrate: (persisted) => persisted.data,
 });
 
-export type FortuneDescriptionEntry = z.infer<typeof fortuneDescriptionEntrySchema>;
 export type FortuneDescriptionsData = z.infer<typeof fortuneDescriptionsDataSchema>;
 
 export const modalCharacterAssetCodec = wikiModalAssetCodecV4;

@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+import { createSanitizedWorkshopFailure } from '@/platform/observability';
 
 const mocks = vi.hoisted(() => ({
   readActor: vi.fn(),
@@ -28,7 +30,7 @@ vi.mock('@/modules/review/server/publication-read-operations', () => ({
   listWorkshopPublicationOperations: mocks.listOperations,
 }));
 
-vi.mock('@/modules/review/server/publication-retry-operation', async () => {
+vi.mock('@/modules/publication/server/manual-retry', async () => {
   const { z } = await import('zod');
   return {
     workshopPublicationRetryRequestSchema: z.strictObject({
@@ -117,6 +119,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  installWorkshopFailureReporter(() => undefined);
   vi.unstubAllEnvs();
 });
 
@@ -281,5 +284,26 @@ describe('Workshop publication HTTP handlers', () => {
     );
 
     expect(response.status).toBe(503);
+  });
+
+  it('correlates a status failure with its publication without exposing diagnostics in the response', async () => {
+    const error = new Error('database details');
+    mocks.readStatus.mockRejectedValueOnce(error);
+    const reported: unknown[] = [];
+    installWorkshopFailureReporter((caught, context) => {
+      expect(caught).toBe(error);
+      const failure = createSanitizedWorkshopFailure(caught, 'cloudflare-worker', context);
+      reported.push(failure);
+      return failure;
+    });
+    const response = await getWorkshopPublicationStatusHttpHandler(
+      request(`/workshop/api/review/publications/${ids.publication}`),
+      publicationParameters(),
+    );
+    expect(reported).toEqual([expect.objectContaining({
+      workItemId: ids.publication, operation: 'get_publication_status', httpStatus: 503,
+      failureId: response.headers.get('X-Workshop-Failure-Id'),
+    })]);
+    expect(await response.text()).not.toMatch(/database details|workItemId/u);
   });
 });

@@ -19,7 +19,7 @@ import {
   type WorkshopTavernArtifactIdentityV1,
   type WorkshopTavernRegistryIdentityV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
-} from '../workshop-tavern';
+} from '../workshop-tavern/contracts';
 import {
   registrySnapshotDescriptorWireSchemaV1,
 } from '../workshop-registry-authority';

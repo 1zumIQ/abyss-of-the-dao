@@ -3,13 +3,14 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/authoring/ui/editor/messages';
 
 
-import { WorkshopHeaderLeading } from '@/modules/shell/ui/WorkshopHeaderActions';
+import { HeaderLeading } from '@/modules/shell/ui/HeaderActions';
 import { Badge } from '@daoyuan/ui/badge';
 import { MobileShellTopBarActions } from '@daoyuan/ui/mobile-shell';
 import type { ReactNode } from 'react';
 
 import type {
   WorkshopAuthoringEditorReadModelV1,
+  WorkshopAuthoringMode,
 } from '@/modules/authoring/domain';
 
 import { getEditorSectionGroups } from '../routes';
@@ -28,7 +29,7 @@ import { EditorSectionSelect } from './EditorSectionSelect';
 export interface DraftEditorShellProps {
   editor: WorkshopAuthoringEditorReadModelV1;
   children: ReactNode;
-  authoringMode?: 'full' | 'single_character';
+  authoringMode?: WorkshopAuthoringMode;
 }
 
 export function DraftEditorShell({ children, editor, authoringMode = 'full' }: DraftEditorShellProps) {
@@ -43,7 +44,7 @@ export function DraftEditorShell({ children, editor, authoringMode = 'full' }: D
   );
 }
 
-function DraftEditorShellContent({ children, authoringMode }: Readonly<{ children: ReactNode; authoringMode: 'full' | 'single_character' }>) {
+function DraftEditorShellContent({ children, authoringMode }: Readonly<{ children: ReactNode; authoringMode: WorkshopAuthoringMode }>) {
   const translateCopy = useTranslations(messages);
   const STATUS_COPY: Readonly<Record<WorkshopAuthoringEditorReadModelV1['stage'], string>> = {
   draft: translateCopy("statusCopy.draft"),
@@ -87,7 +88,7 @@ function DraftEditorShellContent({ children, authoringMode }: Readonly<{ childre
             <AutosaveStatus compact />
           </div>
           <div className="c-ed-side__body">
-            <WorkshopHeaderLeading><EditorBackLink className="c-ed-back" /></WorkshopHeaderLeading>
+            <HeaderLeading><EditorBackLink className="c-ed-back" /></HeaderLeading>
             <header className="c-ed-heading">
               <div className="c-ed-heading__line">
                 <h1 className="c-ed-heading__title">{title}</h1>

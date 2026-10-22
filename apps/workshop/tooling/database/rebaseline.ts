@@ -499,7 +499,7 @@ function cloudflareCollectionFailure(
   });
 }
 
-export async function runWorkshopRebaseline(
+async function runWorkshopRebaseline(
   target: WorkshopRebaselineTarget,
   arguments_: readonly string[],
 ): Promise<void> {

@@ -801,4 +801,93 @@ describe('Notification query ownership', () => {
     expect(TestSocket.connections).toHaveLength(2);
   });
 
+  it('bounds failed upgrades, resumes once on tab/network recovery, and cleans up pending work', async () => {
+    const fetcher = vi.fn((url: string) => Promise.resolve(response(url)));
+    vi.stubGlobal('fetch', fetcher);
+    vi.useFakeTimers();
+    const hook = mount();
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      await act(async () => {
+        for (const socket of TestSocket.connections.filter((connection) => !connection.closed)) {
+          socket.onerror?.();
+          socket.closed = true;
+          socket.onclose?.(new CloseEvent('close', { code: 1006 }));
+        }
+        await vi.advanceTimersByTimeAsync(2_000);
+      });
+      if (attempt === 0) expect(hook.result.current.unreadCount).toBe(1);
+    }
+    expect(TestSocket.connections).toHaveLength(6);
+    expect(hook.result.current.authRejected).toBe(false);
+    const afterFailures = fetcher.mock.calls.length;
+    await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(TestSocket.connections).toHaveLength(6);
+    expect(fetcher).toHaveBeenCalledTimes(afterFailures);
+
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new Event('online'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      TestSocket.connections.slice(-2).forEach((socket) => socket.open());
+      await vi.advanceTimersByTimeAsync(1_000);
+    });
+    expect(TestSocket.connections).toHaveLength(8);
+    expect(fetcher).toHaveBeenCalledTimes(afterFailures + 1);
+
+    act(() => TestSocket.connections.slice(-2).forEach((socket) => socket.close()));
+    hook.unmount();
+    const beforeUnmount = fetcher.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new Event('online'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(TestSocket.connections).toHaveLength(8);
+    expect(fetcher).toHaveBeenCalledTimes(beforeUnmount);
+  });
+
+  it('coalesces paired feed failures, reconnects and tab recovery into one snapshot', async () => {
+    const fetcher = vi.fn((url: string) => Promise.resolve(response(url)));
+    vi.stubGlobal('fetch', fetcher);
+    await mountReadyList();
+    const before = fetcher.mock.calls.length;
+    vi.useFakeTimers();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    await act(async () => {
+      for (const socket of TestSocket.connections) {
+        socket.onerror?.();
+        socket.closed = true;
+        socket.onclose?.(new CloseEvent('close', { code: 1006 }));
+      }
+      await vi.advanceTimersByTimeAsync(500);
+      TestSocket.connections.slice(-2).forEach((socket) => socket.open());
+      window.dispatchEvent(new Event('focus'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(TestSocket.connections).toHaveLength(4);
+    expect(fetcher.mock.calls.slice(before).map(([url]) => url).sort()).toEqual([
+      '/api/notifications?page=0', countPath,
+    ].sort());
+  });
+
+  it('lets a changed advisory satisfy a pending recovery without delaying its read', async () => {
+    const fetcher = vi.fn((url: string) => Promise.resolve(response(url)));
+    vi.stubGlobal('fetch', fetcher);
+    const hook = mount();
+    await openFeeds();
+    await waitFor(() => expect(hook.result.current.unreadCount).toBe(1));
+    const before = fetcher.mock.calls.length;
+    vi.useFakeTimers();
+    await act(() => {
+      TestSocket.connections[0].close();
+      TestSocket.connections[1].signal();
+    });
+    expect(fetcher).toHaveBeenCalledTimes(before + 1);
+    await act(() => vi.advanceTimersByTimeAsync(1_000));
+    expect(fetcher).toHaveBeenCalledTimes(before + 1);
+  });
+
 });

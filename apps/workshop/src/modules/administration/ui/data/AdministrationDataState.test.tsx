@@ -1,12 +1,15 @@
 /** @vitest-environment jsdom */
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { WorkshopDataError } from '@/modules/client-data';
 
-import { AdministrationDataFailure } from './AdministrationDataState';
+import {
+  AdministrationDataFailure,
+  AdministrationDataState,
+} from './AdministrationDataState';
 
 const mocks = vi.hoisted(() => ({
   notFound: vi.fn(() => {
@@ -23,9 +26,73 @@ vi.mock('next/navigation', () => ({ notFound: mocks.notFound }));
 vi.mock('@/modules/shell/ui/useWorkshopBrowserAuth', () => ({
   useWorkshopBrowserAuth: () => ({ snapshot: { status: 'unauthenticated' } }),
 }));
-vi.mock('@/modules/shell/ui/WorkshopLoginAction', () => ({
-  WorkshopLoginAction: () => <button type="button">Sign in</button>,
+vi.mock('@/modules/shell/ui/LoginAction', () => ({
+  LoginAction: () => <button type="button">Sign in</button>,
 }));
+
+function renderDataState(state: Readonly<{
+  data: Readonly<{ label: string }> | undefined;
+  error: unknown;
+  mutate?: () => Promise<unknown>;
+}>, notFoundWhenMissing?: boolean) {
+  return render(
+    <AdministrationDataState
+      loadingDescription="Reading the current filters"
+      loadingTitle="Loading packages"
+      notFoundWhenMissing={notFoundWhenMissing}
+      returnTo="/workshop/admin/packages"
+      state={{ mutate: vi.fn(async () => undefined), ...state }}
+    >
+      {(data, actionsDisabled) => (
+        <button disabled={actionsDisabled} type="button">{data.label}</button>
+      )}
+    </AdministrationDataState>,
+  );
+}
+
+describe('AdministrationDataState', () => {
+  it('withdraws cached data when a refresh loses access', () => {
+    renderDataState({
+      data: { label: 'Unlist package' },
+      error: new WorkshopDataError('http', '没有权限', 403),
+    });
+
+    expect(screen.getByRole('heading', { name: "This account does not have administrator permissions" }))
+      .toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Unlist package' }))
+      .not.toBeInTheDocument();
+  });
+
+  it('replaces missing data with a retryable failure', () => {
+    const mutate = vi.fn(async () => undefined);
+    renderDataState({
+      data: undefined,
+      error: new WorkshopDataError('http', '暂不可用', 503),
+      mutate,
+    });
+
+    expect(screen.getByRole('heading', { name: /administration.*unavailable/iu }))
+      .toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    expect(mutate).toHaveBeenCalledTimes(1);
+  });
+
+  it('routes a missing resource to not-found when the view asks for it', () => {
+    expect(() => renderDataState({
+      data: undefined,
+      error: new WorkshopDataError('http', '不存在', 404),
+    }, true)).toThrow('not found');
+    expect(mocks.notFound).toHaveBeenCalled();
+  });
+
+  it('shows the view-specific loading state before the first response', () => {
+    renderDataState({ data: undefined, error: undefined });
+
+    expect(screen.getByRole('heading', { name: 'Loading packages' }))
+      .toBeInTheDocument();
+    expect(screen.getByText('Reading the current filters')).toBeInTheDocument();
+  });
+});
 
 describe('AdministrationDataFailure', () => {
   it('renders explicit recovery for an authenticated account without permission', () => {

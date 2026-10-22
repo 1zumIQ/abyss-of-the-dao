@@ -2,7 +2,7 @@ import {
   DAOYUAN_CORE_COMPONENT_ID,
   cardComponentIdSchema,
   cardCoreVersionSchema,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
 import {
   createEnvelopeSchema,
   createCurrentVersionedEnvelopeCodec,
@@ -24,7 +24,7 @@ import {
 } from '@/modules/content/domain';
 
 export const ResolverRequestSchemaVersion = 1 as const;
-export const TrustedCatalogSnapshotSchemaVersion = 1 as const;
+const TrustedCatalogSnapshotSchemaVersion = 1 as const;
 export const ResolverResponseSchemaVersion = 1 as const;
 export const ResolverVersion = 1 as const;
 
@@ -50,19 +50,19 @@ export const selectableCardComponentIdSchemaV1 = cardComponentIdSchemaV1.refine(
   { message: 'daoyuan.core cannot be selected explicitly' },
 );
 
-export const cardManifestHashSchemaV1 = z.string().regex(/^sha256:[0-9a-f]{64}$/);
+const cardManifestHashSchemaV1 = z.string().regex(/^sha256:[0-9a-f]{64}$/);
 export const resolutionNodeIdSchemaV1 = z.union([
   cardComponentIdSchemaV1,
   packageIdSchemaV1,
 ]);
 
-export const builtinEntryIdSchemaV1 = z.string()
+const builtinEntryIdSchemaV1 = z.string()
   .min(1)
   .max(160)
   .regex(/^daoyuan\.(?:worldbook|character|regex)\.[^\s:]+$/u)
   .pipe(normalizedTextSchema);
 
-export const managedEntryKindSchemaV1 = z.enum(['worldbook', 'character', 'regex']);
+const managedEntryKindSchemaV1 = z.enum(['worldbook', 'character', 'regex']);
 
 const relationMapSchemaV1 = z.record(z.string().min(1), semverRangeSchema)
   .superRefine((relations, context) => {
@@ -83,7 +83,7 @@ export const dependencyDeclarationSchemaV1 = z.object({
   range: semverRangeSchema,
 });
 
-export const packageSelectionRequestSchemaV1 = z.discriminatedUnion('kind', [
+const packageSelectionRequestSchemaV1 = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('solve') }),
   z.object({
     kind: z.literal('pin'),
@@ -92,28 +92,28 @@ export const packageSelectionRequestSchemaV1 = z.discriminatedUnion('kind', [
   }),
 ]);
 
-export const retainedPackageSelectionSchemaV1 = z.object({
+const retainedPackageSelectionSchemaV1 = z.object({
   kind: z.literal('retain-exact'),
   version: packageVersionSchema,
   artifactSha256: sha256Schema,
 });
 
-export const rootPackageSelectionSchemaV1 = z.union([
+const rootPackageSelectionSchemaV1 = z.union([
   packageSelectionRequestSchemaV1,
   retainedPackageSelectionSchemaV1,
 ]);
 
-export const requestedPackageSchemaV1 = z.object({
+const requestedPackageSchemaV1 = z.object({
   id: packageIdSchemaV1,
   selection: rootPackageSelectionSchemaV1,
 });
 
-export const candidatePackageSelectionSchemaV1 = z.object({
+const candidatePackageSelectionSchemaV1 = z.object({
   id: packageIdSchemaV1,
   selection: packageSelectionRequestSchemaV1,
 });
 
-export const replaceableComponentPreferenceSchemaV1 = z.object({
+const replaceableComponentPreferenceSchemaV1 = z.object({
   preferredComponentId: selectableCardComponentIdSchemaV1,
   candidateComponentIds: z.array(selectableCardComponentIdSchemaV1)
     .min(2)
@@ -213,11 +213,6 @@ export const resolverRequestDataSchemaV1 = z.object({
   }
 });
 
-export const resolverRequestEnvelopeSchemaV1 = createEnvelopeSchema(
-  ResolverRequestSchemaVersion,
-  resolverRequestDataSchemaV1,
-);
-
 export const resolverRequestCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: ResolverRequestSchemaVersion,
   dataSchema: resolverRequestDataSchemaV1,
@@ -235,7 +230,7 @@ const packageEntryDefinitionSchemaV1 = z.object({
   defaultEnabled: z.boolean(),
 });
 
-export const trustedCardComponentSchemaV1 = z.object({
+const trustedCardComponentSchemaV1 = z.object({
   id: cardComponentIdSchemaV1,
   required: z.boolean(),
   dependencies: relationMapSchemaV1,
@@ -302,12 +297,12 @@ export const trustedPackageReleaseBaseSchemaV1 = z.object({
     }),
 });
 
-export const trustedPackageReleaseAvailabilitySchemaV1 = z.enum([
+const trustedPackageReleaseAvailabilitySchemaV1 = z.enum([
   'available',
   'yanked',
 ]);
 
-export const trustedPackageReleaseSchemaV1 = trustedPackageReleaseBaseSchemaV1.extend({
+const trustedPackageReleaseSchemaV1 = trustedPackageReleaseBaseSchemaV1.extend({
   availability: trustedPackageReleaseAvailabilitySchemaV1,
 });
 
@@ -324,13 +319,13 @@ const validatePackageType = (
   }
 };
 
-export const unavailableReasonSchemaV1 = z.enum(['soft_deleted', 'not_published']);
-export const requestedPackageUnavailableReasonSchemaV1 = z.enum([
+const unavailableReasonSchemaV1 = z.enum(['soft_deleted', 'not_published']);
+const requestedPackageUnavailableReasonSchemaV1 = z.enum([
   'soft_deleted',
   'not_published',
   'unknown',
 ]);
-export const pinnedReleaseUnavailableReasonSchemaV1 = z.enum([
+const pinnedReleaseUnavailableReasonSchemaV1 = z.enum([
   'version_missing',
   'artifact_mismatch',
   'package_unavailable',
@@ -389,11 +384,11 @@ function createUnavailableTrustedPackageSchema<
   });
 }
 
-export const availableTrustedPackageSchemaV1 = createAvailableTrustedPackageSchema(
+const availableTrustedPackageSchemaV1 = createAvailableTrustedPackageSchema(
   trustedPackageReleaseSchemaV1,
 );
 
-export const unavailableTrustedPackageSchemaV1 = createUnavailableTrustedPackageSchema(
+const unavailableTrustedPackageSchemaV1 = createUnavailableTrustedPackageSchema(
   trustedPackageReleaseSchemaV1,
 );
 
@@ -446,7 +441,7 @@ export const resolverIssueCodeSchemaV1 = z.enum([
   'CORE_UNREACHABLE',
 ]);
 
-export const resolverDecisionSchemaV1 = z.object({
+const resolverDecisionSchemaV1 = z.object({
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
 });
@@ -545,12 +540,12 @@ export const packageNodeRefSchemaV1 = z.object({
   id: packageIdSchemaV1,
 });
 
-export const selectedNodeRefSchemaV1 = z.discriminatedUnion('kind', [
+const selectedNodeRefSchemaV1 = z.discriminatedUnion('kind', [
   componentNodeRefSchemaV1,
   packageNodeRefSchemaV1,
 ]);
 
-export const selectedPackageReasonSchemaV1 = z.discriminatedUnion('kind', [
+const selectedPackageReasonSchemaV1 = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('pinned') }),
   z.object({ kind: z.literal('retained-exact') }),
   z.object({ kind: z.literal('highest-available') }),
@@ -565,13 +560,13 @@ export const selectedPackageReasonSchemaV1 = z.discriminatedUnion('kind', [
   }),
 ]);
 
-export const resolvedComponentSchemaV1 = z.object({
+const resolvedComponentSchemaV1 = z.object({
   id: cardComponentIdSchemaV1,
   required: z.boolean(),
   effectiveVersion: packageVersionSchema,
 });
 
-export const resolvedPackageSchemaV1 = z.object({
+const resolvedPackageSchemaV1 = z.object({
   id: packageIdSchemaV1,
   type: packageTypeSchemaV1,
   version: packageVersionSchema,
@@ -582,13 +577,13 @@ export const resolvedPackageSchemaV1 = z.object({
   selection: selectedPackageReasonSchemaV1,
 }).superRefine(validatePackageType);
 
-export const resolvedCoreSchemaV1 = z.object({
+const resolvedCoreSchemaV1 = z.object({
   id: z.literal('daoyuan.core'),
   version: cardCoreVersionSchemaV1,
   cardManifestHash: cardManifestHashSchemaV1,
 });
 
-export const failedCoreSchemaV1 = resolvedCoreSchemaV1.omit({ id: true });
+const failedCoreSchemaV1 = resolvedCoreSchemaV1.omit({ id: true });
 
 export const resolvedResponseDataSchemaV1 = z.object({
   status: z.literal('resolved'),
@@ -662,7 +657,7 @@ export const resolvedResponseDataSchemaV1 = z.object({
   }
 });
 
-export const failedResponseDataSchemaV1 = z.object({
+const failedResponseDataSchemaV1 = z.object({
   status: z.literal('failed'),
   resolverVersion: z.literal(ResolverVersion),
   core: failedCoreSchemaV1.optional(),
@@ -674,11 +669,6 @@ export const resolverResponseDataSchemaV1 = z.discriminatedUnion('status', [
   failedResponseDataSchemaV1,
 ]);
 
-export const resolverResponseEnvelopeSchemaV1 = createEnvelopeSchema(
-  ResolverResponseSchemaVersion,
-  resolverResponseDataSchemaV1,
-);
-
 export const resolverResponseCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: ResolverResponseSchemaVersion,
   dataSchema: resolverResponseDataSchemaV1,
@@ -688,7 +678,6 @@ export type ResolverRequestDataV1 = z.infer<typeof resolverRequestDataSchemaV1>;
 export type TrustedCatalogSnapshotDataV1 = z.infer<typeof trustedCatalogSnapshotDataSchemaV1>;
 export type TrustedCardManifestV1 = z.infer<typeof trustedCardManifestSchemaV1>;
 export type TrustedPackageV1 = z.infer<typeof trustedPackageSchemaV1>;
-export type TrustedPackageReleaseBaseV1 = z.infer<typeof trustedPackageReleaseBaseSchemaV1>;
 export type TrustedPackageReleaseV1 = z.infer<typeof trustedPackageReleaseSchemaV1>;
 export type ResolverIssueV1 = z.infer<typeof resolverIssueSchemaV1>;
 export type SelectedNodeRefV1 = z.infer<typeof selectedNodeRefSchemaV1>;

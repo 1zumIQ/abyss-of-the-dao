@@ -13,13 +13,13 @@ import {
   WorkshopCleanupAdministrationSchemaVersion,
   workshopCleanupReprocessResultSchema,
 } from '@/modules/administration/domain';
+import { HighRiskConfirmDialog } from '@/modules/shell/ui/HighRiskConfirmDialog';
 import {
-  HighRiskConfirmDialog,
   presentWorkshopMutationFailure,
   refreshWorkshopProjection,
   sendWorkshopMutation,
   WorkshopMutationError,
-} from '@/modules/shell/ui';
+} from '@/modules/shell/ui/client-http';
 
 const cleanupReprocessUiResponseSchema = z.object({
   schemaVersion: z.literal(WorkshopCleanupAdministrationSchemaVersion),

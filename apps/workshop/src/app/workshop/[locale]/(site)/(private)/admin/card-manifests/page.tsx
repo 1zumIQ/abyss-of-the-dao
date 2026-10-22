@@ -1,8 +1,6 @@
 import { notFound } from 'next/navigation';
 
-import {
-  AdministrationCardManifestData,
-} from '@/modules/administration/ui';
+import { CardManifestData } from '@/modules/administration/ui/data/CardManifestData';
 import { parseCardManifestCoreVersion } from '../_lib/query';
 
 export default async function CardManifestAdministrationPage({
@@ -12,5 +10,5 @@ export default async function CardManifestAdministrationPage({
 }>) {
   const coreVersion = parseCardManifestCoreVersion(await searchParams);
   if (coreVersion === null) notFound();
-  return <AdministrationCardManifestData coreVersion={coreVersion} />;
+  return <CardManifestData coreVersion={coreVersion} />;
 }

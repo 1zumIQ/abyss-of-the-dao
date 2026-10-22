@@ -160,9 +160,9 @@
 [data-slot="sheet-close"].c-workshop-overlay__close {
   top: var(--space-4);
   right: var(--space-4);
-  width: 2.75rem;
-  height: 2.75rem;
-  min-height: 2.75rem;
+  /* Same as the shared .c-dialog__close; the Workshop touch-target rule enlarges it on mobile. */
+  width: 2.25rem;
+  height: 2.25rem;
   padding: 0;
   border: 0.0625rem solid transparent;
   border-radius: var(--radius-md);
@@ -223,7 +223,7 @@
   }
 
   .c-workshop-overlay__footer [data-slot="button"] {
-    min-height: 2.75rem;
+    min-height: var(--control-block-size-mobile);
     flex: 1 1 auto;
   }
 }
@@ -241,7 +241,7 @@
 
   .c-workshop-overlay__header {
     /* Keep the existing close target and its top offset out of the body. */
-    min-height: calc(2.75rem + var(--space-4));
+    min-height: calc(var(--control-block-size-mobile) + var(--space-4));
     padding-block: 2dvh;
   }
 

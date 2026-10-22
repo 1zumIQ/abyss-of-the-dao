@@ -14,26 +14,30 @@ import type {
   WorkshopAuthoringStyleListV1,
   WorkshopAuthoringStyleReadModelV1,
 } from '@/modules/authoring/domain/editor-read-model';
+import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
 import { MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES } from '@/platform/browser-json';
 
 // Every authoring read projection shares the browser/RSC response ceiling.
 export const WORKSHOP_AUTHORING_READ_RESPONSE_MAX_BYTES =
   MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES;
 
-export type WorkshopAuthoringReadModelErrorCode =
+type WorkshopAuthoringReadModelErrorCode =
   | 'AUTHORING_READ_MODEL_INTEGRITY_FAILED'
   | 'AUTHORING_SECTION_TOO_LARGE';
 
 const workshopAuthoringReadModelErrorIdentities = new WeakSet<object>();
 
 export class WorkshopAuthoringReadModelError extends Error {
+  readonly releasePublicationId: string | undefined;
+
   constructor(
     readonly code: WorkshopAuthoringReadModelErrorCode,
     message: string,
-    options?: ErrorOptions,
+    options?: ErrorOptions & Readonly<{ releasePublicationId?: string }>,
   ) {
     super(message, options);
     this.name = 'WorkshopAuthoringReadModelError';
+    this.releasePublicationId = options?.releasePublicationId;
     workshopAuthoringReadModelErrorIdentities.add(this);
   }
 }
@@ -117,6 +121,6 @@ export type WorkshopAuthoringEditorPageBundle<
 > = {
   [Key in Section]: Readonly<{
     section: Key;
-    authoringMode?: 'full' | 'single_character';
+    authoringMode: WorkshopAuthoringMode;
   }> & EditorPageContent[Key];
 }[Section];

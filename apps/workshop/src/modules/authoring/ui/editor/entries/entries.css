@@ -301,7 +301,7 @@
 .c-entries-item {
   display: grid;
   min-width: 0;
-  min-height: 2.75rem;
+  min-height: var(--touch-target-min-size);
   align-content: center;
   gap: 0.125rem;
   padding: var(--space-1) var(--space-2);
@@ -371,10 +371,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-}
-
-.c-entries-detail__back {
-  min-height: 2.75rem;
 }
 
 .c-entries-detail__name {
@@ -1329,7 +1325,7 @@
 }
 
 .c-entries-json > summary {
-  min-height: 2.75rem;
+  min-height: var(--touch-target-min-size);
   padding: var(--space-3) var(--space-4);
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -1408,7 +1404,7 @@
 
   .c-entries-item {
     grid-template-columns: auto minmax(0, 1fr);
-    min-height: 2.75rem;
+    min-height: var(--touch-target-min-size);
     align-items: center;
     gap: var(--space-2);
   }

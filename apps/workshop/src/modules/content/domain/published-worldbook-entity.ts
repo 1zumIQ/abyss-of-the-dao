@@ -5,7 +5,7 @@ import {
 
 import type { WorldbookEntityV1 } from './entries';
 
-export type PublishedWorldbookEntityProjectionV1 = Readonly<{
+type PublishedWorldbookEntityProjectionV1 = Readonly<{
   content: WorkshopDymodWorldbookEntityV1;
   referencedAssetIds: readonly string[];
 }>;

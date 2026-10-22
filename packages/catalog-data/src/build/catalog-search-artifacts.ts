@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import {
-  CATALOG_SEARCH_DOCUMENTS_SCHEMA_VERSION,
   CATALOG_SEARCH_FORMAT,
   CATALOG_SEARCH_LIMITS,
   CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
@@ -48,7 +47,7 @@ export type CatalogSearchProjection = Readonly<
   Record<CatalogSearchScope, readonly CatalogSearchDocument[]>
 >;
 
-export type CatalogSearchPayload = Readonly<{
+type CatalogSearchPayload = Readonly<{
   bytes: string;
   sha256: `sha256:${string}`;
 }>;
@@ -392,7 +391,3 @@ export async function buildCatalogSearchVersionArtifacts({
   });
 }
 
-export const catalogSearchArtifactVersions = Object.freeze({
-  documents: CATALOG_SEARCH_DOCUMENTS_SCHEMA_VERSION,
-  manifest: CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
-});

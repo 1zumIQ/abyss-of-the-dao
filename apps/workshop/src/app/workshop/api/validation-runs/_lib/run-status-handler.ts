@@ -15,10 +15,13 @@ import {
 import {
   workshopReadOnlyRequestIdentity,
 } from '@/modules/identity/server/read-only-request-identity';
-import { hasNoQueryParameters } from '@/app/workshop/api/_lib/http';
+import {
+  WORKSHOP_API_NO_STORE_HEADERS,
+  hasNoQueryParameters,
+  readWorkshopRouteParameters,
+} from '@/app/workshop/api/_lib/http';
 import {
   WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
-  WORKSHOP_VALIDATION_NO_STORE_HEADERS,
   projectWorkshopValidationHttpError,
   workshopValidationHttpError,
 } from '@/app/workshop/api/validation/_lib/http';
@@ -40,15 +43,8 @@ export async function handleWorkshopValidationRunStatus(
     return workshopValidationHttpError('NOT_FOUND');
   }
 
-  let parameters: z.infer<typeof validationRunParametersSchema>;
-  try {
-    const parsed = validationRunParametersSchema.safeParse(await params);
-    if (!parsed.success) return workshopValidationHttpError('NOT_FOUND');
-    parameters = parsed.data;
-  }
-  catch {
-    return workshopValidationHttpError('NOT_FOUND');
-  }
+  const parameters = await readWorkshopRouteParameters(params, validationRunParametersSchema);
+  if (!parameters) return workshopValidationHttpError('NOT_FOUND');
   if (!hasNoQueryParameters(request)) {
     return workshopValidationHttpError('INVALID_REQUEST');
   }
@@ -79,7 +75,7 @@ export async function handleWorkshopValidationRunStatus(
         schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
         data: projectWorkshopAuthorValidationRunTransport(outcome.result),
       },
-      { headers: WORKSHOP_VALIDATION_NO_STORE_HEADERS },
+      { headers: WORKSHOP_API_NO_STORE_HEADERS },
     );
   }
   catch (error) {

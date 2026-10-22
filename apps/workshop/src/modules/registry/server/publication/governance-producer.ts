@@ -1,7 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import type {
@@ -24,6 +22,7 @@ import type {
   RegistryPublicationPersistence,
   RegistryPublicationRequestRead,
 } from './persistence';
+import { canonicalJsonSha256 } from '@/platform/canonical-hash';
 
 export type RegistryPackageAvailabilityTarget = Readonly<{
   sourceChangedAt: string;
@@ -91,7 +90,7 @@ export interface RegistryAvailabilityAuthorityPersistence<Transaction> {
   ): Promise<RegistryPublisherProfileTarget | null>;
 }
 
-export type RegistryAvailabilityPreparedRequest = Readonly<{
+type RegistryAvailabilityPreparedRequest = Readonly<{
   requestId: string;
   kind:
     | 'package_withdrawn'
@@ -102,7 +101,7 @@ export type RegistryAvailabilityPreparedRequest = Readonly<{
   status: 'pending' | 'running' | 'succeeded';
 }>;
 
-export type RegistryPublisherProfilePreparation =
+type RegistryPublisherProfilePreparation =
   | RegistryAvailabilityPreparedRequest
   | Readonly<{ status: 'not_applicable' }>;
 
@@ -140,16 +139,14 @@ export class RegistryAvailabilityGovernanceError extends Error {
   }
 }
 
-export type RegistryAvailabilityGovernanceIdGenerator = () => string;
+type RegistryAvailabilityGovernanceIdGenerator = () => string;
 
 type AvailabilityTarget = RegistryPackageAvailabilityTarget
   | RegistryReleaseAvailabilityTarget
   | RegistryPublisherProfileTarget;
 
 function sourceHash(sourceEnvelope: unknown): string {
-  return createHash('sha256')
-    .update(requireCanonicalJson(sourceEnvelope), 'utf8')
-    .digest('hex');
+  return canonicalJsonSha256(sourceEnvelope);
 }
 
 function exactCanonical(left: unknown, right: unknown): boolean {

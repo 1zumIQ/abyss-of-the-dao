@@ -77,7 +77,7 @@ const tavernBridge = vi.hoisted(() => {
   };
 });
 
-vi.mock('@/platform/observability/client', () => observability);
+vi.mock('@/platform/observability/browser-reporter', () => observability);
 vi.mock(
   '@/modules/local-preview/client/private-artifact-fetch',
   async (importOriginal) => ({
@@ -96,11 +96,13 @@ vi.mock('@/modules/local-preview/client/tavern-bridge', async (importOriginal) =
 import {
   WorkshopPreviewActionSupersededError,
   WorkshopPreviewBootstrapError,
-  WorkshopPreviewSession,
   WorkshopPreviewWorkerActionError,
+} from '@/modules/local-preview/client/errors';
+import {
+  WorkshopPreviewSession,
   type WorkshopPreviewRegistrySnapshotSourceV1,
   type WorkshopPreviewWorkerLike,
-} from '@/modules/local-preview/client';
+} from '@/modules/local-preview/client/session';
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
@@ -111,9 +113,9 @@ import type {
   WorkshopPrivateArtifactClient,
 } from '@/modules/local-preview/client/private-artifact-fetch';
 import { presentWorkshopTavernActionError } from '@/modules/local-preview/client/tavern-action-error';
-import { presentWorkshopPreviewUiMessage } from './workshop-preview-failure-messages';
-import { WorkshopPrivateArtifactReadError, WorkshopPreviewImportError } from '@/modules/local-preview/client/workshop-preview-errors';
-import { WorkshopTavernSnapshotPicker } from '@/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker';
+import { presentWorkshopPreviewUiMessage } from './failure-messages';
+import { WorkshopPrivateArtifactReadError, WorkshopPreviewImportError } from '@/modules/local-preview/client/errors';
+import { TavernSnapshotPicker } from '@/modules/local-preview/ui/panel/TavernSnapshotPicker';
 import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
   createLocalPreviewProposalStateV1,
@@ -126,16 +128,16 @@ import {
   workshopPreviewWorkerCurrentViewStateSchema,
   type WorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerViewState,
-} from '@/modules/local-preview/worker';
+} from '@/modules/local-preview/worker/protocol';
 import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewProjectionV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain';
 import {
   DirectoryPackageIntentAction,
   DirectoryPackageIntentStatus,
-} from './WorkshopPreviewPackageIntentActions';
+} from './PackageIntentActions';
 import {
   createWorkshopPreviewArtifactAuthorizationPort,
   WorkshopPreviewSessionBoundary,
@@ -488,9 +490,9 @@ function TavernApplyProbe() {
           : 'none'}
       </output>
       {preview.tavern.operation.status === 'failed' ? (
-        <WorkshopTavernSnapshotPicker preview={preview}>
+        <TavernSnapshotPicker preview={preview}>
           {() => null}
-        </WorkshopTavernSnapshotPicker>
+        </TavernSnapshotPicker>
       ) : null}
       {preview.actionError ? (
         <p role="alert">{presentWorkshopPreviewUiMessage(preview.actionError.message, 'en')}</p>
@@ -591,7 +593,6 @@ function createTestPreviewSessionPort(
     repair: async () => READY_STATE,
     undo: async () => READY_STATE,
     resetChanges: async () => READY_STATE,
-    hydrateReleaseDocuments: async () => READY_STATE,
     applyDirectSwitch: async () => READY_STATE,
     selectComponent: async () => READY_STATE,
     applyPackageContent: async () => READY_STATE,
@@ -1291,8 +1292,10 @@ describe('Workshop preview React session boundary', () => {
     'presents and reports safe %s diagnostics',
     async (stage, code, retryable, uiCode, message) => {
       observability.reportWorkshopClientFailure.mockClear();
+      const cause = new SyntaxError('Registry transfer could not be decoded');
+      const failure = new WorkshopPreviewBootstrapError(stage, { cause });
       const createSession = () => {
-        throw new WorkshopPreviewBootstrapError(stage);
+        throw failure;
       };
       renderWithNotices(
         <WorkshopPreviewSessionBoundary createSession={createSession}>
@@ -1312,7 +1315,7 @@ describe('Workshop preview React session boundary', () => {
         String(retryable),
       );
       expect(observability.reportWorkshopClientFailure).toHaveBeenCalledWith(
-        expect.any(Error),
+        failure,
         expect.objectContaining({
           subsystem: stage === 'registry-load' ? 'registry' : 'session',
           operation: 'local_preview_start',
@@ -1322,8 +1325,9 @@ describe('Workshop preview React session boundary', () => {
             phase: stage,
           }),
         }),
-        expect.objectContaining({ capture: expect.any(Error) }),
+        expect.objectContaining({ capture: failure }),
       );
+      expect(failure.cause).toBe(cause);
     },
   );
 

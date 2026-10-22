@@ -12,6 +12,34 @@
   animation-delay: var(--reveal-delay, 0ms);
 }
 
+/*
+ * A featured row's gold frame and flame marker are decoration painted outside the cards, so they need their own
+ * seat in the reveal. They ride the same cascade as the cards: the frame starts with the row's leading card and the
+ * marker lands with it. Only opacity and translate animate, so the marker keeps the transform that centres it on
+ * the border and the frame's positioned pseudo-element never disturbs the measured grid.
+ *
+ * The marker uses longhands: a shorthand that mixes a calc() duration with var() timing is dropped as invalid.
+ * Every var() keeps a fallback, because the gallery host only carries --reveal-* while its window is open.
+ */
+.c-reveal-completing .c-character-virtual-grid__featured-group::before {
+  animation: c-reveal-settle var(--reveal-rise-ms, 420ms) var(--ease-standard) var(--reveal-delay, 0ms) backwards;
+}
+
+.c-reveal-completing .c-character-virtual-grid__featured-label {
+  animation-name: c-reveal-settle;
+  animation-duration: calc(var(--reveal-rise-ms, 420ms) * 0.78);
+  animation-timing-function: var(--ease-standard);
+  animation-delay: calc(var(--reveal-delay, 0ms) + var(--reveal-rise-ms, 420ms) * 0.22);
+  animation-fill-mode: backwards;
+}
+
+@keyframes c-reveal-settle {
+  from {
+    opacity: 0;
+    translate: 0 0.75rem;
+  }
+}
+
 /* During the site entrance, cards tilt up out of depth in the shared entrance wave, with or without a reveal. */
 :root[data-app-entrance="entering"] .c-character-card:not(.c-character-card--loading) {
   animation: c-app-entrance-card var(--app-entrance-card) var(--app-entrance-ease) backwards;
@@ -21,6 +49,8 @@
 @media (prefers-reduced-motion: reduce) {
 
   .c-reveal-completing .c-character-card:not(.c-character-card--loading),
+  .c-reveal-completing .c-character-virtual-grid__featured-group::before,
+  .c-reveal-completing .c-character-virtual-grid__featured-label,
   :root[data-app-entrance="entering"] .c-character-card:not(.c-character-card--loading) {
     animation: none;
   }

@@ -27,13 +27,6 @@ export const workshopDraftAssetPreviewTargetSchemaV1 = z.strictObject({
   contentVersion: z.string().regex(/^[0-9a-f]{64}$/),
 });
 export const workshopPackageTypeSchema = z.enum(['dlc', 'mod']);
-export const workshopWorkItemStatusSchema = z.enum([
-  'draft',
-  'awaiting_review',
-  'rejected',
-  'approved',
-  'published',
-]);
 export const workshopPackageSlugSchema = z.string()
   .max(WORKSHOP_PACKAGE_SLUG_MAX_LENGTH)
   .regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/);
@@ -150,8 +143,9 @@ export class WorkshopAuthoringError extends Error {
   constructor(
     readonly code: WorkshopAuthoringErrorCode,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopAuthoringError';
   }
 }

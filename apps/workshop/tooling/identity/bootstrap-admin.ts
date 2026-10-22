@@ -10,7 +10,7 @@ import {
 import type * as NextEnv from '@next/env';
 import { publisherIdSchema } from '@/modules/content/domain';
 import {
-  createDrizzleWorkshopAdminBootstrapPersistence,
+  createDrizzleAdminBootstrapPersistence,
   createWorkshopAdminBootstrapService,
 } from '@/modules/identity/server';
 import {
@@ -41,8 +41,8 @@ export type WorkshopBootstrapAdminCliOptions = Readonly<{
 export class WorkshopBootstrapAdminConfigurationError extends Error {
   readonly code = 'WORKSHOP_BOOTSTRAP_ADMIN_CONFIGURATION_INVALID';
 
-  constructor() {
-    super('Workshop administrator bootstrap configuration is invalid');
+  constructor(options?: ErrorOptions) {
+    super('Workshop administrator bootstrap configuration is invalid', options);
     this.name = 'WorkshopBootstrapAdminConfigurationError';
   }
 }
@@ -98,7 +98,7 @@ function createBootstrapService(
     environment,
   );
   return createWorkshopAdminBootstrapService(
-    createDrizzleWorkshopAdminBootstrapPersistence(execute),
+    createDrizzleAdminBootstrapPersistence(execute),
   );
 }
 
@@ -115,7 +115,7 @@ export async function runWorkshopBootstrapAdminCli(
 ) {
   const selectedEnvironment = {
     ...environment,
-    VERCEL_ENV: options.environment,
+    DAOYUAN_ENVIRONMENT: options.environment,
   };
   const service = createBootstrapService(selectedEnvironment);
   const input = { targetPublisherId: options.targetPublisherId };

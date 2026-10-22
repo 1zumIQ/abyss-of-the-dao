@@ -7,7 +7,7 @@ import {
 
 import { workshopDraftIdSchema } from './contracts';
 
-export const workshopDraftResolutionPreviewAttemptSchemaV1 =
+const workshopDraftResolutionPreviewAttemptSchemaV1 =
   prePublicationCandidateResolutionAttemptSchemaV1;
 
 export const workshopDraftResolutionPreviewVersionSchemaV1 = z.discriminatedUnion(

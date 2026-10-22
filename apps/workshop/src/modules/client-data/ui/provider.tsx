@@ -18,7 +18,7 @@ import {
   WorkshopDataError,
 } from './http';
 
-export const WORKSHOP_DATA_MAX_RETRIES = 2;
+const WORKSHOP_DATA_MAX_RETRIES = 2;
 
 export function workshopDataRetryDelay(
   error: WorkshopDataError,

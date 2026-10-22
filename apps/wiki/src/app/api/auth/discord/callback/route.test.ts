@@ -24,7 +24,7 @@ const repository = vi.hoisted(() => ({
   read: vi.fn(),
   consume: vi.fn(),
 }));
-const embedRepository = vi.hoisted(() => ({ create: vi.fn() }));
+const embedRepository = vi.hoisted(() => ({ storeOneTimeGrant: vi.fn(), consumeOneTimeGrant: vi.fn() }));
 
 vi.mock('@/modules/auth/embed-session/server', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/modules/auth/embed-session/server')>(),
@@ -253,6 +253,32 @@ describe('/api/auth/discord/callback', () => {
     expect(logs).toHaveBeenCalledWith(expect.stringContaining('"stage":"discord-exchange"'));
   });
 
+  it('identifies the rejecting Discord request, status and response body', async () => {
+    const logs = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(
+      { message: 'You are being rate limited.' },
+      { status: 429 },
+    ));
+
+    const response = await GET(await externalCallbackRequest({ code: 'discord_code' }));
+
+    expect(response.status).toBe(400);
+    const record = JSON.parse(String(logs.mock.calls[0]![0])) as Record<string, unknown>;
+    expect(record).toMatchObject({
+      event: 'oauth_callback_failure', stage: 'discord-exchange', errorType: 'DiscordProviderError',
+      providerRequest: 'token', providerReason: 'status', providerStatus: 429,
+      exception: {
+        name: 'DiscordProviderError',
+        message: 'Discord response failed',
+        properties: {
+          request: 'token', reason: 'status', providerStatus: 429,
+          providerBody: JSON.stringify({ message: 'You are being rate limited.' }),
+        },
+      },
+    });
+    expect(JSON.stringify(logs.mock.calls)).not.toContain('discord_code');
+  });
+
   it('completes DPoP cancellation without creating a browser session', async () => {
     const response = await GET(await dpopCallbackRequest({ error: 'access_denied' }));
 
@@ -325,13 +351,13 @@ describe('/api/auth/discord/callback', () => {
   it.each(['discord-exchange', 'embed-grant', 'external-relay', 'dpop-relay'] as const)(
     'logs the actual %s failure while preserving historical failed results', async (stage) => {
       const logs = vi.spyOn(console, 'error').mockImplementation(() => {});
-      const failure = new Error('private https://redis.example/secret discord-token-1234');
+      const failure = new Error('Relay storage unavailable at https://redis.example/v2/relay');
       const fetchMock = vi.spyOn(globalThis, 'fetch');
       if (stage === 'discord-exchange') fetchMock.mockRejectedValueOnce(failure);
       else fetchMock
         .mockResolvedValueOnce(Response.json({ access_token: 'discord-token-1234', token_type: 'Bearer', scope: 'identify' }))
         .mockResolvedValueOnce(Response.json({ id: '123456789012345678', username: 'dao_user', global_name: '道友', avatar: null }));
-      if (stage === 'embed-grant') embedRepository.create.mockRejectedValueOnce(failure);
+      if (stage === 'embed-grant') embedRepository.storeOneTimeGrant.mockRejectedValueOnce(failure);
       if (stage === 'external-relay') repository.complete.mockRejectedValueOnce(failure);
       if (stage === 'dpop-relay') dpopRepository.complete.mockRejectedValueOnce(failure);
       const request = stage === 'external-relay'
@@ -342,12 +368,14 @@ describe('/api/auth/discord/callback', () => {
       const response = await GET(request);
       const html = await response.text();
       expect(response.status).toBe(400);
-      expect(html).not.toContain('secret');
+      expect(html).not.toContain('Relay storage unavailable');
       expect(response.headers.get('set-cookie')).toContain('Max-Age=0');
       expect(response.headers.get('set-cookie')?.includes('__Host-daoyuan-session=')).toBe(stage === 'external-relay');
       expect(logs).toHaveBeenCalledWith(expect.stringContaining(`"stage":"${stage}"`));
       const serialized = JSON.stringify(logs.mock.calls);
-      expect(serialized).not.toContain('private');
+      expect(serialized).toContain('Relay storage unavailable at https://redis.example/v2/relay');
+      // Credentials stay out of the log: the authorization code, Discord token and attempt.
+      expect(serialized).not.toContain('private_code');
       expect(serialized).not.toContain('discord-token');
       expect(serialized).not.toContain(ATTEMPT_ID);
       if (stage === 'embed-grant' || stage === 'discord-exchange') {

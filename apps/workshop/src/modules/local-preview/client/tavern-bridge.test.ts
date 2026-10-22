@@ -19,8 +19,8 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
-  writeWorkshopErrorReportingPreference,
-} from '@/platform/observability/client/error-reporting-preference';
+  writeErrorReportingPreference,
+} from '@daoyuan/monitoring/error-reporting-preference';
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
@@ -28,7 +28,7 @@ import {
   createWorkshopTavernBridgeClient,
   getBrowserWorkshopTavernBridgeClient,
 } from './tavern-bridge';
-import { WorkshopTavernSessionTerminatedError } from './workshop-preview-errors';
+import { WorkshopTavernSessionTerminatedError } from './errors';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -367,7 +367,7 @@ describe('Workshop Tavern iframe bridge', () => {
       pageOwnedChrome: true,
     },
   } as const;
-  // Verbatim canonical fixtures from the protocol owner workshop-tavern.test.ts.
+  // Verbatim canonical fixtures from the protocol owner workshop-tavern/contracts.test.ts.
   const frozenRawV1SnapshotBytes = `{"cardName":"Character","componentSelection":null,"coverage":{"characterRegexes":true,"extensions":true,"globalRegexes":false,"managedWorldbooks":true,"presetRegexes":false,"primaryWorldbook":true,"regexExecution":true,"runtime":true},"diagnostics":[],"environment":{"extensions":[],"regexExecution":{"activePreset":null,"characterAllowed":false,"extensionEnabled":false},"runtime":{"sillyTavernVersion":"1.18.0","tavernHelperVersion":"4.8.19"}},"externalRegexes":[],"installation":null,"regexes":[],"snapshotId":"snapshot_v1_0123456789","worldbookEntries":[{"entry":{"content":"body","effect":{"cooldown":null,"delay":null,"sticky":null},"enabled":true,"name":"Managed entry","position":{"depth":4,"order":100,"role":"system","type":"at_depth"},"probability":100,"recursion":{"delayUntil":null,"preventIncoming":false,"preventOutgoing":false},"strategy":{"keys":["alpha"],"keysSecondary":{"keys":[],"logic":"and_any"},"scanDepth":"same_as_global","type":"selective"},"uid":1},"managed":null,"source":"managed-additional","sourceId":"source_v1_0123456789"}]}`;
   const frozenSnapshotEnvelopeV2Bytes = `{"data":{"cardName":"Character","componentSelection":null,"coverage":{"characterRegexes":true,"extensions":true,"globalRegexes":false,"managedWorldbooks":true,"presetRegexes":false,"primaryWorldbook":true,"regexExecution":true,"runtime":true},"diagnostics":[],"environment":{"extensions":[],"regexExecution":{"activePreset":null,"characterAllowed":false,"extensionEnabled":false},"runtime":{"sillyTavernVersion":"1.18.0","tavernHelperVersion":"4.8.19"}},"externalRegexes":[],"installation":null,"regexes":[],"snapshotId":"snapshot_v2_0123456789","worldbookEntries":[{"entry":{"automationId":"automation-1","caseSensitive":false,"content":"body","effect":{"cooldown":null,"delay":null,"sticky":null},"enabled":true,"group":"欧阳灵","groupOverride":true,"groupWeight":250,"ignoreBudget":true,"matchCharacterDepthPrompt":true,"matchCharacterDescription":true,"matchCharacterPersonality":true,"matchCreatorNotes":true,"matchPersonaDescription":true,"matchScenario":true,"matchWholeWords":true,"name":"Managed entry","outletName":"剧情出口","position":{"depth":4,"order":100,"role":"system","type":"at_depth"},"probability":100,"recursion":{"delayUntil":null,"preventIncoming":false,"preventOutgoing":false},"strategy":{"keys":["alpha"],"keysSecondary":{"keys":[],"logic":"and_any"},"scanDepth":"same_as_global","type":"selective"},"triggers":["normal","continue"],"uid":1,"useGroupScoring":true},"managed":null,"source":"managed-additional","sourceId":"source_v2_0123456789"}]},"schemaVersion":2}`;
   const frozenSnapshotEnvelopeV3Bytes = `{"data":{"cardName":"Character","componentSelection":null,"coverage":{"characterRegexes":true,"extensions":true,"globalRegexes":false,"managedWorldbooks":true,"presetRegexes":false,"primaryWorldbook":true,"regexExecution":true,"runtime":true},"diagnostics":[],"environment":{"extensions":[],"regexExecution":{"activePreset":null,"characterAllowed":false,"extensionEnabled":false},"runtime":{"sillyTavernVersion":"1.18.0","tavernHelperVersion":"4.8.19"}},"externalRegexes":[],"installation":null,"regexes":[],"snapshotId":"snapshot_v2_0123456789","worldbookEntries":[{"entry":{"automationId":"automation-1","caseSensitive":false,"content":"body","effect":{"cooldown":null,"delay":null,"sticky":null},"enabled":true,"group":"欧阳灵","groupOverride":true,"groupWeight":250,"ignoreBudget":true,"matchCharacterDepthPrompt":true,"matchCharacterDescription":true,"matchCharacterPersonality":true,"matchCreatorNotes":true,"matchPersonaDescription":true,"matchScenario":true,"matchWholeWords":true,"name":"[MOD][包名][1.0.0][条目名]","outletName":"剧情出口","position":{"depth":4,"order":100,"role":"system","type":"at_depth"},"probability":100,"recursion":{"delayUntil":null,"preventIncoming":false,"preventOutgoing":false},"strategy":{"keys":["alpha"],"keysSecondary":{"keys":[],"logic":"and_any"},"scanDepth":"same_as_global","type":"selective"},"triggers":["normal","continue"],"uid":1,"useGroupScoring":true},"managed":{"artifactSha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","entryId":"entry_01890d57-02d8-7cc1-98a1-123456789abc","kind":"worldbook","packageId":"mod:pub_v1_11111111111111111111111111111111.package","version":"1.0.0"},"source":"managed-additional","sourceId":"source_v2_0123456789"}]},"schemaVersion":3}`;
@@ -461,7 +461,7 @@ describe('Workshop Tavern iframe bridge', () => {
     startReadyHost(channel);
     const consentMessages = () => parentMessageCalls(harness, workshopTavernReportingMessageCodec);
 
-    expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
+    expect(writeErrorReportingPreference(true)).toBe(true);
     expect(consentMessages()).toEqual([]);
     harness.dispatch('message', {
       source: harness.parent,
@@ -486,13 +486,13 @@ describe('Workshop Tavern iframe bridge', () => {
       consentMessage(true), 'https://tavern.example',
     ]);
 
-    expect(writeWorkshopErrorReportingPreference(false)).toBe(true);
+    expect(writeErrorReportingPreference(false)).toBe(true);
     expect(consentMessages().at(-1)).toEqual([
       consentMessage(false), 'https://tavern.example',
     ]);
     expect(bridge.getSnapshot().status).toBe('ready');
 
-    expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
+    expect(writeErrorReportingPreference(true)).toBe(true);
     expect(consentMessages().at(-1)).toEqual([
       consentMessage(true), 'https://tavern.example',
     ]);
@@ -511,7 +511,7 @@ describe('Workshop Tavern iframe bridge', () => {
     vi.stubEnv('NEXT_PUBLIC_SENTRY_DSN', 'https://public@example.ingest.sentry.io/1');
     const harness = createWindowHarness();
     vi.stubGlobal('window', harness.target);
-    expect(writeWorkshopErrorReportingPreference(true)).toBe(true);
+    expect(writeErrorReportingPreference(true)).toBe(true);
     const { bridge, disconnect, channel } = createBridgeHarness(harness);
     startReadyHost(channel);
     harness.dispatch('message', {
@@ -997,10 +997,34 @@ describe('Workshop Tavern iframe bridge', () => {
     expect(consoleError).toHaveBeenCalledOnce();
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('window_message_decoding'),
-      expect.any(Error),
+      expect.objectContaining({
+        cause: expect.objectContaining({ issues: expect.any(Array) }),
+      }),
     );
     disconnect();
     futureChannel.port2.close();
+  });
+
+  it('reports a port decoding cause without retaining the rejected message body', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const harness = createWindowHarness();
+    const { bridge, disconnect, channel } = createBridgeHarness(harness);
+    startReadyHost(channel);
+    harness.dispatch('message', {
+      source: harness.parent, origin: 'https://tavern.example', ports: [channel.port1], data: ready(),
+    } as unknown as MessageEvent<unknown>);
+    await waitForBridgeStatus(bridge, 'ready');
+    channel.port2.postMessage({ schemaVersion: 999, data: { payload: 'PRIVATE_REJECTED_MESSAGE_BODY' } });
+    await waitForBridgeStatus(bridge, 'invalidated');
+    expect(consoleError).toHaveBeenCalledExactlyOnceWith(
+      expect.stringContaining('port_message_decoding'),
+      expect.objectContaining({
+        code: 'port-message-invalid', cause: expect.objectContaining({ issues: expect.any(Array) }),
+      }),
+    );
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain('PRIVATE_REJECTED_MESSAGE_BODY');
+    disconnect();
+    channel.port2.close();
   });
 
   it('accepts the first offer after a cold document takes longer than five seconds', async () => {

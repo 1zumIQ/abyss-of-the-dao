@@ -1,3 +1,5 @@
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+
 import {
   deepFreezeLocalPreviewValue,
   localPreviewActualDiagnosticEffectsV1,
@@ -27,9 +29,10 @@ export const localPreviewCheckDiagnosticCodes = [
   'MODIFIED_LOCAL_CONTENT',
   'SOFT_CONTENT_CONFLICT',
   'EXTERNAL_SCOPE_UNVERIFIED',
+  'TAVERN_APPLY_SOURCE_UNVERIFIED',
 ] as const;
 
-export type LocalPreviewCheckDiagnosticCode =
+type LocalPreviewCheckDiagnosticCode =
   typeof localPreviewCheckDiagnosticCodes[number];
 
 export type LocalPreviewVerdictDiagnosticCode =
@@ -41,7 +44,7 @@ const localPreviewHistoricalRelationDiagnosticCodeSet: ReadonlySet<
   LocalPreviewVerdictDiagnosticCode
 > = new Set(localPreviewHistoricalRelationDiagnosticCodesV1);
 
-export type LocalPreviewVerdictDiagnosticV1 = Readonly<{
+type LocalPreviewVerdictDiagnosticV1 = Readonly<{
   code: LocalPreviewVerdictDiagnosticCode;
   effect: 'warning' | 'blocking';
 }>;
@@ -62,7 +65,7 @@ export const localPreviewNoVerdictReasons = [
 export type LocalPreviewNoVerdictReason =
   typeof localPreviewNoVerdictReasons[number];
 
-export type LocalPreviewVerdictV1 = 'valid' | 'valid-with-warnings' | 'invalid';
+type LocalPreviewVerdictV1 = 'valid' | 'valid-with-warnings' | 'invalid';
 
 export type LocalPreviewVerdictResultV1 =
   | Readonly<{
@@ -114,7 +117,7 @@ export function isLocalPreviewRepairAvailableV1(input: Readonly<{
     ));
 }
 
-export type LocalPreviewVerdictPhaseV1 =
+type LocalPreviewVerdictPhaseV1 =
   | 'checking'
   | 'complete'
   | 'snapshot-expired'
@@ -134,6 +137,7 @@ const checkDiagnosticEffects = {
   MODIFIED_LOCAL_CONTENT: 'warning',
   SOFT_CONTENT_CONFLICT: 'warning',
   EXTERNAL_SCOPE_UNVERIFIED: 'warning',
+  TAVERN_APPLY_SOURCE_UNVERIFIED: 'blocking',
 } as const satisfies Readonly<Record<
   LocalPreviewCheckDiagnosticCode,
   LocalPreviewVerdictDiagnosticV1['effect']
@@ -151,7 +155,7 @@ const resolutionDiagnosticEffects = {
   LocalPreviewVerdictDiagnosticV1['effect']
 >>;
 
-export type LocalPreviewVerdictDiagnosticEffectV1 =
+type LocalPreviewVerdictDiagnosticEffectV1 =
   LocalPreviewActualDiagnosticEffect;
 
 /** One semantic effect authority shared by verdict and presentation layers. */
@@ -169,16 +173,10 @@ export function localPreviewVerdictDiagnosticEffectV1(
   ];
 }
 
-function compareBinaryText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
-
 function stableCodes(
   codes: Iterable<LocalPreviewVerdictDiagnosticCode>,
 ): readonly LocalPreviewVerdictDiagnosticCode[] {
-  return Object.freeze([...new Set(codes)].sort(compareBinaryText));
+  return Object.freeze([...new Set(codes)].sort(compareUtf16CodeUnits));
 }
 
 function noVerdict(

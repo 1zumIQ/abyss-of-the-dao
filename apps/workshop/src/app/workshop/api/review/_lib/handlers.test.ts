@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import { WorkshopReviewError, type ReviewQueueTransportV1 } from '@/modules/review/domain';
+import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 
 const mocks = vi.hoisted(() => ({
   hasWorkshopSession: vi.fn(),
@@ -13,14 +14,14 @@ const mocks = vi.hoisted(() => ({
   getSubmissionReadme: vi.fn(),
   getSubmissionEntry: vi.fn(),
   getDiff: vi.fn(),
-  decide: vi.fn(),
-  dispatch: vi.fn(),
+  submitDecision: vi.fn(),
   readSubmission: vi.fn(),
   readSubmissionAsset: vi.fn(),
   openPreview: vi.fn(),
 }));
 
-vi.mock('@/modules/identity/server/request-actor', () => ({
+vi.mock('@/modules/identity/server/read-only-identity', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/modules/identity/server/read-only-identity')>(),
   hasWorkshopSession: mocks.hasWorkshopSession,
 }));
 
@@ -51,11 +52,7 @@ vi.mock('@/modules/review/server/read-operations', () => ({
 }));
 
 vi.mock('@/modules/review/server/decision-operation', () => ({
-  decideWorkshopReviewSubmission: mocks.decide,
-}));
-
-vi.mock('@/platform/workflow-dispatch/runtime', () => ({
-  getWorkshopWorkflowDispatchService: () => ({ dispatch: mocks.dispatch }),
+  submitWorkshopReviewDecision: mocks.submitDecision,
 }));
 
 vi.mock('@/modules/review/server/drizzle-read-persistence', () => ({
@@ -128,7 +125,7 @@ function submissionParameters() {
 
 function expectPrivateResponse(response: Response): void {
   expect(response.headers.get('cache-control')).toBe('private, no-store');
-  expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+  expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
   expect(response.headers.get('x-content-type-options')).toBe('nosniff');
 }
 
@@ -170,7 +167,6 @@ beforeEach(() => {
     };
   });
   mocks.listQueue.mockResolvedValue(queue);
-  mocks.dispatch.mockResolvedValue({ claimed: true, acknowledged: true });
 });
 
 afterEach(() => {
@@ -346,7 +342,7 @@ describe('Workshop review request transaction boundaries', () => {
     expect(mocks.getDiff).toHaveBeenCalledWith(actor, transaction, ids.submissionId);
   });
 
-  it('commits approval before dispatch', async () => {
+  it('answers a decision with its transport projection and replay status', async () => {
     const decision = {
       reviewer: { role: 'moderator' as const },
       decidedAt: '2026-07-19T00:10:00.000Z',
@@ -357,21 +353,15 @@ describe('Workshop review request transaction boundaries', () => {
         status: 'pending' as const,
       },
     };
-    mocks.decide.mockImplementation(async () => {
-      expect(transaction.active).toBe(true);
-      return { value: decision, decision, changed: true };
-    });
-    mocks.dispatch.mockImplementation(async () => {
-      expect(transaction.active).toBe(false);
-      return { claimed: true, acknowledged: true };
-    });
+    const command = {
+      mutationToken: `review_cas_v1_${'c'.repeat(43)}`,
+      action: 'approve',
+      note: null,
+    } as const;
+    mocks.submitDecision.mockResolvedValueOnce({ value: decision, decision, changed: true });
     const decisionRequest = mutationRequest(
       `/workshop/api/review/submissions/${ids.submissionId}/decisions`,
-      {
-        mutationToken: `review_cas_v1_${'c'.repeat(43)}`,
-        action: 'approve',
-        note: null,
-      },
+      command,
     );
 
     const created = await workshopReviewDecisionHttpHandler(
@@ -384,22 +374,25 @@ describe('Workshop review request transaction boundaries', () => {
       schemaVersion: 2,
       data: { reviewer: { role: 'moderator' } },
     });
-    expect(mocks.dispatch).toHaveBeenCalledOnce();
+    expect(mocks.submitDecision).toHaveBeenCalledWith(
+      expect.objectContaining({ withMutationActor: mocks.withMutationActor }),
+      decisionRequest,
+      { submissionId: ids.submissionId, ...command },
+      expect.anything(),
+    );
+
+    mocks.submitDecision.mockResolvedValueOnce({ value: decision, decision, changed: false });
+    const replay = await workshopReviewDecisionHttpHandler(
+      mutationRequest(`/workshop/api/review/submissions/${ids.submissionId}/decisions`, command),
+      submissionParameters(),
+    );
+    expect(replay.status).toBe(200);
   });
 
-  it('re-drives fenced dispatch when an approval replay follows an unknown outcome', async () => {
-    const decision = {
-      reviewer: { role: 'moderator' as const },
-      decidedAt: '2026-07-19T00:10:00.000Z',
-      outcome: 'approved' as const,
-      note: null,
-      releasePublication: {
-        releasePublicationId: ids.publicationId,
-        status: 'pending' as const,
-      },
-    };
-    mocks.decide.mockResolvedValue({ value: decision, decision, changed: true });
-    mocks.dispatch.mockRejectedValueOnce(new Error('private provider detail'));
+  it('marks a committed decision with an unknown start outcome without leaking details', async () => {
+    mocks.submitDecision.mockRejectedValueOnce(
+      new WorkshopMutationOutcomeUnknownError(new Error('private provider detail')),
+    );
 
     const response = await workshopReviewDecisionHttpHandler(
       mutationRequest(
@@ -414,29 +407,11 @@ describe('Workshop review request transaction boundaries', () => {
     );
 
     expect(response.status).toBe(503);
-    await expect(response.json()).resolves.toMatchObject({
+    const body = await response.text();
+    expect(JSON.parse(body)).toMatchObject({
       data: { code: 'SERVICE_UNAVAILABLE', outcomeUnknown: true },
     });
-
-    mocks.decide.mockResolvedValue({ value: decision, decision, changed: false });
-    const replay = await workshopReviewDecisionHttpHandler(
-      mutationRequest(
-        `/workshop/api/review/submissions/${ids.submissionId}/decisions`,
-        {
-          mutationToken: `review_cas_v1_${'c'.repeat(43)}`,
-          action: 'approve',
-          note: null,
-        },
-      ),
-      submissionParameters(),
-    );
-
-    expect(replay.status).toBe(200);
-    expect(mocks.dispatch).toHaveBeenCalledTimes(2);
-    expect(mocks.dispatch).toHaveBeenNthCalledWith(2, {
-      kind: 'publication',
-      releasePublicationId: ids.publicationId,
-    });
+    expect(body).not.toContain('private provider detail');
   });
 
   it('conceals DLC asset previews from a MOD-only reviewer before reading storage', async () => {

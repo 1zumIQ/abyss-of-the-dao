@@ -8,7 +8,7 @@ import {
   consumeShareModalPendingTarget,
   ShareLandingInteractionInitializer,
 } from '@/modules/catalog/sharing/modal-opening';
-import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
+import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
 import { resolveChangelogModalRoute } from '@/modules/catalog/changelog/modal-opening';
 import { resolveGalleryModalRoute } from '@/modules/catalog/gallery/modal-opening';
 import type { ModalSurfaceRouteAdapter } from '@/modules/catalog/modal/contracts';
@@ -171,6 +171,7 @@ function SessionProbe({
   syncDisplayPath,
   renderPendingDialog,
 }: SessionProbeProps) {
+  const { state: modalInteraction } = useModalInteraction();
   const session = useModalRouteSession({
     version,
     canonicalPath,
@@ -204,7 +205,7 @@ function SessionProbe({
       </button>
       <button type="button" onClick={session.goBackToPreviousModalTarget}>linked back</button>
       <button type="button" onClick={session.closeModal}>close modal</button>
-      <button type="button" onClick={session.clearShareLanding}>clear share</button>
+      <output aria-label="share landing">{modalInteraction.shareLanding?.name ?? ''}</output>
     </div>
   );
 }
@@ -635,6 +636,50 @@ describe('useModalRouteSession', () => {
     expect(replaceMock).toHaveBeenCalledWith('/v51');
     expect(pushMock).not.toHaveBeenCalled();
     expect(consumeShareModalPendingTarget()).toBe(currentQiaoPath());
+    expect(screen.getByRole('status', { name: 'share landing' })).toBeEmptyDOMElement();
+  });
+
+  it('detours share-entry replace navigation through the stored close path', () => {
+    window.history.replaceState({}, '', '/share/example');
+    renderSessionProbe({
+      closeToPath: '/v51',
+      shareLanding: { name: '林若悠', version: 'v51' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'replace qiao' }));
+
+    expect(replaceMock).toHaveBeenCalledTimes(1);
+    expect(replaceMock).toHaveBeenCalledWith('/v51');
+    expect(consumeShareModalPendingTarget()).toBe(currentQiaoPath());
+    expect(screen.getByRole('status', { name: 'share landing' })).toBeEmptyDOMElement();
+  });
+
+  it.each([
+    ['push qiao', pushMock],
+    ['replace qiao', replaceMock],
+    ['transition replace qiao', replaceMock],
+  ] as const)('ends a share landing when %s leaves the shared character', (buttonName, navigationMock) => {
+    renderSessionProbe({ shareLanding: { name: '林若悠', version: 'v51' } });
+    expect(screen.getByRole('status', { name: 'share landing' })).toHaveTextContent('林若悠');
+
+    fireEvent.click(screen.getByRole('button', { name: buttonName }));
+
+    expect(screen.getByRole('status', { name: 'share landing' })).toBeEmptyDOMElement();
+    expect(navigationMock).toHaveBeenCalledWith(currentQiaoModalPath(), MODAL_ROUTE_NAVIGATION_OPTIONS);
+  });
+
+  it('ends a share landing when the modal closes', () => {
+    const restoreHistoryLength = mockHistoryLength(2);
+    try {
+      renderSessionProbe({ shareLanding: { name: '林若悠', version: 'v51' } });
+
+      fireEvent.click(screen.getByRole('button', { name: 'close modal' }));
+
+      expect(screen.getByRole('status', { name: 'share landing' })).toBeEmptyDOMElement();
+      expect(backMock).toHaveBeenCalledTimes(1);
+    } finally {
+      restoreHistoryLength();
+    }
   });
 
   it('closes linked depth by jumping back over the modal stack', async () => {

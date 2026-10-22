@@ -19,35 +19,35 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern-reporting';
 import type { EmbedTheme } from '@daoyuan/catalog/embed/protocol/theme';
 
-import { readWorkshopBrowserSentryDsn } from '@/platform/observability';
 import {
   cancelGlobalTimeout,
   scheduleGlobalTimeout,
   type TimeoutCanceller,
   type TimeoutScheduler,
 } from '@/platform/browser/timers';
+import { isWorkshopBrowserReportingAvailable } from '@/platform/observability';
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
   WorkshopTavernSessionTerminatedError,
   type WorkshopTavernBridgeOperation,
-} from './workshop-preview-errors';
+} from './errors';
 import {
   reportWorkshopTavernClientFailure,
   WorkshopTavernClientRuntimeError,
   type WorkshopTavernClientFailureOperation,
 } from './tavern-diagnostics';
 import {
-  readWorkshopErrorReportingPreference,
-  subscribeWorkshopErrorReportingPreference,
-} from '@/platform/observability/client/error-reporting-preference';
+  readErrorReportingPreference,
+  subscribeErrorReportingPreference,
+} from '@daoyuan/monitoring/error-reporting-preference';
 
 export {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
   type WorkshopTavernBridgeOperation,
   type WorkshopTavernBridgeTransportFailure,
-} from './workshop-preview-errors';
+} from './errors';
 
 export type WorkshopTavernBridgeState =
   | Readonly<{ status: 'unavailable' | 'connecting' }>
@@ -242,9 +242,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   }
 
   function synchronizeReportingConsent(): void {
-    const available = process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED === 'true'
-      && readWorkshopBrowserSentryDsn('true', process.env.NEXT_PUBLIC_SENTRY_DSN) !== null;
-    sendReportingConsent(available && readWorkshopErrorReportingPreference().enabled);
+    sendReportingConsent(isWorkshopBrowserReportingAvailable() && readErrorReportingPreference().enabled);
   }
 
   function publish(next: WorkshopTavernBridgeState): void {
@@ -584,7 +582,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     if (!decoded.success) {
       failConnection(
         'port_message_decoding',
-        new WorkshopTavernClientRuntimeError('port-message-invalid'),
+        new WorkshopTavernClientRuntimeError('port-message-invalid', { cause: decoded.error }),
       );
       return;
     }
@@ -835,7 +833,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       event.ports[0]?.close();
       failConnection(
         'window_message_decoding',
-        new WorkshopTavernClientRuntimeError('window-message-invalid'),
+        new WorkshopTavernClientRuntimeError('window-message-invalid', { cause: decoded.error }),
       );
       return;
     }
@@ -992,7 +990,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
         );
         options.targetWindow.addEventListener('keydown', receiveKeyDown);
         options.targetWindow.addEventListener('pagehide', onPageHide);
-        stopReportingPreferenceSubscription = subscribeWorkshopErrorReportingPreference(
+        stopReportingPreferenceSubscription = subscribeErrorReportingPreference(
           synchronizeReportingConsent,
         );
         if (options.targetWindow.parent === options.targetWindow) {

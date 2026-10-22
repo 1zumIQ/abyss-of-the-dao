@@ -29,7 +29,7 @@ export function loreIndexPath<Version extends ConcreteVersionKey>(version: Versi
   return `/${version}/lore`;
 }
 
-export function loreCategoryRouteParam(category: LoreCategory): string {
+function loreCategoryRouteParam(category: LoreCategory): string {
   return encodeLoreSegmentValue(category);
 }
 

@@ -30,8 +30,8 @@ import { lockAndReadWorkshopCreationReplay } from './drizzle-creation-replay';
 const failure = (code: PersistenceFailure['code']): PersistenceFailure => ({ ok: false, code });
 
 class PackageDraftCreationRollback extends Error {
-  constructor(readonly code: PersistenceFailure['code']) {
-    super(`Workshop package Draft creation rolled back: ${code}`);
+  constructor(readonly code: PersistenceFailure['code'], options?: ErrorOptions) {
+    super(`Workshop package Draft creation rolled back: ${code}`, options);
     this.name = 'PackageDraftCreationRollback';
   }
 }

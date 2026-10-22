@@ -14,7 +14,7 @@ import { reportWorkshopServerFailure } from '@/platform/observability/server';
 import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
 import { createWorkshopValidationRequestService } from './request-service';
-import type { WorkshopValidationService } from './service';
+import type { WorkshopValidationRequestOperations } from './service';
 
 const actor: WorkshopActor = {
   profileId: '01890d57-02d8-7cc1-98a1-123456789abc',
@@ -24,7 +24,7 @@ const actor: WorkshopActor = {
 };
 const transaction = Object.freeze({ kind: 'transaction' });
 const request = new Request('https://daoyuan.example/workshop/api/submissions');
-const environment = Object.freeze({ VERCEL_ENV: 'preview' });
+const environment = Object.freeze({ DAOYUAN_ENVIRONMENT: 'preview' });
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abd';
 const validationRunId = '01890d57-02d8-7cc1-98a1-123456789abe';
 const snapshotId = '01890d57-02d8-7cc1-98a1-123456789abf';
@@ -175,17 +175,13 @@ function requestIdentity(): WorkshopRequestIdentity<typeof transaction> {
 }
 
 function serviceWith(
-  overrides: Partial<WorkshopValidationService<typeof transaction>> = {},
-): WorkshopValidationService<typeof transaction> {
+  overrides: Partial<WorkshopValidationRequestOperations<typeof transaction>> = {},
+): WorkshopValidationRequestOperations<typeof transaction> {
   const unused = async (): Promise<never> => {
     throw new Error('Unexpected Workshop validation service operation');
   };
   return {
     prepareValidationRun: unused,
-    executeValidationAttempt: unused,
-    settleValidationRun: unused,
-    settleExhaustedRecoveryClaim: unused,
-    executeValidationRun: unused,
     promoteValidatedSubmission: unused,
     ...overrides,
   };
@@ -217,7 +213,7 @@ describe('Workshop validation request service submit outcomes', () => {
   ] as const)('returns committed queued work and a safe %s warning when dispatch is unavailable', async (method, operation) => {
     const failures = captureFailures();
     const prepareValidationRun = vi.fn<
-      WorkshopValidationService<typeof transaction>['prepareValidationRun']
+      WorkshopValidationRequestOperations<typeof transaction>['prepareValidationRun']
     >(async () => ({
       validationRunId,
       created: true,
@@ -261,32 +257,6 @@ describe('Workshop validation request service submit outcomes', () => {
     expect(JSON.stringify(failures)).not.toContain('Workflow dispatcher unavailable');
   });
 
-  it('preserves a committed submission when cleanup publication fails and records a safe warning', async () => {
-    const failures = captureFailures();
-    const service = createWorkshopValidationRequestService(
-      requestIdentity(),
-      serviceWith({ promoteValidatedSubmission: async () => submittedMutation }),
-      { enqueueValidationRun: vi.fn() },
-      () => { throw new Error('Queue endpoint with private credentials'); },
-    );
-
-    await expect(service.submitDraft(request, command, environment))
-      .resolves.toEqual(submittedOutcome);
-    expect(failures).toEqual([expect.objectContaining({
-      level: 'warning',
-      boundary: 'http',
-      subsystem: 'validation',
-      operation: 'submit_draft',
-      error: {
-        kind: 'UnknownFailure',
-        phase: 'submission_cleanup',
-        classification: 'unknown',
-        durationMs: expect.any(Number),
-      },
-    })]);
-    expect(JSON.stringify(failures)).not.toContain('Queue endpoint with private credentials');
-  });
-
   it('preserves the original validation error and phase after a submit fallback', async () => {
     const snapshotError = new Error('Snapshot preparation failed');
     const service = createWorkshopValidationRequestService(
@@ -307,9 +277,7 @@ describe('Workshop validation request service submit outcomes', () => {
   });
 
   it('explicitly dispatches an idempotent queued replay', async () => {
-    const enqueueValidationRun = vi.fn(async () => ({
-      workflowRunId: `validation:${validationRunId}`,
-    }));
+    const enqueueValidationRun = vi.fn(async () => undefined);
     const service = createWorkshopValidationRequestService(
       requestIdentity(),
       serviceWith({
@@ -336,13 +304,11 @@ describe('Workshop validation request service submit outcomes', () => {
     'validates when no reusable run exists and returns the complete %s fact',
     async (_name, run, expectedOutcome) => {
       const prepareValidationRun = vi.fn<
-        WorkshopValidationService<typeof transaction>['prepareValidationRun']
+        WorkshopValidationRequestOperations<typeof transaction>['prepareValidationRun']
       >(async () => ({ validationRunId, created: true, run }));
-      const enqueueValidationRun = vi.fn(async () => ({
-        workflowRunId: `validation:${validationRunId}`,
-      }));
+      const enqueueValidationRun = vi.fn(async () => undefined);
       const promoteValidatedSubmission = vi.fn<
-        WorkshopValidationService<typeof transaction>['promoteValidatedSubmission']
+        WorkshopValidationRequestOperations<typeof transaction>['promoteValidatedSubmission']
       >(async () => {
         throw new WorkshopValidationError(
           'VALIDATION_RUN_STALE',
@@ -383,7 +349,7 @@ describe('Workshop validation request service submit outcomes', () => {
 
   it('retries promotion after a newly completed passing validation run', async () => {
     const promoteValidatedSubmission = vi.fn<
-      WorkshopValidationService<typeof transaction>['promoteValidatedSubmission']
+      WorkshopValidationRequestOperations<typeof transaction>['promoteValidatedSubmission']
     >()
       .mockRejectedValueOnce(new WorkshopValidationError(
         'VALIDATION_RUN_STALE',

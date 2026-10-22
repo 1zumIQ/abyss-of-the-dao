@@ -172,7 +172,7 @@
 }
 
 .c-opening-group > summary {
-  min-height: 2.75rem;
+  min-height: var(--touch-target-min-size);
   padding-block: var(--space-3);
   font-size: var(--text-sm);
   font-weight: 600;
@@ -202,7 +202,7 @@
 
 .c-opening-field__include {
   display: inline-flex;
-  min-height: 2.75rem;
+  min-height: var(--touch-target-min-size);
   align-items: center;
   gap: var(--space-2);
   color: var(--text-muted);
@@ -218,12 +218,6 @@
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-md);
   background: var(--panel-raised);
-}
-
-.c-opening-item__actions button,
-.c-opening-list__actions button {
-  min-width: 2.75rem;
-  min-height: 2.75rem;
 }
 
 .c-opening-preview__head {
@@ -265,7 +259,7 @@
 }
 
 .c-opening-preview__atom > summary {
-  min-height: 2.75rem;
+  min-height: var(--touch-target-min-size);
   align-content: center;
   font-size: var(--text-sm);
   cursor: pointer;

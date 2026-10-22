@@ -6,8 +6,9 @@ export class WorkshopBootstrapError extends Error {
     readonly reason: WorkshopBootstrapFailureReason,
     message: string,
     readonly capability?: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopBootstrapError';
     brandWorkshopTavernFailure(this, reason);
   }

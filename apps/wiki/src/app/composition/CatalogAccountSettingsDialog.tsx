@@ -10,6 +10,7 @@ import {
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
 } from '@daoyuan/auth/contracts';
 import { AccountSettingsDialog } from '@daoyuan/ui/account-settings-dialog';
+import { useErrorReportingSettingsSection } from '@daoyuan/ui/error-reporting-settings';
 import { Image as ImageIcon } from 'lucide-react';
 import { useEffect } from 'react';
 
@@ -23,6 +24,7 @@ import {
   ImageSettingsSection,
   useImageSettingsSectionMetadata,
 } from '@/modules/catalog/preferences/ui/ImageSettingsSection';
+import { isWikiBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
 
 function ApplauseSettingsQuota({ enabled }: { enabled: boolean }) {
   const t = useTranslations(chromeMessages);
@@ -69,6 +71,7 @@ export function CatalogAccountSettingsDialog({
 }) {
   const t = useTranslations(chromeMessages);
   const imageSection = useImageSettingsSectionMetadata();
+  const errorReportingSection = useErrorReportingSettingsSection(isWikiBrowserReportingAvailable());
   const { locale } = useLocale();
   const hasApplauseAuthorization = settings.consumerAuthorizations.some(
     (authorization) => authorization.consumerPolicyId === WIKI_APPLAUSE_CONSUMER_POLICY_ID,
@@ -117,7 +120,7 @@ export function CatalogAccountSettingsDialog({
           eyebrow: imageSection.eyebrow,
           title: imageSection.title,
           content: <ImageSettingsSection />,
-        }]}
+        }, errorReportingSection]}
       />
     </ApplauseCoreBoundary>
   );

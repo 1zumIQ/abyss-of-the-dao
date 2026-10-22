@@ -34,23 +34,6 @@ vi.mock('#workshop/provider/public-directory-request', () => ({
   waitForWorkshopPublicDirectoryRequest: routeState.requestDirectory,
 }));
 
-vi.mock(
-  '@/modules/local-preview/ui/session/WorkshopPreviewConsumerDirectoryPage',
-  () => ({ WorkshopPreviewConsumerDirectoryPage: () => null }),
-);
-vi.mock(
-  '@/modules/local-preview/ui/session/WorkshopPreviewConsumerExactReleasePage',
-  () => ({ WorkshopPreviewConsumerExactReleasePage: () => null }),
-);
-vi.mock(
-  '@/modules/local-preview/ui/session/WorkshopPreviewConsumerPackagePage',
-  () => ({ WorkshopPreviewConsumerPackagePage: () => null }),
-);
-vi.mock(
-  '@/modules/local-preview/ui/session/WorkshopPreviewConsumerPublisherPage',
-  () => ({ WorkshopPreviewConsumerPublisherPage: () => null }),
-);
-
 vi.mock('../../_lib/public-registry', () => ({
   isPublicRegistryNotFound: (error: unknown) => error === routeState.missing,
   loadExactPublicPackageRelease: routeState.loadExactRelease,

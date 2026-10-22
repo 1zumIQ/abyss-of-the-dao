@@ -3,18 +3,16 @@ import 'server-only';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
+import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
-  evaluateWorkshopBrowserMutation,
-  reportWorkshopBrowserMutationConfigurationFailure,
-} from '@/app/workshop/api/_lib/browser-mutation';
-import {
+  WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,
   parseWorkshopJson,
+  readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import {
   createAuthorRejectedRevision,
 } from '@/modules/authoring/server/rejected-revision';
-import { commitWorkshopProfileMutation } from '@/modules/identity/server/profile-persistence';
 import {
   WorkshopReviewProtocolSchemaVersion,
   authorRejectedRevisionTransportResponseSchemaV1,
@@ -22,11 +20,11 @@ import {
   createAuthorRejectedRevisionRequestCommandSchemaV1,
   getReviewSubmissionCommandSchemaV1,
 } from '@/modules/review/domain';
+import { runCommittedWorkshopMutation } from '@/modules/identity/server/request-actor';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
 
 import {
-  WORKSHOP_REVIEW_NO_STORE_HEADERS,
   projectWorkshopReviewHttpError,
   workshopReviewHttpError,
 } from '../../review/_lib/http';
@@ -36,17 +34,6 @@ type DynamicParameters = Readonly<Record<string, string | string[]>>;
 const requestIdentity = createWorkshopRegistryBackedRequestIdentity();
 const submissionParametersSchema = getReviewSubmissionCommandSchemaV1.shape.data;
 
-async function readSubmissionParameters(
-  params: Promise<DynamicParameters>,
-): Promise<{ submissionId: string } | null> {
-  try {
-    const parsed = submissionParametersSchema.safeParse(await params);
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
-}
-
 export async function createAuthorRejectedRevisionHttpHandler(
   request: Request,
   params: Promise<DynamicParameters>,
@@ -54,15 +41,11 @@ export async function createAuthorRejectedRevisionHttpHandler(
   if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
     return workshopReviewHttpError('NOT_FOUND');
   }
-  const boundary = evaluateWorkshopBrowserMutation(request, process.env);
-  if (!boundary.ok) {
-    return boundary.reason === 'CONFIGURATION_INVALID'
-      ? reportWorkshopBrowserMutationConfigurationFailure(
-        request, workshopReviewHttpError('SERVICE_UNAVAILABLE'), 'review', 'create_rejected_revision',
-      )
-      : workshopReviewHttpError('FORBIDDEN');
-  }
-  const parameters = await readSubmissionParameters(params);
+  const rejected = rejectWorkshopBrowserMutation(
+    request, process.env, 'review', 'create_rejected_revision', workshopReviewHttpError,
+  );
+  if (rejected) return rejected;
+  const parameters = await readWorkshopRouteParameters(params, submissionParametersSchema);
   if (!parameters) return workshopReviewHttpError('NOT_FOUND');
   if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
   const body = await parseWorkshopJson(
@@ -76,19 +59,18 @@ export async function createAuthorRejectedRevisionHttpHandler(
   });
 
   try {
-    const mutation = await requestIdentity.withMutationActor(
+    const mutation = await runCommittedWorkshopMutation(
+      requestIdentity,
       request,
-      async (actor, transaction) => commitWorkshopProfileMutation(
-        await createAuthorRejectedRevision(actor, transaction, command),
-      ),
+      (actor, transaction) => createAuthorRejectedRevision(actor, transaction, command),
       process.env,
     );
     return workshopBrowserJsonResponse(authorRejectedRevisionTransportResponseSchemaV1, {
       schemaVersion: WorkshopReviewProtocolSchemaVersion,
-      data: mutation.result.value,
+      data: mutation.value,
     }, {
-      status: mutation.result.changed ? 201 : 200,
-      headers: WORKSHOP_REVIEW_NO_STORE_HEADERS,
+      status: mutation.changed ? 201 : 200,
+      headers: WORKSHOP_API_NO_STORE_HEADERS,
     });
   } catch (error) {
     return mapAndReportWorkshopHttpFailure(

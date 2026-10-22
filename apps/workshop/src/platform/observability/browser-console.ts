@@ -7,7 +7,7 @@ export type WorkshopBrowserFailureContext = Readonly<{
   failureId?: string | null;
 }>;
 
-const reportedFailures = new WeakMap<object, string>();
+const reportedFailures = new WeakMap<object, { failureId: string; logged: boolean }>();
 
 function isObject(value: unknown): value is object {
   return (typeof value === 'object' && value !== null)
@@ -17,20 +17,21 @@ function isObject(value: unknown): value is object {
 export function reportCaughtWorkshopBrowserFailure(
   error: unknown,
   context: WorkshopBrowserFailureContext,
+  logToConsole = true,
 ): string | null {
-  if (isObject(error)) {
-    const previous = reportedFailures.get(error);
-    if (previous !== undefined) return previous;
-  }
+  const previous = isObject(error) ? reportedFailures.get(error) : undefined;
+  if (previous !== undefined && (previous.logged || !logToConsole)) return previous.failureId;
 
   try {
     const supplied = workshopFailureIdSchema.safeParse(context.failureId);
-    const failureId = supplied.success ? supplied.data : createWorkshopFailureId();
-    console.error(
-      `[DaoYuan Workshop] ${context.subsystem}.${context.operation} failed (${failureId})`,
-      error,
-    );
-    if (isObject(error)) reportedFailures.set(error, failureId);
+    const failureId = previous?.failureId ?? (supplied.success ? supplied.data : createWorkshopFailureId());
+    if (logToConsole) {
+      console.error(
+        `[DaoYuan Workshop] ${context.subsystem}.${context.operation} failed (${failureId})`,
+        error,
+      );
+    }
+    if (isObject(error)) reportedFailures.set(error, { failureId, logged: logToConsole });
     return failureId;
   } catch {
     // Observability must never replace the failure already handled by the UI.

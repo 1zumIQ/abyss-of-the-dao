@@ -1,9 +1,8 @@
 import 'server-only';
 
 import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
-import {
-  readWorkshopDymodSigningConfiguration,
-  type DymodSigningKeyring,
+import type {
+  WorkshopDymodSigningConfiguration,
 } from '@/modules/dymod/server/signing-config';
 import type {
   WorkshopDatabaseTransaction,
@@ -17,11 +16,8 @@ import type {
 import {
   createWorkshopBlobPlatform,
   createWorkshopRegistryCurrentPointerStore,
-  resolveWorkshopBlobProviderConfig,
+  type resolveWorkshopBlobProviderConfig,
 } from '#workshop/provider/blob';
-import {
-  resolveWorkshopRuntimeDatabaseConfig,
-} from '@/platform/database/server/runtime-config';
 import { withWorkshopDb } from '@/platform/database/server/client';
 
 import {
@@ -29,18 +25,13 @@ import {
   loadPublishedWorkshopRegistryReviewedCardCatalog,
 } from '../card-catalog';
 import { createDrizzleRegistryPublicationPersistence } from './drizzle-persistence';
-export {
-  createWorkshopRegistryAvailabilityGovernanceProducer,
-} from './governance-runtime';
 import type { WorkshopRegistryMetadataQueueDrainer } from './metadata-queue';
 import {
   createWorkshopRegistryMaintenanceService,
   type WorkshopRegistryMaintenanceService,
 } from './maintenance';
-import {
-  createWorkshopRegistryPublicationService,
-  type WorkshopRegistryPublicationBusinessPort,
-} from './service';
+import type { WorkshopRegistryPublicationBusinessPort } from './publication-context';
+import { createWorkshopRegistryPublicationService } from './service';
 
 export type WorkshopRegistryPublicationRuntime = Readonly<{
   stepService: WorkshopRegistryPublicationWorkflowStepService;
@@ -48,41 +39,25 @@ export type WorkshopRegistryPublicationRuntime = Readonly<{
   maintenanceService: WorkshopRegistryMaintenanceService;
 }>;
 
-export type WorkshopRegistryPublicationCompositionPort = Readonly<{
-  environment: 'preview' | 'production';
-  trustDomain: 'preview' | 'production';
+/**
+ * Publication resolves and cross-checks these runtime components before it
+ * composes Registry publication.
+ */
+type WorkshopRegistryPublicationCompositionPort = Readonly<{
   publicOrigin: string;
+  blob: ReturnType<typeof resolveWorkshopBlobProviderConfig>;
+  signing: WorkshopDymodSigningConfiguration;
   publicationPersistence: WorkshopPublicationPersistence<
     WorkshopDatabaseTransaction
   >;
   publicationBusiness: WorkshopRegistryPublicationBusinessPort;
-  assertSigningKeyIsolation(
-    signingKeys: DymodSigningKeyring,
-    environment: Readonly<Record<string, string | undefined>>,
-  ): void;
 }>;
 
 export function createWorkshopRegistryPublicationRuntime(
   publication: WorkshopRegistryPublicationCompositionPort,
   environment: Readonly<Record<string, string | undefined>> = process.env,
 ): WorkshopRegistryPublicationRuntime {
-  const database = resolveWorkshopRuntimeDatabaseConfig(environment);
-  const blob = resolveWorkshopBlobProviderConfig(environment);
-  const signing = readWorkshopDymodSigningConfiguration(environment);
-
-  if (
-    database.environment !== publication.environment
-    || blob.environment !== publication.environment
-    || signing.signingKeys.trustDomain !== publication.trustDomain
-    || signing.trustedPublicKeys.trustDomain !== publication.trustDomain
-  ) {
-    throw new Error(
-      'Workshop Registry publication runtime environment isolation is invalid',
-    );
-  }
-
-  publication.assertSigningKeyIsolation(signing.signingKeys, environment);
-
+  const { blob, signing } = publication;
   const loadCardManifests = async () => (
     await loadPublishedWorkshopRegistryCardCatalog()
   ).map(({ manifest }) => manifest);

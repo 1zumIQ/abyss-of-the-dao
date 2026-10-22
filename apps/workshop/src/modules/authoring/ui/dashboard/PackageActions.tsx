@@ -1,0 +1,326 @@
+'use client';
+import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { messages } from '@/modules/authoring/ui/dashboard/messages';
+
+
+import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
+import { Button } from '@daoyuan/ui/button';
+import type { Route } from 'next';
+import { useState } from 'react';
+import { useSWRConfig } from 'swr';
+
+import type {
+  WorkshopAuthoringDashboardActionV1,
+  WorkshopAuthoringDashboardPackageV1,
+} from '@/modules/authoring/domain/dashboard';
+import { workshopDataInvalidations } from '@/modules/client-data';
+import { packagePageRoute } from '@/modules/registry/domain/presentation';
+import { refreshWorkshopProjection } from '@/modules/shell/ui/client-http';
+import {
+  NavigationLink,
+} from '@/modules/shell/ui/NavigationLink';
+import {
+  WorkshopModal,
+  WorkshopModalClose,
+  WorkshopModalContent,
+  WorkshopModalDescription,
+  WorkshopModalTitle,
+  WorkshopOverlayBody,
+  WorkshopOverlayFooter,
+  WorkshopOverlayHeader,
+} from '@/modules/shell/ui/WorkshopOverlay';
+
+import {
+  createNextVersionDraft,
+  createRejectedRevision,
+  deleteUnpublishedPackage,
+  getSubmissionRejection,
+} from '../api/packages';
+import { presentWorkshopAuthoringFailure } from '../api/request';
+import { useOpenCreatedDraft } from '../open-created-draft';
+import { draftEditorPath } from '../routes';
+import {
+  ActionMenu,
+  ActionMenuItem,
+  ActionMenuSeparator,
+} from './ActionMenu';
+import { formatAbsoluteTime, formatRelativeTime } from './format';
+
+type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
+  | Readonly<{ messageKey: keyof typeof messages.en }>;
+
+type PendingAction = 'next_version' | 'revise' | 'delete' | null;
+
+function actionHref(
+  action: Exclude<WorkshopAuthoringDashboardActionV1, { kind: 'next_version' | 'revise' }>,
+  item: WorkshopAuthoringDashboardPackageV1,
+): Route {
+  switch (action.kind) {
+    case 'edit':
+      return draftEditorPath(action.draftId, 'basic');
+    case 'validation':
+      return draftEditorPath(action.draftId, 'release');
+    case 'review':
+      return draftEditorPath(action.draftId, 'release');
+    case 'publication':
+      return draftEditorPath(action.draftId, 'release');
+    case 'release':
+      return packagePageRoute(item.packageId);
+  }
+}
+
+
+
+export interface PackageActionsProps {
+  item: WorkshopAuthoringDashboardPackageV1;
+  disabled?: boolean;
+}
+
+export function PackageActions({ item, disabled = false }: PackageActionsProps) {
+  const { locale } = useLocale();
+  const translateCopy = useTranslations(messages);
+  const ACTION_LABELS: Readonly<Record<WorkshopAuthoringDashboardActionV1['kind'], string>> = {
+  edit: translateCopy("actionLabels.continueEditing"),
+  validation: translateCopy("actionLabels.viewValidationProgress"),
+  review: translateCopy("actionLabels.viewReviewStatus"),
+  revise: translateCopy("actionLabels.addressRejection"),
+  publication: translateCopy("actionLabels.viewPublicationStatus"),
+  release: translateCopy("actionLabels.viewPublishedVersion"),
+  next_version: translateCopy("dashboardpackageactions.edit"),
+};
+  const { mutate } = useSWRConfig();
+  const { openCreatedDraft, openReplayableCreatedDraft } = useOpenCreatedDraft();
+  const [pending, setPending] = useState<PendingAction>(null);
+  const [message, setMessage] = useState<FailureMessage | null>(null);
+  const renderedMessage = message === null
+    ? null
+    : 'messageKey' in message
+      ? translateCopy(message.messageKey)
+      : presentWorkshopAuthoringFailure(message.error, translateCopy(message.fallbackKey), locale);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [previousDisabled, setPreviousDisabled] = useState(disabled);
+  if (disabled !== previousDisabled) {
+    setPreviousDisabled(disabled);
+    if (disabled && deleteOpen) setDeleteOpen(false);
+  }
+  const [deleteError, setDeleteError] = useState<FailureMessage | null>(null);
+  const renderedDeleteError = deleteError === null
+    ? null
+    : 'messageKey' in deleteError
+      ? translateCopy(deleteError.messageKey)
+      : presentWorkshopAuthoringFailure(deleteError.error, translateCopy(deleteError.fallbackKey), locale);
+  const [copied, setCopied] = useState(false);
+  const [showProfileId, setShowProfileId] = useState(false);
+
+  const primaryAction = item.actions[0] ?? null;
+  const nextVersionAction = item.actions.find(
+    (action): action is Extract<WorkshopAuthoringDashboardActionV1, { kind: 'next_version' }> => (
+      action.kind === 'next_version'
+    ),
+  );
+  const rejection = item.stage === 'rejected' ? item.latestRejection : null;
+  const createdByProfileId = item.createdByProfileId;
+  // Deletion matches server preconditions: never published (latestRelease is null) and a mutable draft.
+  const deletable = item.stage === 'draft' && item.latestRelease === null && !item.isReadOnly;
+  // Rejected rows place the revision action in the summary instead of repeating it in the action area.
+  const primaryInRejection = rejection !== null && primaryAction?.kind === 'revise';
+
+  async function nextVersion(packageRecordId: string) {
+    if (disabled) return;
+    setPending('next_version');
+    setMessage(null);
+    try {
+      await openReplayableCreatedDraft(
+        `next-version:${packageRecordId}`,
+        (clientRequestId) => createNextVersionDraft(packageRecordId, clientRequestId),
+      );
+    } catch (error) {
+      setMessage({ error, fallbackKey: "dashboardpackageactions.theEditorCouldNotBeOpened" });
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function revise(submissionId: string) {
+    if (disabled) return;
+    setPending('revise');
+    setMessage(null);
+    try {
+      const rejectionDetails = await getSubmissionRejection(submissionId);
+      await openCreatedDraft(() => createRejectedRevision(
+        submissionId,
+        rejectionDetails.revisionCasToken,
+      ));
+    } catch (error) {
+      setMessage({ error, fallbackKey: "dashboardpackageactions.aRevisionDraftCouldNotBeCreated" });
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function removePackage() {
+    if (disabled) return;
+    setPending('delete');
+    setDeleteError(null);
+    try {
+      await deleteUnpublishedPackage(item.packageRecordId);
+      setDeleteOpen(false);
+      const refreshed = await refreshWorkshopProjection(() => Promise.all(
+        workshopDataInvalidations.authoringPackageChanged()
+          .map((key) => mutate(key)),
+      ));
+      if (!refreshed) {
+        setMessage({ messageKey: "dashboardpackageactions.theDraftWasDeletedButTheWorkListCould" });
+      }
+      setPending(null);
+    } catch (error) {
+      setDeleteError({ error, fallbackKey: "dashboardpackageactions.theDraftCouldNotBeDeleted" });
+      setPending(null);
+    }
+  }
+
+  async function copyProfileId(profileId: string) {
+    setCopied(false);
+    try {
+      await navigator.clipboard.writeText(profileId);
+      setCopied(true);
+      setShowProfileId(false);
+    } catch {
+      // If clipboard access is unavailable, show the value for manual selection and copying.
+      setShowProfileId(true);
+    }
+  }
+
+  function renderPrimary(action: WorkshopAuthoringDashboardActionV1) {
+    if (action.kind === 'next_version' || action.kind === 'revise') {
+      const isPending = pending === action.kind;
+      return (
+        <Button
+          type="button"
+          size="sm"
+          className="c-action-button"
+          aria-busy={isPending}
+          title={isPending ? translateCopy("dashboardpackageactions.opening") : undefined}
+          disabled={disabled || pending !== null}
+          onClick={() => {
+            if (action.kind === 'next_version') {
+              void nextVersion(action.packageRecordId);
+              return;
+            }
+            void revise(action.submissionId);
+          }}
+        >
+          <span>{ACTION_LABELS[action.kind]}</span>
+          {isPending ? <LoadingIcon className="c-action-button__pending" /> : null}
+        </Button>
+      );
+    }
+    return (
+      <Button asChild size="sm">
+        <NavigationLink href={actionHref(action, item)}>
+          {ACTION_LABELS[action.kind]}
+        </NavigationLink>
+      </Button>
+    );
+  }
+
+  return (
+    <>
+      <div className="c-dashboard-row__actions">
+        {primaryAction && !primaryInRejection ? renderPrimary(primaryAction) : null}
+        <ActionMenu disabled={disabled} label={translateCopy("dashboardpackageactions.moreActionsFor", { value1: String(item.displayName || item.slug) })}>
+          {item.latestRelease ? (
+            <ActionMenuItem asChild>
+              <NavigationLink href={packagePageRoute(item.packageId)}>
+                {translateCopy("dashboardpackageactions.viewPublicPage")}</NavigationLink>
+            </ActionMenuItem>
+          ) : (
+            <ActionMenuItem disabled>
+              {translateCopy("dashboardpackageactions.viewPublicPageNotYetPublished")}</ActionMenuItem>
+          )}
+          {nextVersionAction && item.stage === 'published' ? (
+            <ActionMenuItem
+              disabled={disabled || pending !== null}
+              onSelect={() => {
+                void nextVersion(nextVersionAction.packageRecordId);
+              }}
+            >
+              {pending === 'next_version' ? translateCopy("dashboardpackageactions.opening") : translateCopy("dashboardpackageactions.edit")}
+            </ActionMenuItem>
+          ) : null}
+          {createdByProfileId ? (
+            <ActionMenuItem
+              onSelect={(event) => {
+                event.preventDefault();
+                void copyProfileId(createdByProfileId);
+              }}
+            >
+              {translateCopy("dashboardpackageactions.copyCreatorProfileId")}</ActionMenuItem>
+          ) : null}
+          {copied ? <p className="c-menu__note">{translateCopy("dashboardpackageactions.copiedToClipboard")}</p> : null}
+          {showProfileId && createdByProfileId ? (
+            <p className="c-menu__note c-mono">{createdByProfileId}</p>
+          ) : null}
+          {deletable ? (
+            <>
+              <ActionMenuSeparator />
+              <ActionMenuItem
+                className="c-menu__item--danger"
+                onSelect={() => {
+                  setDeleteError(null);
+                  setDeleteOpen(true);
+                }}
+              >
+                {translateCopy("dashboardpackageactions.deleteWork")}</ActionMenuItem>
+            </>
+          ) : null}
+        </ActionMenu>
+        {message ? (
+          <p className="c-dashboard-message c-dashboard-message--error" role="alert">{renderedMessage}</p>
+        ) : null}
+      </div>
+      {rejection ? (
+        <div className="c-dashboard-rejection">
+          <div className="c-dashboard-rejection__head">
+            <span className="c-dashboard-rejection__meta">
+              {translateCopy("dashboardpackageactions.rejectedAt", { value1: formatRelativeTime(rejection.decidedAt, undefined, locale) })}
+              <span className="c-faint"> ({formatAbsoluteTime(rejection.decidedAt, locale)})</span>
+            </span>
+            {primaryAction?.kind === 'revise' ? renderPrimary(primaryAction) : null}
+          </div>
+          <p className="c-dashboard-rejection__reason">{rejection.reasonExcerpt}</p>
+        </div>
+      ) : null}
+      <WorkshopModal open={!disabled && deleteOpen} onOpenChange={setDeleteOpen}>
+        <WorkshopModalContent>
+          <WorkshopOverlayHeader>
+            <WorkshopModalTitle>{translateCopy("deleteWork2")}</WorkshopModalTitle>
+            <WorkshopModalDescription>
+              {translateCopy("dashboardpackageactions.hasNeverBeenPublishedDeletionCannotBeUndoneIts", { value1: item.displayName || item.slug })}</WorkshopModalDescription>
+          </WorkshopOverlayHeader>
+          <WorkshopOverlayBody>
+            <p className="c-dashboard-dialog__id c-mono c-faint">{translateCopy("dashboardpackageactions.packageIdentifier")}{item.packageId}</p>
+            {deleteError ? (
+              <p className="c-dashboard-message c-dashboard-message--error" role="alert">
+                {renderedDeleteError}
+              </p>
+            ) : null}
+          </WorkshopOverlayBody>
+          <WorkshopOverlayFooter>
+            <WorkshopModalClose asChild>
+              <Button type="button" variant="outline">{translateCopy("dashboardpackageactions.cancel")}</Button>
+            </WorkshopModalClose>
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={disabled || pending === 'delete'}
+              onClick={() => void removePackage()}
+            >
+              {pending === 'delete' ? translateCopy("dashboardpackageactions.deleting") : translateCopy("dashboardpackageactions.confirmDeletion")}
+            </Button>
+          </WorkshopOverlayFooter>
+        </WorkshopModalContent>
+      </WorkshopModal>
+    </>
+  );
+}

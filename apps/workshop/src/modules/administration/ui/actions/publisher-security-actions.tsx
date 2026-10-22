@@ -12,38 +12,21 @@ import {
 } from '@daoyuan/ui/native-select';
 import { Textarea } from '@daoyuan/ui/textarea';
 import { useRef, useState } from 'react';
-import { v7 as uuidV7 } from 'uuid';
 
 import {
   workshopPublisherAdminMutationResponseSchemaV1,
   type WorkshopPublisherDetailReadModelV1,
 } from '@/modules/identity/domain';
-import {
-  HighRiskConfirmDialog,
-  presentWorkshopMutationFailure,
-  refreshWorkshopProjection,
-  sendWorkshopMutation,
-} from '@/modules/shell/ui';
+import { HighRiskConfirmDialog } from '@/modules/shell/ui/HighRiskConfirmDialog';
+import { presentWorkshopMutationFailure, sendWorkshopMutation } from '@/modules/shell/ui/client-http';
 
 import {
   buildPublisherAdministrationMutation,
   canonicalizeAdministrationReason,
   publisherAdministrationOperationSchema,
+  type PublisherAdministrationOperation,
 } from './commands';
-import { administrationConflictPresentation } from './administration-conflict-presentation';
-
-type ReusableMutationIdentity = Readonly<{
-  fingerprint: string;
-  mutationId: string;
-}>;
-
-type PublisherAdministrationOperation =
-  | 'status:ban'
-  | 'status:unban'
-  | 'role:grant:moderator'
-  | 'role:revoke:moderator'
-  | 'role:grant:admin'
-  | 'role:revoke:admin';
+import { useAdministrationMutation } from './administration-mutation';
 
 type PreparedPublisherAdministration = Readonly<{
   operation: PublisherAdministrationOperation;
@@ -147,10 +130,10 @@ function PublisherSecurityActionsForm({
   const translateCopy = useTranslations(messages);
   const formRef = useRef<HTMLFormElement>(null);
   const confirmationTriggerRef = useRef<HTMLButtonElement>(null);
-  const reusableIdentity = useRef<ReusableMutationIdentity | null>(null);
+  const mutation = useAdministrationMutation(onReadModelChanged);
+  const { pending } = mutation;
   const [prepared, setPrepared] =
     useState<PreparedPublisherAdministration | null>(null);
-  const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<Readonly<{
     kind: 'error' | 'success';
     text: string;
@@ -186,59 +169,48 @@ function PublisherSecurityActionsForm({
   async function submit(preparedAction: PreparedPublisherAdministration) {
     if (disabled) return;
     const { operation, reason } = preparedAction;
-    const fingerprint = JSON.stringify({
+    setMessage(null);
+    const outcome = await mutation.run({
       operation,
       publisherId: publisher.publisherId,
       reason,
       revision: publisher.securityRevision,
       roles: publisher.roles,
       status: publisher.status,
-    });
-    if (reusableIdentity.current?.fingerprint !== fingerprint) {
-      reusableIdentity.current = { fingerprint, mutationId: uuidV7() };
-    }
-
-    setPending(true);
-    setMessage(null);
-    try {
-      const mutation = buildPublisherAdministrationMutation({
-        mutationId: reusableIdentity.current.mutationId,
+    }, (mutationId) => sendWorkshopMutation({
+      ...buildPublisherAdministrationMutation({
+        mutationId,
         operation,
         publisher,
         reason,
-      });
-      await sendWorkshopMutation({
-        ...mutation,
-        operationLabel: translateCopy("publishersecurityactionsform.publisherStateOrPermissionChange"),
-        responseSchema: workshopPublisherAdminMutationResponseSchemaV1,
-      });
-      reusableIdentity.current = null;
-      setPrepared(null);
-      formRef.current?.reset();
-      const refreshed = await refreshWorkshopProjection(onReadModelChanged);
-      setMessage(refreshed
-        ? { kind: 'success', text: translateCopy("publishersecurityactionsform.actionRecordedCurrentStateRefreshed") }
-        : {
-            kind: 'error',
-            text: translateCopy("publishersecurityactionsform.actionRecordedButTheLatestAccountStateCouldNot"),
-          });
-    } catch (error) {
-      setPrepared(null);
-      const conflict = administrationConflictPresentation(error, locale);
-      setMessage({
-        kind: 'error',
-        text: conflict !== null
-          ? conflict.message
-          : presentWorkshopMutationFailure(
-              error,
-              translateCopy("publishersecurityactionsform.theActionDidNotCompleteCheckTheReasonAnd"),
-            ),
-      });
-      if (conflict !== null) {
-        await refreshWorkshopProjection(onReadModelChanged);
-      }
-    } finally {
-      setPending(false);
+      }),
+      operationLabel: translateCopy("publishersecurityactionsform.publisherStateOrPermissionChange"),
+      responseSchema: workshopPublisherAdminMutationResponseSchemaV1,
+    }));
+    if (outcome.status === 'ignored') return;
+    setPrepared(null);
+    switch (outcome.status) {
+      case 'committed':
+        formRef.current?.reset();
+        setMessage(await outcome.reloaded
+          ? { kind: 'success', text: translateCopy("publishersecurityactionsform.actionRecordedCurrentStateRefreshed") }
+          : {
+              kind: 'error',
+              text: translateCopy("publishersecurityactionsform.actionRecordedButTheLatestAccountStateCouldNot"),
+            });
+        return;
+      case 'reconciling':
+        setMessage({ kind: 'error', text: outcome.message });
+        return;
+      case 'failed':
+        setMessage({
+          kind: 'error',
+          text: presentWorkshopMutationFailure(
+            outcome.error,
+            translateCopy("publishersecurityactionsform.theActionDidNotCompleteCheckTheReasonAnd"),
+          ),
+        });
+        return;
     }
   }
 

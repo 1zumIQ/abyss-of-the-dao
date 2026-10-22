@@ -14,7 +14,7 @@ import { decodeSourceRegexScripts } from '@daoyuan/catalog-data/source-json';
 import { getOwnRecordValue, setOwnRecordValue } from '../own-record';
 
 export const PORTRAIT_TYPES = ['default', 'female', 'special'] as const;
-export type PortraitType = (typeof PORTRAIT_TYPES)[number];
+type PortraitType = (typeof PORTRAIT_TYPES)[number];
 
 export type SourcePortraitMap = Record<string, string[]>;
 export type SourcePortraits = Record<PortraitType, SourcePortraitMap>;
@@ -22,7 +22,7 @@ export type SourcePortraitOverrideMap = Record<string, string[] | null>;
 export type SourcePortraitOverrides = Partial<Record<PortraitType, SourcePortraitOverrideMap>>;
 export type SourcePortraitHistory = Partial<Record<PortraitType, SourcePortraitMap>>;
 
-export type SourceImage = ImageV2;
+type SourceImage = ImageV2;
 export type SourceImageMap = Record<string, SourceImage[]>;
 export type SourceImageEntityType = 'character' | 'sect';
 export type SourceImageDomains = Readonly<Record<SourceImageEntityType, SourceImageMap>>;
@@ -52,7 +52,7 @@ function isAbsoluteHttpUrl(value: string): boolean {
   });
 }
 
-export function parsePortraitUrl(value: unknown, label: string): string {
+function parsePortraitUrl(value: unknown, label: string): string {
   if (typeof value !== 'string') {
     throw new Error(`${label} must be a string`);
   }
@@ -87,7 +87,7 @@ export function parsePortraitUrlArray(value: unknown, label: string): string[] {
   return urls;
 }
 
-export function parseDelimitedPortraitUrls(value: unknown, label: string): string[] {
+function parseDelimitedPortraitUrls(value: unknown, label: string): string[] {
   if (typeof value !== 'string') {
     throw new Error(`${label} must be a string`);
   }
@@ -133,7 +133,7 @@ export function characterImagesFromIndex(index: ImageIndexV2): SourceImageMap {
   );
 }
 
-export function sectImagesFromIndex(index: ImageIndexV2): SourceImageMap {
+function sectImagesFromIndex(index: ImageIndexV2): SourceImageMap {
   return Object.fromEntries(
     Object.entries(index.data.entities)
       .filter(([, entity]) => entity.type === 'sect')

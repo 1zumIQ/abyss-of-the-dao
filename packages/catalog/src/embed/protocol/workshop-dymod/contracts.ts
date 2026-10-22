@@ -5,7 +5,7 @@ import { openingPresetContentMapSchema } from '@daoyuan/catalog/opening/contract
 
 import { imageSchemaV2 } from '@daoyuan/catalog/images';
 import { workshopPackageTagsSchema } from '../workshop-package-tags';
-import { workshopTavernArtifactIdentitySchemaV1 } from '../workshop-tavern';
+import { workshopTavernArtifactIdentitySchemaV1 } from '../workshop-tavern/contracts';
 import {
   parseWorkshopDymodReleaseAssetPathnameV1,
   workshopDymodReleaseAssetPathnameSchemaV1,
@@ -30,7 +30,6 @@ export const workshopDymodAssetIdSchemaV1 = z.string().regex(
   /^asset_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u,
 );
 
-export const WORKSHOP_DYMOD_SCHEMA_VERSION = 2 as const;
 export const WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_DYMOD_SIGNATURE_CONTEXT =
   'daoyuan.workshop.dymod' as const;
@@ -122,6 +121,7 @@ export const workshopDymodWorldbookEntitySchemaV1 = z.strictObject({
   images: z.array(imageSchemaV2),
 });
 
+/** @alias Character entries share the worldbook entity shape. */
 export const workshopDymodCharacterEntrySchemaV1 =
   workshopDymodWorldbookEntitySchemaV1;
 
@@ -443,7 +443,6 @@ export const workshopReleaseDocumentSchemaV2 = z.strictObject({
   ordering: workshopReleaseDocumentBaseSchemaV1.shape.ordering.extend({ openingPresetOrder: z.array(workshopDymodEntryIdSchemaV1) }),
 }).superRefine(validateReleaseDocumentRefinementInput).superRefine(validateOpeningContent);
 export const workshopReleaseDocumentPersistedSchema = z.union([workshopReleaseDocumentSchemaV1, workshopReleaseDocumentSchemaV2]);
-export type WorkshopDymodManifestV2 = z.infer<typeof workshopDymodManifestSchemaV2>;
 export type WorkshopDymodManifestWire = z.infer<typeof workshopDymodManifestWireSchema>;
 export type WorkshopReleaseDocumentV2 = z.infer<typeof workshopReleaseDocumentSchemaV2>;
 export function normalizeWorkshopReleaseDocument(document: z.infer<typeof workshopReleaseDocumentPersistedSchema>): WorkshopReleaseDocumentV2 {
@@ -479,9 +478,6 @@ export const workshopDymodPublicKeyRegistryEnvelopeSchemaV1 = z.strictObject({
   }),
 });
 
-export type WorkshopDymodManifestV1 = z.infer<
-  typeof workshopDymodManifestSchemaV1
->;
 export type WorkshopDymodWorldbookEntryV1 = z.infer<
   typeof workshopDymodWorldbookEntrySchemaV1
 >;
@@ -490,9 +486,6 @@ export type WorkshopDymodWorldbookEntityV1 = z.infer<
 >;
 export type WorkshopDymodRegexEntryV1 = z.infer<
   typeof workshopDymodRegexEntrySchemaV1
->;
-export type WorkshopReleaseDocumentV1 = z.infer<
-  typeof workshopReleaseDocumentSchemaV1
 >;
 export type WorkshopReleaseDocument = WorkshopReleaseDocumentV2;
 export type WorkshopDymodPublicKeyRegistryEnvelopeV1 = z.infer<

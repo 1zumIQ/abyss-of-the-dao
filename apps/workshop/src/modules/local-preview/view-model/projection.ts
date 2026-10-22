@@ -1,0 +1,698 @@
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+
+import {
+  analyzeLocalPreviewHistoricalRelationsV1,
+  createLocalPreviewDiffV1,
+  createLocalPreviewProposalStateV1,
+  deepFreezeLocalPreviewValue,
+  evaluateLocalPreviewVerdictV1,
+  hasLocalPreviewPackageWorkspaceChangesV1,
+  isLocalSnapshotCoverageComplete,
+  isLocalPreviewRepairAvailableV1,
+  isLocalPreviewVerdictApplicableV1,
+  localPreviewProposalVisibleStateEqualV1,
+  rebaseLocalPreviewExactReleaseV1,
+  type HydratedReleaseDocumentClosureV1,
+  type LocalPreviewActualStateV1,
+  type LocalPreviewDiffV1,
+  type LocalPreviewPackageContentInventoryV1,
+  type LocalPreviewProposalStateV1,
+  type LocalPreviewProposedPackageV1,
+  type LocalPreviewResolutionReasonV1,
+  type LocalPreviewVerdictDiagnosticCode,
+  type LocalPreviewVerdictResultV1,
+  type VerifiedPinnedRegistryIndexV1,
+} from '@/modules/local-preview/domain';
+
+import {
+  localPreviewProjectionSchemaV1,
+  type LocalPreviewPackageSelectionViewModelV1,
+  type LocalPreviewProjectionV1,
+  type LocalPreviewTavernApplyCapabilityV1,
+} from './contracts';
+import {
+  createLocalPreviewDiagnosticOverlayViewModelV1,
+  type LocalPreviewDiagnosticEvidenceV1,
+} from './diagnostic-overlay';
+import {
+  createLocalPreviewGraphViewModelV1,
+  type LocalPreviewGraphViewModelV1,
+} from './graph';
+import {
+  freezeLocalPreviewViewModel,
+  localPreviewViewModelNodeId,
+  uniqueSortedViewModelText,
+} from './shared';
+import type { LocalPreviewClosureUsageV1 } from '@/modules/local-preview/domain';
+
+import { assertLocalPreviewViewModelProfileV1 } from './profile';
+import {
+  createLocalPreviewResolutionExplanationsV1,
+  type LocalPreviewResolutionExplanationV1,
+} from './resolution-explanations';
+import { createLocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
+
+export {
+  createEmptyLocalPreviewProjectionV1,
+} from './empty-projection';
+
+type LocalPreviewDirectPackageIntentV1 =
+  | Readonly<{ operation: 'add-unlocked'; version: null }>
+  | Readonly<{ operation: 'pin'; version: string }>
+  | Readonly<{ operation: 'remove'; version: null }>;
+
+type LocalPreviewProjectionInputV1 = Readonly<{
+  registryIndex: VerifiedPinnedRegistryIndexV1 | null;
+  actual: LocalPreviewActualStateV1 | null;
+  /** Worker-owned direct edits; omitted before actual-state verification. */
+  proposalState?: LocalPreviewProposalStateV1 | null;
+  closure: HydratedReleaseDocumentClosureV1 | null;
+  packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>;
+  packageIntents: ReadonlyMap<string, LocalPreviewDirectPackageIntentV1>;
+  sessionRevision: number;
+  checking: boolean;
+  readOnly: boolean;
+  /** Null for ordinary files; an empty array is a real uninstalled Tavern capture. */
+  tavernInstallationPackageIds: readonly string[] | null;
+  /** Worker-owned preflight against the complete Tavern source-plan owner. */
+  tavernSourcePlanReady: boolean;
+  missingActualReason: 'pending-card-context' | 'network-incomplete';
+}>;
+
+function sameTextList(left: readonly string[], right: readonly string[]): boolean {
+  return left.length === right.length
+    && left.every((value, index) => value === right[index]);
+}
+
+function hasBlockingActualDiagnostic(actual: LocalPreviewActualStateV1): boolean {
+  return [
+    ...actual.diagnostics,
+    ...actual.components.flatMap(({ diagnostics }) => diagnostics),
+    ...actual.packages.flatMap(({ diagnostics }) => diagnostics),
+  ].some(({ effect }) => effect === 'blocking');
+}
+
+function createTavernApplyCapability(
+  input: LocalPreviewProjectionInputV1,
+  verdict: LocalPreviewVerdictResultV1,
+): LocalPreviewTavernApplyCapabilityV1 {
+  if (input.readOnly || input.tavernInstallationPackageIds === null) return null;
+  if (isLocalPreviewVerdictApplicableV1(verdict)) {
+    return input.tavernSourcePlanReady
+      ? Object.freeze({ mode: 'source-target' })
+      : null;
+  }
+
+  const actual = input.actual;
+  if (
+    actual?.cardContext !== 'unsupported-card'
+    || hasBlockingActualDiagnostic(actual)
+    || input.packageIntents.size === 0
+    || [...input.packageContent.values()].some(
+      hasLocalPreviewPackageWorkspaceChangesV1,
+    )
+    || [...input.packageIntents.values()].some(
+      ({ operation }) => operation !== 'remove',
+    )
+  ) return null;
+
+  const removePackageIds = [...input.packageIntents.keys()].sort(
+    compareUtf16CodeUnits,
+  );
+  const actualPackageIds = new Set(actual.packages.map(({ id }) => id));
+  const installedPackageIds = new Set(input.tavernInstallationPackageIds);
+  if (removePackageIds.some((packageId) => (
+    !actualPackageIds.has(packageId) || !installedPackageIds.has(packageId)
+  ))) return null;
+
+  const baseline = createLocalPreviewProposalStateV1(actual);
+  const direct = input.proposalState ?? baseline;
+  if (
+    direct.actual !== actual
+    || !localPreviewProposalVisibleStateEqualV1(direct, baseline)
+    || !sameTextList(direct.componentExclusions, baseline.componentExclusions)
+  ) return null;
+
+  return Object.freeze({
+    mode: 'package-removal',
+    removePackageIds,
+  });
+}
+
+function createPackageSelections(
+  state: LocalPreviewProposalStateV1,
+  packageIntents: LocalPreviewProjectionInputV1['packageIntents'],
+): readonly LocalPreviewPackageSelectionViewModelV1[] {
+  const actualPackages = new Map(
+    state.actual?.packages.map((pkg) => [pkg.id, pkg] as const) ?? [],
+  );
+  const proposedPackages = new Map(
+    state.packages.map((pkg) => [pkg.id, pkg] as const),
+  );
+  const hardPins = new Set(state.hardPins.map(({ packageId }) => packageId));
+  const packageIds = [...new Set([
+    ...actualPackages.keys(),
+    ...proposedPackages.keys(),
+    ...packageIntents.keys(),
+  ])].sort(compareUtf16CodeUnits);
+  assertLocalPreviewViewModelProfileV1('packageSelections', packageIds.length);
+
+  return packageIds.map((packageId) => {
+    const actual = actualPackages.get(packageId);
+    const proposed = proposedPackages.get(packageId);
+    const intent = packageIntents.get(packageId);
+    return {
+      packageId,
+      actualVersion: actual?.selectedRelease?.version ?? null,
+      proposedVersion: proposed?.version ?? null,
+      actual: actual !== undefined,
+      proposed: proposed !== undefined,
+      hardPinned: hardPins.has(packageId),
+      intent: intent ? { ...intent } : null,
+    };
+  });
+}
+
+function packageType(packageId: string): 'dlc' | 'mod' {
+  return packageId.startsWith('dlc:') ? 'dlc' : 'mod';
+}
+
+function releaseKey(packageId: string, version: string): string {
+  return `${packageId}\u0000${version}`;
+}
+
+function proposedPackageForPin(
+  current: LocalPreviewProposedPackageV1 | null,
+  packageId: string,
+  version: string,
+  registryIndex: VerifiedPinnedRegistryIndexV1,
+  closure: HydratedReleaseDocumentClosureV1 | null,
+  actualPackageIds: ReadonlySet<string>,
+  regexExecution: LocalPreviewActualStateV1['regexExecution'],
+): LocalPreviewProposedPackageV1 {
+  const registryPackage = registryIndex.current.packages.find(
+    (candidate) => candidate.packageId === packageId,
+  );
+  if (
+    !registryPackage
+    || registryPackage.availability !== 'available'
+  ) {
+    throw new TypeError('Direct package intent does not exist in the pinned Registry Index');
+  }
+  const release = registryPackage.releases.find(
+    (candidate) => candidate.version === version,
+  );
+  if (!release) {
+    throw new TypeError('Direct package intent does not exist in the pinned Registry Index');
+  }
+
+  const hydrated = closure?.releases.find((candidate) => (
+    candidate.packageId === packageId && candidate.version === version
+  ));
+  const artifactSha256 = release.artifact.sha256;
+  const provenance = actualPackageIds.has(packageId) ? 'actual' as const : 'user' as const;
+  if (hydrated) {
+    const migrated = rebaseLocalPreviewExactReleaseV1(
+      current,
+      {
+        packageId,
+        packageType: packageType(packageId),
+        version,
+        artifactSha256,
+        entries: Object.entries(hydrated.document.entries).map(([entryId, entry]) => ({
+          entryId,
+          kind: entry.type,
+          defaultEnabled: entry.defaultEnabled,
+        })),
+      },
+      regexExecution,
+    );
+    return Object.freeze({
+      ...migrated,
+      availability: release.availability,
+      installationOwnership: 'manual',
+      provenance,
+    });
+  }
+
+  return Object.freeze({
+    kind: 'package',
+    id: packageId,
+    packageType: packageType(packageId),
+    version,
+    artifactSha256,
+    availability: release.availability,
+    installationOwnership: 'manual',
+    // Until the exact ReleaseDocument is verified, retain only already known
+    // switches. This prevents a version choice from inventing entry defaults.
+    entries: current?.entries ?? Object.freeze([]),
+    provenance,
+  });
+}
+
+function createDirectProposalState(
+  input: LocalPreviewProjectionInputV1,
+): LocalPreviewProposalStateV1 {
+  const base = input.proposalState ?? createLocalPreviewProposalStateV1(input.actual);
+  if (base.actual !== input.actual) {
+    throw new TypeError('Proposal must belong to the current actual state');
+  }
+  const actualPackageIds = new Set(input.actual?.packages.map(({ id }) => id) ?? []);
+  const packagesById = new Map(base.packages.map((pkg) => [pkg.id, pkg] as const));
+  const hardPins = new Map(base.hardPins.map(({ packageId, version }) => (
+    [packageId, version] as const
+  )));
+  const hardExclusions = new Set(base.hardExclusions);
+
+  for (const [packageId, intent] of [...input.packageIntents]
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right))) {
+    if (intent.operation === 'remove') {
+      packagesById.delete(packageId);
+      hardPins.delete(packageId);
+      hardExclusions.add(packageId);
+      continue;
+    }
+    if (intent.operation === 'pin') {
+      if (intent.version === null || input.registryIndex === null) {
+        throw new TypeError('An exact package intent requires the pinned Registry Index');
+      }
+      packagesById.set(packageId, proposedPackageForPin(
+        packagesById.get(packageId) ?? null,
+        packageId,
+        intent.version,
+        input.registryIndex,
+        input.closure,
+        actualPackageIds,
+        input.actual?.regexExecution ?? null,
+      ));
+      hardPins.set(packageId, intent.version);
+      hardExclusions.delete(packageId);
+      continue;
+    }
+    if (!packagesById.has(packageId)) {
+      packagesById.set(packageId, Object.freeze({
+        kind: 'package',
+        id: packageId,
+        packageType: packageType(packageId),
+        version: null,
+        artifactSha256: null,
+        availability: 'unresolved',
+        installationOwnership: 'manual',
+        entries: Object.freeze([]),
+        provenance: 'user',
+      }));
+    }
+  }
+
+  return deepFreezeLocalPreviewValue({
+    actual: input.actual,
+    components: base.components,
+    packages: [...packagesById.values()],
+    hardPins: [...hardPins].sort(([left], [right]) => (
+      compareUtf16CodeUnits(left, right)
+    )).map(([packageId, version]) => ({ packageId, version })),
+    hardExclusions: [...hardExclusions].sort(compareUtf16CodeUnits),
+    componentExclusions: base.componentExclusions,
+    resolution: base.resolution,
+    sessionRevision: Math.max(input.sessionRevision, base.sessionRevision),
+    usedActionIds: base.usedActionIds,
+    undoStack: base.undoStack,
+  }) as LocalPreviewProposalStateV1;
+}
+
+/**
+ * Returns the exact proposal used by the projection so Worker mutations and
+ * React views cannot drift into separate interpretations of direct intents.
+ */
+export function createLocalPreviewEffectiveProposalStateV1(
+  input: LocalPreviewProjectionInputV1,
+): LocalPreviewProposalStateV1 {
+  return createDirectProposalState(input);
+}
+
+/** Entry changes are meaningful only after the exact release was authenticated. */
+function removeUnverifiedEntryChanges(
+  diff: LocalPreviewDiffV1,
+  closure: HydratedReleaseDocumentClosureV1 | null,
+): LocalPreviewDiffV1 {
+  const hydrated = new Set((closure?.releases ?? []).map(({ packageId, version }) => (
+    releaseKey(packageId, version)
+  )));
+  const nodes = diff.nodes.map((node) => {
+    if (
+      node.kind !== 'package'
+      || node.change === 'unchanged'
+      || (
+        node.afterVersion !== null
+        && hydrated.has(releaseKey(node.id, node.afterVersion))
+      )
+    ) {
+      return node;
+    }
+    return Object.freeze({ ...node, entries: Object.freeze([]) });
+  });
+  return deepFreezeLocalPreviewValue({
+    nodes,
+    summary: {
+      ...diff.summary,
+      changedEntries: nodes.reduce((count, node) => count + node.entries.filter(
+        ({ change }) => change !== 'unchanged',
+      ).length, 0),
+    },
+  }) as LocalPreviewDiffV1;
+}
+
+function contentAndScopeDiagnostics(
+  state: LocalPreviewProposalStateV1,
+  packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>,
+): readonly Readonly<{
+  code: 'MODIFIED_LOCAL_CONTENT' | 'EXTERNAL_SCOPE_UNVERIFIED';
+}>[] {
+  const diagnostics: Array<Readonly<{
+    code: 'MODIFIED_LOCAL_CONTENT' | 'EXTERNAL_SCOPE_UNVERIFIED';
+  }>> = [];
+  if ([...packageContent.values()].some(({ entries }) => entries.some((entry) => (
+    entry.proposedContentStatus === 'modified-package-content'
+  )))) {
+    diagnostics.push(Object.freeze({ code: 'MODIFIED_LOCAL_CONTENT' }));
+  }
+  if (
+    state.actual
+    && !isLocalSnapshotCoverageComplete(state.actual.coverage)
+  ) {
+    diagnostics.push(Object.freeze({ code: 'EXTERNAL_SCOPE_UNVERIFIED' }));
+  }
+  return Object.freeze(diagnostics);
+}
+
+function targetEvidenceComplete(
+  state: LocalPreviewProposalStateV1,
+  closure: HydratedReleaseDocumentClosureV1 | null,
+): boolean {
+  if (state.resolution.status === 'unsatisfiable') return true;
+  if (state.resolution.status === 'incomplete') return false;
+  if (state.resolution.status === 'unchecked') {
+    if (state.actual?.closureStatus !== 'complete') return false;
+    const actual = new Map(state.actual.packages.map((pkg) => (
+      [pkg.id, pkg.selectedRelease] as const
+    )));
+    return actual.size === state.packages.length
+      && state.packages.every((pkg) => {
+        const release = actual.get(pkg.id);
+        return release !== undefined
+          && release !== null
+          && pkg.version === release.version
+          && pkg.artifactSha256 === release.artifactSha256;
+      });
+  }
+  const hydrated = new Set((closure?.releases ?? []).map(({ packageId, version }) => (
+    releaseKey(packageId, version)
+  )));
+  return state.packages.every((pkg) => (
+    pkg.version !== null
+    && pkg.availability === 'available'
+    && hydrated.has(releaseKey(pkg.id, pkg.version))
+  ));
+}
+
+function proposalVerdict(
+  state: LocalPreviewProposalStateV1,
+  input: Pick<
+    LocalPreviewProjectionInputV1,
+    | 'checking'
+    | 'readOnly'
+    | 'missingActualReason'
+    | 'registryIndex'
+    | 'closure'
+    | 'packageContent'
+    | 'tavernInstallationPackageIds'
+    | 'tavernSourcePlanReady'
+  >,
+): LocalPreviewVerdictResultV1 {
+  const historicalDiagnostics = input.registryIndex
+    ? analyzeLocalPreviewHistoricalRelationsV1({
+        state,
+        registryIndex: input.registryIndex,
+      }).proposed.diagnosticCodes.map((code) => ({ code }))
+    : [];
+  if (input.checking) {
+    return evaluateLocalPreviewVerdictV1({
+      state,
+      phase: 'checking',
+      closureComplete: false,
+      diagnostics: historicalDiagnostics,
+    });
+  }
+  if (input.readOnly) {
+    return evaluateLocalPreviewVerdictV1({
+      state,
+      phase: 'snapshot-expired',
+      closureComplete: false,
+      diagnostics: historicalDiagnostics,
+    });
+  }
+  if (
+    state.actual === null
+    && input.missingActualReason === 'network-incomplete'
+  ) {
+    return evaluateLocalPreviewVerdictV1({
+      state,
+      phase: 'network-incomplete',
+      closureComplete: false,
+      diagnostics: historicalDiagnostics,
+    });
+  }
+  if (
+    state.actual === null
+    || state.actual.cardContext === 'unsupported-card'
+    || state.actual.diagnostics.some(({ code }) => (
+      code === 'PACKAGE_RELEASE_NOT_IN_SNAPSHOT'
+    ))
+  ) {
+    return evaluateLocalPreviewVerdictV1({
+      state,
+      phase: 'complete',
+      closureComplete: false,
+      diagnostics: historicalDiagnostics,
+    });
+  }
+  const closureComplete = targetEvidenceComplete(state, input.closure);
+  const diagnostics = [
+    ...historicalDiagnostics,
+    ...contentAndScopeDiagnostics(state, input.packageContent),
+  ];
+  const verdict = evaluateLocalPreviewVerdictV1({
+    state,
+    phase: 'complete',
+    closureComplete,
+    diagnostics,
+  });
+  // Hydrated Tavern evidence that the source-plan owner rejects withholds
+  // apply, so the verdict must say so instead of reporting checks passed.
+  if (
+    !isLocalPreviewVerdictApplicableV1(verdict)
+    || input.tavernInstallationPackageIds === null
+    || input.closure === null
+    || input.tavernSourcePlanReady
+  ) return verdict;
+  return evaluateLocalPreviewVerdictV1({
+    state,
+    phase: 'complete',
+    closureComplete,
+    diagnostics: [
+      ...diagnostics,
+      { code: 'TAVERN_APPLY_SOURCE_UNVERIFIED' },
+    ],
+  });
+}
+
+function reasonNodeId(nodeId: string): string {
+  return localPreviewViewModelNodeId(
+    nodeId.startsWith('dlc:') || nodeId.startsWith('mod:')
+      ? 'package'
+      : 'component',
+    nodeId,
+  );
+}
+
+function reasonNodeIds(reason: LocalPreviewResolutionReasonV1): readonly string[] {
+  if (reason.kind === 'dependency-cycle') return reason.nodeIds.map(reasonNodeId);
+  if (reason.kind === 'dependency' || reason.kind === 'conflict') {
+    return [reasonNodeId(reason.sourceNodeId), reasonNodeId(reason.targetNodeId)];
+  }
+  return [reasonNodeId(reason.nodeId)];
+}
+
+function evidenceForReasons(
+  reasons: readonly LocalPreviewResolutionReasonV1[],
+  diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[],
+  graph: LocalPreviewGraphViewModelV1,
+  explanations: readonly LocalPreviewResolutionExplanationV1[],
+): LocalPreviewDiagnosticEvidenceV1 {
+  const nodeIds = new Set(reasons.flatMap(reasonNodeIds));
+  const edgeIds = new Set<string>();
+  const unresolvedRelationIds = new Set<string>();
+  for (const reason of reasons) {
+    if (reason.kind !== 'dependency' && reason.kind !== 'conflict') continue;
+    const source = reasonNodeId(reason.sourceNodeId);
+    const target = reasonNodeId(reason.targetNodeId);
+    for (const edge of graph.edges) {
+      const matches = reason.kind === 'dependency'
+        ? edge.kind === 'dependency'
+          && edge.sourceNodeId === source
+          && edge.targetNodeId === target
+        : edge.kind === 'conflict'
+          && new Set([edge.sourceNodeId, edge.targetNodeId]).has(source)
+          && new Set([edge.sourceNodeId, edge.targetNodeId]).has(target);
+      if (matches) edgeIds.add(edge.edgeId);
+    }
+    for (const relation of graph.unresolvedRelations) {
+      if (
+        relation.kind === reason.kind
+        && relation.declaredByNodeId === source
+        && relation.targetNodeId === target
+      ) {
+        unresolvedRelationIds.add(relation.relationId);
+      }
+    }
+  }
+  return Object.freeze({
+    diagnosticCodes,
+    nodeIds: uniqueSortedViewModelText(nodeIds),
+    edgeIds: uniqueSortedViewModelText(edgeIds),
+    unresolvedRelationIds: uniqueSortedViewModelText(unresolvedRelationIds),
+    explanations,
+  });
+}
+
+function resolutionEvidenceForState(
+  state: LocalPreviewProposalStateV1,
+  graph: LocalPreviewGraphViewModelV1,
+  registryIndex: VerifiedPinnedRegistryIndexV1 | null,
+): LocalPreviewDiagnosticEvidenceV1 | null {
+  if (state.resolution.status !== 'unsatisfiable') {
+    return null;
+  }
+  return evidenceForReasons(
+    state.resolution.reasons,
+    state.resolution.diagnosticCodes as readonly LocalPreviewVerdictDiagnosticCode[],
+    graph,
+    createLocalPreviewResolutionExplanationsV1({
+      reasons: state.resolution.reasons,
+      hardPins: state.hardPins,
+      hardExclusions: state.hardExclusions,
+      componentExclusions: state.componentExclusions,
+      registryIndex,
+    }),
+  );
+}
+
+function minimumConflictForState(
+  state: LocalPreviewProposalStateV1,
+  graph: LocalPreviewGraphViewModelV1,
+): LocalPreviewDiagnosticEvidenceV1 | null {
+  if (state.resolution.status !== 'unsatisfiable') {
+    return null;
+  }
+  const conflictReasons = state.resolution.reasons.filter((reason) => (
+    reason.kind === 'conflict'
+  ));
+  if (conflictReasons.length === 0) return null;
+  return evidenceForReasons(
+    conflictReasons,
+    state.resolution.diagnosticCodes.filter((code) => (
+      code === 'DEPENDENCY_CONFLICT'
+    )) as readonly LocalPreviewVerdictDiagnosticCode[],
+    graph,
+    Object.freeze([]),
+  );
+}
+
+function assembleProjection(
+  kind: LocalPreviewProjectionV1['kind'],
+  state: LocalPreviewProposalStateV1,
+  diff: LocalPreviewDiffV1,
+  verdict: LocalPreviewVerdictResultV1,
+  registryIndex: VerifiedPinnedRegistryIndexV1 | null,
+  packageIntents: LocalPreviewProjectionInputV1['packageIntents'],
+  readOnly: boolean,
+  tavernApply: LocalPreviewTavernApplyCapabilityV1,
+  packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>,
+  closureUsage: LocalPreviewClosureUsageV1 | null,
+): LocalPreviewProjectionV1 {
+  const graph = createLocalPreviewGraphViewModelV1({
+    state,
+    diff,
+    verdict,
+    readOnly,
+    registryIndex,
+    packageContent,
+  });
+  const diagnosticEvidence = resolutionEvidenceForState(
+    state,
+    graph,
+    registryIndex,
+  );
+  const minimumConflict = minimumConflictForState(state, graph);
+  const projection = localPreviewProjectionSchemaV1.parse({
+    kind,
+    closure: closureUsage === null ? null : { ...closureUsage },
+    packages: createPackageSelections(state, packageIntents),
+    capabilities: {
+      repair: isLocalPreviewRepairAvailableV1({ state, verdict, readOnly }),
+      tavernApply,
+    },
+    graph,
+    diff: createLocalPreviewUnifiedDiffViewModelV1({
+      diff,
+      graph,
+      registryIndex,
+      packageContent,
+    }),
+    overlay: createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph,
+      verdict,
+      actualDiagnostics: state.actual?.diagnostics,
+      diagnosticEvidence,
+      minimumConflict,
+    }),
+  });
+  return freezeLocalPreviewViewModel(projection) as LocalPreviewProjectionV1;
+}
+
+export function createLocalPreviewProjectionV1(
+  input: LocalPreviewProjectionInputV1,
+): LocalPreviewProjectionV1 {
+  const state = createLocalPreviewEffectiveProposalStateV1(input);
+  const diff = removeUnverifiedEntryChanges(
+    createLocalPreviewDiffV1(state),
+    input.closure,
+  );
+  const hasDirectChanges = Object.values(diff.summary).some((count) => count > 0);
+  const verdict = proposalVerdict(state, input);
+  const kind: LocalPreviewProjectionV1['kind'] = verdict.status === 'verdict'
+    ? 'resolved'
+    : input.packageIntents.size > 0 || hasDirectChanges
+      ? 'intent-overlay'
+    : input.actual === null
+      ? 'empty'
+      : 'actual-only';
+  return assembleProjection(
+    kind,
+    state,
+    diff,
+    verdict,
+    input.registryIndex,
+    input.packageIntents,
+    input.readOnly,
+    createTavernApplyCapability(input, verdict),
+    input.packageContent,
+    input.closure === null
+      ? null
+      : Object.freeze({
+          releases: input.closure.usage.releases,
+          entries: input.closure.usage.entries,
+          releaseDocumentBytes: input.closure.usage.releaseDocumentBytes,
+        }),
+  );
+}

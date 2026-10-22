@@ -15,7 +15,7 @@ export type TavernFixture = {
 
 export type ScriptButtonFixture = Readonly<{ name: string; visible: boolean }>;
 
-export type SlashCommandFixture = Readonly<{
+type SlashCommandFixture = Readonly<{
   name: string;
   callback(): unknown;
   helpString: string;
@@ -48,7 +48,7 @@ export async function installWorkshopBootstrap(
 }
 
 /** Installs business/helper fixtures in a runner without changing host geometry. */
-export async function installWorkshopBootstrapInDocument({
+async function installWorkshopBootstrapInDocument({
   bundleUrl,
   waitForPublicApiBeforeLoad,
   newRunner,

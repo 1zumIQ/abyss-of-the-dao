@@ -1,7 +1,4 @@
-import { access, readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
-import { resolve } from 'node:path';
-import { z } from 'zod';
+import { readFile } from 'node:fs/promises';
 import {
   workshopExactReleasePagePath,
   workshopModalEntryEmbedPath,
@@ -19,17 +16,8 @@ import {
   PUBLIC_ROUTE_MISSING_PACKAGE_ID,
   PUBLIC_ROUTE_MISSING_PUBLISHER_ID,
   PUBLIC_ROUTE_MISSING_RELEASE_VERSION,
-  startPublicRouteRegistryFixture,
 } from './public-route-registry-fixture';
-import {
-  startWorkshopProductionServer,
-  stopWorkshopProductionServer,
-} from './public-route-production-server';
 
-const BUILD_ID = fileURLToPath(new URL('../../.next/BUILD_ID', import.meta.url));
-const CONFIGURATIONS_META = fileURLToPath(
-  new URL('../../.next/server/app/workshop/configurations.meta', import.meta.url),
-);
 const HOST = '127.0.0.1';
 const REQUEST_DEADLINE_MILLISECONDS = 5_000;
 const CONFIGURATIONS_PATH = '/workshop/configurations';
@@ -81,11 +69,6 @@ type ProbeResult = Readonly<{
   }>;
 }>;
 
-const nextPrerenderMetadataSchema = z.object({
-  status: z.number().int().min(100).max(599).optional(),
-  headers: z.record(z.string(), z.string()),
-}).passthrough();
-
 function assertHttp(
   condition: boolean,
   message: string,
@@ -95,20 +78,6 @@ function assertHttp(
 
 function containsMetaRefresh(body: string): boolean {
   return /<meta\b[^>]*\bhttp-equiv=(?:"refresh"|'refresh'|refresh)/iu.test(body);
-}
-
-async function verifyConfigurationsPrerenderMetadata(): Promise<void> {
-  const metadata = nextPrerenderMetadataSchema.parse(
-    JSON.parse(await readFile(CONFIGURATIONS_META, 'utf8')) as unknown,
-  );
-  assertHttp(
-    metadata.status === undefined || metadata.status === 200,
-    `Expected the configurations prerender to be successful, received ${metadata.status}`,
-  );
-  assertHttp(
-    metadata.headers['x-nextjs-prerender'] === '1',
-    'Expected the configurations route to retain its static prerender',
-  );
 }
 
 async function probeNotFound(
@@ -242,7 +211,7 @@ export async function verifyWorkshopPublicRouteSemantics(
   });
 }
 
-type CacheHeader = 'x-nextjs-cache' | 'x-vinext-cache';
+type CacheHeader = 'x-vinext-cache';
 
 async function verifySharedResponses(
   origin: URL,
@@ -346,108 +315,4 @@ export async function verifyDisabledWorkshopResponse(origin: URL): Promise<numbe
     assertHttp((await document.text()) === '', `Disabled Workshop returned ${filename} content`);
   }
   return response.status;
-}
-
-async function verifyDisabledWorkshopGate(
-  fixture: Awaited<ReturnType<typeof startPublicRouteRegistryFixture>>,
-): Promise<number> {
-  const before = fixture.metrics();
-  const server = await startWorkshopProductionServer(
-    fixture,
-    { zoneEnabled: false },
-  );
-  try {
-    const status = await verifyDisabledWorkshopResponse(server.origin);
-    const after = fixture.metrics();
-    assertHttp(
-      after.currentReads === before.currentReads
-        && after.indexReads === before.indexReads
-        && after.unexpectedRequests === before.unexpectedRequests,
-      'Disabled Workshop gate performed Registry provider I/O',
-    );
-    return status;
-  } finally {
-    await stopWorkshopProductionServer(server.child);
-  }
-}
-
-async function main(): Promise<void> {
-  await access(BUILD_ID).catch(() => {
-    throw new Error(
-      'Workshop production build is missing; run pnpm --filter @daoyuan/workshop build first',
-    );
-  });
-  await verifyConfigurationsPrerenderMetadata();
-  const fixture = await startPublicRouteRegistryFixture();
-
-  try {
-    const disabledGateStatus = await verifyDisabledWorkshopGate(fixture);
-    const server = await startWorkshopProductionServer(
-      fixture,
-      { zoneEnabled: true },
-    );
-    try {
-      let result: ProbeResult;
-      try {
-        const beforeShells = fixture.metrics();
-        await verifySharedEmbedShells(server.origin, 'x-nextjs-cache');
-        const afterShells = fixture.metrics();
-        assertHttp(afterShells.currentReads === beforeShells.currentReads
-          && afterShells.indexReads === beforeShells.indexReads
-          && afterShells.unexpectedRequests === beforeShells.unexpectedRequests, 'Embed shell performed Registry I/O');
-        result = await verifyWorkshopPublicRouteSemantics(server.origin);
-        await verifyAuthoringDocuments(server.origin);
-      } catch (error) {
-        const failedMetrics = fixture.metrics();
-        const message = error instanceof Error
-          ? error.message
-          : 'Workshop public HTTP semantics probe failed';
-        throw new Error(
-          `${message}; `
-          + `current-reads=${failedMetrics.currentReads}, `
-          + `index-reads=${failedMetrics.indexReads}, `
-          + `unexpected-requests=${failedMetrics.unexpectedRequests}\n`
-          + server.diagnostics(),
-          { cause: error },
-        );
-      }
-      const fixtureMetrics = fixture.metrics();
-      assertHttp(
-        fixtureMetrics.currentReads > 0,
-        'Expected next start to read the private Registry current pointer',
-      );
-      assertHttp(
-        fixtureMetrics.indexReads > 0,
-        'Expected next start to verify the signed Registry Index',
-      );
-      assertHttp(
-        fixtureMetrics.unexpectedRequests === 0,
-        `Registry fixture received ${fixtureMetrics.unexpectedRequests} unexpected requests`,
-      );
-      process.stdout.write(
-        'Workshop public HTTP semantics verified: '
-        + `authoring-documents=${AUTHORING_DOCUMENTS.length}, `
-        + `disabled=${disabledGateStatus}, `
-        + `configurations=${result.controlStatuses.configurations}, `
-        + `registry-history=${result.controlStatuses.fixtureReleaseHistory}, `
-        + `fixture-publisher=${result.controlStatuses.fixturePublisher}, `
-        + `fixture-release=${result.controlStatuses.fixtureRelease}, `
-        + `fixture-package=${result.controlStatuses.fixturePackage}, `
-        + `oversized-query=${result.controlStatuses.oversizedQuery}, `
-        + `package=${result.notFoundStatuses.package}, `
-        + `release=${result.notFoundStatuses.release}, `
-        + `publisher=${result.notFoundStatuses.publisher}, `
-        + `current-reads=${fixtureMetrics.currentReads}, `
-        + `index-reads=${fixtureMetrics.indexReads}\n`,
-      );
-    } finally {
-      await stopWorkshopProductionServer(server.child);
-    }
-  } finally {
-    await fixture.close();
-  }
-}
-
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  await main();
 }

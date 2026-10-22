@@ -1,7 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { and, eq, sql } from 'drizzle-orm';
 
@@ -37,13 +35,11 @@ export const success = <Value>(value: Value): PublicationPersistenceResult<Value
 
 export const failure = <Value = never>(
   code: Exclude<PublicationPersistenceResult<Value>, { ok: true }>['code'],
-): PublicationPersistenceResult<Value> => ({ ok: false, code });
+  cause?: unknown,
+): PublicationPersistenceResult<Value> => ({
+  ok: false, code, ...(cause === undefined ? {} : { cause }),
+});
 
-export function canonicalHash(value: unknown): string {
-  return createHash('sha256')
-    .update(requireCanonicalJson(value), 'utf8')
-    .digest('hex');
-}
 export function canonicalEqual(left: unknown, right: unknown): boolean {
   try {
     return requireCanonicalJson(left) === requireCanonicalJson(right);

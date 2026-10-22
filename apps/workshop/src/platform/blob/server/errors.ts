@@ -23,8 +23,8 @@ export function isAuthenticWorkshopBlobProviderConfigurationError(
 export class WorkshopBlobProtocolError extends Error {
   readonly code = 'WORKSHOP_BLOB_PROTOCOL_INVALID';
 
-  constructor(readonly boundary: 'request' | 'policy' | 'provider') {
-    super(`Workshop Blob ${boundary} is invalid`);
+  constructor(readonly boundary: 'request' | 'policy' | 'provider', options?: ErrorOptions) {
+    super(`Workshop Blob ${boundary} is invalid`, options);
     this.name = 'WorkshopBlobProtocolError';
     workshopBlobProtocolErrorIdentities.add(this);
   }
@@ -41,8 +41,8 @@ export function isAuthenticWorkshopBlobProtocolError(
 export class WorkshopBlobOperationTimeoutError extends Error {
   readonly code = 'WORKSHOP_BLOB_OPERATION_TIMEOUT';
 
-  constructor() {
-    super('Workshop Blob operation timed out');
+  constructor(options?: ErrorOptions) {
+    super('Workshop Blob operation timed out', options);
     this.name = 'WorkshopBlobOperationTimeoutError';
   }
 }
@@ -50,8 +50,8 @@ export class WorkshopBlobOperationTimeoutError extends Error {
 export class WorkshopBlobBodyTimeoutError extends Error {
   readonly code = 'WORKSHOP_BLOB_BODY_TIMEOUT';
 
-  constructor(readonly timeoutMs: number) {
-    super('Workshop Blob body transfer timed out');
+  constructor(readonly timeoutMs: number, options?: ErrorOptions) {
+    super('Workshop Blob body transfer timed out', options);
     this.name = 'WorkshopBlobBodyTimeoutError';
   }
 }

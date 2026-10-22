@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
 import {
   authServiceUnavailable,
+  DiscordProviderError,
   clearOAuthStateCookie,
   createOAuthCallbackResponse,
   createOAuthRecoveryResponse,
@@ -8,7 +10,7 @@ import {
   exchangeDiscordCode,
   readDiscordOAuthRuntimeConfig,
   readOAuthCallbackContext,
-  setPrimarySessionCookie,
+  setAuthCookie,
 } from '@/modules/auth/server';
 import {
   createEmbedGrant,
@@ -26,7 +28,8 @@ import {
 import {
   getApplauseAccountIdentifier,
   readApplauseRuntimeConfig,
-} from '@/modules/catalog/applause/server';
+} from '@/modules/catalog/applause/server/config';
+import { logWikiServerFailure } from '@/platform/observability/server-failure';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -52,27 +55,37 @@ export async function GET(request: NextRequest) {
   let config: ReturnType<typeof readDiscordOAuthRuntimeConfig>;
   try {
     config = readDiscordOAuthRuntimeConfig();
-  } catch {
-    console.error(JSON.stringify({ event: 'oauth_callback_failure', stage: 'config', reason: 'invalid-config' }));
-    return authServiceUnavailable();
+  } catch (error) {
+    const failureId = logWikiServerFailure({
+      event: 'oauth_callback_failure', stage: 'config', reason: 'invalid-config', ...readRuntimeFailureFacts(error),
+    }, error);
+    return authServiceUnavailable(failureId);
   }
   const context = await readOAuthCallbackContext(request, config);
   if (!context) return createOAuthRecoveryResponse(config);
   const { cookieName, query, state } = context;
-  // The shipped `failed` result cannot identify which operation failed. Keep
-  // stage diagnostics local; never log the code, state, tokens or exception text.
+  // The shipped `failed` result cannot identify which operation failed, so the
+  // log carries the stage and original exception. The authorization code, state
+  // and tokens are credentials and are never logged.
   function reportFailure(
     stage: CallbackFailureStage,
     reason: 'operation-failed' | 'attempt-unavailable' = 'operation-failed',
+    error?: unknown,
   ) {
-    console.error(JSON.stringify({
+    logWikiServerFailure({
       event: 'oauth_callback_failure',
       environment: config.environment,
       mode: state.mode,
       stage,
       reason,
       ...('requestId' in state && state.requestId ? { requestId: state.requestId } : {}),
-    }));
+      ...(error === undefined ? {} : readRuntimeFailureFacts(error)),
+      ...(error instanceof DiscordProviderError ? {
+        providerRequest: error.request,
+        providerReason: error.reason,
+        ...(error.providerStatus === undefined ? {} : { providerStatus: error.providerStatus }),
+      } : {}),
+    }, error);
   }
 
   if (query.kind !== 'success') {
@@ -93,8 +106,8 @@ export async function GET(request: NextRequest) {
           callbackResult.error = 'failed';
           reportFailure('external-relay', 'attempt-unavailable');
         }
-      } catch {
-        reportFailure('external-relay');
+      } catch (error) {
+        reportFailure('external-relay', 'operation-failed', error);
         callbackResult.error = 'failed';
       }
     }
@@ -109,8 +122,8 @@ export async function GET(request: NextRequest) {
           callbackResult.error = 'failed';
           reportFailure('dpop-relay', 'attempt-unavailable');
         }
-      } catch {
-        reportFailure('dpop-relay');
+      } catch (error) {
+        reportFailure('dpop-relay', 'operation-failed', error);
         callbackResult.error = 'failed';
       }
     }
@@ -119,7 +132,7 @@ export async function GET(request: NextRequest) {
       state,
       callbackResult,
     ));
-    clearOAuthStateCookie(response, cookieName, config);
+    clearOAuthStateCookie(response, config, cookieName);
     return response;
   }
 
@@ -145,8 +158,8 @@ export async function GET(request: NextRequest) {
           createRuntimeDpopAttemptRepository(config.environment),
         );
         if (!completed) reportFailure(stage, 'attempt-unavailable');
-      } catch {
-        reportFailure(stage);
+      } catch (error) {
+        reportFailure(stage, 'operation-failed', error);
         completed = false;
       }
       stage = 'callback-response';
@@ -155,7 +168,7 @@ export async function GET(request: NextRequest) {
         state,
         completed ? { ok: true } : { ok: false, error: 'failed' },
       ));
-      clearOAuthStateCookie(response, cookieName, config);
+      clearOAuthStateCookie(response, config, cookieName);
       return response;
     }
     stage = 'session-token';
@@ -170,8 +183,8 @@ export async function GET(request: NextRequest) {
           createRuntimeExternalEmbedAttemptRepository(config.environment),
         );
         if (!completed) reportFailure(stage, 'attempt-unavailable');
-      } catch {
-        reportFailure(stage);
+      } catch (error) {
+        reportFailure(stage, 'operation-failed', error);
         completed = false;
       }
       stage = 'callback-response';
@@ -180,8 +193,8 @@ export async function GET(request: NextRequest) {
         state,
         completed ? { ok: true } : { ok: false, error: 'failed' },
       ));
-      setPrimarySessionCookie(response, created.token, config);
-      clearOAuthStateCookie(response, cookieName, config);
+      setAuthCookie(response, config, 'primary', created.token);
+      clearOAuthStateCookie(response, config, cookieName);
       return response;
     }
     stage = 'embed-grant';
@@ -193,11 +206,11 @@ export async function GET(request: NextRequest) {
       : undefined;
     stage = 'callback-response';
     const response = toNextResponse(createOAuthCallbackResponse(config, state, { ok: true, grant }));
-    setPrimarySessionCookie(response, created.token, config);
-    clearOAuthStateCookie(response, cookieName, config);
+    setAuthCookie(response, config, 'primary', created.token);
+    clearOAuthStateCookie(response, config, cookieName);
     return response;
-  } catch {
-    reportFailure(stage);
+  } catch (error) {
+    reportFailure(stage, 'operation-failed', error);
     if (state.mode === 'external') {
       try {
         await completeExternalEmbedAuthAttempt(
@@ -205,8 +218,8 @@ export async function GET(request: NextRequest) {
           { ok: false, error: 'failed' },
           createRuntimeExternalEmbedAttemptRepository(config.environment),
         );
-      } catch {
-        reportFailure('external-relay');
+      } catch (error) {
+        reportFailure('external-relay', 'operation-failed', error);
       }
     }
     if (state.mode === 'dpop') {
@@ -216,8 +229,8 @@ export async function GET(request: NextRequest) {
           { ok: false, error: 'failed' },
           createRuntimeDpopAttemptRepository(config.environment),
         );
-      } catch {
-        reportFailure('dpop-relay');
+      } catch (error) {
+        reportFailure('dpop-relay', 'operation-failed', error);
       }
     }
     const response = toNextResponse(createOAuthCallbackResponse(
@@ -225,7 +238,7 @@ export async function GET(request: NextRequest) {
       state,
       { ok: false, error: 'failed' },
     ));
-    clearOAuthStateCookie(response, cookieName, config);
+    clearOAuthStateCookie(response, config, cookieName);
     return response;
   }
 }

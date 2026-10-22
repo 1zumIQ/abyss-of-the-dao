@@ -163,6 +163,51 @@ describe('notification consumer HTTP boundaries', () => {
     expect((await operation(new Request(`${origin}${path}`, { headers: { Cookie: expired } }))).status).toBe(401);
   });
 
+  it('records the failing storage stage of an unavailable response with its target and original exception', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const current = bindings();
+    const feed = current.SharedFeedActor.getByName('site');
+    bindingLoader.mockResolvedValue({
+      ...current,
+      SharedFeedActor: { getByName() { return { ...feed, async contains() {
+        throw Object.assign(new Error(`Durable Object reset for ${subject}`), { retryable: true, remote: true });
+      } }; } },
+    });
+    const vote = (body: unknown) => voteNotification(new Request(`${origin}/api/notifications/${globalNotice.id}`, {
+      method: 'POST', headers: { Cookie: 'daoyuan-session-development=invalid', Origin: origin, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }), globalNotice.id);
+    const request = async () => getNotification(new Request(`${origin}/api/notifications/${globalNotice.id}`, {
+      headers: { Cookie: await cookie() },
+    }), globalNotice.id);
+
+    const response = await request();
+    expect(response.status).toBe(503);
+    expect(notificationErrorCodec.decode(await response.json()).data.code).toBe('UNAVAILABLE');
+    expect(errors).toHaveBeenCalledOnce();
+    const record = JSON.parse(String(errors.mock.calls[0]![0])) as Record<string, unknown>;
+    expect(record).toEqual({
+      event: 'notification_failure', surface: 'api', operation: 'details', outcome: 'failed',
+      failureId: expect.any(String),
+      errorCode: 'UNAVAILABLE', status: 503, accountKey, notificationId: globalNotice.id,
+      errorType: 'Error', retryable: true, remote: true,
+      exception: {
+        name: 'Error', message: `Durable Object reset for ${subject}`, stack: expect.any(String),
+        properties: { retryable: true, remote: true },
+      },
+      phase: 'wiki.notifications.visibility', durationMs: expect.any(Number),
+    });
+
+    errors.mockClear();
+    bindingLoader.mockResolvedValue(bindings());
+    expect((await vote({ invalid: true })).status).toBe(401);
+    const invalid = await voteNotification(new Request(`${origin}/api/notifications/not-an-id`, {
+      method: 'POST', headers: { Cookie: await cookie(), Origin: origin }, body: '{}',
+    }), 'not-an-id');
+    expect(invalid.status).toBe(400);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
   it('serves the aggregated count with one Inbox and one feed RPC', async () => {
     const calls: string[] = [];
     const current = bindings({ calls });
@@ -183,6 +228,46 @@ describe('notification consumer HTTP boundaries', () => {
     expect(response.headers.get('vary')).toContain('Cookie');
     expect(notificationUnreadCountCodec.decode(await response.json()).data).toEqual({ unreadCount: 2 });
     expect(calls).toEqual(['Inbox.unreadState', 'SharedFeed.unreadCount']);
+  });
+
+  it('records list workload and completed participation reads without notification contents', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const withPolls = { ...globalNotice, polls: [poll] };
+    const current = bindings({
+      global: [withPolls], personal: [{ ...personalNotice, polls: [poll] }],
+      reads: [{ notificationId: globalNotice.id, stage: 1 }],
+    });
+    const original = new Error('participation read timeout');
+    bindingLoader.mockResolvedValue({
+      ...current,
+      NotificationActor: { getByName(id: string) {
+        return { ...current.NotificationActor.getByName(id), async participation() {
+          if (id === globalNotice.id) throw original;
+          return participatedPollsCodec.encode(0);
+        } };
+      } },
+    });
+    const response = await getNotifications(new Request(`${origin}/api/notifications`, {
+      headers: { Cookie: await cookie() },
+    }));
+    expect(response.status).toBe(503);
+    const record = JSON.parse(String(errors.mock.calls[0]![0])) as Record<string, unknown>;
+    expect(record).toMatchObject({
+      operation: 'list',
+      exception: {
+        properties: { notificationId: globalNotice.id },
+        cause: { message: original.message },
+      },
+      workload: {
+        page: 0, discoveryLimit: 21, personalCount: 1, globalCount: 1,
+        readCount: 1, dismissalCount: 0, summaryCount: 2,
+        participationCount: 2, completedParticipationCount: 1,
+      },
+    });
+    const serialized = JSON.stringify(record);
+    expect(serialized).not.toContain(globalNotice.body);
+    expect(serialized).not.toContain(personalNotice.title);
+    expect(serialized).not.toContain(poll.question);
   });
 
   it('preserves valid embed fallback and never exposes account routing identity', async () => {
@@ -219,6 +304,7 @@ describe('notification consumer HTTP boundaries', () => {
   });
 
   it('rejects malformed and unsupported mutation Envelopes', async () => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const auth = await cookie();
     for (const body of ['{', JSON.stringify({ ...voteCommand, schemaVersion: 999 })]) {
       const response = await voteNotification(new Request(`${origin}/api/notifications/${globalNotice.id}/vote`, {
@@ -230,6 +316,36 @@ describe('notification consumer HTTP boundaries', () => {
       method: 'POST', headers: { Cookie: auth, Origin: origin }, body: JSON.stringify(voteCommand),
     }), globalNotice.id);
     expect(current.status).toBe(409);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('rejects invalid pagination as caller input without reporting an internal error', async () => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const response = await getNotifications(new Request(`${origin}/api/notifications?page=-1`, { headers: { Cookie: await cookie() } }));
+    expect(response.status).toBe(400);
+    expect(notificationErrorCodec.decode(await response.json()).data.code).toBe('INVALID_REQUEST');
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it.each(['reply', 'exception'] as const)('reports an internally malformed %s as unavailable with decoder issues', async (failure) => {
+    using errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const current = bindings();
+    const invalid = inboxListViewCodec.safeDecode({ schemaVersion: 999, data: {} });
+    if (invalid.success) throw new Error('Expected an unsupported Inbox response to fail decoding');
+    bindingLoader.mockResolvedValue({
+      ...current,
+      inbox(key: string) { return { ...current.inbox(key), async listView() {
+        if (failure === 'exception') throw invalid.error;
+        return { schemaVersion: 999, data: {} };
+      } }; },
+    });
+    const response = await getNotifications(new Request(`${origin}/api/notifications`, { headers: { Cookie: await cookie() } }));
+    expect(response.status).toBe(503);
+    expect(notificationErrorCodec.decode(await response.json()).data.code).toBe('UNAVAILABLE');
+    expect(JSON.parse(String(errors.mock.calls[0]![0]))).toMatchObject({
+      event: 'notification_failure', operation: 'list', status: 503, accountKey,
+      exception: { name: 'ZodError', properties: { issues: expect.any(Array) } },
+    });
   });
 
   it('rejects oversized declared and streaming bodies before JSON decoding', async () => {

@@ -1,4 +1,4 @@
-import { workshopDraftAssetHttpHandlers } from '../../_lib/asset-runtime-handlers';
+import { workshopDraftAssetHttpHandlers } from '../../_lib/asset-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

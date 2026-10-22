@@ -15,6 +15,10 @@ import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
 import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { hasNoQueryParameters } from '@/app/workshop/api/_lib/http';
+import {
+  createDrizzlePublishedSigningKeyIdReader,
+} from '@/modules/registry/server/drizzle-published-signing-key-id-reader';
 
 const PUBLIC_CORS_HEADERS = Object.freeze({
   'Access-Control-Allow-Origin': '*',
@@ -38,17 +42,13 @@ const PUBLIC_REGISTRY_NO_STORE_HEADERS = Object.freeze({
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
-export type WorkshopDymodKeyRegistryHttpHandlerDependencies = Readonly<{
+type Dependencies = Readonly<{
   environment: WorkshopEnvironment;
   publishedSigningKeyIdReader: PublishedSigningKeyIdReader;
   readRegistry?: (
     environment: WorkshopEnvironment,
   ) => DymodPublicKeyRegistryDocument;
 }>;
-
-function hasNoQueryParameters(request: Request): boolean {
-  return new URL(request.url).searchParams.size === 0;
-}
 
 function emptyResponse(status: 400 | 404 | 503): Response {
   return new Response(null, {
@@ -63,7 +63,7 @@ function emptyResponse(status: 400 | 404 | 503): Response {
 }
 
 export function createWorkshopDymodKeyRegistryHttpHandlers(
-  dependencies: WorkshopDymodKeyRegistryHttpHandlerDependencies,
+  dependencies: Dependencies,
 ) {
   const readRegistry = dependencies.readRegistry
     ?? readDymodPublicKeyRegistryDocument;
@@ -142,3 +142,11 @@ export function createWorkshopDymodKeyRegistryHttpHandlers(
 
   return Object.freeze({ get, options });
 }
+
+export const workshopDymodKeyRegistryHttpHandlers =
+  createWorkshopDymodKeyRegistryHttpHandlers({
+    environment: process.env,
+    publishedSigningKeyIdReader: createDrizzlePublishedSigningKeyIdReader(
+      process.env,
+    ),
+  });

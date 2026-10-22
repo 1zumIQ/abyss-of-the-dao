@@ -65,14 +65,51 @@ for (const { label, viewport, theme } of [
     await expect(toast).not.toContainText('6bff2d41-52c7-4ef8-b604-ff6c8168d75d');
     await expectReachable(retry);
     await expectReachable(copy);
+    const [retryBox, copyBox] = await Promise.all([retry.boundingBox(), copy.boundingBox()]);
+    expect(copyBox!.height, `${label} toast actions share one control height`).toBe(retryBox!.height);
+    if (label === 'mobile') {
+      for (const box of [retryBox!, copyBox!]) {
+        expect(Math.min(box.width, box.height), 'mobile toast actions use the mobile control height').toBeGreaterThanOrEqual(36);
+      }
+    }
     await copy.click();
     await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('DIRECTORY_UNAVAILABLE');
-    const copied = toast.getByRole('button', { name: 'Copied', exact: true, includeHidden: true });
+    const copied = toast.getByRole('button', { name: /^Copied/u, includeHidden: true });
     await expect(copied).toBeVisible();
     await expectReachable(copied);
     await retry.click();
     await expect(page.getByRole('status').filter({ hasText: 'Directory retries:' })).toHaveText('Directory retries: 1');
     await toast.getByRole('button', { name: 'Close', exact: true, includeHidden: true }).click();
+    await expect(toast).toBeHidden();
+  });
+}
+
+for (const { label, viewport } of [
+  { label: 'desktop', viewport: { width: 1280, height: 900 } },
+  { label: 'mobile', viewport: { width: 375, height: 812 } },
+]) {
+  test(`toast close sits top-right beside the title on ${label}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await openFixture(page);
+    await page.getByRole('button', { name: 'Show info', exact: true }).click();
+    const toast = notification(page, 'Info notification');
+    const close = toast.getByRole('button', { name: 'Close', exact: true, includeHidden: true });
+    await expectReachable(close);
+    const [toastBox, titleBox, closeBox] = await Promise.all([
+      toast.boundingBox(),
+      toast.getByText('Info notification', { exact: true }).boundingBox(),
+      close.boundingBox(),
+    ]);
+    if (label === 'mobile') {
+      expect(Math.min(closeBox!.width, closeBox!.height), 'mobile toast close keeps a touch target').toBeGreaterThanOrEqual(44);
+    } else {
+      expect(Math.max(closeBox!.width, closeBox!.height), 'desktop toast close keeps the compact button scale').toBeLessThan(44);
+    }
+    expect(closeBox!.x, 'close stays clear of the title').toBeGreaterThanOrEqual(titleBox!.x + titleBox!.width);
+    expect(closeBox!.y, 'close starts level with the title').toBeLessThan(titleBox!.y + titleBox!.height);
+    expect(closeBox!.x + closeBox!.width, 'close stays inside the toast').toBeLessThanOrEqual(toastBox!.x + toastBox!.width);
+    expect(closeBox!.y, 'close stays inside the toast').toBeGreaterThanOrEqual(toastBox!.y);
+    await close.click();
     await expect(toast).toBeHidden();
   });
 }

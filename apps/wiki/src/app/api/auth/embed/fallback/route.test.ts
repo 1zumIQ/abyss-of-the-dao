@@ -107,9 +107,9 @@ describe('/api/auth/embed/fallback', () => {
     expect(response.headers.get('set-cookie')).toBeNull();
   });
 
-  it('retains explicit fallback retirement for logout and compatibility flows', () => {
+  it('retains explicit fallback retirement for logout and compatibility flows', async () => {
     const config = readAuthSessionRuntimeConfig();
-    const response = DELETE(browserRequest('DELETE'));
+    const response = await DELETE(browserRequest('DELETE'));
 
     expect(response.status).toBe(204);
     expect(response.headers.get('set-cookie')).toContain(`${config.embedCookieName}=`);

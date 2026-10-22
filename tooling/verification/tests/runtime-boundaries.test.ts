@@ -32,12 +32,9 @@ const configurationEntryFiles = [
 ] as const;
 
 const forbiddenRuntimeBarrels = new Set([
-  '@/modules/local-preview/client',
   '@/modules/local-preview/ui/components',
   '@/modules/local-preview/ui/panel',
   '@/modules/local-preview/ui/session',
-  '@/modules/local-preview/worker',
-  '@/modules/registry/ui/client',
   '@/modules/shell/ui',
 ]);
 
@@ -52,10 +49,10 @@ const forbiddenRuntimeFiles = [
   'apps/workshop/src/modules/local-preview/client/private-artifact-fetch.ts',
   'apps/workshop/src/modules/local-preview/client/tavern-apply-client.ts',
   'apps/workshop/src/modules/local-preview/client/tavern-bridge.ts',
-  'apps/workshop/src/modules/local-preview/client/workshop-preview-session.ts',
+  'apps/workshop/src/modules/local-preview/client/session.ts',
   'apps/workshop/src/modules/local-preview/ui/components/',
-  'apps/workshop/src/modules/local-preview/ui/panel/WorkshopTavernSnapshotPicker.tsx',
-  'apps/workshop/src/modules/local-preview/ui/session/create-workshop-preview-session.ts',
+  'apps/workshop/src/modules/local-preview/ui/panel/TavernSnapshotPicker.tsx',
+  'apps/workshop/src/modules/local-preview/ui/session/create-session.ts',
   'apps/workshop/src/modules/local-preview/worker/',
 ] as const;
 
@@ -79,9 +76,10 @@ const publicationExecutionFiles = [
   'apps/workshop/src/modules/publication/server/planner.ts',
   'apps/workshop/src/modules/publication/server/registry-publication-',
   'apps/workshop/src/modules/publication/server/release-projector.ts',
-  'apps/workshop/src/modules/publication/server/request-orchestration-runtime.ts',
+  'apps/workshop/src/modules/publication/server/manual-retry.ts',
   'apps/workshop/src/modules/publication/server/runtime',
   'apps/workshop/src/modules/publication/server/service.ts',
+  'apps/workshop/src/modules/publication/server/workflow-start.ts',
 ] as const;
 
 const validationExecutionFiles = [
@@ -95,6 +93,12 @@ const oldAuthoringAggregateFiles = [
   'apps/workshop/src/modules/authoring/server/request-service.ts',
   'apps/workshop/src/modules/authoring/server/runtime.ts',
   'apps/workshop/src/modules/authoring/server/service.ts',
+] as const;
+
+const authoringPackageAndAssetFiles = [
+  'apps/workshop/src/modules/authoring/server/asset-mutations.ts',
+  'apps/workshop/src/modules/authoring/server/drizzle-persistence.ts',
+  'apps/workshop/src/modules/authoring/server/package-mutations.ts',
 ] as const;
 
 const oldReviewOperationalFiles = [
@@ -156,6 +160,26 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     ],
   },
   {
+    group: 'G1',
+    boundary: 'Draft Diff and Resolution Preview reads use read-only identity',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/diff/route.ts',
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/resolution-preview/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/app/workshop/_lib/request-identity-runtime.ts',
+      'apps/workshop/src/modules/identity/server/drizzle-profile-persistence.ts',
+      'apps/workshop/src/modules/registry/server/governance/',
+      'apps/workshop/src/modules/registry/server/metadata-queue-publisher.ts',
+      'apps/workshop/src/modules/registry/server/publication/',
+      ...validationExecutionFiles,
+      ...authoringPackageAndAssetFiles,
+      'apps/workshop/src/modules/authoring/server/drizzle-draft-write.ts',
+      'apps/workshop/src/modules/authoring/server/section-mutations.ts',
+      'apps/workshop/src/modules/content/server/resource-references/',
+    ],
+  },
+  {
     group: 'G2',
     boundary: 'Validation status reads stay outside execution, writers, and Workflow',
     entryFiles: [
@@ -171,8 +195,21 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/validation/server/runtime.ts',
       'apps/workshop/src/modules/validation/workflow/',
     ],
-    forbiddenImports: ['#resolver-wasm', 'workflow'],
-    forbiddenImportPrefixes: ['workflow/'],
+    forbiddenImports: ['#resolver-wasm'],
+  },
+  {
+    group: 'G2',
+    boundary: 'Validation requests admit and promote without executable rules',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/validation-runs/route.ts',
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/submissions/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/modules/validation/server/active-ruleset.ts',
+      'apps/workshop/src/modules/validation/server/execution-runtime.ts',
+      'apps/workshop/src/modules/validation/server/rules/',
+      'apps/workshop/src/modules/validation/workflow/',
+    ],
   },
   {
     group: 'G3',
@@ -195,6 +232,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/authoring/server/drizzle-registry-relation-catalog.ts',
       'apps/workshop/src/modules/authoring/server/registry-relation-catalog.ts',
       ...oldAuthoringAggregateFiles,
+      ...authoringPackageAndAssetFiles,
       'apps/workshop/src/modules/authoring/ui/editor/',
       'apps/workshop/src/modules/content/server/resource-references/',
       'apps/workshop/src/platform/maintenance/',
@@ -235,8 +273,38 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/authoring/server/drizzle-registry-relation-catalog.ts',
       'apps/workshop/src/modules/authoring/server/registry-relation-catalog.ts',
       ...oldAuthoringAggregateFiles,
+      ...authoringPackageAndAssetFiles,
       'apps/workshop/src/modules/content/server/resource-references/',
       'apps/workshop/src/platform/maintenance/',
+    ],
+    forbiddenImports: ['postcss', 'postcss-value-parser'],
+  },
+  {
+    group: 'G4',
+    boundary: 'relations mutation stays outside package deletion cleanup and asset rewrites',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/drafts/[draftId]/relations/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/modules/authoring/server/drizzle-publication-cleanup.ts',
+      'apps/workshop/src/modules/authoring/server/drizzle-registry-cleanup.ts',
+      ...oldAuthoringAggregateFiles,
+      ...authoringPackageAndAssetFiles,
+      'apps/workshop/src/modules/content/server/resource-references/',
+      'apps/workshop/src/platform/maintenance/',
+    ],
+    forbiddenImports: ['postcss', 'postcss-value-parser'],
+  },
+  {
+    group: 'G4',
+    boundary: 'package version and deletion routes stay outside asset reference rewrites',
+    entryFiles: [
+      'apps/workshop/src/app/workshop/api/authoring/packages/[packageRecordId]/route.ts',
+      'apps/workshop/src/app/workshop/api/authoring/packages/[packageRecordId]/next-version/route.ts',
+    ],
+    forbiddenFiles: [
+      'apps/workshop/src/modules/authoring/server/asset-mutations.ts',
+      'apps/workshop/src/modules/content/server/resource-references/',
     ],
     forbiddenImports: ['postcss', 'postcss-value-parser'],
   },
@@ -265,10 +333,8 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/platform/blob/bounded-read.ts',
       'apps/workshop/src/platform/blob/server/',
       'apps/workshop/src/platform/providers/cloudflare/blob-read.ts',
-      'apps/workshop/src/platform/providers/vercel/blob-read.ts',
     ],
-    forbiddenImports: ['#resolver-wasm', 'workflow'],
-    forbiddenImportPrefixes: ['workflow/'],
+    forbiddenImports: ['#resolver-wasm'],
   },
   {
     group: 'G5',
@@ -309,9 +375,9 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     group: 'G6',
     boundary: 'route-facing Review clients avoid broad barrels, Tavern, and editor UI',
     entryFiles: [
-      'apps/workshop/src/modules/review/ui/data/ReviewQueueData.tsx',
-      'apps/workshop/src/modules/review/ui/data/ReviewSubmissionData.tsx',
-      'apps/workshop/src/modules/review/ui/data/ReviewPublicationData.tsx',
+      'apps/workshop/src/modules/review/ui/data/QueueData.tsx',
+      'apps/workshop/src/modules/review/ui/data/SubmissionData.tsx',
+      'apps/workshop/src/modules/review/ui/data/PublicationData.tsx',
       'apps/workshop/src/app/workshop/[locale]/(site)/(private)/review/error.tsx',
     ],
     forbiddenFiles: [
@@ -320,7 +386,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/review/ui/client/index.ts',
       'apps/workshop/src/modules/review/ui/data/index.ts',
       'apps/workshop/src/modules/review/ui/index.ts',
-      'apps/workshop/src/modules/shell/ui/WorkshopTavernConnectionBadge.tsx',
+      'apps/workshop/src/modules/shell/ui/TavernSessionControls.tsx',
       'apps/workshop/src/modules/shell/ui/WorkshopTavernLauncher.tsx',
     ],
     forbiddenImports: [
@@ -346,7 +412,6 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/cleanup/server/reconciliation.ts',
       'apps/workshop/src/platform/maintenance/',
       'apps/workshop/src/platform/providers/cloudflare/image-normalizer.ts',
-      'apps/workshop/src/platform/providers/vercel/image-normalizer.ts',
     ],
     forbiddenImports: ['sharp'],
   },
@@ -391,19 +456,15 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/review/',
       'apps/workshop/src/modules/validation/',
       'apps/workshop/src/platform/blob/server/r2-blob-adapter.ts',
-      'apps/workshop/src/platform/blob/server/vercel-blob-adapter.ts',
       'apps/workshop/src/platform/database/',
       'apps/workshop/src/platform/providers/cloudflare/blob.ts',
-      'apps/workshop/src/platform/providers/vercel/blob.ts',
     ],
     forbiddenImports: [
       '#resolver-wasm',
       '#workshop/provider/blob',
       'drizzle-orm',
       'sharp',
-      'workflow',
     ],
-    forbiddenImportPrefixes: ['workflow/'],
   },
   {
     group: 'G9',
@@ -436,8 +497,8 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/catalog/src/embed/protocol/workshop-dymod/transport-rules-support.ts',
       'packages/catalog/src/embed/protocol/workshop-dymod/zip-profile.ts',
     ],
-    forbiddenImports: ['server-only', '#resolver-wasm', '@zip.js/zip.js', 'sharp', 'workflow'],
-    forbiddenImportPrefixes: ['node:', 'workflow/'],
+    forbiddenImports: ['server-only', '#resolver-wasm', '@zip.js/zip.js', 'sharp'],
+    forbiddenImportPrefixes: ['node:'],
   },
   {
     group: 'G11',
@@ -462,8 +523,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/platform/maintenance/',
       'apps/wiki/src/platform/providers/cloudflare/notifications/',
     ],
-    forbiddenImports: ['@cloudflare/actors', '#resolver-wasm', 'sharp', 'workflow'],
-    forbiddenImportPrefixes: ['workflow/'],
+    forbiddenImports: ['@cloudflare/actors', '#resolver-wasm', 'sharp'],
   },
   {
     group: 'G11',
@@ -515,17 +575,13 @@ describe('Workshop public initial runtime graph', () => {
 
   it('keeps the main-thread Preview transport isolated from Worker runtime and WASM', () => {
     const closure = collectStaticRuntimeClosure(graph, [
-      'apps/workshop/src/modules/local-preview/ui/session/create-workshop-preview-session.ts',
+      'apps/workshop/src/modules/local-preview/ui/session/create-session.ts',
     ]);
     const forbiddenImports = new Set([
-      '@/modules/local-preview/client',
-      '@/modules/local-preview/worker',
       '#resolver-wasm',
     ]);
     const forbiddenFiles = [
       'apps/workshop/generated/resolver/',
-      'apps/workshop/src/modules/local-preview/client/index.ts',
-      'apps/workshop/src/modules/local-preview/worker/index.ts',
       'apps/workshop/src/modules/local-preview/worker/runtime.ts',
       'apps/workshop/src/modules/local-preview/worker/wasm-resolver-kernel.ts',
     ] as const;
@@ -583,9 +639,7 @@ describe('Workshop public initial runtime graph', () => {
       .filter(({ specifier }) => {
         const normalized = specifier.toLowerCase();
         return normalized.includes('sharp')
-          || normalized.includes('libvips')
-          || specifier === 'workflow'
-          || specifier.startsWith('workflow/');
+          || normalized.includes('libvips');
       })
       .map((edge) => (
         `${projectRelativePath(graph, edge.from)}:${edge.line} -> ${edge.specifier}`

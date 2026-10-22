@@ -4,15 +4,13 @@ import { publicPathname } from '@daoyuan/i18n/routing';
 import { messages } from '@/app/composition/lore/messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { useDeferredValue, useMemo, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
 import type { LoreCategory, LoreCategoryGroup } from '@daoyuan/catalog/lore/domain';
 import {
   decodeLorePathSegment, loreCategoryPath, loreEntryPath, loreIndexPath, parseLoreEntrySlug, withLoreSearchQuery, } from '@daoyuan/catalog/lore/routes';
-import { filterLoreGroups } from './lore-filtering';
-import { normalizeSearchQuery } from '@daoyuan/search/query';
 import {
   MobileShellChrome,
   MobileShellFilterMenuActions,
@@ -27,20 +25,8 @@ import {
 import { CatalogSearchField } from '@/shared/ui/CatalogSearchControls';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 
+/** The catalog shell owns the query and provider-ranked results for both layouts. */
 type LoreDirectoryProps = {
-  version: VersionKey;
-  groups: LoreCategoryGroup[];
-  query?: string;
-  onQueryChange?: (value: string) => void;
-  onSearchIntent?: () => void;
-  normalizedQuery?: string;
-  filteredGroups?: LoreCategoryGroup[];
-  resultCount?: number;
-  totalCount?: number;
-  searchStatusLabel?: string;
-};
-
-type LoreMobileControlsProps = {
   version: VersionKey;
   query: string;
   onQueryChange: (value: string) => void;
@@ -54,39 +40,18 @@ type LoreMobileControlsProps = {
 
 export function LoreDirectory({
   version,
-  groups,
   query,
   onQueryChange,
   onSearchIntent,
-  normalizedQuery: controlledNormalizedQuery,
-  filteredGroups: controlledFilteredGroups,
-  resultCount: controlledResultCount,
-  totalCount: controlledTotalCount,
+  normalizedQuery,
+  filteredGroups,
+  resultCount,
+  totalCount,
   searchStatusLabel,
 }: LoreDirectoryProps) {
   const t = useTranslations(messages);
   const pathname = publicPathname(usePathname() ?? '');
   const currentRoute = currentLoreRoute(pathname);
-  const [localQuery, setLocalQuery] = useState('');
-  const currentQuery = query ?? localQuery;
-  const setCurrentQuery = onQueryChange ?? setLocalQuery;
-  const deferredQuery = useDeferredValue(currentQuery);
-  const normalizedQuery = controlledNormalizedQuery ?? normalizeSearchQuery(deferredQuery);
-  const computedFilteredGroups = useMemo(
-    () => filterLoreDirectoryGroups(groups, normalizedQuery),
-    [groups, normalizedQuery],
-  );
-  const filteredGroups = controlledFilteredGroups ?? computedFilteredGroups;
-  const computedTotalCount = useMemo(
-    () => groups.reduce((sum, group) => sum + group.count, 0),
-    [groups],
-  );
-  const totalCount = controlledTotalCount ?? computedTotalCount;
-  const computedResultCount = useMemo(
-    () => filteredGroups.reduce((sum, group) => sum + group.count, 0),
-    [filteredGroups],
-  );
-  const resultCount = controlledResultCount ?? computedResultCount;
   const statusLabel = searchStatusLabel
     ?? (normalizedQuery ? t('entryResultsCount', { p0: resultCount, p1: totalCount }) : VERSION_LABELS[version]);
 
@@ -98,8 +63,8 @@ export function LoreDirectory({
       </div>
       <CatalogSearchField
         label={t('searchLore')}
-        value={currentQuery}
-        onValueChange={setCurrentQuery}
+        value={query}
+        onValueChange={onQueryChange}
         onSearchIntent={onSearchIntent}
         placeholder={t('searchLorePlaceholder')}
         className="c-lore-directory__search"
@@ -110,7 +75,7 @@ export function LoreDirectory({
         currentCategory={currentRoute.category}
         currentEntryId={currentRoute.entryId}
         isSearching={Boolean(normalizedQuery)}
-        searchQuery={currentQuery}
+        searchQuery={query}
       />
     </aside>
   );
@@ -126,7 +91,7 @@ export function LoreMobileControls({
   resultCount,
   totalCount,
   searchStatusLabel,
-}: LoreMobileControlsProps) {
+}: LoreDirectoryProps) {
   const t = useTranslations(messages);
   const pathname = publicPathname(usePathname() ?? '');
   const router = useRouter();
@@ -277,13 +242,6 @@ function LoreDirectoryList({
       </div>
     </nav>
   );
-}
-
-function filterLoreDirectoryGroups(
-  groups: readonly LoreCategoryGroup[],
-  normalizedQuery: string,
-): LoreCategoryGroup[] {
-  return filterLoreGroups(groups, normalizedQuery);
 }
 
 function currentLoreRoute(pathname: string): { category?: LoreCategory; entryId?: number } {

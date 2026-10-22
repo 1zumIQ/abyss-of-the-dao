@@ -7,13 +7,13 @@ const operationalLabelSchema = z.string()
   .max(128)
   .regex(/^[A-Za-z0-9_.:-]+$/u);
 
-export const workshopFailureRuntimeSchema = z.enum([
+const workshopFailureRuntimeSchema = z.enum([
   'browser',
   'next-node',
   'cloudflare-worker',
 ]);
 
-export const workshopFailureEnvironmentSchema = z.enum([
+const workshopFailureEnvironmentSchema = z.enum([
   'development',
   'preview',
   'production',
@@ -21,7 +21,7 @@ export const workshopFailureEnvironmentSchema = z.enum([
   'unknown',
 ]);
 
-export const workshopFailureBoundarySchema = z.enum([
+const workshopFailureBoundarySchema = z.enum([
   'http',
   'next-request',
   'react',
@@ -31,7 +31,7 @@ export const workshopFailureBoundarySchema = z.enum([
   'workflow',
 ]);
 
-export const workshopFailureSubsystemSchema = z.enum([
+const workshopFailureSubsystemSchema = z.enum([
   'administration',
   'assets',
   'authoring',
@@ -103,6 +103,9 @@ export const sanitizedWorkshopFailureSchema = z.strictObject({
   routeType: z.enum(['render', 'route', 'action', 'proxy']).optional(),
   method: z.enum(['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']).optional(),
   requestId: operationalLabelSchema.optional(),
+  executionId: operationalLabelSchema.optional(),
+  workItemId: operationalLabelSchema.optional(),
+  attempt: z.number().int().positive().max(1_000_000).optional(),
   retryable: z.boolean().optional(),
   error: sanitizedWorkshopErrorSchema,
 });
@@ -136,7 +139,14 @@ export type WorkshopFailureContext = Readonly<{
   httpCode?: string;
   routeType?: 'render' | 'route' | 'action' | 'proxy';
   method?: string;
+  /** Provider request identity (Cloudflare Ray ID); never a business ID. */
   requestId?: string;
+  /** Provider execution identity, such as a Workflow instance ID. */
+  executionId?: string;
+  /** Durable application work item that a background execution processes. */
+  workItemId?: string;
+  /** 1-based provider delivery or step attempt. */
+  attempt?: number;
   retryable?: boolean;
   /** Already-sanitized output from an owner-specific projector. */
   errorProjection?: SanitizedWorkshopError;

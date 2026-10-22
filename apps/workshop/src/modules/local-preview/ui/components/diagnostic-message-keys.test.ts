@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 
-import type { LocalPreviewDiagnosticOverlayItemV1 } from '@/modules/local-preview/ui/view-model';
+import type { LocalPreviewDiagnosticOverlayItemV1 } from '@/modules/local-preview/view-model';
 import { localPreviewDiagnosticItemMessageKeys } from './diagnostic-message-keys';
 import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
 
@@ -34,6 +34,12 @@ describe('local preview diagnostic copy', () => {
       expect(copy({ code }).description).toMatch(/read.*again/i);
       expect(copy({ code }).description).not.toContain("manual confirmation");
     }
+  });
+
+  it.each(['en', 'zh'] as const)('explains why saving to Tavern is unavailable in %s', (locale) => {
+    const { title, description } = copy({ code: 'TAVERN_APPLY_SOURCE_UNVERIFIED' }, locale);
+    expect(title).toContain(locale === 'en' ? 'Cannot save' : '无法保存');
+    expect(description).toMatch(locale === 'en' ? /read the character again/i : /重新读取角色/u);
   });
 
   it('does not describe ownership internals for ambiguous installations', () => {

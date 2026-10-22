@@ -5,7 +5,7 @@ import type { CompanionFields, ProtagonistFields } from '@daoyuan/catalog/openin
 
 export const OPENING_MODE_LABELS = { simple: 'Simple', normal: 'Normal', hard: 'Hard' } as const;
 
-export const PROTAGONIST_FIELDS = [
+const PROTAGONIST_FIELDS = [
   { key: 'name', label: 'Name', maxLength: 128 },
   { key: 'gender', label: 'Gender' },
   { key: 'race', label: 'Race' },
@@ -15,7 +15,7 @@ export const PROTAGONIST_FIELDS = [
   { key: 'appearance', label: 'Appearance', paragraph: true },
 ] as const satisfies readonly TextFieldDefinition<keyof ProtagonistFields>[];
 
-export const COMPANION_FIELDS = [
+const COMPANION_FIELDS = [
   { key: 'name', label: 'Name', maxLength: 128 },
   { key: 'gender', label: 'Gender' },
   { key: 'race', label: 'Race' },
@@ -34,11 +34,6 @@ type TextFieldDefinition<Key extends string> = Readonly<{
   maxLength?: number;
   paragraph?: boolean;
 }>;
-
-export const OPENING_VALUE_LABELS: Readonly<Record<string, string>> = {
-  ...Object.fromEntries([...PROTAGONIST_FIELDS, ...COMPANION_FIELDS].map(({ key, label }) => [key, label])),
-  description: 'Description', type: 'Type', proficiency: 'Proficiency',
-};
 
 export function openingModeLabel(mode: keyof typeof OPENING_MODE_LABELS, locale: Locale = DEFAULT_LOCALE): string {
   return translate(contentPresentationMessages, locale, `mode.${mode}`);

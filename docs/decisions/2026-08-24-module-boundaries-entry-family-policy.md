@@ -3,6 +3,8 @@
 > Status: Implemented. Date: 2026-08-24.
 >
 > Source: [project structure](../architecture/project-structure.md). Supersedes the deleted 2026-08-21 proposal using fresh configuration and production-graph evidence.
+>
+> Amended 2026-10-21 by [app code using the design system and i18n without per-edge registration](./2026-10-21-app-foundation-entry-families.md): two families resolved from predicates cover app → `ui` and app → `i18n` imports. The rejected alternatives below still apply to every other relation.
 
 ## Context
 
@@ -27,3 +29,5 @@ Policy readers reason about two bounded sets instead of thousands of pairs. New 
 ## Rejected alternatives
 
 Universal target sets, observed-import-only comparison, handwritten expanded lists, per-import approval that narrows the existing policy, and prefix-based automatic registration all fail to preserve the exact established relation.
+
+Rules that derive relations from runtime kind, owning app or module, layer direction, or package targets fail the same way. A 2026-10-20 measurement over the complete universe found that the narrowest such rule, same-module imports into a domain, contracts, routes, config, messages or protocol area, covered 65 of 1,171 explicit edges and newly allowed 60 denied pairs. Broader rules newly allowed between 1,800 and 24,000 pairs. Edges therefore stay explicit.

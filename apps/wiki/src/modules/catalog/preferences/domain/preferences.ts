@@ -1,5 +1,4 @@
-import { DEFAULT_VERSION_KEY, type VersionKey } from '@daoyuan/catalog/versioning/policy';
-import { normalizeVersionKey } from '@daoyuan/catalog/versioning/normalization';
+import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
 import {
   OPT_IN_CHARACTER_IMAGE_THEMES,
   normalizePortraitVariant,
@@ -53,10 +52,6 @@ export function sanitizeFavoriteList(value: unknown): string[] {
   return value.filter((item): item is string => typeof item === 'string');
 }
 
-export function sanitizeStoredVersion(value: unknown, fallback: VersionKey = DEFAULT_VERSION_KEY): VersionKey {
-  return normalizeVersionKey(value) ?? fallback;
-}
-
 export function portraitPreferencesForVariant(variant: PortraitVariant): PortraitPreferences {
   return {
     female: variant === 'female',
@@ -84,7 +79,7 @@ export function buildDefaultVersionCookie(version: VersionKey, maxAgeSeconds = 3
   return `${DEFAULT_VERSION_COOKIE_NAME}=${version}; path=/; max-age=${maxAgeSeconds}; SameSite=Lax`;
 }
 
-export function defaultPortraitCookieValue(preferences: PortraitPreferences): string {
+function defaultPortraitCookieValue(preferences: PortraitPreferences): string {
   if (preferences.female && preferences.special) return 'female+special';
   if (preferences.special) return 'special';
   if (preferences.female) return 'female';

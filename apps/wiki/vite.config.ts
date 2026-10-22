@@ -25,11 +25,18 @@ if (resolvePlatformProvider(process.env, 'DAOYUAN_WIKI_PLATFORM_PROVIDER') !== '
 }
 
 export default defineConfig({
+  // Release builds emit hidden browser maps for the Sentry upload only.
+  build: { sourcemap: process.env.DAOYUAN_SENTRY_SOURCE_MAPS === 'true' ? 'hidden' : false },
   server: {
     strictPort: true,
     proxy: workshopDevelopmentProxy(process.env),
   },
   environments: {
+    // Browser code resolves browser builds: a `workerd` export (such as the
+    // @sentry/nextjs edge SDK) belongs to the Worker environments only.
+    client: {
+      resolve: { conditions: ['cloudflare', 'module', 'browser'] },
+    },
     // The server-side dep optimizer externalizes these packages' transitive
     // deps into bare imports that pnpm's layout cannot resolve from the chunk
     // location. Server environments load them from source instead; the client
@@ -37,15 +44,16 @@ export default defineConfig({
     rsc: {
       build: { sourcemap: true },
       optimizeDeps: { exclude: ['@base-ui/react', 'vaul'] },
+      resolve: { conditions: ['cloudflare', 'workerd', 'module', 'browser'] },
     },
     ssr: {
       build: { sourcemap: true },
       optimizeDeps: { exclude: ['@base-ui/react', 'vaul'] },
+      resolve: { conditions: ['cloudflare', 'workerd', 'module', 'browser'] },
     },
   },
   resolve: {
     alias: cloudflareProviderAliases,
-    conditions: ['cloudflare', 'workerd', 'module', 'browser'],
   },
   plugins: [
     wikiCloudflareBuildBoundaries(),

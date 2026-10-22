@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { serializeFailure } from '@daoyuan/monitoring/failure-phase';
 
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
@@ -122,8 +123,9 @@ async function signedChain(
 
 function environment(rawPublicKey: Uint8Array) {
   return {
-    BLOB_PRIVATE_WORKSHOP_PREVIEW_READ_WRITE_TOKEN: 'private-test-token',
-    BLOB_PUBLIC_WORKSHOP_PREVIEW_READ_WRITE_TOKEN: 'public-test-token',
+    DAOYUAN_WORKSHOP_R2_ACCOUNT_ID: 'a'.repeat(32),
+    DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID: 'readiness-test-access-key',
+    DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY: 'readiness-test-secret-key',
     DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: JSON.stringify({
       schemaVersion: 1,
       data: {
@@ -139,7 +141,7 @@ function environment(rawPublicKey: Uint8Array) {
       },
     }),
     DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: publicOrigin,
-    VERCEL_ENV: 'preview',
+    DAOYUAN_ENVIRONMENT: 'preview',
   } as const;
 }
 
@@ -490,6 +492,71 @@ describe('Workshop Registry production readiness composition', () => {
     expect(blob.readPublicIndexFresh).not.toHaveBeenCalled();
   });
 
+  it('reports both observed states when multiple durable comparisons fail', async () => {
+    const chain = await signedChain();
+    const state = durableState(chain);
+    const driftedState: WorkshopRegistryReadinessDurableState = {
+      ...state,
+      snapshot: {
+        ...state.snapshot,
+        generation: '2',
+        descriptorHash: 'f'.repeat(64),
+        publishedPointerEtag: '"old"',
+        descriptorEnvelope: { ...chain.descriptor, generation: '2' },
+      },
+      indexObject: {
+        ...state.indexObject,
+        canonicalByteLength: chain.descriptor.indexByteLength + 1,
+        status: 'written',
+      },
+    };
+    const blob = readinessBlob(chain);
+    const error = await probe(chain, blob, readinessDatabase(chain, {
+      current: () => driftedState,
+    })).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(TypeError);
+    const serialized = serializeFailure(error);
+    expect(serialized).toMatchObject({
+      message: 'Workshop Registry durable state is invalid',
+      properties: {
+        registryState: {
+          expected: {
+            environment: 'preview',
+            trustDomain: 'preview',
+            indexUrl: state.indexObject.url,
+          },
+          pointer: {
+            descriptorHash: chain.descriptorHash,
+            currentEtag: '"current"',
+            descriptor: {
+              generation: '1',
+              indexByteLength: chain.descriptor.indexByteLength,
+              keyId,
+            },
+          },
+          durable: {
+            head: state.head,
+            snapshot: {
+              generation: '2',
+              descriptorHash: 'f'.repeat(64),
+              publishedPointerEtag: '"old"',
+            },
+            indexObject: driftedState.indexObject,
+            descriptor: { generation: '2' },
+          },
+          descriptorMatchesPointer: false,
+        },
+      },
+    });
+    const logged = JSON.stringify(serialized);
+    expect(logged).not.toContain(chain.descriptor.signature.value);
+    expect(logged).not.toContain('descriptorEnvelope');
+    expect(logged).not.toContain('readiness-test-secret-key');
+    expect(logged).not.toContain('[Truncated]');
+    expect(blob.readPublicIndexFresh).not.toHaveBeenCalled();
+  });
+
   it('rejects a durable Index object ETag that differs from the provider', async () => {
     const chain = await signedChain();
     const database = readinessDatabase(chain, {
@@ -672,17 +739,20 @@ describe('Workshop Registry production readiness composition', () => {
     }
   });
 
-  it('normalizes database failures without exposing provider details', async () => {
+  it('normalizes database failures and keeps the provider error as their cause', async () => {
     const chain = await signedChain();
+    const providerError = new Error('database host internal.example is unavailable');
     const database: WorkshopRegistryReadinessDatabasePort = {
       environment: 'preview',
       readCurrentState: vi.fn(async () => {
-        throw new Error('database host internal.example is unavailable');
+        throw providerError;
       }),
     };
 
-    await expect(probe(chain, readinessBlob(chain), database)).rejects.toThrow(
-      /^Workshop Registry readiness verification failed$/u,
-    );
+    const error = await probe(chain, readinessBlob(chain), database).catch((caught: unknown) => caught);
+    expect(error).toMatchObject({
+      message: 'Workshop Registry readiness verification failed',
+      cause: providerError,
+    });
   });
 });

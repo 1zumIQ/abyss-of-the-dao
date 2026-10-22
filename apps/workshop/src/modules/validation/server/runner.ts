@@ -39,9 +39,17 @@ const validationReportFindingFieldsSchemaV1 = validationFindingSchemaV1.omit({
   severity: true,
 });
 
-export const VALIDATION_RULE_TIMEOUT_MS = 5_000;
+const VALIDATION_RULE_TIMEOUT_MS = 5_000;
 
-export type ValidationRunnerOptions = Readonly<{
+export type ValidationRunnerFailureDiagnostics = Readonly<{
+  kind: 'ValidationRuleExecutionError';
+  code: 'rule_execution_failed' | 'rule_execution_timed_out';
+  phase?: 'evaluate' | 'complete';
+  durationMs: number;
+  counters: Readonly<Record<string, number>>;
+}>;
+
+type ValidationRunnerOptions = Readonly<{
   /** Test seam; ignored outside NODE_ENV=test. */
   ruleTimeoutMs?: number;
   /** Persisted wall-clock deadline shared by every retry of the durable job. */
@@ -51,11 +59,13 @@ export type ValidationRunnerOptions = Readonly<{
     ordinal: number;
     ruleId: string;
   }>) => void | Promise<void>;
+  /** In-memory diagnostics; never added to the persisted validation report. */
+  onFailure?: (error: unknown, projection: ValidationRunnerFailureDiagnostics) => void;
 }>;
 
 class ValidationRuleTimeoutError extends Error {
-  constructor() {
-    super('Validation rule deadline exceeded');
+  constructor(options?: ErrorOptions) {
+    super('Validation rule deadline exceeded', options);
     this.name = 'ValidationRuleTimeoutError';
   }
 }
@@ -105,7 +115,7 @@ async function evaluateWithRuleDeadline<Value>(
   return value;
 }
 
-export type RunValidationRulesetInput = Readonly<{
+type RunValidationRulesetInput = Readonly<{
   validationRunId: string;
   snapshotId: string;
   snapshot: ValidationSnapshotDataV2;
@@ -204,6 +214,34 @@ export async function runValidationRuleset(
   }
   let result: RulesetResult<ValidationRuleFindingV1>;
   let findingCount = 0;
+  let completedRuleCount = 0;
+  const executionStartedAt = performance.now();
+  const observeFailure = (error: unknown, code: ValidationRunnerFailureDiagnostics['code']) => {
+    const draft = snapshot.draft.data;
+    const entries = Object.values(draft.entries);
+    try {
+      options.onFailure?.(error, {
+        kind: 'ValidationRuleExecutionError',
+        code,
+        ...(error instanceof RuleExecutionError ? { phase: error.phase } : {}),
+        durationMs: Math.max(0, Math.round(performance.now() - executionStartedAt)),
+        counters: {
+          ruleCount: input.registry.rules.length,
+          completedRuleCount,
+          findingCount,
+          entryCount: entries.length,
+          regexCount: entries.filter(entry => entry.type === 'regex').length,
+          styleCount: Object.keys(draft.styles).length,
+          assetCount: Object.keys(snapshot.assetSources).length,
+          assetBytes: Object.values(snapshot.assetSources).reduce((total, asset) => total + asset.byteLength, 0),
+          openingPresetCount: Object.keys(draft.openingPresets).length,
+          ruleTimeoutMs,
+        },
+      });
+    } catch {
+      // A diagnostic callback cannot change validation or durable retry results.
+    }
+  };
   try {
     result = await runRuleset(input.registry, snapshot, {
       evaluate(operation) {
@@ -228,13 +266,14 @@ export async function runValidationRuleset(
         // the report's stricter message contract and existing failure order.
         return normalized.map((finding) => validationReportFindingFieldsSchemaV1.parse(finding));
       },
-      onRuleComplete: ({ ruleId }, ordinal) => options.onRuleComplete?.({
-        ordinal,
-        ruleId,
-      }),
+      onRuleComplete: async ({ ruleId }, ordinal) => {
+        await options.onRuleComplete?.({ ordinal, ruleId });
+        completedRuleCount += 1;
+      },
     });
   } catch (error) {
     if (error instanceof RuleExecutionError && error.phase === 'complete') {
+      observeFailure(error, 'rule_execution_failed');
       return failedReport(input, snapshot, {
         code: 'rule_execution_failed',
         message: 'The validation execution lease could not be renewed',
@@ -243,6 +282,7 @@ export async function runValidationRuleset(
     }
     const cause = error instanceof RuleExecutionError ? error.cause : error;
     const timedOut = cause instanceof ValidationRuleTimeoutError;
+    observeFailure(error, timedOut ? 'rule_execution_timed_out' : 'rule_execution_failed');
     return failedReport(input, snapshot, {
       code: timedOut ? 'rule_execution_timed_out' : 'rule_execution_failed',
       message: timedOut
@@ -259,6 +299,7 @@ export async function runValidationRuleset(
     aggregateDeadlineAt !== undefined
     && Date.now() >= aggregateDeadlineAt.getTime()
   ) {
+    observeFailure(new ValidationRuleTimeoutError(), 'rule_execution_timed_out');
     return failedReport(input, snapshot, {
       code: 'rule_execution_timed_out',
       message: 'The validation execution deadline was exceeded',

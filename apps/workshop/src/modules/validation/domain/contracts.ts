@@ -1,5 +1,6 @@
 import {
   createEnvelopeSchema,
+  createSingleVersionEnvelopeCodec,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -23,34 +24,24 @@ import {
 } from '@/modules/content/domain';
 import {
   trustedCatalogSnapshotEnvelopeSchemaV1,
-} from '@/modules/resolution/domain';
+} from '@/modules/resolution/domain/contracts';
 
 export const ValidationSnapshotSchemaVersion = 2 as const;
 export const ValidationExecutionReportSchemaVersion = 1 as const;
 export const MAX_VALIDATION_REPORT_FINDINGS = 4_096;
 export const validationRunIdSchema = z.uuidv7();
 
-export const validationRuleIdSchema = z.string()
+const validationRuleIdSchema = z.string()
   .min(1)
   .max(128)
   .regex(/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/u);
 
-export const validationRuleVersionSchema = z.string()
+const validationRuleVersionSchema = z.string()
   .min(1)
   .max(64)
   .regex(/^[a-z0-9][a-z0-9._-]*$/u);
 
 export const validationRulesetVersionSchema = validationRuleVersionSchema;
-export const validationSeveritySchema = z.enum(['error', 'warning', 'info']);
-export const validationRuleTargetSchema = z.enum([
-  'snapshot',
-  'package',
-  'version',
-  'entries',
-  'relations',
-  'resources',
-  'archive',
-]);
 
 const blobEnvironmentSchema = z.enum(['preview', 'production']);
 const normalizedImageMetadataShape = normalizedPrivateImageMetadataSchemaV1.shape;
@@ -185,10 +176,10 @@ function refineValidationSnapshotDataSchemaV1(snapshot: z.infer<typeof validatio
     }
   }
 }
-export const validationSnapshotDataSchemaV1 = validationSnapshotDataSchemaV1Base.superRefine(refineValidationSnapshotDataSchemaV1);
+const validationSnapshotDataSchemaV1 = validationSnapshotDataSchemaV1Base.superRefine(refineValidationSnapshotDataSchemaV1);
 export const validationSnapshotDataSchemaV2 = validationSnapshotDataSchemaV2Base.superRefine(refineValidationSnapshotDataSchemaV1);
 
-export const validationSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
+const validationSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
   1,
   validationSnapshotDataSchemaV1,
 );
@@ -201,6 +192,27 @@ export const validationSnapshotCodec = createVersionedEnvelopeCodec({
   persistedSchema: z.union([validationSnapshotEnvelopeSchemaV1, validationSnapshotEnvelopeSchemaV2]),
   migrate: (persisted) => ({ ...persisted.data, draft: authoringDraftCodec.decode(persisted.data.draft) }),
 });
+
+/** The snapshot row's own lineage columns, of which the envelope carries a copy. */
+export type ValidationSnapshotRelationalLineage = Readonly<{
+  packageRecordId: string;
+  workItemId: string;
+  draftId: string;
+  revision: number;
+  sourceDraftHash: string;
+}>;
+
+/** Whether a snapshot envelope's identity copies equal its own row's lineage. */
+export function validationSnapshotMatchesRowLineage(
+  identity: ValidationSnapshotRelationalLineage,
+  lineage: ValidationSnapshotRelationalLineage,
+): boolean {
+  return identity.packageRecordId === lineage.packageRecordId
+    && identity.workItemId === lineage.workItemId
+    && identity.draftId === lineage.draftId
+    && identity.revision === lineage.revision
+    && identity.sourceDraftHash === lineage.sourceDraftHash;
+}
 
 export const validationRuleFindingSchemaV1 = z.strictObject({
   code: z.string().regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u),
@@ -324,17 +336,11 @@ export const validationExecutionReportDataSchemaV1 = z.union([
   failedValidationExecutionReportSchemaV1,
 ]);
 
-export const validationExecutionReportEnvelopeSchemaV1 = createEnvelopeSchema(
-  ValidationExecutionReportSchemaVersion,
-  validationExecutionReportDataSchemaV1,
-);
-
-export const validationExecutionReportCodec = createVersionedEnvelopeCodec({
+export const validationExecutionReportCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: ValidationExecutionReportSchemaVersion,
   dataSchema: validationExecutionReportDataSchemaV1,
-  persistedSchema: validationExecutionReportEnvelopeSchemaV1,
-  migrate: (persisted) => persisted.data,
 });
+export const validationExecutionReportEnvelopeSchemaV1 = validationExecutionReportCodec.currentSchema;
 
 const validationRunReadIdentityShape = {
   validationRunId: validationRunIdSchema,
@@ -426,11 +432,6 @@ export const validationRunReadModelSchemaV1 = z.discriminatedUnion('status', [
   }
 });
 
-export const validationRunResponseSchemaV1 = createEnvelopeSchema(
-  WorkshopValidationProtocolSchemaVersion,
-  validationRunReadModelSchemaV1,
-);
-
 export const submittedVersionSchemaV1 = z.strictObject({
   submissionId: z.uuidv7(),
   packageRecordId: z.uuidv7(),
@@ -459,7 +460,7 @@ export const passingValidationExecutionReportSchemaV1 =
     },
   );
 
-export const blockedValidationExecutionReportSchemaV1 =
+const blockedValidationExecutionReportSchemaV1 =
   completedValidationExecutionReportSchemaV1.refine(
     (report) => report.summary.gate === 'blocked',
     {
@@ -468,7 +469,7 @@ export const blockedValidationExecutionReportSchemaV1 =
     },
   );
 
-export const pendingValidationRunReadModelSchemaV1 =
+const pendingValidationRunReadModelSchemaV1 =
   validationRunReadModelSchemaV1.refine(
     (run) => (
       (run.status === 'queued' || run.status === 'running')
@@ -536,19 +537,16 @@ export class WorkshopValidationError extends Error {
   constructor(
     readonly code: z.infer<typeof workshopValidationErrorCodeSchema>,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopValidationError';
   }
 }
 
 export type ValidationAssetSourceV1 = z.infer<typeof validationAssetSourceSchemaV1>;
-export type ValidationSnapshotDataV1 = z.infer<typeof validationSnapshotDataSchemaV1>;
 export type ValidateDraftCommandV1 = z.infer<typeof validateDraftCommandSchemaV1>;
 export type SubmitDraftCommandV1 = z.infer<typeof submitDraftCommandSchemaV1>;
-export type GetValidationRunCommandV1 = z.infer<
-  typeof getValidationRunCommandSchemaV1
->;
 export type ValidationRuleFindingV1 = z.infer<typeof validationRuleFindingSchemaV1>;
 export type ValidationInfrastructureFailureV1 = z.infer<
   typeof validationInfrastructureFailureSchemaV1
@@ -556,7 +554,7 @@ export type ValidationInfrastructureFailureV1 = z.infer<
 export type ValidationExecutionReportDataV1 = z.infer<
   typeof validationExecutionReportDataSchemaV1
 >;
-export type ValidationExecutionReportLineageV1 = Readonly<{
+type ValidationExecutionReportLineageV1 = Readonly<{
   validationRunId: string;
   snapshotId: string;
   draftId: string;

@@ -20,6 +20,7 @@ import {
 import {
   encoded,
   jsonRequest,
+  mutationFailureError,
   requestEnvelope,
   WorkshopAuthoringValidationError,
   WorkshopAuthoringApiError,
@@ -157,11 +158,7 @@ function normalizeImageUpload(
       const message = error.success
         ? error.data.data.message
         : "The Workshop image service is temporarily unavailable";
-      if (request.status >= 500 && code !== 'NORMALIZATION_PROVIDER_UNAVAILABLE') {
-        reject(new DraftMutationRequestError(message, true, failureId, code));
-        return;
-      }
-      reject(new WorkshopAuthoringApiError(request.status, code, message, failureId));
+      reject(mutationFailureError(request.status, code, message, failureId));
     });
     request.send(file);
   });

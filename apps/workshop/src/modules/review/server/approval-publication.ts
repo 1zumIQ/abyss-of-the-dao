@@ -12,7 +12,7 @@ import type {
   FrozenWorkshopValidationCatalog,
 } from '@/modules/validation/server';
 
-export type WorkshopApprovalPublicationPlanSelection = Readonly<{
+type WorkshopApprovalPublicationPlanSelection = Readonly<{
   environment: PublicationEnvironment;
   trustDomain: PublicationEnvironment;
   activeKeyId: string;
@@ -21,7 +21,7 @@ export type WorkshopApprovalPublicationPlanSelection = Readonly<{
   buildProfile: PublicationBuildProfile;
 }>;
 
-export type CreateWorkshopApprovalPublicationPlanInput = Readonly<{
+type CreateWorkshopApprovalPublicationPlanInput = Readonly<{
   plannedReleaseId: string;
   sourceLineage: PublicationSourceLineageV1;
   approvalCatalog: FrozenWorkshopValidationCatalog['envelope'];

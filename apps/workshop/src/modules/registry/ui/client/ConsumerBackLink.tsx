@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { WorkshopHeaderLeading } from '@/modules/shell/ui/WorkshopHeaderActions';
+import { HeaderLeading } from '@/modules/shell/ui/HeaderActions';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import type { MouseEvent, ReactNode } from 'react';
@@ -10,7 +10,7 @@ import {
   sessionHistoryMarker,
 } from '@/platform/browser/session-history';
 
-export interface ConsumerBackLinkProps {
+interface ConsumerBackLinkProps {
   /** Fallback destination when this session has no preceding entry, including direct detail-page visits. */
   fallbackHref: Route;
   children: ReactNode;
@@ -41,9 +41,9 @@ export function ConsumerBackLink({
     router.back();
   };
   return (
-    <WorkshopHeaderLeading><Link className="c-pub-back" href={fallbackHref} onClick={onClick}>
+    <HeaderLeading><Link className="c-pub-back" href={fallbackHref} onClick={onClick}>
       <span aria-hidden="true" className="c-pub-back__icon">←</span>
       {children}
-    </Link></WorkshopHeaderLeading>
+    </Link></HeaderLeading>
   );
 }

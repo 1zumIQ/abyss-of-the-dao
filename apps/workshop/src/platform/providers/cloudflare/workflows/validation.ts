@@ -16,6 +16,7 @@ import {
   settleValidationRunOperation,
   ValidationWorkflowBoundaryError,
   ValidationWorkflowRetryError,
+  VALIDATION_WORKFLOW_STEP_MAX_RETRIES,
 } from '@/modules/validation/workflow/operations';
 import {
   WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS,
@@ -27,18 +28,24 @@ import {
 import { reportWorkshopFailure } from '@/platform/observability/server';
 
 const RETRIES = Object.freeze({
-  limit: 2,
+  limit: VALIDATION_WORKFLOW_STEP_MAX_RETRIES,
   backoff: 'constant' as const,
   // Workflows can pass a plain serialized Error to delay callbacks. Every
   // retry must outwait a claim that the previous attempt may have acquired.
   delay: (WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS + 1) * 1_000,
 });
 
-function reportFailure(error: unknown): void {
+function reportFailure(
+  error: unknown,
+  executionId: string,
+  attempt?: number,
+): void {
   reportWorkshopFailure(error, {
     boundary: 'workflow',
     subsystem: 'validation',
     operation: 'run_validation_workflow',
+    executionId,
+    ...(attempt === undefined ? {} : { attempt }),
   });
 }
 
@@ -54,7 +61,7 @@ async function runStep(
       return await operation(input, workflowRunId);
     } catch (error) {
       const stepError = error instanceof ValidationWorkflowBoundaryError
-        ? new NonRetryableError(error.message)
+        ? Object.assign(new NonRetryableError(error.message), { cause: error })
         : error;
       if (
         (stepError instanceof NonRetryableError || context.attempt > RETRIES.limit)
@@ -64,7 +71,7 @@ async function runStep(
         )
       ) {
         // Expected execute contention can still recover in settle.
-        reportFailure(stepError);
+        reportFailure(stepError, workflowRunId, context.attempt);
       }
       throw stepError;
     }
@@ -101,7 +108,7 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
         ),
       });
     } catch (error) {
-      reportFailure(error);
+      reportFailure(error, event.instanceId);
       throw error;
     }
   }

@@ -5,7 +5,14 @@ import {
   WORKSHOP_TAVERN_READ_LIMITS,
   WorkshopTavernSnapshotLimitError,
   encodeWorkshopTavernSnapshotBytesV5,
+  formatWorkshopManagedEntryMarkerV1,
+  isWorkshopTavernEntryInventoryContainedV1,
+  isWorkshopTavernEntryInventoryExactV1,
+  isWorkshopTavernPlanReleaseExactV1,
+  parseWorkshopManagedEntryMarkerV1,
   workshopTavernObservedRegexSchemaV1,
+  workshopTavernPlanReleaseKeyV1,
+  workshopTavernReleaseCoordinateKeyV1,
   workshopTavernHostMessageDataSchemaV2,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernApplyPlanV1,
@@ -20,7 +27,10 @@ import {
   type WorkshopTavernSnapshotV3,
   type WorkshopTavernOwnershipEvidence,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import {
+  canonicalJsonEquals,
+  requireCanonicalJson,
+} from '@daoyuan/schema/canonical-json';
 import type { ImageV2 } from '@daoyuan/catalog/images';
 import {
   projectWorkshopDymodRegexToTavernV2,
@@ -51,17 +61,14 @@ import {
   workshopTavernCharacterBindingsSchema,
 } from '../adapters';
 import {
-  WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
-  WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
   WORKSHOP_TAVERN_ENTRY_EXTRA_KEY,
+  controlEntryKindOf,
   createWorkshopTavernControlEntry,
   decodeWorkshopTavernBindingEntry,
   decodeWorkshopTavernLedgerEntry,
-  formatWorkshopManagedEntryMarker,
   formatWorkshopTavernWorldbookEntryName,
   inspectWorkshopTavernEntryIdentity,
   inspectWorkshopTavernComponentSelectionEntry,
-  parseWorkshopManagedEntryMarker,
   toWorkshopTavernInstallationSummary,
   workshopTavernWorldbookName,
   workshopTavernEntryIdentityCodec,
@@ -72,12 +79,13 @@ import {
 } from '../domain';
 import { diagnoseTavernHostFailure, WorkshopTavernHostError } from '../shared/diagnostics';
 import { reportWorkshopTavernFailure } from '../runtime/console-diagnostics';
+import type { WorkshopRuntimeEntity } from '../runtime/content';
 
 const SOURCE_TARGET_APPLY_HASH_DOMAIN =
   'daoyuan.workshop.tavern.source-target-apply.v1';
 
 type Emit = (message: WorkshopTavernHostMessage) => void;
-type WorkshopTavernHostMessageBody =
+type HostMessageBody =
   WorkshopTavernHostMessage extends infer Message
     ? Message extends WorkshopTavernHostMessage
       ? Omit<Message, 'source' | 'channelId' | 'sessionNonce'>
@@ -92,7 +100,7 @@ export type WorkshopTavernArtifactVerifier = Readonly<{
   }>): Promise<WorkshopDymodVerifiedTransport>;
 }>;
 
-export type WorkshopTavernControllerOptions = Readonly<{
+type ControllerOptions = Readonly<{
   adapter: WorkshopTavernAdapter;
   artifactVerifier: WorkshopTavernArtifactVerifier;
   channelId: string;
@@ -254,25 +262,26 @@ type MaterializedApplyTarget = Readonly<{
   regexes: readonly ResolvedRegexEntry[];
 }>;
 
-type WorkshopTavernFailureField = NonNullable<
+type FailureField = NonNullable<
   WorkshopTavernFailureDiagnostic['field']
 >;
 
 class WorkshopTavernTargetMaterializationError extends TypeError {
   constructor(
     readonly field: Extract<
-      WorkshopTavernFailureField,
+      FailureField,
       'plan' | 'regexes' | 'worldbook' | 'worldbook-bindings'
     >,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopTavernTargetMaterializationError';
   }
 }
 
 /** Console/Sentry-only triage label; the protocol diagnostic stays 'snapshot'. */
-type WorkshopTavernApplyReadbackSlot =
+type ApplyReadbackSlot =
   | 'character-id'
   | 'bindings'
   | 'managed-worldbook'
@@ -281,13 +290,68 @@ type WorkshopTavernApplyReadbackSlot =
   | 'primary-worldbooks'
   | 'blocked';
 
+type ApplyReadbackValueShape =
+  | 'missing'
+  | 'null'
+  | 'boolean'
+  | 'number'
+  | 'string'
+  | 'array'
+  | 'object'
+  | 'other';
+
+/** Console/Sentry-only location of a readback difference; never a compared value. */
+type ApplyReadbackDifference = Readonly<{
+  path: string;
+  observed: ApplyReadbackValueShape;
+  target: ApplyReadbackValueShape;
+  observedLength?: number;
+  targetLength?: number;
+}>;
+
+type ApplyReadbackDifferences = Readonly<{
+  differences: readonly ApplyReadbackDifference[];
+  /** More differences exist than are listed, or locating them stopped early. */
+  truncated: boolean;
+}>;
+
 class WorkshopTavernApplyReadbackMismatchError extends TypeError {
+  // Present only when differences were located; absence means not computed.
+  declare readonly differences?: ApplyReadbackDifferences['differences'];
+  declare readonly differencesTruncated?: boolean;
+
   constructor(
-    readonly slot: WorkshopTavernApplyReadbackSlot,
+    readonly slot: ApplyReadbackSlot,
     message: string,
+    options?: ErrorOptions,
+    located?: ApplyReadbackDifferences,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopTavernApplyReadbackMismatchError';
+    if (located !== undefined) {
+      Object.assign(this, {
+        differences: located.differences,
+        differencesTruncated: located.truncated,
+      });
+    }
+  }
+}
+
+type SessionInvalidationReason = Extract<
+  WorkshopTavernHostMessage,
+  { type: 'session-invalidated' }
+>['reason'];
+
+/** Console/Sentry-only: which local invalidation ended the session before final readback. */
+class WorkshopTavernFinalSessionInvalidatedError extends TypeError {
+  // 'character-changed' is the protocol reason, which also covers a character
+  // that could not be re-validated; 'session-closed' is a host or frame close.
+  constructor(
+    readonly invalidation: SessionInvalidationReason | 'session-closed',
+    options?: ErrorOptions,
+  ) {
+    super('Final installation verification failed: session-invalidated', options);
+    this.name = 'WorkshopTavernFinalSessionInvalidatedError';
   }
 }
 
@@ -312,12 +376,7 @@ function assertWritableWorldbookTarget(
 }
 
 function isControlEntry(entry: WorkshopTavernHostWorldbookEntry): boolean {
-  return entry.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
-    || entry.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME;
-}
-
-function sameJson(left: unknown, right: unknown): boolean {
-  return requireCanonicalJson(left) === requireCanonicalJson(right);
+  return controlEntryKindOf(entry.name) !== null;
 }
 
 function verifiedRegistryAuthorityIsCurrent(
@@ -388,10 +447,6 @@ function randomToken(): string {
   const bytes = new Uint8Array(18);
   globalThis.crypto.getRandomValues(bytes);
   return `id_${bytesToHex(bytes)}`;
-}
-
-function releaseKey(packageId: string, version: string): string {
-  return `${packageId}\u0000${version}`;
 }
 
 function entryKey(
@@ -607,7 +662,7 @@ function managedIdentityForWorldbookEntry(
       ? identity
       : null;
   }
-  const marker = parseWorkshopManagedEntryMarker(entry.name);
+  const marker = parseWorkshopManagedEntryMarkerV1(entry.name);
   if (!marker) return null;
   const { releases, entries } = index;
   const release = releases.get(marker.packageId);
@@ -636,7 +691,7 @@ function managedIdentityForRegex(
 ): (PlanEntryIdentity & Readonly<{ regexId: string }>) | null {
   const inventory = index.regexesById.get(regex.id);
   if (inventory?.kind !== 'regex') return null;
-  const marker = parseWorkshopManagedEntryMarker(regex.scriptName);
+  const marker = parseWorkshopManagedEntryMarkerV1(regex.scriptName);
   // A readable label may replace the old marker. An explicit contradictory
   // marker is still conflicting evidence, never a reason to reassign ownership.
   if (marker && (marker.packageId !== inventory.packageId || marker.entryId !== inventory.entryId
@@ -686,7 +741,7 @@ function validateExistingInventory(
   for (const regex of state.regexes) {
     const identity = managedIdentityForRegex(regex, inventory);
     if (!identity) {
-      const marker = parseWorkshopManagedEntryMarker(regex.scriptName);
+      const marker = parseWorkshopManagedEntryMarkerV1(regex.scriptName);
       if (expectedIds.has(regex.id)
         || (marker && entries.has(entryKey(marker.packageId, marker.entryId)))) return false;
       continue;
@@ -724,13 +779,13 @@ function validateRecoverableInventory(
       if (!identity || !claim(identity.packageId, identity.entryId)) return false;
       continue;
     }
-    const marker = parseWorkshopManagedEntryMarker(entry.name);
+    const marker = parseWorkshopManagedEntryMarkerV1(entry.name);
     if (!marker || !claim(marker.packageId, marker.entryId)) return false;
     const inventory = entries.get(entryKey(marker.packageId, marker.entryId));
     if (inventory?.kind === 'regex') return false;
   }
   for (const regex of state.regexes) {
-    const marker = parseWorkshopManagedEntryMarker(regex.scriptName);
+    const marker = parseWorkshopManagedEntryMarkerV1(regex.scriptName);
     if (!marker) continue;
     if (!claim(marker.packageId, marker.entryId)) return false;
     const inventory = entries.get(entryKey(marker.packageId, marker.entryId));
@@ -739,26 +794,15 @@ function validateRecoverableInventory(
   return true;
 }
 
-export type WorkshopTavernRuntimeEntity = Readonly<{
-  packageId: string;
-  packageDisplayName: string;
-  version: string;
-  entryId: string;
-  kind: 'worldbook' | 'character';
-  displayName: string;
-  primaryKeys: readonly string[];
-  images: readonly ImageV2[];
-}>;
-
 export class WorkshopTavernRuntimeEntitiesInvalidError extends Error {
-  constructor() {
-    super('Workshop Tavern runtime entities are invalid');
+  constructor(options?: ErrorOptions) {
+    super('Workshop Tavern runtime entities are invalid', options);
     this.name = 'WorkshopTavernRuntimeEntitiesInvalidError';
   }
 }
 
 export type WorkshopTavernRuntimeContent = Readonly<{
-  entities: readonly WorkshopTavernRuntimeEntity[];
+  entities: readonly WorkshopRuntimeEntity[];
   enabledBuiltinEntryUids: readonly number[];
   worldbookNames: readonly string[];
 }>;
@@ -793,7 +837,7 @@ export async function readWorkshopTavernRuntimeContent(
   }
 
   const { entries, releases } = inventoryIndex;
-  const entities: WorkshopTavernRuntimeEntity[] = [];
+  const entities: WorkshopRuntimeEntity[] = [];
   for (const entry of worldbook.entries) {
     if (!entry.enabled || isControlEntry(entry)) continue;
     const identity = managedIdentityForWorldbookEntry(entry, inventoryIndex);
@@ -935,33 +979,6 @@ function assertPlanClosure(
   }
 }
 
-function exactInstalledRelease(
-  installed: WorkshopTavernInstallationLedger['packages'][number] | undefined,
-  release: WorkshopTavernPlanReleaseV1,
-): boolean {
-  return installed !== undefined
-    && installed.packageId === release.packageId
-    && installed.version === release.version
-    && installed.artifactSha256 === release.artifactSha256
-    && installed.releaseDocumentSha256 === release.releaseDocumentSha256;
-}
-
-function sourceEntryInventoryMatchesLedger(
-  installed: WorkshopTavernInstallationLedger['packages'][number],
-  entries: readonly Readonly<{
-    entryId: string;
-    kind: 'worldbook' | 'character' | 'regex';
-  }>[],
-): boolean {
-  const installedEntries = new Map(installed.entries.map((entry) => (
-    [entry.entryId, entry] as const
-  )));
-  return installedEntries.size === installed.entries.length
-    && entries.every((entry) => (
-      installedEntries.get(entry.entryId)?.kind === entry.kind
-    ));
-}
-
 /** Index each captured physical entry once; null preserves ambiguous matches. */
 function indexManagedSourceEntries(capture: CaptureRecord) {
   const worldbooks = new Map<string, WorkshopTavernHostWorldbookEntry | null>();
@@ -984,36 +1001,6 @@ function indexManagedSourceEntries(capture: CaptureRecord) {
     }
   }
   return { worldbooks, regexes };
-}
-
-function verifiedMaterialEntriesMatch(
-  material: WorkshopDymodVerifiedReleaseMaterial,
-  entries: readonly Readonly<{
-    entryId: string;
-    kind: 'worldbook' | 'character' | 'regex';
-  }>[],
-): boolean {
-  return material.entries.length === entries.length
-    && material.entries.every((entry, index) => {
-      const desired = entries[index];
-      return desired !== undefined
-        && entry.entryId === desired.entryId
-        && entry.kind === desired.kind;
-    });
-}
-
-function verifiedMaterialContainsEntries(
-  material: WorkshopDymodVerifiedReleaseMaterial,
-  entries: readonly Readonly<{
-    entryId: string;
-    kind: 'worldbook' | 'character' | 'regex';
-  }>[],
-): boolean {
-  const materialEntries = new Map(material.entries.map((entry) => (
-    [entry.entryId, entry.kind] as const
-  )));
-  return materialEntries.size === material.entries.length
-    && entries.every((entry) => materialEntries.get(entry.entryId) === entry.kind);
 }
 
 function exactReusableEntityMetadata(
@@ -1077,7 +1064,7 @@ function matchesSignedMarkerRegex(
   marker: string,
   signed: Extract<WorkshopDymodVerifiedReleaseEntry, { kind: 'regex' }>,
 ): boolean {
-  return sameJson(
+  return canonicalJsonEquals(
     candidate,
     workshopTavernObservedRegexSchemaV1.parse({
       ...projectWorkshopDymodRegexToTavernV2(
@@ -1088,11 +1075,6 @@ function matchesSignedMarkerRegex(
       ),
     }),
   );
-}
-
-function planReleaseKey(release: WorkshopTavernPlanReleaseV1): string {
-  return `${release.packageId}\u0000${release.version}\u0000`
-    + `${release.artifactSha256}\u0000${release.releaseDocumentSha256}`;
 }
 
 function planReleaseMatchesVerified(
@@ -1115,12 +1097,15 @@ function verifiedEvidenceLookup(
   plan: WorkshopTavernApplyPlanV1,
   verification: WorkshopDymodVerifiedTransport,
 ): ReadonlyMap<string, VerifiedEvidence> {
-  if (!sameJson(plan.registry, verification.registry.identity)) {
+  if (!canonicalJsonEquals(plan.registry, verification.registry.identity)) {
     throw new TypeError('Verified Registry identity does not match the plan');
   }
   const releases = new Map<string, WorkshopDymodVerifiedRegistryRelease>();
   for (const release of verification.registry.releases) {
-    const key = releaseKey(release.packageId, release.version);
+    const key = workshopTavernReleaseCoordinateKeyV1(
+      release.packageId,
+      release.version,
+    );
     if (releases.has(key)) {
       throw new TypeError('Verified Registry release is duplicated');
     }
@@ -1128,7 +1113,10 @@ function verifiedEvidenceLookup(
   }
   const materials = new Map<string, WorkshopDymodVerifiedReleaseMaterial>();
   for (const material of verification.materials) {
-    const key = releaseKey(material.release.packageId, material.release.version);
+    const key = workshopTavernReleaseCoordinateKeyV1(
+      material.release.packageId,
+      material.release.version,
+    );
     if (materials.has(key)) {
       throw new TypeError('Verified release material is duplicated');
     }
@@ -1143,20 +1131,23 @@ function verifiedEvidenceLookup(
 
   const result = new Map<string, VerifiedEvidence>();
   for (const evidence of plan.evidence) {
-    const key = releaseKey(evidence.packageId, evidence.version);
+    const key = workshopTavernReleaseCoordinateKeyV1(
+      evidence.packageId,
+      evidence.version,
+    );
     const release = releases.get(key);
     const material = materials.get(key);
     if (
       release === undefined
       || material === undefined
-      || !sameJson(release, evidence)
-      || !sameJson(material.release, release)
+      || !canonicalJsonEquals(release, evidence)
+      || !canonicalJsonEquals(material.release, release)
       || material.package.id !== release.packageId
       || material.package.version !== release.version
     ) {
       throw new TypeError('Verified evidence does not match the plan');
     }
-    result.set(planReleaseKey({
+    result.set(workshopTavernPlanReleaseKeyV1({
       packageId: release.packageId,
       version: release.version,
       artifactSha256: release.artifact.sha256,
@@ -1198,7 +1189,7 @@ function materializeApplySource(
   plan: WorkshopTavernApplyPlanV1,
   evidence: ReadonlyMap<string, VerifiedEvidence>,
 ): MaterializedApplySource {
-  if (!sameJson(
+  if (!canonicalJsonEquals(
     componentSelectionIdentity(capture.managedWorldbook?.componentSelection ?? null),
     componentSelectionIdentity(plan.source.componentSelection),
   )) {
@@ -1224,15 +1215,18 @@ function materializeApplySource(
   const claimedRegexIds = new Set<string>();
 
   for (const pkg of plan.source.packages) {
-    const selectedReleaseKey = planReleaseKey(pkg.release);
+    const selectedReleaseKey = workshopTavernPlanReleaseKeyV1(pkg.release);
     if (selectedReleaseKeys.has(selectedReleaseKey)) {
       throw new TypeError('Plan source release inventory is duplicated');
     }
     selectedReleaseKeys.add(selectedReleaseKey);
     const installed = currentPackages.get(pkg.release.packageId);
-    if (installed !== undefined && exactInstalledRelease(installed, pkg.release)) {
+    if (isWorkshopTavernPlanReleaseExactV1(installed, pkg.release)) {
+      // The source describes captured physical entries, so it may be a subset
+      // of the ledger after a partial apply or local deletion. The coverage
+      // scan below rejects a source that omits a present managed entry.
       if (
-        !sourceEntryInventoryMatchesLedger(installed, pkg.entries)
+        !isWorkshopTavernEntryInventoryContainedV1(pkg.entries, installed.entries)
       ) {
         throw new TypeError('Plan source does not match the captured ledger');
       }
@@ -1282,11 +1276,14 @@ function materializeApplySource(
       continue;
     }
 
-    const verified = evidence.get(planReleaseKey(pkg.release));
+    const verified = evidence.get(workshopTavernPlanReleaseKeyV1(pkg.release));
     if (
       verified === undefined
       || !planReleaseMatchesVerified(pkg.release, verified.release)
-      || !verifiedMaterialContainsEntries(verified.material, pkg.entries)
+      || !isWorkshopTavernEntryInventoryContainedV1(
+        pkg.entries,
+        verified.material.entries,
+      )
     ) {
       targetMaterializationFailure(
         'regexes',
@@ -1301,7 +1298,7 @@ function materializeApplySource(
     ][number]['entries'][number][] = [];
     for (const entry of pkg.entries) {
       const signed = materialEntries.get(entry.entryId);
-      const marker = formatWorkshopManagedEntryMarker({
+      const marker = formatWorkshopManagedEntryMarkerV1({
         title: verified.material.package.displayName,
         packageType: verified.material.package.type,
         packageId: pkg.release.packageId,
@@ -1379,8 +1376,11 @@ function materializeApplySource(
         || current === undefined
         || claimedWorldbookEntries.has(physicalKey)
         || (
-          !sameJson(current, expected)
-          && (legacyExpected === null || !sameJson(current, legacyExpected))
+          !canonicalJsonEquals(current, expected)
+          && (
+            legacyExpected === null
+            || !canonicalJsonEquals(current, legacyExpected)
+          )
         )
       ) {
         targetMaterializationFailure(
@@ -1409,7 +1409,7 @@ function materializeApplySource(
   }
 
   if (capture.state.regexes.some((regex) => (
-    (parseWorkshopManagedEntryMarker(regex.scriptName) !== null
+    (parseWorkshopManagedEntryMarkerV1(regex.scriptName) !== null
       || (capture.inventory !== null && managedIdentityForRegex(regex, capture.inventory) !== null))
     && !claimedRegexIds.has(regex.id)
   ))) {
@@ -1422,7 +1422,7 @@ function materializeApplySource(
     for (const entry of worldbook.entries) {
       if (
         (inspectWorkshopTavernEntryIdentity(entry).status !== 'missing'
-          || parseWorkshopManagedEntryMarker(entry.name) !== null)
+          || parseWorkshopManagedEntryMarkerV1(entry.name) !== null)
         && !claimedWorldbookEntries.has(`${worldbook.name}\u0000${entry.uid}`)
       ) {
         targetMaterializationFailure(
@@ -1448,7 +1448,7 @@ function materializeApplyTarget(
   createRegexId: () => string,
 ): MaterializedApplyTarget {
   const sourcePackages = new Map(source.packages.map((pkg) => (
-    [planReleaseKey({
+    [workshopTavernPlanReleaseKeyV1({
       packageId: pkg.packageId,
       version: pkg.version,
       artifactSha256: pkg.artifactSha256,
@@ -1466,13 +1466,18 @@ function materializeApplyTarget(
     : undefined;
   const usedUids = new Set(existingWorldbook?.entries.map(({ uid }) => uid) ?? []);
   const occupiedRegexIds = new Set(capture.state.regexes.map(({ id }) => id));
+  const ledgerPackages = new Map(
+    capture.managedWorldbook?.ledger.packages.map((pkg) => [pkg.packageId, pkg])
+      ?? [],
+  );
   const packages: MaterializedApplyTarget['packages'][number][] = [];
   const worldbookEntries: ResolvedWorldbookEntry[] = [];
   const regexes: ResolvedRegexEntry[] = [];
 
   for (const pkg of plan.target.packages) {
-    const sourcePackage = sourcePackages.get(planReleaseKey(pkg.release));
-    const verified = evidence.get(planReleaseKey(pkg.release));
+    const releaseKey = workshopTavernPlanReleaseKeyV1(pkg.release);
+    const sourcePackage = sourcePackages.get(releaseKey);
+    const verified = evidence.get(releaseKey);
     const material = verified?.material;
     const packageDisplayName = material?.package.displayName
       ?? sourcePackage?.displayName;
@@ -1483,10 +1488,25 @@ function materializeApplyTarget(
       verified !== undefined
       && (
         !planReleaseMatchesVerified(pkg.release, verified.release)
-        || !verifiedMaterialEntriesMatch(verified.material, pkg.entries)
+        || !isWorkshopTavernEntryInventoryExactV1(
+          verified.material.entries,
+          pkg.entries,
+        )
       )
     ) {
       throw new TypeError('Verified target release does not match the plan');
+    }
+    if (verified === undefined) {
+      // Without signed material the captured ledger is the only inventory
+      // authority for this release, so keeping current content needs its
+      // complete, ordered inventory. Workshop omits evidence only then.
+      const installed = ledgerPackages.get(pkg.release.packageId);
+      if (
+        !isWorkshopTavernPlanReleaseExactV1(installed, pkg.release)
+        || !isWorkshopTavernEntryInventoryExactV1(pkg.entries, installed.entries)
+      ) {
+        throw new TypeError('Unverified target does not match the captured ledger');
+      }
     }
     if (pkg.entries.some(({ body }) => body.mode === 'restore-signed')) {
       if (material === undefined) {
@@ -1516,7 +1536,7 @@ function materializeApplyTarget(
       const signed = materialEntries.get(entry.entryId);
       const marker = material === undefined || entry.kind !== 'regex'
         ? null
-        : formatWorkshopManagedEntryMarker({
+        : formatWorkshopManagedEntryMarkerV1({
             title: material.package.displayName,
             packageType: material.package.type,
             packageId: pkg.release.packageId,
@@ -1693,7 +1713,7 @@ function materializeApplyTarget(
       collisions.length !== (target.expected === null ? 0 : 1)
       || (
         target.expected !== null
-        && !sameJson(collisions[0], target.expected)
+        && !canonicalJsonEquals(collisions[0], target.expected)
       )
     ) {
       targetMaterializationFailure(
@@ -1831,7 +1851,7 @@ function createApplyReadbackScope(
       sourceRef?.kind !== 'regex'
       || sourceRef.regexId !== state.sourceIdentity.id
       || packageRegexIds.has(current.id)
-      || !sameJson(current, cardRegexObservable(state))
+      || !canonicalJsonEquals(current, cardRegexObservable(state))
     ) {
       throw new TypeError('Card Regex source does not match the captured plan');
     }
@@ -1983,7 +2003,7 @@ function buildRegexMutation(
       source.sourceIdentity,
     );
     const desired = cardRegexObservable(target);
-    if (sameJson(expected, desired)) continue;
+    if (canonicalJsonEquals(expected, desired)) continue;
     if (source.componentId === null) {
       updates.push({
         kind: 'enabled',
@@ -2040,7 +2060,7 @@ function regexMutationChangesState(
   const currentOrder = capture.state.regexes
     .filter(({ id }) => desired.has(id))
     .map(({ id }) => id);
-  return !sameJson(currentOrder, mutation.managedOrderIds);
+  return !canonicalJsonEquals(currentOrder, mutation.managedOrderIds);
 }
 
 function preflightMatches(
@@ -2052,7 +2072,7 @@ function preflightMatches(
     || preflight.expectedRevision !== prepared.capture.expectedRevision
   ) return false;
   try {
-    return sameJson(
+    return canonicalJsonEquals(
       normalizeApplyAdmissionState(preflight, prepared.scope),
       prepared.sourceAdmissionState,
     );
@@ -2111,7 +2131,7 @@ const finalReadbackSlotReaders = Object.freeze({
   },
   workshopRegexes: (capture: CaptureRecord) => Object.freeze(
     capture.state.regexes.filter(
-      (regex) => parseWorkshopManagedEntryMarker(regex.scriptName) !== null
+      (regex) => parseWorkshopManagedEntryMarkerV1(regex.scriptName) !== null
         || (
           capture.inventory !== null
           && managedIdentityForRegex(regex, capture.inventory) !== null
@@ -2140,7 +2160,7 @@ const finalReadbackSlotReaders = Object.freeze({
 });
 
 const finalReadbackSlotComparisons: readonly Readonly<{
-  slot: WorkshopTavernApplyReadbackSlot;
+  slot: ApplyReadbackSlot;
   key: keyof typeof finalReadbackSlotReaders;
 }>[] = [
   { slot: 'blocked', key: 'blocked' },
@@ -2150,6 +2170,117 @@ const finalReadbackSlotComparisons: readonly Readonly<{
   { slot: 'card-regexes', key: 'cardRegexes' },
   { slot: 'primary-worldbooks', key: 'primaryWorldbooks' },
 ];
+
+const READBACK_DIFFERENCE_LIMIT = 8;
+const READBACK_DIFFERENCE_DEPTH = 16;
+// Normalized slots carry schema field names, except below a controlled `extra`
+// key, whose value the host persists unchecked: every key there is masked.
+const readbackPathKeyPattern = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/u;
+
+function readbackValueShape(
+  value: unknown,
+  present: boolean,
+): ApplyReadbackValueShape {
+  if (!present) return 'missing';
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  switch (typeof value) {
+    case 'boolean': return 'boolean';
+    case 'number': return 'number';
+    case 'string': return 'string';
+    case 'object': return 'object';
+    default: return 'other';
+  }
+}
+
+function isReadbackRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Locates where final readback departs from the target for triage. It
+ * reports bounded paths, value shapes and lengths, never compared values.
+ */
+function describeReadbackDifferences(
+  observed: unknown,
+  target: unknown,
+): ApplyReadbackDifferences {
+  const differences: ApplyReadbackDifference[] = [];
+  let truncated = false;
+  const record = (
+    path: string,
+    left: unknown,
+    leftPresent: boolean,
+    right: unknown,
+    rightPresent: boolean,
+  ): void => {
+    if (differences.length >= READBACK_DIFFERENCE_LIMIT) {
+      truncated = true;
+      return;
+    }
+    const length = (value: unknown, present: boolean) => (
+      present && (typeof value === 'string' || Array.isArray(value))
+        ? value.length
+        : undefined
+    );
+    const observedLength = length(left, leftPresent);
+    const targetLength = length(right, rightPresent);
+    differences.push(Object.freeze({
+      path,
+      observed: readbackValueShape(left, leftPresent),
+      target: readbackValueShape(right, rightPresent),
+      ...(observedLength === undefined ? {} : { observedLength }),
+      ...(targetLength === undefined ? {} : { targetLength }),
+    }));
+  };
+  const visit = (
+    path: string,
+    left: unknown,
+    leftPresent: boolean,
+    right: unknown,
+    rightPresent: boolean,
+    depth: number,
+    key: string | null,
+    opaque: boolean,
+  ): void => {
+    if (truncated) return;
+    // `===` matches canonical JSON for leaves (-0 equals 0); NaN cannot be canonical.
+    if (leftPresent && rightPresent && left === right) return;
+    if (leftPresent && rightPresent && depth < READBACK_DIFFERENCE_DEPTH) {
+      if (Array.isArray(left) && Array.isArray(right)) {
+        if (left.length !== right.length) record(path, left, true, right, true);
+        for (let index = 0; index < Math.min(left.length, right.length); index += 1) {
+          visit(`${path}[${index}]`, left[index], true, right[index], true, depth + 1, null, opaque);
+        }
+        return;
+      }
+      if (isReadbackRecord(left) && isReadbackRecord(right)) {
+        const childOpaque = opaque || key === 'extra';
+        const keys = [...new Set([...Object.keys(left), ...Object.keys(right)])].sort();
+        for (const childKey of keys) {
+          visit(
+            !opaque && readbackPathKeyPattern.test(childKey) ? `${path}.${childKey}` : `${path}[?]`,
+            left[childKey],
+            Object.hasOwn(left, childKey),
+            right[childKey],
+            Object.hasOwn(right, childKey),
+            depth + 1,
+            childKey,
+            childOpaque,
+          );
+        }
+        return;
+      }
+    }
+    record(path, left, leftPresent, right, rightPresent);
+  };
+  try {
+    visit('$', observed, true, target, true, 0, null, false);
+  } catch {
+    truncated = true;
+  }
+  return Object.freeze({ differences: Object.freeze(differences), truncated });
+}
 
 function assertFinalReadbackMatchesTarget(
   prepared: PreparedRecord,
@@ -2170,18 +2301,31 @@ function assertFinalReadbackMatchesTarget(
       throw new WorkshopTavernApplyReadbackMismatchError(
         slot,
         `Final installation readback failed while reading slot ${slot}: ${message}`,
+        { cause: error },
       );
     }
+    const target: unknown = prepared.targetState[key];
     let equal = false;
+    let comparisonFailure: unknown;
+    let comparisonFailed = false;
     try {
-      equal = sameJson(observed, prepared.targetState[key]);
-    } catch {
-      equal = false;
+      equal = canonicalJsonEquals(observed, target);
+    } catch (error) {
+      // Non-JSON on either side cannot verify the target; keep why for triage.
+      comparisonFailed = true;
+      comparisonFailure = error;
     }
     if (!equal) {
+      const located = describeReadbackDifferences(observed, target);
+      const first = located.differences[0];
+      const location = first === undefined ? '' : ` (first difference at ${first.path})`;
       throw new WorkshopTavernApplyReadbackMismatchError(
         slot,
-        `Final installation verification failed at slot ${slot}`,
+        comparisonFailed
+          ? `Final installation verification could not compare slot ${slot}${location}`
+          : `Final installation verification failed at slot ${slot}${location}`,
+        comparisonFailed ? { cause: comparisonFailure } : undefined,
+        located,
       );
     }
   }
@@ -2215,13 +2359,10 @@ export class WorkshopTavernController {
   #pendingActionCount = 0;
   #activeApplyActionId: string | null = null;
   #activeApplyMutating = false;
-  #pendingSessionInvalidation: Extract<
-    WorkshopTavernHostMessage,
-    { type: 'session-invalidated' }
-  >['reason'] | null = null;
+  #pendingSessionInvalidation: SessionInvalidationReason | null = null;
   readonly #outcomes = new Map<string, ApplyOutcome>();
 
-  constructor(options: WorkshopTavernControllerOptions) {
+  constructor(options: ControllerOptions) {
     this.#adapter = options.adapter;
     this.#artifactVerifier = options.artifactVerifier;
     this.#channelId = options.channelId;
@@ -2611,13 +2752,14 @@ export class WorkshopTavernController {
         );
         return;
       }
-      reportWorkshopTavernFailure('snapshot capture', error, message.actionId);
+      const diagnostic = safeFailureDiagnostic(error, { stage: 'content-projection' });
+      reportWorkshopTavernFailure('snapshot capture', error, message.actionId, { diagnostic, partial: false });
       this.#emitFailure(
         emit,
         message.actionId,
         'host-incompatible',
         false,
-        safeFailureDiagnostic(error, { stage: 'content-projection' }),
+        diagnostic,
       );
     }
   }
@@ -2706,9 +2848,8 @@ export class WorkshopTavernController {
         );
         return;
       }
-      reportWorkshopTavernFailure('apply preparation', error, message.actionId);
       this.#prepared = null;
-      const diagnostic: WorkshopTavernFailureDiagnostic =
+      const diagnostic = safeFailureDiagnostic(error,
         error instanceof WorkshopDymodVerificationError
           || error instanceof WorkshopDymodCryptoError
           ? {
@@ -2716,7 +2857,8 @@ export class WorkshopTavernController {
               field: error.stage,
               reason: error instanceof WorkshopDymodCryptoError ? error.reason : 'artifact-invalid',
             }
-          : failureDiagnostic;
+          : failureDiagnostic);
+      reportWorkshopTavernFailure('apply preparation', error, message.actionId, { diagnostic, partial: false });
       this.#emitFailure(
         emit,
         message.actionId,
@@ -2724,7 +2866,7 @@ export class WorkshopTavernController {
           ? 'host-incompatible'
           : 'verification-failed',
         false,
-        safeFailureDiagnostic(error, diagnostic),
+        diagnostic,
       );
     }
   }
@@ -2927,7 +3069,10 @@ export class WorkshopTavernController {
         throw new WorkshopTavernFinalCaptureError(cause);
       }
       if (!this.#isActionCurrent(actionEpoch)) {
-        throw new TypeError('Final installation verification failed: session-invalidated');
+        // Cancel is refused while mutating, so only a close reaches this point.
+        throw new WorkshopTavernFinalSessionInvalidatedError(
+          this.#pendingSessionInvalidation ?? 'session-closed',
+        );
       }
       assertFinalReadbackMatchesTarget(prepared, finalCapture);
       this.#capture = finalCapture;
@@ -2954,13 +3099,6 @@ export class WorkshopTavernController {
     } catch (error) {
       const conflict = error instanceof WorkshopTavernMutationConflictError
         && !mutated;
-      if (!conflict) {
-        reportWorkshopTavernFailure('prepared apply', error, message.actionId, {
-          diagnostic: failureDiagnostic,
-          scope: prepared.scope,
-          environment: prepared.capture.state.environment,
-        });
-      }
       const diagnostic = safeFailureDiagnostic(
         error instanceof WorkshopTavernFinalCaptureError ? error.cause : error,
         !mutated
@@ -2970,6 +3108,18 @@ export class WorkshopTavernController {
           : failureDiagnostic,
         false,
       );
+      if (!conflict) {
+        reportWorkshopTavernFailure('prepared apply', error, message.actionId, {
+          diagnostic,
+          partial: mutated,
+          scope: {
+            cardRegexCount: prepared.scope.cardRegexes.length,
+            primaryWorldbookEntryCount: prepared.scope.primaryWorldbooks.length,
+          },
+          environment: prepared.capture.state.environment,
+          coverage: prepared.capture.state.coverage,
+        });
+      }
       const outcome: ApplyOutcome = {
         kind: 'failure',
         code: conflict
@@ -3000,7 +3150,7 @@ export class WorkshopTavernController {
 
   #emit(
     emit: Emit,
-    message: WorkshopTavernHostMessageBody,
+    message: HostMessageBody,
   ): void {
     emit(workshopTavernHostMessageDataSchemaV2.parse({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,

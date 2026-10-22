@@ -7,7 +7,12 @@ import type {
 } from './config';
 import type { ImportGraph, ImportGraphNode } from './graph';
 import { projectRelativePath } from './graph';
-import { buildImportPolicy, checkImportPolicy, type ImportPolicyRuleId } from './import-policy';
+import {
+  buildImportPolicy,
+  checkImportPolicy,
+  normalizeProjectPath,
+  type ImportPolicyRuleId,
+} from './import-policy';
 
 export type BoundaryRuleId =
   | 'route-inbound-import'
@@ -21,6 +26,8 @@ export type BoundaryRuleId =
   | 'missing-public-entry'
   | 'deep-import'
   | 'disallowed-entry-edge'
+  | 'unused-entry-edge'
+  | 'unused-public-entry'
   | 'owned-source-imports-unowned'
   | 'private-area-import'
   | 'runtime-boundary';
@@ -37,7 +44,7 @@ export type BoundaryReport = {
   sourceFileCount: number;
 };
 
-type SourceArea = {
+export type SourceArea = {
   id: string;
   sourceRoot: string;
   runtimeKind: ModuleRuntimeKind;
@@ -78,9 +85,15 @@ const routeConventionNames = new Set([
   'default',
 ]);
 
+/**
+ * `toolingGraph` holds non-deployed app tooling. The import policy holds it to
+ * public entries, so its imports keep entries in use, but its sources are not
+ * themselves checked.
+ */
 export function evaluateModuleBoundaries(
   graph: ImportGraph,
   config: ModuleBoundaryConfig,
+  toolingGraph?: ImportGraph,
 ): BoundaryReport {
   const issues: BoundaryIssue[] = [];
   const configIssues = validateConfig(graph, config);
@@ -92,6 +105,11 @@ export function evaluateModuleBoundaries(
   issues.push(...findClientRuntimePoisoning(graph));
   if (configIssues.length === 0) {
     issues.push(...findStrictArchitectureIssues(graph, config));
+    issues.push(...findUnusedEntryEdges(graph, config));
+    issues.push(...findUnusedPublicEntries(
+      toolingGraph ? [graph, toolingGraph] : [graph],
+      config,
+    ));
   }
 
   return {
@@ -205,6 +223,11 @@ function findClientRuntimePoisoning(graph: ImportGraph): BoundaryIssue[] {
   return issues;
 }
 
+function isPublicEnvironmentValue(name: string): boolean {
+  // Vinext inlines this public build identity in both browser and server bundles.
+  return name === 'NODE_ENV' || name === '__VINEXT_BUILD_ID' || name.startsWith('NEXT_PUBLIC_');
+}
+
 function runtimePoison(graph: ImportGraph, node: ImportGraphNode): string[] {
   const reasons: string[] = [];
   for (const edge of node.imports) {
@@ -212,7 +235,7 @@ function runtimePoison(graph: ImportGraph, node: ImportGraphNode): string[] {
     if (isServerSensitiveSpecifier(edge.specifier)) reasons.push(`server import ${edge.specifier}`);
   }
   for (const name of node.environmentVariables) {
-    if (name !== 'NODE_ENV' && !name.startsWith('NEXT_PUBLIC_')) reasons.push(`private env ${name}`);
+    if (!isPublicEnvironmentValue(name)) reasons.push(`private env ${name}`);
   }
   if (node.hasDynamicEnvironmentAccess) reasons.push('dynamic process.env access');
   return [...new Set(reasons)];
@@ -423,7 +446,7 @@ function validateAreaRuntime(
   const file = projectRelativePath(graph, node.file);
   const imports = node.imports.filter((edge) => !edge.typeOnly).map((edge) => edge.specifier);
   const privateEnvironment = [...node.environmentVariables]
-    .filter((name) => name !== 'NODE_ENV' && !name.startsWith('NEXT_PUBLIC_'));
+    .filter((name) => !isPublicEnvironmentValue(name));
 
   if (area.runtimeKind === 'server' && !imports.includes('server-only')) {
     issues.push({ rule: 'runtime-boundary', from: file, message: 'Server source must import server-only.' });
@@ -559,7 +582,76 @@ function validateConfig(graph: ImportGraph, config: ModuleBoundaryConfig): Bound
   return issues;
 }
 
-function createSourceAreas(config: ModuleBoundaryConfig): SourceArea[] {
+/** An explicit edge that no import uses still grants future permission, so it must be removed. */
+function findUnusedEntryEdges(
+  graph: ImportGraph,
+  config: ModuleBoundaryConfig,
+): BoundaryIssue[] {
+  const areas = createSourceAreas(config);
+  const usedRelations = new Set<string>();
+  for (const node of graph.nodes.values()) {
+    const sourceArea = findArea(projectRelativePath(graph, node.file), areas);
+    if (!sourceArea) continue;
+    for (const edge of node.imports) {
+      if (!edge.to) continue;
+      const targetArea = findArea(projectRelativePath(graph, edge.to), areas);
+      if (targetArea && targetArea.id !== sourceArea.id) {
+        usedRelations.add(`${sourceArea.id}\0${targetArea.id}`);
+      }
+    }
+  }
+  return config.allowedEntryEdges
+    .filter(({ from, to }) => !usedRelations.has(`${from}\0${to}`))
+    .map(({ from, to }) => ({
+      rule: 'unused-entry-edge',
+      from,
+      to,
+      message: `Allowed edge ${from} -> ${to} has no production import; remove it.`,
+    }));
+}
+
+/**
+ * A public entry that no import outside its area reaches still grants future
+ * permission, so it must be removed. Tests are not in the graph, so a barrel
+ * kept alive only by tests is reported; a leaf that only unit tests from other
+ * scopes import belongs in testSupportEntries. Package exports are exempt:
+ * they are consumer surfaces owned by package.json and also reached from CSS,
+ * tests and tooling outside this graph.
+ */
+function findUnusedPublicEntries(
+  graphs: readonly ImportGraph[],
+  config: ModuleBoundaryConfig,
+): BoundaryIssue[] {
+  const areas = createSourceAreas(config);
+  const reachedFiles = new Set<string>();
+  for (const graph of graphs) {
+    for (const node of graph.nodes.values()) {
+      const sourceArea = findArea(projectRelativePath(graph, node.file), areas);
+      for (const edge of node.imports) {
+        if (!edge.to) continue;
+        const targetPath = projectRelativePath(graph, edge.to);
+        if (findArea(targetPath, areas)?.id !== sourceArea?.id) reachedFiles.add(targetPath);
+      }
+    }
+  }
+  return config.publicEntries.flatMap((entry) => publicEntriesOf(entry)
+    .filter(({ entryFile, importPath }) => (
+      !isPackageExportSpecifier(importPath)
+      && !reachedFiles.has(normalizeProjectPath(entryFile))
+    ))
+    .map(({ entryFile }) => ({
+      rule: 'unused-public-entry' as const,
+      from: entryFile,
+      message: `Public entry of ${entry.id} has no import from outside its area; remove it.`,
+    })));
+}
+
+function isPackageExportSpecifier(importPath: string): boolean {
+  return !importPath.startsWith('@/') && !importPath.startsWith('#');
+}
+
+/** Areas ordered most specific first, so findArea returns a file's owner. */
+export function createSourceAreas(config: ModuleBoundaryConfig): SourceArea[] {
   return [
     ...config.publicEntries.map((entry) => ({
       id: entry.id,
@@ -585,7 +677,7 @@ function publicEntriesOf(entry: ModuleBoundaryConfig['publicEntries'][number]) {
   }, ...(entry.additionalEntries ?? [])];
 }
 
-function findArea(file: string, areas: readonly SourceArea[]): SourceArea | undefined {
+export function findArea(file: string, areas: readonly SourceArea[]): SourceArea | undefined {
   return areas.find((area) => file === area.sourceRoot || file.startsWith(`${area.sourceRoot}/`));
 }
 
@@ -626,10 +718,6 @@ function isServerSensitiveSpecifier(specifier: string): boolean {
 
 function issueKey(issue: Pick<BoundaryIssue, 'rule' | 'from' | 'to'>): string {
   return `${issue.rule}\0${issue.from ?? ''}\0${issue.to ?? ''}`;
-}
-
-function normalizeProjectPath(file: string): string {
-  return file.replaceAll('\\', '/').replace(/^\.\//u, '').replace(/\/$/u, '');
 }
 
 function duplicates(values: readonly string[]): string[] {

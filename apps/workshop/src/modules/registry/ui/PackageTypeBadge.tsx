@@ -5,7 +5,7 @@ import { registryMessages } from '@/modules/registry/ui/messages';
 
 import { RegistryBadge } from './RegistryBadge';
 
-export interface PackageTypeBadgeProps {
+interface PackageTypeBadgeProps {
   type: 'dlc' | 'mod';
 }
 

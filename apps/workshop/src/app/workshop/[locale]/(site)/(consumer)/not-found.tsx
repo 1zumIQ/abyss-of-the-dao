@@ -4,13 +4,13 @@ import {
   ConsumerMissingContent,
 } from '@/modules/registry/ui/client/ConsumerMissingContent';
 import {
-  WorkshopPreviewConsumerNotFoundRecovery,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewConsumerNotFoundRecovery';
+  ConsumerNotFoundRecovery,
+} from '@/modules/registry/ui/client/ConsumerNotFoundRecovery';
 
 export default function ConsumerNotFoundPage() {
   return (
     <Suspense fallback={<ConsumerMissingContent />}>
-      <WorkshopPreviewConsumerNotFoundRecovery />
+      <ConsumerNotFoundRecovery />
     </Suspense>
   );
 }

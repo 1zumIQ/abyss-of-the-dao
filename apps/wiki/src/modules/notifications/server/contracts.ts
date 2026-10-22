@@ -15,7 +15,7 @@ import {
 } from '@daoyuan/notifications/contracts';
 
 const notificationAccountKeySchema = z.string().min(1).max(256);
-export const notificationLastReadStageSchema = z.union([z.literal(0), notificationReadStageSchema]);
+const notificationLastReadStageSchema = z.union([z.literal(0), notificationReadStageSchema]);
 const storedNotificationAudienceSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('global') }),
   z.object({ type: z.literal('personal'), recipientAccountKey: notificationAccountKeySchema }),
@@ -165,6 +165,7 @@ export async function hasVisibleNotificationReference(feed: FeedRpc, inbox: Inbo
   return referenceExistsCodec.decode(global).data || referenceExistsCodec.decode(personal).data;
 }
 
+/** @public The `cloudflare:workers` env declaration names it through `import()`. */
 export type NotificationNamespace<Stub> = Readonly<{
   getByName(name: string): Stub;
 }>;

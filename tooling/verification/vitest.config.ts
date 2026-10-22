@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vitest/config';
+import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
 
 const workspaceRoot = fileURLToPath(new URL('./', import.meta.url));
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
@@ -8,14 +8,12 @@ const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 // Preserve their established cwd while keeping Vitest discovery scoped here.
 process.chdir(repositoryRoot);
 
-export default defineConfig({
+export default defineDaoyuanVitestConfig({
   root: workspaceRoot,
   resolve: {
     tsconfigPaths: true,
   },
   test: {
-    globals: false,
-    clearMocks: true,
     environment: 'node',
     include: ['tests/**/*.test.ts'],
   },

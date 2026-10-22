@@ -1,10 +1,7 @@
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { z } from 'zod';
 
-import {
-  WORKSHOP_TAVERN_BINDING_ENTRY_NAME,
-  WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
-} from '../domain/durable-state';
+import { controlEntryKindOf } from '../domain/durable-state';
 import { WorkshopTavernHostError } from '../shared/diagnostics';
 import { postTavern, postTavernJson } from '../shared/persistence-http';
 import { WorkshopBootstrapError } from './bootstrap-error';
@@ -179,6 +176,13 @@ function throwMutationConflict(message: string): never {
   });
 }
 
+function throwMutationNotSubmitted(cause: unknown): never {
+  throw Object.assign(new TypeError('SillyTavern persistence was not confirmed', { cause }), {
+    code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED',
+    owner: MUTATION_CONFLICT_OWNER,
+  });
+}
+
 function getSillyTavernContext(sourceWindow: Window): SillyTavernContext {
   const source = sourceWindow as Window & Record<string, unknown>;
   const sillyTavern = source.SillyTavern;
@@ -243,8 +247,8 @@ function cloneHostValue<T>(sourceWindow: Window, value: T): T {
     return typeof clone === 'function'
       ? clone.call(sourceWindow, value) as T
       : structuredClone(value);
-  } catch {
-    throw new TypeError('SillyTavern host data is incompatible');
+  } catch (cause) {
+    throw new TypeError('SillyTavern host data is incompatible', { cause });
   }
 }
 
@@ -680,9 +684,7 @@ function projectPersistedWorldbookEntries(
   const entries = Object.values(raw.entries);
   if (ownershipOnly) {
     const controls = entries.filter((entry): entry is Record<string, unknown> => (
-      isRecord(entry)
-      && (entry.comment === WORKSHOP_TAVERN_BINDING_ENTRY_NAME
-        || entry.comment === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME)
+      isRecord(entry) && controlEntryKindOf(entry.comment) !== null
     ));
     return Object.freeze(cloneHostValue(sourceWindow, controls.map(projectPersistedWorldbookEntry)));
   }
@@ -813,8 +815,8 @@ function durableWorldbookWriter(
             store,
             worldbookName,
           );
-        } catch {
-          throwMutationConflict('Workshop Worldbook target changed');
+        } catch (cause) {
+          throwMutationNotSubmitted(cause);
         }
         if (
           (expectedRaw === null && state.status !== 'absent')
@@ -1525,10 +1527,7 @@ async function mutateWorkshopCharacterRegexes(
     if (submitted || (isRecord(error) && error.code === MUTATION_CONFLICT_CODE
       && error.owner === MUTATION_CONFLICT_OWNER)) throw error;
     // Only this owner knows that the persistence POST has not been invoked.
-    throw Object.assign(new TypeError('SillyTavern persistence was not confirmed', { cause: error }), {
-      code: 'DAOYUAN_WORKSHOP_MUTATION_NOT_SUBMITTED',
-      owner: MUTATION_CONFLICT_OWNER,
-    });
+    throwMutationNotSubmitted(error);
   }
 }
 
@@ -1556,8 +1555,8 @@ async function setWorkshopWorldbookEntriesEnabled(
   let currentState: WorkshopWorldbookState;
   try {
     currentState = await readWorkshopWorldbookState(store, name);
-  } catch {
-    throwMutationConflict('SillyTavern Worldbook target changed');
+  } catch (cause) {
+    throwMutationNotSubmitted(cause);
   }
   if (currentState.status !== 'present') {
     throwMutationConflict('SillyTavern Worldbook target changed');

@@ -1,4 +1,4 @@
-import { workshopPackageCreateHttpHandlers } from '../../_lib/authoring-package-create-handlers';
+import { workshopPackageCreateHttpHandlers } from '../_lib/package-create-handlers';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

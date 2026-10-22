@@ -123,7 +123,7 @@ function toolsForCoordinator(
     getStructuralAnchor: () => structuralAnchor,
     invalidateCurrentBinding: vi.fn(),
     mutationToolsEnabled: true,
-    onSubmitted: vi.fn(),
+    applyReleaseCommand: vi.fn(),
     api,
   });
 }
@@ -196,7 +196,7 @@ describe('createWorkshopDraftTools', () => {
       getCurrentBinding: () => active ? current : null,
       invalidateCurrentBinding: () => { active = false; },
       mutationToolsEnabled: true,
-      onSubmitted: vi.fn(),
+      applyReleaseCommand: vi.fn(),
     });
 
     expect(tools.map(({ name }) => name)).toEqual([
@@ -255,7 +255,7 @@ describe('createWorkshopDraftTools', () => {
         getCurrentBinding: () => current,
         invalidateCurrentBinding: vi.fn(),
         mutationToolsEnabled: true,
-        onSubmitted: vi.fn(),
+        applyReleaseCommand: vi.fn(),
       }).map(({ name }) => name);
     };
     const allPermissions = editor().permissions;
@@ -309,7 +309,7 @@ describe('createWorkshopDraftTools', () => {
       getCurrentBinding: () => active ? current : null,
       invalidateCurrentBinding: () => { active = false; },
       mutationToolsEnabled: true,
-      onSubmitted: vi.fn(),
+      applyReleaseCommand: vi.fn(),
     });
 
     coordinator.update('basic', {
@@ -423,7 +423,7 @@ describe('createWorkshopDraftTools', () => {
       getCurrentBinding: () => current,
       invalidateCurrentBinding: vi.fn(),
       mutationToolsEnabled: true,
-      onSubmitted: vi.fn(),
+      applyReleaseCommand: vi.fn(),
     });
     const controller = new AbortController();
     controller.abort();
@@ -487,7 +487,7 @@ describe('createWorkshopDraftTools', () => {
         canSubmit: false,
       },
     }));
-    const onSubmitted = vi.fn();
+    const applyReleaseCommand = vi.fn();
     const tools = createWorkshopDraftTools({
       coordinator,
       editor: editor(),
@@ -495,7 +495,7 @@ describe('createWorkshopDraftTools', () => {
       getCurrentBinding: () => current,
       invalidateCurrentBinding: vi.fn(),
       mutationToolsEnabled: true,
-      onSubmitted,
+      applyReleaseCommand,
       api: { submitDraft },
     });
 
@@ -525,7 +525,7 @@ describe('createWorkshopDraftTools', () => {
     });
     expect(save).toHaveBeenCalledOnce();
     expect(submitDraft).not.toHaveBeenCalled();
-    expect(onSubmitted).not.toHaveBeenCalled();
+    expect(applyReleaseCommand).not.toHaveBeenCalled();
     expect(coordinator.getSnapshot().revision).toBe(3);
   });
 
@@ -573,7 +573,7 @@ describe('createWorkshopDraftTools', () => {
       getStructuralAnchor: () => 'basic',
       invalidateCurrentBinding: vi.fn(),
       mutationToolsEnabled: true,
-      onSubmitted: vi.fn(),
+      applyReleaseCommand: vi.fn(),
       api: { getEditorShell, getValidationRun },
     });
 
@@ -630,7 +630,7 @@ describe('createWorkshopDraftTools', () => {
       getStructuralAnchor: () => 'basic',
       invalidateCurrentBinding: vi.fn(),
       mutationToolsEnabled: true,
-      onSubmitted: vi.fn(),
+      applyReleaseCommand: vi.fn(),
       api: { getEditorShell },
     });
 
@@ -975,6 +975,53 @@ describe('createWorkshopDraftTools', () => {
     });
   });
 
+  it('hands release commands issued outside the release section to the editor owner', async () => {
+    const { coordinator } = coordinatorWithMountedSection('basic', { text: 'basic' });
+    const queuedRun = {
+      purpose: 'draft_gate' as const,
+      validationRunId: '01890f00-0000-7000-8000-000000000004',
+      revision: 4,
+      rulesetVersion: 'rules-v1',
+      matchesDraftRevision: true,
+      staleReasons: [],
+      isStale: false,
+      status: 'queued' as const,
+      canSubmit: false as const,
+    };
+    const startValidation = vi.fn<WorkshopDraftToolApi['startValidation']>(async () => queuedRun);
+    const submitDraft = vi.fn<WorkshopDraftToolApi['submitDraft']>(async () => ({
+      outcome: 'validation_pending',
+      validation: { ...queuedRun, revision: 5 },
+    }));
+    const applyReleaseCommand = vi.fn();
+    const tools = createWorkshopDraftTools({
+      coordinator,
+      editor: editor(),
+      currentBinding: null,
+      getCurrentBinding: () => null,
+      getStructuralAnchor: () => 'basic',
+      invalidateCurrentBinding: vi.fn(),
+      mutationToolsEnabled: true,
+      applyReleaseCommand,
+      api: { startValidation, submitDraft },
+    });
+
+    await expect(tool(tools, 'daoyuan.workshop.validate_draft').execute({
+      expectedRevision: 3,
+    }, invocation())).resolves.toMatchObject({ ok: true });
+    await expect(tool(tools, 'daoyuan.workshop.submit_draft').execute({
+      expectedRevision: 4,
+    }, invocation())).resolves.toMatchObject({ ok: true });
+
+    expect(applyReleaseCommand.mock.calls).toEqual([
+      [{ command: 'validate_draft', run: queuedRun }],
+      [{
+        command: 'submit_draft',
+        outcome: { outcome: 'validation_pending', validation: { ...queuedRun, revision: 5 } },
+      }],
+    ]);
+  });
+
   it('reloads the mounted release projection after starting validation', async () => {
     const coordinator = new DraftMutationCoordinator({
       draftId: editor().draft.draftId,
@@ -1152,7 +1199,7 @@ describe('createWorkshopDraftTools', () => {
         getCurrentBinding: () => active ? current : null,
         invalidateCurrentBinding: () => { active = false; },
         mutationToolsEnabled: true,
-        onSubmitted: vi.fn(),
+        applyReleaseCommand: vi.fn(),
         api: { importEntries },
       });
       const tavernJson = JSON.stringify({
@@ -1392,7 +1439,7 @@ describe('createWorkshopDraftTools', () => {
       getCurrentBinding: () => active ? current : null,
       invalidateCurrentBinding: () => { active = false; },
       mutationToolsEnabled: true,
-      onSubmitted: vi.fn(),
+      applyReleaseCommand: vi.fn(),
       api: { deleteEntry },
     });
 
@@ -1459,7 +1506,7 @@ function openingToolsHarness() {
   const tools = createWorkshopDraftTools({
     coordinator, editor: editor(), currentBinding: null, getCurrentBinding: () => null,
     getStructuralAnchor: () => 'opening-presets', invalidateCurrentBinding: vi.fn(),
-    mutationToolsEnabled: true, onSubmitted: vi.fn(), api,
+    mutationToolsEnabled: true, applyReleaseCommand: vi.fn(), api,
   });
   return { coordinator, tools, api, read, save };
 }
@@ -1525,7 +1572,7 @@ describe('opening preset WebMCP management', () => {
     const h = openingToolsHarness();
     const create = (api: Partial<WorkshopDraftToolApi>) => createWorkshopDraftTools({
       coordinator: h.coordinator, editor: editor(), currentBinding: null, getCurrentBinding: () => null,
-      getStructuralAnchor: () => null, invalidateCurrentBinding: vi.fn(), mutationToolsEnabled: false, onSubmitted: vi.fn(), api,
+      getStructuralAnchor: () => null, invalidateCurrentBinding: vi.fn(), mutationToolsEnabled: false, applyReleaseCommand: vi.fn(), api,
     });
     const inspect = tool(create(h.api), 'daoyuan.workshop.inspect_draft');
     await expect(inspect.execute({ view: 'opening_presets' })).resolves.toMatchObject({ ok: true, data: { source: 'server', presets: [{ entryId: openingId, displayName: '原有预设', scope: 'complete' }] } });
@@ -1547,7 +1594,7 @@ function dependencyToolsHarness(editable = true) {
   coordinator.register('relations', { revision, value: structuredClone(value) }, { load: read, save });
   const tools = createWorkshopDraftTools({
     coordinator, editor: editor(), currentBinding: null, getCurrentBinding: () => null,
-    getStructuralAnchor: () => 'relations', invalidateCurrentBinding: vi.fn(), mutationToolsEnabled: editable, onSubmitted: vi.fn(),
+    getStructuralAnchor: () => 'relations', invalidateCurrentBinding: vi.fn(), mutationToolsEnabled: editable, applyReleaseCommand: vi.fn(),
     api: {
       getRelationsSection: async () => ({ draftId: editor().draft.draftId, revision, ...structuredClone(value) }),
       saveRelationsSection: async (_draftId, expectedRevision, next) => save(next, expectedRevision),

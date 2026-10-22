@@ -23,13 +23,13 @@ import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
 import {
   createLocalPreviewActualStateV1,
   applyLocalPreviewDirectSwitchActionV1,
+  applyLocalPreviewPackageContentOperationV1,
   createLocalPreviewPackageContentStateV1,
   deepFreezeLocalPreviewValue,
   createLocalPreviewProposalStateV1,
   createLocalSnapshotFromWorkshopTavern,
   executeLocalPreviewProposalActionV1,
   evaluateLocalPreviewVerdictV1,
-  restoreLocalPreviewPackageEntryOriginalV1,
   synchronizeLocalPreviewPackageContentSwitchesV1,
   type LocalCardManifestBindingV1,
   type HydratedReleaseDocumentClosureV1,
@@ -1772,6 +1772,16 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     )).rejects.toMatchObject({ code: 'NODE_NOT_EDITABLE' });
   });
 
+  it('preserves the original schema error when the final Worker reply is invalid', () => {
+    const input = fixture(true, null, 'source');
+    const proposal = createLocalPreviewProposalStateV1(input.actual);
+    expect(() => createWorkshopTavernApplyPlanDraft({
+      ...planInput(input, proposal), requestId: '',
+    })).toThrow(expect.objectContaining({
+      reason: 'plan-contract-invalid', cause: expect.objectContaining({ name: 'ZodError' }),
+    }));
+  });
+
   it('rejects a forged implementation group at the plan boundary', async () => {
     const input = fixture(true, null, 'source');
     const proposal = await executeLocalPreviewProposalActionV1(
@@ -1983,10 +1993,10 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
 
   it('restores one signed body while preserving its modified package peer', () => {
     const scenario = bodyPlanScenario();
-    const restored = restoreLocalPreviewPackageEntryOriginalV1(
-      scenario.packageContent,
-      BODY_WORLDBOOK_ENTRY_ID,
-    );
+    const restored = applyLocalPreviewPackageContentOperationV1(scenario.packageContent, {
+      kind: 'restore-entry-original',
+      entryId: BODY_WORLDBOOK_ENTRY_ID,
+    });
 
     const result = createWorkshopTavernApplyPlanDraft({
       ...scenario.input,
@@ -2026,10 +2036,10 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
       recognition: recognition.releases[0],
       release: scenario.release.hydrated,
     });
-    const restored = restoreLocalPreviewPackageEntryOriginalV1(
-      partialContent,
-      BODY_WORLDBOOK_ENTRY_ID,
-    );
+    const restored = applyLocalPreviewPackageContentOperationV1(partialContent, {
+      kind: 'restore-entry-original',
+      entryId: BODY_WORLDBOOK_ENTRY_ID,
+    });
     const result = createWorkshopTavernApplyPlanDraft({
       ...scenario.input,
       snapshot: {

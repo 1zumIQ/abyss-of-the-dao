@@ -1,17 +1,23 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import {
   WorkshopReleaseModerationError,
   yankWorkshopPackageReleaseCommandCodec,
 } from '@/modules/moderation/domain';
-import type {
-  WorkshopPackageReleaseModerationRequestService,
-  WorkshopPackageReleaseReadRequestService,
-} from '@/modules/moderation/server';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 
-import {
-  createWorkshopPackageReleaseHttpHandlers,
-} from './release-handlers';
+import { createReleaseModerationHandlers } from './release-handlers';
+
+type ReleaseModeration = typeof import('@/modules/moderation/server/release-moderation');
+
+const operations = vi.hoisted(() => ({
+  yankWorkshopPackageRelease: vi.fn<ReleaseModeration['yankWorkshopPackageRelease']>(),
+  restoreWorkshopPackageRelease: vi.fn<ReleaseModeration['restoreWorkshopPackageRelease']>(),
+}));
+
+vi.mock('@/modules/moderation/server/release-moderation', () => operations);
 
 const origin = 'https://daoyuan.example';
 const environment = Object.freeze({
@@ -26,6 +32,13 @@ const ids = {
 } as const;
 const packageId = 'dlc:daoyuan.snow';
 const allowPrimarySession = vi.fn(async () => undefined);
+const transaction = {} as WorkshopDatabaseTransaction;
+const moderator: WorkshopActor = {
+  profileId: ids.profile,
+  publisherId: `pub_v1_${'a'.repeat(32)}`,
+  status: 'active',
+  roles: ['moderator'],
+};
 
 function command() {
   return yankWorkshopPackageReleaseCommandCodec.encode({
@@ -50,9 +63,27 @@ function request(body: unknown, pathname = ''): Request {
   );
 }
 
-function service(): WorkshopPackageReleaseModerationRequestService {
+function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction> {
   return {
-    yankRelease: vi.fn(async () => ({
+    readActor: vi.fn(async () => moderator),
+    withExistingActor: vi.fn(async () => null),
+    withMutationActor: vi.fn(async (_request, mutation) => {
+      const decision = await mutation(moderator, transaction);
+      if (decision.status === 'rollback') throw decision.error;
+      return {
+        actor: moderator,
+        created: false,
+        lookupKeyRotated: false,
+        result: decision.value,
+      };
+    }),
+  };
+}
+
+beforeEach(() => {
+  operations.yankWorkshopPackageRelease.mockReset().mockResolvedValue({
+    registryRequestId: null,
+    mutation: {
       mutationId: ids.mutation,
       changed: true,
       state: {
@@ -61,14 +92,17 @@ function service(): WorkshopPackageReleaseModerationRequestService {
         releaseId: ids.release,
         version: '1.2.3',
         publishedAt: '2026-07-19T00:00:00.000Z',
-        availability: 'yanked' as const,
+        availability: 'yanked',
         availabilityRevision: 1,
         availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
         yankedAt: '2026-07-19T01:00:00.000Z',
         yankedByProfileId: ids.profile,
       },
-    })),
-    restoreRelease: vi.fn(async () => ({
+    },
+  });
+  operations.restoreWorkshopPackageRelease.mockReset().mockResolvedValue({
+    registryRequestId: null,
+    mutation: {
       mutationId: ids.mutation,
       changed: true,
       state: {
@@ -77,38 +111,27 @@ function service(): WorkshopPackageReleaseModerationRequestService {
         releaseId: ids.release,
         version: '1.2.3',
         publishedAt: '2026-07-19T00:00:00.000Z',
-        availability: 'available' as const,
+        availability: 'available',
         availabilityRevision: 2,
         availabilityUpdatedAt: '2026-07-19T02:00:00.000Z',
         yankedAt: null,
         yankedByProfileId: null,
       },
-    })),
-  };
-}
-
-const readService: WorkshopPackageReleaseReadRequestService = {
-  readPackageReleases: vi.fn(async () => null),
-};
+    },
+  });
+});
 
 function handlers(
-  routeService = service(),
-  overrides: Partial<
-    Parameters<typeof createWorkshopPackageReleaseHttpHandlers>[0]
-  > = {},
+  overrides: Partial<Parameters<typeof createReleaseModerationHandlers>[0]> = {},
 ) {
-  return {
-    routeService,
-    http: createWorkshopPackageReleaseHttpHandlers({
-      getModerationRequestService: () => routeService,
-      getReadRequestService: () => readService,
-      evaluateMutationRequest: () => ({ ok: true }),
-      environment,
-      ...overrides,
-      requirePrimarySession:
-        overrides.requirePrimarySession ?? allowPrimarySession,
-    }),
-  };
+  return createReleaseModerationHandlers({
+    requestIdentity: requestIdentity(),
+    evaluateMutationRequest: () => ({ ok: true }),
+    environment,
+    ...overrides,
+    requirePrimarySession:
+      overrides.requirePrimarySession ?? allowPrimarySession,
+  });
 }
 
 const params = Promise.resolve({
@@ -118,12 +141,11 @@ const params = Promise.resolve({
 
 describe('Workshop PackageRelease moderation HTTP handlers', () => {
   it('yanks an exact Release with a private actor-free V1 response', async () => {
-    const { http, routeService } = handlers();
-    const response = await http.yankRelease(request(command()), params);
+    const response = await handlers().yankRelease(request(command()), params);
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('private, no-store');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('cross-origin-resource-policy')).toBe('same-origin');
     await expect(response.json()).resolves.toEqual({
       schemaVersion: 1,
@@ -143,24 +165,24 @@ describe('Workshop PackageRelease moderation HTTP handlers', () => {
         },
       },
     });
-    expect(routeService.yankRelease).toHaveBeenCalledWith(
-      expect.any(Request),
+    expect(operations.yankWorkshopPackageRelease).toHaveBeenCalledWith(
+      moderator,
+      transaction,
       command(),
-      environment,
     );
   });
 
-  it('fails closed before service composition for zone, future schema, and IDs', async () => {
-    const getRequestService = vi.fn(() => service());
-    const disabled = handlers(service(), {
-      getModerationRequestService: getRequestService,
+  it('fails closed before identity resolution for zone, future schema, and IDs', async () => {
+    const identity = requestIdentity();
+    const disabled = handlers({
+      requestIdentity: identity,
       environment: { ...environment, DAOYUAN_WORKSHOP_ZONE_ENABLED: 'TRUE' },
-    }).http;
+    });
     await expect(disabled.yankRelease(request(command()), params))
       .resolves.toMatchObject({ status: 404 });
-    expect(getRequestService).not.toHaveBeenCalled();
+    expect(identity.withMutationActor).not.toHaveBeenCalled();
 
-    const { http, routeService } = handlers();
+    const http = handlers();
     const invalidInputs = [
       { ...command(), schemaVersion: 2 },
       {
@@ -172,7 +194,7 @@ describe('Workshop PackageRelease moderation HTTP handlers', () => {
       const response = await http.yankRelease(request(body), params);
       expect(response.status).toBe(400);
     }
-    expect(routeService.yankRelease).not.toHaveBeenCalled();
+    expect(operations.yankWorkshopPackageRelease).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -181,18 +203,29 @@ describe('Workshop PackageRelease moderation HTTP handlers', () => {
     ['MUTATION_ID_CONFLICT', 409, 'MUTATION_ID_CONFLICT'],
     ['RELEASE_MODERATION_DATA_INTEGRITY_FAILED', 503, 'SERVICE_UNAVAILABLE'],
   ] as const)('maps %s without exposing release internals', async (code, status, publicCode) => {
-    const routeService = service();
-    vi.mocked(routeService.yankRelease).mockRejectedValueOnce(
+    operations.yankWorkshopPackageRelease.mockRejectedValueOnce(
       new WorkshopReleaseModerationError(code, 'private detail'),
     );
-    const response = await handlers(routeService).http.yankRelease(
-      request(command()),
-      params,
-    );
+    const response = await handlers().yankRelease(request(command()), params);
     expect(response.status).toBe(status);
     await expect(response.json()).resolves.toMatchObject({
       schemaVersion: 1,
       data: { code: publicCode },
+    });
+  });
+
+  it('maps release mutation ID reuse with the release-family message', async () => {
+    operations.yankWorkshopPackageRelease.mockRejectedValueOnce(
+      new WorkshopReleaseModerationError('MUTATION_ID_CONFLICT', 'private detail'),
+    );
+    const response = await handlers().yankRelease(request(command()), params);
+    expect(response.status).toBe(409);
+    await expect(response.json()).resolves.toEqual({
+      schemaVersion: 1,
+      data: {
+        code: 'MUTATION_ID_CONFLICT',
+        message: 'The Workshop moderation mutation ID is already in use',
+      },
     });
   });
 });

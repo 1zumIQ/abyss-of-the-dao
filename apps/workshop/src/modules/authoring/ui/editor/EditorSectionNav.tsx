@@ -9,14 +9,15 @@ import { usePathname } from 'next/navigation';
 import { useMemo, type ReactNode } from 'react';
 
 import {
-  WorkshopNavigationLink,
-} from '@/modules/shell/ui/WorkshopNavigationLink';
+  NavigationLink,
+} from '@/modules/shell/ui/NavigationLink';
 
 import {
-  EDITOR_SECTION_GROUPS,
+  EDITOR_SECTIONS,
   getEditorSectionGroups,
   draftEditorPath,
   editorSectionFromPathname,
+  type DraftEditorSectionGroup,
 } from '../routes';
 import {
   useDraftCoordinatorSelector,
@@ -28,8 +29,7 @@ import { countIssuesBySection, sectionHasUnsavedChanges } from './issue-presenta
 function selectUnsavedEditorSections(
   snapshot: DraftCoordinatorSnapshot,
 ): string {
-  return EDITOR_SECTION_GROUPS
-    .flatMap(({ sections }) => sections)
+  return EDITOR_SECTIONS
     .filter(({ id }) => sectionHasUnsavedChanges(snapshot.sections, id))
     .map(({ id }) => id)
     .join('\0');
@@ -37,7 +37,7 @@ function selectUnsavedEditorSections(
 
 export interface EditorSectionNavProps {
   draftId: string;
-  groups?: typeof EDITOR_SECTION_GROUPS;
+  groups?: readonly DraftEditorSectionGroup[];
 }
 
 function EditorSectionNavigationHint() {
@@ -60,14 +60,14 @@ function EditorSectionLink({
   href: ReturnType<typeof draftEditorPath>;
 }) {
   return (
-    <WorkshopNavigationLink
+    <NavigationLink
       className="c-ed-nav__link"
       href={href}
       aria-current={current ? 'page' : undefined}
     >
       {children}
       <EditorSectionNavigationHint />
-    </WorkshopNavigationLink>
+    </NavigationLink>
   );
 }
 
@@ -91,7 +91,7 @@ export function EditorSectionNav({ draftId, groups }: EditorSectionNavProps) {
   return (
     <nav className="c-ed-nav" aria-label={translateCopy("editorsectionnav.draftEditorSection")}>
       {groups.map((group) => (
-        <section className="c-ed-nav__group" key={group.label}>
+        <section className="c-ed-nav__group" key={group.key}>
           <h2 className="c-section-label">{group.label}</h2>
           <ul className="c-ed-nav__list">
             {group.sections.map(({ id, label, statusSections = [id] }) => {

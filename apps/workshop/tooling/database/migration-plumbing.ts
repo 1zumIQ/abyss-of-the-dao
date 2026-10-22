@@ -75,8 +75,6 @@ export const workshopTargetIdentitySchema = z.object({
   defaultAclEntryCount: decimalSchema,
 }).strict();
 
-export type WorkshopTargetIdentity = z.infer<typeof workshopTargetIdentitySchema>;
-
 /**
  * Core target gate shared by the local runner and both remote verifiers:
  * PostgreSQL 17 major, public search path, exact database identity, and

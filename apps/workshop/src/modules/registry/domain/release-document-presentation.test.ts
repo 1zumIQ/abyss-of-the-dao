@@ -5,18 +5,12 @@ import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
 
 import { describe, expect, it } from 'vitest';
 
-import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
-
 import { decodeReleaseDocumentWire } from './release-document';
 import {
   releaseDocumentMatchesEntryQuery,
-  consumerReleaseAssetPageCodec,
-  consumerReleaseContentCodec,
-  consumerReleaseEntryDetailPageCodec,
-  consumerReleaseEntryPageCodec,
-  consumerReleaseReadmePageCodec,
-  consumerReleaseStyleDetailPageCodec,
-  consumerReleaseStylePageCodec,
+  consumerReleaseContentSchemaV1,
+  consumerReleaseEntryDetailPageSchemaV1,
+  consumerReleaseStylePageSchemaV1,
   projectConsumerReleaseAssetPage,
   projectConsumerReleaseContent,
   projectConsumerReleaseEntryDetailPage,
@@ -213,7 +207,7 @@ describe('consumer ReleaseDocument presentation', () => {
       projection.relations.dependencies.length + projection.relations.conflicts.length,
     ).toBe(50);
 
-    const keys = collectKeys(consumerReleaseContentCodec.encode(projection));
+    const keys = collectKeys(projection);
     expect(keys).not.toContain('releaseDocument');
     expect(keys).not.toContain('pathname');
     expect(keys).not.toContain('rawUrl');
@@ -316,9 +310,6 @@ describe('consumer ReleaseDocument presentation', () => {
       { entryId: worldbookEntryId, label: '完整世界书' },
       { entryId: regexEntryId, label: 'Complete regex settings' },
     ]);
-    expect(consumerReleaseEntryPageCodec.decode(
-      consumerReleaseEntryPageCodec.encode(page),
-    ).data).toEqual(page);
   });
 
   it('keeps yanked content readable without creating any install field', () => {
@@ -349,9 +340,6 @@ describe('consumer ReleaseDocument presentation', () => {
     expect(secondEntryPage.items).toEqual([
       expect.objectContaining({ entryId: entryId(90), ordinal: 80 }),
     ]);
-    expect(consumerReleaseEntryPageCodec.decode(
-      consumerReleaseEntryPageCodec.encode(secondEntryPage),
-    ).data).toEqual(secondEntryPage);
 
     const secondAssetPage = projectConsumerReleaseAssetPage(
       contentBaseUrl,
@@ -371,9 +359,6 @@ describe('consumer ReleaseDocument presentation', () => {
         + `/assets/${assetSha(60)}.webp`,
     );
     expect(collectKeys(secondAssetPage)).not.toContain('pathname');
-    expect(consumerReleaseAssetPageCodec.decode(
-      consumerReleaseAssetPageCodec.encode(secondAssetPage),
-    ).data).toEqual(secondAssetPage);
 
     const detailDocument = decodeReleaseDocumentWire({
       ...current.document,
@@ -403,9 +388,6 @@ describe('consumer ReleaseDocument presentation', () => {
     expect(detail.page.nextOffset).not.toBeNull();
     expect(new TextEncoder().encode(detail.page.source).byteLength)
       .toBeLessThanOrEqual(64 * 1024);
-    expect(consumerReleaseEntryDetailPageCodec.decode(
-      consumerReleaseEntryDetailPageCodec.encode(detail),
-    ).data).toEqual(detail);
   });
 
   it('pages the complete normalized CSS inventory and one selected source', () => {
@@ -444,15 +426,9 @@ describe('consumer ReleaseDocument presentation', () => {
       nextOffset: null,
       items: [{ path: selectedPath, ordinal: 80 }],
     });
-    expect(consumerReleaseStylePageCodec.decode(
-      consumerReleaseStylePageCodec.encode(secondPage),
-    ).data).toEqual(secondPage);
-    expect(() => consumerReleaseStylePageCodec.decode({
-      schemaVersion: 1,
-      data: {
-        ...secondPage,
-        items: secondPage.items.map((item) => ({ ...item, ordinal: 79 })),
-      },
+    expect(() => consumerReleaseStylePageSchemaV1.parse({
+      ...secondPage,
+      items: secondPage.items.map((item) => ({ ...item, ordinal: 79 })),
     })).toThrow();
 
     let offset = 0;
@@ -469,9 +445,6 @@ describe('consumer ReleaseDocument presentation', () => {
       expect(detail.page.offset).toBe(offset);
       expect(new TextEncoder().encode(detail.page.source).byteLength)
         .toBeLessThanOrEqual(64 * 1024);
-      expect(consumerReleaseStyleDetailPageCodec.decode(
-        consumerReleaseStyleDetailPageCodec.encode(detail),
-      ).data).toEqual(detail);
       reconstructed += detail.page.source;
       pageCount += 1;
       if (detail.page.nextOffset === null) break;
@@ -576,9 +549,6 @@ describe('consumer ReleaseDocument presentation', () => {
       if (detail.presentation !== 'modal') throw new Error('Expected modal presentation');
       expect(detail.allowedImageUrls).toHaveLength(51);
       expect(detail.allowedImageUrls).toContain(matchingImageUrl);
-      expect(consumerReleaseEntryDetailPageCodec.decode(
-        consumerReleaseEntryDetailPageCodec.encode(detail),
-      ).data).toEqual(detail);
 
       const decodedAsset = workshopModalAssetCodecV4.decode(detail.asset).data;
       expect(decodedAsset).toMatchObject({
@@ -610,7 +580,7 @@ describe('consumer ReleaseDocument presentation', () => {
     if (modalDetail.presentation !== 'modal') {
       throw new Error('Expected modal presentation');
     }
-    expect(() => consumerReleaseEntryDetailPageCodec.encode({
+    expect(() => consumerReleaseEntryDetailPageSchemaV1.parse({
       ...modalDetail,
       asset: {
         ...modalDetail.asset,
@@ -620,7 +590,7 @@ describe('consumer ReleaseDocument presentation', () => {
         },
       },
     })).toThrow(expect.objectContaining({
-      issues: [expect.objectContaining({ path: ['data', 'asset', 'data', 'entryId'] })],
+      issues: [expect.objectContaining({ path: ['asset', 'data', 'entryId'] })],
     }));
 
     const decodedSources = new Map<string, unknown>();
@@ -644,9 +614,6 @@ describe('consumer ReleaseDocument presentation', () => {
         expect(detail.page.offset).toBe(offset);
         expect(new TextEncoder().encode(detail.page.source).byteLength)
           .toBeLessThanOrEqual(64 * 1024);
-        expect(consumerReleaseEntryDetailPageCodec.decode(
-          consumerReleaseEntryDetailPageCodec.encode(detail),
-        ).data).toEqual(detail);
         source += detail.page.source;
         pages += 1;
         if (detail.page.nextOffset === null) break;
@@ -706,9 +673,6 @@ describe('consumer ReleaseDocument presentation', () => {
       nextOffset: expect.any(Number),
     }));
     expect(collectKeys(page)).not.toContain('rawUrl');
-    expect(consumerReleaseReadmePageCodec.decode(
-      consumerReleaseReadmePageCodec.encode(page),
-    ).data).toEqual(page);
   });
 
   it('keeps text cursors on Unicode scalar boundaries', () => {
@@ -744,7 +708,7 @@ describe('consumer ReleaseDocument presentation', () => {
     )).toThrow();
   });
 
-  it('rejects Index fact drift at the verification boundary and unknown future views', () => {
+  it('rejects Index fact drift and malformed presentation views', () => {
     const current = fixture();
     const drifted = registryAvailablePackageSchemaV1.parse({
       ...current.workshopPackage,
@@ -764,144 +728,31 @@ describe('consumer ReleaseDocument presentation', () => {
       current.workshopPackage.releases[0],
       current.document,
     );
-    const encoded = consumerReleaseContentCodec.encode(projection);
-    expect(consumerReleaseContentCodec.decode(encoded).data).toEqual(projection);
-    const sameVersionBeforeStyles = Object.fromEntries(
-      Object.entries(projection).filter(([key]) => key !== 'styles'),
-    );
-    expect(consumerReleaseContentCodec.decode({
-      schemaVersion: 1,
-      data: sameVersionBeforeStyles,
-    }).data.styles).toEqual({
-      items: [],
-      totalCount: 0,
-      truncated: false,
-    });
-    expect(() => consumerReleaseContentCodec.decode({
-      schemaVersion: 1,
-      data: {
-        ...projection,
-        styles: {
-          items: [{
-            path: 'assets/tampered.css',
-            ordinal: 1,
-            byteLength: 0,
-          }],
-          totalCount: 1,
-          truncated: false,
-        },
+    expect(() => consumerReleaseContentSchemaV1.parse({
+      ...projection,
+      styles: {
+        items: [{
+          path: 'assets/tampered.css',
+          ordinal: 1,
+          byteLength: 0,
+        }],
+        totalCount: 1,
+        truncated: false,
       },
-    })).toThrow();
-    expect(consumerReleaseContentCodec.decode({
-      schemaVersion: 1,
-      data: { ...projection, optionalFutureField: 'ignored' },
-    }).data).toEqual(projection);
-    expect(() => consumerReleaseContentCodec.decode({
-      schemaVersion: 2,
-      data: projection,
     })).toThrow();
 
     const excessiveAstPreview = 'block\n\n'.repeat(3_000);
-    expect(() => consumerReleaseContentCodec.decode({
-      schemaVersion: 1,
-      data: {
-        ...projection,
-        readme: {
-          ...projection.readme,
-          preview: excessiveAstPreview,
-          totalByteLength: new TextEncoder().encode(excessiveAstPreview).byteLength,
-          truncated: false,
-        },
+    expect(() => consumerReleaseContentSchemaV1.parse({
+      ...projection,
+      readme: {
+        ...projection.readme,
+        preview: excessiveAstPreview,
+        totalByteLength: new TextEncoder().encode(excessiveAstPreview).byteLength,
+        truncated: false,
       },
     })).toThrow();
   });
-
-  it('reads the shipped consumer presentation bytes frozen at the release reader', () => {
-    // Frozen bytes of the e693288 browser presentation writers. Every lineage
-    // is single-version; the frozen content omits the post-release optional
-    // openingPresets summary so legacy bytes keep projecting no presets.
-    const frozenAssetJson = '{"assetId":"asset_018f0000-0000-7000-8000-000000000022","label":"Frozen asset","path":"assets/frozen.webp","blobId":"sha256:abababababababababababababababababababababababababababababababab","sha256":"abababababababababababababababababababababababababababababababab","mimeType":"image/webp","width":64,"height":96,"byteLength":1024,"url":"https://workshop-content.example/packages/018f0000-0000-7000-8000-000000000001/releases/1.0.0/assets/abababababababababababababababababababababababababababababababab.webp"}';
-
-    const content = decodeFrozenBytes(
-      consumerReleaseContentCodec,
-      `{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.presentation","version":"1.0.0","availability":"available","readme":{"preview":"# Frozen","totalByteLength":8,"truncated":false,"allowedImageUrls":[]},"entries":{"items":[{"entryId":"entry_018f0000-0000-7000-8000-000000000021","kind":"worldbook","ordinal":0,"defaultEnabled":true,"label":"Frozen entry"}],"totalCount":1,"truncated":false},"assets":{"items":[${frozenAssetJson}],"totalCount":1,"truncated":false},"styles":{"items":[{"path":"assets/frozen.css","ordinal":0,"byteLength":32}],"totalCount":1,"truncated":false},"relations":{"dependencies":[{"targetId":"daoyuan.core","range":"^5.2.0"}],"conflicts":[],"totalCount":1,"truncated":false}}}`,
-    );
-    expect(content.data.entries.items).toEqual([
-      expect.objectContaining({ entryId: 'entry_018f0000-0000-7000-8000-000000000021', label: 'Frozen entry' }),
-    ]);
-    expect(content.data.styles).toEqual({
-      items: [{ path: 'assets/frozen.css', ordinal: 0, byteLength: 32 }],
-      totalCount: 1,
-      truncated: false,
-    });
-    expect(content.data.relations).toMatchObject({ totalCount: 1, truncated: false });
-    expect(content.data.openingPresets).toBeUndefined();
-
-    const entryPage = decodeFrozenBytes(
-      consumerReleaseEntryPageCodec,
-      '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.presentation","version":"1.0.0","offset":0,"items":[{"entryId":"entry_018f0000-0000-7000-8000-000000000021","kind":"regex","ordinal":0,"defaultEnabled":true,"label":"Frozen regex"}],"totalCount":1,"nextOffset":null}}',
-    );
-    expect(entryPage.data.items).toEqual([
-      expect.objectContaining({ entryId: 'entry_018f0000-0000-7000-8000-000000000021', label: 'Frozen regex' }),
-    ]);
-    expect(entryPage.data.nextOffset).toBeNull();
-
-    const assetPage = decodeFrozenBytes(
-      consumerReleaseAssetPageCodec,
-      `{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.presentation","version":"1.0.0","offset":0,"items":[${frozenAssetJson}],"totalCount":1,"nextOffset":null}}`,
-    );
-    expect(assetPage.data.items).toHaveLength(1);
-    expect(assetPage.data.items[0]!.url).toBe(
-      'https://workshop-content.example/packages/018f0000-0000-7000-8000-000000000001/releases/1.0.0/assets/abababababababababababababababababababababababababababababababab.webp',
-    );
-
-    const stylePage = decodeFrozenBytes(
-      consumerReleaseStylePageCodec,
-      '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.presentation","version":"1.0.0","offset":0,"items":[{"path":"assets/frozen.css","ordinal":0,"byteLength":32}],"totalCount":1,"nextOffset":null}}',
-    );
-    expect(stylePage.data.items).toEqual([
-      { path: 'assets/frozen.css', ordinal: 0, byteLength: 32 },
-    ]);
-
-    expect(decodeFrozenBytes(
-      consumerReleaseReadmePageCodec,
-      '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.presentation","version":"1.0.0","page":{"offset":0,"source":"# Frozen","totalLength":8,"totalByteLength":8,"nextOffset":null}}}',
-    ).data.page).toEqual({
-      offset: 0,
-      source: '# Frozen',
-      totalLength: 8,
-      totalByteLength: 8,
-      nextOffset: null,
-    });
-
-    const entryDetail = decodeFrozenBytes(
-      consumerReleaseEntryDetailPageCodec,
-      '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.presentation","version":"1.0.0","entryId":"entry_018f0000-0000-7000-8000-000000000021","presentation":"source","kind":"regex","page":{"offset":0,"source":"find=>x","totalLength":7,"totalByteLength":7,"nextOffset":null}}}',
-    );
-    if (entryDetail.data.presentation !== 'source') throw new Error('Expected source presentation');
-    expect(entryDetail.data.entryId).toBe('entry_018f0000-0000-7000-8000-000000000021');
-    expect(entryDetail.data.kind).toBe('regex');
-    expect(entryDetail.data.page.totalLength).toBe(7);
-
-    expect(decodeFrozenBytes(
-      consumerReleaseStyleDetailPageCodec,
-      '{"schemaVersion":1,"data":{"packageId":"dlc:daoyuan.presentation","version":"1.0.0","path":"assets/frozen.css","page":{"offset":0,"source":":root{}","totalLength":7,"totalByteLength":7,"nextOffset":null}}}',
-    ).data.page).toMatchObject({ offset: 0, totalLength: 7, nextOffset: null });
-
-    expect(consumerReleaseEntryPageCodec.safeDecode({
-      schemaVersion: 2,
-      data: {
-        packageId: 'dlc:daoyuan.presentation',
-        version: '1.0.0',
-        offset: 0,
-        items: [],
-        totalCount: 1,
-        nextOffset: null,
-      },
-    }).success).toBe(false);
-  });
 });
-
 
 describe('opening preset consumer projection', () => {
   it('preserves preset order, defers bodies, and distinguishes colliding runtime IDs', () => {
@@ -925,7 +776,6 @@ describe('opening preset consumer projection', () => {
     expect(JSON.stringify(overview)).not.toContain('失忆后');
     const detail = projectConsumerReleaseEntryDetailPage(contentBaseUrl, packageId, version, document, sharedId, 0, 'opening-presets');
     expect(detail).toMatchObject({ presentation: 'opening-preset', preset: document.openingPresets[sharedId] });
-    expect(consumerReleaseEntryDetailPageCodec.decode(consumerReleaseEntryDetailPageCodec.encode(detail)).data).toEqual(detail);
     expect(projectConsumerReleaseEntryDetailPage(contentBaseUrl, packageId, version, document, sharedId, 0)).toMatchObject({ presentation: 'source', kind: 'regex' });
     expect(() => projectConsumerReleaseEntryDetailPage(contentBaseUrl, packageId, version, document, entryId(998), 0, 'opening-presets')).toThrow();
     expect(() => projectConsumerReleaseEntryDetailPage(contentBaseUrl, packageId, version, document, sharedId, 1, 'opening-presets')).toThrow();
@@ -951,10 +801,8 @@ describe('legal release inventories and opening search', () => {
       assertReleaseDocumentMatchesIndexReleaseV1({ ...current.workshopPackage, releases: [release] }, version, document);
       const overview = projectConsumerReleaseContent(contentBaseUrl, release, document);
       expect(overview.entries).toEqual({ items: [], totalCount: 0, truncated: false });
-      expect(consumerReleaseContentCodec.decode(consumerReleaseContentCodec.encode(overview)).data).toEqual(overview);
       const page = projectConsumerReleaseEntryPage(packageId, version, document, 0);
       expect(page).toMatchObject({ items: [], totalCount: 0, nextOffset: null });
-      expect(consumerReleaseEntryPageCodec.decode(consumerReleaseEntryPageCodec.encode(page)).data).toEqual(page);
       expect(() => projectConsumerReleaseEntryPage(packageId, version, document, 1)).toThrow();
       expect(() => decodeReleaseDocumentWire({ ...document, openingPresets: {}, ordering: { ...document.ordering, openingPresetOrder: [] } })).toThrow();
       expect(releaseDocumentMatchesEntryQuery(document, preset.scope === 'complete' ? '潜行侦查' : '青衣')).toBe(true);
@@ -993,7 +841,6 @@ describe('legal release inventories and opening search', () => {
     expect(projectConsumerReleaseContent(contentBaseUrl, release, document).styles).toMatchObject({ totalCount: 4097, truncated: true });
     const page = projectConsumerReleaseStylePage(packageId, version, document, 4096);
     expect(page).toMatchObject({ totalCount: 4097, nextOffset: null, items: [{ path: 'assets/s4096.css', ordinal: 4096, byteLength: 0 }] });
-    expect(consumerReleaseStylePageCodec.decode(consumerReleaseStylePageCodec.encode(page)).data).toEqual(page);
     expect(() => projectConsumerReleaseStylePage(packageId, version, document, 4098)).toThrow();
   });
 });

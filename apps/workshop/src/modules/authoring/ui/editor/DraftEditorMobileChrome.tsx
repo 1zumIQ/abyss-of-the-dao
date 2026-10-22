@@ -17,15 +17,15 @@ import {
 import {
   authoringDashboardPath,
   draftEditorPath,
-  EDITOR_SECTION_GROUPS,
   getEditorSectionGroups,
   editorSectionFromPathname,
+  type DraftEditorSectionGroup,
 } from '../routes';
 import { useDraftProtectedNavigation } from '../state';
 
 export interface DraftEditorMobileChromeProps {
   draftId: string;
-  groups?: typeof EDITOR_SECTION_GROUPS;
+  groups?: readonly DraftEditorSectionGroup[];
   title: string;
 }
 
@@ -60,7 +60,7 @@ export function DraftEditorMobileChrome({
       },
       { kind: 'separator', key: 'editor-navigation' },
       ...groups.flatMap((group) => [
-        { kind: 'label' as const, key: `group-${group.label}`, label: group.label },
+        { kind: 'label' as const, key: `group-${group.key}`, label: group.label },
         ...group.sections.map(({ id, label }) => {
           const href = draftEditorPath(draftId, id);
           return {

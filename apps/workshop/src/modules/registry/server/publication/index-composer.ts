@@ -41,7 +41,7 @@ const registryReleaseExecutionIdentitySchemaV1 = z.strictObject({
   version: packageVersionSchema,
 });
 
-export type RegistryReleaseExecutionIdentityV1 = z.infer<
+type RegistryReleaseExecutionIdentityV1 = z.infer<
   typeof registryReleaseExecutionIdentitySchemaV1
 >;
 
@@ -55,17 +55,17 @@ export type RegistryIndexCompositionBaseV1 =
     verifiedIndex: VerifiedRegistryIndex;
   }>;
 
-export type RegistryIndexBootstrapInputV1 = Readonly<{
+type RegistryIndexBootstrapInputV1 = Readonly<{
   cardManifests: readonly unknown[];
   packages: readonly unknown[];
 }>;
 
-export type RegistryIndexBootstrapBaseV1 = Readonly<{
+type RegistryIndexBootstrapBaseV1 = Readonly<{
   kind: 'bootstrap';
   verifiedIndex: VerifiedRegistryIndex;
 }>;
 
-export type RegistryIndexCompositionInputV1 = Readonly<{
+type RegistryIndexCompositionInputV1 = Readonly<{
   base: RegistryIndexCompositionBaseV1;
   sourceEnvelope: unknown;
   expectedReleaseExecutionIdentity: RegistryReleaseExecutionIdentityV1 | null;
@@ -79,13 +79,13 @@ type MaterializedRegistryIndexMutationKind = Exclude<
   'snapshot_renewal'
 >;
 
-export type RegistryIndexComposedPublicationV1 = Readonly<{
+type RegistryIndexComposedPublicationV1 = Readonly<{
   kind: MaterializedRegistryIndexMutationKind;
   openingDirectory: VerifiedOpeningDirectoryV1 | null;
   verifiedIndex: VerifiedRegistryIndex;
 }>;
 
-export type RegistryIndexRenewalPublicationV1 = Readonly<{
+type RegistryIndexRenewalPublicationV1 = Readonly<{
   kind: 'snapshot_renewal';
   verifiedIndex: VerifiedRegistryIndex;
 }>;
@@ -94,7 +94,7 @@ export type RegistryIndexPublicationCompositionV1 =
   | RegistryIndexComposedPublicationV1
   | RegistryIndexRenewalPublicationV1;
 
-export type RegistryIndexCompositionFailure =
+type RegistryIndexCompositionFailure =
   | 'invalid-source-envelope'
   | 'invalid-release-execution-identity'
   | 'unexpected-release-execution-identity'
@@ -222,7 +222,6 @@ function convergePublisherProjection(
     )),
   };
 }
-
 
 function targetHistoryWithoutNewRelease(
   mutation: RegistryReleasePublishedMutationV3,
@@ -614,15 +613,23 @@ export async function composeRegistryIndexPublicationV1(
     const candidates: (() => unknown)[] = [() => current];
     if (sourceVersion <= 2) candidates.push(() => ({ ...current, schemaVersion: 2 }));
     candidates.push(() => encodeRegistryIndexWire(current));
+    const causes: unknown[] = [];
     for (const candidate of candidates) {
       try {
         const verifiedIndex = await materializeRegistryIndex(candidate, input.frozenIndexIdentity);
         return Object.freeze({ kind: source.kind, openingDirectory, verifiedIndex });
-      } catch {
+      } catch (cause) {
         // A different historical representation may own the frozen identity.
+        causes.push(
+          cause instanceof RegistryIndexCompositionError && cause.reason === 'composed-index-invalid'
+            ? cause.cause
+            : cause,
+        );
       }
     }
-    fail('composed-index-invalid');
+    fail('composed-index-invalid', {
+      cause: new AggregateError(causes, 'Frozen Registry Index representations did not match'),
+    });
   }
   return verifyComposedIndex(target, source.kind, openingDirectory);
 }

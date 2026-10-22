@@ -7,12 +7,43 @@ import {
   type TrustedCatalogSnapshotDataV1,
 } from '@/modules/resolution/domain';
 
-import type { WorkshopAuthoringCurrentDraftSource } from './current-draft-source';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+
+import type { CurrentDraftSource } from './current-draft-source';
 import {
-  createWorkshopDraftResolutionPreviewService,
+  readDraftResolutionPreview,
   WorkshopDraftResolutionPreviewError,
-  type WorkshopTrustedCatalogLoader,
 } from './draft-resolution-preview';
+
+type TrustedCatalogLoader = (
+  transaction: WorkshopDatabaseTransaction,
+) => Promise<TrustedCatalogSnapshotDataV1>;
+
+const mocks = vi.hoisted(() => ({
+  readCurrentDraftSource: vi.fn(),
+  loadTrustedCatalog: vi.fn(),
+}));
+
+vi.mock('./current-draft-source', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./current-draft-source')>(),
+  readCurrentDraftSource: mocks.readCurrentDraftSource,
+}));
+vi.mock('@/modules/resolution/server/drizzle-trusted-package-catalog', () => ({
+  createDrizzleWorkshopTrustedPackageCatalogReadPort: () => ({}),
+}));
+vi.mock('@/modules/resolution/server/published-catalog', () => ({
+  createPublishedWorkshopTrustedCatalogLoader: () => mocks.loadTrustedCatalog,
+}));
+
+const transaction = {} as WorkshopDatabaseTransaction;
+
+function arrange(
+  readSource: () => Promise<CurrentDraftSource>,
+  loadTrustedCatalog: TrustedCatalogLoader,
+): void {
+  mocks.readCurrentDraftSource.mockReset().mockImplementation(readSource);
+  mocks.loadTrustedCatalog.mockReset().mockImplementation(loadTrustedCatalog);
+}
 
 const ids = Object.freeze({
   draft: '01890d57-02d8-7cc1-98a1-123456789ab1',
@@ -33,7 +64,7 @@ function actor(
 
 function source(
   dependencies: Readonly<Record<string, string>> = { 'daoyuan.core': '^5.2.0' },
-): WorkshopAuthoringCurrentDraftSource {
+): CurrentDraftSource {
   return {
     draftId: ids.draft,
     revision: 7,
@@ -67,18 +98,15 @@ function catalog(): TrustedCatalogSnapshotDataV1 {
   });
 }
 
-describe('Workshop Draft resolution preview service', () => {
+describe('Workshop Draft resolution preview', () => {
   it('pins the production resolver result and trusted catalog to the saved revision', async () => {
     const readCurrentDraftSource = vi.fn(async () => source());
-    const loadTrustedCatalog = vi.fn<WorkshopTrustedCatalogLoader<void>>(
+    const loadTrustedCatalog = vi.fn<TrustedCatalogLoader>(
       async () => catalog(),
     );
-    const service = createWorkshopDraftResolutionPreviewService(
-      { readCurrentDraftSource },
-      loadTrustedCatalog,
-    );
+    arrange(readCurrentDraftSource, loadTrustedCatalog);
 
-    await expect(service.readResolutionPreview(undefined, actor(), ids.draft)).resolves.toEqual({
+    await expect(readDraftResolutionPreview(transaction, actor(), ids.draft)).resolves.toEqual({
       draftId: ids.draft,
       revision: 7,
       version: { status: 'valid', value: '1.0.0' },
@@ -103,16 +131,13 @@ describe('Workshop Draft resolution preview service', () => {
         }],
       }],
     });
-    expect(loadTrustedCatalog).toHaveBeenCalledWith(undefined);
+    expect(loadTrustedCatalog).toHaveBeenCalledWith(transaction);
   });
 
   it('returns structured resolver issues for every incompatible core', async () => {
-    const service = createWorkshopDraftResolutionPreviewService(
-      { readCurrentDraftSource: async () => source({ 'daoyuan.core': '^9.0.0' }) },
-      async () => catalog(),
-    );
+    arrange(async () => source({ 'daoyuan.core': '^9.0.0' }), async () => catalog());
 
-    const preview = await service.readResolutionPreview(undefined, actor(), ids.draft);
+    const preview = await readDraftResolutionPreview(transaction, actor(), ids.draft);
 
     expect(preview).toMatchObject({
       draftId: ids.draft,
@@ -130,20 +155,17 @@ describe('Workshop Draft resolution preview service', () => {
   });
 
   it('hides every non-owner MOD read, including admins, without catalog I/O', async () => {
-    const loadTrustedCatalog = vi.fn<WorkshopTrustedCatalogLoader<void>>(
+    const loadTrustedCatalog = vi.fn<TrustedCatalogLoader>(
       async () => catalog(),
     );
-    const service = createWorkshopDraftResolutionPreviewService(
-      { readCurrentDraftSource: async () => source() },
-      loadTrustedCatalog,
-    );
+    arrange(async () => source(), loadTrustedCatalog);
 
-    await expect(service.readResolutionPreview(undefined, actor(ids.other), ids.draft))
+    await expect(readDraftResolutionPreview(transaction, actor(ids.other), ids.draft))
       .resolves.toBeNull();
     expect(loadTrustedCatalog).not.toHaveBeenCalled();
 
-    await expect(service.readResolutionPreview(
-      undefined,
+    await expect(readDraftResolutionPreview(
+      transaction,
       actor(ids.other, ['admin']),
       ids.draft,
     )).resolves.toBeNull();
@@ -151,25 +173,23 @@ describe('Workshop Draft resolution preview service', () => {
   });
 
   it('allows a current admin with manage_dlc to preview a DLC Draft', async () => {
-    const loadTrustedCatalog = vi.fn<WorkshopTrustedCatalogLoader<void>>(
+    const loadTrustedCatalog = vi.fn<TrustedCatalogLoader>(
       async () => catalog(),
     );
-    const service = createWorkshopDraftResolutionPreviewService(
-      {
-        readCurrentDraftSource: async () => ({
-          ...source(),
-          packageId: 'dlc:daoyuan.snow',
-          packageType: 'dlc',
-          ownerProfileId: null,
-        }),
-      },
+    arrange(
+      async () => ({
+        ...source(),
+        packageId: 'dlc:daoyuan.snow',
+        packageType: 'dlc',
+        ownerProfileId: null,
+      }),
       loadTrustedCatalog,
     );
 
-    await expect(service.readResolutionPreview(undefined, actor(ids.other), ids.draft))
+    await expect(readDraftResolutionPreview(transaction, actor(ids.other), ids.draft))
       .resolves.toBeNull();
-    await expect(service.readResolutionPreview(
-      undefined,
+    await expect(readDraftResolutionPreview(
+      transaction,
       actor(ids.other, ['admin']),
       ids.draft,
     )).resolves.toMatchObject({ draftId: ids.draft, revision: 7 });
@@ -182,20 +202,18 @@ describe('Workshop Draft resolution preview service', () => {
   ] as const)(
     'reports version %j separately and still resolves the saved graph',
     async (version, code) => {
-      const loadTrustedCatalog = vi.fn<WorkshopTrustedCatalogLoader<void>>(
+      const loadTrustedCatalog = vi.fn<TrustedCatalogLoader>(
         async () => catalog(),
       );
-      const service = createWorkshopDraftResolutionPreviewService(
-        {
-          readCurrentDraftSource: async () => ({
-            ...source(),
-            draft: { ...source().draft, version },
-          }),
-        },
+      arrange(
+        async () => ({
+          ...source(),
+          draft: { ...source().draft, version },
+        }),
         loadTrustedCatalog,
       );
 
-      await expect(service.readResolutionPreview(undefined, actor(), ids.draft))
+      await expect(readDraftResolutionPreview(transaction, actor(), ids.draft))
         .resolves.toMatchObject({
           draftId: ids.draft,
           revision: 7,
@@ -212,22 +230,20 @@ describe('Workshop Draft resolution preview service', () => {
             }],
           }],
         });
-      expect(loadTrustedCatalog).toHaveBeenCalledWith(undefined);
+      expect(loadTrustedCatalog).toHaveBeenCalledWith(transaction);
     },
   );
 
   it('still reports resolver issues while the author version is invalid', async () => {
-    const service = createWorkshopDraftResolutionPreviewService(
-      {
-        readCurrentDraftSource: async () => ({
-          ...source({ 'daoyuan.core': '^9.0.0' }),
-          draft: { ...source({ 'daoyuan.core': '^9.0.0' }).draft, version: '' },
-        }),
-      },
+    arrange(
+      async () => ({
+        ...source({ 'daoyuan.core': '^9.0.0' }),
+        draft: { ...source({ 'daoyuan.core': '^9.0.0' }).draft, version: '' },
+      }),
       async () => catalog(),
     );
 
-    const preview = await service.readResolutionPreview(undefined, actor(), ids.draft);
+    const preview = await readDraftResolutionPreview(transaction, actor(), ids.draft);
 
     expect(preview).toMatchObject({
       version: { status: 'invalid', code: 'VERSION_REQUIRED' },
@@ -260,20 +276,18 @@ describe('Workshop Draft resolution preview service', () => {
         }],
       }],
     });
-    const service = createWorkshopDraftResolutionPreviewService(
-      {
-        readCurrentDraftSource: async () => ({
-          ...source({ [dependencyId]: '^1.0.0' }),
-          draft: {
-            ...source({ [dependencyId]: '^1.0.0' }).draft,
-            version: '',
-          },
-        }),
-      },
+    arrange(
+      async () => ({
+        ...source({ [dependencyId]: '^1.0.0' }),
+        draft: {
+          ...source({ [dependencyId]: '^1.0.0' }).draft,
+          version: '',
+        },
+      }),
       async () => conflictCatalog,
     );
 
-    await expect(service.readResolutionPreview(undefined, actor(), ids.draft))
+    await expect(readDraftResolutionPreview(transaction, actor(), ids.draft))
       .resolves.toMatchObject({
         version: { status: 'invalid', code: 'VERSION_REQUIRED' },
         attempts: [{
@@ -303,20 +317,18 @@ describe('Workshop Draft resolution preview service', () => {
         }],
       }],
     });
-    const service = createWorkshopDraftResolutionPreviewService(
-      {
-        readCurrentDraftSource: async () => ({
-          ...source({ [dependencyId]: '^1.0.0' }),
-          draft: {
-            ...source({ [dependencyId]: '^1.0.0' }).draft,
-            version: 'not-semver',
-          },
-        }),
-      },
+    arrange(
+      async () => ({
+        ...source({ [dependencyId]: '^1.0.0' }),
+        draft: {
+          ...source({ [dependencyId]: '^1.0.0' }).draft,
+          version: 'not-semver',
+        },
+      }),
       async () => cycleCatalog,
     );
 
-    await expect(service.readResolutionPreview(undefined, actor(), ids.draft))
+    await expect(readDraftResolutionPreview(transaction, actor(), ids.draft))
       .resolves.toMatchObject({
         version: { status: 'invalid', code: 'VERSION_INVALID' },
         attempts: [{
@@ -329,23 +341,21 @@ describe('Workshop Draft resolution preview service', () => {
   });
 
   it('classifies other structurally incomplete candidate data before catalog I/O', async () => {
-    const loadTrustedCatalog = vi.fn<WorkshopTrustedCatalogLoader<void>>(
+    const loadTrustedCatalog = vi.fn<TrustedCatalogLoader>(
       async () => catalog(),
     );
-    const service = createWorkshopDraftResolutionPreviewService(
-      {
-        readCurrentDraftSource: async () => ({
-          ...source(),
-          draft: {
-            ...source().draft,
-            dependencies: { [packageId]: '^1.0.0' },
-          },
-        }),
-      },
+    arrange(
+      async () => ({
+        ...source(),
+        draft: {
+          ...source().draft,
+          dependencies: { [packageId]: '^1.0.0' },
+        },
+      }),
       loadTrustedCatalog,
     );
 
-    await expect(service.readResolutionPreview(undefined, actor(), ids.draft))
+    await expect(readDraftResolutionPreview(transaction, actor(), ids.draft))
       .rejects.toBeInstanceOf(WorkshopDraftResolutionPreviewError);
     expect(loadTrustedCatalog).not.toHaveBeenCalled();
   });

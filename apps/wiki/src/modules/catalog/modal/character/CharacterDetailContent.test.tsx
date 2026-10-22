@@ -7,7 +7,7 @@ import type {
   PortraitAsset,
   PortraitVariant,
 } from '@daoyuan/catalog/character/domain';
-import { SearchHighlightProvider } from '@/shared/ui';
+import { SearchHighlightProvider } from '@/shared/ui/SearchHighlight';
 import { CharacterDetailContent } from './CharacterDetailContent';
 
 function portrait(url: string) {

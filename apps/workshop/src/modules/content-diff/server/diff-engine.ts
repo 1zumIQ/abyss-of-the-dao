@@ -2,6 +2,7 @@ import 'server-only';
 
 import { diffLines } from 'diff';
 import { create as createJsonDiffPatch } from 'jsondiffpatch';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
   reviewDiffDataSchemaV1,
@@ -21,10 +22,6 @@ import {
   type ReviewDiffEntryProjectionV1,
   type ReviewDiffProjectionV1,
 } from './diff-projection';
-
-function compareBinaryText(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0;
-}
 
 function objectIdentity(value: object): string | undefined {
   if ('entryId' in value && typeof value.entryId === 'string') {
@@ -123,7 +120,7 @@ function mapStructuredDelta(
     : {};
   return Object.keys(deltaRecord)
     .filter((key) => key !== '_t')
-    .sort(compareBinaryText)
+    .sort(compareUtf16CodeUnits)
     .flatMap((key) => mapStructuredDelta(
       deltaRecord[key],
       beforeRecord[key],
@@ -237,7 +234,7 @@ function compareEntries(
   const beforeById = new Map((baseline?.entries ?? []).map((entry) => [entry.entryId, entry]));
   const afterById = new Map(current.entries.map((entry) => [entry.entryId, entry]));
   const entryIds = new Set([...beforeById.keys(), ...afterById.keys()]);
-  return [...entryIds].sort(compareBinaryText).flatMap((entryId): EntryComparison[] => {
+  return [...entryIds].sort(compareUtf16CodeUnits).flatMap((entryId): EntryComparison[] => {
     const before = beforeById.get(entryId);
     const after = afterById.get(entryId);
     if (!before || !after) return [{ entryId, before, after, moved: false, delta: undefined }];
@@ -277,7 +274,7 @@ function relationChanges(
   const beforeById = new Map((baseline?.relations ?? []).map((relation) => [key(relation), relation]));
   const afterById = new Map(current.relations.map((relation) => [key(relation), relation]));
   return [...new Set([...beforeById.keys(), ...afterById.keys()])]
-    .sort(compareBinaryText)
+    .sort(compareUtf16CodeUnits)
     .flatMap((relationId): ReviewRelationDiffV1[] => {
       const before = beforeById.get(relationId);
       const after = afterById.get(relationId);
@@ -317,7 +314,7 @@ function assetChanges(
   const beforeById = new Map((baseline?.assets ?? []).map((asset) => [asset.assetId, asset]));
   const afterById = new Map(current.assets.map((asset) => [asset.assetId, asset]));
   return [...new Set([...beforeById.keys(), ...afterById.keys()])]
-    .sort(compareBinaryText)
+    .sort(compareUtf16CodeUnits)
     .flatMap((assetId): ReviewAssetDiffV1[] => {
       const before = beforeById.get(assetId);
       const after = afterById.get(assetId);
@@ -396,7 +393,7 @@ function styleChanges(
   const beforeByPath = new Map((baseline?.styles ?? []).map((style) => [style.path, style]));
   const afterByPath = new Map(current.styles.map((style) => [style.path, style]));
   return [...new Set([...beforeByPath.keys(), ...afterByPath.keys()])]
-    .sort(compareBinaryText)
+    .sort(compareUtf16CodeUnits)
     .flatMap((path) => {
       const before = beforeByPath.get(path);
       const after = afterByPath.get(path);
@@ -448,7 +445,7 @@ function calculateReviewDiff({ baseline, current }: Readonly<{
   const packageChanges = !includeDetails || packageDelta === undefined
     ? []
     : mapStructuredDelta(packageDelta, baseline?.package ?? {}, current.package)
-      .sort((left, right) => compareBinaryText(left.pointer, right.pointer));
+      .sort((left, right) => compareUtf16CodeUnits(left.pointer, right.pointer));
   const beforeOpening = openingDiffFields(baseline);
   const afterOpening = openingDiffFields(current);
   const openingDelta = differ.diff(beforeOpening, afterOpening);
@@ -456,7 +453,7 @@ function calculateReviewDiff({ baseline, current }: Readonly<{
     packageChanges.push(...mapStructuredDelta(openingDelta, beforeOpening, afterOpening).map((change) => ({
       ...change, pointer: change.pointer.slice(1).replaceAll('~1', '/').replaceAll('~0', '~'),
     })));
-    packageChanges.sort((left, right) => compareBinaryText(left.pointer, right.pointer));
+    packageChanges.sort((left, right) => compareUtf16CodeUnits(left.pointer, right.pointer));
   }
   const relations = relationChanges(baseline, current);
   const entryComparisons = compareEntries(baseline, current, differ);

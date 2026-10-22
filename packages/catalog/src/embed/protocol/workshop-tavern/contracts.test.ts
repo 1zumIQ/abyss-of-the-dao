@@ -1,0 +1,1554 @@
+import { describe, expect, it } from 'vitest';
+import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
+
+import {
+  WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS,
+  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
+  WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+  WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
+  WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE,
+  decodeWorkshopTavernSnapshotBytes,
+  decodeWorkshopTavernSnapshotBytesV1,
+  encodeWorkshopTavernSnapshotBytesV2,
+  encodeWorkshopTavernSnapshotBytesV3,
+  encodeWorkshopTavernSnapshotBytesV4,
+  encodeWorkshopTavernSnapshotBytesV5,
+  encodeWorkshopTavernSnapshotBytesV1,
+  isWorkshopTavernApplyPhaseDismissible,
+  isWorkshopTavernEntryInventoryContainedV1,
+  isWorkshopTavernEntryInventoryExactV1,
+  isWorkshopTavernPlanReleaseExactV1,
+  projectWorkshopTavernRegexObservableV1,
+  projectWorkshopTavernRegexObservableV2,
+  projectWorkshopTavernObservableV2ToV1,
+  projectWorkshopTavernWorldbookObservableV1,
+  projectWorkshopTavernWorldbookObservableV2,
+  workshopTavernConnectionRequestCodec,
+  workshopTavernFrameMessageCodec,
+  workshopTavernHostMessageCodec,
+  workshopTavernApplyPlanSchemaV1,
+  workshopTavernArtifactTransfersSchemaV1,
+  workshopTavernCapturedInstallationSummarySchemaV1,
+  workshopTavernCapturedComponentSelectionSchemaV1,
+  workshopTavernComponentSelectionStateSchemaV1,
+  workshopTavernEnvironmentSchemaV1,
+  workshopTavernInstallationSummarySchemaV1,
+  workshopTavernObservedRegexSchemaV1,
+  workshopTavernObservedWorldbookEntrySchemaV1,
+  workshopTavernObservedWorldbookEntrySchemaV2,
+  workshopTavernPlanReleaseKeyV1,
+  workshopTavernPlanSourcePackageSchemaV1,
+  workshopTavernPlanTargetPackageSchemaV1,
+  workshopTavernRegistrySnapshotTransferSchemaV1,
+  workshopTavernRegexSchemaV1,
+  workshopTavernReleaseCoordinateKeyV1,
+  workshopTavernSnapshotSchemaV1,
+  workshopTavernWorldbookEntrySchemaV1,
+  workshopTavernWorldbookEntrySchemaV2,
+  type WorkshopTavernWorldbookEntryV1,
+  type WorkshopTavernRegexV1,
+} from './contracts';
+
+const channelId = 'channel_0123456789';
+const sessionNonce = 'session_0123456789';
+const completeSnapshotEnvironment = {
+  componentSelection: null,
+  externalRegexes: [],
+  coverage: {
+    primaryWorldbook: true,
+    managedWorldbooks: true,
+    characterRegexes: true,
+    globalRegexes: false,
+    presetRegexes: false,
+    runtime: true,
+    extensions: true,
+    regexExecution: true,
+  },
+  environment: {
+    runtime: {
+      sillyTavernVersion: '1.18.0',
+      tavernHelperVersion: '4.8.19',
+    },
+    extensions: [],
+    regexExecution: {
+      extensionEnabled: false,
+      characterAllowed: false,
+      activePreset: null,
+    },
+  },
+} as const;
+const emptyComponentSelection = {
+  coreVersion: '5.3.0',
+  cardManifestHash: `sha256:${'b'.repeat(64)}`,
+  selectedComponentIds: [],
+} as const;
+const registryIdentity = {
+  trustDomain: 'preview',
+  generation: '1',
+  indexSha256: 'a'.repeat(64),
+} as const;
+const emptySourceTargetPlan = {
+  kind: 'source-target',
+  snapshotId: 'snapshot_0123456789',
+  registry: registryIdentity,
+  evidence: [],
+  source: {
+    componentSelection: null,
+    packages: [],
+    cardRegexes: [],
+    primaryWorldbooks: [],
+  },
+  target: {
+    componentSelection: emptyComponentSelection,
+    packages: [],
+    cardRegexes: [],
+    primaryWorldbooks: [],
+  },
+} as const;
+const baseWorldbookEntry = {
+  uid: 1,
+  name: 'Managed entry',
+  enabled: true,
+  strategy: {
+    type: 'selective',
+    keys: ['alpha'],
+    keysSecondary: { logic: 'and_any', keys: [] },
+    scanDepth: 'same_as_global',
+  },
+  position: {
+    type: 'at_depth',
+    role: 'system',
+    depth: 4,
+    order: 100,
+  },
+  content: 'body',
+  probability: 100,
+  recursion: {
+    preventIncoming: false,
+    preventOutgoing: false,
+    delayUntil: null,
+  },
+  effect: { sticky: null, cooldown: null, delay: null },
+} satisfies WorkshopTavernWorldbookEntryV1;
+const baseRegexContent = {
+  findRegex: '/foo/g',
+  replaceString: 'bar',
+  trimStrings: [],
+  source: {
+    userInput: true,
+    aiOutput: false,
+    slashCommand: false,
+    worldInfo: false,
+    reasoning: false,
+  },
+  destination: { display: true, prompt: true },
+  runOnEdit: false,
+  minDepth: null,
+  maxDepth: null,
+} satisfies Omit<WorkshopTavernRegexV1, 'id' | 'scriptName' | 'enabled'>;
+
+describe('Workshop Tavern protocol codecs', () => {
+  it('decodes listener readiness independently from the business message protocols', () => {
+    const request = {
+      schemaVersion: 1,
+      data: {
+        source: 'daoyuan-workshop-tavern-frame',
+        type: 'request-connection',
+      },
+    };
+    const decoded = workshopTavernConnectionRequestCodec.decode(request);
+    expect(workshopTavernConnectionRequestCodec.encode(decoded.data)).toEqual(request);
+    expect(workshopTavernFrameMessageCodec.safeDecode(request).success).toBe(false);
+    expect(workshopTavernHostMessageCodec.safeDecode(request).success).toBe(false);
+    for (const invalid of [
+      request.data,
+      { ...request, schemaVersion: 2 },
+      { ...request, data: { ...request.data, source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE } },
+      { ...request, data: { ...request.data, type: 'handshake' } },
+    ]) {
+      expect(workshopTavernConnectionRequestCodec.safeDecode(invalid).success).toBe(false);
+    }
+  });
+
+  it('normalizes component ID sets identically in state, captured records and both plan sides', () => {
+    const input = { ...emptyComponentSelection, selectedComponentIds: ['daoyuan.b', 'daoyuan.a', 'daoyuan.b'] };
+    const before = JSON.stringify(input);
+    const expected = ['daoyuan.a', 'daoyuan.b'];
+    const state = workshopTavernComponentSelectionStateSchemaV1.parse(input);
+    const captured = workshopTavernCapturedComponentSelectionSchemaV1.parse({ ...input,
+      kind: 'component-selection', installationId: '123e4567-e89b-42d3-a456-426614174000', revision: 1,
+      planHash: 'a'.repeat(64),
+    });
+    const plan = workshopTavernApplyPlanSchemaV1.parse({ ...emptySourceTargetPlan,
+      source: { ...emptySourceTargetPlan.source, componentSelection: input },
+      target: { ...emptySourceTargetPlan.target, componentSelection: input },
+    });
+    expect(state.selectedComponentIds).toEqual(expected);
+    expect(captured.selectedComponentIds).toEqual(expected);
+    expect(plan.source.componentSelection).toEqual(state);
+    expect(plan.target.componentSelection).toEqual(state);
+    expect(workshopTavernComponentSelectionStateSchemaV1.parse(state)).toEqual(state);
+    expect(JSON.stringify(input)).toBe(before);
+  });
+
+  it('checks component ID validity and input limits before set normalization', () => {
+    for (const selectedComponentIds of [['invalid'], Array(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages + 1).fill('daoyuan.a')]) {
+      expect(workshopTavernComponentSelectionStateSchemaV1.safeParse({ ...emptyComponentSelection, selectedComponentIds }).success).toBe(false);
+    }
+  });
+
+  it('round-trips current declarative messages', () => {
+    const encoded = workshopTavernFrameMessageCodec.encode({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'capture-snapshot',
+      actionId: 'action_0123456789',
+    });
+
+    expect(WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION).toBe(1);
+    expect(encoded.schemaVersion).toBe(1);
+    expect(workshopTavernFrameMessageCodec.decode(encoded)).toEqual(encoded);
+  });
+
+  it('preserves V1 while versioning group-aware Worldbook and snapshot writes', () => {
+    const v2Entry = {
+      ...baseWorldbookEntry,
+      group: '欧阳灵',
+      groupOverride: true,
+      groupWeight: 250,
+      useGroupScoring: true as const,
+      outletName: '剧情出口',
+      matchWholeWords: true,
+      caseSensitive: false,
+      automationId: 'automation-1',
+      matchPersonaDescription: true,
+      matchCharacterDescription: true,
+      matchCharacterPersonality: true,
+      matchCharacterDepthPrompt: true,
+      matchScenario: true,
+      matchCreatorNotes: true,
+      triggers: ['normal', 'continue'] as const,
+      ignoreBudget: true,
+    };
+
+    expect(workshopTavernWorldbookEntrySchemaV1.safeParse(v2Entry).success)
+      .toBe(false);
+    expect(workshopTavernWorldbookEntrySchemaV2.parse(v2Entry)).toEqual(v2Entry);
+    expect(workshopTavernObservedWorldbookEntrySchemaV2.parse(v2Entry))
+      .toEqual(v2Entry);
+
+    // Frozen canonical bytes: the shipped raw V1 writer plus the envelope
+    // writers this reader must keep accepting (schema-evolution.md §7.2).
+    const frozenRawV1SnapshotBytes = `{"cardName":"Character","componentSelection":null,"coverage":{"characterRegexes":true,"extensions":true,"globalRegexes":false,"managedWorldbooks":true,"presetRegexes":false,"primaryWorldbook":true,"regexExecution":true,"runtime":true},"diagnostics":[],"environment":{"extensions":[],"regexExecution":{"activePreset":null,"characterAllowed":false,"extensionEnabled":false},"runtime":{"sillyTavernVersion":"1.18.0","tavernHelperVersion":"4.8.19"}},"externalRegexes":[],"installation":null,"regexes":[],"snapshotId":"snapshot_v1_0123456789","worldbookEntries":[{"entry":{"content":"body","effect":{"cooldown":null,"delay":null,"sticky":null},"enabled":true,"name":"Managed entry","position":{"depth":4,"order":100,"role":"system","type":"at_depth"},"probability":100,"recursion":{"delayUntil":null,"preventIncoming":false,"preventOutgoing":false},"strategy":{"keys":["alpha"],"keysSecondary":{"keys":[],"logic":"and_any"},"scanDepth":"same_as_global","type":"selective"},"uid":1},"managed":null,"source":"managed-additional","sourceId":"source_v1_0123456789"}]}`;
+    const frozenSnapshotEnvelopeV2Bytes = `{"data":{"cardName":"Character","componentSelection":null,"coverage":{"characterRegexes":true,"extensions":true,"globalRegexes":false,"managedWorldbooks":true,"presetRegexes":false,"primaryWorldbook":true,"regexExecution":true,"runtime":true},"diagnostics":[],"environment":{"extensions":[],"regexExecution":{"activePreset":null,"characterAllowed":false,"extensionEnabled":false},"runtime":{"sillyTavernVersion":"1.18.0","tavernHelperVersion":"4.8.19"}},"externalRegexes":[],"installation":null,"regexes":[],"snapshotId":"snapshot_v2_0123456789","worldbookEntries":[{"entry":{"automationId":"automation-1","caseSensitive":false,"content":"body","effect":{"cooldown":null,"delay":null,"sticky":null},"enabled":true,"group":"欧阳灵","groupOverride":true,"groupWeight":250,"ignoreBudget":true,"matchCharacterDepthPrompt":true,"matchCharacterDescription":true,"matchCharacterPersonality":true,"matchCreatorNotes":true,"matchPersonaDescription":true,"matchScenario":true,"matchWholeWords":true,"name":"Managed entry","outletName":"剧情出口","position":{"depth":4,"order":100,"role":"system","type":"at_depth"},"probability":100,"recursion":{"delayUntil":null,"preventIncoming":false,"preventOutgoing":false},"strategy":{"keys":["alpha"],"keysSecondary":{"keys":[],"logic":"and_any"},"scanDepth":"same_as_global","type":"selective"},"triggers":["normal","continue"],"uid":1,"useGroupScoring":true},"managed":null,"source":"managed-additional","sourceId":"source_v2_0123456789"}]},"schemaVersion":2}`;
+    const frozenSnapshotEnvelopeV3Bytes = `{"data":{"cardName":"Character","componentSelection":null,"coverage":{"characterRegexes":true,"extensions":true,"globalRegexes":false,"managedWorldbooks":true,"presetRegexes":false,"primaryWorldbook":true,"regexExecution":true,"runtime":true},"diagnostics":[],"environment":{"extensions":[],"regexExecution":{"activePreset":null,"characterAllowed":false,"extensionEnabled":false},"runtime":{"sillyTavernVersion":"1.18.0","tavernHelperVersion":"4.8.19"}},"externalRegexes":[],"installation":null,"regexes":[],"snapshotId":"snapshot_v2_0123456789","worldbookEntries":[{"entry":{"automationId":"automation-1","caseSensitive":false,"content":"body","effect":{"cooldown":null,"delay":null,"sticky":null},"enabled":true,"group":"欧阳灵","groupOverride":true,"groupWeight":250,"ignoreBudget":true,"matchCharacterDepthPrompt":true,"matchCharacterDescription":true,"matchCharacterPersonality":true,"matchCreatorNotes":true,"matchPersonaDescription":true,"matchScenario":true,"matchWholeWords":true,"name":"[MOD][包名][1.0.0][条目名]","outletName":"剧情出口","position":{"depth":4,"order":100,"role":"system","type":"at_depth"},"probability":100,"recursion":{"delayUntil":null,"preventIncoming":false,"preventOutgoing":false},"strategy":{"keys":["alpha"],"keysSecondary":{"keys":[],"logic":"and_any"},"scanDepth":"same_as_global","type":"selective"},"triggers":["normal","continue"],"uid":1,"useGroupScoring":true},"managed":{"artifactSha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","entryId":"entry_01890d57-02d8-7cc1-98a1-123456789abc","kind":"worldbook","packageId":"mod:pub_v1_11111111111111111111111111111111.package","version":"1.0.0"},"source":"managed-additional","sourceId":"source_v2_0123456789"}]},"schemaVersion":3}`;
+    const frozenSnapshotEnvelopeV4Bytes = `{"data":{"cardName":"Character","componentSelection":null,"coverage":{"characterRegexes":true,"extensions":true,"globalRegexes":false,"managedWorldbooks":true,"presetRegexes":false,"primaryWorldbook":true,"regexExecution":true,"runtime":true},"diagnostics":[{"code":"ownership-ambiguous","ownership":{"candidates":[{"bindingCount":2,"bound":true,"characterMatches":null,"expectedNameMatches":null,"installationMatches":null,"ledgerCount":0,"nameTruncated":false,"reasons":["binding-count","ledger-count","invalid-binding"],"validBindingCount":0,"validLedgerCount":0,"worldbookName":"测试世界书"}],"omittedCandidateCount":0}}],"environment":{"extensions":[],"regexExecution":{"activePreset":null,"characterAllowed":false,"extensionEnabled":false},"runtime":{"sillyTavernVersion":"1.18.0","tavernHelperVersion":"4.8.19"}},"externalRegexes":[],"installation":null,"regexes":[],"snapshotId":"snapshot_v2_0123456789","worldbookEntries":[{"entry":{"automationId":"automation-1","caseSensitive":false,"content":"body","effect":{"cooldown":null,"delay":null,"sticky":null},"enabled":true,"group":"欧阳灵","groupOverride":true,"groupWeight":250,"ignoreBudget":true,"matchCharacterDepthPrompt":true,"matchCharacterDescription":true,"matchCharacterPersonality":true,"matchCreatorNotes":true,"matchPersonaDescription":true,"matchScenario":true,"matchWholeWords":true,"name":"Managed entry","outletName":"剧情出口","position":{"depth":4,"order":100,"role":"system","type":"at_depth"},"probability":100,"recursion":{"delayUntil":null,"preventIncoming":false,"preventOutgoing":false},"strategy":{"keys":["alpha"],"keysSecondary":{"keys":[],"logic":"and_any"},"scanDepth":"same_as_global","type":"selective"},"triggers":["normal","continue"],"uid":1,"useGroupScoring":true},"managed":null,"source":"managed-additional","sourceId":"source_v2_0123456789"}]},"schemaVersion":4}`;
+    const v1Bytes = new TextEncoder().encode(frozenRawV1SnapshotBytes);
+    expect(decodeWorkshopTavernSnapshotBytes(v1Bytes).worldbookEntries[0]?.entry)
+      .toMatchObject({
+        group: '',
+        groupOverride: false,
+        groupWeight: 100,
+        useGroupScoring: 'same_as_global',
+      });
+
+    const v2Bytes = new TextEncoder().encode(frozenSnapshotEnvelopeV2Bytes);
+    expect(JSON.parse(new TextDecoder().decode(v2Bytes))).toMatchObject({
+      schemaVersion: 2,
+    });
+    expect(decodeWorkshopTavernSnapshotBytes(v2Bytes).worldbookEntries[0]?.entry)
+      .toEqual(v2Entry);
+    const v3Bytes = new TextEncoder().encode(frozenSnapshotEnvelopeV3Bytes);
+    expect(decodeWorkshopTavernSnapshotBytes(v3Bytes).worldbookEntries[0])
+      .toMatchObject({
+        managed: {
+          packageId: 'mod:pub_v1_11111111111111111111111111111111.package',
+          version: '1.0.0',
+          artifactSha256: 'a'.repeat(64),
+          entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abc',
+          kind: 'worldbook',
+        },
+        entry: { name: '[MOD][包名][1.0.0][条目名]', group: '欧阳灵', outletName: '剧情出口' },
+      });
+    const ownership = { candidates: [{
+      worldbookName: '测试世界书', nameTruncated: false, bound: true,
+      bindingCount: 2, ledgerCount: 0, validBindingCount: 0, validLedgerCount: 0,
+      characterMatches: null, installationMatches: null, expectedNameMatches: null,
+      reasons: ['binding-count', 'ledger-count', 'invalid-binding'],
+    }], omittedCandidateCount: 0 };
+    const v4Bytes = new TextEncoder().encode(frozenSnapshotEnvelopeV4Bytes);
+    expect(JSON.parse(new TextDecoder().decode(v4Bytes)).schemaVersion).toBe(4);
+    expect(decodeWorkshopTavernSnapshotBytes(v4Bytes).diagnostics[0]?.ownership)
+      .toEqual(ownership);
+    const withEvidence = {
+      ...JSON.parse(new TextDecoder().decode(v2Bytes)).data,
+      diagnostics: [{ code: 'ownership-ambiguous', ownership }],
+    };
+    for (const encode of [encodeWorkshopTavernSnapshotBytesV2, encodeWorkshopTavernSnapshotBytesV3]) {
+      expect(() => encode(withEvidence)).toThrow();
+    }
+    expect(() => encodeWorkshopTavernSnapshotBytesV4({ ...withEvidence,
+      diagnostics: [{ code: 'ownership-ambiguous', ownership: { ...ownership,
+        candidates: Array.from({ length: 17 }, () => ownership.candidates[0]) } }] })).toThrow();
+    expect(() => encodeWorkshopTavernSnapshotBytesV4({ ...withEvidence,
+      diagnostics: [{ code: 'ownership-ambiguous', ownership: { ...ownership,
+        candidates: [{ ...ownership.candidates[0], body: 'private' }] } }] })).toThrow();
+    expect(WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION).toBe(5);
+    const v5Bytes = encodeWorkshopTavernSnapshotBytesV5(withEvidence);
+    expect(JSON.parse(new TextDecoder().decode(v5Bytes)).schemaVersion).toBe(5);
+    expect(decodeWorkshopTavernSnapshotBytes(v5Bytes)).toEqual(withEvidence);
+    expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
+      JSON.stringify({ schemaVersion: 6, data: withEvidence }),
+    ))).toThrow();
+    expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
+      ` ${new TextDecoder().decode(v3Bytes)}`,
+    ))).toThrow('not canonical');
+  });
+
+  it('writes host messages as V6 while reading the shipped V1-V5 envelopes', () => {
+    const data = {
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'theme' as const,
+      actionId: 'connect_0123456789',
+      theme: 'light' as const,
+    };
+    const current = workshopTavernHostMessageCodec.encode(data);
+
+    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(6);
+    expect(current.schemaVersion).toBe(6);
+    for (const schemaVersion of [1, 2, 3, 4, 5]) {
+      expect(workshopTavernHostMessageCodec.decode({
+        schemaVersion,
+        data,
+      }).data).toEqual(data);
+    }
+    expect(workshopTavernHostMessageCodec.safeDecode({
+      schemaVersion: 7,
+      data,
+    }).success).toBe(false);
+  });
+
+  it('reads the shipped v1 failure diagnostic through the current host vocabulary', () => {
+    // Frozen bytes of the shipped v1-v5 host writer: the failure member and
+    // its diagnostic are shared with the current schema, so this pins the
+    // shipped diagnostic shape through the current V2 re-validation.
+    const shippedV1FailureMessage = `{"schemaVersion":1,"data":{"source":"daoyuan-workshop-tavern-host","channelId":"channel_0123456789","sessionNonce":"session_0123456789","type":"failure","actionId":"action_0123456789","code":"write-failed","partial":true,"diagnostic":{"stage":"apply-write"}}}`;
+    expect(decodeFrozenBytes(workshopTavernHostMessageCodec, shippedV1FailureMessage))
+      .toMatchObject({
+        schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
+        data: {
+          type: 'failure',
+          code: 'write-failed',
+          partial: true,
+          diagnostic: { stage: 'apply-write' },
+        },
+      });
+  });
+
+  it('carries the verified final snapshot as the next apply baseline', () => {
+    const snapshotBytes = encodeWorkshopTavernSnapshotBytesV1({
+      snapshotId: 'snapshot_final_0123456789',
+      cardName: 'Character',
+      installation: null,
+      worldbookEntries: [],
+      regexes: [],
+      ...completeSnapshotEnvironment,
+      diagnostics: [],
+    });
+    const encoded = workshopTavernHostMessageCodec.encode({
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'result',
+      actionId: 'action_0123456789',
+      sourceSnapshotId: 'snapshot_source_0123456789',
+      snapshotId: 'snapshot_final_0123456789',
+      snapshotBytes,
+      partial: false,
+    });
+
+    expect(workshopTavernHostMessageCodec.decode(encoded).data).toMatchObject({
+      sourceSnapshotId: 'snapshot_source_0123456789',
+      snapshotId: 'snapshot_final_0123456789',
+      snapshotBytes,
+    });
+    expect(workshopTavernHostMessageCodec.safeDecode({
+      ...encoded,
+      data: {
+        ...encoded.data,
+        sourceSnapshotId: undefined,
+        snapshotBytes: undefined,
+      },
+    }).success).toBe(false);
+  });
+
+  it('binds terminal consumption to the exact action and session', () => {
+    const recovery = workshopTavernHostMessageCodec.encode({
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'terminal-ready',
+      actionId: 'connect_0123456789',
+      releaseId: 'release-1',
+      generation: 1,
+      terminalActionId: 'action_0123456789',
+    });
+    const encoded = workshopTavernFrameMessageCodec.encode({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'terminal-ack',
+      actionId: 'action_0123456789',
+    });
+
+    expect(workshopTavernHostMessageCodec.decode(recovery).data).toMatchObject({
+      type: 'terminal-ready',
+      terminalActionId: 'action_0123456789',
+    });
+    expect(workshopTavernFrameMessageCodec.decode(encoded).data).toEqual({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'terminal-ack',
+      actionId: 'action_0123456789',
+    });
+    expect(workshopTavernFrameMessageCodec.safeDecode({
+      ...encoded,
+      data: {
+        ...encoded.data,
+        sessionNonce: undefined,
+      },
+    }).success).toBe(false);
+  });
+
+  it('fails closed on old or unknown versions and arbitrary RPC fields', () => {
+    expect(workshopTavernFrameMessageCodec.safeDecode({
+      schemaVersion: 11,
+      data: {
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'capture-snapshot',
+        actionId: 'action_0123456789',
+      },
+    }).success).toBe(false);
+
+    expect(workshopTavernFrameMessageCodec.safeDecode({
+      schemaVersion: WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION,
+      data: {
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'capture-snapshot',
+        actionId: 'action_0123456789',
+        javascript: 'alert(1)',
+      },
+    }).success).toBe(false);
+  });
+
+  it('rejects declared and transferred artifact closures over 128 MiB', () => {
+    const artifactBytes = new Uint8Array(16 * 1_024 * 1_024);
+    const hashCharacters = '123456789abcdef012';
+    const release = (index: number) => ({
+      packageId: `mod:publisher.example-${index}`,
+      version: '1.0.0',
+      artifact: {
+        sha256: hashCharacters[index]!.repeat(64),
+        byteLength: artifactBytes.byteLength,
+        mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
+      },
+      releaseDocumentSha256: hashCharacters[index + 9]!.repeat(64),
+    });
+    const releases = Array.from({ length: 9 }, (_, index) => release(index));
+    const transferable = {
+      release: release(0),
+      releaseDocumentBytes: new Uint8Array([1]),
+      artifactBytes,
+    };
+    expect(workshopTavernArtifactTransfersSchemaV1.safeParse([transferable]).success).toBe(true);
+    expect(workshopTavernArtifactTransfersSchemaV1.safeParse([
+      { ...transferable, artifactBytes: new ArrayBuffer(4) },
+    ]).success).toBe(false);
+    const sourcePackages = releases.map((selected, index) => ({
+      release: {
+        packageId: selected.packageId,
+        version: selected.version,
+        artifactSha256: selected.artifact.sha256,
+        releaseDocumentSha256: selected.releaseDocumentSha256,
+      },
+      entries: [{
+        entryId: `entry-${index}`,
+        kind: 'regex' as const,
+        enabled: true,
+      }],
+    }));
+
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...emptySourceTargetPlan,
+      evidence: releases,
+      source: {
+        ...emptySourceTargetPlan.source,
+        packages: sourcePackages,
+      },
+    }).success).toBe(false);
+    expect(workshopTavernArtifactTransfersSchemaV1.safeParse(
+      releases.map((selected) => ({
+        release: selected,
+        releaseDocumentBytes: new Uint8Array([1]),
+        artifactBytes,
+      })),
+    ).success).toBe(false);
+  });
+
+  it('requires bounded canonical RegistrySnapshot byte transfers for apply', () => {
+    const registrySnapshot = {
+      descriptorBytes: new Uint8Array([1]),
+      indexBytes: new Uint8Array([2]),
+    };
+    expect(workshopTavernRegistrySnapshotTransferSchemaV1.parse(
+      registrySnapshot,
+    )).toEqual(registrySnapshot);
+
+    const encoded = workshopTavernFrameMessageCodec.encode({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'prepare-apply',
+      actionId: 'action_0123456789',
+      plan: workshopTavernApplyPlanSchemaV1.parse(emptySourceTargetPlan),
+      registrySnapshot,
+      artifacts: [],
+    });
+    expect(workshopTavernFrameMessageCodec.decode(encoded).data)
+      .toMatchObject({ type: 'prepare-apply', registrySnapshot });
+    expect(workshopTavernFrameMessageCodec.safeDecode({
+      ...encoded,
+      data: { ...encoded.data, registrySnapshot: undefined },
+    }).success).toBe(false);
+    expect(workshopTavernRegistrySnapshotTransferSchemaV1.safeParse({
+      descriptorBytes: new ArrayBuffer(1),
+      indexBytes: new Uint8Array([1]),
+    }).success).toBe(false);
+  });
+
+  it('expresses package removal as a source package absent from target', () => {
+    const removalPlan = {
+      ...emptySourceTargetPlan,
+      source: {
+        ...emptySourceTargetPlan.source,
+        packages: [{
+          release: {
+            packageId: 'mod:publisher.example',
+            version: '1.0.0',
+            artifactSha256: 'b'.repeat(64),
+            releaseDocumentSha256: 'c'.repeat(64),
+          },
+          entries: [{ entryId: 'regex-entry', kind: 'regex', enabled: true }],
+        }],
+      },
+    } as const;
+
+    expect(workshopTavernApplyPlanSchemaV1.parse(removalPlan))
+      .toEqual(removalPlan);
+  });
+
+  it('rejects every pre-rebaseline envelope instead of migrating it', () => {
+    const legacyV1Frame = {
+      schemaVersion: 1,
+      data: {
+        source: 'daoyuan-workshop-frame',
+        channelId,
+        sessionNonce,
+        type: 'handshake',
+        actionId: 'connect_0123456789',
+      },
+    } as const;
+    const legacyHostData = {
+      source: 'daoyuan-workshop-host',
+      channelId,
+      sessionNonce,
+      type: 'ready',
+      actionId: 'connect_0123456789',
+      releaseId: 'release-1',
+      generation: 1,
+      capabilities: {
+        captureSnapshot: true,
+        prepareApply: true,
+        applyPrepared: true,
+        transferableArtifacts: true,
+        transferableSnapshots: true,
+      },
+    } as const;
+
+    expect(workshopTavernFrameMessageCodec.safeDecode(legacyV1Frame).success)
+      .toBe(false);
+    expect(workshopTavernFrameMessageCodec.safeDecode({
+      schemaVersion: 2,
+      data: {
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'capture-snapshot',
+        actionId: 'action_0123456789',
+      },
+    }).success).toBe(false);
+    const currentFrame = workshopTavernFrameMessageCodec.encode({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'capture-snapshot',
+      actionId: 'action_0123456789',
+    });
+    expect(workshopTavernFrameMessageCodec.safeDecode({
+      ...currentFrame,
+      schemaVersion: 8,
+    }).success).toBe(false);
+    for (const schemaVersion of [2, 3, 4, 5, 6, 7, 8, 9, 10, 11]) {
+      expect(workshopTavernHostMessageCodec.safeDecode({
+        schemaVersion,
+        data: legacyHostData,
+      }).success).toBe(false);
+    }
+    expect(workshopTavernFrameMessageCodec.safeDecode({
+      schemaVersion: 1,
+      data: {
+        source: 'daoyuan-workshop-frame',
+        channelId,
+        sessionNonce,
+        type: 'capture-snapshot',
+        actionId: 'action_0123456789',
+      },
+    }).success).toBe(false);
+    expect(workshopTavernFrameMessageCodec.safeDecode({
+      schemaVersion: 1,
+      data: {
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId,
+        sessionNonce,
+        type: 'handshake',
+        actionId: 'connect_0123456789',
+      },
+    }).success).toBe(false);
+  });
+
+  it('binds page-owned modal lifecycle messages to the current attempt', () => {
+    const attemptId = 'connect_0123456789';
+    const handshake = workshopTavernFrameMessageCodec.encode({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'handshake',
+      actionId: attemptId,
+      capabilities: { pageOwnedChrome: true },
+    });
+    const dismiss = workshopTavernFrameMessageCodec.encode({
+      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'dismiss-modal',
+      actionId: attemptId,
+    });
+    const modalState = workshopTavernHostMessageCodec.encode({
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'modal-state',
+      actionId: attemptId,
+      dismissible: false,
+    });
+
+    expect(workshopTavernFrameMessageCodec.decode(handshake).data)
+      .toMatchObject({ type: 'handshake', actionId: attemptId });
+    expect(workshopTavernFrameMessageCodec.decode(dismiss).data)
+      .toMatchObject({ type: 'dismiss-modal', actionId: attemptId });
+    expect(workshopTavernHostMessageCodec.decode(modalState).data)
+      .toEqual(modalState.data);
+  });
+
+  it('derives apply dismissibility from phase and rejects the old mirror', () => {
+    expect([
+      isWorkshopTavernApplyPhaseDismissible('preflight'),
+      isWorkshopTavernApplyPhaseDismissible('mutating'),
+      isWorkshopTavernApplyPhaseDismissible('verifying'),
+    ]).toEqual([true, false, false]);
+
+    const applyState = workshopTavernHostMessageCodec.encode({
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'apply-state',
+      actionId: 'action_0123456789',
+      state: 'preflight',
+    });
+    expect(workshopTavernHostMessageCodec.decode(applyState).data).toEqual(
+      applyState.data,
+    );
+    expect(workshopTavernHostMessageCodec.safeDecode({
+      ...applyState,
+      data: {
+        ...applyState.data,
+        dismissible: true,
+      },
+    }).success).toBe(false);
+  });
+
+  it('carries only compatible bounded diagnostics', () => {
+    const encoded = workshopTavernHostMessageCodec.encode({
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId,
+      sessionNonce,
+      type: 'failure',
+      actionId: 'action_0123456789',
+      code: 'host-incompatible',
+      partial: false,
+      diagnostic: {
+        stage: 'content-projection',
+        field: 'character-regex.replace-string',
+        reason: 'size-limit-exceeded',
+      },
+    });
+
+    expect(workshopTavernHostMessageCodec.decode(encoded)).toEqual(encoded);
+    expect(workshopTavernHostMessageCodec.safeDecode({
+      ...encoded,
+      data: {
+        ...encoded.data,
+        diagnostic: {
+          stage: 'content-projection',
+          field: 'worldbook-entry.strategy.keys-secondary.logic',
+          content: 'private worldbook body',
+        },
+      },
+    }).success).toBe(false);
+    expect(workshopTavernHostMessageCodec.safeDecode({
+      ...encoded,
+      schemaVersion: 5,
+      data: {
+        ...encoded.data,
+        diagnostic: {
+          stage: 'content-projection',
+          field: 'character-regex.identity',
+          reason: 'size-limit-exceeded',
+        },
+      },
+    }).success).toBe(false);
+  });
+
+  it('keeps shipped diagnostics unchanged and carries granular diagnostics only in host V6', () => {
+    const data = {
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE, channelId, sessionNonce,
+      type: 'failure' as const, actionId: 'action_0123456789',
+      code: 'host-incompatible' as const, partial: false,
+      diagnostic: { stage: 'ownership-scan' as const, field: 'worldbook-bindings' as const },
+    };
+    for (const schemaVersion of [1, 2, 3, 4, 5]) {
+      expect(workshopTavernHostMessageCodec.decode({ schemaVersion, data }).data).toEqual(data);
+      expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion,
+        data: { ...data, diagnostic: { ...data.diagnostic, reason: 'worldbook-binding-missing' } },
+      }).success).toBe(false);
+    }
+    for (const diagnostic of [
+      { ...data.diagnostic, reason: 'worldbook-binding-missing' as const },
+      { ...data.diagnostic, reason: 'host-http-error' as const, providerStatus: 503 },
+      { stage: 'snapshot-encoding' as const, field: 'snapshot' as const, reason: 'size-limit-exceeded' as const },
+    ]) {
+      const encoded = workshopTavernHostMessageCodec.encode({ ...data, diagnostic });
+      expect(encoded.schemaVersion).toBe(6);
+      expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual({ ...data, diagnostic });
+    }
+    for (const diagnostic of [
+      { ...data.diagnostic, reason: 'private arbitrary error' },
+      { ...data.diagnostic, providerStatus: 999 },
+      { ...data.diagnostic, message: 'private worldbook content' },
+    ]) {
+      expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 6, data: { ...data, diagnostic } }).success).toBe(false);
+    }
+  });
+
+  it('defines built-in identity from Tavern-observable behavior only', () => {
+    const worldbook = {
+      ...baseWorldbookEntry,
+      name: 'Source locator',
+      content: 'observable body',
+    };
+    const baseline = projectWorkshopTavernWorldbookObservableV1(worldbook);
+
+    expect(projectWorkshopTavernWorldbookObservableV1({
+      ...worldbook,
+      uid: 99,
+      name: 'Managed marker',
+      enabled: false,
+    })).toEqual(baseline);
+    expect(projectWorkshopTavernWorldbookObservableV1({
+      ...worldbook,
+      content: 'changed body',
+    })).not.toEqual(baseline);
+
+    const currentDefaults = {
+      outletName: '',
+      matchWholeWords: null,
+      caseSensitive: null,
+      automationId: '',
+      matchPersonaDescription: false,
+      matchCharacterDescription: false,
+      matchCharacterPersonality: false,
+      matchCharacterDepthPrompt: false,
+      matchScenario: false,
+      matchCreatorNotes: false,
+      triggers: [] as Array<'normal'>,
+      ignoreBudget: false,
+    };
+    const currentBaseline = projectWorkshopTavernWorldbookObservableV2({
+      ...worldbook,
+      ...currentDefaults,
+      group: '',
+      groupOverride: false,
+      groupWeight: 100,
+      useGroupScoring: 'same_as_global',
+    });
+    const currentGrouped = projectWorkshopTavernWorldbookObservableV2({
+      ...worldbook,
+      ...currentDefaults,
+      group: '欧阳灵',
+      groupOverride: true,
+      groupWeight: 250,
+      useGroupScoring: true,
+      matchScenario: true,
+    });
+    expect(currentGrouped).not.toEqual(currentBaseline);
+    expect(projectWorkshopTavernObservableV2ToV1(currentGrouped)).toEqual(
+      projectWorkshopTavernObservableV2ToV1(currentBaseline),
+    );
+
+    const regex = {
+      ...baseRegexContent,
+      id: '42f2dc7e-7433-420e-a2c1-b66c4de0f3bb',
+      scriptName: 'Source locator',
+      enabled: true,
+    };
+    expect(projectWorkshopTavernRegexObservableV1({
+      ...regex,
+      id: '123e4567-e89b-42d3-a456-426614174000',
+      scriptName: 'Managed marker',
+      enabled: false,
+    })).toEqual(projectWorkshopTavernRegexObservableV1(regex));
+    expect(projectWorkshopTavernRegexObservableV1({
+      ...regex,
+      substituteRegex: 2,
+    })).not.toEqual(projectWorkshopTavernRegexObservableV1(regex));
+    expect(projectWorkshopTavernRegexObservableV2({
+      ...regex,
+      substituteRegex: 2,
+    })).not.toEqual(projectWorkshopTavernRegexObservableV2({
+      ...regex,
+      substituteRegex: 0,
+    }));
+  });
+
+  it('separates finite host observations from strict Workshop writes', () => {
+    const observedRegex = {
+      ...baseRegexContent,
+      id: 'legacy-imported-id',
+      scriptName: 'Imported Regex',
+      enabled: true,
+      destination: { display: true, prompt: false },
+      substituteRegex: 2,
+      minDepth: 1.5,
+      maxDepth: null,
+    };
+    const observedWorldbook = {
+      ...baseWorldbookEntry,
+      name: 'Imported Worldbook entry',
+      strategy: {
+        ...baseWorldbookEntry.strategy,
+        keys: [],
+        scanDepth: 2.5,
+      },
+      position: {
+        ...baseWorldbookEntry.position,
+        depth: -3.5,
+        order: 10.5,
+      },
+      probability: 125.5,
+      recursion: {
+        ...baseWorldbookEntry.recursion,
+        delayUntil: 1.5,
+      },
+      effect: { sticky: 2.5, cooldown: null, delay: null },
+    };
+
+    expect(workshopTavernObservedRegexSchemaV1.safeParse(observedRegex).success)
+      .toBe(true);
+    expect(workshopTavernRegexSchemaV1.safeParse(observedRegex).success)
+      .toBe(false);
+    expect(workshopTavernObservedWorldbookEntrySchemaV1.safeParse(
+      observedWorldbook,
+    ).success).toBe(true);
+    expect(workshopTavernWorldbookEntrySchemaV1.safeParse(
+      observedWorldbook,
+    ).success).toBe(false);
+    expect(workshopTavernObservedRegexSchemaV1.safeParse({
+      ...observedRegex,
+      minDepth: Number.NaN,
+    }).success).toBe(false);
+  });
+
+  it('accepts ordinary switches and complete reviewed implementation intents', () => {
+    const content = (replaceString: string) => ({
+      ...baseRegexContent,
+      replaceString,
+    });
+    const sourceCardRegexes = Array.from({ length: 8 }, (_, index) => ({
+      sourceId: `source_${String(index).padStart(8, '0')}`,
+      entryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT
+        .members[index].sourceEntryId,
+      componentId: WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.legacy,
+      sourceIdentity: {
+        id: `123e4567-e89b-42d3-a456-42661417400${index}`,
+        scriptName: `Random pool ${index}`,
+      },
+      enabled: index % 2 === 0,
+      content: content(`legacy-${index}`),
+    }));
+    const targetCardRegexes = sourceCardRegexes.map((source, index) => ({
+      ...source,
+      entryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT
+        .members[index].generatedEntryId,
+      componentId: WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
+      content: content(`workshop-${index}`),
+    }));
+    const plan = {
+      ...emptySourceTargetPlan,
+      source: {
+        ...emptySourceTargetPlan.source,
+        cardRegexes: sourceCardRegexes,
+      },
+      target: {
+        ...emptySourceTargetPlan.target,
+        cardRegexes: targetCardRegexes,
+      },
+    };
+
+    expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      worldbookEntries: [],
+      regexes: [],
+    }).success).toBe(false);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      target: {
+        ...plan.target,
+        cardRegexes: targetCardRegexes.map((state, index) => (
+          index === 1
+            ? { ...state, sourceIdentity: sourceCardRegexes[0].sourceIdentity }
+            : state
+        )),
+      },
+    }).success).toBe(false);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      target: {
+        ...plan.target,
+        cardRegexes: targetCardRegexes.slice(0, 7),
+      },
+    }).success).toBe(false);
+
+    const ordinarySource = {
+      ...sourceCardRegexes[0],
+      entryId: 'daoyuan.regex.ordinary',
+      componentId: null,
+      enabled: true,
+    };
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      source: { ...plan.source, cardRegexes: [ordinarySource] },
+      target: {
+        ...plan.target,
+        cardRegexes: [{ ...ordinarySource, enabled: false }],
+      },
+    }).success).toBe(true);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      source: { ...plan.source, cardRegexes: [ordinarySource] },
+      target: {
+        ...plan.target,
+        cardRegexes: [{
+          ...ordinarySource,
+          enabled: false,
+          content: content('forged'),
+        }],
+      },
+    }).success).toBe(false);
+  });
+
+  it('carries one complete source and target with bounded body intent', () => {
+    const release = {
+      packageId: 'mod:publisher.example',
+      version: '1.0.0',
+      artifact: {
+        sha256: 'a'.repeat(64),
+        byteLength: 1,
+        mediaType: 'application/vnd.daoyuan.dymod+zip',
+      },
+      releaseDocumentSha256: 'b'.repeat(64),
+    } as const;
+    const imageUrl = 'https://images.example/portrait.webp';
+    const characterEntry = {
+      entryId: 'character-entry',
+      kind: 'character' as const,
+      enabled: true,
+      body: { mode: 'preserve-current' as const },
+    };
+    const worldbookEntry = {
+      entryId: 'worldbook-entry',
+      kind: 'worldbook' as const,
+      enabled: true,
+      body: { mode: 'restore-signed' as const },
+    };
+    const planRelease = {
+      packageId: release.packageId,
+      version: release.version,
+      artifactSha256: release.artifact.sha256,
+      releaseDocumentSha256: release.releaseDocumentSha256,
+    };
+    const sourcePackage = {
+      release: planRelease,
+      entries: [characterEntry, worldbookEntry].map(({ body: _, ...entry }) => (
+        entry
+      )),
+    };
+    const targetPackage = {
+      release: planRelease,
+      installationOwnership: 'manual' as const,
+      entries: [characterEntry, worldbookEntry],
+    };
+
+    expect(workshopTavernPlanSourcePackageSchemaV1.parse(sourcePackage))
+      .toEqual(sourcePackage);
+    expect(workshopTavernPlanTargetPackageSchemaV1.parse(targetPackage))
+      .toEqual(targetPackage);
+    expect(workshopTavernPlanTargetPackageSchemaV1.safeParse({
+      release: targetPackage.release,
+      entries: targetPackage.entries,
+    }).success).toBe(false);
+    const plan = {
+      ...emptySourceTargetPlan,
+      evidence: [release],
+      source: {
+        ...emptySourceTargetPlan.source,
+        packages: [sourcePackage],
+      },
+      target: {
+        ...emptySourceTargetPlan.target,
+        packages: [targetPackage],
+      },
+    };
+    expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
+    const previousRelease = {
+      ...release,
+      version: '0.9.0',
+      artifact: { ...release.artifact, sha256: 'c'.repeat(64) },
+      releaseDocumentSha256: 'd'.repeat(64),
+    };
+    const recoveryPlan = {
+      ...plan,
+      evidence: [previousRelease, release],
+      source: {
+        ...plan.source,
+        packages: [{
+          release: {
+            packageId: previousRelease.packageId,
+            version: previousRelease.version,
+            artifactSha256: previousRelease.artifact.sha256,
+            releaseDocumentSha256: previousRelease.releaseDocumentSha256,
+          },
+          entries: [sourcePackage.entries[0]],
+        }, {
+          ...sourcePackage,
+          entries: [sourcePackage.entries[1]],
+        }],
+      },
+      target: {
+        ...plan.target,
+        packages: [{
+          ...targetPackage,
+          entries: targetPackage.entries.map((entry) => ({
+            ...entry,
+            body: { mode: 'restore-signed' as const },
+          })),
+        }],
+      },
+    };
+    expect(workshopTavernApplyPlanSchemaV1.safeParse(recoveryPlan).success)
+      .toBe(true);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...recoveryPlan,
+      source: {
+        ...recoveryPlan.source,
+        packages: [
+          ...recoveryPlan.source.packages,
+          recoveryPlan.source.packages[1],
+        ],
+      },
+    }).success).toBe(false);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      target: {
+        ...plan.target,
+        packages: [{
+          ...targetPackage,
+          entries: [
+            characterEntry,
+            { ...worldbookEntry, entryId: characterEntry.entryId },
+          ],
+        }],
+      },
+    }).success).toBe(false);
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      target: {
+        ...plan.target,
+        packages: [targetPackage, targetPackage],
+      },
+    }).success).toBe(false);
+    expect(workshopTavernPlanSourcePackageSchemaV1.safeParse({
+      ...sourcePackage,
+      entries: [{
+        ...sourcePackage.entries[0],
+        displayName: 'Forged Character',
+        images: [],
+      }],
+    }).success).toBe(false);
+    expect(workshopTavernPlanTargetPackageSchemaV1.safeParse({
+      ...targetPackage,
+      entries: [{
+        ...characterEntry,
+        body: { mode: 'release-document', raw: {} },
+      }],
+    }).success).toBe(false);
+    const characterLedgerEntry = {
+      entryId: characterEntry.entryId,
+      kind: characterEntry.kind,
+      displayName: '林雪\n别名',
+      images: [{
+        url: imageUrl,
+        theme: 'default',
+        tags: ['portrait'],
+        comment: '默认立绘',
+      }],
+    } as const;
+    const worldbookLedgerEntry = {
+      entryId: worldbookEntry.entryId,
+      kind: worldbookEntry.kind,
+      displayName: '玄门设定',
+      images: [{
+        url: 'https://images.example/sect.webp',
+        theme: 'map',
+        tags: ['lore', 'location'],
+      }],
+    } as const;
+    const currentInstallation = {
+      installationId: '123e4567-e89b-42d3-a456-426614174000',
+      revision: 1,
+      registry: {
+        trustDomain: 'preview',
+        generation: '1',
+        indexSha256: 'a'.repeat(64),
+      },
+      planHash: 'c'.repeat(64),
+      packages: [{
+        packageId: release.packageId,
+        displayName: 'Snow Pack',
+        installationOwnership: 'automatic' as const,
+        version: release.version,
+        artifactSha256: release.artifact.sha256,
+        releaseDocumentSha256: release.releaseDocumentSha256,
+        entries: [characterLedgerEntry, worldbookLedgerEntry],
+      }],
+    };
+    expect(workshopTavernInstallationSummarySchemaV1.parse(
+      currentInstallation,
+    )).toEqual(currentInstallation);
+    expect(workshopTavernInstallationSummarySchemaV1.safeParse({
+      ...currentInstallation,
+      packages: currentInstallation.packages.map(({
+        installationOwnership: _installationOwnership,
+        ...pkg
+      }) => pkg),
+    }).success).toBe(false);
+    expect(workshopTavernInstallationSummarySchemaV1.safeParse({
+      ...currentInstallation,
+      packages: currentInstallation.packages.map(({
+        displayName: _displayName,
+        ...pkg
+      }) => pkg),
+    }).success).toBe(false);
+
+    expect(workshopTavernPlanTargetPackageSchemaV1.safeParse({
+      ...targetPackage,
+      imageAssets: {
+        'asset_018f0f24-7b6c-7a11-8bc4-121212121212': imageUrl,
+      },
+      entries: [{
+        ...characterEntry,
+        raw: {},
+      }],
+    }).success).toBe(false);
+    expect(workshopTavernInstallationSummarySchemaV1.safeParse({
+      ...currentInstallation,
+      packages: [{
+        ...currentInstallation.packages[0],
+        imageAssets: null,
+        entries: [{
+          entryId: 'character-entry',
+          kind: 'character',
+          displayName: null,
+          images: null,
+        }],
+      }],
+    }).success).toBe(false);
+    const historicalCapture = {
+      ...currentInstallation,
+      packages: [{
+        ...currentInstallation.packages[0],
+        entries: currentInstallation.packages[0].entries.map((entry) => ({
+          ...entry,
+          displayName: null,
+          images: null,
+        })),
+      }],
+    };
+    expect(workshopTavernCapturedInstallationSummarySchemaV1.parse(
+      historicalCapture,
+    )).toEqual(historicalCapture);
+    expect(workshopTavernSnapshotSchemaV1.safeParse({
+      snapshotId: 'snapshot_0123456789',
+      cardName: 'Character',
+      installation: historicalCapture,
+      worldbookEntries: [],
+      regexes: [],
+      ...completeSnapshotEnvironment,
+      diagnostics: [],
+    }).success).toBe(true);
+  });
+
+  it('caps source and target releases as one evidence closure budget', () => {
+    const release = (index: number) => ({
+      packageId: `mod:publisher.package_${String(index).padStart(3, '0')}`,
+      version: '1.0.0',
+      artifact: {
+        sha256: 'a'.repeat(64),
+        byteLength: 1,
+        mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
+      },
+      releaseDocumentSha256: 'b'.repeat(64),
+    });
+    const targetCount = Math.floor(
+      WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages / 2,
+    );
+    const planRelease = (index: number) => {
+      const selected = release(index);
+      return {
+        packageId: selected.packageId,
+        version: selected.version,
+        artifactSha256: selected.artifact.sha256,
+        releaseDocumentSha256: selected.releaseDocumentSha256,
+      };
+    };
+    const sourcePackages = Array.from({ length: targetCount }, (_, index) => ({
+      release: planRelease(index),
+      entries: [{
+        entryId: `source-entry-${index}`,
+        kind: 'regex' as const,
+        enabled: true,
+      }],
+    }));
+    const targetPackages = Array.from(
+      { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages - targetCount },
+      (_, index) => ({
+        release: planRelease(targetCount + index),
+        installationOwnership: 'automatic' as const,
+        entries: [{
+          entryId: `target-entry-${index}`,
+          kind: 'regex' as const,
+          enabled: true,
+          body: { mode: 'restore-signed' as const },
+        }],
+      }),
+    );
+    const plan = {
+      ...emptySourceTargetPlan,
+      evidence: targetPackages.map((_, index) => release(targetCount + index)),
+      source: {
+        ...emptySourceTargetPlan.source,
+        packages: sourcePackages,
+      },
+      target: {
+        ...emptySourceTargetPlan.target,
+        packages: targetPackages,
+      },
+    };
+
+    expect(workshopTavernApplyPlanSchemaV1.safeParse(plan).success).toBe(true);
+    const overLimitIndex = WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages;
+    expect(workshopTavernApplyPlanSchemaV1.safeParse({
+      ...plan,
+      evidence: [...plan.evidence, release(overLimitIndex)],
+      target: {
+        ...plan.target,
+        packages: [...targetPackages, {
+          release: planRelease(overLimitIndex),
+          installationOwnership: 'automatic' as const,
+          entries: [{
+            entryId: 'target-entry-over-limit',
+            kind: 'regex' as const,
+            enabled: true,
+            body: { mode: 'restore-signed' as const },
+          }],
+        }],
+      },
+    }).success).toBe(false);
+  });
+
+  it('requires the complete current snapshot projection', () => {
+    const incomplete = {
+      snapshotId: 'snapshot_0123456789',
+      cardName: 'Character',
+      installation: null,
+      worldbookEntries: [],
+      regexes: [],
+      diagnostics: [],
+    };
+
+    expect(workshopTavernSnapshotSchemaV1.safeParse(incomplete).success)
+      .toBe(false);
+    expect(workshopTavernSnapshotSchemaV1.safeParse({
+      ...incomplete,
+      ...completeSnapshotEnvironment,
+    }).success).toBe(true);
+
+    const unknownRegexExecution = {
+      ...completeSnapshotEnvironment,
+      coverage: {
+        ...completeSnapshotEnvironment.coverage,
+        regexExecution: false,
+      },
+      environment: {
+        ...completeSnapshotEnvironment.environment,
+        regexExecution: null,
+      },
+    } as const;
+    expect(workshopTavernSnapshotSchemaV1.safeParse({
+      ...incomplete,
+      ...unknownRegexExecution,
+    }).success).toBe(true);
+    expect(workshopTavernSnapshotSchemaV1.safeParse({
+      ...incomplete,
+      ...unknownRegexExecution,
+      coverage: completeSnapshotEnvironment.coverage,
+    }).success).toBe(false);
+    expect(workshopTavernSnapshotSchemaV1.safeParse({
+      ...incomplete,
+      ...completeSnapshotEnvironment,
+      coverage: unknownRegexExecution.coverage,
+    }).success).toBe(false);
+  });
+
+  it('models only locally provable extension and Regex execution state', () => {
+    expect(WORKSHOP_TAVERN_SUPPORTED_SILLY_TAVERN_VERSION_RANGE)
+      .toBe('>=1.17.0');
+
+    const installed = {
+      id: 'JS-Slash-Runner',
+      versionRange: '>=4.8.14',
+      installed: true,
+      enabled: true,
+      type: 'local',
+      version: '4.8.19',
+    } as const;
+    const environment = {
+      runtime: {
+        sillyTavernVersion: '1.18.0',
+        tavernHelperVersion: '4.8.19',
+      },
+      extensions: [installed],
+      regexExecution: {
+        extensionEnabled: true,
+        characterAllowed: false,
+        activePreset: {
+          apiId: 'openai',
+          name: 'Workshop preset',
+          allowed: true,
+        },
+      },
+    } as const;
+
+    expect(workshopTavernEnvironmentSchemaV1.parse(environment))
+      .toEqual(environment);
+    expect(workshopTavernEnvironmentSchemaV1.parse({
+      ...environment,
+      regexExecution: null,
+    })).toEqual({ ...environment, regexExecution: null });
+    expect(workshopTavernEnvironmentSchemaV1.safeParse({
+      ...environment,
+      extensions: [{
+        id: 'missing-extension',
+        versionRange: '*',
+        installed: false,
+      }],
+    }).success).toBe(true);
+    expect(workshopTavernEnvironmentSchemaV1.safeParse({
+      ...environment,
+      extensions: [{ ...installed, upToDate: true }],
+    }).success).toBe(false);
+    expect(workshopTavernEnvironmentSchemaV1.safeParse({
+      ...environment,
+      extensions: [{
+        id: 'missing-extension',
+        versionRange: '*',
+        installed: false,
+        enabled: false,
+        type: null,
+        version: null,
+      }],
+    }).success).toBe(false);
+    expect(workshopTavernEnvironmentSchemaV1.safeParse({
+      ...environment,
+      regexExecution: {
+        ...environment.regexExecution,
+        activePreset: { allowed: true },
+      },
+    }).success).toBe(false);
+  });
+
+  it('encodes one bounded canonical snapshot byte sequence', () => {
+    const snapshot = workshopTavernSnapshotSchemaV1.parse({
+      snapshotId: 'snapshot_0123456789',
+      cardName: 'Character',
+      installation: null,
+      worldbookEntries: [],
+      regexes: [],
+      ...completeSnapshotEnvironment,
+      diagnostics: [],
+    });
+    const bytes = encodeWorkshopTavernSnapshotBytesV1(snapshot);
+    expect(decodeWorkshopTavernSnapshotBytesV1(bytes)).toEqual(snapshot);
+    expect(() => decodeWorkshopTavernSnapshotBytesV1(
+      new TextEncoder().encode(' { }'),
+    )).toThrow();
+  });
+
+  it('rejects an aggregate snapshot over budget before transport', () => {
+    const content = 'x'.repeat(512 * 1_024);
+    expect(() => encodeWorkshopTavernSnapshotBytesV1({
+      snapshotId: 'snapshot_0123456789',
+      cardName: 'Character',
+      installation: null,
+      worldbookEntries: Array.from({ length: 32 }, (_, index) => ({
+        sourceId: `source_${index.toString().padStart(8, '0')}`,
+        source: 'managed-additional',
+        managed: null,
+        entry: {
+          ...baseWorldbookEntry,
+          uid: index,
+          name: `entry-${index}`,
+          strategy: {
+            ...baseWorldbookEntry.strategy,
+            type: 'constant',
+            keys: [],
+          },
+          position: {
+            ...baseWorldbookEntry.position,
+            order: index,
+          },
+          content,
+        },
+      })),
+      regexes: [],
+      ...completeSnapshotEnvironment,
+      diagnostics: [],
+    })).toThrow('snapshot exceeds its byte budget');
+  });
+});
+
+describe('Workshop Tavern shared apply rules', () => {
+  const release = {
+    packageId: 'mod:publisher.shared',
+    version: '1.0.0',
+    artifactSha256: 'a'.repeat(64),
+    releaseDocumentSha256: 'b'.repeat(64),
+  } as const;
+  const worldbook = { entryId: 'entry_worldbook', kind: 'worldbook' } as const;
+  const character = { entryId: 'entry_character', kind: 'character' } as const;
+  const regex = { entryId: 'entry_regex', kind: 'regex' } as const;
+
+  it('keys one coordinate apart from its exact release identity', () => {
+    const rebuilt = { ...release, artifactSha256: 'c'.repeat(64) };
+
+    expect(workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version))
+      .toBe(workshopTavernReleaseCoordinateKeyV1(rebuilt.packageId, rebuilt.version));
+    expect(workshopTavernPlanReleaseKeyV1(release))
+      .not.toBe(workshopTavernPlanReleaseKeyV1(rebuilt));
+  });
+
+  it('treats an installed package as the plan release only on all four fields', () => {
+    const installed = { ...release, displayName: 'Installed', entries: [] };
+
+    expect(isWorkshopTavernPlanReleaseExactV1(installed, release)).toBe(true);
+    expect(isWorkshopTavernPlanReleaseExactV1(undefined, release)).toBe(false);
+    for (const field of [
+      'packageId',
+      'version',
+      'artifactSha256',
+      'releaseDocumentSha256',
+    ] as const) {
+      expect(isWorkshopTavernPlanReleaseExactV1(
+        { ...installed, [field]: field.endsWith('Sha256') ? 'd'.repeat(64) : 'other' },
+        release,
+      )).toBe(false);
+    }
+  });
+
+  it('requires a complete inventory to keep entries, kinds and order', () => {
+    const expected = [worldbook, character, regex];
+
+    expect(isWorkshopTavernEntryInventoryExactV1([worldbook, character, regex], expected))
+      .toBe(true);
+    expect(isWorkshopTavernEntryInventoryExactV1([character, worldbook, regex], expected))
+      .toBe(false);
+    expect(isWorkshopTavernEntryInventoryExactV1([worldbook, character], expected))
+      .toBe(false);
+    expect(isWorkshopTavernEntryInventoryExactV1(
+      [worldbook, { ...character, kind: 'worldbook' }, regex],
+      expected,
+    )).toBe(false);
+  });
+
+  it('accepts a captured subset only with matching kinds and a unique inventory', () => {
+    const inventory = [worldbook, character, regex];
+
+    expect(isWorkshopTavernEntryInventoryContainedV1([regex, worldbook], inventory))
+      .toBe(true);
+    expect(isWorkshopTavernEntryInventoryContainedV1([], inventory)).toBe(true);
+    expect(isWorkshopTavernEntryInventoryContainedV1(
+      [{ ...regex, kind: 'worldbook' }],
+      inventory,
+    )).toBe(false);
+    expect(isWorkshopTavernEntryInventoryContainedV1(
+      [{ entryId: 'entry_unknown', kind: 'worldbook' }],
+      inventory,
+    )).toBe(false);
+    expect(isWorkshopTavernEntryInventoryContainedV1(
+      [worldbook],
+      [...inventory, { ...worldbook, kind: 'character' }],
+    )).toBe(false);
+  });
+});

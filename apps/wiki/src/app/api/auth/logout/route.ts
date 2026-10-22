@@ -1,26 +1,21 @@
 import { NextResponse } from 'next/server';
-import { evaluateBrowserWriteAttestation } from '@/platform/http/server';
 import {
-  AUTH_NO_STORE_HEADERS,
-  authError,
-  authServiceUnavailable,
-  clearSessionCookies,
+  clearAuthCookies,
+  defineAuthRoute,
   readAuthSessionRuntimeConfig,
 } from '@/modules/auth/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export function POST(request: Request) {
-  if (!evaluateBrowserWriteAttestation(request).ok) {
-    return authError('FORBIDDEN', 403);
-  }
-  try {
+export const POST = defineAuthRoute({
+  operation: 'logout',
+  attestation: 'browser-write',
+  handler(_request, { stage }) {
     const config = readAuthSessionRuntimeConfig();
-    const response = new NextResponse(null, { status: 204, headers: AUTH_NO_STORE_HEADERS });
-    clearSessionCookies(response, config);
+    stage('clear_cookies');
+    const response = new NextResponse(null, { status: 204 });
+    clearAuthCookies(response, config, 'primary', 'embed');
     return response;
-  } catch {
-    return authServiceUnavailable();
-  }
-}
+  },
+});

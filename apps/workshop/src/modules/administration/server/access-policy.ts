@@ -3,6 +3,7 @@ import 'server-only';
 import {
   requireWorkshopCapability,
   WorkshopIdentityError,
+  type WorkshopCapability,
 } from '@/modules/identity/domain';
 import {
   hasWorkshopPrimarySession,
@@ -27,32 +28,44 @@ export async function requirePrimaryAdministrationSession(
   );
 }
 
-export async function requireCardManifestAdministrationAccess(
+async function requireAdministrationCapability(
+  request: Request,
+  requestIdentity: WorkshopActorReader,
+  environment: WorkshopEnvironment,
+  capability: WorkshopCapability,
+  deniedMessage: string,
+): Promise<void> {
+  await requirePrimaryAdministrationSession(request, environment);
+  const actor = await requestIdentity.readActor(request, environment);
+  if (!actor) throw new WorkshopIdentityError('FORBIDDEN', deniedMessage);
+  requireWorkshopCapability(actor, capability);
+}
+
+export function requireCardManifestAdministrationAccess(
   request: Request,
   requestIdentity: WorkshopActorReader,
   environment: WorkshopEnvironment = process.env,
 ): Promise<void> {
-  await requirePrimaryAdministrationSession(request, environment);
-  const actor = await requestIdentity.readActor(request, environment);
-  if (!actor) {
-    throw new WorkshopIdentityError(
-      'FORBIDDEN',
-      'Workshop administration permission is required',
-    );
-  }
-  requireWorkshopCapability(actor, 'manage_dlc');
+  return requireAdministrationCapability(
+    request,
+    requestIdentity,
+    environment,
+    'manage_dlc',
+    'Workshop administration permission is required',
+  );
 }
 
 /** Notifications are managed by current active administrators with a primary session. */
-export async function requireNotificationAdministrationAccess(
+export function requireNotificationAdministrationAccess(
   request: Request,
   requestIdentity: WorkshopActorReader,
   environment: WorkshopEnvironment = process.env,
 ): Promise<void> {
-  await requirePrimaryAdministrationSession(request, environment);
-  const actor = await requestIdentity.readActor(request, environment);
-  if (!actor) {
-    throw new WorkshopIdentityError('FORBIDDEN', 'Notification administration permission is required');
-  }
-  requireWorkshopCapability(actor, 'manage_notifications');
+  return requireAdministrationCapability(
+    request,
+    requestIdentity,
+    environment,
+    'manage_notifications',
+    'Notification administration permission is required',
+  );
 }

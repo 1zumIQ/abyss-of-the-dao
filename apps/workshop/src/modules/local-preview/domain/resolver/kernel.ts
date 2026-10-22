@@ -10,7 +10,7 @@ export const localPreviewSolverFailureStages = [
   'output-validation',
 ] as const;
 
-export type LocalPreviewSolverFailureStage =
+type LocalPreviewSolverFailureStage =
   typeof localPreviewSolverFailureStages[number];
 
 /**
@@ -33,8 +33,8 @@ export class LocalPreviewSolverFailureError extends Error {
 export class LocalPreviewSolverCancelledError extends Error {
   readonly code = 'LOCAL_PREVIEW_SOLVER_CANCELLED' as const;
 
-  constructor() {
-    super('Local preview solver execution was cancelled');
+  constructor(options?: ErrorOptions) {
+    super('Local preview solver execution was cancelled', options);
     this.name = 'LocalPreviewSolverCancelledError';
   }
 }

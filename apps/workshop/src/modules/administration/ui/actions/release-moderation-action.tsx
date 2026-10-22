@@ -1,41 +1,23 @@
 'use client';
-import { useTranslations, useLocale } from '@daoyuan/i18n/react';
+import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/administration/ui/messages';
 
 
 import { Button } from '@daoyuan/ui/button';
-import { useRef, useState } from 'react';
-import { v7 as uuidV7 } from 'uuid';
 
 import {
   workshopPackageReleaseModerationHttpResponseCodec,
 } from '@/modules/moderation/domain';
-import {
-  presentWorkshopMutationFailure,
-  refreshWorkshopProjection,
-  sendWorkshopMutation,
-  WorkshopMutationError,
-} from '@/modules/shell/ui';
+import { sendWorkshopMutation } from '@/modules/shell/ui/client-http';
 
 import {
   buildPackageReleaseModerationMutation,
-  canonicalizeAdministrationReason,
+  releaseModerationTransition,
 } from './commands';
-import { administrationConflictPresentation } from './administration-conflict-presentation';
-import {
-  ModerationActionNotice,
-  type ModerationActionNoticeState,
-} from './moderation-action-notice';
-import {
-  assertModerationMutationOutcome,
-  WORKSHOP_MUTATION_OUTCOME_MISMATCH,
-} from './moderation-mutation-outcome';
+import { ModerationActionNotice } from './moderation-action-notice';
+import { assertModerationMutationOutcome } from './moderation-mutation-outcome';
+import { useModerationReasonAction } from './moderation-reason-action';
 import { ModerationReasonDialog } from './moderation-reason-dialog';
-
-type ReusableMutationIdentity = Readonly<{
-  fingerprint: string;
-  mutationId: string;
-}>;
 
 export function ReleaseModerationAction({
   availability,
@@ -58,135 +40,68 @@ export function ReleaseModerationAction({
   releaseId: string;
   version: string;
 }>) {
-  const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const pendingSubmission = useRef(false);
-  const reusableIdentity = useRef<ReusableMutationIdentity | null>(null);
-  const [open, setOpen] = useState(false);
-  const [previousDisabled, setPreviousDisabled] = useState(disabled);
-  if (disabled !== previousDisabled) {
-    setPreviousDisabled(disabled);
-    if (disabled && open) setOpen(false);
-  }
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<ModerationActionNoticeState | null>(null);
-  const action = availability === 'available' ? 'yank' : 'restore';
+  const { action, nextAvailability } = releaseModerationTransition(availability);
   const reasonId = `release-reason-${releaseId}`;
   const targetLabel = `${packageId} v${version}`;
   const actionTitle = action === 'yank'
     ? translateCopy("releasemoderationaction.withdrawVersion", { value1: targetLabel })
     : translateCopy("releasemoderationaction.restoreVersion", { value1: targetLabel });
-
-  function changeOpen(next: boolean) {
-    if (disabled || pending) return;
-    setOpen(next);
-    setError(null);
-    if (next) setNotice(null);
-  }
-
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (disabled || pendingSubmission.current) return;
-    const rawReason = new FormData(event.currentTarget).get('reason');
-    if (typeof rawReason !== 'string') {
-      setError(translateCopy("packagemoderationaction.enterAReasonForThisAction"));
-      return;
-    }
-
-    let reason: string;
-    try {
-      reason = canonicalizeAdministrationReason(rawReason);
-    } catch {
-      setError(translateCopy("releasemoderationaction.versionStatusCouldNotBeChangedCheckTheReason"));
-      return;
-    }
-    const fingerprint = JSON.stringify({
-      action,
-      availabilityRevision,
-      availabilityUpdatedAt,
-      packageRecordId,
-      releaseId,
-      reason,
-    });
-    if (reusableIdentity.current?.fingerprint !== fingerprint) {
-      reusableIdentity.current = { fingerprint, mutationId: uuidV7() };
-    }
-
-    pendingSubmission.current = true;
-    setPending(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const mutation = buildPackageReleaseModerationMutation({
+  const {
+    changeOpen,
+    error,
+    notice,
+    open,
+    pending,
+    submit,
+  } = useModerationReasonAction({
+    copy: {
+      committed: translateCopy("releasemoderationaction.versionStatusSavedPublicDirectorySyncPending"),
+      failed: translateCopy("releasemoderationaction.versionStatusCouldNotBeChangedCheckTheReason"),
+      reloadFailed: translateCopy("releasemoderationaction.versionStatusSavedButTheLatestAdministrationDataCould"),
+    },
+    disabled,
+    onReadModelChanged,
+    request: (reason) => ({
+      intent: {
         action,
-        availability,
         availabilityRevision,
         availabilityUpdatedAt,
-        mutationId: reusableIdentity.current.mutationId,
         packageRecordId,
         releaseId,
         reason,
-      });
-      const response = await sendWorkshopMutation({
-        ...mutation,
-        operationLabel: actionTitle,
-        responseSchema:
-          workshopPackageReleaseModerationHttpResponseCodec.decodedSchema,
-      });
-      assertModerationMutationOutcome({
-        availability: action === 'yank' ? 'yanked' : 'available',
-        availabilityRevision,
-        availabilityUpdatedAt,
-        mutationId: reusableIdentity.current.mutationId,
-        packageId,
-        packageRecordId,
-        releaseId,
-      }, {
-        ...response.data.state,
-        changed: response.data.changed,
-        mutationId: response.data.mutationId,
-      });
-      reusableIdentity.current = null;
-      setOpen(false);
-      const refreshed = await refreshWorkshopProjection(onReadModelChanged);
-      setNotice(refreshed
-        ? {
-            message: translateCopy("releasemoderationaction.versionStatusSavedPublicDirectorySyncPending"),
-            tone: 'success',
-          }
-        : {
-            message: translateCopy("releasemoderationaction.versionStatusSavedButTheLatestAdministrationDataCould"),
-            tone: 'error',
-          });
-    } catch (mutationError) {
-      const conflict = administrationConflictPresentation(mutationError, locale);
-      const outcomeMismatch = mutationError instanceof WorkshopMutationError
-        && mutationError.code === WORKSHOP_MUTATION_OUTCOME_MISMATCH;
-      if (!(mutationError instanceof WorkshopMutationError && mutationError.outcomeUnknown)) {
-        reusableIdentity.current = null;
-      }
-      if (conflict !== null || outcomeMismatch) {
-        setOpen(false);
-        setError(null);
-        setNotice({
-          message: outcomeMismatch
-            ? mutationError.message
-            : conflict!.message,
-          tone: 'error',
+      },
+      send: async (mutationId) => {
+        const response = await sendWorkshopMutation({
+          ...buildPackageReleaseModerationMutation({
+            availability,
+            availabilityRevision,
+            availabilityUpdatedAt,
+            mutationId,
+            packageRecordId,
+            releaseId,
+            reason,
+          }),
+          operationLabel: actionTitle,
+          responseSchema:
+            workshopPackageReleaseModerationHttpResponseCodec.decodedSchema,
         });
-        await refreshWorkshopProjection(onReadModelChanged);
-      } else {
-        setError(presentWorkshopMutationFailure(
-          mutationError,
-          translateCopy("releasemoderationaction.versionStatusCouldNotBeChangedCheckTheReason"),
-        ));
-      }
-    } finally {
-      pendingSubmission.current = false;
-      setPending(false);
-    }
-  }
+        assertModerationMutationOutcome({
+          availability: nextAvailability,
+          availabilityRevision,
+          availabilityUpdatedAt,
+          mutationId,
+          packageId,
+          packageRecordId,
+          releaseId,
+        }, {
+          ...response.data.state,
+          changed: response.data.changed,
+          mutationId: response.data.mutationId,
+        });
+      },
+    }),
+  });
 
   return (
     <>
@@ -206,7 +121,7 @@ export function ReleaseModerationAction({
         error={error}
         onOpenChange={changeOpen}
         onSubmit={(event) => { void submit(event); }}
-        open={!disabled && open}
+        open={open}
         pending={pending}
         pendingLabel={translateCopy("packagemoderationaction.submitting")}
         reasonDescription={translateCopy("packagemoderationaction.submissionChecksTheContentStateShownOnThisPage")}

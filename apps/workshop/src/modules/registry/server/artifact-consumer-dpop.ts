@@ -27,7 +27,7 @@ import {
 
 const replayWriteResultSchema = z.union([z.literal('OK'), z.null()]);
 
-export type ArtifactDpopReplayStore = Readonly<{
+type ArtifactDpopReplayStore = Readonly<{
   setIfAbsent(
     key: string,
     value: string,
@@ -123,7 +123,7 @@ export function createArtifactConsumerDpopVerifier(options: Readonly<{
           subject: authentication.subject,
         });
       case 'unavailable':
-        return Object.freeze({ kind: 'unavailable' });
+        return Object.freeze({ kind: 'unavailable', cause: authentication.cause });
       case 'unauthorized':
         return Object.freeze({ kind: 'unauthenticated' });
     }

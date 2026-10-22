@@ -67,7 +67,7 @@ const exactPublicBlobOriginSchema = z.url().startsWith('https://').refine((value
   }
 }, 'Expected an exact HTTPS origin without a path');
 
-export const dymodArchiveVerificationContextSchemaV1 = z.strictObject({
+const dymodArchiveVerificationContextSchemaV1 = z.strictObject({
   schemaVersion: z.literal(DymodArchiveVerificationContextSchemaVersion),
   expectedPackage: packageIdentitySchemaV1,
   packageRecordId: z.uuidv7().refine((value) => value === value.toLowerCase()),

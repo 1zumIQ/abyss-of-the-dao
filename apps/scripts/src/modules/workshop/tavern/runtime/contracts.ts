@@ -17,7 +17,7 @@ export type WorkshopTavernRuntimeRegistration = Readonly<{
   workshopOrigin: string;
 }>;
 
-export type WorkshopTavernHostApi = Readonly<{
+type WorkshopTavernHostApi = Readonly<{
   registerBridge(registration: WorkshopTavernRuntimeRegistration): void;
   open(): void;
   close(): void;
@@ -54,7 +54,7 @@ export type WorkshopRuntimeAdmissionReason =
   | 'disposing' | 'disposed' | 'incomplete';
 
 export class WorkshopRuntimeAdmissionError extends Error {
-  constructor(readonly reason: WorkshopRuntimeAdmissionReason) {
+  constructor(readonly reason: WorkshopRuntimeAdmissionReason, options?: ErrorOptions) {
     const messages: Record<WorkshopRuntimeAdmissionReason, string> = {
       legacy: 'Workshop runtime requires a whole-page upgrade',
       foreign: 'Workshop runtime globals are already owned',
@@ -64,7 +64,7 @@ export class WorkshopRuntimeAdmissionError extends Error {
       disposed: 'Workshop runtime has been disposed',
       incomplete: 'Workshop runtime initialization is incomplete',
     };
-    super(messages[reason]);
+    super(messages[reason], options);
     this.name = 'WorkshopRuntimeAdmissionError';
     brandWorkshopTavernFailure(this, reason);
   }
@@ -98,7 +98,7 @@ function ownData(value: unknown, key: PropertyKey): unknown {
 // Classified failures carry their reason across the loader and controller
 // bundles, whose class copies live in different realms; readers validate the
 // branded string against the reasons they know.
-export const WORKSHOP_TAVERN_FAILURE_REASON =
+const WORKSHOP_TAVERN_FAILURE_REASON =
   Symbol.for('@daoyuan/workshop/tavern/failure-reason');
 
 export function brandWorkshopTavernFailure(target: object, reason: string): void {
@@ -140,7 +140,7 @@ export function sameWorkshopTavernRegistration(
     && first.workshopOrigin === second.workshopOrigin && first.buildId === second.buildId;
 }
 
-export type WorkshopRuntimeInspection =
+type WorkshopRuntimeInspection =
   | Readonly<{ kind: 'absent' | 'legacy' | 'foreign' | 'incompatible' }>
   | Readonly<{ kind: 'current'; runtime: DaoyuanWorkshopRuntime }>;
 

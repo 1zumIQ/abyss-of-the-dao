@@ -67,7 +67,8 @@ import {
   validationTestIds,
 } from './test-fixtures';
 import { runValidationRuleset } from './runner';
-import { packageLocator } from './rules/helpers';
+import { packageLocator } from './rule-findings';
+import { unwrapValidationPersistenceResult } from './persistence-result';
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789aa0';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -543,6 +544,7 @@ describe('Drizzle Workshop validation persistence', () => {
     await expect(readOwnerRun()).resolves.toEqual({
       ok: false,
       code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+      cause: expect.objectContaining({ name: 'ZodError', issues: expect.any(Array) }),
     });
   });
 
@@ -675,6 +677,11 @@ describe('Drizzle Workshop validation persistence', () => {
     await expect(readOwnerRun()).resolves.toEqual({
       ok: false,
       code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+      cause: expect.objectContaining({
+        reason: 'failure_start_mismatch',
+        validationRunId: validationTestIds.validationRunId,
+        snapshotId: validationTestIds.snapshotId,
+      }),
     });
   });
 
@@ -721,6 +728,7 @@ describe('Drizzle Workshop validation persistence', () => {
     ));
     if (initial === null) throw new Error('Expected the initial dispatch claim');
     expect(initial).toMatchObject({
+      dispatchAttemptCount: 1,
       expectedWorkflowRunId: null,
       work: {
         kind: 'validation',
@@ -743,6 +751,7 @@ describe('Drizzle Workshop validation persistence', () => {
     ));
     if (firstRedrive === null) throw new Error('Expected a stale ACK redrive');
     expect(firstRedrive).toMatchObject({
+      dispatchAttemptCount: 2,
       expectedWorkflowRunId: 'validation-provider-a',
       work: {
         kind: 'validation',
@@ -1372,6 +1381,7 @@ describe('Drizzle Workshop validation persistence', () => {
     await expect(prepareOwnerRun()).resolves.toEqual({
       ok: false,
       code: 'SOURCE_BINDING_INVALID',
+      cause: expect.objectContaining({ code: 'PAYLOAD_BYTES_MISMATCH' }),
     });
 
     await testDatabase.database.exec(`
@@ -1473,6 +1483,7 @@ describe('Drizzle Workshop validation persistence', () => {
     ))).resolves.toEqual({
       ok: false,
       code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+      cause: expect.objectContaining({ name: 'ZodError', issues: expect.any(Array) }),
     });
   });
 
@@ -1537,10 +1548,38 @@ describe('Drizzle Workshop validation persistence', () => {
       where validation_run_id = '${validationTestIds.validationRunId}';
       alter table workshop_validation_runs enable trigger user;
     `);
-    await expect(readOwnerRun()).resolves.toEqual({
+    const mismatchedSummary = await readOwnerRun();
+    expect(mismatchedSummary).toMatchObject({
       ok: false,
       code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+      cause: {
+        reason: 'summary_count_mismatch',
+        validationRunId: validationTestIds.validationRunId,
+        snapshotId: validationTestIds.snapshotId,
+      },
     });
+    if (mismatchedSummary.ok) throw new Error('Expected mismatched summary');
+    expect(() => unwrapValidationPersistenceResult(mismatchedSummary)).toThrow(
+      expect.objectContaining({ cause: mismatchedSummary.cause }),
+    );
+
+    await testDatabase.database.exec(`
+      alter table workshop_validation_runs disable trigger user;
+      update workshop_validation_runs set report_hash = '${'0'.repeat(64)}'
+      where validation_run_id = '${validationTestIds.validationRunId}';
+      alter table workshop_validation_runs enable trigger user;
+    `);
+    for (const read of [readOwnerRun, prepareOwnerRun, claimOwnerRun]) {
+      const result = await read();
+      expect(result).toMatchObject({
+        ok: false, code: 'VALIDATION_INFRASTRUCTURE_FAILED',
+        cause: { code: 'REPORT_HASH_MISMATCH' },
+      });
+      if (result.ok) throw new Error('Expected unreadable persisted report');
+      expect(() => unwrapValidationPersistenceResult(result)).toThrow(
+        expect.objectContaining({ cause: result.cause }),
+      );
+    }
   });
 
   it('fences claims and promotes the frozen terminal candidate exactly once', async () => {

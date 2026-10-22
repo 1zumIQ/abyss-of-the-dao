@@ -18,8 +18,8 @@ import { createWorkshopAccessProxy } from '@/modules/access/server';
 import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@/modules/registry/domain/opening-directory';
 import { identifyRegistryIndex, registryIndexWireSchemaV3 } from '@/modules/registry/domain/snapshot-index';
-import { createMaterializedRegistryReader } from '@/modules/registry/server/materialized-registry-reader';
-import { createMaterializedOpeningDirectoryReader } from '@/modules/registry/server/materialized-opening-directory';
+import { createMaterializedRegistryReader } from '@/modules/registry/server/materialized/registry-reader';
+import { createMaterializedOpeningDirectoryReader } from '@/modules/registry/server/materialized/opening-directory';
 import { createWorkshopOpeningDirectoryHttpHandler } from '@/modules/registry/server/opening-directory-http';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@/modules/registry/server/publication/signer';
 
@@ -107,7 +107,7 @@ async function main(): Promise<void> {
   const allowedSubject = '123456789012345678';
   // Loopback HTTP needs development cookie attributes, while the policy must
   // execute its released Preview access checks instead of the local bypass.
-  const accessEnvironment = {DAOYUAN_ENVIRONMENT: 'preview', VERCEL_ENV: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true'};
+  const accessEnvironment = {DAOYUAN_ENVIRONMENT: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true'};
   const accessPolicy = createWorkshopAccessPolicy({
     readSession: (request, _environment, options) => readVerifiedAuthSession(request, authEnvironment, options),
     accessProvider: {evaluate: async subject => subject === allowedSubject},

@@ -35,7 +35,7 @@ import {
   registryWithdrawnPackageSchemaV1,
 } from './snapshot-index';
 
-export const RegistrySnapshotPublicationSourceSchemaVersion = 3 as const;
+const RegistrySnapshotPublicationSourceSchemaVersion = 3 as const;
 export const REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES =
   32 * 1_024 * 1_024;
 
@@ -68,7 +68,7 @@ const registryReleasePublishedModPackageSchemaV1 = z.strictObject({
   }
 });
 
-export const registryReleasePublishedPackageSchemaV1 = z.discriminatedUnion('type', [
+const registryReleasePublishedPackageSchemaV1 = z.discriminatedUnion('type', [
   registryReleasePublishedDlcPackageSchemaV1,
   registryReleasePublishedModPackageSchemaV1,
 ]);
@@ -85,7 +85,7 @@ const registryReleasePublisherAuthoritySchemaV1 = z.discriminatedUnion('type', [
   }),
 ]);
 
-export const registryReleasePublishedMutationSchemaV1 = z.object({
+const registryReleasePublishedMutationSchemaV1 = z.object({
   kind: z.literal('release_published'),
   // Foreign Publication identity: Registry validates transport shape without
   // redefining Publication lifecycle or status semantics.
@@ -171,7 +171,7 @@ const registryPackageIdSchemaV1 = z.union([
 
 const registryAvailabilityRevisionSchemaV1 = z.number().int().positive().safe();
 
-export const registryCardManifestsChangedMutationSchemaV1 = z.object({
+const registryCardManifestsChangedMutationSchemaV1 = z.object({
   kind: z.literal('card_manifests_changed'),
   cardManifests: z.array(registryCardManifestSchemaV1)
     .max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
@@ -185,7 +185,7 @@ const registryReleaseAvailabilityMutationShapeV1 = {
   availabilityUpdatedAt: z.iso.datetime(),
 } as const;
 
-export const registryReleaseYankedMutationSchemaV1 = z.object({
+const registryReleaseYankedMutationSchemaV1 = z.object({
   kind: z.literal('release_yanked'),
   ...registryReleaseAvailabilityMutationShapeV1,
 }).superRefine((mutation, context) => {
@@ -198,7 +198,7 @@ export const registryReleaseYankedMutationSchemaV1 = z.object({
   }
 });
 
-export const registryReleaseRestoredMutationSchemaV1 = z.object({
+const registryReleaseRestoredMutationSchemaV1 = z.object({
   kind: z.literal('release_restored'),
   ...registryReleaseAvailabilityMutationShapeV1,
   artifactPathname: registryArtifactPathnameSchemaV1,
@@ -251,7 +251,7 @@ function addPackageTargetIssues(
 }
 
 /** Current writers freeze the complete target projection, not a transition delta. */
-export const registryPackageWithdrawnMutationSchemaV1 = z.object({
+const registryPackageWithdrawnMutationSchemaV1 = z.object({
   kind: z.literal('package_withdrawn'),
   ...registryPackageAvailabilityMutationShapeV1,
   package: registryWithdrawnPackageSchemaV1,
@@ -266,7 +266,7 @@ export const registryPackageWithdrawnMutationSchemaV1 = z.object({
 });
 
 /** Current writers freeze the complete target projection, including current yanks. */
-export const registryPackageRestoredMutationSchemaV1 = z.object({
+const registryPackageRestoredMutationSchemaV1 = z.object({
   kind: z.literal('package_restored'),
   ...registryPackageAvailabilityMutationShapeV1,
   package: registryAvailablePackageSchemaV1,
@@ -297,7 +297,7 @@ function addPublisherProfileIssues(
   }
 }
 
-export const registryPublisherProfileChangedMutationSchemaV1 = z.object({
+const registryPublisherProfileChangedMutationSchemaV1 = z.object({
   kind: z.literal('publisher_profile_changed'),
   publisherId: publisherIdSchema,
   publisher: registryPublisherSummarySchemaV1,
@@ -305,7 +305,7 @@ export const registryPublisherProfileChangedMutationSchemaV1 = z.object({
   publicProjectionChangedAt: z.iso.datetime(),
 }).superRefine(addPublisherProfileIssues);
 
-export const registrySnapshotRenewalMutationSchemaV1 = z.object({
+const registrySnapshotRenewalMutationSchemaV1 = z.object({
   kind: z.literal('snapshot_renewal'),
   indexIdentity: registrySnapshotIndexIdentitySchemaV1,
 });
@@ -350,7 +350,7 @@ function addRegistrySnapshotPublicationSourceBudgetIssue(
   }
 }
 
-export const registrySnapshotPublicationSourceDataSchemaV1 = z.unknown()
+const registrySnapshotPublicationSourceDataSchemaV1 = z.unknown()
   .superRefine((data, context) => {
     addRegistrySnapshotPublicationSourceBudgetIssue({
       schemaVersion: 1,
@@ -369,35 +369,35 @@ const registrySnapshotPublicationSourcePersistedSchemaV1 = z.unknown()
 export const registryReleasePublishedMutationSchemaV2 = registryReleasePublishedMutationSchemaV1.safeExtend({
   release: registryAvailablePackageReleaseSchemaV2, targetPackage: registryAvailablePackageSchemaV2,
 });
-export const registryPackageWithdrawnMutationSchemaV2 = registryPackageWithdrawnMutationSchemaV1.safeExtend({ package: registryWithdrawnPackageSchemaV2 });
-export const registryPackageRestoredMutationSchemaV2 = registryPackageRestoredMutationSchemaV1.safeExtend({ package: registryAvailablePackageSchemaV2 });
+const registryPackageWithdrawnMutationSchemaV2 = registryPackageWithdrawnMutationSchemaV1.safeExtend({ package: registryWithdrawnPackageSchemaV2 });
+const registryPackageRestoredMutationSchemaV2 = registryPackageRestoredMutationSchemaV1.safeExtend({ package: registryAvailablePackageSchemaV2 });
 const registrySnapshotPublicationSourceDataSchemaV2Base = z.discriminatedUnion('kind', [
   registryReleasePublishedMutationSchemaV2, registryCardManifestsChangedMutationSchemaV1,
   registryReleaseYankedMutationSchemaV1, registryReleaseRestoredMutationSchemaV1,
   registryPackageWithdrawnMutationSchemaV2, registryPackageRestoredMutationSchemaV2,
   registryPublisherProfileChangedMutationSchemaV1, registrySnapshotRenewalMutationSchemaV1,
 ]);
-export const registrySnapshotPublicationSourceDataSchemaV2 = z.unknown().superRefine(addRegistrySnapshotPublicationSourceBudgetIssue).pipe(registrySnapshotPublicationSourceDataSchemaV2Base);
+const registrySnapshotPublicationSourceDataSchemaV2 = z.unknown().superRefine(addRegistrySnapshotPublicationSourceBudgetIssue).pipe(registrySnapshotPublicationSourceDataSchemaV2Base);
 export const registrySnapshotPublicationSourceEnvelopeSchemaV1 = createEnvelopeSchema(1, registrySnapshotPublicationSourceDataSchemaV1);
-const registrySnapshotPublicationSourceEnvelopeSchemaV2Base = z.unknown().superRefine(addRegistrySnapshotPublicationSourceBudgetIssue).pipe(createEnvelopeSchema(2, registrySnapshotPublicationSourceDataSchemaV2));
+const registrySnapshotPublicationSourceEnvelopeSchemaV2 = z.unknown().superRefine(addRegistrySnapshotPublicationSourceBudgetIssue).pipe(createEnvelopeSchema(2, registrySnapshotPublicationSourceDataSchemaV2));
 export const registryReleasePublishedPackageSchemaV2 = z.discriminatedUnion('type', [
   registryReleasePublishedDlcPackageSchemaV1,
   z.strictObject({ ...registryReleasePublishedModPackageSchemaV1.shape, publisher: registryPublisherSummarySchemaV2 })
     .refine(pkg => pkg.packageId.startsWith(`mod:${pkg.publisher.publisherId}.`), 'Frozen MOD publisher must own the public package ID'),
 ]);
-export const registryReleasePublishedMutationSchemaV3 = z.object({
+const registryReleasePublishedMutationSchemaV3 = z.object({
   ...registryReleasePublishedMutationSchemaV2.shape,
   package: registryReleasePublishedPackageSchemaV2,
   targetPackage: registryAvailablePackageSchemaV3,
 }).superRefine(addReleasePublishedIssues);
-export const registryPackageRestoredMutationSchemaV3 = z.object({
+const registryPackageRestoredMutationSchemaV3 = z.object({
   ...registryPackageRestoredMutationSchemaV2.shape,
   package: registryAvailablePackageSchemaV3,
 }).superRefine((mutation, context) => {
   addPackageTargetIssues(mutation, context);
   if (mutation.availabilityRevision % 2 !== 0) context.addIssue({ code: 'custom', path: ['availabilityRevision'], message: 'Available package revisions must be even' });
 });
-export const registryPublisherProfileChangedMutationSchemaV2 = z.object({
+const registryPublisherProfileChangedMutationSchemaV2 = z.object({
   ...registryPublisherProfileChangedMutationSchemaV1.shape,
   publisher: registryPublisherSummarySchemaV2,
 }).superRefine(addPublisherProfileIssues);
@@ -407,10 +407,10 @@ const registrySnapshotPublicationSourceDataSchemaV3Base = z.discriminatedUnion('
   registryPackageWithdrawnMutationSchemaV2, registryPackageRestoredMutationSchemaV3,
   registryPublisherProfileChangedMutationSchemaV2, registrySnapshotRenewalMutationSchemaV1,
 ]);
-export const registrySnapshotPublicationSourceDataSchemaV3 = z.unknown()
+const registrySnapshotPublicationSourceDataSchemaV3 = z.unknown()
   .superRefine((data, context) => addRegistrySnapshotPublicationSourceBudgetIssue({ schemaVersion: 3, data }, context))
   .pipe(registrySnapshotPublicationSourceDataSchemaV3Base);
-export const registrySnapshotPublicationSourceEnvelopeSchemaV3 = z.unknown()
+const registrySnapshotPublicationSourceEnvelopeSchemaV3 = z.unknown()
   .superRefine(addRegistrySnapshotPublicationSourceBudgetIssue)
   .pipe(createEnvelopeSchema(3, registrySnapshotPublicationSourceDataSchemaV3Base));
 export type RegistryReleasePublishedPackageV2 = z.infer<typeof registryReleasePublishedPackageSchemaV2>;
@@ -422,7 +422,7 @@ export type RegistrySnapshotPublicationSourceEnvelopeV3 = z.infer<typeof registr
 export const registrySnapshotPublicationSourceCodec = createVersionedEnvelopeCodec({
   schemaVersion: RegistrySnapshotPublicationSourceSchemaVersion,
   dataSchema: registrySnapshotPublicationSourceDataSchemaV3,
-  persistedSchema: z.union([registrySnapshotPublicationSourcePersistedSchemaV1, registrySnapshotPublicationSourceEnvelopeSchemaV2Base, registrySnapshotPublicationSourceEnvelopeSchemaV3]),
+  persistedSchema: z.union([registrySnapshotPublicationSourcePersistedSchemaV1, registrySnapshotPublicationSourceEnvelopeSchemaV2, registrySnapshotPublicationSourceEnvelopeSchemaV3]),
   migrate: (persisted) => {
     if (persisted.schemaVersion !== 1) return persisted.data;
     const source = persisted.data;
@@ -434,25 +434,8 @@ export const registrySnapshotPublicationSourceCodec = createVersionedEnvelopeCod
     return source;
   },
 });
-export const registrySnapshotPublicationSourceEnvelopeSchemaV2 = registrySnapshotPublicationSourceEnvelopeSchemaV2Base;
-export type RegistryReleasePublishedMutationV2 = z.infer<typeof registryReleasePublishedMutationSchemaV2>;
 export type RegistryPackageWithdrawnMutationV2 = z.infer<typeof registryPackageWithdrawnMutationSchemaV2>;
-export type RegistryPackageRestoredMutationV2 = z.infer<typeof registryPackageRestoredMutationSchemaV2>;
 export type RegistrySnapshotPublicationSourceDataV2 = z.infer<typeof registrySnapshotPublicationSourceDataSchemaV2>;
-export type RegistrySnapshotPublicationSourceEnvelopeV2 = z.infer<typeof registrySnapshotPublicationSourceEnvelopeSchemaV2>;
-
-export type RegistrySnapshotIndexIdentityV1 = z.infer<
-  typeof registrySnapshotIndexIdentitySchemaV1
->;
-export type RegistryReleasePublishedPackageV1 = z.infer<
-  typeof registryReleasePublishedPackageSchemaV1
->;
-export type RegistryReleasePublishedMutationV1 = z.infer<
-  typeof registryReleasePublishedMutationSchemaV1
->;
-export type RegistryCardManifestsChangedMutationV1 = z.infer<
-  typeof registryCardManifestsChangedMutationSchemaV1
->;
 export type RegistryReleaseYankedMutationV1 = z.infer<
   typeof registryReleaseYankedMutationSchemaV1
 >;
@@ -461,21 +444,6 @@ export type RegistryReleaseRestoredMutationV1 = z.infer<
 >;
 export type RegistryPackageWithdrawnMutationV1 = z.infer<
   typeof registryPackageWithdrawnMutationSchemaV1
->;
-export type RegistryPackageRestoredMutationV1 = z.infer<
-  typeof registryPackageRestoredMutationSchemaV1
->;
-export type RegistryPublisherProfileChangedMutationV1 = z.infer<
-  typeof registryPublisherProfileChangedMutationSchemaV1
->;
-export type RegistrySnapshotRenewalMutationV1 = z.infer<
-  typeof registrySnapshotRenewalMutationSchemaV1
->;
-export type RegistrySnapshotPublicationSourceDataV1 = z.infer<
-  typeof registrySnapshotPublicationSourceDataSchemaV1
->;
-export type RegistrySnapshotPublicationSourceEnvelopeV1 = z.infer<
-  typeof registrySnapshotPublicationSourceEnvelopeSchemaV1
 >;
 export type RegistrySnapshotPublicationSourceReadData = z.infer<
   typeof registrySnapshotPublicationSourceDataSchemaV3

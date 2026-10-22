@@ -1,0 +1,18 @@
+import { useMemo } from 'react';
+
+import type { useWikiRouteFailureReporting as useReporting } from '@/platform/observability/route-failure';
+
+const fixtureFailureId = 'f17e2026-1020-4000-8000-000000000002';
+
+/**
+ * Stands in for the route error reporting: diagnostics use a sample ID and the
+ * opt-in upload resolves offline; `?upload=failed` previews the other outcome.
+ */
+export const useWikiRouteFailureReporting: typeof useReporting = (operation) => useMemo(() => ({
+  report: async () => `Diagnostic ID: ${fixtureFailureId}\nOperation: ${operation}`,
+  upload: async () => {
+    const outcome = new URLSearchParams(window.location.search).get('upload');
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    return outcome === 'failed' ? outcome : 'sent';
+  },
+}), [operation]);

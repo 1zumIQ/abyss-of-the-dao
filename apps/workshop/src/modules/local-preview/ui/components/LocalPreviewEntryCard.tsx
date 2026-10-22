@@ -10,7 +10,7 @@ import { useId, type ReactNode } from 'react';
 
 import type {
   LocalPreviewInteractionEntryV1,
-} from '@/modules/local-preview/ui/view-model';
+} from '@/modules/local-preview/view-model';
 
 import { LocalPreviewStatusPoint } from './LocalPreviewStatusPoint';
 import {
@@ -19,10 +19,10 @@ import {
   entryFacts,
   entryKindLabel,
   entryTitle,
-} from './local-preview-entry';
+} from './entry-presentation';
 import styles from './local-preview-inspector.module.css';
 
-export interface LocalPreviewEntryCardProps {
+interface LocalPreviewEntryCardProps {
   entry: LocalPreviewInteractionEntryV1;
   ownerKind: 'component' | 'package';
   /** Disable mutation actions while checks or another mutation are pending. */

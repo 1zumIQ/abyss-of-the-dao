@@ -10,12 +10,15 @@ export type DraftMutationObservationErrorCode =
   | 'DRAFT_SAVE_PENDING';
 
 export class DraftMutationObservationError extends Error {
-  constructor(readonly code: DraftMutationObservationErrorCode) {
-    super(code === 'CURRENT_SECTION_CHANGED'
-      ? "The current editor section has changed. Reload and retry."
-      : code === 'DRAFT_REVISION_CHANGED'
-        ? "The draft version has changed. Reload and retry."
-        : "The previous update has not been saved. Reload the current section before saving again.");
+  constructor(readonly code: DraftMutationObservationErrorCode, options?: ErrorOptions) {
+    super(
+      code === 'CURRENT_SECTION_CHANGED'
+        ? "The current editor section has changed. Reload and retry."
+        : code === 'DRAFT_REVISION_CHANGED'
+          ? "The draft version has changed. Reload and retry."
+          : "The previous update has not been saved. Reload the current section before saving again.",
+      options,
+    );
     this.name = 'DraftMutationObservationError';
   }
 }
@@ -24,15 +27,19 @@ export class DraftStructuralReloadError extends Error {
   readonly code = 'DRAFT_RELOAD_REQUIRED' as const;
   readonly committed = true as const;
 
-  constructor() {
-    super("The action completed, but local content could not be refreshed. Reload the latest draft.");
+  constructor(options?: ErrorOptions) {
+    super("The action completed, but local content could not be refreshed. Reload the latest draft.", options);
     this.name = 'DraftStructuralReloadError';
   }
 }
 
 export class DraftRevisionConflictError extends Error {
-  constructor(message = "The draft was updated on another page", readonly failureId: string | null = null) {
-    super(message);
+  constructor(
+    message = "The draft was updated on another page",
+    readonly failureId: string | null = null,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
     this.name = 'DraftRevisionConflictError';
   }
 }
@@ -43,8 +50,9 @@ export class DraftMutationRequestError extends Error {
     readonly uncertain = false,
     readonly failureId: string | null = null,
     readonly code: string | null = null,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'DraftMutationRequestError';
   }
 }
@@ -56,21 +64,19 @@ export class WorkshopAuthoringApiError extends Error {
     message: string,
     readonly failureId: string | null = null,
     readonly retryAfterMilliseconds: number | null = null,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopAuthoringApiError';
   }
 }
 
 export class WorkshopAuthoringValidationError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'WorkshopAuthoringValidationError';
   }
 }
-
-/** Converts authoring transport failures into safe, actionable UI copy. */
-export const ASSET_PATH_CONFLICT_MESSAGE = assetPathConflictMessage();
 
 export function assetPathConflictMessage(locale: Locale = DEFAULT_LOCALE): string {
   return translate(messages, locale, 'failure.assetPathConflict');
@@ -88,6 +94,7 @@ export function presentDraftSaveMessage(message: DraftSaveMessage | null | undef
     : presentWorkshopAuthoringFailure(message.error, undefined, locale);
 }
 
+/** Converts authoring transport failures into safe, actionable UI copy. */
 export function presentWorkshopAuthoringFailure(
   error: unknown,
   fallback?: string, locale: Locale = DEFAULT_LOCALE,

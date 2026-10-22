@@ -22,10 +22,12 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 
-import { createDrizzleWorkshopPackageGovernancePersistence } from './drizzle-governance-persistence';
 import { createDrizzleWorkshopModerationPersistence } from './drizzle-persistence';
-import { createWorkshopPackageGovernanceService } from './governance-service';
-import { createWorkshopModerationService } from './service';
+import { listWorkshopPublishedPackages } from './package-governance';
+import {
+  restoreWorkshopPackage,
+  softDeleteWorkshopPackage,
+} from './package-moderation';
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac39101',
@@ -220,12 +222,24 @@ function inTransaction<Result>(
 }
 
 function moderation() {
-  return createWorkshopModerationService(
-    createDrizzleWorkshopModerationPersistence(
+  const options = {
+    persistence: createDrizzleWorkshopModerationPersistence(
       recordingRegistryGovernanceProducer(),
     ),
-    () => observedTimes.shift() ?? new Date('2026-07-19T06:00:00.000Z'),
-  );
+    now: () => observedTimes.shift() ?? new Date('2026-07-19T06:00:00.000Z'),
+  };
+  return Object.freeze({
+    softDeletePackage: (
+      actor: WorkshopActor,
+      transaction: WorkshopDatabaseTransaction,
+      command: unknown,
+    ) => softDeleteWorkshopPackage(actor, transaction, command, options),
+    restorePackage: (
+      actor: WorkshopActor,
+      transaction: WorkshopDatabaseTransaction,
+      command: unknown,
+    ) => restoreWorkshopPackage(actor, transaction, command, options),
+  });
 }
 
 function recordingRegistryGovernanceProducer(): RegistryAvailabilityGovernanceProducer<
@@ -695,11 +709,8 @@ afterEach(async () => {
 
 describe('Drizzle Workshop moderation persistence', () => {
   it('paginates MOD and ownerless DLC governance while preserving moderation CAS', async () => {
-    const governance = createWorkshopPackageGovernanceService(
-      createDrizzleWorkshopPackageGovernancePersistence(),
-    );
     const firstPage = await inTransaction((transaction) => (
-      governance.listPublishedPackages(moderator, transaction, {
+      listWorkshopPublishedPackages(moderator, transaction, {
         packageType: 'all',
         deletion: 'all',
         cursor: null,
@@ -720,7 +731,7 @@ describe('Drizzle Workshop moderation persistence', () => {
     });
     expect(firstPage.nextCursor).not.toBeNull();
     const secondPage = await inTransaction((transaction) => (
-      governance.listPublishedPackages({ ...moderator, roles: ['admin'] }, transaction, {
+      listWorkshopPublishedPackages({ ...moderator, roles: ['admin'] }, transaction, {
         packageType: 'all',
         deletion: 'all',
         cursor: firstPage.nextCursor,
@@ -753,7 +764,7 @@ describe('Drizzle Workshop moderation persistence', () => {
       })
     ));
     const deletedOnly = await inTransaction((transaction) => (
-      governance.listPublishedPackages(moderator, transaction, {
+      listWorkshopPublishedPackages(moderator, transaction, {
         packageType: 'dlc',
         deletion: 'deleted',
         cursor: null,
@@ -1376,6 +1387,22 @@ describe('Drizzle Workshop moderation persistence', () => {
     expect(await readAudits()).toHaveLength(0);
   });
 
+  it('preserves persisted package state schema failures without writing an audit', async () => {
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_packages set availability_updated_at = '10000-01-01T00:00:00Z',
+        updated_at = '10000-01-01T00:00:00Z'
+      where package_record_id = $1
+    `, [ids.publishedPackage]));
+    await expect(inTransaction((transaction) => moderation().softDeletePackage(
+      moderator, transaction, deleteCommand(),
+    ))).rejects.toMatchObject({
+      code: 'MODERATION_DATA_INTEGRITY_FAILED',
+      cause: { name: 'ZodError', issues: expect.any(Array), packageRecordId: ids.publishedPackage },
+    });
+    expect((await readPackage()).deleted_at).toBeNull();
+    expect(await readAudits()).toHaveLength(0);
+  });
+
   it('fails closed when an availability revision has no safe successor', async () => {
     await withReplicaFixtureWrites(database, async () => {
       await database.query(`
@@ -1524,6 +1551,45 @@ describe('Drizzle Workshop moderation persistence', () => {
       expect(await readAudits()).toHaveLength(0);
     },
   );
+
+  it('preserves invalid reservation cause and identity without withdrawing the package', async () => {
+    await seedRegistryReleaseReservation('pending');
+    if (registryReleaseSourceEnvelope.data.kind !== 'release_published') {
+      throw new Error('Expected a release publication fixture');
+    }
+    const invalidSource = {
+      ...registryReleaseSourceEnvelope,
+      data: {
+        ...registryReleaseSourceEnvelope.data,
+        release: { ...registryReleaseSourceEnvelope.data.release, version: 'invalid' },
+      },
+    };
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_registry_publication_requests
+      set source_envelope = $2::jsonb, source_hash = $3
+      where request_id = $1
+    `, [
+      ids.registryPendingRequest,
+      JSON.stringify(invalidSource),
+      createHash('sha256').update(requireCanonicalJson(invalidSource)).digest('hex'),
+    ]));
+
+    await expect(inTransaction((transaction) => moderation().softDeletePackage(
+      moderator,
+      transaction,
+      deleteCommand(),
+    ))).rejects.toMatchObject({
+      code: 'MODERATION_DATA_INTEGRITY_FAILED',
+      cause: {
+        requestId: ids.registryPendingRequest,
+        requestStatus: 'pending',
+        snapshotStatus: null,
+        cause: { code: 'data_integrity', cause: { name: 'ZodError', issues: expect.any(Array) } },
+      },
+    });
+    expect((await readPackage()).deleted_at).toBeNull();
+    expect(await readAudits()).toHaveLength(0);
+  });
 
   it('keeps blocking a retry after external pointer CAS response loss', async () => {
     await seedRegistryReleaseReservation('running_ready');

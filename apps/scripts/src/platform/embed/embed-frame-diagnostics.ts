@@ -1,7 +1,7 @@
 import type { EmbedFrameCopy } from './embed-frame-copy';
 
-export const EMBED_STATUS_BADGE_URL = 'https://status.daoyuan.mayuworld.com/badge?theme=light';
-export const EMBED_IP_CHECK_URL = 'https://check-ip.mayuworld.com';
+const EMBED_STATUS_BADGE_URL = 'https://status.daoyuan.mayuworld.com/badge?theme=light';
+const EMBED_IP_CHECK_URL = 'https://check-ip.mayuworld.com';
 
 export const EMBED_FRAME_DIAGNOSTICS_STYLES = `
   .c-dao-modal-frame__diagnostics {

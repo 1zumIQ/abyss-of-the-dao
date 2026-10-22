@@ -78,13 +78,13 @@ export type HydratedReleaseDocumentV1 = Readonly<{
   canonicalBytes: Uint8Array;
 }>;
 
-export type WithdrawnReleaseDocumentGapV1 = Readonly<{
+type WithdrawnReleaseDocumentGapV1 = Readonly<{
   packageId: string;
   version: string;
   verification: 'unverified-withdrawn';
 }>;
 
-export type ReleaseDocumentClosureBudgetUsageV1 = Readonly<{
+type ReleaseDocumentClosureBudgetUsageV1 = Readonly<{
   releases: number;
   releaseDocumentBytes: number;
   entries: number;
@@ -108,18 +108,14 @@ export type HydratedReleaseDocumentClosureV1 =
     status: 'unverified-withdrawn';
   }>);
 
-export const releaseDocumentClosureHydrationFailureReasons = [
-  'duplicate-selection',
-  'index-verification-required',
-  'selection-not-in-snapshot',
-  'duplicate-document',
-  'missing-document',
-  'unexpected-document',
-  'document-verification-failed',
-] as const;
-
-export type ReleaseDocumentClosureHydrationFailureReason =
-  typeof releaseDocumentClosureHydrationFailureReasons[number];
+type ReleaseDocumentClosureHydrationFailureReason =
+  | 'duplicate-selection'
+  | 'index-verification-required'
+  | 'selection-not-in-snapshot'
+  | 'duplicate-document'
+  | 'missing-document'
+  | 'unexpected-document'
+  | 'document-verification-failed';
 
 /**
  * Deliberately contains no package identity, locator, wire bytes, or nested
@@ -130,8 +126,8 @@ export type ReleaseDocumentClosureHydrationFailureReason =
 export class ReleaseDocumentClosureHydrationError extends Error {
   readonly code = 'RELEASE_DOCUMENT_CLOSURE_INVALID' as const;
 
-  constructor(readonly reason: ReleaseDocumentClosureHydrationFailureReason) {
-    super('ReleaseDocument closure hydration failed');
+  constructor(readonly reason: ReleaseDocumentClosureHydrationFailureReason, options?: ErrorOptions) {
+    super('ReleaseDocument closure hydration failed', options);
     this.name = 'ReleaseDocumentClosureHydrationError';
   }
 }

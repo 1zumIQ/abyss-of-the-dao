@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import { withWorkshopDb } from '@/platform/database/server';
+import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 import {
   WORKSHOP_WORKFLOW_PROVIDER_TIMEOUT_SECONDS,
 } from '@/platform/workflow-dispatch/policy';
@@ -18,11 +19,11 @@ import {
   type WorkshopWorkflowDispatchPersistence,
 } from './persistence';
 
-export type WorkshopWorkflowDispatchTarget =
+type WorkshopWorkflowDispatchTarget =
   | Readonly<{ kind: 'validation'; validationRunId: string }>
   | Readonly<{ kind: 'publication'; releasePublicationId: string }>;
 
-export type WorkshopWorkflowDispatchResult = Readonly<{
+type WorkshopWorkflowDispatchResult = Readonly<{
   claimed: boolean;
   acknowledged: boolean;
 }>;
@@ -35,11 +36,11 @@ export interface WorkshopWorkflowDispatchService {
   dispatch(target: WorkshopWorkflowDispatchTarget): Promise<WorkshopWorkflowDispatchResult>;
 }
 
-export type WorkshopWorkflowDispatchTransactionRunner<Transaction> = <Result>(
+type WorkshopWorkflowDispatchTransactionRunner<Transaction> = <Result>(
   operation: (transaction: Transaction) => Promise<Result>,
 ) => Promise<Result>;
 
-export type CreateWorkshopWorkflowDispatchServiceOptions<Transaction> = Readonly<{
+type CreateWorkshopWorkflowDispatchServiceOptions<Transaction> = Readonly<{
   environment?: string;
   persistence: WorkshopWorkflowDispatchPersistence<Transaction>;
   provider: WorkshopWorkflowDispatchProvider;
@@ -75,7 +76,9 @@ async function withTimeout<Result>(operation: Promise<Result>): Promise<Result> 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_resolve, reject) => {
     timer = setTimeout(
-      () => reject(new Error('Workshop workflow provider timed out')),
+      () => reject(Object.assign(new Error('Workshop workflow provider timed out'), {
+        timeoutMs: WORKSHOP_WORKFLOW_PROVIDER_TIMEOUT_SECONDS * 1_000,
+      })),
       WORKSHOP_WORKFLOW_PROVIDER_TIMEOUT_SECONDS * 1_000,
     );
   });
@@ -84,6 +87,25 @@ async function withTimeout<Result>(operation: Promise<Result>): Promise<Result> 
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
+}
+
+function reportDispatchFailure(
+  error: unknown,
+  claim: WorkshopWorkflowDispatchClaim,
+  failure: WorkshopWorkflowDispatchFailure,
+  phase: 'provider_start' | 'decode_provider_result',
+): void {
+  reportWorkshopFailure(error, {
+    level: failure.retryable ? 'warning' : 'error',
+    boundary: 'workflow',
+    subsystem: claim.work.kind,
+    operation: 'dispatch_workflow',
+    actionId: claim.work.kind === 'validation' ? claim.work.dispatchId : claim.work.attemptId,
+    workItemId: claim.work.kind === 'validation' ? claim.work.validationRunId : claim.work.releasePublicationId,
+    attempt: claim.dispatchAttemptCount,
+    retryable: failure.retryable,
+    errorProjection: { kind: 'WorkflowDispatchError', ...failure, phase },
+  });
 }
 
 export function createWorkshopWorkflowDispatchService<Transaction>(
@@ -148,16 +170,20 @@ export function createWorkshopWorkflowDispatchService<Transaction>(
       let providerResult: unknown;
       try {
         providerResult = await withTimeout(options.provider.start(claim.work));
-      } catch {
-        await settleFailure(claim, transientProviderFailure());
+      } catch (error) {
+        const failure = transientProviderFailure();
+        reportDispatchFailure(error, claim, failure, 'provider_start');
+        await settleFailure(claim, failure);
         return Object.freeze({ claimed: true, acknowledged: false });
       }
 
       let started;
       try {
         started = workshopWorkflowDispatchProviderResultSchema.parse(providerResult);
-      } catch {
-        await settleFailure(claim, providerContractFailure());
+      } catch (error) {
+        const failure = providerContractFailure();
+        reportDispatchFailure(error, claim, failure, 'decode_provider_result');
+        await settleFailure(claim, failure);
         return Object.freeze({ claimed: true, acknowledged: false });
       }
 

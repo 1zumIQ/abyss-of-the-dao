@@ -3,11 +3,11 @@
 import { createContext } from 'react';
 import type { WorkshopTavernApplyStateV1, WorkshopTavernBridgeState, WorkshopTavernPreparedApplyV1 } from '@/modules/local-preview/client/tavern-bridge';
 import type { WorkshopTavernAction } from '@/modules/local-preview/client/tavern-action-error';
-import type { WorkshopPreviewCardFile, WorkshopPreviewRegistrySnapshotSourceV1, WorkshopPreviewSession } from '@/modules/local-preview/client/workshop-preview-session';
+import type { WorkshopPreviewCardFile, WorkshopPreviewRegistrySnapshotSourceV1, WorkshopPreviewSession } from '@/modules/local-preview/client/session';
 import type { WorkshopPreviewWorkerViewState } from '@/modules/local-preview/worker/protocol';
 import type { WorkshopFailureDetailsData } from '@/platform/observability/support';
-import type { WorkshopPreviewUiError } from './workshop-preview-failure-policy';
-import type { WorkshopPreviewUiMessage } from './workshop-preview-failure-messages';
+import type { WorkshopPreviewUiError } from './failure-policy';
+import type { WorkshopPreviewUiMessage } from './failure-messages';
 import type { WorkshopPreviewPackageSelection } from './package-selection';
 
 /** Visible automatic resolution outcome: whether the preview actually changed. */
@@ -23,10 +23,6 @@ export type WorkshopPreviewPackageIntentCommandState = Readonly<{
   /** Successful commands reset package-local controls such as the pin picker. */
   successToken: number;
 }>;
-
-export type WorkshopPreviewReleaseSelections = Parameters<
-  WorkshopPreviewSession['hydrateReleaseDocuments']
->[0];
 
 export type WorkshopPreviewDirectSwitchAction = Parameters<
   WorkshopPreviewSession['applyDirectSwitch']
@@ -53,9 +49,6 @@ export type WorkshopPreviewActions = Readonly<{
   repair(): Promise<WorkshopPreviewRepairOutcome>;
   undo(): Promise<boolean>;
   resetChanges(): Promise<boolean>;
-  hydrateReleaseDocuments(
-    selections: WorkshopPreviewReleaseSelections,
-  ): Promise<boolean>;
   applyDirectSwitch(action: WorkshopPreviewDirectSwitchAction): Promise<boolean>;
   applyPackageContent(
     packageId: string,
@@ -138,7 +131,7 @@ export type WorkshopPreviewPackageStoreSnapshot = Readonly<{
   command: WorkshopPreviewPackageIntentCommandState;
 }>;
 
-export type WorkshopPreviewPackageStore = Readonly<{
+type WorkshopPreviewPackageStore = Readonly<{
   subscribePackage(packageId: string, listener: () => void): () => void;
   getPackageSnapshot(packageId: string): WorkshopPreviewPackageStoreSnapshot;
   getServerPackageSnapshot(packageId: string): WorkshopPreviewPackageStoreSnapshot;

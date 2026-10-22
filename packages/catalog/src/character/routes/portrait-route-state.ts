@@ -25,7 +25,7 @@ type ResolvePortraitRouteStateInput = {
   waitForPreferenceHydration?: boolean;
 };
 
-export function currentPortraitSearchParam(): string | undefined {
+function currentPortraitSearchParam(): string | undefined {
   if (typeof window === 'undefined') return undefined;
   return new URLSearchParams(window.location.search).get('portrait') ?? undefined;
 }

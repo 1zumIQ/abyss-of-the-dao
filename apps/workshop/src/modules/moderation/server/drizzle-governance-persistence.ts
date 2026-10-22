@@ -23,7 +23,7 @@ import {
   type SQL,
 } from 'drizzle-orm';
 
-import type { WorkshopPackageGovernancePersistence } from './governance-persistence';
+import type { WorkshopPackageGovernancePersistence } from './persistence';
 
 const firstPublishedAtMilliseconds = sql<Date>`date_trunc(
   'milliseconds', ${workshopPackages.firstPublishedAt}

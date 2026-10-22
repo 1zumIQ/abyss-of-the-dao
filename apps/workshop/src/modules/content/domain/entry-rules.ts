@@ -43,7 +43,7 @@ export const characterNameRule = defineRule<DraftEntryV1, AuthoringEntryFinding>
   },
 });
 
-export const entryContentSchemaRule = defineRule<DraftEntryV1, AuthoringEntryFinding>({
+const entryContentSchemaRule = defineRule<DraftEntryV1, AuthoringEntryFinding>({
   ruleId: 'entry.content_schema',
   ruleVersion: '1',
   target: 'entries',
@@ -94,7 +94,7 @@ export const authoringTavernInstallabilityBinding: RuleBinding<
 
 export const ENTRY_RECURSION_ACTIVATION_FINDING_CODE = 'entry_recursion_activation_enabled';
 
-export const entryRecursionActivationRule = defineRule<DraftEntryV1, AuthoringEntryFinding>({
+const entryRecursionActivationRule = defineRule<DraftEntryV1, AuthoringEntryFinding>({
   ruleId: 'entry.recursion_activation',
   ruleVersion: '1',
   target: 'entries',

@@ -14,17 +14,14 @@ const initialMigrationTags = [
   '20260813170249_workshop_database_integrity',
 ] as const;
 
-export const workshopMigrationPhases = [
-  'baseline',
-  'integrity',
-  'expand',
-  'backfill',
-  'validate',
-  'contract',
-  'rebaseline',
-] as const;
-
-export type WorkshopMigrationPhase = (typeof workshopMigrationPhases)[number];
+export type WorkshopMigrationPhase =
+  | 'baseline'
+  | 'integrity'
+  | 'expand'
+  | 'backfill'
+  | 'validate'
+  | 'contract'
+  | 'rebaseline';
 
 export type WorkshopMigration = Readonly<{
   tag: string;
@@ -36,7 +33,7 @@ export type WorkshopMigration = Readonly<{
 
 export type WorkshopMigrationPlan = readonly WorkshopMigration[];
 
-export type WorkshopDatabaseJournalRow = Readonly<{
+type WorkshopDatabaseJournalRow = Readonly<{
   id: string;
   hash: string;
   createdAt: string;
@@ -63,8 +60,8 @@ export type WorkshopMigrationFailureCode =
 export class WorkshopMigrationError extends Error {
   readonly code: WorkshopMigrationFailureCode;
 
-  constructor(code: WorkshopMigrationFailureCode, detail?: string) {
-    super(detail === undefined ? code : `${code}: ${detail}`);
+  constructor(code: WorkshopMigrationFailureCode, detail?: string, options?: ErrorOptions) {
+    super(detail === undefined ? code : `${code}: ${detail}`, options);
     this.name = 'WorkshopMigrationError';
     this.code = code;
   }

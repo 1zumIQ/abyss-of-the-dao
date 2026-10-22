@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
 import type { SavedAuthoringDraft } from '@/modules/authoring/domain/contracts';
 import { requireWorkshopAuthoringChangedSliceSizes } from '@/modules/authoring/domain/section-size';
 import {
@@ -67,7 +68,7 @@ import type {
 } from './persistence';
 import { permitsQuickCharacterUpdate } from './quick-character-policy';
 
-export type EditableDraftLockRequest = Readonly<{
+type EditableDraftLockRequest = Readonly<{
   actor: WorkshopActor;
   draftId: string;
   expectedRevision: number;
@@ -87,13 +88,13 @@ export type DraftUpdateProfileRecorder = (
   durationMs: number,
 ) => void;
 
-export type LockedEditableDraft = Readonly<{
+type LockedEditableDraft = Readonly<{
   actor: WorkshopActor;
   draftId: string;
   workItemId: string;
   packageRecordId: string;
   packageType: 'dlc' | 'mod';
-  authoringMode: 'full' | 'single_character';
+  authoringMode: WorkshopAuthoringMode;
   revision: number;
   updatedAt: Date;
   draft: ReadonlyAuthoringDraftDataV2;
@@ -104,14 +105,14 @@ export type LockedEditableDraft = Readonly<{
 }>;
 
 /** A deliberately read-only Drizzle surface; proposal writes must use `afterWrite`. */
-export type DraftProposalReadTransaction = Pick<WorkshopDatabaseTransaction, 'select'>;
+type DraftProposalReadTransaction = Pick<WorkshopDatabaseTransaction, 'select'>;
 
-export type DraftProposalContext = Readonly<{
+type DraftProposalContext = Readonly<{
   transaction: DraftProposalReadTransaction;
   lockedDraft: LockedEditableDraft;
 }>;
 
-export type DraftAfterWriteContext = Readonly<{
+type DraftAfterWriteContext = Readonly<{
   transaction: WorkshopDatabaseTransaction;
   lockedDraft: LockedEditableDraft;
   proposedDraft: ReadonlyAuthoringDraftDataV2;
@@ -120,7 +121,7 @@ export type DraftAfterWriteContext = Readonly<{
 
 type Awaitable<Value> = Value | Promise<Value>;
 
-export type DraftUpdateProposal<Result> = Readonly<{
+type DraftUpdateProposal<Result> = Readonly<{
   draft: ReadonlyAuthoringDraftDataV2;
   changedSlices: readonly AuthoringDraftSliceAddressV2[];
   identityDelta: AuthoringDraftIdentityDelta;
@@ -139,11 +140,13 @@ export type DraftUpdateProposal<Result> = Readonly<{
  * other long CPU work must finish before entering this transaction. Mutations belong in
  * `afterWrite` so a failed CAS or content no-op cannot commit proposal-side effects.
  */
-export type DraftProposalFactory<Result> = (
+type DraftProposalFactory<Result> = (
   context: DraftProposalContext,
 ) => Awaitable<PersistenceFailure | DraftUpdateProposal<Result>>;
 
-const failure = (code: PersistenceFailure['code']): PersistenceFailure => ({ ok: false, code });
+const failure = (code: PersistenceFailure['code'], cause?: unknown): PersistenceFailure => ({
+  ok: false, code, ...(cause === undefined ? {} : { cause }),
+});
 
 function isPersistenceFailure<Result>(
   value: PersistenceFailure | DraftUpdateProposal<Result>,
@@ -308,7 +311,7 @@ async function readEditableDraft(
   const materializeStartedAt = profile ? performance.now() : 0;
   try {
     decodedDraft = await readMaterializedAuthoringDraft(transaction, lookup);
-  } catch {
+  } catch (cause) {
     // A concurrent writer may advance the parent between the two reads. Its
     // newer slices are a revision conflict, rather than corrupt Draft content.
     const [current] = await transaction.select({
@@ -316,7 +319,7 @@ async function readEditableDraft(
     }).from(workshopAuthoringDrafts).where(eq(workshopAuthoringDrafts.draftId, record.draftId));
     if (!current) return failure('DRAFT_NOT_FOUND');
     if (current.revision !== lookup.revision) return failure('DRAFT_REVISION_CONFLICT');
-    return failure('DRAFT_DATA_INVALID');
+    return failure('DRAFT_DATA_INVALID', cause);
   }
   profile?.('materialize', performance.now() - materializeStartedAt);
   return { ok: true, value: { row: lookup, draft: decodedDraft.data } };

@@ -13,7 +13,7 @@ vi.mock('@/modules/cleanup/server/reconciliation', () => ({
   reconcileWorkshopCleanupOutbox: mocks.reconcile,
 }));
 
-vi.mock('@/modules/administration/server/drizzle-cleanup-administration', () => ({
+vi.mock('@/modules/administration/server/cleanup/drizzle-persistence', () => ({
   readOldestOverdueUploadCleanupIssue: mocks.overdueUpload,
   readOldestOverduePrivateObjectCleanupIssue: mocks.overduePrivateObject,
   readOldestOverduePublicationCleanupIssue: mocks.overduePublication,

@@ -12,7 +12,7 @@ const DEFAULT_WIKI_ORIGIN = 'https://daoyuan.mayuworld.com';
  * disabled entirely (fail closed) instead of exposing an unauthenticated
  * revalidation endpoint.
  */
-export function readCronToken(env: Readonly<Record<string, string | undefined>> = process.env): string | undefined {
+function readCronToken(env: Readonly<Record<string, string | undefined>> = process.env): string | undefined {
   return env[APPLAUSE_CRON_TOKEN_ENV]?.trim() || undefined;
 }
 
@@ -36,7 +36,7 @@ export function buildWeeklyCronRequest(origin: string, token: string): Request {
   });
 }
 
-export function wikiCronOrigin(env: Readonly<Record<string, string | undefined>> = process.env): string {
+function wikiCronOrigin(env: Readonly<Record<string, string | undefined>> = process.env): string {
   const siteUrl = env.NEXT_PUBLIC_SITE_URL?.trim();
   return siteUrl ?? DEFAULT_WIKI_ORIGIN;
 }

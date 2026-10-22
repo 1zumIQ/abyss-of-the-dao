@@ -24,8 +24,8 @@ import type {
   LocalPreviewInteractionNodeV1,
   LocalPreviewInteractionPackageContentActionV1,
   LocalPreviewInteractionSwitchActionV1,
-} from '@/modules/local-preview/ui/view-model';
-import { WorkshopSectionHead } from '@/modules/shell/ui/WorkshopSectionHead';
+} from '@/modules/local-preview/view-model';
+import { SectionHead } from '@/modules/shell/ui/SectionHead';
 
 import {
   LocalPreviewEntryCard,
@@ -42,8 +42,8 @@ import {
   LocalPreviewPackageIntentActions,
   type LocalPreviewPackageIntent,
 } from './LocalPreviewPackageIntentActions';
-import { entryTitle } from './local-preview-entry';
-import { resolveLocalPreviewEntryPageSize } from './local-preview-inspector-pagination';
+import { entryTitle } from './entry-presentation';
+import { resolveLocalPreviewEntryPageSize } from './inspector-pagination';
 import { localPreviewNodeLabelText } from './node-label-text';
 import styles from './local-preview-inspector.module.css';
 
@@ -347,7 +347,7 @@ export function LocalPreviewNodeInspector({
       data-empty-entries={node.entries.length === 0 || undefined}
       ref={sectionRef}
     >
-      <WorkshopSectionHead
+      <SectionHead
         className={styles.nodeInspector__head}
         actions={
           <>

@@ -7,11 +7,34 @@ import {
 import type { WorkshopActor } from '@/modules/identity/domain';
 import { submissionContentDataSchemaV2 } from '@/modules/validation/domain';
 
-import type {
-  WorkshopAuthoringCurrentDraftSource,
-  WorkshopAuthoringCurrentDraftSourcePersistence,
-} from './current-draft-source';
-import { createWorkshopAuthoringDraftDiffService } from './draft-diff';
+import type { ContentDiffBaselinePort } from '@/modules/content-diff/server';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+
+import type { CurrentDraftSource } from './current-draft-source';
+import { readDraftDiff } from './draft-diff';
+
+const mocks = vi.hoisted(() => ({
+  readCurrentDraftSource: vi.fn(),
+  readBaseline: vi.fn(),
+}));
+
+vi.mock('./current-draft-source', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./current-draft-source')>(),
+  readCurrentDraftSource: mocks.readCurrentDraftSource,
+}));
+vi.mock('@/modules/content-diff/server/drizzle-baseline', () => ({
+  createDrizzleWorkshopContentDiffBaselinePort: () => ({ readBaseline: mocks.readBaseline }),
+}));
+
+const transaction = {} as WorkshopDatabaseTransaction;
+
+function arrange(
+  persistence: Readonly<{ readCurrentDraftSource: () => Promise<CurrentDraftSource> }>,
+  baseline: ContentDiffBaselinePort<WorkshopDatabaseTransaction>,
+): void {
+  mocks.readCurrentDraftSource.mockReset().mockImplementation(persistence.readCurrentDraftSource);
+  mocks.readBaseline.mockReset().mockImplementation(baseline.readBaseline);
+}
 
 const ids = Object.freeze({
   draft: '01890d57-02d8-7cc1-98a1-123456789ab1',
@@ -34,7 +57,7 @@ function actor(
   };
 }
 
-function source(overrides: Partial<WorkshopAuthoringCurrentDraftSource> = {}) {
+function source(overrides: Partial<CurrentDraftSource> = {}) {
   const created = createDraftEntry(
     createBlankAuthoringDraft('Snow'),
     { type: 'worldbook', label: 'Lore' },
@@ -57,19 +80,19 @@ function source(overrides: Partial<WorkshopAuthoringCurrentDraftSource> = {}) {
       dependencies: { 'daoyuan.core': '^5.2.0' },
     },
     ...overrides,
-  } satisfies WorkshopAuthoringCurrentDraftSource;
+  } satisfies CurrentDraftSource;
 }
 
-describe('Workshop authoring Draft diff service', () => {
+describe('Workshop authoring Draft diff', () => {
   it('pins an owner-authorized first-release diff to the current Draft revision', async () => {
     const readCurrentDraftSource = vi.fn(async () => source());
     const readBaseline = vi.fn(async () => null);
-    const service = createWorkshopAuthoringDraftDiffService({
-      persistence: { readCurrentDraftSource } satisfies WorkshopAuthoringCurrentDraftSourcePersistence<void>,
-      baseline: { readBaseline },
-    });
+    arrange(
+      { readCurrentDraftSource },
+      { readBaseline },
+    );
 
-    const result = await service.readDraftDiff(undefined, actor(), ids.draft);
+    const result = await readDraftDiff(transaction, actor(), ids.draft);
 
     expect(result).toMatchObject({
       draftId: ids.draft,
@@ -96,8 +119,8 @@ describe('Workshop authoring Draft diff service', () => {
       styles: { [stylePath]: '.snow { color: white; }\n' },
       ordering: { ...content.ordering, styleOrder: [stylePath] },
     });
-    const service = createWorkshopAuthoringDraftDiffService({
-      persistence: {
+    arrange(
+      {
         readCurrentDraftSource: async () => source({
           baseReleaseId,
           draft: {
@@ -109,15 +132,15 @@ describe('Workshop authoring Draft diff service', () => {
           },
         }),
       },
-      baseline: {
+      {
         readBaseline: async (_transaction, address) => (
           address.packageRecordId === ids.package && address.baseReleaseId === baseReleaseId
             ? baseline : null
         ),
       },
-    });
+    );
 
-    const result = await service.readDraftDiff(undefined, actor(), ids.draft);
+    const result = await readDraftDiff(transaction, actor(), ids.draft);
 
     expect(result).toMatchObject({
       draftId: ids.draft,
@@ -149,13 +172,13 @@ describe('Workshop authoring Draft diff service', () => {
 
   it('uses same-shape absence for every non-owner of a MOD, including admins', async () => {
     const readCurrentDraftSource = vi.fn(async () => source());
-    const service = createWorkshopAuthoringDraftDiffService({
-      persistence: { readCurrentDraftSource },
-      baseline: { readBaseline: vi.fn(async () => null) },
-    });
+    arrange(
+      { readCurrentDraftSource },
+      { readBaseline: vi.fn(async () => null) },
+    );
 
-    await expect(service.readDraftDiff(undefined, actor(ids.other), ids.draft)).resolves.toBeNull();
-    await expect(service.readDraftDiff(undefined, actor(ids.other, ['admin']), ids.draft))
+    await expect(readDraftDiff(transaction, actor(ids.other), ids.draft)).resolves.toBeNull();
+    await expect(readDraftDiff(transaction, actor(ids.other, ['admin']), ids.draft))
       .resolves.toBeNull();
   });
 
@@ -165,36 +188,36 @@ describe('Workshop authoring Draft diff service', () => {
       packageType: 'dlc',
       ownerProfileId: null,
     }));
-    const service = createWorkshopAuthoringDraftDiffService({
-      persistence: { readCurrentDraftSource },
-      baseline: { readBaseline: vi.fn(async () => null) },
-    });
+    arrange(
+      { readCurrentDraftSource },
+      { readBaseline: vi.fn(async () => null) },
+    );
 
-    await expect(service.readDraftDiff(undefined, actor(ids.other), ids.draft))
+    await expect(readDraftDiff(transaction, actor(ids.other), ids.draft))
       .resolves.toBeNull();
-    await expect(service.readDraftDiff(undefined, actor(ids.other, ['admin']), ids.draft))
+    await expect(readDraftDiff(transaction, actor(ids.other, ['admin']), ids.draft))
       .resolves.toMatchObject({ draftId: ids.draft, revision: 3 });
   });
 
   it('classifies incomplete current data separately from missing immutable baseline data', async () => {
-    const invalidCurrent = createWorkshopAuthoringDraftDiffService({
-      persistence: {
+    arrange(
+      {
         readCurrentDraftSource: async () => source({
           draft: { ...source().draft, summary: '' },
         }),
       },
-      baseline: { readBaseline: vi.fn(async () => null) },
-    });
-    await expect(invalidCurrent.readDraftDiff(undefined, actor(), ids.draft)).rejects.toMatchObject({
+      { readBaseline: vi.fn(async () => null) },
+    );
+    await expect(readDraftDiff(transaction, actor(), ids.draft)).rejects.toMatchObject({
       code: 'DRAFT_DIFF_CURRENT_INVALID',
     });
 
     const baseReleaseId = '01890d57-02d8-7cc1-98a1-123456789ab7';
-    const missingBaseline = createWorkshopAuthoringDraftDiffService({
-      persistence: { readCurrentDraftSource: async () => source({ baseReleaseId }) },
-      baseline: { readBaseline: vi.fn(async () => null) },
-    });
-    await expect(missingBaseline.readDraftDiff(undefined, actor(), ids.draft)).rejects.toMatchObject({
+    arrange(
+      { readCurrentDraftSource: async () => source({ baseReleaseId }) },
+      { readBaseline: vi.fn(async () => null) },
+    );
+    await expect(readDraftDiff(transaction, actor(), ids.draft)).rejects.toMatchObject({
       code: 'DRAFT_DIFF_BASELINE_INVALID',
     });
   });

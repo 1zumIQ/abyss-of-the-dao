@@ -1,7 +1,4 @@
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
@@ -22,7 +19,7 @@ import {
   workshopPackageReleasePublishedAtSchema,
 } from './release-contracts';
 
-export const WORKSHOP_PACKAGE_RELEASE_GOVERNANCE_MAX_ITEMS = 50;
+const WORKSHOP_PACKAGE_RELEASE_GOVERNANCE_MAX_ITEMS = 50;
 export const WorkshopPackageReleaseGovernanceSchemaVersion = 1 as const;
 
 export const workshopPackageReleaseGovernanceCursorSchemaV1 = z.object({
@@ -128,18 +125,10 @@ export const workshopPackageReleaseGovernanceReadModelSchemaV1 = z.object({
   nextCursor: workshopPackageReleaseGovernanceCursorSchemaV1.nullable(),
 });
 
-export const workshopPackageReleaseGovernanceResponseSchemaV1 =
-  createEnvelopeSchema(
-    WorkshopPackageReleaseGovernanceSchemaVersion,
-    workshopPackageReleaseGovernanceReadModelSchemaV1,
-  );
-
 export const workshopPackageReleaseGovernanceResponseCodec =
-  createVersionedEnvelopeCodec({
+  createSingleVersionEnvelopeCodec({
     schemaVersion: WorkshopPackageReleaseGovernanceSchemaVersion,
     dataSchema: workshopPackageReleaseGovernanceReadModelSchemaV1,
-    persistedSchema: workshopPackageReleaseGovernanceResponseSchemaV1,
-    migrate: (persisted) => persisted.data,
   });
 
 export type WorkshopPackageReleaseGovernanceCursorV1 = z.infer<
@@ -147,12 +136,6 @@ export type WorkshopPackageReleaseGovernanceCursorV1 = z.infer<
 >;
 export type ListWorkshopPackageReleaseGovernanceQueryV1 = z.infer<
   typeof listWorkshopPackageReleaseGovernanceQuerySchemaV1
->;
-export type WorkshopPackageReleaseGovernancePackageV1 = z.infer<
-  typeof workshopPackageReleaseGovernancePackageSchemaV1
->;
-export type WorkshopPackageReleaseGovernanceItemV1 = z.infer<
-  typeof workshopPackageReleaseGovernanceItemSchemaV1
 >;
 export type WorkshopPackageReleaseGovernanceReadModelV1 = z.infer<
   typeof workshopPackageReleaseGovernanceReadModelSchemaV1

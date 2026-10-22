@@ -52,7 +52,7 @@ function WorkshopDetailAction({ detailHref }: { detailHref: string }) {
   );
 }
 
-export type WorkshopEntryModalContentProps = Readonly<{
+type WorkshopEntryModalContentProps = Readonly<{
   asset: unknown;
   onRequestClose(): void;
   detailHref?: string;

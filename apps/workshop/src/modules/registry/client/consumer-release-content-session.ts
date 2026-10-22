@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
 
 import {
   MAX_PUBLIC_RELEASE_ASSET_ITEMS,
@@ -44,7 +45,7 @@ import type { WorkshopRegistrySnapshotHandle } from './snapshot-client';
 
 const MAX_PENDING_RELEASE_DOCUMENTS = 6;
 const MAX_CACHED_RELEASE_DOCUMENTS = 4;
-export const WORKSHOP_CONSUMER_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS = 30_000;
+export const RELEASE_DOCUMENT_DEADLINE_MS = 30_000;
 
 class WorkshopConsumerReleaseDocumentDeadlineError extends Error {}
 class WorkshopConsumerReleaseDocumentSnapshotExpiryError extends Error {}
@@ -229,7 +230,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
     this.#pendingBytes += release.releaseDocument.byteLength;
     const expiresBeforeDeadline = (
       millisecondsUntilExpiry
-      <= WORKSHOP_CONSUMER_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS
+      <= RELEASE_DOCUMENT_DEADLINE_MS
     );
     const deadline = this.#scheduleTimeout(
       () => controller.abort(
@@ -238,10 +239,11 @@ implements WorkshopConsumerReleaseContentSessionPort {
           : new WorkshopConsumerReleaseDocumentDeadlineError(),
       ),
       Math.min(
-        WORKSHOP_CONSUMER_RELEASE_DOCUMENT_DEADLINE_MILLISECONDS,
+        RELEASE_DOCUMENT_DEADLINE_MS,
         millisecondsUntilExpiry,
       ),
     );
+    let stage: 'fetch' | 'verify' | 'project' = 'fetch';
     const promise = (async (): Promise<CachedReleaseDocument> => {
       this.#assertCurrent(epoch, controller.signal, true);
       const bytes = await fetchAuthenticatedReleaseDocumentBytes({
@@ -252,12 +254,14 @@ implements WorkshopConsumerReleaseContentSessionPort {
         signal: controller.signal,
       });
       this.#assertCurrent(epoch, controller.signal, true);
+      stage = 'verify';
       const verified = await verifyReleaseDocumentBytesAgainstIndexReleaseV1(
         workshopPackage,
         version,
         bytes,
       );
       this.#assertCurrent(epoch, controller.signal, true);
+      stage = 'project';
       const overview = freezeTree(projectConsumerReleaseContent(
         this.#handle.descriptor.contentBaseUrl,
         release,
@@ -286,25 +290,45 @@ implements WorkshopConsumerReleaseContentSessionPort {
         ) {
           throw new WorkshopConsumerReleaseContentError('SNAPSHOT_EXPIRED');
         }
-        if (
-          controller.signal.reason
-          instanceof WorkshopConsumerReleaseDocumentDeadlineError
-        ) {
-          throw new WorkshopConsumerReleaseContentError(
-            'RELEASE_DOCUMENT_INVALID',
-          );
+        if (!(controller.signal.reason instanceof WorkshopConsumerReleaseDocumentDeadlineError)) {
+          throw new WorkshopConsumerReleaseContentCancelledError();
         }
-        throw new WorkshopConsumerReleaseContentCancelledError();
       }
       if (error instanceof WorkshopConsumerReleaseContentError) throw error;
       if (error instanceof RegistryClientProfileLimitExceededError) {
         throw new WorkshopConsumerReleaseContentError(
           'CLIENT_PROFILE_LIMIT_EXCEEDED',
+          { cause: error },
         );
       }
-      throw new WorkshopConsumerReleaseContentError(
+      const failure = new WorkshopConsumerReleaseContentError(
         'RELEASE_DOCUMENT_INVALID',
+        { cause: controller.signal.aborted ? controller.signal.reason : error },
+        {
+          stage,
+          packageId,
+          version,
+          documentBytes: release.releaseDocument.byteLength,
+          entryCount: release.counts.worldbookEntries + release.counts.characterEntries
+            + release.counts.regexEntries,
+          worldbookEntryCount: release.counts.worldbookEntries,
+          characterEntryCount: release.counts.characterEntries,
+          regexEntryCount: release.counts.regexEntries,
+          openingPresetCount: release.counts.openingPresets,
+          styleCount: release.counts.styles,
+          assetCount: release.counts.assets,
+          cachedDocumentCount: this.#cache.size,
+          cachedBytes: this.#cachedBytes,
+          pendingDocumentCount: this.#inFlight.size,
+          pendingBytes: this.#pendingBytes,
+          ...(controller.signal.reason instanceof WorkshopConsumerReleaseDocumentDeadlineError
+            ? { deadlineMs: RELEASE_DOCUMENT_DEADLINE_MS } : {}),
+        },
       );
+      reportWorkshopClientFailure(failure, {
+        subsystem: 'registry', operation: 'load_release_document',
+      });
+      throw failure;
     }).finally(() => {
       this.#cancelTimeout(deadline);
       if (this.#inFlight.get(key)?.promise === promise) {
@@ -434,9 +458,17 @@ implements WorkshopConsumerReleaseContentSessionPort {
       if (error instanceof RegistryClientProfileLimitExceededError) {
         throw new WorkshopConsumerReleaseContentError(
           'CLIENT_PROFILE_LIMIT_EXCEEDED',
+          { cause: error },
         );
       }
-      throw new WorkshopConsumerReleaseContentError('QUERY_INVALID');
+      const failure = new WorkshopConsumerReleaseContentError('QUERY_INVALID', { cause: error }, {
+        stage: 'query', packageId, version, documentBytes: cached.byteLength,
+        viewKind: parsed.data.kind, offset: parsed.data.offset,
+      });
+      reportWorkshopClientFailure(failure, {
+        subsystem: 'registry', operation: 'query_release_document',
+      });
+      throw failure;
     }
   };
 

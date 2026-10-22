@@ -58,8 +58,8 @@ export type AuthOriginRuntimeEnvVariable =
 export class AuthSessionConfigurationError extends Error {
   readonly code = 'AUTH_SESSION_CONFIGURATION_INVALID';
 
-  constructor(readonly invalidVariables: readonly AuthSessionRuntimeEnvVariable[]) {
-    super('Authentication session runtime is unavailable');
+  constructor(readonly invalidVariables: readonly AuthSessionRuntimeEnvVariable[], options?: ErrorOptions) {
+    super('Authentication session runtime is unavailable', options);
     this.name = 'AuthSessionConfigurationError';
   }
 }

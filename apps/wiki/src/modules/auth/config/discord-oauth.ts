@@ -18,7 +18,7 @@ export type DiscordOAuthRuntimeConfig = {
   callbackUrl: string;
 };
 
-export type DiscordOAuthProviderConfig = AuthOriginRuntimeConfig & Readonly<{
+type DiscordOAuthProviderConfig = AuthOriginRuntimeConfig & Readonly<{
   clientId: string;
   clientSecret: string;
   callbackUrl: string;

@@ -1,4 +1,4 @@
-import type { LocalPreviewViewModelNodeLabelV1 } from '@/modules/local-preview/ui/view-model';
+import type { LocalPreviewViewModelNodeLabelV1 } from '@/modules/local-preview/view-model';
 
 type NodeLabelTranslator = (
   key: `node.unrecognized.${Extract<LocalPreviewViewModelNodeLabelV1, { kind: 'unrecognized' }>['subject']}`,

@@ -41,52 +41,41 @@ async function resolveExisting(
   }
 }
 
+async function startInstance(
+  binding: Workflow,
+  workflowRunId: string,
+  params: unknown,
+): Promise<Readonly<{ workflowRunId: string }>> {
+  try {
+    const instance = await binding.create({ id: workflowRunId, params });
+    return Object.freeze({ workflowRunId: instance.id });
+  } catch (error) {
+    const existing = await resolveExisting(binding, workflowRunId);
+    if (existing) return existing;
+    throw error;
+  }
+}
+
 export const workshopWorkflowDispatchProvider:
 WorkshopWorkflowDispatchProvider = Object.freeze({
   async start(work: WorkshopWorkflowDispatchWork) {
     if (work.kind === 'validation') {
       const validationRunId = validationRunIdSchema.parse(work.validationRunId);
-      const workflowRunId = cloudflareValidationWorkflowInstanceId(
-        validationRunId,
-        work.dispatchId,
+      return startInstance(
+        env.WORKSHOP_VALIDATION_WORKFLOW,
+        cloudflareValidationWorkflowInstanceId(validationRunId, work.dispatchId),
+        validationExecutionWorkflowInputCodec.encode({ validationRunId }),
       );
-      try {
-        const instance = await env.WORKSHOP_VALIDATION_WORKFLOW.create({
-          id: workflowRunId,
-          params: validationExecutionWorkflowInputCodec.encode({ validationRunId }),
-        });
-        return Object.freeze({ workflowRunId: instance.id });
-      } catch (error) {
-        const existing = await resolveExisting(
-          env.WORKSHOP_VALIDATION_WORKFLOW,
-          workflowRunId,
-        );
-        if (existing) return existing;
-        throw error;
-      }
     }
 
     const input = publicationWorkflowInputDataSchemaV1.parse({
       releasePublicationId: work.releasePublicationId,
       attemptId: work.attemptId,
     });
-    const workflowRunId = cloudflareWorkflowInstanceId(
-      'publication',
-      input.attemptId,
+    return startInstance(
+      env.WORKSHOP_PUBLICATION_WORKFLOW,
+      cloudflareWorkflowInstanceId('publication', input.attemptId),
+      publicationWorkflowInputCodec.encode(input),
     );
-    try {
-      const instance = await env.WORKSHOP_PUBLICATION_WORKFLOW.create({
-        id: workflowRunId,
-        params: publicationWorkflowInputCodec.encode(input),
-      });
-      return Object.freeze({ workflowRunId: instance.id });
-    } catch (error) {
-      const existing = await resolveExisting(
-        env.WORKSHOP_PUBLICATION_WORKFLOW,
-        workflowRunId,
-      );
-      if (existing) return existing;
-      throw error;
-    }
   },
 });

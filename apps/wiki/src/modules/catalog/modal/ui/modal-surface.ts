@@ -4,7 +4,7 @@ import { resolveEmbedModalRoute } from '@/modules/catalog/modal/embed/routes';
 
 export type ModalSurfaceName = 'default' | 'embed';
 
-export type ModalSurfacePolicy = {
+type ModalSurfacePolicy = {
   showWikiLink: boolean;
   supportsSequentialCharacterNavigation: boolean;
   prefetchAdjacentCharacterSequenceTargets: boolean;

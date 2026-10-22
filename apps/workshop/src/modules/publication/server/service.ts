@@ -1,8 +1,5 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { v7 as uuidV7 } from 'uuid';
 
 import {
@@ -15,9 +12,6 @@ import {
   type DymodManifestSigner,
 } from '@/modules/dymod/server';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
-import type {
-  WorkshopActor,
-} from '@/modules/identity/domain';
 import { workshopPublicDownloadUrl } from '@/platform/blob';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
@@ -35,7 +29,6 @@ import {
   publicationAssetImageMetadata,
   type FrozenPublicationPlan,
   type PublicationBuildData,
-  type PublicationWorkflowDispatchPreparation,
   type PublicationWorkflowFailurePhase,
   type WorkshopPublicationWorkflowStepService,
 } from '@/modules/publication/domain';
@@ -67,16 +60,14 @@ import {
 } from './planner';
 import type {
   PublicationFence,
-  PublicationOperationsRead,
-  PublicationOperationsReadQuery,
   PublicationPersistenceResult,
-  PublicationStatusRead,
   VerifiedPublicationEnvelope,
   WorkshopPublicationPersistence,
   WorkshopPublicationTransactionRunner,
 } from './persistence';
 import {
   decodePersistedPublicationBuild,
+  publicationCanonicalHash,
   publicationCanonicalIdentity,
 } from './canonical';
 
@@ -86,32 +77,13 @@ const publicationClaimResultSchema = publicationWorkflowClaimResultSchema;
 const publicationAssetResultSchema = publicationWorkflowAssetResultSchema;
 const publicationArtifactResultSchema = publicationWorkflowArtifactResultSchema;
 
-export type PublicationCryptoMaterial = Readonly<{
+type PublicationCryptoMaterial = Readonly<{
   manifestSigner: DymodManifestSigner;
   signatureVerifier: DymodManifestSignatureVerifier;
 }>;
 
-export type PublicationCryptoPort = Readonly<{
+type PublicationCryptoPort = Readonly<{
   resolve(buildPlan: FrozenPublicationPlan): PublicationCryptoMaterial;
-}>;
-
-export type WorkshopPublicationAdministrationService = Readonly<{
-  readPublicationStatus(releasePublicationId: string): Promise<PublicationStatusRead>;
-  listPublicationOperations(
-    query: PublicationOperationsReadQuery,
-  ): Promise<PublicationOperationsRead>;
-}>;
-
-export type WorkshopPublicationAdministrationMutationService<Transaction> = Readonly<{
-  registerManualRetry(record: Readonly<{
-    actor: WorkshopActor;
-    transaction: Transaction;
-    releasePublicationId: string;
-    clientRequestId: string;
-  }>): Promise<Readonly<{
-    changed: boolean;
-    preparation: PublicationWorkflowDispatchPreparation;
-  }>>;
 }>;
 
 type CreateWorkshopPublicationStepServiceOptions<Transaction> = Readonly<{
@@ -122,12 +94,6 @@ type CreateWorkshopPublicationStepServiceOptions<Transaction> = Readonly<{
   generateId?: PublicationIdGenerator;
   now?: () => string;
 }>;
-
-function sha256Canonical(value: unknown): string {
-  return createHash('sha256')
-    .update(requireCanonicalJson(value), 'utf8')
-    .digest('hex');
-}
 
 function encodePublicationBuildWithVerifiedPlan(
   data: PublicationBuildData,
@@ -416,7 +382,7 @@ export function createWorkshopPublicationStepService<Transaction>(
               releasePublicationId: plan.sourceLineage.releasePublicationId,
               buildPlan: read.buildPlan.envelope,
               buildPlanHash: read.buildPlan.hash,
-              buildProfileHash: sha256Canonical(plan.buildProfile),
+              buildProfileHash: publicationCanonicalHash(plan.buildProfile),
               objectInventoryHash: inventory.objectInventoryHash,
               artifactObjectId: artifact.objectId,
               assetObjectIds: planned.assets.map(({ objectId }) => objectId).sort(),

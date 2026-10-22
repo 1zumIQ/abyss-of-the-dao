@@ -13,7 +13,7 @@ import type {
 import type {
   MaterializedArtifactAdmissionLoader,
   MaterializedArtifactAdmissionV1,
-} from './materialized-artifact';
+} from './materialized/artifact';
 import type {
   PrivateArtifactFactV1,
 } from './private-artifact-fact';
@@ -22,12 +22,12 @@ import {
   type PrivateArtifactSigner,
 } from './private-artifact-signer-port';
 
-export type ArtifactDownloadServiceInput = Readonly<{
+type ArtifactDownloadServiceInput = Readonly<{
   packageId: string;
   version: string;
 }>;
 
-export type ArtifactDownloadPreflight = Readonly<{
+type ArtifactDownloadPreflight = Readonly<{
   packageId: string;
   version: string;
   artifact: MaterializedArtifactAdmissionV1['artifact'];
@@ -41,11 +41,11 @@ export type ArtifactDownloadService = Readonly<{
   }>): Promise<ArtifactDownloadCapabilityResponseDataV1>;
 }>;
 
-export class ArtifactDownloadServiceError extends Error {
+class ArtifactDownloadServiceError extends Error {
   readonly code = 'ARTIFACT_DOWNLOAD_UNAVAILABLE' as const;
 
-  constructor() {
-    super('Artifact download is unavailable');
+  constructor(options?: ErrorOptions) {
+    super('Artifact download is unavailable', options);
     this.name = 'ArtifactDownloadServiceError';
   }
 }
@@ -82,7 +82,7 @@ export function createArtifactDownloadService(options: Readonly<{
         throw new ArtifactDownloadServiceError();
       }
       return fact;
-    });
+    }, { packageId: input.packageId, version: input.version });
   }
 
   return Object.freeze({
@@ -118,7 +118,7 @@ export function createArtifactDownloadService(options: Readonly<{
           download: candidate,
         });
         return { data, issuedAtMs };
-      });
+      }, { packageId: input.packageId, version: input.version });
 
       await runArtifactDownloadStep('counting', () => options.counts.record({
         identifier: input.consumerIdentifier,
@@ -126,7 +126,7 @@ export function createArtifactDownloadService(options: Readonly<{
         version: artifact.version,
         artifactSha256: artifact.artifact.sha256,
         now: new Date(issuedAtMs),
-      }));
+      }), { packageId: input.packageId, version: input.version });
 
       // Already validated above; the HTTP adapter owns the versioned writer.
       return data;

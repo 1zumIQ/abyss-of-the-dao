@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 import { resolveWorkshopPublicSiteOrigin } from '@/platform/runtime-environment';
 import {
   evaluateWorkshopBrowserMutation,
+  rejectWorkshopBrowserMutation,
 } from './browser-mutation';
 
 const origin = 'https://daoyuan.example';
@@ -54,7 +56,7 @@ describe('Workshop browser mutation guard', () => {
   it('accepts exact Workshop direct origins in development', () => {
     const developmentEnvironment = {
       PUBLIC_SITE_ORIGIN: 'http://127.0.0.1:3000',
-      VERCEL_ENV: 'development',
+      DAOYUAN_ENVIRONMENT: 'development',
     };
 
     for (const directOrigin of [
@@ -74,7 +76,7 @@ describe('Workshop browser mutation guard', () => {
   it('moves the accepted Workshop direct origins with the development port offset', () => {
     const shiftedEnvironment = {
       PUBLIC_SITE_ORIGIN: 'http://127.0.0.1:3000',
-      VERCEL_ENV: 'development',
+      DAOYUAN_ENVIRONMENT: 'development',
       DAOYUAN_DEV_PORT_OFFSET: '1000',
     };
 
@@ -117,7 +119,7 @@ describe('Workshop browser mutation guard', () => {
         }, directOrigin),
         {
           PUBLIC_SITE_ORIGIN: 'http://127.0.0.1:3000',
-          VERCEL_ENV: 'development',
+          DAOYUAN_ENVIRONMENT: 'development',
           DAOYUAN_DEV_PORT_OFFSET: offset,
         },
       )).toEqual({ ok: false, reason: 'ORIGIN_FORBIDDEN' });
@@ -133,7 +135,7 @@ describe('Workshop browser mutation guard', () => {
       }, directOrigin),
       {
         PUBLIC_SITE_ORIGIN: 'https://preview.example',
-        VERCEL_ENV: 'preview',
+        DAOYUAN_ENVIRONMENT: 'preview',
       },
     )).toEqual({ ok: true });
   });
@@ -147,19 +149,7 @@ describe('Workshop browser mutation guard', () => {
       requestWith({ Origin: directOrigin }, directOrigin),
       {
         PUBLIC_SITE_ORIGIN: 'https://preview.example',
-        VERCEL_ENV: runtimeEnvironment,
-      },
-    )).toEqual({ ok: false, reason: 'ORIGIN_FORBIDDEN' });
-  });
-
-  it('rejects direct origins when runtime environment variables conflict', () => {
-    const directOrigin = 'https://workshop-feature.example';
-    expect(evaluateWorkshopBrowserMutation(
-      requestWith({ Origin: directOrigin }, directOrigin),
-      {
-        DAOYUAN_ENVIRONMENT: 'preview',
-        PUBLIC_SITE_ORIGIN: 'https://preview.example',
-        VERCEL_ENV: 'production',
+        DAOYUAN_ENVIRONMENT: runtimeEnvironment,
       },
     )).toEqual({ ok: false, reason: 'ORIGIN_FORBIDDEN' });
   });
@@ -190,5 +180,55 @@ describe('Workshop browser mutation guard', () => {
       requestWith({ Origin: origin }),
       { PUBLIC_SITE_ORIGIN: publicSiteOrigin },
     )).toEqual({ ok: false, reason: 'CONFIGURATION_INVALID' });
+  });
+});
+
+describe('Workshop browser mutation rejection policy', () => {
+  afterEach(() => installWorkshopFailureReporter(() => undefined));
+
+  function reject(request: Request, mutationEnvironment: Readonly<Record<string, string>>) {
+    const reporter = vi.fn();
+    installWorkshopFailureReporter(reporter);
+    const response = rejectWorkshopBrowserMutation(
+      request, mutationEnvironment, 'review', 'decide_submission',
+      (code, status) => new Response(code, { status }),
+    );
+    return { response, reporter };
+  }
+
+  it('lets an allowed request proceed without reporting a failure', () => {
+    const { response, reporter } = reject(
+      requestWith({ Origin: origin }),
+      environment,
+    );
+    expect(response).toBeNull();
+    expect(reporter).not.toHaveBeenCalled();
+  });
+
+  it('forbids a cross-site request without reporting a failure', async () => {
+    const { response, reporter } = reject(
+      requestWith({ Origin: 'https://attacker.example' }),
+      environment,
+    );
+    expect(response?.status).toBe(403);
+    expect(await response?.text()).toBe('FORBIDDEN');
+    expect(reporter).not.toHaveBeenCalled();
+  });
+
+  it('reports invalid origin configuration as unavailable without its values', async () => {
+    const { response, reporter } = reject(
+      requestWith({ Origin: 'https://private-origin.example' }),
+      { PUBLIC_SITE_ORIGIN: 'https://private-config.example/' },
+    );
+    expect(response?.status).toBe(503);
+    expect(await response?.text()).toBe('SERVICE_UNAVAILABLE');
+    expect(reporter).toHaveBeenCalledOnce();
+    expect(reporter.mock.calls[0]?.[1]).toMatchObject({
+      subsystem: 'review',
+      operation: 'decide_submission',
+      errorProjection: { phase: 'mutation_boundary', classification: 'configuration' },
+    });
+    expect(JSON.stringify(reporter.mock.calls[0]?.slice(0, 2)))
+      .not.toMatch(/private-origin|private-config/u);
   });
 });

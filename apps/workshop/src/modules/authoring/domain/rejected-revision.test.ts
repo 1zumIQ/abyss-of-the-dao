@@ -5,10 +5,7 @@ import {
   authoringDraftDataSchemaV2,
 } from '@/modules/content/domain';
 
-import {
-  projectRejectedSubmissionToAuthoringDraft,
-  projectSubmissionContentToAuthoringDraft,
-} from './rejected-revision';
+import { projectSubmissionContentToAuthoringDraft } from './rejected-revision';
 
 const WORLD_ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789ab1';
 const CHARACTER_ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789ab2';
@@ -194,7 +191,7 @@ function deepFreeze(value: unknown): void {
 describe('rejected submission revision projection', () => {
   it('restores all three entry types, ordering, and authoring metadata', () => {
     const submission = createSubmissionEnvelope();
-    const draft = projectRejectedSubmissionToAuthoringDraft(submission);
+    const draft = projectSubmissionContentToAuthoringDraft(submission);
 
     expect(draft).toMatchObject({
       version: '2.3.4',
@@ -215,7 +212,7 @@ describe('rejected submission revision projection', () => {
   });
 
   it('keeps only reviewed assets and narrows frozen evidence to Draft source identities', () => {
-    const draft = projectRejectedSubmissionToAuthoringDraft(createSubmissionEnvelope());
+    const draft = projectSubmissionContentToAuthoringDraft(createSubmissionEnvelope());
 
     expect(Object.keys(draft.assets)).toEqual([PORTRAIT_ASSET_ID, VARIANT_ASSET_ID]);
     expect(draft.assets).not.toHaveProperty(UNUSED_ASSET_ID);
@@ -238,7 +235,7 @@ describe('rejected submission revision projection', () => {
   });
 
   it('accepts normalized numeric submission fields as current Draft inputs', () => {
-    const draft = projectRejectedSubmissionToAuthoringDraft(createSubmissionEnvelope());
+    const draft = projectSubmissionContentToAuthoringDraft(createSubmissionEnvelope());
     const world = draft.entries[WORLD_ENTRY_ID];
     const regex = draft.entries[REGEX_ENTRY_ID];
 
@@ -258,7 +255,7 @@ describe('rejected submission revision projection', () => {
     deepFreeze(submission);
     const before = JSON.stringify(submission);
 
-    const draft = projectRejectedSubmissionToAuthoringDraft(submission);
+    const draft = projectSubmissionContentToAuthoringDraft(submission);
     const decoded = authoringDraftCodec.decode(authoringDraftCodec.encode(draft));
 
     expect(decoded.data).toEqual(draft);
@@ -267,22 +264,14 @@ describe('rejected submission revision projection', () => {
     expect(draft.assets).not.toBe(submission.data.assets);
   });
 
-  it('uses the same immutable-content projection for release-derived Drafts', () => {
-    const submission = createSubmissionEnvelope();
-
-    expect(projectSubmissionContentToAuthoringDraft(submission)).toEqual(
-      projectRejectedSubmissionToAuthoringDraft(submission),
-    );
-  });
-
   it('fails closed for unknown versions, additive fields, and invalid Draft relations', () => {
     const futureVersion = structuredClone(createSubmissionEnvelope());
     futureVersion.schemaVersion = 2;
-    expect(() => projectRejectedSubmissionToAuthoringDraft(futureVersion)).toThrow();
+    expect(() => projectSubmissionContentToAuthoringDraft(futureVersion)).toThrow();
 
     const additive = structuredClone(createSubmissionEnvelope());
     Object.assign(additive.data.assets[PORTRAIT_ASSET_ID].source, { signedUrl: 'https://x.test' });
-    expect(() => projectRejectedSubmissionToAuthoringDraft(additive)).toThrow();
+    expect(() => projectSubmissionContentToAuthoringDraft(additive)).toThrow();
 
     const invalidRelation = structuredClone(createSubmissionEnvelope());
     const inheritedSource = invalidRelation.data.assets[VARIANT_ASSET_ID].source;
@@ -290,6 +279,6 @@ describe('rejected submission revision projection', () => {
       throw new Error('Expected inherited release test data');
     }
     inheritedSource.assetId = PORTRAIT_ASSET_ID;
-    expect(() => projectRejectedSubmissionToAuthoringDraft(invalidRelation)).toThrow();
+    expect(() => projectSubmissionContentToAuthoringDraft(invalidRelation)).toThrow();
   });
 });

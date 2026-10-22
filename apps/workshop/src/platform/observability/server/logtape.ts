@@ -7,10 +7,10 @@ import {
   type Sink,
 } from '@logtape/logtape';
 import { getSentrySink, type SentryNamespace } from '@logtape/sentry';
+import { serializeFailure, serializeFailureOrigin } from '@daoyuan/monitoring/failure-phase';
 
 import {
   createSanitizedWorkshopFailure,
-  isErrorObject,
   markWorkshopErrorReported,
   sanitizedWorkshopFailureSchema,
   type SanitizedWorkshopFailure,
@@ -28,7 +28,7 @@ type ConfigurationGlobal = typeof globalThis & {
   [configurationSymbol]?: true;
 };
 
-type SafeConsole = Pick<Console, 'error' | 'warn'>;
+type FailureConsole = Pick<Console, 'error' | 'warn'>;
 
 const INTERNAL_FAILURE = Object.freeze({
   schemaVersion: 1,
@@ -36,55 +36,63 @@ const INTERNAL_FAILURE = Object.freeze({
   level: 'error',
 });
 
-function writeJson(
-  output: SafeConsole,
-  level: LogRecord['level'],
-  value: SanitizedWorkshopFailure,
+/** A reporting failure still carries the original exception and its owner labels. */
+function writeInternalFailure(
+  output: FailureConsole,
+  exception?: unknown,
+  context?: Pick<WorkshopFailureContext, 'boundary' | 'subsystem' | 'operation'>,
 ): void {
   try {
-    const serialized = JSON.stringify(value);
-    if (level === 'warning') output.warn(serialized);
-    else output.error(serialized);
+    output.error(JSON.stringify({
+      ...INTERNAL_FAILURE,
+      ...(context === undefined ? {} : {
+        boundary: context.boundary, subsystem: context.subsystem, operation: context.operation,
+      }),
+      ...(exception === undefined ? {} : { exception: serializeFailure(exception) }),
+    }));
   } catch {
-    try {
-      output.error(JSON.stringify(INTERNAL_FAILURE));
-    } catch {
-      // Observability must never replace application control flow.
-    }
+    // Internal failure reporting is deliberately terminal and non-recursive.
   }
 }
 
-export function createWorkshopSafeConsoleSink(
-  output: SafeConsole = console,
+function writeJson(
+  output: FailureConsole,
+  level: LogRecord['level'],
+  failure: SanitizedWorkshopFailure,
+  exception: unknown,
+): void {
+  try {
+    const serialized = JSON.stringify(exception === undefined
+      ? failure
+      : { ...failure, exception: serializeFailure(exception) });
+    if (level === 'warning') output.warn(serialized);
+    else output.error(serialized);
+  } catch {
+    writeInternalFailure(output);
+  }
+}
+
+/** Writes the validated failure with the original exception that produced it. */
+export function createWorkshopConsoleSink(
+  output: FailureConsole = console,
 ): Sink {
   return (record) => {
     try {
+      const exception = record.properties.exception;
       const parsed = sanitizedWorkshopFailureSchema.safeParse(
         record.properties.failure,
       );
-      if (!parsed.success) {
-        output.error(JSON.stringify(INTERNAL_FAILURE));
-        return;
-      }
-      writeJson(output, record.level, parsed.data);
+      if (!parsed.success) writeInternalFailure(output, exception);
+      else writeJson(output, record.level, parsed.data, exception);
     } catch {
-      try {
-        output.error(JSON.stringify(INTERNAL_FAILURE));
-      } catch {
-        // A broken console is not an application failure.
-      }
+      writeInternalFailure(output);
     }
   };
 }
 
-function createMetaSink(output: SafeConsole = console): Sink {
-  return () => {
-    try {
-      output.error(JSON.stringify(INTERNAL_FAILURE));
-    } catch {
-      // Meta logging is deliberately terminal and non-recursive.
-    }
-  };
+function createMetaSink(output: FailureConsole = console): Sink {
+  // LogTape reports a failed sink with its error.
+  return (record) => writeInternalFailure(output, record.properties.error);
 }
 
 function sanitizeSentryRecord(record: LogRecord): LogRecord | null {
@@ -103,6 +111,7 @@ function sanitizeSentryRecord(record: LogRecord): LogRecord | null {
       && parsed.data.operation === 'handle_next_request'
     )) return null;
     const exception = record.properties.exception;
+    const failureOrigin = serializeFailureOrigin(exception);
     return Object.freeze({
       category: [...FAILURE_CATEGORY, parsed.data.subsystem],
       level: record.level,
@@ -111,7 +120,8 @@ function sanitizeSentryRecord(record: LogRecord): LogRecord | null {
       timestamp: Number.isFinite(record.timestamp) ? record.timestamp : Date.now(),
       properties: {
         failure: parsed.data,
-        ...(isErrorObject(exception) ? { exception } : {}),
+        ...(exception === undefined ? {} : { exception }),
+        ...(failureOrigin === undefined ? {} : { failureOrigin }),
       },
     });
   } catch {
@@ -127,7 +137,7 @@ export function configureWorkshopServerObservability(options: Readonly<{
   configurationGlobal[configurationSymbol] = true;
   try {
     const sinks: Record<string, Sink> = {
-      local: createWorkshopSafeConsoleSink(),
+      local: createWorkshopConsoleSink(),
       meta: createMetaSink(),
     };
     if (options.sentry !== undefined) {
@@ -155,12 +165,9 @@ export function configureWorkshopServerObservability(options: Readonly<{
         },
       ],
     });
-  } catch {
-    try {
-      console.error(JSON.stringify(INTERNAL_FAILURE));
-    } catch {
-      // Initialization remains best-effort.
-    }
+  } catch (error) {
+    // Initialization remains best-effort.
+    writeInternalFailure(console, error);
   }
 }
 
@@ -177,15 +184,15 @@ export function reportWorkshopServerFailure(
       enrichWorkshopFailureContext(error, context),
       environment,
     );
-    if (failure === null) return null;
+    if (failure === null) {
+      // An invalid owner projection must not discard the failure it describes.
+      writeInternalFailure(console, error, context);
+      return null;
+    }
     if (markWorkshopErrorReported(error, failure.level)) return null;
     const logger = getLogger([...FAILURE_CATEGORY, failure.subsystem]);
-    const properties = {
-      failure,
-      ...(failure.level === 'warning' || !isErrorObject(error)
-        ? {}
-        : { exception: error }),
-    };
+    // Sentry captures only error/fatal Error objects; the console keeps every exception.
+    const properties = { failure, ...(error === undefined ? {} : { exception: error }) };
     if (failure.level === 'warning') logger.warn('Workshop server failure', properties);
     else if (failure.level === 'fatal') logger.fatal('Workshop server failure', properties);
     else logger.error('Workshop server failure', properties);

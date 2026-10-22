@@ -8,7 +8,7 @@ import type {
 
 import { sha256CanonicalJson } from './canonical';
 
-export type ValidationBaseReleaseRow = Readonly<{
+type ValidationBaseReleaseRow = Readonly<{
   releaseId: string;
   submissionId: string;
   packageRecordId: string;
@@ -19,7 +19,7 @@ export type ValidationBaseReleaseRow = Readonly<{
   authoringSnapshotHash: string;
 }>;
 
-export type ValidationBaseReleaseSnapshotRow = Readonly<{
+type ValidationBaseReleaseSnapshotRow = Readonly<{
   releaseId: string;
   packageRecordId: string;
   sourceSubmissionId: string;
@@ -28,7 +28,7 @@ export type ValidationBaseReleaseSnapshotRow = Readonly<{
   snapshotHash: string;
 }>;
 
-export type ValidationBaseReleaseAssetRow = Readonly<{
+type ValidationBaseReleaseAssetRow = Readonly<{
   assetId: string;
   label: string;
   virtualPath: string;
@@ -50,7 +50,7 @@ export type InheritedReleaseValidationProjection = Readonly<{
   assetSources: Readonly<Record<string, ValidationAssetSourceV1>>;
 }>;
 
-export type ValidationReleaseAuthoringSnapshot = Readonly<{
+type ValidationReleaseAuthoringSnapshot = Readonly<{
   releaseId: string;
   packageRecordId: string;
   packageId: string;

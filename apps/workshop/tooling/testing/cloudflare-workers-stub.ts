@@ -4,9 +4,16 @@ import type {
 } from 'cloudflare:workers';
 
 export const env = {} as Cloudflare.Env;
+/** Node tests have no ExecutionContext; deferred work still runs to completion. */
+export function waitUntil(promise: Promise<unknown>): void {
+  void promise;
+}
 export const tracing = {
-  enterSpan<T>(_name: string, callback: (span: { setStatus(status: { code: 'error' }): void }) => T): T {
-    return callback({ setStatus() {} });
+  enterSpan<T>(_name: string, callback: (span: {
+    setStatus(status: { code: 'error' }): void;
+    setAttributes(attributes: Readonly<Record<string, string | number | boolean>>): void;
+  }) => T): T {
+    return callback({ setStatus() {}, setAttributes() {} });
   },
 };
 

@@ -12,29 +12,25 @@ import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
 import {
   LocalPreviewSelectedNodeInspector,
 } from '@/modules/local-preview/ui/components/LocalPreviewSelectedNodeInspector';
+import { PanelActions } from '@/modules/local-preview/ui/panel/PanelActions';
+import { LocalFilePicker } from '@/modules/local-preview/ui/panel/LocalFilePicker';
+import { GraphSurface } from '@/modules/local-preview/ui/panel/GraphSurface';
+import { TavernSnapshotPicker } from '@/modules/local-preview/ui/panel/TavernSnapshotPicker';
+import { useRepairFeedback } from '@/modules/local-preview/ui/panel/useRepairFeedback';
+import { workshopPreviewHeaderStats } from '@/modules/local-preview/ui/panel/presentation';
 import {
-  WorkshopPreviewActions,
-  WorkshopPreviewFilePicker,
-  WorkshopPreviewGraphSurface,
-  WorkshopTavernSnapshotPicker,
-  useRepairFeedback,
-  workshopPreviewHeaderStats,
-} from '@/modules/local-preview/ui/panel';
-import {
-  useEphemeralWorkshopPreviewFile,
-  type EphemeralWorkshopPreviewFileSelection,
-} from '@/modules/local-preview/ui/panel/useEphemeralWorkshopPreviewFile';
+  useEphemeralFileSelection,
+  type EphemeralFileSelection,
+} from '@/modules/local-preview/ui/panel/useEphemeralFileSelection';
 import {
   useWorkshopPreview,
   type WorkshopPreviewContextValue,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
+import { WorkshopPreviewFailureNotices } from '@/modules/local-preview/ui/session/WorkshopPreviewFailureNotices';
 import {
-  WorkshopPreviewFailureNotices,
-} from '@/modules/local-preview/ui/session';
-import {
-  useWorkshopEmbedMode,
-} from '@/modules/shell/ui/useWorkshopEmbedMode';
-import { WorkshopHelpHint } from '@/modules/shell/ui/WorkshopHelpHint';
+  useEmbedMode,
+} from '@/modules/shell/ui/use-embed-mode';
+import { HelpHint } from '@/modules/shell/ui/HelpHint';
 
 import { LocalPreviewInspectionDrawer } from './LocalPreviewInspectionDrawer';
 import styles from './local-preview-workspace.module.css';
@@ -59,8 +55,8 @@ function LocalPreviewPageHeader({
             id="local-preview-page-title"
           >
             {translateCopy("localpreviewpageheader.configuration")}</h1>
-          <WorkshopHelpHint label={translateCopy("localpreviewpageheader.configuration")}>
-            {translateCopy("localpreviewpageheader.selectACharacterCardToViewInstalledContentAnd")}</WorkshopHelpHint>
+          <HelpHint label={translateCopy("localpreviewpageheader.configuration")}>
+            {translateCopy("localpreviewpageheader.selectACharacterCardToViewInstalledContentAnd")}</HelpHint>
         </div>
       </div>
       {action ? (
@@ -89,7 +85,7 @@ function LocalPreviewWorkspaceLayout({
   mobileAction?: ReactNode;
   preview: WorkshopPreviewContextValue;
   previewAction?: ReactNode;
-  selection: EphemeralWorkshopPreviewFileSelection;
+  selection: EphemeralFileSelection;
   setup?: ReactNode;
 }>) {
   const translateCopy = useTranslations(messages);
@@ -124,7 +120,7 @@ function LocalPreviewWorkspaceLayout({
           action={(
             <>
               {headerAction}
-              <WorkshopPreviewActions
+              <PanelActions
                 bare
                 busy={busy}
                 onRepairFeedback={repairFeedback.report}
@@ -156,7 +152,7 @@ function LocalPreviewWorkspaceLayout({
         </p>
         <div className={styles.projections}>
           <div className={styles.mainColumn}>
-            <WorkshopPreviewGraphSurface
+            <GraphSurface
               active
               conflictActions={preview.actions}
               headerStats={workshopPreviewHeaderStats(preview.state, translatePreview)}
@@ -196,8 +192,8 @@ export function LocalPreviewWorkspaceView({
 }: Readonly<{
   preview: WorkshopPreviewContextValue;
 }>) {
-  const selection = useEphemeralWorkshopPreviewFile(preview.actions);
-  const embedMode = useWorkshopEmbedMode();
+  const selection = useEphemeralFileSelection(preview.actions);
+  const embedMode = useEmbedMode();
 
   useEffect(() => {
     void preview.actions.start();
@@ -225,13 +221,13 @@ export function LocalPreviewWorkspaceView({
   );
 
   return embedMode === 'embed' ? (
-    <WorkshopTavernSnapshotPicker preview={preview}>
+    <TavernSnapshotPicker preview={preview}>
       {renderLayout}
-    </WorkshopTavernSnapshotPicker>
+    </TavernSnapshotPicker>
   ) : (
-    <WorkshopPreviewFilePicker preview={preview} selection={selection}>
+    <LocalFilePicker preview={preview} selection={selection}>
       {renderLayout}
-    </WorkshopPreviewFilePicker>
+    </LocalFilePicker>
   );
 }
 
