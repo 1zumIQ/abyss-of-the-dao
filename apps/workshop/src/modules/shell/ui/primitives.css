@@ -86,6 +86,16 @@
   gap: 0;
 }
 
+/* Without a failed refresh the status keeps its live region mounted but leaves the flow, so stacked pages gain no blank row. */
+.c-workshop-stale-data__status--idle {
+  position: absolute;
+  inline-size: 0.0625rem;
+  height: 0.0625rem;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .c-workshop-stale-data__status > :first-child {
   flex: 1;
   padding-inline-end: 0.375rem;
