@@ -270,7 +270,7 @@ describe('WikiMobileShell', () => {
     );
     const filterActions = screen.getByRole('group', { name: "Filter actions" });
 
-    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
+    fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
     await waitFor(() => {
       expect(menuWasOpenWhenFiltersOpened).toHaveBeenCalledWith(false);
     });
@@ -281,7 +281,7 @@ describe('WikiMobileShell', () => {
     );
     const reopenedFilterActions = screen.getByRole('group', { name: "Filter actions" });
     fireEvent.click(
-      within(reopenedFilterActions).getByRole('button', { name: "Reset filters" }),
+      within(reopenedFilterActions).getByRole('menuitem', { name: "Reset filters" }),
     );
     expect(onReset).toHaveBeenCalledTimes(1);
   });

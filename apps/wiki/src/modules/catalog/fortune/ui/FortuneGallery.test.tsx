@@ -203,7 +203,7 @@ describe('FortuneGallery', () => {
 
     fireEvent.pointerDown(screen.getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
     const filterActions = await screen.findByRole('group', { name: "Fortune filter actions" });
-    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
+    fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
     expect(await screen.findByText("Showing 1 / 3 fortunes")).toBeInTheDocument();
   });
 
@@ -421,7 +421,7 @@ describe('FortuneGallery', () => {
     const filterActions = await screen.findByRole('group', {
       name: "Fortune filter actions",
     });
-    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
+    fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
     expect(
       await screen.findByText("Showing 1 / 3 fortunes"),
     ).toBeInTheDocument();
@@ -470,9 +470,9 @@ describe('FortuneGallery', () => {
     fireEvent.pointerDown(screen.getByRole('button', { name: "Open filters and settings" }), { button: 0, ctrlKey: false });
     expect(await screen.findByRole('menu')).toBeInTheDocument();
     const filterActions = screen.getByRole('group', { name: "Fortune filter actions" });
-    expect(within(filterActions).getByRole('button', { name: "Reset filters" })).toBeInTheDocument();
+    expect(within(filterActions).getByRole('menuitem', { name: "Reset filters" })).toBeInTheDocument();
 
-    fireEvent.click(within(filterActions).getByRole('button', { name: "Filters" }));
+    fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Filters" }));
     const categories = await screen.findByRole('dialog', { name: "Fortune categories" });
     fireEvent.click(within(categories).getByRole('button', { name: /Female-oriented/u }));
     await waitFor(() => {
@@ -495,7 +495,7 @@ describe('FortuneGallery', () => {
       { button: 0, ctrlKey: false },
     );
     const filterActions = await screen.findByRole('group', { name: "Fortune filter actions" });
-    fireEvent.click(within(filterActions).getByRole('button', { name: "Reset filters" }));
+    fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Reset filters" }));
 
     expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
