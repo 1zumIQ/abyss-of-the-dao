@@ -2294,6 +2294,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.authoring.ui', to: 'workshop.review.ui.client' },
   { from: 'workshop.authoring.ui', to: 'workshop.session-history' },
   { from: 'workshop.authoring.ui', to: 'workshop.shell.ui' },
+  { from: 'workshop.authoring.ui', to: 'workshop.shell.static-ui' },
   { from: 'workshop.authoring.ui', to: 'workshop.validation.domain' },
   { from: 'workshop.authoring.ui', to: 'workshop.image.components' },
   { from: 'workshop.blob', to: 'catalog.modal.embed.protocol' },
@@ -2397,6 +2398,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.administration.ui', to: 'workshop.identity.domain' },
   { from: 'workshop.administration.ui', to: 'workshop.moderation.domain' },
   { from: 'workshop.administration.ui', to: 'workshop.shell.ui' },
+  { from: 'workshop.administration.ui', to: 'workshop.shell.static-ui' },
   {
     from: 'workshop.administration.domain',
     to: 'catalog-data.workshop-card-manifests',
@@ -2554,6 +2556,7 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.review.ui', to: 'workshop.publication.domain' },
   { from: 'workshop.review.ui', to: 'workshop.review.domain' },
   { from: 'workshop.review.ui', to: 'workshop.shell.ui' },
+  { from: 'workshop.review.ui', to: 'workshop.shell.static-ui' },
   { from: 'workshop.review.ui', to: 'workshop.registry.ui' },
   { from: 'workshop.review.ui', to: 'workshop.administration.ui' },
   { from: 'workshop.review.ui', to: 'workshop.review.ui.routes' },

@@ -127,35 +127,38 @@ function NotificationManagement() {
       onAccessFailure={setMutationAccessFailure}
       onCancel={closeEditor}
       onSaved={() => { closeEditor(); setNotice('saved'); if (page !== 0 && editor === 'new') setPage(0); else void state.mutate(); }}
-    /> : <div className="c-notification-management">
-      <div className="c-notification-management__toolbar">
-        <div><h2 ref={listHeading} tabIndex={-1}>{copy('published')}</h2><p>{copy('listHint')}</p></div>
-        <div className="c-notification-management__actions">
+    /> : <div className="l-stack">
+      <div className="c-section-head">
+        <div className="c-section-head__title">
+          <div className="c-section-head__heading"><h2 ref={listHeading} tabIndex={-1}>{copy('published')}</h2></div>
+          <p className="c-section-head__description">{copy('listHint')}</p>
+        </div>
+        <div className="c-section-head__actions">
           <Button variant="outline" disabled={state.isValidating} onClick={() => { setOpeningError(null); void state.mutate(); }}><RefreshCw aria-hidden="true" />{copy('refresh')}</Button>
           <Button disabled={opening} onClick={() => { setNotice(null); setEditor('new'); }}><Plus aria-hidden="true" />{copy('new')}</Button>
         </div>
       </div>
-      {notice ? <p className="c-notification-management__notice" role="status">{notice === 'saved' ? copy('saved') : copy('deleted')}</p> : null}
-      {openingError || state.error ? <p className="c-notification-management__error" role="alert">{openingError instanceof NotificationAdministrationClientError && openingError.code === 'NOT_FOUND' ? copy('notFound') : state.error ? copy('refreshHint') : copy('unavailable')}</p> : null}
-      {opening ? <p role="status">{copy('opening')}</p> : null}
-      {state.data.items.length === 0 ? <div className="c-notification-management__empty">
-        <Bell aria-hidden="true" /><h3>{copy('emptyTitle')}</h3><p>{copy('emptyHint')}</p>
-      </div> : <ul className="c-notification-management__list" aria-label={copy('currentPage')}>
-        {state.data.items.map((notification) => <li key={notification.id} className="c-notification-management__row">
+      {notice ? <p className="c-workshop-notice" data-tone="success" role="status">{notice === 'saved' ? copy('saved') : copy('deleted')}</p> : null}
+      {openingError || state.error ? <p className="c-workshop-notice" data-tone="error" role="alert">{openingError instanceof NotificationAdministrationClientError && openingError.code === 'NOT_FOUND' ? copy('notFound') : state.error ? copy('refreshHint') : copy('unavailable')}</p> : null}
+      {opening ? <p className="c-feedback-text" role="status">{copy('opening')}</p> : null}
+      {state.data.items.length === 0 ? <div className="c-empty">
+        <Bell aria-hidden="true" className="c-empty__icon" /><h3 className="c-empty__title">{copy('emptyTitle')}</h3><p className="c-empty__description">{copy('emptyHint')}</p>
+      </div> : <ul className="c-rowlist" aria-label={copy('currentPage')}>
+        {state.data.items.map((notification) => <li key={notification.id} className="c-rowlist__row">
           <span className="c-notification-management__avatar" aria-hidden="true">{notification.audience === 'global' ? <Globe /> : <UserRound />}</span>
-          <div className="c-notification-management__content">
-            <span className="c-notification-management__audience">{copy(notification.audience === 'global' ? 'globalLabel' : 'personalLabel')}</span>
-            <h3>{notification.title}</h3>
+          <div className="c-rowlist__main">
+            <span className="c-rowlist__meta">{copy(notification.audience === 'global' ? 'globalLabel' : 'personalLabel')}</span>
+            <h3 className="c-rowlist__name">{notification.title}</h3>
           </div>
-          <div className="c-notification-management__actions">
+          <div className="c-rowlist__actions">
             <Button variant="outline" disabled={opening} onClick={() => { void open(notification.id, 'edit'); }} aria-label={`${copy('edit')}: ${notification.title}`}><Pencil aria-hidden="true" />{copy('edit')}</Button>
-            <Button variant="ghost" className="c-notification-management__delete" disabled={opening} onClick={() => { void open(notification.id, 'delete'); }} aria-label={`${copy('delete')}: ${notification.title}`}><Trash2 aria-hidden="true" />{copy('delete')}</Button>
+            <Button variant="destructive" disabled={opening} onClick={() => { void open(notification.id, 'delete'); }} aria-label={`${copy('delete')}: ${notification.title}`}><Trash2 aria-hidden="true" />{copy('delete')}</Button>
           </div>
         </li>)}
       </ul>}
-      <nav className="c-notification-management__pagination" aria-label={copy('published')}>
-        <span>{copy('page', { number: page + 1 })}</span>
-        <div className="c-notification-management__actions">
+      <nav className="c-list-pagination c-list-pagination--outline" aria-label={copy('published')}>
+        <span className="c-list-pagination__caption">{copy('page', { number: page + 1 })}</span>
+        <div className="c-list-pagination__actions">
           <Button variant="outline" disabled={page === 0 || opening} onClick={() => setPage((value) => value - 1)}><ChevronLeft aria-hidden="true" />{copy('previous')}</Button>
           <Button variant="outline" disabled={!state.data.hasMore || opening} onClick={() => setPage((value) => value + 1)}>{copy('next')}<ChevronRight aria-hidden="true" /></Button>
         </div>
@@ -166,7 +169,7 @@ function NotificationManagement() {
         <DialogTitle>{copy('deleteHeading')}</DialogTitle>
         <DialogDescription>{copy('deleteDescription')}</DialogDescription>
         <p className="c-notification-management__target">{deleting?.title}</p>
-        {deleteError ? <p role="alert">{copy(conflict ? 'deleteConflict' : 'deleteFailed')}</p> : null}
+        {deleteError ? <p className="c-feedback-text" data-tone="error" role="alert">{copy(conflict ? 'deleteConflict' : 'deleteFailed')}</p> : null}
         <div className="c-notification-management__actions">
           <Button variant="outline" disabled={deleteBusy} onClick={() => { setDeleting(null); setDeleteError(null); }}>{copy('cancel')}</Button>
           <Button variant="destructive" disabled={deleteBusy || conflict} onClick={() => { void remove(); }}>{copy(deleteBusy ? 'deleting' : 'delete')}</Button>

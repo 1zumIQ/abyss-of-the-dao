@@ -66,9 +66,9 @@ export function PublisherList({
         <div className="c-rowlist">
           {publishers.items.map((publisher) => (
             <div className="c-rowlist__row" key={publisher.publisherId}>
-              <div className="c-admin-row__main">
-                <div className="c-admin-row__title">
-                  <h3 className="c-admin-row__name">{publisher.displayName}</h3>
+              <div className="c-rowlist__main">
+                <div className="c-rowlist__title">
+                  <h3 className="c-rowlist__name">{publisher.displayName}</h3>
                   <Badge variant={publisher.status === 'banned' ? 'destructive' : 'secondary'}>
                     {statusLabel(publisher.status, locale)}
                   </Badge>
@@ -78,7 +78,7 @@ export function PublisherList({
                     </Badge>
                   ))}
                 </div>
-                <p className="c-admin-row__id">
+                <p className="c-rowlist__id">
                   @{publisher.username} · <span className="c-mono">{publisher.publisherId}</span>
                 </p>
                 <dl className="c-admin-facts">
@@ -100,7 +100,7 @@ export function PublisherList({
                   </div>
                 </dl>
               </div>
-              <div className="c-admin-row__actions">
+              <div className="c-rowlist__actions">
                 <Button asChild variant="outline">
                   <NavigationLink href={publisherAdministrationDetailRoute(publisher.publisherId)}>
                     {translateCopy("viewDetails")}</NavigationLink>

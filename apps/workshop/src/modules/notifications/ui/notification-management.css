@@ -1,72 +1,5 @@
-.c-notification-management {
-  display: grid;
-  gap: var(--space-5);
-  min-width: 0;
-}
-
-.c-notification-management__toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  flex-wrap: wrap;
-}
-
-.c-notification-management__toolbar h2 {
-  font-size: var(--text-lg);
-  font-weight: 650;
-  margin: 0 0 var(--space-1);
-}
-
-.c-notification-management__toolbar p {
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  margin: 0;
-}
-
-.c-notification-management__actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-wrap: wrap;
-}
-
-.c-notification-management__notice,
-.c-notification-management__error {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-  font-size: var(--text-sm);
-}
-
-.c-notification-management__error,
-.c-notification-management__delete {
-  color: var(--error);
-}
-
-.c-notification-management__list {
-  display: grid;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-  background: var(--panel);
-}
-
-.c-notification-management__row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  padding: clamp(1rem, 2.5vw, 1.5rem);
-}
-
-.c-notification-management__row + .c-notification-management__row {
-  border-top: 1px solid var(--border);
-}
+/* Notification administration reuses page, section, row-list, empty-state, notice and
+   pagination primitives; this file adds only the audience avatar and delete dialog. */
 
 .c-notification-management__avatar {
   display: grid;
@@ -81,61 +14,6 @@
 .c-notification-management__avatar svg {
   width: 1.25rem;
   height: 1.25rem;
-}
-
-.c-notification-management__content {
-  min-width: 0;
-  flex: 1;
-}
-
-.c-notification-management__audience {
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-}
-
-.c-notification-management__content h3 {
-  margin: var(--space-1) 0 0;
-  overflow-wrap: anywhere;
-  font-size: var(--text-md);
-  font-weight: 600;
-  line-height: 1.5;
-}
-
-.c-notification-management__empty {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-3);
-  text-align: center;
-  padding: clamp(2rem, 8vh, 5rem) var(--space-5);
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-}
-
-.c-notification-management__empty > svg {
-  width: 2rem;
-  height: 2rem;
-  color: var(--text-faint);
-  margin-bottom: var(--space-2);
-}
-
-.c-notification-management__empty h3,
-.c-notification-management__empty p {
-  margin: 0;
-}
-
-.c-notification-management__empty p {
-  max-width: 28rem;
-  color: var(--text-muted);
-}
-
-.c-notification-management__pagination {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
 }
 
 .c-notification-management__dialog {
@@ -153,18 +31,9 @@
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 40rem) {
-  .c-notification-management__row {
-    flex-wrap: wrap;
-    gap: var(--space-3);
-  }
-
-  .c-notification-management__row > .c-notification-management__actions {
-    flex-basis: 100%;
-    justify-content: flex-end;
-  }
-
-  .c-notification-management__pagination {
-    flex-wrap: wrap;
-  }
+.c-notification-management__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }

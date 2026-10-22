@@ -5,6 +5,7 @@ import { messages } from '@/modules/authoring/ui/editor/messages';
 
 
 import { Badge } from '@daoyuan/ui/badge';
+import { severityBadgeVariant } from '@/modules/shell/static-ui';
 import { Button } from '@daoyuan/ui/button';
 import { useMemo, useState } from 'react';
 
@@ -113,7 +114,7 @@ function IssueRow({ draftId, issue }: { draftId: string; issue: AuthoringIssue }
   return (
     <li className="c-ed-issues__item" data-issue-code={issue.code}>
       <div className="c-ed-issues__meta">
-        <Badge variant={issue.severity === 'error' ? 'destructive' : 'outline'}>
+        <Badge variant={severityBadgeVariant(issue.severity)}>
           {SEVERITY_COPY[issue.severity]}
         </Badge>
         {issue.source === 'review' ? <Badge variant="outline">{translateCopy("issuerow.manualReview")}</Badge> : null}

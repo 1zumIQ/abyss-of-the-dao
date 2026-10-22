@@ -67,6 +67,7 @@
     "./toast.css": "./src/styles/toast.css",
     "./toggle": "./src/components/toggle.tsx",
     "./toggle-group": "./src/components/toggle-group.tsx",
+    "./tailwind-theme.css": "./src/styles/tailwind-theme.css",
     "./tokens.css": "./src/styles/tokens.css",
     "./topbar": "./src/components/topbar.tsx",
     "./topbar.css": "./src/styles/topbar.css",
