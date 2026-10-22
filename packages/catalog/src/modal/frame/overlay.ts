@@ -30,6 +30,17 @@ export function useModalFrameOverlay(
 }
 
 /**
+ * Register an overlay with the enclosing ModalFrame when there is one.
+ * Components that also render outside modals own their keyboard behavior and
+ * use this so a parent frame neither reclaims their focus nor closes on Escape.
+ */
+export function useOptionalModalFrameOverlay(
+  registration: ModalFrameOverlayRegistration | null,
+): void {
+  useOverlayRegistration(useContext(ModalFrameOverlayContext), registration);
+}
+
+/**
  * The enclosing ModalFrame's overlay registrar, or null outside a frame. For
  * overlays opened imperatively, where render-driven registration would
  * re-render their owner.
