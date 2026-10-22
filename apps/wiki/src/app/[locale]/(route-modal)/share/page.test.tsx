@@ -7,6 +7,8 @@ import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
 import { ToastProvider } from '@daoyuan/ui/toast';
+import type { Locale } from '@daoyuan/i18n/core';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
 import { TestNotificationProvider } from '@/tooling/testing/notification-provider';
 import SharePage, { dynamic, generateMetadata, revalidate } from './page';
@@ -35,9 +37,10 @@ vi.mock('@/modules/catalog/sharing/server', async () => {
   };
 });
 
-function renderSharePage(node: React.ReactNode) {
+function renderSharePage(node: React.ReactNode, locale: Locale = 'en') {
   return renderWithProviders(node, {
     providers: [
+      provider(LocaleProvider, { initialLocale: locale }),
       provider(TestNotificationProvider),
       provider(ToastProvider),
       provider(UserPreferencesProvider, { initialVersion: 'v51' }),
@@ -147,7 +150,7 @@ describe('/share page', () => {
   it.each([
     ['en', 'This share link has expired'],
     ['zh', '这个分享链接已过期'],
-  ])('renders a %s expired-share toast without opening a modal', async (locale, toast) => {
+  ] as const)('renders a %s expired-share toast without opening a modal', async (locale, toast) => {
     mockResolveCachedDirectShareLanding.mockResolvedValueOnce({
       kind: 'expired',
       backgroundVersion: 'v51',
@@ -161,9 +164,9 @@ describe('/share page', () => {
     renderSharePage(await SharePage({
       params: Promise.resolve({ locale }),
       searchParams: Promise.resolve({ name: '林若悠', version: 'v49' }),
-    }));
+    }), locale);
 
-    expect(await screen.findByText("Daoyuan character catalog")).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
     expect(await screen.findByRole('alert')).toHaveTextContent(toast);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });

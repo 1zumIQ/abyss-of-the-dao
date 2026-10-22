@@ -16,11 +16,37 @@ async function openFixture(page: Page, theme = 'dark') {
   await page.evaluate(() => document.fonts.ready);
 }
 
-function notification(page: Page, name: string) {
-  const viewport = page.getByRole('region', { name: 'Notifications', exact: true });
+function notification(page: Page, name: string, regionName = 'Notifications') {
+  const viewport = page.getByRole('region', { name: regionName, exact: true });
   const options = { name, exact: true, includeHidden: true };
   return viewport.getByRole('dialog', options).or(viewport.getByRole('alertdialog', options));
 }
+
+test('existing toast content and actions follow language changes', async ({ page }) => {
+  await openFixture(page);
+  await page.getByRole('button', { name: 'Show directory failure', exact: true }).click();
+  await expect(notification(page, 'Directory connection failed')).toBeVisible();
+  await page.getByRole('button', { name: '中文', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Toast 预览' })).toBeVisible();
+  const failed = notification(page, '目录连接失败', '通知');
+  await expect(failed).toBeVisible();
+  await expect(failed).toContainText('请检查网络连接后重试。安装调整已暂停。');
+  await expect(failed.getByRole('button', { name: '复制报错', exact: true, includeHidden: true })).toBeVisible();
+  await expect(failed.getByRole('button', { name: '关闭', exact: true, includeHidden: true })).toBeVisible();
+  await failed.getByRole('button', { name: '重试公共目录', exact: true, includeHidden: true }).click();
+  await expect(notification(page, '目录连接已恢复。', '通知')).toBeVisible();
+  await page.getByRole('button', { name: 'English', exact: true }).click();
+  const restored = notification(page, 'Directory connection restored.');
+  await expect(restored).toBeVisible();
+  await restored.getByRole('button', { name: 'Close', exact: true, includeHidden: true }).click();
+
+  await page.getByRole('button', { name: 'Show notification dismissal', exact: true }).click();
+  await page.getByRole('button', { name: '中文', exact: true }).click();
+  const dismissed = notification(page, '已隐藏通知。', '通知');
+  await expect(dismissed).toBeVisible();
+  await dismissed.getByRole('button', { name: '撤销', exact: true, includeHidden: true }).click();
+  await expect(notification(page, '已恢复通知。', '通知')).toBeVisible();
+});
 
 async function expectReachable(locator: Locator) {
   await expect(locator).toBeInViewport({ ratio: 1 });
@@ -52,7 +78,7 @@ for (const { label, viewport, theme } of [
   { label: 'desktop', viewport: { width: 1280, height: 900 }, theme: 'dark' },
   { label: 'mobile', viewport: { width: 390, height: 844 }, theme: 'light' },
 ]) {
-  test(`error toast actions remain usable without exposing diagnostics on ${label}`, async ({ page, context }) => {
+  test(`toast actions stay consistent and report completed interactions on ${label}`, async ({ page, context }) => {
     await page.setViewportSize(viewport);
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await openFixture(page, theme);
@@ -78,9 +104,23 @@ for (const { label, viewport, theme } of [
     await expect(copied).toBeVisible();
     await expectReachable(copied);
     await retry.click();
-    await expect(page.getByRole('status').filter({ hasText: 'Directory retries:' })).toHaveText('Directory retries: 1');
-    await toast.getByRole('button', { name: 'Close', exact: true, includeHidden: true }).click();
-    await expect(toast).toBeHidden();
+    const refreshed = notification(page, 'Directory connection restored.');
+    await expect(refreshed).toBeVisible();
+    await expect(toast).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Retry public directory', exact: true, includeHidden: true })).toHaveCount(0);
+    await refreshed.getByRole('button', { name: 'Close', exact: true, includeHidden: true }).click();
+    await expect(refreshed).toBeHidden();
+
+    await page.getByRole('button', { name: 'Show notification dismissal', exact: true }).click();
+    const dismissed = notification(page, 'Notification dismissed.');
+    const undo = dismissed.getByRole('button', { name: 'Undo', exact: true, includeHidden: true });
+    await expectReachable(undo);
+    const undoBox = await undo.boundingBox();
+    expect(undoBox!.height, `${label} undo shares the copy and retry control height`).toBe(copyBox!.height);
+    await undo.click();
+    await expect(notification(page, 'Notification restored.')).toBeVisible();
+    await expect(dismissed).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Undo', exact: true, includeHidden: true })).toHaveCount(0);
   });
 }
 
