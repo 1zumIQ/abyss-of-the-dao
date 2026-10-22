@@ -1875,7 +1875,7 @@ describe('Workshop preview client session', () => {
         expect(fake.isTerminated()).toBe(true);
       } finally {
         session.dispose();
-        setWorkshopClientRemoteReporter({ reportFailure: () => undefined, reportWatermark: () => undefined });
+        setWorkshopClientRemoteReporter({ reportFailure: async () => false, reportWatermark: () => undefined });
       }
     },
   );
