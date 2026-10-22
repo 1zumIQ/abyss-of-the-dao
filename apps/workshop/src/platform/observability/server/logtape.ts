@@ -7,7 +7,7 @@ import {
   type Sink,
 } from '@logtape/logtape';
 import { getSentrySink, type SentryNamespace } from '@logtape/sentry';
-import { serializeFailure } from '@daoyuan/monitoring/failure-phase';
+import { serializeFailure, serializeFailureOrigin } from '@daoyuan/monitoring/failure-phase';
 
 import {
   createSanitizedWorkshopFailure,
@@ -111,6 +111,7 @@ function sanitizeSentryRecord(record: LogRecord): LogRecord | null {
       && parsed.data.operation === 'handle_next_request'
     )) return null;
     const exception = record.properties.exception;
+    const failureOrigin = serializeFailureOrigin(exception);
     return Object.freeze({
       category: [...FAILURE_CATEGORY, parsed.data.subsystem],
       level: record.level,
@@ -120,6 +121,7 @@ function sanitizeSentryRecord(record: LogRecord): LogRecord | null {
       properties: {
         failure: parsed.data,
         ...(exception === undefined ? {} : { exception }),
+        ...(failureOrigin === undefined ? {} : { failureOrigin }),
       },
     });
   } catch {

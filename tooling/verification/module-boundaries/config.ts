@@ -2048,6 +2048,7 @@ const monitoringAllowedEdges: AllowedEntryEdge[] = [
   { from: 'monitoring.failure-phase', to: 'monitoring.tracing' },
   { from: 'monitoring.tracing', to: 'monitoring.redaction' },
   { from: 'monitoring.sentry', to: 'monitoring.redaction' },
+  { from: 'monitoring.sentry-error-data', to: 'monitoring.redaction' },
   { from: 'monitoring.sentry-error-data', to: 'monitoring.sentry' },
   { from: 'monitoring.cloudflare-sentry', to: 'monitoring.sentry-error-data' },
   { from: 'monitoring.browser-sentry', to: 'monitoring.sentry-error-data' },
