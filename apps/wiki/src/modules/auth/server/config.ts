@@ -9,7 +9,6 @@ import {
   type DiscordOAuthRuntimeConfig,
 } from '@/modules/auth/config';
 
-export type { AuthEnvironment } from '@/modules/auth/config';
 export type {
   AuthSessionRuntimeConfig,
   DpopConsumerRuntimeConfig,

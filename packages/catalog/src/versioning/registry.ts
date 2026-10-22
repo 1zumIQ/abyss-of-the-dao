@@ -28,9 +28,6 @@ export const REGISTERED_VERSION_KEYS = Object.freeze(
   CATALOG_VERSION_REGISTRY.map(({ key }) => key),
 ) as readonly RegisteredVersionKey[];
 
-/** Compatibility name for build-time consumers. Prefer REGISTERED_VERSION_KEYS. */
-export const CONCRETE_VERSION_KEYS = REGISTERED_VERSION_KEYS;
-
 const REGISTRY_BY_KEY = new Map(
   CATALOG_VERSION_REGISTRY.map((registration) => [registration.key, registration]),
 );

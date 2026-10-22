@@ -75,7 +75,7 @@ export type AuthSettingsDialogRenderProps = AuthLoginDialogRenderProps & {
   onLogout(): void;
 };
 
-export type AuthPromptDialogRenderProps = AuthLoginDialogRenderProps & {
+type AuthPromptDialogRenderProps = AuthLoginDialogRenderProps & {
   state: AuthPromptState;
   consumerPolicyId?: ConsumerPolicyId;
   onOpenChange(open: boolean): void;

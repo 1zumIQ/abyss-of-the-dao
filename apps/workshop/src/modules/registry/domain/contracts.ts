@@ -554,6 +554,7 @@ export const publicReleaseOverviewSchemaV2 = publicReleaseOverviewSchemaV1.safeE
 });
 
 const publicExactReleaseDetailSchemaV1 = publicReleaseOverviewSchemaV1;
+/** @alias An exact release detail shares the release overview shape. */
 export const publicExactReleaseDetailSchemaV2 = publicReleaseOverviewSchemaV2;
 
 const exactReleaseDetailResponseEnvelopeSchemaV1 = createEnvelopeSchema(

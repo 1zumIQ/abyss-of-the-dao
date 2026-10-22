@@ -20,7 +20,7 @@ import type {
 } from '../external-attempt-repository';
 
 const EXTERNAL_ATTEMPT_REDIS_DEADLINE_MS = 2_000;
-export const EXTERNAL_EMBED_ATTEMPT_SCHEMA_VERSION = 2 as const;
+const EXTERNAL_EMBED_ATTEMPT_SCHEMA_VERSION = 2 as const;
 
 const secretDigestSchema = z.string().regex(/^[a-f0-9]{64}$/u);
 const completionSchema = z.discriminatedUnion('ok', [
@@ -70,7 +70,7 @@ redis.call('SET', KEYS[1], cjson.encode(next_value), 'KEEPTTL')
 return data.legalVersion
 `;
 
-export const COMPLETE_EXTERNAL_EMBED_ATTEMPT_SCRIPT = `
+const COMPLETE_EXTERNAL_EMBED_ATTEMPT_SCRIPT = `
 local raw = redis.call('GET', KEYS[1])
 if not raw then return 0 end
 local decoded_ok, envelope = pcall(cjson.decode, raw)

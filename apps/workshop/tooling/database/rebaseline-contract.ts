@@ -114,7 +114,7 @@ export function createWorkshopRebaselineFailureBoundaries(
   ]);
 }
 
-export type WorkshopRebaselineMode = 'apply' | 'dry-run';
+type WorkshopRebaselineMode = 'apply' | 'dry-run';
 
 export type WorkshopRebaselineCommand = Readonly<{
   mode: WorkshopRebaselineMode;
@@ -122,14 +122,14 @@ export type WorkshopRebaselineCommand = Readonly<{
   allowRegistryUnready: boolean;
 }>;
 
-export type WorkshopRebaselineLineage =
+type WorkshopRebaselineLineage =
   | 'current-target'
   | 'empty-reset-checkpoint'
   | 'reset-source'
   | 'target-prefix-checkpoint'
   | 'unknown';
 
-export type WorkshopRebaselineOperationalState =
+type WorkshopRebaselineOperationalState =
   | 'complete'
   | 'database-baseline-complete'
   | 'database-reset-checkpoint'
@@ -138,7 +138,7 @@ export type WorkshopRebaselineOperationalState =
   | 'purge-in-progress'
   | 'unsafe';
 
-export type WorkshopRebaselineDisposition =
+type WorkshopRebaselineDisposition =
   | 'blocked'
   | 'idempotent-verify-only'
   | 'rebaseline-plan-ready';

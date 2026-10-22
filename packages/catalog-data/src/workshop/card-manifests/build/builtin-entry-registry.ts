@@ -314,7 +314,7 @@ export const builtinEntryRegistrySchemaV2 = z.strictObject({
 
 export type CardManifestCoreVersion = z.infer<typeof coreVersionSchema>;
 export type V1CardComponentId = z.infer<typeof v1CardComponentIdSchema>;
-export type BuiltinEntryRegistryV2 = z.infer<typeof builtinEntryRegistrySchemaV2>;
+type BuiltinEntryRegistryV2 = z.infer<typeof builtinEntryRegistrySchemaV2>;
 export type ReviewedBuiltinEntry = BuiltinEntryRegistryV2['entries'][number];
 export type ReviewedBuiltinEntryBinding = ReviewedBuiltinEntry['bindings'][number];
 

@@ -5,7 +5,6 @@ import {
 } from '@/modules/catalog/modal/contracts';
 
 export {
-  buildModalRoutePushPath,
   cleanModalRoutePath,
   resolveModalRoute,
 } from '@/modules/catalog/modal/contracts';
@@ -13,7 +12,6 @@ export {
   isRootModalSlotPath,
   parseCanonicalModalRoute,
   rootModalSlotPath,
-  type CanonicalModalRoute,
 } from './canonical-modal-route';
 
 export function resolveModalRoutePrefetchHref(path: string): import('next').Route {

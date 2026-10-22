@@ -21,9 +21,6 @@ import {
   releasePublicationIdSchema,
   releasePublicationStatusSchema,
 } from '@/modules/publication/domain/release-publication';
-import {
-  releasePublicationInputDataSchemaV1,
-} from '@/modules/publication/domain/release-publication-input';
 import { prePublicationCandidateResolutionSchemaV1 } from '@/modules/resolution/domain';
 import {
   passingValidationExecutionReportSchemaV1,
@@ -46,8 +43,6 @@ export const reviewSubmissionIdSchema = z.uuidv7();
 const reviewDecisionIdSchema = z.uuidv7();
 
 export {
-  releasePublicationIdSchema,
-  releasePublicationInputDataSchemaV1,
   releasePublicationStatusSchema,
 };
 
@@ -374,12 +369,6 @@ export type ReviewDecisionDetailsDataV1 = z.infer<
   typeof reviewDecisionDetailsDataSchemaV1
 >;
 export type ReviewDecisionReadModelV1 = z.infer<typeof reviewDecisionReadModelSchemaV1>;
-export type {
-  ReleasePublicationInputDataV1,
-} from '@/modules/publication/domain/release-publication-input';
-export type {
-  ReleasePublicationStatus,
-} from '@/modules/publication/domain/release-publication';
 export type ListReviewQueueQueryV1 = z.infer<typeof listReviewQueueQuerySchemaV1>;
 export type ReviewQueueItemV1 = z.infer<typeof reviewQueueItemSchemaV1>;
 export type ReviewQueueReadModelV1 = z.infer<typeof reviewQueueReadModelSchemaV1>;

@@ -1,33 +1,26 @@
-import type { CharacterImageSize } from '@daoyuan/catalog/character/domain';
 import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 
 export {
   resolveModalCharacterSequence,
   type ModalCharacterSequenceEntry,
-  type ResolvedModalCharacterSequence,
 } from './character-sequence';
 export {
-  buildModalRoutePushPath,
   cleanModalRoutePath,
   decodeInternalRoutePath,
-  INTERNAL_ROUTE_PATH_STORAGE_SCHEMA_VERSION,
   internalRoutePathSchema,
   internalRoutePathStorageCodec,
   parseModalRoutePath,
   resolveModalRoute,
-  type ModalRoutePathParts,
 } from './route-path';
 
-export type ModalImageSize = CharacterImageSize;
-
-export type CharacterModalTarget = {
+type CharacterModalTarget = {
   kind: 'character';
   version: VersionKey;
   name: string;
 };
 
-export type LoreModalTarget = {
+type LoreModalTarget = {
   kind: 'lore';
   version: VersionKey;
   entry: Pick<LoreRecord, 'id' | 'category' | 'title'>;

@@ -75,7 +75,7 @@ const preferencesUiClientReferenceExpectations = [
   },
 ] as const;
 
-export type WikiRouteRuntimeMeasurement = Readonly<{
+type WikiRouteRuntimeMeasurement = Readonly<{
   pathname: string;
   initialChunkCount: number;
   /** Static source reachability from emitted client entries, not tree-shaken byte size. */

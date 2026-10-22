@@ -7,8 +7,6 @@ import type { WorkshopRuntimeDatabaseConfig } from '@/platform/database/contract
 
 export {
   WorkshopDatabaseConfigurationError,
-  type WorkshopDatabaseConfigurationVariable,
-  type WorkshopDatabaseEnvironment,
   type WorkshopRuntimeDatabaseConfig,
 } from '@/platform/database/contract';
 

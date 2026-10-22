@@ -46,7 +46,7 @@ export {
   type WorkshopRegistrySnapshotFailureReason,
 } from './snapshot-failure';
 
-export type WorkshopRegistrySnapshotIdentity = Readonly<{
+type WorkshopRegistrySnapshotIdentity = Readonly<{
   trustDomain: RegistryTrustDomain;
   generation: string;
   indexSha256: string;
