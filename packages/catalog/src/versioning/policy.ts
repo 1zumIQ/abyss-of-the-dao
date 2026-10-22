@@ -27,8 +27,6 @@ export const PUBLISHED_CORE_VERSIONS = Object.freeze(
     (version) => getCatalogVersionRegistration(version).coreVersion as PublishedCoreVersion,
   ),
 ) as readonly PublishedCoreVersion[];
-/** Compatibility name for public Catalog consumers. Prefer PUBLISHED_VERSION_KEYS. */
-export const VERSION_KEYS = PUBLISHED_VERSION_KEYS;
 
 function deriveVersionSelectorOrder<const Key extends string>(
   published: readonly Key[],

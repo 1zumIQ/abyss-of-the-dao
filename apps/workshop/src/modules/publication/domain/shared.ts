@@ -19,7 +19,6 @@ import {
 
 export {
   packageReleaseIdSchema,
-  type PackageReleaseId,
 } from '@/modules/content/domain/release-identity';
 
 const PublicationFailureSchemaVersion = 1 as const;
@@ -211,7 +210,7 @@ export function publicationDownloadUrlMatchesObjectUrl(
     && parsedDownloadUrl.pathname === parsedUrl.pathname;
 }
 
-export function releaseObjectPrefix(
+function releaseObjectPrefix(
   packageRecordId: string,
   version: string,
 ): string {

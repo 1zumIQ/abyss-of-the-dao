@@ -9,7 +9,7 @@ import { z } from 'zod';
 
 const PUBLIC_APPLAUSE_CHARACTER_REGISTRY_SCHEMA_VERSION = 2 as const;
 
-export type ApplauseRegistryEntry = ApplauseCharacterIdentity;
+type ApplauseRegistryEntry = ApplauseCharacterIdentity;
 export type ApplauseRegistry = {
   characters: ApplauseRegistryEntry[];
 };

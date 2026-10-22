@@ -25,7 +25,7 @@ import type {
 import type { RegistryPublicationPersistence } from './persistence';
 import type { RegistryReleaseDocumentPublicationPort } from './release-document-projector';
 
-export type RegistryPublicationCardManifestLoader = () => Promise<readonly unknown[]>;
+type RegistryPublicationCardManifestLoader = () => Promise<readonly unknown[]>;
 
 export type WorkshopRegistryPublicationBusinessPort =
 RegistryReleaseDocumentPublicationPort & Readonly<{

@@ -46,7 +46,7 @@ export type ConsumerRegistryStatusProps = Readonly<{
  * Registry presentation owns layout and projection state. Feature-specific
  * behavior is supplied by the app composition layer as stable component slots.
  */
-export type ConsumerRegistryActionSlots = Readonly<{
+type ConsumerRegistryActionSlots = Readonly<{
   /** Card actions: primary install action, version pin, and secondary actions. */
   DirectoryPackageAction: ComponentType<ConsumerDirectoryPackageActionProps>;
   /** Installation status beneath the card actions; shares command state with them. */

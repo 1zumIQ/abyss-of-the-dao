@@ -154,7 +154,7 @@ function releaseDescription(editor: WorkshopAuthoringEditorReadModelV1, locale: 
 }
 
 /* Publication pipeline: validation → review → publication. */
-export type ReleasePipelineStepState = 'done' | 'current' | 'failed' | 'pending';
+type ReleasePipelineStepState = 'done' | 'current' | 'failed' | 'pending';
 
 export interface ReleasePipelineStep {
   readonly id: 'validation' | 'review' | 'publish';

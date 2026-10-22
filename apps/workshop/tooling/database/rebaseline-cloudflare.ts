@@ -331,7 +331,7 @@ const wranglerSchema = z.object({
   }),
 }).passthrough();
 
-export type WorkshopRebaselineCloudflareQueueContract = Readonly<{
+type WorkshopRebaselineCloudflareQueueContract = Readonly<{
   bindingName: string;
   queueName: string;
   deadLetterQueueName: string;

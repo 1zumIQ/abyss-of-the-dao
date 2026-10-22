@@ -7,7 +7,6 @@ import type {
 } from './rebaseline-cloudflare';
 import type {
   WorkshopRebaselineCommand,
-  WorkshopRebaselineEnvironment,
   WorkshopRebaselineTarget,
 } from './rebaseline-contract';
 import { withWorkshopRebaselineTransaction } from './rebaseline-transaction';
@@ -72,7 +71,7 @@ const inventorySchema = z.object({
 });
 const operationSchema = z.literal('destructive-reset');
 
-export const workshopRebaselineControlPhaseSchema = z.enum([
+const workshopRebaselineControlPhaseSchema = z.enum([
   'preparing-fence',
   'fenced',
   'r2-empty',
@@ -86,7 +85,7 @@ export type WorkshopRebaselineControlPhase = z.infer<
   typeof workshopRebaselineControlPhaseSchema
 >;
 
-export const workshopRebaselineControlSchemaV2 = z.object({
+const workshopRebaselineControlSchemaV2 = z.object({
   schemaVersion: z.literal(2),
   operationId: z.uuid(),
   operation: operationSchema,
@@ -331,10 +330,4 @@ export async function dropWorkshopRebaselineControlState(
   session: WorkshopRebaselineControlSession,
 ): Promise<void> {
   await session.query('DROP SCHEMA workshop_rebaseline CASCADE');
-}
-
-export function rebaselineControlEnvironment(
-  control: WorkshopRebaselineControl,
-): WorkshopRebaselineEnvironment {
-  return control.environment;
 }

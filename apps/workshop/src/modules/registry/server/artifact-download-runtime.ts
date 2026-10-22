@@ -11,8 +11,6 @@ export {
 } from './artifact-consumer-dpop';
 export {
   createRedisArtifactDownloadAuthority,
-  createUpstashArtifactRedisBoundary,
-  readArtifactRedisConfig,
   type ArtifactConsumerLimiter,
   type ArtifactDownloadCountAuthority,
 } from './artifact-download-metrics';

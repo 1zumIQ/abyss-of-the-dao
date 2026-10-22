@@ -1,7 +1,4 @@
 export {
-  FORTUNE_DESCRIPTIONS_SCHEMA_VERSION,
-  MODAL_CHARACTER_ASSET_SCHEMA_VERSION,
-  MODAL_LINKS_ASSET_SCHEMA_VERSION,
   MODAL_ASSETS_MANIFEST_SCHEMA_VERSION,
   fortuneDescriptionsCodec,
   fortuneDescriptionsPath,
@@ -10,10 +7,8 @@ export {
   modalLinksAssetCodec,
   modalLinksAssetPath,
   modalAssetsManifestSchema,
-  wikiCatalogAssetReferenceSchema,
   WIKI_CATALOG_PROJECTION_REVISION_HEADER,
   WIKI_CATALOG_RESPONSE_MAX_BYTES,
-  type FortuneDescriptionEntry,
   type FortuneDescriptionsData,
   type ModalCharacterAssetData,
   type ModalLinksAssetData,

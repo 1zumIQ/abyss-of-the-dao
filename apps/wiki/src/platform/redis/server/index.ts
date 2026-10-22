@@ -2,25 +2,17 @@ import 'server-only';
 
 export {
   readRedisRestConfig,
-  RedisRestConfigError,
-  type RedisRestConfig,
 } from './config';
 export type { RedisHashStore } from './contracts/redis-hash-store';
 export type {
   RedisScriptExecutor,
   RedisScriptRunner,
 } from './contracts/redis-script-runner';
-export type { RedisExpiry, RedisStringStore } from './contracts/redis-string-store';
-export {
-  createRedisOperationDeadline,
-  type RedisOperationDeadline,
-} from './operation-deadline';
+export type { RedisStringStore } from './contracts/redis-string-store';
 export type { RedisStore } from './redis-store';
 export {
   createUpstashRedisStore,
   createUpstashRedisStoreFromClient,
   createWikiRedisStore,
   probeUpstashRedisReadiness,
-  probeUpstashRedisReadinessFromClient,
-  type UpstashRedisStoreConfig,
 } from './upstash/redis-store';

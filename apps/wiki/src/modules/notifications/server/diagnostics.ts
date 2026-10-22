@@ -21,7 +21,7 @@ type NotificationFailureTarget = Readonly<{
   workload?: Readonly<Record<string, number>>;
 }>;
 
-export type NotificationFailureLog = Partial<FailurePhase> & Partial<RuntimeFailureFacts> & NotificationFailureTarget & Readonly<{
+type NotificationFailureLog = Partial<FailurePhase> & Partial<RuntimeFailureFacts> & NotificationFailureTarget & Readonly<{
   event: 'notification_failure';
   surface: NotificationFailureSurface;
   /** Fixed operation label. */

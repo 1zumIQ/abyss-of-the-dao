@@ -52,7 +52,7 @@ export type FrozenWorkshopMigrationLineage = Readonly<{
   plan: WorkshopMigrationPlan;
 }>;
 
-export type CurrentLineageCatalogEvidence = Readonly<{
+type CurrentLineageCatalogEvidence = Readonly<{
   migrationCount: number;
   firstApplyCount: number;
   secondApplyCount: number;

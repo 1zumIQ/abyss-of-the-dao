@@ -13,7 +13,7 @@ const genderSymbols: Record<string, string> = {
   双性: '⚥',
 };
 
-export function characterGenderSymbolFor(gender: DisplayGender): string {
+function characterGenderSymbolFor(gender: DisplayGender): string {
   return genderSymbols[gender] ?? '?';
 }
 
