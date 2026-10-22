@@ -303,11 +303,15 @@ export function AssetStylesWorkspace({
   const [loadedStyle, setLoadedStyle] = useState(selectedStyle);
   const [loadingStyle, setLoadingStyle] = useState(false);
   const [workspaceMessage, setWorkspaceMessage] = useState<FailureMessage | null>(null);
-  const renderedWorkspaceMessage = workspaceMessage === null
+  // Rename/delete failures stay inside the still-open dialog; they move to the workspace status once it closes.
+  const [assetDialogError, setAssetDialogError] = useState<FailureMessage | null>(null);
+  const presentMessage = (failure: FailureMessage | null) => failure === null
     ? null
-    : 'messageKey' in workspaceMessage
-      ? translateCopy(workspaceMessage.messageKey)
-      : presentWorkshopAuthoringFailure(workspaceMessage.error, translateCopy(workspaceMessage.fallbackKey), locale);
+    : 'messageKey' in failure
+      ? translateCopy(failure.messageKey)
+      : presentWorkshopAuthoringFailure(failure.error, translateCopy(failure.fallbackKey), locale);
+  const renderedWorkspaceMessage = presentMessage(workspaceMessage);
+  const renderedAssetDialogError = presentMessage(assetDialogError);
   const [pendingAction, setPendingAction] = useState<'upload' | 'asset' | 'style' | null>(null);
   const [renameTarget, setRenameTarget] = useState<WorkshopAuthoringAssetDescriptorV1 | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<WorkshopAuthoringAssetDescriptorV1 | null>(null);
@@ -439,11 +443,19 @@ export function AssetStylesWorkspace({
     }
   }
 
+  function closeAssetDialog() {
+    if (assetDialogError) setWorkspaceMessage(assetDialogError);
+    setAssetDialogError(null);
+    setRenameTarget(null);
+    setDeleteTarget(null);
+  }
+
   async function confirmRename(nextPath: string) {
     const target = renameTarget;
     if (!target || pendingAction) return;
     setPendingAction('asset');
     setWorkspaceMessage(null);
+    setAssetDialogError(null);
     try {
       await flushLoadedStyle();
       await assetController.structural(
@@ -458,7 +470,7 @@ export function AssetStylesWorkspace({
       );
       setRenameTarget(null);
     } catch (error) {
-      setWorkspaceMessage({ error, fallbackKey: "assetstylesworkspace.theImageCouldNotBeRenamed" });
+      setAssetDialogError({ error, fallbackKey: "assetstylesworkspace.theImageCouldNotBeRenamed" });
     } finally {
       setPendingAction(null);
     }
@@ -469,6 +481,7 @@ export function AssetStylesWorkspace({
     if (!target || pendingAction) return;
     setPendingAction('asset');
     setWorkspaceMessage(null);
+    setAssetDialogError(null);
     try {
       await flushLoadedStyle();
       await assetController.structural(
@@ -482,7 +495,7 @@ export function AssetStylesWorkspace({
       );
       setDeleteTarget(null);
     } catch (error) {
-      setWorkspaceMessage({ error, fallbackKey: "assetstylesworkspace.theImageCouldNotBeDeleted" });
+      setAssetDialogError({ error, fallbackKey: "assetstylesworkspace.theImageCouldNotBeDeleted" });
     } finally {
       setPendingAction(null);
     }
@@ -876,7 +889,7 @@ export function AssetStylesWorkspace({
       <PromptDialog
         open={renameTarget !== null}
         onOpenChange={(open) => {
-          if (!open && pendingAction !== 'asset') setRenameTarget(null);
+          if (!open && pendingAction !== 'asset') closeAssetDialog();
         }}
         title={renameTarget ? translateCopy("assetstylesworkspace.changeTheFilePathFor", { value1: String(renameTarget.label) }) : translateCopy("assetstylesworkspace.changeImageFilePath")}
         description={translateCopy("assetstylesworkspace.enterANewPathStartingWithAssetsAndEnding")}
@@ -885,6 +898,7 @@ export function AssetStylesWorkspace({
         initialValue={renameTarget?.path ?? ''}
         confirmLabel={translateCopy("assetcardcontent.changePath")}
         busy={pendingAction === 'asset'}
+        error={renderedAssetDialogError}
         validate={(value) => {
           const trimmed = value.trim();
           if (trimmed === renameTarget?.path) return translateCopy("assetstylesworkspace.thePathHasNotChanged");
@@ -895,13 +909,14 @@ export function AssetStylesWorkspace({
       <ConfirmDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => {
-          if (!open && pendingAction !== 'asset') setDeleteTarget(null);
+          if (!open && pendingAction !== 'asset') closeAssetDialog();
         }}
         title={deleteTarget ? translateCopy("assetstylesworkspace.deleteImage", { value1: String(deleteTarget.label) }) : translateCopy("deleteImage2")}
         description={translateCopy("assetstylesworkspace.referencesToThisImageInReadmeAndCssWill")}
         confirmLabel={translateCopy("assetcardcontent.delete")}
         destructive
         busy={pendingAction === 'asset'}
+        error={renderedAssetDialogError}
         onConfirm={() => void confirmDelete()}
       />
     </section>

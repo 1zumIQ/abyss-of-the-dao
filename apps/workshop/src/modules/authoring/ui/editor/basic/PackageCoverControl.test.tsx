@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 
 import type { DraftSaveMessage } from '../../failures';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
@@ -171,6 +171,37 @@ describe('PackageCoverControl', () => {
     const feedback = screen.getByRole('alert', { name: 'Work cover actions' });
     expect(feedback).toHaveTextContent(/could not confirm/);
     expect(feedback).not.toHaveTextContent(/Cover updated|preview refresh failed/);
+  });
+
+  it('shows a failed removal inside the open confirmation until retry succeeds', async () => {
+    mockedApi.deleteCover.mockRejectedValueOnce(new Error('Offline'));
+    render(<PackageCoverControl editable initial={assets(true)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove cover' }));
+
+    const confirmation = screen.getByRole('dialog', { name: 'Remove work cover?' });
+    expect(await within(confirmation).findByRole('alert')).toHaveTextContent('The cover could not be removed');
+    expect(within(confirmation).getByRole('button', { name: 'Remove cover' })).toBeEnabled();
+
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Remove cover' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(mockedApi.deleteCover).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('status', { name: 'Work cover actions' })).toHaveTextContent('Cover removed');
+  });
+
+  it('keeps a failed removal visible on the page after the confirmation is cancelled', async () => {
+    mockedApi.deleteCover.mockRejectedValue(new Error('Offline'));
+    render(<PackageCoverControl editable initial={assets(true)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove cover' }));
+    const confirmation = screen.getByRole('dialog', { name: 'Remove work cover?' });
+    await within(confirmation).findByRole('alert');
+
+    fireEvent.click(within(confirmation).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('alert', { name: 'Work cover actions' })).toHaveTextContent('The cover could not be removed');
   });
 
   it('previews privately without optimization and replaces or removes the same asset', async () => {

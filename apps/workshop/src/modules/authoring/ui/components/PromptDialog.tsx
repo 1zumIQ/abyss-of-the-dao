@@ -28,6 +28,8 @@ export interface PromptDialogProps {
   cancelLabel?: string;
   destructive?: boolean;
   busy?: boolean;
+  /** Failure of the confirmed action, shown inside the dialog so it can be read before retrying or cancelling. */
+  error?: string | null;
   label: string;
   placeholder?: string;
   maxLength?: number;
@@ -46,6 +48,7 @@ function PromptDialogContent({
   cancelLabel,
   destructive = false,
   busy = false,
+  error: actionError = null,
   label,
   placeholder,
   maxLength,
@@ -102,6 +105,9 @@ function PromptDialogContent({
             />
           </InputFeedback>
         </div>
+        {actionError ? (
+          <p className="m-0 text-sm text-destructive break-words [overflow-wrap:anywhere]" role="alert">{actionError}</p>
+        ) : null}
       </WorkshopOverlayBody>
       <WorkshopOverlayFooter>
         <WorkshopModalClose asChild>
