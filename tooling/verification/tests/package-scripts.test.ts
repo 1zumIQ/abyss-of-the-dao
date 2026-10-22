@@ -387,6 +387,7 @@ describe('monorepo operational safety', () => {
       inputs: expect.arrayContaining([
         '$TURBO_ROOT$/tooling/verification/module-boundaries/config.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/app-entries.ts',
+        '$TURBO_ROOT$/tooling/verification/module-boundaries/entry-selection.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/package-entries.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/resolver.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/eslint-plugin.mjs',
