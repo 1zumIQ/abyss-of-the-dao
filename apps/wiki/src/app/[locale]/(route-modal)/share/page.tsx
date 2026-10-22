@@ -32,9 +32,8 @@ export async function generateMetadata({ params, searchParams }: SharePageProps)
   return metadataFromShareLanding(result, canonicalPath, locale);
 }
 
-export default async function SharePage({ params, searchParams }: SharePageProps) {
+export default async function SharePage({ searchParams }: SharePageProps) {
   const { result } = await resolveSharePage(searchParams);
   if (result.kind === 'invalid') notFound();
-  const locale = parseLocale((await params).locale) ?? DEFAULT_LOCALE;
-  return ShareLandingBackground({ result, locale });
+  return ShareLandingBackground({ result });
 }

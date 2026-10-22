@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { defineMessages, translate, type Locale } from '@daoyuan/i18n/core';
+import { defineMessages, selectMessage, translate, type Locale } from '@daoyuan/i18n/core';
 import { VersionGallery } from '@/app/composition/VersionGallery';
 import { formatWikiTitle, WIKI_SITE_NAME } from '@/modules/catalog/publishing/metadata';
 import type { ShareLandingResult } from '@/modules/catalog/sharing/server';
@@ -64,12 +64,11 @@ export function metadataFromShareLanding(
   };
 }
 
-export async function ShareLandingBackground({ result, locale }: {
+export async function ShareLandingBackground({ result }: {
   result: Exclude<ShareLandingResult, { kind: 'invalid' }>;
-  locale: Locale;
 }) {
   const initialShareToastMessage = result.kind === 'expired'
-    ? translate(messages, locale, 'expiredToast')
+    ? selectMessage(messages, 'expiredToast')
     : undefined;
 
   return (
