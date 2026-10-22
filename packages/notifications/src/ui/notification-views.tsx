@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type RefObject, type TouchEvent } from 'react';
-import { ArrowLeft, Bell, ChevronLeft, ChevronRight, CircleAlert, LoaderCircle, RefreshCw, X } from 'lucide-react';
+import { ArrowLeft, Bell, ChevronLeft, ChevronRight, CircleAlert, LoaderCircle, RefreshCw, Undo2, X } from 'lucide-react';
 
-import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { selectMessage } from '@daoyuan/i18n/core';
+import { LocalizedMessage, useLocale, useTranslations } from '@daoyuan/i18n/react';
 import type {
   NotificationDetails,
   NotificationOptionImage,
@@ -204,16 +205,25 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
       const adjacent = client.items[index + 1] ?? client.items[index - 1];
       (adjacent ? itemButtons.current.get(adjacent.id) : content.current)?.focus();
     }
-    void client.dismiss(item).catch(() => showToast({ message: t('dismissFailed'), tone: 'error' }));
-    showToast({
-      message: t('dismissed'),
+    let closed = false;
+    const onDismiss = () => { closed = true; };
+    const toastId = showToast({
+      message: <LocalizedMessage message={selectMessage(notificationMessages, 'dismissed')} />,
       duration: 5_000,
+      onDismiss,
       action: {
-        label: t('undo'),
+        label: <><Undo2 aria-hidden="true" /><LocalizedMessage message={selectMessage(notificationMessages, 'undo')} /></>,
         onClick: () => {
-          void client.restore(item).catch(() => showToast({ message: t('restoreFailed'), tone: 'error' }));
+          showToast({ id: toastId, message: <LocalizedMessage message={selectMessage(notificationMessages, 'restoring')} />, persistent: true, onDismiss });
+          void client.restore(item).then(
+            () => { if (!closed) showToast({ id: toastId, message: <LocalizedMessage message={selectMessage(notificationMessages, 'restored')} />, tone: 'success' }); },
+            () => { if (!closed) showToast({ id: toastId, message: <LocalizedMessage message={selectMessage(notificationMessages, 'restoreFailed')} />, tone: 'error' }); },
+          );
         },
       },
+    });
+    void client.dismiss(item).catch(() => {
+      if (!closed) showToast({ id: toastId, message: <LocalizedMessage message={selectMessage(notificationMessages, 'dismissFailed')} />, tone: 'error', onDismiss });
     });
   }
 
@@ -259,7 +269,7 @@ export function NotificationListView({ client, itemButtons, onOpenDetail }: {
         </ul>
       ) : null}
       {client.hasMore || client.items.length > 0 ? (
-        <div ref={moreRef} className="c-notifications__more">
+        <div ref={moreRef} className={cn('c-notifications__more', !client.hasMore && 'c-notifications__more--end')}>
           {client.hasMore ? (
             <Button
               type="button"

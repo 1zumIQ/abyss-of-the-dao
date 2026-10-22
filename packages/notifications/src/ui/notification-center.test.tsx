@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useState, type ComponentProps } from 'react';
 import { Bell } from 'lucide-react';
 
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { ToastProvider } from '@daoyuan/ui/toast';
 
@@ -118,6 +120,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup();
+  setClientLocale('en');
   delete (globalThis as { BASE_UI_ANIMATIONS_DISABLED?: boolean }).BASE_UI_ANIMATIONS_DISABLED;
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -130,11 +134,15 @@ describe('Notification center', () => {
     const neighbor = details({ id: '88888888-8888-4888-8888-888888888888', title: 'Neighbor notice', polls: [], closesAt: null, unread: false });
     let hidden = false;
     let unread = true;
+    let finishRestore: () => void = () => { throw new Error('Restore has not started'); };
     vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
       if (url.endsWith('/dismiss')) {
         const { dismissed } = dismissNotificationCommandCodec.decodeJson(init.body as string).data;
         hidden = dismissed;
         unread = false;
+        if (!dismissed) return new Promise<Response>((resolve) => {
+          finishRestore = () => resolve(json(dismissNotificationResultCodec.encode({ id: target.id, dismissed })));
+        });
         return Promise.resolve(json(dismissNotificationResultCodec.encode({ id: target.id, dismissed })));
       }
       if (url.endsWith('/unread-count')) return Promise.resolve(json(notificationUnreadCountCodec.encode({ unreadCount: Number(unread) })));
@@ -154,11 +162,85 @@ describe('Notification center', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Neighbor notice/ }));
     expect(screen.queryByRole('button', { name: 'Back to notifications' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(screen.getByText('Restoring notification…')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    await waitFor(() => expect(hidden).toBe(false));
+    await act(async () => { finishRestore(); });
+    expect(await screen.findByText('Notification restored.')).toBeTruthy();
+    expect(screen.queryByText('Notification dismissed.')).toBeNull();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Notifications' }).getAttribute('aria-expanded')).toBe('false'));
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
     const restored = await screen.findByRole('button', { name: /^Dismissible notice/ });
     expect(within(restored).getByText('Read')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Notifications' })).toBeTruthy();
+  });
+
+  it('does not recreate a closed pending Undo toast when restoration fails', async () => {
+    const item = details({ title: 'Restorable notice', polls: [], closesAt: null });
+    let hidden = false;
+    let failRestore: (() => void) | undefined;
+    vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
+      if (url.endsWith('/dismiss')) {
+        const { dismissed } = dismissNotificationCommandCodec.decodeJson(init.body as string).data;
+        if (!dismissed) return new Promise<Response>((resolve) => {
+          failRestore = () => resolve(json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), 503));
+        });
+        hidden = true;
+        return Promise.resolve(json(dismissNotificationResultCodec.encode({ id: item.id, dismissed })));
+      }
+      if (url.endsWith('/unread-count')) return Promise.resolve(json(notificationUnreadCountCodec.encode({ unreadCount: hidden ? 0 : 1 })));
+      return Promise.resolve(json(notificationListCodec.encode({ ...list(item), dismissedIds: hidden ? [item.id] : [], items: hidden ? [] : list(item).items })));
+    }));
+    render(<Center />);
+    await connectFeeds();
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss notification: Restorable notice' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await waitFor(() => expect(failRestore).toBeDefined());
+    expect(screen.getByText('Restoring notification…')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await act(async () => { failRestore!(); });
+    expect(screen.queryByText('Restoring notification…')).toBeNull();
+    expect(screen.queryByText('Notification restored.')).toBeNull();
+    expect(screen.queryByText('Could not restore this notification.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it.each([false, true])('localizes an active dismissal and a pending Undo result (failed: %s)', async (failed) => {
+    const item = details({ title: 'Authored notification', polls: [], closesAt: null });
+    let hidden = false;
+    let finishRestore: (() => void) | undefined;
+    vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
+      if (url.endsWith('/dismiss')) {
+        const { dismissed } = dismissNotificationCommandCodec.decodeJson(init.body as string).data;
+        if (!dismissed) return new Promise<Response>((resolve) => {
+          finishRestore = () => resolve(failed
+            ? json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), 503)
+            : json(dismissNotificationResultCodec.encode({ id: item.id, dismissed })));
+        });
+        hidden = true;
+        return Promise.resolve(json(dismissNotificationResultCodec.encode({ id: item.id, dismissed })));
+      }
+      if (url.endsWith('/unread-count')) return Promise.resolve(json(notificationUnreadCountCodec.encode({ unreadCount: hidden ? 0 : 1 })));
+      return Promise.resolve(json(notificationListCodec.encode({ ...list(item), dismissedIds: hidden ? [item.id] : [], items: hidden ? [] : list(item).items })));
+    }));
+    render(<LocaleProvider initialLocale="en"><Center /></LocaleProvider>);
+    await connectFeeds();
+    fireEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Dismiss notification: Authored notification' }));
+    await screen.findByText('Notification dismissed.');
+    await act(() => setClientLocale('zh'));
+    expect(screen.getByText('已隐藏通知。')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '撤销' }));
+    await waitFor(() => expect(finishRestore).toBeDefined());
+    expect(screen.getByText('正在恢复通知…')).toBeTruthy();
+    await act(() => setClientLocale('en'));
+    expect(screen.getByText('Restoring notification…')).toBeTruthy();
+    await act(async () => { finishRestore!(); });
+    expect(await screen.findByText(failed ? 'Could not restore this notification.' : 'Notification restored.')).toBeTruthy();
+    await act(() => setClientLocale('zh'));
+    expect(screen.getByText(failed ? '未能恢复此通知。' : '已恢复通知。')).toBeTruthy();
+    expect(screen.queryByText('Restoring notification…')).toBeNull();
   });
 
   it('keeps open voting notifications visible until their deadline permits dismissing them', async () => {
@@ -446,7 +528,7 @@ describe('Notification center', () => {
     expect(TestSocket.connections.find((socket) => socket.url.pathname.includes('/detail/'))?.closed).toBe(true);
   });
 
-  it('toasts a new arrival and opens its detail from the toast action', async () => {
+  it('localizes a new arrival without changing its authored title and opens its detail from the toast action', async () => {
     const fresh = details({ id: '66666666-6666-4666-8666-666666666666', title: 'Fresh announcement' });
     let unread = 1;
     vi.stubGlobal('fetch', vi.fn((url: string) => {
@@ -460,7 +542,7 @@ describe('Notification center', () => {
       }
       return Promise.resolve(json(notificationDetailsCodec.encode(url.includes(fresh.id) ? fresh : details())));
     }));
-    render(<Center />);
+    render(<LocaleProvider initialLocale="en"><Center /></LocaleProvider>);
     await connectFeeds();
     await screen.findByRole('button', { name: 'Notifications, 1 unread' });
     // The baseline count resolves silently: pre-existing unread items are not arrivals.
@@ -468,6 +550,12 @@ describe('Notification center', () => {
     unread = 2;
     await act(() => TestSocket.connections[0].signal());
     await screen.findByText('Fresh announcement');
+    expect(screen.getByText('Site-wide · Voting open')).toBeTruthy();
+    await act(() => setClientLocale('zh'));
+    expect(screen.getByText('Fresh announcement')).toBeTruthy();
+    expect(screen.getByText('全站 · 投票进行中')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '查看' })).toBeTruthy();
+    await act(() => setClientLocale('en'));
     fireEvent.click(screen.getByRole('button', { name: 'View' }));
     await waitFor(() => expect(TestSocket.connections.some((socket) => socket.url.pathname.endsWith(`/detail/${fresh.id}`))).toBe(true));
     await act(() => TestSocket.connections.find((socket) => socket.url.pathname.endsWith(`/detail/${fresh.id}`))?.open());
@@ -490,7 +578,7 @@ describe('Notification center', () => {
       }
       return Promise.resolve(json(notificationDetailsCodec.encode(details())));
     }));
-    render(<Center />);
+    render(<LocaleProvider initialLocale="en"><Center /></LocaleProvider>);
     await connectFeeds();
     await screen.findByRole('button', { name: 'Notifications, 1 unread' });
     unread = 4;
@@ -500,6 +588,9 @@ describe('Notification center', () => {
     expect(screen.getAllByRole('button', { name: 'View' })).toHaveLength(2);
     expect(screen.getByText('Arrival 1')).toBeTruthy();
     expect(screen.queryByText('Arrival 3')).toBeNull();
+    await act(() => setClientLocale('zh'));
+    expect(screen.getByText('还有更多新通知')).toBeTruthy();
+    expect(screen.getAllByRole('dialog')).toHaveLength(3);
   });
 
   it('toasts each reminder stage once after an earlier stage has been read', async () => {
@@ -779,7 +870,7 @@ describe('Notification center', () => {
     await act(async () => finishPageOne?.());
     await screen.findByRole('button', { name: /^Older notice/ });
     // Both pages are in: the footer becomes the end-of-list note.
-    expect(await screen.findByText('You’re all caught up.')).toBeTruthy();
+    expect(await screen.findByText('No more notifications.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
     expect(fetcher.mock.calls.filter(([url]) => url.endsWith('?page=1'))).toHaveLength(1);
   });
@@ -803,10 +894,10 @@ describe('Notification center', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
     const loadMore = await screen.findByRole('button', { name: 'Load more' });
     expect(screen.queryByText('No notifications yet.')).toBeNull();
-    expect(screen.queryByText('You’re all caught up.')).toBeNull();
+    expect(screen.queryByText('No more notifications.')).toBeNull();
     fireEvent.click(loadMore);
     expect(await screen.findByRole('button', { name: /^Older visible notice/ })).toBeTruthy();
-    expect(await screen.findByText('You’re all caught up.')).toBeTruthy();
+    expect(await screen.findByText('No more notifications.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
   });
 
