@@ -8,6 +8,7 @@
   },
   "include": [
     "android-modal",
+    "change-surface",
     "module-boundaries",
     "performance",
     "tests",
