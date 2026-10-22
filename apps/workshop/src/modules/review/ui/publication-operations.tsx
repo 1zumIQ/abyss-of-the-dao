@@ -61,7 +61,10 @@ export function PublicationOperations({
                 <li className="c-rowlist__row" key={operation.releasePublicationId}>
                   <div className="c-review-row__main">
                     <div className="c-review-row__title">
-                      <h3 className="c-review-row__name">
+                      <h3
+                        className="c-review-row__name"
+                        title={`${operation.packageId}@${operation.version}`}
+                      >
                         {operation.packageId}@{operation.version}
                       </h3>
                       <Badge variant={presentation.variant}>{presentation.label}</Badge>
