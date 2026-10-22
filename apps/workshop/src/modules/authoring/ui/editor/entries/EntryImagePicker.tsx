@@ -84,6 +84,14 @@ export function EntryImagePicker({
   const typeaheadRef = useRef({ query: '', timestamp: 0 });
   const dropDepth = useRef(0);
   const mountedRef = useRef(true);
+  // Direct-drop uploads finish after later renders; apply them through the latest callbacks so edits made meanwhile survive.
+  const onChangeRef = useRef(onChange);
+  const onDirectUploadChangeRef = useRef(onDirectUploadChange);
+
+  useEffect(() => {
+    onChangeRef.current = onChange;
+    onDirectUploadChangeRef.current = onDirectUploadChange;
+  }, [onChange, onDirectUploadChange]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -125,8 +133,8 @@ export function EntryImagePicker({
         if (mountedRef.current) setDropProgress(nextProgress);
       });
       if (!mountedRef.current) return;
-      onChange(assetId);
-      await onDirectUploadChange?.();
+      onChangeRef.current(assetId);
+      await onDirectUploadChangeRef.current?.();
     } catch (error) {
       if (!mountedRef.current) return;
       setDropError({ error, fallbackKey: "entryimagepicker.imageUploadFailed" });
