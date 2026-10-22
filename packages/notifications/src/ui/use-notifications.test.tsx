@@ -267,6 +267,32 @@ describe('Notification query ownership', () => {
     expect(hook.result.current.items).toHaveLength(2);
   });
 
+  it('rereads a cached detail changed while closed when the same notification reopens', async () => {
+    let title = 'Original';
+    const fetcher = vi.fn((url: string) => Promise.resolve(url === detailPath
+      ? json(notificationDetailsCodec.encode(details({ title, unread: false })))
+      : response(url)));
+    vi.stubGlobal('fetch', fetcher);
+    const detailReads = () => fetcher.mock.calls.filter(([url]) => url === detailPath).length;
+    const hook = await mountReadyList();
+    hook.rerender({ listVisible: false, detailId: id });
+    await act(() => TestSocket.connections[2].open());
+    await waitFor(() => expect(hook.result.current.detail?.title).toBe('Original'));
+    expect(detailReads()).toBe(1);
+
+    hook.rerender({ listVisible: true, detailId: null });
+    title = 'Updated while closed';
+    await act(() => TestSocket.connections[1].signal());
+    expect(detailReads()).toBe(1);
+
+    hook.rerender({ listVisible: false, detailId: id });
+    expect(hook.result.current.detailLoading).toBe(true);
+    expect(detailReads()).toBe(1);
+    await act(() => TestSocket.connections[3].open());
+    await waitFor(() => expect(hook.result.current.detail?.title).toBe('Updated while closed'));
+    expect(detailReads()).toBe(2);
+  });
+
   it('keeps the current homepage item when an updated timeline overlaps retained history', async () => {
     let moved = false;
     const fetcher = vi.fn((url: string) => {
