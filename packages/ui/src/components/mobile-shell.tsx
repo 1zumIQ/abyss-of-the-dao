@@ -602,7 +602,10 @@ function MobileSearchField({
           onCompositionEnd={handleCompositionEnd}
           onKeyDown={(event) => {
             if (event.key !== 'Escape') return;
+            // Also stops the native search-field clear, which would discard committed text.
             event.preventDefault();
+            // During IME composition Escape belongs to the IME, which dismisses the candidate.
+            if (isComposingRef.current || event.nativeEvent.isComposing) return;
             onCancel();
           }}
         />
