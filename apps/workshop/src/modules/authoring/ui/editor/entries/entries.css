@@ -855,7 +855,7 @@
   min-height: 2.25rem;
   padding: var(--space-1) var(--space-2);
   border: 0.0625rem solid var(--input);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   color: var(--text);
   background: var(--panel-soft);
   font-size: var(--text-sm);

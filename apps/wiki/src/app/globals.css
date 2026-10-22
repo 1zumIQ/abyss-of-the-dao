@@ -7,7 +7,7 @@
 @import "@daoyuan/ui/tokens.css";
 @import "@daoyuan/ui/theme.css";
 @import "@daoyuan/ui/topbar.css";
-@import "@daoyuan/ui/icon-segment.css";
+@import "@daoyuan/ui/segmented.css";
 @import "@daoyuan/ui/skeleton.css";
 @import "@daoyuan/ui/reveal.css";
 @import "@daoyuan/ui/app-entrance.css";
@@ -18,7 +18,6 @@
 @import "../modules/catalog/applause/embed/applause-embed.css";
 @import "../shared/styles/base.css";
 @import "../shared/ui/icon-button.css";
-@import "../shared/ui/pill-button.css";
 @import "@daoyuan/ui/scrollbars.css";
 @import "@daoyuan/ui/drawer.css";
 @import "@daoyuan/ui/toast.css";

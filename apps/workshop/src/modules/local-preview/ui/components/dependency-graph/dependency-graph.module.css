@@ -47,7 +47,7 @@
   width: fit-content;
   padding: 0.2rem 0.75rem;
   margin: 0 auto;
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
   color: var(--text-faint);
   background: color-mix(in srgb, var(--panel-soft) 84%, transparent);
   font-size: var(--text-xs);
@@ -505,7 +505,7 @@
   width: 0.5rem;
   height: 0.5rem;
   flex: 0 0 auto;
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
   background: var(--text-faint);
 }
 

@@ -88,13 +88,6 @@
   min-width: 0;
 }
 
-/* Every workbench control is a capsule; icon-only controls are circles. */
-.viewport [data-slot="button"],
-.viewport [data-slot="badge"],
-.viewport :global(.c-button) {
-  border-radius: var(--radius-full);
-}
-
 /* Verdict bar: the drawer trigger states the check result and pending adjustments in the graph panel. */
 .verdictBar {
   --verdict-tone: var(--info);

@@ -377,7 +377,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-full);
   color: var(--text-muted);
   background: transparent;
   cursor: pointer;
@@ -476,7 +476,7 @@
   place-items: center;
   padding: var(--space-1) var(--space-2);
   border: 0.0625rem solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-full);
   color: var(--text-muted);
   background: color-mix(in srgb, var(--panel-soft) 64%, transparent);
   font-size: var(--text-xs);
@@ -522,7 +522,7 @@
   justify-content: center;
   padding-inline: var(--space-3);
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-full);
   color: var(--text-muted);
   background: transparent;
   font-size: var(--text-xs);
@@ -555,12 +555,13 @@
   background: var(--gold-bright);
 }
 
-/* Rejection summary inside an error-toned .c-workshop-notice. */
+/* Rejection summary inside an error-toned .c-workshop-notice, kept as dense as its row. */
 .c-dashboard-rejection {
   display: grid;
   grid-column: 1 / -1;
   gap: var(--space-2);
   margin-top: var(--space-2);
+  padding: var(--space-2) var(--space-3);
 }
 
 .c-dashboard-rejection__head {
@@ -694,6 +695,7 @@
 .c-dashboard-skel__action {
   width: 7.5rem;
   height: 2.25rem;
+  border-radius: var(--radius-full);
 }
 
 .c-dashboard-skel__overview {
