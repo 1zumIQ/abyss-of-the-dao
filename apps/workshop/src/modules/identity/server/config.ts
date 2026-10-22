@@ -42,8 +42,8 @@ const workshopIdentityKeyConfigurationErrorIdentities = new WeakSet<object>();
 export class WorkshopIdentityKeyConfigurationError extends Error {
   readonly code = 'WORKSHOP_IDENTITY_KEY_CONFIGURATION_INVALID';
 
-  constructor(readonly invalidVariables: readonly WorkshopIdentityKeyEnvironmentVariable[]) {
-    super('Workshop identity key configuration is unavailable');
+  constructor(readonly invalidVariables: readonly WorkshopIdentityKeyEnvironmentVariable[], options?: ErrorOptions) {
+    super('Workshop identity key configuration is unavailable', options);
     this.name = 'WorkshopIdentityKeyConfigurationError';
     workshopIdentityKeyConfigurationErrorIdentities.add(this);
   }

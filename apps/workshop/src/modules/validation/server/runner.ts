@@ -64,8 +64,8 @@ type ValidationRunnerOptions = Readonly<{
 }>;
 
 class ValidationRuleTimeoutError extends Error {
-  constructor() {
-    super('Validation rule deadline exceeded');
+  constructor(options?: ErrorOptions) {
+    super('Validation rule deadline exceeded', options);
     this.name = 'ValidationRuleTimeoutError';
   }
 }

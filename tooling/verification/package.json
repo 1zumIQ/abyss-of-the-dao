@@ -11,14 +11,15 @@
     "./module-boundaries/graph": "./module-boundaries/graph.ts",
     "./module-boundaries/rules": "./module-boundaries/rules.ts",
     "./module-boundaries/resolver": "./module-boundaries/resolver.ts",
-    "./module-boundaries/eslint-plugin": "./module-boundaries/eslint-plugin.mjs"
+    "./module-boundaries/eslint-plugin": "./module-boundaries/eslint-plugin.mjs",
+    "./error-causes/eslint-plugin": "./error-causes/eslint-plugin.mjs"
   },
   "scripts": {
     "validate:module-boundaries": "tsx module-boundaries/cli.ts",
     "report:change-surface": "tsx change-surface/cli.ts",
     "test:unit": "vitest run --config vitest.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint run-optional-vercel.ts android-modal change-surface module-boundaries performance tests eslint.config.mjs vitest.config.ts --max-warnings=0"
+    "lint": "eslint run-optional-vercel.ts android-modal change-surface error-causes module-boundaries performance tests eslint.config.mjs vitest.config.ts --max-warnings=0"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",

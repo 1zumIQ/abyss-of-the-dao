@@ -50,8 +50,9 @@ export class UnsupportedRegistryWireSchemaVersionError extends TypeError {
   constructor(
     readonly lineage: RegistryWireLineage,
     readonly schemaVersion: number,
+    options?: ErrorOptions,
   ) {
-    super(`Unsupported ${lineage} schema version: ${schemaVersion}`);
+    super(`Unsupported ${lineage} schema version: ${schemaVersion}`, options);
     this.name = 'UnsupportedRegistryWireSchemaVersionError';
   }
 }

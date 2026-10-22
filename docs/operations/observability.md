@@ -67,6 +67,14 @@ objects, with identity-based cycle handling. Linear properties retain
 `cause_<depth>_<name>` contexts; aggregate paths also include `errors_<index>` so
 siblings with the same Error name do not overwrite each other. All contexts pass
 through the same final credential redaction.
+Lint keeps those causes attached in production code. ESLint's
+`preserve-caught-error` covers built-in errors thrown from a `catch` block, and
+the `daoyuan-errors` plugin (`tooling/verification/error-causes`) applies the
+same rule to custom `*Error` classes (`caught-error-cause`) and requires their
+constructors to accept `ErrorOptions` or a cause and pass it to `super()`
+(`error-options`). An intentional exception, such as a cause that could carry
+secrets, uses an inline disable with its reason; Sentry redaction still applies
+to causes.
 Failed Tavern entry/regex projections retain that specific input;
 failed applies include their scope and relevant environment settings. Do not
 traverse all chats, characters, worldbooks, local storage or unrelated settings.

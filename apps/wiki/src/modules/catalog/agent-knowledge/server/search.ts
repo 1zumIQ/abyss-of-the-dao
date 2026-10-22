@@ -49,8 +49,8 @@ type ScopeSearchResult = Readonly<{
 }>;
 
 export class WikiAgentKnowledgeSearchInvalidCursorError extends Error {
-  constructor() {
-    super('Invalid Wiki knowledge search continuation');
+  constructor(options?: ErrorOptions) {
+    super('Invalid Wiki knowledge search continuation', options);
     this.name = 'WikiAgentKnowledgeSearchInvalidCursorError';
   }
 }
@@ -58,8 +58,8 @@ export class WikiAgentKnowledgeSearchInvalidCursorError extends Error {
 export class WikiAgentKnowledgeSearchUnavailableError extends Error {
   readonly reason: 'stale-resource' | 'provider-failed';
 
-  constructor(reason: 'stale-resource' | 'provider-failed') {
-    super('Wiki Agent knowledge search is unavailable');
+  constructor(reason: 'stale-resource' | 'provider-failed', options?: ErrorOptions) {
+    super('Wiki Agent knowledge search is unavailable', options);
     this.name = 'WikiAgentKnowledgeSearchUnavailableError';
     this.reason = reason;
   }

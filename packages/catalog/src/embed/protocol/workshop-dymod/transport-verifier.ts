@@ -207,6 +207,7 @@ export function createWorkshopDymodTransportVerifier(
       } catch (error) {
         const cause = error instanceof RuleExecutionError ? error.cause : error;
         if (cause instanceof WorkshopCryptoError) {
+          // eslint-disable-next-line daoyuan-errors/caught-error-cause -- The unwrapped crypto failure is the cause; its rule-execution wrapper adds nothing.
           throw new WorkshopDymodCryptoError(stage, cause);
         }
         if (cause instanceof WorkshopDymodVerificationError) throw cause;

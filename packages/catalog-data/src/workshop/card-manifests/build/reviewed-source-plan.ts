@@ -188,8 +188,8 @@ const COMPONENT_IDS_BY_PROFILE = {
 export class ReviewedBuiltinEntrySourceError extends Error {
   readonly code = 'INVALID_REVIEWED_BUILTIN_ENTRY_SOURCE' as const;
 
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'ReviewedBuiltinEntrySourceError';
   }
 }

@@ -44,8 +44,8 @@ export type ArtifactDownloadService = Readonly<{
 class ArtifactDownloadServiceError extends Error {
   readonly code = 'ARTIFACT_DOWNLOAD_UNAVAILABLE' as const;
 
-  constructor() {
-    super('Artifact download is unavailable');
+  constructor(options?: ErrorOptions) {
+    super('Artifact download is unavailable', options);
     this.name = 'ArtifactDownloadServiceError';
   }
 }

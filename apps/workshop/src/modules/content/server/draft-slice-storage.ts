@@ -65,8 +65,8 @@ export class AuthoringDraftSliceIntegrityError extends Error {
   | 'PROJECTION_ENTRY_IDENTITY_DUPLICATE'
   | 'DUPLICATE_SLICE'
   | 'MATERIALIZED_CONTENT_HASH_MISMATCH'
-  | 'MATERIALIZED_PAYLOAD_BYTES_MISMATCH') {
-    super(`Workshop Authoring Draft slice integrity failed: ${code}`);
+  | 'MATERIALIZED_PAYLOAD_BYTES_MISMATCH', options?: ErrorOptions) {
+    super(`Workshop Authoring Draft slice integrity failed: ${code}`, options);
     this.name = 'AuthoringDraftSliceIntegrityError';
   }
 }
