@@ -240,6 +240,12 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
   }, [listVisible, feedsReady, list.mutate, markHistoryStale]);
 
   useEffect(() => {
+    // A first detail activation loads its snapshot. Reopening cached details
+    // after its subscription settles uses an explicit read.
+    if (detailId && detailReady && detail.data) refreshDetail();
+  }, [detailId, detailReady]);
+
+  useEffect(() => {
     if (authRejected) {
       clearTimeout(feedRecovery.current);
       clearTimeout(detailRecovery.current);
