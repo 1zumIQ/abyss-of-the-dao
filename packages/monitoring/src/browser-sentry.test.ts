@@ -1,10 +1,11 @@
 /** @vitest-environment jsdom */
 
-import type { Client, Envelope, ErrorEvent, Event, TransportMakeRequestResponse } from '@sentry/core';
+import type { Client, Envelope, ErrorEvent, Event, Scope, TransportMakeRequestResponse } from '@sentry/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   captureConsentedBrowserSentryDelivery,
+  createConsentedSentryFailureReporter,
   guardConsentedBrowserTransport,
   sanitizeConsentedBrowserSentryEvent,
 } from '@daoyuan/monitoring/browser-sentry';
@@ -150,6 +151,28 @@ describe('browser Sentry delivery confirmation', () => {
     expect(captureConsentedBrowserSentryDelivery(sdk.client, capture, 1_000)).toBeUndefined();
     expect(capture).not.toHaveBeenCalled();
     expect(sdk.listeners.size).toBe(0);
+  });
+
+  it('reports each failure in its own annotated scope and resolves its delivery', async () => {
+    const sdk = createClient();
+    const scope = { setTag: vi.fn() };
+    const captureException = vi.fn(() => 'captured');
+    const report = createConsentedSentryFailureReporter<{ failureId: string }>({
+      getClient: () => sdk.client,
+      withScope: (callback) => callback(scope as unknown as Scope),
+      captureException,
+    }, (annotated, failure) => { annotated.setTag('app.failure_id', failure.failureId); });
+    const error = new Error('render failed');
+
+    const delivery = report({ failureId: 'failure-1' }, error);
+    expect(scope.setTag).toHaveBeenCalledExactlyOnceWith('app.failure_id', 'failure-1');
+    expect(captureException).toHaveBeenCalledExactlyOnceWith(error);
+    sdk.send('captured', { statusCode: 200 });
+    await expect(delivery).resolves.toBe(true);
+
+    writeErrorReportingPreference(false);
+    expect(report({ failureId: 'failure-2' }, error)).toBeUndefined();
+    expect(captureException).toHaveBeenCalledOnce();
   });
 
   it('reports no delivery without a client or when capturing throws', async () => {

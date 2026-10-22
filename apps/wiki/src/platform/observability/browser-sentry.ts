@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  captureConsentedBrowserSentryDelivery,
+  createConsentedSentryFailureReporter,
   initializeConsentedBrowserSentry,
 } from '@daoyuan/monitoring/browser-sentry';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
@@ -9,9 +9,7 @@ import * as Sentry from '@sentry/nextjs';
 
 import { sanitizeWikiSentryEvent } from '@/platform/observability/sentry-event';
 
-import { setWikiClientRemoteReporter } from './client-failure';
-
-const DELIVERY_TIMEOUT_MS = 15_000;
+import { setWikiClientRemoteReporter, type WikiClientFailure } from './client-failure';
 
 export function initializeWikiBrowserSentry(
   configuredDsn: string | undefined,
@@ -27,13 +25,10 @@ export function initializeWikiBrowserSentry(
     sanitize: sanitizeWikiSentryEvent,
   })) return false;
 
-  setWikiClientRemoteReporter((error, failure) => captureConsentedBrowserSentryDelivery(Sentry.getClient(), () => (
-    Sentry.withScope((scope) => {
-      if (failure.failureId !== null) scope.setTag('wiki.failure_id', failure.failureId);
-      scope.setTag('wiki.operation', failure.operation);
-      scope.setContext('wiki', failure);
-      return Sentry.captureException(error);
-    })
-  ), DELIVERY_TIMEOUT_MS));
+  setWikiClientRemoteReporter(createConsentedSentryFailureReporter(Sentry, (scope, failure: WikiClientFailure) => {
+    if (failure.failureId !== null) scope.setTag('wiki.failure_id', failure.failureId);
+    scope.setTag('wiki.operation', failure.operation);
+    scope.setContext('wiki', failure);
+  }));
   return true;
 }
