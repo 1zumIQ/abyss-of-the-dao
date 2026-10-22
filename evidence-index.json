@@ -436,7 +436,9 @@
       "source_url": null,
       "source_note": "Original phone screenshot supplied by the reporter in the agent session on 2026-10-22 18:59 UTC+8; bytes copied unchanged.",
       "report_date_utc_plus_8": "2026-10-22",
-      "comment_urls": []
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/83#issuecomment-6339824228"
+      ]
     }
   ]
 }
