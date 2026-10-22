@@ -289,14 +289,67 @@ type ApplyReadbackSlot =
   | 'primary-worldbooks'
   | 'blocked';
 
+type ApplyReadbackValueShape =
+  | 'missing'
+  | 'null'
+  | 'boolean'
+  | 'number'
+  | 'string'
+  | 'array'
+  | 'object'
+  | 'other';
+
+/** Console/Sentry-only location of a readback difference; never a compared value. */
+type ApplyReadbackDifference = Readonly<{
+  path: string;
+  observed: ApplyReadbackValueShape;
+  target: ApplyReadbackValueShape;
+  observedLength?: number;
+  targetLength?: number;
+}>;
+
+type ApplyReadbackDifferences = Readonly<{
+  differences: readonly ApplyReadbackDifference[];
+  /** More differences exist than are listed, or locating them stopped early. */
+  truncated: boolean;
+}>;
+
 class WorkshopTavernApplyReadbackMismatchError extends TypeError {
+  // Present only when differences were located; absence means not computed.
+  declare readonly differences?: ApplyReadbackDifferences['differences'];
+  declare readonly differencesTruncated?: boolean;
+
   constructor(
     readonly slot: ApplyReadbackSlot,
     message: string,
     options?: ErrorOptions,
+    located?: ApplyReadbackDifferences,
   ) {
     super(message, options);
     this.name = 'WorkshopTavernApplyReadbackMismatchError';
+    if (located !== undefined) {
+      Object.assign(this, {
+        differences: located.differences,
+        differencesTruncated: located.truncated,
+      });
+    }
+  }
+}
+
+type SessionInvalidationReason = Extract<
+  WorkshopTavernHostMessage,
+  { type: 'session-invalidated' }
+>['reason'];
+
+/** Console/Sentry-only: which local invalidation ended the session before final readback. */
+class WorkshopTavernFinalSessionInvalidatedError extends TypeError {
+  // 'character-changed' is the protocol reason, which also covers a character
+  // that could not be re-validated; 'session-closed' is a host or frame close.
+  constructor(
+    readonly invalidation: SessionInvalidationReason | 'session-closed',
+  ) {
+    super('Final installation verification failed: session-invalidated');
+    this.name = 'WorkshopTavernFinalSessionInvalidatedError';
   }
 }
 
@@ -2116,6 +2169,117 @@ const finalReadbackSlotComparisons: readonly Readonly<{
   { slot: 'primary-worldbooks', key: 'primaryWorldbooks' },
 ];
 
+const READBACK_DIFFERENCE_LIMIT = 8;
+const READBACK_DIFFERENCE_DEPTH = 16;
+// Normalized slots carry schema field names, except below a controlled `extra`
+// key, whose value the host persists unchecked: every key there is masked.
+const readbackPathKeyPattern = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/u;
+
+function readbackValueShape(
+  value: unknown,
+  present: boolean,
+): ApplyReadbackValueShape {
+  if (!present) return 'missing';
+  if (value === null) return 'null';
+  if (Array.isArray(value)) return 'array';
+  switch (typeof value) {
+    case 'boolean': return 'boolean';
+    case 'number': return 'number';
+    case 'string': return 'string';
+    case 'object': return 'object';
+    default: return 'other';
+  }
+}
+
+function isReadbackRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Locates where final readback departs from the target for triage. It
+ * reports bounded paths, value shapes and lengths, never compared values.
+ */
+function describeReadbackDifferences(
+  observed: unknown,
+  target: unknown,
+): ApplyReadbackDifferences {
+  const differences: ApplyReadbackDifference[] = [];
+  let truncated = false;
+  const record = (
+    path: string,
+    left: unknown,
+    leftPresent: boolean,
+    right: unknown,
+    rightPresent: boolean,
+  ): void => {
+    if (differences.length >= READBACK_DIFFERENCE_LIMIT) {
+      truncated = true;
+      return;
+    }
+    const length = (value: unknown, present: boolean) => (
+      present && (typeof value === 'string' || Array.isArray(value))
+        ? value.length
+        : undefined
+    );
+    const observedLength = length(left, leftPresent);
+    const targetLength = length(right, rightPresent);
+    differences.push(Object.freeze({
+      path,
+      observed: readbackValueShape(left, leftPresent),
+      target: readbackValueShape(right, rightPresent),
+      ...(observedLength === undefined ? {} : { observedLength }),
+      ...(targetLength === undefined ? {} : { targetLength }),
+    }));
+  };
+  const visit = (
+    path: string,
+    left: unknown,
+    leftPresent: boolean,
+    right: unknown,
+    rightPresent: boolean,
+    depth: number,
+    key: string | null,
+    opaque: boolean,
+  ): void => {
+    if (truncated) return;
+    // `===` matches canonical JSON for leaves (-0 equals 0); NaN cannot be canonical.
+    if (leftPresent && rightPresent && left === right) return;
+    if (leftPresent && rightPresent && depth < READBACK_DIFFERENCE_DEPTH) {
+      if (Array.isArray(left) && Array.isArray(right)) {
+        if (left.length !== right.length) record(path, left, true, right, true);
+        for (let index = 0; index < Math.min(left.length, right.length); index += 1) {
+          visit(`${path}[${index}]`, left[index], true, right[index], true, depth + 1, null, opaque);
+        }
+        return;
+      }
+      if (isReadbackRecord(left) && isReadbackRecord(right)) {
+        const childOpaque = opaque || key === 'extra';
+        const keys = [...new Set([...Object.keys(left), ...Object.keys(right)])].sort();
+        for (const childKey of keys) {
+          visit(
+            !opaque && readbackPathKeyPattern.test(childKey) ? `${path}.${childKey}` : `${path}[?]`,
+            left[childKey],
+            Object.hasOwn(left, childKey),
+            right[childKey],
+            Object.hasOwn(right, childKey),
+            depth + 1,
+            childKey,
+            childOpaque,
+          );
+        }
+        return;
+      }
+    }
+    record(path, left, leftPresent, right, rightPresent);
+  };
+  try {
+    visit('$', observed, true, target, true, 0, null, false);
+  } catch {
+    truncated = true;
+  }
+  return Object.freeze({ differences: Object.freeze(differences), truncated });
+}
+
 function assertFinalReadbackMatchesTarget(
   prepared: PreparedRecord,
   finalCapture: CaptureRecord,
@@ -2138,16 +2302,28 @@ function assertFinalReadbackMatchesTarget(
         { cause: error },
       );
     }
+    const target: unknown = prepared.targetState[key];
     let equal = false;
+    let comparisonFailure: unknown;
+    let comparisonFailed = false;
     try {
-      equal = canonicalJsonEquals(observed, prepared.targetState[key]);
-    } catch {
-      equal = false;
+      equal = canonicalJsonEquals(observed, target);
+    } catch (error) {
+      // Non-JSON on either side cannot verify the target; keep why for triage.
+      comparisonFailed = true;
+      comparisonFailure = error;
     }
     if (!equal) {
+      const located = describeReadbackDifferences(observed, target);
+      const first = located.differences[0];
+      const location = first === undefined ? '' : ` (first difference at ${first.path})`;
       throw new WorkshopTavernApplyReadbackMismatchError(
         slot,
-        `Final installation verification failed at slot ${slot}`,
+        comparisonFailed
+          ? `Final installation verification could not compare slot ${slot}${location}`
+          : `Final installation verification failed at slot ${slot}${location}`,
+        comparisonFailed ? { cause: comparisonFailure } : undefined,
+        located,
       );
     }
   }
@@ -2181,10 +2357,7 @@ export class WorkshopTavernController {
   #pendingActionCount = 0;
   #activeApplyActionId: string | null = null;
   #activeApplyMutating = false;
-  #pendingSessionInvalidation: Extract<
-    WorkshopTavernHostMessage,
-    { type: 'session-invalidated' }
-  >['reason'] | null = null;
+  #pendingSessionInvalidation: SessionInvalidationReason | null = null;
   readonly #outcomes = new Map<string, ApplyOutcome>();
 
   constructor(options: ControllerOptions) {
@@ -2894,7 +3067,10 @@ export class WorkshopTavernController {
         throw new WorkshopTavernFinalCaptureError(cause);
       }
       if (!this.#isActionCurrent(actionEpoch)) {
-        throw new TypeError('Final installation verification failed: session-invalidated');
+        // Cancel is refused while mutating, so only a close reaches this point.
+        throw new WorkshopTavernFinalSessionInvalidatedError(
+          this.#pendingSessionInvalidation ?? 'session-closed',
+        );
       }
       assertFinalReadbackMatchesTarget(prepared, finalCapture);
       this.#capture = finalCapture;
