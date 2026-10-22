@@ -33,7 +33,7 @@ export function StaleData({
 
   return (
     <>
-      <div className="c-workshop-stale-data__status">
+      <div className={active ? 'c-workshop-stale-data__status' : 'c-workshop-stale-data__status c-workshop-stale-data__status--idle'}>
         <FeedbackStatus
           className="gap-1"
           label={translateCopy("workshopstaledata.outdatedData")}

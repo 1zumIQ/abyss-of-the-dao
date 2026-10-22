@@ -359,7 +359,7 @@ function DiffStat({ added, removed }: Readonly<{ added: number; removed: number 
 function TextChangeRow({ change }: Readonly<{ change: AuthorVisibleTextChange }>) {
   const translateCopy = useTranslations(messages);
   return (
-    <li className="c-review-compact__row">
+    <li className="c-review-compact__row c-review-compact__row--text">
       <KindGlyph kind={change.kind} />
       <code className="c-mono c-review-compact__pointer" title={change.path}>
         {change.path}
@@ -367,7 +367,7 @@ function TextChangeRow({ change }: Readonly<{ change: AuthorVisibleTextChange }>
       {change.moved ? <span className="c-review-compact__tag">{translateCopy("textchangerow.orderChanged")}</span> : null}
       {change.contentChanged ? <DiffStat added={change.addedLineCount} removed={change.removedLineCount} /> : null}
       <span className="c-review-compact__meta">
-        {change.beforeLineCount} → {change.afterLineCount} {translateCopy("textchangerow.linesContentSize")}{change.beforeByteLength} → {change.afterByteLength} {translateCopy("textchangerow.bytes")}</span>
+        {change.beforeLineCount} → {change.afterLineCount} {translateCopy("textchangerow.linesContentSize")} {change.beforeByteLength} → {change.afterByteLength} {translateCopy("textchangerow.bytes")}</span>
     </li>
   );
 }
