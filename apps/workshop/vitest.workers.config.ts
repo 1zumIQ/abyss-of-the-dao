@@ -1,7 +1,8 @@
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
-import { defineConfig, type Plugin } from 'vitest/config';
+import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
+import type { Plugin } from 'vitest/config';
 
 const workflowStepServiceDouble = fileURLToPath(
   new URL('./tooling/testing/workflow-step-service.ts', import.meta.url),
@@ -63,7 +64,7 @@ function workflowStepServiceDoublesPlugin(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineDaoyuanVitestConfig({
   // Miniflare can bind Workflows, but its WorkflowEntrypoint constructor
   // rejects synthetic ExecutionContext values. Exercise the real entrypoint
   // classes in Node with only the two Cloudflare base modules replaced; the
@@ -107,20 +108,10 @@ export default defineConfig({
         find: '@',
         replacement: workshopSource,
       },
-      {
-        find: /^server-only$/u,
-        replacement: '@daoyuan/config/testing/server-only',
-      },
     ],
   },
   test: {
-    globals: false,
-    clearMocks: true,
     environment: 'node',
-    pool: 'forks',
     include: ['src/**/*.workers.test.ts'],
-    setupFiles: ['@daoyuan/config/testing/fail-on-unexpected-console'],
-    testTimeout: 30_000,
-    hookTimeout: 30_000,
   },
 });
