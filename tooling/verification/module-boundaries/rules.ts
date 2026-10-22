@@ -44,7 +44,7 @@ export type BoundaryReport = {
   sourceFileCount: number;
 };
 
-type SourceArea = {
+export type SourceArea = {
   id: string;
   sourceRoot: string;
   runtimeKind: ModuleRuntimeKind;
@@ -650,7 +650,8 @@ function isPackageExportSpecifier(importPath: string): boolean {
   return !importPath.startsWith('@/') && !importPath.startsWith('#');
 }
 
-function createSourceAreas(config: ModuleBoundaryConfig): SourceArea[] {
+/** Areas ordered most specific first, so findArea returns a file's owner. */
+export function createSourceAreas(config: ModuleBoundaryConfig): SourceArea[] {
   return [
     ...config.publicEntries.map((entry) => ({
       id: entry.id,
@@ -676,7 +677,7 @@ function publicEntriesOf(entry: ModuleBoundaryConfig['publicEntries'][number]) {
   }, ...(entry.additionalEntries ?? [])];
 }
 
-function findArea(file: string, areas: readonly SourceArea[]): SourceArea | undefined {
+export function findArea(file: string, areas: readonly SourceArea[]): SourceArea | undefined {
   return areas.find((area) => file === area.sourceRoot || file.startsWith(`${area.sourceRoot}/`));
 }
 

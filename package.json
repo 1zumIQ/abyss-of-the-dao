@@ -49,6 +49,7 @@
     "validate:runtime-env": "pnpm --filter @daoyuan/wiki validate:runtime-env",
     "validate:catalog-versions": "pnpm --filter @daoyuan/catalog-data validate:versions",
     "validate:module-boundaries": "pnpm --filter @daoyuan/verification validate:module-boundaries",
+    "report:change-surface": "pnpm --filter @daoyuan/verification report:change-surface",
     "validate:agent-friendly": "pnpm --filter @daoyuan/wiki validate:agent-friendly",
     "build": "pnpm build:cloudflare",
     "build:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare turbo run build",
