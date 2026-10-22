@@ -107,7 +107,7 @@ function categoryOf(filePath: string, entryMapChanged: boolean): FileCategory {
   return 'production';
 }
 
-export function workspaceOf(filePath: string): string {
+function workspaceOf(filePath: string): string {
   const match = filePath.match(/^((?:apps|packages|tooling)\/[^/]+)\//u);
   if (match) return match[1];
   const [first] = filePath.split('/');
