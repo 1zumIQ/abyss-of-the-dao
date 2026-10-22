@@ -1677,6 +1677,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.sharing.modal-opening', to: 'catalog.modal.client' },
   { from: 'catalog.terms.popover.markdown', to: 'catalog.terms.domain' },
   { from: 'catalog.terms.popover.markdown', to: 'catalog.terms.popover' },
+  { from: 'catalog.terms.popover.markdown', to: 'catalog.modal.frame' },
   { from: 'catalog.terms.popover.markdown', to: 'ui.markdown' },
   { from: 'platform.http.server', to: 'platform.http' },
   { from: 'platform.redis.server', to: 'platform.redis' },

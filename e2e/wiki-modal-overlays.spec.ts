@@ -1,0 +1,82 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { startWikiModalOverlaysServer } from './fixtures/wiki-modal-overlays-server';
+
+let fixture: Awaited<ReturnType<typeof startWikiModalOverlaysServer>>;
+test.use({ isMobile: false, hasTouch: false });
+test.beforeAll(async () => {
+  test.setTimeout(90_000);
+  fixture = await startWikiModalOverlaysServer();
+});
+test.afterAll(async () => { await fixture?.close(); });
+
+async function openModal(page: Page) {
+  await page.goto(fixture.origin);
+  const modal = page.getByRole('dialog', { name: '蓬莱仙岛', exact: true });
+  await expect(modal).toBeVisible();
+  return modal;
+}
+
+async function expectFocusInTermCard(page: Page) {
+  const focusedInCard = await page.evaluate(() => {
+    let active = document.activeElement;
+    while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+    const root = active?.getRootNode();
+    return root instanceof ShadowRoot && root.host.localName === 'dao-term-popover' && active?.localName === 'button';
+  });
+  expect(focusedInCard, 'focus stays on a term card control').toBe(true);
+}
+
+async function pressUntilFocused(page: Page, key: string, target: Locator) {
+  for (let index = 0; index < 6; index += 1) {
+    if (await target.evaluate((element) => element === (element.getRootNode() as Document | ShadowRoot).activeElement)) return;
+    await page.keyboard.press(key);
+  }
+  await expect(target).toBeFocused();
+}
+
+for (const { label, viewport } of [
+  { label: 'desktop', viewport: { width: 1280, height: 900 } },
+  { label: 'mobile', viewport: { width: 390, height: 844 } },
+]) {
+  test(`ambiguous term card is keyboard reachable inside the detail modal on ${label}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    const modal = await openModal(page);
+    const term = modal.getByRole('link', { name: '东极青木域', exact: true });
+    await term.focus();
+    await page.keyboard.press('Enter');
+
+    const card = page.getByRole('dialog', { name: '东极青木域', exact: true });
+    const open = card.getByRole('button', { name: 'Open entry', exact: true });
+    const character = card.getByRole('button', { name: /苏琉璃/u });
+    await expect(term, 'opening the card leaves focus on its term').toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(open, 'Tab from the term enters the card').toBeFocused();
+    for (const key of ['Tab', 'Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab', 'Shift+Tab']) {
+      await page.keyboard.press(key);
+      await expectFocusInTermCard(page);
+    }
+
+    await pressUntilFocused(page, 'Tab', character);
+    await page.keyboard.press('Enter');
+    const selected = page.getByRole('dialog', { name: '苏琉璃', exact: true });
+    await expect(selected.getByRole('button', { name: /苏琉璃/u }), 'choosing a candidate keeps its focus').toBeFocused();
+    await pressUntilFocused(page, 'Shift+Tab', selected.getByRole('button', { name: 'Open entry', exact: true }));
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('status')).toHaveText('Opened /v54/characters/%E8%8B%8F%E7%90%89%E7%92%83');
+    await expect(selected).toHaveCount(0);
+
+    await term.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Shift+Tab');
+    await expectFocusInTermCard(page);
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+    await expect(term, 'closing the card returns focus to its term').toBeFocused();
+    await expect(modal, 'Escape closes only the card').toBeVisible();
+
+    await term.click();
+    await card.getByRole('button', { name: 'Open entry', exact: true }).click();
+    await expect(page.getByRole('status'), 'pointer navigation still works').toHaveText(/^Opened \/v54\//u);
+  });
+}
+
