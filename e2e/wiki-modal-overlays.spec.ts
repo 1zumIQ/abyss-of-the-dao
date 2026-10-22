@@ -34,6 +34,14 @@ async function pressUntilFocused(page: Page, key: string, target: Locator) {
   await expect(target).toBeFocused();
 }
 
+/** Tab from the focused toast region to a control, failing if focus leaves the region. */
+async function tabWithinToasts(page: Page, region: Locator, control: Locator) {
+  for (let index = 0; index < 4 && !(await control.evaluate((element) => element === document.activeElement)); index += 1) {
+    await page.keyboard.press('Tab');
+    expect(await region.evaluate((element) => element.contains(document.activeElement)), 'Tab stays in the toast region').toBe(true);
+  }
+}
+
 for (const { label, viewport } of [
   { label: 'desktop', viewport: { width: 1280, height: 900 } },
   { label: 'mobile', viewport: { width: 390, height: 844 } },
@@ -114,3 +122,18 @@ test('Share inside the detail modal owns Escape and keyboard focus', async ({ pa
   await expect(page.getByRole('status'), 'Escape without Share closes the detail').toHaveText('Detail closed');
 });
 
+test('toast controls stay keyboard reachable inside the detail modal', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const modal = await openModal(page);
+  await modal.getByRole('button', { name: 'Dismiss notice', exact: true }).click();
+  const region = page.getByRole('region', { name: 'Notifications', exact: true });
+  const undo = region.getByRole('button', { name: 'Undo', exact: true });
+  await expect(undo).toBeVisible();
+  await page.keyboard.press('F6');
+  await expect(region).toBeFocused();
+  await tabWithinToasts(page, region, undo);
+  await expect(undo, 'the modal Tab trap does not pull focus out of the toast').toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('status')).toHaveText('Undo restored');
+  await expect(modal).toBeVisible();
+});
