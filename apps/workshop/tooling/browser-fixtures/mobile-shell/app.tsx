@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
+  ArrowDownAZ,
   Bell,
   BookOpen,
   ClipboardCheck,
@@ -16,11 +17,14 @@ import {
 import {
   MobileShell,
   MobileShellChrome,
+  MobileShellFilterMenuActions,
   type MobileShellLinkComponentProps,
   type MobileShellMenuItem,
 } from '@daoyuan/ui/mobile-shell';
 
 const parameters = new URLSearchParams(window.location.search);
+const scenario = parameters.get('scenario');
+const resetDisabled = parameters.has('reset-disabled');
 const rootFontSize = parameters.get('root');
 if (rootFontSize) document.documentElement.style.fontSize = `${rootFontSize}px`;
 
@@ -48,7 +52,35 @@ function App() {
     { kind: 'toggle', key: 'theme', label: 'Light mode', icon: Sun, checked: lightMode, onCheckedChange: setLightMode },
     { kind: 'action', key: 'settings', label: 'Settings', icon: Settings, onSelect: () => record('settings') },
   ], [lightMode]);
-  const menu = useMemo(() => ({ label: 'Administration', items: administrationItems }), []);
+  const menu = useMemo(() => scenario === 'filters'
+    ? {
+        label: 'Directory filters',
+        items: [
+          {
+            kind: 'custom' as const,
+            key: 'filter-actions',
+            content: (
+              <MobileShellFilterMenuActions
+                activeFilterCount={2}
+                resetDisabled={resetDisabled}
+                onOpenFilters={() => record('open filters')}
+                onResetFilters={() => record('reset filters')}
+              />
+            ),
+          },
+          {
+            kind: 'submenu' as const,
+            key: 'sort',
+            label: 'Sort',
+            icon: ArrowDownAZ,
+            items: [
+              { key: 'newest', label: 'Newest', checked: true, onSelect: () => record('sort newest') },
+              { key: 'name', label: 'Name', onSelect: () => record('sort name') },
+            ],
+          },
+        ],
+      }
+    : { label: 'Administration', items: administrationItems }, []);
 
   return (
     <MobileShell

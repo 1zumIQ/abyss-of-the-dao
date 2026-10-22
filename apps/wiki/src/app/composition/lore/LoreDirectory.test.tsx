@@ -53,7 +53,7 @@ describe('LoreMobileControls', () => {
       { button: 0, ctrlKey: false },
     );
     const filterActions = await screen.findByRole('group', { name: "Lore filter actions" });
-    fireEvent.click(within(filterActions).getByRole('button', { name: "Reset filters" }));
+    fireEvent.click(within(filterActions).getByRole('menuitem', { name: "Reset filters" }));
 
     expect(onQueryChange).toHaveBeenCalledWith('');
     expect(replace).toHaveBeenCalledWith('/v52/lore');
