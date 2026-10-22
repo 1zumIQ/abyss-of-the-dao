@@ -145,9 +145,19 @@ pnpm lint
 pnpm test
 pnpm build:cloudflare
 pnpm validate:module-boundaries
+pnpm validate:unused
 pnpm validate:catalog-versions
 pnpm peers check
 ```
+
+`pnpm validate:unused` runs Knip across the workspace graph and fails on unused
+files, exports, types, dependencies and catalog entries.
+`tooling/verification/code-health/knip.config.ts` declares the entries only
+fixture servers, esbuild builds, Vitest aliases or manual runbooks reach;
+extend it rather than ignoring a finding. `pnpm validate:unused --fix` removes
+unused exports and dependency declarations for review. `pnpm audit:duplicates`
+reports copy-pasted code with jscpd; it is advisory and skips generated output,
+tests and immutable published manifests.
 
 Run the narrowest relevant checks first. Cloudflare is the current default for
 production artifacts, HTTP and browser verification. Changes crossing workspace,
