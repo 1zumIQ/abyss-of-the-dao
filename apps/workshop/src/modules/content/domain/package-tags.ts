@@ -4,7 +4,6 @@ import { contentPresentationMessages } from './presentation-messages';
 import {
   WORKSHOP_PACKAGE_TAG_IDS,
   WORKSHOP_PACKAGE_TAG_MAX_COUNT,
-  isWorkshopPackageTagId,
   workshopPackageTagIdSchema,
   workshopPackageTagsSchema,
   type WorkshopPackageTagId,
@@ -12,7 +11,6 @@ import {
 
 export {
   WORKSHOP_PACKAGE_TAG_MAX_COUNT,
-  isWorkshopPackageTagId,
   workshopPackageTagIdSchema,
   workshopPackageTagsSchema,
 };

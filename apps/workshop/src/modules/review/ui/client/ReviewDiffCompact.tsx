@@ -18,9 +18,9 @@ import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
 
 import './ReviewDiffCompact.css';
 
-export type EntryType = 'worldbook' | 'character' | 'regex';
-export type AuthorVisibleScalar = string | number | boolean | null;
-export type AuthorVisibleValueChange =
+type EntryType = 'worldbook' | 'character' | 'regex';
+type AuthorVisibleScalar = string | number | boolean | null;
+type AuthorVisibleValueChange =
   | Readonly<{
       kind: 'added';
       pointer: string;
@@ -38,7 +38,7 @@ export type AuthorVisibleValueChange =
       after: AuthorVisibleScalar;
     }>;
 
-export type AuthorVisibleEntryFieldChange =
+type AuthorVisibleEntryFieldChange =
   | Readonly<{
       kind: 'added';
       pointer: string;
@@ -56,7 +56,7 @@ export type AuthorVisibleEntryFieldChange =
       after?: AuthorVisibleScalar;
     }>;
 
-export type AuthorVisibleRelationChange = Readonly<{
+type AuthorVisibleRelationChange = Readonly<{
   kind: 'added' | 'removed' | 'changed';
   relation: 'dependency' | 'conflict';
   targetId: string;
@@ -64,7 +64,7 @@ export type AuthorVisibleRelationChange = Readonly<{
   afterRange: string | null;
 }>;
 
-export type AuthorVisibleEntryChange =
+type AuthorVisibleEntryChange =
   | Readonly<{
       kind: 'added';
       entryId: string;
@@ -90,12 +90,12 @@ export type AuthorVisibleEntryChange =
       fieldChangesTruncated: boolean;
     }>;
 
-export type AuthorVisibleAsset = Readonly<{
+type AuthorVisibleAsset = Readonly<{
   assetId: string;
   label: string;
   path: string;
 }>;
-export type AuthorVisibleAssetChange =
+type AuthorVisibleAssetChange =
   | Readonly<{
       kind: 'added';
       assetId: string;
@@ -118,7 +118,7 @@ export type AuthorVisibleAssetChange =
       metadataChangesTruncated: boolean;
     }>;
 
-export type AuthorVisibleTextChange = Readonly<{
+type AuthorVisibleTextChange = Readonly<{
   path: string;
   kind: 'added' | 'removed' | 'changed';
   beforeIndex: number | null;
@@ -133,13 +133,13 @@ export type AuthorVisibleTextChange = Readonly<{
   afterByteLength: number;
 }>;
 
-export type DiffSectionVisibility = Readonly<{
+type DiffSectionVisibility = Readonly<{
   totalCount: number;
   visibleCount: number;
   truncated: boolean;
 }>;
 
-export type ReviewDiffDisplayData = Readonly<{
+type ReviewDiffDisplayData = Readonly<{
   isInitialRelease: boolean;
   baselinePackage: PackageIdentityV1 | null;
   currentPackage: PackageIdentityV1;

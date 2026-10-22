@@ -2,7 +2,6 @@
 
 export {
   deferModalCleanup,
-  lockModalPageScroll,
   lockModalPageScrollWithReplayGuard,
   primeModalPageScrollLock,
   type DeferredModalCleanup,

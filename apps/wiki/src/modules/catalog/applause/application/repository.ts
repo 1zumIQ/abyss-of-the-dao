@@ -4,7 +4,7 @@ import type {
   ApplausePeriods,
 } from '@daoyuan/catalog/applause/domain';
 
-export type AppliedCounts = ApplauseIncrement & { counts: ApplauseCounts };
+type AppliedCounts = ApplauseIncrement & { counts: ApplauseCounts };
 
 export type ApplauseQuotaSnapshot = {
   appliedDelta: number;

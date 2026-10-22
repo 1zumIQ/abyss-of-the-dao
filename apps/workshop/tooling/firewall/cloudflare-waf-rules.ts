@@ -43,7 +43,7 @@ const RULE_REF_BY_NAME: ReadonlyMap<string, string> = new Map([
   ],
 ]);
 
-export const CLOUDFLARE_WAF_MANAGED_REFS: ReadonlySet<string> = new Set(
+const CLOUDFLARE_WAF_MANAGED_REFS: ReadonlySet<string> = new Set(
   Object.values(CLOUDFLARE_WAF_RULE_REFS),
 );
 

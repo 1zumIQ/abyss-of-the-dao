@@ -3,7 +3,7 @@ import type { AnyPgColumn } from 'drizzle-orm/pg-core';
 
 const JS_MAX_SAFE_INTEGER_LITERAL = String(Number.MAX_SAFE_INTEGER);
 
-export const UUID_V7_PATTERN =
+const UUID_V7_PATTERN =
   '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$';
 
 export function uuidV7Check(column: AnyPgColumn) {

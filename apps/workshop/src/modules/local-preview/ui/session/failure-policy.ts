@@ -40,7 +40,7 @@ import {
 type WorkshopPreviewFailureCategory =
   WorkshopPreviewWorkerFailure['category'];
 
-export type WorkshopPreviewUiErrorCode =
+type WorkshopPreviewUiErrorCode =
   | `WORKSHOP_PRIVATE_ARTIFACT_${string}`
   | LocalSnapshotDecodeErrorCode
   | 'artifact-permission-denied'

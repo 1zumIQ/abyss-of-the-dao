@@ -14,7 +14,7 @@ import { type ReactNode } from 'react';
 import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 
-export type NoticeTone = 'error' | 'info' | 'warning';
+type NoticeTone = 'error' | 'info' | 'warning';
 
 const NOTICE_ICONS = {
   error: CircleAlert,

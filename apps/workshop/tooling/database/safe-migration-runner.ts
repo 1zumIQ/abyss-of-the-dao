@@ -15,7 +15,7 @@ import {
   type WorkshopMigrationPlan,
 } from './migration-contract';
 
-export type WorkshopMigrationQueryResult = Readonly<{
+type WorkshopMigrationQueryResult = Readonly<{
   rows: readonly unknown[];
 }>;
 

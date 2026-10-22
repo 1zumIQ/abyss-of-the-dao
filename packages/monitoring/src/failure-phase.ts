@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { redactUrlQueries } from '@daoyuan/monitoring/redaction';
+import { parameterizedQueryMessage, redactUrlQueries } from '@daoyuan/monitoring/redaction';
 import { isFrameworkControlFlow, traceOperation } from '@daoyuan/monitoring/tracing';
 
 export type FailurePhase = Readonly<{ phase: string; durationMs: number }>;
@@ -129,6 +129,7 @@ const MAX_DEPTH = 8;
 const MAX_TEXT_LENGTH = 16_384;
 const MAX_COLLECTION_ITEMS = 50;
 const ERROR_FIELDS: ReadonlySet<string> = new Set(['name', 'message', 'stack', 'cause']);
+const QUERY_ERROR_FIELDS: ReadonlySet<string> = new Set([...ERROR_FIELDS, 'params']);
 // Credentials stay out of telemetry; error details do not.
 const CREDENTIAL_KEY = /authorization|cookie|password|secret|token|api[-_]?key|credential|private[-_]?key|session[-_]?key|signature/iu;
 
@@ -168,7 +169,7 @@ function readText(error: object, key: 'message' | 'stack'): string | undefined {
       if (property === undefined) continue;
       const value: unknown = 'value' in property ? property.value
         : ENGINE_ACCESSORS.has(property.get) ? property.get!.call(error) : undefined;
-      return typeof value === 'string' ? loggedText(value) : undefined;
+      return typeof value === 'string' ? value : undefined;
     }
   } catch {
     // A throwing accessor or proxy leaves the text unavailable.
@@ -222,8 +223,15 @@ function serializeCause(cause: unknown, ancestors: readonly object[]): Serialize
 function serializeValue(value: unknown, ancestors: readonly object[]): SerializedFailure {
   if (!isObject(value)) return { name: value === null ? 'null' : typeof value, message: loggedText(String(value)) };
   const nested = [...ancestors, value];
-  const stack = readText(value, 'stack');
-  const properties = ownProperties(value, nested, ERROR_FIELDS);
+  const rawMessage = readText(value, 'message') ?? '';
+  // Drizzle includes bound values in both the message and its stack header.
+  const queryMessage = parameterizedQueryMessage(value, rawMessage);
+  const message = queryMessage ?? rawMessage;
+  const rawStack = readText(value, 'stack');
+  const stack = rawStack === undefined ? undefined
+    : loggedText(queryMessage === undefined ? rawStack : rawStack.replaceAll(rawMessage, () => message));
+  const properties = ownProperties(value, nested, queryMessage === undefined ? ERROR_FIELDS : QUERY_ERROR_FIELDS);
+  if (queryMessage !== undefined) properties.params = '[Redacted]';
   let cause: unknown;
   try {
     const descriptor = Object.getOwnPropertyDescriptor(value, 'cause');
@@ -233,21 +241,33 @@ function serializeValue(value: unknown, ancestors: readonly object[]): Serialize
   }
   return {
     name: errorName(value),
-    message: readText(value, 'message') ?? '',
+    message: loggedText(message),
     ...(stack === undefined ? {} : { stack }),
     ...(Object.keys(properties).length === 0 ? {} : { properties }),
     ...(cause === undefined ? {} : { cause: serializeCause(cause, nested) }),
   };
 }
 
+function serializeOrigin(error: unknown): SerializedFailure | undefined {
+  const origin = recordedPhase(error)?.origin;
+  return origin === undefined || errorChain(error).includes(origin) ? undefined : serializeValue(origin, []);
+}
+
+/** The original failure after an owner mapping replaced it; otherwise undefined. */
+export function serializeFailureOrigin(error: unknown): SerializedFailure | undefined {
+  try {
+    return serializeOrigin(error);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Serializes the thrown failure and, after an owner mapping, its original failure. */
 export function serializeFailure(error: unknown): SerializedFailure {
   try {
     const serialized = serializeValue(error, []);
-    const origin = recordedPhase(error)?.origin;
-    return origin === undefined || errorChain(error).includes(origin)
-      ? serialized
-      : { ...serialized, origin: serializeValue(origin, []) };
+    const origin = serializeOrigin(error);
+    return origin === undefined ? serialized : { ...serialized, origin };
   } catch {
     return { name: 'Unserializable', message: '' };
   }

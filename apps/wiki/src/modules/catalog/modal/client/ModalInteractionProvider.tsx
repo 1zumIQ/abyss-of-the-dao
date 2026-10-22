@@ -9,7 +9,7 @@ import type {
 } from '@/modules/catalog/modal/contracts';
 
 export type ModalInteractionVariant = 'gallery' | 'changelog';
-export type ModalCloseStrategy = 'history-first' | 'replace';
+type ModalCloseStrategy = 'history-first' | 'replace';
 
 export type ModalInteractionState = {
   variant: ModalInteractionVariant;

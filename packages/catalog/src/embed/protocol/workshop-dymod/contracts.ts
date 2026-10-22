@@ -121,6 +121,7 @@ export const workshopDymodWorldbookEntitySchemaV1 = z.strictObject({
   images: z.array(imageSchemaV2),
 });
 
+/** @alias Character entries share the worldbook entity shape. */
 export const workshopDymodCharacterEntrySchemaV1 =
   workshopDymodWorldbookEntitySchemaV1;
 

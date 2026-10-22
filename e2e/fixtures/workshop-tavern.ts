@@ -15,7 +15,7 @@ export type TavernFixture = {
 
 export type ScriptButtonFixture = Readonly<{ name: string; visible: boolean }>;
 
-export type SlashCommandFixture = Readonly<{
+type SlashCommandFixture = Readonly<{
   name: string;
   callback(): unknown;
   helpString: string;
