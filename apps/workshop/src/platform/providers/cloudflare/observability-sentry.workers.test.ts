@@ -151,6 +151,28 @@ describe('Cloudflare Sentry URL query redaction', () => {
     expect(JSON.stringify(events)).not.toContain('private-original-token');
     expect(JSON.stringify(events)).not.toContain(privateAccountId);
   });
+
+  it('omits bound values when the captured exception is a Drizzle query failure', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { events } = recordWorkflowSentryEvents();
+    const privateAccountId = '123456789012345678';
+    const query = 'select profile_id from publisher_profiles where discord_account_id = $1';
+    const failure = new DrizzleQueryError(query, [privateAccountId], Object.assign(
+      new Error('Connection terminated unexpectedly'), { code: '08006' },
+    ));
+
+    await invoke(async () => {
+      reportWorkshopServerFailure(new Error('Profile lookup failed', { cause: failure }), 'cloudflare-worker', {
+        boundary: 'http', subsystem: 'authoring', operation: 'get_dashboard',
+      });
+      return new Response(null, { status: 503 });
+    });
+
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expect(events[0]?.exception?.values?.map(({ value }) => value)).toContain(`Failed query: ${query}`);
+    expect(JSON.stringify(events[0]?.contexts)).toContain('[Redacted]');
+    expect(JSON.stringify(events)).not.toContain(privateAccountId);
+  });
 });
 
 describe('Cloudflare framework request diagnostics', () => {
