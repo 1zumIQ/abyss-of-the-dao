@@ -1,24 +1,8 @@
-import { fileURLToPath } from 'node:url';
+import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
 
-import { defineConfig } from 'vitest/config';
-
-const serverOnlyMarkerPath = fileURLToPath(
-  import.meta.resolve('@daoyuan/config/testing/server-only'),
-);
-
-export default defineConfig({
-  resolve: {
-    alias: [
-      {
-        find: /^server-only$/u,
-        replacement: serverOnlyMarkerPath,
-      },
-    ],
-  },
+export default defineDaoyuanVitestConfig({
   test: {
-    clearMocks: true,
     environment: 'node',
-    globals: false,
     include: ['src/**/*.test.ts'],
   },
 });
