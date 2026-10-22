@@ -506,7 +506,15 @@
   z-index: calc(var(--mobile-shell-z, 40) + 10);
   inline-size: 14rem;
   max-inline-size: calc(100vw - 1.5rem);
-  max-block-size: min(32rem, 64dvh);
+  /* Radix measures the room below the trigger; reserve the floating tab bar so the menu stops above it. */
+  max-block-size: min(
+    32rem,
+    calc(
+      var(--radix-dropdown-menu-content-available-height, 64dvh)
+      - var(--mobile-shell-tabbar-size)
+      - var(--mobile-shell-safe-area-bottom)
+    )
+  );
   padding: 0.25rem;
   overflow-x: hidden;
   overflow-y: auto;
