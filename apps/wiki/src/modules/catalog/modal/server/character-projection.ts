@@ -18,7 +18,7 @@ type FoundModalCharacterRouteData = CharacterDetailRouteData & {
   kind: 'found';
 };
 
-export type MissingModalCharacterRouteData = {
+type MissingModalCharacterRouteData = {
   kind: 'missing-in-version';
   version: VersionKey;
   canonicalName: string;

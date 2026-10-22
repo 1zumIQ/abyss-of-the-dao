@@ -24,6 +24,7 @@
     "postcss": "catalog:",
     "sharp": "catalog:",
     "tsx": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vinext": "catalog:"
   }
 }

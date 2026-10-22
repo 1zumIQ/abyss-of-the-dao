@@ -22,7 +22,7 @@ export const WIKI_IMAGE_WIDTHS = Object.freeze([
   ...WIKI_IMAGE_DEVICE_WIDTHS,
 ] as const);
 
-export const WIKI_CATALOG_IMAGE_PATH_PREFIX = '/characters/images/v1/';
+const WIKI_CATALOG_IMAGE_PATH_PREFIX = '/characters/images/v1/';
 export const WIKI_CLOUDFLARE_IMAGE_SOURCE_PREFIX = '/_daoyuan/image/';
 export const WIKI_CLOUDFLARE_IMAGE_ROUTE = '/_next/image';
 

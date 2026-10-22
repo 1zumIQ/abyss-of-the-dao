@@ -14,7 +14,7 @@ import {
 
 import { submissionContentEnvelopeSchemaV1, submissionContentEnvelopeSchemaV2, submissionContentCodec } from './submission-content';
 
-export const PackageReleaseAuthoringSnapshotSchemaVersion = 2 as const;
+const PackageReleaseAuthoringSnapshotSchemaVersion = 2 as const;
 
 /**
  * Versioned, immutable validated authoring source consumed by Publication and
@@ -66,7 +66,7 @@ function refinePackageReleaseAuthoringSnapshotDataSchemaV1(snapshot: z.infer<typ
     }
   }
 }
-export const packageReleaseAuthoringSnapshotDataSchemaV1 = packageReleaseAuthoringSnapshotDataSchemaV1Base.superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1);
+const packageReleaseAuthoringSnapshotDataSchemaV1 = packageReleaseAuthoringSnapshotDataSchemaV1Base.superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1);
 export const packageReleaseAuthoringSnapshotDataSchemaV2 = packageReleaseAuthoringSnapshotDataSchemaV2Base.superRefine(refinePackageReleaseAuthoringSnapshotDataSchemaV1);
 
 export const packageReleaseAuthoringSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
@@ -82,9 +82,5 @@ export const packageReleaseAuthoringSnapshotCodec = createVersionedEnvelopeCodec
   persistedSchema: z.union([packageReleaseAuthoringSnapshotEnvelopeSchemaV1, packageReleaseAuthoringSnapshotEnvelopeSchemaV2]),
   migrate: (persisted) => ({ ...persisted.data, content: submissionContentCodec.decode(persisted.data.content) }),
 });
-
-export type PackageReleaseAuthoringSnapshotDataV1 = z.infer<
-  typeof packageReleaseAuthoringSnapshotDataSchemaV1
->;
 
 export type PackageReleaseAuthoringSnapshotDataV2 = z.infer<typeof packageReleaseAuthoringSnapshotDataSchemaV2>;

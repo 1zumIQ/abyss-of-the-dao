@@ -27,13 +27,13 @@ export type WorkshopJsonParseOptions = Readonly<{
   maxBytes?: number;
 }>;
 
-export const workshopApiJsonErrorCodeSchema = z.enum([
+const workshopApiJsonErrorCodeSchema = z.enum([
   'INVALID_REQUEST',
   'PAYLOAD_TOO_LARGE',
   'UNSUPPORTED_MEDIA_TYPE',
 ]);
 
-export type WorkshopApiJsonErrorCode = z.infer<
+type WorkshopApiJsonErrorCode = z.infer<
   typeof workshopApiJsonErrorCodeSchema
 >;
 

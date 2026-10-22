@@ -66,7 +66,7 @@ export interface VersionedCharacterOverlayMap {
 }
 
 const KNOWN_FACTIONS_STATIC = AFFILIATIONS;
-export interface CharacterOverlay {
+interface CharacterOverlay {
   name?: string;
   aliases?: string[];
   description?: string;

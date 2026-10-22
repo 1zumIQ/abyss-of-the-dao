@@ -13,7 +13,7 @@ const execFileAsync = promisify(execFile);
 const projectRoot = resolve(import.meta.dirname, '../..');
 const wranglerPath = resolve(projectRoot, 'node_modules/.bin/wrangler');
 
-export const bucketCorsTargetSchema = z.enum(['preview', 'production']);
+const bucketCorsTargetSchema = z.enum(['preview', 'production']);
 export type BucketCorsTarget = z.infer<typeof bucketCorsTargetSchema>;
 export type BucketCorsScope = 'private' | 'public';
 

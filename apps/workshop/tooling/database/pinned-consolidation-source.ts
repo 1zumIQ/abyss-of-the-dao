@@ -29,7 +29,7 @@ const journalSchema = z.object({
   }).passthrough()),
 }).passthrough();
 
-export type PinnedWorkshopConsolidationMigration =
+type PinnedWorkshopConsolidationMigration =
   FullRecordedMigrationJournalRow & Readonly<{
     tag: string;
   }>;

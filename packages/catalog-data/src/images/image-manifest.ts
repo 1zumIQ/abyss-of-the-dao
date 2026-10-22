@@ -31,8 +31,7 @@ export const OG_PROFILE = Object.freeze({
 });
 
 export const IMAGE_ASSET_MANIFEST_SCHEMA_VERSION = 6 as const;
-export const imageAssetVariantSchema = z.enum(['image', 'og']);
-export type ImageAssetVariant = z.infer<typeof imageAssetVariantSchema>;
+export type ImageAssetVariant = 'image' | 'og';
 
 const trimmedNonEmptyStringSchema = z.string()
   .transform((value) => value.trim())

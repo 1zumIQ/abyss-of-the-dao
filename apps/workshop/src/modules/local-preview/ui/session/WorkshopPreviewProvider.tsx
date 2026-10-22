@@ -3,7 +3,7 @@
 import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPackageStoreContext,
   type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewDirectSwitchAction, type WorkshopPreviewSelectComponent, type WorkshopPreviewPackageContentAction, type WorkshopPreviewActions, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
 } from './WorkshopPreviewContexts';
-export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, WorkshopPreviewDirectSwitchAction, WorkshopPreviewSelectComponent, WorkshopPreviewPackageContentAction, WorkshopPreviewActions, WorkshopPreviewTavernOperation, WorkshopPreviewTavernState, WorkshopLocalPreviewDetailsClient, WorkshopPreviewContextValue, WorkshopPreviewRegistryAvailability, WorkshopPreviewClient } from './WorkshopPreviewContexts';
+export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, WorkshopPreviewActions, WorkshopPreviewContextValue, WorkshopPreviewClient } from './WorkshopPreviewContexts';
 
 import { isWorkshopTavernApplyPhaseDismissible } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
@@ -71,10 +71,6 @@ import {
   type WorkshopPreviewArtifactAuthorizationPort,
 } from './tavern-apply-controller';
 
-export type {
-  WorkshopPreviewUiError,
-  WorkshopPreviewUiErrorCode,
-} from './failure-policy';
 export { isWorkshopTavernApplyPhaseDismissible };
 export type { WorkshopPreviewArtifactAuthorizationPort };
 export type { WorkshopPreviewPackageSelection };

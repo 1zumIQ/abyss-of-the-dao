@@ -65,7 +65,7 @@ export type ApplauseQuotaBroadcastMessage =
   | ApplauseQuotaValue
   | ApplauseCharacterQuotaValue;
 
-export type ApplauseQuotaRequestRecord = {
+type ApplauseQuotaRequestRecord = {
   dayId: string;
   resetAtEpochMs: number;
   hasLocalAuthority: boolean;
@@ -82,7 +82,7 @@ export type ApplauseQuotaSessionRecord = {
   }>;
 };
 
-export type ApplauseQuotaDimensionSnapshot = {
+type ApplauseQuotaDimensionSnapshot = {
   state: ApplauseQuotaState;
   limit: number;
   remaining: number;
