@@ -18,7 +18,7 @@ export const createDlcPath = '/workshop/create/dlc' as Route;
 
 export type DraftEditorSection = WorkshopDraftEditorSection;
 
-export type EditorSectionGroupKey = 'content' | 'assets' | 'publish' | 'create';
+type EditorSectionGroupKey = 'content' | 'assets' | 'publish' | 'create';
 
 export type DraftEditorSectionDescriptor = Readonly<{
   id: DraftEditorSection;

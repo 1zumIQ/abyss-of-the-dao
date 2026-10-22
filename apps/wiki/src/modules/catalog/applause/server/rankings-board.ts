@@ -17,7 +17,6 @@ import type {
 
 export type {
   ApplauseBoardPeriodKind,
-  ApplauseRankingsBoardEntry,
   ApplauseRankingsBoardData,
 } from '@/modules/catalog/applause/application';
 

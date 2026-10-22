@@ -6,7 +6,7 @@ import { useRef, useState } from 'react';
  * `stale`: a refresh failed after the commit. `reloaded`: a manual reload
  * succeeded after a stale refresh.
  */
-export type ReviewCommandProjection = 'current' | 'stale' | 'reloaded';
+type ReviewCommandProjection = 'current' | 'stale' | 'reloaded';
 
 export type ReviewCommandState<Action extends string> =
   | Readonly<{ status: 'idle' }>

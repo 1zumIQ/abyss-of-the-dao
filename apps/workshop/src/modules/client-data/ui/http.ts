@@ -152,7 +152,7 @@ export function workshopDataFailureKind(
   return 'unavailable';
 }
 
-export function workshopDataAccessKind(
+function workshopDataAccessKind(
   error: unknown,
 ): 'authentication' | 'forbidden' | 'not_found' | null {
   const kind = workshopDataFailureKind(error);

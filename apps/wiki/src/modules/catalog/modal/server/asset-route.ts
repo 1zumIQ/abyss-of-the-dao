@@ -40,5 +40,4 @@ export async function resolveModalCharacterAssetPage(
 export {
   getAllModalCharacterAssetParams,
   getModalCharacterAssetRouteData,
-  type ModalCharacterAssetRouteData,
 };

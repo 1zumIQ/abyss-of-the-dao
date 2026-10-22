@@ -1,6 +1,6 @@
 import type { TavernBridge } from './scan-eligibility';
 
-export type Stop = () => void;
+type Stop = () => void;
 
 export type GenerationEndedSignal = {
   /** Host-provided value only; controller-side root validation is required. */

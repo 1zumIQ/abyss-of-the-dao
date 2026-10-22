@@ -101,7 +101,7 @@ type RegistryAvailabilityPreparedRequest = Readonly<{
   status: 'pending' | 'running' | 'succeeded';
 }>;
 
-export type RegistryPublisherProfilePreparation =
+type RegistryPublisherProfilePreparation =
   | RegistryAvailabilityPreparedRequest
   | Readonly<{ status: 'not_applicable' }>;
 

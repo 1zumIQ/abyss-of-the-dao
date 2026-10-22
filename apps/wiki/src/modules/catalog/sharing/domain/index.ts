@@ -5,7 +5,6 @@ export {
   SHARE_FRAGMENT_MAX_LENGTH,
   SHARE_MESSAGE_MAX_LENGTH,
   SHARE_MODAL_PENDING_TARGET_STORAGE_KEY,
-  SHARE_REVISIONS,
   getShareMessageDisplayText,
   normalizeDirectShareText,
   normalizeShareFragment,

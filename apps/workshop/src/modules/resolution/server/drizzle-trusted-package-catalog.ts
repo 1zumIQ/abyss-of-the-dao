@@ -24,7 +24,7 @@ import {
  * Resolver snapshots are intentionally finite. Crossing a limit fails closed
  * instead of turning one request into an unbounded catalog materialization.
  */
-export const WORKSHOP_TRUSTED_CATALOG_LIMITS = Object.freeze({
+const WORKSHOP_TRUSTED_CATALOG_LIMITS = Object.freeze({
   packages: 10_000,
   releases: 25_000,
   relations: 100_000,

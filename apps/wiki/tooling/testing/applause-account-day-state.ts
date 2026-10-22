@@ -13,7 +13,6 @@ import {
 } from '@daoyuan/catalog/applause/domain';
 
 export {
-  APPLAUSE_ACCOUNT_DAY_MAX_CHARACTER_ENTRIES,
   APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
 } from '@daoyuan/catalog/applause/domain';
 
