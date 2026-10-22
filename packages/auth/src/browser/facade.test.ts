@@ -1984,20 +1984,62 @@ describe('browser Auth facade characterization', () => {
     });
   });
 
-  it('commits persistent logout before the Cookie request and broadcasts once', async () => {
+  it('commits persistent logout before the Cookie request and broadcasts again once confirmed', async () => {
     const harness = createHarness();
     harness.setDpopState(persistentDpopState());
     harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
     const { facade } = startFacade(harness, 'wiki-iframe');
     await flushMicrotasks();
+    const posted = deferred<AuthHttpResult<undefined>>();
+    harness.logout.mockReturnValueOnce(posted.promise);
 
-    await expect(facade.logout()).resolves.toEqual({ kind: 'success' });
+    const logout = facade.logout();
+    await flushMicrotasks();
+    expect(harness.getDpopState().credential).toBeNull();
+    expect(harness.broadcast).toHaveBeenCalledTimes(1);
+    posted.resolve(success(undefined));
+    await expect(logout).resolves.toEqual({ kind: 'success' });
 
     expect(harness.clearDpopStorage).toHaveBeenCalledTimes(1);
     expect(harness.logout).toHaveBeenCalledTimes(1);
-    expect(harness.broadcast).toHaveBeenCalledTimes(1);
+    expect(harness.broadcast).toHaveBeenCalledTimes(2);
     expect(harness.getDpopState().credential).toBeNull();
     expect(facade.getSnapshot().consumerAuthorizations).toEqual([]);
+  });
+
+  it.each([
+    { outcome: 'succeeds', post: success(undefined) },
+    { outcome: 'fails', post: { kind: 'failure', failure: { kind: 'retryable', stage: 'session-confirmation', reason: 'network' } } },
+  ] as const)('converges another tab that handled the DPoP broadcast early when logout $outcome', async ({ outcome, post }) => {
+    let cookieAuthenticated = true;
+    const readCookie = async () => success(cookieAuthenticated ? AUTHENTICATED_SESSION : UNAUTHENTICATED_SESSION);
+    const sender = createHarness();
+    const receiver = createHarness();
+    sender.readSession.mockImplementation(readCookie);
+    receiver.readSession.mockImplementation(readCookie);
+    sender.broadcast.mockImplementation(() => receiver.emitSessionBroadcast());
+    const { facade: senderTab } = startFacade(sender);
+    const { facade: receiverTab } = startFacade(receiver);
+    await senderTab.loadSession();
+    await receiverTab.loadSession();
+    const posted = deferred<AuthHttpResult<undefined>>();
+    sender.logout.mockReturnValueOnce(posted.promise);
+
+    const logout = senderTab.logout();
+    await flushMicrotasks();
+    // The receiver rereads the still-valid Cookie before the logout POST completes.
+    expect(sender.broadcast).toHaveBeenCalledTimes(1);
+    expect(receiver.readSession).toHaveBeenCalledTimes(2);
+    expect(receiverTab.getSnapshot().status).toBe('authenticated');
+
+    if (outcome === 'succeeds') cookieAuthenticated = false;
+    posted.resolve(post);
+    await expect(logout).resolves.toMatchObject({ kind: outcome === 'succeeds' ? 'success' : 'failure' });
+    await flushMicrotasks();
+
+    const status = outcome === 'succeeds' ? 'unauthenticated' : 'authenticated';
+    expect(receiverTab.getSnapshot().status).toBe(status);
+    await expect(receiverTab.loadSession()).resolves.toMatchObject({ kind: status });
   });
 
   it('confirms Cookie deletion with a fresh read before reporting logout success', async () => {
