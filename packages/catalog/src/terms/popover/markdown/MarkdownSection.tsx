@@ -35,9 +35,11 @@ import {
 import {
   createTermPopoverOwner,
   navigateDocumentHref,
+  type DaoTermPopoverElement,
   type TermPopoverRecord,
   type TermPopoverOwner,
 } from '@daoyuan/catalog/terms/popover';
+import { useOptionalModalFrameOverlayRegistrar } from '@daoyuan/catalog/modal/frame/overlay';
 import { createResolvedTermMatcher, resolveTermCandidates } from '@daoyuan/catalog/terms/domain';
 
 export type MarkdownLinkComponentProps = Omit<ComponentPropsWithoutRef<'a'>, 'href'> & {
@@ -209,6 +211,41 @@ function useTermPopoverOwner(locale: Locale): TermPopoverOwner | null {
   return owner;
 }
 
+/**
+ * The card mounts in a body portal, outside any parent ModalFrame. Register it
+ * as the frame's overlay so Tab stays in the card and Escape closes only it.
+ * Registration is imperative: re-rendering here would remount the term anchors
+ * the card returns focus to.
+ */
+function useTermPopoverModalOverlay(owner: TermPopoverOwner | null) {
+  const registerOverlay = useOptionalModalFrameOverlayRegistrar();
+  const activeRef = useRef<{ popover: DaoTermPopoverElement; release(): void } | null>(null);
+  useEffect(() => () => activeRef.current?.release(), []);
+
+  return useMemo(() => ({
+    onOpen(popover: DaoTermPopoverElement, anchor: HTMLElement) {
+      activeRef.current?.release();
+      activeRef.current = null;
+      if (!registerOverlay || !owner) return;
+      activeRef.current = {
+        popover,
+        release: registerOverlay({
+          getElement: () => (popover.isConnected ? popover : null),
+          onEscape: () => {
+            owner.remove();
+            anchor.focus({ preventScroll: true });
+          },
+        }),
+      };
+    },
+    onClose(popover: DaoTermPopoverElement) {
+      if (activeRef.current?.popover !== popover) return;
+      activeRef.current.release();
+      activeRef.current = null;
+    },
+  }), [owner, registerOverlay]);
+}
+
 export function MarkdownSection({
   value,
   characterNames,
@@ -237,6 +274,7 @@ export function MarkdownSection({
   const t = useTranslations(markdownMessages);
   const sectionRef = useRef<HTMLElement>(null);
   const termPopoverOwner = useTermPopoverOwner(locale);
+  const termPopoverOverlay = useTermPopoverModalOverlay(termPopoverOwner);
   const normalized = useMemo(() => normalizeMarkdown(value), [value]);
   const markdownCopyState = useMemo(() => createMarkdownSelectionCopyState(), []);
   const characterLinkByTerm = useMemo(() => linkMapFromTerms(characterLinks), [characterLinks]);
@@ -336,7 +374,7 @@ export function MarkdownSection({
     const activeOwner = termPopoverOwner;
     if (!activeOwner) return;
 
-    activeOwner.mount({
+    const popover = activeOwner.mount({
       anchor,
       actionLabel: t('openEntry'),
       locale,
@@ -344,19 +382,22 @@ export function MarkdownSection({
         primary: termPopoverRecord(resolution.primary),
         alternatives: resolution.alternatives.map(termPopoverRecord),
       },
-      onOpenRecord: (record, popover) => {
+      onOpenRecord: (record) => {
         const selectedCandidate = markdownTermCandidateById.get(record.id);
         if (!selectedCandidate) return;
         activateTermCandidate(selectedCandidate, term);
-        popover.remove();
+        activeOwner.remove();
       },
+      onClose: termPopoverOverlay.onClose,
     });
+    termPopoverOverlay.onOpen(popover, anchor);
   }, [
     activateTermCandidate,
     markdownTermCandidateById,
     markdownTermCandidates,
     locale,
     t,
+    termPopoverOverlay,
     termPopoverOwner,
   ]);
 

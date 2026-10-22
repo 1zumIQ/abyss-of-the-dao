@@ -124,6 +124,16 @@ describe('dao-term-popover element', () => {
     expect(document.querySelector('dao-term-popover')).toBeNull();
   });
 
+  it('keeps keyboard focus on a chosen alternative after it re-renders', () => {
+    const { popover, ui } = configuredPopover();
+    ui.getByRole('button', { name: /苏琉璃/ }).focus();
+    ui.getByRole('button', { name: /苏琉璃/ }).click();
+
+    const chosen = ui.getByRole('button', { name: /苏琉璃/ });
+    expect(chosen).toHaveAttribute('aria-current', 'true');
+    expect(popover.shadowRoot?.activeElement).toBe(chosen);
+  });
+
   it('does not steal focus on open and closes on outside pointerdown', () => {
     const { anchor, popover } = configuredPopover();
     anchor.focus();

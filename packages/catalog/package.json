@@ -22,6 +22,7 @@
     "./modal/layout": "./src/modal/layout/index.ts",
     "./modal/entry": "./src/modal/entry/index.tsx",
     "./modal/frame": "./src/modal/frame/index.tsx",
+    "./modal/frame/overlay": "./src/modal/frame/overlay.ts",
     "./modal/media": "./src/modal/media/index.tsx",
     "./modal/portrait-controls": "./src/modal/portrait-controls/index.tsx",
     "./modal/portrait-controls/drag": "./src/modal/portrait-controls/use-portrait-switch-drag.ts",
