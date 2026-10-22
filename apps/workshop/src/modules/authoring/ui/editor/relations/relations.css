@@ -544,12 +544,12 @@
   font-size: var(--text-sm);
 }
 
-/* Below 40rem, primary touch targets are at least 2.75rem while headings remain compact. */
+/* Below 40rem, primary touch targets reach the touch target floor while headings remain compact. */
 @media (max-width: 40rem) {
   .c-relations-row__remove,
   .c-relations-add__mode [data-slot="native-select"],
   .c-relations-add__results > button {
-    min-height: 2.75rem;
+    min-height: var(--touch-target-min-size);
   }
 }
 
