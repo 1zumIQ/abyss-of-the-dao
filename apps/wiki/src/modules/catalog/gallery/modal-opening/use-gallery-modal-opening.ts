@@ -31,7 +31,7 @@ type UseGalleryModalOpeningInput = {
   galleryBackgroundSearch?: string;
 };
 
-export function galleryPortraitVariantForCharacter(
+function galleryPortraitVariantForCharacter(
   character: GalleryCharacter | undefined,
   portraitPreferences: PortraitPreferences,
 ): PortraitVariant | undefined {
@@ -40,7 +40,7 @@ export function galleryPortraitVariantForCharacter(
   return variant === 'male' ? undefined : variant;
 }
 
-export function characterPathWithPortrait(
+function characterPathWithPortrait(
   version: VersionKey,
   character: Pick<GalleryCharacter, 'name'>,
   portraitVariant: PortraitVariant | undefined,

@@ -10,8 +10,6 @@ import {
   type SnapshotBoundaryKind,
 } from './text-snapshot-policy';
 
-export type { SnapshotBoundaryKind };
-
 type TextNodeLocator = {
   kind: 'text-node';
   node: Text;

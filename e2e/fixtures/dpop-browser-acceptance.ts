@@ -27,7 +27,7 @@ const scenarios = {
   },
 } as const;
 
-export type DpopBrowserAcceptanceResult = Readonly<{
+type DpopBrowserAcceptanceResult = Readonly<{
   openedUrl: string;
   fullSessionAuthenticated: boolean;
   persistedValues: string[];
@@ -36,7 +36,7 @@ export type DpopBrowserAcceptanceResult = Readonly<{
   keyExtractable: boolean;
 }>;
 
-export type DpopBrowserRestoreStartResult = Readonly<{
+type DpopBrowserRestoreStartResult = Readonly<{
   authorizationCount: number;
   fullSessionAuthenticated: boolean;
   broadcastChannelUnavailable: boolean;
@@ -45,7 +45,7 @@ export type DpopBrowserRestoreStartResult = Readonly<{
   restoredSignatureValid: boolean;
 }>;
 
-export type DpopBrowserRestoreFinishResult = Readonly<{
+type DpopBrowserRestoreFinishResult = Readonly<{
   operationGeneration: string;
   resourceStatus: number;
   authorizationCountAfterCleanup: number;

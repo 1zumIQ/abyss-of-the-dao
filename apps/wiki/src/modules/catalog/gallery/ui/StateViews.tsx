@@ -67,19 +67,3 @@ export function GalleryResultsState(props: GalleryResultsStateProps) {
     />
   );
 }
-
-export function LoadingState() {
-  const t = useTranslations(messages);
-  return <div className="c-state-view">{t('loadingCharacterContent')}</div>;
-}
-
-export function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
-  const t = useTranslations(messages);
-  return (
-    <div className="c-state-view c-state-view--error">
-      <p>{message}</p>
-      <PillButton type="button" onClick={onRetry}>
-        {t('retry')}</PillButton>
-    </div>
-  );
-}

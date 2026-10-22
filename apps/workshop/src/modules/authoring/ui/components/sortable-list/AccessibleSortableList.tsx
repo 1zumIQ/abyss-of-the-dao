@@ -81,7 +81,7 @@ export function AccessibleSortableList({
 
 type SortableResult = ReturnType<typeof useSortable>;
 
-export interface AccessibleSortableItemRenderProps {
+interface AccessibleSortableItemRenderProps {
   attributes: SortableResult['attributes'];
   isDragging: boolean;
   listeners: SortableResult['listeners'];

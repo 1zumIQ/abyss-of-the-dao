@@ -1,7 +1,5 @@
 'use client';
 
-export { CharacterCard } from './CharacterCard';
-export { CharacterCardSkeleton } from './CharacterCardSkeleton';
 export {
   FilterPanel,
   GalleryFilterControls,
@@ -16,8 +14,6 @@ export {
 } from './GalleryQuickToggles';
 export { GalleryLoadingState } from './GalleryLoadingState';
 export {
-  ErrorState,
   GalleryResultsState,
-  LoadingState,
 } from './StateViews';
 export { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';

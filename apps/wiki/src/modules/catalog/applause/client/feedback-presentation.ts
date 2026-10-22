@@ -3,7 +3,7 @@
 import type { ApplauseQuotaState } from './quota';
 import type { ApplauseBadgeTier } from '@daoyuan/catalog/applause/domain/ranking';
 
-export type ApplauseFeedbackBadge =
+type ApplauseFeedbackBadge =
   | { state: 'ranked'; tier: ApplauseBadgeTier; rank: number }
   | { state: 'unranked' | 'loading' | 'failed' };
 

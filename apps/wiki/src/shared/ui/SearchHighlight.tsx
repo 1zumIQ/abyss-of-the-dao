@@ -102,7 +102,7 @@ export function useSearchHighlightQuery(): string {
   return useContext(SearchHighlightQueryContext);
 }
 
-export function SearchHighlight({ children }: { children: ReactNode }) {
+function SearchHighlight({ children }: { children: ReactNode }) {
   return <mark className="c-catalog-highlight c-search-highlight">{children}</mark>;
 }
 

@@ -9,7 +9,7 @@ import {
 } from 'react';
 import type { CreateShare } from '@/modules/catalog/sharing/domain';
 
-export type SharingButtonProps = ComponentPropsWithRef<'button'> & {
+type SharingButtonProps = ComponentPropsWithRef<'button'> & {
   variant?: 'default' | 'outline' | 'secondary' | 'ghost' | 'destructive' | 'link';
   size?: 'default' | 'xs' | 'sm' | 'lg' | 'icon' | 'icon-xs' | 'icon-sm' | 'icon-lg';
   asChild?: boolean;

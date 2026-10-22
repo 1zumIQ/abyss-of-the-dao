@@ -9,12 +9,10 @@ export {
   parseRetryAfterMilliseconds,
   requestWorkshopData,
   shouldWithdrawWorkshopData,
-  workshopDataAccessKind,
   workshopDataFailureKind,
   WorkshopDataError,
 } from './ui/http';
 export type {
-  WorkshopDataErrorKind,
   WorkshopDataFailureKind,
 } from './ui/http';
 export {

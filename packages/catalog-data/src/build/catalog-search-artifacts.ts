@@ -47,7 +47,7 @@ export type CatalogSearchProjection = Readonly<
   Record<CatalogSearchScope, readonly CatalogSearchDocument[]>
 >;
 
-export type CatalogSearchPayload = Readonly<{
+type CatalogSearchPayload = Readonly<{
   bytes: string;
   sha256: `sha256:${string}`;
 }>;

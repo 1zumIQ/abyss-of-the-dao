@@ -4,7 +4,7 @@ import {
   packageListQueryCodec,
   publisherPackageListQueryCodec,
 } from '@/modules/registry/domain';
-import {
+import type {
   consumerDirectoryPageEnvelopeSchemaV1,
   consumerExactReleasePageEnvelopeSchemaV1,
   consumerPackagePageEnvelopeSchemaV1,
@@ -47,38 +47,30 @@ export const workshopConsumerRegistryQuerySchemaV1 = z.discriminatedUnion(
   ],
 );
 
-export const workshopConsumerRegistryQueryResultSchemaV1 = z.discriminatedUnion(
-  'kind',
-  [
-    z.object({
-      kind: z.literal('directory'),
-      projection: consumerDirectoryPageEnvelopeSchemaV1,
-    }),
-    z.object({
-      kind: z.literal('publisher'),
-      projection: consumerPublisherPageEnvelopeSchemaV1,
-    }),
-    z.object({
-      kind: z.literal('latest-package'),
-      projection: consumerPackagePageEnvelopeSchemaV1,
-    }),
-    z.object({
-      kind: z.literal('exact-release'),
-      projection: consumerExactReleasePageEnvelopeSchemaV1,
-    }),
-    z.object({
-      kind: z.literal('not-found'),
-      resource: z.enum(['publisher', 'package', 'release']),
-    }),
-  ],
-);
-
 export type WorkshopConsumerRegistryQueryV1 = z.infer<
   typeof workshopConsumerRegistryQuerySchemaV1
 >;
-export type WorkshopConsumerRegistryQueryResultV1 = z.infer<
-  typeof workshopConsumerRegistryQueryResultSchemaV1
->;
+export type WorkshopConsumerRegistryQueryResultV1 =
+  | {
+    kind: 'directory';
+    projection: z.infer<typeof consumerDirectoryPageEnvelopeSchemaV1>;
+  }
+  | {
+    kind: 'publisher';
+    projection: z.infer<typeof consumerPublisherPageEnvelopeSchemaV1>;
+  }
+  | {
+    kind: 'latest-package';
+    projection: z.infer<typeof consumerPackagePageEnvelopeSchemaV1>;
+  }
+  | {
+    kind: 'exact-release';
+    projection: z.infer<typeof consumerExactReleasePageEnvelopeSchemaV1>;
+  }
+  | {
+    kind: 'not-found';
+    resource: 'publisher' | 'package' | 'release';
+  };
 
 export type WorkshopConsumerRegistryErrorCodeV1 =
   | 'REGISTRY_NOT_READY'
