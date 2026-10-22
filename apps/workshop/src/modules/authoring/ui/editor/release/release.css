@@ -434,7 +434,7 @@
 /* Below 40rem, issue location links keep generous touch targets. */
 @media (max-width: 40rem) {
   .c-release-validation__findings .c-ed-issues__link {
-    min-height: 2.75rem;
+    min-height: var(--touch-target-min-size);
   }
 }
 

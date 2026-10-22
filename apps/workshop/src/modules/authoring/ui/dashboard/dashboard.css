@@ -947,7 +947,7 @@
   }
 
   .c-dashboard-row .c-menu__item {
-    min-height: 2.75rem;
+    min-height: var(--touch-target-min-size);
   }
 }
 

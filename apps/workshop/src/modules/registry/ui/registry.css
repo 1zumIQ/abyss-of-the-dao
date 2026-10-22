@@ -1908,7 +1908,7 @@ a.c-pub-byline:hover strong {
 
   .c-pub-filter-sheet__option {
     display: flex;
-    min-block-size: 2.75rem;
+    min-block-size: var(--touch-target-min-size);
     align-items: center;
     justify-content: space-between;
     padding-inline: var(--space-4);
