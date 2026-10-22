@@ -7,17 +7,11 @@ export {
   readDiscordOAuthRuntimeConfig,
 } from './config';
 export {
-  AUTH_NO_STORE_HEADERS,
   authError,
   authJson,
   authServiceUnavailable,
-  logAuthRequestFailure,
 } from './response';
-export {
-  defineAuthRoute,
-  type AuthRouteContext,
-  type AuthRouteDefinition,
-} from './route';
+export { defineAuthRoute } from './route';
 export {
   authCookieName,
   clearAuthCookies,

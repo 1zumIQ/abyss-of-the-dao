@@ -7,13 +7,13 @@ import {
   type FileCategory,
 } from './classify.ts';
 
-export type AreaFiles = {
+type AreaFiles = {
   area: string;
   workspace: string;
   files: readonly string[];
 };
 
-export type CommitSurface = {
+type CommitSurface = {
   sha: string;
   subject: string;
   /** Set for a merge: the commits it brings in that the base does not have. */
@@ -120,19 +120,19 @@ export type CommitRecord = CommitChange & {
   subject: string;
 };
 
-export type FileHotspot = {
+type FileHotspot = {
   path: string;
   category: FileCategory;
   commits: number;
 };
 
-export type AreaHotspot = {
+type AreaHotspot = {
   area: string;
   workspace: string;
   commits: number;
 };
 
-export type AreaPair = {
+type AreaPair = {
   left: AreaHotspot;
   right: AreaHotspot;
   /** Commits that changed production files in both areas. */
