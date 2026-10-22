@@ -36,6 +36,27 @@ describe('KeywordChips', () => {
     expect(input).toHaveValue('');
   });
 
+  it('waits for IME composition to end before confirming with Enter', () => {
+    const onValues = vi.fn();
+    render(<Harness onValues={onValues} />);
+    const input = screen.getByRole('textbox');
+
+    fireEvent.compositionStart(input);
+    fireEvent.change(input, { target: { value: 'xueshan' } });
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 });
+
+    expect(onValues).not.toHaveBeenCalled();
+    expect(input).toHaveValue('xueshan');
+
+    fireEvent.change(input, { target: { value: '雪山' } });
+    fireEvent.compositionEnd(input);
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(onValues).toHaveBeenCalledExactlyOnceWith(['雪山']);
+    expect(input).toHaveValue('');
+  });
+
   it('confirms tokens with half-width and full-width commas', () => {
     render(<Harness />);
     const input = screen.getByRole('textbox');
