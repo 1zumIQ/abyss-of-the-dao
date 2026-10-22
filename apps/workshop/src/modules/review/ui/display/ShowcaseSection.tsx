@@ -71,5 +71,5 @@ export function ShowcaseErrorNote({
 }
 
 export function ShowcaseEmptyNote({ note }: Readonly<{ note: string }>) {
-  return <p className="c-review-empty">{note}</p>;
+  return <p className="c-empty-note">{note}</p>;
 }
