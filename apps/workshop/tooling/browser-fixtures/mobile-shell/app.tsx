@@ -52,6 +52,15 @@ function App() {
     { kind: 'toggle', key: 'theme', label: 'Light mode', icon: Sun, checked: lightMode, onCheckedChange: setLightMode },
     { kind: 'action', key: 'settings', label: 'Settings', icon: Settings, onSelect: () => record('settings') },
   ], [lightMode]);
+  const [query, setQuery] = useState('');
+  const search = useMemo(() => ({
+    label: 'Search packages',
+    value: query,
+    onValueChange: (value: string) => {
+      setQuery(value);
+      record(`query ${value}`);
+    },
+  }), [query]);
   const menu = useMemo(() => scenario === 'filters'
     ? {
         label: 'Directory filters',
@@ -95,7 +104,7 @@ function App() {
       linkComponent={Link}
       navigationLabel="Workshop tabs"
     >
-      <MobileShellChrome menu={menu} />
+      <MobileShellChrome menu={menu} search={search} />
       <main className="c-workshop-main">
         <h2>Shared mobile shell preview</h2>
         <ul aria-label="Events">

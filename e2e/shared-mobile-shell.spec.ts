@@ -180,3 +180,36 @@ test.describe('mobile menu filter controls', () => {
     expect(await events(page).count()).toBe(0);
   });
 });
+
+test.describe('mobile search composition', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('keeps search open when Escape ends an active IME composition', async ({ page }) => {
+    await openFixture(page);
+    const trigger = page.getByRole('button', { name: 'Search packages', exact: true });
+    await trigger.click();
+    const input = page.getByRole('searchbox', { name: 'Search packages' });
+    await expect(input).toBeFocused();
+    await page.keyboard.type('before');
+
+    const client = await page.context().newCDPSession(page);
+    await client.send('Input.imeSetComposition', { text: '东', selectionStart: 1, selectionEnd: 1 });
+    await expect(input).toHaveValue('before东');
+    await page.keyboard.press('Escape');
+    await expect(input).toBeVisible();
+    await expect(input).toBeFocused();
+
+    await expect(input).toHaveValue(/^before/);
+    const events = page.getByRole('list', { name: 'Events', includeHidden: true }).getByRole('listitem', { includeHidden: true });
+    await expect(events.last()).toHaveText('query before');
+
+    // Completing the composition commits the composed text as before.
+    await client.send('Input.insertText', { text: '东' });
+    await expect(input).toHaveValue('before东');
+    await expect(events.last()).toHaveText('query before东');
+
+    await page.keyboard.press('Escape');
+    await expect(input).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+});
