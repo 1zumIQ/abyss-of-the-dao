@@ -9,8 +9,14 @@ import type { KnipConfig } from 'knip';
  * the repository root via `pnpm validate:unused`.
  */
 const config: KnipConfig = {
-  // Workers runtime modules (`cloudflare:workers`) are not npm packages.
-  ignoreDependencies: ['cloudflare'],
+  ignoreDependencies: [
+    // Workers runtime modules (`cloudflare:workers`) are not npm packages.
+    'cloudflare',
+    // ESLint loads it through @daoyuan/config, but its @babel/core subtree
+    // fixes the optional peer context of `next`. Dropping it from every app
+    // splits Wiki's `vinext` from the copy @vinext/cloudflare resolves.
+    'eslint-config-next',
+  ],
   // Spawned by the cookie-auth fixture server to mint local TLS material.
   ignoreBinaries: ['openssl'],
   workspaces: {
