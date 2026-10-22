@@ -41,7 +41,7 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 | Weekly Cron revalidation | `scheduled` → `cron-revalidate` | fetch dispatch | `[applause-cron]` info; failure throws → failed scheduled invocation | No dedicated failure record |
 | Image optimization | native `fetch` → `WikiImageBinding` | `wiki.image.source_fetch`, `wiki.image.transform` | `wiki_image_failure` (non-404) | — |
 | Discord OAuth callback | `api/auth/discord/callback` | stage variable | `oauth_callback_failure` + `providerRequest/Reason/Status`, runtime facts | — |
-| OAuth start / DPoP and external attempts | `api/auth/discord/start`, `api/auth/dpop/attempt*`, `api/auth/embed/external/attempt*` | Fixed operation and actual route stage | `auth_request_failure` with original exception; normal 4xx/pending responses stay silent | — |
+| Other Auth routes (session, logout, avatar, embed, OAuth start, DPoP and external attempts) | `api/auth/**` except the callback, through `defineAuthRoute` in `modules/auth/server` | Fixed operation and actual route stage | `auth_request_failure` with original exception and a correlated 503; normal 4xx/pending responses stay silent | — |
 | Catalog/search, pages | vinext | platform | Workers Issues (5xx, uncaught) | No application spans; static data reads |
 
 ## Browser and Tavern

@@ -27,6 +27,11 @@ export {
   logAuthRequestFailure,
 } from './response';
 export {
+  defineAuthRoute,
+  type AuthRouteContext,
+  type AuthRouteDefinition,
+} from './route';
+export {
   authCookieName,
   clearAuthCookies,
   clearOAuthStateCookie,

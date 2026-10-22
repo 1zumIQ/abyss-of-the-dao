@@ -1697,6 +1697,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'auth.dpop-consumer.server', to: 'platform.redis.server' },
   { from: 'auth.server', to: 'auth.config' },
   { from: 'auth.server', to: 'platform.observability.server' },
+  { from: 'auth.server', to: 'platform.http.server' },
   { from: 'auth.server', to: 'monitoring.failure-phase' },
   { from: 'auth.server', to: 'auth.session.server' },
   { from: 'auth.server', to: 'auth.discord-oauth.server' },
