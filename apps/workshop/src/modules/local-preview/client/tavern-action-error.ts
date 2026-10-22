@@ -22,7 +22,7 @@ const tavernActionMessages = defineMessages({
     'failed': '{action} failed: {message}',
     'sessionEnded': 'the Tavern session ended. Reopen Workshop.',
     'unfinished': 'the operation did not finish. Retry; reopen Workshop if the session refreshed.',
-    'finalVerificationChanged': 'Content was written, but final verification found subsequent local changes; read the current character again to verify the result.',
+    'finalVerificationUnconfirmed': 'Content was written, but final verification could not confirm that local state matches the installation target; read the current character again to verify the result.',
     'finalVerificationUnfinished': 'Content was written, but final verification did not finish; read the current character again to verify the result.',
     'preflightUnfinished': 'Apply preflight did not finish. Tavern content was not modified. Read the current character again and retry.',
     'runtimeVerificationFailed': 'The current Tavern runtime could not complete security verification. Nothing was applied; retry, and include diagnostics in feedback if it still fails.',
@@ -112,7 +112,7 @@ const tavernActionMessages = defineMessages({
     'failed': '{action}失败：{message}',
     'sessionEnded': 'Tavern 会话已结束，请重新打开 Workshop。',
     'unfinished': '操作未完成，请重试；若会话已刷新，请重新打开 Workshop。',
-    'finalVerificationChanged': '内容已写入，但最终核对发现本地状态随后有变化；请重新读取当前角色确认结果。',
+    'finalVerificationUnconfirmed': '内容已写入，但最终核对未能确认本地状态与安装目标一致；请重新读取当前角色确认结果。',
     'finalVerificationUnfinished': '内容已写入，但最终核对未能完成；请重新读取当前角色确认结果。',
     'preflightUnfinished': '应用前检查未完成，本次尚未修改酒馆内容。请重新读取当前角色后再试。',
     'runtimeVerificationFailed': '当前 Tavern 运行环境未能完成安全校验，本次尚未应用；请重试，若仍失败，请提供诊断信息反馈问题。',
@@ -233,9 +233,11 @@ export function presentWorkshopTavernActionError(
     error.controllerCode === 'partial-apply'
     && error.diagnostic?.stage === 'apply-final-verification'
   ) {
+    // An unclassified reason covers a target mismatch, an unclassified readback
+    // failure and session invalidation alike; none proves a later local change.
     const outcome = error.diagnostic.reason === undefined
       || error.diagnostic.reason === 'unexpected-error'
-      ? text('finalVerificationChanged')
+      ? text('finalVerificationUnconfirmed')
       : text('finalVerificationUnfinished');
     return failed(outcome) + formatDiagnostic(error.diagnostic, text);
   }
