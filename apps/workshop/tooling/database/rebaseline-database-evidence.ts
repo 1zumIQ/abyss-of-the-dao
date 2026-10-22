@@ -173,7 +173,7 @@ const nonTerminalRules = Object.freeze([
   }),
 ] as const);
 
-export type WorkshopRebaselineNonTerminalEvidence = Readonly<{
+type WorkshopRebaselineNonTerminalEvidence = Readonly<{
   subsystem: string;
   table: string;
   nonTerminalStatuses: readonly string[];
@@ -181,7 +181,7 @@ export type WorkshopRebaselineNonTerminalEvidence = Readonly<{
   nonTerminalCount: number;
 }>;
 
-export type WorkshopRebaselineExternalObjectLedgerEvidence = Readonly<{
+type WorkshopRebaselineExternalObjectLedgerEvidence = Readonly<{
   table: string;
   column: string;
   rowCount: number;

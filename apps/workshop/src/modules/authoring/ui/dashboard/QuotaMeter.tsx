@@ -13,7 +13,7 @@ export interface QuotaMeterProps {
 
 const BYTE_UNITS = ['B', 'KiB', 'MiB', 'GiB'] as const;
 
-export function formatBytes(bytes: number): string {
+function formatBytes(bytes: number): string {
   if (bytes === 0) return '0 B';
   const unit = Math.min(
     Math.floor(Math.log(bytes) / Math.log(1024)),

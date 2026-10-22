@@ -48,6 +48,9 @@
         "!$TURBO_ROOT$/tooling/codex/**"
       ]
     },
+    "validate:unused": {
+      "cache": false
+    },
     "validate:module-boundaries": {
       "inputs": [
         "$TURBO_ROOT$/pnpm-lock.yaml",

@@ -32,14 +32,9 @@ import {
   packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
 } from '@/modules/validation/domain/published-authoring-snapshot';
 export {
-  PackageReleaseAuthoringSnapshotSchemaVersion,
   packageReleaseAuthoringSnapshotCodec,
-  packageReleaseAuthoringSnapshotDataSchemaV1,
-  packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
-  type PackageReleaseAuthoringSnapshotDataV1,
   type PackageReleaseAuthoringSnapshotDataV2,
   packageReleaseAuthoringSnapshotDataSchemaV2,
-  packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
 } from '@/modules/validation/domain/published-authoring-snapshot';
 
 import { publicationSourceLineageSchemaV1 } from './build-plan';

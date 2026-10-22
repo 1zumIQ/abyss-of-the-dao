@@ -26,7 +26,7 @@ export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '../workshop-character-
 // This published v1 protocol is a compatibility boundary shared by the
 // independently deployed Workshop and Scripts applications.
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
-export const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION =
+const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION =
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION;
 export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 6 as const;
 export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 5 as const;
@@ -1521,7 +1521,7 @@ function exceedsArtifactAggregateBudget(
   return false;
 }
 
-export const workshopTavernSourceTargetApplyPlanSchemaV1 = z.strictObject({
+const workshopTavernSourceTargetApplyPlanSchemaV1 = z.strictObject({
   kind: z.literal('source-target'),
   snapshotId: opaqueIdSchema,
   registry: workshopTavernRegistryIdentitySchemaV1,

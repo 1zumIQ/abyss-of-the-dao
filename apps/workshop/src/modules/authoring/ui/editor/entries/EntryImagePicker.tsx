@@ -32,7 +32,7 @@ import { EntryImageQuickUpload } from './EntryImageQuickUpload';
 type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
   | Readonly<{ messageKey: keyof typeof messages.en }>;
 
-export type EntryImagePickerVariant = 'media' | 'add-tile' | 'add-block';
+type EntryImagePickerVariant = 'media' | 'add-tile' | 'add-block';
 
 export interface EntryImagePickerProps {
   ariaLabel: string;

@@ -17,9 +17,11 @@
   "scripts": {
     "validate:module-boundaries": "tsx module-boundaries/cli.ts",
     "report:change-surface": "tsx change-surface/cli.ts",
+    "validate:unused": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare DAOYUAN_WORKSHOP_PLATFORM_PROVIDER=cloudflare knip --directory ../.. --config tooling/verification/code-health/knip.config.ts",
+    "audit:duplicates": "jscpd --config code-health/jscpd.json",
     "test:unit": "vitest run --config vitest.config.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint run-optional-vercel.ts android-modal change-surface error-causes module-boundaries performance tests eslint.config.mjs vitest.config.ts --max-warnings=0"
+    "lint": "eslint run-optional-vercel.ts android-modal change-surface code-health error-causes module-boundaries performance tests eslint.config.mjs vitest.config.ts --max-warnings=0"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
@@ -31,6 +33,8 @@
     "vitest": "catalog:",
     "@vue/compiler-sfc": "catalog:",
     "eslint-plugin-vue": "catalog:",
-    "typescript-eslint": "catalog:"
+    "typescript-eslint": "catalog:",
+    "jscpd": "catalog:",
+    "knip": "catalog:"
   }
 }

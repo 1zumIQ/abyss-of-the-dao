@@ -18,7 +18,7 @@ export const CLOUDFLARE_WAF_RULE_REFS = Object.freeze({
   productionEmergency: 'daoyuan_wiki_applause_production_emergency_stop',
 } as const);
 
-export const CLOUDFLARE_WAF_EMERGENCY_RULE_REF = Object.freeze({
+const CLOUDFLARE_WAF_EMERGENCY_RULE_REF = Object.freeze({
   preview: CLOUDFLARE_WAF_RULE_REFS.previewEmergency,
   production: CLOUDFLARE_WAF_RULE_REFS.productionEmergency,
 } as const);
@@ -46,7 +46,7 @@ const RULE_REF_BY_NAME: ReadonlyMap<string, string> = new Map([
   ],
 ]);
 
-export const CLOUDFLARE_WAF_MANAGED_REFS: ReadonlySet<string> = new Set(
+const CLOUDFLARE_WAF_MANAGED_REFS: ReadonlySet<string> = new Set(
   Object.values(CLOUDFLARE_WAF_RULE_REFS),
 );
 
@@ -95,19 +95,12 @@ export const cloudflareWafToolkit = createCloudflareWafRuleToolkit({
   desiredRules: APPLAUSE_FIREWALL_RULES,
 });
 
-export const cloudflareWafExpression =
-  cloudflareWafToolkit.cloudflareWafExpression;
-
 export function createCloudflareWafRules(): readonly CloudflareWafDesiredRule[] {
   return cloudflareWafToolkit.createCloudflareWafRules(APPLAUSE_FIREWALL_RULES);
 }
 
-export const cloudflareWafRuleFingerprint =
-  cloudflareWafToolkit.cloudflareWafRuleFingerprint;
 export const cloudflareWafPreservationFingerprint =
   cloudflareWafToolkit.cloudflareWafPreservationFingerprint;
-export const decodeManagedCloudflareWafRule =
-  cloudflareWafToolkit.decodeManagedCloudflareWafRule;
 
 export function planCloudflareWafRules(
   phase: CloudflareWafPhase,

@@ -24,7 +24,7 @@ export const DPOP_DATABASE_NAME = 'daoyuan-auth-dpop';
 export const DPOP_DATABASE_VERSION = 1;
 export const DPOP_STATE_STORE_NAME = 'state';
 export const DPOP_ACTIVE_STATE_KEY = 'active';
-export const DPOP_PERSISTENT_STATE_SCHEMA_VERSION = 2 as const;
+const DPOP_PERSISTENT_STATE_SCHEMA_VERSION = 2 as const;
 
 const generationSchema = z.string().uuid();
 const publicP256JwkSchema = z.strictObject({

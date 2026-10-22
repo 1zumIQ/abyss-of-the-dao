@@ -16,7 +16,7 @@ export type WorkshopExistingProfileResolution = Omit<
   'created'
 > & Readonly<{ created: false }>;
 
-export type WorkshopReadOnlyProfileResolution = Readonly<{
+type WorkshopReadOnlyProfileResolution = Readonly<{
   actor: WorkshopActor;
 }>;
 

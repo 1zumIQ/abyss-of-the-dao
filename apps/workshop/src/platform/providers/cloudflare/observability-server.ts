@@ -17,9 +17,17 @@ import {
   installWorkshopFailureReporter,
   reportWorkshopServerFailure,
 } from '@/platform/observability/server';
+import { readWorkshopRequestHeader } from '@/platform/providers/request-identity';
 import { readWorkshopProviderRequestId } from './request-identity';
 
 let sentryEnabled = false;
+const REQUEST_DIAGNOSTIC_HEADERS = [
+  'accept',
+  'rsc',
+  'next-router-prefetch',
+  'next-router-segment-prefetch',
+  'x-vinext-rsc-render-mode',
+] as const;
 
 function withProviderRequestId(
   context: WorkshopFailureContext,
@@ -91,6 +99,19 @@ export const onWorkshopRequestError: Instrumentation.onRequestError = (
     Sentry.withScope((scope) => {
       scope.setTag('workshop.failure_id', failure.failureId);
       scope.setContext('workshop', failure);
+      scope.setContext('next_request', {
+        path: request.path.split(/[?#]/u, 1)[0],
+        method: request.method,
+        routerKind: context.routerKind,
+        routePath: context.routePath,
+        routeType: context.routeType,
+        renderSource: context.renderSource ?? null,
+        revalidateReason: context.revalidateReason ?? null,
+        headers: Object.fromEntries(REQUEST_DIAGNOSTIC_HEADERS.flatMap((name) => {
+          const value = readWorkshopRequestHeader(request, name);
+          return value === null ? [] : [[name, value]];
+        })),
+      });
       Sentry.captureException(error);
     });
   } catch {

@@ -3,12 +3,7 @@ import {
   type OriginConfig,
 } from '@/platform/assets/config';
 
-export const FONT_ORIGIN_VARIABLES = Object.freeze([
-  'DAOYUAN_FONT_ORIGIN',
-  'NEXT_PUBLIC_FONT_CDN_BASE_URL',
-] as const);
-
-export type FontOriginVariable = typeof FONT_ORIGIN_VARIABLES[number];
+export type FontOriginVariable = 'DAOYUAN_FONT_ORIGIN' | 'NEXT_PUBLIC_FONT_CDN_BASE_URL';
 
 export const OG_FONT_WEIGHTS = Object.freeze([400, 700, 900] as const);
 

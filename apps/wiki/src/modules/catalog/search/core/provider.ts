@@ -38,7 +38,7 @@ export type CatalogSearchIdentity = Readonly<{
   scope: CatalogSearchScope;
 }>;
 
-export type WikiCatalogSearchResourceTarget =
+type WikiCatalogSearchResourceTarget =
   | Readonly<{
       kind: 'manifest';
       version: ConcreteVersionKey;

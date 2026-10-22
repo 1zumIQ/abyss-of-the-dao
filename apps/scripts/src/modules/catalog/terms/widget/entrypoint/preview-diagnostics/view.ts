@@ -6,7 +6,7 @@ import {
   type PreviewDiagnosticsSnapshot,
 } from './model';
 
-export const PREVIEW_DIAGNOSTICS_MARKER = 'data-daoyuan-term-preview-diagnostics';
+const PREVIEW_DIAGNOSTICS_MARKER = 'data-daoyuan-term-preview-diagnostics';
 const PREVIEW_DIAGNOSTICS_BUBBLE_ID = 'dao-term-preview-diagnostics-bubble';
 const PREVIEW_DIAGNOSTICS_PANEL_ID = 'dao-term-preview-diagnostics-panel';
 export const PREVIEW_DIAGNOSTICS_STYLE_ID = 'dao-term-preview-diagnostics-style';

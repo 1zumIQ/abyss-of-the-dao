@@ -19,14 +19,10 @@ import {
  * bytes without inventing a placeholder signature first.
  */
 export {
-  registrySnapshotDescriptorUnsignedPayloadSchemaV1,
   registrySnapshotDescriptorWireSchemaV1,
-  registrySnapshotProtectedMessageSchemaV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
 export type {
-  RegistrySnapshotDescriptorUnsignedPayloadV1,
   RegistrySnapshotDescriptorWireV1,
-  RegistrySnapshotProtectedMessageV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
 
 export type RegistrySnapshotDescriptor = RegistrySnapshotDescriptorWireV1;

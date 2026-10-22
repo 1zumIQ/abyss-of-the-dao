@@ -165,6 +165,7 @@ export async function hasVisibleNotificationReference(feed: FeedRpc, inbox: Inbo
   return referenceExistsCodec.decode(global).data || referenceExistsCodec.decode(personal).data;
 }
 
+/** @public The `cloudflare:workers` env declaration names it through `import()`. */
 export type NotificationNamespace<Stub> = Readonly<{
   getByName(name: string): Stub;
 }>;

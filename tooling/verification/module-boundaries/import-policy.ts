@@ -7,7 +7,7 @@
  * never missed by the other.
  */
 
-export type PolicyArea = {
+type PolicyArea = {
   id: string;
   sourceRoot: string;
   publicEntries?: readonly {

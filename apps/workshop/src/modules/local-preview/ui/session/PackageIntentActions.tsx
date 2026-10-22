@@ -33,11 +33,9 @@ import {
   presentReleasePackageInstall,
   primaryWithRetry,
   retryAlternates,
-  type ConsumerPackageSelection,
   type PackageInstallActionIcon,
   type PackageInstallSecondaryAction,
 } from './package-install-model';
-export type { ConsumerPackageSelection };
 
 const ACTION_GLYPHS = {
   pin: Pin,

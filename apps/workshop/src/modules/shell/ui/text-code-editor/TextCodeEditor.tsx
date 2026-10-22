@@ -14,16 +14,16 @@ import {
 
 import styles from './text-code-editor.module.css';
 
-export type TextCodeEditorLanguage = 'markdown' | 'css' | 'regex' | 'text';
+type TextCodeEditorLanguage = 'markdown' | 'css' | 'regex' | 'text';
 
-export interface TextCodeEditorPosition {
+interface TextCodeEditorPosition {
   /** One-based line number, matching validation locators. */
   line: number;
   /** One-based column number. Defaults to the first column. */
   column?: number;
 }
 
-export interface TextCodeEditorSelection {
+interface TextCodeEditorSelection {
   anchor: number;
   head: number;
   from: number;

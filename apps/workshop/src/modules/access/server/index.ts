@@ -2,7 +2,6 @@ import 'server-only';
 
 export {
   createWorkshopAccessPolicy,
-  readWorkshopAccess,
   type WorkshopAccessResult,
 } from './policy';
 export {
@@ -19,5 +18,4 @@ export {
   WORKSHOP_READINESS_ROOT_PATH,
   WORKSHOP_REGISTRY_DISCOVERY_PATH,
   WORKSHOP_REGISTRY_PACKAGE_LIST_PATH,
-  type WorkshopAccessRouteClass,
 } from './proxy';
