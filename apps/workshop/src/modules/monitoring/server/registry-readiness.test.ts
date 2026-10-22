@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { serializeFailure } from '@daoyuan/monitoring/failure-phase';
 
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
@@ -488,6 +489,71 @@ describe('Workshop Registry production readiness composition', () => {
       'durable state is invalid',
     );
 
+    expect(blob.readPublicIndexFresh).not.toHaveBeenCalled();
+  });
+
+  it('reports both observed states when multiple durable comparisons fail', async () => {
+    const chain = await signedChain();
+    const state = durableState(chain);
+    const driftedState: WorkshopRegistryReadinessDurableState = {
+      ...state,
+      snapshot: {
+        ...state.snapshot,
+        generation: '2',
+        descriptorHash: 'f'.repeat(64),
+        publishedPointerEtag: '"old"',
+        descriptorEnvelope: { ...chain.descriptor, generation: '2' },
+      },
+      indexObject: {
+        ...state.indexObject,
+        canonicalByteLength: chain.descriptor.indexByteLength + 1,
+        status: 'written',
+      },
+    };
+    const blob = readinessBlob(chain);
+    const error = await probe(chain, blob, readinessDatabase(chain, {
+      current: () => driftedState,
+    })).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(TypeError);
+    const serialized = serializeFailure(error);
+    expect(serialized).toMatchObject({
+      message: 'Workshop Registry durable state is invalid',
+      properties: {
+        registryState: {
+          expected: {
+            environment: 'preview',
+            trustDomain: 'preview',
+            indexUrl: state.indexObject.url,
+          },
+          pointer: {
+            descriptorHash: chain.descriptorHash,
+            currentEtag: '"current"',
+            descriptor: {
+              generation: '1',
+              indexByteLength: chain.descriptor.indexByteLength,
+              keyId,
+            },
+          },
+          durable: {
+            head: state.head,
+            snapshot: {
+              generation: '2',
+              descriptorHash: 'f'.repeat(64),
+              publishedPointerEtag: '"old"',
+            },
+            indexObject: driftedState.indexObject,
+            descriptor: { generation: '2' },
+          },
+          descriptorMatchesPointer: false,
+        },
+      },
+    });
+    const logged = JSON.stringify(serialized);
+    expect(logged).not.toContain(chain.descriptor.signature.value);
+    expect(logged).not.toContain('descriptorEnvelope');
+    expect(logged).not.toContain('readiness-test-secret-key');
+    expect(logged).not.toContain('[Truncated]');
     expect(blob.readPublicIndexFresh).not.toHaveBeenCalled();
   });
 
