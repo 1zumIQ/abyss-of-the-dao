@@ -80,3 +80,37 @@ for (const { label, viewport } of [
   });
 }
 
+test('Share inside the detail modal owns Escape and keyboard focus', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const modal = await openModal(page);
+  const trigger = modal.getByRole('button', { name: 'Share', exact: true });
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+
+  const share = page.getByRole('dialog', { name: /苏琉璃/u });
+  const draft = share.getByRole('textbox');
+  await expect(draft, 'opening Share moves focus into it').toBeFocused();
+  await page.keyboard.type('来自蓬莱的邀请');
+  for (let index = 0; index < 5; index += 1) {
+    await page.keyboard.press('Tab');
+    expect(await share.evaluate((element) => element.contains(document.activeElement)), 'Tab stays in Share').toBe(true);
+  }
+  await page.keyboard.press('Shift+Tab');
+  expect(await share.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+
+  await page.keyboard.press('Escape');
+  await expect(share).toHaveCount(0);
+  await expect(modal, 'Escape closes only Share').toBeVisible();
+  await expect(trigger, 'focus returns to the Share trigger').toBeFocused();
+  await expect(page.getByRole('status')).toHaveText('');
+
+  await trigger.click();
+  await expect(draft).toBeFocused();
+  await page.mouse.click(8, 8);
+  await expect(share, 'a backdrop press closes Share').toHaveCount(0);
+  await expect(modal).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('status'), 'Escape without Share closes the detail').toHaveText('Detail closed');
+});
+

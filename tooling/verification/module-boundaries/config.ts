@@ -1812,6 +1812,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.sharing.ui', to: 'catalog.sharing.domain' },
   { from: 'catalog.sharing.ui', to: 'catalog.sharing.client' },
   { from: 'catalog.sharing.ui', to: 'catalog.publishing.metadata' },
+  { from: 'catalog.sharing.ui', to: 'catalog.modal.frame' },
   { from: 'catalog.sharing.server', to: 'catalog.versioning' },
   { from: 'catalog.sharing.server', to: 'catalog.character.domain' },
   { from: 'catalog.sharing.server', to: 'catalog.character.query' },
