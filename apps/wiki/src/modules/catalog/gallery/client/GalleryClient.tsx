@@ -3,7 +3,8 @@
 import { publicPathname } from '@daoyuan/i18n/routing';
 import { messages } from './messages';
 import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
-import { useTranslations } from '@daoyuan/i18n/react';
+import type { LocalizedText } from '@daoyuan/i18n/core';
+import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Route } from 'next';
@@ -91,7 +92,7 @@ export interface GalleryClientProps {
   initialData: GalleryData;
   initialVersion: VersionKey;
   rankingsHref: Route;
-  initialShareToastMessage?: string;
+  initialShareToastMessage?: LocalizedText;
 }
 
 /**
@@ -261,9 +262,9 @@ function GalleryClientContent({
   }, [fromHome, defaultVersion, version, router, setFromHome]);
 
   useEffect(() => {
-    if (!initialShareToastMessage || initialShareToastRef.current === initialShareToastMessage) return;
-    initialShareToastRef.current = initialShareToastMessage;
-    showToast({ message: initialShareToastMessage, tone: 'error' });
+    if (!initialShareToastMessage || initialShareToastRef.current === initialShareToastMessage.en) return;
+    initialShareToastRef.current = initialShareToastMessage.en;
+    showToast({ message: <LocalizedMessage message={initialShareToastMessage} />, tone: 'error' });
   }, [initialShareToastMessage, showToast]);
 
   const changeVersion = useCallback((nextVersion: VersionKey) => {

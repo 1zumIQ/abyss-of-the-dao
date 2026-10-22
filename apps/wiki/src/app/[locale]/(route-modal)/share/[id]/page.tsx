@@ -37,6 +37,5 @@ export async function generateMetadata({ params }: ShareIdPageProps) {
 export default async function ShareIdPage({ params }: ShareIdPageProps) {
   const { result } = await resolveShareIdPage(params);
   if (result.kind === 'invalid') notFound();
-  const locale = parseLocale((await params).locale) ?? DEFAULT_LOCALE;
-  return ShareLandingBackground({ result, locale });
+  return ShareLandingBackground({ result });
 }
