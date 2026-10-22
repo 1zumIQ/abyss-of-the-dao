@@ -3,11 +3,25 @@ import { messages } from './messages';
 import { selectMessage } from '@daoyuan/i18n/core';
 import { LocalizedMessage, useTranslations } from '@daoyuan/i18n/react';
 
-import { useState, useEffect, useRef, useTransition, type CSSProperties, type ReactNode } from 'react';
+import {
+  useState,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useTransition,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { Share2, X } from 'lucide-react';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import type { PortraitVariant } from '@daoyuan/catalog/character/domain';
+import {
+  useOptionalModalFrameOverlay,
+  type ModalFrameOverlayRegistration,
+} from '@daoyuan/catalog/modal/frame/overlay';
 import { useSharingClient } from '@/modules/catalog/sharing/client';
 import { SHARE_MESSAGE_MAX_LENGTH } from '@/modules/catalog/sharing/domain';
 import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
@@ -25,6 +39,27 @@ export interface ShareButtonProps {
   children?: ReactNode;
   onOpenChange?: (open: boolean) => void;
   closeSignal?: number;
+}
+
+const FOCUSABLE_SELECTOR = 'button:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/** Keep Tab inside the share surface, which renders in a body portal. */
+function containTab(event: KeyboardEvent<HTMLElement>): void {
+  const focusable = Array.from(event.currentTarget.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+  const first = focusable[0];
+  const last = focusable.at(-1);
+  if (!first || !last) return;
+  const active = document.activeElement;
+  if (!event.currentTarget.contains(active)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  } else if (event.shiftKey && active === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault();
+    first.focus();
+  }
 }
 
 export function ShareButton({
@@ -49,6 +84,11 @@ export function ShareButton({
   const [shareFailed, setShareFailed] = useState(false);
   const [isPending, startTransition] = useTransition();
   const previousCloseSignalRef = useRef(closeSignal);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const wasOpenRef = useRef(false);
+  const titleId = useId();
   const fragmentText = fragment?.trim();
 
   const setDialogOpen = (open: boolean) => {
@@ -102,6 +142,41 @@ export function ShareButton({
     }
   }, [isOpen]);
 
+  // The surface owns focus while open and hands it back to its trigger.
+  useEffect(() => {
+    if (isOpen) {
+      textareaRef.current?.focus({ preventScroll: true });
+    } else if (wasOpenRef.current) {
+      triggerRef.current?.focus({ preventScroll: true });
+    }
+    wasOpenRef.current = isOpen;
+  }, [isOpen]);
+
+  // Inside a ModalFrame, the surface is the frame's active overlay: Tab stays
+  // here and Escape closes only Share, keeping the parent detail open.
+  const overlay = useMemo<ModalFrameOverlayRegistration | null>(() => (
+    isOpen
+      ? {
+          getElement: () => dialogRef.current,
+          onEscape: () => {
+            setIsOpen(false);
+            onOpenChange?.(false);
+          },
+        }
+      : null
+  ), [isOpen, onOpenChange]);
+  useOptionalModalFrameOverlay(overlay);
+
+  const handleDialogKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      setDialogOpen(false);
+    } else if (event.key === 'Tab') {
+      containTab(event);
+    }
+  };
+
   useEffect(() => {
     if (Object.is(previousCloseSignalRef.current, closeSignal)) return;
     previousCloseSignalRef.current = closeSignal;
@@ -112,6 +187,7 @@ export function ShareButton({
   return (
     <>
       <Button
+        ref={triggerRef}
         type="button"
         variant="ghost"
         size="icon"
@@ -134,9 +210,17 @@ export function ShareButton({
 
       {isOpen && createPortal(
         <div className="l-modal-backdrop c-share-dialog-backdrop" onMouseDown={() => setDialogOpen(false)}>
-          <div className="c-share-dialog" onMouseDown={e => e.stopPropagation()}>
+          <div
+            ref={dialogRef}
+            className="c-share-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            onMouseDown={e => e.stopPropagation()}
+            onKeyDown={handleDialogKeyDown}
+          >
             <div className="c-share-dialog__header">
-              <h3>{dialogTitle ?? t('shareCharacter', { p0: characterName })}</h3>
+              <h3 id={titleId}>{dialogTitle ?? t('shareCharacter', { p0: characterName })}</h3>
               <Button type="button" variant="ghost" size="icon" className="c-icon-button c-share-dialog__close-btn" aria-label={t('closeShareDialog')} onClick={() => setDialogOpen(false)}>
                 <X aria-hidden="true" className="size-5" />
               </Button>
@@ -152,6 +236,7 @@ export function ShareButton({
               ) : null}
               <div className="c-share-dialog__textarea-container">
                 <textarea
+                  ref={textareaRef}
                   className="c-share-dialog__textarea"
                   placeholder={t('optionalShareMessage')}
                   value={message}

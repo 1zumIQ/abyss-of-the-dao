@@ -159,12 +159,21 @@ export class DaoTermPopoverElement extends BaseHTMLElement {
     this.currentRecordId = record.id;
     this.render();
     this.position();
+    // Rendering replaces the buttons; keep focus on the chosen candidate.
+    this.focusControl((button) => button.dataset.alternativeId === record.id);
     this.dispatchEvent(new CustomEvent<TermPopoverRecordEventDetail>(DAO_TERM_POPOVER_CHANGE_EVENT, {
       bubbles: true,
       composed: true,
       detail: { record },
     }));
   };
+
+  private focusControl(matches: (button: HTMLButtonElement) => boolean): void {
+    if (!this.isConnected || !this.shadowRoot) return;
+    Array.from(this.shadowRoot.querySelectorAll<HTMLButtonElement>('button'))
+      .find(matches)
+      ?.focus({ preventScroll: true });
+  }
 
   private close(): void {
     this.dispatchEvent(new CustomEvent(DAO_TERM_POPOVER_CLOSE_EVENT, {

@@ -9,6 +9,9 @@
   width: 24rem;
   max-width: calc(100vw - 2rem);
   outline: none;
+  /* Modal dialogs and drawers set `pointer-events: none` on body; the app-wide
+     toast layer sits above them and stays interactive. */
+  pointer-events: auto;
 }
 
 .c-toaster__toast {

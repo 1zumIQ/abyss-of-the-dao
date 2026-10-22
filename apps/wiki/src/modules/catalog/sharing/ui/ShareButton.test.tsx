@@ -108,4 +108,26 @@ describe('ShareButton', () => {
       fragment: '## 角色信息\n- 功法/能力：空明幻体',
     });
   });
+
+  it('owns keyboard focus while open and returns it to the trigger on Escape', async () => {
+    const user = userEvent.setup();
+    renderShareButton(<ShareButton characterName="苏媚" version="v50" />);
+    const trigger = screen.getByRole('button', { name: 'Share' });
+
+    await user.click(trigger);
+    const dialog = screen.getByRole('dialog', { name: /苏媚/ });
+    const draft = screen.getByPlaceholderText('Add a custom message (optional)…');
+    expect(draft).toHaveFocus();
+
+    for (let index = 0; index < 4; index += 1) {
+      await user.tab();
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    }
+    await user.tab({ shift: true });
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: /苏媚/ })).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
 });
