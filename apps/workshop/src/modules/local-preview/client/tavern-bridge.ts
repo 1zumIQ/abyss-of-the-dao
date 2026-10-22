@@ -18,7 +18,6 @@ import {
   workshopTavernReportingMessageCodec,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern-reporting';
 import type { EmbedTheme } from '@daoyuan/catalog/embed/protocol/theme';
-import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 
 import {
   cancelGlobalTimeout,
@@ -26,6 +25,7 @@ import {
   type TimeoutCanceller,
   type TimeoutScheduler,
 } from '@/platform/browser/timers';
+import { isWorkshopBrowserReportingAvailable } from '@/platform/observability';
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
@@ -242,11 +242,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   }
 
   function synchronizeReportingConsent(): void {
-    const available = readEnabledSentryDsn(
-      process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED,
-      process.env.NEXT_PUBLIC_SENTRY_DSN,
-    ) !== null;
-    sendReportingConsent(available && readErrorReportingPreference().enabled);
+    sendReportingConsent(isWorkshopBrowserReportingAvailable() && readErrorReportingPreference().enabled);
   }
 
   function publish(next: WorkshopTavernBridgeState): void {

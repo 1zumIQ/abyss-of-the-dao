@@ -1,33 +1,24 @@
 import { NextResponse } from 'next/server';
-import { evaluateBrowserWriteAttestation } from '@/platform/http/server';
 import {
-  AUTH_NO_STORE_HEADERS,
-  authError,
-  authServiceUnavailable,
   clearAuthCookies,
+  defineAuthRoute,
   inspectRequestSession,
   readAuthSessionRuntimeConfig,
   setAuthCookie,
-  logAuthRequestFailure,
 } from '@/modules/auth/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function PUT(request: Request) {
-  if (!evaluateBrowserWriteAttestation(request).ok) {
-    return authError('FORBIDDEN', 403);
-  }
-  let stage = 'config';
-  try {
+export const PUT = defineAuthRoute({
+  operation: 'synchronize_embed_fallback',
+  attestation: 'browser-write',
+  async handler(request, { stage }) {
     const config = readAuthSessionRuntimeConfig();
-    stage = 'inspect_session';
+    stage('inspect_session');
     const inspection = await inspectRequestSession(request, config);
-    stage = 'update_cookies';
-    const response = new NextResponse(null, {
-      status: inspection.authenticated ? 204 : 401,
-      headers: AUTH_NO_STORE_HEADERS,
-    });
+    stage('update_cookies');
+    const response = new NextResponse(null, { status: inspection.authenticated ? 204 : 401 });
     if (inspection.authenticated && inspection.requestSession.source === 'primary') {
       setAuthCookie(response, config, 'embed', inspection.requestSession.token);
     } else if (inspection.authenticated) {
@@ -36,23 +27,17 @@ export async function PUT(request: Request) {
       clearAuthCookies(response, config, 'primary', 'embed');
     }
     return response;
-  } catch (error) {
-    return authServiceUnavailable(logAuthRequestFailure('synchronize_embed_fallback', stage, error));
-  }
-}
+  },
+});
 
-export function DELETE(request: Request) {
-  if (!evaluateBrowserWriteAttestation(request).ok) {
-    return authError('FORBIDDEN', 403);
-  }
-  let stage = 'config';
-  try {
+export const DELETE = defineAuthRoute({
+  operation: 'clear_embed_fallback',
+  attestation: 'browser-write',
+  handler(_request, { stage }) {
     const config = readAuthSessionRuntimeConfig();
-    stage = 'update_cookies';
-    const response = new NextResponse(null, { status: 204, headers: AUTH_NO_STORE_HEADERS });
+    stage('update_cookies');
+    const response = new NextResponse(null, { status: 204 });
     clearAuthCookies(response, config, 'embed');
     return response;
-  } catch (error) {
-    return authServiceUnavailable(logAuthRequestFailure('clear_embed_fallback', stage, error));
-  }
-}
+  },
+});

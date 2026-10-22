@@ -172,8 +172,8 @@ export class WorkshopConsumerReleaseContentError extends Error {
 export class WorkshopConsumerReleaseContentCancelledError extends Error {
   readonly code = 'WORKSHOP_CONSUMER_RELEASE_CONTENT_CANCELLED' as const;
 
-  constructor() {
-    super('Workshop release content request was cancelled');
+  constructor(options?: ErrorOptions) {
+    super('Workshop release content request was cancelled', options);
     this.name = 'WorkshopConsumerReleaseContentCancelledError';
   }
 }

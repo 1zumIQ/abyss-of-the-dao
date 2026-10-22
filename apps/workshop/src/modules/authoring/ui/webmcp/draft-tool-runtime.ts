@@ -144,8 +144,9 @@ export class WorkshopWebMcpError extends Error {
     readonly code: string,
     message: string,
     readonly details?: unknown,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopWebMcpError';
   }
 }

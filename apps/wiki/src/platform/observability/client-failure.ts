@@ -1,43 +1,24 @@
 'use client';
 
+import {
+  createBrowserFailureChannel,
+  type BrowserFailureReporter,
+} from '@daoyuan/monitoring/browser-failure-channel';
+
 export type WikiClientFailure = Readonly<{
   failureId: string | null;
   operation: string;
   details?: Readonly<Record<string, unknown>>;
 }>;
 
-/** Resolves whether the destination accepted the failure; undefined when consent is off and nothing was captured. */
-type WikiClientRemoteReporter = (error: unknown, failure: WikiClientFailure) => Promise<boolean> | undefined;
+type ReportedWikiFailure = { failure: WikiClientFailure; logged: boolean };
 
-type ReportedWikiFailure = { failure: WikiClientFailure; logged: boolean; delivery?: Promise<boolean> };
-
-/** Covers loading the consented SDK chunk, then confirming delivery. */
-const REMOTE_REPORTER_TIMEOUT_MS = 15_000;
-
-let remoteReporter: WikiClientRemoteReporter | undefined;
+const failureChannel = createBrowserFailureChannel<WikiClientFailure>();
 const reportedFailures = new WeakMap<object, ReportedWikiFailure>();
-const remoteReporterWaiters = new Set<() => void>();
 
 /** Installed only by the consented browser SDK bootstrap. */
-export function setWikiClientRemoteReporter(reporter: WikiClientRemoteReporter): void {
-  remoteReporter = reporter;
-  for (const notify of remoteReporterWaiters) notify();
-  remoteReporterWaiters.clear();
-}
-
-function waitForRemoteReporter(timeoutMs: number): Promise<boolean> {
-  if (remoteReporter !== undefined) return Promise.resolve(true);
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      remoteReporterWaiters.delete(notify);
-      resolve(false);
-    }, timeoutMs);
-    const notify = () => {
-      clearTimeout(timer);
-      resolve(true);
-    };
-    remoteReporterWaiters.add(notify);
-  });
+export function setWikiClientRemoteReporter(reporter: BrowserFailureReporter<WikiClientFailure>): void {
+  failureChannel.setReporter(reporter);
 }
 
 function createFailureId(): string | null {
@@ -55,26 +36,31 @@ type WikiClientFailureReportOptions = Readonly<{
 }>;
 
 /**
- * Logs once, then sends once the reporter is installed and consent allows it;
- * `delivery` is absent until something was captured.
+ * The failure an error already has, or a new one. `remember` keeps it, with
+ * its diagnostic ID, for later reports of the same error.
  */
-function captureWikiClientFailure(
+function prepareWikiClientFailure(
   error: unknown, operation: string, options: WikiClientFailureReportOptions,
-): Readonly<ReportedWikiFailure> {
+) {
   const key = typeof error === 'object' && error !== null ? error : null;
   const previous = key === null ? undefined : reportedFailures.get(key);
   const failure: WikiClientFailure = previous?.failure ?? {
     failureId: options.failureId ?? createFailureId(), operation, ...(options.details === undefined ? {} : { details: options.details }),
   };
   const logToConsole = options.logToConsole !== false && !previous?.logged;
-  const record: ReportedWikiFailure = {
-    failure,
-    logged: Boolean(previous?.logged || logToConsole),
-    ...(previous?.delivery === undefined ? {} : { delivery: previous.delivery }),
+  const remember = () => {
+    if (key !== null) reportedFailures.set(key, { failure, logged: Boolean(previous?.logged || logToConsole) });
   };
-  if (key !== null && (previous !== undefined || remoteReporter !== undefined || logToConsole)) {
-    reportedFailures.set(key, record);
-  }
+  return { failure, previous, logToConsole, remember };
+}
+
+/** Logs a caught client failure once and forwards it to Sentry when the user has opted in. */
+export function reportWikiClientFailure(
+  error: unknown, operation: string, options: WikiClientFailureReportOptions = {},
+): WikiClientFailure {
+  const { failure, previous, logToConsole, remember } = prepareWikiClientFailure(error, operation, options);
+  // A failure is kept once it is logged or captured.
+  if (previous !== undefined || logToConsole) remember();
   try {
     if (logToConsole) {
       console.error(
@@ -86,20 +72,12 @@ function captureWikiClientFailure(
   } catch {
     // A broken Console must not prevent remote diagnostics.
   }
-  try {
-    const attempt = record.delivery === undefined ? remoteReporter?.(error, failure) : undefined;
-    if (attempt !== undefined) record.delivery = attempt.then((accepted) => accepted === true, () => false);
-  } catch {
-    // Error UI must remain usable when observability is unavailable.
-  }
-  return record;
-}
-
-/** Logs a caught client failure once and forwards it to Sentry when the user has opted in. */
-export function reportWikiClientFailure(
-  error: unknown, operation: string, options: WikiClientFailureReportOptions = {},
-): WikiClientFailure {
-  return captureWikiClientFailure(error, operation, options).failure;
+  // The delivery never rejects; a later send reads its outcome.
+  void failureChannel.capture(error, () => {
+    remember();
+    return failure;
+  });
+  return failure;
 }
 
 /**
@@ -108,11 +86,10 @@ export function reportWikiClientFailure(
  * is not sent again; its first delivery decides the outcome.
  */
 export async function sendWikiClientFailure(error: unknown, operation: string): Promise<'sent' | 'failed'> {
-  try {
-    if (!await waitForRemoteReporter(REMOTE_REPORTER_TIMEOUT_MS)) return 'failed';
-    const { delivery } = captureWikiClientFailure(error, operation, { logToConsole: false });
-    return delivery !== undefined && await delivery ? 'sent' : 'failed';
-  } catch {
-    return 'failed';
-  }
+  const outcome = await failureChannel.send(error, () => {
+    const { failure, remember } = prepareWikiClientFailure(error, operation, { logToConsole: false });
+    remember();
+    return failure;
+  });
+  return outcome === 'sent' ? 'sent' : 'failed';
 }

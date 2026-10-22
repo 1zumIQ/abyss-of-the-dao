@@ -76,6 +76,7 @@ async function loadDraftForAssetMutation(
         throw new WorkshopAuthoringError(
           'DRAFT_DATA_INVALID',
           'The persisted Workshop draft is invalid',
+          { cause: error },
         );
       }
       throw error;
@@ -165,6 +166,7 @@ function prepareAssetReferences(
       throw new WorkshopAuthoringError(
         'ASSET_REFERENCE_PARSE_FAILED',
         'The Draft asset references could not be parsed safely',
+        { cause: error },
       );
     }
     throw error;

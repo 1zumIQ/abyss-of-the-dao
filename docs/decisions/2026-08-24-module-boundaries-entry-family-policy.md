@@ -3,6 +3,8 @@
 > Status: Implemented. Date: 2026-08-24.
 >
 > Source: [project structure](../architecture/project-structure.md). Supersedes the deleted 2026-08-21 proposal using fresh configuration and production-graph evidence.
+>
+> Amended 2026-10-21 by [app code using the design system and i18n without per-edge registration](./2026-10-21-app-foundation-entry-families.md): two families resolved from predicates cover app → `ui` and app → `i18n` imports. The rejected alternatives below still apply to every other relation.
 
 ## Context
 

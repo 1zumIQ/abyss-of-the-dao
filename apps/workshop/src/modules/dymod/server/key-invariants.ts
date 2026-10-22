@@ -8,8 +8,8 @@ import type { DymodSigningKeyring } from './signing-config';
 export class DymodSigningKeyIndependenceError extends Error {
   readonly code = 'DYMOD_SIGNING_KEY_INDEPENDENCE_VIOLATION';
 
-  constructor() {
-    super('.dymod signing keys must be independent from other platform secrets');
+  constructor(options?: ErrorOptions) {
+    super('.dymod signing keys must be independent from other platform secrets', options);
     this.name = 'DymodSigningKeyIndependenceError';
   }
 }

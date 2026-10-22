@@ -33,8 +33,8 @@ const RESOURCE_PATH_ERROR_MESSAGES = {
 } as const satisfies Record<ResourcePathErrorCode, string>;
 
 export class ResourcePathError extends Error {
-  constructor(readonly code: ResourcePathErrorCode) {
-    super(RESOURCE_PATH_ERROR_MESSAGES[code]);
+  constructor(readonly code: ResourcePathErrorCode, options?: ErrorOptions) {
+    super(RESOURCE_PATH_ERROR_MESSAGES[code], options);
     this.name = 'ResourcePathError';
   }
 }

@@ -108,8 +108,9 @@ export class LocalPreviewViewModelProfileError extends Error {
     readonly profile: LocalPreviewReportableProfileNameV1,
     readonly actual: number,
     readonly limit: number,
+    options?: ErrorOptions,
   ) {
-    super(`Local preview view-model profile exceeded: ${profile}`);
+    super(`Local preview view-model profile exceeded: ${profile}`, options);
     this.name = 'LocalPreviewViewModelProfileError';
   }
 }

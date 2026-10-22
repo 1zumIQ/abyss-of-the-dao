@@ -54,7 +54,7 @@ export type WorkshopRuntimeAdmissionReason =
   | 'disposing' | 'disposed' | 'incomplete';
 
 export class WorkshopRuntimeAdmissionError extends Error {
-  constructor(readonly reason: WorkshopRuntimeAdmissionReason) {
+  constructor(readonly reason: WorkshopRuntimeAdmissionReason, options?: ErrorOptions) {
     const messages: Record<WorkshopRuntimeAdmissionReason, string> = {
       legacy: 'Workshop runtime requires a whole-page upgrade',
       foreign: 'Workshop runtime globals are already owned',
@@ -64,7 +64,7 @@ export class WorkshopRuntimeAdmissionError extends Error {
       disposed: 'Workshop runtime has been disposed',
       incomplete: 'Workshop runtime initialization is incomplete',
     };
-    super(messages[reason]);
+    super(messages[reason], options);
     this.name = 'WorkshopRuntimeAdmissionError';
     brandWorkshopTavernFailure(this, reason);
   }

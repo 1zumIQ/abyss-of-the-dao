@@ -107,6 +107,31 @@ const fixtures: LintFixture[] = [
     code: "import { vi } from 'vitest';\nvi.mock('@daoyuan/catalog/applause/domain');\n",
   },
   {
+    name: 'design-system entry new to a Workshop UI module',
+    file: 'apps/workshop/src/modules/registry/ui/PackageTags.tsx',
+    code: "import { DiagnosticsDisclosure } from '@daoyuan/ui/diagnostics';\nvoid DiagnosticsDisclosure;\n",
+  },
+  {
+    name: 'i18n entry new to a Workshop UI module',
+    file: 'apps/workshop/src/modules/registry/ui/PackageTags.tsx',
+    code: "import { localizedPathname } from '@daoyuan/i18n/routing';\nvoid localizedPathname;\n",
+  },
+  {
+    name: 'design-system import from a package without an edge',
+    file: 'packages/monitoring/src/browser-sentry.ts',
+    code: "import { Button } from '@daoyuan/ui/button';\nvoid Button;\n",
+  },
+  {
+    name: 'i18n import from a package without an edge',
+    file: 'packages/ui/src/components/state-panel.tsx',
+    code: "import { useI18n } from '@daoyuan/i18n/react';\nvoid useI18n;\n",
+  },
+  {
+    name: 'unregistered cross-module import inside an app',
+    file: 'apps/workshop/src/modules/registry/ui/PackageTags.tsx',
+    code: "import { ReviewPage } from '@/modules/review/ui/review-page';\nvoid ReviewPage;\n",
+  },
+  {
     name: 'additional Workshop Registry public entry',
     file: 'apps/workshop/src/app/workshop/_lib/request-identity-runtime.ts',
     code: "import { createWorkshopRegistryAvailabilityGovernanceProducer } from '@/modules/registry/server/governance';\nvoid createWorkshopRegistryAvailabilityGovernanceProducer;\n",
@@ -121,6 +146,9 @@ const rejectedFixtures = new Set([
   'external test app import',
   'production deep import',
   'external unowned package import',
+  'unregistered cross-module import inside an app',
+  'design-system import from a package without an edge',
+  'i18n import from a package without an edge',
   ...vitestDeepImportFixtures.map(({ name }) => name),
 ]);
 

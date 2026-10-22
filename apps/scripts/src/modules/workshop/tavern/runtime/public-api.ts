@@ -23,8 +23,8 @@ const errorMessages = {
 } satisfies Readonly<Record<DaoyuanWorkshopApiErrorCode, string>>;
 
 export class DaoyuanWorkshopApiError extends Error {
-  constructor(readonly code: DaoyuanWorkshopApiErrorCode) {
-    super(errorMessages[code]);
+  constructor(readonly code: DaoyuanWorkshopApiErrorCode, options?: ErrorOptions) {
+    super(errorMessages[code], options);
     this.name = 'DaoyuanWorkshopApiError';
   }
 }
