@@ -28,6 +28,9 @@ import {
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
+import type { LocalizedText } from '@daoyuan/i18n/core';
+import { setClientLocale } from '@daoyuan/i18n/browser';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 
 const pushMock = vi.hoisted(() => vi.fn());
 const replaceMock = vi.hoisted(() => vi.fn());
@@ -102,7 +105,7 @@ async function selectVersion(user: ReturnType<typeof userEvent.setup>, label: st
 function renderGallery(options: {
   initialData?: GalleryData;
   initialVersion?: VersionKey;
-  initialShareToastMessage?: string;
+  initialShareToastMessage?: LocalizedText;
   showModalInteractionSnapshot?: boolean;
 } = {}) {
   const initialVersion = options.initialVersion ?? 'v51';
@@ -134,6 +137,7 @@ function renderGallery(options: {
         </NuqsAdapter>
       </ToastProvider>
     </WikiCatalogDataProvider>,
+    { wrapper: ({ children }) => <LocaleProvider initialLocale="en">{children}</LocaleProvider> },
   );
 }
 
@@ -197,6 +201,7 @@ describe('Gallery application integration', () => {
   });
 
   afterEach(async () => {
+    act(() => { setClientLocale('en'); });
     await flushPendingUpdates();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -619,13 +624,26 @@ describe('Gallery application integration', () => {
     });
   });
 
-  it('shows an initial share toast supplied by the server-rendered share page', async () => {
-    renderGallery({ initialShareToastMessage: 'This share link has expired' });
+  it('localizes an active server-supplied share toast without replaying it after dismissal', async () => {
+    renderGallery({ initialShareToastMessage: {
+      en: 'This share link has expired',
+      zh: '这个分享链接已过期',
+    } });
 
     expect(await screen.findByRole('alert')).toHaveTextContent("This share link has expired");
     expect(pushMock).not.toHaveBeenCalled();
     expect(replaceMock).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    act(() => { setClientLocale('zh'); });
+    expect(screen.getByRole('alert')).toHaveTextContent('这个分享链接已过期');
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+
+    fireEvent.click(screen.getByLabelText('关闭'));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+
+    act(() => { setClientLocale('en'); });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
     await flushPendingUpdates();
   });

@@ -1,7 +1,8 @@
 'use client';
-import type { Extension } from '@codemirror/state';
+import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import CodeMirror from '@uiw/react-codemirror';
+import { useLocale } from '@daoyuan/i18n/react';
 import {
   forwardRef,
   useCallback,
@@ -9,10 +10,12 @@ import {
   useImperativeHandle,
   useMemo,
   useRef,
+  useState,
   type FocusEventHandler,
 } from 'react';
 
 import styles from './text-code-editor.module.css';
+import { editorPhrases } from './messages';
 
 type TextCodeEditorLanguage = 'markdown' | 'css' | 'regex' | 'text';
 
@@ -105,8 +108,30 @@ export const TextCodeEditor = forwardRef<TextCodeEditorHandle, TextCodeEditorPro
     },
     forwardedRef,
   ) {
+    const { locale } = useLocale();
     const editorViewRef = useRef<EditorView | null>(null);
     const isReadOnly = disabled || readOnly;
+    const [localeConfiguration] = useState(() => {
+      const compartment = new Compartment();
+      return { compartment, extension: compartment.of(EditorState.phrases.of(editorPhrases[locale])) };
+    });
+
+    useEffect(() => {
+      editorViewRef.current?.dispatch({
+        effects: localeConfiguration.compartment.reconfigure(EditorState.phrases.of(editorPhrases[locale])),
+      });
+    }, [localeConfiguration, locale]);
+
+    const basicSetup = useMemo(() => ({
+      allowMultipleSelections: false,
+      autocompletion: false,
+      closeBrackets: language === 'css',
+      closeBracketsKeymap: language === 'css',
+      completionKeymap: false,
+      foldGutter: language === 'css' || language === 'markdown',
+      lintKeymap: false,
+      rectangularSelection: false,
+    }), [language]);
 
     const extensions = useMemo(() => {
       const contentAttributes: Record<string, string> = {
@@ -128,6 +153,7 @@ export const TextCodeEditor = forwardRef<TextCodeEditorHandle, TextCodeEditorPro
       return [
         ...syntaxExtensions,
         ...wrapping,
+        localeConfiguration.extension,
         EditorView.contentAttributes.of(contentAttributes),
       ];
     }, [
@@ -140,6 +166,7 @@ export const TextCodeEditor = forwardRef<TextCodeEditorHandle, TextCodeEditorPro
       isReadOnly,
       language,
       lineWrapping,
+      localeConfiguration,
       syntaxExtensions,
     ]);
 
@@ -222,16 +249,7 @@ export const TextCodeEditor = forwardRef<TextCodeEditorHandle, TextCodeEditorPro
         theme="none"
         minHeight="var(--text-code-editor-min-height, 18rem)"
         maxHeight="var(--text-code-editor-max-height, 42rem)"
-        basicSetup={{
-          allowMultipleSelections: false,
-          autocompletion: false,
-          closeBrackets: language === 'css',
-          closeBracketsKeymap: language === 'css',
-          completionKeymap: false,
-          foldGutter: language === 'css' || language === 'markdown',
-          lintKeymap: false,
-          rectangularSelection: false,
-        }}
+        basicSetup={basicSetup}
         className={rootClassName}
         data-disabled={disabled ? 'true' : undefined}
         data-readonly={isReadOnly ? 'true' : undefined}

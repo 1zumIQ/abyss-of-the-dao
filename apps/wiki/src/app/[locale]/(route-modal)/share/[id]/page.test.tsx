@@ -7,6 +7,8 @@ import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
 import { ToastProvider } from '@daoyuan/ui/toast';
+import type { Locale } from '@daoyuan/i18n/core';
+import { LocaleProvider } from '@daoyuan/i18n/react';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
 import { TestNotificationProvider } from '@/tooling/testing/notification-provider';
 import ShareIdPage, { dynamic, generateMetadata, revalidate } from './page';
@@ -35,9 +37,10 @@ vi.mock('@/modules/catalog/sharing/server', async () => {
   };
 });
 
-function renderSharePage(node: React.ReactNode) {
+function renderSharePage(node: React.ReactNode, locale: Locale = 'en') {
   return renderWithProviders(node, {
     providers: [
+      provider(LocaleProvider, { initialLocale: locale }),
       provider(TestNotificationProvider),
       provider(ToastProvider),
       provider(UserPreferencesProvider, { initialVersion: 'v51' }),
@@ -150,7 +153,7 @@ describe('/share/[id] page', () => {
   it.each([
     ['en', 'Share expired', 'This share link has expired'],
     ['zh', '分享已过期', '这个分享链接已过期'],
-  ])('renders %s metadata and toast when the short link is gone', async (locale, title, toast) => {
+  ] as const)('renders %s metadata and toast when the short link is gone', async (locale, title, toast) => {
     mockResolveCachedShortShareLanding.mockResolvedValue({
       kind: 'expired',
       backgroundVersion: 'v51',
@@ -176,9 +179,9 @@ describe('/share/[id] page', () => {
       description: metadata.description,
     });
 
-    renderSharePage(await ShareIdPage(props));
+    renderSharePage(await ShareIdPage(props), locale);
 
-    expect(await screen.findByText("Daoyuan character catalog")).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1 })).toBeInTheDocument();
     expect(await screen.findByRole('alert')).toHaveTextContent(toast);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
