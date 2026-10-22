@@ -27,7 +27,7 @@ import { StaleData } from '@/modules/shell/ui/StaleData';
 import { WorkshopBrowserAuthProvider } from '@/modules/shell/ui/useWorkshopBrowserAuth';
 
 import { cases } from './cases';
-import { fixtureFailureId } from './observability-stub';
+import { fixtureFailureId } from './route-failure-stub';
 
 const parameters = new URLSearchParams(window.location.search);
 const selectedCase = cases.find((item) => item.id === parameters.get('case')) ?? cases[0];

@@ -82,8 +82,9 @@ export class WorkshopOperatorRoleGrantError extends Error {
   constructor(
     readonly code: WorkshopOperatorRoleGrantErrorCode,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'WorkshopOperatorRoleGrantError';
   }
 }

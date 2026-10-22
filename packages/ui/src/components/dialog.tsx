@@ -49,7 +49,7 @@ function DialogContent({
         {children}
         {showCloseButton ? (
           <DialogPrimitive.Close
-            className={cn('c-dialog__close', closeButtonClassName)}
+            className={cn('c-dialog__close c-touch-target', closeButtonClassName)}
             aria-label={closeLabel ?? t('close')}
           >
             <X aria-hidden="true" />

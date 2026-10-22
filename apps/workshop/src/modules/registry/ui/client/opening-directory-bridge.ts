@@ -7,8 +7,8 @@ import {
 import { OPENING_DIRECTORY_MAX_BYTES } from '@daoyuan/catalog/opening/directory';
 
 export class OpeningDirectoryBridgeError extends Error {
-  constructor(readonly code: OpeningDirectoryErrorCode) {
-    super(code); this.name = 'OpeningDirectoryBridgeError';
+  constructor(readonly code: OpeningDirectoryErrorCode, options?: ErrorOptions) {
+    super(code, options); this.name = 'OpeningDirectoryBridgeError';
   }
 }
 

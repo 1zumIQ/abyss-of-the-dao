@@ -93,11 +93,11 @@ export type WikiRouteRuntimeBoundaryReport = Readonly<{
 export class WikiRouteRuntimeBoundaryError extends Error {
   readonly violations: readonly string[];
 
-  constructor(violations: readonly string[]) {
+  constructor(violations: readonly string[], options?: ErrorOptions) {
     super([
       'Wiki production route runtime boundaries failed:',
       ...violations.map((violation) => `- ${violation}`),
-    ].join('\n'));
+    ].join('\n'), options);
     this.name = 'WikiRouteRuntimeBoundaryError';
     this.violations = violations;
   }

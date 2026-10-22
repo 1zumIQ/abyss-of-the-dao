@@ -792,8 +792,8 @@ export class CreatorError extends Error implements CreatorMessage {
   readonly key: CreatorMessageKey;
   readonly params?: MessageParameters;
 
-  constructor(key: CreatorMessageKey, params?: MessageParameters, diagnostic?: string) {
-    super(diagnostic ?? key);
+  constructor(key: CreatorMessageKey, params?: MessageParameters, diagnostic?: string, options?: ErrorOptions) {
+    super(diagnostic ?? key, options);
     this.name = 'CreatorError';
     this.key = key;
     if (params) this.params = params;

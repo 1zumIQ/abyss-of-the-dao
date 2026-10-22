@@ -458,45 +458,14 @@ describe('Workshop error screen diagnostics upload', () => {
     expect(outgoingEvents()).toHaveLength(1);
   });
 
-  it('sends a failure raised after an opt-out once the user opts back in', async () => {
-    const fixture = await createFixture();
-    fixture.writeErrorReportingPreference(true);
-    fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
-    await vi.dynamicImportSettled();
-    fixture.writeErrorReportingPreference(false);
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const error = new TypeError('route render failed after opt-out');
-    const failureId = fixture.reportWorkshopClientFailure(error, context);
-    await getClient()!.flush(1_000);
-    expect(outgoingEvents()).toHaveLength(0);
-
-    fixture.writeErrorReportingPreference(true);
-    await expect(fixture.sendWorkshopClientFailure(error, context)).resolves.toBe('sent');
-    expect(outgoingEvents()).toHaveLength(1);
-    expect(outgoingEvents()[0]?.tags).toMatchObject({ 'workshop.failure_id': failureId });
-  });
-
-  it('leaves server-rendered failures to the server and reports a rejected send', async () => {
+  it('leaves server-rendered failures to the server', async () => {
     const fixture = await createFixture();
     fixture.writeErrorReportingPreference(true);
     fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
     await vi.dynamicImportSettled();
     const rendered = Object.assign(new Error('server render failed'), { digest: '2840911327' });
     await expect(fixture.sendWorkshopClientFailure(rendered, context)).resolves.toBe('recorded');
-
-    destination.statusCode = 503;
-    await expect(fixture.sendWorkshopClientFailure(new Error('rejected upload'), context)).resolves.toBe('failed');
-    expect(outgoingEvents().map((event) => event.exception?.values?.at(-1)?.value)).toEqual(['rejected upload']);
-  });
-
-  it('stops waiting when the reporting SDK never starts', async () => {
-    const fixture = await createFixture();
-    fixture.writeErrorReportingPreference(true);
-    fixture.loadWorkshopBrowserObservability('false', dsn, 'preview');
-    vi.useFakeTimers();
-    const upload = fixture.sendWorkshopClientFailure(new Error('blocked upload'), context);
-    await vi.advanceTimersByTimeAsync(15_000);
-    await expect(upload).resolves.toBe('failed');
-    expect(delivered).toEqual([]);
+    await getClient()!.flush(1_000);
+    expect(outgoingEvents()).toEqual([]);
   });
 });

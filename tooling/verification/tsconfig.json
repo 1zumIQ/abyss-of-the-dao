@@ -8,7 +8,9 @@
   },
   "include": [
     "android-modal",
+    "change-surface",
     "code-health",
+    "error-causes",
     "module-boundaries",
     "performance",
     "tests",

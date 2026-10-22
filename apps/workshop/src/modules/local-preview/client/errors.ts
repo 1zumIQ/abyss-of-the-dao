@@ -88,8 +88,8 @@ export class WorkshopPreviewBootstrapError extends Error {
 export class WorkshopPreviewActionSupersededError extends Error {
   readonly code = 'WORKSHOP_PREVIEW_ACTION_SUPERSEDED' as const;
 
-  constructor() {
-    super('Workshop preview action was superseded');
+  constructor(options?: ErrorOptions) {
+    super('Workshop preview action was superseded', options);
     this.name = 'WorkshopPreviewActionSupersededError';
   }
 }
@@ -97,8 +97,8 @@ export class WorkshopPreviewActionSupersededError extends Error {
 export class WorkshopPreviewSessionTerminatedError extends Error {
   readonly code = 'WORKSHOP_PREVIEW_SESSION_TERMINATED' as const;
 
-  constructor() {
-    super('Workshop preview session has ended');
+  constructor(options?: ErrorOptions) {
+    super('Workshop preview session has ended', options);
     this.name = 'WorkshopPreviewSessionTerminatedError';
   }
 }
@@ -180,8 +180,9 @@ export class WorkshopTavernBridgeActionError extends Error {
     readonly partial: boolean,
     readonly diagnostic?: WorkshopTavernFailureDiagnostic,
     readonly actionId?: string,
+    options?: ErrorOptions,
   ) {
-    super('Workshop Tavern controller action failed');
+    super('Workshop Tavern controller action failed', options);
     this.name = 'WorkshopTavernBridgeActionError';
   }
 }
@@ -232,8 +233,8 @@ export class WorkshopTavernBridgeTransportError extends Error {
 export class WorkshopTavernSessionTerminatedError extends Error {
   readonly code = 'WORKSHOP_TAVERN_SESSION_TERMINATED' as const;
 
-  constructor() {
-    super('Workshop Tavern session has ended');
+  constructor(options?: ErrorOptions) {
+    super('Workshop Tavern session has ended', options);
     this.name = 'WorkshopTavernSessionTerminatedError';
   }
 }
@@ -279,8 +280,8 @@ export class WorkshopPreviewWorkerActionError extends Error {
 export class WorkshopPreviewWorkerProtocolError extends Error {
   readonly code = 'WORKSHOP_PREVIEW_WORKER_PROTOCOL_INVALID' as const;
 
-  constructor() {
-    super('Workshop preview Worker returned an invalid message');
+  constructor(options?: ErrorOptions) {
+    super('Workshop preview Worker returned an invalid message', options);
     this.name = 'WorkshopPreviewWorkerProtocolError';
   }
 }
@@ -335,8 +336,8 @@ export class WorkshopLocalPreviewDetailError extends Error {
 export class WorkshopLocalPreviewDetailCancelledError extends Error {
   readonly code = 'WORKSHOP_LOCAL_PREVIEW_DETAIL_CANCELLED' as const;
 
-  constructor() {
-    super('Workshop local preview detail request was cancelled');
+  constructor(options?: ErrorOptions) {
+    super('Workshop local preview detail request was cancelled', options);
     this.name = 'WorkshopLocalPreviewDetailCancelledError';
   }
 }

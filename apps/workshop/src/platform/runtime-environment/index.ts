@@ -17,8 +17,8 @@ class WorkshopRuntimeEnvironmentError extends Error {
   readonly variableName: WorkshopRuntimeEnvironmentVariable =
     WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE;
 
-  constructor() {
-    super('Workshop runtime environment is invalid');
+  constructor(options?: ErrorOptions) {
+    super('Workshop runtime environment is invalid', options);
     this.name = 'WorkshopRuntimeEnvironmentError';
   }
 }

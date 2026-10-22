@@ -22,8 +22,8 @@ export type ApplauseRuntimeConfig = {
 
 export class ApplauseConfigError extends Error {
   /** Names of the missing or malformed variables; values are never kept. */
-  constructor(readonly invalidVariables: readonly string[]) {
-    super('Applause runtime is unavailable');
+  constructor(readonly invalidVariables: readonly string[], options?: ErrorOptions) {
+    super('Applause runtime is unavailable', options);
     this.name = 'ApplauseConfigError';
   }
 }

@@ -1,24 +1,23 @@
 import react from '@vitejs/plugin-react';
 import vue from '@vitejs/plugin-vue';
-import { vitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
-import { defineConfig } from 'vitest/config';
+import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
 
-export default defineConfig({
+// Capacity cases retain large payloads, so the pool shares the worker budget.
+export default defineDaoyuanVitestConfig({
   plugins: [react(), vue()],
   resolve: {
     tsconfigPaths: true,
   },
   test: {
-    clearMocks: true,
     environment: 'jsdom',
-    globals: false,
-    // Capacity cases retain large payloads; bound competing file workers.
-    maxWorkers: vitestMaxWorkers,
     include: [
       'src/**/*.test.{ts,tsx}',
       'tooling/**/*.test.{ts,tsx}',
       'e2e/**/*.test.{ts,tsx}',
     ],
-    setupFiles: ['@daoyuan/config/testing/vitest-setup'],
   },
+}, {
+  heavy: true,
+  allowUnexpectedConsole: 'Tavern controller, host and character-creator failure tests '
+    + 'still log their failures without capturing them (67 tests).',
 });

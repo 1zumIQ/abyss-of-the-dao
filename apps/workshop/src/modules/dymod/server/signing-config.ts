@@ -121,8 +121,8 @@ export type WorkshopDymodSigningConfiguration = Readonly<{
 export class DymodSigningKeyUnavailableError extends Error {
   readonly code = 'DYMOD_SIGNING_KEY_UNAVAILABLE';
 
-  constructor(readonly keyId: string) {
-    super('Required .dymod private signing key is unavailable');
+  constructor(readonly keyId: string, options?: ErrorOptions) {
+    super('Required .dymod private signing key is unavailable', options);
     this.name = 'DymodSigningKeyUnavailableError';
   }
 }

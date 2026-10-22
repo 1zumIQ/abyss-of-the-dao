@@ -62,6 +62,7 @@ export async function readCatalogRuntimeProvenance(
     throw new Error(
       `Unable to read the installed catalog runtime manifests: ${message}; `
       + 'run pnpm install before verifying.',
+      { cause: error },
     );
   }
 }

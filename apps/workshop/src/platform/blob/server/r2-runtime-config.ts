@@ -52,8 +52,8 @@ const workshopR2ConfigurationErrorIdentities = new WeakSet<object>();
 
 export class WorkshopR2ConfigurationError
   extends WorkshopBlobProviderConfigurationError {
-  constructor(readonly variableName: WorkshopR2ConfigurationVariable) {
-    super('Workshop R2 configuration is invalid');
+  constructor(readonly variableName: WorkshopR2ConfigurationVariable, options?: ErrorOptions) {
+    super('Workshop R2 configuration is invalid', options);
     this.name = 'WorkshopR2ConfigurationError';
     workshopR2ConfigurationErrorIdentities.add(this);
   }

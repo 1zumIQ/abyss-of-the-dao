@@ -31,10 +31,13 @@ type PersistedAuthoringDraftIntegrity = Readonly<{
 }>;
 
 export class AuthoringDraftIntegrityError extends Error {
-  constructor(readonly code: 'CONTENT_HASH_MISMATCH' | 'PAYLOAD_BYTES_MISMATCH') {
-    super(code === 'CONTENT_HASH_MISMATCH'
-      ? 'Authoring Draft hash does not match its persisted envelope'
-      : 'Authoring Draft byte length does not match its persisted envelope');
+  constructor(readonly code: 'CONTENT_HASH_MISMATCH' | 'PAYLOAD_BYTES_MISMATCH', options?: ErrorOptions) {
+    super(
+      code === 'CONTENT_HASH_MISMATCH'
+        ? 'Authoring Draft hash does not match its persisted envelope'
+        : 'Authoring Draft byte length does not match its persisted envelope',
+      options,
+    );
     this.name = 'AuthoringDraftIntegrityError';
   }
 }

@@ -87,16 +87,6 @@
   }
 }
 
-/* A transparent pseudo-element extends the touch target to 2.75rem without
-   changing the close's layout box, so consumer header reservations still fit. */
-@media (max-width: 40rem) {
-  .c-dialog__close::before {
-    position: absolute;
-    inset: min(0rem, calc((100% - 2.75rem) / 2));
-    content: "";
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .c-dialog__overlay,
   .c-dialog__content {

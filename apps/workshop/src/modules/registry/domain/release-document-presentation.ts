@@ -575,8 +575,8 @@ export type ConsumerReleaseStyleDetailPageV1 = z.infer<
 >;
 
 class ReleaseDocumentPresentationError extends Error {
-  constructor() {
-    super('ReleaseDocument cannot be projected safely');
+  constructor(options?: ErrorOptions) {
+    super('ReleaseDocument cannot be projected safely', options);
     this.name = 'ReleaseDocumentPresentationError';
   }
 }

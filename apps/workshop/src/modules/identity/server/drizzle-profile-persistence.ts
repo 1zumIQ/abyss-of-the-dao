@@ -50,8 +50,8 @@ const PROFILE_DISCORD_ACCOUNT_ID_CONSTRAINT =
 const LAST_SEEN_WRITE_INTERVAL_MS = 15 * 60 * 1_000;
 
 class WorkshopProfileMutationRollback extends Error {
-  constructor(readonly reason: unknown) {
-    super('Workshop profile mutation requested a transaction rollback');
+  constructor(readonly reason: unknown, options?: ErrorOptions) {
+    super('Workshop profile mutation requested a transaction rollback', options);
     this.name = 'WorkshopProfileMutationRollback';
   }
 }
@@ -59,8 +59,8 @@ class WorkshopProfileMutationRollback extends Error {
 class WorkshopProfileMutationContractError extends Error {
   readonly code = 'WORKSHOP_PROFILE_MUTATION_DECISION_INVALID';
 
-  constructor() {
-    super('Workshop profile mutation did not return an explicit transaction decision');
+  constructor(options?: ErrorOptions) {
+    super('Workshop profile mutation did not return an explicit transaction decision', options);
     this.name = 'WorkshopProfileMutationContractError';
   }
 }
