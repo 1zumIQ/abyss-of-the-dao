@@ -1,10 +1,12 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Undo2 } from 'lucide-react';
 
 import { selectMessage } from '@daoyuan/i18n/core';
 import { LocaleProvider, LocalizedMessage, useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
+import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
+import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from '@daoyuan/ui/drawer';
 import { ToastProvider, useToast, type ToastTone } from '@daoyuan/ui/toast';
 
 import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
@@ -35,6 +37,7 @@ function ToastFixture() {
   const t = useTranslations(messages);
   const { locale, setLocale } = useLocale();
   const { showToast } = useToast();
+  const [dialogOpen, setDialogOpen] = useState(false);
 
   useEffect(() => { document.title = t('heading'); }, [t]);
 
@@ -89,6 +92,23 @@ function ToastFixture() {
         <Button variant="outline" onClick={() => { showTone('info'); showTone('success'); showTone('warning'); }}>{t('showStack')}</Button>
       </div>
       <Button variant="ghost" style={{ marginTop: '1.5rem' }}>{t('outside')}</Button>
+      {/* Modal layers that raise toasts while they stay open. */}
+      <div style={{ display: 'flex', gap: '0.75rem', marginTop: '1.5rem' }}>
+        <Button variant="outline" onClick={() => setDialogOpen(true)}>{t('openDialog')}</Button>
+        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+          <DialogContent aria-describedby={undefined}>
+            <DialogTitle>{t('dialogTitle')}</DialogTitle>
+            <Button variant="outline" onClick={showNotificationDismissal}>{t('showDismissal')}</Button>
+          </DialogContent>
+        </Dialog>
+        <Drawer direction="bottom">
+          <DrawerTrigger asChild><Button variant="outline">{t('openDrawer')}</Button></DrawerTrigger>
+          <DrawerContent aria-describedby={undefined}>
+            <DrawerTitle>{t('drawerTitle')}</DrawerTitle>
+            <Button variant="outline" onClick={showDirectoryFailure}>{t('showDirectory')}</Button>
+          </DrawerContent>
+        </Drawer>
+      </div>
     </main>
   );
 }
