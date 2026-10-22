@@ -32,13 +32,6 @@
   }
 }
 
-/* Every dock control is a capsule; icon-only controls are circles. */
-.dock [data-slot="button"],
-.dock [data-slot="badge"],
-.dock :global(.c-button) {
-  border-radius: var(--radius-full);
-}
-
 .dock[data-expanded="true"] {
   width: min(60rem, calc(100% - 2 * var(--workshop-gutter)));
   height: clamp(30rem, 74dvh, 46rem);

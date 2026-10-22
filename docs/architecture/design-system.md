@@ -11,6 +11,7 @@ where each decision lives and the conventions new pages follow.
 | Colors, status tones, spacing, type, radius and shadow scales, light/dark values | `packages/ui/src/styles/tokens.css` |
 | Tailwind utility names for those tokens (`bg-success`, `text-sm`, `rounded-md`, `dark:`) | `packages/ui/src/styles/tailwind-theme.css` |
 | Control geometry and variants (Button, Input, Select, Badge, Dialog) | `packages/ui/src/components/*` |
+| Segmented controls (text, icon and scope switches) | `packages/ui/src/styles/segmented.css` |
 | Workshop page frame, headers, panels, rows, notices, feedback and pagination | `apps/workshop/src/modules/shell/ui/primitives.css` and `modules/shell/{static-ui,ui}` |
 | Task-specific layout (dashboard table, review diff, editor panes) | The owning module's stylesheet |
 
@@ -30,8 +31,32 @@ adds only layout widths (`--workshop-max`, `--workshop-reading`, `--workshop-gut
 - **Status tones:** `--success`, `--warning`, `--error`, `--info`, each with a `-soft`
   surface.
 - **Scales:** `--space-1…16` (0.25rem steps), `--text-xs…2xl`, `--radius-sm…xl/full`,
-  `--shadow-sm/md/lg`. The light theme widens radii and softens shadows through the same
-  names.
+  `--shadow-sm/md/lg`. The radius steps derive from `--radius`, so the light theme's larger
+  base widens every step; it also softens shadows through the same names.
+
+## Shape
+
+The house shape is soft and round:
+
+| Element | Radius |
+| --- | --- |
+| Single-line controls: buttons, inputs, selects, segmented controls, toggles, badges, chips | `--radius-full` (capsule; icon-only controls are circles) |
+| Notices, list items inside panels, menu and select items, textareas | `--radius-md` |
+| Cards, panels, row lists, popovers and menus | `--radius-lg` |
+| Dialogs, sheets and page-level side panels | `--radius-xl` |
+
+Shared components already carry these shapes; pages do not restate them. A multi-line
+field (textarea, or an input group with a block addon) uses `--radius-md` instead of the
+capsule.
+
+## Segmented controls
+
+Any single choice between views, sections or filters is a segmented control: a capsule
+track on the page background with a gold pill on the current option, never underline tabs
+or square button groups. Use `.c-segmented` with `.c-segmented__item` children; the current
+item is marked by `aria-current="page"` (links), `aria-pressed` (buttons), `aria-selected`
+(tabs) or `data-state="on"` (toggle items). Icon-only switches use `.c-icon-segment`, whose
+indicator slides between options. All of them read the `--segment-*` tokens.
 
 ## Status tones
 
@@ -46,25 +71,29 @@ Badges, notices and feedback text use one tone per meaning:
 | `outline` | Neutral metadata | Counts, versions, drafts, flags |
 | `secondary` / `default` | Categories | Package type: MOD `secondary`, DLC `default` |
 
+Neutral badges (`secondary`, `outline`) carry a gold hairline and status badges a border in
+their own tone, matching the Wiki's tag chips.
+
 Workshop's `modules/shell/ui/badge-tones.ts` maps recurring facts (package type,
 availability, finding severity) to these variants; use it instead of choosing a variant
 per page.
 
 ## Workshop page anatomy
 
-- **Frame:** `l-container l-page` gives the content width, section rhythm and end
-  spacing. Single-task forms add `l-container--reading`.
+- **Frame:** `l-container l-page` gives the content width, end spacing and one compact
+  1rem rhythm between the header and every section; the header adds no bottom padding of
+  its own. Single-task forms add `l-container--reading`.
 - **Header:** `PageIntro` (server-safe) or `LandingPageIntro` (registers the mobile top
   bar). `landing` hides the repeated title on mobile; `mobileHidden` hides the whole header
   when the top bar carries its title and actions. Loading routes use `PageIntroSkeleton`.
 - **Management pages:** review and administration render through `ManagementPage`, which
-  owns the header and the management tabs (`c-segmented` with `aria-current="page"`).
+  owns the header and the management tabs (a segmented control of links).
 - **Sections:** `SectionHead` / `c-section-head` for titled sections with actions;
   `c-panel` for grouped content; `c-rowlist` with `__main`, `__title`, `__name`, `__id`,
   `__meta` and `__actions` for record lists; `ListPager` / `c-list-pagination` below lists.
 - **Controls:** `@daoyuan/ui` Button, Input, NativeSelect and Badge in client components;
-  `c-button`, `c-input`, `c-select` and `c-badge` are their server-safe twins with the same
-  geometry and variants.
+  `c-button`, `c-input` and `c-badge` are their server-safe twins with the same geometry and
+  variants.
 
 ## Feedback states
 
@@ -85,5 +114,5 @@ per page.
   finger must hit reaches `--touch-target-min-size`. Row actions stretch to the row width.
 - Focus is always visible: a 0.125rem `--gold-bright` outline, or `Highlight` in forced
   colors. Do not remove outlines without an equivalent ring.
-- Selection uses `aria-pressed` for toggles and `aria-current="page"` for links, and both
-  share the same visual state.
+- Selection uses `aria-pressed` for toggles, `aria-selected` for tabs and
+  `aria-current="page"` for links, and all of them share the same visual state.

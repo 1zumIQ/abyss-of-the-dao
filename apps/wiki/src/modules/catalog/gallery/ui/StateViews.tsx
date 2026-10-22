@@ -2,7 +2,7 @@
 
 import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { PillButton } from '@/shared/ui/PillButton';
+import { Button } from '@daoyuan/ui/button';
 import { CircleAlert, RotateCcw, SearchX } from 'lucide-react';
 import { CatalogResultsState } from '@/shared/ui/CatalogResultsState';
 
@@ -36,18 +36,18 @@ export function GalleryResultsState(props: GalleryResultsStateProps) {
     ? <CircleAlert />
     : <SearchX />;
   const action = isError ? (
-    <PillButton
+    <Button
       type="button"
       variant="outline"
       size="sm"
       onClick={props.recoverable ? props.onRetry : props.onReload}
     >
       {props.recoverable ? t('reload') : t('refreshPage')}
-    </PillButton>
+    </Button>
   ) : props.state === 'empty' && props.onResetFilters ? (
-    <PillButton type="button" variant="outline" onClick={props.onResetFilters}>
+    <Button type="button" variant="outline" onClick={props.onResetFilters}>
       <RotateCcw data-icon="inline-start" />
-      {t('clearFilters')}</PillButton>
+      {t('clearFilters')}</Button>
   ) : null;
 
   return (

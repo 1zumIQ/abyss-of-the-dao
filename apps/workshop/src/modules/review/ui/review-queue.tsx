@@ -33,11 +33,11 @@ export function ReviewQueue({ queue, packageType, pager }: ReviewQueueProps) {
   return (
     <section aria-label={translateCopy("reviewqueue.pendingSubmissions")} className="l-stack l-stack--lg">
       <div className="c-toolbar">
-        <nav className="c-review-filters" aria-label={translateCopy("reviewqueue.reviewTypeFilter")}>
+        <nav className="c-segmented" aria-label={translateCopy("reviewqueue.reviewTypeFilter")}>
           {availableFilters.map((type) => (
             <NavigationLink
               aria-current={packageType === type ? 'page' : undefined}
-              className="c-review-chip"
+              className="c-segmented__item"
               href={reviewQueueFilterPath(type)}
               key={type}
             >

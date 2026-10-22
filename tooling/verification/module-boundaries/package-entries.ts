@@ -107,7 +107,7 @@ const sources: ExportSource[] = [
       './reveal.css': 'ui.reveal-styles',
       './app-entrance.css': 'ui.app-entrance-styles',
       './skeleton.css': 'ui.skeleton-styles',
-      './icon-segment.css': 'ui.icon-segment-styles',
+      './segmented.css': 'ui.segmented-styles',
       './state-panel.css': 'ui.state-panel-styles',
       './diagnostics.css': 'ui.diagnostics-styles',
     },

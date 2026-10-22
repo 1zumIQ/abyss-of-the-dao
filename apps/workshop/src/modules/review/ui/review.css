@@ -2,14 +2,7 @@
 
 /* The page frame, header and management tabs come from ManagementPage. */
 
-/* Linked filter and section chips. */
-.c-review-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
+/* Keyword chips. */
 .c-review-chip {
   display: inline-flex;
   min-height: 2rem;
@@ -22,19 +15,6 @@
   color: var(--text-muted);
   font-size: var(--text-sm);
   white-space: nowrap;
-  text-decoration: none;
-  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
-}
-
-.c-review-chip:hover {
-  border-color: var(--line-strong);
-  color: var(--text);
-}
-
-.c-review-chip[aria-current="page"] {
-  border-color: var(--line-gold);
-  color: var(--text);
-  background: var(--gold-softer);
 }
 
 /* Submission details. */
@@ -140,7 +120,7 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-full);
   color: var(--text-faint);
   background: transparent;
   cursor: pointer;
@@ -580,14 +560,11 @@
 
 .c-review-skeleton--panel {
   min-height: 12rem;
+  border-radius: var(--radius-lg);
 }
 
-/* Mobile touch targets. */
+/* Mobile source height. */
 @media (max-width: 40rem) {
-  .c-review-chip {
-    min-height: var(--control-block-size-mobile);
-  }
-
   .c-review-source {
     max-height: min(40dvh, 24rem);
   }
