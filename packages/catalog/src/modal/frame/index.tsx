@@ -4,9 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { modalMessages } from '@daoyuan/catalog/modal/messages';
 
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useRef,
   type CSSProperties,
@@ -18,6 +16,11 @@ import {
 } from 'react';
 
 import { shouldDeferModalEscapeToOverlay } from '@daoyuan/catalog/terms/popover';
+import {
+  ModalFrameOverlayContext,
+  type ModalFrameOverlayContextValue,
+  type ModalFrameOverlayRegistration,
+} from './overlay';
 import {
   deferModalCleanup,
   lockModalPageScrollWithReplayGuard,
@@ -32,38 +35,14 @@ export {
   type DeferredModalCleanup,
 } from './page-scroll-lock';
 
+export { useModalFrameOverlay, type ModalFrameOverlayRegistration } from './overlay';
+
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
 /** Shared stateless chrome for close and app-owned modal actions. */
 export const MODAL_FRAME_ACTION_CLASS_NAME = 'c-modal-frame__action';
 
-type OverlayRegistration = {
-  getElement(): HTMLElement | null;
-  onEscape(): void;
-};
-
-type ModalFrameOverlayContextValue = {
-  registerOverlay(registration: OverlayRegistration): () => void;
-};
-
-const ModalFrameOverlayContext = createContext<ModalFrameOverlayContextValue | null>(null);
-
-export type ModalFrameOverlayRegistration = OverlayRegistration;
-
-/** Register a focus/Escape scope rendered above the current ModalFrame. */
-export function useModalFrameOverlay(
-  registration: ModalFrameOverlayRegistration | null,
-): void {
-  const context = useContext(ModalFrameOverlayContext);
-
-  useEffect(() => {
-    if (!registration) return undefined;
-    if (!context) {
-      throw new Error('Modal overlays must be rendered inside ModalFrame.');
-    }
-    return context.registerOverlay(registration);
-  }, [context, registration]);
-}
+type OverlayRegistration = ModalFrameOverlayRegistration;
 
 export type ModalFrameProps = {
   ariaLabel: string;
@@ -118,7 +97,8 @@ export function ModalFrame({
   const scopeRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const overlayRef = useRef<OverlayRegistration | null>(null);
+  // Overlays stack: the most recently registered one owns focus and Escape.
+  const overlaysRef = useRef<OverlayRegistration[]>([]);
   const externalOverlayRef = useRef<OverlayRegistration | null>(overlay ?? null);
   const onRequestCloseRef = useRef(onRequestClose);
   externalOverlayRef.current = overlay ?? null;
@@ -128,15 +108,13 @@ export function ModalFrame({
   });
 
   const registerOverlay = useCallback((registration: OverlayRegistration) => {
-    overlayRef.current = registration;
+    overlaysRef.current = [...overlaysRef.current, registration];
     return () => {
-      if (overlayRef.current === registration) {
-        overlayRef.current = null;
-      }
+      overlaysRef.current = overlaysRef.current.filter((entry) => entry !== registration);
     };
   }, []);
   const getOverlay = useCallback(
-    () => overlayRef.current ?? externalOverlayRef.current,
+    () => overlaysRef.current.at(-1) ?? externalOverlayRef.current,
     [],
   );
   const requestClose = useCallback(() => onRequestCloseRef.current(), []);
@@ -267,7 +245,42 @@ function focusWithoutPageScroll(element: HTMLElement | null): void {
 }
 
 function isHiddenFromModalFocus(element: HTMLElement): boolean {
-  return Boolean(element.closest('[aria-hidden="true"], [inert]'));
+  for (let node: Node | null = element; node; node = composedParent(node)) {
+    if (node instanceof Element && node.matches('[aria-hidden="true"], [inert]')) return true;
+  }
+  return false;
+}
+
+/** Tab order candidates in document order, including open shadow roots such as term cards. */
+function tabbableElements(scope: Element): HTMLElement[] {
+  const result: HTMLElement[] = [];
+  const visit = (root: Element | ShadowRoot) => {
+    for (const element of Array.from(root.children)) {
+      if (element instanceof HTMLElement && element.matches(FOCUSABLE_SELECTOR)) result.push(element);
+      if (element.shadowRoot) visit(element.shadowRoot);
+      visit(element);
+    }
+  };
+  if (scope.shadowRoot) visit(scope.shadowRoot);
+  visit(scope);
+  return result;
+}
+
+function deepActiveElement(doc: Document): Element | null {
+  let active = doc.activeElement;
+  while (active?.shadowRoot?.activeElement) active = active.shadowRoot.activeElement;
+  return active;
+}
+
+function composedParent(node: Node): Node | null {
+  return node.parentNode instanceof ShadowRoot ? node.parentNode.host : node.parentNode;
+}
+
+function composedContains(scope: Element | null, node: Node): boolean {
+  for (let current: Node | null = node; current; current = composedParent(current)) {
+    if (current === scope) return true;
+  }
+  return false;
 }
 
 function useModalFrameFocusContainment({
@@ -303,7 +316,7 @@ function useModalFrameFocusContainment({
     function focusableElements(): HTMLElement[] {
       const scope = activeScope();
       if (!scope) return [];
-      return Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
+      return tabbableElements(scope)
         .filter((element) => (
           element.tabIndex >= 0
           && element !== dialogRef.current
@@ -324,14 +337,15 @@ function useModalFrameFocusContainment({
         return;
       }
 
-      if (event.key !== 'Tab') return;
+      // An overlay that moved focus itself has already claimed this Tab.
+      if (event.key !== 'Tab' || event.defaultPrevented) return;
       const focusable = focusableElements();
       const first = focusable[0];
       const last = focusable.at(-1);
       if (!first || !last) return;
 
-      const activeElement = document.activeElement;
-      if (!activeScope()?.contains(activeElement)) {
+      const activeElement = deepActiveElement(document);
+      if (!activeElement || !composedContains(activeScope(), activeElement)) {
         event.preventDefault();
         (event.shiftKey ? last : first).focus();
       } else if (event.shiftKey && activeElement === first) {
