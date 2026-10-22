@@ -105,6 +105,8 @@ export function StringChips({
             setText(segments.at(-1) ?? '');
           }}
           onKeyDown={(event) => {
+            // An IME uses Enter to accept its candidate; keyCode 229 covers browsers that report composition only there.
+            if (event.nativeEvent.isComposing || event.keyCode === 229) return;
             if (event.key === 'Enter') {
               event.preventDefault();
               commitText();

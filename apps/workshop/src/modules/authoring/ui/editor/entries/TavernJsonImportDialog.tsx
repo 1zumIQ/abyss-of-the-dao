@@ -76,7 +76,13 @@ function TavernJsonImportSession({
     : 'messageKey' in sourceError
       ? translateCopy(sourceError.messageKey)
       : presentWorkshopAuthoringFailure(sourceError.error, translateCopy(sourceError.fallbackKey), locale);
-  const [preview, setPreview] = useState<TavernJsonImportPreview | null>(null);
+  // A preview belongs to the exact source it parsed; any later source change discards it.
+  const [previewState, setPreviewState] = useState<Readonly<{
+    source: string;
+    preview: TavernJsonImportPreview;
+  }> | null>(null);
+  const preview = previewState !== null && previewState.source === source ? previewState.preview : null;
+  const [readingFile, setReadingFile] = useState(false);
   const [replaceConfirmationOpen, setReplaceConfirmationOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<FailureMessage | null>(null);
@@ -94,25 +100,31 @@ function TavernJsonImportSession({
     const sequence = ++fileReadSequence.current;
     setSourceError(null);
     if (file.size > WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES) {
+      setReadingFile(false);
       setSource('');
       setSourceError({ messageKey: "tavernjsonimportsession.theSelectedTavernJsonExceedsThe16MibImport" });
       return;
     }
+    setReadingFile(true);
     try {
       const bytes = await file.arrayBuffer();
       const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
       if (sequence !== fileReadSequence.current) return;
+      setReadingFile(false);
+      setPreviewState(null);
       setSource(text);
     } catch {
       if (sequence !== fileReadSequence.current) return;
+      setReadingFile(false);
       setSource('');
       setSourceError({ messageKey: "tavernjsonimportsession.theSelectedJsonFileCouldNotBeReadAs" });
     }
   }
 
   function createPreview(): void {
+    if (readingFile) return;
     setSubmitError(null);
-    setPreview(parseTavernJsonImport(source, { mode, existingEntries }));
+    setPreviewState({ source, preview: parseTavernJsonImport(source, { mode, existingEntries }) });
   }
 
   async function submitImport(): Promise<void> {
@@ -196,6 +208,7 @@ function TavernJsonImportSession({
                 spellCheck={false}
                 onChange={(event) => {
                   fileReadSequence.current += 1;
+                  setReadingFile(false);
                   setSource(event.currentTarget.value);
                   setSourceError(null);
                 }}
@@ -267,7 +280,7 @@ function TavernJsonImportSession({
             </WorkshopModalClose>
             <Button
               type="button"
-              disabled={busy || source.length === 0 || sourceError !== null}
+              disabled={busy || readingFile || source.length === 0 || sourceError !== null}
               onClick={createPreview}
             >
               {translateCopy("tavernjsonimportsession.previewConversionResults")}</Button>
@@ -282,7 +295,7 @@ function TavernJsonImportSession({
               variant="outline"
               disabled={busy}
               onClick={() => {
-                setPreview(null);
+                setPreviewState(null);
                 setSubmitError(null);
               }}
             >

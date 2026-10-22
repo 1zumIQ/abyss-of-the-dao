@@ -50,11 +50,14 @@ export function PackageCoverControl({
   const [removeOpen, setRemoveOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [message, setMessage] = useState<FailureMessage | null>(null);
-  const renderedMessage = message === null
+  // A removal failure stays inside the still-open confirmation; it moves to the page status once the dialog closes.
+  const [removeError, setRemoveError] = useState<FailureMessage | null>(null);
+  const presentMessage = (failure: FailureMessage | null) => failure === null
     ? null
-    : 'messageKey' in message
-      ? translateCopy(message.messageKey)
-      : presentWorkshopAuthoringFailure(message.error, translateCopy(message.fallbackKey), locale);
+    : 'messageKey' in failure
+      ? translateCopy(failure.messageKey)
+      : presentWorkshopAuthoringFailure(failure.error, translateCopy(failure.fallbackKey), locale);
+  const renderedMessage = presentMessage(message);
   const [messageTone, setMessageTone] = useState<'success' | 'error'>('success');
   const cover = controller.snapshot.value.find(
     (asset) => asset.path === WORKSHOP_COVER_ASSET_PATH,
@@ -100,6 +103,7 @@ export function PackageCoverControl({
     if (!cover || removing) return;
     setRemoving(true);
     setMessage(null);
+    setRemoveError(null);
     try {
       await controller.structural('delete_draft_cover', async (expectedRevision) => {
         const result = await deleteCover({
@@ -115,8 +119,7 @@ export function PackageCoverControl({
         ? 'packagecovercontrol.coverRemovedRefreshFailed'
         : 'packagecovercontrol.coverRemoved' });
     } catch (error) {
-      setMessageTone('error');
-      setMessage({ error, fallbackKey: "packagecovercontrol.theCoverCouldNotBeRemoved" });
+      setRemoveError({ error, fallbackKey: "packagecovercontrol.theCoverCouldNotBeRemoved" });
     } finally {
       setRemoving(false);
     }
@@ -191,12 +194,20 @@ export function PackageCoverControl({
 
       <ConfirmDialog
         open={removeOpen}
-        onOpenChange={setRemoveOpen}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && removeError) {
+            setMessageTone('error');
+            setMessage(removeError);
+          }
+          setRemoveError(null);
+          setRemoveOpen(nextOpen);
+        }}
         title={translateCopy("packagecovercontrol.removeWorkCover")}
         description={translateCopy("packagecovercontrol.removingTheCoverAlsoRemovesReferencesInCharacterPortraits")}
         confirmLabel={translateCopy("packagecovercontrol.removeCover")}
         destructive
         busy={removing}
+        error={presentMessage(removeError)}
         onConfirm={() => void removeCurrentCover()}
       />
     </section>

@@ -132,6 +132,55 @@ describe('TavernJsonImportDialog', () => {
     }));
   });
 
+  it('does not preview or import the previous source while a replacement file is read', async () => {
+    const user = userEvent.setup();
+    const { onImport } = renderDialog();
+    const sourceA = JSON.stringify({
+      id: '123e4567-e89b-42d3-a456-426614174003',
+      scriptName: 'Source A',
+      findRegex: 'a',
+      placement: [2],
+    });
+    const sourceB = JSON.stringify({
+      id: '123e4567-e89b-42d3-a456-426614174004',
+      scriptName: 'Source B',
+      findRegex: 'b',
+      placement: [2],
+    });
+    let finishFileRead!: (value: ArrayBuffer) => void;
+    const file = new File([sourceB], 'b.json', { type: 'application/json' });
+    Object.defineProperty(file, 'arrayBuffer', {
+      value: () => new Promise<ArrayBuffer>((resolve) => {
+        finishFileRead = resolve;
+      }),
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: "Paste Tavern JSON" }), {
+      target: { value: sourceA },
+    });
+
+    await user.upload(screen.getByLabelText("Select Tavern JSON file"), file);
+    const previewButton = screen.getByRole('button', { name: "Preview conversion results" });
+    expect(previewButton).toBeDisabled();
+    fireEvent.click(previewButton);
+    expect(screen.queryByRole('button', { name: "Append (1)" })).not.toBeInTheDocument();
+
+    await act(async () => {
+      finishFileRead(new TextEncoder().encode(sourceB).buffer);
+    });
+    expect(screen.getByRole('textbox', { name: "Paste Tavern JSON" })).toHaveValue(sourceB);
+
+    await user.click(screen.getByRole('button', { name: "Preview conversion results" }));
+    await user.click(screen.getByRole('button', { name: "Append (1)" }));
+
+    await waitFor(() => expect(onImport).toHaveBeenCalledExactlyOnceWith({
+      mode: 'append',
+      entries: [expect.objectContaining({
+        sourceId: '123e4567-e89b-42d3-a456-426614174004',
+        content: expect.objectContaining({ scriptName: 'Source B' }),
+      })],
+    }));
+  });
+
   it('shows a located JSON error and allows cancellation without a write', async () => {
     const user = userEvent.setup();
     const { onImport, onOpenChange } = renderDialog();
