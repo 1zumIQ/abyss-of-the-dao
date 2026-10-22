@@ -1,6 +1,6 @@
-# Runs `pnpm check` (typecheck, lint, module boundaries and unit suites) on
-# pull requests to dev-cf. Browser, database and build verification stay in
-# the local `pnpm verify:local` pre-push gate.
+# Runs `pnpm check` (typecheck, lint, module boundaries, unused code and unit
+# suites) on pull requests to dev-cf. Browser, database and build verification
+# stay in the local `pnpm verify:local` pre-push gate.
 name: Check
 
 on:

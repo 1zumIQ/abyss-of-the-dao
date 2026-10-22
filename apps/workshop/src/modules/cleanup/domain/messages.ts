@@ -3,15 +3,10 @@ import { z } from 'zod';
 
 const WorkshopCleanupMessageSchemaVersion = 1 as const;
 
-export const WORKSHOP_CLEANUP_OUTBOX_TOPICS = [
-  'asset_expiry',
-  'asset_gc',
-  'publication_cleanup',
-] as const;
-
-export type WorkshopCleanupOutboxTopic = (
-  typeof WORKSHOP_CLEANUP_OUTBOX_TOPICS[number]
-);
+export type WorkshopCleanupOutboxTopic =
+  | 'asset_expiry'
+  | 'asset_gc'
+  | 'publication_cleanup';
 
 /** The module that owns each topic's cleanup work and its failure reports. */
 export const WORKSHOP_CLEANUP_TOPIC_OWNERS = Object.freeze({

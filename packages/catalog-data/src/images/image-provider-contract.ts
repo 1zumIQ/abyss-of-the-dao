@@ -2,7 +2,7 @@ export interface ImageProviderContext {
   readText(url: URL): Promise<string>;
 }
 
-export type ImageProviderSourceKind = 'external' | 'managed';
+type ImageProviderSourceKind = 'external' | 'managed';
 
 export interface ImageProvider {
   sourceKind: ImageProviderSourceKind;

@@ -59,7 +59,7 @@ function equal(left: Uint8Array, right: Uint8Array): boolean {
     && left.every((value, index) => value === right[index]);
 }
 
-export function compareWorkshopDymodPaths(
+function compareWorkshopDymodPaths(
   left: string,
   right: string,
 ): number {

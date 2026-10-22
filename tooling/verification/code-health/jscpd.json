@@ -1,0 +1,19 @@
+{
+  "path": ["../../../apps", "../../../e2e", "../../../packages", "../../../tooling"],
+  "format": ["javascript", "typescript", "tsx", "vue"],
+  "minTokens": 70,
+  "minLines": 8,
+  "gitignore": true,
+  "ignore": [
+    "**/node_modules/**",
+    "**/generated/**",
+    "**/*.d.ts",
+    "**/drizzle/**",
+    "**/published-manifests/**",
+    "**/card-manifests/character-pools.ts",
+    "**/__fixtures__/**",
+    "**/*.test.{ts,tsx}",
+    "**/*.spec.ts"
+  ],
+  "reporters": ["console"]
+}

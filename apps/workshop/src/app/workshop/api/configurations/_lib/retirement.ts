@@ -9,8 +9,8 @@ import { z } from 'zod';
 import { WORKSHOP_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 
-export const WORKSHOP_CONFIGURATION_WRITE_RETIREMENT_SCHEMA_VERSION = 1 as const;
-export const WORKSHOP_CONFIGURATION_READ_RETIREMENT_SCHEMA_VERSION = 1 as const;
+const WORKSHOP_CONFIGURATION_WRITE_RETIREMENT_SCHEMA_VERSION = 1 as const;
+const WORKSHOP_CONFIGURATION_READ_RETIREMENT_SCHEMA_VERSION = 1 as const;
 
 const workshopConfigurationUnavailableDataSchemaV1 = z.object({
   code: z.literal('NOT_FOUND'),
@@ -25,7 +25,7 @@ const workshopConfigurationUnavailableResponseSchemaV1 = createEnvelopeSchema(
   workshopConfigurationUnavailableDataSchemaV1,
 );
 
-export const workshopConfigurationWriteRetirementDataSchemaV1 = z.object({
+const workshopConfigurationWriteRetirementDataSchemaV1 = z.object({
   code: z.literal('CONFIGURATION_WRITES_RETIRED'),
   message: z.literal(
     'Server-side Workshop configurations no longer accept changes',
@@ -37,9 +37,9 @@ export const workshopConfigurationWriteRetirementResponseCodec =
     schemaVersion: WORKSHOP_CONFIGURATION_WRITE_RETIREMENT_SCHEMA_VERSION,
     dataSchema: workshopConfigurationWriteRetirementDataSchemaV1,
   });
-export const workshopConfigurationWriteRetirementResponseSchemaV1 = workshopConfigurationWriteRetirementResponseCodec.currentSchema;
+const workshopConfigurationWriteRetirementResponseSchemaV1 = workshopConfigurationWriteRetirementResponseCodec.currentSchema;
 
-export const workshopConfigurationReadRetirementDataSchemaV1 = z.object({
+const workshopConfigurationReadRetirementDataSchemaV1 = z.object({
   code: z.literal('CONFIGURATION_READS_RETIRED'),
   message: z.literal(
     'Server-side Workshop configurations are no longer available',
@@ -51,7 +51,7 @@ export const workshopConfigurationReadRetirementResponseCodec =
     schemaVersion: WORKSHOP_CONFIGURATION_READ_RETIREMENT_SCHEMA_VERSION,
     dataSchema: workshopConfigurationReadRetirementDataSchemaV1,
   });
-export const workshopConfigurationReadRetirementResponseSchemaV1 = workshopConfigurationReadRetirementResponseCodec.currentSchema;
+const workshopConfigurationReadRetirementResponseSchemaV1 = workshopConfigurationReadRetirementResponseCodec.currentSchema;
 
 const writeRetirementData = Object.freeze({
   code: 'CONFIGURATION_WRITES_RETIRED' as const,

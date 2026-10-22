@@ -16,7 +16,7 @@ import { z } from 'zod';
 
 export const FORTUNE_DESCRIPTIONS_SCHEMA_VERSION = 1 as const;
 export const MODAL_CHARACTER_ASSET_SCHEMA_VERSION = MODAL_ASSET_SCHEMA_VERSION;
-export const MODAL_LINKS_ASSET_SCHEMA_VERSION = 2 as const;
+const MODAL_LINKS_ASSET_SCHEMA_VERSION = 2 as const;
 export const MODAL_ASSETS_MANIFEST_SCHEMA_VERSION = 2 as const;
 export const WIKI_CATALOG_PROJECTION_REVISION_HEADER =
   'X-Daoyuan-Catalog-Revision';
@@ -91,7 +91,6 @@ export const fortuneDescriptionsCodec = createSingleVersionEnvelopeCodec({
   dataSchema: fortuneDescriptionsDataSchema,
 });
 
-export type FortuneDescriptionEntry = z.infer<typeof fortuneDescriptionEntrySchema>;
 export type FortuneDescriptionsData = z.infer<typeof fortuneDescriptionsDataSchema>;
 
 export const modalCharacterAssetCodec = wikiModalAssetCodecV4;
