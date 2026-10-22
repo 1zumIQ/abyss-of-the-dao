@@ -5,6 +5,8 @@ import { moduleBoundaryConfig } from '../module-boundaries/config.ts';
 import { createSourceAreas } from '../module-boundaries/rules.ts';
 import {
   changedFilesBetween,
+  commitsBroughtIn,
+  commitsInRange,
   commitsInWindow,
   mergeBase,
   revisionExists,
@@ -30,7 +32,9 @@ const usage = `Usage:
                              [--top <n>] [--min-pair-commits <n>]
 
 A change compares <head> (default HEAD) with its merge base with <base>
-(default dev-cf). Hotspots default to the last 90 days of dev-cf.`;
+(default dev-cf), then reports each of its commits and flags integration
+merges and commits that share no production area. Hotspots default to the
+last 90 days of dev-cf.`;
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 const dayMs = 24 * 60 * 60 * 1000;
@@ -86,7 +90,19 @@ export function runChangeSurfaceReport(argv: readonly string[]): number {
   const base = rangeBase ?? values.base ?? defaultTrunk(repository);
   const head = rangeHead ?? values.head ?? 'HEAD';
   const forkPoint = mergeBase(repository, base, head);
-  const surface = summarizeChange(changedFilesBetween(repository, forkPoint, head), areas);
+  const commits = commitsInRange(repository, forkPoint, head)
+    // A pull request's merge commit, including the merge ref a CI checkout
+    // builds, merges the whole change into the base; it is not an
+    // integration merge within the change.
+    .filter((commit, index, all) => !(
+      index === all.length - 1 && commit.parents.length > 1 && commit.parents[0] === forkPoint
+    ))
+    .map((commit) => (
+      commit.parents.length > 1
+        ? { ...commit, broughtIn: commitsBroughtIn(repository, commit, forkPoint) }
+        : commit
+    ));
+  const surface = summarizeChange(changedFilesBetween(repository, forkPoint, head), areas, commits);
   console.log(renderChangeSurface(
     surface,
     `${shortRevision(repository, forkPoint)}..${shortRevision(repository, head)}`,

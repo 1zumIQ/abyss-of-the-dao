@@ -13,6 +13,17 @@ export type AreaFiles = {
   files: readonly string[];
 };
 
+export type CommitSurface = {
+  sha: string;
+  subject: string;
+  /** Set for a merge: the commits it brings in that the base does not have. */
+  broughtIn?: number;
+  files: number;
+  productionFiles: number;
+  areas: readonly string[];
+  workspaces: readonly string[];
+};
+
 export type ChangeSurface = {
   files: readonly ClassifiedFile[];
   counts: Readonly<Record<FileCategory, number>>;
@@ -21,11 +32,19 @@ export type ChangeSurface = {
   /** The area with the most production files; null without production files. */
   mainArea: string | null;
   workspaces: readonly string[];
+  /** Each commit's own surface, oldest first. */
+  commits: readonly CommitSurface[];
+  /**
+   * Non-merge commits grouped by shared production areas. More than one group
+   * means the change bundles work that touches no common area.
+   */
+  independentGroups: readonly (readonly CommitSurface[])[];
 };
 
 export function summarizeChange(
   changedFiles: readonly ChangedFile[],
   areas: readonly SourceArea[],
+  commitRecords: readonly (CommitRecord & { broughtIn?: number })[] = [],
 ): ChangeSurface {
   const files = changedFiles
     .map((file) => classifyFile(file, areas))
@@ -42,18 +61,63 @@ export function summarizeChange(
     .map(([area, group]) => ({ area, ...group }))
     .sort((left, right) => right.files.length - left.files.length
       || left.area.localeCompare(right.area));
+  const commits = commitRecords.map((commit) => summarizeCommit(commit, areas));
   return {
     files,
     counts,
     areas: areaFiles,
     mainArea: areaFiles[0]?.area ?? null,
     workspaces: [...new Set(areaFiles.map(({ workspace }) => workspace))].sort(),
+    commits,
+    independentGroups: groupBySharedArea(commits.filter((commit) => (
+      commit.broughtIn === undefined && commit.areas.length > 0
+    ))),
   };
+}
+
+function summarizeCommit(
+  commit: CommitRecord & { broughtIn?: number },
+  areas: readonly SourceArea[],
+): CommitSurface {
+  const classified = commit.files.map((file) => classifyFile(file, areas));
+  const production = classified.filter(({ area }) => area !== undefined);
+  return {
+    sha: commit.sha,
+    subject: commit.subject,
+    ...(commit.parents.length > 1 ? { broughtIn: commit.broughtIn ?? 0 } : {}),
+    files: classified.length,
+    productionFiles: production.length,
+    areas: [...new Set(production.map(({ area }) => area!))].sort(),
+    workspaces: [...new Set(production.map(({ workspace }) => workspace))].sort(),
+  };
+}
+
+/** Connected components of commits, joined whenever two share an area. */
+function groupBySharedArea(commits: readonly CommitSurface[]): CommitSurface[][] {
+  const groups: { commits: CommitSurface[]; areas: Set<string> }[] = [];
+  for (const commit of commits) {
+    const overlapping = groups.filter((group) => commit.areas.some((area) => group.areas.has(area)));
+    const merged = {
+      commits: [...overlapping.flatMap((group) => group.commits), commit],
+      areas: new Set([...overlapping.flatMap((group) => [...group.areas]), ...commit.areas]),
+    };
+    for (const group of overlapping) groups.splice(groups.indexOf(group), 1);
+    groups.push(merged);
+  }
+  const position = new Map(commits.map((commit, index) => [commit.sha, index]));
+  return groups
+    .map((group) => [...group.commits].sort((left, right) => position.get(left.sha)! - position.get(right.sha)!))
+    .sort((left, right) => position.get(left[0].sha)! - position.get(right[0].sha)!);
 }
 
 export type CommitChange = {
   sha: string;
   files: readonly ChangedFile[];
+};
+
+export type CommitRecord = CommitChange & {
+  parents: readonly string[];
+  subject: string;
 };
 
 export type FileHotspot = {
@@ -188,6 +252,7 @@ export function renderChangeSurface(surface: ChangeSurface, title: string): stri
       .filter((category) => surface.counts[category] > 0)
       .map((category) => `| ${categoryLabels[category]} | ${surface.counts[category]} |`),
     '',
+    ...renderFlags(surface),
   );
 
   if (surface.areas.length > 0) {
@@ -227,6 +292,8 @@ export function renderChangeSurface(surface: ChangeSurface, title: string): stri
     );
   }
 
+  lines.push(...renderCommits(surface));
+
   const otherCategories = fileCategories.filter((category) => (
     category !== 'production' && category !== 'registration' && surface.counts[category] > 0
   ));
@@ -243,6 +310,61 @@ export function renderChangeSurface(surface: ChangeSurface, title: string): stri
     lines.push('');
   }
   return lines.join('\n');
+}
+
+function renderFlags(surface: ChangeSurface): string[] {
+  const integrations = surface.commits.filter(({ broughtIn }) => broughtIn !== undefined && broughtIn > 0);
+  const flags: string[] = [];
+  if (integrations.length > 0) {
+    const broughtIn = integrations.reduce((sum, { broughtIn: count }) => sum + count!, 0);
+    flags.push(
+      `- **Integration merge.** ${plural(integrations.length, 'merge')} ${integrations.length === 1 ? 'brings' : 'bring'} in ${plural(broughtIn, 'commit')} `
+        + 'from other branches, so the totals above include their work. Read the per-commit surfaces below.',
+    );
+  }
+  if (surface.independentGroups.length > 1) {
+    flags.push(
+      `- **Possibly bundled.** The commits form ${surface.independentGroups.length} groups that share no production area:`,
+      ...surface.independentGroups.map((group) => {
+        const groupAreas = [...new Set(group.flatMap(({ areas }) => areas))].sort();
+        const shown = groupAreas.slice(0, 4).map((area) => `\`${area}\``).join(', ');
+        const more = groupAreas.length > 4 ? `, and ${groupAreas.length - 4} more` : '';
+        const commits = group.slice(0, 4).map(({ sha }) => `\`${shortSha(sha)}\``).join(', ');
+        const moreCommits = group.length > 4 ? ` and ${group.length - 4} more` : '';
+        return `  - ${plural(group.length, 'commit')} (${commits}${moreCommits}): ${shown}${more}`;
+      }),
+    );
+  }
+  return flags.length > 0 ? ['### Flags', '', ...flags, ''] : [];
+}
+
+function renderCommits(surface: ChangeSurface): string[] {
+  if (surface.commits.length === 0) return [];
+  const merges = surface.commits.filter(({ broughtIn }) => broughtIn !== undefined);
+  const largest = [...surface.commits]
+    .filter(({ broughtIn }) => broughtIn === undefined)
+    .sort((left, right) => right.files - left.files)[0];
+  return [
+    '### Commits',
+    '',
+    `${plural(surface.commits.length, 'commit')}, ${plural(merges.length, 'merge')}.`
+      + (largest ? ` Largest: \`${shortSha(largest.sha)}\`, ${plural(largest.files, 'file')} in ${plural(largest.areas.length, 'area')}.` : ''),
+    '',
+    '| Commit | Files | Production | Areas | Workspaces | Subject |',
+    '| --- | ---: | ---: | ---: | ---: | --- |',
+    ...surface.commits.map((commit) => (commit.broughtIn !== undefined
+      ? `| \`${shortSha(commit.sha)}\` | merge | | | | ${tableText(commit.subject)} (${commit.broughtIn === 0 ? 'syncs with the base' : `brings ${plural(commit.broughtIn, 'commit')}`}) |`
+      : `| \`${shortSha(commit.sha)}\` | ${commit.files} | ${commit.productionFiles} | ${commit.areas.length} | ${commit.workspaces.length} | ${tableText(commit.subject)} |`)),
+    '',
+  ];
+}
+
+function shortSha(sha: string): string {
+  return sha.slice(0, 9);
+}
+
+function tableText(text: string): string {
+  return text.replaceAll('|', '\\|');
 }
 
 export function renderHotspots(

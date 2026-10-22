@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import type { ChangedFile } from './classify.ts';
-import type { CommitChange } from './report.ts';
+import type { CommitRecord } from './report.ts';
 
 const maxBuffer = 256 * 1024 * 1024;
 
@@ -59,24 +59,49 @@ export function changedFilesBetween(
 export function commitsInWindow(
   repository: GitRepository,
   { ref, since, until }: { ref: string; since: string; until: string },
-): CommitChange[] {
+): CommitRecord[] {
+  return readCommits(repository, ['--no-merges', `--since=${since}`, `--until=${until}`, ref]);
+}
+
+/**
+ * Commits reachable from `head` but not from `base`, oldest first. A merge
+ * lists no files of its own: the commits it brings in are listed instead.
+ */
+export function commitsInRange(
+  repository: GitRepository,
+  base: string,
+  head: string,
+): CommitRecord[] {
+  return readCommits(repository, ['--reverse', `${base}..${head}`]);
+}
+
+/** The commits a merge brings in that neither its first parent nor `base` has. */
+export function commitsBroughtIn(
+  repository: GitRepository,
+  merge: CommitRecord,
+  base: string,
+): number {
+  const [first, ...merged] = merge.parents;
+  return Number(gitText(repository, ['rev-list', '--count', ...merged, `^${first}`, `^${base}`]));
+}
+
+function readCommits(repository: GitRepository, logArgs: readonly string[]): CommitRecord[] {
   const marker = '\u001e';
+  const separator = '\u001f';
   const output = gitText(repository, [
     'log',
-    '--no-merges',
-    `--since=${since}`,
-    `--until=${until}`,
-    `--format=${marker}%H`,
+    `--format=${marker}%H${separator}%P${separator}%s`,
     '--name-only',
-    ref,
+    ...logArgs,
   ]);
   const commits = output
     .split(marker)
     .map((block) => block.trim())
     .filter(Boolean)
     .map((block) => {
-      const [sha, ...paths] = block.split('\n').filter(Boolean);
-      return { sha, paths };
+      const [header, ...paths] = block.split('\n').filter(Boolean);
+      const [sha, parents, subject] = header.split(separator);
+      return { sha, parents: parents.split(' ').filter(Boolean), subject, paths };
     });
 
   const manifestChanges = commits.flatMap(({ sha, paths }) => paths
@@ -87,8 +112,10 @@ export function commitsInWindow(
       filePath: `${sha}\0${filePath}`,
     })));
   const entryMapChanged = entryMapChanges(repository, manifestChanges);
-  return commits.map(({ sha, paths }) => ({
+  return commits.map(({ sha, parents, subject, paths }) => ({
     sha,
+    parents,
+    subject,
     files: paths.map((filePath) => (
       entryMapChanged.has(`${sha}\0${filePath}`)
         ? { path: filePath, entryMapChanged: true }
