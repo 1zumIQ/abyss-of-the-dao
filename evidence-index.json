@@ -410,7 +410,9 @@
       "source_url": null,
       "source_note": "Original phone screenshot supplied by the reporter in the agent session on 2026-10-22 17:08 UTC+8; bytes copied unchanged.",
       "report_date_utc_plus_8": "2026-10-22",
-      "comment_urls": []
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/78#issuecomment-6338607420"
+      ]
     },
     {
       "path": "issues/issue-79/2026-10-22/issue-79-mobile-menu-scroll-original.jpg",
@@ -421,7 +423,9 @@
       "source_url": null,
       "source_note": "Original phone screenshot supplied by the reporter in the agent session on 2026-10-22 17:08 UTC+8; bytes copied unchanged.",
       "report_date_utc_plus_8": "2026-10-22",
-      "comment_urls": []
+      "comment_urls": [
+        "https://github.com/1zumIQ/abyss-of-the-dao/issues/79#issuecomment-6338608023"
+      ]
     }
   ]
 }
