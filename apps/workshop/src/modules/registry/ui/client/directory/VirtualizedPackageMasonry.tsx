@@ -142,7 +142,7 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
 
   // A sidebar reflow is not newly loaded content above the reading position.
   // Configure TanStack before refs/layout effects perform synchronous measures.
-  // eslint-disable-next-line react-hooks/immutability -- TanStack Virtual instance config API
+  // oxlint-disable-next-line react/immutability -- TanStack Virtual instance config API
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => (
     !isGridReflowActive() && item.start < (instance.scrollOffset ?? 0)
       && instance.scrollDirection !== 'backward'

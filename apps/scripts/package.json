@@ -20,7 +20,7 @@
     "test:e2e:streaming-perf": "playwright test -c e2e/streaming/playwright.config.ts",
     "preview": "next start --hostname 127.0.0.1 --port 3002",
     "typecheck": "tsrs --noEmit && vue-tsc --noEmit -p tsconfig.vue.json",
-    "lint": "eslint src tooling vitest.config.ts next.config.mjs --max-warnings=0",
+    "lint": "node ../../tooling/verification/lint.mjs src tooling vitest.config.ts next.config.mjs --max-warnings=0",
     "test:unit": "vitest run --config vitest.config.ts",
     "build:character-creator": "tsx tooling/build-character-creator.ts"
   },

@@ -16,7 +16,7 @@ export function renderWorkshopModalImage<Image extends ModalMediaImage>(
   request: ModalMediaRenderRequest<Image>,
 ) {
   return (
-    // eslint-disable-next-line @next/next/no-img-element
+    // oxlint-disable-next-line nextjs/no-img-element
     <img
       src={request.image.url}
       alt={request.alt}
@@ -47,7 +47,7 @@ export function renderWorkshopModalPreviewImage<Image extends ModalMediaImage>(
   request: ModalPortraitPreviewRenderRequest<Image>,
 ) {
   return (
-    // eslint-disable-next-line @next/next/no-img-element
+    // oxlint-disable-next-line nextjs/no-img-element
     <img
       src={request.image.url}
       alt=""

@@ -115,7 +115,7 @@ function App() {
                 type="button"
                 onClick={() => setOutsideActions((count) => count + 1)}
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {/* oxlint-disable-next-line nextjs/no-img-element */}
                 <img
                   alt=""
                   draggable={false}

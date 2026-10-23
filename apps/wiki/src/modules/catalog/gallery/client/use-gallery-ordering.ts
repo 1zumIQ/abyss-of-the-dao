@@ -33,7 +33,7 @@ export function useRetainedWeeklyRanking(
   }, [frozen, weeklyRanking]);
   // `weeklyRanking` and `frozen` drive renders; the ref intentionally carries the last
   // committed non-frozen value and is never expected to trigger an update itself.
-  // eslint-disable-next-line react-hooks/refs
+  // oxlint-disable-next-line react/refs
   return frozen ? retained.current : weeklyRanking;
 }
 

@@ -122,6 +122,8 @@ function collectProductionSources(root: string): string[] {
 }
 
 function isProductionSource(file: string): boolean {
+  // Nested TypeScript project metadata is not a runtime JSON module.
+  if (path.basename(file) === 'tsconfig.json') return false;
   const extension = path.extname(file);
   if (!sourceExtensions.has(extension) && !moduleResourceExtensions.has(extension)) return false;
   if (/\.d\.[cm]?ts$/u.test(file)) return false;

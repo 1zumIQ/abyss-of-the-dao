@@ -1,4 +1,4 @@
-/* eslint-disable @next/next/no-img-element -- ImageResponse JSX renders raw img elements, not next/image components. */
+/* oxlint-disable nextjs/no-img-element -- ImageResponse JSX renders raw img elements, not next/image components. */
 import 'server-only';
 
 import React from 'react';
