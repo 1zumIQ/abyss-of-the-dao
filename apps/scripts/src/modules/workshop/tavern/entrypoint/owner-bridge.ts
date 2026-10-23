@@ -643,7 +643,8 @@ function projectPersistedWorldbookEntry(
     recursion: {
       prevent_incoming: raw.excludeRecursion,
       prevent_outgoing: raw.preventRecursion,
-      // SillyTavern's legacy boolean true means the first recursion level.
+      // SillyTavern stores a checked delay without a level as boolean true,
+      // which means the first recursion level.
       delay_until: raw.delayUntilRecursion === true
         ? 1
         : positiveOrNull(raw.delayUntilRecursion),

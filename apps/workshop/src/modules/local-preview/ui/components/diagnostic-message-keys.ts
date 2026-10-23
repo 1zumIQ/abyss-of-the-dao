@@ -27,6 +27,10 @@ const localPreviewDiagnosticMessageKeys = {
     title: "built_in_content_modified",
     description: "these_modifications_are_retained_you_can_continue_adjusting",
   },
+  CARD_MANIFEST_ENTRY_RECURSION_DELAY_CLEARED: {
+    title: "built_in_recursion_delay_was_turned_off",
+    description: "delay_until_recursion_is_off_while_the_built_in_entry_has_it_on_its_te",
+  },
   CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING: {
     title: "directory_lacks_tavern_content_fingerprints",
     description: "the_current_registry_cannot_verify_this_built_in_content_update_the_re",
