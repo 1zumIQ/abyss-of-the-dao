@@ -348,6 +348,13 @@ function validateWorldbookInventory(
     && expected.every(({ packageId, entryId }) => observed.has(entryKey(packageId, entryId)));
 }
 
+/**
+ * Whether the captured physical entries are exactly the Ledger inventory.
+ * Local Preview has no copy: it reads the resulting snapshot diagnostics.
+ * Its installedReleaseInventoryMatchesDocument (Workshop
+ * local-preview/worker/tavern-apply-plan.ts) compares the Ledger with the
+ * signed ReleaseDocument instead, which is a different rule.
+ */
 export function validateExistingInventory(
   state: CapturedWorkshopTavernState,
   managed: ManagedWorldbook,
@@ -375,6 +382,13 @@ export function validateExistingInventory(
     && expected.every(({ packageId, entryId }) => observed.has(entryKey(packageId, entryId)));
 }
 
+/**
+ * Decides at capture whether an inexact installation can be recovered and
+ * reports it as the installation-recovery-required snapshot diagnostic.
+ * Local Preview's physical-inventory-not-recoverable check (Workshop
+ * local-preview/worker/tavern-apply-plan.ts) reads that verdict instead of
+ * deriving its own.
+ */
 export function validateRecoverableInventory(
   state: CapturedWorkshopTavernState,
   managed: ManagedWorldbook,

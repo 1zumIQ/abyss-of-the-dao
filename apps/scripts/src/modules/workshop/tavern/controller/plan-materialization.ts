@@ -105,6 +105,13 @@ function indexManagedSourceEntries(capture: CaptureRecord) {
   return { worldbooks, regexes };
 }
 
+/**
+ * The target reuses Ledger metadata only when Workshop omitted signed
+ * evidence, so this can check presence but not the signed values. Local
+ * Preview omits that evidence only after installedReleaseMetadataIsReusable
+ * (Workshop local-preview/worker/tavern-apply-plan.ts) proves the Ledger
+ * metadata equals the signed ReleaseDocument; the two differ on purpose.
+ */
 function exactReusableEntityMetadata(
   entry: WorkshopTavernInstallationLedger['packages'][number]['entries'][number],
 ): entry is Extract<typeof entry, { kind: 'worldbook' | 'character' }>

@@ -235,7 +235,9 @@ function exactRecognizedRelease(
 /**
  * Whether the ledger lists the signed release completely and in order, which
  * current content needs before it can stand for that release. The host checks
- * plan targets against the verified material with the same exact rule.
+ * plan targets against the verified material with the same exact rule. It is
+ * not the host's validateExistingInventory (Scripts controller/inventory.ts),
+ * which compares the captured physical entries with the Ledger at capture.
  */
 function installedReleaseInventoryMatchesDocument(
   installed: TavernInstalledPackage,
@@ -256,6 +258,13 @@ function installedReleaseInventoryMatchesDocument(
   return isWorkshopTavernEntryInventoryExactV1(installed.entries, signed);
 }
 
+/**
+ * Whether the Ledger's entity metadata equals the signed ReleaseDocument, so
+ * the plan may omit evidence for the release. The host, which then has no
+ * signed material, only checks that the reused metadata is present
+ * (exactReusableEntityMetadata in Scripts controller/plan-materialization.ts);
+ * the two differ on purpose.
+ */
 function installedReleaseMetadataIsReusable(
   installed: TavernInstalledPackage,
   document: ReturnType<typeof workshopReleaseDocumentPersistedSchema.parse>,
@@ -1171,6 +1180,9 @@ function createTargetPackage(
   ];
   const physicalInventoryIsExact = physicalEntryIds.size === orderedEntryIds.length
     && orderedEntryIds.every((entryId) => physicalEntryIds.has(entryId));
+  // The host decides recoverability at capture (validateRecoverableInventory
+  // in Scripts controller/inventory.ts) and reports it as this diagnostic, so
+  // Local Preview reads the verdict instead of deriving its own.
   const recoveryRequired = input.snapshot.tavern?.diagnostics.some(
     ({ code }) => code === 'installation-recovery-required',
   ) ?? false;
