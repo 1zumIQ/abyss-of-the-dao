@@ -16,13 +16,6 @@
   }
 }
 
-/* Status and category badges are pills, matching the directory's tag chips. */
-.previewGraph [data-slot="badge"],
-.diagnosticOverlay [data-slot="badge"],
-.unifiedDiff [data-slot="badge"] {
-  border-radius: var(--radius-full);
-}
-
 /* Toolbar: title and graph counts on one line, session statistics as a quiet ledger beneath. */
 .previewGraph__head {
   display: grid;

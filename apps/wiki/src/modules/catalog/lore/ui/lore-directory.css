@@ -51,7 +51,7 @@
 .c-lore-directory__home-link,
 .c-lore-directory__category-link {
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 16%, transparent);
-  border-radius: var(--radius-card-sm);
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--gold) 2.5%, transparent);
   padding: 0.625rem 0.75rem;
 }
@@ -78,7 +78,7 @@
 
 .c-lore-directory__count {
   min-width: 1.75rem;
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
   padding: 0.125rem 0.5rem;
   background: color-mix(in srgb, var(--gold-bright) 10%, transparent);
   color: var(--text-muted);
@@ -133,7 +133,7 @@
 .c-lore-directory__empty {
   margin: 0;
   border: 0.0625rem dashed color-mix(in srgb, var(--gold) 18%, transparent);
-  border-radius: var(--radius-card-sm);
+  border-radius: var(--radius-md);
   padding: 0.75rem;
   color: var(--text-muted);
   font-size: 0.875rem;
@@ -154,7 +154,7 @@
 .c-lore-category-card,
 .c-lore-entry-card {
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 16%, transparent);
-  border-radius: var(--radius-card-md);
+  border-radius: var(--radius-lg);
   background: color-mix(in srgb, var(--gold) 2.5%, transparent);
   padding: 0.875rem 1rem;
 }
@@ -190,7 +190,7 @@
 .c-lore-category-card__samples a,
 .c-lore-entry-card__keys span {
   border: 0.0625rem solid color-mix(in srgb, var(--gold) 18%, transparent);
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
   padding: 0.1875rem 0.5rem;
   background: color-mix(in srgb, var(--bg) 35%, transparent);
   color: var(--lore-entry-link-text, #d6ccb8);

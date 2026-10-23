@@ -19,6 +19,116 @@
   min-width: 0;
 }
 
+/* Workspace sections share one frame: a SectionHead, then panels on the page's 1rem rhythm. */
+.c-ed-section {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-4);
+}
+
+/* Editor panels are working surfaces: one compact density for every workspace instead of the
+   roomier page panel. Panels without a head or body slot use --ed-panel-padding directly. */
+.c-ed-content {
+  --ed-panel-padding: var(--space-4);
+}
+
+.c-ed-content .c-panel__head {
+  padding: var(--space-3) var(--space-4);
+}
+
+.c-ed-content .c-panel__body {
+  padding: var(--ed-panel-padding);
+}
+
+/* The current item in any editor list reads like the current section in the sidebar. */
+.c-ed-nav__link[aria-current="page"],
+.c-entries-list li.is-selected,
+.c-assets-style-list li.is-selected,
+.c-opening-list__item:has([aria-pressed="true"]) {
+  color: var(--gold-bright);
+  background: var(--gold-soft);
+}
+
+/* Validation findings listed beneath a field or file. */
+.c-ed-field-issues {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-1);
+  list-style: none;
+}
+
+.c-ed-field-issues > .c-feedback-text {
+  font-size: var(--text-xs);
+}
+
+/* Collapsible groups share one chevron summary. The boxed variant frames a group that stands
+   alone in a panel; the plain one separates groups inside a form. */
+.c-ed-disclosure > summary {
+  position: relative;
+  display: flex;
+  min-height: var(--touch-target-min-size);
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline-start: 1.5rem;
+  color: var(--text);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.c-ed-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.c-ed-disclosure > summary::before {
+  position: absolute;
+  inset-inline-start: 0.25rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-inline-end: 0.1rem solid currentColor;
+  border-block-end: 0.1rem solid currentColor;
+  color: var(--text-faint);
+  content: "";
+  transform: rotate(-45deg);
+  transition: transform 160ms ease;
+}
+
+.c-ed-disclosure[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.c-ed-disclosure > summary:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: -0.125rem;
+}
+
+.c-ed-disclosure--boxed {
+  min-width: 0;
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--panel-soft);
+}
+
+.c-ed-disclosure--boxed > summary {
+  padding: var(--space-2) var(--space-4) var(--space-2) 2.5rem;
+}
+
+.c-ed-disclosure--boxed > summary::before {
+  inset-inline-start: var(--space-4);
+}
+
+.c-ed-disclosure--boxed > summary:hover {
+  background: var(--panel-raised);
+}
+
+.c-ed-disclosure--boxed[open] > summary {
+  border-block-end: 0.0625rem solid var(--line);
+}
+
 /* Keep editor forms compact while preserving control-specific icon and list touch targets. Input group controls
    fill their bordered group, which takes the shared mobile height. */
 .c-ed-shell .c-ed-content input:not([data-slot="input-group-control"]):is(
@@ -92,7 +202,7 @@
   padding: var(--space-1);
   overflow: hidden;
   border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--panel-raised) 88%, transparent);
   box-shadow: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.16);
   -webkit-backdrop-filter: blur(0.875rem);
@@ -111,7 +221,7 @@
   align-items: center;
   gap: var(--space-2);
   padding-inline: var(--space-2);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-full);
   color: var(--gold-bright);
   font-size: var(--text-sm);
   font-weight: 600;
@@ -131,7 +241,7 @@
 .c-ed-topbar__select > [data-slot="native-select"] {
   height: var(--ed-topbar-control-block-size);
   border-color: var(--line-gold);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-full);
   color: var(--gold-bright);
   background: color-mix(in srgb, var(--gold-softer) 72%, var(--panel-raised));
   box-shadow: none;
@@ -142,7 +252,7 @@
   grid-column: 4;
   height: var(--ed-topbar-control-block-size);
   border-color: transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-full);
   color: var(--gold-bright);
 }
 
@@ -277,7 +387,7 @@
   flex: 0 0 auto;
   place-items: center;
   border: 0.0625rem solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-full);
   color: var(--text-faint);
   background: none;
   cursor: pointer;
@@ -288,23 +398,6 @@
   border-color: var(--button-border, var(--line-strong));
   color: var(--text);
   background: var(--panel-raised);
-}
-
-/* Read-only and outdated-validation notices. */
-.c-ed-note {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border-inline-start: 0.1875rem solid var(--info);
-  border-radius: var(--radius-sm);
-  color: var(--text-muted);
-  background: var(--info-soft);
-  font-size: var(--text-sm);
-  line-height: 1.7;
-}
-
-.c-ed-note--warning {
-  border-inline-start-color: var(--warning);
-  background: var(--warning-soft);
 }
 
 /* Desktop section navigation; a top-bar select replaces it below 64rem. */
@@ -332,7 +425,7 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   color: var(--text-muted);
   font-size: var(--text-sm);
   transition: color 120ms ease, background 120ms ease;
@@ -344,8 +437,6 @@
 }
 
 .c-ed-nav__link[aria-current="page"] {
-  color: var(--text);
-  background: var(--accent);
   font-weight: 600;
 }
 
@@ -363,9 +454,17 @@
 }
 
 .c-ed-nav__count {
+  display: inline-grid;
+  min-width: 1.25rem;
   flex: 0 0 auto;
+  place-items: center;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-full);
   color: var(--error);
+  background: var(--error-soft);
   font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.25rem;
   font-variant-numeric: tabular-nums;
 }
 
@@ -404,6 +503,10 @@
     animation-duration: 1ms;
     animation-delay: 0ms;
     animation-iteration-count: 1;
+  }
+
+  .c-ed-disclosure > summary::before {
+    transition: none;
   }
 }
 

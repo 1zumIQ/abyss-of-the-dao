@@ -1,32 +1,10 @@
 /* Dependency declarations use the full editor width with checks below. Declaration rows wrap with their container. */
 
-/* Section layout. */
-.c-relations {
-  min-width: 0;
-  display: grid;
-  gap: var(--space-5);
-}
-
-.c-relations__head {
-  display: grid;
-  gap: var(--space-2);
-  max-width: 46rem;
-}
-
-.c-relations__title-row,
 .c-relations__label-row {
   display: flex;
   min-width: 0;
   align-items: center;
   gap: var(--space-2);
-}
-
-.c-relations__title-row > h2 {
-  margin: 0;
-  font-size: var(--text-xl);
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  line-height: 1.3;
 }
 
 /* Declarations and addition panel. */
@@ -129,13 +107,6 @@
 }
 
 /* Common targets and manual addition. */
-.c-relations__description {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 1.7;
-}
-
 .c-relations-shortcuts {
   display: grid;
   gap: var(--space-2);
@@ -196,10 +167,6 @@
   gap: var(--space-2);
   color: var(--text-muted);
   font-size: var(--text-xs);
-}
-
-.c-relations-add__details summary {
-  cursor: pointer;
 }
 
 /* Inline addition form. */
@@ -459,12 +426,6 @@
 .c-relations-attempt__details details {
   display: grid;
   gap: var(--space-2);
-}
-
-.c-relations-attempt__details summary {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  cursor: pointer;
 }
 
 /* Dependency paths and graph. */

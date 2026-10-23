@@ -2,7 +2,7 @@
 
 import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { PillButton } from '@/shared/ui/PillButton';
+import { Button } from '@daoyuan/ui/button';
 
 export interface GalleryFilterPanelToggleProps {
   isCollapsed: boolean;
@@ -17,7 +17,7 @@ export function GalleryFilterPanelToggle({
   const label = isCollapsed ? t('expandFilterPanel') : t('collapseFilterPanel');
 
   return (
-    <PillButton
+    <Button
       type="button"
       variant="ghost"
       size="icon"
@@ -50,6 +50,6 @@ export function GalleryFilterPanelToggle({
       <span className="c-gallery-filter-toggle__tooltip" aria-hidden="true">
         {label}
       </span>
-    </PillButton>
+    </Button>
   );
 }

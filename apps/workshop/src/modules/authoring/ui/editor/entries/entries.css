@@ -1,42 +1,13 @@
 /* Content entries workspace includes creation, search, filters, sorting, and worldbook/character/Regex editing. BEM uses c-entries; breakpoints are 40rem and 64rem, with rem units. */
 
-/* Section header. */
+/* Section header: the action area takes the remaining width so long feedback truncates
+   instead of pushing the title. */
 .c-entries {
   container: entries-workspace / inline-size;
-  display: grid;
-  align-content: start;
-  gap: var(--space-5);
 }
 
 .c-entries-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.c-entries-head__copy {
-  display: flex;
-  max-width: 46rem;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.c-entries-head__copy h2 {
-  margin: 0;
-  font-size: var(--text-xl);
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  line-height: 1.3;
-}
-
-.c-entries-head__actions {
-  display: flex;
-  flex: 1 1 0;
-  min-width: 0;
-  justify-content: flex-end;
-  align-items: center;
-  gap: var(--space-2);
+  grid-template-columns: auto minmax(0, 1fr);
 }
 
 .c-entries-head__feedback {
@@ -104,23 +75,10 @@
   overflow-wrap: anywhere;
 }
 
+/* Import findings are notices with a heading and a scrolling list. */
 .c-entries-import__issues {
   display: grid;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border-inline-start: 0.1875rem solid;
-  border-radius: var(--radius-sm);
-  font-size: var(--text-sm);
-}
-
-.c-entries-import__issues--error {
-  border-inline-start-color: var(--error);
-  background: var(--error-soft);
-}
-
-.c-entries-import__issues--warning {
-  border-inline-start-color: var(--warning);
-  background: var(--warning-soft);
 }
 
 .c-entries-import__issues h3,
@@ -146,19 +104,6 @@
   color: var(--text-muted);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
-}
-
-.c-entries-import__ready {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-sm);
-  font-size: var(--text-sm);
-  line-height: 1.7;
-}
-
-.c-entries-import__ready {
-  border-inline-start: 0.1875rem solid var(--success);
-  background: var(--success-soft);
 }
 
 /* Master-detail layout. */
@@ -279,10 +224,6 @@
   gap: var(--space-1);
   padding: var(--space-1) var(--space-2);
   border-bottom: 0.0625rem solid var(--line);
-}
-
-.c-entries-list li.is-selected {
-  background: var(--accent);
 }
 
 .c-entries-list li:last-child {
@@ -420,7 +361,7 @@
   display: grid;
   min-width: 0;
   gap: var(--space-5);
-  padding: var(--space-5);
+  padding: var(--ed-panel-padding);
 }
 
 .c-entries-editor__head {
@@ -646,68 +587,12 @@
   justify-self: stretch;
 }
 
-/* Advanced setting groups. */
-.c-entries-advanced {
-  overflow: hidden;
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--panel-soft) 64%, transparent);
-}
-
-.c-entries-advanced > summary {
-  position: relative;
-  display: grid;
-  min-height: 3.5rem;
-  align-items: center;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4) var(--space-3) 2.75rem;
-  list-style: none;
-  cursor: pointer;
-}
-
-.c-entries-advanced > summary::-webkit-details-marker,
-.c-entries-advanced-group > summary::-webkit-details-marker {
-  display: none;
-}
-
-.c-entries-advanced > summary::before,
-.c-entries-advanced-group > summary::before {
-  content: '';
-  position: absolute;
-  width: 0.45rem;
-  height: 0.45rem;
-  border-right: 0.1rem solid currentColor;
-  border-bottom: 0.1rem solid currentColor;
-  color: var(--text-faint);
-  transform: rotate(-45deg);
-  transition: transform 160ms ease;
-}
-
-.c-entries-advanced > summary::before {
-  inset-inline-start: var(--space-4);
-}
-
-.c-entries-advanced[open] > summary::before,
-.c-entries-advanced-group[open] > summary::before {
-  transform: rotate(45deg);
-}
-
-.c-entries-advanced > summary:hover,
-.c-entries-advanced-group > summary:hover {
-  background: var(--panel-raised);
-}
-
-.c-entries-advanced > summary:focus-visible,
-.c-entries-advanced-group > summary:focus-visible {
-  outline: 0.125rem solid var(--ring);
-  outline-offset: -0.125rem;
-}
-
+/* Advanced setting groups use the boxed editor disclosure; nested groups sit on the panel. */
 .c-entries-advanced__summary-copy,
 .c-entries-advanced-group__copy {
   display: grid;
   min-width: 0;
+  flex: 1 1 auto;
   gap: 0.125rem;
 }
 
@@ -722,35 +607,10 @@
   display: grid;
   gap: var(--space-2);
   padding: var(--space-3);
-  border-top: 0.0625rem solid var(--line);
-  background: var(--panel-soft);
 }
 
 .c-entries-advanced-group {
-  overflow: hidden;
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
   background: var(--panel);
-}
-
-.c-entries-advanced-group > summary {
-  position: relative;
-  display: grid;
-  min-height: 3.25rem;
-  align-items: center;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-3) var(--space-3) 2.5rem;
-  list-style: none;
-  cursor: pointer;
-}
-
-.c-entries-advanced-group > summary::before {
-  inset-inline-start: var(--space-3);
-}
-
-.c-entries-advanced-group[open] > summary {
-  border-bottom: 0.0625rem solid var(--line);
 }
 
 .c-entries-advanced__status {
@@ -855,7 +715,7 @@
   min-height: 2.25rem;
   padding: var(--space-1) var(--space-2);
   border: 0.0625rem solid var(--input);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   color: var(--text);
   background: var(--panel-soft);
   font-size: var(--text-sm);
@@ -1103,39 +963,12 @@
   justify-items: center;
   gap: var(--space-3);
   padding: var(--space-4);
-  border: 0.0625rem dashed var(--line-strong);
-  border-radius: var(--radius-md);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
   text-align: center;
-  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
-}
-
-.c-entries-picker__media--empty:hover:not(:disabled) .c-entries-picker__frame,
-.c-entries-picker__media--empty.is-active .c-entries-picker__frame {
-  border-color: var(--line-gold);
-  color: var(--text);
-  background: var(--gold-softer);
-}
-
-.c-entries-picker__frame-icon {
-  display: grid;
-  width: 2.5rem;
-  aspect-ratio: 1;
-  place-items: center;
-  border-radius: 50%;
-  color: var(--gold);
-  background: var(--gold-softer);
 }
 
 .c-entries-picker__frame-text {
   max-width: 100%;
   overflow-wrap: anywhere;
-}
-
-.c-entries-picker__frame-icon svg {
-  width: 1.25rem;
-  height: 1.25rem;
 }
 
 .c-entries-picker__add {
@@ -1145,29 +978,11 @@
   align-content: center;
   gap: var(--space-2);
   padding: var(--space-2);
-  border: 0.0625rem dashed var(--line-strong);
-  border-radius: var(--radius-md);
-  color: var(--text-muted);
-  background: var(--panel-soft);
-  cursor: pointer;
-  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
-}
-
-.c-entries-picker__add:hover:not(:disabled),
-.c-entries-picker__add.is-active {
-  border-color: var(--line-gold);
-  color: var(--text);
-  background: var(--gold-softer);
 }
 
 .c-entries-picker__add:focus-visible {
   outline: 0.125rem solid var(--ring);
   outline-offset: 0.0625rem;
-}
-
-.c-entries-picker__add:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
 }
 
 .c-entries-picker__add[aria-disabled="true"] {
@@ -1183,8 +998,6 @@
   min-height: 11rem;
   gap: var(--space-3);
   padding: var(--space-6);
-  border-radius: var(--radius-lg);
-  font-size: var(--text-sm);
 }
 
 .c-entries-picker__add-glyph {
@@ -1318,34 +1131,17 @@
 }
 
 /* Structured preview. */
-.c-entries-json {
-  min-width: 0;
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-lg);
-}
-
-.c-entries-json > summary {
-  min-height: var(--touch-target-min-size);
-  padding: var(--space-3) var(--space-4);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-
 .c-entries-json > pre {
   max-height: 24rem;
   margin: 0;
   padding: var(--space-4);
   overflow: auto;
-  border-top: 0.0625rem solid var(--line);
   color: var(--text-muted);
   font-size: var(--text-xs);
   line-height: 1.6;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .c-entries-advanced > summary::before,
-  .c-entries-advanced-group > summary::before,
   .c-entries-images__thumb,
   .c-entries-picker__media-img,
   .c-entries-picker__media-action {
@@ -1356,12 +1152,13 @@
 /* Below 40rem, list and detail are mutually exclusive, with sticky detail actions. */
 @media (max-width: 40rem) {
   .c-entries-head {
-    align-items: flex-start;
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "title"
+      "actions";
   }
 
-  .c-entries-head__actions {
-    width: 100%;
+  .c-entries-head .c-section-head__actions {
     justify-content: space-between;
   }
 
@@ -1471,11 +1268,7 @@
 
   .c-entries-advanced > summary,
   .c-entries-advanced-group > summary {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .c-entries-advanced__status {
-    justify-self: start;
+    flex-wrap: wrap;
   }
 
   .c-entries-advanced-field {
