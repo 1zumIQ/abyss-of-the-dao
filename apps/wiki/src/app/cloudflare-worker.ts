@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/cloudflare';
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import handler from 'vinext/server/fetch-handler';
+import { runObservedWikiRequest } from '@/platform/observability/request-lifecycle';
 import { handleNotificationSocket } from '@/platform/providers/cloudflare/notifications/socket';
 
 export {
@@ -72,7 +73,8 @@ const wikiCloudflareHandler = {
       response.headers.set('X-Wiki-Image-Cache', cacheStatus);
       return response;
     }
-    return handler.fetch(request, environment, context);
+    // Request-error reports state the response progress and downstream cancellation.
+    return runObservedWikiRequest(async () => handler.fetch(request, environment, context));
   },
 
   async scheduled(controller, environment, context) {

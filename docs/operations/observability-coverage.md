@@ -43,6 +43,7 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 | Discord OAuth callback | `api/auth/discord/callback` | stage variable | `oauth_callback_failure` + `providerRequest/Reason/Status`, runtime facts | — |
 | Other Auth routes (session, logout, avatar, embed, OAuth start, DPoP and external attempts) | `api/auth/**` except the callback, through `defineAuthRoute` in `modules/auth/server` | Fixed operation and actual route stage | `auth_request_failure` with original exception and a correlated 503; normal 4xx/pending responses stay silent | — |
 | Catalog/search, pages | vinext | platform | Workers Issues (5xx, uncaught) | No application spans; static data reads |
+| Unhandled render/route errors | native `fetch` → vinext `onRequestError` → `observability/server-failure` | Recorded phase of the failed operation (for example `wiki.redis.hmget`) | `wiki_request_failure` + Sentry exception with concrete `path`, `routePath`, `renderSource`, `rsc`, `prefetch`, `rayId` and `responseStage` (`pending` before the Response, `responded` after its status was sent, `completed`, `canceled`); `wiki_request_canceled` warning without Sentry only for the renderer's abort raised inside a downstream cancel of the render stream (`cancelInitiator: downstream`, serialized `cancelReason`) | Native invocation outcome and final status stay in Workers Logs; correlate by `rayId` |
 
 ## Browser and Tavern
 
