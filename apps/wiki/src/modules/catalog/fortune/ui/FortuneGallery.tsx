@@ -2,7 +2,7 @@
 import { FORTUNE_CATEGORY_LABEL_KEYS, messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { PillButton } from '@/shared/ui/PillButton';
+import { Button } from '@daoyuan/ui/button';
 import { useMemo, useState } from 'react';
 import { displayFortuneName } from '@daoyuan/catalog/fortune/domain';
 import { Badge } from '@daoyuan/ui/badge';
@@ -152,7 +152,7 @@ export function FortuneGallery() {
               }}
             />
             <div className="c-fortune-mobile-menu__actions">
-              <PillButton
+              <Button
                 type="button"
                 variant="ghost"
                 onClick={() => {
@@ -161,7 +161,7 @@ export function FortuneGallery() {
                 }}
                 disabled={activeFilterCount === 0}
               >
-                {t('resetFilters')}</PillButton>
+                {t('resetFilters')}</Button>
             </div>
           </div>
         </DrawerContent>
@@ -278,14 +278,14 @@ function FortuneSearchResultsState(props: FortuneSearchResultsStateProps) {
       title={title}
       description={description}
       action={isError ? (
-        <PillButton
+        <Button
           type="button"
           variant="outline"
           size="sm"
           onClick={props.recoverable ? props.onRetry : props.onReload}
         >
           {props.recoverable ? t('reloadSearchData') : t('refreshPage')}
-        </PillButton>
+        </Button>
       ) : null}
     />
   );
@@ -323,9 +323,9 @@ function FortuneDetailError({
     >
       <p>{message}</p>
       {onRetry ? (
-        <PillButton type="button" variant="outline" size="sm" onClick={onRetry}>
+        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
           {retryLabel}
-        </PillButton>
+        </Button>
       ) : null}
     </div>
   );

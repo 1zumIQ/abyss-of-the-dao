@@ -1,6 +1,6 @@
 'use client';
 
-import { workshopTavernFailureDiagnosticSchemaV2 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import { workshopTavernFailureDiagnosticSchemaV3 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
 import type { WorkshopFailureDetailsData } from '@/platform/observability/support';
@@ -47,7 +47,7 @@ export class WorkshopTavernClientRuntimeError extends Error {
 /** One projection feeds both copyable details and the existing remote reporter. */
 export function describeWorkshopTavernClientFailure(error: unknown): WorkshopFailureDetailsData {
   if (error instanceof WorkshopTavernBridgeActionError) {
-    const parsed = workshopTavernFailureDiagnosticSchemaV2.safeParse(error.diagnostic);
+    const parsed = workshopTavernFailureDiagnosticSchemaV3.safeParse(error.diagnostic);
     return {
       code: error.controllerCode,
       actionId: error.actionId,

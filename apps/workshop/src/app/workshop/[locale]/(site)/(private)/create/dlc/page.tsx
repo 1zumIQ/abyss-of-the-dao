@@ -5,6 +5,8 @@ import { messages } from '@/modules/shell/application-messages';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import { PageIntro } from '@/modules/shell/static-ui';
+
 import {
   PackageCreateForm,
 } from '@/modules/authoring/ui/create/PackageCreateForm';
@@ -25,14 +27,11 @@ export default async function CreateDlcPage() {
   const permissions = await loadAuthoringCreatePermissions();
   if (!permissions.canCreateDlc) notFound();
   return (
-    <div className="c-create-page">
-      <header className="c-page-head">
-        <div className="c-page-head__copy">
-          <h1 className="c-page-head__title"><LocalizedMessage message={selectMessage(messages, 'createOfficialDlc')} /></h1>
-          <p className="c-page-head__description">
-            <LocalizedMessage message={selectMessage(messages, 'enterPublicInformationToCreateAWorkAndOpen')} /></p>
-        </div>
-      </header>
+    <div className="l-container l-container--reading l-page">
+      <PageIntro
+        title={<LocalizedMessage message={selectMessage(messages, 'createOfficialDlc')} />}
+        description={<LocalizedMessage message={selectMessage(messages, 'enterPublicInformationToCreateAWorkAndOpen')} />}
+      />
       <PackageCreateForm type="dlc" />
     </div>
   );

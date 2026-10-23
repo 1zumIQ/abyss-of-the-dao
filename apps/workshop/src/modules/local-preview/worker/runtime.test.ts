@@ -360,6 +360,8 @@ async function installedPackageTavernSnapshotBytes(
     ledgerBound?: boolean;
     ledgerPackageIndexes?: readonly number[];
     unrecognizedLedgerEntryPackageIndex?: number;
+    /** Records a ReleaseDocument hash the Registry does not publish. */
+    ledgerReleaseDocumentSha256?: string;
   }> = {},
 ): Promise<Uint8Array> {
   const ledgerBound = options.ledgerBound ?? true;
@@ -410,7 +412,8 @@ async function installedPackageTavernSnapshotBytes(
           displayName: title,
           version: installedVersion,
           artifactSha256: installedArtifactSha256,
-          releaseDocumentSha256: await sha256(releaseDocumentBytes),
+          releaseDocumentSha256: options.ledgerReleaseDocumentSha256
+            ?? await sha256(releaseDocumentBytes),
           installationOwnership: 'manual' as const,
           entries: [...(releaseDocument.entries[missingEntryId]?.type === 'worldbook'
             ? [{
@@ -3300,6 +3303,78 @@ describe('Workshop preview Worker runtime', () => {
     expect(restored.releaseDocuments).toHaveLength(1);
   });
 
+  it('blocks checks passed when the apply plan rejects the Ledger release', async () => {
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(1, '', false, card.manifest);
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.bootstrap();
+    const snapshotId = 'snapshot_ledger_release_document_mismatch';
+    await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId,
+      snapshotBytes: await installedPackageTavernSnapshotBytes(
+        card,
+        fixture,
+        snapshotId,
+        card.manifest.source.formalName,
+        true,
+        [0],
+        { ledgerReleaseDocumentSha256: 'f'.repeat(64) },
+      ),
+    });
+    const actualPlan = releaseDocumentFetchPlan(await harness.send({
+      kind: 'prepare-actual-release-documents',
+    }));
+    await harness.send({
+      kind: 'complete-actual-release-documents',
+      requestId: actualPlan.requestId,
+      documents: [{ bytes: fixture.releaseDocumentBytes }],
+    });
+    await harness.send({
+      kind: 'apply-direct-switch',
+      action: {
+        kind: 'set-entry-enabled',
+        owner: { kind: 'package', id: packageId },
+        entryId,
+        enabled: false,
+      },
+    });
+    const checkPlan = releaseDocumentFetchPlan(await harness.send({ kind: 'repair' }));
+    const checked = finalState(await harness.send({
+      kind: 'complete-release-documents',
+      requestId: checkPlan.requestId,
+      documents: checkPlan.resources.map(() => ({
+        bytes: fixture.releaseDocumentBytes,
+      })),
+    }));
+
+    expect(checked.projection.graph.verdict).toMatchObject({
+      status: 'verdict',
+      verdict: 'invalid',
+      diagnosticCodes: expect.arrayContaining(['TAVERN_APPLY_PLAN_INVALID']),
+    });
+    expect(checked.projection.graph.verdict.diagnosticCodes)
+      .not.toContain('TAVERN_APPLY_SOURCE_UNVERIFIED');
+    expect(checked.projection.overlay).toMatchObject({
+      state: 'blocked',
+      items: expect.arrayContaining([expect.objectContaining({
+        code: 'TAVERN_APPLY_PLAN_INVALID',
+        severity: 'blocked',
+        details: [{
+          kind: 'tavern-apply-rejection',
+          reason: 'release-identity-conflict',
+          code: 'WORKSHOP_TAVERN_APPLY_PLAN_RELEASE_IDENTITY_CONFLICT',
+          packageId,
+          entryId: null,
+        }],
+      })]),
+    });
+    expect(checked.projection.capabilities.tavernApply).toBeNull();
+    expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
+      expect.objectContaining({ type: 'error', code: 'not-valid' }),
+    );
+  });
+
   it('removes a ledger-owned withdrawn package from an exact Tavern card', async () => {
     const snapshotId = 'snapshot_withdrawn_package_removal';
     const {
@@ -3490,6 +3565,13 @@ describe('Workshop preview Worker runtime', () => {
       items: expect.arrayContaining([expect.objectContaining({
         code: 'TAVERN_APPLY_SOURCE_UNVERIFIED',
         severity: 'blocked',
+        details: [{
+          kind: 'tavern-apply-rejection',
+          reason: 'unmanaged-source-evidence-missing',
+          code: 'WORKSHOP_TAVERN_APPLY_PLAN_UNMANAGED_SOURCE_EVIDENCE_MISSING',
+          packageId: fixturePackageId(1),
+          entryId: null,
+        }],
       })]),
     });
     expect(removed.projection.capabilities.tavernApply).toBeNull();

@@ -35,11 +35,11 @@ export function ReadmeSectionData({
       <div id="review-file-README.md">
         {readme ? (
           readme.preview === null ? (
-            <p className="c-review-empty">{translateCopy("reviewreadmesectiondata.theAuthorDidNotProvideAReadme")}</p>
+            <p className="c-empty-note">{translateCopy("reviewreadmesectiondata.theAuthorDidNotProvideAReadme")}</p>
           ) : (
             <>
               {readme.preview === '' ? (
-                <p className="c-review-empty">
+                <p className="c-empty-note">
                   {translateCopy("reviewreadmesectiondata.thisContentIsTooLongToPreviewOpenThe")}</p>
               ) : (
                 <div className="c-pub-readme">
@@ -48,7 +48,7 @@ export function ReadmeSectionData({
               )}
               <div className="c-review-actions">
                 {readme.truncated ? (
-                  <span className="c-review-note">
+                  <span className="c-workshop-notice" data-tone="neutral">
                     {translateCopy("reviewreadmesectiondata.onlyPartOfThisContentIsShownOpenThe")}</span>
                 ) : null}
                 <a

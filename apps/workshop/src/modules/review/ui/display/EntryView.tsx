@@ -265,7 +265,7 @@ export function EntryView({ entry, submissionId }: EntryViewProps) {
     <>
       {parsed === null ? (
         <>
-          <p className="c-review-note c-review-note--warning">
+          <p className="c-workshop-notice" data-tone="warning">
             {translateCopy("reviewentryview.theEntryDoesNotMatchTheCurrentStructureShowing")}</p>
           <pre className="c-review-source">
             <code>{formatStructuredValue(entry.content)}</code>

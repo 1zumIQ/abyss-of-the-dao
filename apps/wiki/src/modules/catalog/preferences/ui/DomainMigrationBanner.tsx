@@ -7,7 +7,7 @@ import { ArrowRight, CheckCircle2, Copy, RotateCcw, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   MIGRATION_DISMISS_SESSION_KEY, MIGRATION_STARTED_STORAGE_KEY, buildMigrationCode, buildMigrationImportUrl, decodeMigrationDismissedMarker, decodeMigrationTimestampMarker, encodeMigrationDismissedMarker, encodeMigrationTimestampMarker, isConfiguredLegacyOrigin, normalizeOrigin, sanitizeReturnToPath, } from '@/modules/catalog/preferences/migration';
-import { PillButton } from '@/shared/ui/PillButton';
+import { Button } from '@daoyuan/ui/button';
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
 
 type DomainMigrationRuntime = {
@@ -275,17 +275,17 @@ export function DomainMigrationBannerContent({
           ) : null}
         </div>
         <div className="c-domain-migration-banner__actions" role="group" aria-label={t('migrationActions')}>
-          <PillButton type="button" size="sm" onClick={handlePrimaryAction}>
+          <Button type="button" size="sm" onClick={handlePrimaryAction}>
             {hasMigratableData && !hasStartedMigration ? t('migrateAndVisit') : t('visitNewSite')}
             <ArrowRight aria-hidden data-icon="inline-end" />
-          </PillButton>
+          </Button>
           {hasStartedMigration && hasMigratableData ? (
-            <PillButton type="button" variant="outline" size="sm" onClick={exportAndNavigate}>
+            <Button type="button" variant="outline" size="sm" onClick={exportAndNavigate}>
               <RotateCcw aria-hidden data-icon="inline-start" />
-              {t('migrateFavoritesAgain')}</PillButton>
+              {t('migrateFavoritesAgain')}</Button>
           ) : null}
           {hasMigratableData ? (
-            <PillButton
+            <Button
               type="button"
               variant="ghost"
               size="sm"
@@ -294,11 +294,11 @@ export function DomainMigrationBannerContent({
               }}
             >
               <Copy aria-hidden data-icon="inline-start" />
-              {t('copyMigrationCode')}</PillButton>
+              {t('copyMigrationCode')}</Button>
           ) : null}
-          <PillButton type="button" variant="ghost" size="icon-sm" aria-label={t('later')} onClick={dismissForSession}>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label={t('later')} onClick={dismissForSession}>
             <X aria-hidden />
-          </PillButton>
+          </Button>
         </div>
       </div>
       {manualCode ? (

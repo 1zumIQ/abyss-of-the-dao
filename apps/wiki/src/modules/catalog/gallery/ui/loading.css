@@ -4,7 +4,7 @@
   gap: 0.875rem;
   padding: 1.875rem;
   border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-card-sm);
+  border-radius: var(--radius-md);
   text-align: center;
   color: var(--text-muted);
   background: var(--panel);
@@ -24,7 +24,7 @@
   gap: 1rem;
   padding: 2rem clamp(1.25rem, 6vw, 2rem);
   border-color: color-mix(in oklab, var(--gold) 32%, var(--line));
-  border-radius: var(--radius-card-md);
+  border-radius: var(--radius-lg);
   background:
     linear-gradient(180deg, color-mix(in oklab, var(--gold) 7%, transparent), transparent 70%),
     var(--panel);

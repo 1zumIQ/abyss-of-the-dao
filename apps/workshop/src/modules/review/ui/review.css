@@ -1,24 +1,8 @@
 /* Review-specific structure for /workshop/review uses c-review BEM. Panels, rows, statistics, status, empty states, skeletons, and controls reuse shell primitives. */
 
-/* Page layout. */
-.c-review-page {
-  display: grid;
-  gap: var(--space-6);
-  padding-block-end: var(--space-12);
-}
+/* The page frame, header and management tabs come from ManagementPage. */
 
-.c-review-page .c-page-head {
-  flex-wrap: wrap;
-}
-
-/* Linked filter and section chips. */
-.c-review-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
+/* Keyword chips. */
 .c-review-chip {
   display: inline-flex;
   min-height: 2rem;
@@ -31,80 +15,6 @@
   color: var(--text-muted);
   font-size: var(--text-sm);
   white-space: nowrap;
-  text-decoration: none;
-  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
-}
-
-.c-review-chip:hover {
-  border-color: var(--line-strong);
-  color: var(--text);
-}
-
-.c-review-chip[aria-current="page"] {
-  border-color: var(--line-gold);
-  color: var(--text);
-  background: var(--gold-softer);
-}
-
-.c-review-chip__count {
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Queue-row columns within c-rowlist. The single track follows the row width, so a long heading cannot widen it past the clipping row list. */
-.c-review-row__main {
-  display: grid;
-  min-width: min(100%, 14rem);
-  flex: 1 1 18rem;
-  gap: var(--space-1);
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.c-review-row__title {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-/* Unbreakable package identifiers wrap anywhere and stop at two lines; the full value stays in the heading title. */
-.c-review-row__name {
-  display: -webkit-box;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  font-size: var(--text-md);
-  font-weight: 600;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-
-.c-review-row__id {
-  max-width: 100%;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-}
-
-.c-review-row__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-4);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-.c-review-row__actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--space-2);
-  margin-inline-start: auto;
 }
 
 /* Submission details. */
@@ -174,27 +84,6 @@
   font-weight: 600;
 }
 
-.c-review-subsection__title {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.c-review-separator {
-  margin: 0;
-  border: 0;
-  border-top: 0.0625rem solid var(--line);
-}
-
-/* Overview. */
-.c-review-summary__name {
-  margin: 0;
-  font-size: var(--text-lg);
-  font-weight: 650;
-  line-height: 1.4;
-}
-
 /* Long identifiers collapse to one line and expand on selection. */
 .c-review-identifier {
   position: relative;
@@ -231,7 +120,7 @@
   place-items: center;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-full);
   color: var(--text-faint);
   background: transparent;
   cursor: pointer;
@@ -265,38 +154,10 @@
   white-space: nowrap;
 }
 
-/* Notices and status blocks. */
-.c-review-note {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border-inline-start: 0.1875rem solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--panel-soft);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 1.7;
-}
-
-.c-review-note--warning {
-  border-inline-start-color: var(--warning);
-  background: var(--warning-soft);
-}
-
-.c-review-note--info {
-  border-inline-start-color: var(--jade);
-  background: var(--success-soft);
-}
-
+/* Failure details stack inside an error-toned .c-workshop-notice. */
 .c-review-failure {
   display: grid;
   gap: var(--space-1);
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border-inline-start: 0.1875rem solid var(--error);
-  border-radius: var(--radius-sm);
-  background: var(--error-soft);
-  font-size: var(--text-sm);
-  line-height: 1.7;
 }
 
 .c-review-failure p {
@@ -307,22 +168,6 @@
 .c-review-failure__meta {
   color: var(--text-muted);
   font-size: var(--text-xs);
-}
-
-.c-review-empty {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-md);
-  background: var(--panel-soft);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.c-review-message {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 1.6;
 }
 
 /* Validation findings and precise feedback. */
@@ -407,34 +252,6 @@
   overflow-wrap: anywhere;
 }
 
-/* Data cards for entries, README, styles, and diff entries. */
-.c-review-card {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-3);
-  padding: var(--space-4);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--panel-soft);
-}
-
-.c-review-card__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-3);
-}
-
-.c-review-card__head code {
-  overflow-wrap: anywhere;
-}
-
-.c-review-card__meta {
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-}
-
 /* Read-only source and structured data. */
 .c-review-source {
   width: 100%;
@@ -468,55 +285,6 @@
 
 .c-review-diff-identity code {
   overflow-wrap: anywhere;
-}
-
-.c-review-changes {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  gap: var(--space-3);
-  list-style: none;
-}
-
-.c-review-change {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--panel-soft);
-}
-
-.c-review-change__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.c-review-before-after {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.c-review-before-after > div {
-  display: grid;
-  min-width: 0;
-  align-content: start;
-  gap: var(--space-1);
-}
-
-.c-review-before-after__label {
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  font-weight: 600;
-}
-
-@media (min-width: 40rem) {
-  .c-review-before-after {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
 
 /* Image thumbnails. */
@@ -585,8 +353,11 @@
 }
 
 .c-review-attempt__dot[data-state="succeeded"] { background: var(--success); }
+
 .c-review-attempt__dot[data-state="failed"] { background: var(--error); }
+
 .c-review-attempt__dot[data-state="running"] { background: var(--warning); }
+
 .c-review-attempt__dot[data-state="pending"] { background: var(--text-faint); }
 
 .c-review-attempt__body {
@@ -789,27 +560,12 @@
 
 .c-review-skeleton--panel {
   min-height: 12rem;
+  border-radius: var(--radius-lg);
 }
 
-.c-review-skeleton--line {
-  width: min(24rem, 60%);
-  min-height: 1.25rem;
-}
-
-/* Mobile touch targets. */
+/* Mobile source height. */
 @media (max-width: 40rem) {
-  /* Management navigation moves to the mobile top-bar menu, hiding header tabs. */
-  .c-review-page .c-admin-tabs {
-    display: none;
-  }
-
-  .c-review-chip {
-    min-height: var(--control-block-size-mobile);
-  }
-
   .c-review-source {
     max-height: min(40dvh, 24rem);
   }
 }
-
-

@@ -45,11 +45,6 @@
   --shadow-surface-hover: 0 1rem 2.25rem color-mix(in srgb, var(--shadow-color) 34%, transparent);
   --modal-backdrop: rgba(0, 0, 0, 0.78);
   --radius: 0.375rem;
-  /* Shared card radius ladder. Each step derives from --radius so the light
-     theme's larger base scales the whole ladder. */
-  --radius-card-sm: calc(var(--radius) + 0.25rem);
-  --radius-card-md: calc(var(--radius) + 0.5rem);
-  --radius-card-lg: calc(var(--radius) + 0.875rem);
   /* Control sizes. In mobile layouts (40rem and narrower) ordinary controls share one height;
      anything a finger must hit, including compact controls through .c-touch-target, reaches
      the touch target floor. */
@@ -86,6 +81,70 @@
   --sidebar-accent-foreground: var(--text);
   --sidebar-border: var(--line);
   --sidebar-ring: var(--ring);
+
+  /* Design-system scales shared by Wiki and Workshop. They share names with Tailwind's theme
+     namespaces, so shared components' utilities (text-sm, rounded-lg, shadow-md) follow them in
+     both apps. */
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  /* Shape language: single-line controls (buttons, fields, selects, segmented controls, badges)
+     are capsules (--radius-full); surfaces step up the ladder by size: md for notices, rows and
+     menu items, lg for cards, panels and popovers, xl for dialogs and page-level panels. Each step
+     derives from --radius, so the light theme's larger base scales the whole ladder. The names
+     match Tailwind's radius namespace, so rounded-md and var(--radius-md) agree in every app. */
+  --radius-sm: var(--radius);
+  --radius-md: calc(var(--radius) + 0.25rem);
+  --radius-lg: calc(var(--radius) + 0.5rem);
+  --radius-xl: calc(var(--radius) + 0.875rem);
+  --radius-full: 999rem;
+  --shadow-sm: 0 0.0625rem 0.125rem rgba(0, 0, 0, 0.24);
+  --shadow-md: 0 0.5rem 1.5rem rgba(0, 0, 0, 0.3);
+  --shadow-lg: 0 1rem 2.5rem rgba(0, 0, 0, 0.34);
+
+  /* Supporting surfaces, faint text and gold emphasis. */
+  --panel-raised: var(--panel-strong);
+  --panel-hover: #262626;
+  --line-gold: rgba(194, 163, 91, 0.34);
+  /* Keeps tertiary copy readable on the hover surface. */
+  --text-faint: #939393;
+  --gold-soft: rgba(200, 164, 90, 0.14);
+  --gold-softer: rgba(200, 164, 90, 0.07);
+
+  /* Status tones: each foreground has a soft surface for badges, notices and selected rows. */
+  --success: var(--jade);
+  --success-soft: rgba(133, 173, 149, 0.13);
+  --warning: #d9a35f;
+  --warning-soft: rgba(217, 163, 95, 0.13);
+  --error: var(--red);
+  --error-soft: rgba(208, 107, 97, 0.13);
+  --info-soft: rgba(147, 167, 196, 0.13);
+
+  /* Segmented controls: a capsule track on the page background with a gold pill on the current
+     option. Text, icon and scope segmented controls all read these values. */
+  --segment-track-border: rgba(211, 177, 99, 0.2);
+  --segment-track-shadow:
+    inset 0 0.0625rem 0.125rem color-mix(in srgb, var(--shadow-color) 48%, transparent),
+    0 0.125rem 0.375rem color-mix(in srgb, var(--shadow-color) 18%, transparent);
+  --segment-option-text: color-mix(in srgb, var(--gold-bright) 72%, transparent);
+  --segment-option-hover: color-mix(in srgb, var(--gold-bright) 7%, transparent);
+  --segment-indicator: var(--gold-bright);
+  --segment-indicator-text: var(--panel);
+  --segment-indicator-shadow: 0 0.0625rem 0.1875rem color-mix(in srgb, var(--shadow-color) 28%, transparent);
 }
 
 /* Light theme: neutral paper white, ink text and antique gold accents. Applies only to <html data-theme="light">. Uses larger radii, warm soft shadows and brighter gold with less earthy yellow while preserving contrast and metallic detail. */
@@ -144,6 +203,29 @@
   --sidebar-accent-foreground: var(--text);
   --sidebar-border: var(--line);
   --sidebar-ring: var(--ring);
+
+  /* Neutral shadows on paper; the larger --radius above scales the whole radius ladder. */
+  --shadow-sm: 0 0.0625rem 0.125rem rgba(102, 98, 90, 0.08);
+  --shadow-md: 0 0.5rem 1.5rem rgba(102, 98, 90, 0.1);
+  --shadow-lg: 0 1rem 2.5rem rgba(102, 98, 90, 0.12);
+
+  --panel-raised: #ffffff;
+  --panel-hover: #f2f1ec;
+  --line-gold: rgba(156, 123, 44, 0.45);
+  /* 4.5:1 against the raised panel (#ffffff). */
+  --text-faint: #706d61;
+  --gold-soft: rgba(156, 123, 44, 0.14);
+  --gold-softer: rgba(156, 123, 44, 0.07);
+
+  --success-soft: rgba(76, 122, 94, 0.12);
+  --warning: #a8722a;
+  --warning-soft: rgba(168, 114, 42, 0.12);
+  --error-soft: rgba(177, 74, 60, 0.12);
+  --info-soft: rgba(74, 107, 150, 0.12);
+
+  --segment-track-shadow:
+    inset 0 0.0625rem 0.125rem color-mix(in srgb, var(--shadow-color) 14%, transparent),
+    0 0.125rem 0.375rem color-mix(in srgb, var(--shadow-color) 8%, transparent);
 }
 
 /* Extends a compact control's hit area to the touch target floor in mobile layouts without

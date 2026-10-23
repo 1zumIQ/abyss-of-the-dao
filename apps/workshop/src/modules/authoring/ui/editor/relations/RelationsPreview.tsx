@@ -40,7 +40,7 @@ function ResolvedAttemptDetails({ attempt }: { attempt: ResolvedAttempt }) {
   const translateCopy = useTranslations(messages);
   return (
     <div className="c-relations-attempt__details">
-      <details>
+      <details className="c-ed-disclosure">
         <summary>
           {translateCopy("resolvedattemptdetails.dependencyCheckDetails")}</summary>
         <strong>{translateCopy("resolvedattemptdetails.daoyuanCoreDependencyPath")}</strong>
@@ -120,7 +120,7 @@ export function RelationsPreview({
     <section aria-labelledby="relations-preview-title" className="c-panel c-relations-preview">
       <div className="c-panel__head">
         <h3 className="c-panel__title" id="relations-preview-title">{translateCopy("relationspreview.dependencyChecks")}</h3>
-        <Badge variant={preview?.resolvable ? 'default' : 'outline'} aria-busy={checking}>
+        <Badge variant={checking ? 'info' : preview ? (preview.resolvable ? 'success' : 'destructive') : 'outline'} aria-busy={checking}>
           {checking ? <LoadingIcon data-icon="inline-start" /> : null}
           {status}
         </Badge>
@@ -145,7 +145,7 @@ export function RelationsPreview({
                 <li className="c-relations-attempt" data-status={attempt.status} key={attempt.coreVersion}>
                   <div className="c-relations-attempt__head">
                     <strong>{translateCopy("relationspreview.coreVersion", { value1: attempt.coreVersion })}</strong>
-                    <Badge variant={attempt.status === 'resolved' ? 'default' : 'destructive'}>
+                    <Badge variant={attempt.status === 'resolved' ? 'success' : 'destructive'}>
                       {attempt.status === 'resolved' ? translateCopy("relationspreview.verified") : translateCopy("relationspreview.issues", { value1: String(attempt.issues.length) })}
                     </Badge>
                   </div>

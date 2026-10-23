@@ -1,7 +1,0 @@
-/* User-facing pill button. Applies the house capsule radius to the shared
-   Button so frontend actions match the circular icon-button language; icon
-   sizes become circles through the same rule. Import after the Button base
-   styles so this unlayered rule wins over the Tailwind radius utilities. */
-.c-pill-button {
-  border-radius: 62.4375rem;
-}
