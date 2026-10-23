@@ -8,7 +8,7 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_READ_LIMITS,
   workshopTavernApplyPlanSchemaV1,
-  workshopTavernHostMessageDataSchemaV2,
+  workshopTavernHostMessageDataSchemaV3,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernCardRegexStateV1,
   type WorkshopTavernPlanReleaseV1,
@@ -2153,7 +2153,11 @@ describe('Workshop Tavern controller', () => {
       type: 'failure',
       code: 'verification-failed',
       partial: false,
-      diagnostic: { stage: 'target-materialization', field: 'worldbook' },
+      diagnostic: {
+        stage: 'target-materialization',
+        field: 'worldbook',
+        reason: 'target-worldbook-entry-not-writable',
+      },
     });
     expect(adapter.calls).toEqual([]);
     expect(adapter.state.regexes).toEqual([ordinaryRegex]);
@@ -2190,6 +2194,7 @@ describe('Workshop Tavern controller', () => {
       diagnostic: {
         stage: 'target-materialization',
         field: 'worldbook-bindings',
+        reason: 'target-bindings-not-writable',
       },
     });
     expect(adapter.calls).toEqual([]);
@@ -2674,7 +2679,11 @@ describe('Workshop Tavern controller', () => {
     expect(harness.emitted.at(-1)).toMatchObject({
       type: 'failure',
       code: 'verification-failed',
-      diagnostic: { stage: 'target-materialization', field: 'worldbook' },
+      diagnostic: {
+        stage: 'target-materialization',
+        field: 'worldbook',
+        reason: 'source-marker-worldbook-uncovered',
+      },
     });
   });
 
@@ -3596,6 +3605,7 @@ describe('Workshop Tavern controller', () => {
       diagnostic: {
         stage: 'target-materialization',
         field: 'regexes',
+        reason: 'source-marker-regex-uncovered',
       },
     });
     expect(adapter.calls).toEqual([]);
@@ -3637,6 +3647,9 @@ describe('Workshop Tavern controller', () => {
       diagnostic: {
         stage: 'target-materialization',
         field: 'regexes',
+        reason: 'source-marker-regex-mismatch',
+        packageId: 'mod:publisher.example',
+        entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789ac0',
       },
     });
     expect(adapter.calls).toEqual([]);
@@ -3714,6 +3727,7 @@ describe('Workshop Tavern controller', () => {
       diagnostic: {
         stage: 'target-materialization',
         field: 'regexes',
+        reason: 'source-marker-regex-mismatch',
       },
     });
     expect(adapter.calls).toEqual([]);
@@ -4175,7 +4189,8 @@ describe('Workshop Tavern controller', () => {
         partial: true,
         diagnostic: {
           stage: 'apply-final-verification',
-          field: 'snapshot',
+          field: 'regexes',
+          reason: 'readback-mismatch',
         },
       });
       expect(consoleError).toHaveBeenCalledWith(
@@ -4214,7 +4229,7 @@ describe('Workshop Tavern controller', () => {
       type: 'failure',
       code: 'partial-apply',
       partial: true,
-      diagnostic: { stage: 'apply-final-verification', field: 'snapshot' },
+      diagnostic: { stage: 'apply-final-verification', field: 'character-regex', reason: 'readback-unreadable' },
     });
     expect(consoleError).toHaveBeenCalledWith(
       expect.stringContaining('action_apply_final_regex_missing_01'),
@@ -4279,7 +4294,8 @@ describe('Workshop Tavern controller', () => {
       partial: true,
       diagnostic: {
         stage: 'apply-final-verification',
-        field: 'snapshot',
+        field: 'primary-worldbooks',
+        reason: change === 'content' ? 'readback-mismatch' : 'readback-unreadable',
       },
     });
     expect(consoleError).toHaveBeenCalledWith(
@@ -4346,7 +4362,11 @@ describe('Workshop Tavern controller', () => {
         type: 'failure',
         code: 'partial-apply',
         partial: true,
-        diagnostic: { stage: 'apply-final-verification', field: 'snapshot' },
+        diagnostic: {
+          stage: 'apply-final-verification',
+          field: change.startsWith('managed') ? 'worldbook' : 'worldbook-bindings',
+          reason: 'readback-mismatch',
+        },
       });
       expect(adapter.state).toEqual(concurrentState);
     },
@@ -4432,7 +4452,7 @@ describe('Workshop Tavern controller', () => {
     expect(harness.emitted.find((event) => event.type === 'failure' && event.actionId === actionId)).toMatchObject({
       code: 'partial-apply',
       partial: true,
-      diagnostic: { stage: 'apply-final-verification', field: 'snapshot', reason: 'unexpected-error' },
+      diagnostic: { stage: 'apply-final-verification', field: 'snapshot', reason: invalidation },
     });
     const reported = expect.objectContaining({
       name: 'WorkshopTavernFinalSessionInvalidatedError',
@@ -4475,7 +4495,7 @@ describe('Workshop Tavern controller', () => {
     expect(harness.emitted.at(-1)).toMatchObject({
       type: 'failure',
       code: 'partial-apply',
-      diagnostic: { stage: 'apply-final-verification', field: 'snapshot', reason: 'unexpected-error' },
+      diagnostic: { stage: 'apply-final-verification', field: 'worldbook', reason: 'readback-mismatch' },
     });
     expect(report).toHaveBeenCalledTimes(1);
     const [operation, reported, reportedActionId, diagnostics] = report.mock.calls[0]!;
@@ -4538,7 +4558,7 @@ describe('Workshop Tavern controller', () => {
     expect(harness.emitted.at(-1)).toMatchObject({
       type: 'failure',
       code: 'partial-apply',
-      diagnostic: { stage: 'apply-final-verification', field: 'snapshot', reason: 'unexpected-error' },
+      diagnostic: { stage: 'apply-final-verification', field: 'worldbook', reason: 'readback-mismatch' },
     });
     const reported = report.mock.calls[0]?.[1];
     const masked = { path: '$.entries[0].extra.daoyuanWorkshopEntry[?][?]', observed: 'string', target: 'missing' };
@@ -4573,7 +4593,7 @@ describe('Workshop Tavern controller', () => {
     expect(harness.emitted.at(-1)).toMatchObject({
       type: 'failure',
       code: 'partial-apply',
-      diagnostic: { stage: 'apply-final-verification', field: 'snapshot', reason: 'unexpected-error' },
+      diagnostic: { stage: 'apply-final-verification', field: 'worldbook-bindings', reason: 'readback-uncomparable' },
     });
     expect(report).toHaveBeenCalledWith('prepared apply', expect.objectContaining({
       name: 'WorkshopTavernApplyReadbackMismatchError',
@@ -4853,7 +4873,7 @@ describe('Workshop Tavern controller', () => {
         partial: false,
         diagnostic: { stage: 'artifact-verification', field: stage },
       });
-      expect(workshopTavernHostMessageDataSchemaV2.safeParse(failure).success).toBe(true);
+      expect(workshopTavernHostMessageDataSchemaV3.safeParse(failure).success).toBe(true);
       expect(JSON.stringify(failure)).not.toContain('private browser detail');
       expect(harness.adapter.calls).toEqual([]);
       expect(harness.emitted.some((message) => message.type === 'prepared')).toBe(false);

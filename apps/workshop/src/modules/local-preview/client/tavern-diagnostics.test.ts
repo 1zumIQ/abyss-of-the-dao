@@ -52,6 +52,22 @@ afterAll(async () => {
 });
 
 describe('Tavern failure reporting', () => {
+  it('copies the concrete controller rejection with its package and entry', () => {
+    const details = formatWorkshopFailureDetails(describeWorkshopTavernClientFailure(
+      new WorkshopTavernBridgeActionError('verification-failed', false, {
+        stage: 'target-materialization',
+        field: 'regexes',
+        reason: 'preserved-regex-unavailable',
+        packageId: 'dlc:publisher.package',
+        entryId: 'entry_018f0000-0000-7000-8000-000000000001',
+      }, 'action_0123456789'),
+    ));
+    expect(details).toContain('Error code：verification-failed');
+    expect(details).toContain('Reason：preserved-regex-unavailable');
+    expect(details).toContain('Package：dlc:publisher.package');
+    expect(details).toContain('Entry：entry_018f0000-0000-7000-8000-000000000001');
+  });
+
   it('delivers a protocol decode cause to Sentry without uploading the rejected message', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const decoded = workshopTavernHostMessageCodec.safeDecode({

@@ -3565,6 +3565,13 @@ describe('Workshop preview Worker runtime', () => {
       items: expect.arrayContaining([expect.objectContaining({
         code: 'TAVERN_APPLY_SOURCE_UNVERIFIED',
         severity: 'blocked',
+        details: [{
+          kind: 'tavern-apply-rejection',
+          reason: 'unmanaged-source-evidence-missing',
+          code: 'WORKSHOP_TAVERN_APPLY_PLAN_UNMANAGED_SOURCE_EVIDENCE_MISSING',
+          packageId: fixturePackageId(1),
+          entryId: null,
+        }],
       })]),
     });
     expect(removed.projection.capabilities.tavernApply).toBeNull();

@@ -110,7 +110,7 @@ describe('LocalPreviewDiagnosticOverlay resolution explanations', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanReady: false,
+      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
 
@@ -155,7 +155,7 @@ describe('LocalPreviewDiagnosticOverlay resolution explanations', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanReady: false,
+      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
 
