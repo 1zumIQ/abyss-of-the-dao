@@ -310,6 +310,7 @@ const corePublicEntries = deriveAppEntries([
   },
   { id: 'platform.observability.sentry-event', entryFile: 'apps/wiki/src/platform/observability/sentry-event.ts', runtimeKind: 'browser-safe', singleFile: true },
   { id: 'platform.observability.server', entryFile: 'apps/wiki/src/platform/observability/server-failure.ts', runtimeKind: 'server', singleFile: true },
+  { id: 'platform.observability.request-lifecycle', entryFile: 'apps/wiki/src/platform/observability/request-lifecycle.ts', runtimeKind: 'server', singleFile: true },
   {
     id: 'platform.providers.server',
     entryFile: 'apps/wiki/src/platform/providers/cloudflare/assets.ts',
@@ -2066,6 +2067,8 @@ const monitoringAllowedEdges: AllowedEntryEdge[] = [
   { from: 'catalog.applause.server', to: 'platform.observability.server' },
   { from: 'wiki.notifications.server', to: 'platform.observability.server' },
   { from: 'platform.observability.server', to: 'monitoring.failure-phase' },
+  { from: 'platform.observability.server', to: 'platform.observability.request-lifecycle' },
+  { from: 'platform.observability.request-lifecycle', to: 'monitoring.failure-phase' },
   { from: 'workshop.notifications.ui', to: 'workshop.observability' },
   { from: 'scripts.workshop.tavern', to: 'monitoring.sentry' },
   { from: 'scripts.workshop.tavern', to: 'monitoring.sentry-error-data' },
