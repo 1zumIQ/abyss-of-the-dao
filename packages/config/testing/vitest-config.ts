@@ -6,7 +6,8 @@ import { defineConfig, mergeConfig, type ViteUserConfig } from 'vitest/config';
 export type DaoyuanVitestOptions = {
   /**
    * The pool is heavy enough to compete for cores with the other heavy pools
-   * during the root check, so it forks within the shared worker budget.
+   * during the root check, so it uses the shared worker budget. Forks are
+   * the default; a workspace can opt into a different compatible pool.
    */
   heavy?: boolean;
   /**

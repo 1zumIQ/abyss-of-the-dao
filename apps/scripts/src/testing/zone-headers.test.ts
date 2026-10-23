@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import { NextRequest } from 'next/server';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';

@@ -164,6 +164,11 @@ zero-warning threshold remain in place; see
 [native linting](./docs/development/native-linting.md) for the rule split and
 combined measurements.
 
+Vitest configurations choose isolated pools and Node/jsdom environments per
+workspace. See [Vitest performance](./docs/development/vitest-performance.md)
+for all 19 execution-entry comparisons, compatibility decisions and memory
+recycling evidence.
+
 `pnpm validate:unused` runs Knip across the workspace graph and fails on unused
 files, exports, types, dependencies and catalog entries; `pnpm check` runs it
 with the other static checks.
