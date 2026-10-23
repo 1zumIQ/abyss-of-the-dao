@@ -47,6 +47,12 @@ describe('self-contained character creator Regex build', () => {
     expect(notes).toContain('daoyuan.character_creator');
   });
 
+  it('keeps the creator fence on its own line below a display label above the placeholder', () => {
+    // Tavern compiles a findRegex without slashes as a plain, unanchored RegExp source.
+    const rendered = '第0楼\n[重塑仙缘]'.replace(new RegExp(artifact.regex.findRegex), () => artifact.regex.replaceString);
+    expect(rendered.startsWith('第0楼\n```html\n<!DOCTYPE html>')).toBe(true);
+  });
+
   // Real bundle execution and JSDOM accessibility queries share CPUs with other
   // workspaces, so this test keeps the shared contention timeout.
   it('actually executes the IIFE and mounts the same Vue SFC in its local debug document', async () => {

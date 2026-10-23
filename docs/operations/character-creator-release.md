@@ -76,9 +76,12 @@ Updated: 2026-10-13.
   HTML, variable blocks and code fences. Native generation may update timed-world-
   info metadata. A name alone is sufficient input.
 - Conflict detection checks the same chat/swipe, unique initial message, placeholder
-  body and completion marker. Start writes from the latest server message. Merge
-  chat metadata only at the top level, preserving server values and adding missing
-  host initialization fields; do not restore deleted nested fields or array items.
+  body and completion marker. The placeholder or first-turn body may follow one
+  non-blank display label line, such as a third-party floor number; the opening
+  replaces that whole text, and any other edit remains a conflict. The unchanged
+  Regex already renders the creator below such a line. Start writes from the
+  latest server message. Merge chat metadata only at the top level, preserving
+  server values and adding missing host initialization fields; do not restore deleted nested fields or array items.
   Save the current EJS marker with the first turn and read completion evidence from
   that same write. Real conflicts show field paths without chat text or variables.
   Completed recovery can clear pending state after later messages; incomplete
