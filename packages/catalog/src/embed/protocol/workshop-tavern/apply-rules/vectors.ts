@@ -1,11 +1,22 @@
-import type { WorkshopDymodRegexEntryV1 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
-import { projectWorkshopDymodRegexToTavernV2 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
+import type {
+  WorkshopDymodRegexEntryV1,
+  WorkshopDymodWorldbookEntryV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+import {
+  projectWorkshopDymodRegexToTavernV2,
+  projectWorkshopDymodWorldbookToTavernV2,
+} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import {
   formatWorkshopManagedEntryMarkerV1,
   workshopTavernObservedRegexSchemaV1,
   type WorkshopTavernObservedRegexV1,
+  type WorkshopTavernObservedWorldbookEntryV2,
   type WorkshopTavernPlanReleaseV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import type {
+  WorkshopTavernMarkerSourceInputV1,
+  WorkshopTavernMarkerSourceRejectionV1,
+} from './marker-source';
 import type { WorkshopTavernPreservedLedgerRegexInputV1 } from './preserved-ledger-regex';
 import type { WorkshopTavernRegistryReleaseIdentityV1 } from './registry-release';
 import type {
@@ -221,6 +232,194 @@ export const workshopTavernRegistryReleaseVectorsV1: readonly WorkshopTavernAppl
     name: 'ReleaseDocument mismatch',
     input: { release, registryRelease: { ...registryRelease, releaseDocumentSha256: 'e'.repeat(64) } },
     expected: false,
+  },
+]);
+
+export type WorkshopTavernMarkerSourceExpectedV1 =
+  | Readonly<{ status: 'exact'; kind: 'regex'; regexId: string }>
+  | Readonly<{ status: 'exact'; kind: 'worldbook'; uid: number }>
+  | Readonly<{
+    status: 'rejected';
+    reason: WorkshopTavernMarkerSourceRejectionV1;
+  }>;
+
+const worldbookEntryId = 'entry_vector_worldbook';
+const signedWorldbook: WorkshopDymodWorldbookEntryV1 = {
+  id: 7,
+  keys: [],
+  secondary_keys: [],
+  comment: '',
+  content: 'Signed Worldbook content.',
+  constant: false,
+  selective: false,
+  insertion_order: 100,
+  enabled: true,
+  position: 'before_char',
+  use_regex: true,
+  extensions: {
+    position: 0,
+    exclude_recursion: false,
+    display_index: 0,
+    probability: 100,
+    useProbability: true,
+    depth: 4,
+    selectiveLogic: 0,
+    outlet_name: '',
+    group: '',
+    group_override: false,
+    group_weight: 100,
+    prevent_recursion: false,
+    delay_until_recursion: false,
+    scan_depth: null,
+    match_whole_words: null,
+    use_group_scoring: false,
+    case_sensitive: null,
+    automation_id: '',
+    role: 0,
+    vectorized: false,
+    sticky: null,
+    cooldown: null,
+    delay: null,
+    match_persona_description: false,
+    match_character_description: false,
+    match_character_personality: false,
+    match_character_depth_prompt: false,
+    match_scenario: false,
+    match_creator_notes: false,
+    triggers: [],
+    ignore_budget: false,
+  },
+};
+const worldbookMarker = formatWorkshopManagedEntryMarkerV1({
+  title: signedPackage.displayName,
+  packageType: signedPackage.type,
+  packageId: release.packageId,
+  version: release.version,
+  artifactSha256Prefix: release.artifactSha256.slice(0, 16),
+  entryId: worldbookEntryId,
+});
+
+function observedWorldbookEntry(
+  uid: number,
+  name = worldbookMarker,
+  content: WorkshopDymodWorldbookEntryV1 = signedWorldbook,
+  enabled = true,
+): WorkshopTavernObservedWorldbookEntryV2 {
+  return { ...projectWorkshopDymodWorldbookToTavernV2(content, name, enabled), uid };
+}
+
+type MarkerSourceVectorInputV1 = WorkshopTavernMarkerSourceInputV1<
+  WorkshopTavernObservedRegexV1,
+  WorkshopTavernObservedWorldbookEntryV2
+>;
+
+const markerRegex: MarkerSourceVectorInputV1 = Object.freeze({
+  release,
+  package: signedPackage,
+  entryId,
+  signed: Object.freeze({ kind: 'regex', content: signedRegex }),
+  observedRegexes: Object.freeze([observed(standInRegexId)]),
+  observedWorldbookEntries: Object.freeze([]),
+});
+const markerWorldbook: MarkerSourceVectorInputV1 = Object.freeze({
+  ...markerRegex,
+  entryId: worldbookEntryId,
+  signed: Object.freeze({
+    kind: 'worldbook',
+    content: Object.freeze({ worldbook: signedWorldbook }),
+  }),
+  observedRegexes: Object.freeze([]),
+  observedWorldbookEntries: Object.freeze([observedWorldbookEntry(11)]),
+});
+
+export const workshopTavernMarkerSourceVectorsV1: readonly WorkshopTavernApplyRuleVectorV1<
+  MarkerSourceVectorInputV1,
+  WorkshopTavernMarkerSourceExpectedV1
+>[] = Object.freeze([
+  {
+    name: 'exact marker Regex',
+    input: markerRegex,
+    expected: { status: 'exact', kind: 'regex', regexId: standInRegexId },
+  },
+  {
+    name: 'disabled exact marker Regex',
+    input: {
+      ...markerRegex,
+      observedRegexes: [{ ...observed(standInRegexId), enabled: false }],
+    },
+    expected: { status: 'exact', kind: 'regex', regexId: standInRegexId },
+  },
+  {
+    name: 'edited marker Regex',
+    input: {
+      ...markerRegex,
+      observedRegexes: [observed(standInRegexId, marker, {
+        ...signedRegex,
+        replaceString: 'edited locally',
+      })],
+    },
+    expected: { status: 'rejected', reason: 'marker-source-not-signed' },
+  },
+  {
+    name: 'retitled marker Regex',
+    input: {
+      ...markerRegex,
+      observedRegexes: [observed(
+        standInRegexId,
+        marker.replace(`[${signedPackage.displayName}]`, '[Edited title]'),
+      )],
+    },
+    expected: { status: 'rejected', reason: 'marker-source-absent' },
+  },
+  {
+    name: 'more than one marker Regex',
+    input: {
+      ...markerRegex,
+      observedRegexes: [observed(standInRegexId), observed(otherRegexId)],
+    },
+    expected: { status: 'rejected', reason: 'marker-source-ambiguous' },
+  },
+  {
+    name: 'exact marker Worldbook entry',
+    input: markerWorldbook,
+    expected: { status: 'exact', kind: 'worldbook', uid: 11 },
+  },
+  {
+    name: 'disabled exact marker Worldbook entry',
+    input: {
+      ...markerWorldbook,
+      observedWorldbookEntries: [
+        observedWorldbookEntry(11, worldbookMarker, signedWorldbook, false),
+      ],
+    },
+    expected: { status: 'exact', kind: 'worldbook', uid: 11 },
+  },
+  {
+    name: 'edited marker Worldbook entry',
+    input: {
+      ...markerWorldbook,
+      observedWorldbookEntries: [observedWorldbookEntry(11, worldbookMarker, {
+        ...signedWorldbook,
+        content: 'Edited locally.',
+      })],
+    },
+    expected: { status: 'rejected', reason: 'marker-source-not-signed' },
+  },
+  {
+    name: 'no marker Worldbook entry',
+    input: { ...markerWorldbook, observedWorldbookEntries: [] },
+    expected: { status: 'rejected', reason: 'marker-source-absent' },
+  },
+  {
+    name: 'more than one marker Worldbook entry',
+    input: {
+      ...markerWorldbook,
+      observedWorldbookEntries: [
+        observedWorldbookEntry(11),
+        observedWorldbookEntry(12),
+      ],
+    },
+    expected: { status: 'rejected', reason: 'marker-source-ambiguous' },
   },
 ]);
 
