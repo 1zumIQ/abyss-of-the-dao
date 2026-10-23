@@ -1,8 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
+import { onlySelectsStandaloneFixtures } from './e2e/fixtures/standalone-selection';
 
 const externalBaseUrl = process.env.PLAYWRIGHT_BASE_URL;
 const baseURL = externalBaseUrl ?? 'http://127.0.0.1:3000';
 const wikiProvider = process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER;
+const standaloneSelection = onlySelectsStandaloneFixtures(process.argv.slice(2), `${import.meta.dirname}/e2e`);
 const webServerCommand = wikiProvider === 'cloudflare'
   ? 'pnpm --filter @daoyuan/wiki dev:cloudflare'
   : wikiProvider === 'vercel'
@@ -26,13 +28,15 @@ export default defineConfig({
     baseURL,
     trace: 'retain-on-failure',
   },
-  webServer: externalBaseUrl
+  webServer: externalBaseUrl || standaloneSelection
     ? undefined
     : {
         command: webServerCommand,
         url: 'http://127.0.0.1:3000/v51',
         reuseExistingServer: !process.env.CI,
         timeout: 120_000,
+        // Let the dev launcher forward shutdown to Turbo's zone processes.
+        gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
       },
   projects: [
     {
