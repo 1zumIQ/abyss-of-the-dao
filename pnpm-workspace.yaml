@@ -240,9 +240,14 @@ auditConfig:
   # zod's patched releases (4.6.6+) also measure string lengths in code
   # points instead of UTF-16 units, which changes shipped length contracts.
   # zod 4.4.3 carries the upstream size-bound fix (colinhacks/zod#6652) as a
-  # local patch, and the transitive 4.1.11 is overridden to it. Remove the
-  # patch, override and this exception together once the repository adopts a
-  # patched zod release with an audited UTF-16 to code-point migration; see
+  # local patch, and the transitive 4.1.11 is overridden to it. pnpm ignores
+  # by advisory ID, so this also hides the unpatched zod 3.22.4 that only the
+  # development `vercel` CLI installs; zod 3 has no fix, and that legacy CLI
+  # validates repository-owned build configuration, never request input.
+  # Remove the patch, override and this exception together once the
+  # repository adopts a patched zod release with an audited UTF-16 to
+  # code-point migration and the Vercel CLI no longer resolves zod 3, or
+  # earlier if zod 3 reaches a production dependency; see
   # docs/architecture/project-structure.md.
   ignoreGhsas:
     - GHSA-vfj7-8cjw-p6xm
