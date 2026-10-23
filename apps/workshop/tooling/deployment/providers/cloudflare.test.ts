@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { parseCloudflareDeployedVersion } from '@daoyuan/cli/sentry';
 import { parse as parseDotenv } from 'dotenv';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { describe, expect, it, vi } from 'vitest';
@@ -27,7 +28,6 @@ import {
   cloudflareRuntimeVariableNames,
   materializeCloudflareDeploymentConfig,
   parseCloudflareDeploymentInput,
-  parseCloudflareDeployedVersion,
   runCloudflareDeploymentWithRegistryHook,
 } from './cloudflare';
 import {
