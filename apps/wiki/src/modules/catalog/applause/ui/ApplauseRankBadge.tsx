@@ -1,6 +1,6 @@
 import { messages } from './messages';
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
-/* eslint-disable @next/next/no-img-element -- These pre-sized transparent lossless WebPs are tiny UI glyphs served directly from public/. */
+/* oxlint-disable nextjs/no-img-element -- These pre-sized transparent lossless WebPs are tiny UI glyphs served directly from public/. */
 
 import type { ApplauseReadState } from '@/modules/catalog/applause/client/client-store-contract';
 import type {

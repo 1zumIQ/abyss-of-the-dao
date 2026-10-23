@@ -1,5 +1,9 @@
-import { spawnSync } from 'node:child_process';
-import { describe, expect, it } from 'vitest';
+import { RuleTester } from 'oxlint/plugins-dev';
+import { describe, it } from 'vitest';
+
+import { moduleBoundaryConfig } from '../module-boundaries/config';
+import { createModuleBoundaryPlugin } from '../module-boundaries/eslint-plugin.mjs';
+import { createProjectModuleResolver } from '../module-boundaries/resolver';
 
 type LintFixture = {
   name: string;
@@ -55,11 +59,19 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'production deep import',
-    // Type-aware ESLint requires lintText paths to belong to the active TS project.
     file: 'apps/wiki/src/modules/catalog/applause/client/display.ts',
     code: "import registry from '@daoyuan/catalog/applause/domain/character-registry.json';\nvoid registry;\n",
   },
   ...vitestDeepImportFixtures,
+  ...[
+    ['require', "require('@daoyuan/catalog/applause/domain/character-registry.json');"],
+    ['require.resolve', "require.resolve('@daoyuan/catalog/applause/domain/character-registry.json');"],
+    ['dynamic import', "import('@daoyuan/catalog/applause/domain/character-registry.json');"],
+  ].map(([name, code]) => ({
+    name: `${name} deep import`,
+    file: 'tooling/verification/tests/fixtures/deep-loader.test.ts',
+    code: `${code}\n`,
+  })),
   {
     name: 'exact public entry from an external test',
     file: 'tooling/verification/tests/fixtures/public-consumer.test.ts',
@@ -92,7 +104,6 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'exact public entry from e2e',
-    // Type-aware fixture paths must already belong to the active TS project.
     file: 'e2e/applause-quota.spec.ts',
     code: "import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain';\nvoid getBeijingPeriods;\n",
   },
@@ -146,64 +157,33 @@ const rejectedFixtures = new Set([
   'external test app import',
   'production deep import',
   'external unowned package import',
+  'require deep import',
+  'require.resolve deep import',
+  'dynamic import deep import',
   'unregistered cross-module import inside an app',
   'design-system import from a package without an edge',
   'i18n import from a package without an edge',
   ...vitestDeepImportFixtures.map(({ name }) => name),
 ]);
 
-type LintDiagnostic = { ruleId: string; severity: number };
+RuleTester.describe = describe;
+RuleTester.it = it;
+RuleTester.itOnly = it.only;
 
-describe('ESLint module boundary integration', () => {
-  const results = runLintFixtures(fixtures);
-
-  it.each([...rejectedFixtures])('rejects %s', (name) => {
-    expect(results.get(name)).toEqual([{
-      ruleId: 'daoyuan-boundaries/path-imports',
-      severity: 2,
-    }]);
-  });
-
-  it.each(fixtures.filter(({ name }) => !rejectedFixtures.has(name)))(
-    'allows $name',
-    ({ name }) => {
-      expect(results.get(name)).toEqual([]);
-    },
-  );
+const projectRoot = process.cwd();
+const plugin = createModuleBoundaryPlugin({
+  projectRoot,
+  config: moduleBoundaryConfig,
+  resolver: createProjectModuleResolver(projectRoot, 'tsconfig.json'),
 });
+const ruleTester = new RuleTester({ cwd: projectRoot });
+const cases = fixtures.map(({ name, file, code }) => ({ name, filename: file, code }));
 
-function runLintFixtures(cases: readonly LintFixture[]): Map<string, LintDiagnostic[]> {
-  const runner = `
-    import { ESLint } from 'eslint';
-    const eslint = new ESLint({ cwd: process.cwd() });
-    const fixtures = JSON.parse(process.env.DAOYUAN_ESLINT_FIXTURES ?? '[]');
-    const output = [];
-    for (const fixture of fixtures) {
-      const results = await eslint.lintText(fixture.code, { filePath: fixture.file });
-      const messages = results.flatMap((result) => result.messages);
-      if (messages.some((message) => message.fatal || message.ruleId === null)) {
-        throw new Error('Lint fixture could not be analyzed: ' + fixture.name);
-      }
-      output.push({
-        name: fixture.name,
-        messages: messages
-          .filter((message) => message.ruleId === 'daoyuan-boundaries/path-imports')
-          .map(({ ruleId, severity }) => ({ ruleId, severity })),
-      });
-    }
-    process.stdout.write(JSON.stringify(output));
-  `;
-  const result = spawnSync(process.execPath, ['--input-type=module', '--eval', runner], {
-    cwd: process.cwd(),
-    encoding: 'utf8',
-    env: {
-      ...process.env,
-      DAOYUAN_ESLINT_FIXTURES: JSON.stringify(cases),
-    },
-  });
-  if (result.status !== 0) {
-    throw new Error(`ESLint fixture runner failed:\n${result.stderr}`);
-  }
-  const parsed = JSON.parse(result.stdout) as Array<{ name: string; messages: LintDiagnostic[] }>;
-  return new Map(parsed.map(({ name, messages }) => [name, messages]));
-}
+// Both engines implement the same rule API, but publish separate context types.
+ruleTester.run('path-imports', plugin.rules!['path-imports'] as unknown as Parameters<RuleTester['run']>[1], {
+  valid: cases.filter(({ name }) => !rejectedFixtures.has(name)),
+  invalid: cases.filter(({ name }) => rejectedFixtures.has(name)).map((fixture) => ({
+    ...fixture,
+    errors: [{ messageId: 'boundary' }],
+  })),
+});

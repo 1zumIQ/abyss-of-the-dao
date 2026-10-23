@@ -5,7 +5,8 @@ import path from 'node:path';
 export default defineConfig({
   testDir: '.',
   testMatch: 'http-crypto.spec.ts',
-  workers: 1,
+  fullyParallel: true,
+  workers: 4,
   timeout: 60_000,
   expect: { timeout: 10_000 },
   outputDir: process.env.OPENING_HTTP_CRYPTO_OUTPUT

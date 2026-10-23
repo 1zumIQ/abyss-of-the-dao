@@ -691,6 +691,7 @@ describe('module boundary verification', () => {
     usingProject({
       'src/app/anchor.ts': 'export const anchor = true;\n',
       'src/generated/catalog/record.json': '{"id":1}\n',
+      'src/generated/catalog/tsconfig.json': '{"compilerOptions":{}}\n',
       'src/shared/theme.css': ':root { color-scheme: dark; }\n',
     }, (projectRoot) => {
       const report = evaluateModuleBoundaries(buildGraph(projectRoot), emptyConfig);
@@ -733,6 +734,7 @@ describe('module boundary verification', () => {
     };
     usingProject({
       'src/modules/catalog/server/index.ts': "import 'server-only';\nexport type Secret = string;\n",
+      'src/modules/catalog/server/tsconfig.json': '{"compilerOptions":{}}\n',
       'src/modules/catalog/ui/index.ts': "'use client';\nimport type { Secret } from '@/modules/catalog/server';\nexport type ViewSecret = Secret;\nexport const View = 'view';\n",
       'src/modules/catalog/ui/styles.css': '.view { display: block; }\n',
       'src/modules/catalog/build/index.ts': "import { View } from '@/modules/catalog/ui';\nvoid View;\n",
@@ -769,6 +771,10 @@ describe('module boundary verification', () => {
         }),
       ]));
       expect(report.issues).not.toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          rule: 'runtime-boundary',
+          from: 'src/modules/catalog/server/tsconfig.json',
+        }),
         expect.objectContaining({
           rule: 'runtime-boundary',
           from: 'src/modules/catalog/ui/styles.css',

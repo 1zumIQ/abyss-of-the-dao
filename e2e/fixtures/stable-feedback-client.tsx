@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
 // Real owning components, with synthetic local data and no remote writes.
-/* eslint-disable daoyuan-boundaries/path-imports */
+/* oxlint-disable daoyuan-boundaries/path-imports */
 import { PackageCreateForm } from '../../apps/workshop/src/modules/authoring/ui/create/PackageCreateForm';
 import { HelpHint } from '../../apps/workshop/src/modules/shell/ui/HelpHint';
 import { CharacterCreateForm } from '../../apps/workshop/src/modules/authoring/ui/create/CharacterCreateForm';
@@ -28,7 +28,7 @@ function Fixture() {
     <h1>Stable layout feedback · {kind === 'package' ? "Work creation" : kind === 'long-help' ? 'Full help' : kind === 'character' ? "Character creation" : kind === 'dialog' ? 'Name input' : kind === 'stale' ? 'Asynchronous state' : 'Opening presets'}</h1>
     {kind === 'package' ? <PackageCreateForm type="mod" /> : kind === 'long-help' ? <HelpHint label="Full help">{Array.from({ length: 80 }, (_, index) => <p key={index}>Paragraph {index + 1}: Complete help content tests reading and internal scrolling in a bounded viewport.</p>)}</HelpHint> : kind === 'character' ? <CharacterCreateForm /> : kind === 'dialog' ? <PromptDialog open={open} onOpenChange={setOpen} title="Change name" description="Enter a character name and confirm." label="Name" onConfirm={() => setOpen(false)} validate={(value) => value === '林青' ? null : `Invalid name. Enter 林青. ${'Complete error details test mobile wrapping and accessible reading. '.repeat(4)}${'longtoken'.repeat(20)}`} /> : kind === 'stale' ? <>
       <Button onClick={() => setStale(!stale)}>Fail refresh</Button>
-      <StaleData active={stale} onRetry={() => setStale(false)}>
+      <StaleData error={stale ? new Error('Fixture refresh failed') : null} onRetry={() => setStale(false)}>
         <label htmlFor="retained-name">Name being edited</label>
         <Input id="retained-name" defaultValue="Unsaved name" />
         <Button onClick={() => setSaved(saved + 1)}>Save content</Button>

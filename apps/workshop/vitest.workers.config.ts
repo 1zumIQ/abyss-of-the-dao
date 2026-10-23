@@ -111,7 +111,10 @@ export default defineDaoyuanVitestConfig({
     ],
   },
   test: {
+    // Reuse the entrypoint dependencies while isolating each file in a VM.
+    pool: 'vmThreads',
+    vmMemoryLimit: '256MiB',
     environment: 'node',
     include: ['src/**/*.workers.test.ts'],
   },
-});
+}, { heavy: true });

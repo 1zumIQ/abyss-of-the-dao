@@ -2,7 +2,6 @@
   "extends": "@daoyuan/config/tsconfig/next.json",
   "compilerOptions": {
     "tsBuildInfoFile": "../../node_modules/.tmp/workshop-tsconfig.tsbuildinfo",
-    "baseUrl": ".",
     "paths": {
       "@/*": ["./src/*"]
     }
@@ -13,6 +12,7 @@
     "worker-configuration.d.ts",
     ".next/types/**/*.d.ts",
     ".next/dev/types/**/*.ts",
+    "vite.config.ts",
     "drizzle.config.ts",
     "drizzle.preview.config.ts",
     "drizzle.production.config.ts",

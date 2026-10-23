@@ -332,7 +332,6 @@ export function normalizeApplyAdmissionState(
 
 export function buildTargetState(
   prepared: PreparedPlan,
-  scope: ApplyReadbackScope,
   sourceState: NormalizedApplyState,
 ): NormalizedApplyState {
   const sourcePrimary = new Map(sourceState.primaryWorldbooks.map((entry) => (

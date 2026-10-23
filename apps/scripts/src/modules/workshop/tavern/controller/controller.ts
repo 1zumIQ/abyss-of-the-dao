@@ -643,7 +643,7 @@ export class WorkshopTavernController {
         ...preparedPlan,
         scope,
         sourceAdmissionState: normalizeApplyAdmissionState(capture, scope),
-        targetState: buildTargetState(preparedPlan, scope, sourceState),
+        targetState: buildTargetState(preparedPlan, sourceState),
       };
       this.#emit(emit, {
         type: 'prepared',

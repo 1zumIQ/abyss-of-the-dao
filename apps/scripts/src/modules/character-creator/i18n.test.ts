@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import { afterEach, describe, expect, it } from 'vitest';
 import { OpeningRuleError } from '@daoyuan/catalog/opening/messages';
 import { ccText, creatorLocale, creatorMessageOf, CreatorError } from './i18n';

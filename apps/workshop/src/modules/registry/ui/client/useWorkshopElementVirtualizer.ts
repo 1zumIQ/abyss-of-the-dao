@@ -23,6 +23,6 @@ export function useWorkshopElementVirtualizer<
 >(
   options: ElementVirtualizerOptions<TScrollElement, TItemElement>,
 ): ReactVirtualizer<TScrollElement, TItemElement> {
-  // eslint-disable-next-line react-hooks/incompatible-library
+  // oxlint-disable-next-line react/incompatible-library
   return useVirtualizer(options);
 }
