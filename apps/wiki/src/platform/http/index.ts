@@ -1,4 +1,4 @@
-export type BoundedRequestBody = Uint8Array | null | 'too-large';
+export type BoundedRequestBody = Uint8Array<ArrayBuffer> | null | 'too-large';
 
 export function contentLengthExceedsLimit(value: string | null, maxBytes: number): boolean {
   if (!value || !/^\d+$/u.test(value.trim())) return false;
@@ -14,7 +14,7 @@ export function hasIdentityContentEncoding(value: string | null): boolean {
 }
 
 export async function readBoundedRequestBody(
-  request: Request,
+  request: Readonly<{ body: ReadableStream<Uint8Array> | null }>,
   maxBytes: number,
 ): Promise<BoundedRequestBody> {
   if (!request.body) return null;
