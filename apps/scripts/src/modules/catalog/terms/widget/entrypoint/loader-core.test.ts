@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import { describe, expect, it, vi } from 'vitest';
 import type { TavernBridge } from '../adapters/silly-tavern/scan-eligibility';
 import {

@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import {
