@@ -705,6 +705,52 @@ function createEntryState(
 }
 
 /**
+ * Entries of an exactly installed release whose Regex the Ledger records
+ * under another ID that is absent, while an unrecorded Regex carries the
+ * entry's marker. An interrupted apply leaves this split; the entry is
+ * missing by the Ledger and its unrecorded Regex is orphan content.
+ */
+export function localPreviewUnrecordedLedgerRegexEntryIdsV1(
+  snapshot: LocalSnapshotV1,
+  recognition: InstalledPackageReleaseRecognitionV1,
+): ReadonlySet<string> {
+  const installed = snapshot.tavern?.installation?.packages.find(
+    ({ packageId }) => packageId === recognition.packageId,
+  );
+  if (
+    installed === undefined
+    || installed.version !== recognition.version
+    || !installed.artifactSha256.startsWith(recognition.artifactSha256Prefix)
+    || (
+      recognition.artifactSha256 !== null
+      && recognition.artifactSha256 !== installed.artifactSha256
+    )
+  ) {
+    return new Set();
+  }
+  const physicalIds = new Set(snapshot.projection.regexes.flatMap(
+    ({ locator }) => locator === null ? [] : [locator.sourceId],
+  ));
+  const entryIds = new Set<string>();
+  for (const claim of recognition.entries) {
+    const source = claim.sources.length === 1 ? claim.sources[0] : undefined;
+    const recorded = installed.entries.find(
+      ({ entryId }) => entryId === claim.entryId,
+    );
+    if (source?.kind !== 'regex' || recorded?.kind !== 'regex') continue;
+    const physicalId = sourceProjection(snapshot, source)?.locator?.sourceId;
+    if (
+      physicalId !== undefined
+      && physicalId !== recorded.regexId
+      && !physicalIds.has(recorded.regexId)
+    ) {
+      entryIds.add(claim.entryId);
+    }
+  }
+  return entryIds;
+}
+
+/**
  * Creates the exact PackageRelease body workspace held inside the Worker.
  * Marker identity/title and enabled/disabled switches are excluded from body
  * equality, while unknown local fields are preserved but never controlled.
@@ -734,6 +780,12 @@ export function createLocalPreviewPackageContentStateV1(input: Readonly<{
   const claims = new Map(input.recognition.entries.map((claim) => (
     [claim.entryId, claim] as const
   )));
+  // A split entry is missing by the Ledger, so like any missing entry it
+  // starts as a signed restore; preserving it would be an identity conflict.
+  const unrecorded = localPreviewUnrecordedLedgerRegexEntryIdsV1(
+    input.snapshot,
+    input.recognition,
+  );
   const entries = Object.entries(document.entries)
     .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([entryId, definition]) => createEntryState(
@@ -741,6 +793,9 @@ export function createLocalPreviewPackageContentStateV1(input: Readonly<{
       claims,
       entryId,
       definition,
+    ))
+    .map((entry) => (
+      unrecorded.has(entry.entryId) ? restoreEntryOriginal(entry) : entry
     ));
   return deepFreezeLocalPreviewValue({
     packageId: input.release.packageId,
