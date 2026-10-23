@@ -2,6 +2,7 @@
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/administration/ui/messages';
 import { Badge } from '@daoyuan/ui/badge';
+import { packageTypeBadgeVariant, availabilityBadgeVariant } from '@/modules/shell/static-ui';
 import { Button } from '@daoyuan/ui/button';
 import {
   NativeSelect,
@@ -75,17 +76,17 @@ export function PackageGovernance({
         <div className="c-rowlist">
           {packages.items.map((item) => (
             <div className="c-rowlist__row" key={item.packageRecordId}>
-              <div className="c-admin-row__main">
-                <div className="c-admin-row__title">
-                  <h3 className="c-admin-row__name c-mono">{item.packageId}</h3>
-                  <Badge variant={item.packageType === 'dlc' ? 'default' : 'outline'}>
+              <div className="c-rowlist__main">
+                <div className="c-rowlist__title">
+                  <h3 className="c-rowlist__name c-mono" title={item.packageId}>{item.packageId}</h3>
+                  <Badge variant={packageTypeBadgeVariant(item.packageType)}>
                     {packageTypeLabels[item.packageType]}
                   </Badge>
-                  <Badge variant={item.availability === 'available' ? 'secondary' : 'destructive'}>
+                  <Badge variant={availabilityBadgeVariant(item.availability)}>
                     {item.availability === 'available' ? translateCopy("available") : translateCopy("unlisted")}
                   </Badge>
                 </div>
-                <p className="c-admin-row__id">
+                <p className="c-rowlist__id">
                   {item.ownerPublisherId === null
                     ? translateCopy("packagegovernance.officialPlatformContent")
                     : translateCopy("cleanuprow.publisher", { value1: String(item.ownerPublisherId) })}
@@ -121,7 +122,7 @@ export function PackageGovernance({
                   </div>
                 </dl>
               </div>
-              <div className="c-admin-row__actions">
+              <div className="c-rowlist__actions">
                 <Button asChild variant="outline">
                   <NavigationLink href={packageReleaseGovernanceRoute(item.packageRecordId)}>
                     {translateCopy("manageVersions")}</NavigationLink>

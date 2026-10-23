@@ -63,7 +63,7 @@ export function ReviewFeedbackList({
       <div className="c-review-feedback-group__head">
         <div>
           <h4 className="c-review-feedback-group__title">{translateCopy("reviewdecisionform.preciseFeedbackOptional")}</h4>
-          <p className="c-review-message">
+          <p className="c-feedback-text">
             {translateCopy("reviewdecisionform.locationFeedbackIsSentToTheAuthorWithThe")}</p>
         </div>
         <Button

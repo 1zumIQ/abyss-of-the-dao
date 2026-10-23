@@ -17,14 +17,14 @@
 .c-skeleton--card-applause {
   width: var(--character-card-applause-button-size);
   height: var(--character-card-applause-button-size);
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
 }
 
 /* Placeholder for the flame and previous-week top label on the featured row. */
 .c-skeleton--featured-label {
   width: 5.5rem;
   height: 0.875rem;
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
 }
 
 .c-skeleton--favorite-bookmark {
@@ -55,19 +55,19 @@
 .c-skeleton--control {
   width: 5.75rem;
   height: 1.875rem;
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
 }
 
 .c-skeleton--icon-button {
   width: var(--icon-button-size, 2.125rem);
   height: var(--icon-button-size, 2.125rem);
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
 }
 
 .c-skeleton--quick-toggle {
   width: 1.5rem;
   height: 1.5rem;
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
 }
 
 .c-skeleton--group-title {

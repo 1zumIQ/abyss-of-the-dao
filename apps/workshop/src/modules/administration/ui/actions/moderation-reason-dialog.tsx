@@ -86,7 +86,8 @@ export function ModerationReasonDialog({
               {error ? (
                 <p
                   aria-live="polite"
-                  className="c-admin-form__message c-admin-form__message--error"
+                  className="c-feedback-text"
+                  data-tone="error"
                   id={reasonErrorId}
                 >
                   {error}

@@ -2,6 +2,7 @@
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/administration/ui/messages';
 import { Badge } from '@daoyuan/ui/badge';
+import { availabilityBadgeVariant, packageTypeBadgeVariant } from '@/modules/shell/static-ui';
 import { Button } from '@daoyuan/ui/button';
 import type { ReactNode } from 'react';
 
@@ -36,18 +37,18 @@ export function ReleaseGovernance({
           <div className="c-admin-detail-head">
             <div className="c-admin-detail-head__copy">
               <h2 className="c-mono">{pkg.packageId}</h2>
-              <p className="c-admin-row__id">
+              <p className="c-admin-detail-head__id">
                 {pkg.ownerPublisherId === null
                   ? translateCopy("packagegovernance.officialPlatformContent")
                   : translateCopy("cleanuprow.publisher", { value1: String(pkg.ownerPublisherId) })}
               </p>
             </div>
             <div className="c-admin-badges">
-              <Badge variant="outline">
+              <Badge variant={packageTypeBadgeVariant(pkg.packageType)}>
                 {pkg.packageType === 'dlc' ? translateCopy("officialDlc") : translateCopy("communityMod")}
               </Badge>
               <Badge
-                variant={pkg.availability === 'available' ? 'secondary' : 'destructive'}
+                variant={availabilityBadgeVariant(pkg.availability)}
               >
                 {pkg.availability === 'available' ? translateCopy("releasegovernance.packageAvailable") : translateCopy("releasegovernance.packageUnlisted")}
               </Badge>
@@ -64,7 +65,7 @@ export function ReleaseGovernance({
             </div>
           </dl>
           {pkg.availability === 'withdrawn' ? (
-            <p className="c-admin-note">
+            <p className="c-workshop-notice" data-tone="neutral">
               {translateCopy("thisPackageIsUnlistedButEachPublishedVersionS")}</p>
           ) : null}
           <div>
@@ -84,23 +85,21 @@ export function ReleaseGovernance({
         </div>
         <div className="c-panel__body l-stack">
           {releases.items.length === 0 ? (
-            <p className="c-admin-empty-note">{translateCopy("thisPackageHasNoPublishedVersions")}</p>
+            <p className="c-empty-note">{translateCopy("thisPackageHasNoPublishedVersions")}</p>
           ) : (
             <div className="c-rowlist">
               {releases.items.map((release) => (
                 <div className="c-rowlist__row" key={release.releaseId}>
-                  <div className="c-admin-row__main">
-                    <div className="c-admin-row__title">
-                      <h3 className="c-admin-row__name">v{release.version}</h3>
+                  <div className="c-rowlist__main">
+                    <div className="c-rowlist__title">
+                      <h3 className="c-rowlist__name">v{release.version}</h3>
                       <Badge
-                        variant={release.availability === 'available'
-                          ? 'secondary'
-                          : 'destructive'}
+                        variant={availabilityBadgeVariant(release.availability)}
                       >
                         {release.availability === 'available' ? translateCopy("available") : translateCopy("releasegovernance.withdrawn")}
                       </Badge>
                     </div>
-                    <p className="c-admin-row__id c-mono">{release.releaseId}</p>
+                    <p className="c-rowlist__id c-mono">{release.releaseId}</p>
                     <dl className="c-admin-facts">
                       <div className="c-admin-facts__item">
                         <dt>{translateCopy("publicationTime")}</dt>
@@ -120,7 +119,7 @@ export function ReleaseGovernance({
                       </div>
                     </dl>
                   </div>
-                  <div className="c-admin-row__actions">
+                  <div className="c-rowlist__actions">
                     <ReleaseModerationAction
                       availability={release.availability}
                       availabilityRevision={release.availabilityRevision}

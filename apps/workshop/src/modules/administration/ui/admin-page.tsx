@@ -6,13 +6,11 @@ import { Button } from '@daoyuan/ui/button';
 import { ArrowLeft, Compass } from 'lucide-react';
 
 import { publicPageRoute } from '@/platform/navigation/public-page-route';
-import { LandingPageIntro } from '@/modules/shell/ui/LandingPageIntro';
 import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
 import { messages as dataMessages } from './data/messages';
 
 import {
-  AdministrationTabs,
-  useManagementNavigationMenu,
+  ManagementPage,
   type AdministrationSection,
 } from './administration-navigation';
 
@@ -45,17 +43,5 @@ export function AdministrationPage({
   section?: AdministrationSection;
   children: ReactNode;
 }>) {
-  const mobileMenu = useManagementNavigationMenu(section);
-
-  return (
-    <div className="c-admin-page l-container l-stack l-stack--lg">
-      <LandingPageIntro
-        title={title}
-        description={lead}
-        mobileMenu={mobileMenu}
-        actions={<AdministrationTabs section={section} />}
-      />
-      {children}
-    </div>
-  );
+  return <ManagementPage title={title} lead={lead} section={section}>{children}</ManagementPage>;
 }

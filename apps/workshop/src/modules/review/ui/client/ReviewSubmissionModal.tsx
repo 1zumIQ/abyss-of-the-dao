@@ -308,12 +308,12 @@ export function ReviewSubmissionModal({
         summary={<ModalSummaryHead badge={translateCopy("reviewsubmissionmodal.submittedContent")} title={label} />}
       >
         {failed ? (
-          <div className="c-review-failure" role="alert">
+          <div className="c-workshop-notice c-review-failure" data-tone="error" role="alert">
             <p>{translateCopy("reviewsubmissionmodal.detailsCouldNotBeLoaded")}</p>
             <RefreshActionButton label={translateCopy("reviewsubmissionmodal.reload")} onClick={onRetry} />
           </div>
         ) : (
-          <p className="c-review-message" aria-live="polite" role="status">
+          <p className="c-feedback-text" aria-live="polite" role="status">
             {translateCopy("reviewsubmissionmodal.loadingDetails")}</p>
         )}
       </ModalEntryLayout>
@@ -365,7 +365,7 @@ export function ReviewSubmissionModal({
           source={section.preview}
         />
         {section.truncated ? (
-          <p className="c-review-note">{translateCopy("reviewsubmissionmodal.onlyPartOfThisStyleIsShownOpenThe")}</p>
+          <p className="c-workshop-notice" data-tone="neutral">{translateCopy("reviewsubmissionmodal.onlyPartOfThisStyleIsShownOpenThe")}</p>
         ) : null}
         <div>
           <a

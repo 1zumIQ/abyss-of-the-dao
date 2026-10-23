@@ -12,9 +12,9 @@ import type {
 function getStatusPresentationLabels(locale: Locale = DEFAULT_LOCALE) {
   return Object.freeze({
   pending: { label: translate(messages, locale, "statuspresentation.awaitingPublication"), variant: 'outline' },
-  running: { label: translate(messages, locale, "statuspresentation.publishing"), variant: 'secondary' },
+  running: { label: translate(messages, locale, "statuspresentation.publishing"), variant: 'info' },
   failed: { label: translate(messages, locale, "statuspresentation.publicationFailed"), variant: 'destructive' },
-  succeeded: { label: translate(messages, locale, "statuspresentation.publishedSuccessfully"), variant: 'secondary' },
+  succeeded: { label: translate(messages, locale, "statuspresentation.publishedSuccessfully"), variant: 'success' },
 } as const);
 }
 
@@ -22,7 +22,7 @@ function getStatusPresentationLabels(locale: Locale = DEFAULT_LOCALE) {
 function getInterruptedPresentation(locale: Locale = DEFAULT_LOCALE) {
   return Object.freeze({
   label: translate(messages, locale, "interruptedpresentation.awaitingRetry"),
-  variant: 'destructive',
+  variant: 'warning',
 } as const);
 }
 
@@ -71,7 +71,7 @@ Record<PublicationFailureV1['classification'], string>
   infrastructure: translateCopy("failureclassificationlabels.infrastructure"),
 });
   return (
-    <div className="c-review-failure" role="alert">
+    <div className="c-workshop-notice c-review-failure" data-tone="error" role="alert">
       <strong>{failure.safeMessage}</strong>
       <span className="c-review-failure__meta">
         <code className="c-mono">{failure.code}</code>

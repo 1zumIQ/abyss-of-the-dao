@@ -4,19 +4,14 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 import '@/modules/administration/ui/administration.css';
 import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
+import { PageIntroSkeleton } from '@/modules/shell/static-ui';
 
 export default function WorkshopAdministrationLoading() {
   const translateCopy = useTranslations(messages);
   return (
-    <div className="c-admin-page l-container l-stack l-stack--lg" role="status" aria-label={translateCopy("loadingAdministrationArea2")}>
+    <div className="l-container l-page" role="status" aria-label={translateCopy("loadingAdministrationArea2")}>
       <AppEntranceHold />
-      <header className="c-page-head" aria-hidden="true">
-        <div className="c-page-head__copy">
-          <span className="c-skeleton c-admin-skel__head" />
-          <span className="c-skeleton c-admin-skel__description" />
-        </div>
-        <span className="c-skeleton c-admin-skel__tabs" />
-      </header>
+      <PageIntroSkeleton mobileHidden actions={<span className="c-skeleton c-admin-skel__tabs" />} />
       <span className="c-skeleton c-admin-skel__panel" aria-hidden="true" />
       <span className="c-skeleton c-admin-skel__row" aria-hidden="true" />
       <span className="c-skeleton c-admin-skel__row" aria-hidden="true" />
