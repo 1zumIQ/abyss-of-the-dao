@@ -113,6 +113,11 @@ type LocalPreviewDiagnosticOverlayInputV1 = Readonly<{
   actualDiagnostics?: readonly LocalPreviewActualDiagnosticV1[];
   diagnosticEvidence?: LocalPreviewDiagnosticEvidenceV1 | null;
   minimumConflict?: LocalPreviewDiagnosticEvidenceV1 | null;
+  /** Owner-supplied evidence for check findings that have no actual subject. */
+  checkDetails?: Readonly<Partial<Record<
+    LocalPreviewVerdictDiagnosticCode,
+    readonly LocalPreviewDiagnosticDetailV1[]
+  >>>;
 }>;
 
 type LocalPreviewDiagnosticCategoryV1 =
@@ -176,6 +181,7 @@ export const localPreviewDiagnosticCategoriesV1 = {
   SOFT_CONTENT_CONFLICT: 'relation',
   EXTERNAL_SCOPE_UNVERIFIED: 'coverage',
   TAVERN_APPLY_SOURCE_UNVERIFIED: 'coverage',
+  TAVERN_APPLY_PLAN_INVALID: 'matching',
 } as const satisfies Readonly<Record<
   LocalPreviewVerdictDiagnosticCode,
   LocalPreviewDiagnosticCategoryV1
@@ -411,6 +417,7 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     const explanations = code === 'DEPENDENCY_UNSATISFIABLE'
       ? unsatisfiableDependencyExplanations
       : Object.freeze([]);
+    const checkDetails = input.checkDetails?.[code];
     return {
       code,
       ...(titleVariant ? { titleVariant } : {}),
@@ -419,7 +426,9 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
         : 'blocked' as const,
       ...references,
       explanations,
-      ...presentLocalPreviewDiagnosticSubjects(subjects),
+      ...(checkDetails === undefined
+        ? presentLocalPreviewDiagnosticSubjects(subjects)
+        : { details: checkDetails, omittedDetailCount: 0 }),
     };
   }).sort((left, right) => (
     Number(right.severity === 'blocked') - Number(left.severity === 'blocked')

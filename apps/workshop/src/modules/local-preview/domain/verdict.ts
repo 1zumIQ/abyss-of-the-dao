@@ -30,6 +30,7 @@ export const localPreviewCheckDiagnosticCodes = [
   'SOFT_CONTENT_CONFLICT',
   'EXTERNAL_SCOPE_UNVERIFIED',
   'TAVERN_APPLY_SOURCE_UNVERIFIED',
+  'TAVERN_APPLY_PLAN_INVALID',
 ] as const;
 
 type LocalPreviewCheckDiagnosticCode =
@@ -138,6 +139,7 @@ const checkDiagnosticEffects = {
   SOFT_CONTENT_CONFLICT: 'warning',
   EXTERNAL_SCOPE_UNVERIFIED: 'warning',
   TAVERN_APPLY_SOURCE_UNVERIFIED: 'blocking',
+  TAVERN_APPLY_PLAN_INVALID: 'blocking',
 } as const satisfies Readonly<Record<
   LocalPreviewCheckDiagnosticCode,
   LocalPreviewVerdictDiagnosticV1['effect']
