@@ -124,4 +124,5 @@ vulnerable transitive 4.1.11 to this version; other copies already use a fixed u
 Upstream ships the fix only in 4.6.6 and later, which also measure string `min`/`max`/`length` in
 code points instead of UTF-16 units. Remove this patch, its override and the audit exception
 together when the repository adopts a patched zod release with an audited UTF-16 to code-point
-migration.
+migration and the development `vercel` CLI no longer resolves the unpatched zod 3.22.4, which the
+same advisory-wide exception also hides.

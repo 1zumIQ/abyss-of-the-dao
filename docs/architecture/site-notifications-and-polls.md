@@ -108,6 +108,8 @@ Workshop profiles store a nullable, unique `discord_account_id` alongside the ex
 
 Sources: `apps/workshop/src/platform/database/schema/profiles.ts`, `identity/server/identifiers.ts` and [Discord authentication](./discord-auth-spec.md).
 
+Cloudflare Data Studio queries run through the managed `StudioDurableObject` path (`executeTransaction`), not through these Actors' RPC methods. Cloudflare's internal metadata tables, such as `_cf_METADATA`, can appear in table listings but their contents are not readable through SQL; a Studio query that touches them fails with `SQLITE_AUTH`. Workers Logs record it as a handled Studio error inside an invocation whose outcome is `ok`. It is not a notification failure: query the Actor's own tables instead, and do not change application SQL or schemas to suppress it ([#88](https://github.com/1zumIQ/abyss-of-the-dao/issues/88)).
+
 ## Voting and ranking
 
 Use one current ballot row identified by account and poll within its notification object. Accept only existing option IDs, reject duplicate selections, require exactly one selection for single choice and at least one for multiple choice. Atomically insert or replace the ballot. A repeated submission does not add another vote; concurrent valid replacements use the last server-accepted submission.
@@ -144,6 +146,8 @@ An invitation that was never read remains a single unread item after closure. A 
 Opening the list alone does not mark details read. Acknowledgement carries the stage actually returned and displayed; validate that it exists and is not in the future. Update monotonically so an older tab cannot undo a result acknowledgement. An invitation fetched before the deadline must not acknowledge unseen results merely because its read request arrives afterward. Voting or editing does not acknowledge another reminder stage.
 
 Closure re-alerts the original audience regardless of participation, using the same item and deadline-derived ordering. Completing every poll does not end voting early, and ending voting does not mark results read.
+
+The unread count reads only the Inbox snapshot and the shared-feed count, so it is the one consumer request whose Actor reads repeat on the server. When either RPC fails with Cloudflare's `retryable` flag and without `overloaded`, the consumer repeats that read through a newly obtained stub, at most three attempts in total with jittered backoff starting at 100 ms. Each repeated failure is a `notification_failure` warning with `outcome: rescheduled` and its original exception. Exhaustion, overload and any other failure return the existing `503 UNAVAILABLE`, whose record keeps the failure ID, the last original exception and `transientRetries` in its workload. List, detail and mutation requests are never replayed; the browser's existing socket, focus and interaction triggers remain their recovery path.
 
 ## Per-account dismissal
 

@@ -129,14 +129,51 @@ async function visibleNotification(
   }, parsed.success ? parsed.data : undefined);
 }
 
+const TRANSIENT_READ_ATTEMPTS = 3;
+const TRANSIENT_READ_BACKOFF_MS = 100;
+
+/** Cloudflare marks transient Actor failures `retryable`; overload needs fewer requests, not more. */
+function isTransientActorFailure(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const { retryable, overloaded } = error as { retryable?: unknown; overloaded?: unknown };
+  return retryable === true && overloaded !== true;
+}
+
+/**
+ * Repeats an idempotent Actor read after a transient platform failure, with a
+ * bounded attempt count and jittered backoff. `read` looks up its own stub so
+ * each attempt reaches the current instance. Mutations never use this.
+ */
+async function retryTransientRead<Result>(
+  read: () => Promise<Result>,
+  onRetry: (error: unknown) => void,
+): Promise<Result> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await read();
+    } catch (error) {
+      if (attempt >= TRANSIENT_READ_ATTEMPTS || !isTransientActorFailure(error)) throw error;
+      onRetry(error);
+      const delay = TRANSIENT_READ_BACKOFF_MS * 2 ** (attempt - 1) * (0.5 + Math.random() / 2);
+      await new Promise((resolve) => { setTimeout(resolve, delay); });
+    }
+  }
+}
+
 export async function getNotificationUnreadCount(request: Request): Promise<Response> {
   return authenticated(request, 'unread_count', async (bindings, accountKey, workload) => {
     const now = Date.now();
-    const personal = inboxUnreadStateCodec.decode(await bindings.inbox(accountKey).unreadState(now)).data;
+    const retried = (error: unknown) => {
+      workload.transientRetries = (workload.transientRetries ?? 0) + 1;
+      logNotificationFailure({ surface: 'api', operation: 'unread_count', recovered: true, accountKey }, error);
+    };
+    const personal = inboxUnreadStateCodec.decode(
+      await retryTransientRead(() => bindings.inbox(accountKey).unreadState(now), retried),
+    ).data;
     workload.readCount = personal.reads.length;
-    const globalCount = await bindings.SharedFeedActor.getByName(NOTIFICATION_SHARED_FEED_NAME).unreadCount(
+    const globalCount = await retryTransientRead(() => bindings.SharedFeedActor.getByName(NOTIFICATION_SHARED_FEED_NAME).unreadCount(
       unreadCountQueryCodec.encode({ now, reads: personal.reads }),
-    );
+    ), retried);
     const unreadCount = personal.unreadCount + unreadCountCodec.decode(globalCount).data;
     return Response.json(notificationUnreadCountCodec.encode({ unreadCount }), { headers: privateHeaders });
   });
