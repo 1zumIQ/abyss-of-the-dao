@@ -523,7 +523,7 @@ describe('monorepo operational safety', () => {
     ]) {
       expect(verify).toContain(required);
     }
-    // One Turbo run replays the cached stages together; browser suites still run one at a time.
+    // One Turbo run replays the cached stages together; isolated browser and database suites overlap.
     expect(verify.split(/\s+/u)).toEqual(expect.arrayContaining([
       'test:auth-cookie-flow',
       'test:auth-dpop-flow',
@@ -532,7 +532,7 @@ describe('monorepo operational safety', () => {
       'db:verify-rebaseline',
       'db:verify-current-lineage',
       'test:e2e:navigation',
-      '--concurrency=1',
+      '--concurrency=4',
     ]));
     expect(audit).toContain('--prod');
     expect(audit).toContain('--audit-level high');
