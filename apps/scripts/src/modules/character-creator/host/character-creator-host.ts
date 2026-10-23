@@ -23,6 +23,18 @@ import {
 type HostEvent = { type: 'target-changed' | 'storage-conflict' | 'progress'; message: CreatorMessage };
 const locksKey = Symbol.for('daoyuan.opening.inflight.v1');
 const jsonEqual = (a: unknown, b: unknown) => canonicalizeJson(a) === canonicalizeJson(b);
+const OPENING_PLACEHOLDER = '[重塑仙缘]';
+const displayLabel = /^[^\r\n]*\S[^\r\n]*(?:\r?\n)+$/u;
+// Third-party display scripts can persist one label line, such as a floor
+// number, above the message text (#171). Accept only that non-blank line and
+// its line breaks before the exact text; any other edit remains a conflict.
+function matchesOpeningText(value: string | undefined, text: string): boolean {
+  if (value === text) return true;
+  if (!text || value === undefined || !value.endsWith(text)) return false;
+  const label = value.slice(0, value.length - text.length);
+  return displayLabel.test(label) && !label.includes(OPENING_PLACEHOLDER);
+}
+
 function openingConflicts(
   capture: Pick<OpeningCapture, 'target' | 'message'> & { messageCount?: number },
   target: OpeningTarget, pending?: OpeningPending,
@@ -36,11 +48,10 @@ function openingConflicts(
   if (message.is_system) fields.push('/message/is_system');
   if (message.extra?.type === 'narrator') fields.push('/message/extra/type');
   const ownCompletion = pending !== undefined && hasOwnCompletion(message, pending);
-  const text = ownCompletion ? pending.firstText : '[重塑仙缘]';
-  if (message.mes !== text) fields.push('/message/mes');
-  if (message.swipes?.[target.swipeId] !== undefined && message.swipes[target.swipeId] !== text) {
-    fields.push(`/message/swipes/${target.swipeId}`);
-  }
+  const text = ownCompletion ? pending.firstText : OPENING_PLACEHOLDER;
+  if (!matchesOpeningText(message.mes, text)) fields.push('/message/mes');
+  const swipe = message.swipes?.[target.swipeId];
+  if (swipe !== undefined && !matchesOpeningText(swipe, text)) fields.push(`/message/swipes/${target.swipeId}`);
   if (message.extra?.[OPENING_OWNERSHIP_KEY] !== undefined && !ownCompletion) fields.push(`/message/extra/${OPENING_OWNERSHIP_KEY}`);
   return fields;
 }
@@ -67,6 +78,8 @@ function createCommittedMessage(pending: OpeningPending, server: OpeningMessage,
   const completion = openingCompletionCodec.encode({ attemptId: pending.attemptId, worldbookName: pending.worldbookName });
   const statData = pending.mvu?.statData ?? jsonObjectSchema.parse(createOpeningStatData(pending.values));
   const data = { ...messageValues(message), stat_data: statData };
+  // Replace the whole text, including a tolerated display label: its script
+  // reapplies that label, and the saved first turn stays the validated text.
   message.mes = pending.firstText;
   if (message.swipes) message.swipes[swipeId] = pending.firstText;
   message.variables ??= Array.from({ length: message.swipes?.length ?? swipeId + 1 }, () => ({}));
