@@ -2,7 +2,9 @@ import 'server-only';
 
 import { captureException, withScope } from '@sentry/core';
 import type { Instrumentation } from 'next';
-import { readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
+import { readFailurePhase, readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
+
+import { isDownstreamRenderCancellation, readWikiResponseLifecycle } from '@/platform/observability/request-lifecycle';
 
 /** A structured failure record; `exception` is the serialized original error. */
 export type WikiServerFailureRecord = Readonly<Record<string, unknown> & {
@@ -44,16 +46,51 @@ export function logWikiServerFailure(record: WikiServerFailureRecord, error?: un
   return failure.failureId;
 }
 
-/** Uncaught render and route-handler errors, which the framework turns into 500 responses. */
+type RequestHeaders = Parameters<Instrumentation.onRequestError>[1]['headers'];
+
+function readHeader(headers: RequestHeaders, name: string): string | undefined {
+  const value = headers[name];
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/** The requested pathname; queries and fragments may carry OAuth credentials. */
+function requestPathname(path: string): string | undefined {
+  try {
+    return new URL(path, 'https://wiki.invalid').pathname;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Uncaught render and route-handler errors. `responseStage` says whether the
+ * response status had already been sent. The renderer's abort for a downstream
+ * cancel of the render stream is recorded as a cancellation instead.
+ */
 export const onWikiRequestError: Instrumentation.onRequestError = (error, request, context) => {
-  logWikiServerFailure({
-    event: 'wiki_request_failure',
+  const record = {
     operation: 'handle_next_request',
     method: request.method,
+    path: requestPathname(request.path),
+    // Concrete paths and route patterns differ; both identify the failing render.
     routerKind: context.routerKind,
-    // Route patterns identify the handler without carrying OAuth query credentials.
     routePath: context.routePath,
     routeType: context.routeType,
+    renderSource: context.renderSource,
+    rsc: readHeader(request.headers, 'rsc') === '1',
+    prefetch: readHeader(request.headers, 'next-router-prefetch') === '1',
+    rayId: readHeader(request.headers, 'cf-ray'),
+    ...readWikiResponseLifecycle(),
     ...readRuntimeFailureFacts(error),
-  }, error);
+    ...readFailurePhase(error),
+  };
+  if (isDownstreamRenderCancellation(error)) {
+    try {
+      console.warn(JSON.stringify({ event: 'wiki_request_canceled', ...record }));
+    } catch {
+      // Diagnostics never replace the failing operation's response.
+    }
+    return;
+  }
+  logWikiServerFailure({ event: 'wiki_request_failure', ...record }, error);
 };
