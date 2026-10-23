@@ -45,6 +45,7 @@ import {
   localPreviewPackageContentKeyV1,
   localPreviewUnrecordedLedgerRegexEntryIdsV1,
   projectLocalPreviewPackageBodyIntentV1,
+  resolveLocalPreviewUnrecordedLedgerRegexesV1,
   type LocalPreviewPackageContentStateV1,
 } from '@/modules/local-preview/domain/package-release-content';
 import type {
@@ -727,7 +728,7 @@ function capturedComponentSelection(
 }
 
 function requireAvailableEvidenceRelease(
-  input: TavernPlanBaseInput,
+  input: Pick<TavernPlanBaseInput, 'index'>,
   release: WorkshopTavernPlanReleaseV1,
 ): WorkshopTavernReleaseIdentityV1 {
   const registryPackage = input.index.packages.find(
@@ -969,13 +970,13 @@ function createSourcePackages(
           .filter(({ entryId }) => recognizedEntryIds.has(entryId))
           .map(({ entryId, kind }) => ({ entryId, kind }));
       }
-      // The Controller admits a Regex the Ledger does not record only as
-      // exactly signed orphan content, so the source carries its evidence.
-      const unrecorded = localPreviewUnrecordedLedgerRegexEntryIdsV1(
+      // The Controller admits a Regex the Ledger does not record only as the
+      // shared rule's stand-in, so the source carries the signed release the
+      // rule is evaluated against here.
+      if (localPreviewUnrecordedLedgerRegexEntryIdsV1(
         input.snapshot,
         recognized,
-      );
-      if (unrecorded.size > 0) {
+      ).size > 0) {
         const key = workshopTavernReleaseCoordinateKeyV1(
           release.packageId,
           release.version,
@@ -988,21 +989,28 @@ function createSourcePackages(
             release.packageId,
           );
         }
-        // An edited body would fail that match at prepare, so reject it here.
-        const edited = createLocalPreviewPackageContentStateV1({
-          snapshot: input.snapshot,
-          recognition: recognized,
-          release: hydrated,
-        }).entries.find(({ entryId, actual }) => (
-          unrecorded.has(entryId) && actual.contentStatus !== 'exact'
-        ));
-        if (edited !== undefined) {
-          return packageRejection(
-            'unrecorded-regex-not-signed',
-            'Workshop Tavern unrecorded Regex does not match its signed release',
-            release.packageId,
-            edited.entryId,
-          );
+        const evidence = requireAvailableEvidenceRelease(input, release);
+        for (const [entryId, result] of resolveLocalPreviewUnrecordedLedgerRegexesV1(
+          input.snapshot,
+          recognized,
+          {
+            release: {
+              packageId: evidence.packageId,
+              version: evidence.version,
+              artifactSha256: evidence.artifact.sha256,
+              releaseDocumentSha256: evidence.releaseDocumentSha256,
+            },
+            document: hydrated.document,
+          },
+        )) {
+          if (result.status !== 'stand-in') {
+            return packageRejection(
+              'unrecorded-regex-not-signed',
+              'Workshop Tavern unrecorded Regex cannot stand in for its entry',
+              release.packageId,
+              entryId,
+            );
+          }
         }
         evidenceKeys.add(key);
       }

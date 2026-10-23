@@ -7,6 +7,7 @@ import {
 import type {
   WorkshopTavernObservableEntryV2,
   WorkshopTavernObservedRegexV1,
+  WorkshopTavernPlanReleaseV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   resolveWorkshopTavernUnrecordedLedgerRegexV1,
@@ -773,16 +774,17 @@ function resolveUnrecordedLedgerRegex(
   });
 }
 
-/**
- * Entries of an exactly installed release whose Regex the Ledger records
- * under another ID that is absent, while an unrecorded Regex carries the
- * entry's marker. An interrupted apply leaves this split; the entry is
- * missing by the Ledger and its unrecorded Regex is orphan content.
- */
-export function localPreviewUnrecordedLedgerRegexEntryIdsV1(
+type SplitLedgerRegexesV1 = Readonly<{
+  installed: CapturedInstalledPackageV1;
+  context: UnrecordedLedgerRegexContext;
+  /** The recorded Regex ID of each split entry. */
+  recordedRegexIds: ReadonlyMap<string, string>;
+}>;
+
+function splitLedgerRegexes(
   snapshot: LocalSnapshotV1,
   recognition: InstalledPackageReleaseRecognitionV1,
-): ReadonlySet<string> {
+): SplitLedgerRegexesV1 | null {
   const installed = snapshot.tavern?.installation?.packages.find(
     ({ packageId }) => packageId === recognition.packageId,
   );
@@ -795,10 +797,10 @@ export function localPreviewUnrecordedLedgerRegexEntryIdsV1(
       && recognition.artifactSha256 !== installed.artifactSha256
     )
   ) {
-    return new Set();
+    return null;
   }
   const context = unrecordedLedgerRegexContext(snapshot);
-  const entryIds = new Set<string>();
+  const recordedRegexIds = new Map<string, string>();
   for (const claim of recognition.entries) {
     const source = claim.sources.length === 1 ? claim.sources[0] : undefined;
     const recorded = installed.entries.find(
@@ -815,10 +817,59 @@ export function localPreviewUnrecordedLedgerRegexEntryIdsV1(
         null,
       ).status !== 'recorded-present'
     ) {
-      entryIds.add(claim.entryId);
+      recordedRegexIds.set(claim.entryId, recorded.regexId);
     }
   }
-  return entryIds;
+  return { installed, context, recordedRegexIds };
+}
+
+/**
+ * Entries of an exactly installed release whose Regex the Ledger records
+ * under another ID that is absent, while an unrecorded Regex carries the
+ * entry's marker. An interrupted apply leaves this split; the entry is
+ * missing by the Ledger and its unrecorded Regex is orphan content.
+ */
+export function localPreviewUnrecordedLedgerRegexEntryIdsV1(
+  snapshot: LocalSnapshotV1,
+  recognition: InstalledPackageReleaseRecognitionV1,
+): ReadonlySet<string> {
+  return new Set(splitLedgerRegexes(snapshot, recognition)?.recordedRegexIds.keys());
+}
+
+/**
+ * The shared rule's verdict for each split entry of the release, against the
+ * signed release the plan carries as its evidence. Only a stand-in may cover
+ * the entry; the Worker keeps no acceptance condition of its own.
+ */
+export function resolveLocalPreviewUnrecordedLedgerRegexesV1(
+  snapshot: LocalSnapshotV1,
+  recognition: InstalledPackageReleaseRecognitionV1,
+  signed: Readonly<{
+    release: WorkshopTavernPlanReleaseV1;
+    document: HydratedReleaseDocumentV1['document'];
+  }>,
+): ReadonlyMap<string, WorkshopTavernUnrecordedLedgerRegexResultV1> {
+  const split = splitLedgerRegexes(snapshot, recognition);
+  const results = new Map<string, WorkshopTavernUnrecordedLedgerRegexResultV1>();
+  for (const [entryId, recordedRegexId] of split?.recordedRegexIds ?? []) {
+    const definition = signed.document.entries[entryId];
+    results.set(entryId, resolveUnrecordedLedgerRegex(
+      split!.context,
+      split!.installed,
+      entryId,
+      recordedRegexId,
+      {
+        release: signed.release,
+        package: signed.document.package,
+        entry: definition === undefined
+          ? undefined
+          : definition.type === 'regex'
+            ? { kind: 'regex', content: definition.content }
+            : { kind: definition.type },
+      },
+    ));
+  }
+  return results;
 }
 
 /**
