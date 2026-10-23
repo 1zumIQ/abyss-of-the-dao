@@ -1803,6 +1803,8 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.applause.widget', to: 'platform.embedded' },
   { from: 'platform.embed', to: 'catalog.modal.embed.protocol' },
   { from: 'catalog.modal.embed.protocol', to: 'catalog.images' },
+  { from: 'catalog.embed.protocol.workshop-tavern-apply-rules', to: 'catalog.modal.embed.protocol' },
+  { from: 'catalog.embed.protocol.workshop-tavern-apply-rules', to: 'schema.canonical-json' },
   { from: 'catalog.sharing.domain', to: 'catalog.versioning' },
   { from: 'catalog.sharing.domain', to: 'catalog.character.domain' },
   { from: 'catalog.sharing.client', to: 'catalog.sharing.domain' },
@@ -2321,6 +2323,10 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.database.server', to: 'workshop.database.contract' },
   { from: 'workshop.identity.domain', to: 'workshop.content.domain' },
   { from: 'workshop.identity.domain', to: 'shared-auth.contracts' },
+  {
+    from: 'workshop.local-preview.domain',
+    to: 'catalog.embed.protocol.workshop-tavern-apply-rules',
+  },
   { from: 'workshop.local-preview.domain', to: 'workshop.content.domain' },
   {
     from: 'workshop.local-preview.domain',
@@ -2829,6 +2835,10 @@ const sharedAuthAllowedEdges = [
   {
     from: 'scripts.workshop.tavern',
     to: 'catalog.modal.embed.protocol',
+  },
+  {
+    from: 'scripts.workshop.tavern',
+    to: 'catalog.embed.protocol.workshop-tavern-apply-rules',
   },
   { from: 'scripts.workshop.tavern', to: 'catalog.images' },
   { from: 'scripts.workshop.tavern', to: 'catalog.applause.domain' },

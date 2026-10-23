@@ -21,10 +21,13 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import type {
   WorkshopDymodVerifiedRegistryRelease,
-  WorkshopDymodVerifiedReleaseEntry,
   WorkshopDymodVerifiedReleaseMaterial,
   WorkshopDymodVerifiedTransport,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
+import {
+  matchesWorkshopTavernSignedMarkerRegexV1,
+  resolveWorkshopTavernUnrecordedLedgerRegexV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules';
 
 import {
   WORKSHOP_TAVERN_ENTRY_EXTRA_KEY,
@@ -133,29 +136,9 @@ function allocateManagedRegexId(
   );
 }
 
-function matchesSignedMarkerRegex(
-  candidate: WorkshopTavernObservedRegexV1,
-  marker: string,
-  signed: Extract<WorkshopDymodVerifiedReleaseEntry, { kind: 'regex' }>,
-): boolean {
-  return canonicalJsonEquals(
-    candidate,
-    workshopTavernObservedRegexSchemaV1.parse({
-      ...projectWorkshopDymodRegexToTavernV2(
-        signed.content,
-        marker,
-        candidate.id,
-        candidate.enabled,
-      ),
-    }),
-  );
-}
-
 /**
- * Regex writes precede the Ledger write, so an interrupted apply can leave a
- * Ledger entry's recorded Regex absent while a replacement carries the entry's
- * exact marker under another ID. Like any orphan marker Regex, it stands in
- * for the entry only when it is unique, unowned and exactly signed.
+ * Adapts the captured Ledger and the verified material to the shared
+ * unrecorded Ledger Regex rule; any outcome but a stand-in is no Regex.
  */
 function unrecordedLedgerRegex(
   capture: CaptureRecord,
@@ -165,36 +148,29 @@ function unrecordedLedgerRegex(
 ): WorkshopTavernObservedRegexV1 | null {
   const inventory = capture.inventory;
   const recorded = inventory?.entries.get(entryKey(release.packageId, entryId));
-  const signed = verified?.material.entries.find(
-    (candidate) => candidate.entryId === entryId,
-  );
-  if (
-    inventory === null
-    || recorded?.kind !== 'regex'
-    || capture.state.regexes.some(({ id }) => id === recorded.regexId)
-    || verified === undefined
-    || !planReleaseMatchesVerified(release, verified.release)
-    || signed?.kind !== 'regex'
-  ) {
-    return null;
-  }
-  const marker = formatWorkshopManagedEntryMarkerV1({
-    title: verified.material.package.displayName,
-    packageType: verified.material.package.type,
-    packageId: release.packageId,
-    version: release.version,
-    artifactSha256Prefix: release.artifactSha256.slice(0, 16),
+  if (inventory === null || recorded?.kind !== 'regex') return null;
+  const result = resolveWorkshopTavernUnrecordedLedgerRegexV1({
+    release,
     entryId,
+    recordedRegexId: recorded.regexId,
+    ledgerRegexIds: inventory.regexesById,
+    observedRegexes: capture.state.regexes,
+    signed: verified === undefined
+      ? null
+      : {
+          release: {
+            packageId: verified.release.packageId,
+            version: verified.release.version,
+            artifactSha256: verified.release.artifact.sha256,
+            releaseDocumentSha256: verified.release.releaseDocumentSha256,
+          },
+          package: verified.material.package,
+          entry: verified.material.entries.find(
+            (candidate) => candidate.entryId === entryId,
+          ),
+        },
   });
-  const matches = capture.state.regexes.filter(
-    ({ scriptName }) => scriptName === marker,
-  );
-  const candidate = matches.length === 1 ? matches[0]! : null;
-  return candidate !== null
-    && !inventory.regexesById.has(candidate.id)
-    && matchesSignedMarkerRegex(candidate, marker, signed)
-    ? candidate
-    : null;
+  return result.status === 'stand-in' ? result.regex : null;
 }
 
 function planReleaseMatchesVerified(
@@ -458,7 +434,7 @@ export function materializeApplySource(
           || current === undefined
           || current.enabled !== entry.enabled
           || claimedRegexIds.has(current.id)
-          || !matchesSignedMarkerRegex(current, marker, signed)
+          || !matchesWorkshopTavernSignedMarkerRegexV1(current, marker, signed.content)
         ) {
           targetMaterializationFailure(
             'regexes',
