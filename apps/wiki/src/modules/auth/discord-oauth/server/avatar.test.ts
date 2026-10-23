@@ -30,6 +30,35 @@ describe('Discord avatar proxy', () => {
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
   });
 
+  it('reports a missing provider image as an unavailable avatar', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response('Not Found', {
+      status: 404,
+      headers: { 'Content-Type': 'text/plain' },
+    }));
+
+    const response = await fetchDiscordAvatar(IDENTITY, fetchImpl);
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
+    expect(response.body).toBeNull();
+  });
+
+  it.each([403, 500])('reports a provider %i response as an upstream failure', async (status) => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response(null, { status }));
+
+    await expect(fetchDiscordAvatar(IDENTITY, fetchImpl)).resolves.toMatchObject({ status: 502 });
+  });
+
+  it('rejects a provider response that is not an image', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(async () => new Response('<html></html>', {
+      status: 200,
+      headers: { 'Content-Type': 'text/html' },
+    }));
+
+    await expect(fetchDiscordAvatar(IDENTITY, fetchImpl)).resolves.toMatchObject({ status: 502 });
+  });
+
   it('rejects an oversized provider response', async () => {
     const fetchImpl = vi.fn<typeof fetch>(async () => new Response(null, {
       status: 200,
