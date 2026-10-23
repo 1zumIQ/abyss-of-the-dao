@@ -4,27 +4,16 @@ import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/authoring/ui/dashboard/messages';
 import { Badge } from '@daoyuan/ui/badge';
-import { packageTypeBadgeVariant } from '@/modules/shell/static-ui';
+import { packageTypeBadgeVariant, workflowStageBadgeVariant } from '@/modules/shell/static-ui';
 import { ThumbnailImage } from '#workshop/image-components';
 
-import type {
-  WorkshopAuthoringDashboardPackageV1,
-  WorkshopAuthoringDashboardStageV1,
-} from '@/modules/authoring/domain';
+import type { WorkshopAuthoringDashboardPackageV1 } from '@/modules/authoring/domain';
 import { CopyTextButton } from '@/modules/authoring/ui/components/CopyTextButton';
 import { draftAssetPreviewPath } from '@/modules/authoring/ui/api/asset-preview';
 
 import { PackageActions } from './PackageActions';
 import { getDashboardStageCopy, StatusProgress } from './StatusProgress';
 import { formatAbsoluteTime, formatRelativeTime } from './format';
-
-// Stage tones follow the shared badge convention: waiting or in progress is info, done is success.
-function stageBadgeVariant(stage: WorkshopAuthoringDashboardStageV1) {
-  if (stage === 'rejected' || stage === 'publish_failed') return 'destructive' as const;
-  if (stage === 'published') return 'success' as const;
-  if (stage === 'draft' || stage === 'removed') return 'outline' as const;
-  return 'info' as const;
-}
 
 function packageCoverInitial(item: WorkshopAuthoringDashboardPackageV1, locale: Locale = DEFAULT_LOCALE): string {
   return Array.from((item.displayName || item.slug).trim())[0] ?? translate(messages, locale, "packagecoverinitial.work");
@@ -103,7 +92,7 @@ export function PackageRow({ item, actionsDisabled = false }: PackageRowProps) {
         </div>
       </div>
       <div className="c-dashboard-row__pipeline">
-        <Badge className="c-dashboard-row__stage" variant={stageBadgeVariant(item.stage)}>
+        <Badge className="c-dashboard-row__stage" variant={workflowStageBadgeVariant(item.stage)}>
           {getDashboardStageCopy(locale)[item.stage]}
         </Badge>
         <StatusProgress stage={item.stage} />

@@ -13,6 +13,7 @@ import type { WorkshopAuthoringAssetDescriptorV1 } from '@/modules/authoring/dom
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
 import type { AuthoringIssue } from '../AuthoringIssues';
+import { FieldIssueList } from '../FieldIssueList';
 import { formatBytes } from './asset-files';
 
 export interface AssetCardProps {
@@ -79,9 +80,7 @@ function AssetCardContent({
         )}
       </div>
       {issues.length > 0 ? (
-        <ul id={`asset-issues-${asset.assetId}`} className="c-assets-issues">
-          {issues.map((issue) => <li key={issue.id}>{issue.message}</li>)}
-        </ul>
+        <FieldIssueList className="c-assets-issues" id={`asset-issues-${asset.assetId}`} issues={issues} />
       ) : null}
     </article>
   );

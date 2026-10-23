@@ -154,10 +154,10 @@ export function OpeningPresetPreview({ entryId, value, source }: Readonly<{
             {Object.keys(preview.directory.data.atoms).length === 0 ? <p className="c-opening-note">{translateCopy("noContentAvailableToSelectSeparately")}</p> : (
               <div className="c-opening-preview__atoms">
                 {OPENING_DIRECT_FIELDS.flatMap((field) => (preview.directory.data.atoms[field] ?? []).map((ref) => (
-                  <details key={`${field}-${ref}`} className="c-opening-preview__atom" aria-label={fieldLabel(field, locale)}><summary>{fieldLabel(field, locale)}</summary><OpeningValuePreview value={getOpeningAtomicValue(preview.directory, field, ref)} /></details>
+                  <details key={`${field}-${ref}`} className="c-ed-disclosure c-ed-disclosure--boxed c-opening-preview__atom" aria-label={fieldLabel(field, locale)}><summary>{fieldLabel(field, locale)}</summary><OpeningValuePreview value={getOpeningAtomicValue(preview.directory, field, ref)} /></details>
                 )))}
                 {OPENING_ITEM_FIELDS.flatMap((field) => (preview.directory.data.atoms[field] ?? []).map((ref) => (
-                  <details key={`${field}-${ref.presetIndex}-${ref.itemIndex}`} className="c-opening-preview__atom" aria-label={`${fieldLabel(field, locale)} ${ref.itemIndex + 1}`}><summary>{fieldLabel(field, locale)} {ref.itemIndex + 1}</summary><OpeningValuePreview value={getOpeningAtomicValue(preview.directory, field, ref)} /></details>
+                  <details key={`${field}-${ref.presetIndex}-${ref.itemIndex}`} className="c-ed-disclosure c-ed-disclosure--boxed c-opening-preview__atom" aria-label={`${fieldLabel(field, locale)} ${ref.itemIndex + 1}`}><summary>{fieldLabel(field, locale)} {ref.itemIndex + 1}</summary><OpeningValuePreview value={getOpeningAtomicValue(preview.directory, field, ref)} /></details>
                 )))}
               </div>
             )}

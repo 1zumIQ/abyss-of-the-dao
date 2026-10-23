@@ -15,6 +15,7 @@ import { v7 as uuidV7 } from 'uuid';
 import type { WorkshopAuthoringOpeningPresetsReadModelV1 } from '@/modules/authoring/domain/editor-read-model';
 import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@/modules/content/domain';
 import { HelpHint } from '@/modules/shell/ui/HelpHint';
+import { SectionHead } from '@/modules/shell/ui/SectionHead';
 
 import { getOpeningPresets, saveOpeningPresets, type OpeningPresetsValue } from '../../api/opening-presets';
 import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
@@ -116,15 +117,16 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
   }
 
   return (
-    <section className="c-opening-workspace" aria-labelledby="opening-presets-title">
-      <header className="c-opening-workspace__head">
-        <div className="c-opening-workspace__title-row">
-          <h2 id="opening-presets-title">{translateCopy("openingpresetsworkspace.openingPresets")}</h2>
+    <section className="c-ed-section c-opening-workspace" aria-labelledby="opening-presets-title">
+      <SectionHead
+        headingId="opening-presets-title"
+        title={translateCopy("openingpresetsworkspace.openingPresets")}
+        titleExtras={(
           <HelpHint label={translateCopy("openingpresetsworkspace.openingPresets")}>
             {translateCopy("openingpresetsworkspace.completeOpeningsContainCharacterSettingsAndOpeningContentPartial")}</HelpHint>
-        </div>
-        <span className="c-opening-workspace__count">{collection.openingPresetOrder.length} / {OPENING_PRESETS_PER_PACKAGE} {translateCopy("openingpresetsworkspace.presets")}</span>
-      </header>
+        )}
+        actions={<span className="c-opening-workspace__count">{collection.openingPresetOrder.length} / {OPENING_PRESETS_PER_PACKAGE} {translateCopy("openingpresetsworkspace.presets")}</span>}
+      />
       <div className="c-opening-workspace__create">
         <Button ref={createButton} type="button" disabled={!editable || atLimit} onClick={() => add('complete')}><Plus aria-hidden="true" data-icon="inline-start" />{translateCopy("openingpresetsworkspace.createCompleteOpening")}</Button>
         <Button type="button" variant="outline" disabled={!editable || atLimit} onClick={() => add('partial')}>{translateCopy("openingpresetsworkspace.createPartialCombination")}</Button>

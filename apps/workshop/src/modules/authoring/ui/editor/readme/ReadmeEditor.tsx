@@ -16,6 +16,7 @@ import {
   type WorkshopAuthoringReadmeReadModelV1,
 } from '@/modules/authoring/domain';
 import { HelpHint } from '@/modules/shell/ui/HelpHint';
+import { SectionHead } from '@/modules/shell/ui/SectionHead';
 
 import {
   getReadmeSection,
@@ -37,6 +38,7 @@ import { useAutosave, useDraftSection } from '../../state';
 import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
 import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
+import { FieldIssueList } from '../FieldIssueList';
 
 
 function ReadmePreviewLoading() {
@@ -156,15 +158,16 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
   );
 
   return (
-    <section className="c-readme" aria-labelledby="readme-title">
-      <header className="c-readme__head">
-        <div className="c-readme__title-row">
-          <h2 className="c-readme__title" id="readme-title">README</h2>
+    <section className="c-ed-section c-readme" aria-labelledby="readme-title">
+      <SectionHead
+        headingId="readme-title"
+        title="README"
+        titleExtras={(
           <HelpHint label="README">
             {translateCopy("readmeeditor.writeTheWorkIntroductionAndInstructionsHereInMarkdown")}</HelpHint>
-        </div>
-        <FeedbackHint label={translateCopy("readmeeditor.readmeSave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />
-      </header>
+        )}
+        actions={<FeedbackHint label={translateCopy("readmeeditor.readmeSave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />}
+      />
       <div className="c-readme__toolbar">
         <MarkdownViewTabs
           label={translateCopy("readmeeditor.readmeView")}
@@ -216,9 +219,7 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
         </div>
       ) : activeView === 'preview' ? previewPane : sourceEditor}
       {readmeIssues.length > 0 ? (
-        <ul id="readme-field-issues" className="c-readme__issues">
-          {readmeIssues.map((issue) => <li key={issue.id}>{issue.message}</li>)}
-        </ul>
+        <FieldIssueList id="readme-field-issues" issues={readmeIssues} />
       ) : null}
     </section>
   );

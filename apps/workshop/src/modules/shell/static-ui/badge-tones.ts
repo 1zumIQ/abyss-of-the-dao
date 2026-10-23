@@ -12,6 +12,14 @@ export function availabilityBadgeVariant(availability: string): 'success' | 'des
   return availability === 'available' ? 'success' : 'destructive';
 }
 
+/** Authoring workflow stage of a package or draft, as shown in the Creation Center and editor. */
+export function workflowStageBadgeVariant(stage: string): 'destructive' | 'success' | 'outline' | 'info' {
+  if (stage === 'rejected' || stage === 'publish_failed') return 'destructive';
+  if (stage === 'published') return 'success';
+  if (stage === 'draft' || stage === 'removed') return 'outline';
+  return 'info';
+}
+
 export function severityBadgeVariant(severity: 'error' | 'warning' | 'info'): 'destructive' | 'warning' | 'info' {
   return severity === 'error' ? 'destructive' : severity;
 }
