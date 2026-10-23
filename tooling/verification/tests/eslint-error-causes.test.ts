@@ -117,13 +117,17 @@ function lintCauses(filePath: string): string[] {
     .filter((ruleId): ruleId is string => ruleId !== null && causeRules.includes(ruleId));
 }
 
+// A cold type-aware ESLint process took 20-31 s on the shared CI runner, so
+// both lint tests get a wider budget than Vitest's 30 s default.
+const lintChildTimeout = 120_000;
+
 describe('repository lint configuration', () => {
   it('rejects dropped causes in production code', () => {
     // Type-aware ESLint requires lintText paths to belong to the active TS project.
     expect(lintCauses('apps/wiki/src/modules/catalog/applause/client/display.ts').sort()).toEqual([...causeRules].sort());
-  });
+  }, lintChildTimeout);
 
   it('leaves tests free to throw', () => {
     expect(lintCauses('tooling/verification/tests/fixtures/error-causes.test.ts')).toEqual([]);
-  });
+  }, lintChildTimeout);
 });
