@@ -10,10 +10,8 @@ import {
   WorkshopTavernAdapterError,
   WorkshopTavernMutationConflictError,
 } from '../adapters/silly-tavern';
-import {
-  readWorkshopTavernRuntimeContent,
-  WorkshopTavernController,
-} from '../controller/controller';
+import { WorkshopTavernController } from '../controller/controller';
+import { readWorkshopTavernRuntimeContent } from '../controller/inventory';
 import { createWorkshopTavernControlEntry } from '../domain/durable-state';
 
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';

@@ -53,11 +53,11 @@ import {
   workshopTavernInstallationLedgerCodec,
   type WorkshopTavernHostWorldbookEntry,
 } from '../domain';
+import { WorkshopTavernController } from './controller';
 import {
-  WorkshopTavernController,
   WorkshopTavernRuntimeEntitiesInvalidError,
   readWorkshopTavernRuntimeContent,
-} from './controller';
+} from './inventory';
 import * as sentryReporter from '../runtime/sentry-reporter';
 import { createWorkshopTavernOwnerBridge } from '../entrypoint/owner-bridge';
 
