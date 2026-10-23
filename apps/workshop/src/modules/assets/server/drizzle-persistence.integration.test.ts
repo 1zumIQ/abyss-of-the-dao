@@ -1108,7 +1108,7 @@ describe('Drizzle Workshop managed image lifecycle', () => {
           { intent_state: 'processing', object_state: 'planned' },
         ],
       });
-    }, 15_000);
+    });
 
   it('normalizes only the in-memory body and keeps a short ready owner until attach', async () => {
     const source = await sharp({

@@ -126,7 +126,7 @@ describe('Tavern observation capacity', () => {
     expect(() => encodeWorkshopTavernSnapshotBytesV5(input)).toThrowError(
       /combined record budget/,
     );
-  }, 20_000);
+  });
 
   it('transfers a canonical v5 snapshot above the historical 16 MiB limit', () => {
     const input = snapshot();
@@ -144,7 +144,7 @@ describe('Tavern observation capacity', () => {
       sessionNonce: 'session_0123456789', type: 'snapshot', actionId: 'action_0123456789',
       snapshotId: input.snapshotId, snapshotBytes: bytes,
     }).schemaVersion).toBe(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION);
-  }, 20_000);
+  });
 
   it('checks actual canonical escaped bytes and preserves ordinary schema failures', () => {
     const input = snapshot();
@@ -160,5 +160,5 @@ describe('Tavern observation capacity', () => {
     )).toThrow();
     expect(() => encodeWorkshopTavernSnapshotBytesV5({ ...snapshot(), cardName: null } as never))
       .toThrowError(ZodError);
-  }, 20_000);
+  });
 });

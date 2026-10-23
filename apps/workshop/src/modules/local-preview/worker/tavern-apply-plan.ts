@@ -17,7 +17,11 @@ import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import {
   workshopReleaseDocumentPersistedSchema,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
-import { matchesWorkshopTavernRegistryReleaseV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules';
+import {
+  matchesWorkshopTavernRegistryReleaseV1,
+  preservesWorkshopTavernLedgerRegexV1,
+  resolveWorkshopTavernMarkerSourceEntryV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules';
 
 import type {
   HydratedReleaseDocumentClosureV1,
@@ -40,9 +44,12 @@ import type {
 import {
   createLocalPreviewPackageContentStateV1,
   localPreviewPackageContentKeyV1,
+  localPreviewTavernObservationsV1,
   localPreviewUnrecordedLedgerRegexEntryIdsV1,
   projectLocalPreviewPackageBodyIntentV1,
+  resolveLocalPreviewUnrecordedLedgerRegexesV1,
   type LocalPreviewPackageContentStateV1,
+  type LocalPreviewTavernObservationsV1,
 } from '@/modules/local-preview/domain/package-release-content';
 import type {
   LocalSnapshotV1,
@@ -724,7 +731,7 @@ function capturedComponentSelection(
 }
 
 function requireAvailableEvidenceRelease(
-  input: TavernPlanBaseInput,
+  input: Pick<TavernPlanBaseInput, 'index'>,
   release: WorkshopTavernPlanReleaseV1,
 ): WorkshopTavernReleaseIdentityV1 {
   const registryPackage = input.index.packages.find(
@@ -924,6 +931,7 @@ function createSourcePackages(
 
   const documents = hydratedReleaseLookup(input.evidenceClosure);
   const packages: WorkshopTavernPlanSourcePackageV1[] = [];
+  let observations: LocalPreviewTavernObservationsV1 | undefined;
 
   for (const recognized of input.recognition.releases) {
     const exactInstalled = exactInstalledPackageForRecognition(
@@ -966,13 +974,13 @@ function createSourcePackages(
           .filter(({ entryId }) => recognizedEntryIds.has(entryId))
           .map(({ entryId, kind }) => ({ entryId, kind }));
       }
-      // The Controller admits a Regex the Ledger does not record only as
-      // exactly signed orphan content, so the source carries its evidence.
-      const unrecorded = localPreviewUnrecordedLedgerRegexEntryIdsV1(
+      // The Controller admits a Regex the Ledger does not record only as the
+      // shared rule's stand-in, so the source carries the signed release the
+      // rule is evaluated against here.
+      if (localPreviewUnrecordedLedgerRegexEntryIdsV1(
         input.snapshot,
         recognized,
-      );
-      if (unrecorded.size > 0) {
+      ).size > 0) {
         const key = workshopTavernReleaseCoordinateKeyV1(
           release.packageId,
           release.version,
@@ -985,21 +993,28 @@ function createSourcePackages(
             release.packageId,
           );
         }
-        // An edited body would fail that match at prepare, so reject it here.
-        const edited = createLocalPreviewPackageContentStateV1({
-          snapshot: input.snapshot,
-          recognition: recognized,
-          release: hydrated,
-        }).entries.find(({ entryId, actual }) => (
-          unrecorded.has(entryId) && actual.contentStatus !== 'exact'
-        ));
-        if (edited !== undefined) {
-          return packageRejection(
-            'unrecorded-regex-not-signed',
-            'Workshop Tavern unrecorded Regex does not match its signed release',
-            release.packageId,
-            edited.entryId,
-          );
+        const evidence = requireAvailableEvidenceRelease(input, release);
+        for (const [entryId, result] of resolveLocalPreviewUnrecordedLedgerRegexesV1(
+          input.snapshot,
+          recognized,
+          {
+            release: {
+              packageId: evidence.packageId,
+              version: evidence.version,
+              artifactSha256: evidence.artifact.sha256,
+              releaseDocumentSha256: evidence.releaseDocumentSha256,
+            },
+            document: hydrated.document,
+          },
+        )) {
+          if (result.status !== 'stand-in') {
+            return packageRejection(
+              'unrecorded-regex-not-signed',
+              'Workshop Tavern unrecorded Regex cannot stand in for its entry',
+              release.packageId,
+              entryId,
+            );
+          }
         }
         evidenceKeys.add(key);
       }
@@ -1019,12 +1034,33 @@ function createSourcePackages(
         ...document.ordering.worldbookOrder,
         ...document.ordering.regexOrder,
       ].filter((entryId) => recognizedEntryIds.has(entryId));
+      const observed = observations ??= localPreviewTavernObservationsV1(
+        input.snapshot,
+      );
       inventory = orderedEntryIds.map((entryId) => {
         const definition = document.entries[entryId];
         if (definition === undefined) {
           return packageRejection(
             'unmanaged-source-entry-unsigned',
             'Workshop Tavern unmanaged source entry is unsigned',
+            recognized.packageId,
+            entryId,
+          );
+        }
+        // The Controller proves this release only by its marker entries.
+        const result = resolveWorkshopTavernMarkerSourceEntryV1({
+          release: signed.release,
+          package: document.package,
+          entryId,
+          signed: definition.type === 'regex'
+            ? { kind: 'regex', content: definition.content }
+            : { kind: definition.type, content: definition.content },
+          ...observed,
+        });
+        if (result.status !== 'exact') {
+          return packageRejection(
+            'unmanaged-source-entry-not-signed',
+            'Workshop Tavern unmanaged source entry does not match its signed release',
             recognized.packageId,
             entryId,
           );
@@ -1266,9 +1302,12 @@ function createTargetPackage(
       proposed.id,
     );
   }
+  const ledgerPackage = input.snapshot.tavern?.installation?.packages.find(
+    ({ packageId }) => packageId === proposed.id,
+  );
   for (const entry of entries) {
     if (entry.body.mode !== 'preserve-current') continue;
-    const installedEntry = installed?.entries.find(({ entryId }) => entryId === entry.entryId);
+    const recordedEntry = ledgerPackage?.entries.find(({ entryId }) => entryId === entry.entryId);
     if (!physicalEntryIds.has(entry.entryId)) {
       return packageRejection(
         'preserved-entry-not-physical',
@@ -1277,12 +1316,14 @@ function createTargetPackage(
         entry.entryId,
       );
     }
-    if (
-      installedEntry?.kind === 'regex'
-      && installedEntry.regexId !== installedRegexIds.get(
+    if (!preservesWorkshopTavernLedgerRegexV1({
+      release,
+      installed: ledgerPackage,
+      recordedRegexId: recordedEntry?.kind === 'regex' ? recordedEntry.regexId : null,
+      currentRegexId: installedRegexIds.get(
         `${proposed.id}\u0000${entry.entryId}`,
-      )
-    ) {
+      ) ?? null,
+    })) {
       return packageRejection(
         'preserved-regex-id-mismatch',
         'Workshop Tavern preserved Regex ID does not match the Installation Ledger',
