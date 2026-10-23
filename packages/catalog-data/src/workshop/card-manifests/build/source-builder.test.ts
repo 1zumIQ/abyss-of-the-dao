@@ -515,7 +515,7 @@ describe('built-in recursion delay fingerprints', () => {
   }
 
   it.each(['5.4.0', '5.4.2'] as const)(
-    'pins %s UID 95 legacy boolean delay to its published Tavern observable hash',
+    'pins %s UID 95 boolean delay to its published Tavern observable hash',
     async (coreVersion) => {
       const entry = readSourceWorldbook(coreVersion, 95);
       const manifest = await loadPublishedCardManifest(coreVersion);

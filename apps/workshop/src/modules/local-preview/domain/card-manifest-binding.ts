@@ -331,8 +331,9 @@ async function computeLocalIdentityHash(
 }
 
 /**
- * Tavern Helper reads SillyTavern's legacy `delayUntilRecursion: true` as no
- * delay and writes that back as `false`, so a Worldbook round trip through its
+ * SillyTavern stores `delayUntilRecursion: true` for a checked delay without a
+ * level, from card import or its editor. Tavern Helper reads that as no delay
+ * and writes it back as `false`, so a Worldbook round trip through its
  * helpers disables the first-level recursion delay without touching the entry
  * text. An observed entry that matches its published hash once that delay is
  * restored differs from the built-in only in that delay among the fields the
