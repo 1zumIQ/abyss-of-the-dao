@@ -442,7 +442,7 @@ catalogs:
       specifier: ^2.9.0
       version: 2.9.0
     zod:
-      specifier: ^4.4.3
+      specifier: 4.4.3
       version: 4.4.3
 
 overrides:
@@ -464,6 +464,7 @@ overrides:
   sharp@<0.35.5: 0.35.5
   undici@>=6.0.0 <6.28.1: 6.28.1
   undici@>=7.0.0 <7.29.1: 7.29.1
+  zod@4.1.11: 4.4.3
 
 patchedDependencies:
   '@base-ui/react@1.9.0': 9faa3a8e2dcdd79d1c887ad582fc92357bebc4e6596b319263afd0b9a96b5117
@@ -474,6 +475,7 @@ patchedDependencies:
   decode-named-character-reference@1.3.0: 57711bc39bf7593a7c8ce912d550c765f4243361fd719469c4dd63de352d9de3
   eslint-plugin-react-hooks@7.1.1: 1ca5bf9a320b2a3c12c1643d9023e8d11518f4e107e46832f07efc6fde4771c1
   vinext@1.1.0: af4baf9da99ff8d9366893ff0b6f0b8906b0e755aeb36bf32b52f37b3347d320
+  zod@4.4.3: bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760
 
 importers:
 
@@ -599,7 +601,7 @@ importers:
         version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20)
       zod:
         specifier: 'catalog:'
-        version: 4.4.3
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
 
   apps/scripts:
     dependencies:
@@ -644,7 +646,7 @@ importers:
         version: 14.0.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
       '@daoyuan/cli':
         specifier: workspace:*
@@ -849,7 +851,7 @@ importers:
         version: 2.9.0
       zod:
         specifier: 'catalog:'
-        version: 4.4.3
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
@@ -1153,7 +1155,7 @@ importers:
         version: 8.21.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
@@ -1355,7 +1357,7 @@ importers:
         version: 0.0.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -1437,7 +1439,7 @@ importers:
         version: 5.1.0
       zod:
         specifier: 'catalog:'
-        version: 4.4.3
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -1531,7 +1533,7 @@ importers:
         version: 13.15.35
       zod:
         specifier: 'catalog:'
-        version: 4.4.3
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -1571,7 +1573,7 @@ importers:
     dependencies:
       zod:
         specifier: 'catalog:'
-        version: 4.4.3
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -1642,7 +1644,7 @@ importers:
         version: 0.0.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -1697,7 +1699,7 @@ importers:
         version: 0.0.1
       zod:
         specifier: 'catalog:'
-        version: 4.4.3
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
@@ -1749,7 +1751,7 @@ importers:
         version: 2.4.2(react@19.2.8)
       zod:
         specifier: 'catalog:'
-        version: 4.4.3
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -1789,7 +1791,7 @@ importers:
     dependencies:
       zod:
         specifier: 'catalog:'
-        version: 4.4.3
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -1814,7 +1816,7 @@ importers:
         version: 2.1.0
       zod:
         specifier: 'catalog:'
-        version: 4.4.3
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -1952,7 +1954,7 @@ importers:
     dependencies:
       zod:
         specifier: 'catalog:'
-        version: 4.4.3
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
       '@daoyuan/config':
         specifier: workspace:*
@@ -10643,13 +10645,10 @@ packages:
     resolution: {integrity: sha512-Q6/nZLe6jxuU80qb/4uJ4t5v2VEZ44lzQjPDhYJNztRQ4wyWc6VF3D3Kb/fAuPetZQnhS3hnajCf9CsWesghLQ==}
     engines: {node: '>=18.0.0'}
     peerDependencies:
-      zod: ^3.25.0 || ^4.0.0
+      zod: 4.4.3
 
   zod@3.22.4:
     resolution: {integrity: sha512-iC+8Io04lddc+mVqQ9AZ7OQ2MrUKGN+oIQyq1vemgt46jwCwLfhq7/pwnBnNXXXZb8VTVLKwp9EDkx+ryxIWmg==}
-
-  zod@4.1.11:
-    resolution: {integrity: sha512-WPsqwxITS2tzx1bzhIKsEs19ABD5vmCVa4xBo2tq/SrV4RNZtfws1EnCWQXM6yh8bD08a1idvkB5MZSBiZsjwg==}
 
   zod@4.4.3:
     resolution: {integrity: sha512-ytENFjIJFl2UwYglde2jchW2Hwm4GJFLDiSXWdTrJQBIN9Fcyp7n4DhxJEiWNAJMV1/BqWfW/kkg71UDcHJyTQ==}
@@ -14213,12 +14212,12 @@ snapshots:
       '@vercel/cli-config': 0.2.0
       async-listen: 3.0.0
       open: 8.4.0
-      zod: 4.1.11
+      zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
 
   '@vercel/cli-config@0.2.0':
     dependencies:
       xdg-app-paths: 5.5.1
-      zod: 4.1.11
+      zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
 
   '@vercel/cli-exec@1.0.0':
     dependencies:
@@ -14489,7 +14488,7 @@ snapshots:
       tar-stream: 3.1.7
       undici: 7.29.1
       xdg-app-paths: 5.1.0
-      zod: 4.6.7
+      zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     transitivePeerDependencies:
       - bare-abort-controller
       - react-native-b4a
@@ -15782,8 +15781,8 @@ snapshots:
       '@babel/parser': 7.29.8
       eslint: 9.39.5(jiti@2.7.0)
       hermes-parser: 0.25.1
-      zod: 4.6.7
-      zod-validation-error: 4.0.2(zod@4.6.7)
+      zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+      zod-validation-error: 4.0.2(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760))
     transitivePeerDependencies:
       - supports-color
 
@@ -18163,7 +18162,7 @@ snapshots:
       async-retry: 1.3.3
       debug: 4.4.3
       ws: 8.21.1
-      zod: 4.6.7
+      zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     transitivePeerDependencies:
       - bare-abort-controller
       - bufferutil
@@ -18915,7 +18914,7 @@ snapshots:
       sandbox: 3.4.0
       smol-toml: 1.5.2
       undici: 5.29.0
-      zod: 4.1.11
+      zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     transitivePeerDependencies:
       - '@emnapi/core'
       - '@emnapi/runtime'
@@ -19396,15 +19395,13 @@ snapshots:
       cookie: 1.1.1
       youch-core: 0.3.3
 
-  zod-validation-error@4.0.2(zod@4.6.7):
+  zod-validation-error@4.0.2(zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)):
     dependencies:
-      zod: 4.6.7
+      zod: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
 
   zod@3.22.4: {}
 
-  zod@4.1.11: {}
-
-  zod@4.4.3: {}
+  zod@4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760): {}
 
   zod@4.6.7: {}
 
