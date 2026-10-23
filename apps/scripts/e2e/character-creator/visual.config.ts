@@ -18,7 +18,7 @@ export default defineConfig({
   testDir: '.',
   testMatch: 'visual.spec.ts',
   fullyParallel: false,
-  workers: 1,
+  workers: 4,
   timeout: 60_000,
   expect: { timeout: 10_000 },
   outputDir,

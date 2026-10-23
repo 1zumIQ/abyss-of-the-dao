@@ -33,12 +33,16 @@ type AuthRouteBundle = {
   previewWaiting(): boolean;
 };
 
-export async function startCookieAuthFixture(
-  withoutOpener = false,
-  options: Readonly<{ consumer?: DpopBrowserScenario; workshopReact?: boolean; cookieAvailable?: boolean }> = {},
-) {
-  const root = path.resolve(import.meta.dirname, '../..');
-  const directory = await mkdtemp(path.join(tmpdir(), 'daoyuan-cookie-auth-'));
+const root = path.resolve(import.meta.dirname, '../..');
+const require = createRequire(import.meta.url);
+
+// Playwright workers load fixture source/config once. Reuse immutable bytes only
+// for that process; every new worker/run rebuilds from the current checkout.
+let certificate: Promise<{ cert: Buffer; key: Buffer }> | undefined;
+type BrowserVariant = 'cookie' | 'dpop' | 'workshop';
+const browserBundles = new Map<BrowserVariant, ReturnType<typeof buildBrowserBundle>>();
+
+async function createCertificate(directory: string) {
   const certificatePath = path.join(directory, 'certificate.pem');
   const keyPath = path.join(directory, 'key.pem');
   execFileSync('openssl', [
@@ -46,127 +50,192 @@ export async function startCookieAuthFixture(
     '-subj', '/CN=localhost', '-keyout', keyPath, '-out', certificatePath,
     '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1',
   ], { stdio: 'ignore' });
+  const [cert, key] = await Promise.all([readFile(certificatePath), readFile(keyPath)]);
+  return { cert, key };
+}
 
-  let routes: AuthRouteBundle;
-  let browserBundle = '';
-  let browserCss = '';
-  const evidence: AuthHttpEvidence[] = [];
-  const providerNavigations: Array<{ referer: string | null }> = [];
-  const errors: string[] = [];
-  const server = createServer({
-    cert: await readFile(certificatePath),
-    key: await readFile(keyPath),
-  }, (incoming, outgoing) => {
-    void (async () => {
-      const url = new URL(incoming.url ?? '/', `https://${incoming.headers.host}`);
-      if (url.pathname === '/host') {
-        const framePath = options.consumer === 'workshop'
-          ? '/workshop/__e2e__/dpop?consumer=workshop'
-          : `/embed/applause${options.consumer ? '?consumer=wiki' : ''}`;
-        outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
-        outgoing.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cross-site auth host</title>
-          <h1>Cross-site auth host</h1><iframe title="Wiki login" src="${authOrigin}${framePath}" referrerpolicy="no-referrer"
-          ${options.consumer ? '' : 'allow="storage-access"'} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox${options.consumer ? '' : ' allow-storage-access-by-user-activation'}" style="width:95vw;height:70vh"></iframe>`);
-        return;
-      }
-      if (options.workshopReact && url.pathname === '/workshop/__e2e__/dpop') {
-        outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
-        outgoing.end('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><title>Workshop React auth fixture</title><link rel="stylesheet" href="/browser.css"><div id="workshop-root"></div><script type="module" src="/browser.js"></script></html>');
-        return;
-      }
-      if (url.pathname === '/embed/applause' || url.pathname === '/v52' || url.pathname === '/workshop/__e2e__/dpop') {
-        outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
-        outgoing.end(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><title>Wiki auth browser fixture</title>
-          <h1>Wiki sign-in</h1><label><input id="consent" type="checkbox">I have read and agree to the current terms</label>
-          <button id="login" disabled>Sign in with Discord</button><button id="continue" hidden></button>
-          <button id="cancel" hidden>Cancel sign-in</button>
-          <output id="status" aria-live="polite">Not signed in</output>
-          <button id="logout" hidden>Sign out</button>
-          ${options.consumer ? '<button id="resource">Request protected resource</button><p id="resource-result"></p>' : '<p id="logout-result" aria-live="polite"></p>'}
-          <script type="module" src="/browser.js"></script></html>`);
-        return;
-      }
-      if (url.pathname === '/provider/authorize') {
-        providerNavigations.push({ referer: incoming.headers.referer ?? null });
-        const callback = new URL(url.searchParams.get('redirect_uri')!);
-        callback.searchParams.set('state', url.searchParams.get('state')!);
-        callback.searchParams.set('code', 'fixture_authorization_code');
-        outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
-        if (withoutOpener) outgoing.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
-        outgoing.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Discord provider fixture</title><h1>Discord provider fixture</h1>
-          <a href="${callback.href.replaceAll('&', '&amp;')}">Authorize Discord</a>`);
-        return;
-      }
-      if (url.pathname === '/browser.css') {
-        outgoing.setHeader('Content-Type', 'text/css');
-        outgoing.end(browserCss);
-        return;
-      }
-      if (url.pathname === '/browser.js') {
-        outgoing.setHeader('Content-Type', 'text/javascript');
-        outgoing.end(browserBundle);
-        return;
-      }
-      const chunks: Buffer[] = [];
-      for await (const chunk of incoming as AsyncIterable<Uint8Array>) chunks.push(Buffer.from(chunk));
-      const body = Buffer.concat(chunks).toString('utf8');
-      const headers = new Headers();
-      for (const [name, value] of Object.entries(incoming.headers)) {
-        if (typeof value === 'string') headers.set(name, value);
-      }
-      const response = await routes.handle(url.href, {
-        method: incoming.method,
-        headers,
-        ...(body ? { body } : {}),
-      });
-      // Redirect only the external provider origin into this local fixture.
-      // Preserve the real operation's status, cookies, and every OAuth parameter.
-      const location = response.headers.get('location');
-      if (location?.startsWith('https://discord.com/oauth2/authorize?')) {
-        response.headers.set('location', `${hostOrigin}/provider/authorize${new URL(location).search}`);
-      }
-      // Model a denied third-party Cookie write while keeping the production
-      // issue/confirm handlers and their fresh challenge validation unchanged.
-      // The sandbox also denies Storage Access through the browser's native API.
-      if (options.consumer && !options.cookieAvailable && url.pathname === '/api/auth/embed/cookie-probe') {
-        response.headers.delete('set-cookie');
-      }
-      const responseBody = await response.text();
-      const setCookies = response.headers.getSetCookie();
-      evidence.push({
-        method: incoming.method ?? '', path: url.pathname,
-        cookie: incoming.headers.cookie ?? '', origin: incoming.headers.origin,
-        destination: incoming.headers['sec-fetch-dest'] as string | undefined,
-        body, status: response.status, setCookies,
-        location: response.headers.get('location'), responseBody,
-        authorization: incoming.headers.authorization,
-        dpop: typeof incoming.headers.dpop === 'string' ? incoming.headers.dpop : undefined,
-      });
-      outgoing.writeHead(response.status, {
-        ...Object.fromEntries(response.headers),
-        ...(setCookies.length ? { 'set-cookie': setCookies } : {}),
-      });
-      outgoing.end(responseBody);
-    })().catch((error: unknown) => {
-      errors.push(String(error));
-      outgoing.writeHead(500).end('Fixture request failed');
+async function buildBrowserBundle(variant: BrowserVariant) {
+  const browser = await build({
+    absWorkingDir: root,
+    entryPoints: [variant === 'workshop'
+      ? 'apps/workshop/tooling/browser-fixtures/auth/app.tsx' : variant === 'dpop'
+      ? 'e2e/fixtures/dpop-browser-acceptance.ts'
+      : 'e2e/fixtures/cookie-auth-browser.ts'],
+    bundle: true, format: 'esm', target: 'es2022', write: false, outfile: 'browser.js',
+    ...(variant === 'workshop' ? {
+      tsconfig: path.join(root, 'apps/workshop/tsconfig.json'),
+      define: {
+        'process.env.NODE_ENV': JSON.stringify('production'),
+        'process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED': JSON.stringify('false'),
+        'process.env.NEXT_PUBLIC_SENTRY_DSN': JSON.stringify(''),
+      },
+      plugins: [{ name: 'workshop-browser-shell', setup(plugin) {
+        plugin.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: 'navigation', namespace: 'workshop-fixture' }));
+        plugin.onResolve({ filter: /^@\/platform\/observability\/client\/loader$/ }, () => ({ path: 'observability', namespace: 'workshop-fixture' }));
+        plugin.onLoad({ filter: /.*/, namespace: 'workshop-fixture' }, ({ path: name }) => ({
+          contents: name === 'navigation'
+            ? 'export const useRouter = () => ({ refresh() {} });'
+            : 'export const loadWorkshopBrowserObservability = () => {};',
+        }));
+      } }],
+    } : {}),
+  });
+  return {
+    js: browser.outputFiles.find(file => file.path.endsWith('/browser.js'))!.text,
+    css: browser.outputFiles.find(file => file.path.endsWith('/browser.css'))?.text ?? '',
+  };
+}
+
+function getBrowserBundle(variant: BrowserVariant) {
+  let bundle = browserBundles.get(variant);
+  if (!bundle) {
+    bundle = buildBrowserBundle(variant).catch((error: unknown) => {
+      browserBundles.delete(variant);
+      throw error;
     });
-  });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('Missing fixture TCP address');
-  const authOrigin = `https://127.0.0.1:${address.port}`;
-  const hostOrigin = `https://localhost:${address.port}`;
+    browserBundles.set(variant, bundle);
+  }
+  return bundle;
+}
+
+export async function startCookieAuthFixture(
+  withoutOpener = false,
+  options: Readonly<{ consumer?: DpopBrowserScenario; workshopReact?: boolean; cookieAvailable?: boolean }> = {},
+) {
+  const directory = await mkdtemp(path.join(tmpdir(), 'daoyuan-cookie-auth-'));
+  const certificatePath = path.join(directory, 'certificate.pem');
+  const routePath = path.join(directory, 'routes.cjs');
+  let server: ReturnType<typeof createServer> | undefined;
   const stop = async () => {
-    server.closeAllConnections();
-    await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
-    await rm(directory, { recursive: true, force: true });
+    try {
+      const listener = server;
+      if (listener?.listening) {
+        listener.closeAllConnections();
+        await new Promise<void>((resolve, reject) => listener.close((error) => error ? reject(error) : resolve()));
+      }
+    } finally {
+      delete require.cache[routePath];
+      await rm(directory, { recursive: true, force: true });
+    }
   };
 
   try {
+    certificate ??= createCertificate(directory).catch((error: unknown) => {
+      certificate = undefined;
+      throw error;
+    });
+    const tls = await certificate;
+    await writeFile(certificatePath, tls.cert);
+    let browserBundle = '';
+    let browserCss = '';
+    const evidence: AuthHttpEvidence[] = [];
+    const providerNavigations: Array<{ referer: string | null }> = [];
+    const errors: string[] = [];
+    server = createServer(tls, (incoming, outgoing) => {
+      void (async () => {
+        const url = new URL(incoming.url ?? '/', `https://${incoming.headers.host}`);
+        if (url.pathname === '/host') {
+          const framePath = options.consumer === 'workshop'
+            ? '/workshop/__e2e__/dpop?consumer=workshop'
+            : `/embed/applause${options.consumer ? '?consumer=wiki' : ''}`;
+          outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
+          outgoing.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cross-site auth host</title>
+            <h1>Cross-site auth host</h1><iframe title="Wiki login" src="${authOrigin}${framePath}" referrerpolicy="no-referrer"
+            ${options.consumer ? '' : 'allow="storage-access"'} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox${options.consumer ? '' : ' allow-storage-access-by-user-activation'}" style="width:95vw;height:70vh"></iframe>`);
+          return;
+        }
+        if (options.workshopReact && url.pathname === '/workshop/__e2e__/dpop') {
+          outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
+          outgoing.end('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><title>Workshop React auth fixture</title><link rel="stylesheet" href="/browser.css"><div id="workshop-root"></div><script type="module" src="/browser.js"></script></html>');
+          return;
+        }
+        if (url.pathname === '/embed/applause' || url.pathname === '/v52' || url.pathname === '/workshop/__e2e__/dpop') {
+          outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
+          outgoing.end(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="same-origin"><title>Wiki auth browser fixture</title>
+            <h1>Wiki sign-in</h1><label><input id="consent" type="checkbox">I have read and agree to the current terms</label>
+            <button id="login" disabled>Sign in with Discord</button><button id="continue" hidden></button>
+            <button id="cancel" hidden>Cancel sign-in</button>
+            <output id="status" aria-live="polite">Not signed in</output>
+            <button id="logout" hidden>Sign out</button>
+            ${options.consumer ? '<button id="resource">Request protected resource</button><p id="resource-result"></p>' : '<p id="logout-result" aria-live="polite"></p>'}
+            <script type="module" src="/browser.js"></script></html>`);
+          return;
+        }
+        if (url.pathname === '/provider/authorize') {
+          providerNavigations.push({ referer: incoming.headers.referer ?? null });
+          const callback = new URL(url.searchParams.get('redirect_uri')!);
+          callback.searchParams.set('state', url.searchParams.get('state')!);
+          callback.searchParams.set('code', 'fixture_authorization_code');
+          outgoing.setHeader('Content-Type', 'text/html; charset=utf-8');
+          if (withoutOpener) outgoing.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+          outgoing.end(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Discord provider fixture</title><h1>Discord provider fixture</h1>
+            <a href="${callback.href.replaceAll('&', '&amp;')}">Authorize Discord</a>`);
+          return;
+        }
+        if (url.pathname === '/browser.css') {
+          outgoing.setHeader('Content-Type', 'text/css');
+          outgoing.end(browserCss);
+          return;
+        }
+        if (url.pathname === '/browser.js') {
+          outgoing.setHeader('Content-Type', 'text/javascript');
+          outgoing.end(browserBundle);
+          return;
+        }
+        const chunks: Buffer[] = [];
+        for await (const chunk of incoming as AsyncIterable<Uint8Array>) chunks.push(Buffer.from(chunk));
+        const body = Buffer.concat(chunks).toString('utf8');
+        const headers = new Headers();
+        for (const [name, value] of Object.entries(incoming.headers)) {
+          if (typeof value === 'string') headers.set(name, value);
+        }
+        const response = await routes.handle(url.href, {
+          method: incoming.method,
+          headers,
+          ...(body ? { body } : {}),
+        });
+        // Redirect only the external provider origin into this local fixture.
+        // Preserve the real operation's status, cookies, and every OAuth parameter.
+        const location = response.headers.get('location');
+        if (location?.startsWith('https://discord.com/oauth2/authorize?')) {
+          response.headers.set('location', `${hostOrigin}/provider/authorize${new URL(location).search}`);
+        }
+        // Model a denied third-party Cookie write while keeping the production
+        // issue/confirm handlers and their fresh challenge validation unchanged.
+        // The sandbox also denies Storage Access through the browser's native API.
+        if (options.consumer && !options.cookieAvailable && url.pathname === '/api/auth/embed/cookie-probe') {
+          response.headers.delete('set-cookie');
+        }
+        const responseBody = await response.text();
+        const setCookies = response.headers.getSetCookie();
+        evidence.push({
+          method: incoming.method ?? '', path: url.pathname,
+          cookie: incoming.headers.cookie ?? '', origin: incoming.headers.origin,
+          destination: incoming.headers['sec-fetch-dest'] as string | undefined,
+          body, status: response.status, setCookies,
+          location: response.headers.get('location'), responseBody,
+          authorization: incoming.headers.authorization,
+          dpop: typeof incoming.headers.dpop === 'string' ? incoming.headers.dpop : undefined,
+        });
+        outgoing.writeHead(response.status, {
+          ...Object.fromEntries(response.headers),
+          ...(setCookies.length ? { 'set-cookie': setCookies } : {}),
+        });
+        outgoing.end(responseBody);
+      })().catch((error: unknown) => {
+        errors.push(String(error));
+        outgoing.writeHead(500).end('Fixture request failed');
+      });
+    });
+    const listener = server;
+    await new Promise<void>((resolve, reject) => {
+      listener.once('error', reject);
+      listener.listen(0, '127.0.0.1', resolve);
+    });
+    const address = listener.address();
+    if (!address || typeof address === 'string') throw new Error('Missing fixture TCP address');
+    const authOrigin = `https://127.0.0.1:${address.port}`;
+    const hostOrigin = `https://localhost:${address.port}`;
     // Only provider HTTP is injected. The production token exchange still checks
     // its response schemas and PKCE verifier, and creates the real encrypted session.
     const providerPath = path.join(directory, 'provider.ts');
@@ -184,7 +253,6 @@ export async function startCookieAuthFixture(
         throw new Error('Unexpected provider request: ' + url);
       }
     `);
-    const routePath = path.join(directory, 'routes.cjs');
     const routeModules = {
       start: 'discord/start', callback: 'discord/callback',
       bootstrap: 'embed/bootstrap', fallback: 'embed/fallback', session: 'session', logout: 'logout',
@@ -311,34 +379,10 @@ export async function startCookieAuthFixture(
         }));
       } }],
     });
-    routes = createRequire(import.meta.url)(routePath) as AuthRouteBundle;
-    const browser = await build({
-      absWorkingDir: root,
-      entryPoints: [options.workshopReact
-        ? 'apps/workshop/tooling/browser-fixtures/auth/app.tsx' : options.consumer
-        ? 'e2e/fixtures/dpop-browser-acceptance.ts'
-        : 'e2e/fixtures/cookie-auth-browser.ts'],
-      bundle: true, format: 'esm', target: 'es2022', write: false, outfile: path.join(directory, 'browser.js'),
-      ...(options.workshopReact ? {
-        tsconfig: path.join(root, 'apps/workshop/tsconfig.json'),
-        define: {
-          'process.env.NODE_ENV': JSON.stringify('production'),
-          'process.env.NEXT_PUBLIC_DAOYUAN_WORKSHOP_SENTRY_ENABLED': JSON.stringify('false'),
-          'process.env.NEXT_PUBLIC_SENTRY_DSN': JSON.stringify(''),
-        },
-        plugins: [{ name: 'workshop-browser-shell', setup(plugin) {
-          plugin.onResolve({ filter: /^next\/navigation$/ }, () => ({ path: 'navigation', namespace: 'workshop-fixture' }));
-          plugin.onResolve({ filter: /^@\/platform\/observability\/client\/loader$/ }, () => ({ path: 'observability', namespace: 'workshop-fixture' }));
-          plugin.onLoad({ filter: /.*/, namespace: 'workshop-fixture' }, ({ path: name }) => ({
-            contents: name === 'navigation'
-              ? 'export const useRouter = () => ({ refresh() {} });'
-              : 'export const loadWorkshopBrowserObservability = () => {};',
-          }));
-        } }],
-      } : {}),
-    });
-    browserBundle = browser.outputFiles.find(file => file.path.endsWith('/browser.js'))!.text;
-    browserCss = browser.outputFiles.find(file => file.path.endsWith('/browser.css'))?.text ?? '';
+    const routes = require(routePath) as AuthRouteBundle;
+    const browser = await getBrowserBundle(options.workshopReact ? 'workshop' : options.consumer ? 'dpop' : 'cookie');
+    browserBundle = browser.js;
+    browserCss = browser.css;
     return { authOrigin, hostOrigin, certificatePath, evidence, errors, providerNavigations, providerRequests: routes.providerRequests,
       holdNextPreview: () => routes.holdNextPreview(), releasePreview: () => routes.releasePreview(), previewWaiting: () => routes.previewWaiting(), stop };
   } catch (error) {
