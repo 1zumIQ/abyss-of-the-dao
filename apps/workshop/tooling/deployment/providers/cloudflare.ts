@@ -15,6 +15,7 @@ import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
+  parseCloudflareDeployedVersion,
   prepareSentrySourceMaps,
   readSentryUploadConfiguration,
   recordSentryRelease,
@@ -823,16 +824,6 @@ export async function publishCloudflareWorkersBuildArtifact(
   } finally {
     if (!inheritedOutput && !inheritedDirectory) await rm(outputPath, { force: true });
   }
-}
-
-/** Wrangler's deployed version is the SDK's existing CF_VERSION_METADATA release. */
-export function parseCloudflareDeployedVersion(output: string): string {
-  const schema = z.object({ type: z.literal('deploy'), version_id: z.uuid() });
-  for (const line of output.trim().split('\n').reverse()) {
-    const result = schema.safeParse(JSON.parse(line) as unknown);
-    if (result.success) return result.data.version_id;
-  }
-  throw new Error('Wrangler output does not identify a deployed Worker version');
 }
 
 export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
