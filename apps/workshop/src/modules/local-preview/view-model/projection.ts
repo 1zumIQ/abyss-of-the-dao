@@ -78,8 +78,11 @@ type LocalPreviewProjectionInputV1 = Readonly<{
   readOnly: boolean;
   /** Null for ordinary files; an empty array is a real uninstalled Tavern capture. */
   tavernInstallationPackageIds: readonly string[] | null;
-  /** Worker-owned preflight against the complete Tavern source-plan owner. */
-  tavernSourcePlanReady: boolean;
+  /**
+   * Worker-owned preflight against the complete Tavern source-plan owner;
+   * null when the captured source packages can be planned.
+   */
+  tavernSourcePlanRejection: LocalPreviewTavernApplyRejectionV1 | null;
   /**
    * Worker-owned dry run of the complete apply plan Save would build. It runs
    * only once every other check admits apply; null means the plan succeeds.
@@ -107,7 +110,7 @@ function createTavernApplyCapability(
 ): LocalPreviewTavernApplyCapabilityV1 {
   if (input.readOnly || input.tavernInstallationPackageIds === null) return null;
   if (isLocalPreviewVerdictApplicableV1(verdict)) {
-    return input.tavernSourcePlanReady
+    return input.tavernSourcePlanRejection === null
       ? Object.freeze({ mode: 'source-target' })
       : null;
   }
@@ -426,7 +429,10 @@ function targetEvidenceComplete(
 
 type TavernAdmittedVerdict = Readonly<{
   verdict: LocalPreviewVerdictResultV1;
-  tavernApplyRejection: LocalPreviewTavernApplyRejectionV1 | null;
+  tavernApplyRejection: Readonly<{
+    code: 'TAVERN_APPLY_SOURCE_UNVERIFIED' | 'TAVERN_APPLY_PLAN_INVALID';
+    rejection: LocalPreviewTavernApplyRejectionV1;
+  }> | null;
 }>;
 
 function admitted(verdict: LocalPreviewVerdictResultV1): TavernAdmittedVerdict {
@@ -444,7 +450,7 @@ function proposalVerdict(
     | 'closure'
     | 'packageContent'
     | 'tavernInstallationPackageIds'
-    | 'tavernSourcePlanReady'
+    | 'tavernSourcePlanRejection'
     | 'preflightTavernApplyPlan'
   >,
 ): TavernAdmittedVerdict {
@@ -513,18 +519,15 @@ function proposalVerdict(
     || input.tavernInstallationPackageIds === null
     || input.closure === null
   ) return admitted(verdict);
-  if (!input.tavernSourcePlanReady) {
-    return admitted(evaluateLocalPreviewVerdictV1({
-      state,
-      phase: 'complete',
-      closureComplete,
-      diagnostics: [
-        ...diagnostics,
-        { code: 'TAVERN_APPLY_SOURCE_UNVERIFIED' },
-      ],
-    }));
-  }
-  const tavernApplyRejection = input.preflightTavernApplyPlan?.() ?? null;
+  const sourceRejection = input.tavernSourcePlanRejection;
+  const planRejection = sourceRejection === null
+    ? input.preflightTavernApplyPlan?.() ?? null
+    : null;
+  const tavernApplyRejection = sourceRejection !== null
+    ? { code: 'TAVERN_APPLY_SOURCE_UNVERIFIED' as const, rejection: sourceRejection }
+    : planRejection !== null
+      ? { code: 'TAVERN_APPLY_PLAN_INVALID' as const, rejection: planRejection }
+      : null;
   if (tavernApplyRejection === null) return admitted(verdict);
   return Object.freeze({
     verdict: evaluateLocalPreviewVerdictV1({
@@ -533,10 +536,10 @@ function proposalVerdict(
       closureComplete,
       diagnostics: [
         ...diagnostics,
-        { code: 'TAVERN_APPLY_PLAN_INVALID' },
+        { code: tavernApplyRejection.code },
       ],
     }),
-    tavernApplyRejection,
+    tavernApplyRejection: Object.freeze(tavernApplyRejection),
   });
 }
 
@@ -653,7 +656,7 @@ function assembleProjection(
   tavernApply: LocalPreviewTavernApplyCapabilityV1,
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>,
   closureUsage: LocalPreviewClosureUsageV1 | null,
-  tavernApplyRejection: LocalPreviewTavernApplyRejectionV1 | null,
+  tavernApplyRejection: TavernAdmittedVerdict['tavernApplyRejection'],
 ): LocalPreviewProjectionV1 {
   const graph = createLocalPreviewGraphViewModelV1({
     state,
@@ -692,8 +695,8 @@ function assembleProjection(
       minimumConflict,
       ...(tavernApplyRejection === null ? {} : {
         checkDetails: {
-          TAVERN_APPLY_PLAN_INVALID: [
-            presentLocalPreviewTavernApplyRejection(tavernApplyRejection),
+          [tavernApplyRejection.code]: [
+            presentLocalPreviewTavernApplyRejection(tavernApplyRejection.rejection),
           ],
         },
       }),

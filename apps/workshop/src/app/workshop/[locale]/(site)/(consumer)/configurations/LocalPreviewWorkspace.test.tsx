@@ -114,7 +114,7 @@ async function createCardState(): Promise<WorkshopPreviewWorkerViewState> {
     checking: false,
     readOnly: false,
     tavernInstallationPackageIds: null,
-    tavernSourcePlanReady: false,
+    tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
     missingActualReason: 'pending-card-context',
   });
   return workshopPreviewWorkerCurrentViewStateSchema.parse({

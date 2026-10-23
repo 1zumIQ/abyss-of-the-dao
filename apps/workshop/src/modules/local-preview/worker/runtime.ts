@@ -128,8 +128,8 @@ import {
 } from './runtime-detail';
 import { respondToTavernApplyRequest } from './runtime-tavern-apply';
 import {
-  canCreateWorkshopTavernApplySourceV1,
   createWorkshopTavernApplyPlanDraft,
+  preflightWorkshopTavernApplySourceV1,
   workshopTavernApplyPlanRejectionV1,
   WorkshopTavernApplyPlanFailure,
   type WorkshopTavernApplySourceInputV1,
@@ -304,7 +304,7 @@ export class WorkshopPreviewWorkerRuntime {
     createEmptyLocalPreviewProjectionV1();
   #tavernApplySourceReadinessMemo: Readonly<{
     input: WorkshopTavernApplySourceInputV1;
-    ready: boolean;
+    rejection: LocalPreviewTavernApplyRejectionV1 | null;
   }> | null = null;
   #tavernApplyPlanPreflightMemo: Readonly<{
     dependencies: readonly unknown[];
@@ -1584,7 +1584,7 @@ export class WorkshopPreviewWorkerRuntime {
     return createLocalPreviewProjectionV1(this.#createProjectionInput());
   }
 
-  #canCreateTavernApplySource(): boolean {
+  #preflightTavernApplySource(): LocalPreviewTavernApplyRejectionV1 | null {
     const registry = this.#registry;
     const snapshot = this.#snapshot;
     const recognition = this.#recognition;
@@ -1594,7 +1594,11 @@ export class WorkshopPreviewWorkerRuntime {
       || recognition === null
     ) {
       this.#tavernApplySourceReadinessMemo = null;
-      return false;
+      return Object.freeze({
+        reason: 'source-evidence-unavailable',
+        packageId: null,
+        entryId: null,
+      });
     }
     const index = registry.index.current;
     const evidenceClosure = this.#evidenceClosure;
@@ -1605,7 +1609,7 @@ export class WorkshopPreviewWorkerRuntime {
       && previous.input.recognition === recognition
       && previous.input.evidenceClosure === evidenceClosure
     ) {
-      return previous.ready;
+      return previous.rejection;
     }
     const input: WorkshopTavernApplySourceInputV1 = {
       index,
@@ -1613,10 +1617,10 @@ export class WorkshopPreviewWorkerRuntime {
       recognition,
       evidenceClosure,
     };
-    const ready = canCreateWorkshopTavernApplySourceV1(input);
+    const rejection = preflightWorkshopTavernApplySourceV1(input);
     // Capture inputs are immutable. Apply planning still repeats validation.
-    this.#tavernApplySourceReadinessMemo = { input, ready };
-    return ready;
+    this.#tavernApplySourceReadinessMemo = { input, rejection };
+    return rejection;
   }
 
   /**
@@ -1708,7 +1712,7 @@ export class WorkshopPreviewWorkerRuntime {
             ({ packageId }) => packageId,
           ) ?? [])
         : null,
-      tavernSourcePlanReady: this.#canCreateTavernApplySource(),
+      tavernSourcePlanRejection: this.#preflightTavernApplySource(),
       preflightTavernApplyPlan: () => this.#preflightTavernApplyPlan(),
       missingActualReason: this.#snapshot !== null && this.#registry === null
         ? 'network-incomplete'
