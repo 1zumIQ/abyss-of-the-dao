@@ -514,6 +514,42 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.state.generated).toBe(0); expect([...f.books.keys()]).toEqual(['shared']);
     expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
+  it.each(['第0楼\n', '<small>第0楼</small>\n\n', '第0楼\r\n'])('replaces the display label %j persisted above the placeholder', async (label) => {
+    const f = await hostFixture('5.3.0', 1);
+    const message = f.context.chat[0]!;
+    message.mes = `${label}[重塑仙缘]`; message.swipes[1] = message.mes; await f.context.saveChat();
+    const other = message.swipes[0];
+    await f.host.start(f.draft, 4);
+    expect(f.server()[1]).toMatchObject({ mes: '晨光映入山门，你踏上新的旅途。',
+      swipes: [other, '晨光映入山门，你踏上新的旅途。'], extra: { [OPENING_OWNERSHIP_KEY]: expect.any(Object) } });
+    expect(f.host.pending()).toBeNull(); expect(f.state.reloads).toBe(1); f.host.dispose();
+  });
+  it('confirms the opening when a display script labels the message during generation and after saving', async () => {
+    const f = await hostFixture(); f.draft.opening = { kind: 'generated', scene: '山门' };
+    const label = (message: OpeningMessage) => { message.mes = `第0楼\n${message.mes}`; message.swipes![0] = message.mes; };
+    const generate = f.adapter.generate;
+    f.adapter.generate = async (...args) => { label(f.context.chat[0]!); await f.context.saveChat(); return generate(...args); };
+    const saveChat = f.adapter.saveChat;
+    f.adapter.saveChat = async (...args) => { await saveChat(...args); label(f.context.chat[0]!); await f.context.saveChat(); };
+    await f.host.start(f.draft, 4);
+    expect(f.server()[1]).toMatchObject({ mes: '第0楼\n晨光映入山门，你踏上新的旅途。' });
+    expect(f.host.pending()).toBeNull(); expect(f.state.generated).toBe(1); expect(f.state.reloads).toBe(1); f.host.dispose();
+  });
+  it.each([
+    { label: 'same-line text', mes: '第0楼[重塑仙缘]' },
+    { label: 'two added lines', mes: '第0楼\n玩家备注\n[重塑仙缘]' },
+    { label: 'a blank added line', mes: '\n[重塑仙缘]' },
+    { label: 'text after the placeholder', mes: '第0楼\n[重塑仙缘]\n继续' },
+    { label: 'a repeated placeholder', mes: '[重塑仙缘]\n[重塑仙缘]' },
+    { label: 'an edited placeholder', mes: '第0楼\n[重塑仙缘] ' },
+  ])('still stops before writes when the initial message has $label', async ({ mes }) => {
+    const f = await hostFixture();
+    f.context.chat[0]!.mes = mes; f.context.chat[0]!.swipes[0] = mes; await f.context.saveChat();
+    const persisted = f.server();
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow('/message/mes, /message/swipes/0');
+    expect(f.server()).toEqual(persisted); expect([...f.books.keys()]).toEqual(['shared']);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
   it('preserves the latest server metadata and unrelated message updates made during generation', async () => {
     const f = await hostFixture();
     f.draft.opening = { kind: 'generated', scene: '山门' };
@@ -864,6 +900,17 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     await expect(f.host.resume()).rejects.toThrow(path);
     expect(f.server()).toEqual(persisted); expect(f.context.chat).toEqual(edited);
     expect(f.host.pending()).toEqual(pending); f.host.dispose();
+  });
+  it('resumes an unconfirmed save after a display script labels the local first turn', async () => {
+    const f = await hostFixture();
+    f.state.dropSaves = true;
+    await expect(f.host.start(f.draft, 4)).rejects.toThrow('saved result still needs confirmation');
+    const message = f.context.chat[0]!;
+    message.mes = `第0楼\n${message.mes}`; message.swipes[0] = message.mes;
+    f.state.dropSaves = false;
+    await f.host.resume();
+    expect(f.server()[1]).toMatchObject({ mes: '晨光映入山门，你踏上新的旅途。', swipes: ['晨光映入山门，你踏上新的旅途。', '其它备用开场'] });
+    expect(f.host.pending()).toBeNull(); expect(f.state.reloads).toBe(1); f.host.dispose();
   });
   it.each([rawPendingV52, rawPendingV53])('resumes a v1 $data.pending.target.coreVersion attempt after classification changes', async (fixture) => {
     const f = await hostFixture(fixture.data.pending.target.coreVersion);
