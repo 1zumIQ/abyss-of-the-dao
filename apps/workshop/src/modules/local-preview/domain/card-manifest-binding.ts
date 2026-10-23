@@ -335,7 +335,9 @@ async function computeLocalIdentityHash(
  * delay and writes that back as `false`, so a Worldbook round trip through its
  * helpers disables the first-level recursion delay without touching the entry
  * text. An observed entry that matches its published hash once that delay is
- * restored was changed only by this conversion.
+ * restored differs from the built-in only in that delay among the fields the
+ * published hash covers. The hash omits V2-only settings such as groups,
+ * outlets and match flags, so this cannot prove those settings are unchanged.
  */
 async function isOnlyRecursionDelayCleared(
   identity: LocalEntryContentIdentityV1,
