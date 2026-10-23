@@ -42,6 +42,7 @@ export type LocalManagedEntryBindingStatus =
 type LocalCardManifestBindingDiagnosticCode =
   | 'CARD_MANIFEST_NAME_MISMATCH'
   | 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED'
+  | 'CARD_MANIFEST_ENTRY_RECURSION_DELAY_CLEARED'
   | 'CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING'
   | 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS'
   | 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED'
@@ -329,6 +330,36 @@ async function computeLocalIdentityHash(
   return sourceContentHashSchema.parse(`sha256:${hex}`);
 }
 
+/**
+ * Tavern Helper reads SillyTavern's legacy `delayUntilRecursion: true` as no
+ * delay and writes that back as `false`, so a Worldbook round trip through its
+ * helpers disables the first-level recursion delay without touching the entry
+ * text. An observed entry that matches its published hash once that delay is
+ * restored was changed only by this conversion.
+ */
+async function isOnlyRecursionDelayCleared(
+  identity: LocalEntryContentIdentityV1,
+  expectedContentHash: SourceContentHash | undefined,
+): Promise<boolean> {
+  if (
+    expectedContentHash === undefined
+    || identity.kind !== 'tavern-observable'
+    || identity.value.kind !== 'worldbook'
+    || identity.value.content.recursion.delayUntil !== null
+  ) {
+    return false;
+  }
+  const { content } = identity.value;
+  const restored = await computeLocalIdentityHash({
+    kind: 'tavern-observable',
+    value: {
+      ...identity.value,
+      content: { ...content, recursion: { ...content.recursion, delayUntil: 1 } },
+    },
+  });
+  return restored === expectedContentHash;
+}
+
 function locateCandidate(
   definition: SourceBackedManagedEntryDefinitionV1,
   candidates: LocalSourceCandidateIndex,
@@ -409,7 +440,12 @@ async function bindManagedEntry(
     : 'modified' as const;
   const diagnostics: LocalCardManifestBindingDiagnostic[] = [];
   if (status === 'modified') {
-    diagnostics.push(diagnostic('CARD_MANIFEST_ENTRY_CONTENT_MODIFIED', located.locatorEvidence));
+    diagnostics.push(diagnostic(
+      await isOnlyRecursionDelayCleared(located.candidate.contentIdentity, expectedContentHash)
+        ? 'CARD_MANIFEST_ENTRY_RECURSION_DELAY_CLEARED'
+        : 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
+      located.locatorEvidence,
+    ));
   }
   if (located.candidate.enabled === null) {
     diagnostics.push(diagnostic('CARD_MANIFEST_ENTRY_ENABLED_INVALID', located.locatorEvidence));
