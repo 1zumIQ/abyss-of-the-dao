@@ -360,6 +360,9 @@ async function installedPackageTavernSnapshotBytes(
     ledgerBound?: boolean;
     ledgerPackageIndexes?: readonly number[];
     unrecognizedLedgerEntryPackageIndex?: number;
+    // A partial upgrade leaves the first package's physical Regex at this
+    // release while the Ledger still records the fixture's first release.
+    physicalRelease?: Readonly<{ version: string; artifactSha256: string }>;
   }> = {},
 ): Promise<Uint8Array> {
   const ledgerBound = options.ledgerBound ?? true;
@@ -395,12 +398,17 @@ async function installedPackageTavernSnapshotBytes(
       const title = packageIndex === 0
         ? 'Worker fixture release'
         : `Worker fixture release ${packageIndex}`;
+      const physicalRelease = packageIndex === 0
+        ? options.physicalRelease
+        : undefined;
       const marker = formatWorkshopManagedEntryMarkerV1({
         title,
         packageType: 'dlc',
         packageId: installedPackageId,
-        version: installedVersion,
-        artifactSha256Prefix: installedArtifactSha256.slice(0, 16),
+        version: physicalRelease?.version ?? installedVersion,
+        artifactSha256Prefix: (
+          physicalRelease?.artifactSha256 ?? installedArtifactSha256
+        ).slice(0, 16),
         entryId: installedEntryId,
       });
       return Object.freeze({
@@ -436,6 +444,7 @@ async function installedPackageTavernSnapshotBytes(
         contents: [{
           sourceId: `worker-managed-package-regex-${packageIndex + 1}`,
           managed: ledgerPackageIndexes.has(packageIndex)
+            && physicalRelease === undefined
             ? {
                 packageId: installedPackageId,
                 version: installedVersion,
@@ -548,6 +557,7 @@ async function installedPackageTavernSnapshotBytes(
     },
     diagnostics: (
       options.unrecognizedLedgerEntryPackageIndex !== undefined
+      || options.physicalRelease !== undefined
       || fixturePackages.some(({ ledger }) => ledger.entries.some(
         (entry) => entry.entryId === missingEntryId,
       ))
@@ -3496,6 +3506,151 @@ describe('Workshop preview Worker runtime', () => {
     expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
       expect.objectContaining({ type: 'error', code: 'not-valid' }),
     );
+  });
+
+  it.each(['remove', 'pin'] as const)(
+    'plans a partial-upgrade %s from the physical source release',
+    async (operation) => {
+      const card = await customRegexCardFixture();
+      const upgradedArtifactSha256 = '7'.repeat(64);
+      const fixture = await createSignedFixture(1, '', false, card.manifest, {
+        releases: [
+          { packageIndex: 0, version: '1.0.0' },
+          {
+            packageIndex: 0,
+            version: '1.0.1',
+            artifactSha256: upgradedArtifactSha256,
+          },
+        ],
+      });
+      const harness = createHarness({ fixture, resolverKernel });
+      await harness.bootstrap();
+      const snapshotId = `snapshot_partial_upgrade_${operation}`;
+      await harness.send({
+        kind: 'import-tavern-snapshot',
+        snapshotId,
+        snapshotBytes: await installedPackageTavernSnapshotBytes(
+          card,
+          fixture,
+          snapshotId,
+          card.manifest.source.formalName,
+          true,
+          [0],
+          {
+            physicalRelease: {
+              version: '1.0.1',
+              artifactSha256: upgradedArtifactSha256,
+            },
+          },
+        ),
+      });
+
+      const actualPlan = releaseDocumentFetchPlan(await harness.send({
+        kind: 'prepare-actual-release-documents',
+      }));
+      expect(actualPlan.resources.map(({ url }) => url)).toEqual(
+        ['1.0.0', '1.0.1'].map((releaseVersion) => (
+          `${contentBaseUrl}packages/${fixturePackageRecordId(0)}`
+            + `/releases/${releaseVersion}/release-document.json`
+        )),
+      );
+      await harness.send({
+        kind: 'complete-actual-release-documents',
+        requestId: actualPlan.requestId,
+        documents: fixtureDocumentsForPlan(fixture, actualPlan),
+      });
+
+      const changePlan = releaseDocumentFetchPlan(await harness.send({
+        kind: 'set-package-intent',
+        packageId,
+        intent: operation === 'remove'
+          ? { operation: 'remove' }
+          : { operation: 'pin', version: '1.0.1' },
+      }));
+      const changed = finalState(await harness.send({
+        kind: 'complete-release-documents',
+        requestId: changePlan.requestId,
+        documents: fixtureDocumentsForPlan(fixture, changePlan),
+      }));
+      expect(changed.projection.capabilities.tavernApply).toEqual({
+        mode: 'source-target',
+      });
+
+      const applyPlan = (await harness.createTavernApplyPlan(snapshotId)).find(
+        ({ type }) => type === 'apply-plan',
+      );
+      if (applyPlan?.type !== 'apply-plan') {
+        throw new TypeError(`Expected a partial-upgrade ${operation} apply plan`);
+      }
+      expect(applyPlan.plan.source.packages).toEqual([{
+        release: expect.objectContaining({
+          packageId,
+          version: '1.0.1',
+          artifactSha256: upgradedArtifactSha256,
+        }),
+        entries: [expect.objectContaining({ entryId, kind: 'regex' })],
+      }]);
+      expect(applyPlan.plan.target.packages.map(({ release }) => release.version))
+        .toEqual(operation === 'remove' ? [] : ['1.0.1']);
+    },
+  );
+
+  it('opens the body workspace of a physical release first hydrated by a proposal', async () => {
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(2, '', false, card.manifest);
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.bootstrap();
+    const snapshotId = 'snapshot_interrupted_second_install';
+    await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId,
+      snapshotBytes: await installedPackageTavernSnapshotBytes(
+        card,
+        fixture,
+        snapshotId,
+        card.manifest.source.formalName,
+        true,
+        [0, 1],
+        { ledgerPackageIndexes: [0] },
+      ),
+    });
+    const actualPlan = releaseDocumentFetchPlan(await harness.send({
+      kind: 'prepare-actual-release-documents',
+    }));
+    expect(actualPlan.resources).toHaveLength(1);
+    await harness.send({
+      kind: 'complete-actual-release-documents',
+      requestId: actualPlan.requestId,
+      documents: fixtureDocumentsForPlan(fixture, actualPlan),
+    });
+
+    const pinPlan = releaseDocumentFetchPlan(await harness.send({
+      kind: 'set-package-intent',
+      packageId: fixturePackageId(1),
+      intent: { operation: 'pin', version },
+    }));
+    const pinned = finalState(await harness.send({
+      kind: 'complete-release-documents',
+      requestId: pinPlan.requestId,
+      documents: fixtureDocumentsForPlan(fixture, pinPlan),
+    }));
+    expect(pinned.projection.capabilities.tavernApply).toEqual({
+      mode: 'source-target',
+    });
+
+    const applyPlan = (await harness.createTavernApplyPlan(snapshotId)).find(
+      ({ type }) => type === 'apply-plan',
+    );
+    if (applyPlan?.type !== 'apply-plan') {
+      throw new TypeError('Expected an interrupted-install recovery apply plan');
+    }
+    expect(applyPlan.plan.target.packages).toContainEqual(expect.objectContaining({
+      release: expect.objectContaining({ packageId: fixturePackageId(1), version }),
+      entries: [expect.objectContaining({
+        entryId: fixtureEntryId(1),
+        body: { mode: 'preserve-current' },
+      })],
+    }));
   });
 
   it('retains actual ReleaseDocuments while an unmanaged package is removed from the proposal', async () => {
