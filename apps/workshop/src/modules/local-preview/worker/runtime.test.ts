@@ -365,6 +365,9 @@ async function installedPackageTavernSnapshotBytes(
     // A partial upgrade leaves the first package's physical Regex at this
     // release while the Ledger still records the fixture's first release.
     physicalRelease?: Readonly<{ version: string; artifactSha256: string }>;
+    // An interrupted apply leaves the first package's Ledger entry at this
+    // absent Regex ID while its marked physical Regex keeps another ID.
+    ledgerRegexId?: string;
   }> = {},
 ): Promise<Uint8Array> {
   const ledgerBound = options.ledgerBound ?? true;
@@ -403,6 +406,9 @@ async function installedPackageTavernSnapshotBytes(
       const physicalRelease = packageIndex === 0
         ? options.physicalRelease
         : undefined;
+      const ledgerRegexId = packageIndex === 0
+        ? options.ledgerRegexId ?? regexId
+        : regexId;
       const marker = formatWorkshopManagedEntryMarkerV1({
         title,
         packageType: 'dlc',
@@ -433,7 +439,7 @@ async function installedPackageTavernSnapshotBytes(
             : []), {
             entryId: installedEntryId,
             kind: 'regex' as const,
-            regexId,
+            regexId: ledgerRegexId,
           }, ...(releaseDocument.entries[missingEntryId]?.type === 'regex'
             ? [{ entryId: missingEntryId, kind: 'regex' as const, regexId: missingRegexId }]
             : []), ...(hasUnrecognizedLedgerEntry
@@ -448,6 +454,7 @@ async function installedPackageTavernSnapshotBytes(
           sourceId: `worker-managed-package-regex-${packageIndex + 1}`,
           managed: ledgerPackageIndexes.has(packageIndex)
             && physicalRelease === undefined
+            && ledgerRegexId === regexId
             ? {
                 packageId: installedPackageId,
                 version: installedVersion,
@@ -561,6 +568,7 @@ async function installedPackageTavernSnapshotBytes(
     diagnostics: (
       options.unrecognizedLedgerEntryPackageIndex !== undefined
       || options.physicalRelease !== undefined
+      || options.ledgerRegexId !== undefined
       || fixturePackages.some(({ ledger }) => ledger.entries.some(
         (entry) => entry.entryId === missingEntryId,
       ))
@@ -3376,6 +3384,67 @@ describe('Workshop preview Worker runtime', () => {
           code: 'WORKSHOP_TAVERN_APPLY_PLAN_RELEASE_IDENTITY_CONFLICT',
           packageId,
           entryId: null,
+        }],
+      })]),
+    });
+    expect(checked.projection.capabilities.tavernApply).toBeNull();
+    expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
+      expect.objectContaining({ type: 'error', code: 'not-valid' }),
+    );
+  });
+
+  it('blocks checks passed when an unrecorded Regex body is not signed', async () => {
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(1, '', false, card.manifest);
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.bootstrap();
+    const snapshotId = 'snapshot_unrecorded_regex_edited';
+    await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId,
+      snapshotBytes: await installedPackageTavernSnapshotBytes(
+        card,
+        fixture,
+        snapshotId,
+        card.manifest.source.formalName,
+        true,
+        [0],
+        { ledgerRegexId: '00000000-0000-4000-8000-000000000098' },
+      ),
+    });
+    const actualPlan = releaseDocumentFetchPlan(await harness.send({
+      kind: 'prepare-actual-release-documents',
+    }));
+    await harness.send({
+      kind: 'complete-actual-release-documents',
+      requestId: actualPlan.requestId,
+      documents: [{ bytes: fixture.releaseDocumentBytes }],
+    });
+    const checkPlan = releaseDocumentFetchPlan(await harness.send({ kind: 'repair' }));
+    const checked = finalState(await harness.send({
+      kind: 'complete-release-documents',
+      requestId: checkPlan.requestId,
+      documents: checkPlan.resources.map(() => ({
+        bytes: fixture.releaseDocumentBytes,
+      })),
+    }));
+
+    expect(checked.projection.graph.verdict).toMatchObject({
+      status: 'verdict',
+      verdict: 'invalid',
+      diagnosticCodes: expect.arrayContaining(['TAVERN_APPLY_SOURCE_UNVERIFIED']),
+    });
+    expect(checked.projection.overlay).toMatchObject({
+      state: 'blocked',
+      items: expect.arrayContaining([expect.objectContaining({
+        code: 'TAVERN_APPLY_SOURCE_UNVERIFIED',
+        severity: 'blocked',
+        details: [{
+          kind: 'tavern-apply-rejection',
+          reason: 'unrecorded-regex-not-signed',
+          code: 'WORKSHOP_TAVERN_APPLY_PLAN_UNRECORDED_REGEX_NOT_SIGNED',
+          packageId,
+          entryId,
         }],
       })]),
     });
