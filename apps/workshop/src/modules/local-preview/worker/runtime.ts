@@ -74,6 +74,9 @@ import {
 import type {
   VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain/pinned-registry';
+import type {
+  LocalPreviewTavernApplyRejectionV1,
+} from '@/modules/local-preview/domain/tavern-apply-rejection';
 import {
   RegistrySnapshotFreshnessError,
   type RegistrySnapshotDescriptorWireV1,
@@ -126,6 +129,9 @@ import {
 import { respondToTavernApplyRequest } from './runtime-tavern-apply';
 import {
   canCreateWorkshopTavernApplySourceV1,
+  createWorkshopTavernApplyPlanDraft,
+  workshopTavernApplyPlanRejectionV1,
+  WorkshopTavernApplyPlanFailure,
   type WorkshopTavernApplySourceInputV1,
 } from './tavern-apply-plan';
 import {
@@ -300,6 +306,10 @@ export class WorkshopPreviewWorkerRuntime {
     input: WorkshopTavernApplySourceInputV1;
     ready: boolean;
   }> | null = null;
+  #tavernApplyPlanPreflightMemo: Readonly<{
+    dependencies: readonly unknown[];
+    rejection: LocalPreviewTavernApplyRejectionV1 | null;
+  }> | null = null;
 
   readonly #packageIntentCoordinator =
     new WorkshopPreviewPackageIntentCoordinator();
@@ -333,6 +343,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#proposalState = null;
     this.#pendingHydration = null;
     this.#tavernApplySourceReadinessMemo = null;
+    this.#tavernApplyPlanPreflightMemo = null;
     this.#packageContent.clear();
     this.#packageIntentCoordinator.clear();
     this.#undo.length = 0;
@@ -1608,6 +1619,73 @@ export class WorkshopPreviewWorkerRuntime {
     return ready;
   }
 
+  /**
+   * Builds the same proposal plan Save would request, so the verdict cannot
+   * report checks passed for a plan the Worker would then reject.
+   */
+  #preflightTavernApplyPlan(): LocalPreviewTavernApplyRejectionV1 | null {
+    const registry = this.#registry;
+    const snapshot = this.#snapshot;
+    const recognition = this.#recognition;
+    const binding = this.#binding;
+    const proposal = this.#proposalState;
+    const evidenceClosure = this.#evidenceClosure;
+    if (
+      registry === null
+      || snapshot?.format !== 'workshop-tavern-snapshot'
+      || !snapshot.tavern
+      || recognition === null
+      || binding === null
+      || proposal === null
+      || evidenceClosure === null
+    ) return null;
+    const dependencies = [
+      registry.descriptor,
+      registry.index.current,
+      snapshot,
+      recognition,
+      binding,
+      proposal,
+      evidenceClosure,
+      ...[...this.#packageContent].flat(),
+    ];
+    const previous = this.#tavernApplyPlanPreflightMemo;
+    if (
+      previous?.dependencies.length === dependencies.length
+      && previous.dependencies.every((value, index) => value === dependencies[index])
+    ) {
+      return previous.rejection;
+    }
+    let rejection: LocalPreviewTavernApplyRejectionV1 | null = null;
+    try {
+      createWorkshopTavernApplyPlanDraft({
+        mode: 'proposal',
+        requestId: 'local-preview-plan-preflight',
+        snapshotId: snapshot.tavern.snapshotId,
+        sessionRevision: Math.max(0, this.#latestRevision),
+        descriptor: registry.descriptor,
+        index: registry.index.current,
+        snapshot,
+        binding,
+        recognition,
+        proposal,
+        evidenceClosure,
+        packageContent: this.#packageContent,
+      });
+    } catch (error) {
+      if (!(error instanceof WorkshopTavernApplyPlanFailure)) {
+        reportCaughtWorkshopBrowserFailure(error, {
+          subsystem: 'tavern',
+          operation: 'worker apply plan preflight',
+        });
+      }
+      rejection = workshopTavernApplyPlanRejectionV1(error);
+    }
+    // Plan inputs are immutable; Save still rebuilds the plan at request time.
+    this.#tavernApplyPlanPreflightMemo = { dependencies, rejection };
+    return rejection;
+  }
+
   #createProjectionInput() {
     const packageContent = new Map(
       [...this.#packageContent].map(([key, content]) => (
@@ -1631,6 +1709,7 @@ export class WorkshopPreviewWorkerRuntime {
           ) ?? [])
         : null,
       tavernSourcePlanReady: this.#canCreateTavernApplySource(),
+      preflightTavernApplyPlan: () => this.#preflightTavernApplyPlan(),
       missingActualReason: this.#snapshot !== null && this.#registry === null
         ? 'network-incomplete'
         : 'pending-card-context',

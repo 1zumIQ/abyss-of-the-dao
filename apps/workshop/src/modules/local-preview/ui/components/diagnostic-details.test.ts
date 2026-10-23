@@ -92,6 +92,40 @@ describe('local preview diagnostic evidence', () => {
     expect(detailText(result.items[0]!.details)).toContain("ID Does not match, name Matches");
   });
 
+  it.each(['en', 'zh'] as const)('names the rejected Tavern apply check and its entry in %s', (locale) => {
+    const rejected = (reason: 'preserved-regex-id-mismatch' | 'package-body-state-unavailable') => (
+      localPreviewDiagnosticOverlayViewModelSchemaV1.parse(createLocalPreviewDiagnosticOverlayViewModelV1({
+        graph: { nodes: [], edges: [], unresolvedRelations: [] },
+        verdict: {
+          status: 'verdict',
+          verdict: 'invalid',
+          reason: null,
+          diagnosticCodes: ['TAVERN_APPLY_PLAN_INVALID'],
+        },
+        checkDetails: { TAVERN_APPLY_PLAN_INVALID: [{
+          kind: 'tavern-apply-rejection',
+          reason,
+          code: `WORKSHOP_TAVERN_APPLY_PLAN_${reason.toUpperCase().replaceAll('-', '_')}`,
+          packageId: 'dlc:publisher.package',
+          entryId: reason === 'preserved-regex-id-mismatch' ? 'entry_regex' : null,
+        }] },
+      })).items[0]!
+    );
+    const regex = rejected('preserved-regex-id-mismatch');
+    expect(regex).toMatchObject({ code: 'TAVERN_APPLY_PLAN_INVALID', severity: 'blocked' });
+    const regexText = detailText(regex.details, locale);
+    for (const value of [
+      'WORKSHOP_TAVERN_APPLY_PLAN_PRESERVED_REGEX_ID_MISMATCH',
+      'dlc:publisher.package',
+      'entry_regex',
+      'Regex ID',
+    ]) expect(regexText).toContain(value);
+    const bodyText = detailText(rejected('package-body-state-unavailable').details, locale);
+    expect(bodyText).toContain('WORKSHOP_TAVERN_APPLY_PLAN_PACKAGE_BODY_STATE_UNAVAILABLE');
+    expect(bodyText).toContain('dlc:publisher.package');
+    expect(bodyText).not.toContain('entry_regex');
+  });
+
   it('retains each plugin and both sides of a regex collision through decoding', () => {
     const result = localPreviewDiagnosticOverlayViewModelSchemaV1.parse(overlay([{
       code: 'TAVERN_EXTENSION_VERSION_UNSUPPORTED', effect: 'blocking',
