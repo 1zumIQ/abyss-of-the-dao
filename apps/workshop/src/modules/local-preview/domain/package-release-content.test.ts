@@ -286,6 +286,7 @@ function createTavernState(
   group = '',
   substituteRegex = 0,
   useGroupScoring: boolean | 'same_as_global' = false,
+  ledgerRegexId: string | null = null,
 ) {
   const source = workshopDymodWorldbookEntrySchemaV1.parse(worldbookSource({
     content,
@@ -302,7 +303,29 @@ function createTavernState(
   const local = createLocalSnapshotFromWorkshopTavern({
     snapshotId: 'snapshot_0123456789',
     cardName: 'Fixture card',
-    installation: null,
+    installation: ledgerRegexId === null ? null : {
+      installationId: '01890d57-02d8-4cc1-98a1-123456789401',
+      revision: 1,
+      registry: {
+        trustDomain: 'preview',
+        generation: '1',
+        indexSha256: 'c'.repeat(64),
+      },
+      planHash: '6'.repeat(64),
+      packages: [{
+        packageId: PACKAGE_ID,
+        displayName: 'Content fixture',
+        version: VERSION,
+        artifactSha256: HASH,
+        releaseDocumentSha256: 'b'.repeat(64),
+        installationOwnership: 'manual',
+        entries: [{
+          entryId: REGEX_ENTRY_ID,
+          kind: 'regex',
+          regexId: ledgerRegexId,
+        }],
+      }],
+    },
     componentSelection: null,
     diagnostics: [],
     worldbookEntries: [{
@@ -401,6 +424,30 @@ describe('local PackageRelease controlled content', () => {
     expect(substitutionChanged.entries.find(
       ({ entryId }) => entryId === REGEX_ENTRY_ID,
     )).toMatchObject({ actualContentStatus: 'modified-package-content' });
+  });
+
+  it('restores a Regex whose Ledger record names another, absent ID', () => {
+    const regexBody = (state: LocalPreviewPackageContentStateV1) => (
+      projectLocalPreviewPackageBodyIntentV1(state).entries.find(
+        ({ entryId }) => entryId === REGEX_ENTRY_ID,
+      )?.body
+    );
+
+    expect(regexBody(createTavernState(
+      'Original body',
+      '',
+      0,
+      false,
+      '00000000-0000-4000-8000-000000000099',
+    ))).toEqual({ mode: 'restore-signed' });
+    expect(regexBody(createTavernState(
+      'Original body',
+      '',
+      0,
+      false,
+      REGEX_SOURCE_ID,
+    ))).toEqual({ mode: 'preserve-current' });
+    expect(regexBody(createTavernState())).toEqual({ mode: 'preserve-current' });
   });
 
   it('distinguishes inherited and explicitly disabled group scoring', () => {

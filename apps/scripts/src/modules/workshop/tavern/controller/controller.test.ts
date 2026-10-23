@@ -3496,6 +3496,239 @@ describe('Workshop Tavern controller', () => {
     ]));
   });
 
+  describe('interrupted managed Regex recovery', () => {
+    const recoveryRegexId = '123e4567-e89b-42d3-a456-426614174098';
+    const userCollision = {
+      ...builtinRegex(0, 'private-local-content'),
+      id: managedRegexIds[0],
+      scriptName: 'User-owned collision',
+    };
+
+    async function installAfterCollision() {
+      const adapter = new FakeAdapter();
+      adapter.state = { ...adapter.state, regexes: [userCollision] };
+      const createRegexId = vi.fn()
+        .mockReturnValueOnce(remappedRegexId)
+        .mockReturnValue(recoveryRegexId);
+      const installer = createHarness(adapter, { createRegexId });
+      const snapshot = await capture(installer);
+      await apply(
+        installer,
+        managedRegexPlan(snapshot.snapshotId, [0]),
+        'action_apply_interrupted_regex_install_01',
+      );
+      expect(managedLedger(adapter).packages[0]?.entries[0]).toMatchObject({
+        regexId: remappedRegexId,
+      });
+      return { adapter, createRegexId, installer };
+    }
+
+    async function applyUntilLedgerWrite(
+      harness: ReturnType<typeof createHarness>,
+      selectedPlan: WorkshopTavernApplyPlanV1,
+      actionId: string,
+    ) {
+      const prepared = await prepare(harness, selectedPlan);
+      harness.adapter.beforeWorldbookReplacement = () => {
+        harness.adapter.beforeWorldbookReplacement = null;
+        throw new Error('fixture managed Worldbook write failure');
+      };
+      await harness.send({
+        ...frameBase(),
+        type: 'apply-prepared',
+        actionId,
+        previewId: prepared.previewId,
+      });
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure',
+        code: 'partial-apply',
+        partial: true,
+      });
+    }
+
+    it('restores an interrupted Uninstall under the ledger Regex ID', async () => {
+      const { adapter, createRegexId, installer } = await installAfterCollision();
+      const uninstallSnapshot = await capture(installer);
+      await applyUntilLedgerWrite(
+        installer,
+        removalPlan(uninstallSnapshot.snapshotId, [packageId]),
+        'action_apply_interrupted_regex_uninstall_01',
+      );
+      expect(adapter.state.regexes.map(({ id }) => id)).toEqual([managedRegexIds[0]]);
+
+      const recovering = createHarness(adapter, { createRegexId });
+      const recoverySnapshot = await capture(recovering);
+      expect(recoverySnapshot.diagnostics).toContainEqual({
+        code: 'installation-recovery-required',
+      });
+      await applyUntilLedgerWrite(
+        recovering,
+        managedRegexPlan(recoverySnapshot.snapshotId, [0]),
+        'action_apply_interrupted_regex_restore_01',
+      );
+      expect(adapter.state.regexes).toContainEqual(expect.objectContaining({
+        id: remappedRegexId,
+        scriptName: managedRegexMarker(0),
+      }));
+      expect(managedLedger(adapter)).toMatchObject({
+        revision: 1,
+        packages: [{ entries: [{ regexId: remappedRegexId }] }],
+      });
+
+      const resumed = createHarness(adapter, { createRegexId });
+      const resumedSnapshot = await capture(resumed);
+      await apply(
+        resumed,
+        managedRegexPlan(resumedSnapshot.snapshotId, [0]),
+        'action_apply_interrupted_regex_resume_01',
+      );
+      expect(managedLedger(adapter).packages[0]?.entries[0]).toMatchObject({
+        regexId: remappedRegexId,
+      });
+      const uninstalled = await capture(resumed);
+      expect(uninstalled.diagnostics).not.toContainEqual({
+        code: 'installation-recovery-required',
+      });
+      await apply(
+        resumed,
+        removalPlan(uninstalled.snapshotId, [packageId]),
+        'action_apply_interrupted_regex_uninstall_02',
+      );
+      expect(adapter.state.regexes).toEqual([userCollision]);
+      expect(createRegexId).toHaveBeenCalledOnce();
+    });
+
+    function divergeFromLedger(adapter: FakeAdapter) {
+      // An earlier Controller restored the absent Regex under a fresh ID and
+      // then failed before its Ledger write.
+      adapter.state = {
+        ...adapter.state,
+        regexes: adapter.state.regexes.map((regex) => (
+          regex.id === remappedRegexId ? { ...regex, id: recoveryRegexId } : regex
+        )),
+      };
+    }
+
+    it('records a Regex left under an unrecorded ID on signed restore', async () => {
+      const { adapter, createRegexId } = await installAfterCollision();
+      divergeFromLedger(adapter);
+      const restarted = createHarness(adapter, { createRegexId });
+      const snapshot = await capture(restarted);
+      expect(snapshot.diagnostics).toContainEqual({
+        code: 'installation-recovery-required',
+      });
+
+      await apply(
+        restarted,
+        managedRegexPlan(snapshot.snapshotId, [0]),
+        'action_apply_diverged_regex_restore_01',
+      );
+
+      expect(adapter.state.regexes).toEqual([
+        userCollision,
+        expect.objectContaining({
+          id: recoveryRegexId,
+          scriptName: managedRegexMarker(0),
+        }),
+      ]);
+      expect(managedLedger(adapter)).toMatchObject({
+        revision: 2,
+        packages: [{ entries: [{ regexId: recoveryRegexId }] }],
+      });
+      expect((await capture(restarted)).diagnostics).not.toContainEqual({
+        code: 'installation-recovery-required',
+      });
+      expect(createRegexId).toHaveBeenCalledOnce();
+    });
+
+    function uninstallPlan(snapshotId: string, withEvidence: boolean) {
+      const recovery = managedRegexPlan(snapshotId, [0]);
+      return workshopTavernApplyPlanSchemaV1.parse({
+        ...recovery,
+        evidence: withEvidence ? recovery.evidence : [],
+        target: { ...recovery.target, packages: [] },
+      });
+    }
+
+    it('uninstalls a signed Regex left under an unrecorded ID', async () => {
+      const { adapter, createRegexId } = await installAfterCollision();
+      divergeFromLedger(adapter);
+      const restarted = createHarness(adapter, { createRegexId });
+      const snapshot = await capture(restarted);
+
+      await apply(
+        restarted,
+        uninstallPlan(snapshot.snapshotId, true),
+        'action_apply_diverged_regex_uninstall_01',
+      );
+
+      expect(adapter.state.regexes).toEqual([userCollision]);
+      expect(managedLedger(adapter).packages).toEqual([]);
+    });
+
+    it.each(['uninstall-without-evidence', 'edited-stand-in'] as const)(
+      'does not adopt an unrecorded Regex for %s',
+      async (variant) => {
+        const { adapter, createRegexId } = await installAfterCollision();
+        divergeFromLedger(adapter);
+        if (variant === 'edited-stand-in') {
+          adapter.state = {
+            ...adapter.state,
+            regexes: adapter.state.regexes.map((regex) => (
+              regex.id === recoveryRegexId
+                ? { ...regex, replaceString: 'edited after the split' }
+                : regex
+            )),
+          };
+        }
+        const restarted = createHarness(adapter, { createRegexId });
+        const snapshot = await capture(restarted);
+        expect(snapshot.diagnostics).toContainEqual({
+          code: 'installation-recovery-required',
+        });
+        const mutationCount = adapter.regexMutations.length;
+
+        await expect(prepare(
+          restarted,
+          variant === 'uninstall-without-evidence'
+            ? uninstallPlan(snapshot.snapshotId, false)
+            : managedRegexPlan(snapshot.snapshotId, [0]),
+        )).rejects.toThrow('verification-failed/target-materialization/regexes');
+        expect(restarted.emitted.at(-1)).toMatchObject({
+          diagnostic: {
+            reason: 'source-regex-ledger-id-absent',
+            packageId,
+            entryId: managedRegexEntryIds[0],
+          },
+        });
+        expect(adapter.regexMutations).toHaveLength(mutationCount);
+      },
+    );
+
+    it('does not preserve a Regex left under an unrecorded ID', async () => {
+      const { adapter, createRegexId } = await installAfterCollision();
+      divergeFromLedger(adapter);
+      const restarted = createHarness(adapter, { createRegexId });
+      const snapshot = await capture(restarted);
+      const mutationCount = adapter.regexMutations.length;
+
+      await expect(prepare(
+        restarted,
+        managedRegexPlan(snapshot.snapshotId, [0], {
+          bodyMode: 'preserve-current',
+        }),
+      )).rejects.toThrow('verification-failed/target-materialization/regexes');
+      expect(restarted.emitted.at(-1)).toMatchObject({
+        diagnostic: {
+          reason: 'preserved-regex-ledger-mismatch',
+          packageId,
+          entryId: managedRegexEntryIds[0],
+        },
+      });
+      expect(adapter.regexMutations).toHaveLength(mutationCount);
+    });
+  });
+
   it('adopts one exact signed marker Regex without duplicating local content', async () => {
     const adapter = new FakeAdapter();
     const existing = adoptableRegex();
