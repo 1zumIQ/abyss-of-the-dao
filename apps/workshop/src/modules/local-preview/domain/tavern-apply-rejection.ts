@@ -42,6 +42,7 @@ export const workshopTavernApplyPlanFailureReasonsV1 = [
   'source-entry-inventory-incomplete',
   'source-entry-ambiguous',
   'source-entry-switch-unavailable',
+  'unrecorded-regex-evidence-missing',
 ] as const;
 
 export type WorkshopTavernApplyPlanFailureReasonV1 =
