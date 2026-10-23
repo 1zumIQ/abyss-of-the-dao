@@ -2,7 +2,7 @@
   min-width: 0;
   overflow: hidden;
   border: 0.0625rem solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--panel-soft) 94%, transparent);
   color: var(--text);
   transition:

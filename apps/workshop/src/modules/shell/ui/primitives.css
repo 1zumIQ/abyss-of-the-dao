@@ -139,7 +139,7 @@
   }
 }
 
-/* Inline action feedback beside forms and buttons. data-tone: neutral (default), success, error. */
+/* Inline action feedback beside forms and buttons. data-tone: neutral (default), success, warning, error. */
 .c-feedback-text {
   margin: 0;
   color: var(--text-muted);
@@ -152,8 +152,60 @@
   color: var(--success);
 }
 
+.c-feedback-text[data-tone="warning"] {
+  color: var(--warning);
+}
+
 .c-feedback-text[data-tone="error"] {
   color: var(--error);
+}
+
+/* Image drop targets: a dashed frame inside a panel that warms to gold on hover and while a file
+   is dragged over it (.is-active on the zone or on the control that wraps it). */
+.c-dropzone {
+  border: 0.0625rem dashed var(--line-strong);
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  background: var(--panel-soft);
+  font-size: var(--text-sm);
+  cursor: pointer;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.c-dropzone:hover,
+.c-dropzone.is-active,
+.is-active > .c-dropzone {
+  border-color: var(--line-gold);
+  color: var(--text);
+  background: var(--gold-softer);
+}
+
+.c-dropzone.is-active,
+.is-active > .c-dropzone {
+  border-color: var(--gold-bright);
+}
+
+.c-dropzone[aria-disabled="true"],
+.c-dropzone:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* Optional glyph at the start of a drop target. */
+.c-dropzone__icon {
+  display: grid;
+  width: 2.5rem;
+  flex: 0 0 auto;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: var(--radius-full);
+  color: var(--gold);
+  background: var(--gold-softer);
+}
+
+.c-dropzone__icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 /* Inline "nothing here" note inside a populated page section; whole-page empty states use .c-empty. */

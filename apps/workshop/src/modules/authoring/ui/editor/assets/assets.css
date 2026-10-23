@@ -1,18 +1,6 @@
 /* Draft images and styles: upload target, asset gallery, CSS list, and editor. BEM uses c-assets; breakpoints are 40rem and 64rem, with rem units. */
 
-/* Section layout. */
-.c-assets {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.c-assets__head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  max-width: 46rem;
-}
-
+/* Panel title with its help hint. */
 .c-assets__title-row {
   display: flex;
   min-width: 0;
@@ -20,41 +8,11 @@
   gap: var(--space-2);
 }
 
-.c-assets__title {
-  margin: 0;
-  font-size: var(--text-xl);
-  font-weight: 650;
-  letter-spacing: -0.01em;
-}
-
 .c-assets-hint {
   margin: 0;
   color: var(--text-faint);
   font-size: var(--text-xs);
   line-height: 1.7;
-}
-
-.c-assets-message {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: 1.7;
-}
-
-.c-assets-message--ok {
-  color: var(--success);
-}
-
-.c-assets-message--error {
-  color: var(--error);
-}
-
-/* Editor tools use compact spacing instead of display-panel spacing. */
-.c-assets > .c-panel > .c-panel__head {
-  padding: var(--space-3) var(--space-4);
-}
-
-.c-assets > .c-panel > .c-panel__body {
-  padding: var(--space-3) var(--space-4);
 }
 
 .c-assets > .c-panel .c-empty {
@@ -102,29 +60,7 @@
   justify-items: center;
   gap: var(--space-1);
   padding: var(--space-3) var(--space-4);
-  border: 0.09375rem dashed var(--line-strong);
-  border-radius: var(--radius-lg);
-  color: var(--text-muted);
-  background: var(--panel-soft);
   text-align: center;
-  cursor: pointer;
-  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
-}
-
-.c-assets-drop:hover {
-  border-color: var(--line-gold);
-  color: var(--text);
-}
-
-.c-assets-drop.is-active {
-  border-color: var(--gold-bright);
-  color: var(--text);
-  background: var(--gold-softer);
-}
-
-.c-assets-drop[aria-disabled="true"] {
-  cursor: not-allowed;
-  opacity: 0.55;
 }
 
 .c-assets-drop__input {
@@ -251,6 +187,7 @@
 
 .c-assets-card__label-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
@@ -281,6 +218,7 @@
 
 .c-assets-card__actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   padding: 0 var(--space-3) var(--space-3);
@@ -300,18 +238,8 @@
 }
 
 .c-assets-issues {
-  display: grid;
-  margin: 0;
   padding: var(--space-2) var(--space-3);
-  gap: var(--space-1);
   border-top: 0.0625rem solid var(--line);
-  list-style: none;
-}
-
-.c-assets-issues li {
-  color: var(--error);
-  font-size: var(--text-xs);
-  line-height: 1.6;
 }
 
 /* CSS workspace. */

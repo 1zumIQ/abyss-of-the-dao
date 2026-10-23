@@ -211,7 +211,7 @@ export function AuthoringIssuesDrawer({
         </WorkshopOverlayHeader>
         <WorkshopOverlayBody className="c-ed-issues__body">
           {stale ? (
-            <p className="c-ed-note c-ed-note--warning" role="status">
+            <p className="c-workshop-notice" data-tone="warning" role="status">
               {translateCopy("authoringissuesdrawer.contentChangedAfterTheLatestCheckRunChecksAgain")}</p>
           ) : null}
           {groups.length === 0 ? (
