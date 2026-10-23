@@ -137,7 +137,7 @@ async function loadBundledOgFonts(): Promise<ImageResponseFont[]> {
     return ogFontsPromise;
   }
 
-  ogFontsPromise = (async () => {
+  const fontsPromise = (async () => {
     const { origin, invalidVariables } = parseWikiProviderFontOriginConfig(process.env);
     if (!origin) {
       if (invalidVariables.length > 0) {
@@ -162,8 +162,13 @@ async function loadBundledOgFonts(): Promise<ImageResponseFont[]> {
       })
     );
   })();
+  ogFontsPromise = fontsPromise;
+  // Concurrent callers share one load; a failed load must not outlive itself, so the next request retries.
+  fontsPromise.catch(() => {
+    if (ogFontsPromise === fontsPromise) ogFontsPromise = null;
+  });
 
-  return ogFontsPromise;
+  return fontsPromise;
 }
 
 function getImageResponseOptions(fonts: ImageResponseFont[]): ImageResponseOptions {
