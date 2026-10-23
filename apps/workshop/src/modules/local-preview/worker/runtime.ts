@@ -215,6 +215,40 @@ function packageIntentDirectionOf(input: Readonly<{
   }
 }
 
+/**
+ * An exact closure holds one release per package, but the actual lane can
+ * need both releases of a package split by a partial upgrade. Each layer is
+ * hydrated exactly, then the authenticated layers compose into one closure.
+ */
+async function hydrateReleaseDocumentLayers(
+  input: Parameters<typeof hydrateExactReleaseDocumentClosureV1>[0],
+): Promise<HydratedReleaseDocumentClosureV1> {
+  const layers: (typeof input.selections[number])[][] = [];
+  for (const selection of input.selections) {
+    const layer = layers.find((candidate) => candidate.every(
+      ({ packageId }) => packageId !== selection.packageId,
+    ));
+    if (layer === undefined) layers.push([selection]);
+    else layer.push(selection);
+  }
+  if (layers.length <= 1) return hydrateExactReleaseDocumentClosureV1(input);
+  const sources = await Promise.all(layers.map((selections) => (
+    hydrateExactReleaseDocumentClosureV1({
+      index: input.index,
+      selections,
+      documents: input.documents.filter((document) => selections.some(
+        ({ packageId, version }) => (
+          packageId === document.packageId && version === document.version
+        ),
+      )),
+    })
+  )));
+  return composeHydratedReleaseDocumentEvidenceV1({
+    sources,
+    selections: input.selections,
+  });
+}
+
 type WorkshopPreviewFirstCardMergeContextV1 = Readonly<{
   index: VerifiedPinnedRegistryIndexV1;
   snapshot: LocalSnapshotV1;
@@ -1090,6 +1124,7 @@ export class WorkshopPreviewWorkerRuntime {
         pending.mutation.intent,
       );
     }
+    this.#addPhysicalPackageContent();
     this.#synchronizePackageContentFromProposal();
     // Undo stacks record only commits that changed visible state: a
     // deterministic re-solve (e.g. repair reproducing the same result from
@@ -1128,11 +1163,11 @@ export class WorkshopPreviewWorkerRuntime {
       packageId: string;
       version: string;
     }>>();
-    for (const [packageId, version] of this.#actualReleases) {
-      selections.set(localPreviewPackageContentKeyV1(packageId, version), {
-        packageId,
-        version,
-      });
+    for (const selection of this.#actualEvidenceSelections()) {
+      selections.set(
+        localPreviewPackageContentKeyV1(selection.packageId, selection.version),
+        selection,
+      );
     }
     for (const selection of targetSelections) {
       selections.set(
@@ -1233,9 +1268,10 @@ export class WorkshopPreviewWorkerRuntime {
     if (!this.#snapshot || !this.#binding || !this.#recognition) {
       throw new CardAnalysisError();
     }
-    const selections = [...this.#actualReleases]
-      .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
-      .map(([packageId, version]) => Object.freeze({ packageId, version }));
+    const selections = [...this.#actualEvidenceSelections()].sort((left, right) => (
+      compareUtf16CodeUnits(left.packageId, right.packageId)
+        || compareUtf16CodeUnits(left.version, right.version)
+    ));
     return this.#prepareReleaseDocumentSelections(
       request,
       selections,
@@ -1334,7 +1370,7 @@ export class WorkshopPreviewWorkerRuntime {
         bytes: document.bytes,
       });
     });
-    const closure = await hydrateExactReleaseDocumentClosureV1({
+    const closure = await hydrateReleaseDocumentLayers({
       index: pending.registry.index,
       selections: pending.selections,
       documents,
@@ -1420,23 +1456,70 @@ export class WorkshopPreviewWorkerRuntime {
       this.#undo.length = 0;
     }
     this.#packageContent.clear();
+    this.#addPhysicalPackageContent();
+  }
+
+  /**
+   * Opens a body workspace for each hydrated release that is physically
+   * present. A proposal can hydrate such a release after the actual lane, so
+   * commits add missing workspaces without replacing edited ones.
+   */
+  #addPhysicalPackageContent(): void {
+    if (!this.#snapshot || !this.#recognition) return;
     for (const release of this.#evidenceClosure?.releases ?? []) {
+      const key = localPreviewPackageContentKeyV1(release.packageId, release.version);
+      if (this.#packageContent.has(key)) continue;
       const recognition = this.#recognition.releases.find((candidate) => (
         candidate.packageId === release.packageId
         && candidate.version === release.version
         && candidate.status === release.availability
       ));
       if (!recognition) continue;
-      const content = createLocalPreviewPackageContentStateV1({
+      this.#packageContent.set(key, createLocalPreviewPackageContentStateV1({
         snapshot: this.#snapshot,
         recognition,
         release,
-      });
-      this.#packageContent.set(localPreviewPackageContentKeyV1(
-        content.packageId,
-        content.version,
-      ), content);
+      }));
     }
+  }
+
+  /**
+   * The actual lane covers each Ledger release plus any recognized physical
+   * release of a Ledger package at another version. A partial apply can leave
+   * physical content ahead of the Ledger, and source planning must verify it.
+   */
+  #actualEvidenceSelections(): readonly Readonly<{
+    packageId: string;
+    version: string;
+  }>[] {
+    const selections = new Map<string, Readonly<{
+      packageId: string;
+      version: string;
+    }>>();
+    for (const [packageId, version] of this.#actualReleases) {
+      selections.set(
+        localPreviewPackageContentKeyV1(packageId, version),
+        Object.freeze({ packageId, version }),
+      );
+    }
+    const ledgerPackageIds = new Set(
+      this.#snapshot?.tavern?.installation?.packages.map(
+        ({ packageId }) => packageId,
+      ) ?? [],
+    );
+    for (const release of this.#recognition?.releases ?? []) {
+      if (
+        release.status !== 'available'
+        || !ledgerPackageIds.has(release.packageId)
+      ) {
+        continue;
+      }
+      selections.set(
+        localPreviewPackageContentKeyV1(release.packageId, release.version),
+        Object.freeze({ packageId: release.packageId, version: release.version }),
+      );
+    }
+    return [...selections.values()];
   }
 
   #expireIfNecessary(emit: boolean): void {
