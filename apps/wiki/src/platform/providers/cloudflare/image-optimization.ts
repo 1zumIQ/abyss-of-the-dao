@@ -7,6 +7,7 @@ import {
 } from '@daoyuan/monitoring/failure-phase';
 
 import { parseAssetOriginConfig } from '@/platform/assets/config';
+import { contentLengthExceedsLimit, readBoundedRequestBody } from '@/platform/http';
 import { logWikiServerFailure } from '@/platform/observability/server-failure';
 import {
   buildCloudflareWikiImageUrl,
@@ -22,6 +23,10 @@ import { wikiResponseHeaders } from '../response-headers';
 const IMAGE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const IMAGE_CDN_CACHE_CONTROL = 'public, s-maxage=31536000, immutable';
 const IMAGE_CONTENT_SECURITY_POLICY = "script-src 'none'; frame-src 'none'; sandbox;";
+// Catalog sources are well under 1 MiB; the bound keeps a buffered source far below isolate memory.
+const MAX_SOURCE_BYTES = 20 * 1024 * 1024;
+// Healthy source reads finish in about a second; a stalled body fails fast instead of holding the request.
+const SOURCE_DEADLINE_MS = 10_000;
 
 type ImageTransformation = Readonly<{
   response(): Response;
@@ -117,14 +122,31 @@ export function resolveWikiImageOptimizationRequest(
   return parseImageRequest(url) ?? errorResponse(400, 'Invalid image request');
 }
 
-function upstreamImageRequest(assetOrigin: string, assetPath: string): Request {
+function upstreamImageRequest(assetOrigin: string, assetPath: string, signal: AbortSignal): Request {
   return new Request(new URL(assetPath, assetOrigin), {
     method: 'GET',
     headers: {
       Accept: 'image/avif,image/webp,image/*',
     },
     redirect: 'manual',
+    signal,
   });
+}
+
+/**
+ * Reads the complete source before it reaches Images. The binding otherwise pipes the live
+ * source stream into its upload, so a stalled or dropped source connection surfaces only as a
+ * late transform failure (9504 download timeout or a lost connection).
+ */
+async function readImageSource(source: Response): Promise<Uint8Array<ArrayBuffer>> {
+  if (contentLengthExceedsLimit(source.headers.get('Content-Length'), MAX_SOURCE_BYTES)) {
+    await source.body?.cancel();
+    throw new Error(`Image source exceeds ${MAX_SOURCE_BYTES} bytes`);
+  }
+  const bytes = await readBoundedRequestBody(source, MAX_SOURCE_BYTES);
+  if (bytes === 'too-large') throw new Error(`Image source exceeds ${MAX_SOURCE_BYTES} bytes`);
+  if (bytes === null) throw new Error('Image source is empty');
+  return bytes;
 }
 
 function optimizedImageResponse(response: Response): Response {
@@ -142,7 +164,7 @@ function optimizedImageResponse(response: Response): Response {
   });
 }
 
-type ImageFailureStage = 'source_response' | 'transform' | 'transform_response';
+type ImageFailureStage = 'source' | 'source_response' | 'transform' | 'transform_response';
 
 /** Image pipeline failure with its source asset, provider status and original exception. */
 function logImageFailure(
@@ -184,10 +206,15 @@ export async function handleWikiImageOptimization(
   );
   if (!assetOrigin) return errorResponse(503, 'Image origin unavailable');
 
+  let stage: ImageFailureStage = 'source';
+  const sourceDeadline = new AbortController();
+  const sourceTimer = setTimeout(() => {
+    sourceDeadline.abort(new DOMException(`Image source exceeded ${SOURCE_DEADLINE_MS} ms`, 'TimeoutError'));
+  }, SOURCE_DEADLINE_MS);
   try {
     // The platform traces the source subrequest; its rejection is the source stage.
     const source = await runFailurePhase('wiki.image.source_fetch', () => (
-      fetch(upstreamImageRequest(assetOrigin, imageRequest.assetPath))
+      fetch(upstreamImageRequest(assetOrigin, imageRequest.assetPath, sourceDeadline.signal))
     ));
     const sourceType = source.headers.get('Content-Type')?.split(';', 1)[0]?.trim();
     if (source.status !== 200 || !source.body || !sourceType?.startsWith('image/')) {
@@ -197,9 +224,11 @@ export async function handleWikiImageOptimization(
       return errorResponse(source.status === 404 ? 404 : 502, 'Image source unavailable');
     }
 
-    const body = source.body;
+    const sourceBytes = await runFailurePhase('wiki.image.source_body', () => readImageSource(source));
+    clearTimeout(sourceTimer);
+    stage = 'transform';
     const transformed = await runFailurePhase('wiki.image.transform', () => environment.IMAGES
-      .input(body)
+      .input(new Blob([sourceBytes]).stream())
       .transform({
         width: imageRequest.width,
         fit: 'scale-down',
@@ -217,7 +246,9 @@ export async function handleWikiImageOptimization(
     }
     return optimizedImageResponse(response);
   } catch (error) {
-    logImageFailure('transform', imageRequest, { error });
-    return errorResponse(502, 'Image transformation failed');
+    logImageFailure(stage, imageRequest, { error });
+    return errorResponse(502, stage === 'source' ? 'Image source unavailable' : 'Image transformation failed');
+  } finally {
+    clearTimeout(sourceTimer);
   }
 }
