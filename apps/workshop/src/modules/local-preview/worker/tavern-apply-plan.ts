@@ -959,19 +959,37 @@ function createSourcePackages(
       }
       // The Controller admits a Regex the Ledger does not record only as
       // exactly signed orphan content, so the source carries its evidence.
-      if (
-        localPreviewUnrecordedLedgerRegexEntryIdsV1(input.snapshot, recognized)
-          .size > 0
-      ) {
+      const unrecorded = localPreviewUnrecordedLedgerRegexEntryIdsV1(
+        input.snapshot,
+        recognized,
+      );
+      if (unrecorded.size > 0) {
         const key = workshopTavernReleaseCoordinateKeyV1(
           release.packageId,
           release.version,
         );
-        if (!documents.has(key)) {
-          packageRejection(
+        const hydrated = documents.get(key);
+        if (hydrated === undefined) {
+          return packageRejection(
             'unrecorded-regex-evidence-missing',
             'Workshop Tavern unrecorded Regex evidence is missing',
             release.packageId,
+          );
+        }
+        // An edited body would fail that match at prepare, so reject it here.
+        const edited = createLocalPreviewPackageContentStateV1({
+          snapshot: input.snapshot,
+          recognition: recognized,
+          release: hydrated,
+        }).entries.find(({ entryId, actual }) => (
+          unrecorded.has(entryId) && actual.contentStatus !== 'exact'
+        ));
+        if (edited !== undefined) {
+          return packageRejection(
+            'unrecorded-regex-not-signed',
+            'Workshop Tavern unrecorded Regex does not match its signed release',
+            release.packageId,
+            edited.entryId,
           );
         }
         evidenceKeys.add(key);
