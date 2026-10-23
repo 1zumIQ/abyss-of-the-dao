@@ -1,19 +1,20 @@
-import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-
 import type { WorkshopDymodRegexEntryV1 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
-import { projectWorkshopDymodRegexToTavernV2 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import {
-  formatWorkshopManagedEntryMarkerV1,
   isWorkshopTavernPlanReleaseExactV1,
-  workshopTavernObservedRegexSchemaV1,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernPlanReleaseV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
+import {
+  formatWorkshopTavernSignedEntryMarkerV1,
+  matchesWorkshopTavernSignedMarkerRegexV1,
+  type WorkshopTavernSignedMarkerPackageV1,
+} from './marker-source';
+
 /** The signed release material a stand-in Regex must match. */
 export type WorkshopTavernSignedRegexEvidenceV1 = Readonly<{
   release: WorkshopTavernPlanReleaseV1;
-  package: Readonly<{ displayName: string; type: 'dlc' | 'mod' }>;
+  package: WorkshopTavernSignedMarkerPackageV1;
   /** The signed entry with the Ledger entry's ID, if the release has one. */
   entry:
     | Readonly<{ kind: 'regex'; content: WorkshopDymodRegexEntryV1 }>
@@ -53,28 +54,6 @@ export type WorkshopTavernUnrecordedLedgerRegexResultV1 =
     reason: WorkshopTavernUnrecordedLedgerRegexRejectionV1;
   }>;
 
-/**
- * Whether a captured Regex is exactly the signed Regex written under a
- * marker: same name, signed body, with its own ID and switch.
- */
-export function matchesWorkshopTavernSignedMarkerRegexV1(
-  candidate: WorkshopTavernObservedRegexV1,
-  marker: string,
-  signed: WorkshopDymodRegexEntryV1,
-): boolean {
-  return canonicalJsonEquals(
-    candidate,
-    workshopTavernObservedRegexSchemaV1.parse({
-      ...projectWorkshopDymodRegexToTavernV2(
-        signed,
-        marker,
-        candidate.id,
-        candidate.enabled,
-      ),
-    }),
-  );
-}
-
 function rejected(
   reason: WorkshopTavernUnrecordedLedgerRegexRejectionV1,
 ): WorkshopTavernUnrecordedLedgerRegexResultV1 {
@@ -99,14 +78,11 @@ export function resolveWorkshopTavernUnrecordedLedgerRegexV1(
     return rejected('signed-release-mismatch');
   }
   if (signed.entry?.kind !== 'regex') return rejected('signed-regex-unavailable');
-  const marker = formatWorkshopManagedEntryMarkerV1({
-    title: signed.package.displayName,
-    packageType: signed.package.type,
-    packageId: input.release.packageId,
-    version: input.release.version,
-    artifactSha256Prefix: input.release.artifactSha256.slice(0, 16),
-    entryId: input.entryId,
-  });
+  const marker = formatWorkshopTavernSignedEntryMarkerV1(
+    input.release,
+    signed.package,
+    input.entryId,
+  );
   const matches = input.observedRegexes.filter(
     ({ scriptName }) => scriptName === marker,
   );
