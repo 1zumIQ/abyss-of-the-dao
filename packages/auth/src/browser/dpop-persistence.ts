@@ -486,7 +486,7 @@ export function createDefaultDpopStoragePort(
   const crypto = options.crypto;
   return Object.freeze({
     isSupported: () => isSupported(factory, crypto),
-    async read() {
+    async read(): ReturnType<AuthDpopStoragePort['read']> {
       if (!factory || !crypto || !isSupported(factory, crypto)) {
         return storageFailure();
       }

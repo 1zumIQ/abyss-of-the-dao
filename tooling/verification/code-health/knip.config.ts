@@ -51,8 +51,9 @@ const config: KnipConfig = {
         'src/shared/testing/{font-inline-bytes,png-inline-data-url}.ts',
       ],
       // The shared PostCSS config names its plugin as a string, which
-      // postcss-load-config resolves from this app.
-      ignoreDependencies: ['@tailwindcss/postcss', 'postcss'],
+      // postcss-load-config resolves from this app. tsrs is invoked
+      // inside the run-parallel command strings below.
+      ignoreDependencies: ['@tailwindcss/postcss', 'postcss', 'tsrs'],
       // Typecheck passes these through run-parallel, which Knip cannot read.
       typescript: { config: ['tsconfig*.json'] },
     },
@@ -68,6 +69,7 @@ const config: KnipConfig = {
       ],
       ignore: ['generated/**'],
       // Typecheck passes these through run-parallel, which Knip cannot read.
+      ignoreDependencies: ['tsrs'],
       typescript: { config: ['tsconfig*.json'] },
     },
     'e2e': {

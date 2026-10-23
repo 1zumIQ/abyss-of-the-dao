@@ -11,9 +11,10 @@ its original language.
 [Check IP](https://check-ip.mayuworld.com)
 
 The repository uses pnpm workspaces, one lockfile and Turborepo. Cloudflare is
-the default development, build and verification target; explicit Vercel commands
-support the retained Wiki, Scripts and Check IP Vercel runtimes. Workshop runs
-only on Cloudflare.
+the default development, build and verification target. Vercel deployments and
+the legacy `dev`/`main` branch workflow are pending retirement. Their existing
+commands and configuration remain temporarily available; routine changes are
+verified against Cloudflare. Workshop runs only on Cloudflare.
 
 ## Repository structure
 
@@ -150,6 +151,12 @@ pnpm validate:catalog-versions
 pnpm peers check
 ```
 
+The existing `typecheck` commands use the native tsrs checker. The JavaScript
+`typescript` package remains available to ESLint, Vue, Next.js and repository
+tooling. See
+[native typechecking](./docs/development/native-typechecking.md) for the
+compatibility choices and measured performance.
+
 `pnpm validate:unused` runs Knip across the workspace graph and fails on unused
 files, exports, types, dependencies and catalog entries; `pnpm check` runs it
 with the other static checks.
@@ -181,8 +188,9 @@ Setting `DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH` selects the uncached
 external-fixture task, including when that file changes in place. Set
 `TURBO_FORCE=true` to rerun every stage.
 
-Vercel build and artifact checks are opt-in. Set `DAOYUAN_VERIFY_VERCEL=true`
-in the repository root `.env.local` to append them to local verification;
+Vercel build and artifact checks are retained for explicitly requested legacy
+work during retirement; do not add them to routine change acceptance. Set
+`DAOYUAN_VERIFY_VERCEL=true` in the repository root `.env.local` to append them to local verification;
 missing values and values other than `true` leave them disabled. Shell values
 override the file, including `false`. Only this switch is read from the root
 file; unrelated variables are not exported to application commands.
@@ -194,10 +202,10 @@ pnpm verify:vercel                         # Explicit Vercel build/artifact chec
 pnpm build:vercel                          # Explicit Vercel build only
 ```
 
-Explicit Vercel commands always run regardless of the switch. Enable Vercel
-verification when validating that target or preparing a Vercel release. This
-local preference does not change remote deployment configuration. Pushes,
-releases, remote writes and paid operations require explicit authorization.
+Explicit Vercel commands always run regardless of the switch. Run them only
+when legacy Vercel work is explicitly requested. This local preference does
+not change remote deployment configuration. Pushes, releases, remote writes
+and paid operations require explicit authorization.
 
 ## Agent-friendly Markdown
 
@@ -258,9 +266,10 @@ according to their watch paths. GitHub's default branch and Cloudflare's
 deployment branches are configured independently.
 
 Resolve live deployment topology from checked-in architecture/configuration
-and provider readback before acting. Historical Vercel auto-builds only `dev`;
-all three app configs disable `main` automatic Production deployment without
-stopping existing releases.
+and provider readback before acting. The Vercel deployment path and its legacy
+`dev`/`main` branch workflow are pending retirement. Retained app configuration
+allows only `dev` automatic Preview builds and disables `main` automatic
+Production deployment; this does not establish live branch or deployment state.
 
 ## Documentation
 

@@ -8,7 +8,7 @@
     "test:auth-cookie-flow": "playwright test --config auth/cookie-flow.playwright.config.ts",
     "test:auth-dpop-flow": "playwright test --config auth/dpop.playwright.config.ts",
     "test:auth-cookie-flow:serve": "tsx fixtures/cookie-auth-server.ts",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
     "lint": "eslint . ../playwright.config.ts --max-warnings=0"
   },
   "devDependencies": {
@@ -24,6 +24,7 @@
     "postcss": "catalog:",
     "sharp": "catalog:",
     "tsx": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:",
     "vinext": "catalog:"
   }

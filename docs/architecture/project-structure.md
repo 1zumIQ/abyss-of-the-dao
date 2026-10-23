@@ -212,7 +212,14 @@ Root deployment dry-runs include `deploy:wiki:check:preview|production` and `dep
 
 ## 11. Historical Vercel control plane
 
-Wiki, Scripts, and Check IP roots remain independent Vercel project roots; Workshop no longer has a Vercel build or `vercel.json`. Each `vercel.json` denies unmatched branches (`"**": false`), permits only `dev` automatic Preview, and disables `main` Production; minimatch-aware tests cover nested branches. This stops future Git deployments without stopping existing runtime/Cron behavior. Restoring any project requires completed quality gates and explicit release authorization.
+Status: pending retirement. Vercel deployments and the legacy `dev`/`main`
+branch workflow are no longer targets for routine development or acceptance.
+Retained configuration documents the old path; live branches and deployments
+must be checked separately when carrying out an explicitly requested retirement.
+The active Cloudflare branches remain `dev-cf` for integration/Preview and
+`main-cf` for Production releases.
+
+Wiki, Scripts, and Check IP roots remain independent Vercel project roots; Workshop no longer has a Vercel build or `vercel.json`. Each `vercel.json` denies unmatched branches (`"**": false`), permits only `dev` automatic Preview, and disables `main` Production; minimatch-aware tests cover nested branches. These settings retain legacy `dev` Preview builds while blocking automatic Production and unrelated branches; they do not stop existing runtime/Cron behavior. Restoring any project requires completed quality gates and explicit release authorization.
 
 Current Cloudflare maintenance uses separate asset expiry, asset GC, publication cleanup, and Registry metadata queues. Two-hour Cron repairs pending outbox/scheduled reconciliation; ten-minute Workflow recovery handles expired stopped execution under fence/cooldown/attempt caps. Local config never proves remote Queue/hook/Registry availability.
 
@@ -222,7 +229,7 @@ Vitest tests colocate by workspace with explicit imports/cleanup and owned setup
 
 `verify:local` runs production audit, full checks, database/schema/current-lineage, Resolver drift, focused navigation, Cloudflare builds with emitted-graph constraints, and Cloudflare HTTP/production browser flows. The HTTP and public browser regressions share a freshly built Cloudflare fixture and signed Registry data in isolated local storage.
 
-Vercel build and fresh Next graph/trace assertions for Wiki, Scripts, and Check IP are appended only when `DAOYUAN_VERIFY_VERCEL` is exactly `true`. The optional runner reads this switch from the root `.env.local`, with the parent process taking precedence, and does not export other root-file values. The switch controls scheduling outside Turbo and does not change artifact cache identity.
+Vercel verification is retained only for explicitly requested legacy work during retirement. Its build and fresh Next graph/trace assertions for Wiki, Scripts, and Check IP are appended only when `DAOYUAN_VERIFY_VERCEL` is exactly `true`. The optional runner reads this switch from the root `.env.local`, with the parent process taking precedence, and does not export other root-file values. The switch controls scheduling outside Turbo and does not change artifact cache identity.
 
 Cloudflare build plugins join route client-boundary reachability with emitted chunks and their static imports; dynamic imports remain deferred. Next per-function trace checks stay in the optional Vercel stage. Explicit `build:vercel`, `verify:vercel`, and existing Vercel development/deployment commands always run regardless of this preference. Pre-push waits for final exit status. The GitHub `Check` workflow runs `pnpm check` for pull requests to `dev-cf` on the repository's self-hosted runner, with the Turbo cache, pnpm store, and Cargo registry kept on the runner's disk instead of `actions/cache` ([ADR](../decisions/2026-10-20-github-check-workflow.md)); full local verification remains in pre-push. Workers Builds is an independent deployment control plane.
 
