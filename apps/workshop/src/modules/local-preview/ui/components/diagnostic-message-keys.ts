@@ -231,6 +231,10 @@ const localPreviewDiagnosticMessageKeys = {
     title: "cannot_save_to_sillytavern_yet",
     description: "some_workshop_content_in_sillytavern_could_not_be_verified_so_saving_i",
   },
+  TAVERN_APPLY_PLAN_INVALID: {
+    title: "cannot_build_the_sillytavern_save_plan",
+    description: "a_check_on_the_current_sillytavern_content_rejected_the_save_plan",
+  },
 } as const satisfies Record<LocalPreviewVerdictDiagnosticCode, Readonly<{ title: GraphMessageKey; description: GraphMessageKey }>>;
 
 const locatorTitleMessageKeys = {
@@ -309,6 +313,19 @@ export function localPreviewDiagnosticDetailText(
       return t('diagnostic.detail.runtime', {
         version: value(detail.version),
         range: value(detail.versionRange),
+      });
+    case 'tavern-apply-rejection':
+      return t('diagnostic.detail.tavernApplyRejection', {
+        reason: t(`diagnostic.detail.tavernApplyReason.${detail.reason}`),
+        code: detail.code,
+        subject: detail.packageId === null
+          ? ''
+          : detail.entryId === null
+            ? t('diagnostic.detail.tavernApplyPackage', { packageId: detail.packageId })
+            : t('diagnostic.detail.tavernApplyEntry', {
+              packageId: detail.packageId,
+              entryId: detail.entryId,
+            }),
       });
   }
 }

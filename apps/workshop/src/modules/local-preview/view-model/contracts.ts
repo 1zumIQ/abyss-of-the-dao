@@ -8,6 +8,9 @@ import {
   localPreviewResolutionDiagnosticCodes,
   localPreviewVerdictDiagnosticEffectV1,
 } from '@/modules/local-preview/domain';
+import {
+  workshopTavernApplyPlanFailureReasonsV1,
+} from '@/modules/local-preview/domain/tavern-apply-rejection';
 
 import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './diagnostic-overlay';
 import { localPreviewOwnershipReasonsV1 } from './diagnostic-subjects';
@@ -775,6 +778,13 @@ const diagnosticDetailSchema = z.discriminatedUnion('kind', [
     kind: z.literal('runtime'),
     version: diagnosticDetailValueSchema,
     versionRange: diagnosticDetailValueSchema,
+  }),
+  z.object({
+    kind: z.literal('tavern-apply-rejection'),
+    reason: z.enum(workshopTavernApplyPlanFailureReasonsV1),
+    code: diagnosticDetailValueSchema,
+    packageId: diagnosticDetailValueSchema.nullable(),
+    entryId: diagnosticDetailValueSchema.nullable(),
   }),
 ]);
 

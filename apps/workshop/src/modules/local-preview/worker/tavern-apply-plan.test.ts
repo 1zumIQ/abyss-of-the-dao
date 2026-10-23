@@ -2119,7 +2119,10 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     expect(result.plan.target.packages[0]!.entries.map(({ body }) => body.mode)).toEqual(modes);
     expect(result.releaseDocuments).toHaveLength(1);
     expect(() => createWorkshopTavernApplyPlanDraft({ ...input, evidenceClosure: completeClosure() }))
-      .toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+      .toThrow(expect.objectContaining({
+        reason: 'retained-package-evidence-unavailable',
+        subject: { packageId: BODY_PACKAGE_ID, entryId: null },
+      }));
   });
 
   it('rejects recovery without the capture proof or with a changed surviving Regex identity', () => {
@@ -2129,18 +2132,40 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     const input = { ...scenario.input,
       packageContent: new Map([[`${BODY_PACKAGE_ID}\u0000${BODY_VERSION}`, scenario.packageContent]]),
     };
-    for (const changedTavern of [
-      { ...tavern, diagnostics: [] },
-      { ...tavern, installation: { ...installation, packages: installation.packages.map(pkg => ({
+    for (const [changedTavern, reason, entryId] of [
+      [{ ...tavern, diagnostics: [] }, 'physical-inventory-not-recoverable', null],
+      [{ ...tavern, installation: { ...installation, packages: installation.packages.map(pkg => ({
         ...pkg, entries: pkg.entries.map(entry => entry.kind === 'regex'
           ? { ...entry, regexId: '01890d57-02d8-4cc1-98a1-123456789399' }
           : entry),
-      })) } },
-    ]) {
+      })) } }, 'preserved-regex-id-mismatch', BODY_REGEX_ENTRY_ID],
+    ] as const) {
       expect(() => createWorkshopTavernApplyPlanDraft({ ...input,
         snapshot: { ...input.snapshot, tavern: changedTavern },
-      })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+      })).toThrow(expect.objectContaining({
+        reason,
+        subject: { packageId: BODY_PACKAGE_ID, entryId },
+      }));
     }
+  });
+
+  it('rejects a Ledger release whose ReleaseDocument differs from the Registry', () => {
+    const scenario = bodyPlanScenario();
+    const tavern = scenario.input.snapshot.tavern!;
+    const installation = tavern.installation!;
+    const snapshot = { ...scenario.input.snapshot, tavern: { ...tavern, installation: {
+      ...installation,
+      packages: installation.packages.map(pkg => ({ ...pkg, releaseDocumentSha256: 'f'.repeat(64) })),
+    } } };
+
+    expect(() => createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      snapshot,
+      packageContent: new Map([[`${BODY_PACKAGE_ID}\u0000${BODY_VERSION}`, scenario.packageContent]]),
+    })).toThrow(expect.objectContaining({
+      reason: 'release-identity-conflict',
+      subject: { packageId: BODY_PACKAGE_ID, entryId: null },
+    }));
   });
 
   it.each(['extra', 'wrong-kind'] as const)(
@@ -2170,7 +2195,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         } },
       };
       expect(() => createWorkshopTavernApplyPlanDraft({ ...scenario.input, snapshot }))
-        .toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+        .toThrow(expect.objectContaining({ reason: 'installed-inventory-mismatch' }));
     },
   );
 
@@ -2331,7 +2356,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     expect(() => createWorkshopTavernApplyPlanDraft({
       ...scenario.input,
       evidenceClosure,
-    })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+    })).toThrow(expect.objectContaining({ reason: 'target-release-evidence-incomplete' }));
   });
 
   it('fails closed when a withdrawn Ledger package has only partial marker inventory', () => {
@@ -2391,7 +2416,10 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     expect(() => createWorkshopTavernApplyPlanDraft({
       ...scenario.input,
       packageContent: new Map(),
-    })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+    })).toThrow(expect.objectContaining({
+      reason: 'package-body-state-unavailable',
+      subject: { packageId: CHARACTER_PACKAGE_ID, entryId: null },
+    }));
   });
 
   it('fails closed when installed package body provenance has an incomplete entry closure', () => {
@@ -2407,7 +2435,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         `${BODY_PACKAGE_ID}\u0000${BODY_VERSION}`,
         incomplete,
       ]]),
-    })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+    })).toThrow(expect.objectContaining({ reason: 'package-body-intent-mismatch' }));
   });
 
   it('fails closed when preserve intent has an extra installed entry', async () => {
@@ -2435,7 +2463,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         `${CHARACTER_PACKAGE_ID}\u0000${CHARACTER_VERSION}`,
         entityPackageContentState(scenario.release),
       ]]),
-    })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+    })).toThrow(expect.objectContaining({ reason: 'installed-inventory-mismatch' }));
   });
 });
 const CORE_ID = 'daoyuan.core';
