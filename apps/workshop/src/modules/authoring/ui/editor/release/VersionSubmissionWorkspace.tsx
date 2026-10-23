@@ -9,7 +9,7 @@ import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 import { getWorkshopAuthoringFailureDetails, type WorkshopAuthoringFailureDetails } from '../../failures';
 import { Badge } from '@daoyuan/ui/badge';
-import { severityBadgeVariant } from '@/modules/shell/static-ui';
+import { severityBadgeVariant, workflowStageBadgeVariant } from '@/modules/shell/static-ui';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { Button } from '@daoyuan/ui/button';
 import { Trash2 } from 'lucide-react';
@@ -25,6 +25,7 @@ import {
   NavigationLink,
 } from '@/modules/shell/ui/NavigationLink';
 import { HelpHint } from '@/modules/shell/ui/HelpHint';
+import { SectionHead } from '@/modules/shell/ui/SectionHead';
 import {
   workshopDataInvalidations,
   WorkshopDataError,
@@ -107,6 +108,19 @@ function validationStatus(
   return isAuthoringValidationStale(validation, currentRevision)
     ? translate(messages, locale, "validationstatus.reportExpired")
     : validation.summary.gate === 'passed' ? translate(messages, locale, "validationstatus.validationPassed") : translate(messages, locale, "validationstatus.validationFailed");
+}
+
+// Running checks are info, a passed gate success, a failed gate destructive; a stale or
+// interrupted report needs attention.
+function validationBadgeVariant(
+  validation: AuthoringValidationView | null,
+  currentRevision: number,
+): 'outline' | 'info' | 'success' | 'warning' | 'destructive' {
+  if (!validation) return 'outline';
+  if (validation.status === 'queued' || validation.status === 'running') return 'info';
+  if (validation.status === 'failed') return 'warning';
+  if (validation.purpose === 'draft_gate' && isAuthoringValidationStale(validation, currentRevision)) return 'warning';
+  return validation.summary.gate === 'passed' ? 'success' : 'destructive';
 }
 
 function canSubmitValidation(
@@ -545,23 +559,20 @@ export function VersionSubmissionWorkspace({
   ) ?? (lastStep?.state === 'done' ? lastStep : null);
 
   return (
-    <div className="c-release">
-      <header className="c-release__head">
-        <div className="c-release__head-title">
-          <h2 id="release-title">{translateCopy("versionsubmissionworkspace.versionsAndSubmission")}</h2>
+    <div className="c-ed-section c-release">
+      <SectionHead
+        headingId="release-title"
+        title={translateCopy("versionsubmissionworkspace.versionsAndSubmission")}
+        titleExtras={(
           <HelpHint label={translateCopy("versionsubmissionworkspace.versionsAndSubmission")}>
             {translateCopy("versionsubmissionworkspace.submitForReviewAfterValidationPassesEditingIsDisabled")}</HelpHint>
-        </div>
-        {releaseNote ? (
-          <div className="c-release__head-meta">
-            <p className="c-release__head-note" role="note">{releaseNote}</p>
-          </div>
-        ) : null}
-      </header>
+        )}
+        meta={releaseNote ? <p className="c-workshop-notice" role="note">{releaseNote}</p> : undefined}
+      />
 
       <div className={`c-release__layout${showPackageActions ? '' : ' c-release__layout--solo'}`}>
         <ReleaseCard
-          badge={<Badge variant="outline">{WORKFLOW_STATUS_COPY[editor.stage]}</Badge>}
+          badge={<Badge variant={workflowStageBadgeVariant(editor.stage)}>{WORKFLOW_STATUS_COPY[editor.stage]}</Badge>}
           className="c-release-pipeline"
           title={translateCopy("versionsubmissionworkspace.publicationProgress")}
           titleId="release-pipeline-title"
@@ -588,7 +599,7 @@ export function VersionSubmissionWorkspace({
                 </p>
               ) : null}
               {editor.publication?.failure ? (
-                <p className="c-ed-note c-ed-note--warning c-release-pipeline__failure" role="alert">
+                <p className="c-workshop-notice c-release-pipeline__failure" data-tone="warning" role="alert">
                   {editor.publication.failure.safeMessage}
                 </p>
               ) : null}
@@ -660,7 +671,7 @@ export function VersionSubmissionWorkspace({
 
           <ReleaseCard
             badge={(
-              <Badge variant={submitReady ? 'default' : 'outline'}>
+              <Badge variant={validationBadgeVariant(validationState.validation, currentRevision)}>
                 {validationStatus(validationState.validation, currentRevision, locale)}
               </Badge>
             )}
@@ -707,7 +718,7 @@ export function VersionSubmissionWorkspace({
             {showValidationDetails ? (
               <div className="c-panel__body c-release-validation__body">
                 {pollFailure ? (
-                  <div className="c-ed-note c-ed-note--warning c-release-validation__poll" role="alert">
+                  <div className="c-workshop-notice c-release-validation__poll" data-tone="warning" role="alert">
                     <span>{translateCopy("versionsubmissionworkspace.validationStatusCouldNotBeRefreshedRepeatedly")}{pollFailure}</span>
                     <FailureDetails {...validationState.pollFailureDetails} operation="read_validation_run" />
                     <button
@@ -820,14 +831,14 @@ export function VersionSubmissionWorkspace({
           <div className="c-panel__body c-release-diff__body">
             <div className="c-release-diff__content">
               {!projectionSafe ? (
-                <p className="c-ed-note">
+                <p className="c-workshop-notice">
                   {translateCopy("versionsubmissionworkspace.saveToViewTheLatestDiff")}</p>
               ) : diffState.data ? (
                 <ReviewDiffCompact diff={diffState.data.diff} />
               ) : diffState.isLoading ? (
-                <p className="c-ed-note">{translateCopy("versionsubmissionworkspace.generatingVersionDiff")}</p>
+                <p className="c-workshop-notice">{translateCopy("versionsubmissionworkspace.generatingVersionDiff")}</p>
               ) : (
-                <p className="c-ed-note c-ed-note--warning">
+                <p className="c-workshop-notice" data-tone="warning">
                   {diffState.error instanceof WorkshopDataError
                     && (diffState.error.status === 404 || diffState.error.status === 422)
                     ? translateCopy("versionsubmissionworkspace.theDiffCouldNotBeGeneratedCheckTheDraft")

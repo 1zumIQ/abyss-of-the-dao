@@ -32,6 +32,7 @@ import {
   type RegistryTargetV1,
 } from '@/modules/registry/domain';
 import { HelpHint } from '@/modules/shell/ui/HelpHint';
+import { SectionHead } from '@/modules/shell/ui/SectionHead';
 
 import {
   getRelationsSection,
@@ -509,7 +510,7 @@ export function RelationsEditor({
             <strong>{targetLabel(selected)}</strong>
             <span className="c-mono">{selected.targetId}</span>
           </div>
-          <details className="c-relations-add__details">
+          <details className="c-ed-disclosure c-relations-add__details">
             <summary>{translateCopy("relationseditor.viewDaoyuanCoreDependencyPath")}</summary>
             <RegistryTargetCoreDependencyPath target={selected} />
           </details>
@@ -593,15 +594,16 @@ export function RelationsEditor({
   );
 
   return (
-    <div className="c-relations">
-      <header className="c-relations__head">
-        <div className="c-relations__title-row">
-          <h2 id="relations-title">{translateCopy("relationseditor.dependenciesAndConflicts")}</h2>
+    <div className="c-ed-section c-relations">
+      <SectionHead
+        headingId="relations-title"
+        title={translateCopy("relationseditor.dependenciesAndConflicts")}
+        titleExtras={(
           <HelpHint label={translateCopy("relationseditor.dependenciesAndConflicts")}>
             {translateCopy("relationseditor.dependenciesAreWorksOrComponentsThisWorkRequiresConflicts")}</HelpHint>
-        </div>
-        {!editable ? <p className="c-relations__description">{translateCopy("relationseditor.theCurrentDraftIsReadOnlyAndCannotBe")}</p> : null}
-      </header>
+        )}
+        description={!editable ? translateCopy("relationseditor.theCurrentDraftIsReadOnlyAndCannotBe") : undefined}
+      />
 
       <div className="c-relations__layout">
         <div className="c-relations__lists">

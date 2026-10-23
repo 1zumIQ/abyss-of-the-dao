@@ -12,7 +12,7 @@ where each decision lives and the conventions new pages follow.
 | Tailwind utility names for those tokens (`bg-success`, `text-sm`, `rounded-md`, `dark:`) | `packages/ui/src/styles/tailwind-theme.css` |
 | Control geometry and variants (Button, Input, Select, Badge, Dialog) | `packages/ui/src/components/*` |
 | Segmented controls (text, icon and scope switches) | `packages/ui/src/styles/segmented.css` |
-| Workshop page frame, headers, panels, rows, notices, feedback and pagination | `apps/workshop/src/modules/shell/ui/primitives.css` and `modules/shell/{static-ui,ui}` |
+| Workshop page frame, headers, panels, rows, notices, feedback, drop targets and pagination | `apps/workshop/src/modules/shell/ui/primitives.css` and `modules/shell/{static-ui,ui}` |
 | Task-specific layout (dashboard table, review diff, editor panes) | The owning module's stylesheet |
 
 Both apps import `@daoyuan/ui/tailwind-theme.css` and `@daoyuan/ui/tokens.css`, so a
@@ -74,9 +74,9 @@ Badges, notices and feedback text use one tone per meaning:
 Neutral badges (`secondary`, `outline`) carry a gold hairline and status badges a border in
 their own tone, matching the Wiki's tag chips.
 
-Workshop's `modules/shell/ui/badge-tones.ts` maps recurring facts (package type,
-availability, finding severity) to these variants; use it instead of choosing a variant
-per page.
+Workshop's `modules/shell/static-ui/badge-tones.ts` maps recurring facts (package type,
+workflow stage, availability, finding severity) to these variants; use it instead of
+choosing a variant per page.
 
 ## Workshop page anatomy
 
@@ -95,6 +95,25 @@ per page.
   `c-button`, `c-input` and `c-badge` are their server-safe twins with the same geometry and
   variants.
 
+## Draft editor
+
+The draft editor is a workspace, not a page: a sticky sidebar for the draft and its
+sections beside one section at a time. `modules/authoring/ui/editor/editor.css` owns its
+shared parts, and each section's stylesheet keeps only its own layout.
+
+- **Section frame:** every section root is `c-ed-section` (the 1rem rhythm) and opens with
+  `SectionHead`; help hints go in `titleExtras`, save feedback and counts in `actions`.
+- **Panels:** `c-panel` with one compact editor density (`--ed-panel-padding`); sections
+  do not set their own panel padding.
+- **Current item:** the current sidebar section and the selected row of any editor list
+  (entries, styles, opening presets) share gold text on `--gold-soft`, like the Workshop
+  menu and the Wiki's lore directory.
+- **Disclosures:** `<details class="c-ed-disclosure">` gives one chevron summary;
+  `c-ed-disclosure--boxed` frames a group that stands alone.
+- **Image drop targets:** `c-dropzone`, with `c-dropzone__icon` for the gold glyph.
+- **Findings beneath a field or file:** `FieldIssueList`, coloured by severity; findings
+  for a whole entry use `Notice`.
+
 ## Feedback states
 
 | State | Pattern |
@@ -103,7 +122,7 @@ per page.
 | Whole page empty | `c-empty` with title, description and actions |
 | Section empty | `c-empty-note` |
 | Explanation or callout | `c-workshop-notice` (`Notice` for icon, title and action) with `data-tone` |
-| Result of an action | `c-feedback-text` with `data-tone`, announced with `aria-live` or `role="alert"`; toasts for transient confirmations |
+| Result of an action | `c-feedback-text` with `data-tone` (`success`, `warning`, `error`), announced with `aria-live` or `role="alert"`; toasts for transient confirmations |
 | Route failure | `RouteError`; unavailable areas use `StatePanel` |
 
 ## Responsive and interaction rules
