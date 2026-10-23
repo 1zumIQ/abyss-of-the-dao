@@ -58,6 +58,26 @@
   font-weight: 600;
 }
 
+/* Mobile options take the shared mobile control height, and their hit area extends through the
+   track padding to the touch target floor. The track scrolls horizontally, which clips at its
+   padding edge, so the padding is exactly the extension. */
+@media (max-width: 40rem) {
+  .c-segmented {
+    padding: calc((var(--touch-target-min-size) - var(--control-block-size-mobile)) / 2);
+  }
+
+  .c-segmented__item {
+    position: relative;
+    min-height: var(--control-block-size-mobile);
+  }
+
+  .c-segmented__item::before {
+    position: absolute;
+    inset: calc((var(--control-block-size-mobile) - var(--touch-target-min-size)) / 2) 0;
+    content: "";
+  }
+}
+
 .c-segmented__item:focus-visible {
   outline: 0.125rem solid var(--ring);
   outline-offset: -0.125rem;
