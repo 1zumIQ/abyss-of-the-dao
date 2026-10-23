@@ -28,6 +28,7 @@ import {
   type DraftEntryV1,
 } from '@/modules/content/domain';
 import { HelpHint } from '@/modules/shell/ui/HelpHint';
+import { SectionHead } from '@/modules/shell/ui/SectionHead';
 
 import {
   moveByOffset,
@@ -558,37 +559,43 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       : translateCopy("entryworkspace.forExampleNorthernLegends");
 
   return (
-    <section ref={workspaceRef} className="c-entries" aria-labelledby="entries-title">
-      <header className="c-entries-head">
-        <div className="c-entries-head__copy">
-          <h2 id="entries-title">{translateCopy("entryworkspace.contentEntries")}</h2>
-          <Badge variant="outline">{entries.length}</Badge>
-          <HelpHint label={translateCopy("entryworkspace.contentEntries")}>
-            {translateCopy("entryworkspace.manageWorldbookCharacterAndRegexEntriesDragToReorder")}</HelpHint>
-        </div>
-        <div className="c-entries-head__actions">
-          <FeedbackStatus
-            className="c-entries-head__feedback"
-            label={operationError ? translateCopy("entryworkspace.entryActions") : notice?.kind === 'import' ? translateCopy("entryworkspace.importResults") : translateCopy("entryworkspace.entryActionResults")}
-            message={operationError ?? renderedNotice ?? saveMessage}
-            tone={operationError ? 'error' : entryListStale ? 'warning' : 'success'}
-          />
-          {!batchMode ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={orderingDisabled}
-              onClick={() => {
-                setMessage(null);
-                setNotice(null);
-                setImportOpen(true);
-              }}
-            >
-              {translateCopy("entryworkspace.importTavernJson")}</Button>
-          ) : null}
-        </div>
-      </header>
+    <section ref={workspaceRef} className="c-ed-section c-entries" aria-labelledby="entries-title">
+      <SectionHead
+        className="c-entries-head"
+        headingId="entries-title"
+        title={translateCopy("entryworkspace.contentEntries")}
+        titleExtras={(
+          <>
+            <Badge variant="outline">{entries.length}</Badge>
+            <HelpHint label={translateCopy("entryworkspace.contentEntries")}>
+              {translateCopy("entryworkspace.manageWorldbookCharacterAndRegexEntriesDragToReorder")}</HelpHint>
+          </>
+        )}
+        actions={(
+          <>
+            <FeedbackStatus
+              className="c-entries-head__feedback"
+              label={operationError ? translateCopy("entryworkspace.entryActions") : notice?.kind === 'import' ? translateCopy("entryworkspace.importResults") : translateCopy("entryworkspace.entryActionResults")}
+              message={operationError ?? renderedNotice ?? saveMessage}
+              tone={operationError ? 'error' : entryListStale ? 'warning' : 'success'}
+            />
+            {!batchMode ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={orderingDisabled}
+                onClick={() => {
+                  setMessage(null);
+                  setNotice(null);
+                  setImportOpen(true);
+                }}
+              >
+                {translateCopy("entryworkspace.importTavernJson")}</Button>
+            ) : null}
+          </>
+        )}
+      />
       <div className={cn('c-entries-layout', (selected || loading) && 'has-selection')}>
         <aside ref={browserRef} id="entry-browser" className="c-entries-browser c-panel" tabIndex={-1}>
           {!batchMode ? (

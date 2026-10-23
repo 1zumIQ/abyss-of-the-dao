@@ -206,7 +206,7 @@
   cursor: pointer;
   background: color-mix(in srgb, var(--bg, #0d100c) 95%, transparent);
   border: 1px solid var(--button-border, var(--mobile-shell-line));
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
   transition: color 160ms ease, border-color 160ms ease, transform 100ms ease;
   -webkit-tap-highlight-color: transparent;
 }
@@ -291,7 +291,7 @@
   padding-inline: 0.75rem;
   background: var(--mobile-shell-field);
   border: 1px solid var(--mobile-shell-line);
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
 }
 
 .c-mobile-topbar__search-field:focus-within {
@@ -339,7 +339,7 @@
   cursor: pointer;
   background: transparent;
   border: 0;
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -421,7 +421,7 @@
   -webkit-backdrop-filter: var(--mobile-shell-blur);
   backdrop-filter: var(--mobile-shell-blur);
   border: 0.0625rem solid color-mix(in srgb, var(--foreground) 9%, transparent);
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
   box-shadow: 0 0.375rem 1.25rem color-mix(in srgb, var(--shadow-color, #000) 20%, transparent);
 }
 
@@ -437,7 +437,7 @@
   padding-block: 0.375rem;
   color: var(--text-muted, #a89f8a);
   text-decoration: none;
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -646,7 +646,7 @@
   inline-size: 2.375rem;
   block-size: 1.4375rem;
   background: color-mix(in oklab, var(--text-muted, #a89f8a) 32%, transparent);
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
   transition: background-color 180ms ease;
 }
 

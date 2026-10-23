@@ -53,14 +53,14 @@ function CleanupRow({
   const translateCopy = useTranslations(messages);
   return (
     <div className="c-rowlist__row">
-      <div className="c-admin-row__main">
-        <div className="c-admin-row__title">
-          <h3 className="c-admin-row__name">{item.title}</h3>
+      <div className="c-rowlist__main">
+        <div className="c-rowlist__title">
+          <h3 className="c-rowlist__name">{item.title}</h3>
           <Badge variant={item.scheduling ? 'secondary' : 'destructive'}>
             {item.scheduling ? translateCopy("cleanupreprocessaction.scheduling") : translateCopy("cleanuprow.actionRequired")}
           </Badge>
         </div>
-        <p className="c-admin-row__id">
+        <p className="c-rowlist__id">
           {item.publisherLabel ? translateCopy("cleanuprow.publisher", { value1: String(item.publisherLabel) }) : translateCopy("cleanuprow.platformContentOrPublisherInformationIsUnavailable")}
         </p>
         <dl className="c-admin-facts">
@@ -98,7 +98,7 @@ function CleanupRow({
           ) : null}
         </dl>
       </div>
-      <div className="c-admin-row__actions">
+      <div className="c-rowlist__actions">
         <CleanupReprocessAction
           disabled={actionsDisabled}
           onReadModelChanged={onReadModelChanged}

@@ -47,7 +47,7 @@ export function PublicationOperations({
       </div>
       <div className="c-panel__body">
         {operations.items.length === 0 ? (
-          <p className="c-review-empty">{translateCopy("publicationoperations.noPublicationTasksNeedAttention")}</p>
+          <p className="c-empty-note">{translateCopy("publicationoperations.noPublicationTasksNeedAttention")}</p>
         ) : (
           <ul className="c-rowlist">
             {operations.items.map((operation) => {
@@ -59,17 +59,17 @@ export function PublicationOperations({
               );
               return (
                 <li className="c-rowlist__row" key={operation.releasePublicationId}>
-                  <div className="c-review-row__main">
-                    <div className="c-review-row__title">
+                  <div className="c-rowlist__main">
+                    <div className="c-rowlist__title">
                       <h3
-                        className="c-review-row__name"
+                        className="c-rowlist__name"
                         title={`${operation.packageId}@${operation.version}`}
                       >
                         {operation.packageId}@{operation.version}
                       </h3>
                       <Badge variant={presentation.variant}>{presentation.label}</Badge>
                     </div>
-                    <p className="c-review-row__id c-mono c-truncate">
+                    <p className="c-rowlist__id c-mono c-truncate">
                       {operation.releasePublicationId}
                     </p>
                     <p className="c-panel__meta" title={formatAbsoluteTime(operation.updatedAt, locale)}>
@@ -81,7 +81,7 @@ export function PublicationOperations({
                       />
                     ) : null}
                   </div>
-                  <div className="c-review-row__actions">
+                  <div className="c-rowlist__actions">
                     <NavigationLink
                       className="c-button c-button--outline"
                       href={reviewPublicationPagePath(operation.releasePublicationId)}

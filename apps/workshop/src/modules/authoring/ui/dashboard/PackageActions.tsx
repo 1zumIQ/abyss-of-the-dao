@@ -276,11 +276,11 @@ export function PackageActions({ item, disabled = false }: PackageActionsProps) 
           ) : null}
         </ActionMenu>
         {message ? (
-          <p className="c-dashboard-message c-dashboard-message--error" role="alert">{renderedMessage}</p>
+          <p className="c-feedback-text c-dashboard-message" data-tone="error" role="alert">{renderedMessage}</p>
         ) : null}
       </div>
       {rejection ? (
-        <div className="c-dashboard-rejection">
+        <div className="c-workshop-notice c-dashboard-rejection" data-tone="error">
           <div className="c-dashboard-rejection__head">
             <span className="c-dashboard-rejection__meta">
               {translateCopy("dashboardpackageactions.rejectedAt", { value1: formatRelativeTime(rejection.decidedAt, undefined, locale) })}
@@ -301,7 +301,7 @@ export function PackageActions({ item, disabled = false }: PackageActionsProps) 
           <WorkshopOverlayBody>
             <p className="c-dashboard-dialog__id c-mono c-faint">{translateCopy("dashboardpackageactions.packageIdentifier")}{item.packageId}</p>
             {deleteError ? (
-              <p className="c-dashboard-message c-dashboard-message--error" role="alert">
+              <p className="c-feedback-text c-dashboard-message" data-tone="error" role="alert">
                 {renderedDeleteError}
               </p>
             ) : null}

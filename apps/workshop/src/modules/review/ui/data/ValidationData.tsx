@@ -49,22 +49,22 @@ export function ValidationData({
       <div className="c-panel__head c-review-section__head">
         <h2 className="c-panel__title" id="review-validation-title">{translateCopy("reviewvalidationdata.validationReport")}</h2>
         <div className="c-review-section__badges">
-          <Badge variant={summary.gate === 'passed' ? 'secondary' : 'destructive'}>
+          <Badge variant={summary.gate === 'passed' ? 'success' : 'destructive'}>
             {summary.gate === 'passed' ? translateCopy("reviewvalidationdata.passed") : translateCopy("reviewvalidationdata.blocked")}
           </Badge>
-          {evidence.isStale ? <Badge variant="outline">{translateCopy("reviewvalidationdata.changedSinceSubmission")}</Badge> : null}
+          {evidence.isStale ? <Badge variant="warning">{translateCopy("reviewvalidationdata.changedSinceSubmission")}</Badge> : null}
         </div>
       </div>
 
       <div className="c-panel__body c-review-section__body">
         {evidence.isStale ? (
-          <p className="c-review-note c-review-note--warning">
+          <p className="c-workshop-notice" data-tone="warning">
             {evidence.staleReasons.length > 0
               ? `${translateCopy("reviewvalidationdata.sinceSubmission", { value1: evidence.staleReasons.map((reason) => staleReasonLabels[reason]).join(locale === 'zh' ? '、' : ', ') })} `
               : ''}
             {translateCopy("reviewvalidationdata.thisReportPreservesValidationResultsAtSubmissionApprovalAnd")}</p>
         ) : (
-          <p className="c-review-note">
+          <p className="c-workshop-notice" data-tone="neutral">
             {translateCopy("reviewvalidationdata.thisReportPreservesValidationResultsAtSubmissionApprovalAnd")}</p>
         )}
 
@@ -88,7 +88,7 @@ export function ValidationData({
         </dl>
 
         {validation.findingCount === 0 ? (
-          <p className="c-review-empty">{translateCopy("reviewvalidationdata.theReportHasNoValidationFindings")}</p>
+          <p className="c-empty-note">{translateCopy("reviewvalidationdata.theReportHasNoValidationFindings")}</p>
         ) : findings.error && !findings.page ? (
           <ShowcaseErrorNote onRetry={findings.reload} />
         ) : findings.page ? (

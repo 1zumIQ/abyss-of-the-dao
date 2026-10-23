@@ -28,7 +28,7 @@ export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '../workshop-character-
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION =
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION;
-export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 6 as const;
+export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 7 as const;
 export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 5 as const;
 /**
  * Historical environment metadata retained for existing consumers. Current
@@ -1861,6 +1861,50 @@ export const workshopTavernFailureDiagnosticSchemaV2 = z.strictObject({
   providerStatus: z.number().int().min(100).max(599).optional(),
 });
 
+/**
+ * Host v7 names each concrete target-materialization and final-readback
+ * rejection, the readback slot, and the affected package entry when known.
+ */
+export const workshopTavernFailureDiagnosticSchemaV3 = z.strictObject({
+  ...workshopTavernFailureDiagnosticSchemaV2.shape,
+  field: z.enum([
+    ...workshopTavernFailureDiagnosticSchemaV1.shape.field.unwrap().options,
+    'primary-worldbooks',
+    'snapshot-blocked',
+  ]).optional(),
+  reason: z.enum([
+    ...workshopTavernFailureDiagnosticSchemaV2.shape.reason.unwrap().options,
+    'target-worldbook-entry-not-writable',
+    'target-bindings-not-writable',
+    'regex-id-allocation-exhausted',
+    'worldbook-uid-exhausted',
+    'source-regex-ledger-mismatch',
+    'source-regex-ledger-id-absent',
+    'source-worldbook-ledger-mismatch',
+    'source-marker-package-unverified',
+    'source-marker-regex-mismatch',
+    'source-marker-worldbook-mismatch',
+    'source-marker-kind-mismatch',
+    'source-marker-regex-uncovered',
+    'source-marker-worldbook-uncovered',
+    'preserved-regex-unavailable',
+    'preserved-worldbook-unavailable',
+    'preserved-regex-ledger-mismatch',
+    'target-regex-id-unavailable',
+    'target-regex-id-duplicate',
+    'target-regex-local-collision',
+    'signed-regex-body-unavailable',
+    'signed-worldbook-body-unavailable',
+    'readback-mismatch',
+    'readback-uncomparable',
+    'readback-unreadable',
+    'session-closed',
+    'session-reloaded',
+  ]).optional(),
+  packageId: boundedIdentifierSchema.optional(),
+  entryId: boundedIdentifierSchema.optional(),
+});
+
 const workshopTavernHostReadyMessageSchemaV1 = z.strictObject({
   ...hostMessageBase,
   type: z.literal('ready'),
@@ -1972,10 +2016,16 @@ export const workshopTavernHostMessageDataSchemaV1 = z.discriminatedUnion('type'
   ...workshopTavernHostNonFailureMessages,
   workshopTavernHostFailureMessageSchemaV1,
 ]);
-export const workshopTavernHostMessageDataSchemaV2 = z.discriminatedUnion('type', [
+const workshopTavernHostMessageDataSchemaV2 = z.discriminatedUnion('type', [
   ...workshopTavernHostNonFailureMessages,
   workshopTavernHostFailureMessageSchemaV1.extend({
     diagnostic: workshopTavernFailureDiagnosticSchemaV2.optional(),
+  }),
+]);
+export const workshopTavernHostMessageDataSchemaV3 = z.discriminatedUnion('type', [
+  ...workshopTavernHostNonFailureMessages,
+  workshopTavernHostFailureMessageSchemaV1.extend({
+    diagnostic: workshopTavernFailureDiagnosticSchemaV3.optional(),
   }),
 ]);
 
@@ -2007,13 +2057,18 @@ const workshopTavernHostMessageEnvelopeSchemaV5 = createEnvelopeSchema(
 );
 
 const workshopTavernHostMessageEnvelopeSchemaV6 = createEnvelopeSchema(
-  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
+  6,
   workshopTavernHostMessageDataSchemaV2,
+);
+
+const workshopTavernHostMessageEnvelopeSchemaV7 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
+  workshopTavernHostMessageDataSchemaV3,
 );
 
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
-  dataSchema: workshopTavernHostMessageDataSchemaV2,
+  dataSchema: workshopTavernHostMessageDataSchemaV3,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     workshopTavernHostMessageEnvelopeSchemaV1,
     workshopTavernHostMessageEnvelopeSchemaV2,
@@ -2021,6 +2076,7 @@ export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
     workshopTavernHostMessageEnvelopeSchemaV4,
     workshopTavernHostMessageEnvelopeSchemaV5,
     workshopTavernHostMessageEnvelopeSchemaV6,
+    workshopTavernHostMessageEnvelopeSchemaV7,
   ]),
   migrate: (persisted) => persisted.data,
 });
@@ -2100,8 +2156,8 @@ export type WorkshopTavernFrameMessageV1 = z.infer<
 >;
 export type WorkshopTavernFrameMessage = WorkshopTavernFrameMessageV1;
 export type WorkshopTavernFailureDiagnostic = z.infer<
-  typeof workshopTavernFailureDiagnosticSchemaV2
+  typeof workshopTavernFailureDiagnosticSchemaV3
 >;
 export type WorkshopTavernHostMessage = z.infer<
-  typeof workshopTavernHostMessageDataSchemaV2
+  typeof workshopTavernHostMessageDataSchemaV3
 >;

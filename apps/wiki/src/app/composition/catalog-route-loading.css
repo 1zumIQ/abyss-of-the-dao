@@ -47,7 +47,7 @@
 .c-catalog-loading__badge {
   width: 3.75rem;
   height: 1.5rem;
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
 }
 
 .c-catalog-loading__badge--wide {

@@ -461,15 +461,14 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
       <div
         aria-label={translateCopy("reviewdiffcompact.diffSection")}
         aria-orientation="horizontal"
-        className="c-review-compact__tabs"
+        className="c-segmented c-review-compact__tabs"
         role="tablist"
       >
         {getDiffTabs(locale).map((tab, index) => (
           <button
             aria-controls={`review-compact-panel-${tab.id}`}
             aria-selected={active === tab.id}
-            className="c-review-compact__tab"
-            data-active={active === tab.id ? 'true' : undefined}
+            className="c-segmented__item c-review-compact__tab"
             id={`review-compact-tab-${tab.id}`}
             key={tab.id}
             onClick={() => setActive(tab.id)}
@@ -499,7 +498,7 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
         {active === 'package' ? (
           <>
             {diff.packageChanges.length === 0 ? (
-              <p className="c-review-empty">{translateCopy("reviewdiffcompact.noSpecificFieldChanges")}</p>
+              <p className="c-empty-note">{translateCopy("reviewdiffcompact.noSpecificFieldChanges")}</p>
             ) : (
               <ol className="c-review-compact__list">
                 {diff.packageChanges.map((change) => (
@@ -514,7 +513,7 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
         {active === 'relations' ? (
           <>
             {diff.relationChanges.length === 0 ? (
-              <p className="c-review-empty">{translateCopy("reviewdiffcompact.noDependencyChanges")}</p>
+              <p className="c-empty-note">{translateCopy("reviewdiffcompact.noDependencyChanges")}</p>
             ) : (
               <ul className="c-review-compact__list">
                 {diff.relationChanges.map((change) => (
@@ -529,7 +528,7 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
         {active === 'entries' ? (
           <>
             {diff.entryChanges.length === 0 ? (
-              <p className="c-review-empty">{translateCopy("reviewdiffcompact.noEntryChanges")}</p>
+              <p className="c-empty-note">{translateCopy("reviewdiffcompact.noEntryChanges")}</p>
             ) : (
               <ol className="c-review-compact__list">
                 {diff.entryChanges.map((change) => (
@@ -549,7 +548,7 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
         {active === 'assets' ? (
           <>
             {diff.assetChanges.length === 0 ? (
-              <p className="c-review-empty">{translateCopy("reviewdiffcompact.noImageOrFileInformationChanges")}</p>
+              <p className="c-empty-note">{translateCopy("reviewdiffcompact.noImageOrFileInformationChanges")}</p>
             ) : (
               <ol className="c-review-compact__list">
                 {diff.assetChanges.map((change) => (
@@ -575,7 +574,7 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
               <TextDiffScopeHint label={translateCopy("reviewdiffcompact.textDiff")} />
             </div>
             {textChanges.length === 0 ? (
-              <p className="c-review-empty">{translateCopy("reviewdiffcompact.noTextChanges")}</p>
+              <p className="c-empty-note">{translateCopy("reviewdiffcompact.noTextChanges")}</p>
             ) : (
               <ol className="c-review-compact__list">
                 {textChanges.map((change) => (
