@@ -6,6 +6,7 @@ import {
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernPlanReleaseV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import type { WorkshopTavernPreservedLedgerRegexInputV1 } from './preserved-ledger-regex';
 import type { WorkshopTavernRegistryReleaseIdentityV1 } from './registry-release';
 import type {
   WorkshopTavernSignedRegexEvidenceV1,
@@ -220,5 +221,52 @@ export const workshopTavernRegistryReleaseVectorsV1: readonly WorkshopTavernAppl
     name: 'ReleaseDocument mismatch',
     input: { release, registryRelease: { ...registryRelease, releaseDocumentSha256: 'e'.repeat(64) } },
     expected: false,
+  },
+]);
+
+const preserved: WorkshopTavernPreservedLedgerRegexInputV1 = Object.freeze({
+  release,
+  installed: release,
+  recordedRegexId,
+  currentRegexId: recordedRegexId,
+});
+
+export const workshopTavernPreservedLedgerRegexVectorsV1: readonly WorkshopTavernApplyRuleVectorV1<
+  WorkshopTavernPreservedLedgerRegexInputV1,
+  boolean
+>[] = Object.freeze([
+  {
+    name: 'recorded Regex preserved',
+    input: preserved,
+    expected: true,
+  },
+  {
+    name: 'another Regex preserved',
+    input: { ...preserved, currentRegexId: standInRegexId },
+    expected: false,
+  },
+  {
+    name: 'no current Regex',
+    input: { ...preserved, currentRegexId: null },
+    expected: false,
+  },
+  {
+    name: 'Ledger records no Regex',
+    input: { ...preserved, recordedRegexId: null, currentRegexId: standInRegexId },
+    expected: true,
+  },
+  {
+    name: 'Ledger records another release',
+    input: {
+      ...preserved,
+      installed: { ...release, version: '0.9.0' },
+      currentRegexId: standInRegexId,
+    },
+    expected: true,
+  },
+  {
+    name: 'no Ledger package',
+    input: { ...preserved, installed: undefined, currentRegexId: standInRegexId },
+    expected: true,
   },
 ]);
