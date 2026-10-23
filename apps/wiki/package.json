@@ -32,7 +32,7 @@
     "cloudflare-builds:upload": "tsx tooling/cloudflare/workers-builds.ts upload",
     "cf:rollback:preview": "tsx tooling/cloudflare/run-wrangler.ts preview rollback",
     "cf:rollback:production": "tsx tooling/cloudflare/run-wrangler.ts production rollback",
-    "typecheck": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext typegen && tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit && tsc -p tsconfig.cloudflare.json --noEmit",
+    "typecheck": "pnpm verify:vinext-patches && DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare vinext typegen && tsx ../../tooling/verification/run-parallel.ts 'tsc -p tsconfig.json --noEmit' 'tsc -p tsconfig.test.json --noEmit' 'tsc -p tsconfig.cloudflare.json --noEmit'",
     "lint": "eslint src tooling next.config.mjs vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run",
     "test:watch": "vitest",
