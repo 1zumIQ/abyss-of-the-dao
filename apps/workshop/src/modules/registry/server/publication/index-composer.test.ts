@@ -829,10 +829,15 @@ describe('Registry Index publication composer v1', () => {
       (_, index) => `${256 - index}.0.0`,
     );
     const base = await previousBase([modPackage({ versions })]);
+    // The release-count bound rejects the package before its releases are parsed,
+    // so the version union reports it as that branch's error.
     await expect(composeRelease(base, '257.0.0')).rejects.toMatchObject({
       issues: [{
-        code: 'too_big',
-        path: ['data', 'targetPackage', 'releases'],
+        code: 'invalid_union',
+        path: ['data', 'targetPackage'],
+        errors: expect.arrayContaining([
+          expect.arrayContaining([expect.objectContaining({ code: 'too_big', maximum: 256, path: ['releases'] })]),
+        ]),
       }],
     });
   });
