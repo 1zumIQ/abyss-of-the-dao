@@ -2255,6 +2255,70 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(listeners.has('worldinfo_updated')).toBe(false);
   });
 
+  it.each([
+    [true, 1],
+    [1, 1],
+    [3, 3],
+  ] as const)('keeps persisted recursion delay %s at level %s through a Workshop rewrite', async (
+    delayUntilRecursion,
+    level,
+  ) => {
+    const before = {
+      entries: { 1: persistedWorldbookEntry({ delayUntilRecursion }) },
+    };
+    let backendData: unknown = before;
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    // JS-Slash-Runner's writer persists `recursion.delay_until ?? false`.
+    const write = vi.fn(async (_name: string, entries: readonly Readonly<{
+      recursion: Readonly<{ delay_until: number | null }>;
+    }>[]) => {
+      backendData = {
+        entries: {
+          1: persistedWorldbookEntry({
+            delayUntilRecursion: entries[0]?.recursion.delay_until ?? false,
+          }),
+        },
+      };
+      return false;
+    });
+    const source = ownerSource({
+      eventOn: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        listeners.set(event, listener);
+      }),
+      getWorldbookNames: vi.fn(() => ['Primary']),
+      createOrReplaceWorldbook: write,
+      fetch: vi.fn(async (pathname: string) => ({
+        ok: true,
+        json: async () => pathname === '/api/settings/get'
+          ? persistedTavernSettings(['Primary'])
+          : backendData,
+      })),
+      SillyTavern: { getContext: () => ({}) },
+    });
+    const bridge = createWorkshopTavernOwnerBridge(
+      withRequiredOwnerCapabilities(source, {
+        eventRemoveListener: vi.fn((event: string) => {
+          listeners.delete(event);
+        }),
+      }),
+    );
+    const read = bridge.getWorldbook as (name: string) => Promise<readonly unknown[]>;
+
+    const captured = await read('Primary');
+    expect(captured).toMatchObject([{ recursion: { delay_until: level } }]);
+    const pending = (
+      bridge.createOrReplaceWorldbook as (...args: unknown[]) => Promise<unknown>
+    )('Primary', captured, { render: 'debounced' }, before);
+    await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
+    listeners.get('worldinfo_updated')?.('Primary', backendData);
+
+    await expect(pending).resolves.toBe(false);
+    expect(backendData).toMatchObject({
+      entries: { 1: { delayUntilRecursion: level } },
+    });
+    expect(await read('Primary')).toEqual(captured);
+  });
+
   it('waits through the real debounced Worldbook save ordering', async () => {
     const before = {
       entries: { 1: persistedWorldbookEntry({ content: 'before' }) },

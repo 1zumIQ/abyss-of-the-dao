@@ -176,6 +176,8 @@ async function prepareCatalog(
 
 function createTavernSnapshotFixture(options: Readonly<{
   primaryName?: string;
+  content?: string;
+  recursionDelayUntil?: number | null;
   managedWorldbooks?: readonly Readonly<{
     sourceId: string;
     entry: unknown;
@@ -197,12 +199,12 @@ function createTavernSnapshotFixture(options: Readonly<{
       depth: 4,
       order: 100,
     },
-    content: 'official',
+    content: options.content ?? 'official',
     probability: 100,
     recursion: {
       preventIncoming: false,
       preventOutgoing: false,
-      delayUntil: null,
+      delayUntil: options.recursionDelayUntil ?? null,
     },
     effect: { sticky: null, cooldown: null, delay: null },
   };
@@ -276,6 +278,7 @@ function createTavernSnapshotFixture(options: Readonly<{
 
 async function bindTavernSnapshotFixture(
   fixture: ReturnType<typeof createTavernSnapshotFixture>,
+  publishedWorldbook = fixture.worldbook,
 ) {
   const manifest = createManifest();
   const manifestWithObservableHashes = {
@@ -286,7 +289,7 @@ async function bindTavernSnapshotFixture(
         ...entry.sourceBinding,
         tavernObservableHash: await observableHash(
           index === 0
-            ? projectWorkshopTavernWorldbookObservableV1(fixture.worldbook)
+            ? projectWorkshopTavernWorldbookObservableV1(publishedWorldbook)
             : projectWorkshopTavernRegexObservableV1(fixture.regex),
         ),
       },
@@ -808,6 +811,39 @@ describe('V1 exact local CardManifest binding', () => {
       { status: 'exact', enabled: false },
       { status: 'exact', enabled: true },
     ]);
+  });
+
+  it.each([
+    // Persisted boolean true and Workshop's numeric write-back read the same.
+    [1, 'official', 'exact', []],
+    // Tavern Helper's read/write conversion turns boolean true into no delay.
+    [null, 'official', 'modified', ['CARD_MANIFEST_ENTRY_RECURSION_DELAY_CLEARED']],
+    [2, 'official', 'modified', ['CARD_MANIFEST_ENTRY_CONTENT_MODIFIED']],
+    [null, 'edited', 'modified', ['CARD_MANIFEST_ENTRY_CONTENT_MODIFIED']],
+  ] as const)('binds observed recursion delay %j with %j text to a built-in delay of 1 as %s', async (
+    recursionDelayUntil,
+    content,
+    status,
+    codes,
+  ) => {
+    const published = createTavernSnapshotFixture({ recursionDelayUntil: 1 });
+    const result = await bindTavernSnapshotFixture(
+      createTavernSnapshotFixture({ recursionDelayUntil, content }),
+      published.worldbook,
+    );
+
+    expect(result.entries[0]).toMatchObject({ status, sourceIndex: 0 });
+    expect(result.entries[0]?.diagnostics.map(({ code }) => code)).toEqual(codes);
+  });
+
+  it('does not attribute a cleared delay to Tavern Helper when the built-in had none', async () => {
+    const result = await bindTavernSnapshotFixture(
+      createTavernSnapshotFixture({ recursionDelayUntil: null, content: 'edited' }),
+      createTavernSnapshotFixture({ recursionDelayUntil: null }).worldbook,
+    );
+
+    expect(result.entries[0]?.diagnostics.map(({ code }) => code))
+      .toEqual(['CARD_MANIFEST_ENTRY_CONTENT_MODIFIED']);
   });
 
   it.each(['\n', '\r\n'])('binds annotated titles through both inputs with %j line endings', async (newline) => {
