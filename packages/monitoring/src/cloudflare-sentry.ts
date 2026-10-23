@@ -7,7 +7,8 @@ import { linkedErrorDataIntegration } from '@daoyuan/monitoring/sentry-error-dat
 
 /**
  * Error-only Sentry for a Cloudflare Worker: error properties and causes, no
- * transactions, logs, breadcrumbs, trace propagation or default PII. Without a
+ * transactions, logs, breadcrumbs, trace propagation, default PII or inferred
+ * user IP. Without a
  * DSN the SDK stays disabled and installs nothing.
  */
 export function cloudflareServerSentryOptions(
@@ -37,7 +38,13 @@ export function cloudflareServerSentryOptions(
         debug: false,
         spotlight: false,
         beforeSend: (event, hint) => {
-          const identified = { ...event, tags: { ...event.tags, 'daoyuan.runtime': 'cloudflare-worker' } };
+          const identified = {
+            ...event,
+            tags: { ...event.tags, 'daoyuan.runtime': 'cloudflare-worker' },
+            // Relay otherwise attributes a JavaScript event without a user IP to
+            // the sending connection: Cloudflare's egress, not an end user.
+            sdk: { ...event.sdk, settings: { ...event.sdk?.settings, infer_ip: 'never' as const } },
+          };
           return options.beforeSend === undefined ? identified : options.beforeSend(identified, hint);
         },
         beforeSendTransaction: () => null,
