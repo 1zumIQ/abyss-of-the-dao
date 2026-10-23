@@ -222,7 +222,7 @@ describe('normalizeWorkshopImage', () => {
       'NORMALIZATION_FAILED',
     );
     expect(performance.now() - startedAt).toBeLessThan(5_000);
-  }, 15_000);
+  });
 
   it('preserves caller cancellation and validates the fixed production budget', async () => {
     const source = await createImage('png');
@@ -276,5 +276,5 @@ describe('normalizeWorkshopImage', () => {
       }),
       'NORMALIZATION_FAILED',
     );
-  }, 15_000);
+  });
 });
