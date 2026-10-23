@@ -39,6 +39,7 @@ describe('standalone browser selection', () => {
     ['test', 'e2e/modal-layout-parity.spec.ts', '--grep', 'e2e/shared-toast.spec.ts'],
     ['test', '--project', 'e2e/shared-toast.spec.ts'],
     ['test', '--unknown-option', 'e2e/shared-toast.spec.ts'],
+    ['test', '--', 'e2e/shared-toast.spec.ts'],
     ['test', 'e2e/shared-toast.spec.ts', '--ui'],
     ['test', 'missing/shared-toast.spec.ts'],
     ['test-server', 'e2e/shared-toast.spec.ts'],
