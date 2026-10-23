@@ -1,9 +1,9 @@
 {
   "compilerOptions": {
-    "baseUrl": ".",
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "strict": true,
+    "types": ["node"],
     "paths": {
       "@/*": ["./apps/wiki/src/*"]
     }

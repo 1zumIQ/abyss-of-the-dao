@@ -1,9 +1,8 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "tsBuildInfoFile": "../../node_modules/.tmp/monitoring-tsconfig.test.tsbuildinfo",
-    "types": ["node"]
+    "tsBuildInfoFile": "../../node_modules/.tmp/monitoring-tsconfig.test.tsbuildinfo"
   },
-  "include": ["src/**/*.test.ts", "testing"],
+  "include": ["vitest.config.ts", "src/**/*.test.ts", "testing"],
   "exclude": []
 }

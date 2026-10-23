@@ -1,0 +1,276 @@
+{
+  "$schema": "./tooling/verification/node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "typescript",
+    "nextjs",
+    "react",
+    "import",
+    "jsx-a11y"
+  ],
+  "categories": {
+    "correctness": "off"
+  },
+  "options": {
+    "typeAware": true,
+    "respectEslintDisableDirectives": false,
+    "reportUnusedDisableDirectives": "warn"
+  },
+  "env": {
+    "builtin": true
+  },
+  "ignorePatterns": [
+    ".next/**",
+    "out/**",
+    "build/**",
+    "next-env.d.ts",
+    "apps/workshop/src/app/.well-known/workflow/**",
+    "**/*.vue"
+  ],
+  "rules": {
+    "no-array-constructor": "error",
+    "no-unused-expressions": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-duplicate-enum-values": "error",
+    "typescript/no-empty-object-type": "error",
+    "typescript/no-explicit-any": "warn",
+    "typescript/no-extra-non-null-assertion": "error",
+    "typescript/no-misused-new": "error",
+    "typescript/no-namespace": "error",
+    "typescript/no-non-null-asserted-optional-chain": "error",
+    "typescript/no-require-imports": "error",
+    "typescript/no-this-alias": "error",
+    "typescript/no-unnecessary-type-constraint": "error",
+    "typescript/no-unsafe-declaration-merging": "error",
+    "typescript/no-unsafe-function-type": "error",
+    "typescript/no-wrapper-object-types": "error",
+    "typescript/prefer-as-const": "error",
+    "typescript/prefer-namespace-keyword": "error",
+    "typescript/triple-slash-reference": "error",
+    "daoyuan-boundaries/path-imports": "error"
+  },
+  "overrides": [
+    {
+      "files": [
+        "apps/wiki/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "apps/workshop/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "apps/scripts/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "apps/check-ip/**/*.{js,jsx,mjs,ts,tsx,mts,cts}"
+      ],
+      "env": {
+        "browser": true,
+        "node": true
+      },
+      "rules": {
+        "react/display-name": "error",
+        "react/jsx-key": "error",
+        "react/jsx-no-comment-textnodes": "error",
+        "react/no-children-prop": "error",
+        "react/no-danger-with-children": "error",
+        "react/no-direct-mutation-state": "error",
+        "react/no-find-dom-node": "error",
+        "react/no-is-mounted": "error",
+        "react/no-render-return-value": "error",
+        "react/no-string-refs": "error",
+        "react/no-unescaped-entities": "error",
+        "import/no-anonymous-default-export": "warn",
+        "jsx-a11y/alt-text": [
+          "warn",
+          {
+            "elements": [
+              "img"
+            ],
+            "img": [
+              "Image"
+            ]
+          }
+        ],
+        "jsx-a11y/aria-props": "warn",
+        "jsx-a11y/aria-proptypes": "warn",
+        "jsx-a11y/aria-unsupported-elements": "warn",
+        "jsx-a11y/role-has-required-aria-props": "warn",
+        "jsx-a11y/role-supports-aria-props": "warn",
+        "nextjs/google-font-display": "warn",
+        "nextjs/google-font-preconnect": "warn",
+        "nextjs/next-script-for-ga": "warn",
+        "nextjs/no-async-client-component": "warn",
+        "nextjs/no-before-interactive-script-outside-document": "warn",
+        "nextjs/no-css-tags": "warn",
+        "nextjs/no-head-element": "warn",
+        "nextjs/no-page-custom-font": "warn",
+        "nextjs/no-styled-jsx-in-document": "warn",
+        "nextjs/no-sync-scripts": "error",
+        "nextjs/no-title-in-document-head": "warn",
+        "nextjs/no-typos": "warn",
+        "nextjs/no-unwanted-polyfillio": "warn",
+        "nextjs/inline-script-id": "error",
+        "nextjs/no-assign-module-variable": "error",
+        "nextjs/no-document-import-in-page": "error",
+        "nextjs/no-duplicate-head": "error",
+        "nextjs/no-head-import-in-document": "error",
+        "nextjs/no-script-component-in-head": "error",
+        "react/rules-of-hooks": "error",
+        "react/static-components": "error",
+        "react/use-memo": "error",
+        "react/preserve-manual-memoization": "error",
+        "react/globals": "error",
+        "react/set-state-in-effect": "error",
+        "react/error-boundaries": "error",
+        "react/set-state-in-render": "error",
+        "react/unsupported-syntax": "warn",
+        "nextjs/no-img-element": "warn",
+        "react/exhaustive-deps": "warn",
+        "react/immutability": "error",
+        "react/refs": "error",
+        "react/incompatible-library": "warn",
+        "compat/react-no-deprecated": "error",
+        "compat/react-require-render-return": "error",
+        "compat/react-config": "error",
+        "compat/react-gating": "error",
+        "compat/next-no-location-assign-relative-destination": "warn",
+        "compat/react-purity": "error"
+      }
+    },
+    {
+      "files": [
+        "**/*.ts",
+        "**/*.tsx",
+        "**/*.mts",
+        "**/*.cts"
+      ],
+      "rules": {
+        "no-var": "error",
+        "prefer-const": "error",
+        "prefer-rest-params": "error",
+        "prefer-spread": "error"
+      }
+    },
+    {
+      "files": [
+        "apps/*/src/**/*.{ts,tsx,mts,cts}",
+        "apps/*/tooling/**/*.{ts,tsx,mts,cts}",
+        "packages/*/src/**/*.{ts,tsx,mts,cts}",
+        "packages/catalog-data/generated/**/*.{ts,mts,cts}",
+        "tooling/verification/**/*.{ts,mts,cts}",
+        "tooling/dev/**/*.{ts,mts,cts}",
+        "e2e/**/*.{ts,mts,cts}",
+        "playwright.config.ts"
+      ],
+      "rules": {
+        "no-useless-constructor": "error",
+        "typescript/await-thenable": "error",
+        "typescript/ban-ts-comment": [
+          "error",
+          {
+            "minimumDescriptionLength": 10
+          }
+        ],
+        "typescript/no-array-delete": "error",
+        "typescript/no-base-to-string": "error",
+        "typescript/no-duplicate-type-constituents": "error",
+        "typescript/no-floating-promises": "error",
+        "typescript/no-for-in-array": "error",
+        "typescript/no-implied-eval": "error",
+        "typescript/no-meaningless-void-operator": "error",
+        "typescript/no-misused-promises": "error",
+        "typescript/no-misused-spread": "error",
+        "typescript/no-mixed-enums": "error",
+        "typescript/no-non-null-asserted-nullish-coalescing": "error",
+        "typescript/no-unsafe-call": "error",
+        "typescript/no-unsafe-enum-comparison": "error",
+        "typescript/no-unsafe-return": "error",
+        "typescript/no-unsafe-unary-minus": "error",
+        "typescript/no-useless-default-assignment": "error",
+        "typescript/only-throw-error": "error",
+        "typescript/prefer-literal-enum-member": "error",
+        "typescript/prefer-reduce-type-parameter": "error",
+        "typescript/prefer-return-this-type": "error",
+        "typescript/related-getter-setter-pairs": "error",
+        "typescript/restrict-template-expressions": [
+          "error",
+          {
+            "allowNumber": true
+          }
+        ],
+        "typescript/unified-signatures": "error",
+        "typescript/prefer-promise-reject-errors": "error",
+        "typescript/no-unsafe-assignment": "error",
+        "typescript/no-unsafe-argument": "error",
+        "typescript/no-unsafe-member-access": "error"
+      },
+      "excludeFiles": [
+        "**/*.test.{ts,tsx,mts,cts}",
+        "apps/wiki/src/app/cloudflare-worker.ts",
+        "apps/check-ip/src/app/cloudflare-worker.ts"
+      ]
+    },
+    {
+      "files": [
+        "apps/scripts/src/modules/character-creator/**/*.{ts,vue}"
+      ],
+      "rules": {
+        "react/rules-of-hooks": "off"
+      }
+    },
+    {
+      "files": [
+        "**/*.{js,jsx,mjs,cjs}"
+      ],
+      "rules": {
+        "no-unused-vars": [
+          "warn",
+          {
+            "argsIgnorePattern": "^_"
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "apps/wiki/**/*.{js,jsx,mjs}",
+        "apps/workshop/**/*.{js,jsx,mjs}",
+        "apps/scripts/**/*.{js,jsx,mjs}",
+        "apps/check-ip/**/*.{js,jsx,mjs}"
+      ],
+      "rules": {
+        "react/jsx-no-undef": "error",
+        "react/jsx-no-duplicate-props": "error"
+      }
+    },
+    {
+      "files": [
+        "apps/*/src/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "apps/*/tooling/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "packages/*/src/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "packages/*/generated/**/*.{js,mjs,ts,mts,cts}",
+        "tooling/*/**/*.{js,mjs,ts,mts,cts}"
+      ],
+      "excludeFiles": [
+        "**/*.test.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "**/*.spec.{js,jsx,mjs,ts,tsx,mts,cts}"
+      ],
+      "rules": {
+        "preserve-caught-error": "error",
+        "daoyuan-errors/error-options": "error"
+      }
+    }
+  ],
+  "settings": {
+    "react": {
+      "version": "19.2"
+    }
+  },
+  "jsPlugins": [
+    {
+      "name": "daoyuan-boundaries",
+      "specifier": "./tooling/verification/oxlint-boundaries.mjs"
+    },
+    {
+      "name": "daoyuan-errors",
+      "specifier": "./tooling/verification/error-causes/eslint-plugin.mjs"
+    },
+    {
+      "name": "compat",
+      "specifier": "./tooling/verification/oxlint-compat.mjs"
+    }
+  ]
+}

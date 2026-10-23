@@ -6,7 +6,7 @@ export default defineConfig({
   testDir: '.',
   testMatch: 'cookie-flow.acceptance.ts',
   outputDir: '/tmp/daoyuan-auth-cookie-flow-results',
-  workers: 1,
+  workers: 2,
   timeout: 30_000,
   expect: { timeout: 8_000 },
   use: { ignoreHTTPSErrors: true, trace: 'retain-on-failure' },

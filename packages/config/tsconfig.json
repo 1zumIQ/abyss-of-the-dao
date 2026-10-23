@@ -2,8 +2,7 @@
   "extends": "./tsconfig/base.json",
   "compilerOptions": {
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "tsBuildInfoFile": "../../node_modules/.tmp/config-tsconfig.tsbuildinfo",
-    "types": ["node"]
+    "tsBuildInfoFile": "../../node_modules/.tmp/config-tsconfig.tsbuildinfo"
   },
   "include": ["development-ports.ts", "testing/**/*.ts"]
 }

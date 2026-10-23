@@ -4,6 +4,6 @@
     "tsBuildInfoFile": "../../node_modules/.tmp/catalog-tsconfig.test.tsbuildinfo",
     "types": ["node", "@testing-library/jest-dom/vitest"]
   },
-  "include": ["src/**/*.test.ts", "src/**/*.test.tsx"],
+  "include": ["vitest.config.ts", "src/**/*.test.ts", "src/**/*.test.tsx"],
   "exclude": []
 }

@@ -127,7 +127,7 @@ export function ReleaseImageGallery({ images }: ReleaseImageGalleryProps) {
         onClick={() => setSelectedIndex(index)}
       >
         {/* Immutable CDN URLs use plain images; the overlay label owns the accessible name. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {/* oxlint-disable-next-line nextjs/no-img-element */}
         <img
           src={image.url}
           width={image.width}

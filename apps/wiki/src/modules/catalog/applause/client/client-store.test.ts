@@ -610,7 +610,7 @@ describe('ApplauseStore', () => {
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     let resolvePost: ((response: Response) => void) | undefined;
     let rankingCalls = 0;
-    env.fetchMock.mockImplementation(async (input, init) => {
+    env.fetchMock.mockImplementation(async (_input, init) => {
       if (init?.method === 'POST') {
         return new Promise<Response>((resolve) => { resolvePost = resolve; });
       }
@@ -1156,7 +1156,7 @@ describe('ApplauseStore', () => {
     const env = new FakeClientEnvironment();
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
     let phase: 'initial' | 'stale' | 'newer-low' = 'initial';
-    env.fetchMock.mockImplementation(async (input, init) => {
+    env.fetchMock.mockImplementation(async (_input, init) => {
       if (init?.method === 'POST') {
         return jsonResponse({
           schemaVersion: 1,

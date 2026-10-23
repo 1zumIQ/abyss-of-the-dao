@@ -25,7 +25,7 @@ export function PublisherAvatar({
     <span className={variant === 'profile' ? 'c-pub-profile__avatar' : 'c-pub-byline__avatar'} aria-hidden="true">
       {showImage ? (
         // Public avatars load directly from Discord; no image optimizer or referrer.
-        // eslint-disable-next-line @next/next/no-img-element
+        // oxlint-disable-next-line nextjs/no-img-element
         <img
           alt=""
           loading="lazy"

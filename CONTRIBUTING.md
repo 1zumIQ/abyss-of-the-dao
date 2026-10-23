@@ -100,6 +100,9 @@ requirements still apply.
 ## Verification and release
 
 Follow the README's [builds and validation](./README.md#builds-and-validation)
-for required checks, Cloudflare defaults, optional Vercel verification and hook
+for required checks, Cloudflare acceptance, retained legacy verification and hook
 completion, and [contributions and releases](./README.md#contributions-and-releases)
 for deployment commands and authorization boundaries.
+
+Vercel deployments and the legacy `dev`/`main` branch workflow are pending
+retirement. Run Vercel-specific verification only when explicitly requested.

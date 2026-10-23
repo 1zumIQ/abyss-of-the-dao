@@ -158,7 +158,7 @@ export function AssetGallery({ assets, focusAssetId = null, renderCard }: AssetG
   });
 
   // Column-width changes are reflow, not new content above the viewport; disable TanStack upward-scroll compensation.
-  // eslint-disable-next-line react-hooks/immutability -- TanStack Virtual instance config API
+  // oxlint-disable-next-line react/immutability -- TanStack Virtual instance config API
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, instance) => (
     !isGridReflowActive() && item.start < (instance.scrollOffset ?? 0)
       && instance.scrollDirection !== 'backward'

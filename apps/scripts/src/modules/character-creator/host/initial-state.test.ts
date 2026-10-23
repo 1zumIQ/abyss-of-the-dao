@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import { describe, expect, it } from 'vitest';
 import { createOpeningDraft } from '@daoyuan/catalog/opening/rules';
 import { createOpeningStatData, createUnstartedStatData, isUnstartedMvu } from './initial-state';

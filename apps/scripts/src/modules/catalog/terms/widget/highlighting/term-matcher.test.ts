@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import { describe, expect, it, vi } from 'vitest';
 import { createTermMatcher } from './term-matcher';
 import type { TermIndex } from '@daoyuan/catalog/terms/index';

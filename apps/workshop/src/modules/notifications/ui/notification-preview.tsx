@@ -32,7 +32,7 @@ export function NotificationPreview({ title, body, polls, imageText }: Readonly<
               if (!src) return null;
               const alt = option.images?.find((image) => image.src === src)?.alt ?? '';
               // Previews use the same safe URL transform as notification Markdown.
-              // eslint-disable-next-line @next/next/no-img-element
+              // oxlint-disable-next-line nextjs/no-img-element
               return <img key={`${imageIndex}-${src}`} src={src} alt={alt} loading="lazy" referrerPolicy="no-referrer" />;
             })}
           </div>

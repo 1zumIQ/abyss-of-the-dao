@@ -1,115 +1,120 @@
-import { fileURLToPath } from "node:url";
-import vue from "eslint-plugin-vue";
-import tseslint from "typescript-eslint";
+import { fileURLToPath } from 'node:url';
+import vue from 'eslint-plugin-vue';
+import tseslint from 'typescript-eslint';
 
-import { createNextEslintConfig } from "@daoyuan/config/eslint/next";
-import { errorCausePlugin } from "@daoyuan/verification/error-causes/eslint-plugin";
-import { moduleBoundaryConfig } from "@daoyuan/verification/module-boundaries/config";
-import { createModuleBoundaryPlugin } from "@daoyuan/verification/module-boundaries/eslint-plugin";
-import { createProjectModuleResolver } from "@daoyuan/verification/module-boundaries/resolver";
+import { errorCausePlugin } from '@daoyuan/verification/error-causes/eslint-plugin';
+import { moduleBoundaryConfig } from '@daoyuan/verification/module-boundaries/config';
+import { createModuleBoundaryPlugin } from '@daoyuan/verification/module-boundaries/eslint-plugin';
+import { createProjectModuleResolver } from '@daoyuan/verification/module-boundaries/resolver';
+import { errorCauseParser } from './error-causes/parser.mjs';
 
-const projectRoot = fileURLToPath(new URL("../../", import.meta.url));
-const moduleBoundaryPlugin = createModuleBoundaryPlugin({
-  projectRoot,
-  config: moduleBoundaryConfig,
-  resolver: createProjectModuleResolver(projectRoot, "tsconfig.json"),
-});
-const nextFiles = [
-  "apps/wiki/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
-  "apps/workshop/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
-  "apps/scripts/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
-  "apps/check-ip/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
-];
+const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
 const typeCheckedFiles = [
-  "apps/*/src/**/*.{ts,tsx,mts,cts}",
-  "apps/*/tooling/**/*.{ts,tsx,mts,cts}",
-  "packages/*/src/**/*.{ts,tsx,mts,cts}",
-  "packages/catalog-data/generated/**/*.{ts,mts,cts}",
-  "tooling/verification/**/*.{ts,mts,cts}",
-  "tooling/dev/**/*.{ts,mts,cts}",
-  "e2e/**/*.{ts,mts,cts}",
-  "playwright.config.ts",
+  'apps/*/src/**/*.{ts,tsx,mts,cts}',
+  'apps/*/tooling/**/*.{ts,tsx,mts,cts}',
+  'packages/*/src/**/*.{ts,tsx,mts,cts}',
+  'packages/catalog-data/generated/**/*.{ts,mts,cts}',
+  'tooling/verification/**/*.{ts,mts,cts}',
+  'tooling/dev/**/*.{ts,mts,cts}',
+  'e2e/**/*.{ts,mts,cts}',
+  'playwright.config.ts',
 ];
+const vueFiles = ['apps/scripts/src/modules/character-creator/**/*.vue'];
 
-export default createNextEslintConfig(
+export default [
   {
-    nextFiles,
-    typeCheckedFiles,
-    typeCheckedIgnores: [
-      "**/*.test.{ts,tsx,mts,cts}",
-      "apps/wiki/src/app/cloudflare-worker.ts",
-      "apps/check-ip/src/app/cloudflare-worker.ts",
+    ignores: [
+      '.next/**', 'out/**', 'build/**', 'next-env.d.ts',
+      'apps/workshop/src/app/.well-known/workflow/**',
     ],
-    tsconfigRootDir: projectRoot,
   },
   {
-    ignores: ["apps/workshop/src/app/.well-known/workflow/**"],
+    // Keep syntax parsing and stale-disable reporting even without residual rules.
+    languageOptions: { parser: tseslint.parser, sourceType: 'module' },
   },
   {
-    plugins: {
-      "daoyuan-boundaries": moduleBoundaryPlugin,
-    },
-    rules: {
-      "@typescript-eslint/no-unused-vars": ["warn", { argsIgnorePattern: "^_" }],
-      "@typescript-eslint/no-explicit-any": "warn",
-      "@next/next/no-html-link-for-pages": "off",
-      "daoyuan-boundaries/path-imports": "error",
-    },
-  },
-  {
-    settings: {
-      react: { version: "19.2" },
-    },
+    files: [
+      '**/*.{ts,tsx,mts,cts}',
+      'apps/{wiki,workshop,scripts,check-ip}/**/*.jsx',
+    ],
   },
   {
     // Production code keeps the error it replaces; tests may throw freely.
     files: [
-      "apps/*/src/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
-      "apps/*/tooling/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
-      "packages/*/src/**/*.{js,jsx,mjs,ts,tsx,mts,cts}",
-      "packages/*/generated/**/*.{js,mjs,ts,mts,cts}",
-      "tooling/*/**/*.{js,mjs,ts,mts,cts}",
+      'apps/*/src/**/*.{js,jsx,mjs,ts,tsx,mts,cts}',
+      'apps/*/tooling/**/*.{js,jsx,mjs,ts,tsx,mts,cts}',
+      'packages/*/src/**/*.{js,jsx,mjs,ts,tsx,mts,cts}',
+      'packages/*/generated/**/*.{js,mjs,ts,mts,cts}',
+      'tooling/*/**/*.{js,mjs,ts,mts,cts}',
     ],
-    ignores: ["**/*.test.{js,jsx,mjs,ts,tsx,mts,cts}", "**/*.spec.{js,jsx,mjs,ts,tsx,mts,cts}"],
+    ignores: ['**/*.test.{js,jsx,mjs,ts,tsx,mts,cts}', '**/*.spec.{js,jsx,mjs,ts,tsx,mts,cts}'],
+    plugins: { 'daoyuan-errors': errorCausePlugin },
+    rules: {
+      // tsgolint 7.0.2005 has no project-level custom semantic rule loader.
+      'daoyuan-errors/caught-error-cause': 'error',
+    },
+  },
+  {
+    // Editors keep ProjectService so unsaved imports retain their current types.
+    files: typeCheckedFiles,
+    ignores: [
+      '**/*.test.{ts,tsx,mts,cts}',
+      'apps/wiki/src/app/cloudflare-worker.ts',
+      'apps/check-ip/src/app/cloudflare-worker.ts',
+    ],
+    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: projectRoot } },
+  },
+  {
+    files: ['apps/wiki/src/platform/providers/cloudflare/notifications/**/*.ts'],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        tsconfigRootDir: projectRoot,
+        project: ['./apps/wiki/tsconfig.cloudflare.json'],
+      },
+    },
+  },
+  {
+    files: ['packages/monitoring/src/tracing/cloudflare.ts'],
+    languageOptions: {
+      parserOptions: {
+        projectService: false,
+        tsconfigRootDir: projectRoot,
+        project: ['./packages/monitoring/tsconfig.cloudflare.json'],
+      },
+    },
+  },
+  {
+    // The disk-file runner requests types only for positional caught-error causes.
+    files: typeCheckedFiles,
+    languageOptions: {
+      parser: process.env.DAOYUAN_LINT_DISK_FILES === 'true' ? errorCauseParser : tseslint.parser,
+    },
+  },
+  {
+    // No residual typed rule runs on tests, specs or E2E files.
+    files: ['**/*.test.{ts,tsx,mts,cts}', '**/*.spec.{ts,tsx,mts,cts}', 'e2e/**/*.{ts,tsx,mts,cts}', 'playwright.config.ts'],
+    languageOptions: { parserOptions: { projectService: false, project: null } },
+  },
+  ...vue.configs['flat/recommended'].map((config) => ({ ...config, files: vueFiles })),
+  {
+    files: vueFiles,
+    languageOptions: {
+      parserOptions: { parser: tseslint.parser, extraFileExtensions: ['.vue'] },
+    },
     plugins: {
-      "daoyuan-errors": errorCausePlugin,
+      '@typescript-eslint': tseslint.plugin,
+      'daoyuan-boundaries': createModuleBoundaryPlugin({
+        projectRoot,
+        config: moduleBoundaryConfig,
+        resolver: createProjectModuleResolver(projectRoot, 'tsconfig.json'),
+      }),
     },
     rules: {
-      "preserve-caught-error": "error",
-      "daoyuan-errors/caught-error-cause": "error",
-      "daoyuan-errors/error-options": "error",
+      ...tseslint.plugin.configs.recommended.rules,
+      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
+      '@typescript-eslint/no-explicit-any': 'warn',
+      'daoyuan-boundaries/path-imports': 'error',
     },
   },
-  {
-    files: ["apps/wiki/src/platform/providers/cloudflare/notifications/**/*.ts"],
-    languageOptions: {
-      parserOptions: {
-        projectService: false,
-        tsconfigRootDir: projectRoot,
-        project: ["./apps/wiki/tsconfig.cloudflare.json"],
-      },
-    },
-  },
-  {
-    files: ["packages/monitoring/src/tracing/cloudflare.ts"],
-    languageOptions: {
-      parserOptions: {
-        projectService: false,
-        tsconfigRootDir: projectRoot,
-        project: ["./packages/monitoring/tsconfig.cloudflare.json"],
-      },
-    },
-  },
-  ...vue.configs['flat/recommended'].map((configuration) => ({
-    ...configuration,
-    files: ['apps/scripts/src/modules/character-creator/**/*.vue'],
-  })),
-  {
-    files: ['apps/scripts/src/modules/character-creator/**/*.vue'],
-    languageOptions: { parserOptions: { parser: tseslint.parser, extraFileExtensions: ['.vue'] } },
-  },
-  {
-    files: ['apps/scripts/src/modules/character-creator/**/*.{ts,vue}'],
-    rules: { 'react-hooks/rules-of-hooks': 'off' },
-  },
-);
+];

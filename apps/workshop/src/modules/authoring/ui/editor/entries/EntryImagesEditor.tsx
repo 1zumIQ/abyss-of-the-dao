@@ -146,7 +146,7 @@ export function EntryImagesEditor({
                       onClick={() => setPage(index)}
                     >
                       {asset ? (
-                        /* eslint-disable-next-line @next/next/no-img-element -- authenticated preview URLs cannot pass through next/image. */
+                        /* oxlint-disable-next-line nextjs/no-img-element -- authenticated preview URLs cannot pass through next/image. */
                         <img
                           src={draftAssetPreviewPath(asset.previewTarget)}
                           alt=""

@@ -88,7 +88,6 @@ function registeredBasicCoordinator(
 }
 
 function binding(
-  coordinator: DraftMutationCoordinator,
   isCurrent: () => boolean,
 ): CurrentDraftSectionBinding<BasicValue> {
   return {
@@ -187,7 +186,7 @@ describe('createWorkshopDraftTools', () => {
       save: async (_value, revision) => ({ revision, changed: false }),
     });
     let active = true;
-    const current = binding(coordinator, () => active);
+    const current = binding(() => active);
 
     const tools = createWorkshopDraftTools({
       coordinator,
@@ -247,7 +246,7 @@ describe('createWorkshopDraftTools', () => {
         } }),
         save: async (_value, revision) => ({ revision, changed: false }),
       });
-      const current = { ...binding(coordinator, () => true), editable };
+      const current = { ...binding(() => true), editable };
       return createWorkshopDraftTools({
         coordinator,
         editor: editor({ permissions }),
@@ -301,7 +300,7 @@ describe('createWorkshopDraftTools', () => {
       save,
     });
     let active = true;
-    const current = binding(coordinator, () => active);
+    const current = binding(() => active);
     const tools = createWorkshopDraftTools({
       coordinator,
       editor: editor(),
@@ -415,7 +414,7 @@ describe('createWorkshopDraftTools', () => {
       } }),
       save,
     });
-    const current = binding(coordinator, () => true);
+    const current = binding(() => true);
     const tools = createWorkshopDraftTools({
       coordinator,
       editor: editor(),
@@ -459,7 +458,7 @@ describe('createWorkshopDraftTools', () => {
       } }),
       save,
     });
-    const current = binding(coordinator, () => true);
+    const current = binding(() => true);
     const submitDraft = vi.fn<WorkshopDraftToolApi['submitDraft']>(async () => ({
       outcome: 'submitted',
       submission: {

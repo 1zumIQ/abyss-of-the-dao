@@ -60,6 +60,7 @@ const appTurbo = {
   workshop: readJson<TurboConfig>('apps/workshop/turbo.json'),
   scripts: readJson<TurboConfig>('apps/scripts/turbo.json'),
   verification: readJson<TurboConfig>('tooling/verification/turbo.json'),
+  e2e: readJson<TurboConfig>('e2e/turbo.json'),
 } as const;
 const vercelConfigs = [
   readJson<VercelConfig>('apps/wiki/vercel.json'),
@@ -381,10 +382,24 @@ describe('monorepo operational safety', () => {
         .toEqual(expect.arrayContaining(agentConfiguration));
     }
     expect(turbo.tasks?.typecheck?.dependsOn).toEqual(['transit']);
+    // E2E fixtures consume real app source through relative imports and aliases.
+    for (const task of ['typecheck', 'lint']) {
+      expect(appTurbo.e2e.tasks?.[task]?.dependsOn).toEqual(expect.arrayContaining([
+        '$TURBO_EXTENDS$', '@daoyuan/wiki#transit', '@daoyuan/workshop#transit',
+      ]));
+      expect(appTurbo.e2e.tasks?.[task]?.inputs).toEqual(expect.arrayContaining([
+        '$TURBO_EXTENDS$', '$TURBO_ROOT$/playwright.config.ts',
+      ]));
+    }
     expect(turbo.globalEnv).toBeUndefined();
     expect(turbo.tasks?.lint).toMatchObject({
       dependsOn: ['transit'],
       inputs: expect.arrayContaining([
+        '$TURBO_ROOT$/.oxlintrc.json',
+        '$TURBO_ROOT$/tooling/verification/lint.mjs',
+        '$TURBO_ROOT$/tooling/verification/oxlint-boundaries.mjs',
+        '$TURBO_ROOT$/tooling/verification/oxlint-compat.mjs',
+        '$TURBO_ROOT$/tooling/verification/error-causes/parser.mjs',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/config.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/app-entries.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/entry-selection.ts',
@@ -430,6 +445,7 @@ describe('monorepo operational safety', () => {
       expect.arrayContaining([
         '$TURBO_DEFAULT$',
         '$TURBO_ROOT$/.husky/*',
+        '$TURBO_ROOT$/.oxlintrc.json',
         '$TURBO_ROOT$/package.json',
         '$TURBO_ROOT$/turbo.json',
         '$TURBO_ROOT$/apps/**',

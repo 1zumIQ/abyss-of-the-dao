@@ -56,9 +56,7 @@ const mocks = vi.hoisted(() => ({
   viewportMeasured: true,
 }));
 
-vi.mock('@xyflow/react', async () => {
-  const React = await import('react');
-
+vi.mock('@xyflow/react', () => {
   function ReactFlow(props: CapturedReactFlowProps) {
     return (
       <div aria-label={props['aria-label']} role="application">
