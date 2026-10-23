@@ -15,6 +15,7 @@ import {
   type WorkshopTavernRegexV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
+  workshopTavernMarkerSourceVectorsV1,
   workshopTavernPreservedLedgerRegexVectorsV1,
   workshopTavernRegistryReleaseVectorsV1,
   workshopTavernUnrecordedLedgerRegexVectorsV1,
@@ -1234,6 +1235,160 @@ function bodyPlanScenario(
     release,
     packageContent,
     input: draftInput,
+  };
+}
+
+// One Regex or Worldbook entry of the body fixture release sits under its
+// marker in the captured Tavern while the Ledger records only another
+// package, so the release is an unmanaged marker source.
+function unmanagedMarkerSourceScenario(
+  kind: 'regex' | 'worldbook',
+  variant: 'exact' | 'edited' | 'retitled',
+) {
+  const release = bodyReleaseFixture();
+  const base = fixture(true, null, 'source');
+  const worldbookDefinition = release.hydrated.document.entries[
+    BODY_WORLDBOOK_ENTRY_ID
+  ];
+  const regexDefinition = release.hydrated.document.entries[BODY_REGEX_ENTRY_ID];
+  if (
+    worldbookDefinition?.type !== 'worldbook'
+    || regexDefinition?.type !== 'regex'
+  ) {
+    throw new TypeError('Expected Worldbook and Regex marker fixtures');
+  }
+  const entryId = kind === 'regex' ? BODY_REGEX_ENTRY_ID : BODY_WORLDBOOK_ENTRY_ID;
+  const edited = variant === 'edited';
+  const marker = variant === 'retitled'
+    ? bodyEntryMarker(entryId).replace('[Body intent fixture]', '[Edited title]')
+    : bodyEntryMarker(entryId);
+  const snapshot = createLocalSnapshotFromWorkshopTavern({
+    snapshotId: `snapshot_unmanaged_marker_${kind}`,
+    cardName: base.manifest.source.formalName,
+    installation: {
+      installationId: '01890d57-02d8-4cc1-98a1-123456789399',
+      revision: 1,
+      registry: {
+        trustDomain: 'preview',
+        generation: '1',
+        indexSha256: 'a'.repeat(64),
+      },
+      planHash: '5'.repeat(64),
+      packages: [{
+        packageId: 'dlc:daoyuan.ledger_only_fixture',
+        displayName: 'Ledger only fixture',
+        installationOwnership: 'manual',
+        version: '1.0.0',
+        artifactSha256: '6'.repeat(64),
+        releaseDocumentSha256: '8'.repeat(64),
+        entries: [{
+          entryId: 'entry_018f0000-0000-7000-8000-000000000399',
+          kind: 'worldbook',
+          displayName: 'Ledger only Worldbook',
+          images: [],
+        }],
+      }],
+    },
+    componentSelection: null,
+    worldbookEntries: kind === 'worldbook'
+      ? [{
+          sourceId: 'unmanaged_marker_worldbook',
+          source: 'managed-additional',
+          managed: null,
+          entry: {
+            uid: 73,
+            ...projectWorkshopDymodWorldbookToTavernV1(
+              edited
+                ? {
+                    ...worldbookDefinition.content.worldbook,
+                    content: 'Locally modified Worldbook body',
+                  }
+                : worldbookDefinition.content.worldbook,
+              marker,
+              true,
+            ),
+          },
+        }]
+      : [],
+    regexes: [...base.currentRegexes.map((current, index) => ({
+      sourceId: `regex-source-${index + 1}`,
+      managed: null,
+      regex: current,
+    })), ...(kind === 'regex'
+      ? [{
+          sourceId: 'unmanaged_marker_regex',
+          managed: null,
+          regex: projectWorkshopDymodRegexToTavernV1(
+            edited
+              ? { ...regexDefinition.content, replaceString: 'Locally modified Regex body' }
+              : regexDefinition.content,
+            marker,
+            BODY_REGEX_ID,
+            true,
+          ),
+        }]
+      : [])],
+    externalRegexes: [],
+    coverage: {
+      primaryWorldbook: true,
+      managedWorldbooks: true,
+      characterRegexes: true,
+      globalRegexes: true,
+      presetRegexes: true,
+      runtime: true,
+      extensions: true,
+      regexExecution: true,
+    },
+    environment: {
+      runtime: {
+        sillyTavernVersion: '1.18.0',
+        tavernHelperVersion: '4.8.19',
+      },
+      regexExecution: {
+        extensionEnabled: true,
+        characterAllowed: true,
+        activePreset: null,
+      },
+      extensions: [],
+    },
+    diagnostics: [],
+  });
+  const recognition: InstalledPackageRecognitionV1 = {
+    markerCount: 1,
+    releases: [{
+      packageId: BODY_PACKAGE_ID,
+      version: BODY_VERSION,
+      artifactSha256Prefix: BODY_ARTIFACT_HASH.slice(0, 16),
+      artifactSha256: BODY_ARTIFACT_HASH,
+      status: 'available',
+      analysisMode: 'full',
+      entryVerification: 'release-document-required',
+      entries: [{
+        entryId,
+        sources: [{
+          kind,
+          sourceIndex: kind === 'regex' ? base.currentRegexes.length : 0,
+        }],
+      }],
+      diagnostics: [],
+    }],
+  };
+  return {
+    entryId,
+    input: {
+      index: { packages: [release.indexPackage] } as unknown as RegistryIndex,
+      snapshot,
+      recognition,
+      evidenceClosure: {
+        ...completeClosure(),
+        releases: [release.hydrated],
+        usage: {
+          releases: 1,
+          releaseDocumentBytes: release.hydrated.canonicalBytes.byteLength,
+          entries: 2,
+        },
+      },
+    },
   };
 }
 
@@ -2984,6 +3139,33 @@ describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', 
       packageId: BODY_PACKAGE_ID,
       entryId: null,
     });
+  });
+});
+
+describe('Workshop Tavern apply plan with an unmanaged marker source', () => {
+  // The vectors' Regex and Worldbook entries run through the Worker adapter
+  // against the body fixture release; ambiguity stops at recognition.
+  it.each([
+    ['exact marker Regex', 'regex', 'exact'],
+    ['edited marker Regex', 'regex', 'edited'],
+    ['retitled marker Regex', 'regex', 'retitled'],
+    ['exact marker Worldbook entry', 'worldbook', 'exact'],
+    ['edited marker Worldbook entry', 'worldbook', 'edited'],
+  ] as const)('follows the shared vector: %s', (name, kind, variant) => {
+    const vector = workshopTavernMarkerSourceVectorsV1.find(
+      (candidate) => candidate.name === name,
+    );
+    const scenario = unmanagedMarkerSourceScenario(kind, variant);
+
+    expect(preflightWorkshopTavernApplySourceV1(scenario.input)).toEqual(
+      vector?.expected.status === 'exact'
+        ? null
+        : {
+            reason: 'unmanaged-source-entry-not-signed',
+            packageId: BODY_PACKAGE_ID,
+            entryId: scenario.entryId,
+          },
+    );
   });
 });
 

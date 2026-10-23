@@ -7,6 +7,7 @@ import {
 import type {
   WorkshopTavernObservableEntryV2,
   WorkshopTavernObservedRegexV1,
+  WorkshopTavernObservedWorldbookEntryV2,
   WorkshopTavernPlanReleaseV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
@@ -732,6 +733,44 @@ function observedTavernRegexes(
           ...contentIdentity.value.content,
         }]
   ));
+}
+
+/** The captured managed Worldbook entries, rebuilt from their projections. */
+function observedManagedWorldbookEntries(
+  snapshot: LocalSnapshotV1,
+): readonly WorkshopTavernObservedWorldbookEntryV2[] {
+  const sources = snapshot.tavern?.worldbookSources ?? [];
+  return snapshot.projection.worldbooks.flatMap((
+    { sourceIndex, locator, enabled, contentIdentity },
+  ) => (
+    sources[sourceIndex]?.source !== 'managed-additional'
+    || locator === null
+    || enabled === null
+    || contentIdentity.kind !== 'tavern-observable'
+    || contentIdentity.value.kind !== 'worldbook'
+      ? []
+      : [{
+          uid: locator.sourceId,
+          name: locator.sourceName,
+          enabled,
+          ...contentIdentity.value.content,
+        }]
+  ));
+}
+
+/** The captured Tavern entries the shared apply rules read. */
+export type LocalPreviewTavernObservationsV1 = Readonly<{
+  observedRegexes: readonly WorkshopTavernObservedRegexV1[];
+  observedWorldbookEntries: readonly WorkshopTavernObservedWorldbookEntryV2[];
+}>;
+
+export function localPreviewTavernObservationsV1(
+  snapshot: LocalSnapshotV1,
+): LocalPreviewTavernObservationsV1 {
+  return Object.freeze({
+    observedRegexes: observedTavernRegexes(snapshot),
+    observedWorldbookEntries: observedManagedWorldbookEntries(snapshot),
+  });
 }
 
 type UnrecordedLedgerRegexContext = Readonly<{

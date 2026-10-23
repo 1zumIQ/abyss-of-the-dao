@@ -39,6 +39,7 @@ export const workshopTavernApplyPlanFailureReasonsV1 = [
   'unmanaged-source-unverifiable',
   'unmanaged-source-evidence-missing',
   'unmanaged-source-entry-unsigned',
+  'unmanaged-source-entry-not-signed',
   'source-entry-inventory-incomplete',
   'source-entry-ambiguous',
   'source-entry-switch-unavailable',
