@@ -29,6 +29,20 @@ export const workshopTavernApplyPlanFailureReasonsV1 = [
   'release-evidence-unavailable',
   'release-document-unavailable',
   'release-identity-conflict',
+  'regex-ownership-ambiguous',
+  'regex-locator-unavailable',
+  'regex-identity-contradictory',
+  'source-evidence-unavailable',
+  'withdrawn-source-inventory-mismatch',
+  'withdrawn-source-not-ledger-covered',
+  'source-marker-inventory-invalid',
+  'unmanaged-source-unverifiable',
+  'unmanaged-source-evidence-missing',
+  'unmanaged-source-entry-unsigned',
+  'source-entry-inventory-incomplete',
+  'source-entry-ambiguous',
+  'source-entry-switch-unavailable',
+  'unrecorded-regex-evidence-missing',
 ] as const;
 
 export type WorkshopTavernApplyPlanFailureReasonV1 =

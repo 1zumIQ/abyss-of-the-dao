@@ -196,7 +196,7 @@ describe('local preview projection historical diagnostics', () => {
         proposalState: createLocalPreviewProposalStateV1(actual),
         closure: null, packageContent: new Map(), packageIntents: new Map(),
         sessionRevision: 1, checking: false, readOnly: false,
-        tavernInstallationPackageIds: null, tavernSourcePlanReady: true,
+        tavernInstallationPackageIds: null, tavernSourcePlanRejection: null,
         missingActualReason: 'pending-card-context',
       });
       expect(projection.capabilities).toEqual({ repair: false, tavernApply: null });
@@ -219,7 +219,7 @@ describe('local preview projection historical diagnostics', () => {
       proposalState: createLocalPreviewProposalStateV1(actual),
       closure: null, packageContent: new Map(), packageIntents: new Map(),
       sessionRevision: 1, checking: false, readOnly: false,
-      tavernInstallationPackageIds: [], tavernSourcePlanReady: true,
+      tavernInstallationPackageIds: [], tavernSourcePlanRejection: null,
       missingActualReason: 'pending-card-context',
     });
     const item = projection.overlay.items.find(({ code }) => code === 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS')!;
@@ -247,7 +247,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanReady: false,
+      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
 
@@ -277,7 +277,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanReady: false,
+      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
 
@@ -345,7 +345,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: true,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanReady: false,
+      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
 
@@ -413,7 +413,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanReady: false,
+      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
     const missingDependency = projection.graph.unresolvedRelations.find((relation) => (
@@ -511,7 +511,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanReady: false,
+      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
     const conflictEdge = projection.graph.edges.find((edge) => (
@@ -553,7 +553,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanReady: false,
+      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
 
@@ -609,7 +609,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanReady: false,
+      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
 
@@ -628,7 +628,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanReady: false,
+      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
     const coreRelation = projection.graph.unresolvedRelations.find(
@@ -702,7 +702,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: [],
-      tavernSourcePlanReady: false,
+      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
 
@@ -737,9 +737,14 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds,
-      tavernSourcePlanReady,
+      tavernSourcePlanRejection: tavernSourcePlanReady ? null : sourceRejection,
       missingActualReason: 'pending-card-context',
     });
+    const sourceRejection = {
+      reason: 'unmanaged-source-evidence-missing',
+      packageId: SOURCE_ID,
+      entryId: null,
+    } as const;
 
     const code = 'TAVERN_APPLY_SOURCE_UNVERIFIED';
     const withheld = project([], false);
@@ -753,6 +758,11 @@ describe('local preview projection historical diagnostics', () => {
       code,
       severity: 'blocked',
       nodeIds: [],
+      details: [{
+        kind: 'tavern-apply-rejection',
+        ...sourceRejection,
+        code: 'WORKSHOP_TAVERN_APPLY_PLAN_UNMANAGED_SOURCE_EVIDENCE_MISSING',
+      }],
     }));
     expect(withheld.capabilities).toEqual({ repair: false, tavernApply: null });
 
@@ -797,7 +807,9 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: [],
-      tavernSourcePlanReady,
+      tavernSourcePlanRejection: tavernSourcePlanReady
+        ? null
+        : { reason: 'source-entry-inventory-incomplete', packageId: SOURCE_ID, entryId: null },
       preflightTavernApplyPlan,
       missingActualReason: 'pending-card-context',
     });
@@ -879,7 +891,7 @@ describe('local preview projection historical diagnostics', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds,
-      tavernSourcePlanReady: false,
+      tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
       missingActualReason: 'pending-card-context',
     });
 
@@ -988,7 +1000,7 @@ describe('local preview projection closure counters', () => {
       checking: false,
       readOnly: false,
       tavernInstallationPackageIds: null,
-      tavernSourcePlanReady: true,
+      tavernSourcePlanRejection: null,
       missingActualReason: 'pending-card-context',
     } as const;
     const usage = { releases: 12, entries: 345, releaseDocumentBytes: 6_789 };
