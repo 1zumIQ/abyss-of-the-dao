@@ -4,7 +4,6 @@ import { onlySelectsStandaloneFixtures } from './e2e/fixtures/standalone-selecti
 const externalBaseUrl = process.env.PLAYWRIGHT_BASE_URL;
 const baseURL = externalBaseUrl ?? 'http://127.0.0.1:3000';
 const wikiProvider = process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER;
-const standaloneSelection = onlySelectsStandaloneFixtures(process.argv.slice(2), `${import.meta.dirname}/e2e`);
 const webServerCommand = wikiProvider === 'cloudflare'
   ? 'pnpm --filter @daoyuan/wiki dev:cloudflare'
   : wikiProvider === 'vercel'
@@ -28,7 +27,7 @@ export default defineConfig({
     baseURL,
     trace: 'retain-on-failure',
   },
-  webServer: externalBaseUrl || standaloneSelection
+  webServer: externalBaseUrl || onlySelectsStandaloneFixtures(process.argv.slice(2), `${import.meta.dirname}/e2e`)
     ? undefined
     : {
         command: webServerCommand,

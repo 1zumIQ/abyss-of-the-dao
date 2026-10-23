@@ -7,8 +7,8 @@ stops the command. Root commands, CI triggers, check stages, affected selection
 and Git hooks retain their existing ordering and coverage.
 
 This implements [#152](https://github.com/1zumIQ/abyss-of-the-dao/issues/152).
-The verification workspace owns the pinned `oxlint@1.89.0`,
-`oxlint-tsgolint@7.0.2005` and `eslint-plugin-oxlint@1.89.0` dependencies.
+The verification workspace owns the pinned `oxlint@1.89.0` and
+`oxlint-tsgolint@7.0.2005` dependencies.
 The runner uses that workspace's executables without changing the caller's
 working directory. Native target paths are normalized because Oxlint rejects
 E2E's existing `../playwright.config.ts` argument. `--no-ignore` prevents
@@ -49,11 +49,13 @@ also run as Oxlint JS plugins. Built-in `preserve-caught-error` runs in Oxlint.
 
 `.oxlintrc.json` records migrated rules, severity, options and scopes. Default
 correctness rules are disabled to avoid introducing a second recommended
-policy. The official ESLint bridge disables rules selected there; the adapter
-preserves each override's `excludeFiles` as ESLint `ignores`, which bridge
-1.89.0 otherwise drops. Vue files are excluded from those disabling entries,
-so their existing script and template rules remain active. Tests, specs and
-E2E files with no residual typed rule no longer start an ESLint type project.
+policy. `tooling/verification/eslint.config.mjs` directly enables the residual
+cause rule and Character Creator Vue policy. It no longer loads the full
+Next/strict TypeScript policy only to disable the migrated rules through a
+bridge. The Vue files retain their TypeScript recommended rules, Vue script
+and template checks, and module boundaries. All selected files still receive
+syntax parsing and unused-disable checks; tests, specs and E2E files with no
+residual typed rule do not start an ESLint type project.
 
 Native exceptions use `oxlint-disable` directives; retained rules use
 `eslint-disable`. Both engines reject unused directives. React/Next and Promise
@@ -97,10 +99,10 @@ inherit the unused flags. Compiler unused-binding semantics replace the ESLint
 TypeScript unused-variable policy, including compiler underscore exemptions.
 JavaScript unused bindings remain an Oxlint warning.
 
-The application override supplies browser and Node globals for both JavaScript
-and TypeScript. Syntax rules that inspect scope, including the Next navigation
-compatibility rule, can therefore distinguish global `location`/`window` from
-locally shadowed bindings in TS and TSX.
+The native application override supplies browser and Node globals for both
+JavaScript and TypeScript. Syntax rules that inspect scope, including the Next
+navigation compatibility rule, can therefore distinguish global
+`location`/`window` from locally shadowed bindings in TS and TSX.
 
 - `*.test.*` skips strict typed lint; `*.spec.*` retains it. Both skip production
   error-cause checks.
@@ -114,7 +116,7 @@ locally shadowed bindings in TS and TSX.
   Module graph discovery excludes `tsconfig.json` metadata from runtime nodes;
   ordinary JSON resources and resolved JSON imports retain boundary checks.
 - All 19 Character Creator Vue files retain their existing ESLint policy,
-  including the hooks exception.
+  without enabling React Hooks rules.
 - Turbo hashes the native configuration, runner and JS plugins. Verification
   tests and unused analysis include the root native configuration as an input.
   E2E lint and typechecking include Wiki/Workshop source transit hashes and the
@@ -175,6 +177,23 @@ The optimization preserves the existing diagnostics and enabled rules:
 Remaining React component analysis and module-boundary checks retain their
 existing implementations. No rules, source targets, warning thresholds or
 exception checks were removed to achieve the improvement.
+
+## Residual configuration cleanup
+
+The residual configuration now belongs entirely to the verification workspace.
+The single-consumer `@daoyuan/config/eslint/next` factory, native disabling bridge
+and their unused dependencies have been removed. App declarations of
+`eslint-config-next` remain because their Babel dependency fixes Next/Vinext
+optional-peer identity; they no longer supply lint policy.
+
+Before and after cleanup, effective configurations were compared for all 3,754
+tracked JavaScript, TypeScript and Vue files. Reporting rule severities/options,
+parser selection, typed-project scopes and unused-disable behavior were
+unchanged. The only retired active rules were two JSX scope markers on 13 app
+MJS files; neither reports diagnostics and neither had an unused-variable rule
+consumer. Inherited Babel-only parser options, unused React/import settings
+and app globals were also removed from ESLint; the remaining cause rule does
+not inspect globals, and native rules retain their existing globals.
 
 ## Measurements and verification
 

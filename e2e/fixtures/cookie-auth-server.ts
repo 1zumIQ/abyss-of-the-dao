@@ -126,8 +126,7 @@ export async function startCookieAuthFixture(
     });
     const tls = await certificate;
     await writeFile(certificatePath, tls.cert);
-    let browserBundle = '';
-    let browserCss = '';
+    const browser = await getBrowserBundle(options.workshopReact ? 'workshop' : options.consumer ? 'dpop' : 'cookie');
     const evidence: AuthHttpEvidence[] = [];
     const providerNavigations: Array<{ referer: string | null }> = [];
     const errors: string[] = [];
@@ -174,12 +173,12 @@ export async function startCookieAuthFixture(
         }
         if (url.pathname === '/browser.css') {
           outgoing.setHeader('Content-Type', 'text/css');
-          outgoing.end(browserCss);
+          outgoing.end(browser.css);
           return;
         }
         if (url.pathname === '/browser.js') {
           outgoing.setHeader('Content-Type', 'text/javascript');
-          outgoing.end(browserBundle);
+          outgoing.end(browser.js);
           return;
         }
         const chunks: Buffer[] = [];
@@ -380,9 +379,6 @@ export async function startCookieAuthFixture(
       } }],
     });
     const routes = require(routePath) as AuthRouteBundle;
-    const browser = await getBrowserBundle(options.workshopReact ? 'workshop' : options.consumer ? 'dpop' : 'cookie');
-    browserBundle = browser.js;
-    browserCss = browser.css;
     return { authOrigin, hostOrigin, certificatePath, evidence, errors, providerNavigations, providerRequests: routes.providerRequests,
       holdNextPreview: () => routes.holdNextPreview(), releasePreview: () => routes.releasePreview(), previewWaiting: () => routes.previewWaiting(), stop };
   } catch (error) {

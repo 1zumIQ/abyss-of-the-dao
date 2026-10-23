@@ -217,7 +217,6 @@
         "$TURBO_ROOT$/apps/*/package.json",
         "$TURBO_ROOT$/packages/*/package.json",
         "$TURBO_ROOT$/tooling/*/package.json",
-        "$TURBO_ROOT$/packages/config/eslint/**",
         "$TURBO_ROOT$/packages/config/tsconfig/**"
       ]
     },

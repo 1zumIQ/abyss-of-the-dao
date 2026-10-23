@@ -21,7 +21,8 @@ const standaloneSpecs = new Set([
 ]);
 
 export function onlySelectsStandaloneFixtures(arguments_: string[], testDirectory: string): boolean {
-  if (arguments_[0] !== 'test') return false;
+  // Playwright treats tokens after -- as custom arguments, not file filters.
+  if (arguments_[0] !== 'test' || arguments_.includes('--')) return false;
 
   let selectors: string[];
   try {
