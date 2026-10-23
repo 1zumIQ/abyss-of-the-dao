@@ -143,6 +143,32 @@ describe('Wiki request error records', () => {
     expect(records(errors)[0]).not.toHaveProperty('responseStatus');
   });
 
+  it('keeps a cancel that settles a pending read as canceled for later reports', async () => {
+    const { errors } = captureOutput();
+    let reportLate!: () => void;
+    const response = await runObservedWikiRequest(async () => {
+      void new Promise<void>((resolve) => { reportLate = resolve; })
+        .then(() => onWikiRequestError(new Error('late render failure'), REQUEST, CONTEXT));
+      return new Response(new ReadableStream({ pull: () => new Promise(() => undefined) }), {
+        headers: { 'Content-Type': 'text/x-component' },
+      });
+    });
+    const reader = response.body!.getReader();
+    const pending = reader.read();
+
+    await reader.cancel();
+    await pending;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    reportLate();
+    await vi.waitFor(() => expect(errors).toHaveBeenCalledOnce());
+
+    expect(records(errors)).toEqual([expect.objectContaining({
+      event: 'wiki_request_failure',
+      responseStage: 'canceled',
+      cancelInitiator: 'downstream',
+    })]);
+  });
+
   it('passes non-render responses through unchanged', async () => {
     const original = Response.json({ ok: true }, { status: 202, headers: { 'Cache-Control': 'no-store' } });
 

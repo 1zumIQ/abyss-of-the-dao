@@ -47,6 +47,8 @@ function observeRenderBody(body: ReadableStream<Uint8Array>, lifecycle: Lifecycl
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
       const result = await reader.read();
+      // Canceling settles a pending read as done; the body was canceled, not drained.
+      if (lifecycle.stage === 'canceled') return;
       if (result.done) {
         lifecycle.stage = 'completed';
         controller.close();
