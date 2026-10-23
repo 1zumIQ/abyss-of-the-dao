@@ -187,7 +187,7 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
                   onClick={() => insertAsset(asset)}
                 >
                   {/* Authenticated media should bypass Next's server-side image optimizer. */}
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {/* oxlint-disable-next-line nextjs/no-img-element */}
                   <img
                     className="c-readme__insert-thumb"
                     src={previewPath(asset)}

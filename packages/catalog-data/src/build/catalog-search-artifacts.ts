@@ -260,7 +260,6 @@ export function buildCatalogSearchProjection({
 
 async function buildScopeArtifacts(
   sourceVersion: ConcreteVersionKey,
-  generatedAt: string,
   scope: CatalogSearchScope,
   documents: readonly CatalogSearchDocument[],
 ): Promise<Readonly<{
@@ -325,19 +324,16 @@ export async function buildCatalogSearchVersionArtifacts({
   const byScope = {
     characters: await buildScopeArtifacts(
       sourceVersion,
-      generatedAt,
       'characters',
       projection.characters,
     ),
     lore: await buildScopeArtifacts(
       sourceVersion,
-      generatedAt,
       'lore',
       projection.lore,
     ),
     fortunes: await buildScopeArtifacts(
       sourceVersion,
-      generatedAt,
       'fortunes',
       projection.fortunes,
     ),

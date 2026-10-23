@@ -51,7 +51,7 @@ function AssetCardContent({
     >
       <div className="c-assets-card__preview" style={{ aspectRatio: `${asset.width} / ${asset.height}` }}>
         {/* Authenticated media should bypass Next's server-side image optimizer. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {/* oxlint-disable-next-line nextjs/no-img-element */}
         <img
           src={draftAssetPreviewPath(asset.previewTarget)}
           alt={asset.label}

@@ -1,4 +1,4 @@
-/* eslint-disable @next/next/no-img-element -- The img is a low-level Image test double. */
+/* oxlint-disable nextjs/no-img-element -- The img is a low-level Image test double. */
 
 import { forwardRef } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';

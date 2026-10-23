@@ -12,9 +12,9 @@ const config: KnipConfig = {
   ignoreDependencies: [
     // Workers runtime modules (`cloudflare:workers`) are not npm packages.
     'cloudflare',
-    // ESLint loads it through @daoyuan/config, but its @babel/core subtree
-    // fixes the optional peer context of `next`. Dropping it from every app
-    // splits Wiki's `vinext` from the copy @vinext/cloudflare resolves.
+    // Keep its @babel/core subtree to preserve `next`'s optional peer context.
+    // Removing it from apps splits Wiki's `vinext` from the copy resolved by
+    // @vinext/cloudflare.
     'eslint-config-next',
   ],
   // Spawned by the cookie-auth fixture server to mint local TLS material.
@@ -51,8 +51,9 @@ const config: KnipConfig = {
         'src/shared/testing/{font-inline-bytes,png-inline-data-url}.ts',
       ],
       // The shared PostCSS config names its plugin as a string, which
-      // postcss-load-config resolves from this app.
-      ignoreDependencies: ['@tailwindcss/postcss', 'postcss'],
+      // postcss-load-config resolves from this app. tsrs is invoked
+      // inside the run-parallel command strings below.
+      ignoreDependencies: ['@tailwindcss/postcss', 'postcss', 'tsrs'],
       // Typecheck passes these through run-parallel, which Knip cannot read.
       typescript: { config: ['tsconfig*.json'] },
     },
@@ -65,9 +66,12 @@ const config: KnipConfig = {
         // Environment-specific drizzle-kit configs require database secrets
         // to load, so they are analysed as source instead.
         'drizzle.{preview,production}.config.ts',
+        // Type declaration for the build-time MJS helper imported by Vite.
+        'registry-build-trust-root.d.mts',
       ],
       ignore: ['generated/**'],
       // Typecheck passes these through run-parallel, which Knip cannot read.
+      ignoreDependencies: ['tsrs'],
       typescript: { config: ['tsconfig*.json'] },
     },
     'e2e': {
@@ -77,9 +81,6 @@ const config: KnipConfig = {
         'fixtures/cookie-auth-browser.ts',
         'fixtures/dpop-auth-repositories.ts',
       ],
-      // Fixture bundles resolve React through Workshop's `nodePaths` so they
-      // render with the same React instance as the components under test.
-      ignoreDependencies: ['react', 'react-dom'],
     },
     'packages/*': {},
     'packages/catalog-data': {
@@ -88,10 +89,11 @@ const config: KnipConfig = {
     },
     'tooling/dev': {
       entry: ['error-pages/next-stubs.tsx'],
-      // The stubs are aliased into each app's Vite build and use its React.
-      ignoreDependencies: ['react'],
     },
-    'tooling/verification': {},
+    'tooling/verification': {
+      // Oxlint loads these JS plugins from the root native configuration.
+      entry: ['oxlint-boundaries.mjs', 'oxlint-compat.mjs'],
+    },
   },
 };
 

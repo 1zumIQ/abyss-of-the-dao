@@ -4,7 +4,7 @@ import { SWRConfig } from 'swr';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
-/* eslint-disable daoyuan-boundaries/path-imports -- This isolated fixture renders actual route boundaries without adding production exports. */
+/* oxlint-disable daoyuan-boundaries/path-imports -- This isolated fixture renders actual route boundaries without adding production exports. */
 import GlobalError from '@/app/global-error';
 import ShareError from '@/app/[locale]/(route-modal)/share/error';
 import EmbedError from '@/app/[locale]/embed/error';
@@ -14,9 +14,9 @@ import CharacterNotFound from '@/app/[locale]/[version]/characters/[name]/not-fo
 import ShareNotFound from '@/app/[locale]/(route-modal)/share/not-found';
 import EmbedNotFound from '@/app/[locale]/embed/not-found';
 import { LoreSearchResultsPage } from '@/app/composition/lore/LoreDirectoryPages';
-/* eslint-enable daoyuan-boundaries/path-imports */
+/* oxlint-enable daoyuan-boundaries/path-imports */
 // Isolated browser fixtures render the owning leaves without adding runtime entries.
-// eslint-disable-next-line daoyuan-boundaries/path-imports
+// oxlint-disable-next-line daoyuan-boundaries/path-imports
 import { GalleryResultsState } from '@/modules/catalog/gallery/ui/StateViews';
 import { ModalCharacterRouteView } from '@/modules/catalog/modal/character/ModalCharacterRouteView';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client/ModalInteractionProvider';

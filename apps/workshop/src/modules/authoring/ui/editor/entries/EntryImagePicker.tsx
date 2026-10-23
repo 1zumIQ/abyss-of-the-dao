@@ -249,7 +249,7 @@ export function EntryImagePicker({
         {variant === 'media' ? (
           selected ? (
             <>
-              {/* eslint-disable-next-line @next/next/no-img-element -- authenticated preview URLs cannot pass through next/image. */}
+              {/* oxlint-disable-next-line nextjs/no-img-element -- authenticated preview URLs cannot pass through next/image. */}
               <img
                 className="c-entries-picker__media-img"
                 src={draftAssetPreviewPath(selected.previewTarget)}
@@ -374,7 +374,7 @@ export function EntryImagePicker({
                   }}
                   tabIndex={selectedOptionIndex === assetIndex + 1 ? 0 : -1}
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- authenticated preview URLs cannot pass through next/image. */}
+                  {/* oxlint-disable-next-line nextjs/no-img-element -- authenticated preview URLs cannot pass through next/image. */}
                   <img
                     className="c-entries-picker__option-thumb"
                     src={draftAssetPreviewPath(asset.previewTarget)}

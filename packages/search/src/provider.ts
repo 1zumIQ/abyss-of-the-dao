@@ -65,7 +65,7 @@ export async function waitForSearchResource<T>(
   throwIfSearchAborted(signal);
   return new Promise<T>((resolve, reject) => {
     // AbortSignal.reason is intentionally propagated by identity.
-    // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+    // oxlint-disable-next-line typescript/prefer-promise-reject-errors
     const onAbort = () => reject(abortReason(signal));
     signal.addEventListener('abort', onAbort, { once: true });
     void resource.then(resolve, reject).finally(() => {

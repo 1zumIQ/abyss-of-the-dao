@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect, it, vi } from 'vitest';

@@ -78,6 +78,7 @@ export default defineDaoyuanVitestConfig({
       {
         test: {
           name: 'node',
+          pool: 'threads',
           environment: 'node',
           include: ['src/**/*.test.ts', 'tooling/**/*.test.ts'],
           exclude: browserTests,
@@ -86,6 +87,8 @@ export default defineDaoyuanVitestConfig({
       {
         test: {
           name: 'browser',
+          // Browser auth tests use real BroadcastChannels shared by threads.
+          pool: 'forks',
           environment: 'jsdom',
           include: browserTests,
         },

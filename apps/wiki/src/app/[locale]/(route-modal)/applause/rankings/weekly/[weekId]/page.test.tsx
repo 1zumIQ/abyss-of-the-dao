@@ -1,3 +1,5 @@
+// @vitest-environment node
+
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 

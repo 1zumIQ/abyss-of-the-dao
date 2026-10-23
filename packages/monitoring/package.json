@@ -18,8 +18,8 @@
     "./testing/browser-failure-reporter": "./testing/browser-failure-reporter.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.cloudflare.json --noEmit && tsc -p tsconfig.test.json --noEmit",
-    "lint": "eslint src testing vitest.config.ts --max-warnings=0",
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.cloudflare.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src testing vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run"
   },
   "dependencies": {
@@ -35,6 +35,7 @@
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "jsdom": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
     "@cloudflare/workers-types": "catalog:"

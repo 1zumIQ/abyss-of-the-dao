@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-/* eslint-disable @next/next/no-img-element -- This img is the Image adapter test double. */
+/* oxlint-disable nextjs/no-img-element -- This img is the Image adapter test double. */
 
 import { fireEvent, render } from '@testing-library/react';
 import type { ComponentProps } from 'react';

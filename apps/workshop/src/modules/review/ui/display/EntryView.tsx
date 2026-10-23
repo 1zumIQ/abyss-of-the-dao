@@ -177,7 +177,7 @@ function WorldbookEntryContent({
                   rel="noopener"
                   target="_blank"
                 >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- Reviewer auth must reach the private preview route; the image optimizer cannot forward it. */}
+                  {/* oxlint-disable-next-line nextjs/no-img-element -- Reviewer auth must reach the private preview route; the image optimizer cannot forward it. */}
                   <img
                     alt={image.theme}
                     className="c-review-asset__thumb"

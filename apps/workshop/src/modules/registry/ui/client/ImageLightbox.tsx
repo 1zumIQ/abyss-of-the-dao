@@ -185,7 +185,7 @@ export function ImageLightbox({
           >
             {leaving !== null && leaving.url !== image.url ? (
               /* Outgoing media overlays the incoming media for transition. */
-              /* eslint-disable-next-line @next/next/no-img-element */
+              /* oxlint-disable-next-line nextjs/no-img-element */
               <img
                 key={`leaving-${leaving.url}`}
                 className="c-pub-lightbox__image c-pub-lightbox__image--out"
@@ -197,7 +197,7 @@ export function ImageLightbox({
               />
             ) : null}
             {/* Published media uses immutable CDN URLs and needs no next/image optimization. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {/* oxlint-disable-next-line nextjs/no-img-element */}
             <img
               key={image.url}
               className="c-pub-lightbox__image"
