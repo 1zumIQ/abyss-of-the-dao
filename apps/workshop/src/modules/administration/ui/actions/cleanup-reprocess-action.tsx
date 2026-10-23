@@ -108,7 +108,7 @@ export function CleanupReprocessAction({
       >
         {scheduling ? translateCopy("cleanupreprocessaction.scheduling") : pending ? translateCopy("scheduling2") : committed ? translateCopy("cleanupreprocessaction.registered") : translateCopy("cleanupreprocessaction.reprocess")}
       </Button>
-      {message ? <p aria-live="polite" className="c-review-message">{message}</p> : null}
+      {message ? <p aria-live="polite" className="c-feedback-text">{message}</p> : null}
       <HighRiskConfirmDialog
         busy={pending}
         onCloseAutoFocus={(event) => {

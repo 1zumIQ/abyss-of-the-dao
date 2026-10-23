@@ -107,6 +107,36 @@ const tavernActionMessages = defineMessages({
     'reason.CRYPTO_ALGORITHM_UNSUPPORTED': 'Required verification algorithm unsupported in this environment',
     'reason.CRYPTO_OPERATION_FAILED': 'Security verification failed',
     'reason.unexpected-error': 'Unclassified operation error',
+    'reason.target-worldbook-entry-not-writable': 'Target worldbook entry cannot be written exactly',
+    'reason.target-bindings-not-writable': 'Target character worldbook bindings cannot be written exactly',
+    'reason.regex-id-allocation-exhausted': 'No free Regex ID could be allocated',
+    'reason.worldbook-uid-exhausted': 'The managed worldbook has no free entry UID',
+    'reason.source-regex-ledger-mismatch': 'A Workshop Regex differs from the installation record',
+    'reason.source-regex-ledger-id-absent': 'A Workshop Regex is missing at the ID in its installation record',
+    'reason.source-worldbook-ledger-mismatch': 'A Workshop worldbook entry differs from the installation record',
+    'reason.source-marker-package-unverified': 'A marked extension in Tavern has no verified release',
+    'reason.source-marker-regex-mismatch': 'A marked Workshop Regex differs from its signed release',
+    'reason.source-marker-worldbook-mismatch': 'A marked Workshop worldbook entry differs from its signed release',
+    'reason.source-marker-kind-mismatch': 'A marked Workshop entry has the wrong kind',
+    'reason.source-marker-regex-uncovered': 'A marked Workshop Regex is outside the apply plan',
+    'reason.source-marker-worldbook-uncovered': 'A marked Workshop worldbook entry is outside the apply plan',
+    'reason.preserved-regex-unavailable': 'A Regex to keep is missing from the current character',
+    'reason.preserved-worldbook-unavailable': 'A worldbook entry to keep is missing from the current character',
+    'reason.preserved-regex-ledger-mismatch': 'A Regex to keep is not the one in the installation record',
+    'reason.target-regex-id-unavailable': 'A target Regex has no usable ID',
+    'reason.target-regex-id-duplicate': 'Two target Regexes use the same ID',
+    'reason.target-regex-local-collision': 'A target Regex ID is already used by local content',
+    'reason.signed-regex-body-unavailable': 'The signed content of a target Regex is unavailable',
+    'reason.signed-worldbook-body-unavailable': 'The signed content of a target worldbook entry is unavailable',
+    'reason.readback-mismatch': 'Saved content differs from the installation target',
+    'reason.readback-uncomparable': 'Saved content could not be compared with the installation target',
+    'reason.readback-unreadable': 'Saved content could not be read back',
+    'reason.session-closed': 'The Tavern session closed during verification',
+    'reason.session-reloaded': 'The Tavern page reloaded during verification',
+    'field.primary-worldbooks': 'Character main worldbook entries',
+    'field.snapshot-blocked': 'Character readability',
+    'diagnosticPackage': ', extension: {packageId}',
+    'diagnosticEntry': ', extension: {packageId}, entry: {entryId}',
   },
   zh: {
     'failed': '{action}失败：{message}',
@@ -197,6 +227,36 @@ const tavernActionMessages = defineMessages({
     'reason.CRYPTO_ALGORITHM_UNSUPPORTED': '当前环境不支持所需校验算法',
     'reason.CRYPTO_OPERATION_FAILED': '安全校验运算失败',
     'reason.unexpected-error': '操作发生未分类异常',
+    'reason.target-worldbook-entry-not-writable': '目标世界书词条无法按原样写入',
+    'reason.target-bindings-not-writable': '目标角色世界书绑定无法按原样写入',
+    'reason.regex-id-allocation-exhausted': '无法分配可用的 Regex ID',
+    'reason.worldbook-uid-exhausted': '工坊世界书已没有可用的词条 UID',
+    'reason.source-regex-ledger-mismatch': '某个工坊 Regex 与安装记录不一致',
+    'reason.source-regex-ledger-id-absent': '安装记录中的 ID 下找不到对应的工坊 Regex',
+    'reason.source-worldbook-ledger-mismatch': '某个工坊世界书词条与安装记录不一致',
+    'reason.source-marker-package-unverified': '酒馆中带标记的扩展没有已验证的发布',
+    'reason.source-marker-regex-mismatch': '某个带标记的工坊 Regex 与签名发布不一致',
+    'reason.source-marker-worldbook-mismatch': '某个带标记的工坊世界书词条与签名发布不一致',
+    'reason.source-marker-kind-mismatch': '某个带标记的工坊条目类型不符',
+    'reason.source-marker-regex-uncovered': '某个带标记的工坊 Regex 不在应用计划中',
+    'reason.source-marker-worldbook-uncovered': '某个带标记的工坊世界书词条不在应用计划中',
+    'reason.preserved-regex-unavailable': '当前角色中缺少要保留的 Regex',
+    'reason.preserved-worldbook-unavailable': '当前角色中缺少要保留的世界书词条',
+    'reason.preserved-regex-ledger-mismatch': '要保留的 Regex 不是安装记录中的那一个',
+    'reason.target-regex-id-unavailable': '目标 Regex 没有可用的 ID',
+    'reason.target-regex-id-duplicate': '两个目标 Regex 使用了相同 ID',
+    'reason.target-regex-local-collision': '目标 Regex ID 已被本地内容占用',
+    'reason.signed-regex-body-unavailable': '目标 Regex 的签名内容不可用',
+    'reason.signed-worldbook-body-unavailable': '目标世界书词条的签名内容不可用',
+    'reason.readback-mismatch': '已保存内容与安装目标不一致',
+    'reason.readback-uncomparable': '已保存内容无法与安装目标比较',
+    'reason.readback-unreadable': '无法读回已保存内容',
+    'reason.session-closed': '核对期间 Tavern 会话已关闭',
+    'reason.session-reloaded': '核对期间 Tavern 页面已重新加载',
+    'field.primary-worldbooks': '角色主世界书词条',
+    'field.snapshot-blocked': '角色可读状态',
+    'diagnosticPackage': '，扩展：{packageId}',
+    'diagnosticEntry': '，扩展：{packageId}，条目：{entryId}',
   },
 });
 
@@ -214,7 +274,16 @@ function formatDiagnostic(
     && (diagnostic.field === 'character-regex.find-regex' || diagnostic.field === 'character-regex.replace-string')
     ? text('diagnosticReason', { reason: text('textSegmentLimit', { limit: WORKSHOP_TAVERN_READ_LIMITS.text }) })
     : diagnostic.reason === undefined ? '' : text('diagnosticReason', { reason: text(`reason.${diagnostic.reason}`) });
-  return text('diagnostic', { stage: text(`stage.${diagnostic.stage}`), field, reason });
+  const subject = diagnostic.packageId === undefined
+    ? ''
+    : diagnostic.entryId === undefined
+      ? text('diagnosticPackage', { packageId: diagnostic.packageId })
+      : text('diagnosticEntry', { packageId: diagnostic.packageId, entryId: diagnostic.entryId });
+  return text('diagnostic', {
+    stage: text(`stage.${diagnostic.stage}`),
+    field,
+    reason: reason + subject,
+  });
 }
 
 /** Rendered where the failure is shown so the copy follows the viewer's locale. */
@@ -233,10 +302,12 @@ export function presentWorkshopTavernActionError(
     error.controllerCode === 'partial-apply'
     && error.diagnostic?.stage === 'apply-final-verification'
   ) {
-    // An unclassified reason covers a target mismatch, an unclassified readback
-    // failure and session invalidation alike; none proves a later local change.
+    // A mismatch or an unclassified reason does not prove a later local change;
+    // unreadable readback and session invalidation never reached a comparison.
     const outcome = error.diagnostic.reason === undefined
       || error.diagnostic.reason === 'unexpected-error'
+      || error.diagnostic.reason === 'readback-mismatch'
+      || error.diagnostic.reason === 'readback-uncomparable'
       ? text('finalVerificationUnconfirmed')
       : text('finalVerificationUnfinished');
     return failed(outcome) + formatDiagnostic(error.diagnostic, text);

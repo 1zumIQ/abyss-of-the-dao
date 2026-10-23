@@ -25,7 +25,7 @@ only on Cloudflare.
 | `apps/check-ip` | Independent IP/country badge service; no Multi-Zone rewrite |
 | `packages/catalog` | Shared catalog domain, routes and protocols |
 | `packages/catalog-data` | Inputs, generators, committed generated data and server loaders |
-| `packages/ui`, `packages/config` | Shared UI primitives and engineering configuration |
+| `packages/ui`, `packages/config` | Shared design tokens, UI primitives and engineering configuration; see the [design system](./docs/architecture/design-system.md) |
 | `packages/i18n` | Shared English/Chinese locale and message primitives |
 | `tooling/*` | Non-deployed verification and local development tools |
 

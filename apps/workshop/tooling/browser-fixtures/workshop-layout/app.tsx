@@ -199,8 +199,8 @@ function ManagementPages() {
       {view === 'review-desk' ? (
         <ReviewPage lead="Review submitted content." title="Review queue">
           <ReviewStaleData error={null} onRetry={() => undefined}>
-            <nav aria-label="Review filters" className="c-review-filters">
-              <a className="c-review-chip" href="#all">All</a>
+            <nav aria-label="Review filters" className="c-segmented">
+              <a aria-current="page" className="c-segmented__item" href="#all">All</a>
             </nav>
           </ReviewStaleData>
         </ReviewPage>

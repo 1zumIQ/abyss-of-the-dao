@@ -5,6 +5,7 @@ import { messages } from '@/modules/authoring/ui/editor/messages';
 
 import { HeaderLeading } from '@/modules/shell/ui/HeaderActions';
 import { Badge } from '@daoyuan/ui/badge';
+import { packageTypeBadgeVariant, workflowStageBadgeVariant } from '@/modules/shell/static-ui';
 import { MobileShellTopBarActions } from '@daoyuan/ui/mobile-shell';
 import type { ReactNode } from 'react';
 
@@ -93,17 +94,17 @@ function DraftEditorShellContent({ children, authoringMode }: Readonly<{ childre
               <div className="c-ed-heading__line">
                 <h1 className="c-ed-heading__title">{title}</h1>
                 <div className="c-ed-heading__badges">
-                  <Badge variant={editor.package.packageType === 'dlc' ? 'default' : 'secondary'}>
+                  <Badge variant={packageTypeBadgeVariant(editor.package.packageType)}>
                     {editor.package.packageType === 'dlc' ? translateCopy("drafteditorshellcontent.officialDlc") : translateCopy("drafteditorshellcontent.communityMod")}
                   </Badge>
-                  <Badge variant="outline">{STATUS_COPY[editor.stage]}</Badge>
+                  <Badge variant={workflowStageBadgeVariant(editor.stage)}>{STATUS_COPY[editor.stage]}</Badge>
                   {editor.draft.frozen ? <Badge variant="destructive">{translateCopy("drafteditorshellcontent.readOnlyVersion")}</Badge> : null}
                 </div>
               </div>
               <CopyPackageId packageId={editor.package.packageId} />
             </header>
             {readOnly ? (
-              <p className="c-ed-note" role="note">
+              <p className="c-workshop-notice" role="note">
                 {translateCopy("drafteditorshellcontent.theCurrentStatusDoesNotAllowEditsToThis")}</p>
             ) : null}
             <EditorSectionNav groups={groups} draftId={editor.draft.draftId} />

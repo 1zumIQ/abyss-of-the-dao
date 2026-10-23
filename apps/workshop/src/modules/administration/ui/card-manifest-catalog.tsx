@@ -107,7 +107,7 @@ export function CardManifestCatalog({
             <CopyableHash label={translateCopy("cardmanifestcatalog.manifestChecksum")} value={selected.cardManifestHash} />
             <CopyableHash label={translateCopy("cardmanifestcatalog.sourceContentChecksum")} value={selected.source.contentHash} />
           </dl>
-          <p className="c-admin-note">
+          <p className="c-workshop-notice" data-tone="neutral">
             {translateCopy("cardmanifestcatalog.viewReleaseManifestsAndChecksumsForVerificationThisPage")}</p>
         </div>
       </section>

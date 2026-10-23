@@ -45,7 +45,7 @@ when maintaining game content.
 - Use English for development documentation, records, comments, logs, API messages, validation reasons, and diagnostics. Support `en` and `zh` UI through typed i18n resources, with English as default and source for every message; Chinese interface copy belongs only in `zh`.
 - Preserve authored catalog/lore/character content, Unicode test inputs, and frozen historical protocol bytes in their original language. Localize labels without renaming persisted identifiers or rewriting shipped migrations, artifacts, or fixtures.
 - Use repository capabilities or mature maintained dependencies for database access/migrations, schema validation, cryptography, serialization, and dependency/graph analysis. Avoid dependencies for trivial logic; register external versions in the root pnpm catalog and declare them only in consuming workspaces.
-- Mobile layout bounds use viewport/root-relative units rather than fixed pixel dimensions/padding. Keep CSS selectors semantic and flat, follow BEM vocabulary, avoid utility-name collisions, and merge shadcn classes with `cn()`.
+- Mobile layout bounds use viewport/root-relative units rather than fixed pixel dimensions/padding. Keep CSS selectors semantic and flat, follow BEM vocabulary, avoid utility-name collisions, and merge shadcn classes with `cn()`. Follow the [design system](./docs/architecture/design-system.md): change shared tokens and components at their owner instead of overriding them per page.
 
 ## Test contracts
 

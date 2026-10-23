@@ -6,32 +6,6 @@
  * components are client leaves; contracts and dictionaries retain browser-safe owners.
  */
 
-/* Directory filter toolbar. */
-.c-pub-filters {
-  display: flex;
-  min-width: 0;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.c-pub-filters__search {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.c-pub-filters > .c-select {
-  width: clamp(6.5rem, 24vw, 7.5rem);
-  min-width: 0;
-  flex: 0 0 auto;
-}
-
-.c-pub-filters > .c-button {
-  min-height: 2.25rem;
-  flex: 0 0 auto;
-  padding-inline: 0.5rem;
-}
-
 /* List heading and count. */
 .c-pub-list-head {
   display: flex;
@@ -511,7 +485,7 @@ a.c-pub-byline:hover strong {
   margin-inline-start: calc(-1 * var(--space-2));
   align-items: center;
   gap: var(--space-1);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   color: var(--text-muted);
   font-size: var(--text-sm);
   line-height: 1.5;
@@ -798,13 +772,6 @@ a.c-pub-byline:hover strong {
 
 .c-pub-hero__actions .c-pub-release-actions__buttons > .c-button {
   flex: 0 0 auto;
-}
-
-/* Every control on the package page is a capsule; icon-only controls are circles. */
-.c-pub-release .c-button,
-.c-pub-release [data-slot="button"],
-.c-pub-release [data-slot="badge"] {
-  border-radius: var(--radius-full);
 }
 
 .c-pub-hero .c-button {
@@ -1859,28 +1826,6 @@ a.c-pub-byline:hover strong {
 
   .c-pub-entry__state {
     gap: var(--space-1);
-  }
-
-  /*
-   * SSR keeps the native GET form usable without JavaScript. Hydration marks
-   * the page enhanced only after the mobile top-bar controls are operational.
-   */
-  .c-pub-filters {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: stretch;
-  }
-
-  .c-pub-filters__search {
-    grid-column: 1 / -1;
-  }
-
-  .c-pub-filters > .c-select {
-    width: 100%;
-  }
-
-  html[data-workshop-directory-enhanced="true"] .c-pub-filters {
-    display: none;
   }
 
   .c-drawer__content.c-pub-filter-sheet {

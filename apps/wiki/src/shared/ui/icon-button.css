@@ -13,7 +13,7 @@
   height: var(--icon-button-size);
   min-height: var(--icon-button-size);
   border: 0.0625rem solid var(--button-border);
-  border-radius: 62.4375rem;
+  border-radius: var(--radius-full);
   color: var(--text);
   background: var(--icon-button-bg);
   box-shadow: 0 0.125rem 0.5rem color-mix(in srgb, var(--shadow-color) 22%, transparent);
