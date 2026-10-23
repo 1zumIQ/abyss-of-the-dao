@@ -45,8 +45,8 @@ import {
   type RegistryIndex,
 } from '@/modules/registry/domain';
 import {
-  canCreateWorkshopTavernApplySourceV1,
   createWorkshopTavernApplyPlanDraft,
+  preflightWorkshopTavernApplySourceV1,
 } from './tavern-apply-plan';
 
 const SOURCE_COMPONENT_ID =
@@ -1926,17 +1926,21 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
   it('preflights unmanaged source with the complete source-plan owner', async () => {
     const scenario = await unmanagedRegexRemovalScenario();
     const recognized = scenario.input.recognition.releases[0]!;
-    expect(canCreateWorkshopTavernApplySourceV1(scenario.input))
-      .toBe(true);
-    expect(canCreateWorkshopTavernApplySourceV1({
+    expect(preflightWorkshopTavernApplySourceV1(scenario.input)).toBeNull();
+    const rejected = (reason: string, entryId: string | null = null) => ({
+      reason,
+      packageId: recognized.packageId,
+      entryId,
+    });
+    expect(preflightWorkshopTavernApplySourceV1({
       ...scenario.input,
       evidenceClosure: completeClosure(),
-    })).toBe(false);
-    expect(canCreateWorkshopTavernApplySourceV1({
+    })).toEqual(rejected('unmanaged-source-evidence-missing'));
+    expect(preflightWorkshopTavernApplySourceV1({
       ...scenario.input,
       evidenceClosure: null,
-    })).toBe(false);
-    expect(canCreateWorkshopTavernApplySourceV1({
+    })).toEqual({ reason: 'source-evidence-unavailable', packageId: null, entryId: null });
+    expect(preflightWorkshopTavernApplySourceV1({
       ...scenario.input,
       recognition: {
         markerCount: 1,
@@ -1948,8 +1952,8 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
           }],
         }],
       },
-    })).toBe(false);
-    expect(canCreateWorkshopTavernApplySourceV1({
+    })).toEqual(rejected('source-marker-inventory-invalid'));
+    expect(preflightWorkshopTavernApplySourceV1({
       ...scenario.input,
       recognition: {
         markerCount: 2,
@@ -1961,7 +1965,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
           }],
         }],
       },
-    })).toBe(false);
+    })).toEqual(rejected('source-entry-inventory-incomplete'));
   });
 
   it('proves an exact unmanaged Regex removal without exposing its local ID', async () => {
@@ -2403,7 +2407,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         ...scenario.input.proposal,
         packages: [],
       },
-    })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+    })).toThrow(expect.objectContaining({ reason: 'withdrawn-source-inventory-mismatch' }));
   });
 
   it('fails closed when an exact installed release has no body provenance state', async () => {
