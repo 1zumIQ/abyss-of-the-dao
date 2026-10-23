@@ -26,8 +26,8 @@ remove the temporary directory and release its CommonJS route cache entry.
 The root Playwright configuration omits its app server only for explicit paths
 to reviewed standalone specs. The selection helper distinguishes common CLI
 option values from file selectors and checks their regular-expression matches
-against the actual file inventory. Broad, mixed, unknown and UI-mode selections
-retain the existing app startup. For example:
+against the actual file inventory. Broad, mixed, unknown, `--` passthrough and
+UI-mode selections retain the existing app startup. For example:
 
 ```sh
 pnpm test:e2e e2e/shared-toast.spec.ts

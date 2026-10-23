@@ -156,7 +156,7 @@ describe('repository lint configuration', () => {
       'apps/workshop/tooling/browser-tests/notifications/notifications.spec.ts',
     ]) {
       const config = await eslint.calculateConfigForFile(filePath);
-      const activeRules = Object.entries(config.rules)
+      const activeRules = Object.entries(config.rules ?? {})
         .filter(([, setting]) => Array.isArray(setting) && setting[0] !== 0)
         .map(([ruleId]) => ruleId);
       expect(activeRules, filePath).not.toContain('no-unused-vars');
