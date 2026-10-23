@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -5,7 +6,10 @@ import {
   projectWorkshopDymodRegexObservableV1,
   projectWorkshopDymodWorldbookObservableV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
+import { workshopTavernObservableHashPayloadV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { catalogDataPath } from '@daoyuan/catalog-data/paths';
+import { canonicalizeJson } from '@daoyuan/catalog-data/workshop-card-manifests/definition';
+import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
 import {
   CardManifestSourceMappingError,
   buildCardManifestFromSource,
@@ -477,5 +481,65 @@ describe('CardManifest source builder', () => {
     )).toThrow(
       'Source card name is "《道渊》v5.1", not reviewed formal name "《道渊》v5.2"',
     );
+  });
+});
+
+describe('built-in recursion delay fingerprints', () => {
+  const entryId = 'daoyuan.worldbook.妖族人物_袁琪';
+
+  function readSourceWorldbook(coreVersion: string, id: number) {
+    const source = JSON.parse(fs.readFileSync(
+      catalogDataPath(`data/cards/${coreVersion}/source.json`),
+      'utf8',
+    )) as { data: { character_book: { entries: Array<Record<string, unknown>> } } };
+    const entry = source.data.character_book.entries.find((candidate) => candidate.id === id);
+    if (entry === undefined) throw new Error(`Missing ${coreVersion} Worldbook ${id}`);
+    return entry;
+  }
+
+  function withRecursionDelay(entry: Record<string, unknown>, value: unknown) {
+    return {
+      ...entry,
+      extensions: {
+        ...(entry.extensions as Record<string, unknown>),
+        delay_until_recursion: value,
+      },
+    };
+  }
+
+  function observableHash(entry: unknown): string {
+    const canonical = canonicalizeJson(workshopTavernObservableHashPayloadV1(
+      projectWorkshopDymodWorldbookObservableV1(entry),
+    ));
+    return `sha256:${createHash('sha256').update(canonical, 'utf8').digest('hex')}`;
+  }
+
+  it.each(['5.4.0', '5.4.2'] as const)(
+    'pins %s UID 95 boolean delay to its published Tavern observable hash',
+    async (coreVersion) => {
+      const entry = readSourceWorldbook(coreVersion, 95);
+      const manifest = await loadPublishedCardManifest(coreVersion);
+      const published = manifest.entries.find((candidate) => candidate.entryId === entryId);
+
+      expect(entry.extensions).toMatchObject({ delay_until_recursion: true });
+      expect(projectWorkshopDymodWorldbookObservableV1(entry)).toMatchObject({
+        content: { recursion: { delayUntil: 1 } },
+      });
+      expect(published?.provenance === 'source-backed' && published.sourceBinding)
+        .toMatchObject({
+          sourceId: 95,
+          tavernObservableHash: observableHash(entry),
+        });
+    },
+  );
+
+  it('pins the shipped 5.4.2 fingerprint to the recursion delay setting alone', () => {
+    const entry = readSourceWorldbook('5.4.2', 95);
+    const shipped = 'sha256:0a43252d316fc57934194bebcc09b379136c75a253a0917d21a2d4926d744ea2';
+
+    expect(observableHash(entry)).toBe(shipped);
+    // Tavern Helper's read/write conversion persists the boolean as false.
+    expect(observableHash(withRecursionDelay(entry, false))).not.toBe(shipped);
+    expect(observableHash(withRecursionDelay(entry, 2))).not.toBe(shipped);
   });
 });
