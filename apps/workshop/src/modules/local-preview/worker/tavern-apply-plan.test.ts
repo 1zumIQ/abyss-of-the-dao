@@ -14,6 +14,7 @@ import {
   type WorkshopTavernInstallationSummaryV1,
   type WorkshopTavernRegexV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import { workshopTavernUnrecordedLedgerRegexVectorsV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules/vectors';
 import type {
   CardManifestDataV1,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
@@ -2838,6 +2839,26 @@ describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', 
       mode: 'remove-packages',
       removePackageIds: [BODY_PACKAGE_ID],
     })).toThrow(rejection);
+  });
+
+  it.each([
+    ['unique signed marker Regex', true],
+    ['edited body', false],
+  ] as const)('follows the shared vector: %s', (name, signedBody) => {
+    const vector = workshopTavernUnrecordedLedgerRegexVectorsV1.find(
+      (candidate) => candidate.name === name,
+    );
+    const scenario = bodyPlanScenario([], { ledgerRegexId, signedBody });
+
+    expect(preflightWorkshopTavernApplySourceV1(scenario.input)).toEqual(
+      vector?.expected.status === 'stand-in'
+        ? null
+        : {
+            reason: 'unrecorded-regex-not-signed',
+            packageId: BODY_PACKAGE_ID,
+            entryId: BODY_REGEX_ENTRY_ID,
+          },
+    );
   });
 
   it('blocks source planning without the release ReleaseDocument', () => {
