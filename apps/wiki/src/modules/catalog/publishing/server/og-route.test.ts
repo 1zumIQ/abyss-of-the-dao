@@ -201,6 +201,57 @@ describe('OG route', () => {
     }
   });
 
+  it('retries the font origin after a failed default font load', async () => {
+    let fontStatus = 503;
+    let fontRequests = 0;
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.stubEnv('DAOYUAN_FONT_ORIGIN', 'https://fonts.example');
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (!url.startsWith('https://fonts.example/fonts/')) throw new Error(`Unexpected fetch call in test: ${url}`);
+      fontRequests += 1;
+      return new Response(new Uint8Array([0, 1, 2, 3]).buffer, { status: fontStatus });
+    }));
+
+    try {
+      // A fresh module instance, so the font cache starts empty as in a new isolate.
+      vi.resetModules();
+      const { createOgHandler: createFreshOgHandler } = await import('./og-render');
+      const options: ImageResponseOptions[] = [];
+      class FakeImageResponse extends Response {
+        constructor(_element: unknown, imageOptions: ImageResponseOptions) {
+          options.push(imageOptions);
+          super('image', { status: 200, headers: imageOptions.headers });
+        }
+      }
+      const handler = createFreshOgHandler({
+        ImageResponse: FakeImageResponse,
+        wikiAvatarUrl: 'data:image/png;base64,test',
+      });
+      const request = (name: string) => new Request(`https://example.test/api/og?name=${name}&version=v51`);
+
+      const failed = await handler.GET(request('林若悠'));
+      expect(failed.status).toBe(500);
+      expect(failed.headers.get('Cache-Control')).toBe('no-store');
+      expect(failed.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
+      expect(fontRequests).toBe(3);
+
+      fontStatus = 200;
+      const recovered = await Promise.all([handler.GET(request('林若悠')), handler.GET(request('晏青'))]);
+      expect(recovered.map((response) => response.status)).toEqual([200, 200]);
+      expect(options[0]?.fonts).toEqual(expect.arrayContaining([
+        expect.objectContaining({ name: 'Noto Sans SC', data: expect.any(ArrayBuffer) }),
+      ]));
+      // Concurrent and later renders share the successful load.
+      expect((await handler.GET(request('林若悠'))).status).toBe(200);
+      expect(fontRequests).toBe(6);
+    } finally {
+      log.mockRestore();
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('imports the wiki icon as an inline data URL for protected previews', () => {
     expect(wikiAvatarUrl).toMatch(/^data:image\/png;base64,/);
   });
