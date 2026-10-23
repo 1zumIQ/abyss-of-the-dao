@@ -15,6 +15,7 @@ import {
   type WorkshopTavernRegexV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
+  workshopTavernPreservedLedgerRegexVectorsV1,
   workshopTavernRegistryReleaseVectorsV1,
   workshopTavernUnrecordedLedgerRegexVectorsV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules/vectors';
@@ -2807,6 +2808,9 @@ describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', 
   });
 
   it('rejects an explicit preserve of the unrecorded body', () => {
+    expect(workshopTavernPreservedLedgerRegexVectorsV1.find(
+      ({ name }) => name === 'another Regex preserved',
+    )?.expected).toBe(false);
     const scenario = bodyPlanScenario([], { ledgerRegexId, signedBody: true });
     const recorded = bodyPlanScenario([], {
       ledgerRegexId: BODY_REGEX_ID,

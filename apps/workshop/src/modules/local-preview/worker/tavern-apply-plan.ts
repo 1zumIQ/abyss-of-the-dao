@@ -17,7 +17,10 @@ import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import {
   workshopReleaseDocumentPersistedSchema,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
-import { matchesWorkshopTavernRegistryReleaseV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules';
+import {
+  matchesWorkshopTavernRegistryReleaseV1,
+  preservesWorkshopTavernLedgerRegexV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules';
 
 import type {
   HydratedReleaseDocumentClosureV1,
@@ -1266,9 +1269,12 @@ function createTargetPackage(
       proposed.id,
     );
   }
+  const ledgerPackage = input.snapshot.tavern?.installation?.packages.find(
+    ({ packageId }) => packageId === proposed.id,
+  );
   for (const entry of entries) {
     if (entry.body.mode !== 'preserve-current') continue;
-    const installedEntry = installed?.entries.find(({ entryId }) => entryId === entry.entryId);
+    const recordedEntry = ledgerPackage?.entries.find(({ entryId }) => entryId === entry.entryId);
     if (!physicalEntryIds.has(entry.entryId)) {
       return packageRejection(
         'preserved-entry-not-physical',
@@ -1277,12 +1283,14 @@ function createTargetPackage(
         entry.entryId,
       );
     }
-    if (
-      installedEntry?.kind === 'regex'
-      && installedEntry.regexId !== installedRegexIds.get(
+    if (!preservesWorkshopTavernLedgerRegexV1({
+      release,
+      installed: ledgerPackage,
+      recordedRegexId: recordedEntry?.kind === 'regex' ? recordedEntry.regexId : null,
+      currentRegexId: installedRegexIds.get(
         `${proposed.id}\u0000${entry.entryId}`,
-      )
-    ) {
+      ) ?? null,
+    })) {
       return packageRejection(
         'preserved-regex-id-mismatch',
         'Workshop Tavern preserved Regex ID does not match the Installation Ledger',
