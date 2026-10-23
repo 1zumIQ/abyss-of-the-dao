@@ -990,8 +990,14 @@ function bodyEntryMarker(entryId: string): string {
 function bodyPlanScenario(
   missingEntries: readonly string[] = [],
   // Splits the Regex entry: the Ledger records this absent ID while the
-  // physical Regex keeps its marker, with a signed or locally edited body.
-  unrecordedRegex: Readonly<{ ledgerRegexId: string; signedBody: boolean }> | null = null,
+  // physical Regex keeps its marker, with a signed or locally edited body,
+  // optionally under another name or recorded by another Ledger package.
+  unrecordedRegex: Readonly<{
+    ledgerRegexId: string;
+    signedBody: boolean;
+    scriptName?: string;
+    ownedByAnotherPackage?: boolean;
+  }> | null = null,
   ledgerReleaseDocumentSha256 = BODY_DOCUMENT_HASH,
 ) {
   const release = bodyReleaseFixture();
@@ -1042,7 +1048,21 @@ function bodyPlanScenario(
           kind: 'regex',
           regexId: unrecordedRegex?.ledgerRegexId ?? BODY_REGEX_ID,
         }],
-      }],
+      }, ...(unrecordedRegex?.ownedByAnotherPackage
+        ? [{
+            packageId: 'dlc:daoyuan.regex_owner_fixture',
+            displayName: 'Regex owner fixture',
+            installationOwnership: 'manual',
+            version: '1.0.0',
+            artifactSha256: '6'.repeat(64),
+            releaseDocumentSha256: '8'.repeat(64),
+            entries: [{
+              entryId: BODY_REGEX_ENTRY_ID,
+              kind: 'regex',
+              regexId: BODY_REGEX_ID,
+            }],
+          }]
+        : [])],
     },
     componentSelection: null,
     worldbookEntries: [{
@@ -1080,7 +1100,7 @@ function bodyPlanScenario(
       },
       regex: projectWorkshopDymodRegexToTavernV1(
         currentRegex,
-        bodyEntryMarker(BODY_REGEX_ENTRY_ID),
+        unrecordedRegex?.scriptName ?? bodyEntryMarker(BODY_REGEX_ENTRY_ID),
         BODY_REGEX_ID,
         true,
       ),
@@ -2849,16 +2869,45 @@ describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', 
     })).toThrow(rejection);
   });
 
+  // Each case reaches the shared rule through the Worker adapter; the
+  // remaining vectors stop at earlier invariants, covered below and above.
   it.each([
-    ['unique signed marker Regex', true],
-    ['edited body', false],
-  ] as const)('follows the shared vector: %s', (name, signedBody) => {
+    ['unique signed marker Regex', { signedBody: true }, null],
+    ['edited body', { signedBody: false }, null],
+    ['retitled marker', {
+      signedBody: true,
+      scriptName: bodyEntryMarker(BODY_REGEX_ENTRY_ID)
+        .replace('[Body intent fixture]', '[Edited title]'),
+    }, null],
+    ['marker Regex owned by another entry', {
+      signedBody: true,
+      ownedByAnotherPackage: true,
+    }, null],
+    ['no signed Regex entry', { signedBody: true }, 'absent'],
+    ['signed entry of another kind', { signedBody: true }, 'worldbook'],
+  ] as const)('follows the shared vector: %s', (name, split, signedEntry) => {
     const vector = workshopTavernUnrecordedLedgerRegexVectorsV1.find(
       (candidate) => candidate.name === name,
     );
-    const scenario = bodyPlanScenario([], { ledgerRegexId, signedBody });
+    const scenario = bodyPlanScenario([], { ledgerRegexId, ...split });
+    const closure = scenario.input.evidenceClosure!;
+    const hydrated = closure.releases[0]!;
+    const { [BODY_REGEX_ENTRY_ID]: signedRegex, ...otherEntries } = hydrated.document.entries;
+    const worldbookDefinition = otherEntries[BODY_WORLDBOOK_ENTRY_ID]!;
+    const document = signedEntry === null
+      ? hydrated.document
+      : {
+          ...hydrated.document,
+          entries: signedEntry === 'absent'
+            ? otherEntries
+            : { ...otherEntries, [BODY_REGEX_ENTRY_ID]: worldbookDefinition },
+        };
 
-    expect(preflightWorkshopTavernApplySourceV1(scenario.input)).toEqual(
+    expect(signedRegex?.type).toBe('regex');
+    expect(preflightWorkshopTavernApplySourceV1({
+      ...scenario.input,
+      evidenceClosure: { ...closure, releases: [{ ...hydrated, document }] },
+    })).toEqual(
       vector?.expected.status === 'stand-in'
         ? null
         : {
@@ -2867,6 +2916,39 @@ describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', 
             entryId: BODY_REGEX_ENTRY_ID,
           },
     );
+  });
+
+  it('stops an ambiguous marker at recognition before the shared rule', () => {
+    const vector = workshopTavernUnrecordedLedgerRegexVectorsV1.find(
+      (candidate) => candidate.name === 'more than one marker Regex',
+    );
+    const scenario = bodyPlanScenario([], { ledgerRegexId, signedBody: true });
+    const recognized = scenario.input.recognition.releases[0]!;
+
+    // A second marker Regex makes the recognized claim ambiguous, so the
+    // Worker never finds a split to resolve and rejects the source instead.
+    expect(vector?.expected).toEqual({
+      status: 'rejected',
+      reason: 'marker-regex-ambiguous',
+    });
+    expect(preflightWorkshopTavernApplySourceV1({
+      ...scenario.input,
+      recognition: {
+        ...scenario.input.recognition,
+        releases: [{
+          ...recognized,
+          entries: recognized.entries.map((entry) => (
+            entry.entryId === BODY_REGEX_ENTRY_ID
+              ? { ...entry, sources: [...entry.sources, entry.sources[0]!] }
+              : entry
+          )),
+        }],
+      },
+    })).toEqual({
+      reason: 'source-entry-ambiguous',
+      packageId: BODY_PACKAGE_ID,
+      entryId: BODY_REGEX_ENTRY_ID,
+    });
   });
 
   it('follows the shared Registry release vector: ReleaseDocument mismatch', () => {
