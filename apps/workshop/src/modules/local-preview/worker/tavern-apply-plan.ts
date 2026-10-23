@@ -20,6 +20,7 @@ import {
 import {
   matchesWorkshopTavernRegistryReleaseV1,
   preservesWorkshopTavernLedgerRegexV1,
+  resolveWorkshopTavernMarkerSourceEntryV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules';
 
 import type {
@@ -43,10 +44,12 @@ import type {
 import {
   createLocalPreviewPackageContentStateV1,
   localPreviewPackageContentKeyV1,
+  localPreviewTavernObservationsV1,
   localPreviewUnrecordedLedgerRegexEntryIdsV1,
   projectLocalPreviewPackageBodyIntentV1,
   resolveLocalPreviewUnrecordedLedgerRegexesV1,
   type LocalPreviewPackageContentStateV1,
+  type LocalPreviewTavernObservationsV1,
 } from '@/modules/local-preview/domain/package-release-content';
 import type {
   LocalSnapshotV1,
@@ -928,6 +931,7 @@ function createSourcePackages(
 
   const documents = hydratedReleaseLookup(input.evidenceClosure);
   const packages: WorkshopTavernPlanSourcePackageV1[] = [];
+  let observations: LocalPreviewTavernObservationsV1 | undefined;
 
   for (const recognized of input.recognition.releases) {
     const exactInstalled = exactInstalledPackageForRecognition(
@@ -1030,12 +1034,33 @@ function createSourcePackages(
         ...document.ordering.worldbookOrder,
         ...document.ordering.regexOrder,
       ].filter((entryId) => recognizedEntryIds.has(entryId));
+      const observed = observations ??= localPreviewTavernObservationsV1(
+        input.snapshot,
+      );
       inventory = orderedEntryIds.map((entryId) => {
         const definition = document.entries[entryId];
         if (definition === undefined) {
           return packageRejection(
             'unmanaged-source-entry-unsigned',
             'Workshop Tavern unmanaged source entry is unsigned',
+            recognized.packageId,
+            entryId,
+          );
+        }
+        // The Controller proves this release only by its marker entries.
+        const result = resolveWorkshopTavernMarkerSourceEntryV1({
+          release: signed.release,
+          package: document.package,
+          entryId,
+          signed: definition.type === 'regex'
+            ? { kind: 'regex', content: definition.content }
+            : { kind: definition.type, content: definition.content },
+          ...observed,
+        });
+        if (result.status !== 'exact') {
+          return packageRejection(
+            'unmanaged-source-entry-not-signed',
+            'Workshop Tavern unmanaged source entry does not match its signed release',
             recognized.packageId,
             entryId,
           );
