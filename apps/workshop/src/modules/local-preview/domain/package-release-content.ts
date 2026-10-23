@@ -6,7 +6,13 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import type {
   WorkshopTavernObservableEntryV2,
+  WorkshopTavernObservedRegexV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import {
+  resolveWorkshopTavernUnrecordedLedgerRegexV1,
+  type WorkshopTavernSignedRegexEvidenceV1,
+  type WorkshopTavernUnrecordedLedgerRegexResultV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules';
 import { z } from 'zod';
 
 import {
@@ -704,6 +710,69 @@ function createEntryState(
   });
 }
 
+type CapturedInstalledPackageV1 = NonNullable<
+  NonNullable<LocalSnapshotV1['tavern']>['installation']
+>['packages'][number];
+
+/** The captured Tavern Regexes, rebuilt from their lossless projections. */
+function observedTavernRegexes(
+  snapshot: LocalSnapshotV1,
+): readonly WorkshopTavernObservedRegexV1[] {
+  return snapshot.projection.regexes.flatMap(({ locator, enabled, contentIdentity }) => (
+    locator === null
+    || enabled === null
+    || contentIdentity.kind !== 'tavern-observable'
+    || contentIdentity.value.kind !== 'regex'
+      ? []
+      : [{
+          id: locator.sourceId,
+          scriptName: locator.sourceName,
+          enabled,
+          ...contentIdentity.value.content,
+        }]
+  ));
+}
+
+type UnrecordedLedgerRegexContext = Readonly<{
+  observedRegexes: readonly WorkshopTavernObservedRegexV1[];
+  ledgerRegexIds: ReadonlySet<string>;
+}>;
+
+function unrecordedLedgerRegexContext(
+  snapshot: LocalSnapshotV1,
+): UnrecordedLedgerRegexContext {
+  return {
+    observedRegexes: observedTavernRegexes(snapshot),
+    ledgerRegexIds: new Set(snapshot.tavern?.installation?.packages.flatMap(
+      ({ entries }) => entries.flatMap((entry) => (
+        entry.kind === 'regex' ? [entry.regexId] : []
+      )),
+    )),
+  };
+}
+
+/** Evaluates the shared unrecorded Ledger Regex rule for one Ledger entry. */
+function resolveUnrecordedLedgerRegex(
+  context: UnrecordedLedgerRegexContext,
+  installed: CapturedInstalledPackageV1,
+  entryId: string,
+  recordedRegexId: string,
+  signed: WorkshopTavernSignedRegexEvidenceV1 | null,
+): WorkshopTavernUnrecordedLedgerRegexResultV1 {
+  return resolveWorkshopTavernUnrecordedLedgerRegexV1({
+    release: {
+      packageId: installed.packageId,
+      version: installed.version,
+      artifactSha256: installed.artifactSha256,
+      releaseDocumentSha256: installed.releaseDocumentSha256,
+    },
+    entryId,
+    recordedRegexId,
+    ...context,
+    signed,
+  });
+}
+
 /**
  * Entries of an exactly installed release whose Regex the Ledger records
  * under another ID that is absent, while an unrecorded Regex carries the
@@ -728,9 +797,7 @@ export function localPreviewUnrecordedLedgerRegexEntryIdsV1(
   ) {
     return new Set();
   }
-  const physicalIds = new Set(snapshot.projection.regexes.flatMap(
-    ({ locator }) => locator === null ? [] : [locator.sourceId],
-  ));
+  const context = unrecordedLedgerRegexContext(snapshot);
   const entryIds = new Set<string>();
   for (const claim of recognition.entries) {
     const source = claim.sources.length === 1 ? claim.sources[0] : undefined;
@@ -738,11 +805,15 @@ export function localPreviewUnrecordedLedgerRegexEntryIdsV1(
       ({ entryId }) => entryId === claim.entryId,
     );
     if (source?.kind !== 'regex' || recorded?.kind !== 'regex') continue;
-    const physicalId = sourceProjection(snapshot, source)?.locator?.sourceId;
     if (
-      physicalId !== undefined
-      && physicalId !== recorded.regexId
-      && !physicalIds.has(recorded.regexId)
+      sourceProjection(snapshot, source)?.locator
+      && resolveUnrecordedLedgerRegex(
+        context,
+        installed,
+        claim.entryId,
+        recorded.regexId,
+        null,
+      ).status !== 'recorded-present'
     ) {
       entryIds.add(claim.entryId);
     }
