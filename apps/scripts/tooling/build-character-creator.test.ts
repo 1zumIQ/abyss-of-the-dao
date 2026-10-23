@@ -47,7 +47,8 @@ describe('self-contained character creator Regex build', () => {
     expect(notes).toContain('daoyuan.character_creator');
   });
 
-  // Real bundle execution and JSDOM accessibility queries share CPUs with other workspaces.
+  // Real bundle execution and JSDOM accessibility queries share CPUs with other
+  // workspaces, so this test keeps the shared contention timeout.
   it('actually executes the IIFE and mounts the same Vue SFC in its local debug document', async () => {
     const errors: Error[] = [];
     const virtualConsole = new VirtualConsole();
@@ -74,7 +75,7 @@ describe('self-contained character creator Regex build', () => {
       await vi.waitFor(() => expect(view.getByRole('heading', { name: '青丘来客' })).toBeTruthy());
       expect(errors).toEqual([]);
     } finally { dom.window.dispatchEvent(new dom.window.Event('pagehide')); dom.window.close(); }
-  }, 15_000);
+  });
 
   it('preserves literal end tags, Unicode, Tavern macros and replacement groups inside inline code', () => {
     const payload = '</script>```{{user}}$1$<name>青丘';
