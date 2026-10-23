@@ -16,7 +16,6 @@ import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import type { ImageV2 } from '@daoyuan/catalog/images';
 import {
   projectWorkshopDymodRegexToTavernV2,
-  projectWorkshopDymodWorldbookToLegacyTavernV1Observation,
   projectWorkshopDymodWorldbookToTavernV2,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 import type {
@@ -26,7 +25,8 @@ import type {
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
 import {
   matchesWorkshopTavernRegistryReleaseV1,
-  matchesWorkshopTavernSignedMarkerRegexV1,
+  preservesWorkshopTavernLedgerRegexV1,
+  resolveWorkshopTavernMarkerSourceEntryV1,
   resolveWorkshopTavernUnrecordedLedgerRegexV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules';
 
@@ -300,6 +300,9 @@ export function materializeApplySource(
   }
 
   const managedEntries = indexManagedSourceEntries(capture);
+  const managedWorldbookEntries = capture.managedWorldbook === null
+    ? []
+    : findWorldbook(capture.state, capture.managedWorldbook.name)?.entries ?? [];
   const selectedReleaseKeys = new Set<string>();
   const packages: MaterializedApplySource['packages'][number][] = [];
   const worldbookEntries: ResolvedWorldbookEntry[] = [];
@@ -413,25 +416,30 @@ export function materializeApplySource(
     ][number]['entries'][number][] = [];
     for (const entry of pkg.entries) {
       const signed = materialEntries.get(entry.entryId);
-      const marker = formatWorkshopManagedEntryMarkerV1({
-        title: verified.material.package.displayName,
-        packageType: verified.material.package.type,
-        packageId: pkg.release.packageId,
-        version: pkg.release.version,
-        artifactSha256Prefix: pkg.release.artifactSha256.slice(0, 16),
-        entryId: entry.entryId,
-      });
-      if (entry.kind === 'regex' && signed?.kind === 'regex') {
-        const matches = capture.state.regexes.filter(
-          ({ scriptName }) => scriptName === marker,
+      if (signed?.kind !== entry.kind) {
+        targetMaterializationFailure(
+          entry.kind === 'regex' ? 'regexes' : 'worldbook',
+          'source-marker-kind-mismatch',
+          'Plan source marker entry has the wrong signed kind',
+          { packageId: pkg.release.packageId, entryId: entry.entryId },
         );
-        const current = matches[0];
+      }
+      const result = resolveWorkshopTavernMarkerSourceEntryV1({
+        release: pkg.release,
+        package: verified.material.package,
+        entryId: entry.entryId,
+        signed,
+        observedRegexes: capture.state.regexes,
+        observedWorldbookEntries: managedWorldbookEntries,
+      });
+      if (signed.kind === 'regex') {
+        const current = result.status === 'exact' && result.kind === 'regex'
+          ? result.regex
+          : undefined;
         if (
-          matches.length !== 1
-          || current === undefined
+          current === undefined
           || current.enabled !== entry.enabled
           || claimedRegexIds.has(current.id)
-          || !matchesWorkshopTavernSignedMarkerRegexV1(current, marker, signed.content)
         ) {
           targetMaterializationFailure(
             'regexes',
@@ -452,55 +460,16 @@ export function materializeApplySource(
         });
         continue;
       }
-      if (entry.kind === 'regex' || signed?.kind !== entry.kind) {
-        targetMaterializationFailure(
-          entry.kind === 'regex' ? 'regexes' : 'worldbook',
-          'source-marker-kind-mismatch',
-          'Plan source marker entry has the wrong signed kind',
-          { packageId: pkg.release.packageId, entryId: entry.entryId },
-        );
-      }
-      const managedName = capture.managedWorldbook?.name;
-      const matches = managedName === undefined
-        ? []
-        : findWorldbook(capture.state, managedName)?.entries.filter(
-            (candidate) => candidate.name === marker,
-          ) ?? [];
-      const current = matches[0];
+      const current = result.status === 'exact' && result.kind === 'worldbook'
+        ? result.entry
+        : undefined;
       const physicalKey = current === undefined
         ? ''
-        : `${managedName}\u0000${current.uid}`;
-      const projected = projectWorkshopDymodWorldbookToTavernV2(
-        signed.content.worldbook,
-        marker,
-        entry.enabled,
-      );
-      const legacyProjection =
-        projectWorkshopDymodWorldbookToLegacyTavernV1Observation(
-          signed.content.worldbook,
-          marker,
-          entry.enabled,
-        );
-      const expected = current === undefined
-        ? null
-        : {
-            ...projected,
-            uid: current.uid,
-          };
-      const legacyExpected = current === undefined || legacyProjection === null
-        ? null
-        : { ...legacyProjection, uid: current.uid };
+        : `${capture.managedWorldbook?.name}\u0000${current.uid}`;
       if (
-        matches.length !== 1
-        || current === undefined
+        current === undefined
+        || current.enabled !== entry.enabled
         || claimedWorldbookEntries.has(physicalKey)
-        || (
-          !canonicalJsonEquals(current, expected)
-          && (
-            legacyExpected === null
-            || !canonicalJsonEquals(current, legacyExpected)
-          )
-        )
       ) {
         targetMaterializationFailure(
           'worldbook',
@@ -513,7 +482,7 @@ export function materializeApplySource(
       worldbookEntries.push({ identity: planIdentity(pkg.release, entry), entry: current });
       inventory.push({
         entryId: entry.entryId,
-        kind: entry.kind,
+        kind: signed.kind,
         displayName: signed.content.displayName,
         images: signed.content.images,
       });
@@ -688,12 +657,12 @@ export function materializeApplyTarget(
         }
         if (
           entry.body.mode === 'preserve-current'
-          && recordedRegexId !== null
-          && current?.id !== recordedRegexId
-          && isWorkshopTavernPlanReleaseExactV1(
-            ledgerPackages.get(pkg.release.packageId),
-            pkg.release,
-          )
+          && !preservesWorkshopTavernLedgerRegexV1({
+            release: pkg.release,
+            installed: ledgerPackages.get(pkg.release.packageId),
+            recordedRegexId,
+            currentRegexId: current?.id ?? null,
+          })
         ) {
           targetMaterializationFailure(
             'regexes',

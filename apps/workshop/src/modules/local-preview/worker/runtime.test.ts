@@ -1,4 +1,5 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { projectWorkshopDymodRegexToTavernV1 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -409,6 +410,10 @@ async function installedPackageTavernSnapshotBytes(
       const ledgerRegexId = packageIndex === 0
         ? options.ledgerRegexId ?? regexId
         : regexId;
+      const signedDefinition = releaseDocument.entries[installedEntryId];
+      const signedRegex = signedDefinition?.type === 'regex'
+        ? signedDefinition.content
+        : undefined;
       const marker = formatWorkshopManagedEntryMarkerV1({
         title,
         packageType: 'dlc',
@@ -464,29 +469,39 @@ async function installedPackageTavernSnapshotBytes(
                 regexId,
               }
             : null,
-          regex: {
-            id: regexId,
-            scriptName: marker,
-            enabled: packageEnabled,
-            findRegex: packageIndex === 0
-              ? 'fixture'
-              : `fixture-${packageIndex + 1}`,
-            replaceString: packageIndex === 0
-              ? 'LOCALLY_MODIFIED_PACKAGE_REGEX_BODY'
-              : `LOCALLY_MODIFIED_PACKAGE_REGEX_BODY_${packageIndex + 1}`,
-            trimStrings: [],
-            source: {
-              userInput: true,
-              aiOutput: false,
-              slashCommand: false,
-              worldInfo: false,
-              reasoning: false,
-            },
-            destination: { display: false, prompt: false },
-            runOnEdit: false,
-            minDepth: null,
-            maxDepth: null,
-          },
+          // A release the Ledger does not record at its physical version is
+          // proven only by exactly signed marker content; others are edited.
+          regex: signedRegex !== undefined
+            && (!ledgerPackageIndexes.has(packageIndex) || physicalRelease !== undefined)
+            ? projectWorkshopDymodRegexToTavernV1(
+                signedRegex,
+                marker,
+                regexId,
+                packageEnabled,
+              )
+            : {
+                id: regexId,
+                scriptName: marker,
+                enabled: packageEnabled,
+                findRegex: packageIndex === 0
+                  ? 'fixture'
+                  : `fixture-${packageIndex + 1}`,
+                replaceString: packageIndex === 0
+                  ? 'LOCALLY_MODIFIED_PACKAGE_REGEX_BODY'
+                  : `LOCALLY_MODIFIED_PACKAGE_REGEX_BODY_${packageIndex + 1}`,
+                trimStrings: [],
+                source: {
+                  userInput: true,
+                  aiOutput: false,
+                  slashCommand: false,
+                  worldInfo: false,
+                  reasoning: false,
+                },
+                destination: { display: false, prompt: false },
+                runOnEdit: false,
+                minDepth: null,
+                maxDepth: null,
+              },
         }, ...(hasUnrecognizedLedgerEntry
           ? [{
               sourceId: `worker-unrecognized-package-regex-${packageIndex + 1}`,

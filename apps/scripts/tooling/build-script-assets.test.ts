@@ -119,7 +119,7 @@ describe('buildScriptAssets', () => {
       fs.rmSync(outputRoot, { recursive: true, force: true });
       fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
-  }, 20_000);
+  });
 
   it('writes the channel latest package with schema v3 term index envelopes and release manifest', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-script-'));
@@ -256,7 +256,7 @@ describe('buildScriptAssets', () => {
       fs.rmSync(outputRoot, { recursive: true, force: true });
       fs.rmSync(summaryRoot, { recursive: true, force: true });
     }
-  }, 20_000);
+  });
 
   it('keeps local build identity stable and changes it with Controller configuration or SDK bytes', async () => {
     const outputRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-workshop-build-id-'));

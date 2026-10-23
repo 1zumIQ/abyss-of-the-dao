@@ -26,7 +26,11 @@ import {
   type WorkshopDymodVerifiedRegistryRelease,
   type WorkshopDymodVerifiedTransport,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
-import { workshopTavernUnrecordedLedgerRegexVectorsV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules/vectors';
+import {
+  workshopTavernMarkerSourceVectorsV1,
+  workshopTavernPreservedLedgerRegexVectorsV1,
+  workshopTavernUnrecordedLedgerRegexVectorsV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules/vectors';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -49,6 +53,7 @@ import {
   WORKSHOP_TAVERN_EXTRA_KEY,
   WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
   WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
+  createWorkshopTavernControlEntry,
   decodeWorkshopTavernLedgerEntry,
   inspectWorkshopTavernComponentSelectionEntry,
   workshopTavernInstallationLedgerCodec,
@@ -3747,6 +3752,9 @@ describe('Workshop Tavern controller', () => {
     });
 
     it('does not preserve a Regex left under an unrecorded ID', async () => {
+      expect(workshopTavernPreservedLedgerRegexVectorsV1.find(
+        ({ name }) => name === 'another Regex preserved',
+      )?.expected).toBe(false);
       const { adapter, createRegexId } = await installAfterCollision();
       divergeFromLedger(adapter);
       const restarted = createHarness(adapter, { createRegexId });
@@ -3770,7 +3778,92 @@ describe('Workshop Tavern controller', () => {
     });
   });
 
+  describe('unmanaged marker Worldbook source', () => {
+    // Installs the Worldbook release, then leaves its entry under its marker
+    // without an identity while the Ledger no longer records the release.
+    async function unmanagedMarkerWorldbook(
+      change: (entry: WorkshopTavernHostWorldbookEntry) => WorkshopTavernHostWorldbookEntry,
+    ) {
+      const harness = createHarness();
+      const initial = await capture(harness);
+      await apply(harness, plan(initial.snapshotId), 'action_apply_marker_worldbook_01');
+      const { adapter } = harness;
+      const ledger = managedLedger(adapter);
+      const selection = managedComponentSelection(adapter);
+      adapter.state = {
+        ...adapter.state,
+        worldbooks: adapter.state.worldbooks.map((worldbook) => ({
+          ...worldbook,
+          entries: worldbook.entries.map((current) => {
+            if (current.name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME) {
+              return createWorkshopTavernControlEntry(
+                'ledger',
+                current.uid,
+                { ...ledger, packages: [] },
+                selection,
+              );
+            }
+            if (current.name === WORKSHOP_TAVERN_BINDING_ENTRY_NAME) return current;
+            const { extra: _extra, ...observed } = current;
+            return change({ ...observed, name: entry().name });
+          }),
+        })),
+      };
+      const snapshot = await capture(harness);
+      const signedPlan = plan(snapshot.snapshotId);
+      await harness.send({
+        ...frameBase(),
+        type: 'prepare-apply',
+        actionId: 'action_prepare_unmanaged_marker_worldbook_01',
+        plan: {
+          ...plan(snapshot.snapshotId, { installed: false }),
+          evidence: signedPlan.evidence,
+          source: {
+            ...signedPlan.source,
+            packages: [{
+              release: planRelease(signedPlan.evidence[0]!),
+              entries: [{ entryId, kind: 'worldbook', enabled: true }],
+            }],
+          },
+        },
+        registrySnapshot: registrySnapshotTransfer(),
+        artifacts: [artifactTransfer(signedPlan)],
+      });
+      return harness.emitted.at(-1);
+    }
+
+    it.each([
+      ['exact marker Worldbook entry', (current: WorkshopTavernHostWorldbookEntry) => current],
+      ['edited marker Worldbook entry', (current: WorkshopTavernHostWorldbookEntry) => ({
+        ...current,
+        content: 'locally changed content',
+      })],
+    ] as const)('follows the shared vector: %s', async (name, change) => {
+      const vector = workshopTavernMarkerSourceVectorsV1.find(
+        (candidate) => candidate.name === name,
+      );
+      const emitted = await unmanagedMarkerWorldbook(change);
+
+      expect(emitted).toMatchObject(vector?.expected.status === 'exact'
+        ? { type: 'prepared' }
+        : {
+            type: 'failure',
+            code: 'verification-failed',
+            diagnostic: {
+              stage: 'target-materialization',
+              field: 'worldbook',
+              reason: 'source-marker-worldbook-mismatch',
+              packageId,
+              entryId,
+            },
+          });
+    });
+  });
+
   it('adopts one exact signed marker Regex without duplicating local content', async () => {
+    expect(workshopTavernMarkerSourceVectorsV1.find(
+      ({ name }) => name === 'exact marker Regex',
+    )?.expected).toMatchObject({ status: 'exact' });
     const adapter = new FakeAdapter();
     const existing = adoptableRegex();
     adapter.state = { ...adapter.state, regexes: [existing] };
@@ -3886,6 +3979,9 @@ describe('Workshop Tavern controller', () => {
   });
 
   it('rejects a tampered unmanaged marker Regex before any write', async () => {
+    expect(workshopTavernMarkerSourceVectorsV1.find(
+      ({ name }) => name === 'edited marker Regex',
+    )?.expected).toEqual({ status: 'rejected', reason: 'marker-source-not-signed' });
     const adapter = new FakeAdapter();
     adapter.state = {
       ...adapter.state,
