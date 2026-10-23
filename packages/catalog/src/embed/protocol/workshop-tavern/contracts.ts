@@ -1879,6 +1879,7 @@ export const workshopTavernFailureDiagnosticSchemaV3 = z.strictObject({
     'regex-id-allocation-exhausted',
     'worldbook-uid-exhausted',
     'source-regex-ledger-mismatch',
+    'source-regex-ledger-id-absent',
     'source-worldbook-ledger-mismatch',
     'source-marker-package-unverified',
     'source-marker-regex-mismatch',
