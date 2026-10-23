@@ -1803,6 +1803,8 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'catalog.applause.widget', to: 'platform.embedded' },
   { from: 'platform.embed', to: 'catalog.modal.embed.protocol' },
   { from: 'catalog.modal.embed.protocol', to: 'catalog.images' },
+  { from: 'catalog.embed.protocol.workshop-tavern-apply-rules', to: 'catalog.modal.embed.protocol' },
+  { from: 'catalog.embed.protocol.workshop-tavern-apply-rules', to: 'schema.canonical-json' },
   { from: 'catalog.sharing.domain', to: 'catalog.versioning' },
   { from: 'catalog.sharing.domain', to: 'catalog.character.domain' },
   { from: 'catalog.sharing.client', to: 'catalog.sharing.domain' },
