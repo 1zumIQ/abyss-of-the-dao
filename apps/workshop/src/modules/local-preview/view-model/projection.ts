@@ -34,6 +34,7 @@ import {
   createLocalPreviewDiagnosticOverlayViewModelV1,
   type LocalPreviewDiagnosticEvidenceV1,
 } from './diagnostic-overlay';
+import { presentLocalPreviewTavernApplyRejection } from './diagnostic-subjects';
 import {
   createLocalPreviewGraphViewModelV1,
   type LocalPreviewGraphViewModelV1,
@@ -44,6 +45,9 @@ import {
   uniqueSortedViewModelText,
 } from './shared';
 import type { LocalPreviewClosureUsageV1 } from '@/modules/local-preview/domain';
+import type {
+  LocalPreviewTavernApplyRejectionV1,
+} from '@/modules/local-preview/domain/tavern-apply-rejection';
 
 import { assertLocalPreviewViewModelProfileV1 } from './profile';
 import {
@@ -74,8 +78,16 @@ type LocalPreviewProjectionInputV1 = Readonly<{
   readOnly: boolean;
   /** Null for ordinary files; an empty array is a real uninstalled Tavern capture. */
   tavernInstallationPackageIds: readonly string[] | null;
-  /** Worker-owned preflight against the complete Tavern source-plan owner. */
-  tavernSourcePlanReady: boolean;
+  /**
+   * Worker-owned preflight against the complete Tavern source-plan owner;
+   * null when the captured source packages can be planned.
+   */
+  tavernSourcePlanRejection: LocalPreviewTavernApplyRejectionV1 | null;
+  /**
+   * Worker-owned dry run of the complete apply plan Save would build. It runs
+   * only once every other check admits apply; null means the plan succeeds.
+   */
+  preflightTavernApplyPlan?: () => LocalPreviewTavernApplyRejectionV1 | null;
   missingActualReason: 'pending-card-context' | 'network-incomplete';
 }>;
 
@@ -98,7 +110,7 @@ function createTavernApplyCapability(
 ): LocalPreviewTavernApplyCapabilityV1 {
   if (input.readOnly || input.tavernInstallationPackageIds === null) return null;
   if (isLocalPreviewVerdictApplicableV1(verdict)) {
-    return input.tavernSourcePlanReady
+    return input.tavernSourcePlanRejection === null
       ? Object.freeze({ mode: 'source-target' })
       : null;
   }
@@ -415,6 +427,18 @@ function targetEvidenceComplete(
   ));
 }
 
+type TavernAdmittedVerdict = Readonly<{
+  verdict: LocalPreviewVerdictResultV1;
+  tavernApplyRejection: Readonly<{
+    code: 'TAVERN_APPLY_SOURCE_UNVERIFIED' | 'TAVERN_APPLY_PLAN_INVALID';
+    rejection: LocalPreviewTavernApplyRejectionV1;
+  }> | null;
+}>;
+
+function admitted(verdict: LocalPreviewVerdictResultV1): TavernAdmittedVerdict {
+  return Object.freeze({ verdict, tavernApplyRejection: null });
+}
+
 function proposalVerdict(
   state: LocalPreviewProposalStateV1,
   input: Pick<
@@ -426,9 +450,10 @@ function proposalVerdict(
     | 'closure'
     | 'packageContent'
     | 'tavernInstallationPackageIds'
-    | 'tavernSourcePlanReady'
+    | 'tavernSourcePlanRejection'
+    | 'preflightTavernApplyPlan'
   >,
-): LocalPreviewVerdictResultV1 {
+): TavernAdmittedVerdict {
   const historicalDiagnostics = input.registryIndex
     ? analyzeLocalPreviewHistoricalRelationsV1({
         state,
@@ -436,31 +461,31 @@ function proposalVerdict(
       }).proposed.diagnosticCodes.map((code) => ({ code }))
     : [];
   if (input.checking) {
-    return evaluateLocalPreviewVerdictV1({
+    return admitted(evaluateLocalPreviewVerdictV1({
       state,
       phase: 'checking',
       closureComplete: false,
       diagnostics: historicalDiagnostics,
-    });
+    }));
   }
   if (input.readOnly) {
-    return evaluateLocalPreviewVerdictV1({
+    return admitted(evaluateLocalPreviewVerdictV1({
       state,
       phase: 'snapshot-expired',
       closureComplete: false,
       diagnostics: historicalDiagnostics,
-    });
+    }));
   }
   if (
     state.actual === null
     && input.missingActualReason === 'network-incomplete'
   ) {
-    return evaluateLocalPreviewVerdictV1({
+    return admitted(evaluateLocalPreviewVerdictV1({
       state,
       phase: 'network-incomplete',
       closureComplete: false,
       diagnostics: historicalDiagnostics,
-    });
+    }));
   }
   if (
     state.actual === null
@@ -469,12 +494,12 @@ function proposalVerdict(
       code === 'PACKAGE_RELEASE_NOT_IN_SNAPSHOT'
     ))
   ) {
-    return evaluateLocalPreviewVerdictV1({
+    return admitted(evaluateLocalPreviewVerdictV1({
       state,
       phase: 'complete',
       closureComplete: false,
       diagnostics: historicalDiagnostics,
-    });
+    }));
   }
   const closureComplete = targetEvidenceComplete(state, input.closure);
   const diagnostics = [
@@ -487,22 +512,34 @@ function proposalVerdict(
     closureComplete,
     diagnostics,
   });
-  // Hydrated Tavern evidence that the source-plan owner rejects withholds
-  // apply, so the verdict must say so instead of reporting checks passed.
+  // Hydrated Tavern evidence that the plan owner rejects withholds apply, so
+  // the verdict must say so instead of reporting checks passed.
   if (
     !isLocalPreviewVerdictApplicableV1(verdict)
     || input.tavernInstallationPackageIds === null
     || input.closure === null
-    || input.tavernSourcePlanReady
-  ) return verdict;
-  return evaluateLocalPreviewVerdictV1({
-    state,
-    phase: 'complete',
-    closureComplete,
-    diagnostics: [
-      ...diagnostics,
-      { code: 'TAVERN_APPLY_SOURCE_UNVERIFIED' },
-    ],
+  ) return admitted(verdict);
+  const sourceRejection = input.tavernSourcePlanRejection;
+  const planRejection = sourceRejection === null
+    ? input.preflightTavernApplyPlan?.() ?? null
+    : null;
+  const tavernApplyRejection = sourceRejection !== null
+    ? { code: 'TAVERN_APPLY_SOURCE_UNVERIFIED' as const, rejection: sourceRejection }
+    : planRejection !== null
+      ? { code: 'TAVERN_APPLY_PLAN_INVALID' as const, rejection: planRejection }
+      : null;
+  if (tavernApplyRejection === null) return admitted(verdict);
+  return Object.freeze({
+    verdict: evaluateLocalPreviewVerdictV1({
+      state,
+      phase: 'complete',
+      closureComplete,
+      diagnostics: [
+        ...diagnostics,
+        { code: tavernApplyRejection.code },
+      ],
+    }),
+    tavernApplyRejection: Object.freeze(tavernApplyRejection),
   });
 }
 
@@ -619,6 +656,7 @@ function assembleProjection(
   tavernApply: LocalPreviewTavernApplyCapabilityV1,
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentInventoryV1>,
   closureUsage: LocalPreviewClosureUsageV1 | null,
+  tavernApplyRejection: TavernAdmittedVerdict['tavernApplyRejection'],
 ): LocalPreviewProjectionV1 {
   const graph = createLocalPreviewGraphViewModelV1({
     state,
@@ -655,6 +693,13 @@ function assembleProjection(
       actualDiagnostics: state.actual?.diagnostics,
       diagnosticEvidence,
       minimumConflict,
+      ...(tavernApplyRejection === null ? {} : {
+        checkDetails: {
+          [tavernApplyRejection.code]: [
+            presentLocalPreviewTavernApplyRejection(tavernApplyRejection.rejection),
+          ],
+        },
+      }),
     }),
   });
   return freezeLocalPreviewViewModel(projection) as LocalPreviewProjectionV1;
@@ -669,7 +714,7 @@ export function createLocalPreviewProjectionV1(
     input.closure,
   );
   const hasDirectChanges = Object.values(diff.summary).some((count) => count > 0);
-  const verdict = proposalVerdict(state, input);
+  const { verdict, tavernApplyRejection } = proposalVerdict(state, input);
   const kind: LocalPreviewProjectionV1['kind'] = verdict.status === 'verdict'
     ? 'resolved'
     : input.packageIntents.size > 0 || hasDirectChanges
@@ -694,5 +739,6 @@ export function createLocalPreviewProjectionV1(
           entries: input.closure.usage.entries,
           releaseDocumentBytes: input.closure.usage.releaseDocumentBytes,
         }),
+    tavernApplyRejection,
   );
 }

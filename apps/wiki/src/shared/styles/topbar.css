@@ -40,7 +40,7 @@
   }
 
   .c-gallery-topbar__version .c-image-version-control__select {
-    border-radius: 999rem;
+    border-radius: var(--radius-full);
     min-height: 2.375rem;
     height: 2.375rem;
     gap: 0.75rem;
@@ -100,8 +100,8 @@
     width: var(--desktop-filter-width);
     margin: 0;
     transition: var(--grid-sidebar-transition);
-    clip-path: inset(0 round var(--radius-card-lg));
-    border-radius: var(--radius-card-lg);
+    clip-path: inset(0 round var(--radius-xl));
+    border-radius: var(--radius-xl);
     overscroll-behavior: contain;
   }
 
@@ -140,7 +140,7 @@
     pointer-events: none;
     opacity: 1;
     transform: none;
-    clip-path: inset(0 100% 0 0 round var(--radius-card-lg));
+    clip-path: inset(0 100% 0 0 round var(--radius-xl));
     transition: var(--grid-sidebar-transition);
     transition-delay: var(--grid-sidebar-hide-delay);
   }
@@ -186,25 +186,25 @@
     width: var(--catalog-sidebar-width);
     height: calc(100dvh - var(--topbar-sidebar-top, var(--desktop-content-top)) - 1rem);
     transition: var(--grid-sidebar-transition);
-    clip-path: inset(0 round var(--radius-card-lg));
+    clip-path: inset(0 round var(--radius-xl));
     align-content: start;
     background: var(--panel);
     box-shadow: var(--shadow-surface);
     max-height: none;
-    border-radius: var(--radius-card-lg);
+    border-radius: var(--radius-xl);
     overflow: auto;
     overscroll-behavior: contain;
   }
 
   .c-lore-page__reader, .c-fortune-page__reader {
-    border-radius: var(--radius-card-lg);
+    border-radius: var(--radius-xl);
   }
 
   .c-wiki-route-shell--sidebar-collapsed .c-lore-directory--desktop,
   .c-wiki-route-shell--sidebar-collapsed .c-fortune-directory--desktop {
     visibility: hidden;
     pointer-events: none;
-    clip-path: inset(0 100% 0 0 round var(--radius-card-lg));
+    clip-path: inset(0 100% 0 0 round var(--radius-xl));
     transition-delay: var(--grid-sidebar-hide-delay);
   }
 
@@ -231,7 +231,7 @@
 @media (width > 45rem) {
   :is(.c-lore-page, .c-fortune-page, .c-changelog-page, .c-rankings-page) .c-character-detail__reader-panel {
     align-content: start;
-    border-radius: var(--radius-card-lg);
+    border-radius: var(--radius-xl);
     background: var(--panel);
     box-shadow: var(--shadow-surface);
   }

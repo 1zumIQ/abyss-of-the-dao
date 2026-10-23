@@ -20,6 +20,9 @@ export type WorkshopFailureDetailsData = Readonly<{
   field?: string | null;
   providerStatus?: number | null;
   reason?: string | null;
+  /** Public package and entry identifiers of the rejected content, when known. */
+  packageId?: string | null;
+  entryId?: string | null;
   durationMs?: number | null;
   budgetMs?: number | null;
   /** Client profile limit that stopped the operation, when one did. */
@@ -38,6 +41,7 @@ export function formatWorkshopFailureDetails(input: WorkshopFailureDetailsData):
   for (const [label, value] of [
     ['Action ID', input.actionId], ['Error code', input.code], ['Operation', input.operation], ['Stage', input.stage],
     ['Field', input.field], ['Reason', input.reason],
+    ['Package', input.packageId], ['Entry', input.entryId],
   ] as const) {
     const parsed = diagnosticLabelSchema.safeParse(value);
     if (parsed.success) lines.push(`${label}：${parsed.data}`);

@@ -2,7 +2,7 @@
 
 import { useMemo, type ReactNode } from 'react';
 import { createShareAction } from '@/app/actions/share';
-import { PillButton } from '@/shared/ui/PillButton';
+import { Button } from '@daoyuan/ui/button';
 import { useToast } from '@daoyuan/ui/toast';
 import {
   SharingClientProvider,
@@ -12,7 +12,7 @@ import {
 export function SharingClientComposition({ children }: { children: ReactNode }) {
   const { showToast } = useToast();
   const dependencies = useMemo<SharingClientDependencies>(() => ({
-    ButtonComponent: PillButton,
+    ButtonComponent: Button,
     createShare: createShareAction,
     showToast,
   }), [showToast]);

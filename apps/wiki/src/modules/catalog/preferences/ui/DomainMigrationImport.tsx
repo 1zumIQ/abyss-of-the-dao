@@ -9,7 +9,7 @@ import { useRouter } from 'next/navigation';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import {
   MIGRATION_IMPORTED_STORAGE_KEY, decodeMigrationCode, encodeMigrationTimestampMarker, sanitizeReturnToPath, } from '@/modules/catalog/preferences/migration';
-import { PillButton } from '@/shared/ui/PillButton';
+import { Button } from '@daoyuan/ui/button';
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
 
 type ImportSuccess = {
@@ -199,9 +199,9 @@ export function DomainMigrationImport() {
                 className="c-domain-migration-import__code"
               />
               <div className="c-domain-migration-import__actions">
-                <PillButton type="submit" disabled={!isHydrated || isImporting}>
+                <Button type="submit" disabled={!isHydrated || isImporting}>
                   {isImporting ? t('importing') : t('importMigrationCode')}
-                </PillButton>
+                </Button>
               </div>
             </form>
           </section>
@@ -225,9 +225,9 @@ export function DomainMigrationImport() {
                 <span className="c-domain-migration-banner__countdown-mark" aria-hidden />
                 <span className="c-domain-migration-banner__countdown-text">{t('redirectInSeconds', { seconds: remainingSeconds })}</span>
               </div>
-              <PillButton type="button" onClick={enterNow}>
+              <Button type="button" onClick={enterNow}>
                 {t('enterNow')}<ArrowRight aria-hidden data-icon="inline-end" />
-              </PillButton>
+              </Button>
             </div>
           </div>
         </aside>

@@ -2,6 +2,7 @@
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/administration/ui/messages';
 import { Badge } from '@daoyuan/ui/badge';
+import { availabilityBadgeVariant } from '@/modules/shell/static-ui';
 import type { ReactNode } from 'react';
 
 import {
@@ -69,7 +70,7 @@ function groupPackageReleases(items: readonly ReleaseItem[]): PackageReleaseGrou
 }
 
 function EmptyHistory({ children }: Readonly<{ children: string }>) {
-  return <p className="c-admin-empty-note">{children}</p>;
+  return <p className="c-empty-note">{children}</p>;
 }
 
 export function PublisherDetail({
@@ -105,7 +106,7 @@ export function PublisherDetail({
             <div className="c-admin-detail-head__copy">
               <h2>{publisher.displayName}</h2>
               <p className="c-muted">@{publisher.username}</p>
-              <p className="c-admin-row__id c-mono">{publisher.publisherId}</p>
+              <p className="c-admin-detail-head__id c-mono">{publisher.publisherId}</p>
             </div>
             <div className="c-admin-badges">
               <Badge variant={publisher.status === 'banned' ? 'destructive' : 'secondary'}>
@@ -167,11 +168,11 @@ export function PublisherDetail({
             <div className="c-rowlist">
               {packageGroups.map((group) => (
                 <div className="c-rowlist__row" key={group.packageRecordId}>
-                  <div className="c-admin-row__main">
-                    <div className="c-admin-row__title">
-                      <h3 className="c-admin-row__name c-mono">{group.packageId}</h3>
+                  <div className="c-rowlist__main">
+                    <div className="c-rowlist__title">
+                      <h3 className="c-rowlist__name c-mono" title={group.packageId}>{group.packageId}</h3>
                       <Badge
-                        variant={group.availability === 'available' ? 'secondary' : 'destructive'}
+                        variant={availabilityBadgeVariant(group.availability)}
                       >
                         {group.availability === 'available' ? translateCopy("available") : translateCopy("unlisted")}
                       </Badge>
@@ -202,7 +203,7 @@ export function PublisherDetail({
                       ))}
                     </ul>
                   </div>
-                  <div className="c-admin-row__actions">
+                  <div className="c-rowlist__actions">
                     <PackageModerationAction
                       availability={group.availability}
                       availabilityRevision={group.availabilityRevision}

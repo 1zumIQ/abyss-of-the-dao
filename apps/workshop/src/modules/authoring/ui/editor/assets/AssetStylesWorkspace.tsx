@@ -34,6 +34,7 @@ import {
 import { WORKSHOP_DISPLAY_LABEL_MAX_LENGTH } from '@/modules/content/domain';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { HelpHint } from '@/modules/shell/ui/HelpHint';
+import { SectionHead } from '@/modules/shell/ui/SectionHead';
 
 import {
   createStyle,
@@ -74,6 +75,7 @@ import {
 import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
 import { useAuthoringFieldIssues, type AuthoringIssue } from '../AuthoringIssues';
 import { EditorBackButton } from '../EditorBackButton';
+import { FieldIssueList } from '../FieldIssueList';
 import { assetRegionIdForPointer, focusEditorElement } from '../navigation';
 import { useDraftAssets } from '../use-draft-assets';
 import { AssetCard } from './AssetCard';
@@ -218,9 +220,7 @@ function StyleEditor({ assets, draftId, editable, initial, onClose, onDeleted, t
         onChange={controller.update}
       />
       {styleIssues.length > 0 ? (
-        <ul id={`style-issues-${initial.path.replaceAll('/', '-')}`} className="c-assets-issues">
-          {styleIssues.map((issue) => <li key={issue.id}>{issue.message}</li>)}
-        </ul>
+        <FieldIssueList id={`style-issues-${initial.path.replaceAll('/', '-')}`} issues={styleIssues} />
       ) : null}
       <div className="c-assets-style-editor__footer">
         <Button type="button" size="sm" variant="destructive" disabled={!editable || deleting} onClick={() => setDeleteConfirmOpen(true)}>{deleting ? translateCopy("styleeditor.deleting") : translateCopy("styleeditor.deleteStyle")}</Button>
@@ -635,15 +635,16 @@ export function AssetStylesWorkspace({
   );
 
   return (
-    <section className="c-assets" aria-labelledby="assets-title">
-      <header className="c-assets__head">
-        <div className="c-assets__title-row">
-          <h2 className="c-assets__title" id="assets-title">{translateCopy("assetstylesworkspace.imagesAndStyles")}</h2>
+    <section className="c-ed-section c-assets" aria-labelledby="assets-title">
+      <SectionHead
+        headingId="assets-title"
+        title={translateCopy("assetstylesworkspace.imagesAndStyles")}
+        titleExtras={(
           <HelpHint label={translateCopy("assetstylesworkspace.imagesAndStyles")}>
             {translateCopy("assetstylesworkspace.uploadImagesOrEditCssStylesImagesCanBe")}</HelpHint>
-        </div>
-        <FeedbackHint label={translateCopy("assetstylesworkspace.imagesAndStyles")} message={renderedWorkspaceMessage} />
-      </header>
+        )}
+        actions={<FeedbackHint label={translateCopy("assetstylesworkspace.imagesAndStyles")} message={renderedWorkspaceMessage} />}
+      />
 
       <section className="c-panel" aria-labelledby="asset-upload-title">
         <div className="c-panel__head">
@@ -703,7 +704,7 @@ export function AssetStylesWorkspace({
             )}
           </div>
           <div
-            className={`c-assets-drop${dragActive ? ' is-active' : ''}`}
+            className={`c-dropzone c-assets-drop${dragActive ? ' is-active' : ''}`}
             role="button"
             tabIndex={editable ? 0 : -1}
             aria-disabled={!editable}
@@ -758,7 +759,8 @@ export function AssetStylesWorkspace({
           </Button>
           {uploadOutcome ? (
             <p
-              className={`c-assets-message${uploadOutcome.kind === 'error' ? ' c-assets-message--error' : ' c-assets-message--ok'}`}
+              className="c-feedback-text"
+              data-tone={uploadOutcome.kind === 'error' ? 'error' : 'success'}
               role={uploadOutcome.kind === 'error' ? 'alert' : 'status'}
             >
               {uploadMessage}

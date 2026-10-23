@@ -50,9 +50,13 @@ import type {
   RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain';
 
+import type {
+  LocalPreviewTavernApplyRejectionV1,
+  WorkshopTavernApplyPlanFailureReasonV1,
+} from '@/modules/local-preview/domain/tavern-apply-rejection';
+
 import {
   workshopTavernApplyPlanWorkerResponseSchemaV1,
-  type WorkshopTavernApplyPlanFailureReasonV1,
   type WorkshopTavernApplyPlanWorkerResponseV1,
 } from './tavern-apply-protocol';
 
@@ -122,15 +126,59 @@ type PrimaryWorldbookChange = Readonly<{
   targetEnabled: boolean;
 }>;
 
+type WorkshopTavernApplyPlanFailureSubjectV1 = Readonly<{
+  packageId: string;
+  entryId: string | null;
+}>;
+
 export class WorkshopTavernApplyPlanFailure extends Error {
-  constructor(readonly reason: WorkshopTavernApplyPlanFailureReasonV1, options?: ErrorOptions) {
+  readonly subject: WorkshopTavernApplyPlanFailureSubjectV1 | null;
+
+  constructor(
+    readonly reason: WorkshopTavernApplyPlanFailureReasonV1,
+    options?: ErrorOptions & Readonly<{
+      subject?: WorkshopTavernApplyPlanFailureSubjectV1;
+    }>,
+  ) {
     super('Workshop Tavern apply plan is invalid', options);
     this.name = 'WorkshopTavernApplyPlanFailure';
+    this.subject = options?.subject ?? null;
   }
 }
 
 function planFailure(reason: WorkshopTavernApplyPlanFailureReasonV1): never {
   throw new WorkshopTavernApplyPlanFailure(reason);
+}
+
+/** Rejects one package check with its own reason; the message stays the cause. */
+function packageRejection(
+  reason: WorkshopTavernApplyPlanFailureReasonV1,
+  message: string,
+  packageId: string,
+  entryId: string | null = null,
+): never {
+  throw new WorkshopTavernApplyPlanFailure(reason, {
+    cause: new TypeError(message),
+    subject: { packageId, entryId },
+  });
+}
+
+/** The safe, locale-free summary of a plan failure for verdicts and replies. */
+export function workshopTavernApplyPlanRejectionV1(
+  error: unknown,
+): LocalPreviewTavernApplyRejectionV1 {
+  if (!(error instanceof WorkshopTavernApplyPlanFailure)) {
+    return Object.freeze({
+      reason: 'plan-contract-invalid',
+      packageId: null,
+      entryId: null,
+    });
+  }
+  return Object.freeze({
+    reason: error.reason,
+    packageId: error.subject?.packageId ?? null,
+    entryId: error.subject?.entryId ?? null,
+  });
 }
 
 function withPlanFailureReason<Result>(
@@ -153,7 +201,11 @@ function exactInstalledRelease(
     ({ packageId }) => packageId === release.packageId,
   ) ?? [];
   if (candidates.length > 1) {
-    throw new TypeError('Workshop Tavern installed package identity is ambiguous');
+    return packageRejection(
+      'installed-package-ambiguous',
+      'Workshop Tavern installed package identity is ambiguous',
+      release.packageId,
+    );
   }
   const installed = candidates[0];
   return isWorkshopTavernPlanReleaseExactV1(installed, release) ? installed : null;
@@ -169,7 +221,11 @@ function exactRecognizedRelease(
     && candidate.artifactSha256 === release.artifactSha256
   ));
   if (candidates.length > 1) {
-    throw new TypeError('Workshop Tavern physical release identity is ambiguous');
+    return packageRejection(
+      'physical-release-ambiguous',
+      'Workshop Tavern physical release identity is ambiguous',
+      release.packageId,
+    );
   }
   return candidates[0] ?? null;
 }
@@ -223,18 +279,33 @@ function currentRegexIds(
       const regexSources = entry.sources.filter(({ kind }) => kind === 'regex');
       if (regexSources.length === 0) continue;
       if (regexSources.length !== 1) {
-        throw new TypeError('Workshop Tavern Regex ownership is ambiguous');
+        return packageRejection(
+          'regex-ownership-ambiguous',
+          'Workshop Tavern Regex ownership is ambiguous',
+          release.packageId,
+          entry.entryId,
+        );
       }
       const projection = input.snapshot.projection.regexes[
         regexSources[0]!.sourceIndex
       ];
       if (!projection?.locator) {
-        throw new TypeError('Workshop Tavern Regex locator is unavailable');
+        return packageRejection(
+          'regex-locator-unavailable',
+          'Workshop Tavern Regex locator is unavailable',
+          release.packageId,
+          entry.entryId,
+        );
       }
       const key = `${release.packageId}\u0000${entry.entryId}`;
       const prior = ids.get(key);
       if (prior !== undefined && prior !== projection.locator.sourceId) {
-        throw new TypeError('Workshop Tavern Regex identity is contradictory');
+        return packageRejection(
+          'regex-identity-contradictory',
+          'Workshop Tavern Regex identity is contradictory',
+          release.packageId,
+          entry.entryId,
+        );
       }
       ids.set(key, projection.locator.sourceId);
     }
@@ -657,7 +728,11 @@ function requireAvailableEvidenceRelease(
     || registryRelease.releaseDocument.sha256
       !== release.releaseDocumentSha256
   ) {
-    throw new TypeError('Workshop Tavern evidence release is unavailable');
+    return packageRejection(
+      'release-evidence-unavailable',
+      'Workshop Tavern evidence release is unavailable',
+      release.packageId,
+    );
   }
   return {
     packageId: release.packageId,
@@ -686,7 +761,9 @@ function installedPackageLookup(
     [pkg.packageId, pkg] as const
   )));
   if (installed.size !== packages.length) {
-    throw new TypeError('Workshop Tavern installed package inventory is ambiguous');
+    throw new WorkshopTavernApplyPlanFailure('installed-package-ambiguous', {
+      cause: new TypeError('Workshop Tavern installed package inventory is ambiguous'),
+    });
   }
   return installed;
 }
@@ -716,7 +793,11 @@ function requireSignedSourceReleaseEvidence(
     recognized.status !== 'available'
     || recognized.artifactSha256 === null
   ) {
-    throw new TypeError('Workshop Tavern unmanaged source is unverifiable');
+    return packageRejection(
+      'unmanaged-source-unverifiable',
+      'Workshop Tavern unmanaged source is unverifiable',
+      recognized.packageId,
+    );
   }
   const registryPackage = input.index.packages.find(
     (pkg) => pkg.packageId === recognized.packageId,
@@ -735,7 +816,11 @@ function requireSignedSourceReleaseEvidence(
     || registryRelease.artifact.sha256 !== recognized.artifactSha256
     || hydrated === undefined
   ) {
-    throw new TypeError('Workshop Tavern unmanaged source evidence is missing');
+    return packageRejection(
+      'unmanaged-source-evidence-missing',
+      'Workshop Tavern unmanaged source evidence is missing',
+      recognized.packageId,
+    );
   }
   return Object.freeze({
     release: Object.freeze({
@@ -761,13 +846,23 @@ function sourceEntryEnabled(
     claim?.sources.length !== 1
     || source?.kind !== expectedSourceKind
   ) {
-    throw new TypeError('Workshop Tavern source entry is ambiguous');
+    return packageRejection(
+      'source-entry-ambiguous',
+      'Workshop Tavern source entry is ambiguous',
+      recognition.packageId,
+      entryId,
+    );
   }
   const projection = source.kind === 'regex'
     ? input.snapshot.projection.regexes[source.sourceIndex]
     : input.snapshot.projection.worldbooks[source.sourceIndex];
   if (typeof projection?.enabled !== 'boolean') {
-    throw new TypeError('Workshop Tavern source entry switch is unavailable');
+    return packageRejection(
+      'source-entry-switch-unavailable',
+      'Workshop Tavern source entry switch is unavailable',
+      recognition.packageId,
+      entryId,
+    );
   }
   return projection.enabled;
 }
@@ -796,8 +891,10 @@ function createSourcePackages(
       installed,
       input.recognition,
     )) {
-      throw new TypeError(
+      return packageRejection(
+        'withdrawn-source-inventory-mismatch',
         'Workshop Tavern withdrawn source inventory is not exact',
+        installed.packageId,
       );
     }
   }
@@ -808,9 +905,11 @@ function createSourcePackages(
       input.recognition,
     )
   ) {
-    throw new TypeError(
-      'Workshop Tavern withdrawn source inventory is not Ledger-covered',
-    );
+    throw new WorkshopTavernApplyPlanFailure('withdrawn-source-not-ledger-covered', {
+      cause: new TypeError(
+        'Workshop Tavern withdrawn source inventory is not Ledger-covered',
+      ),
+    });
   }
 
   const documents = hydratedReleaseLookup(input.evidenceClosure);
@@ -826,7 +925,11 @@ function createSourcePackages(
         ({ code }) => code === 'PACKAGE_RELEASE_NOT_IN_SNAPSHOT',
       );
     if (recognized.diagnostics.length !== 0 && !allowedLedgerDiagnostic) {
-      throw new TypeError('Workshop Tavern source marker inventory is invalid');
+      return packageRejection(
+        'source-marker-inventory-invalid',
+        'Workshop Tavern source marker inventory is invalid',
+        recognized.packageId,
+      );
     }
 
     let release: WorkshopTavernPlanReleaseV1;
@@ -872,7 +975,12 @@ function createSourcePackages(
       inventory = orderedEntryIds.map((entryId) => {
         const definition = document.entries[entryId];
         if (definition === undefined) {
-          throw new TypeError('Workshop Tavern unmanaged source entry is unsigned');
+          return packageRejection(
+            'unmanaged-source-entry-unsigned',
+            'Workshop Tavern unmanaged source entry is unsigned',
+            recognized.packageId,
+            entryId,
+          );
         }
         return { entryId, kind: definition.type };
       });
@@ -889,7 +997,11 @@ function createSourcePackages(
       || new Set(inventory.map(({ entryId }) => entryId)).size
         !== inventory.length
     ) {
-      throw new TypeError('Workshop Tavern source entry inventory is incomplete');
+      return packageRejection(
+        'source-entry-inventory-incomplete',
+        'Workshop Tavern source entry inventory is incomplete',
+        recognized.packageId,
+      );
     }
     packages.push({
       release,
@@ -906,16 +1018,27 @@ function createSourcePackages(
 /**
  * Reuses the complete source-package owner before advertising an apply
  * capability. The plan constructor repeats the same validation at execution.
+ * Null means the source packages can be planned; otherwise the rejected check.
  */
-export function canCreateWorkshopTavernApplySourceV1(
+export function preflightWorkshopTavernApplySourceV1(
   input: WorkshopTavernApplySourceInputV1,
-): boolean {
-  if (input.evidenceClosure === null) return false;
+): LocalPreviewTavernApplyRejectionV1 | null {
+  if (input.evidenceClosure === null) {
+    return Object.freeze({
+      reason: 'source-evidence-unavailable',
+      packageId: null,
+      entryId: null,
+    });
+  }
   try {
     createSourcePackages(input, new Set());
-    return true;
-  } catch {
-    return false;
+    return null;
+  } catch (error) {
+    return workshopTavernApplyPlanRejectionV1(
+      error instanceof WorkshopTavernApplyPlanFailure
+        ? error
+        : new WorkshopTavernApplyPlanFailure('package-plan-invalid', { cause: error }),
+    );
   }
 }
 
@@ -938,7 +1061,11 @@ function createTargetPackage(
     || proposed.availability !== 'available'
     || proposed.entries.some(({ enabled }) => enabled === null)
   ) {
-    throw new TypeError('Workshop Tavern package target is unresolved');
+    return packageRejection(
+      'package-target-unresolved',
+      'Workshop Tavern package target is unresolved',
+      proposed.id,
+    );
   }
   const registryPackage = input.index.packages.find(({ packageId }) => packageId === proposed.id);
   const indexRelease = registryPackage?.availability === 'available'
@@ -954,7 +1081,11 @@ function createTargetPackage(
     || indexRelease.artifact.sha256 !== proposed.artifactSha256
     || hydrated === undefined
   ) {
-    throw new TypeError('Workshop Tavern target release evidence is incomplete');
+    return packageRejection(
+      'target-release-evidence-incomplete',
+      'Workshop Tavern target release evidence is incomplete',
+      proposed.id,
+    );
   }
   const document = workshopReleaseDocumentPersistedSchema.parse(
     hydrated.document,
@@ -971,15 +1102,21 @@ function createTargetPackage(
     recognized?.entries.map(({ entryId }) => entryId) ?? [],
   );
   if (physicalEntryIds.size !== (recognized?.entries.length ?? 0)) {
-    throw new TypeError('Workshop Tavern physical entry inventory is ambiguous');
+    return packageRejection(
+      'physical-inventory-ambiguous',
+      'Workshop Tavern physical entry inventory is ambiguous',
+      proposed.id,
+    );
   }
   let bodyIntent: ReturnType<
     typeof projectLocalPreviewPackageBodyIntentV1
   > | null = null;
   if (recognized !== null) {
     if (packageContent === undefined) {
-      throw new TypeError(
+      return packageRejection(
+        'package-body-state-unavailable',
         'Workshop Tavern current package body state is unavailable',
+        proposed.id,
       );
     }
     bodyIntent = projectLocalPreviewPackageBodyIntentV1(packageContent);
@@ -1004,8 +1141,10 @@ function createTargetPackage(
     && !physicalInventoryIsExact
     && !recoveryRequired
   ) {
-    throw new TypeError(
+    return packageRejection(
+      'physical-inventory-not-recoverable',
       'Workshop Tavern incomplete physical inventory is not recoverable',
+      proposed.id,
     );
   }
   if (bodyIntent !== null) {
@@ -1025,7 +1164,11 @@ function createTargetPackage(
         !bodyIntentEntryIds.has(entryId)
       ))
     ) {
-      throw new TypeError('Workshop Tavern package body intent is not exact');
+      return packageRejection(
+        'package-body-intent-mismatch',
+        'Workshop Tavern package body intent is not exact',
+        proposed.id,
+      );
     }
   }
 
@@ -1039,7 +1182,12 @@ function createTargetPackage(
       || typeof enabled !== 'boolean'
       || (intent !== undefined && intent.kind !== definition.type)
     ) {
-      throw new TypeError('Workshop Tavern target entry is incomplete');
+      return packageRejection(
+        'target-entry-incomplete',
+        'Workshop Tavern target entry is incomplete',
+        proposed.id,
+        entryId,
+      );
     }
     entries.push({
       entryId,
@@ -1052,28 +1200,44 @@ function createTargetPackage(
     entries.length !== proposed.entries.length
     || new Set(entries.map(({ entryId }) => entryId)).size !== entries.length
   ) {
-    throw new TypeError('Workshop Tavern target inventory is not exact');
+    return packageRejection(
+      'target-inventory-mismatch',
+      'Workshop Tavern target inventory is not exact',
+      proposed.id,
+    );
   }
 
   const installedInventoryIsExact = installed !== null
     && installedReleaseInventoryMatchesDocument(installed, document);
   if (installed !== null && !installedInventoryIsExact) {
-    throw new TypeError(
+    return packageRejection(
+      'installed-inventory-mismatch',
       'Workshop Tavern installed inventory does not match the target release',
+      proposed.id,
     );
   }
   for (const entry of entries) {
     if (entry.body.mode !== 'preserve-current') continue;
     const installedEntry = installed?.entries.find(({ entryId }) => entryId === entry.entryId);
-    if (
-      !physicalEntryIds.has(entry.entryId)
-      || (installedEntry?.kind === 'regex'
-        && installedEntry.regexId !== installedRegexIds.get(
-          `${proposed.id}\u0000${entry.entryId}`,
-        ))
-    ) {
-      throw new TypeError(
+    if (!physicalEntryIds.has(entry.entryId)) {
+      return packageRejection(
+        'preserved-entry-not-physical',
         'Workshop Tavern preserve intent does not match physical inventory',
+        proposed.id,
+        entry.entryId,
+      );
+    }
+    if (
+      installedEntry?.kind === 'regex'
+      && installedEntry.regexId !== installedRegexIds.get(
+        `${proposed.id}\u0000${entry.entryId}`,
+      )
+    ) {
+      return packageRejection(
+        'preserved-regex-id-mismatch',
+        'Workshop Tavern preserved Regex ID does not match the Installation Ledger',
+        proposed.id,
+        entry.entryId,
       );
     }
   }
@@ -1113,7 +1277,9 @@ function removalTargetPackages(
     || [...removals].some((packageId) => !installedIds.has(packageId))
     || sourcePackages.some((pkg) => !installedIds.has(pkg.release.packageId))
   ) {
-    throw new TypeError('Workshop Tavern removal target is not ledger-bound');
+    throw new WorkshopTavernApplyPlanFailure('removal-target-not-ledger-bound', {
+      cause: new TypeError('Workshop Tavern removal target is not ledger-bound'),
+    });
   }
   const sourceByPackageId = new Map<
     string,
@@ -1141,7 +1307,11 @@ function removalTargetPackages(
           )
         ))
       ) {
-        throw new TypeError('Workshop Tavern retained package source is not exact');
+        return packageRejection(
+          'retained-package-source-mismatch',
+          'Workshop Tavern retained package source is not exact',
+          installedPackage.packageId,
+        );
       }
       // Keeping current content without signed evidence needs the complete
       // ledger inventory; otherwise restore the missing entries from evidence.
@@ -1157,7 +1327,11 @@ function removalTargetPackages(
         ));
         if (hydrated?.availability !== 'available'
           || !installedReleaseInventoryMatchesDocument(installedPackage, hydrated.document)) {
-          throw new TypeError('Workshop Tavern retained package recovery evidence is unavailable');
+          return packageRejection(
+            'retained-package-evidence-unavailable',
+            'Workshop Tavern retained package recovery evidence is unavailable',
+            installedPackage.packageId,
+          );
         }
         const release = {
           packageId: installedPackage.packageId,
@@ -1305,7 +1479,11 @@ export function createWorkshopTavernApplyPlanDraft(
       && workshopTavernPlanReleaseKeyV1(prior)
         !== workshopTavernPlanReleaseKeyV1(pkg.release)
     ) {
-      return planFailure('package-plan-invalid');
+      return packageRejection(
+        'release-identity-conflict',
+        'Workshop Tavern source and target release identities conflict',
+        pkg.release.packageId,
+      );
     }
     releaseByKey.set(key, pkg.release);
   }
@@ -1318,7 +1496,12 @@ export function createWorkshopTavernApplyPlanDraft(
     const release = releaseByKey.get(key);
     const hydrated = documents.get(key);
     if (release === undefined || hydrated === undefined) {
-      return planFailure('package-plan-invalid');
+      throw new WorkshopTavernApplyPlanFailure('release-document-unavailable', {
+        cause: new TypeError('Workshop Tavern evidence ReleaseDocument is unavailable'),
+        ...(release === undefined
+          ? {}
+          : { subject: { packageId: release.packageId, entryId: null } }),
+      });
     }
     evidence.push(requireAvailableEvidenceRelease(input, release));
     releaseDocuments.push({

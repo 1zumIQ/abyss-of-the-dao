@@ -99,11 +99,11 @@ export function PublicationStatus({ publication, children }: PublicationStatusPr
             <Badge variant="outline">{publication.attemptCount} {translateCopy("publicationstatus.attempts")}</Badge>
           </div>
           {publication.attempts.length === 0 ? (
-            <p className="c-review-empty">{translateCopy("publicationstatus.noPublicationAttemptsRegistered")}</p>
+            <p className="c-empty-note">{translateCopy("publicationstatus.noPublicationAttemptsRegistered")}</p>
           ) : (
             <>
               {publication.attemptCount > publication.attempts.length ? (
-                <p className="c-review-note">
+                <p className="c-workshop-notice" data-tone="neutral">
                   {translateCopy("publicationstatus.recentAttempts", {
                     value1: publication.attempts.length,
                     value2: publication.attemptCount,

@@ -86,7 +86,7 @@ function projectionWithPackageIntents(
     checking: false,
     readOnly: false,
     tavernInstallationPackageIds: null,
-    tavernSourcePlanReady: false,
+    tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
     missingActualReason: 'pending-card-context',
   });
 }
@@ -131,7 +131,7 @@ function projectionWithComponentSelectionReset(
     checking: false,
     readOnly: false,
     tavernInstallationPackageIds: null,
-    tavernSourcePlanReady: false,
+    tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
     missingActualReason: 'pending-card-context',
   });
 }

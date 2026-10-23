@@ -310,7 +310,7 @@ describe('Workshop Tavern protocol codecs', () => {
     ))).toThrow('not canonical');
   });
 
-  it('writes host messages as V6 while reading the shipped V1-V5 envelopes', () => {
+  it('writes host messages as V7 while reading the shipped V1-V6 envelopes', () => {
     const data = {
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId,
@@ -321,16 +321,16 @@ describe('Workshop Tavern protocol codecs', () => {
     };
     const current = workshopTavernHostMessageCodec.encode(data);
 
-    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(6);
-    expect(current.schemaVersion).toBe(6);
-    for (const schemaVersion of [1, 2, 3, 4, 5]) {
+    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(7);
+    expect(current.schemaVersion).toBe(7);
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6]) {
       expect(workshopTavernHostMessageCodec.decode({
         schemaVersion,
         data,
       }).data).toEqual(data);
     }
     expect(workshopTavernHostMessageCodec.safeDecode({
-      schemaVersion: 7,
+      schemaVersion: 8,
       data,
     }).success).toBe(false);
   });
@@ -759,8 +759,10 @@ describe('Workshop Tavern protocol codecs', () => {
       { ...data.diagnostic, reason: 'host-http-error' as const, providerStatus: 503 },
       { stage: 'snapshot-encoding' as const, field: 'snapshot' as const, reason: 'size-limit-exceeded' as const },
     ]) {
+      expect(workshopTavernHostMessageCodec.decode({ schemaVersion: 6, data: { ...data, diagnostic } }).data)
+        .toEqual({ ...data, diagnostic });
       const encoded = workshopTavernHostMessageCodec.encode({ ...data, diagnostic });
-      expect(encoded.schemaVersion).toBe(6);
+      expect(encoded.schemaVersion).toBe(7);
       expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual({ ...data, diagnostic });
     }
     for (const diagnostic of [
@@ -770,6 +772,38 @@ describe('Workshop Tavern protocol codecs', () => {
     ]) {
       expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 6, data: { ...data, diagnostic } }).success).toBe(false);
     }
+  });
+
+  it('carries concrete materialization and readback rejections only in host V7', () => {
+    const data = {
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE, channelId, sessionNonce,
+      type: 'failure' as const, actionId: 'action_0123456789',
+      code: 'verification-failed' as const, partial: false,
+    };
+    for (const diagnostic of [
+      {
+        stage: 'target-materialization' as const,
+        field: 'regexes' as const,
+        reason: 'preserved-regex-unavailable' as const,
+        packageId: 'dlc:publisher.package',
+        entryId: 'entry_018f0000-0000-7000-8000-000000000001',
+      },
+      {
+        stage: 'apply-final-verification' as const,
+        field: 'primary-worldbooks' as const,
+        reason: 'readback-mismatch' as const,
+      },
+      { stage: 'apply-final-verification' as const, field: 'snapshot' as const, reason: 'session-closed' as const },
+    ]) {
+      const encoded = workshopTavernHostMessageCodec.encode({ ...data, diagnostic });
+      expect(encoded.schemaVersion).toBe(7);
+      expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual({ ...data, diagnostic });
+      expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 6, data: { ...data, diagnostic } }).success)
+        .toBe(false);
+    }
+    expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 7, data: { ...data, diagnostic: {
+      stage: 'target-materialization', field: 'regexes', reason: 'preserved-regex-unavailable', entryId: '',
+    } } }).success).toBe(false);
   });
 
   it('defines built-in identity from Tavern-observable behavior only', () => {

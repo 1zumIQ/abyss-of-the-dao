@@ -30,13 +30,13 @@
 .c-skeleton--gender {
   width: var(--modal-header-chip-height, 1.5rem);
   height: var(--modal-header-chip-height, 1.5rem);
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
 }
 
 .c-skeleton--version-tag {
   width: 3.25rem;
   height: var(--modal-header-chip-height, 1.5rem);
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
 }
 
 .c-skeleton--info-label {

@@ -50,10 +50,6 @@
   text-wrap: balance;
 }
 
-.nodeInspector [data-slot="badge"] {
-  border-radius: var(--radius-full);
-}
-
 /* A selected item without entries fills its column with a quiet note instead of bare space. */
 .nodeInspector[data-empty-entries] {
   display: flex;
@@ -257,7 +253,7 @@
   width: 0.45rem;
   height: 0.45rem;
   flex: 0 0 auto;
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
   background: currentColor;
   box-shadow: 0 0 0 0.125rem color-mix(in srgb, currentColor 14%, transparent);
 }
@@ -323,7 +319,7 @@
   width: 0.35rem;
   height: 0.35rem;
   flex: 0 0 auto;
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--success) 72%, var(--text-muted));
   content: '';
 }
@@ -508,7 +504,7 @@
   width: 0.4rem;
   height: 0.4rem;
   flex: 0 0 auto;
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
   background: var(--text-faint);
 }
 

@@ -74,6 +74,9 @@ import {
 import type {
   VerifiedPinnedRegistryIndexV1,
 } from '@/modules/local-preview/domain/pinned-registry';
+import type {
+  LocalPreviewTavernApplyRejectionV1,
+} from '@/modules/local-preview/domain/tavern-apply-rejection';
 import {
   RegistrySnapshotFreshnessError,
   type RegistrySnapshotDescriptorWireV1,
@@ -125,7 +128,10 @@ import {
 } from './runtime-detail';
 import { respondToTavernApplyRequest } from './runtime-tavern-apply';
 import {
-  canCreateWorkshopTavernApplySourceV1,
+  createWorkshopTavernApplyPlanDraft,
+  preflightWorkshopTavernApplySourceV1,
+  workshopTavernApplyPlanRejectionV1,
+  WorkshopTavernApplyPlanFailure,
   type WorkshopTavernApplySourceInputV1,
 } from './tavern-apply-plan';
 import {
@@ -332,7 +338,11 @@ export class WorkshopPreviewWorkerRuntime {
     createEmptyLocalPreviewProjectionV1();
   #tavernApplySourceReadinessMemo: Readonly<{
     input: WorkshopTavernApplySourceInputV1;
-    ready: boolean;
+    rejection: LocalPreviewTavernApplyRejectionV1 | null;
+  }> | null = null;
+  #tavernApplyPlanPreflightMemo: Readonly<{
+    dependencies: readonly unknown[];
+    rejection: LocalPreviewTavernApplyRejectionV1 | null;
   }> | null = null;
 
   readonly #packageIntentCoordinator =
@@ -367,6 +377,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#proposalState = null;
     this.#pendingHydration = null;
     this.#tavernApplySourceReadinessMemo = null;
+    this.#tavernApplyPlanPreflightMemo = null;
     this.#packageContent.clear();
     this.#packageIntentCoordinator.clear();
     this.#undo.length = 0;
@@ -1656,7 +1667,7 @@ export class WorkshopPreviewWorkerRuntime {
     return createLocalPreviewProjectionV1(this.#createProjectionInput());
   }
 
-  #canCreateTavernApplySource(): boolean {
+  #preflightTavernApplySource(): LocalPreviewTavernApplyRejectionV1 | null {
     const registry = this.#registry;
     const snapshot = this.#snapshot;
     const recognition = this.#recognition;
@@ -1666,7 +1677,11 @@ export class WorkshopPreviewWorkerRuntime {
       || recognition === null
     ) {
       this.#tavernApplySourceReadinessMemo = null;
-      return false;
+      return Object.freeze({
+        reason: 'source-evidence-unavailable',
+        packageId: null,
+        entryId: null,
+      });
     }
     const index = registry.index.current;
     const evidenceClosure = this.#evidenceClosure;
@@ -1677,7 +1692,7 @@ export class WorkshopPreviewWorkerRuntime {
       && previous.input.recognition === recognition
       && previous.input.evidenceClosure === evidenceClosure
     ) {
-      return previous.ready;
+      return previous.rejection;
     }
     const input: WorkshopTavernApplySourceInputV1 = {
       index,
@@ -1685,10 +1700,77 @@ export class WorkshopPreviewWorkerRuntime {
       recognition,
       evidenceClosure,
     };
-    const ready = canCreateWorkshopTavernApplySourceV1(input);
+    const rejection = preflightWorkshopTavernApplySourceV1(input);
     // Capture inputs are immutable. Apply planning still repeats validation.
-    this.#tavernApplySourceReadinessMemo = { input, ready };
-    return ready;
+    this.#tavernApplySourceReadinessMemo = { input, rejection };
+    return rejection;
+  }
+
+  /**
+   * Builds the same proposal plan Save would request, so the verdict cannot
+   * report checks passed for a plan the Worker would then reject.
+   */
+  #preflightTavernApplyPlan(): LocalPreviewTavernApplyRejectionV1 | null {
+    const registry = this.#registry;
+    const snapshot = this.#snapshot;
+    const recognition = this.#recognition;
+    const binding = this.#binding;
+    const proposal = this.#proposalState;
+    const evidenceClosure = this.#evidenceClosure;
+    if (
+      registry === null
+      || snapshot?.format !== 'workshop-tavern-snapshot'
+      || !snapshot.tavern
+      || recognition === null
+      || binding === null
+      || proposal === null
+      || evidenceClosure === null
+    ) return null;
+    const dependencies = [
+      registry.descriptor,
+      registry.index.current,
+      snapshot,
+      recognition,
+      binding,
+      proposal,
+      evidenceClosure,
+      ...[...this.#packageContent].flat(),
+    ];
+    const previous = this.#tavernApplyPlanPreflightMemo;
+    if (
+      previous?.dependencies.length === dependencies.length
+      && previous.dependencies.every((value, index) => value === dependencies[index])
+    ) {
+      return previous.rejection;
+    }
+    let rejection: LocalPreviewTavernApplyRejectionV1 | null = null;
+    try {
+      createWorkshopTavernApplyPlanDraft({
+        mode: 'proposal',
+        requestId: 'local-preview-plan-preflight',
+        snapshotId: snapshot.tavern.snapshotId,
+        sessionRevision: Math.max(0, this.#latestRevision),
+        descriptor: registry.descriptor,
+        index: registry.index.current,
+        snapshot,
+        binding,
+        recognition,
+        proposal,
+        evidenceClosure,
+        packageContent: this.#packageContent,
+      });
+    } catch (error) {
+      if (!(error instanceof WorkshopTavernApplyPlanFailure)) {
+        reportCaughtWorkshopBrowserFailure(error, {
+          subsystem: 'tavern',
+          operation: 'worker apply plan preflight',
+        });
+      }
+      rejection = workshopTavernApplyPlanRejectionV1(error);
+    }
+    // Plan inputs are immutable; Save still rebuilds the plan at request time.
+    this.#tavernApplyPlanPreflightMemo = { dependencies, rejection };
+    return rejection;
   }
 
   #createProjectionInput() {
@@ -1713,7 +1795,8 @@ export class WorkshopPreviewWorkerRuntime {
             ({ packageId }) => packageId,
           ) ?? [])
         : null,
-      tavernSourcePlanReady: this.#canCreateTavernApplySource(),
+      tavernSourcePlanRejection: this.#preflightTavernApplySource(),
+      preflightTavernApplyPlan: () => this.#preflightTavernApplyPlan(),
       missingActualReason: this.#snapshot !== null && this.#registry === null
         ? 'network-incomplete'
         : 'pending-card-context',
