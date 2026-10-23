@@ -3694,6 +3694,13 @@ describe('Workshop Tavern controller', () => {
             ? uninstallPlan(snapshot.snapshotId, false)
             : managedRegexPlan(snapshot.snapshotId, [0]),
         )).rejects.toThrow('verification-failed/target-materialization/regexes');
+        expect(restarted.emitted.at(-1)).toMatchObject({
+          diagnostic: {
+            reason: 'source-regex-ledger-id-absent',
+            packageId,
+            entryId: managedRegexEntryIds[0],
+          },
+        });
         expect(adapter.regexMutations).toHaveLength(mutationCount);
       },
     );
@@ -3711,6 +3718,13 @@ describe('Workshop Tavern controller', () => {
           bodyMode: 'preserve-current',
         }),
       )).rejects.toThrow('verification-failed/target-materialization/regexes');
+      expect(restarted.emitted.at(-1)).toMatchObject({
+        diagnostic: {
+          reason: 'preserved-regex-ledger-mismatch',
+          packageId,
+          entryId: managedRegexEntryIds[0],
+        },
+      });
       expect(adapter.regexMutations).toHaveLength(mutationCount);
     });
   });
