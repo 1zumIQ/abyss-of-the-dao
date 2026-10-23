@@ -745,6 +745,7 @@ const workshopEntries = deriveAppEntries([
       'apps/workshop/src/modules/local-preview/domain/resolver/adapter.ts',
       'apps/workshop/src/modules/local-preview/domain/resolver/kernel.ts',
       'apps/workshop/src/modules/local-preview/domain/resolver/wire.ts',
+      'apps/workshop/src/modules/local-preview/domain/tavern-apply-rejection.ts',
       'apps/workshop/src/modules/local-preview/domain/tavern-local-snapshot.ts',
       'apps/workshop/src/modules/local-preview/domain/verdict.ts',
     ],

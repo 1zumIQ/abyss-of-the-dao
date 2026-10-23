@@ -1,5 +1,10 @@
 import type { LocalPreviewDiagnosticSubjectV1 } from '@/modules/local-preview/domain/actual-state';
 import { matchesCardEntrySourceName } from '@/modules/local-preview/domain/card-entry-name';
+import {
+  workshopTavernApplyPlanErrorCodeV1,
+  type LocalPreviewTavernApplyRejectionV1,
+  type WorkshopTavernApplyPlanFailureReasonV1,
+} from '@/modules/local-preview/domain/tavern-apply-rejection';
 
 import {
   localPreviewDiagnosticDetailValueMaxLengthV1,
@@ -71,7 +76,15 @@ export type LocalPreviewDiagnosticDetailV1 =
     externalName: string;
     id: string;
   }>
-  | Readonly<{ kind: 'runtime'; version: string; versionRange: string }>;
+  | Readonly<{ kind: 'runtime'; version: string; versionRange: string }>
+  | Readonly<{
+    kind: 'tavern-apply-rejection';
+    reason: WorkshopTavernApplyPlanFailureReasonV1;
+    /** The stable error code users copy when reporting the rejection. */
+    code: string;
+    packageId: string | null;
+    entryId: string | null;
+  }>;
 
 function bounded(value: string | number): string;
 function bounded(value: string | number | null): string | null;
@@ -179,6 +192,19 @@ export function presentLocalPreviewDiagnosticSubjects(
     }
   }
   return { details, omittedDetailCount };
+}
+
+/** The rejected Tavern apply check, with its bounded package and entry IDs. */
+export function presentLocalPreviewTavernApplyRejection(
+  rejection: LocalPreviewTavernApplyRejectionV1,
+): LocalPreviewDiagnosticDetailV1 {
+  return Object.freeze({
+    kind: 'tavern-apply-rejection',
+    reason: rejection.reason,
+    code: workshopTavernApplyPlanErrorCodeV1(rejection.reason),
+    packageId: bounded(rejection.packageId),
+    entryId: bounded(rejection.entryId),
+  });
 }
 
 export type LocalPreviewLocatorTitleVariantV1 = 'id-name-mismatch' | 'multiple-candidates';

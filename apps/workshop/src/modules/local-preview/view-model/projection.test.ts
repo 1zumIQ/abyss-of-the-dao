@@ -768,6 +768,71 @@ describe('local preview projection historical diagnostics', () => {
     }
   });
 
+  it('blocks the verdict when the complete Tavern apply plan is rejected', () => {
+    const actual = characterActual();
+    const closure = {
+      status: 'complete',
+      registryIndexIdentity: { sha256: 'a'.repeat(64), byteLength: 1 },
+      releases: [],
+      withdrawn: [],
+      usage: { releases: 0, entries: 0, releaseDocumentBytes: 0 },
+    } as unknown as Parameters<typeof createLocalPreviewProjectionV1>[0]['closure'];
+    const rejection = {
+      reason: 'preserved-regex-id-mismatch',
+      packageId: SOURCE_ID,
+      entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789aba',
+    } as const;
+    const preflight = () => rejection;
+    const project = (
+      tavernSourcePlanReady: boolean,
+      preflightTavernApplyPlan: () => typeof rejection | null = preflight,
+    ) => createLocalPreviewProjectionV1({
+      registryIndex: characterIndex(),
+      actual,
+      proposalState: createLocalPreviewProposalStateV1(actual),
+      closure,
+      packageContent: new Map(),
+      packageIntents: new Map(),
+      sessionRevision: 1,
+      checking: false,
+      readOnly: false,
+      tavernInstallationPackageIds: [],
+      tavernSourcePlanReady,
+      preflightTavernApplyPlan,
+      missingActualReason: 'pending-card-context',
+    });
+
+    const rejected = project(true);
+    expect(rejected.graph.verdict).toMatchObject({
+      status: 'verdict',
+      verdict: 'invalid',
+    });
+    expect(rejected.graph.verdict.diagnosticCodes).toContain('TAVERN_APPLY_PLAN_INVALID');
+    expect(rejected.overlay.state).toBe('blocked');
+    expect(rejected.overlay.items).toContainEqual(expect.objectContaining({
+      code: 'TAVERN_APPLY_PLAN_INVALID',
+      severity: 'blocked',
+      details: [{
+        kind: 'tavern-apply-rejection',
+        ...rejection,
+        code: 'WORKSHOP_TAVERN_APPLY_PLAN_PRESERVED_REGEX_ID_MISMATCH',
+      }],
+    }));
+    expect(rejected.capabilities.tavernApply).toBeNull();
+
+    const planned = project(true, () => null);
+    expect(planned.graph.verdict.verdict).toBe('valid-with-warnings');
+    expect(planned.graph.verdict.diagnosticCodes).not.toContain('TAVERN_APPLY_PLAN_INVALID');
+    expect(planned.capabilities.tavernApply).toEqual({ mode: 'source-target' });
+
+    // An unready source already blocks, and reports only its own finding.
+    const unverified = project(false);
+    expect(unverified.graph.verdict.diagnosticCodes).toEqual(
+      expect.arrayContaining(['TAVERN_APPLY_SOURCE_UNVERIFIED']),
+    );
+    expect(unverified.graph.verdict.diagnosticCodes).not.toContain('TAVERN_APPLY_PLAN_INVALID');
+  });
+
   it('exposes removal-only apply only for ledger-backed unsupported removes', () => {
     const sourceEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789aba';
     const targetEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abb';
