@@ -1077,6 +1077,52 @@ function matchesSignedMarkerRegex(
   );
 }
 
+/**
+ * Regex writes precede the Ledger write, so an interrupted apply can leave a
+ * Ledger entry's recorded Regex absent while a replacement carries the entry's
+ * exact marker under another ID. Like any orphan marker Regex, it stands in
+ * for the entry only when it is unique, unowned and exactly signed.
+ */
+function unrecordedLedgerRegex(
+  capture: CaptureRecord,
+  release: WorkshopTavernPlanReleaseV1,
+  entryId: string,
+  verified: VerifiedEvidence | undefined,
+): WorkshopTavernObservedRegexV1 | null {
+  const inventory = capture.inventory;
+  const recorded = inventory?.entries.get(entryKey(release.packageId, entryId));
+  const signed = verified?.material.entries.find(
+    (candidate) => candidate.entryId === entryId,
+  );
+  if (
+    inventory === null
+    || recorded?.kind !== 'regex'
+    || capture.state.regexes.some(({ id }) => id === recorded.regexId)
+    || verified === undefined
+    || !planReleaseMatchesVerified(release, verified.release)
+    || signed?.kind !== 'regex'
+  ) {
+    return null;
+  }
+  const marker = formatWorkshopManagedEntryMarkerV1({
+    title: verified.material.package.displayName,
+    packageType: verified.material.package.type,
+    packageId: release.packageId,
+    version: release.version,
+    artifactSha256Prefix: release.artifactSha256.slice(0, 16),
+    entryId,
+  });
+  const matches = capture.state.regexes.filter(
+    ({ scriptName }) => scriptName === marker,
+  );
+  const candidate = matches.length === 1 ? matches[0]! : null;
+  return candidate !== null
+    && !inventory.regexesById.has(candidate.id)
+    && matchesSignedMarkerRegex(candidate, marker, signed)
+    ? candidate
+    : null;
+}
+
 function planReleaseMatchesVerified(
   planRelease: WorkshopTavernPlanReleaseV1,
   verifiedRelease: WorkshopDymodVerifiedRegistryRelease,
@@ -1233,9 +1279,23 @@ function materializeApplySource(
       for (const entry of pkg.entries) {
         const identity = planIdentity(pkg.release, entry);
         if (entry.kind === 'regex') {
-          const regex = managedEntries.regexes.get(
+          const recorded = managedEntries.regexes.get(
             entryKey(pkg.release.packageId, entry.entryId),
-          ) ?? null;
+          );
+          const regex = recorded === undefined
+            ? unrecordedLedgerRegex(
+                capture,
+                pkg.release,
+                entry.entryId,
+                evidence.get(selectedReleaseKey),
+              )
+            : recorded;
+          if (regex === null && recorded === undefined) {
+            targetMaterializationFailure(
+              'regexes',
+              'Plan source Regex is absent at its captured ledger ID',
+            );
+          }
           if (
             regex === null
             || regex.enabled !== entry.enabled
@@ -1547,6 +1607,11 @@ function materializeApplyTarget(
 
       if (entry.kind === 'regex') {
         const current = sourceRegexes.get(sourceKey)?.regex ?? null;
+        const recorded = capture.inventory?.entries.get(sourceKey);
+        const recordedRegexId = recorded?.kind === 'regex'
+          && capture.inventory?.regexesById.get(recorded.regexId) === recorded
+          ? recorded.regexId
+          : null;
         if (
           entry.body.mode === 'preserve-current'
           && (current === null || sourceInventoryEntry?.kind !== 'regex')
@@ -1556,12 +1621,30 @@ function materializeApplyTarget(
             'Preserved target Regex is unavailable from source',
           );
         }
+        if (
+          entry.body.mode === 'preserve-current'
+          && recordedRegexId !== null
+          && current?.id !== recordedRegexId
+          && isWorkshopTavernPlanReleaseExactV1(
+            ledgerPackages.get(pkg.release.packageId),
+            pkg.release,
+          )
+        ) {
+          targetMaterializationFailure(
+            'regexes',
+            'Preserved target Regex is not the captured ledger Regex',
+          );
+        }
         if (signed !== undefined && signed.kind !== 'regex') {
           throw new TypeError('Verified target Regex has the wrong kind');
         }
+        // Reuse the absent ledger ID first, so an interrupted restore leaves
+        // the Regex where the old Ledger already points.
         const regexId = current?.id ?? (signed?.kind === 'regex'
           ? allocateManagedRegexId(
-              signed.content.id,
+              recordedRegexId !== null && !occupiedRegexIds.has(recordedRegexId)
+                ? recordedRegexId
+                : signed.content.id,
               occupiedRegexIds,
               createRegexId,
             )
