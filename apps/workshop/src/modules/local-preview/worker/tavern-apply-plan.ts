@@ -17,6 +17,7 @@ import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import {
   workshopReleaseDocumentPersistedSchema,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+import { matchesWorkshopTavernRegistryReleaseV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules';
 
 import type {
   HydratedReleaseDocumentClosureV1,
@@ -234,7 +235,9 @@ function exactRecognizedRelease(
 /**
  * Whether the ledger lists the signed release completely and in order, which
  * current content needs before it can stand for that release. The host checks
- * plan targets against the verified material with the same exact rule.
+ * plan targets against the verified material with the same exact rule. It is
+ * not the host's validateExistingInventory (Scripts controller/inventory.ts),
+ * which compares the captured physical entries with the Ledger at capture.
  */
 function installedReleaseInventoryMatchesDocument(
   installed: TavernInstalledPackage,
@@ -255,6 +258,13 @@ function installedReleaseInventoryMatchesDocument(
   return isWorkshopTavernEntryInventoryExactV1(installed.entries, signed);
 }
 
+/**
+ * Whether the Ledger's entity metadata equals the signed ReleaseDocument, so
+ * the plan may omit evidence for the release. The host, which then has no
+ * signed material, only checks that the reused metadata is present
+ * (exactReusableEntityMetadata in Scripts controller/plan-materialization.ts);
+ * the two differ on purpose.
+ */
 function installedReleaseMetadataIsReusable(
   installed: TavernInstalledPackage,
   document: ReturnType<typeof workshopReleaseDocumentPersistedSchema.parse>,
@@ -723,24 +733,23 @@ function requireAvailableEvidenceRelease(
   const registryRelease = registryPackage?.availability === 'available'
     ? registryPackage.releases.find(({ version }) => version === release.version)
     : undefined;
-  if (
-    registryRelease?.availability !== 'available'
-    || registryRelease.artifact.sha256 !== release.artifactSha256
-    || registryRelease.releaseDocument.sha256
-      !== release.releaseDocumentSha256
-  ) {
+  const identity: WorkshopTavernReleaseIdentityV1 | null =
+    registryRelease?.availability === 'available'
+      ? {
+          packageId: release.packageId,
+          version: release.version,
+          artifact: registryRelease.artifact,
+          releaseDocumentSha256: registryRelease.releaseDocument.sha256,
+        }
+      : null;
+  if (identity === null || !matchesWorkshopTavernRegistryReleaseV1(release, identity)) {
     return packageRejection(
       'release-evidence-unavailable',
       'Workshop Tavern evidence release is unavailable',
       release.packageId,
     );
   }
-  return {
-    packageId: release.packageId,
-    version: release.version,
-    artifact: registryRelease.artifact,
-    releaseDocumentSha256: registryRelease.releaseDocument.sha256,
-  };
+  return identity;
 }
 
 function hydratedReleaseLookup(
@@ -1171,6 +1180,9 @@ function createTargetPackage(
   ];
   const physicalInventoryIsExact = physicalEntryIds.size === orderedEntryIds.length
     && orderedEntryIds.every((entryId) => physicalEntryIds.has(entryId));
+  // The host decides recoverability at capture (validateRecoverableInventory
+  // in Scripts controller/inventory.ts) and reports it as this diagnostic, so
+  // Local Preview reads the verdict instead of deriving its own.
   const recoveryRequired = input.snapshot.tavern?.diagnostics.some(
     ({ code }) => code === 'installation-recovery-required',
   ) ?? false;

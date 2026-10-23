@@ -6,6 +6,7 @@ import {
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernPlanReleaseV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import type { WorkshopTavernRegistryReleaseIdentityV1 } from './registry-release';
 import type {
   WorkshopTavernSignedRegexEvidenceV1,
   WorkshopTavernUnrecordedLedgerRegexInputV1,
@@ -178,5 +179,46 @@ export const workshopTavernUnrecordedLedgerRegexVectorsV1: readonly WorkshopTave
     name: 'signed entry of another kind',
     input: { ...base, signed: { ...signed, entry: { kind: 'worldbook' } } },
     expected: { status: 'rejected', reason: 'signed-regex-unavailable' },
+  },
+]);
+
+const registryRelease: WorkshopTavernRegistryReleaseIdentityV1 = Object.freeze({
+  packageId: release.packageId,
+  version: release.version,
+  artifact: Object.freeze({ sha256: release.artifactSha256 }),
+  releaseDocumentSha256: release.releaseDocumentSha256,
+});
+
+export const workshopTavernRegistryReleaseVectorsV1: readonly WorkshopTavernApplyRuleVectorV1<
+  Readonly<{
+    release: WorkshopTavernPlanReleaseV1;
+    registryRelease: WorkshopTavernRegistryReleaseIdentityV1;
+  }>,
+  boolean
+>[] = Object.freeze([
+  {
+    name: 'exact Registry release',
+    input: { release, registryRelease },
+    expected: true,
+  },
+  {
+    name: 'another package',
+    input: { release, registryRelease: { ...registryRelease, packageId: 'mod:vector_other' } },
+    expected: false,
+  },
+  {
+    name: 'another version',
+    input: { release, registryRelease: { ...registryRelease, version: '1.0.1' } },
+    expected: false,
+  },
+  {
+    name: 'artifact mismatch',
+    input: { release, registryRelease: { ...registryRelease, artifact: { sha256: 'd'.repeat(64) } } },
+    expected: false,
+  },
+  {
+    name: 'ReleaseDocument mismatch',
+    input: { release, registryRelease: { ...registryRelease, releaseDocumentSha256: 'e'.repeat(64) } },
+    expected: false,
   },
 ]);
