@@ -233,7 +233,7 @@ function removedActualPackageProjection(packageId: string) {
     checking: false,
     readOnly: false,
     tavernInstallationPackageIds: null,
-    tavernSourcePlanReady: false,
+    tavernSourcePlanRejection: { reason: 'source-evidence-unavailable', packageId: null, entryId: null },
     missingActualReason: 'pending-card-context',
   });
 }

@@ -45,9 +45,8 @@ import {
   type RegistryIndex,
 } from '@/modules/registry/domain';
 import {
-  canCreateWorkshopTavernApplySourceV1,
   createWorkshopTavernApplyPlanDraft,
-  WorkshopTavernApplyPlanFailure,
+  preflightWorkshopTavernApplySourceV1,
 } from './tavern-apply-plan';
 
 const SOURCE_COMPONENT_ID =
@@ -1931,17 +1930,21 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
   it('preflights unmanaged source with the complete source-plan owner', async () => {
     const scenario = await unmanagedRegexRemovalScenario();
     const recognized = scenario.input.recognition.releases[0]!;
-    expect(canCreateWorkshopTavernApplySourceV1(scenario.input))
-      .toBe(true);
-    expect(canCreateWorkshopTavernApplySourceV1({
+    expect(preflightWorkshopTavernApplySourceV1(scenario.input)).toBeNull();
+    const rejected = (reason: string, entryId: string | null = null) => ({
+      reason,
+      packageId: recognized.packageId,
+      entryId,
+    });
+    expect(preflightWorkshopTavernApplySourceV1({
       ...scenario.input,
       evidenceClosure: completeClosure(),
-    })).toBe(false);
-    expect(canCreateWorkshopTavernApplySourceV1({
+    })).toEqual(rejected('unmanaged-source-evidence-missing'));
+    expect(preflightWorkshopTavernApplySourceV1({
       ...scenario.input,
       evidenceClosure: null,
-    })).toBe(false);
-    expect(canCreateWorkshopTavernApplySourceV1({
+    })).toEqual({ reason: 'source-evidence-unavailable', packageId: null, entryId: null });
+    expect(preflightWorkshopTavernApplySourceV1({
       ...scenario.input,
       recognition: {
         markerCount: 1,
@@ -1953,8 +1956,8 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
           }],
         }],
       },
-    })).toBe(false);
-    expect(canCreateWorkshopTavernApplySourceV1({
+    })).toEqual(rejected('source-marker-inventory-invalid'));
+    expect(preflightWorkshopTavernApplySourceV1({
       ...scenario.input,
       recognition: {
         markerCount: 2,
@@ -1966,7 +1969,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
           }],
         }],
       },
-    })).toBe(false);
+    })).toEqual(rejected('source-entry-inventory-incomplete'));
   });
 
   it('proves an exact unmanaged Regex removal without exposing its local ID', async () => {
@@ -2124,7 +2127,10 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     expect(result.plan.target.packages[0]!.entries.map(({ body }) => body.mode)).toEqual(modes);
     expect(result.releaseDocuments).toHaveLength(1);
     expect(() => createWorkshopTavernApplyPlanDraft({ ...input, evidenceClosure: completeClosure() }))
-      .toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+      .toThrow(expect.objectContaining({
+        reason: 'retained-package-evidence-unavailable',
+        subject: { packageId: BODY_PACKAGE_ID, entryId: null },
+      }));
   });
 
   it('rejects recovery without the capture proof or with a changed surviving Regex identity', () => {
@@ -2134,18 +2140,40 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     const input = { ...scenario.input,
       packageContent: new Map([[`${BODY_PACKAGE_ID}\u0000${BODY_VERSION}`, scenario.packageContent]]),
     };
-    for (const changedTavern of [
-      { ...tavern, diagnostics: [] },
-      { ...tavern, installation: { ...installation, packages: installation.packages.map(pkg => ({
+    for (const [changedTavern, reason, entryId] of [
+      [{ ...tavern, diagnostics: [] }, 'physical-inventory-not-recoverable', null],
+      [{ ...tavern, installation: { ...installation, packages: installation.packages.map(pkg => ({
         ...pkg, entries: pkg.entries.map(entry => entry.kind === 'regex'
           ? { ...entry, regexId: '01890d57-02d8-4cc1-98a1-123456789399' }
           : entry),
-      })) } },
-    ]) {
+      })) } }, 'preserved-regex-id-mismatch', BODY_REGEX_ENTRY_ID],
+    ] as const) {
       expect(() => createWorkshopTavernApplyPlanDraft({ ...input,
         snapshot: { ...input.snapshot, tavern: changedTavern },
-      })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+      })).toThrow(expect.objectContaining({
+        reason,
+        subject: { packageId: BODY_PACKAGE_ID, entryId },
+      }));
     }
+  });
+
+  it('rejects a Ledger release whose ReleaseDocument differs from the Registry', () => {
+    const scenario = bodyPlanScenario();
+    const tavern = scenario.input.snapshot.tavern!;
+    const installation = tavern.installation!;
+    const snapshot = { ...scenario.input.snapshot, tavern: { ...tavern, installation: {
+      ...installation,
+      packages: installation.packages.map(pkg => ({ ...pkg, releaseDocumentSha256: 'f'.repeat(64) })),
+    } } };
+
+    expect(() => createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      snapshot,
+      packageContent: new Map([[`${BODY_PACKAGE_ID}\u0000${BODY_VERSION}`, scenario.packageContent]]),
+    })).toThrow(expect.objectContaining({
+      reason: 'release-identity-conflict',
+      subject: { packageId: BODY_PACKAGE_ID, entryId: null },
+    }));
   });
 
   it.each(['extra', 'wrong-kind'] as const)(
@@ -2175,7 +2203,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         } },
       };
       expect(() => createWorkshopTavernApplyPlanDraft({ ...scenario.input, snapshot }))
-        .toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+        .toThrow(expect.objectContaining({ reason: 'installed-inventory-mismatch' }));
     },
   );
 
@@ -2336,7 +2364,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     expect(() => createWorkshopTavernApplyPlanDraft({
       ...scenario.input,
       evidenceClosure,
-    })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+    })).toThrow(expect.objectContaining({ reason: 'target-release-evidence-incomplete' }));
   });
 
   it('fails closed when a withdrawn Ledger package has only partial marker inventory', () => {
@@ -2383,7 +2411,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         ...scenario.input.proposal,
         packages: [],
       },
-    })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+    })).toThrow(expect.objectContaining({ reason: 'withdrawn-source-inventory-mismatch' }));
   });
 
   it('fails closed when an exact installed release has no body provenance state', async () => {
@@ -2396,7 +2424,10 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     expect(() => createWorkshopTavernApplyPlanDraft({
       ...scenario.input,
       packageContent: new Map(),
-    })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+    })).toThrow(expect.objectContaining({
+      reason: 'package-body-state-unavailable',
+      subject: { packageId: CHARACTER_PACKAGE_ID, entryId: null },
+    }));
   });
 
   it('fails closed when installed package body provenance has an incomplete entry closure', () => {
@@ -2412,7 +2443,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         `${BODY_PACKAGE_ID}\u0000${BODY_VERSION}`,
         incomplete,
       ]]),
-    })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+    })).toThrow(expect.objectContaining({ reason: 'package-body-intent-mismatch' }));
   });
 
   it('fails closed when preserve intent has an extra installed entry', async () => {
@@ -2440,7 +2471,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         `${CHARACTER_PACKAGE_ID}\u0000${CHARACTER_VERSION}`,
         entityPackageContentState(scenario.release),
       ]]),
-    })).toThrow(expect.objectContaining({ reason: 'package-plan-invalid' }));
+    })).toThrow(expect.objectContaining({ reason: 'installed-inventory-mismatch' }));
   });
 });
 const CORE_ID = 'daoyuan.core';
@@ -2741,7 +2772,7 @@ describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', 
       packageContent: new Map([[contentKey, scenario.packageContent]]),
     };
 
-    expect(canCreateWorkshopTavernApplySourceV1(input)).toBe(true);
+    expect(preflightWorkshopTavernApplySourceV1(input)).toBeNull();
     const result = createWorkshopTavernApplyPlanDraft(input);
     expect(result.plan.source.packages[0]?.entries.map(({ entryId }) => entryId))
       .toContain(BODY_REGEX_ENTRY_ID);
@@ -2775,17 +2806,24 @@ describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', 
     expect(() => createWorkshopTavernApplyPlanDraft({
       ...scenario.input,
       packageContent: new Map([[contentKey, recorded.packageContent]]),
-    })).toThrow(WorkshopTavernApplyPlanFailure);
+    })).toThrow(expect.objectContaining({
+      reason: 'preserved-regex-id-mismatch',
+      subject: { packageId: BODY_PACKAGE_ID, entryId: BODY_REGEX_ENTRY_ID },
+    }));
   });
 
   it('blocks source planning without the release ReleaseDocument', () => {
     const scenario = bodyPlanScenario([], { ledgerRegexId, signedBody: true });
 
-    expect(canCreateWorkshopTavernApplySourceV1(scenario.input)).toBe(true);
-    expect(canCreateWorkshopTavernApplySourceV1({
+    expect(preflightWorkshopTavernApplySourceV1(scenario.input)).toBeNull();
+    expect(preflightWorkshopTavernApplySourceV1({
       ...scenario.input,
       evidenceClosure: completeClosure(),
-    })).toBe(false);
+    })).toEqual({
+      reason: 'unrecorded-regex-evidence-missing',
+      packageId: BODY_PACKAGE_ID,
+      entryId: null,
+    });
   });
 });
 

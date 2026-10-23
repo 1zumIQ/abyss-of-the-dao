@@ -154,7 +154,7 @@ export function ImageQuickUpload({
   return (
     <section className="c-image-upload" data-size={size} aria-label={ariaLabel}>
       <div
-        className={`c-image-upload__drop${dragActive ? ' is-active' : ''}`}
+        className={`c-dropzone c-image-upload__drop${dragActive ? ' is-active' : ''}`}
         role="button"
         tabIndex={disabled ? -1 : 0}
         aria-disabled={disabled || pending}
@@ -176,7 +176,7 @@ export function ImageQuickUpload({
           aria-hidden="true"
           onChange={chooseFile}
         />
-        <span className="c-image-upload__icon" aria-hidden="true">
+        <span className="c-dropzone__icon c-image-upload__icon" aria-hidden="true">
           <ImageUploadGlyph />
         </span>
         <span className={file ? 'c-image-upload__file' : undefined}>

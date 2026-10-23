@@ -7,7 +7,7 @@ import { messages } from '@/modules/administration/ui/messages';
 import { Check } from 'lucide-react';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 
 import type {
   MobileShellMenuRegistration,
@@ -20,6 +20,7 @@ import {
   packageGovernanceRoute,
   publisherAdministrationListRoute,
 } from '@/modules/administration/routes';
+import { LandingPageIntro } from '@/modules/shell/ui/LandingPageIntro';
 import {
   NavigationLink,
 } from '@/modules/shell/ui/NavigationLink';
@@ -65,7 +66,7 @@ function opensAdministrationInNewWindow(
 }
 
 /** Register management destinations in the mobile top bar and mark the current section. Embedded Tavern administration links open in a new window, matching the main navigation. */
-export function useManagementNavigationMenu(
+function useManagementNavigationMenu(
   section: ManagementNavigationSection | undefined,
 ): MobileShellMenuRegistration {
   const { locale } = useLocale();
@@ -94,7 +95,7 @@ export function useManagementNavigationMenu(
 }
 
 /** Desktop management navigation marks the current destination with aria-current. */
-export function AdministrationTabs({
+function AdministrationTabs({
   section,
 }: Readonly<{ section?: ManagementNavigationSection }>) {
   const { locale } = useLocale();
@@ -129,5 +130,35 @@ export function AdministrationTabs({
           })}
       </div>
     </nav>
+  );
+}
+
+/** Page frame shared by review and administration: one header, navigation and section rhythm. On mobile the top bar carries the title and destinations. */
+export function ManagementPage({
+  title,
+  lead,
+  section,
+  busy = false,
+  children,
+}: Readonly<{
+  title: string;
+  lead: string;
+  section?: ManagementNavigationSection;
+  busy?: boolean;
+  children?: ReactNode;
+}>) {
+  const mobileMenu = useManagementNavigationMenu(section);
+
+  return (
+    <div aria-busy={busy || undefined} className="l-container l-page">
+      <LandingPageIntro
+        title={title}
+        description={lead}
+        mobileHidden
+        mobileMenu={mobileMenu}
+        actions={<AdministrationTabs section={section} />}
+      />
+      {children}
+    </div>
   );
 }

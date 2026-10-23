@@ -128,7 +128,7 @@ export function PublicationRetry({
           )}
           {pending ? translateCopy("publicationretry.registeringRetry") : committed ? translateCopy("publicationretry.publicationRetryRegistered") : translateCopy("publicationretry.retryPublication")}
         </Button>
-        {message ? <p aria-live="polite" className="c-review-message">{message}</p> : null}
+        {message ? <p aria-live="polite" className="c-feedback-text">{message}</p> : null}
         {state.status === 'committed' && state.projection === 'stale' ? (
           <RefreshActionButton
             label={translateCopy("publicationretry.reloadPublicationStatus")}

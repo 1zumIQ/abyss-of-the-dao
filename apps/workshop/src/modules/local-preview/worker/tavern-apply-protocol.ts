@@ -8,6 +8,9 @@ import {
 import { z } from 'zod';
 
 import {
+  workshopTavernApplyPlanFailureReasonsV1,
+} from '@/modules/local-preview/domain/tavern-apply-rejection';
+import {
   REGISTRY_PREVIEW_MAX_RELEASES,
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
@@ -17,18 +20,6 @@ export const WorkshopTavernApplyWorkerSchemaVersion = 1 as const;
 const WorkshopTavernApplyWorkerResponseSchemaVersion = 2 as const;
 const WORKSHOP_TAVERN_APPLY_WORKER_SOURCE =
   'daoyuan-workshop-tavern-apply-worker' as const;
-
-const workshopTavernApplyPlanFailureReasonsV1 = [
-  'card-recognition-invalid',
-  'proposal-plan-invalid',
-  'package-plan-invalid',
-  'builtin-regex-change-invalid',
-  'primary-switch-change-invalid',
-  'plan-contract-invalid',
-] as const;
-
-export type WorkshopTavernApplyPlanFailureReasonV1 =
-  typeof workshopTavernApplyPlanFailureReasonsV1[number];
 
 const requestIdSchema = z.string()
   .min(8)

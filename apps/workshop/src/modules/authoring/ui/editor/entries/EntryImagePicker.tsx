@@ -216,7 +216,7 @@ export function EntryImagePicker({
 
   const triggerClassName = variant === 'media'
     ? `c-entries-picker__media${selected ? '' : ' c-entries-picker__media--empty'}${dropActive ? ' is-active' : ''}`
-    : `c-entries-picker__add c-entries-picker__add--${variant === 'add-tile' ? 'tile' : 'block'}${dropActive ? ' is-active' : ''}`;
+    : `c-dropzone c-entries-picker__add c-entries-picker__add--${variant === 'add-tile' ? 'tile' : 'block'}${dropActive ? ' is-active' : ''}`;
 
   const dropStatusLabel = dropProgress !== null && dropProgress < 100
     ? variant === 'add-tile'
@@ -262,8 +262,8 @@ export function EntryImagePicker({
               </span>
             </>
           ) : (
-            <span className="c-entries-picker__frame">
-              <span className="c-entries-picker__frame-icon" aria-hidden="true">
+            <span className="c-dropzone c-entries-picker__frame">
+              <span className="c-dropzone__icon" aria-hidden="true">
                 {value ? <ImageOff /> : <ImagePlus />}
               </span>
               <span className="c-entries-picker__frame-text">
@@ -277,7 +277,7 @@ export function EntryImagePicker({
           <Plus className="c-entries-picker__add-glyph" aria-hidden="true" />
         ) : (
           <>
-            <span className="c-entries-picker__frame-icon" aria-hidden="true">
+            <span className="c-dropzone__icon" aria-hidden="true">
               <ImagePlus />
             </span>
             <span className="c-entries-picker__frame-text">

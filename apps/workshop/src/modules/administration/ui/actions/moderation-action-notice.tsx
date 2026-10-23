@@ -13,7 +13,8 @@ export function ModerationActionNotice({
   return (
     <p
       aria-live="polite"
-      className={`c-admin-form__message c-admin-form__message--${notice.tone}`}
+      className="c-feedback-text"
+      data-tone={notice.tone}
     >
       {notice.message}
     </p>

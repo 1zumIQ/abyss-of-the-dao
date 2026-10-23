@@ -67,7 +67,7 @@
   color: var(--text);
   text-decoration: none;
   border: 0.0625rem solid var(--button-border);
-  border-radius: 999rem;
+  border-radius: var(--radius-full);
   background: var(--utility-link-bg);
   transition: all 0.2s ease;
 }
@@ -160,7 +160,7 @@
   max-height: none;
   overflow: hidden;
   border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-card-lg);
+  border-radius: var(--radius-xl);
   background:
     linear-gradient(180deg, color-mix(in srgb, var(--gold-bright) 3.5%, transparent), transparent 6rem),
     var(--panel);
@@ -290,7 +290,7 @@
     max-width: 10rem;
     padding: 0.3125rem 0.5rem;
     border: 0.0625rem solid var(--line-strong);
-    border-radius: var(--radius-card-sm);
+    border-radius: var(--radius-md);
     color: var(--text);
     background: var(--popover);
     box-shadow:
@@ -412,7 +412,7 @@
 .c-filter-panel__search {
   min-height: 2.625rem;
   border-color: color-mix(in srgb, var(--gold) 26%, transparent);
-  border-radius: 62.4375rem;
+  border-radius: var(--radius-full);
   background: var(--filter-panel-search-bg);
 }
 
@@ -490,8 +490,6 @@
 
 .c-filter-panel__toolbar-meta [data-slot="badge"] {
   height: 1.375rem;
-  border-radius: 62.4375rem;
-  border-color: rgba(211, 177, 99, 0.22);
 }
 
 .c-filter-panel__toolbar-meta [data-variant="secondary"] {
@@ -553,7 +551,7 @@
   min-height: 2.5rem;
   padding: 0.4375rem 0.5rem 0.4375rem 0.625rem;
   border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-card-sm);
+  border-radius: var(--radius-md);
   background: var(--filter-sheet-input-bg, var(--filter-panel-input-bg));
 }
 
@@ -678,7 +676,7 @@
   --image-version-select-bg-hover: color-mix(in srgb, var(--panel-strong) 60%, transparent);
   min-width: 4.875rem;
   border-color: rgba(211, 177, 99, 0.28);
-  border-radius: 62.4375rem;
+  border-radius: var(--radius-full);
   color: var(--text);
   background: var(--image-version-select-bg);
 }
@@ -708,7 +706,7 @@
   gap: 0.625rem;
   padding: 0.75rem;
   border: 0.0625rem solid rgba(194, 163, 91, 0.2);
-  border-radius: var(--radius-card-sm);
+  border-radius: var(--radius-md);
   background: var(--filter-group-bg);
 }
 
@@ -927,7 +925,7 @@
   gap: 0.4375rem;
   padding: 0.3125rem 0.5rem;
   border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-card-sm);
+  border-radius: var(--radius-md);
   background: var(--filter-option-bg);
   transition:
     border-color 140ms ease,
@@ -975,7 +973,7 @@
   margin-inline: auto;
   gap: 1rem;
   border-color: var(--line);
-  border-radius: var(--radius-card-lg) var(--radius-card-lg) 0 0;
+  border-radius: var(--radius-xl) var(--radius-xl) 0 0;
   background: var(--panel);
   color: var(--text);
 }
@@ -1123,7 +1121,7 @@
     calc(-1 * var(--featured-frame-outset-inline))
     0;
   border: 0.0625rem solid color-mix(in srgb, var(--gold-bright) 46%, transparent);
-  border-radius: var(--radius-card-sm);
+  border-radius: var(--radius-md);
   box-shadow:
     inset 0 0 0 0.0625rem color-mix(in srgb, var(--gold-bright) 5.5%, transparent),
     0 0.75rem 2rem color-mix(in srgb, var(--shadow-color) 13%, transparent);
@@ -1177,7 +1175,7 @@
   position: relative;
   overflow: visible;
   border: 0.0625rem solid var(--border-content-card);
-  border-radius: var(--radius-card-md);
+  border-radius: var(--radius-lg);
   background: var(--panel);
   box-shadow: var(--character-card-shadow, 0 0.625rem 1.75rem color-mix(in srgb, var(--shadow-color) 18%, transparent));
   transition: var(--content-card-transition);

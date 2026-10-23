@@ -36,7 +36,7 @@ export function ReviewInlineDataState({
         </h2>
       </div>
       <div className="c-panel__body c-review-section__body">
-        <p className="c-review-message">
+        <p className="c-feedback-text">
           {failed
             ? translateCopy("reviewinlinedatastate.noSubmissionOrReviewDecisionChangedReloadOnly", { value1: String(label) })
             : kind === 'section'
