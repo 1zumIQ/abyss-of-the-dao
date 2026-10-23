@@ -32,7 +32,7 @@ async function startWiki(enabled: string) {
   vi.stubEnv('__VINEXT_BUILD_ID', browserBuildId);
   const preference = await import('@daoyuan/monitoring/error-reporting-preference');
   const reporter = await import('@/platform/observability/client-failure');
-  // eslint-disable-next-line daoyuan-boundaries/path-imports -- Loads the framework's browser entry exactly as it runs.
+  // oxlint-disable-next-line daoyuan-boundaries/path-imports -- Loads the framework's browser entry exactly as it runs.
   await import('./instrumentation-client');
   await vi.dynamicImportSettled();
   return { ...preference, ...reporter };

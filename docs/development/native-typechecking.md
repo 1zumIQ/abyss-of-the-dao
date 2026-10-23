@@ -1,11 +1,16 @@
 # Native typechecking
 
-The existing `typecheck` commands use `tsrs` for all 41 TypeScript configurations.
+The existing `typecheck` commands use `tsrs` for all 42 TypeScript configurations.
 The catalog pins `tsrs@0.18.0-ts7.1.0-dev.20260929`; each workspace running it
 declares that development dependency. The JavaScript `typescript` dependency
 remains at the existing locked 5.9.3 release for `vue-tsc`, typescript-eslint,
 Next.js and repository compiler-API consumers. There is no compiler wrapper or
 automatic fallback in the verification path.
+
+The [native lint migration](./native-linting.md) enables `noUnusedLocals` and
+`noUnusedParameters` in the shared compiler configuration and adds a separate
+Workshop E2E fixture project. The measurements below describe the original
+41-project migration; they are not new measurements of the expanded checks.
 
 This implements [#151](https://github.com/1zumIQ/abyss-of-the-dao/issues/151).
 Public command names, project selection, strictness, source include/exclude

@@ -19,7 +19,7 @@
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.cloudflare.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
-    "lint": "eslint src testing vitest.config.ts --max-warnings=0",
+    "lint": "node ../../tooling/verification/lint.mjs src testing vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run"
   },
   "dependencies": {

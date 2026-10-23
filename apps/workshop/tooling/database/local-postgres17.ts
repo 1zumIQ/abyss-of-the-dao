@@ -375,7 +375,7 @@ export async function startLocalPostgres17(
     try {
       await stopLocalPostgres17(containerId);
     } catch (cleanupError) {
-      // eslint-disable-next-line preserve-caught-error -- The aggregate already carries both failures.
+      // oxlint-disable-next-line preserve-caught-error -- The aggregate already carries both failures.
       throw new AggregateError(
         [error, cleanupError],
         'PostgreSQL 17 startup and cleanup failed',

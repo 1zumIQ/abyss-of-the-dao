@@ -157,6 +157,13 @@ tooling. See
 [native typechecking](./docs/development/native-typechecking.md) for the
 compatibility choices and measured performance.
 
+The existing `lint` commands use Oxlint for syntax rules and its tsgolint backend
+for type-aware rules, followed by the residual custom cause and Vue ESLint checks.
+tsrs owns type correctness and unused TypeScript bindings. File targets and the
+zero-warning threshold remain in place; see
+[native linting](./docs/development/native-linting.md) for the rule split and
+combined measurements.
+
 `pnpm validate:unused` runs Knip across the workspace graph and fails on unused
 files, exports, types, dependencies and catalog entries; `pnpm check` runs it
 with the other static checks.
@@ -165,7 +172,7 @@ fixture servers, esbuild builds, Vitest aliases or manual runbooks reach;
 extend it rather than ignoring a finding. Tag an intentional second name for an
 export `@alias`, and an export only a declaration file names `@public`.
 `pnpm validate:unused --fix` removes unused exports and dependency declarations
-for review; then delete the declarations lint reports as unused.
+for review; then delete the declarations the compiler or JavaScript lint reports as unused.
 `pnpm audit:duplicates` reports copy-pasted code with jscpd; it is advisory and
 skips generated output, tests and immutable published manifests.
 
