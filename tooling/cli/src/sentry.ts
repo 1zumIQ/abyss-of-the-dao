@@ -3,6 +3,7 @@ import { dirname, join, relative } from 'node:path';
 
 import { SentryCli } from '@sentry/cli';
 import { parse } from 'dotenv';
+import { z } from 'zod';
 
 export const SENTRY_SOURCE_MAPS_ENV = 'DAOYUAN_SENTRY_SOURCE_MAPS';
 type SentryUploadConfiguration = Readonly<{
@@ -85,10 +86,30 @@ export async function recordSentryRelease(
   configuration: SentryUploadConfiguration,
   version: string,
   environment: 'preview' | 'production',
+  // Reconciliation records the original deployment time instead of the current time.
+  options: Readonly<{ deployedAt?: Date }> = {},
 ): Promise<void> {
+  const deployedAt = options.deployedAt === undefined
+    ? undefined
+    : String(Math.floor(options.deployedAt.getTime() / 1000));
   const cli = new SentryCli(null, configuration);
   await cli.execute(['releases', 'new', version], true);
   await cli.execute(['releases', 'set-commits', version, '--auto', '--ignore-missing'], true);
-  await cli.execute(['releases', 'finalize', version], true);
-  await cli.execute(['deploys', 'new', '--release', version, '--env', environment], true);
+  await cli.execute([
+    'releases', 'finalize', version, ...(deployedAt === undefined ? [] : ['--released', deployedAt]),
+  ], true);
+  await cli.execute([
+    'deploys', 'new', '--release', version, '--env', environment,
+    ...(deployedAt === undefined ? [] : ['--finished', deployedAt]),
+  ], true);
+}
+
+/** Wrangler's deployed version is the SDK's existing CF_VERSION_METADATA release. */
+export function parseCloudflareDeployedVersion(output: string): string {
+  const schema = z.object({ type: z.literal('deploy'), version_id: z.uuid() });
+  for (const line of output.trim().split('\n').reverse()) {
+    const result = schema.safeParse(JSON.parse(line) as unknown);
+    if (result.success) return result.data.version_id;
+  }
+  throw new Error('Wrangler output does not identify a deployed Worker version');
 }

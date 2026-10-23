@@ -85,8 +85,9 @@ reports that the Worker was already deployed. Do not infer a deployment
 rollback. After Sentry recovers, reconcile the existing version's release,
 commits and deploy, rather than publishing another Worker only to repair
 tracking. Verify a real deployed event against that release before considering
-the integration proven. This hook covers Workshop's hosted deployment path;
-Wiki, Scripts and direct operator deployments retain their existing behavior.
+the integration proven. This hook covers the Workshop and Wiki hosted
+deployment paths; Scripts and direct operator deployments retain their existing
+behavior.
 
 ## Wiki remote build
 
@@ -114,6 +115,43 @@ on the `daoyuan-wiki` and `daoyuan-wiki-preview` Workers, where `keep_vars`
 preserves them across deployments. Set the same flag on each trigger so its
 maps are uploaded. The direct `cf:*` deployment commands materialize both
 variables from `.env.cloudflare.<target>` but do not upload Sentry maps.
+
+### Wiki release tracking
+
+Wiki server events use the Worker version (`CF_VERSION_METADATA.id`) as their
+release. After a successful `pnpm cloudflare-builds:deploy` with
+`DAOYUAN_WIKI_SENTRY_ENABLED=true` on the trigger, the publisher reads that
+exact version from Wrangler's structured output and calls the shared
+`recordSentryRelease`: it creates the release, associates commits with
+`--auto --ignore-missing`, finalizes it and records a Preview or Production
+deploy matching `DAOYUAN_ENVIRONMENT`. The order is unchanged: staged source
+maps upload and finish processing before Wrangler runs, and registration
+follows publication because Cloudflare assigns the version ID then. Shallow
+checkouts fetch their remaining history first, and an output file or directory
+supplied by Workers Builds is preserved.
+
+`pnpm cloudflare-builds:upload` still uploads source maps but never registers a
+release or deploy, because an uploaded version is not live. Browser events use
+the Vinext build ID instead, so a browser-only trigger registers nothing.
+
+If registration fails after Wrangler succeeds, the command fails with the
+deployed version ID and the Sentry CLI cause, stating that the Worker was
+already deployed. It does not roll the deployment back. Reconcile that version
+instead of publishing another Worker:
+
+```bash
+git switch --detach <deployed-commit-sha>
+pnpm --filter @daoyuan/wiki sentry:release:reconcile --target production --version <worker-version-id> --commit <deployed-commit-sha> --deployed-at <cloudflare-deploy-time>
+```
+
+Take the version ID, commit and deploy time from the Cloudflare Builds record
+of that deployment. The command requires the local checkout to be exactly that
+commit with full history, because `set-commits --auto` reads the checkout. It
+then runs the same registration with the original deploy time as the release
+and deploy time. Add `--dry-run` to validate the inputs and checkout without
+credentials or Sentry writes. Reconciling again adds another deploy record, so
+first confirm the release's `lastDeploy` is empty. Verify commit and deploy
+readback on the release of a real Wiki event before considering it proven.
 
 ## Scripts CDN release
 
