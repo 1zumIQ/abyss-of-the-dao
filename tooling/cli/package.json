@@ -8,7 +8,7 @@
     "./sentry": "./src/sentry.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
     "lint": "eslint src --max-warnings=0"
   },
   "dependencies": {
@@ -20,6 +20,7 @@
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:"
   }
 }

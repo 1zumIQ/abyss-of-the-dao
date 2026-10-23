@@ -10,7 +10,7 @@
     "./waf-client": "./src/waf-client.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
     "lint": "eslint src --max-warnings=0",
     "test:unit": "vitest run"
   },
@@ -21,6 +21,7 @@
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

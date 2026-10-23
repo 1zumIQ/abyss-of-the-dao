@@ -76,7 +76,7 @@
     "./messages": "./src/components/ui-messages.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
     "lint": "eslint src vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run --config vitest.config.ts"
   },
@@ -107,6 +107,7 @@
     "@types/react-dom": "catalog:",
     "eslint": "catalog:",
     "jsdom": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }
