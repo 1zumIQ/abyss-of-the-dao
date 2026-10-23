@@ -53,6 +53,8 @@ const config: KnipConfig = {
       // The shared PostCSS config names its plugin as a string, which
       // postcss-load-config resolves from this app.
       ignoreDependencies: ['@tailwindcss/postcss', 'postcss'],
+      // Typecheck passes these through run-parallel, which Knip cannot read.
+      typescript: { config: ['tsconfig*.json'] },
     },
     'apps/workshop': {
       entry: [
@@ -65,6 +67,8 @@ const config: KnipConfig = {
         'drizzle.{preview,production}.config.ts',
       ],
       ignore: ['generated/**'],
+      // Typecheck passes these through run-parallel, which Knip cannot read.
+      typescript: { config: ['tsconfig*.json'] },
     },
     'e2e': {
       entry: [
