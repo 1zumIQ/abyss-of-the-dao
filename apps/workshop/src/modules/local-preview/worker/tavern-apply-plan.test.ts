@@ -2134,7 +2134,12 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
   });
 
   it('rejects recovery without the capture proof or with a changed surviving Regex identity', () => {
-    const scenario = bodyPlanScenario([BODY_WORLDBOOK_ENTRY_ID]);
+    // The surviving Regex keeps its signed body, so a changed Ledger ID
+    // reaches the preserve guard instead of the edited unrecorded Regex check.
+    const scenario = bodyPlanScenario([BODY_WORLDBOOK_ENTRY_ID], {
+      ledgerRegexId: BODY_REGEX_ID,
+      signedBody: true,
+    });
     const tavern = scenario.input.snapshot.tavern!;
     const installation = tavern.installation!;
     const input = { ...scenario.input,
@@ -2810,6 +2815,29 @@ describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', 
       reason: 'preserved-regex-id-mismatch',
       subject: { packageId: BODY_PACKAGE_ID, entryId: BODY_REGEX_ENTRY_ID },
     }));
+  });
+
+  it('rejects an edited unrecorded body before Save', () => {
+    const scenario = bodyPlanScenario([], { ledgerRegexId, signedBody: false });
+    const subject = { packageId: BODY_PACKAGE_ID, entryId: BODY_REGEX_ENTRY_ID };
+    const rejection = expect.objectContaining({
+      reason: 'unrecorded-regex-not-signed',
+      subject,
+    });
+
+    expect(preflightWorkshopTavernApplySourceV1(scenario.input)).toEqual({
+      reason: 'unrecorded-regex-not-signed',
+      ...subject,
+    });
+    expect(() => createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      packageContent: new Map([[contentKey, scenario.packageContent]]),
+    })).toThrow(rejection);
+    expect(() => createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      mode: 'remove-packages',
+      removePackageIds: [BODY_PACKAGE_ID],
+    })).toThrow(rejection);
   });
 
   it('blocks source planning without the release ReleaseDocument', () => {
