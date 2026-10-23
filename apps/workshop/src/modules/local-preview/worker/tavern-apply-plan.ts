@@ -39,6 +39,7 @@ import type {
 import {
   createLocalPreviewPackageContentStateV1,
   localPreviewPackageContentKeyV1,
+  localPreviewUnrecordedLedgerRegexEntryIdsV1,
   projectLocalPreviewPackageBodyIntentV1,
   type LocalPreviewPackageContentStateV1,
 } from '@/modules/local-preview/domain/package-release-content';
@@ -955,6 +956,25 @@ function createSourcePackages(
         inventory = exactInstalled.entries
           .filter(({ entryId }) => recognizedEntryIds.has(entryId))
           .map(({ entryId, kind }) => ({ entryId, kind }));
+      }
+      // The Controller admits a Regex the Ledger does not record only as
+      // exactly signed orphan content, so the source carries its evidence.
+      if (
+        localPreviewUnrecordedLedgerRegexEntryIdsV1(input.snapshot, recognized)
+          .size > 0
+      ) {
+        const key = workshopTavernReleaseCoordinateKeyV1(
+          release.packageId,
+          release.version,
+        );
+        if (!documents.has(key)) {
+          packageRejection(
+            'unrecorded-regex-evidence-missing',
+            'Workshop Tavern unrecorded Regex evidence is missing',
+            release.packageId,
+          );
+        }
+        evidenceKeys.add(key);
       }
     } else {
       const signed = requireSignedSourceReleaseEvidence(

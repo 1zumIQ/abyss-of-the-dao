@@ -982,7 +982,12 @@ function bodyEntryMarker(entryId: string): string {
   });
 }
 
-function bodyPlanScenario(missingEntries: readonly string[] = []) {
+function bodyPlanScenario(
+  missingEntries: readonly string[] = [],
+  // Splits the Regex entry: the Ledger records this absent ID while the
+  // physical Regex keeps its marker, with a signed or locally edited body.
+  unrecordedRegex: Readonly<{ ledgerRegexId: string; signedBody: boolean }> | null = null,
+) {
   const release = bodyReleaseFixture();
   const base = fixture(true, null, 'source');
   const worldbookDefinition = release.hydrated.document.entries[
@@ -999,10 +1004,9 @@ function bodyPlanScenario(missingEntries: readonly string[] = []) {
     ...worldbookDefinition.content.worldbook,
     content: 'Locally modified Worldbook body',
   };
-  const currentRegex = {
-    ...regexDefinition.content,
-    replaceString: 'Locally modified Regex body',
-  };
+  const currentRegex = unrecordedRegex?.signedBody
+    ? regexDefinition.content
+    : { ...regexDefinition.content, replaceString: 'Locally modified Regex body' };
   const captured = {
     snapshotId: 'snapshot_body_intent_plan',
     cardName: base.manifest.source.formalName,
@@ -1030,7 +1034,7 @@ function bodyPlanScenario(missingEntries: readonly string[] = []) {
         }, {
           entryId: BODY_REGEX_ENTRY_ID,
           kind: 'regex',
-          regexId: BODY_REGEX_ID,
+          regexId: unrecordedRegex?.ledgerRegexId ?? BODY_REGEX_ID,
         }],
       }],
     },
@@ -1060,7 +1064,7 @@ function bodyPlanScenario(missingEntries: readonly string[] = []) {
       regex: current,
     })), {
       sourceId: 'managed_regex_body_intent',
-      managed: {
+      managed: unrecordedRegex !== null ? null : {
         packageId: BODY_PACKAGE_ID,
         version: BODY_VERSION,
         artifactSha256: BODY_ARTIFACT_HASH,
@@ -1108,7 +1112,7 @@ function bodyPlanScenario(missingEntries: readonly string[] = []) {
     regexes: captured.regexes.filter(({ managed }) => (
       managed === null || !missingEntries.includes(managed.entryId)
     )),
-    diagnostics: missingEntries.length > 0
+    diagnostics: missingEntries.length > 0 || unrecordedRegex !== null
       ? [{ code: 'installation-recovery-required' }]
       : [],
   });
@@ -1159,7 +1163,7 @@ function bodyPlanScenario(missingEntries: readonly string[] = []) {
     recognition,
     closure,
   });
-  const proposal = missingEntries.length > 0
+  const proposal = missingEntries.length > 0 || unrecordedRegex !== null
     ? createLocalPreviewProposalStateV1(actual)
     : applyLocalPreviewDirectSwitchActionV1(
     createLocalPreviewProposalStateV1(actual),
@@ -2752,6 +2756,76 @@ function structuralCorePlan(
   } as unknown as Parameters<typeof createWorkshopTavernApplyPlanDraft>[0];
   return createWorkshopTavernApplyPlanDraft(input).plan;
 }
+
+describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', () => {
+  const ledgerRegexId = '01890d57-02d8-4cc1-98a1-123456789398';
+  const contentKey = `${BODY_PACKAGE_ID}\u0000${BODY_VERSION}`;
+  const releaseEvidence = [expect.objectContaining({
+    packageId: BODY_PACKAGE_ID,
+    version: BODY_VERSION,
+  })];
+
+  it('restores the signed body with release evidence by default', () => {
+    const scenario = bodyPlanScenario([], { ledgerRegexId, signedBody: true });
+    const input = {
+      ...scenario.input,
+      packageContent: new Map([[contentKey, scenario.packageContent]]),
+    };
+
+    expect(preflightWorkshopTavernApplySourceV1(input)).toBeNull();
+    const result = createWorkshopTavernApplyPlanDraft(input);
+    expect(result.plan.source.packages[0]?.entries.map(({ entryId }) => entryId))
+      .toContain(BODY_REGEX_ENTRY_ID);
+    expect(result.plan.target.packages[0]?.entries.find(
+      ({ entryId }) => entryId === BODY_REGEX_ENTRY_ID,
+    )?.body).toEqual({ mode: 'restore-signed' });
+    expect(result.plan.evidence).toEqual(releaseEvidence);
+  });
+
+  it('carries release evidence when the package is removed', () => {
+    const scenario = bodyPlanScenario([], { ledgerRegexId, signedBody: true });
+    const result = createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      mode: 'remove-packages',
+      removePackageIds: [BODY_PACKAGE_ID],
+    });
+
+    expect(result.plan.target.packages).toEqual([]);
+    expect(result.plan.source.packages[0]?.entries.map(({ entryId }) => entryId))
+      .toContain(BODY_REGEX_ENTRY_ID);
+    expect(result.plan.evidence).toEqual(releaseEvidence);
+  });
+
+  it('rejects an explicit preserve of the unrecorded body', () => {
+    const scenario = bodyPlanScenario([], { ledgerRegexId, signedBody: true });
+    const recorded = bodyPlanScenario([], {
+      ledgerRegexId: BODY_REGEX_ID,
+      signedBody: true,
+    });
+
+    expect(() => createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      packageContent: new Map([[contentKey, recorded.packageContent]]),
+    })).toThrow(expect.objectContaining({
+      reason: 'preserved-regex-id-mismatch',
+      subject: { packageId: BODY_PACKAGE_ID, entryId: BODY_REGEX_ENTRY_ID },
+    }));
+  });
+
+  it('blocks source planning without the release ReleaseDocument', () => {
+    const scenario = bodyPlanScenario([], { ledgerRegexId, signedBody: true });
+
+    expect(preflightWorkshopTavernApplySourceV1(scenario.input)).toBeNull();
+    expect(preflightWorkshopTavernApplySourceV1({
+      ...scenario.input,
+      evidenceClosure: completeClosure(),
+    })).toEqual({
+      reason: 'unrecorded-regex-evidence-missing',
+      packageId: BODY_PACKAGE_ID,
+      entryId: null,
+    });
+  });
+});
 
 describe('Workshop Tavern structural-component apply plan', () => {
   it('closes every member of an omitted ordinary component without deleting it', () => {
