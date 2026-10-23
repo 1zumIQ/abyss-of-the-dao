@@ -476,7 +476,7 @@ export function VirtualizedCharacterGrid({
   // runs. Row zero intentionally changes between skeleton, ordinary, and
   // featured chrome; default above-viewport compensation would rewrite
   // window.scrollY on presentation-only remeasures.
-  // eslint-disable-next-line react-hooks/immutability -- TanStack Virtual instance config API
+  // oxlint-disable-next-line react/immutability -- TanStack Virtual instance config API
   rowVirtualizer.shouldAdjustScrollPositionOnItemSizeChange = (
     item,
     _delta,

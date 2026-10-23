@@ -21,7 +21,7 @@
     "audit:duplicates": "jscpd --config code-health/jscpd.json",
     "test:unit": "vitest run --config vitest.config.ts",
     "typecheck": "tsrs -p tsconfig.json --noEmit",
-    "lint": "eslint run-optional-vercel.ts android-modal change-surface code-health error-causes module-boundaries performance tests eslint.config.mjs vitest.config.ts --max-warnings=0"
+    "lint": "node ../../tooling/verification/lint.mjs run-optional-vercel.ts android-modal change-surface code-health error-causes module-boundaries performance tests eslint.config.mjs lint.mjs oxlint-boundaries.mjs oxlint-compat.mjs vitest.config.ts --max-warnings=0"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
@@ -36,6 +36,12 @@
     "eslint-plugin-vue": "catalog:",
     "typescript-eslint": "catalog:",
     "jscpd": "catalog:",
-    "knip": "catalog:"
+    "knip": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "eslint-plugin-oxlint": "catalog:",
+    "eslint-plugin-react": "catalog:",
+    "eslint-plugin-react-hooks": "catalog:",
+    "@next/eslint-plugin-next": "catalog:"
   }
 }

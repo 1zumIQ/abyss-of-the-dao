@@ -6,7 +6,7 @@ import { MarkdownSection } from '@daoyuan/catalog/terms/popover/markdown';
 import { Button } from '@daoyuan/ui/button';
 import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 // Real Wiki Share surface; share creation is local and makes no network request.
-/* eslint-disable daoyuan-boundaries/path-imports */
+/* oxlint-disable daoyuan-boundaries/path-imports */
 import { SharingClientProvider } from '../../apps/wiki/src/modules/catalog/sharing/client';
 import { ShareButton } from '../../apps/wiki/src/modules/catalog/sharing/ui';
 

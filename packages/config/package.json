@@ -20,7 +20,7 @@
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit",
-    "lint": "eslint testing development-ports.ts --max-warnings=0"
+    "lint": "node ../../tooling/verification/lint.mjs testing development-ports.ts --max-warnings=0"
   },
   "dependencies": {
     "@eslint/compat": "catalog:",

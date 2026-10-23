@@ -66,6 +66,8 @@ const config: KnipConfig = {
         // Environment-specific drizzle-kit configs require database secrets
         // to load, so they are analysed as source instead.
         'drizzle.{preview,production}.config.ts',
+        // Type declaration for the build-time MJS helper imported by Vite.
+        'registry-build-trust-root.d.mts',
       ],
       ignore: ['generated/**'],
       // Typecheck passes these through run-parallel, which Knip cannot read.
@@ -79,9 +81,6 @@ const config: KnipConfig = {
         'fixtures/cookie-auth-browser.ts',
         'fixtures/dpop-auth-repositories.ts',
       ],
-      // Fixture bundles resolve React through Workshop's `nodePaths` so they
-      // render with the same React instance as the components under test.
-      ignoreDependencies: ['react', 'react-dom'],
     },
     'packages/*': {},
     'packages/catalog-data': {
@@ -90,10 +89,11 @@ const config: KnipConfig = {
     },
     'tooling/dev': {
       entry: ['error-pages/next-stubs.tsx'],
-      // The stubs are aliased into each app's Vite build and use its React.
-      ignoreDependencies: ['react'],
     },
-    'tooling/verification': {},
+    'tooling/verification': {
+      // Oxlint loads these JS plugins from the root native configuration.
+      entry: ['oxlint-boundaries.mjs', 'oxlint-compat.mjs'],
+    },
   },
 };
 

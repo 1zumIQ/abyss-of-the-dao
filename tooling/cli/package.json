@@ -9,7 +9,7 @@
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit",
-    "lint": "eslint src --max-warnings=0"
+    "lint": "node ../../tooling/verification/lint.mjs src --max-warnings=0"
   },
   "dependencies": {
     "@sentry/cli": "catalog:",

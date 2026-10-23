@@ -1,17 +1,24 @@
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-import { RuleTester } from 'eslint';
-import tseslint from 'typescript-eslint';
+import { ESLint, RuleTester } from 'eslint';
+import { RuleTester as NativeRuleTester } from 'oxlint/plugins-dev';
 import { describe, expect, it } from 'vitest';
 
 import { errorCausePlugin } from '../error-causes/eslint-plugin.mjs';
+import { errorCauseParser } from '../error-causes/parser.mjs';
 
 RuleTester.describe = describe;
 RuleTester.it = it;
 RuleTester.itOnly = it.only;
+NativeRuleTester.describe = describe;
+NativeRuleTester.it = it;
+NativeRuleTester.itOnly = it.only;
 
 const ruleTester = new RuleTester({
-  languageOptions: { parser: tseslint.parser },
+  languageOptions: { parser: errorCauseParser },
 });
 const rules = errorCausePlugin.rules ?? {};
 
@@ -20,12 +27,14 @@ ruleTester.run('caught-error-cause', rules['caught-error-cause']!, {
     'try { read(); } catch (error) { throw new StorageError("read failed", { cause: error }); }',
     'try { read(); } catch (error) { throw new StorageError("read failed", { code: "READ", cause: error }); }',
     'try { read(); } catch (error) { throw new StorageError({ cause: error instanceof Error ? error : undefined }); }',
+    'try { read(); } catch (error) { throw new StorageError(error, { cause: error }); }',
     // The constructor's own forwarding of a positional cause is error-options' concern.
     'try { read(); } catch (error) { throw new StorageError(error); }',
     // Built-in constructors belong to the core preserve-caught-error rule.
     'try { read(); } catch (error) { throw new TypeError("read failed"); }',
     'try { read(); } catch { throw new StorageError("read failed"); }',
     'try { read(); } catch (error) { schedule(() => { throw new StorageError("later"); }); }',
+    'try { read(); } catch (error) { schedule(function () { throw new StorageError(error); }); }',
     'try { read(); } catch (error) { throw error; }',
     'function read() { throw new StorageError("missing"); }',
   ],
@@ -46,10 +55,19 @@ ruleTester.run('caught-error-cause', rules['caught-error-cause']!, {
       code: 'try { read(); } catch (outer) { try { retry(); } catch (inner) { throw new StorageError("retry failed", { cause: outer }); } }',
       errors: [{ messageId: 'missingCause', data: { caught: 'inner', name: 'StorageError' } }],
     },
+    {
+      code: 'try { read(); } catch (error) { throw new StorageError({ cause: () => error }); }',
+      errors: [{ messageId: 'missingCause' }],
+    },
   ],
 });
 
-ruleTester.run('error-options', rules['error-options']!, {
+const nativeRuleTester = new NativeRuleTester({
+  languageOptions: { parserOptions: { lang: 'ts' } },
+});
+
+// Both engines implement the same rule API, but publish separate context types.
+nativeRuleTester.run('error-options', rules['error-options'] as unknown as Parameters<NativeRuleTester['run']>[1], {
   valid: [
     'class StorageError extends Error { constructor(message: string, options?: ErrorOptions) { super(message, options); } }',
     'class StorageError extends Error { constructor(readonly code: string, options: ErrorOptions = {}) { super(code, options); } }',
@@ -89,7 +107,7 @@ ruleTester.run('error-options', rules['error-options']!, {
   ],
 });
 
-const causeRules = ['preserve-caught-error', 'daoyuan-errors/caught-error-cause', 'daoyuan-errors/error-options'];
+const residualCauseRules = ['daoyuan-errors/caught-error-cause'];
 const droppedCauses = [
   'class FixtureError extends Error { constructor(message: string) { super(message); } }',
   'export function read(input: () => void): void {',
@@ -98,23 +116,31 @@ const droppedCauses = [
   '',
 ].join('\n');
 
-/** Lints in a child process, as the repository's lint tasks do, and keeps only the cause rules. */
-function lintCauses(filePath: string): string[] {
+/** Keeps the residual typed rule; native-lint.test.ts covers the native cause rules and their scopes. */
+function lintCauses(fixtures: Array<{ filePath: string; code: string }>, diskFiles = false): string[][] {
   const runner = `
     import { ESLint } from 'eslint';
     const eslint = new ESLint({ cwd: process.cwd() });
-    const [result] = await eslint.lintText(process.env.DAOYUAN_LINT_CODE, { filePath: process.env.DAOYUAN_LINT_PATH });
-    if (result.messages.some((message) => message.fatal)) throw new Error(JSON.stringify(result.messages));
-    process.stdout.write(JSON.stringify(result.messages.map((message) => message.ruleId)));
+    const output = [];
+    for (const { filePath, code } of JSON.parse(process.env.DAOYUAN_LINT_FIXTURES)) {
+      const [result] = await eslint.lintText(code, { filePath });
+      if (result.messages.some((message) => message.fatal)) throw new Error(JSON.stringify(result.messages));
+      output.push(result.messages.map((message) => message.ruleId));
+    }
+    process.stdout.write(JSON.stringify(output));
   `;
   const result = spawnSync(process.execPath, ['--input-type=module', '--eval', runner], {
     cwd: process.cwd(),
     encoding: 'utf8',
-    env: { ...process.env, DAOYUAN_LINT_CODE: droppedCauses, DAOYUAN_LINT_PATH: filePath },
+    env: {
+      ...process.env,
+      DAOYUAN_LINT_FIXTURES: JSON.stringify(fixtures),
+      DAOYUAN_LINT_DISK_FILES: String(diskFiles),
+    },
   });
   if (result.status !== 0) throw new Error(`ESLint fixture runner failed:\n${result.stderr}`);
-  return (JSON.parse(result.stdout) as Array<string | null>)
-    .filter((ruleId): ruleId is string => ruleId !== null && causeRules.includes(ruleId));
+  return (JSON.parse(result.stdout) as Array<Array<string | null>>).map((messages) => messages
+    .filter((ruleId): ruleId is string => ruleId !== null && residualCauseRules.includes(ruleId)));
 }
 
 // A cold type-aware ESLint process took 20-31 s on the shared CI runner, so
@@ -122,12 +148,124 @@ function lintCauses(filePath: string): string[] {
 const lintChildTimeout = 120_000;
 
 describe('repository lint configuration', () => {
-  it('rejects dropped causes in production code', () => {
+  it('delegates built-in typed lint and TypeScript unused bindings out of ESLint', async () => {
+    const eslint = new ESLint({ cwd: process.cwd() });
+    for (const filePath of [
+      'apps/wiki/src/modules/catalog/applause/client/display.ts',
+      'tooling/verification/tests/eslint-error-causes.test.ts',
+      'apps/workshop/tooling/browser-tests/notifications/notifications.spec.ts',
+    ]) {
+      const config = await eslint.calculateConfigForFile(filePath);
+      const activeRules = Object.entries(config.rules)
+        .filter(([, setting]) => Array.isArray(setting) && setting[0] !== 0)
+        .map(([ruleId]) => ruleId);
+      expect(activeRules, filePath).not.toContain('no-unused-vars');
+      expect(activeRules, filePath).not.toContain('@typescript-eslint/no-unused-vars');
+      const typedRules = activeRules.filter((ruleId) => ruleId.startsWith('@typescript-eslint/')
+        && config.plugins['@typescript-eslint'].rules[ruleId.slice('@typescript-eslint/'.length)].meta.docs?.requiresTypeChecking);
+      expect(typedRules, filePath).toEqual([]);
+    }
+  });
+
+  it.each([false, true])('rejects dropped causes and checks edited positional parameters (diskFiles=%s)', (diskFiles) => {
     // Type-aware ESLint requires lintText paths to belong to the active TS project.
-    expect(lintCauses('apps/wiki/src/modules/catalog/applause/client/display.ts').sort()).toEqual([...causeRules].sort());
+    const filePath = 'apps/wiki/src/modules/catalog/applause/client/display.ts';
+    const results = lintCauses([
+      { filePath, code: droppedCauses },
+      {
+        filePath,
+        code: 'class FixtureError extends Error { constructor(cause: unknown) { super("failed", { cause }); } }\n'
+          + 'export function read(input: () => void): void { try { input(); } catch (error) { throw new FixtureError(error); } }',
+      },
+      {
+        filePath,
+        code: 'class FixtureError extends Error { constructor(details: unknown, options?: ErrorOptions) { super("failed", options); void details; } }\n'
+          + 'export function read(input: () => void): void { try { input(); } catch (error) { throw new FixtureError(error); } }',
+      },
+    ], diskFiles);
+    expect(results.map((rules) => rules.sort())).toEqual([
+      [...residualCauseRules].sort(),
+      [],
+      ['daoyuan-errors/caught-error-cause'],
+    ]);
+  }, lintChildTimeout);
+
+  it.each([false, true])('checks imported constructor signatures with the optimized parser (explicitProject=%s)', async (explicitProject) => {
+    const directory = mkdtempSync(join(tmpdir(), 'daoyuan-error-causes-'));
+    try {
+      writeFileSync(join(directory, 'tsconfig.json'), JSON.stringify({
+        compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', strict: true },
+        // The explicit project must override this deliberately narrower default.
+        files: explicitProject ? ['errors.ts'] : ['errors.ts', 'entry.ts'],
+      }));
+      writeFileSync(join(directory, 'tsconfig.lint.json'), JSON.stringify({
+        extends: './tsconfig.json', files: ['errors.ts', 'entry.ts'],
+      }));
+      writeFileSync(join(directory, 'errors.ts'), [
+        'export class CauseError extends Error { constructor(cause: unknown) { super("failed", { cause }); } }',
+        'export class DetailsError extends Error { constructor(details: unknown, options?: ErrorOptions) { super("failed", options); void details; } }',
+      ].join('\n'));
+      writeFileSync(join(directory, 'entry.ts'), [
+        'import { CauseError, DetailsError } from "./errors";',
+        'try { read(); } catch (error) { throw new CauseError(error); }',
+        'try { read(); } catch (error) { throw new DetailsError(error); }',
+        'try { read(); } catch (outer) { try { retry(); } catch (inner) { throw new DetailsError(inner); } }',
+        'try { read(); } catch (error) { throw new DetailsError(error, { cause: error instanceof Error ? error : undefined }); }',
+        'try { read(); } catch (error) { schedule(() => { throw new DetailsError(error); }); }',
+      ].join('\n'));
+      const eslint = new ESLint({
+        cwd: directory,
+        overrideConfigFile: true,
+        overrideConfig: [{
+          files: ['**/*.ts'],
+          languageOptions: {
+            parser: errorCauseParser,
+            parserOptions: {
+              tsconfigRootDir: directory,
+              projectService: !explicitProject,
+              ...(explicitProject ? { project: './tsconfig.lint.json' } : {}),
+            },
+          },
+          plugins: { 'daoyuan-errors': errorCausePlugin },
+          rules: { 'daoyuan-errors/caught-error-cause': 'error' },
+        }],
+      });
+      const [result] = await eslint.lintFiles(['entry.ts']);
+      expect(result?.messages).toMatchObject([
+        { ruleId: 'daoyuan-errors/caught-error-cause', messageId: 'missingCause', line: 3 },
+        { ruleId: 'daoyuan-errors/caught-error-cause', messageId: 'missingCause', line: 4 },
+      ]);
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  }, lintChildTimeout);
+
+  it('keeps unsaved imported constructor edits in the default ESLint API', () => {
+    const errorPath = 'apps/wiki/src/modules/catalog/applause/client/display.ts';
+    const callerPath = 'apps/wiki/src/modules/catalog/applause/client/ApplauseProvider.tsx';
+    const caller = 'import { FixtureError } from "./display";\n'
+      + 'export function read(input: () => void): void { try { input(); } catch (error) { throw new FixtureError(error); } }';
+    expect(lintCauses([
+      {
+        filePath: errorPath,
+        code: 'export class FixtureError extends Error { constructor(cause: unknown) { super("failed", { cause }); } }',
+      },
+      { filePath: callerPath, code: caller },
+      {
+        filePath: errorPath,
+        code: 'export class FixtureError extends Error { constructor(details: unknown, options?: ErrorOptions) { super("failed", options); void details; } }',
+      },
+      { filePath: callerPath, code: caller },
+    ])).toEqual([[], [], [], ['daoyuan-errors/caught-error-cause']]);
   }, lintChildTimeout);
 
   it('leaves tests free to throw', () => {
-    expect(lintCauses('tooling/verification/tests/fixtures/error-causes.test.ts')).toEqual([]);
+    expect(lintCauses([
+      'tooling/verification/tests/eslint-error-causes.test.ts',
+      'apps/workshop/tooling/browser-tests/notifications/notifications.spec.ts',
+    ].map((filePath) => ({
+      filePath,
+      code: droppedCauses,
+    })))).toEqual([[], []]);
   }, lintChildTimeout);
 });

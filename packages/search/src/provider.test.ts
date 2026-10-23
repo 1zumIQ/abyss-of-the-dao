@@ -89,7 +89,7 @@ describe('fallback search provider', () => {
       primary: {
         preload() {},
         async search(_query, signal) {
-          await new Promise<void>((resolve, reject) => {
+          await new Promise<void>((_resolve, reject) => {
             signal.addEventListener('abort', () => reject(signal.reason), { once: true });
           });
           return { status: 'success', provider: 'orama', hits: [] };

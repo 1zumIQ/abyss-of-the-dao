@@ -90,7 +90,7 @@ export function useCatalogSearch({
   const providerLoader = useMemo(
     () => createCatalogSearchProviderLoader(identity, expectedKeys),
     // attempt intentionally replaces the sticky provider after an explicit retry.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // oxlint-disable-next-line react/exhaustive-deps
     [
       attempt,
       expectedKeys,

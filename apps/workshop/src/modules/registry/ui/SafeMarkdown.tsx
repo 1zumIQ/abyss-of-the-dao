@@ -88,7 +88,7 @@ function createSafeImage(
     return (
       // The immutable WebP is already published; preserving its exact URL is
       // part of the authenticated ReleaseDocument image allowlist.
-      // eslint-disable-next-line @next/next/no-img-element
+      // oxlint-disable-next-line nextjs/no-img-element
       <img
         src={src}
         alt={alt ?? ''}

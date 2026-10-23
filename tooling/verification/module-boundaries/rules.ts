@@ -198,7 +198,7 @@ function findClientRuntimePoisoning(graph: ImportGraph): BoundaryIssue[] {
       visited.add(current.node.file);
       if (current.node !== root && current.node.directives.has('use server')) continue;
 
-      const poison = runtimePoison(graph, current.node);
+      const poison = runtimePoison(current.node);
       if (poison.length > 0) {
         issues.push({
           rule: 'client-runtime-poisoning',
@@ -228,7 +228,7 @@ function isPublicEnvironmentValue(name: string): boolean {
   return name === 'NODE_ENV' || name === '__VINEXT_BUILD_ID' || name.startsWith('NEXT_PUBLIC_');
 }
 
-function runtimePoison(graph: ImportGraph, node: ImportGraphNode): string[] {
+function runtimePoison(node: ImportGraphNode): string[] {
   const reasons: string[] = [];
   for (const edge of node.imports) {
     if (edge.typeOnly) continue;

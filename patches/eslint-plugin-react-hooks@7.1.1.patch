@@ -1,0 +1,26 @@
+diff --git a/cjs/eslint-plugin-react-hooks.development.js b/cjs/eslint-plugin-react-hooks.development.js
+index 7b02d8e88471334ee23ec70e53b84f79429e1bbe..7394173b70a62b8ce89e3b91010e3d3a4c1df7b1 100644
+--- a/cjs/eslint-plugin-react-hooks.development.js
++++ b/cjs/eslint-plugin-react-hooks.development.js
+@@ -51867,6 +51867,8 @@ function runReactCompilerImpl({ sourceCode, filename, userOpts, }) {
+         try {
+             core$1.transformFromAstSync(babelAST, sourceCode.text, {
+                 filename,
++                cloneInputAst: false,
++                code: false,
+                 highlightCode: false,
+                 retainLines: true,
+                 plugins: [[BabelPluginReactCompiler, options]],
+diff --git a/cjs/eslint-plugin-react-hooks.production.js b/cjs/eslint-plugin-react-hooks.production.js
+index 3c95a916f6556aabaac34d57087ace63ed7caa6a..9bdf40724e1e87bd4c9b5b2ee73fda754af9f435 100644
+--- a/cjs/eslint-plugin-react-hooks.production.js
++++ b/cjs/eslint-plugin-react-hooks.production.js
+@@ -51694,6 +51694,8 @@ function runReactCompilerImpl({ sourceCode, filename, userOpts, }) {
+         try {
+             core$1.transformFromAstSync(babelAST, sourceCode.text, {
+                 filename,
++                cloneInputAst: false,
++                code: false,
+                 highlightCode: false,
+                 retainLines: true,
+                 plugins: [[BabelPluginReactCompiler, options]],

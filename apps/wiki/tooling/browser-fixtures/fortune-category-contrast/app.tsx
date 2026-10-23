@@ -4,11 +4,11 @@ import { FORTUNE_CATEGORIES } from '@daoyuan/catalog/fortune/domain';
 import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
 import { FortunePageProvider } from '@/modules/catalog/fortune/ui';
 // This isolated fixture renders the owning leaf without adding a public runtime entry.
-// eslint-disable-next-line daoyuan-boundaries/path-imports
+// oxlint-disable-next-line daoyuan-boundaries/path-imports
 import { VirtualizedFortuneGrid } from '@/modules/catalog/fortune/ui/VirtualizedFortuneGrid';
 import type { FortuneSummaryData } from '@/modules/catalog/fortune/contracts';
 import '@daoyuan/ui/tokens.css';
-// eslint-disable-next-line daoyuan-boundaries/path-imports
+// oxlint-disable-next-line daoyuan-boundaries/path-imports
 import '@/modules/catalog/fortune/ui/fortune.css';
 
 const data: FortuneSummaryData = {
