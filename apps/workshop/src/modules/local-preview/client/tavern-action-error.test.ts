@@ -89,6 +89,40 @@ describe('Tavern action failure presentation', () => {
     expect(message).not.toContain("subsequent local changes");
   });
 
+  it.each(['en', 'zh'] as const)('names the rejected materialization check and its entry in %s', (locale) => {
+    const diagnostic = {
+      stage: 'target-materialization' as const,
+      field: 'regexes' as const,
+      packageId: 'dlc:publisher.package',
+      entryId: 'entry_regex',
+    };
+    const present = (reason: 'preserved-regex-unavailable' | 'regex-id-allocation-exhausted') => (
+      presentWorkshopTavernActionError('prepare',
+        new WorkshopTavernBridgeActionError('verification-failed', false, { ...diagnostic, reason }), locale)
+    );
+    const preserved = present('preserved-regex-unavailable');
+    const exhausted = present('regex-id-allocation-exhausted');
+    expect(preserved).not.toBe(exhausted);
+    for (const message of [preserved, exhausted]) {
+      expect(message).toContain('dlc:publisher.package');
+      expect(message).toContain('entry_regex');
+    }
+    expect(preserved).toContain(locale === 'en' ? 'Regex to keep is missing' : '缺少要保留的 Regex');
+  });
+
+  it('separates a final readback mismatch from a readback that never compared', () => {
+    const present = (reason: 'readback-mismatch' | 'readback-unreadable' | 'session-closed') => (
+      presentWorkshopTavernActionError('apply', new WorkshopTavernBridgeActionError('partial-apply', true, {
+        stage: 'apply-final-verification', field: 'primary-worldbooks', reason,
+      }))
+    );
+    expect(present('readback-mismatch')).toContain('could not confirm that local state matches');
+    expect(present('readback-mismatch')).toContain('Character main worldbook entries');
+    expect(present('readback-mismatch')).toContain('differs from the installation target');
+    expect(present('readback-unreadable')).toContain('final verification did not finish');
+    expect(present('session-closed')).toContain('session closed during verification');
+  });
+
   it('keeps the midway-failure wording for partial writes outside final verification', () => {
     const message = presentWorkshopTavernActionError('apply',
       new WorkshopTavernBridgeActionError('partial-apply', true, {
