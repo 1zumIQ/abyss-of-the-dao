@@ -230,6 +230,93 @@ describe('notification consumer HTTP boundaries', () => {
     expect(calls).toEqual(['Inbox.unreadState', 'SharedFeed.unreadCount']);
   });
 
+  it('reads the unread count again from a fresh Inbox stub after a retryable platform failure', async () => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const calls: string[] = [];
+    const current = bindings({ calls });
+    const inactive = Object.assign(new Error('Connection closed: this Durable Object instance is no longer active.'), { retryable: true, remote: true });
+    let lookups = 0;
+    bindingLoader.mockResolvedValue({
+      ...current,
+      inbox(key: string) {
+        lookups += 1;
+        const stub = current.inbox(key);
+        return lookups === 1 ? { ...stub, async unreadState() { throw inactive; } } : stub;
+      },
+    });
+
+    const response = await getNotificationUnreadCount(new Request(`${origin}/api/notifications/unread-count`, {
+      headers: { Cookie: await cookie() },
+    }));
+    expect(response.status).toBe(200);
+    expect(notificationUnreadCountCodec.decode(await response.json()).data).toEqual({ unreadCount: 2 });
+    expect(lookups).toBe(2);
+    expect(calls).toEqual(['Inbox.unreadState', 'SharedFeed.unreadCount']);
+    expect(errors).not.toHaveBeenCalled();
+    expect(warnings).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(warnings.mock.calls[0]![0]))).toMatchObject({
+      event: 'notification_failure', surface: 'api', operation: 'unread_count', outcome: 'rescheduled',
+      accountKey, retryable: true, remote: true, exception: { message: inactive.message },
+    });
+  });
+
+  it('returns 503 with the original cause after the bounded unread-count retries are exhausted', async () => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const current = bindings();
+    const failures: Error[] = [];
+    bindingLoader.mockResolvedValue({
+      ...current,
+      inbox(key: string) {
+        return { ...current.inbox(key), async unreadState() {
+          const failure = Object.assign(new Error(`Durable Object reset ${failures.length + 1}`), { retryable: true, remote: true });
+          failures.push(failure);
+          throw failure;
+        } };
+      },
+    });
+
+    const response = await getNotificationUnreadCount(new Request(`${origin}/api/notifications/unread-count`, {
+      headers: { Cookie: await cookie() },
+    }));
+    expect(response.status).toBe(503);
+    expect(notificationErrorCodec.decode(await response.json()).data.code).toBe('UNAVAILABLE');
+    expect(failures).toHaveLength(3);
+    expect(warnings).toHaveBeenCalledTimes(2);
+    expect(errors).toHaveBeenCalledOnce();
+    expect(JSON.parse(String(errors.mock.calls[0]![0]))).toMatchObject({
+      event: 'notification_failure', surface: 'api', operation: 'unread_count', outcome: 'failed',
+      failureId: expect.any(String), errorCode: 'UNAVAILABLE', status: 503, accountKey,
+      workload: { transientRetries: 2 }, retryable: true, remote: true,
+      exception: { message: 'Durable Object reset 3' },
+      phase: 'wiki.notifications.unread_count.storage',
+    });
+  });
+
+  it.each([
+    { name: 'overloaded', failure: Object.assign(new Error('Durable Object is overloaded.'), { retryable: true, overloaded: true }) },
+    { name: 'not retryable', failure: Object.assign(new Error('internal error; reference = test'), { remote: true }) },
+  ])('does not repeat an unread-count read that is $name', async ({ failure }) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const current = bindings();
+    let attempts = 0;
+    bindingLoader.mockResolvedValue({
+      ...current,
+      SharedFeedActor: { getByName(name: string) {
+        return { ...current.SharedFeedActor.getByName(name), async unreadCount() { attempts += 1; throw failure; } };
+      } },
+    });
+
+    const response = await getNotificationUnreadCount(new Request(`${origin}/api/notifications/unread-count`, {
+      headers: { Cookie: await cookie() },
+    }));
+    expect(response.status).toBe(503);
+    expect(attempts).toBe(1);
+    expect(warnings).not.toHaveBeenCalled();
+  });
+
   it('records list workload and completed participation reads without notification contents', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const withPolls = { ...globalNotice, polls: [poll] };
