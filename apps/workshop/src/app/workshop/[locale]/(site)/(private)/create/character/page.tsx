@@ -5,6 +5,8 @@ import { messages } from '@/modules/shell/application-messages';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
+import { PageIntro } from '@/modules/shell/static-ui';
+
 import { CharacterCreateForm } from '@/modules/authoring/ui/create/CharacterCreateForm';
 
 import { loadAuthoringCreatePermissions } from '../../../../../_lib/authoring-create-page';
@@ -23,13 +25,11 @@ export default async function CreateCharacterPage() {
   const permissions = await loadAuthoringCreatePermissions();
   if (!permissions.canCreateMod) notFound();
   return (
-    <div className="c-create-page">
-      <header className="c-page-head">
-        <div className="c-page-head__copy">
-          <h1 className="c-page-head__title"><LocalizedMessage message={selectMessage(messages, 'quickCharacterUpload')} /></h1>
-          <p className="c-page-head__description"><LocalizedMessage message={selectMessage(messages, 'focusOnCharacterCreationCompleteTheRequiredFieldsTo')} /></p>
-        </div>
-      </header>
+    <div className="l-container l-container--reading l-page">
+      <PageIntro
+        title={<LocalizedMessage message={selectMessage(messages, 'quickCharacterUpload')} />}
+        description={<LocalizedMessage message={selectMessage(messages, 'focusOnCharacterCreationCompleteTheRequiredFieldsTo')} />}
+      />
       <CharacterCreateForm />
     </div>
   );

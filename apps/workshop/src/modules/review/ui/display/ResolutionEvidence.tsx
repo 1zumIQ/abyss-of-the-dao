@@ -23,13 +23,13 @@ export function ResolutionEvidence({ evidence }: ResolutionEvidenceProps) {
     >
       <div className="c-panel__head c-review-section__head">
         <h2 className="c-panel__title" id="review-resolution-title">{translateCopy("resolutionevidence.resolutionEvidence")}</h2>
-        <Badge variant={evidence.resolvable ? 'secondary' : 'destructive'}>
+        <Badge variant={evidence.resolvable ? 'success' : 'destructive'}>
           {evidence.resolvable ? translateCopy("resolutionevidence.resolvable") : translateCopy("resolutionevidence.notResolvable")}
         </Badge>
       </div>
 
       <div className="c-panel__body c-review-section__body">
-        <p className="c-review-note">
+        <p className="c-workshop-notice" data-tone="neutral">
           {translateCopy("resolutionevidence.theRecordedResolutionReflectsTheDirectoryAtSubmissionTime")}</p>
 
         <dl className="c-facts">
