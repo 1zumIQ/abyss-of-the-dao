@@ -26,6 +26,7 @@ import {
   type WorkshopDymodVerifiedRegistryRelease,
   type WorkshopDymodVerifiedTransport,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
+import { workshopTavernUnrecordedLedgerRegexVectorsV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules/vectors';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -3704,6 +3705,46 @@ describe('Workshop Tavern controller', () => {
         expect(adapter.regexMutations).toHaveLength(mutationCount);
       },
     );
+
+    it.each([
+      ['unique signed marker Regex', false],
+      ['edited body', true],
+    ] as const)('follows the shared vector: %s', async (name, edited) => {
+      const vector = workshopTavernUnrecordedLedgerRegexVectorsV1.find(
+        (candidate) => candidate.name === name,
+      );
+      const { adapter, createRegexId } = await installAfterCollision();
+      divergeFromLedger(adapter);
+      adapter.state = {
+        ...adapter.state,
+        regexes: adapter.state.regexes.map((regex) => (
+          edited && regex.id === recoveryRegexId
+            ? { ...regex, replaceString: 'edited after the split' }
+            : regex
+        )),
+      };
+      const restarted = createHarness(adapter, { createRegexId });
+      const snapshot = await capture(restarted);
+      const plan = managedRegexPlan(snapshot.snapshotId, [0]);
+
+      if (vector?.expected.status === 'stand-in') {
+        await apply(restarted, plan, 'action_apply_vector_stand_in_01');
+        expect(managedLedger(adapter).packages[0]?.entries[0]).toMatchObject({
+          regexId: recoveryRegexId,
+        });
+        return;
+      }
+      expect(vector?.expected.status).toBe('rejected');
+      await expect(prepare(restarted, plan))
+        .rejects.toThrow('verification-failed/target-materialization/regexes');
+      expect(restarted.emitted.at(-1)).toMatchObject({
+        diagnostic: {
+          reason: 'source-regex-ledger-id-absent',
+          packageId,
+          entryId: managedRegexEntryIds[0],
+        },
+      });
+    });
 
     it('does not preserve a Regex left under an unrecorded ID', async () => {
       const { adapter, createRegexId } = await installAfterCollision();
