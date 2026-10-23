@@ -2323,6 +2323,10 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.database.server', to: 'workshop.database.contract' },
   { from: 'workshop.identity.domain', to: 'workshop.content.domain' },
   { from: 'workshop.identity.domain', to: 'shared-auth.contracts' },
+  {
+    from: 'workshop.local-preview.domain',
+    to: 'catalog.embed.protocol.workshop-tavern-apply-rules',
+  },
   { from: 'workshop.local-preview.domain', to: 'workshop.content.domain' },
   {
     from: 'workshop.local-preview.domain',
