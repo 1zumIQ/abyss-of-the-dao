@@ -25,6 +25,7 @@ import type {
   WorkshopDymodVerifiedTransport,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
 import {
+  matchesWorkshopTavernRegistryReleaseV1,
   matchesWorkshopTavernSignedMarkerRegexV1,
   resolveWorkshopTavernUnrecordedLedgerRegexV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules';
@@ -171,17 +172,6 @@ function unrecordedLedgerRegex(
         },
   });
   return result.status === 'stand-in' ? result.regex : null;
-}
-
-function planReleaseMatchesVerified(
-  planRelease: WorkshopTavernPlanReleaseV1,
-  verifiedRelease: WorkshopDymodVerifiedRegistryRelease,
-): boolean {
-  return planRelease.packageId === verifiedRelease.packageId
-    && planRelease.version === verifiedRelease.version
-    && planRelease.artifactSha256 === verifiedRelease.artifact.sha256
-    && planRelease.releaseDocumentSha256
-      === verifiedRelease.releaseDocumentSha256;
 }
 
 type VerifiedEvidence = Readonly<{
@@ -395,7 +385,7 @@ export function materializeApplySource(
     const verified = evidence.get(workshopTavernPlanReleaseKeyV1(pkg.release));
     if (
       verified === undefined
-      || !planReleaseMatchesVerified(pkg.release, verified.release)
+      || !matchesWorkshopTavernRegistryReleaseV1(pkg.release, verified.release)
       || !isWorkshopTavernEntryInventoryContainedV1(
         pkg.entries,
         verified.material.entries,
@@ -613,7 +603,7 @@ export function materializeApplyTarget(
     if (
       verified !== undefined
       && (
-        !planReleaseMatchesVerified(pkg.release, verified.release)
+        !matchesWorkshopTavernRegistryReleaseV1(pkg.release, verified.release)
         || !isWorkshopTavernEntryInventoryExactV1(
           verified.material.entries,
           pkg.entries,

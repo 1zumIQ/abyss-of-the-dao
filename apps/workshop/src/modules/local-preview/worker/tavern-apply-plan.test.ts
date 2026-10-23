@@ -14,7 +14,10 @@ import {
   type WorkshopTavernInstallationSummaryV1,
   type WorkshopTavernRegexV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
-import { workshopTavernUnrecordedLedgerRegexVectorsV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules/vectors';
+import {
+  workshopTavernRegistryReleaseVectorsV1,
+  workshopTavernUnrecordedLedgerRegexVectorsV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules/vectors';
 import type {
   CardManifestDataV1,
 } from '@daoyuan/catalog-data/workshop-card-manifests';
@@ -988,6 +991,7 @@ function bodyPlanScenario(
   // Splits the Regex entry: the Ledger records this absent ID while the
   // physical Regex keeps its marker, with a signed or locally edited body.
   unrecordedRegex: Readonly<{ ledgerRegexId: string; signedBody: boolean }> | null = null,
+  ledgerReleaseDocumentSha256 = BODY_DOCUMENT_HASH,
 ) {
   const release = bodyReleaseFixture();
   const base = fixture(true, null, 'source');
@@ -1026,7 +1030,7 @@ function bodyPlanScenario(
         installationOwnership: 'manual',
         version: BODY_VERSION,
         artifactSha256: BODY_ARTIFACT_HASH,
-        releaseDocumentSha256: BODY_DOCUMENT_HASH,
+        releaseDocumentSha256: ledgerReleaseDocumentSha256,
         entries: [{
           entryId: BODY_WORLDBOOK_ENTRY_ID,
           kind: 'worldbook',
@@ -2859,6 +2863,27 @@ describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', 
             entryId: BODY_REGEX_ENTRY_ID,
           },
     );
+  });
+
+  it('follows the shared Registry release vector: ReleaseDocument mismatch', () => {
+    const vector = workshopTavernRegistryReleaseVectorsV1.find(
+      (candidate) => candidate.name === 'ReleaseDocument mismatch',
+    );
+    const scenario = bodyPlanScenario(
+      [],
+      { ledgerRegexId, signedBody: true },
+      'e'.repeat(64),
+    );
+
+    expect(vector?.expected).toBe(false);
+    expect(() => createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      mode: 'remove-packages',
+      removePackageIds: [BODY_PACKAGE_ID],
+    })).toThrow(expect.objectContaining({
+      reason: 'release-evidence-unavailable',
+      subject: { packageId: BODY_PACKAGE_ID, entryId: null },
+    }));
   });
 
   it('blocks source planning without the release ReleaseDocument', () => {

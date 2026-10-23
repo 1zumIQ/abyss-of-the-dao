@@ -2351,6 +2351,10 @@ const catalogDataAllowedEdges = [
   { from: 'workshop.local-preview.client', to: 'workshop.registry.client' },
   { from: 'workshop.local-preview.client', to: 'workshop.registry.domain' },
   { from: 'workshop.local-preview.worker', to: 'catalog.modal.embed.protocol' },
+  {
+    from: 'workshop.local-preview.worker',
+    to: 'catalog.embed.protocol.workshop-tavern-apply-rules',
+  },
   { from: 'workshop.local-preview.worker', to: 'workshop.local-preview.domain' },
   {
     from: 'workshop.local-preview.worker',

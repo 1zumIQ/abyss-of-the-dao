@@ -17,6 +17,7 @@ import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import {
   workshopReleaseDocumentPersistedSchema,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+import { matchesWorkshopTavernRegistryReleaseV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules';
 
 import type {
   HydratedReleaseDocumentClosureV1,
@@ -723,24 +724,23 @@ function requireAvailableEvidenceRelease(
   const registryRelease = registryPackage?.availability === 'available'
     ? registryPackage.releases.find(({ version }) => version === release.version)
     : undefined;
-  if (
-    registryRelease?.availability !== 'available'
-    || registryRelease.artifact.sha256 !== release.artifactSha256
-    || registryRelease.releaseDocument.sha256
-      !== release.releaseDocumentSha256
-  ) {
+  const identity: WorkshopTavernReleaseIdentityV1 | null =
+    registryRelease?.availability === 'available'
+      ? {
+          packageId: release.packageId,
+          version: release.version,
+          artifact: registryRelease.artifact,
+          releaseDocumentSha256: registryRelease.releaseDocument.sha256,
+        }
+      : null;
+  if (identity === null || !matchesWorkshopTavernRegistryReleaseV1(release, identity)) {
     return packageRejection(
       'release-evidence-unavailable',
       'Workshop Tavern evidence release is unavailable',
       release.packageId,
     );
   }
-  return {
-    packageId: release.packageId,
-    version: release.version,
-    artifact: registryRelease.artifact,
-    releaseDocumentSha256: registryRelease.releaseDocument.sha256,
-  };
+  return identity;
 }
 
 function hydratedReleaseLookup(
