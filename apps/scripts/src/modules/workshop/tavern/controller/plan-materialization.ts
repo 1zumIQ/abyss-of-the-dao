@@ -27,6 +27,7 @@ import type {
 import {
   matchesWorkshopTavernRegistryReleaseV1,
   matchesWorkshopTavernSignedMarkerRegexV1,
+  preservesWorkshopTavernLedgerRegexV1,
   resolveWorkshopTavernUnrecordedLedgerRegexV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules';
 
@@ -688,12 +689,12 @@ export function materializeApplyTarget(
         }
         if (
           entry.body.mode === 'preserve-current'
-          && recordedRegexId !== null
-          && current?.id !== recordedRegexId
-          && isWorkshopTavernPlanReleaseExactV1(
-            ledgerPackages.get(pkg.release.packageId),
-            pkg.release,
-          )
+          && !preservesWorkshopTavernLedgerRegexV1({
+            release: pkg.release,
+            installed: ledgerPackages.get(pkg.release.packageId),
+            recordedRegexId,
+            currentRegexId: current?.id ?? null,
+          })
         ) {
           targetMaterializationFailure(
             'regexes',

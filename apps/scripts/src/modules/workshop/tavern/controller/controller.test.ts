@@ -26,7 +26,10 @@ import {
   type WorkshopDymodVerifiedRegistryRelease,
   type WorkshopDymodVerifiedTransport,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
-import { workshopTavernUnrecordedLedgerRegexVectorsV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules/vectors';
+import {
+  workshopTavernPreservedLedgerRegexVectorsV1,
+  workshopTavernUnrecordedLedgerRegexVectorsV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules/vectors';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -3747,6 +3750,9 @@ describe('Workshop Tavern controller', () => {
     });
 
     it('does not preserve a Regex left under an unrecorded ID', async () => {
+      expect(workshopTavernPreservedLedgerRegexVectorsV1.find(
+        ({ name }) => name === 'another Regex preserved',
+      )?.expected).toBe(false);
       const { adapter, createRegexId } = await installAfterCollision();
       divergeFromLedger(adapter);
       const restarted = createHarness(adapter, { createRegexId });
