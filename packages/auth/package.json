@@ -12,7 +12,7 @@
     "./server/principal": "./src/server/principal.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
     "lint": "eslint src vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run"
   },
@@ -29,6 +29,7 @@
     "@types/node": "catalog:",
     "eslint": "catalog:",
     "fake-indexeddb": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

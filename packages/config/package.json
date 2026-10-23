@@ -19,7 +19,7 @@
     "./tsconfig/next.json": "./tsconfig/next.json"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsrs -p tsconfig.json --noEmit",
     "lint": "eslint testing development-ports.ts --max-warnings=0"
   },
   "dependencies": {
@@ -36,6 +36,7 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "eslint": "catalog:",
+    "tsrs": "catalog:",
     "typescript": "catalog:"
   }
 }
