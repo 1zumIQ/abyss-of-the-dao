@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
 import {
+  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_READ_LIMITS,
@@ -142,7 +143,7 @@ describe('Tavern observation capacity', () => {
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE, channelId: 'channel_0123456789',
       sessionNonce: 'session_0123456789', type: 'snapshot', actionId: 'action_0123456789',
       snapshotId: input.snapshotId, snapshotBytes: bytes,
-    }).schemaVersion).toBe(6);
+    }).schemaVersion).toBe(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION);
   }, 20_000);
 
   it('checks actual canonical escaped bytes and preserves ordinary schema failures', () => {

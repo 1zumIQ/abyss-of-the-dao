@@ -276,7 +276,7 @@ export function ReviewDecisionForm({
         </div>
 
         {message ? (
-          <p aria-live="polite" className="c-review-message">{message}</p>
+          <p aria-live="polite" className="c-feedback-text">{message}</p>
         ) : null}
         {failure ? (
           <FailureDetails failureId={failure.failureId} code={failure.code} operation="review_decision" />

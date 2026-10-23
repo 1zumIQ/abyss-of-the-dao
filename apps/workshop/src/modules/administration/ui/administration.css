@@ -1,29 +1,11 @@
-/* Import @daoyuan/ui dialog styles without overriding them. */
-@import "@daoyuan/ui/dialog.css";
-
 /* Administration-specific structures for packages, publishers, and card manifests reuse primitives.css containers, headers, panels, facts, empty states, selectors, and skeletons. BEM uses c-admin; breakpoints are 40rem and 64rem. */
 
-/* Linked administration tabs use aria-current and occupy the header action row. */
-.c-admin-page .c-page-head {
-  flex-wrap: wrap;
-}
-
+/* Linked management tabs occupy the header action row; .c-segmented styles the current destination. */
 .c-admin-tabs {
   flex: 0 0 auto;
   width: fit-content;
   max-width: 100%;
   overflow-x: auto;
-}
-
-.c-admin-tabs .c-segmented__item {
-  display: inline-flex;
-  align-items: center;
-}
-
-.c-admin-tabs .c-segmented__item[aria-current="page"] {
-  color: var(--text);
-  background: var(--panel-raised);
-  box-shadow: var(--shadow-sm);
 }
 
 /* GET filter toolbar parameter names follow the query contract. */
@@ -36,45 +18,6 @@
   gap: var(--space-1);
   color: var(--text-muted);
   font-size: var(--text-xs);
-}
-
-/* Row-list structure. */
-.c-admin-row__main {
-  display: grid;
-  min-width: min(100%, 15rem);
-  flex: 1 1 18rem;
-  gap: var(--space-2);
-}
-
-.c-admin-row__title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.c-admin-row__name {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: 600;
-  line-height: 1.4;
-  overflow-wrap: anywhere;
-}
-
-.c-admin-row__id {
-  margin: 0;
-  max-width: 100%;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  overflow-wrap: anywhere;
-}
-
-.c-admin-row__actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--space-2);
-  margin-inline-start: auto;
 }
 
 /* Secondary inline facts with labels and values. */
@@ -153,24 +96,17 @@
   margin: 0;
 }
 
+.c-admin-detail-head__id {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
 .c-admin-badges {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-}
-
-/* Explanatory notices. */
-.c-admin-note {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border: 0.0625rem solid var(--line);
-  border-inline-start: 0.1875rem solid var(--gold);
-  border-radius: var(--radius-md);
-  background: var(--gold-softer);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 1.7;
 }
 
 /* Administration forms. */
@@ -184,20 +120,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
-}
-
-.c-admin-form__message {
-  margin: 0;
-  font-size: var(--text-sm);
-  line-height: 1.6;
-}
-
-.c-admin-form__message--error {
-  color: var(--error);
-}
-
-.c-admin-form__message--success {
-  color: var(--success);
 }
 
 /* Administration confirmation dialog. */
@@ -280,13 +202,6 @@
   color: var(--text-faint);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
-}
-
-/* Section empty states and pagination. */
-.c-admin-empty-note {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
 }
 
 /* CardManifest version navigation. */
@@ -494,30 +409,21 @@
   font-size: var(--text-xs);
 }
 
-/* Route loading skeleton. */
-.c-admin-skel__head {
-  width: 16rem;
-  max-width: 100%;
-  height: 1.75rem;
-}
-
-.c-admin-skel__description {
-  width: min(28rem, 65vw);
-  max-width: 100%;
-  height: 1rem;
-}
-
+/* Route loading skeleton in the final shapes: a capsule for the tabs, card corners for content. */
 .c-admin-skel__tabs {
   width: min(22rem, 80%);
-  height: 2rem;
+  height: 2.25rem;
+  border-radius: var(--radius-full);
 }
 
 .c-admin-skel__panel {
   height: 12rem;
+  border-radius: var(--radius-lg);
 }
 
 .c-admin-skel__row {
   height: 4.75rem;
+  border-radius: var(--radius-lg);
 }
 
 /* Responsive layout. */
@@ -528,11 +434,6 @@
 }
 
 @media (max-width: 40rem) {
-  /* Administration navigation and header actions move to the mobile top-bar menu. */
-  .c-admin-page .c-page-head {
-    display: none;
-  }
-
   .c-admin-filters,
   .c-admin-filters__field,
   .c-admin-filters [data-slot="native-select-wrapper"] {
@@ -540,21 +441,11 @@
   }
 
   .c-admin-filters [data-slot="button"],
-  .c-admin-row__actions [data-slot="button"],
   .c-admin-form__footer [data-slot="button"] {
     min-height: var(--control-block-size-mobile);
   }
 
   .c-admin-filters [data-slot="button"] {
     width: 100%;
-  }
-
-  .c-admin-row__actions {
-    width: 100%;
-    margin-inline-start: 0;
-  }
-
-  .c-admin-row__actions [data-slot="button"] {
-    flex: 1;
   }
 }

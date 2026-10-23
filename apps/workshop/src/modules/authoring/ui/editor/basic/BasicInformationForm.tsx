@@ -25,6 +25,7 @@ import {
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
 } from '@/modules/content/domain';
 import { HelpHint } from '@/modules/shell/ui/HelpHint';
+import { SectionHead } from '@/modules/shell/ui/SectionHead';
 
 import { getBasicSection, saveBasicSection } from '../../api/basic';
 import { presentDraftSaveMessage } from '../../failures';
@@ -152,15 +153,16 @@ export function BasicInformationForm({
   }
 
   return (
-    <section className="c-basic" aria-labelledby="basic-title">
-      <header className="c-basic-head">
-        <div className="c-basic-head__title">
-          <h2 id="basic-title">{translateCopy("basicinformationform.basicInformation")}</h2>
+    <section className="c-ed-section c-basic" aria-labelledby="basic-title">
+      <SectionHead
+        headingId="basic-title"
+        title={translateCopy("basicinformationform.basicInformation")}
+        titleExtras={(
           <HelpHint label={translateCopy("basicinformationform.basicInformation")}>
             {translateCopy("basicinformationform.enterAWorkNameVersionAndDescriptionForReaders")}</HelpHint>
-        </div>
-        <FeedbackHint label={translateCopy("basicinformationform.basicInformationSave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />
-      </header>
+        )}
+        actions={<FeedbackHint label={translateCopy("basicinformationform.basicInformationSave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />}
+      />
       <div className="c-panel c-basic__panel">
         {variant === 'full' ? (
           <div className="c-basic__usage c-meter" data-state={bytesExceeded ? 'critical' : undefined}>

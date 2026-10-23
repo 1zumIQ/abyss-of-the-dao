@@ -268,9 +268,8 @@ function PublisherSecurityActionsForm({
           {message ? (
             <p
               aria-live="polite"
-              className={message.kind === 'error'
-                ? 'c-admin-form__message c-admin-form__message--error'
-                : 'c-admin-form__message c-admin-form__message--success'}
+              className="c-feedback-text"
+              data-tone={message.kind === 'error' ? 'error' : 'success'}
             >
               {message.text}
             </p>

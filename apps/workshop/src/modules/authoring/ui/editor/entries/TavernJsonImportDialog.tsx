@@ -238,7 +238,7 @@ function TavernJsonImportSession({
             </dl>
 
             {errors.length > 0 ? (
-              <section className="c-entries-import__issues c-entries-import__issues--error" role="alert" aria-label={translateCopy("tavernjsonimportsession.cannotImport")}>
+              <section className="c-workshop-notice c-entries-import__issues" data-tone="error" role="alert" aria-label={translateCopy("tavernjsonimportsession.cannotImport")}>
                 <h3>{translateCopy("tavernjsonimportsession.cannotImport")}</h3>
                 <ul>
                   {errors.map((item, index) => (
@@ -252,7 +252,7 @@ function TavernJsonImportSession({
             ) : null}
 
             {warnings.length > 0 ? (
-              <section className="c-entries-import__issues c-entries-import__issues--warning" role="status" aria-label={translateCopy("tavernjsonimportsession.conversionsToCheck")}>
+              <section className="c-workshop-notice c-entries-import__issues" data-tone="warning" role="status" aria-label={translateCopy("tavernjsonimportsession.conversionsToCheck")}>
                 <h3>{translateCopy("tavernjsonimportsession.needsChecking")}</h3>
                 <ul>
                   {warnings.map((item, index) => (
@@ -265,7 +265,7 @@ function TavernJsonImportSession({
               </section>
             ) : null}
             {preview.canImport && warnings.length === 0 ? (
-              <p className="c-entries-import__ready" role="status">{translateCopy("tavernjsonimportsession.readyToImport")}</p>
+              <p className="c-workshop-notice" data-tone="success" role="status">{translateCopy("tavernjsonimportsession.readyToImport")}</p>
             ) : null}
           </div>
         )}

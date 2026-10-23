@@ -13,7 +13,7 @@ import {
   workshopTavernObservedRegexSchemaV1,
   workshopTavernPlanReleaseKeyV1,
   workshopTavernReleaseCoordinateKeyV1,
-  workshopTavernHostMessageDataSchemaV2,
+  workshopTavernHostMessageDataSchemaV3,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernCardRegexStateV1,
@@ -266,18 +266,29 @@ type FailureField = NonNullable<
   WorkshopTavernFailureDiagnostic['field']
 >;
 
+type FailureReason = NonNullable<
+  WorkshopTavernFailureDiagnostic['reason']
+>;
+
+/** The package entry a rejection concerns, when the owner knows it. */
+type FailureSubject = Readonly<{ packageId: string; entryId?: string }>;
+
 class WorkshopTavernTargetMaterializationError extends TypeError {
   constructor(
     readonly field: Extract<
       FailureField,
       'plan' | 'regexes' | 'worldbook' | 'worldbook-bindings'
     >,
+    readonly reason: FailureReason,
     message: string,
-    options?: ErrorOptions,
+    options?: ErrorOptions & Readonly<{ subject?: FailureSubject }>,
   ) {
     super(message, options);
     this.name = 'WorkshopTavernTargetMaterializationError';
+    this.subject = options?.subject;
   }
+
+  readonly subject: FailureSubject | undefined;
 }
 
 /** Console/Sentry-only triage label; the protocol diagnostic stays 'snapshot'. */
@@ -322,6 +333,10 @@ class WorkshopTavernApplyReadbackMismatchError extends TypeError {
 
   constructor(
     readonly slot: ApplyReadbackSlot,
+    readonly reason: Extract<
+      FailureReason,
+      'readback-mismatch' | 'readback-uncomparable' | 'readback-unreadable'
+    >,
     message: string,
     options?: ErrorOptions,
     located?: ApplyReadbackDifferences,
@@ -357,9 +372,16 @@ class WorkshopTavernFinalSessionInvalidatedError extends TypeError {
 
 function targetMaterializationFailure(
   field: WorkshopTavernTargetMaterializationError['field'],
+  reason: FailureReason,
   message: string,
+  subject?: FailureSubject,
 ): never {
-  throw new WorkshopTavernTargetMaterializationError(field, message);
+  throw new WorkshopTavernTargetMaterializationError(
+    field,
+    reason,
+    message,
+    subject === undefined ? undefined : { subject },
+  );
 }
 
 function assertWritableWorldbookTarget(
@@ -370,6 +392,7 @@ function assertWritableWorldbookTarget(
   if (!workshopTavernWorldbookEntrySchemaV2.safeParse(projection).success) {
     targetMaterializationFailure(
       'worldbook',
+      'target-worldbook-entry-not-writable',
       'Target Worldbook entry cannot be written exactly',
     );
   }
@@ -423,13 +446,53 @@ async function domainHash(domain: string, value: unknown): Promise<string> {
   return bytesToHex(new Uint8Array(digest));
 }
 
+/** The protocol field that names each final readback slot. */
+const readbackSlotFields = {
+  'character-id': 'character-id',
+  bindings: 'worldbook-bindings',
+  'managed-worldbook': 'worldbook',
+  'workshop-regexes': 'regexes',
+  'card-regexes': 'character-regex',
+  'primary-worldbooks': 'primary-worldbooks',
+  blocked: 'snapshot-blocked',
+} as const satisfies Readonly<Record<ApplyReadbackSlot, FailureField>>;
+
+const sessionInvalidationReasons = {
+  'character-changed': 'character-changed',
+  closed: 'session-closed',
+  reloaded: 'session-reloaded',
+  'session-closed': 'session-closed',
+} as const satisfies Readonly<Record<
+  WorkshopTavernFinalSessionInvalidatedError['invalidation'],
+  FailureReason
+>>;
+
 function safeFailureDiagnostic(
   error: unknown,
   fallback: WorkshopTavernFailureDiagnostic,
   preserveAdapterStage = true,
 ): WorkshopTavernFailureDiagnostic {
   if (error instanceof WorkshopTavernTargetMaterializationError) {
-    return { stage: fallback.stage, field: error.field, reason: 'target-not-writable' };
+    return {
+      stage: fallback.stage,
+      field: error.field,
+      reason: error.reason,
+      ...(error.subject === undefined ? {} : error.subject),
+    };
+  }
+  if (error instanceof WorkshopTavernApplyReadbackMismatchError) {
+    return {
+      stage: fallback.stage,
+      field: readbackSlotFields[error.slot],
+      reason: error.reason,
+    };
+  }
+  if (error instanceof WorkshopTavernFinalSessionInvalidatedError) {
+    return {
+      stage: fallback.stage,
+      field: fallback.field ?? 'snapshot',
+      reason: sessionInvalidationReasons[error.invalidation],
+    };
   }
   if (!(error instanceof WorkshopTavernAdapterError)) return { ...diagnoseTavernHostFailure(error), ...fallback };
   const stage = preserveAdapterStage
@@ -1055,6 +1118,7 @@ function allocateManagedRegexId(
   }
   return targetMaterializationFailure(
     'regexes',
+    'regex-id-allocation-exhausted',
     'Managed Regex identity allocation is exhausted',
   );
 }
@@ -1293,7 +1357,9 @@ function materializeApplySource(
           if (regex === null && recorded === undefined) {
             targetMaterializationFailure(
               'regexes',
+              'source-regex-ledger-id-absent',
               'Plan source Regex is absent at its captured ledger ID',
+              { packageId: pkg.release.packageId, entryId: entry.entryId },
             );
           }
           if (
@@ -1303,7 +1369,9 @@ function materializeApplySource(
           ) {
             targetMaterializationFailure(
               'regexes',
+              'source-regex-ledger-mismatch',
               'Plan source Regex does not match the captured ledger',
+              { packageId: pkg.release.packageId, entryId: entry.entryId },
             );
           }
           claimedRegexIds.add(regex.id);
@@ -1316,7 +1384,9 @@ function materializeApplySource(
         if (current === null || current.enabled !== entry.enabled) {
           targetMaterializationFailure(
             'worldbook',
+            'source-worldbook-ledger-mismatch',
             'Plan source Worldbook does not match the captured ledger',
+            { packageId: pkg.release.packageId, entryId: entry.entryId },
           );
         }
         const physicalKey = `${capture.managedWorldbook!.name}\u0000${current.uid}`;
@@ -1347,7 +1417,9 @@ function materializeApplySource(
     ) {
       targetMaterializationFailure(
         'regexes',
+        'source-marker-package-unverified',
         'Plan source marker package is not exactly verified',
+        { packageId: pkg.release.packageId },
       );
     }
     const materialEntries = new Map(verified.material.entries.map((entry) => (
@@ -1380,7 +1452,9 @@ function materializeApplySource(
         ) {
           targetMaterializationFailure(
             'regexes',
+            'source-marker-regex-mismatch',
             'Plan source marker Regex is not exact',
+            { packageId: pkg.release.packageId, entryId: entry.entryId },
           );
         }
         claimedRegexIds.add(current.id);
@@ -1398,7 +1472,9 @@ function materializeApplySource(
       if (entry.kind === 'regex' || signed?.kind !== entry.kind) {
         targetMaterializationFailure(
           entry.kind === 'regex' ? 'regexes' : 'worldbook',
+          'source-marker-kind-mismatch',
           'Plan source marker entry has the wrong signed kind',
+          { packageId: pkg.release.packageId, entryId: entry.entryId },
         );
       }
       const managedName = capture.managedWorldbook?.name;
@@ -1445,7 +1521,9 @@ function materializeApplySource(
       ) {
         targetMaterializationFailure(
           'worldbook',
+          'source-marker-worldbook-mismatch',
           'Plan source marker Worldbook is not exact',
+          { packageId: pkg.release.packageId, entryId: entry.entryId },
         );
       }
       claimedWorldbookEntries.add(physicalKey);
@@ -1475,6 +1553,7 @@ function materializeApplySource(
   ))) {
     targetMaterializationFailure(
       'regexes',
+      'source-marker-regex-uncovered',
       'Plan source does not cover every Workshop marker Regex',
     );
   }
@@ -1487,6 +1566,7 @@ function materializeApplySource(
       ) {
         targetMaterializationFailure(
           'worldbook',
+          'source-marker-worldbook-uncovered',
           'Plan source does not cover every Workshop marker Worldbook entry',
         );
       }
@@ -1618,7 +1698,9 @@ function materializeApplyTarget(
         ) {
           targetMaterializationFailure(
             'regexes',
+            'preserved-regex-unavailable',
             'Preserved target Regex is unavailable from source',
+            { packageId: pkg.release.packageId, entryId: entry.entryId },
           );
         }
         if (
@@ -1632,7 +1714,9 @@ function materializeApplyTarget(
         ) {
           targetMaterializationFailure(
             'regexes',
+            'preserved-regex-ledger-mismatch',
             'Preserved target Regex is not the captured ledger Regex',
+            { packageId: pkg.release.packageId, entryId: entry.entryId },
           );
         }
         if (signed !== undefined && signed.kind !== 'regex') {
@@ -1650,7 +1734,9 @@ function materializeApplyTarget(
             )
           : targetMaterializationFailure(
               'regexes',
+              'target-regex-id-unavailable',
               'Target Regex identity is unavailable',
+              { packageId: pkg.release.packageId, entryId: entry.entryId },
             ));
         const target = entry.body.mode === 'preserve-current'
           ? workshopTavernObservedRegexSchemaV1.parse({
@@ -1668,7 +1754,9 @@ function materializeApplyTarget(
               })
             : targetMaterializationFailure(
                 'regexes',
+                'signed-regex-body-unavailable',
                 'Signed target Regex body is unavailable',
+                { packageId: pkg.release.packageId, entryId: entry.entryId },
               );
         const mutation: ResolvedRegexEntry['mutation'] =
           entry.body.mode === 'restore-signed'
@@ -1699,7 +1787,9 @@ function materializeApplyTarget(
       ) {
         targetMaterializationFailure(
           'worldbook',
+          'preserved-worldbook-unavailable',
           'Preserved target Worldbook is unavailable from source',
+          { packageId: pkg.release.packageId, entryId: entry.entryId },
         );
       }
       if (signed !== undefined && signed.kind !== entry.kind) {
@@ -1749,7 +1839,9 @@ function materializeApplyTarget(
             }
           : targetMaterializationFailure(
               'worldbook',
+              'signed-worldbook-body-unavailable',
               'Signed target Worldbook body is unavailable',
+              { packageId: pkg.release.packageId, entryId: entry.entryId },
             );
       const managedTarget = {
         ...target,
@@ -1785,7 +1877,9 @@ function materializeApplyTarget(
     ) {
       targetMaterializationFailure(
         'regexes',
+        'target-regex-id-duplicate',
         'Target Regex identity is duplicated',
+        { packageId: target.identity.packageId, entryId: target.identity.entryId },
       );
     }
     desiredRegexIds.add(target.regex.id);
@@ -1801,7 +1895,9 @@ function materializeApplyTarget(
     ) {
       targetMaterializationFailure(
         'regexes',
+        'target-regex-local-collision',
         'Target Regex collides with local content',
+        { packageId: target.identity.packageId, entryId: target.identity.entryId },
       );
     }
   }
@@ -1824,6 +1920,7 @@ function nextFreeUid(used: Set<number>): number {
   }
   return targetMaterializationFailure(
     'worldbook',
+    'worldbook-uid-exhausted',
     'Managed Worldbook has no available entry UID',
   );
 }
@@ -2039,6 +2136,7 @@ function buildTargetState(
   if (!parsedBindings.success) {
     targetMaterializationFailure(
       'worldbook-bindings',
+      'target-bindings-not-writable',
       'Target character Worldbook bindings cannot be written exactly',
     );
   }
@@ -2372,6 +2470,7 @@ function assertFinalReadbackMatchesTarget(
   if (finalCapture.characterId !== prepared.targetState.characterId) {
     throw new WorkshopTavernApplyReadbackMismatchError(
       'character-id',
+      'readback-mismatch',
       'Final installation verification failed at slot character-id',
     );
   }
@@ -2383,6 +2482,7 @@ function assertFinalReadbackMatchesTarget(
       const message = error instanceof Error ? error.message : String(error);
       throw new WorkshopTavernApplyReadbackMismatchError(
         slot,
+        'readback-unreadable',
         `Final installation readback failed while reading slot ${slot}: ${message}`,
         { cause: error },
       );
@@ -2404,6 +2504,7 @@ function assertFinalReadbackMatchesTarget(
       const location = first === undefined ? '' : ` (first difference at ${first.path})`;
       throw new WorkshopTavernApplyReadbackMismatchError(
         slot,
+        comparisonFailed ? 'readback-uncomparable' : 'readback-mismatch',
         comparisonFailed
           ? `Final installation verification could not compare slot ${slot}${location}`
           : `Final installation verification failed at slot ${slot}${location}`,
@@ -3235,7 +3336,7 @@ export class WorkshopTavernController {
     emit: Emit,
     message: HostMessageBody,
   ): void {
-    emit(workshopTavernHostMessageDataSchemaV2.parse({
+    emit(workshopTavernHostMessageDataSchemaV3.parse({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId: this.#channelId,
       sessionNonce: this.#sessionNonce,

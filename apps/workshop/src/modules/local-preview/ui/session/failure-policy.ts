@@ -5,6 +5,9 @@ import {
   type LocalSnapshotResourceViolation,
   type WorkshopPreviewImportStage,
 } from '@/modules/local-preview/domain/errors';
+import {
+  workshopTavernApplyPlanErrorCodeV1,
+} from '@/modules/local-preview/domain/tavern-apply-rejection';
 
 import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
 
@@ -484,7 +487,7 @@ export function classifyWorkshopPreviewFailure(
           category: 'internal',
         })
         : WORKSHOP_PREVIEW_UI_ERRORS.tavernPlanInvalid,
-      `WORKSHOP_TAVERN_APPLY_PLAN_${reason.toUpperCase().replaceAll('-', '_')}`,
+      workshopTavernApplyPlanErrorCodeV1(reason),
       { target: 'action' },
     );
   }

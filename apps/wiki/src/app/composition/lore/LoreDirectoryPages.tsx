@@ -3,7 +3,7 @@
 import { messages } from '@/app/composition/lore/messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
-import { PillButton } from '@/shared/ui/PillButton';
+import { Button } from '@daoyuan/ui/button';
 import type { Route } from 'next';
 
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
@@ -215,7 +215,7 @@ export function LoreSearchResultsPage({
             ? t('reloadLoreSearch')
             : t('searchPageMismatch')}
           action={(
-            <PillButton
+            <Button
               type="button"
               variant="outline"
               size="sm"
@@ -225,7 +225,7 @@ export function LoreSearchResultsPage({
               {errorRecoverable
                 ? isRetrying ? t('retrying') : t('reload')
                 : t('refreshPage')}
-            </PillButton>
+            </Button>
           )}
         />
       ) : entries.length > 0 ? (
