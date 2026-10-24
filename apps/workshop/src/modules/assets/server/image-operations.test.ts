@@ -29,6 +29,7 @@ import {
   createWorkshopImageNormalizationOperations,
   type WorkshopImageNormalizer,
   type WorkshopImageSourceOpener,
+  type WorkshopImageSupersededFailureReporter,
 } from './normalization-operations';
 import type {
   NormalizeImageAdmission,
@@ -137,7 +138,9 @@ function normalizationHarness(overrides: Readonly<{
   >>[0]['normalizeImage'];
   deferCleanupOutbox?: (outboxId: string) => void;
   now?: () => Date;
+  reportSupersededFailure?: WorkshopImageSupersededFailureReporter;
 }> = {}) {
+  const stages: string[] = [];
   const persistence: WorkshopImageNormalizationPersistence<typeof transaction> = {
     authorizeNormalization: vi.fn(async () => ({ ok: true, value: admission } as const)),
     rejectNormalization: vi.fn(async () => ({
@@ -174,6 +177,7 @@ function normalizationHarness(overrides: Readonly<{
   return {
     persistence,
     privateStore,
+    stages,
     operations: createWorkshopImageNormalizationOperations({
       persistence,
       requestIdentity: mutationIdentity(),
@@ -186,9 +190,87 @@ function normalizationHarness(overrides: Readonly<{
       generateId: () => '019b1022-8a8e-7a86-96e8-3d458ac37209',
       now: overrides.now ?? (() => new Date('2029-01-01T00:00:00.000Z')),
       deferCleanupOutbox: overrides.deferCleanupOutbox,
+      runStage: (stage, operation) => {
+        stages.push(stage);
+        return operation();
+      },
+      reportSupersededFailure: overrides.reportSupersededFailure,
     }),
   };
 }
+
+describe('Workshop image normalization diagnostics', () => {
+  it('names each lifecycle stage of a successful normalization in order', async () => {
+    const harness = normalizationHarness();
+
+    await harness.operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1)));
+
+    expect(harness.stages).toEqual([
+      'image_admission',
+      'image_source_read',
+      'image_claim',
+      'image_normalize',
+      'image_canonical_plan',
+      'image_canonical_write',
+      'image_finalize',
+    ]);
+  });
+
+  it('keeps a normalization failure when recording that failure also fails', async () => {
+    const reportSupersededFailure = vi.fn<WorkshopImageSupersededFailureReporter>();
+    const settlementError = new Error('database unavailable while recording failure');
+    const providerError = new Error('provider transform failed');
+    const harness = normalizationHarness({
+      normalizeImage: async () => { throw providerError; },
+      persistence: { failNormalization: vi.fn(async () => { throw settlementError; }) },
+      reportSupersededFailure,
+    });
+
+    await expect(harness.operations.normalizeUpload(
+      request, normalizeCommand, sourceOf(Uint8Array.of(1)),
+    )).rejects.toBe(settlementError);
+
+    expect(reportSupersededFailure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ code: 'NORMALIZATION_FAILED', cause: providerError }),
+      'image_failure_settlement',
+      request,
+    );
+    expect(harness.stages.slice(-1)).toEqual(['image_failure_settlement']);
+  });
+
+  it('keeps a rejected source when terminalizing its intent fails', async () => {
+    const reportSupersededFailure = vi.fn<WorkshopImageSupersededFailureReporter>();
+    const settlementError = new Error('database unavailable while rejecting intent');
+    const harness = normalizationHarness({
+      persistence: { rejectNormalization: vi.fn(async () => { throw settlementError; }) },
+      reportSupersededFailure,
+    });
+
+    await expect(harness.operations.normalizeUpload(request, normalizeCommand, () => ({
+      byteLength: 1, mediaType: 'image/jpeg', readBytes: async () => Uint8Array.of(1),
+    }))).rejects.toBe(settlementError);
+
+    expect(reportSupersededFailure).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ code: 'SOURCE_MEDIA_TYPE_MISMATCH' }),
+      'image_intent_rejection',
+      request,
+    );
+    expect(harness.persistence.claimNormalization).not.toHaveBeenCalled();
+  });
+
+  it('does not report a superseded failure when settlement succeeds', async () => {
+    const reportSupersededFailure = vi.fn<WorkshopImageSupersededFailureReporter>();
+    const harness = normalizationHarness({
+      normalizeImage: async () => { throw new Error('provider transform failed'); },
+      reportSupersededFailure,
+    });
+
+    await expect(harness.operations.normalizeUpload(
+      request, normalizeCommand, sourceOf(Uint8Array.of(1)),
+    )).rejects.toMatchObject({ code: 'NORMALIZATION_FAILED' });
+    expect(reportSupersededFailure).not.toHaveBeenCalled();
+  });
+});
 
 describe('Workshop image normalization admission', () => {
   it('authorizes the current reserved intent before opening its source', async () => {
@@ -963,6 +1045,12 @@ describe('Workshop image maintenance liveness', () => {
     await expect(operations.runGcCleanup(claim.privateObjectId)).resolves.toEqual({
       status: 'retryable',
       retryAt,
+      // DELETE returned, so the unproven step is the HEAD verification.
+      failure: {
+        cause: expect.objectContaining({ message: 'provider down' }),
+        phase: 'blob_delete_verify',
+        deleteAttempt: 1,
+      },
     });
     expect(failPrivateImageGc).toHaveBeenCalledWith(transaction, expect.objectContaining({
       privateObjectId: claim.privateObjectId,
