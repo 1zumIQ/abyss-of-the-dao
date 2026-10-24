@@ -363,6 +363,21 @@ describe('safe Workshop migration runner', () => {
     expect(session.journal).toHaveLength(plan.length);
   });
 
+  it('keeps a failed run\'s progress when connection cleanup also fails', async () => {
+    const session = new FakeMigrationSession();
+    session.failStatement = 'SELECT migration_two';
+    const failure = await runWorkshopMigrations(session, { expectedDatabaseName: 'workshop_preview', plan })
+      .catch((error: unknown) => error);
+    const cleanup = new AggregateError([failure, Object.assign(new Error('pool end failed'), { code: 'ECONNRESET' })], 'POSTGRES_POOL_SESSION_CLEANUP_FAILED');
+
+    const report = formatWorkshopMigrationFailure('preview', cleanup);
+    expect(report).toContain('Workshop migration failed: migration-execution-failed: migration integrity did not commit');
+    expect(report).toContain(`committed in this run: 1 (${plan[0]!.tag})`);
+    expect(report).toContain('integrity: not committed');
+    expect(report).toContain('afterwards: connection cleanup failed: Error [ECONNRESET]');
+    expect(report).not.toContain('pool end failed');
+  });
+
   it('keeps a completed run when only connection cleanup fails', () => {
     const cleanup = new AggregateError([new Error('pool end failed')], 'POSTGRES_POOL_SESSION_CLEANUP_FAILED');
     const report = formatWorkshopMigrationFailure('production', cleanup, { applied: ['integrity'], alreadyAppliedCount: 1 });
