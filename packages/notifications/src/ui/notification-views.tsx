@@ -601,6 +601,8 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
   const attempted = useRef(new Set<string>());
   const [readFailed, setReadFailed] = useState(false);
   const [voteError, setVoteError] = useState<unknown>();
+  // Remounts the polls so drafts match the saved choices the recovery read returned.
+  const [pollRecovery, setPollRecovery] = useState(0);
   const closed = useClosedDeadline(item.closesAt);
 
   async function acknowledgeDisplayed() {
@@ -630,6 +632,8 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
       await client.vote(item.id, command);
     } catch (error) {
       setVoteError(error);
+      // The hook has reread the poll; an unchanged reply must still replace the draft.
+      if (notificationWriteOutcome(error) === 'unconfirmed') setPollRecovery((count) => count + 1);
       throw error;
     }
   }
@@ -665,7 +669,7 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
       ) : null}
       {item.polls.map((poll) => (
         <Poll
-          key={`${poll.id}:${item.contentRevision}:${poll.selectedOptionIds.join(',')}`}
+          key={`${poll.id}:${item.contentRevision}:${poll.selectedOptionIds.join(',')}:${pollRecovery}`}
           poll={poll}
           closed={closed || item.currentStage === 2}
           contentRevision={item.contentRevision}
