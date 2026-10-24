@@ -452,10 +452,10 @@ export class NotificationActor extends NotificationSocketActor {
       }
       const notification = this.owner()?.notification;
       if (!notification || notification.contentRevision !== revision) return;
-      this.changed();
       // A failed cross-Actor deadline dispatch is retried by the platform's
       // bounded Alarm retries. Server-time read stages never depend on delivery.
       phase = 'deadline_signal';
+      this.changed();
       await this.signalAudience(notification);
       phase = 'deadline_schedule';
       await this.scheduleDeadline(revision);
