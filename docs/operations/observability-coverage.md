@@ -28,7 +28,7 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 | Notification administration | `api/admin/notifications` → `modules/notifications` → Wiki DO RPC | Native cross-script RPC spans | `notifications_<op>`, classification/flags, original RPC exception as `cause`, `X-Workshop-Failure-Id` | — |
 | Readiness | `api/readyz/*` | probe phases | `boundary: readiness` | — |
 | Unhandled render/route errors | vinext `onRequestError` | — | `handle_next_request` + Sentry exception | — |
-| Browser mutation actions (administration, review decision, publication retry, authoring, notification administration) | `sendWorkshopMutation` or the authoring request client → action UI | Failure stage (`not-sent`, `transport`, `response`, `rejected`, `result`) | Localized en/zh copy keeps unknown outcomes unconfirmed; copyable diagnostics carry `X-Workshop-Failure-Id`, code, HTTP status and outcome (`rejected`, `not_sent`, `unconfirmed`); transport/5xx/unknown outcomes reuse the consented browser reporter. Authoring actions (draft saves and structural edits, package create/delete, next version and revision, image upload and attach, Tavern JSON import) derive the same stage and outcome through `WorkshopMutationFailureFacts`, keep their own en/zh sentences for each shared failure class, name the failed upload request (`begin_`, `normalize_` or `attach_image_upload`) and report a committed action whose refresh failed as `committed`. Notification administration errors are `WorkshopMutationError`s: publish, edit and delete name their operation, a write that may have completed is `unconfirmed`, and `DISCOVERY_UPDATE_FAILED` after a committed write is `partial` with its own en/zh copy; list and read failures carry no outcome | Local Preview actions keep their own presenters; the Entry image picker's compact add tile shows the message without a disclosure |
+| Browser mutation actions (administration, review decision, publication retry, authoring, notification administration) | `sendWorkshopMutation` or the authoring request client → action UI | Failure stage (`not-sent`, `transport`, `response`, `rejected`, `result`) | Localized en/zh copy keeps unknown outcomes unconfirmed; copyable diagnostics carry `X-Workshop-Failure-Id`, code, HTTP status and outcome (`rejected`, `not_sent`, `unconfirmed`); transport/5xx/unknown outcomes reuse the consented browser reporter. Authoring actions (draft saves and structural edits, package create/delete, next version and revision, image upload and attach, Tavern JSON import) derive the same stage and outcome through `WorkshopMutationFailureFacts`, keep their own en/zh sentences for each shared failure class, name the failed upload request (`begin_`, `normalize_` or `attach_image_upload`) and report a committed action whose refresh failed as `committed`. Notification administration errors are `WorkshopMutationError`s: publish, edit and delete name their operation, a write that may have completed is `unconfirmed`, and `DISCOVERY_UPDATE_FAILED` after a committed write is `partial` with its own en/zh copy; list and read failures carry no outcome | Local Preview actions keep their own presenters, which copy the reason, subject and evidence their notice states (see Browser and Tavern). The Entry image picker's add tile offers only the copy action in its bubble, not the collapsed report |
 
 ## Wiki (Worker `daoyuan-wiki[-preview]`)
 
@@ -134,6 +134,26 @@ identity focus, which stay in the Tavern event correlated by
 | Term Widget embed frame (`dao-modal-frame`) | The fallback states a localized en/zh reason in its `role="status"` region: untrusted or missing source, browser load error, an `error` the page reported, no response in time, or undecodable messages from the trusted frame. Undecodable messages do not fail the frame; they explain a later timeout. Load, page and timeout fallbacks write their evidence (target, whether `load` fired, timeout, the page's reported message and path, the undecodable envelope's version and type, never its payload) to the console | None | No public event carries this evidence. A timeout cannot tell a network or CSP failure from a page that arrived without answering. Source rejections stay off the console as integration errors |
 | Term Widget term index | A rejected `install()` keeps `stage` (`fetch`, `timeout`, `http-status`, `json`, `schema`), `url`, `httpStatus` and the original `cause`; Preview diagnostics copy the message with a bounded cause chain | None | `autoInstall()` (the public loader path) still resolves `undefined` and logs only with `debug`, so a Production page without the Preview diagnostics keeps no evidence of a failed index load. The Preview panel probes the index separately and does not receive the runtime's own failure |
 | Tavern external Auth host bridge | A host opener that throws for the external Auth or Workshop recovery URL is logged to the local console | None | The iframe receives no reason and still shows its bounded retryable timeout; a blocked `window.open` that returns `null` is not detected |
+
+#### Browser and Script failure audit
+
+A pass over the surfaces in #167 against its acceptance requirements, beyond
+the rows above:
+
+| Surface | Outcome |
+| --- | --- |
+| Workshop and Wiki route and root error screens | One shared `@daoyuan/ui/route-error` screen (#68): reason copy, retry, diagnostics with the reported failure ID and operation, and an upload switch whose outcome reports the delivery evidence (`sent`, `recorded`, `failed`, `unavailable`, `unconfirmed`) rather than an SDK event ID. Local diagnostics stay available with reporting off |
+| Wiki character modal static assets | The failure panel names the reason its error establishes: lost connection, a version that moved or no longer matches (reload), an unreadable response, or a server failure. Its copy action carries the same diagnostic ID as the `catalog_asset_read` report, with resource, version, reason and HTTP status, never the response body |
+| Wiki catalog, gallery and search data reads | Failures are reported as `catalog_data_read` with path and identity; gallery and search state views keep their localized retry copy without a copy action |
+| Local Preview | Failure notices, the preflight overlay and copied reports share one disposition (code, reason, subject, bounded evidence, outcome); see Browser and Tavern |
+| Browser DPoP state | Current-only by design: unreadable or old IndexedDB state becomes a new anonymous generation and asks for sign-in again; no user content is held there |
+| Character Creator, Widgets, notification center, favorites, Applause | See the rows above |
+
+Remaining uncertainty is stated rather than inferred: an iframe timeout cannot
+tell a network or CSP failure from a page that never answered; the Creator build
+ID identifies the Regex artifact, not the package release; a v7 Scripts host
+reports newer Tavern evidence as unavailable; and a host opener that returns
+normally is not proof that the system browser opened.
 
 ## Investigation queries
 

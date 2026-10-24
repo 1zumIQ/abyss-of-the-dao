@@ -1038,6 +1038,9 @@
 }
 
 .c-entries-picker__error--bubble {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
   inset-inline: auto;
   bottom: auto;
   top: calc(100% + var(--space-2));
@@ -1048,6 +1051,10 @@
   background: var(--panel-raised);
   box-shadow: var(--shadow-md);
   white-space: normal;
+}
+
+.c-entries-picker__error-text {
+  margin: 0;
 }
 
 .c-entries-picker__library-head {

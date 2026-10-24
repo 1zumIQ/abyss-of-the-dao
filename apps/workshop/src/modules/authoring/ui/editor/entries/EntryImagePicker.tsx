@@ -76,6 +76,9 @@ export function EntryImagePicker({
   const [dropPending, setDropPending] = useState(false);
   const [dropProgress, setDropProgress] = useState<number | null>(null);
   const [dropError, setDropError] = useState<FailureMessage | null>(null);
+  const dropErrorDetails = dropError !== null && 'error' in dropError
+    ? workshopAuthoringFailureDetails(dropError.error, imageUploadFailureStep(dropError.error) ?? 'attach_image')
+    : null;
   const renderedDropError = dropError === null
     ? null
     : 'messageKey' in dropError
@@ -294,19 +297,19 @@ export function EntryImagePicker({
           {dropStatusLabel}
         </span>
       ) : null}
-      {dropError ? (
-        <p
-          className={`c-entries-picker__error${variant === 'add-tile' ? ' c-entries-picker__error--bubble' : ''}`}
-          role="alert"
-        >
+      {dropError && variant === 'add-tile' ? (
+        // The add tile has room only for a bubble; it keeps the same copyable report.
+        <div className="c-entries-picker__error c-entries-picker__error--bubble" role="alert">
+          <p className="c-entries-picker__error-text">{renderedDropError}</p>
+          {dropErrorDetails ? <FailureDetails {...dropErrorDetails} compact /> : null}
+        </div>
+      ) : null}
+      {dropError && variant !== 'add-tile' ? (
+        <p className="c-entries-picker__error" role="alert">
           {renderedDropError}
         </p>
       ) : null}
-      {/* The add tile shows a compact bubble; its diagnostics stay in the editor variant. */}
-      {dropError && 'error' in dropError && variant !== 'add-tile' ? (() => {
-        const details = workshopAuthoringFailureDetails(dropError.error, imageUploadFailureStep(dropError.error) ?? 'attach_image');
-        return details ? <FailureDetails {...details} /> : null;
-      })() : null}
+      {dropErrorDetails && variant !== 'add-tile' ? <FailureDetails {...dropErrorDetails} /> : null}
       <WorkshopModal open={open} onOpenChange={handleOpenChange}>
         <WorkshopModalContent
           showCloseButton={!uploading}
