@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process';
 import { readFile, stat } from 'node:fs/promises';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import { parse as parseJsonc } from 'jsonc-parser';
 import { z } from 'zod';
 
@@ -103,8 +104,8 @@ async function assertCheckIpWorkersBuildArtifact(): Promise<void> {
   const [main, assets] = await Promise.all([
     stat(resolveCheckIpWorkersBuildArtifactPath(config.main, 'server')),
     stat(resolveCheckIpWorkersBuildArtifactPath(config.assets.directory, 'dist')),
-  ]).catch(() => {
-    throw new Error('Generated Check IP Workers Builds artifact is unavailable');
+  ]).catch((cause: unknown) => {
+    throw new Error('Generated Check IP Workers Builds artifact is unavailable', { cause });
   });
   if (!main.isFile() || !assets.isDirectory()) {
     throw new Error('Generated Check IP Workers Builds artifact is unavailable');
@@ -125,11 +126,16 @@ async function runCommand(
     });
     child.once('error', reject);
     child.once('exit', (code, signal) => {
-      if (code === 0) resolvePromise();
-      else reject(new Error(
+      if (code === 0) {
+        resolvePromise();
+        return;
+      }
+      // Name the step; its own output was already inherited.
+      const step = [basename(command), arguments_[0]].filter(Boolean).join(' ');
+      reject(new Error(
         signal
-          ? `Check IP Workers Build terminated by ${signal}`
-          : `Check IP Workers Build failed with exit code ${code ?? 'unknown'}`,
+          ? `Check IP Workers Build step ${step} terminated by ${signal}`
+          : `Check IP Workers Build step ${step} failed with exit code ${code ?? 'unknown'}`,
       ));
     });
   });
@@ -195,7 +201,7 @@ async function main(): Promise<void> {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   void main().catch((error: unknown) => {
-    console.error(error instanceof Error ? error.message : 'Check IP Workers Build failed');
+    console.error(formatCliFailure(error, 'Check IP Workers Build failed'));
     process.exitCode = 1;
   });
 }
