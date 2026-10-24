@@ -52,6 +52,62 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(page.getByRole('menuitem', { name: 'Delete work' })).toBeVisible();
   });
 
+  test(`dashboard separates departing visuals from current results (${reducedMotion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.goto(fixture.origin);
+    const headings = page.getByRole('heading', { level: 3 });
+    const visualHeadings = page.getByRole('heading', { level: 3, includeHidden: true });
+    const search = page.getByRole('searchbox', { name: 'Search works' });
+    await expect(headings).toHaveText(['Zinnia', 'Aster', 'Birch']);
+
+    // Hold the browser timeline so an exit cannot finish before its visible phase is checked.
+    const timeline = await page.context().newCDPSession(page);
+    await timeline.send('Animation.enable');
+    await timeline.send('Animation.setPlaybackRate', { playbackRate: 0 });
+    await search.fill('Aster');
+    await expect(headings).toHaveText(['Aster']);
+    await expect(search).toHaveValue('Aster');
+    await expect(search).toBeFocused();
+    const departed = page.getByRole('heading', { name: 'Zinnia', exact: true, includeHidden: true });
+    if (reducedMotion === 'reduce') await expect(departed).toHaveCount(0);
+    else await expect(departed).toBeVisible();
+    await timeline.send('Animation.setPlaybackRate', { playbackRate: 1 });
+    await expect(departed).toHaveCount(0);
+
+    await timeline.send('Animation.setPlaybackRate', { playbackRate: 0 });
+    await search.fill('missing');
+    await expect(headings).toHaveCount(0);
+    await expect(page.getByText('No matching works', { exact: true })).toBeVisible();
+    const lastWork = page.getByRole('heading', { name: 'Aster', exact: true, includeHidden: true });
+    if (reducedMotion === 'reduce') await expect(lastWork).toHaveCount(0);
+    else await expect(lastWork).toBeVisible();
+    await search.fill('');
+    await expect(headings).toHaveText(['Zinnia', 'Aster', 'Birch']);
+    await expect(visualHeadings).toHaveText(['Zinnia', 'Aster', 'Birch']);
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue('');
+    await timeline.send('Animation.setPlaybackRate', { playbackRate: 1 });
+
+    await page.getByRole('button', { name: /^Filters and sorting/ }).click();
+    await page.getByRole('menu').evaluate(async (menu) => {
+      await Promise.all(menu.getAnimations().map((animation) => animation.finished));
+    });
+    const allTypes = page.getByRole('menuitemradio', { name: 'All types', exact: true });
+    const allTypesBounds = await allTypes.boundingBox();
+    if (!allTypesBounds) throw new Error('The type filter has no visible bounds');
+    await timeline.send('Animation.setPlaybackRate', { playbackRate: 0 });
+    await page.getByRole('menuitemradio', { name: 'Official DLC', exact: true }).click();
+    await expect(page.getByRole('menuitemradio', { name: 'Official DLC', exact: true })).toBeChecked();
+    // Raw input keeps the second filter change inside the held exit phase.
+    await page.mouse.click(allTypesBounds.x + allTypesBounds.width / 2, allTypesBounds.y + allTypesBounds.height / 2);
+    await expect(allTypes).toBeChecked();
+    await expect(visualHeadings).toHaveText(['Zinnia', 'Aster', 'Birch']);
+    await timeline.send('Animation.setPlaybackRate', { playbackRate: 1 });
+    await page.getByRole('menuitem', { name: 'Done', exact: true }).click();
+    await expect(headings).toHaveText(['Zinnia', 'Aster', 'Birch']);
+    await timeline.detach();
+  });
+
   test(`lightbox handles rapid reversal and closing mid-transition (${reducedMotion})`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion });
     await page.goto(`${fixture.origin}/?lightbox`);

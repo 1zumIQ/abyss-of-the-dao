@@ -77,8 +77,10 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
   const [typeFilter, setTypeFilter] = useState<DashboardTypeFilter>('all');
   const [sort, setSort] = useState<DashboardSort>('updated');
   const tableRef = useRef<HTMLDivElement>(null);
+  const exitLayerRef = useRef<HTMLDivElement>(null);
   const previousFrames = useRef<Map<string | HTMLElement, GridFrame> | null>(null);
   const motions = useRef(new Map<HTMLElement, GridMotion>());
+  const exits = useRef(new Set<Animation>());
 
   const visiblePackages = useMemo(() => {
     const statFilter = getDashboardStatItems(locale).find((item) => item.key === activeStat) ?? null;
@@ -115,9 +117,44 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
   // Animate live rows so the filter menu and search stay interactive above them.
   useLayoutEffect(() => {
     const table = tableRef.current;
-    if (!table) return;
+    const exitLayer = exitLayerRef.current;
+    const departing = exits.current;
+    for (const animation of departing) animation.cancel();
+    departing.clear();
+    if (!table || !exitLayer) {
+      previousFrames.current = null;
+      return;
+    }
+    exitLayer.replaceChildren();
+    table.style.minHeight = '';
     const rows = Array.from(table.querySelectorAll<HTMLElement>(':scope > .c-dashboard-row, :scope > .c-empty'));
     if (previousFrames.current && window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      // React removes actions immediately; only inert pictures remain for the exit.
+      for (const [element, frame] of previousFrames.current) {
+        if (typeof element === 'string' || rows.includes(element)) continue;
+        const snapshot = element.cloneNode(true) as HTMLElement;
+        snapshot.removeAttribute('id');
+        for (const node of snapshot.querySelectorAll('[id]')) node.removeAttribute('id');
+        Object.assign(snapshot.style, {
+          position: 'absolute',
+          left: `${frame.x}px`,
+          top: `${frame.y}px`,
+          width: `${frame.width}px`,
+          height: `${frame.height}px`,
+        });
+        exitLayer.appendChild(snapshot);
+        const animation = snapshot.animate({ opacity: [1, 0] }, { duration: 160, fill: 'forwards' });
+        departing.add(animation);
+        void animation.finished.then(() => {
+          snapshot.remove();
+          departing.delete(animation);
+          if (departing.size === 0) table.style.minHeight = '';
+        }).catch(() => undefined);
+      }
+      if (departing.size > 0) {
+        // The workspace clips overflow, so retain room for the departing rows.
+        table.style.minHeight = `${Math.max(...Array.from(previousFrames.current.values(), (frame) => frame.y + frame.height))}px`;
+      }
       animateGridFrames(table, rows.map((element) => ({
         element,
         x: element.offsetLeft,
@@ -132,9 +169,12 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
 
   useEffect(() => {
     const running = motions.current;
+    const departing = exits.current;
     return () => {
       for (const motion of running.values()) motion.animation.cancel();
       running.clear();
+      for (const animation of departing) animation.cancel();
+      departing.clear();
     };
   }, []);
 
@@ -277,6 +317,7 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
             {visiblePackages.map((item) => (
               <PackageRow actionsDisabled={actionsDisabled} item={item} key={item.packageRecordId} />
             ))}
+            <div className="c-dashboard-table__exits" ref={exitLayerRef} aria-hidden="true" inert />
           </div>
         </section>
       )}
