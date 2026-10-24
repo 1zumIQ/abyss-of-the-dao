@@ -1,4 +1,4 @@
-import { devices, expect, test, type Locator, type Page } from '@playwright/test';
+import { devices, expect, test, type Locator, type Page, type Route } from '@playwright/test';
 
 import {
   compileWorkshopStyles,
@@ -261,3 +261,54 @@ test('the legend and minimap stay readable by expanding one at a time at 800×80
   await expect(minimap).toBeHidden();
   await expect(page.getByText('Minimap', { exact: true })).toBeVisible();
 });
+
+for (const width of [800, 1280]) {
+  test(`preview selection settles after delayed details and failure at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    const pending: Route[] = [];
+    await page.route('**/fixture/node-detail?*', (route) => { pending.push(route); });
+    await page.goto(`${fixture.origin}/?hold-details`);
+    const archive = page.getByRole('group', { name: 'The mountain archive, Installed', exact: true });
+    const helpers = page.getByRole('group', { name: 'Archive helpers, Installed', exact: true });
+    const archiveInspector = page.getByRole('region', { name: 'The mountain archive', exact: true });
+    const helpersInspector = page.getByRole('region', { name: 'Archive helpers', exact: true });
+    await archive.click();
+    await expect.poll(() => pending.length).toBe(1);
+    await expect(page.getByRole('status').filter({ hasText: 'Loading details' })).toBeVisible();
+    await helpers.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => pending.length).toBe(2);
+    await pending[1]!.fulfill({ status: 200, body: '' });
+    await expect(helpersInspector).toBeVisible();
+    await pending[0]!.fulfill({ status: 200, body: '' });
+    await expect(archiveInspector).toHaveCount(0);
+
+    const graph = page.getByLabel('Local configuration content and dependencies', { exact: true });
+    const bounds = await graph.boundingBox();
+    if (!bounds) throw new Error('Dependency graph is unavailable');
+    await graph.click({ position: { x: 3, y: bounds.height / 2 } });
+    await expect(helpersInspector).toHaveCount(0);
+
+    await archive.click();
+    await expect.poll(() => pending.length).toBe(3);
+    await pending[2]!.fulfill({ status: 503, body: '' });
+    await expect(page.getByRole('alert').filter({ hasText: 'Details temporarily unavailable' })).toBeVisible();
+    await helpers.focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => pending.length).toBe(4);
+    await pending[3]!.fulfill({ status: 200, body: '' });
+    await expect(helpersInspector).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: 'Details temporarily unavailable' })).toHaveCount(0);
+
+    const beforeZoom = await helpers.boundingBox();
+    await page.getByRole('button', { name: 'Zoom in dependency view', exact: true }).click();
+    await expect.poll(async () => (await helpers.boundingBox())?.width ?? 0).toBeGreaterThan(beforeZoom?.width ?? 0);
+    const beforePan = await helpers.boundingBox();
+    await page.mouse.move(bounds.x + 3, bounds.y + bounds.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(bounds.x + 43, bounds.y + bounds.height / 2, { steps: 4 });
+    await page.mouse.up();
+    await expect.poll(async () => (await helpers.boundingBox())?.x ?? 0).toBeGreaterThan(beforePan?.x ?? 0);
+    await expect(helpersInspector).toBeVisible();
+  });
+}

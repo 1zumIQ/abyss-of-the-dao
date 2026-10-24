@@ -101,6 +101,12 @@
 }
 
 /* Source and preview. */
+::view-transition-group(.readme-view),
+::view-transition-old(.readme-view),
+::view-transition-new(.readme-view) {
+  animation-duration: 180ms;
+}
+
 .c-readme__source {
   --text-code-editor-min-height: min(54rem, calc(100dvh - 18rem));
   --text-code-editor-max-height: none;
