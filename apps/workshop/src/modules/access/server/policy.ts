@@ -13,7 +13,7 @@ import {
 import type {
   WorkshopAccessFlagProvider,
 } from './provider';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { reportWorkshopFailureId } from '@/platform/observability/server/reporter';
 
 export type WorkshopAccessResult =
   | Readonly<{
@@ -25,6 +25,8 @@ export type WorkshopAccessResult =
   | Readonly<{
       kind: 'unavailable';
       reason: 'deployment-environment' | 'session' | 'flags';
+      /** The reported failure, when a reporter produced one, for the 503 header. */
+      failureId?: string;
     }>;
 
 type WorkshopAccessDependencies = Readonly<{
@@ -43,12 +45,17 @@ function unavailable(
   reason: Extract<WorkshopAccessResult, { kind: 'unavailable' }>['reason'],
   cause?: unknown,
 ): WorkshopAccessResult {
-  reportWorkshopFailure(new Error('Workshop access check failed', cause === undefined ? undefined : { cause }), {
-    boundary: 'http', subsystem: 'identity', operation: 'check_workshop_access',
-    httpStatus: 503, routeType: 'proxy', retryable: true,
-    errorProjection: { kind: 'WorkshopAccessUnavailable', reason },
-  });
-  return Object.freeze({ kind: 'unavailable', reason });
+  const failureId = reportWorkshopFailureId(
+    new Error('Workshop access check failed', cause === undefined ? undefined : { cause }),
+    {
+      boundary: 'http', subsystem: 'identity', operation: 'check_workshop_access',
+      httpStatus: 503, routeType: 'proxy', retryable: true,
+      errorProjection: { kind: 'WorkshopAccessUnavailable', reason },
+    },
+  );
+  return Object.freeze(failureId === undefined
+    ? { kind: 'unavailable', reason }
+    : { kind: 'unavailable', reason, failureId });
 }
 
 export function createWorkshopAccessPolicy(
