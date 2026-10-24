@@ -62,8 +62,23 @@ function bounded(text: string): string {
   return line.length > MAX_LINE ? `${line.slice(0, MAX_LINE)}… (${line.length} characters)` : line;
 }
 
+type ErrorLike = { name: string; message: string; cause?: unknown; issues?: unknown };
+/**
+ * Errors from the Tavern window (its storage, helpers) belong to another realm
+ * and fail this iframe's `instanceof Error`, so inspect their shape instead.
+ */
+function isErrorLike(value: unknown): value is ErrorLike {
+  if (value instanceof Error) return true;
+  if (typeof value !== 'object' || value === null) return false;
+  const tag = Object.prototype.toString.call(value);
+  return (tag === '[object Error]' || tag === '[object DOMException]'
+    || (typeof (value as { stack?: unknown }).stack === 'string'))
+    && typeof (value as { name?: unknown }).name === 'string'
+    && typeof (value as { message?: unknown }).message === 'string';
+}
+
 function describe(value: unknown): string {
-  if (value instanceof Error) {
+  if (isErrorLike(value)) {
     const issues = (value as { issues?: unknown }).issues;
     if (value.name === 'ZodError' && Array.isArray(issues)) {
       const listed = issues.slice(0, 5).map((issue: { path?: unknown[]; message?: unknown }) =>
@@ -79,12 +94,12 @@ function describe(value: unknown): string {
 function causeChain(error: unknown): string[] {
   const lines: string[] = [];
   const seen = new Set<unknown>([error]);
-  let current = error instanceof Error ? error.cause : undefined;
+  let current = isErrorLike(error) ? error.cause : undefined;
   while (current !== undefined && lines.length < MAX_CAUSES) {
     if (seen.has(current)) { lines.push('(cyclic cause)'); break; }
     seen.add(current);
     lines.push(describe(current));
-    current = current instanceof Error ? current.cause : undefined;
+    current = isErrorLike(current) ? current.cause : undefined;
   }
   if (current !== undefined && lines.length === MAX_CAUSES) lines.push('(further causes omitted)');
   return lines;
