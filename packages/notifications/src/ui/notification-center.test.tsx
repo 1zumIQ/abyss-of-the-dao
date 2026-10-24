@@ -237,9 +237,10 @@ describe('Notification center', () => {
     await act(() => setClientLocale('en'));
     expect(screen.getByText('Restoring notification…')).toBeTruthy();
     await act(async () => { finishRestore!(); });
-    expect(await screen.findByText(failed ? 'Could not restore this notification.' : 'Notification restored.')).toBeTruthy();
+    // A 503 does not prove the Undo was not saved; the refreshed list decides.
+    expect(await screen.findByText(failed ? 'Restoring this notification could not be confirmed. The list now shows whether it was restored.' : 'Notification restored.')).toBeTruthy();
     await act(() => setClientLocale('zh'));
-    expect(screen.getByText(failed ? '未能恢复此通知。' : '已恢复通知。')).toBeTruthy();
+    expect(screen.getByText(failed ? '未能确认是否已恢复此通知。列表现在显示其实际状态。' : '已恢复通知。')).toBeTruthy();
     expect(screen.queryByText('Restoring notification…')).toBeNull();
   });
 
@@ -278,7 +279,7 @@ describe('Notification center', () => {
     await waitFor(() => expect(finishDismiss).toBeDefined());
     await act(() => finishDismiss?.());
     await screen.findByRole('button', { name: 'Notifications, 1 unread' });
-    expect((await screen.findAllByText(/Could not dismiss/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Hiding this notification could not be confirmed/)).length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'View' })).toBeNull();
     expect(screen.queryByText(item.title)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Notifications, 1 unread' }));
@@ -910,7 +911,12 @@ describe('Notification center', () => {
     await connectFeeds();
     fireEvent.click(screen.getByRole('button', { name: /Notifications/ }));
     const alert = await screen.findByRole('alert');
-    expect(within(alert).getByText('Something went wrong. Try again.')).toBeTruthy();
+    expect(within(alert).getByText('Could not reach notifications. Check your connection and try again.')).toBeTruthy();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    fireEvent.click(within(alert).getByRole('button', { name: 'Copy diagnostics' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Stage: transport')));
+    expect(writeText.mock.calls[0]?.[0]).toContain('Operation: notifications.read_list');
     const retry = within(alert).getByRole('button', { name: 'Try again' });
     available = true;
     fireEvent.click(retry);
