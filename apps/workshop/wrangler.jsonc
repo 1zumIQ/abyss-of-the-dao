@@ -5,7 +5,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "upload_source_maps": true,
   // Registry publication verifies and seals the complete snapshot in one Queue
-  // invocation; each Publication Workflow step has its own invocation budget.
+  // invocation; each Publication Workflow step runs in its own loopback invocation.
   "limits": {
     "cpu_ms": 60000
   },
@@ -34,8 +34,6 @@
   "exports": {
     "default": { "type": "worker", "cache": { "enabled": false } },
     "ResponseStoreBinding": { "type": "worker", "cache": { "enabled": true } },
-    // Publication Workflow steps run here, one invocation and CPU budget per step.
-    "WorkshopPublicationStepEntrypoint": { "type": "worker", "cache": { "enabled": false } },
     "CacheMetadata": { "type": "durable-object", "storage": "sqlite" }
   },
   "durable_objects": {
