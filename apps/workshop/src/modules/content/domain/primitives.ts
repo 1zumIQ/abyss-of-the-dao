@@ -5,6 +5,7 @@ import {
 import { z } from 'zod';
 
 export {
+  WORKSHOP_CONTENT_LIMITS,
   WORKSHOP_CONTENT_NAME_MAX_LENGTH as WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
   workshopNormalizedTextSchema as normalizedTextSchema,
   workshopNormalizedLabelSchema as labelSchema,

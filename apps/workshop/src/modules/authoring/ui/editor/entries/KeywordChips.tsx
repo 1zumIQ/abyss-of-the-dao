@@ -5,6 +5,8 @@ import { messages } from '@/modules/authoring/ui/editor/entries/messages';
 
 import { useState } from 'react';
 
+import { WORKSHOP_CONTENT_LIMITS } from '@/modules/content/domain';
+
 export interface KeywordChipsProps {
   disabled: boolean;
   id: string;
@@ -130,6 +132,7 @@ export function KeywordChips(props: KeywordChipsProps) {
   return (
     <StringChips
       {...props}
+      maxLength={WORKSHOP_CONTENT_LIMITS.keyword}
       countLabel={translateCopy("keywordchips.keywords")}
       itemLabel={translateCopy("keywordchips.keyword")}
       placeholder={translateCopy("keywordchips.pressEnterToAddAKeyword")}
