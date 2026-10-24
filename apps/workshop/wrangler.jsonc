@@ -4,7 +4,8 @@
   "compatibility_date": "2026-10-12",
   "compatibility_flags": ["nodejs_compat"],
   "upload_source_maps": true,
-  // Registry publication verifies and seals the complete snapshot in one Queue invocation.
+  // Registry publication verifies and seals the complete snapshot in one Queue
+  // invocation; each Publication Workflow step runs in its own loopback invocation.
   "limits": {
     "cpu_ms": 60000
   },
