@@ -320,6 +320,17 @@ describe('PackageModerationAction', () => {
     expect(screen.queryByText('Diagnostics')).not.toBeInTheDocument();
   });
 
+  it('keeps the failure details of a state conflict while reloading', async () => {
+    const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+    mocks.sendMutation.mockRejectedValueOnce(new WorkshopMutationError('conflict', 409, 'PACKAGE_STATE_CONFLICT', false, failureId));
+    renderAction();
+    openAndFill();
+    submit();
+    await screen.findByText("The package state changed. Load the latest state and confirm again.");
+    fireEvent.click(screen.getByText('Diagnostics'));
+    expect(screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'))).toHaveTextContent('Error code：PACKAGE_STATE_CONFLICT');
+  });
+
   it('closes and announces a mutation-ID conflict for explicit reconfirmation', async () => {
     mocks.sendMutation.mockRejectedValueOnce(new WorkshopMutationError(
       'conflict',
