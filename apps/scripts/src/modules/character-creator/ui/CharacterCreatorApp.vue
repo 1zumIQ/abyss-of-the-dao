@@ -2,7 +2,7 @@
 import { ccText, creatorLocale, changeCreatorLocale, connectCreatorLocale } from '../i18n';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue';
 import type { AtomicField } from '@daoyuan/catalog/opening/directory';
-import type { Fortune, Technique } from '@daoyuan/catalog/opening/contracts';
+import { OPENING_TEXT_MAX_LENGTH, type Fortune, type Technique } from '@daoyuan/catalog/opening/contracts';
 import type { OpeningDraft } from '@daoyuan/catalog/opening/rules';
 import { DEFAULT_OPENING_CORE_VERSION, formatCardCoreVersionLabel } from '@daoyuan/catalog/versioning/cards';
 import { useCharacterCreator, type CharacterCreatorOptions } from '../composables/use-character-creator';
@@ -490,12 +490,12 @@ function switchOpening(kind: 'fixed' | 'generated') {
               <textarea
                 :id="id"
                 :value="draft.opening.kind === 'fixed' ? draft.opening.text : draft.opening.scene"
-                maxlength="16384"
+                :maxlength="OPENING_TEXT_MAX_LENGTH"
                 rows="12"
                 :disabled="!canEdit"
                 @input="edit((next) => { const text = ($event.target as HTMLTextAreaElement).value; next.opening = next.opening.kind === 'fixed' ? { kind: 'fixed', text } : { kind: 'generated', scene: text }; })"
               />
-              <small>{{ draft.opening.kind === 'fixed' ? draft.opening.text.length : draft.opening.scene.length }} / 16384</small>
+              <small>{{ draft.opening.kind === 'fixed' ? draft.opening.text.length : draft.opening.scene.length }} / {{ OPENING_TEXT_MAX_LENGTH }}</small>
             </PresetField>
           </template>
           <OpeningOverview

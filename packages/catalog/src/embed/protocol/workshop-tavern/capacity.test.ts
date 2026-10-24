@@ -7,6 +7,8 @@ import {
   WORKSHOP_TAVERN_READ_LIMITS,
   decodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytesV5,
+  formatWorkshopManagedEntryMarkerV1,
+  parseWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
   projectWorkshopTavernRegexObservableV2,
   projectWorkshopTavernWorldbookObservableV1,
@@ -110,6 +112,55 @@ describe('Tavern observation capacity', () => {
       trimStrings: Array.from({ length: 1_025 }, () => '') }).success).toBe(false);
     expect(workshopTavernObservedRegexSchemaV1.safeParse({ ...regex(),
       trimStrings: ['x'.repeat(16_385)] }).success).toBe(false);
+  });
+
+  it('preserves long extension-managed names through observation and transfer', () => {
+    const metadata = `<!--ACU_SKILL_META_START${JSON.stringify({ skill: '半步超脱', notes: '注'.repeat(1_800) })}ACU_SKILL_META_END-->`;
+    const reported = `人物详情：辟易川${metadata}`;
+    const atLimit = `人物详情：${'名'.repeat(WORKSHOP_TAVERN_READ_LIMITS.name - 5)}`;
+    expect(reported.length).toBeGreaterThan(1_024);
+    const input = snapshot();
+    input.cardName = atLimit;
+    input.worldbookEntries = [reported, atLimit].map((name, index) => ({
+      sourceId: `source_${index.toString().padStart(8, '0')}`, source: 'primary' as const,
+      managed: null, entry: { ...worldbookEntry(), uid: index, name },
+    }));
+    input.regexes = [{ sourceId: 'source_00000002', managed: null,
+      regex: { ...regex(), scriptName: reported } }];
+
+    const decoded = decodeWorkshopTavernSnapshotBytes(encodeWorkshopTavernSnapshotBytesV5(input));
+    expect(decoded.cardName).toBe(atLimit);
+    expect(decoded.worldbookEntries.map(({ entry }) => entry.name)).toEqual([reported, atLimit]);
+    expect(decoded.regexes[0]?.regex.scriptName).toBe(reported);
+    expect(projectWorkshopTavernWorldbookObservableV2({ ...worldbookEntry(), name: reported }))
+      .toEqual(projectWorkshopTavernWorldbookObservableV2(worldbookEntry()));
+  });
+
+  it('rejects observed names above the name limit', () => {
+    const tooLong = 'x'.repeat(WORKSHOP_TAVERN_READ_LIMITS.name + 1);
+    expect(workshopTavernObservedWorldbookEntrySchemaV2.safeParse({ ...worldbookEntry(),
+      name: tooLong }).success).toBe(false);
+    expect(workshopTavernObservedRegexSchemaV1.safeParse({ ...regex(),
+      scriptName: tooLong }).success).toBe(false);
+    expect(workshopTavernSnapshotSchemaV3.safeParse({ ...snapshot(),
+      cardName: tooLong }).success).toBe(false);
+  });
+
+  it('writes every well-formed managed entry marker', () => {
+    const marker = formatWorkshopManagedEntryMarkerV1({
+      title: '题'.repeat(256),
+      packageType: 'mod',
+      packageId: `mod:${'p'.repeat(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier - 4)}`,
+      version: 'v'.repeat(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),
+      artifactSha256Prefix: '0123456789abcdef',
+      entryId: 'e'.repeat(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),
+    });
+    expect(marker.length).toBeGreaterThan(1_024);
+    expect(parseWorkshopManagedEntryMarkerV1(marker)).not.toBeNull();
+    expect(workshopTavernWorldbookEntrySchemaV2.parse({ ...worldbookEntry(), name: marker }).name)
+      .toBe(marker);
+    expect(workshopTavernRegexSchemaV2.parse({ ...regex(), scriptName: marker }).scriptName)
+      .toBe(marker);
   });
 
   it('admits more than 4096 records and enforces one combined 16384 record budget', () => {

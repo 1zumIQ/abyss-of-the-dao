@@ -1,3 +1,4 @@
+import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { describe, expect, it } from 'vitest';
 
 import type { DraftEntryV1 } from '@/modules/content/domain';
@@ -168,7 +169,7 @@ describe('localEntryIssues', () => {
 
   it('keeps incomplete image fields ahead of Tavern projection diagnostics', () => {
     const entry = worldbookEntry({}, {
-      keys: Array.from({ length: 257 }, (_, index) => `key-${index}`),
+      keys: Array.from({ length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 }, (_, index) => `key-${index}`),
     });
     entry.content.images = [{ assetId: null, theme: '', tags: [] }];
 
@@ -202,7 +203,7 @@ describe('localEntryIssues', () => {
     }))).toEqual([]);
 
     expect(localEntryIssues(worldbookEntry({}, {
-      keys: Array.from({ length: 257 }, (_, index) => `key-${index}`),
+      keys: Array.from({ length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 }, (_, index) => `key-${index}`),
     }))).toMatchObject([{
       pointer: '/content/worldbook/keys',
       code: 'worldbook_primary_keywords_out_of_range',

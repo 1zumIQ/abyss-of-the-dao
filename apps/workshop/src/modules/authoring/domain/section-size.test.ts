@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { encodeOpeningPreset, OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/catalog/opening/contracts';
+import { encodeOpeningPreset, OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/catalog/opening/contracts';
 import { getOpeningDirectoryPreset } from '@daoyuan/catalog/opening/directory';
 import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
 
@@ -45,7 +45,7 @@ function createWorldbookEntry() {
 describe('Workshop authoring section size limits', () => {
   it.each(['complete', 'partial'] as const)('admits %s presets at the directory/export limit and rejects one extra byte before saving', (scope) => {
     const values = {
-      protagonist: { name: '林青', appearance: '界'.repeat(8192), identity: '界'.repeat(8192) },
+      protagonist: { name: '林青', appearance: '界'.repeat(OPENING_PARAGRAPH_MAX_LENGTH), identity: '界'.repeat(OPENING_PARAGRAPH_MAX_LENGTH) },
       opening: { kind: 'generated' as const, scene: '"\n\\' },
     };
     const preset = scope === 'complete'

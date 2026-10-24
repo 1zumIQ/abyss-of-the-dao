@@ -107,9 +107,9 @@ describe('Workshop DYM Tavern projection', () => {
 
   it('keeps author checks and installation failures aligned at the resource boundaries', () => {
     const primary = worldbook();
-    primary.keys = ['x'.repeat(4_097)];
+    primary.keys = ['x'.repeat(WORKSHOP_TAVERN_PROTOCOL_LIMITS.keyword + 1)];
     const secondary = worldbook();
-    secondary.secondary_keys = Array.from({ length: 257 }, () => 'keyword');
+    secondary.secondary_keys = Array.from({ length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 }, () => 'keyword');
     const vectorized = worldbook();
     vectorized.extensions.vectorized = true;
     vectorized.secondary_keys = ['filter'];
@@ -117,15 +117,15 @@ describe('Workshop DYM Tavern projection', () => {
     const worldbookProjection = worldbook();
     worldbookProjection.content = 'x'.repeat(WORKSHOP_TAVERN_PROTOCOL_LIMITS.text + 1);
     const trimStrings = regex();
-    trimStrings.trimStrings = ['x'.repeat(4_097)];
+    trimStrings.trimStrings = ['x'.repeat(WORKSHOP_TAVERN_PROTOCOL_LIMITS.keyword + 1)];
     const regexProjection = regex();
     regexProjection.replaceString = 'x'.repeat(WORKSHOP_TAVERN_PROTOCOL_LIMITS.text + 1);
     const primaryCount = worldbook();
-    primaryCount.keys = Array.from({ length: 257 }, (_, index) => `key-${index}`);
+    primaryCount.keys = Array.from({ length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 }, (_, index) => `key-${index}`);
     const secondaryLength = worldbook();
-    secondaryLength.secondary_keys = ['x'.repeat(4_097)];
+    secondaryLength.secondary_keys = ['x'.repeat(WORKSHOP_TAVERN_PROTOCOL_LIMITS.keyword + 1)];
     const trimCount = regex();
-    trimCount.trimStrings = Array.from({ length: 257 }, (_, index) => `trim-${index}`);
+    trimCount.trimStrings = Array.from({ length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 }, (_, index) => `trim-${index}`);
 
     const cases: readonly [WorkshopDymodTavernInstallabilityInput, string, readonly string[]][] = [
       [{ kind: 'worldbook', content: primary }, 'worldbook_primary_keywords_out_of_range', ['keys', '0']],
@@ -300,12 +300,12 @@ describe('Workshop DYM Tavern projection', () => {
   it('accepts exact resource boundaries and current Regex substitution modes', () => {
     const worldbookSource = worldbook();
     worldbookSource.keys = Array.from(
-      { length: 256 },
-      () => 'x'.repeat(4_096),
+      { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords },
+      () => 'x'.repeat(WORKSHOP_TAVERN_PROTOCOL_LIMITS.keyword),
     );
 
     expect(projectWorkshopDymodWorldbookToTavernV2(worldbookSource, marker, true).strategy.keys)
-      .toHaveLength(256);
+      .toHaveLength(WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords);
 
     const regexSource = regex();
     regexSource.substituteRegex = 2;
