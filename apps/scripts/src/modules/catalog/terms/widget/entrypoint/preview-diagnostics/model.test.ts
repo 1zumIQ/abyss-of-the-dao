@@ -93,6 +93,24 @@ describe('preview diagnostics model', () => {
     expect(formatPreviewDiagnosticsReport(snapshot)).toContain('autoInstall failure: Term index request failed with HTTP 503.');
   });
 
+  it('drops a previous autoInstall failure once a new attempt succeeds', () => {
+    document.body.innerHTML = '<main id="chat"></main>';
+    const state = createPreviewDiagnosticsState();
+    Object.assign(state, {
+      loaderStatus: 'complete',
+      runtimeReady: true,
+      index: { status: 'ready', httpStatus: 200, recordCount: 1, appOrigin: 'https://daoyuan.mayuworld.com' },
+    });
+    applyLoaderEvent(state, { type: 'install-failed', error: new Error('Term index request failed with HTTP 503.') });
+
+    applyLoaderEvent(state, { type: 'install-started' });
+    applyLoaderEvent(state, { type: 'install-completed', instance: { id: 'dao-instance', refresh: () => undefined, uninstall: () => undefined } });
+
+    const conclusion = concludePreviewDiagnostics({ state, environment: readPreviewDiagnosticsEnvironment(window) });
+    expect(conclusion.message).not.toContain('autoInstall failed');
+    expect(state.installFailure).toBeUndefined();
+  });
+
   it('keeps a bounded cause chain beside a wrapped error message', () => {
     const root = new TypeError('Failed to fetch');
     const wrapped = new Error('Failed to fetch DaoYuan term index: https://example.test/terms.json', { cause: root });
