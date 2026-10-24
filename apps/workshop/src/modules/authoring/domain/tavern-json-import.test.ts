@@ -1,3 +1,4 @@
+import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -273,7 +274,7 @@ describe('parseTavernJsonImport', () => {
           uid: 8,
           comment: '不兼容条目',
           content: '内容',
-          key: Array.from({ length: 257 }, (_, index) => `key-${index}`),
+          key: Array.from({ length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 }, (_, index) => `key-${index}`),
         },
       },
     }), { mode: 'append', existingEntries: [] });
@@ -311,7 +312,7 @@ describe('parseTavernJsonImport', () => {
       placement: [2],
       substituteRegex: 2,
       trimStrings: Array.from(
-        { length: 257 },
+        { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 },
         (_, index) => `trim-${index}`,
       ),
     }), { mode: 'append', existingEntries: [] });
@@ -332,7 +333,7 @@ describe('parseTavernJsonImport', () => {
           comment: '角色详情：雪',
           content: '内容',
           probability: 101,
-          key: Array.from({ length: 257 }, (_, index) => `key-${index}`),
+          key: Array.from({ length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 }, (_, index) => `key-${index}`),
         },
       },
     }), { mode: 'append', existingEntries: [] });

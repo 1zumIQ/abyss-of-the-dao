@@ -5,6 +5,7 @@ import {
   IMAGE_COMMENT_MAX_LENGTH,
   IMAGE_NAME_MAX_LENGTH,
 } from '@daoyuan/catalog/images';
+import { WORKSHOP_DYMOD_ENTRY_TEXT_MAX_LENGTH } from '@daoyuan/catalog/embed/protocol/workshop-dymod/content-schemas';
 import {
   characterEntrySchemaV1,
   regexEntrySchemaV1,
@@ -147,11 +148,11 @@ describe('Workshop V1 Worldbook entries', () => {
   it('bounds source names that configuration presentation will display', () => {
     expect(worldbookEntrySchemaV1.safeParse({
       ...createWorldbookEntry(),
-      comment: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH),
+      comment: 'c'.repeat(WORKSHOP_DYMOD_ENTRY_TEXT_MAX_LENGTH),
     }).success).toBe(true);
     expect(worldbookEntrySchemaV1.safeParse({
       ...createWorldbookEntry(),
-      comment: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
+      comment: 'c'.repeat(WORKSHOP_DYMOD_ENTRY_TEXT_MAX_LENGTH + 1),
     }).success).toBe(false);
   });
 });
@@ -190,11 +191,11 @@ describe('Workshop V1 Regex entries', () => {
   it('bounds the displayed script name', () => {
     expect(regexEntrySchemaV1.safeParse({
       ...createRegexEntry(),
-      scriptName: 'r'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH),
+      scriptName: 'r'.repeat(WORKSHOP_DYMOD_ENTRY_TEXT_MAX_LENGTH),
     }).success).toBe(true);
     expect(regexEntrySchemaV1.safeParse({
       ...createRegexEntry(),
-      scriptName: 'r'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
+      scriptName: 'r'.repeat(WORKSHOP_DYMOD_ENTRY_TEXT_MAX_LENGTH + 1),
     }).success).toBe(false);
   });
 });

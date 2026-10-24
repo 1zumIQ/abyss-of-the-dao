@@ -1,4 +1,9 @@
 import { ccText } from '../i18n';
+import {
+  OPENING_LINE_MAX_LENGTH,
+  OPENING_NAME_MAX_LENGTH,
+  OPENING_PARAGRAPH_MAX_LENGTH,
+} from '@daoyuan/catalog/opening/contracts';
 import type { AtomicField } from '@daoyuan/catalog/opening/directory';
 
 export const steps = [
@@ -15,13 +20,13 @@ export const modeDescriptions = {
   get hard() { return ccText('Start as a mortal: up to 3 spirit root rolls and 5 fortune rolls. Companions are unavailable.'); },
 } as const;
 export const companionFields = [
-  { key: 'name', get label() { return ccText('Name'); }, max: 128 }, { key: 'gender', get label() { return ccText('Gender'); }, max: 512 },
-  { key: 'race', get label() { return ccText('Race'); }, max: 512 }, { key: 'realm', get label() { return ccText('Realm'); }, max: 512 },
-  { key: 'age', get label() { return ccText('Age'); }, max: 512 }, { key: 'personality', get label() { return ccText('Personality'); }, max: 8192, multiline: true },
-  { key: 'appearance', get label() { return ccText('Appearance'); }, max: 8192, multiline: true },
-  { key: 'clothing', get label() { return ccText('Clothing'); }, max: 8192, multiline: true },
-  { key: 'abilities', get label() { return ccText('Abilities'); }, max: 8192, multiline: true },
-  { key: 'backstory', get label() { return ccText('Backstory'); }, max: 8192, multiline: true },
+  { key: 'name', get label() { return ccText('Name'); }, max: OPENING_NAME_MAX_LENGTH }, { key: 'gender', get label() { return ccText('Gender'); }, max: OPENING_LINE_MAX_LENGTH },
+  { key: 'race', get label() { return ccText('Race'); }, max: OPENING_LINE_MAX_LENGTH }, { key: 'realm', get label() { return ccText('Realm'); }, max: OPENING_LINE_MAX_LENGTH },
+  { key: 'age', get label() { return ccText('Age'); }, max: OPENING_LINE_MAX_LENGTH }, { key: 'personality', get label() { return ccText('Personality'); }, max: OPENING_PARAGRAPH_MAX_LENGTH, multiline: true },
+  { key: 'appearance', get label() { return ccText('Appearance'); }, max: OPENING_PARAGRAPH_MAX_LENGTH, multiline: true },
+  { key: 'clothing', get label() { return ccText('Clothing'); }, max: OPENING_PARAGRAPH_MAX_LENGTH, multiline: true },
+  { key: 'abilities', get label() { return ccText('Abilities'); }, max: OPENING_PARAGRAPH_MAX_LENGTH, multiline: true },
+  { key: 'backstory', get label() { return ccText('Backstory'); }, max: OPENING_PARAGRAPH_MAX_LENGTH, multiline: true },
 ] as const;
 export const atomicLabels: Partial<Record<AtomicField, string>> = {
   get protagonist() { return ccText('Character profile'); }, get ['protagonist.name']() { return ccText('Name'); }, get ['protagonist.gender']() { return ccText('Gender'); },

@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { ccText } from '../i18n';
-import type { Mode } from '@daoyuan/catalog/opening/contracts';
+import {
+  OPENING_LINE_MAX_LENGTH,
+  OPENING_NAME_MAX_LENGTH,
+  OPENING_PARAGRAPH_MAX_LENGTH,
+  type Mode,
+} from '@daoyuan/catalog/opening/contracts';
 import type { OpeningCoreVersion } from '@daoyuan/catalog/versioning/cards';
 import type { AtomicField } from '@daoyuan/catalog/opening/directory';
 import { OPENING_NORMAL_REALMS, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
@@ -11,7 +16,7 @@ import PresetField from './PresetField.vue';
 import { modeDescriptions, modeLabels } from './fields';
 defineProps<{ draft: OpeningDraft; version: OpeningCoreVersion; disabled: boolean }>();
 const emit = defineEmits<{ mode: [mode: Mode]; field: [field: AtomicField]; input: [field: 'name' | 'gender' | 'race' | 'identity' | 'realm' | 'spiritRoot' | 'appearance', value: string]; random: [draft: OpeningDraft, rolled: boolean]; error: [error: unknown] }>();
-const fields = [ {key:'name',get label() { return ccText('Name'); },max:128}, {key:'gender',get label() { return ccText('Gender'); },max:512}, {key:'race',get label() { return ccText('Race'); },max:512}, {key:'identity',get label() { return ccText('Identity'); },max:8192} ] as const;
+const fields = [ {key:'name',get label() { return ccText('Name'); },max:OPENING_NAME_MAX_LENGTH}, {key:'gender',get label() { return ccText('Gender'); },max:OPENING_LINE_MAX_LENGTH}, {key:'race',get label() { return ccText('Race'); },max:OPENING_LINE_MAX_LENGTH}, {key:'identity',get label() { return ccText('Identity'); },max:OPENING_PARAGRAPH_MAX_LENGTH} ] as const;
 </script>
 
 <template>
@@ -96,7 +101,7 @@ const fields = [ {key:'name',get label() { return ccText('Name'); },max:128}, {k
         v-else
         id="cc-realm"
         :value="draft.protagonist.realm"
-        maxlength="512"
+        :maxlength="OPENING_LINE_MAX_LENGTH"
         :disabled="disabled || draft.mode === 'hard'"
         @input="emit('input', 'realm', ($event.target as HTMLInputElement).value)"
       >
@@ -111,7 +116,7 @@ const fields = [ {key:'name',get label() { return ccText('Name'); },max:128}, {k
       <textarea
         id="cc-spiritRoot"
         :value="draft.protagonist.spiritRoot"
-        maxlength="8192"
+        :maxlength="OPENING_PARAGRAPH_MAX_LENGTH"
         rows="2"
         :disabled="disabled"
         @input="emit('input', 'spiritRoot', ($event.target as HTMLTextAreaElement).value)"
@@ -149,12 +154,12 @@ const fields = [ {key:'name',get label() { return ccText('Name'); },max:128}, {k
       <textarea
         id="cc-appearance"
         :value="draft.protagonist.appearance"
-        maxlength="8192"
+        :maxlength="OPENING_PARAGRAPH_MAX_LENGTH"
         rows="3"
         :disabled="disabled"
         @input="emit('input', 'appearance', ($event.target as HTMLTextAreaElement).value)"
       />
-      <small>{{ draft.protagonist.appearance.length }} / 8192</small>
+      <small>{{ draft.protagonist.appearance.length }} / {{ OPENING_PARAGRAPH_MAX_LENGTH }}</small>
     </PresetField>
   </div>
   <datalist id="cc-genders">

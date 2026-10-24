@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/catalog/embed/protocol/workshop-character-regex-contract';
 import { authoringDraftDataSchemaV2 } from '@/modules/content/domain/draft';
-import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@/modules/content/domain';
 
 import {
+  QUICK_CHARACTER_NAME_MAX_LENGTH,
   createQuickCharacterCommandSchemaV1,
   quickCharacterNameSchema,
   quickCharacterTitle,
@@ -49,13 +49,13 @@ describe('quick character draft', () => {
   });
 
   it('rejects invalid names and never accepts a literal latest dependency', () => {
-    for (const name of ['', ' 白雪', '白雪 ', '雪'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH + 1), '角色：白雪', '角色:白雪', '白_雪']) {
+    for (const name of ['', ' 白雪', '白雪 ', '雪'.repeat(QUICK_CHARACTER_NAME_MAX_LENGTH + 1), '角色：白雪', '角色:白雪', '白_雪']) {
       expect(quickCharacterNameSchema.safeParse(name).success).toBe(false);
     }
     expect(() => createQuickCharacterDraft('白雪', 'latest', identities)).toThrow();
   });
 
-  it.each([1, WORKSHOP_IMAGE_NAME_MAX_LENGTH])(
+  it.each([1, QUICK_CHARACTER_NAME_MAX_LENGTH])(
     'preserves an accepted name of %i characters in the generated draft',
     (length) => {
       const name = '雪'.repeat(length);
