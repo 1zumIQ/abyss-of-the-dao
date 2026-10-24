@@ -7,8 +7,10 @@ import {
   readWorkshopMigrationPlan,
   WorkshopMigrationError,
 } from './migration-contract';
+import { formatWorkshopMigrationFailure } from './migration-failure-report';
 import {
   runWorkshopMigrations,
+  type WorkshopMigrationRunResult,
   type WorkshopMigrationSession,
 } from './safe-migration-runner';
 import { withPostgresPoolClient } from './postgres-pool-session';
@@ -34,6 +36,9 @@ function adaptPoolClient(client: PoolClient): WorkshopMigrationSession {
   });
 }
 
+// Set once the runner returns, so a later connection cleanup failure keeps it.
+let completedRun: WorkshopMigrationRunResult | undefined;
+
 async function main(): Promise<void> {
   const target = parseTarget(process.argv[2]);
   const plan = readWorkshopMigrationPlan();
@@ -51,13 +56,14 @@ async function main(): Promise<void> {
     application_name: `daoyuan-workshop-migrate-${target}`,
   });
   const result = await withPostgresPoolClient(pool, async (client: PoolClient) => {
-    return runWorkshopMigrations(adaptPoolClient(client), {
+    completedRun = await runWorkshopMigrations(adaptPoolClient(client), {
       expectedDatabaseName: connection.identity.database,
       ...(connection.candidate
         ? { migrationRole: connection.identity.role }
         : {}),
       plan,
     });
+    return completedRun;
   });
   process.stdout.write(
     result.applied.length === 0
@@ -69,10 +75,10 @@ async function main(): Promise<void> {
 try {
   await main();
 } catch (error) {
-  const message = error instanceof WorkshopMigrationError
-    || (error instanceof Error && /^(?:WORKSHOP_[A-Z_]+|POSTGRES_POOL_SESSION_CLEANUP_FAILED)(?:: (?:preview|production))?$/.test(error.message))
-    ? error.message
-    : 'migration-execution-failed: migration runner stopped before completion';
-  process.stderr.write(`Workshop migration failed: ${message}\n`);
+  process.stderr.write(formatWorkshopMigrationFailure(
+    process.argv[2] === 'preview' || process.argv[2] === 'production' ? process.argv[2] : 'requested',
+    error,
+    completedRun,
+  ));
   process.exitCode = 1;
 }

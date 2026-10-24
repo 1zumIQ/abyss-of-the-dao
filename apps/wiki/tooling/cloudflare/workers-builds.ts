@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import {
   parseCloudflareDeployedVersion,
   prepareSentrySourceMaps,
@@ -392,8 +393,7 @@ async function main(): Promise<void> {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   void main().catch((error: unknown) => {
-    console.error(error instanceof Error ? error.message : 'Wiki Workers Build failed');
-    if (error instanceof Error && error.cause instanceof Error) console.error(`Cause: ${error.cause.message}`);
+    console.error(formatCliFailure(error, 'Wiki Workers Build failed'));
     process.exitCode = 1;
   });
 }
