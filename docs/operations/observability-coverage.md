@@ -60,6 +60,19 @@ unexpected terminal transport/decode/5xx failures through the existing consented
 browser reporter, including token-exchange failures projected to a safe response.
 Check IP relies on platform telemetry only.
 
+Tavern controller reports, correlated by `workshop.action_id`, state whether the
+Installation Ledger was read, absent or never obtained; each apply write's
+outcome (`confirmed`, `not-submitted`, `conflict-not-applied` or `unknown` after
+a lost response) with the overall completion; and the final verification status
+with its readback slot. Regex identity rejections in target materialization
+carry the Ledger and compared Regex IDs, and the workload snapshot always lists
+the failed entry and those IDs by scope. Remaining gaps: these facts stay in the
+Tavern runtime's own event. The Workshop page receives only the shipped v7
+failure diagnostic (stage/field/reason, subject and `partial`), so its notice
+cannot tell partial-confirmed from unknown completion. Host reads that fail
+before their deadline name the operation and elapsed time, but not which owned
+request phase failed.
+
 ## Investigation queries
 
 Workers Logs (Query Builder or `wrangler`):

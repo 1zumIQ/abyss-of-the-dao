@@ -120,6 +120,8 @@ type ApplyReadbackDifference = Readonly<{
   target: ApplyReadbackValueShape;
   observedLength?: number;
   targetLength?: number;
+  /** First differing UTF-16 index of two strings; equal lengths prove nothing. */
+  firstDifferenceIndex?: number;
 }>;
 
 type ApplyReadbackDifferences = Readonly<{
@@ -634,12 +636,21 @@ function describeReadbackDifferences(
     );
     const observedLength = length(left, leftPresent);
     const targetLength = length(right, rightPresent);
+    let firstDifferenceIndex: number | undefined;
+    if (leftPresent && rightPresent && typeof left === 'string' && typeof right === 'string') {
+      firstDifferenceIndex = 0;
+      while (
+        firstDifferenceIndex < Math.min(left.length, right.length)
+        && left[firstDifferenceIndex] === right[firstDifferenceIndex]
+      ) firstDifferenceIndex += 1;
+    }
     differences.push(Object.freeze({
       path,
       observed: readbackValueShape(left, leftPresent),
       target: readbackValueShape(right, rightPresent),
       ...(observedLength === undefined ? {} : { observedLength }),
       ...(targetLength === undefined ? {} : { targetLength }),
+      ...(firstDifferenceIndex === undefined ? {} : { firstDifferenceIndex }),
     }));
   };
   const visit = (
