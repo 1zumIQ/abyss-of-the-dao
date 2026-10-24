@@ -66,6 +66,7 @@ function summarize(
   kind: 'regex' | 'script',
   scopeEnabled: boolean | null,
   focus?: TavernWorkloadFocus,
+  foundRegexIds?: Set<string>,
 ) {
   if (!Array.isArray(input)) return null;
   let count = 0;
@@ -74,7 +75,10 @@ function summarize(
   let invalidItems = 0;
   let folderCount = 0;
   const largest: WorkloadItem[] = [];
-  const focused: FocusedItem[] = [];
+  // ID matches are kept ahead of marker-only matches, so a scope with many
+  // same-entry markers cannot crowd out a Regex the evidence names by ID.
+  const idMatches: FocusedItem[] = [];
+  const markerMatches: FocusedItem[] = [];
   let focusedCount = 0;
   const add = (value: unknown, folderEnabled = true): void => {
     const item = record(value);
@@ -99,7 +103,9 @@ function summarize(
     const matchedBy = kind === 'regex' ? focusMatch(focus, item.id, item.scriptName) : null;
     if (matchedBy !== null) {
       focusedCount += 1;
-      if (focused.length < FOCUSED_ITEM_LIMIT) focused.push({ ...summary, position: count, matchedBy });
+      const matches = matchedBy === 'entry-marker' ? markerMatches : idMatches;
+      if (matches.length < FOCUSED_ITEM_LIMIT) matches.push({ ...summary, position: count, matchedBy });
+      if (matchedBy !== 'entry-marker' && typeof item.id === 'string') foundRegexIds?.add(item.id);
     }
     largest.push(summary);
     largest.sort((left, right) => right.contentChars - left.contentChars);
@@ -118,6 +124,8 @@ function summarize(
       add(value);
     }
   }
+  const focused = [...idMatches, ...markerMatches.slice(0, Math.max(0, FOCUSED_ITEM_LIMIT - idMatches.length))]
+    .sort((left, right) => left.position - right.position);
   return {
     count, configuredEnabledCount, scopeEnabled, contentChars, invalidItems,
     ...(kind === 'script' ? { folderCount } : {}),
@@ -180,14 +188,16 @@ function captureTavernWorkload(sourceWindow: Window, focus?: TavernWorkloadFocus
     const normalized = record(Array.isArray(value) ? Object.fromEntries(value) : value);
     return normalized === undefined ? undefined : normalized.scripts ?? [];
   });
+  // Counted before the focused cap, so an omitted match is not reported absent.
+  const foundRegexIds = new Set<string>();
   const workload = {
     source: 'host-memory',
     chatMessageCount: Array.isArray(context.chat) ? context.chat.length : null,
     regex: {
-      global: read(() => summarize(settings === undefined ? undefined : settings.regex ?? [], 'regex', regexEnabled, focus)),
+      global: read(() => summarize(settings === undefined ? undefined : settings.regex ?? [], 'regex', regexEnabled, focus, foundRegexIds)),
       character: read(() => summarize(characterData === undefined ? undefined : extensions?.regex_scripts ?? [], 'regex',
-        both(regexEnabled, included(settings?.character_allowed_regex, character?.avatar)), focus)),
-      preset: read(() => summarize(presetField('regex_scripts'), 'regex', both(regexEnabled, presetRegexAllowed), focus)),
+        both(regexEnabled, included(settings?.character_allowed_regex, character?.avatar)), focus, foundRegexIds)),
+      preset: read(() => summarize(presetField('regex_scripts'), 'regex', both(regexEnabled, presetRegexAllowed), focus, foundRegexIds)),
     },
     scripts: {
       // The current helper schema defaults an absent script section/list to
@@ -202,16 +212,13 @@ function captureTavernWorkload(sourceWindow: Window, focus?: TavernWorkloadFocus
     },
   };
   if (focus === undefined) return workload;
-  const found = new Set(Object.values(workload.regex).flatMap((source) => (
-    source?.focused?.map(({ id }) => id) ?? []
-  )));
   return {
     ...workload,
     focus: {
       regexIds: focus.regexIds,
       entry: focus.entry,
       // Absent from every readable scope: unavailable scopes stay null above.
-      regexIdsNotFound: focus.regexIds.filter((id) => !found.has(id)),
+      regexIdsNotFound: focus.regexIds.filter((id) => !foundRegexIds.has(id)),
     },
   };
 }
