@@ -1,5 +1,9 @@
 export * from './contracts';
 export * from './diagnostic-overlay';
+export {
+  presentLocalPreviewTavernApplyEvidence,
+  presentLocalPreviewTavernApplyRejection,
+} from './diagnostic-subjects';
 export * from './graph';
 export * from './interaction';
 export * from './profile';

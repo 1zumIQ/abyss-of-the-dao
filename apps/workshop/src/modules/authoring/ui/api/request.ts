@@ -66,7 +66,7 @@ export function mutationFailureError(
   options?: ErrorOptions,
 ): DraftMutationRequestError | WorkshopAuthoringApiError {
   return status >= 500 && code !== 'NORMALIZATION_PROVIDER_UNAVAILABLE'
-    ? new DraftMutationRequestError(message, true, failureId, code, options)
+    ? new DraftMutationRequestError(message, true, failureId, code, options, status)
     : new WorkshopAuthoringApiError(
       status, code, message, failureId, retryAfterMilliseconds, options,
     );
@@ -130,6 +130,7 @@ async function requestDecodedData<Value>(
       }
       throw new DraftMutationRequestError(
         "The server returned an unrecognized response", true, failureId, undefined, { cause },
+        response.status, 'response',
       );
     }
     // A non-2xx status may carry a real submission outcome. Only a validated
@@ -141,7 +142,7 @@ async function requestDecodedData<Value>(
     if (!response.ok) {
       const error = errorEnvelopeSchema.safeParse(body);
       if (!error.success && mutating && acceptedOutcomeStatuses.includes(response.status)) {
-        throw new DraftMutationRequestError("The server returned an incompatible submission result", true, failureId, null, { cause: parsed.error ?? error.error });
+        throw new DraftMutationRequestError("The server returned an incompatible submission result", true, failureId, null, { cause: parsed.error ?? error.error }, response.status, 'result');
       }
       const code = error.success ? error.data.data.code : 'SERVICE_UNAVAILABLE';
       const message = error.success ? error.data.data.message : "The Workshop service is temporarily unavailable";
@@ -179,7 +180,7 @@ async function requestDecodedData<Value>(
         { cause: parsed.error },
       );
     }
-    throw new DraftMutationRequestError("The server returned incompatible Workshop data", true, failureId, null, { cause: parsed.error });
+    throw new DraftMutationRequestError("The server returned incompatible Workshop data", true, failureId, null, { cause: parsed.error }, response.status, 'result');
   } catch (error) {
     if (error instanceof DraftMutationRequestError
       || (error instanceof WorkshopDataError && (error.kind !== 'http' || (error.status ?? 0) >= 500))

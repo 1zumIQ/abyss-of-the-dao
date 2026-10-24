@@ -28,7 +28,7 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 | Notification administration | `api/admin/notifications` → `modules/notifications` → Wiki DO RPC | Native cross-script RPC spans | `notifications_<op>`, classification/flags, original RPC exception as `cause`, `X-Workshop-Failure-Id` | — |
 | Readiness | `api/readyz/*` | probe phases | `boundary: readiness` | — |
 | Unhandled render/route errors | vinext `onRequestError` | — | `handle_next_request` + Sentry exception | — |
-| Browser mutation actions (administration, review decision, publication retry) | `sendWorkshopMutation` → action UI | Failure stage (`not-sent`, `transport`, `response`, `rejected`, `result`) | Localized en/zh copy keeps unknown outcomes unconfirmed; copyable diagnostics carry `X-Workshop-Failure-Id`, code, HTTP status and outcome (`rejected`, `not_sent`, `unconfirmed`); transport/5xx/unknown outcomes reuse the consented browser reporter | Authoring, notification and Local Preview actions keep their own presenters |
+| Browser mutation actions (administration, review decision, publication retry, authoring, notification administration) | `sendWorkshopMutation` or the authoring request client → action UI | Failure stage (`not-sent`, `transport`, `response`, `rejected`, `result`) | Localized en/zh copy keeps unknown outcomes unconfirmed; copyable diagnostics carry `X-Workshop-Failure-Id`, code, HTTP status and outcome (`rejected`, `not_sent`, `unconfirmed`); transport/5xx/unknown outcomes reuse the consented browser reporter. Authoring actions (draft saves and structural edits, package create/delete, next version and revision, image upload and attach, Tavern JSON import) derive the same stage and outcome through `WorkshopMutationFailureFacts`, keep their own en/zh sentences for each shared failure class, name the failed upload request (`begin_`, `normalize_` or `attach_image_upload`) and report a committed action whose refresh failed as `committed`. Notification administration errors are `WorkshopMutationError`s: publish, edit and delete name their operation, a write that may have completed is `unconfirmed`, and `DISCOVERY_UPDATE_FAILED` after a committed write is `partial` with its own en/zh copy; list and read failures carry no outcome | Local Preview actions keep their own presenters; the Entry image picker's compact add tile shows the message without a disclosure |
 
 ## Wiki (Worker `daoyuan-wiki[-preview]`)
 
@@ -87,10 +87,14 @@ Copied Tavern reports state the known outcome (`not-modified`,
 fact (`partially-written` is `partial`; a possibly partial apply is `unknown`,
 not a known partial change); a session that
 ends while an apply awaits its result is presented and copied as unknown
-completion. The preflight overlay shows the reason, code and subject but not the
-comparison evidence, which only the action's copied report and event carry. Remaining gaps: evidence that fails its schema is left out
-rather than partially reported, and an inventory mismatch shown only by entry
-kind has no entry-level evidence. Both live protocol
+completion. The preflight overlay shows the reason, code and subject with the
+bounded comparison evidence (four IDs per fact, the rest counted); the copied
+report and event carry the full bounded evidence. Inventory evidence names
+entries whose kind differs, and evidence that fails its schema is reported as
+omitted with its kind, issue count and schema paths. Remaining gaps: a
+Ledger/physical inventory difference that is not a membership, kind or order
+difference (for example a physical source outside the capture) still has no
+entry-level evidence, and omitted evidence is not partially shown. Both live protocol
 decoders retain Zod causes without copying rejected messages. Wiki Auth reports
 unexpected terminal transport/decode/5xx failures through the existing consented
 browser reporter, including token-exchange failures projected to a safe response.
