@@ -4,6 +4,7 @@ import {
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
 
 import { createHash } from 'node:crypto';
+import { readFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
@@ -1675,8 +1676,45 @@ describe('Drizzle Workshop authoring persistence', () => {
           result: undefined,
         };
       },
-    })).resolves.toEqual({ ok: false, code: 'DRAFT_REVISION_CONFLICT' });
+    })).resolves.toEqual({
+      ok: false,
+      code: 'DRAFT_REVISION_CONFLICT',
+      // Both compared revisions stay with the rejection.
+      check: { reason: 'revision_stale', expected: { revision: 0 }, observed: { revision: 1 } },
+    });
     expect(reducerCalls).toBe(0);
+  });
+
+  it('marks a corrupt Draft materialization with its failed write stage', async () => {
+    await createInitialDraft();
+    const loaded = await readDraft();
+    await inTransaction((transaction) => updateWorkshopDraftBasic(actor, transaction, {
+      schemaVersion: 1,
+      data: {
+        draftId,
+        expectedRevision: 0,
+        version: loaded.draft.version,
+        displayName: loaded.draft.displayName,
+        summary: 'Write a basic slice',
+        tags: loaded.draft.tags,
+      },
+    }));
+    await withReplicaFixtureWrites(database, () => database.query(`
+      update workshop_authoring_draft_slices set value_hash = $1 where draft_id = $2 and kind = 'basic'
+    `, ['f'.repeat(64), draftId]));
+
+    const result = await mutateDraft({
+      actor,
+      draftId,
+      expectedRevision: 1,
+      reduce: () => { throw new Error('A corrupt Draft must not reach its reducer'); },
+    });
+
+    expect(result).toMatchObject({ ok: false, code: 'DRAFT_DATA_INVALID' });
+    // The materialization cause names its stage instead of the outer persistence phase.
+    expect(readFailurePhase(result.ok ? undefined : result.cause)).toMatchObject({
+      phase: 'draft_materialize',
+    });
   });
 
   it('creates and deletes entry content with atomic identity, quota and revision updates', async () => {
@@ -2044,7 +2082,11 @@ describe('Drizzle Workshop authoring persistence', () => {
         styles: { 'assets/theme.css': '.hero { background: url("") }\n' },
       },
       operation: { kind: 'delete' },
-    })).resolves.toEqual({ ok: false, code: 'DRAFT_REVISION_CONFLICT' });
+    })).resolves.toEqual({
+      ok: false,
+      code: 'DRAFT_REVISION_CONFLICT',
+      check: { reason: 'revision_stale', expected: { revision: 2 }, observed: { revision: 3 } },
+    });
     await expect(readPrivateAssetState()).resolves.toEqual(beforeStaleDelete);
 
     const deleteReferences = {
