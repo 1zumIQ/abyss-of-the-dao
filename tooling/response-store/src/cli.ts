@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { open, readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -145,14 +145,13 @@ async function apply(args: readonly string[]): Promise<void> {
   }
   const client = createCloudflareClient(credentials());
   const startedAt = new Date().toISOString();
-  const receipt = await retireVersions({
-    bucket: client.bucket(plan.bucket),
-    source: client.deployments(plan.worker),
-    policy: plan.policy,
-    targets: plan.retire,
-    now: Date.now(),
-  });
-  const document = {
+  // Every run gets its own receipt, reserved before the first deletion so a
+  // completed apply can never lose its record to an existing file.
+  const receiptPath = typeof options.receipt === 'string'
+    ? fromInvocation(options.receipt)
+    : `${planPath.replace(/\.json$/u, '')}.receipt-${startedAt.replaceAll(':', '-')}.json`;
+  const receiptFile = await open(receiptPath, 'wx');
+  const header = {
     schemaVersion: 1,
     app: plan.app,
     target: plan.target,
@@ -160,13 +159,29 @@ async function apply(args: readonly string[]): Promise<void> {
     bucket: plan.bucket,
     plan: planPath,
     startedAt,
-    finishedAt: new Date().toISOString(),
-    ...receipt,
   };
-  const receiptPath = typeof options.receipt === 'string'
-    ? fromInvocation(options.receipt)
-    : `${planPath.replace(/\.json$/u, '')}.receipt.json`;
-  await writeFile(receiptPath, `${JSON.stringify(document, null, 2)}\n`, { flag: 'wx' });
+  let receipt: Awaited<ReturnType<typeof retireVersions>>;
+  try {
+    receipt = await retireVersions({
+      bucket: client.bucket(plan.bucket),
+      source: client.deployments(plan.worker),
+      policy: plan.policy,
+      targets: plan.retire,
+      now: Date.now(),
+    });
+    await receiptFile.writeFile(`${JSON.stringify({
+      ...header, finishedAt: new Date().toISOString(), ...receipt,
+    }, null, 2)}\n`);
+  } catch (error) {
+    await receiptFile.writeFile(`${JSON.stringify({
+      ...header,
+      finishedAt: new Date().toISOString(),
+      error: error instanceof Error ? error.message : String(error),
+    }, null, 2)}\n`);
+    throw error;
+  } finally {
+    await receiptFile.close();
+  }
   for (const version of receipt.versions) {
     console.log(`${version.outcome.padEnd(14)}  ${version.versionId}  ${version.objectsDeleted} objects  ${
       version.bytesDeleted} bytes  ${version.remainingObjects} remaining  ${version.failures.length} failures`);
