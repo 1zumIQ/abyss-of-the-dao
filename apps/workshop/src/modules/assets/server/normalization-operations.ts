@@ -90,12 +90,12 @@ type WorkshopImageNormalizationBlobPort = Readonly<{
 }>;
 
 /** Names one lifecycle stage for tracing and failure phases; must return the operation's result. */
-export type WorkshopImageNormalizationStageRunner = <Result>(
+type WorkshopImageNormalizationStageRunner = <Result>(
   stage: WorkshopImageNormalizationStage,
   operation: () => Promise<Result>,
 ) => Promise<Result>;
 
-export type WorkshopImageNormalizationStage =
+type WorkshopImageNormalizationStage =
   | 'image_admission'
   | 'image_source_read'
   | 'image_claim'
