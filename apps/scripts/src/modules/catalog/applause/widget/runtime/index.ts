@@ -38,6 +38,8 @@ const SANDBOX_TOKENS = [
 
 export type ApplauseRuntimeState = 'idle' | 'loading' | 'ready' | 'error';
 export type ApplauseErrorScope = 'runtime' | 'instance' | 'action';
+/** Bounded facts the host page observed about a runtime failure. */
+export type ApplauseErrorEvidence = Readonly<Record<string, string | number | boolean>>;
 export type ApplauseElementConfig = {
   characterId: number;
   label: string;
@@ -75,6 +77,7 @@ export interface DaoyuanApplauseElementPort extends HTMLElement {
     code: string,
     message: string,
     retryable: boolean,
+    evidence?: ApplauseErrorEvidence,
   ): void;
   restoreFocus(): void;
 }
@@ -147,6 +150,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   private active?: ActiveOwner;
   private externalAuthBridge?: ExternalAuthHostBridge;
   private frame?: HTMLIFrameElement;
+  private frameLoaded = false;
   private host?: PopoverHost;
   private pending?: PendingGesture;
   private readyTimer?: number;
@@ -264,6 +268,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
         'unsupported-top-layer',
         'The browser does not support the top-layer capabilities required by the applause component.',
         false,
+        { stage: 'install' },
       );
       return false;
     }
@@ -306,7 +311,11 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     iframe.setAttribute('allow', 'storage-access');
     iframe.referrerPolicy = 'strict-origin-when-cross-origin';
     iframe.addEventListener('error', () => {
+      if (this.frame !== iframe) return;
       this.failRuntime('iframe-load-failed', 'The applause frame failed to load.', true);
+    });
+    iframe.addEventListener('load', () => {
+      if (this.frame === iframe) this.frameLoaded = true;
     });
     shadow.append(iframe);
     (this.surfaceDocument.body ?? this.surfaceDocument.documentElement).append(host);
@@ -322,7 +331,11 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     }
     this.setState('loading');
     this.readyTimer = this.surfaceWindow.setTimeout(() => {
-      this.failRuntime('ready-timeout', 'The applause frame connection timed out.', true);
+      // A loaded document that never answers differs from one that never arrived.
+      this.failRuntime('ready-timeout', 'The applause frame connection timed out.', true, {
+        frameLoaded: this.frameLoaded,
+        timeoutMs: DAOYUAN_APPLAUSE_READY_TIMEOUT_MS,
+      });
     }, DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
     return true;
   }
@@ -335,7 +348,10 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     const message = decodeApplauseEmbedMessage(event.data);
     if (!message) {
       if (hasApplauseEmbedMessageSource(event.data)) {
-        this.failRuntime('protocol-error', 'The applause frame message protocol is incompatible.', true);
+        this.failRuntime('protocol-error', 'The applause frame message protocol is incompatible.', true, {
+          ...describeApplauseMessageEnvelope(event.data),
+          receivedBeforeReady: this.state !== 'ready',
+        });
       }
       return;
     }
@@ -382,8 +398,11 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     }
     try {
       this.host?.showPopover();
-    } catch {
-      this.failRuntime('unsupported-top-layer', 'Could not open the browser top layer.', false);
+    } catch (error) {
+      this.failRuntime('unsupported-top-layer', 'Could not open the browser top layer.', false, {
+        stage: 'show',
+        exception: error instanceof Error ? bounded(error.name) : 'unavailable',
+      });
     }
   }
 
@@ -517,13 +536,26 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     for (const element of this.liveElements()) element.receiveRuntimeState(state);
   }
 
-  private failRuntime(code: string, message: string, retryable: boolean): void {
+  private failRuntime(
+    code: string,
+    message: string,
+    retryable: boolean,
+    evidence?: ApplauseErrorEvidence,
+  ): void {
     this.clearReadyTimer();
     this.releaseActive(false);
     this.teardownFrame();
     this.setState('error');
+    // The widget has no remote reporter; the console keeps evidence for hosts
+    // that do not listen to `daoyuan-applause-error`.
+    console.warn(`[daoyuan-applause] ${message}`, {
+      code,
+      retryable,
+      appOrigin: this.appOrigin,
+      ...evidence,
+    });
     for (const element of this.liveElements()) {
-      element.reportError('runtime', code, message, retryable);
+      element.reportError('runtime', code, message, retryable, evidence);
     }
   }
 
@@ -566,6 +598,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     this.frame?.remove();
     this.host?.remove();
     this.frame = undefined;
+    this.frameLoaded = false;
     this.host = undefined;
     this.pending = undefined;
   }
@@ -717,6 +750,36 @@ function supportsTopLayer(surfaceWindow: Window): boolean {
   }).HTMLElement;
   return typeof elementConstructor?.prototype.showPopover === 'function'
     && typeof elementConstructor.prototype.hidePopover === 'function';
+}
+
+const MAX_EVIDENCE_LABEL = 64;
+
+function bounded(value: string): string {
+  return value.length > MAX_EVIDENCE_LABEL ? `${value.slice(0, MAX_EVIDENCE_LABEL)}…` : value;
+}
+
+function envelopeLabel(value: unknown): string {
+  if (value === undefined) return 'missing';
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value);
+  return typeof value === 'string' && value ? bounded(value) : 'invalid';
+}
+
+/**
+ * The version and type of an applause message this runtime could not decode,
+ * so a newer or older frame is told apart from a malformed one. Payloads are
+ * never copied.
+ */
+function describeApplauseMessageEnvelope(value: unknown): {
+  messageVersion: string;
+  messageType: string;
+} {
+  const record = typeof value === 'object' && value !== null
+    ? value as Record<string, unknown> : {};
+  const data = typeof record.data === 'object' && record.data !== null
+    ? record.data as Record<string, unknown> : undefined;
+  return data
+    ? { messageVersion: envelopeLabel(record.schemaVersion), messageType: envelopeLabel(data.type) }
+    : { messageVersion: envelopeLabel(record.version), messageType: envelopeLabel(record.type) };
 }
 
 function now(): number {
