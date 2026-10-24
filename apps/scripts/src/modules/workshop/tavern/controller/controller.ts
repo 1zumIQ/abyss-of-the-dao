@@ -23,6 +23,7 @@ import {
 import type {
   CapturedWorkshopTavernState,
   WorkshopTavernAdapter,
+  WorkshopTavernReadFreshness,
 } from '../adapters';
 import {
   WorkshopTavernAdapterError,
@@ -355,10 +356,22 @@ export class WorkshopTavernController {
     return !this.#closed && this.#actionEpoch === actionEpoch;
   }
 
+  /**
+   * A preview may show the current Tavern session. Apply preflight and final
+   * readback stay durable. After an apply finds the observed state stale, a
+   * session preview could repeat that stale view, so later previews read
+   * persistence until another apply outcome replaces it.
+   */
+  #previewFreshness(): WorkshopTavernReadFreshness {
+    const outcome = [...this.#outcomes.values()].at(-1);
+    return outcome?.kind === 'failure' && outcome.code === 'stale' ? 'durable' : 'session';
+  }
+
   async #captureCurrent(
     installationHint?: string,
+    freshness: WorkshopTavernReadFreshness = 'durable',
   ): Promise<CaptureRecord> {
-    const reader = this.#adapter.createReadScope();
+    const reader = this.#adapter.createReadScope({ freshness });
     this.#activeReads.add(reader);
     try {
       return await this.#captureFrom(reader, installationHint);
@@ -563,7 +576,7 @@ export class WorkshopTavernController {
         );
         return;
       }
-      const capture = await this.#captureCurrent();
+      const capture = await this.#captureCurrent(undefined, this.#previewFreshness());
       if (!this.#isActionCurrent(actionEpoch)) {
         this.#emitFailure(
           emit,
