@@ -39,6 +39,7 @@ const workshopPackage = readJson<PackageJson>('apps/workshop/package.json');
 const scriptsPackage = readJson<PackageJson>('apps/scripts/package.json');
 const e2ePackage = readJson<PackageJson>('e2e/package.json');
 const devToolingPackage = readJson<PackageJson>('tooling/dev/package.json');
+const verificationPackage = readJson<PackageJson>('tooling/verification/package.json');
 const unitTestPackages = [
   'apps/check-ip/package.json',
   'apps/scripts/package.json',
@@ -522,6 +523,20 @@ describe('monorepo operational safety', () => {
           .filter(([branch]) => branch !== 'dev')
           .every(([, enabled]) => enabled === false),
       ).toBe(true);
+    }
+  });
+
+  it('runs native lint smoke only at the end of the local push gate', () => {
+    expect(verificationPackage.scripts?.['test:unit']?.split(/\s+/u))
+      .toEqual(expect.arrayContaining(['--exclude', 'tests/native-lint.smoke.test.ts']));
+    expect(verificationPackage.scripts?.['test:smoke:native-lint'])
+      .toBe('vitest run --config vitest.config.ts tests/native-lint.smoke.test.ts');
+    expect(rootPackage.scripts?.['test:smoke:native-lint'])
+      .toBe('pnpm --filter @daoyuan/verification test:smoke:native-lint');
+    expect(rootPackage.scripts?.['verify:local']?.split(' && ').at(-1))
+      .toBe('pnpm test:smoke:native-lint');
+    for (const command of ['check', 'check:static', 'check:test', 'check:affected', 'test']) {
+      expect(rootPackage.scripts?.[command], command).not.toContain('test:smoke:native-lint');
     }
   });
 

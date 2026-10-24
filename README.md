@@ -164,6 +164,12 @@ zero-warning threshold remain in place; see
 [native linting](./docs/development/native-linting.md) for the rule split and
 combined measurements.
 
+`pnpm test:smoke:native-lint` checks the installed lint and compiler tools.
+It runs serially at the end of `pnpm verify:local` in the pre-push hook, after
+the other checks and tests have finished. `pnpm check` and the CI unit suites
+exclude this smoke test so its temporary source fixtures cannot interfere with
+parallel tests.
+
 Vitest configurations choose isolated pools and Node/jsdom environments per
 workspace. See [Vitest performance](./docs/development/vitest-performance.md)
 for all 19 execution-entry comparisons, compatibility decisions and memory
