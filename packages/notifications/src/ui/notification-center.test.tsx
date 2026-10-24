@@ -495,7 +495,7 @@ describe('Notification center', () => {
           : notices;
         return Promise.resolve(json(notificationListCodec.encode({ page, hasMore: page === 0, items: timeline.slice(page * 20, (page + 1) * 20) })));
       }
-      return Promise.resolve(json(snapshot(url, item)));
+      return Promise.resolve(json(snapshot(url, acknowledged ? { ...item, unread: false } : item)));
     });
     vi.stubGlobal('fetch', fetcher);
     render(<Center />);
