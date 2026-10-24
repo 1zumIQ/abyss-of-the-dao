@@ -1019,8 +1019,32 @@ describe('Notification request failures', () => {
 
     expect(error).toMatchObject({ operation: 'vote', stage: 'transport', status: null, diagnosticId: 'browser-report-id' });
     expect((error as NotificationRequestError).writeOutcome).toBe('unconfirmed');
+    expect((error as NotificationRequestError).voteRecovery).toBe('reread');
     expect(report).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(detailReads()).toBe(before + 1));
+  });
+
+  it('keeps the vote outcome unknown when the recovery read fails too', async () => {
+    let offline = false;
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (offline && (url.endsWith('/vote') || url === detailPath)) return Promise.reject(new TypeError('Failed to fetch'));
+      return Promise.resolve(response(url));
+    }));
+    const hook = await mountReadyList({ report: () => null });
+    await showDetail(hook);
+    offline = true;
+
+    let error: unknown;
+    await act(async () => {
+      error = await hook.result.current.vote(id, { pollId, selectedOptionIds: [optionId], contentRevision: 1 })
+        .then(() => undefined, (reason: unknown) => reason);
+    });
+    expect((error as NotificationRequestError).voteRecovery).toBe('failed');
+
+    offline = false;
+    let reread = false;
+    await act(async () => { reread = await hook.result.current.rereadDetail(id); });
+    expect(reread).toBe(true);
   });
 
   it('does not report a business rejection or a read made while offline', async () => {

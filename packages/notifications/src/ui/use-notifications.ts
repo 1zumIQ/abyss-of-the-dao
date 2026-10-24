@@ -57,6 +57,11 @@ export class NotificationRequestError extends Error {
   readonly failureId: string | null;
   /** The ID shown to the user: the server's, or the browser report's once reported. */
   diagnosticId: string | null;
+  /**
+   * For an unconfirmed vote: whether the poll was reread afterwards, so it
+   * shows the saved choices (`reread`), or that read failed too (`failed`).
+   */
+  voteRecovery: 'reread' | 'failed' | null = null;
 
   constructor(
     readonly code: NotificationErrorCode,
@@ -423,6 +428,24 @@ export function useNotifications(
     };
   }, [authRejected]);
 
+  /**
+   * Reads a detail and stores it, resolving whether the read succeeded. SWR's
+   * own revalidation resolves either way, so it cannot tell a caller that.
+   */
+  const rereadDetail = useCallback(async (id: string): Promise<boolean> => {
+    try {
+      const fresh = await request(
+        `/api/notifications/${encodeURIComponent(id)}`,
+        'read_detail',
+        (data) => notificationDetailsCodec.decode(data).data,
+      );
+      if (!disposed.current && activeDetailId.current === id) await detail.mutate(fresh, { revalidate: false });
+      return true;
+    } catch {
+      return false;
+    }
+  }, [request, detail.mutate]);
+
   const mutateDetails = useCallback(async (id: string, command: VoteNotificationCommand | { stage: NotificationReadStage }) => {
     const homepage = cache.get('notification-list')?.data as NotificationList | undefined;
     const previousSummary = homepage?.items.find((item) => item.id === id);
@@ -448,9 +471,12 @@ export function useNotifications(
         const rereadPoll = error instanceof NotificationRequestError && (
           error.code === 'CONTENT_REVISION_CONFLICT' || error.code === 'POLL_CLOSED'
         );
-        // A vote that may have been saved shows the poll's saved choices instead of guessing.
-        const unconfirmedVote = operation === 'vote' && notificationWriteOutcome(error) === 'unconfirmed';
-        if ((rereadPoll || unconfirmedVote) && activeDetailId.current === id) {
+        if (operation === 'vote' && notificationWriteOutcome(error) === 'unconfirmed') {
+          // A vote that may have been saved shows the poll's saved choices only
+          // when they could be read; otherwise its outcome stays unknown.
+          const reread = await rereadDetail(id);
+          if (error instanceof NotificationRequestError) error.voteRecovery = reread ? 'reread' : 'failed';
+        } else if (rereadPoll && activeDetailId.current === id) {
           await detail.mutate().catch(() => undefined);
         }
         throw error;
@@ -507,7 +533,7 @@ export function useNotifications(
     return application.finally(() => {
       if (mutations.current.get(key) === application) mutations.current.delete(key);
     });
-  }, [cache, request, detail.mutate, mutateCache, count.mutate, markHistoryStale]);
+  }, [cache, request, detail.mutate, mutateCache, count.mutate, markHistoryStale, rereadDetail]);
 
   const vote = useCallback((id: string, command: VoteNotificationCommand) => {
     // Replacement order belongs to one poll, not the whole notification.
@@ -666,6 +692,7 @@ export function useNotifications(
     refresh,
     readLatest,
     vote,
+    rereadDetail,
     acknowledge,
     dismiss,
     restore,
