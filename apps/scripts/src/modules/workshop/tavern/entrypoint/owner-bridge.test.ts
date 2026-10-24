@@ -1556,6 +1556,59 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(eventRemoveListener).toHaveBeenCalledTimes(2);
   });
 
+  it.each([
+    { scenario: 'replacement', exists: true, race: null, written: true },
+    { scenario: 'creation', exists: false, race: null, written: true },
+    { scenario: 'replacement whose content changes after its snapshot', exists: true, race: 'content', written: false },
+    { scenario: 'replacement whose name becomes ambiguous after its snapshot', exists: true, race: 'duplicate', written: false },
+  ] as const)('rechecks only the pre-write index for a managed Worldbook $scenario', async ({
+    exists, race, written,
+  }) => {
+    const before = { entries: { 1: persistedWorldbookEntry({ content: 'before' }) }, hostOnly: { keep: true } };
+    const target = { entries: { 1: persistedWorldbookEntry({ content: 'target' }) } };
+    let names = ['Managed'];
+    let persisted: unknown = target;
+    let raceAfterSnapshot: typeof race = null;
+    const requests: string[] = [];
+    const listeners = new Map<string, (...args: unknown[]) => void>();
+    const write = vi.fn(async (name: string) => {
+      names = ['Managed'];
+      persisted = target;
+      listeners.get('worldinfo_updated')?.(name, target);
+    });
+    const adapter = createSillyTavernWorkshopAdapter(createWorkshopTavernOwnerBridge(withRequiredOwnerCapabilities(ownerSource({
+      eventOn: vi.fn((event: string, listener: (...args: unknown[]) => void) => listeners.set(event, listener)),
+      createOrReplaceWorldbook: write,
+      fetch: vi.fn(async (pathname: string) => {
+        requests.push(pathname);
+        const body = pathname === '/api/settings/get' ? persistedTavernSettings(names) : persisted;
+        if (pathname === '/api/worldinfo/get' && raceAfterSnapshot !== null) {
+          if (raceAfterSnapshot === 'content') persisted = { ...before, hostOnly: { keep: false } };
+          else names = ['Managed', 'Managed'];
+          raceAfterSnapshot = null;
+        }
+        return { ok: true, json: async () => body };
+      }),
+      SillyTavern: { getContext: () => ({}) },
+    }), { eventRemoveListener: vi.fn((event: string) => listeners.delete(event)) })));
+    const { entries } = await adapter.readWorldbook('Managed');
+    persisted = before;
+    const expected = exists ? await adapter.readWorldbook('Managed') : null;
+    if (!exists) names = [];
+    // The owner's last pre-write check must still see changes after the adapter snapshot.
+    raceAfterSnapshot = race;
+    requests.length = 0;
+
+    const outcome = adapter.replaceWorldbook('Managed', expected, entries);
+    if (written) await expect(outcome).resolves.toBeUndefined();
+    else await expect(outcome).rejects.toThrow(race === 'content' ? 'target changed' : 'host data is incompatible');
+    expect(write).toHaveBeenCalledTimes(written ? 1 : 0);
+    // The adapter snapshot and the owner's last check each read the index;
+    // durable confirmation rereads only the saved content.
+    expect(requests.filter((pathname) => pathname === '/api/settings/get')).toHaveLength(2);
+    if (written) expect(requests.at(-1)).toBe('/api/worldinfo/get');
+  });
+
   it.each(['replace', 'enabled'].flatMap(mutation => ['http', 'network', 'json'].map(failure => ({ mutation, failure }))))(
     'preserves $failure failures before the owner submits a Worldbook $mutation', async ({ mutation, failure }) => {
       const original = new Error(`Original ${failure} failure`);
@@ -2127,7 +2180,12 @@ describe('Workshop Tavern lifecycle bridge', () => {
       .toEqual(Object.keys(currentData.entries));
     expect(currentData.entries.primary.disable).toBe(false);
     expect(reloadWorldInfoEditor).toHaveBeenCalledWith('Primary');
-    expect(source.fetch).toHaveBeenCalledTimes(4);
+    // The precheck proves the index entry once; the durable readback rereads content.
+    expect(vi.mocked(source.fetch).mock.calls.map(([pathname]) => pathname)).toEqual([
+      '/api/settings/get',
+      '/api/worldinfo/get',
+      '/api/worldinfo/get',
+    ]);
     expect(eventRemoveListener).toHaveBeenCalledOnce();
   });
 
@@ -2253,14 +2311,16 @@ describe('Workshop Tavern lifecycle bridge', () => {
       return result;
     });
     await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
+    const readsBeforeCommit = vi.mocked(source.fetch).mock.calls.length;
     listeners.get('worldinfo_updated')?.('Other', {});
-    await vi.waitFor(() => expect(source.fetch).toHaveBeenCalledTimes(2));
     await Promise.resolve();
     expect(settled).toBe(false);
+    expect(source.fetch).toHaveBeenCalledTimes(readsBeforeCommit);
 
     listeners.get('worldinfo_updated')?.('Primary', persistedData);
     await expect(pending).resolves.toBe(false);
-    expect(source.fetch).toHaveBeenCalledTimes(4);
+    expect(vi.mocked(source.fetch).mock.calls.slice(readsBeforeCommit).map(([pathname]) => pathname))
+      .toEqual(['/api/worldinfo/get']);
     expect(eventRemoveListener).toHaveBeenCalledOnce();
     expect(listeners.has('worldinfo_updated')).toBe(false);
   });
@@ -2373,14 +2433,14 @@ describe('Workshop Tavern lifecycle bridge', () => {
       return result;
     });
     await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
-    await vi.waitFor(() => expect(source.fetch).toHaveBeenCalledTimes(2));
+    const readsBeforeCommit = vi.mocked(source.fetch).mock.calls.length;
     await Promise.resolve();
     expect(settled).toBe(false);
 
     backendData = target;
     listeners.get('worldinfo_updated')?.('Primary', target);
     await expect(pending).resolves.toBe(false);
-    expect(source.fetch).toHaveBeenCalledTimes(4);
+    expect(source.fetch).toHaveBeenCalledTimes(readsBeforeCommit + 1);
     expect(eventRemoveListener).toHaveBeenCalledOnce();
   });
 
@@ -2442,17 +2502,17 @@ describe('Workshop Tavern lifecycle bridge', () => {
       return result;
     });
     await vi.waitFor(() => expect(write).toHaveBeenCalledOnce());
-    await vi.waitFor(() => expect(readPersisted).toHaveBeenCalledTimes(2));
+    const readsBeforeCommit = readPersisted.mock.calls.length;
     expect(settled).toBe(false);
 
     listeners.get('worldinfo_updated')?.('Managed', staleData);
     await Promise.resolve();
     expect(settled).toBe(false);
-    expect(readPersisted).toHaveBeenCalledTimes(2);
+    expect(readPersisted).toHaveBeenCalledTimes(readsBeforeCommit);
 
     listeners.get('worldinfo_updated')?.('Managed', targetData);
     await expect(pending).resolves.toBe(true);
-    expect(readPersisted).toHaveBeenCalledTimes(4);
+    expect(readPersisted).toHaveBeenCalledTimes(readsBeforeCommit + 1);
     expect(eventRemoveListener).toHaveBeenCalledOnce();
   });
 
@@ -2508,7 +2568,7 @@ describe('Workshop Tavern lifecycle bridge', () => {
       'Worldbook persistence read failed',
     );
     expect(write).toHaveBeenCalledOnce();
-    expect(source.fetch).toHaveBeenCalledTimes(4);
+    expect(worldbookReadCount).toBe(2);
     expect(eventRemoveListener).toHaveBeenCalledOnce();
   });
 });
