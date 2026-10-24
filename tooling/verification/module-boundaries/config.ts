@@ -3198,6 +3198,7 @@ const notificationAllowedEdges: AllowedEntryEdge[] = [
   { from: 'notifications.ui-notification-center', to: 'i18n.react' },
   { from: 'notifications.ui-notification-center', to: 'ui.button' },
   { from: 'notifications.ui-notification-center', to: 'ui.cn' },
+  { from: 'notifications.ui-notification-center', to: 'ui.diagnostics' },
   { from: 'notifications.ui-notification-center', to: 'ui.dialog' },
   { from: 'notifications.ui-notification-center', to: 'ui.drawer' },
   { from: 'notifications.ui-notification-center', to: 'ui.markdown' },

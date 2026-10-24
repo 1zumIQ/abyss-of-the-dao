@@ -11,7 +11,7 @@ import { cn } from '@daoyuan/ui/cn';
 import type { MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
 import { useToast } from '@daoyuan/ui/toast';
 
-import { useNotifications, type NotificationsClient } from './use-notifications';
+import { useNotifications, type NotificationFailureReporting, type NotificationsClient } from './use-notifications';
 import { notificationMessages } from './messages';
 
 const NotificationSurface = lazy(() => import('./notification-surface'));
@@ -34,6 +34,8 @@ type NotificationProviderProps = Readonly<{
   children: ReactNode;
   /** Viewport query choosing the mobile drawer when a toast action opens the center. */
   mobileMediaQuery?: string;
+  /** The app's browser reporter for unexpected request failures. */
+  reporting?: NotificationFailureReporting;
 }>;
 
 type NotificationSurfaceKind = 'desktop' | 'mobile';
@@ -73,6 +75,7 @@ function closedView(scope: string | null, surface: NotificationSurfaceKind = 'de
 
 type NotificationSessionProps = Readonly<{
   auth: NotificationAuth;
+  reporting?: NotificationFailureReporting;
   open: boolean;
   detailId: string | null;
   surface: NotificationSurfaceKind;
@@ -139,8 +142,8 @@ function useArrivalToasts(client: NotificationsClient, open: boolean, onOpenDeta
   }, [client.countLoaded, client.unreadCount, client.readLatest, open, showToast]);
 }
 
-function AccountNotificationSession({ auth, open, detailId, surface, anchor, onCountChange, onOpenChange, onDetailChange, onOpenDetail }: NotificationSessionProps) {
-  const client = useNotifications(open ? detailId : null, open && detailId === null);
+function AccountNotificationSession({ auth, reporting, open, detailId, surface, anchor, onCountChange, onOpenChange, onDetailChange, onOpenDetail }: NotificationSessionProps) {
+  const client = useNotifications(open ? detailId : null, open && detailId === null, reporting);
   const reportSessionExpired = useEffectEvent(() => auth.onSessionExpired());
   const [everOpened, setEverOpened] = useState(open);
   const displayedRef = useRef(open);
@@ -179,7 +182,7 @@ function AccountNotificationSession({ auth, open, detailId, surface, anchor, onC
 }
 
 /** One app-owned provider shares connections, cache and surfaces across shells; toasts come from the app's ToastProvider. */
-export function NotificationProvider({ auth, children, mobileMediaQuery = '(max-width: 40rem)' }: NotificationProviderProps) {
+export function NotificationProvider({ auth, children, mobileMediaQuery = '(max-width: 40rem)', reporting }: NotificationProviderProps) {
   const scope = auth.scope;
   const [view, setView] = useState<CenterView>(() => closedView(scope));
   // Apps pass a fresh auth object per render; reading it through a ref keeps
@@ -246,6 +249,7 @@ export function NotificationProvider({ auth, children, mobileMediaQuery = '(max-
         <AccountNotifications
           key={scope}
           auth={auth}
+          reporting={reporting}
           open={current.open}
           detailId={current.detailId}
           surface={current.surface}
@@ -265,6 +269,8 @@ function useNotificationContext(): NotificationContextValue {
   if (!context) throw new Error('Notification hooks require NotificationProvider');
   return context;
 }
+
+export type { NotificationFailureReporting } from './use-notifications';
 
 /** Unread count for shell chrome such as the mobile collapse-menu badge. */
 export function useNotificationUnreadCount(): number {
