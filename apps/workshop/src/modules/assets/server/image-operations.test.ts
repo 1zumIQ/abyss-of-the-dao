@@ -216,6 +216,39 @@ describe('Workshop image normalization diagnostics', () => {
     ]);
   });
 
+  it('attributes a returned persistence rejection to its lifecycle stage', async () => {
+    const harness = normalizationHarness({
+      persistence: {
+        finalizeNormalization: vi.fn(async () => ({
+          ok: false,
+          code: 'UPLOAD_INTENT_STATE_CONFLICT',
+        } as const)),
+      },
+    });
+    const failingStages: string[] = [];
+    const operations = createWorkshopImageNormalizationOperations({
+      persistence: harness.persistence,
+      requestIdentity: mutationIdentity(),
+      blobPlatform: { environment: 'preview', privateStore: harness.privateStore },
+      runTransaction: operation => operation(transaction),
+      normalizeImage: async () => ({ bytes: normalizedBytes, metadata: normalizedMetadata }),
+      generateId: () => '019b1022-8a8e-7a86-96e8-3d458ac37209',
+      now: () => new Date('2029-01-01T00:00:00.000Z'),
+      runStage: async (stage, operation) => {
+        try {
+          return await operation();
+        } catch (error) {
+          failingStages.push(stage);
+          throw error;
+        }
+      },
+    });
+
+    await expect(operations.normalizeUpload(request, normalizeCommand, sourceOf(Uint8Array.of(1))))
+      .rejects.toMatchObject({ code: 'UPLOAD_INTENT_STATE_CONFLICT' });
+    expect(failingStages[0]).toBe('image_finalize');
+  });
+
   it('keeps a normalization failure when recording that failure also fails', async () => {
     const reportSupersededFailure = vi.fn<WorkshopImageSupersededFailureReporter>();
     const settlementError = new Error('database unavailable while recording failure');

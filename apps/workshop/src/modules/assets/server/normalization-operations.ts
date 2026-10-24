@@ -258,14 +258,15 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       privateObjectId: claim.privateObjectId,
       sha256: normalized.metadata.sha256,
     });
-    const planned = unwrap(await runStage('image_canonical_plan', () => runTransaction((transaction) => (
-      persistence.planNormalizedImage(transaction, {
+    // Unwrapping inside the stage attributes a returned rejection to it as well.
+    const planned = await runStage('image_canonical_plan', async () => unwrap(
+      await runTransaction((transaction) => persistence.planNormalizedImage(transaction, {
         claim,
         pathname,
         metadata: normalized.metadata,
         plannedAt: now(),
-      })
-    ))));
+      })),
+    ));
     if (!sameNormalizedPrivateImageMetadata(planned.metadata, normalized.metadata)) {
       throw new WorkshopImageError(
         'NORMALIZATION_FAILED',
@@ -477,16 +478,16 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
         );
         operationSignal.throwIfAborted();
         const completedAt = now();
-        const finalized = unwrap(await runStage('image_finalize', () => runTransaction((transaction) => (
-          persistence.finalizeNormalization(transaction, {
+        const finalized = await runStage('image_finalize', async () => unwrap(
+          await runTransaction((transaction) => persistence.finalizeNormalization(transaction, {
             claim,
             pathname: prepared.object.pathname,
             metadata: prepared.object.metadata,
             blobUrl: prepared.blobUrl,
             etag: prepared.etag,
             completedAt,
-          })
-        ))));
+          })),
+        ));
         return normalizedResponse(claim.uploadIntentId, finalized.metadata);
       } catch (error) {
         const failure = committedFailure(error);
