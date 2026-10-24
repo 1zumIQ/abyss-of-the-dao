@@ -50,13 +50,20 @@ export function formatWorkshopMigrationFailure(
   error: unknown,
   completedRun?: WorkshopMigrationRunResult,
 ): string {
-  const lines = [`Workshop migration failed: ${describeError(error)}`];
+  // Pool cleanup failures wrap the runner's failure as the first aggregate member.
+  const cleanupFailures = error instanceof AggregateError && error.errors[0] instanceof WorkshopMigrationRunError
+    ? error.errors.slice(1) as unknown[]
+    : [];
+  const runFailure = error instanceof WorkshopMigrationRunError ? error
+    : cleanupFailures.length > 0 ? (error as AggregateError).errors[0] as WorkshopMigrationRunError
+      : undefined;
+  const lines = [`Workshop migration failed: ${describeError(runFailure ?? error)}`];
   if (completedRun !== undefined) {
     // Only connection cleanup failed; the runner had already returned.
     lines.push(`  committed in this run: ${completedRun.applied.length}${completedRun.applied.length === 0 ? '' : ` (${completedRun.applied.join(', ')})`}`);
     lines.push(`  ${target} database journal is current; only connection cleanup failed`);
-  } else if (error instanceof WorkshopMigrationRunError) {
-    const { progress, lockReleaseFailure } = error;
+  } else if (runFailure !== undefined) {
+    const { progress, lockReleaseFailure } = runFailure;
     lines.push(`  already applied before this run: ${progress.alreadyAppliedCount ?? 'unknown (journal not read)'}`);
     lines.push(`  committed in this run: ${progress.committed.length}${progress.committed.length === 0 ? '' : ` (${progress.committed.join(', ')})`}`);
     if (progress.interrupted !== null) {
@@ -65,7 +72,8 @@ export function formatWorkshopMigrationFailure(
         : `  ${progress.interrupted.tag}: not committed`);
     }
     if (lockReleaseFailure !== null) lines.push(`  afterwards: ${lockReleaseFailure.message}`);
-    lines.push(...causeLines(error.cause, '  '));
+    for (const cleanup of cleanupFailures) lines.push(`  afterwards: connection cleanup failed: ${describeError(cleanup)}`);
+    lines.push(...causeLines(runFailure.cause, '  '));
     return `${lines.join('\n')}\n`;
   } else {
     lines.push(`  committed in this run: unknown (the runner did not report progress)`);

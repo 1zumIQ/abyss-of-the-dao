@@ -3,7 +3,8 @@ import { redactUrlQueries } from '@daoyuan/monitoring/redaction';
 const MAX_DEPTH = 5;
 const MAX_CHILDREN = 10;
 // Command output can echo an Authorization header or a token-bearing assignment.
-const BEARER = /\b(Bearer)\s+[A-Za-z0-9._~+/=-]+/gu;
+// Authentication scheme names are case-insensitive.
+const BEARER = /\b(Bearer)\s+[A-Za-z0-9._~+/=-]+/giu;
 const SECRET_ASSIGNMENT = /\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|API_KEY|PRIVATE_KEY)[A-Z0-9_]*)=\S+/gu;
 
 /** Operator text with URL queries, bearer tokens and secret assignments redacted. */
