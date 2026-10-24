@@ -3,6 +3,7 @@ import type {
   AuthSessionResponse,
   ConsumerPolicyId as ContractConsumerPolicyId,
 } from '@daoyuan/auth/contracts';
+import type { RequestLifetimeFacts } from '@daoyuan/monitoring/request-lifetime';
 
 export type ConsumerPolicyId = ContractConsumerPolicyId;
 
@@ -65,10 +66,9 @@ export type AuthFailureStage =
 
 /**
  * Correlates a rejected fetch without its URL query, body or credentials: the
- * same-origin path without its `/api/auth` segment, milliseconds until
- * rejection and whether the page fired `pagehide` while the request was pending.
+ * same-origin path without its `/api/auth` segment.
  */
-type AuthRequestCorrelation = Readonly<{ endpoint: string; elapsedMs: number; pageHidden: boolean }>;
+type AuthRequestCorrelation = RequestLifetimeFacts & Readonly<{ endpoint: string }>;
 
 /** Diagnostic evidence stays in this browser's memory, outside auth wire/storage contracts. */
 export type AuthAdapterFailure = Readonly<{

@@ -53,6 +53,7 @@ import {
   type PendingAuthRedirect,
   type ResolvedAuthResultMessage,
 } from '@daoyuan/auth/contracts';
+import { observeRequestLifetime } from '@daoyuan/monitoring/request-lifetime';
 import { z } from 'zod';
 
 import { createDefaultDpopConsumerPort } from './dpop-adapter';
@@ -132,23 +133,13 @@ async function fetchAuthEndpoint(
   init: RequestInit,
   stage: AuthFailureStage,
 ): Promise<Readonly<{ kind: 'response'; response: Response } | { kind: 'failure'; failure: AuthAdapterFailure }>> {
-  const startedAt = performance.now();
-  let pageHidden = false;
-  const onPageHide = () => {
-    pageHidden = true;
-  };
-  globalThis.addEventListener?.('pagehide', onPageHide);
-  try {
-    return { kind: 'response', response: await fetch(path, init) };
-  } catch (error) {
-    if (init.signal?.aborted) throw error;
-    // Sentry's server-side scrubbing replaces values that contain "auth".
-    const endpoint = path.replace('/api/auth/', '/');
-    const request = { endpoint, elapsedMs: Math.round(performance.now() - startedAt), pageHidden };
-    return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network', diagnostics: { error, request } } };
-  } finally {
-    globalThis.removeEventListener?.('pagehide', onPageHide);
-  }
+  const observed = await observeRequestLifetime(() => fetch(path, init));
+  if (observed.status === 'fulfilled') return { kind: 'response', response: observed.value };
+  const error = observed.reason;
+  if (init.signal?.aborted) throw error;
+  // Sentry's server-side scrubbing replaces values that contain "auth".
+  const request = { endpoint: path.replace('/api/auth/', '/'), ...observed.lifetime };
+  return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network', diagnostics: { error, request } } };
 }
 
 async function requestJson<Value>(
