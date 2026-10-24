@@ -10,6 +10,8 @@ import type { NotificationErrorCode } from '@daoyuan/notifications/contracts';
 
 import { logWikiServerFailure } from '@/platform/observability/server-failure';
 
+export { WIKI_FAILURE_ID_HEADER } from '@/platform/observability/server-failure';
+
 export type NotificationFailureSurface = 'api' | 'socket' | 'actor';
 
 type NotificationFailureTarget = Readonly<{
@@ -19,6 +21,8 @@ type NotificationFailureTarget = Readonly<{
   notificationId?: string;
   /** Counts from work already performed; never notification contents or read IDs. */
   workload?: Readonly<Record<string, number>>;
+  /** Platform Alarm delivery; `null` when the runtime did not provide it. */
+  alarm?: Readonly<{ retryCount: number | null; finalAttempt: boolean | null }>;
 }>;
 
 type NotificationFailureLog = Partial<FailurePhase> & Partial<RuntimeFailureFacts> & NotificationFailureTarget & Readonly<{
@@ -26,7 +30,7 @@ type NotificationFailureLog = Partial<FailurePhase> & Partial<RuntimeFailureFact
   surface: NotificationFailureSurface;
   /** Fixed operation label. */
   operation: string;
-  outcome: 'failed' | 'cancelled' | 'rescheduled';
+  outcome: 'failed' | 'cancelled' | 'rescheduled' | 'retrying';
   errorCode?: NotificationErrorCode;
   status?: number;
 }>;
@@ -35,7 +39,8 @@ type NotificationFailureLog = Partial<FailurePhase> & Partial<RuntimeFailureFact
  * One structured record for an unexpected notification failure, with its target
  * and original exception. Expected domain rejections never reach it. Client
  * cancellation and recovered work are warnings so Workers Issues tracks only
- * real failures.
+ * real failures. A platform-retried Alarm is a warning until its final attempt.
+ * Returns the failure ID of an error record, which a 503 response can carry.
  */
 export function logNotificationFailure(
   record: NotificationFailureTarget & Readonly<{
@@ -44,9 +49,11 @@ export function logNotificationFailure(
     errorCode?: NotificationErrorCode;
     status?: number;
     recovered?: boolean;
+    /** The platform retries this delivery, so the failure is not yet terminal. */
+    retrying?: boolean;
   }>,
   error?: unknown,
-): void {
+): string | undefined {
   try {
     const facts = error === undefined ? undefined : readRuntimeFailureFacts(error);
     const cancelled = facts?.errorType === 'AbortError';
@@ -54,19 +61,24 @@ export function logNotificationFailure(
       event: 'notification_failure',
       surface: record.surface,
       operation: record.operation,
-      outcome: record.recovered ? 'rescheduled' : cancelled ? 'cancelled' : 'failed',
+      outcome: record.recovered ? 'rescheduled' : record.retrying ? 'retrying' : cancelled ? 'cancelled' : 'failed',
       ...(record.errorCode === undefined ? {} : { errorCode: record.errorCode }),
       ...(record.status === undefined ? {} : { status: record.status }),
       ...(record.accountKey === undefined ? {} : { accountKey: record.accountKey }),
       ...(record.actorId === undefined ? {} : { actorId: record.actorId }),
       ...(record.notificationId === undefined ? {} : { notificationId: record.notificationId }),
       ...(record.workload === undefined ? {} : { workload: { ...record.workload } }),
+      ...(record.alarm === undefined ? {} : { alarm: { ...record.alarm } }),
       ...facts,
       ...(error === undefined ? {} : readFailurePhase(error)),
     };
-    if (record.recovered || cancelled) console.warn(JSON.stringify(log));
-    else logWikiServerFailure(log, error);
+    if (record.recovered || record.retrying || cancelled) {
+      console.warn(JSON.stringify(log));
+      return undefined;
+    }
+    return logWikiServerFailure(log, error);
   } catch {
     // Diagnostics never replace the notification response.
+    return undefined;
   }
 }
