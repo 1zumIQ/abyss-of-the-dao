@@ -18,7 +18,10 @@ import {
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
+import type {
+  SanitizedWorkshopError,
+  WorkshopHttpFailureOutcome,
+} from '@/platform/observability';
 
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
@@ -124,11 +127,55 @@ export function workshopAuthoringHttpFailure(
   });
 }
 
+const checkLabelSchema = z.string().min(1).max(64).regex(/^[A-Za-z0-9_]+$/u);
+const authoringCheckSchema = z.object({
+  reason: checkLabelSchema,
+  expected: z.record(checkLabelSchema, z.unknown()),
+  observed: z.record(checkLabelSchema, z.unknown()),
+});
+const checkCounterSchema = z.number().int().nonnegative().safe();
+const MAX_CHECK_DEPTH = 4;
+const MAX_CHECK_COUNTERS = 16;
+
+/**
+ * The fixed reason and integer operands of a rejected Draft comparison, from the
+ * error or its causes. Hash operands stay on the error for the exception record.
+ */
+function projectAuthoringCheck(error: unknown): SanitizedWorkshopError | undefined {
+  let current = error;
+  for (let depth = 0; depth < MAX_CHECK_DEPTH && current instanceof Error; depth += 1) {
+    const descriptor: PropertyDescriptor | undefined = Object.getOwnPropertyDescriptor(current, 'check');
+    const parsed = authoringCheckSchema.safeParse(descriptor?.value);
+    if (parsed.success) {
+      const entries: [string, number][] = [];
+      for (const side of ['expected', 'observed'] as const) {
+        for (const [name, value] of Object.entries(parsed.data[side])) {
+          const counter = checkCounterSchema.safeParse(value);
+          if (counter.success) entries.push([`${side}_${name}`, counter.data]);
+        }
+      }
+      const counters: Record<string, number> = Object.fromEntries(
+        entries.slice(0, MAX_CHECK_COUNTERS),
+      );
+      return {
+        kind: 'WorkshopAuthoringCheck',
+        reason: parsed.data.reason,
+        ...(Object.keys(counters).length === 0 ? {} : { counters }),
+      };
+    }
+    const cause: unknown = current.cause;
+    current = cause;
+  }
+  return undefined;
+}
+
 export function projectWorkshopAuthoringHttpError(
   error: unknown,
 ): WorkshopHttpFailureOutcome {
   const { code, status } = classifyWorkshopAuthoringError(error);
-  return workshopAuthoringHttpFailure(code, status);
+  const errorProjection = projectAuthoringCheck(error);
+  const outcome = workshopAuthoringHttpFailure(code, status);
+  return errorProjection === undefined ? outcome : Object.freeze({ ...outcome, errorProjection });
 }
 
 export function workshopAuthoringDataResponse<Data>(
