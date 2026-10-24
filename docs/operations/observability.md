@@ -256,7 +256,24 @@ These details never enter the
 public HTTP failure envelope.
 
 Tavern host timeouts retain the host method, configured timeout and measured elapsed
-time. Host HTTP failures retain the method, pathname, elapsed time and response
+time. A host read or write that fails before its deadline keeps its original error
+and gains the same host method, `hostPhase: settled-with-error`, deadline and
+elapsed time. Controller reports name the Installation Ledger as `read` (with
+installation ID, revision and counts), `no-installation` or `not-read`, so a
+Ledger that was never obtained is not reported as an empty installation. Apply
+reports list each write with `confirmed`, `not-submitted`,
+`conflict-not-applied` or `unknown`, plus a completion of `not-submitted`,
+`confirmed`, `partial-confirmed`, `partial-unknown` or `unknown`; a timeout or
+lost response after submission is `unknown`, never "not written". Final
+verification is `not-reached`, `unreadable`, `mismatch`, `uncomparable` or
+`session-invalidated`, with the readback slot when one was compared. Readback
+differences of two strings also give the first differing UTF-16 index, so equal
+lengths are not read as equal content. Target-materialization Regex identity
+rejections carry Console/Sentry-only evidence: the check, the Ledger's recorded
+ID, the compared ID and every captured character Regex with those IDs, and the
+field names that differ for a local collision. Those IDs and the failed entry's
+marker are always listed in `tavern_workload` under `focused` for each Regex
+scope, with `focus.regexIdsNotFound` for IDs absent from every readable scope. Host HTTP failures retain the method, pathname, elapsed time and response
 status when available. Controller reports use the same final stage/field/reason
 as the iframe failure, and include `partial` and capture coverage. Coverage explains
 which environment values were not read; an empty list or `null` must not be treated

@@ -81,6 +81,19 @@ browser reporter, including token-exchange failures projected to a safe response
 | --- | --- | --- | --- | --- |
 | IP badge | vinext route `GET /` → `modules/ip-badge/server` | platform | `check_ip_detection_failure` (`resolve_client_network`) when no valid client address exists, with `provider` and each consulted header's `missing`/`invalid` state, never its value; `check_ip_request_failure` (`render_badge`) with the original exception before the platform 500. Cloudflare requests (`rayId`) are errors; other providers warn | No Sentry client; Workers Logs/Issues are the destination. Unknown and CN countries are normal warning badges and stay silent |
 
+Tavern controller reports, correlated by `workshop.action_id`, state whether the
+Installation Ledger was read, absent or never obtained; each apply write's
+outcome (`confirmed`, `not-submitted`, `conflict-not-applied` or `unknown` after
+a lost response) with the overall completion; and the final verification status
+with its readback slot. Regex identity rejections in target materialization
+carry the Ledger and compared Regex IDs, and the workload snapshot always lists
+the failed entry and those IDs by scope. Remaining gaps: these facts stay in the
+Tavern runtime's own event. The Workshop page receives only the shipped v7
+failure diagnostic (stage/field/reason, subject and `partial`), so its notice
+cannot tell partial-confirmed from unknown completion. Host reads that fail
+before their deadline name the operation and elapsed time, but not which owned
+request phase failed.
+
 ## Investigation queries
 
 Workers Logs (Query Builder or `wrangler`):
