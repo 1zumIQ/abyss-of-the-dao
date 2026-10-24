@@ -10,4 +10,5 @@ export {
 } from './embed-frame-diagnostics';
 export {
   resolveEmbedFrameCopy,
+  type EmbedFrameFallbackReason,
 } from './embed-frame-copy';
