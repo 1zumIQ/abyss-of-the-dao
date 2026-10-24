@@ -719,7 +719,7 @@ describe('SillyTavern Workshop adapter', () => {
     },
   );
 
-  it('reads large disabled worldbook observations while retaining strict control-entry limits', async () => {
+  it('reads large disabled worldbook observations while rejecting oversized control entries', async () => {
     const content = 'x'.repeat(WORKSHOP_TAVERN_READ_LIMITS.text);
     const keys = Array.from({ length: WORKSHOP_TAVERN_READ_LIMITS.keywords }, (_, index) => (
       `${index}`.padEnd(WORKSHOP_TAVERN_READ_LIMITS.keyword, 'k')
@@ -732,7 +732,7 @@ describe('SillyTavern Workshop adapter', () => {
         },
       })],
       'DaoYuan Workshop · damaged installation': [rawWorldbookEntry({
-        name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME, content,
+        name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME, content: `${content}x`,
       })],
     }));
 

@@ -1,14 +1,16 @@
-import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '../workshop-content-text';
+import { WORKSHOP_CONTENT_LIMITS } from '../workshop-content-text';
 
-/** Host observations retain their aggregate budgets while sharing content name capacity. */
+/**
+ * Host observations add read-only aggregate budgets. Per-field capacities come
+ * from the shared content limits, so every installed entry can be read back.
+ */
 export const WORKSHOP_TAVERN_READ_LIMITS = Object.freeze({
   snapshotBytes: 64 * 1_024 * 1_024,
   entries: 16_384,
-  text: 4 * 1_024 * 1_024,
-  // Entry, Regex, card and preset names can carry extension-managed metadata.
-  name: WORKSHOP_CONTENT_NAME_MAX_LENGTH,
   worldbooks: 1_024,
   worldbookNames: 16_384,
-  keywords: 1_024,
-  keyword: 16_384,
+  text: WORKSHOP_CONTENT_LIMITS.text,
+  name: WORKSHOP_CONTENT_LIMITS.name,
+  keywords: WORKSHOP_CONTENT_LIMITS.keywords,
+  keyword: WORKSHOP_CONTENT_LIMITS.keyword,
 } as const);

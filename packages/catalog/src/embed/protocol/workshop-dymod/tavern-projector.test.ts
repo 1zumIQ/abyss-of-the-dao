@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 
-import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '../workshop-content-text';
-import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '../workshop-tavern/contracts';
+import { createWorkshopEntryIndexV1 } from '../workshop-entry-index';
+import {
+  WORKSHOP_CONTENT_LIMITS,
+  WORKSHOP_CONTENT_NAME_MAX_LENGTH,
+} from '../workshop-content-text';
+import {
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  workshopTavernObservedWorldbookEntrySchemaV2,
+} from '../workshop-tavern/contracts';
 import type {
   WorkshopDymodRegexEntryV1,
   WorkshopDymodWorldbookEntryV1,
@@ -154,6 +161,65 @@ describe('Workshop DYM Tavern projection', () => {
         ? projectWorkshopDymodRegexToTavernV2(input.content, marker, input.content.id, true)
         : projectWorkshopDymodWorldbookToTavernV2(input.content, marker, true);
       expect(project).toThrow(expect.objectContaining({ findings }));
+    }
+  });
+
+  it('applies one keyword constraint to upload, install, observation and the runtime index', () => {
+    const atLimit = Array.from(
+      { length: WORKSHOP_CONTENT_LIMITS.keywords },
+      (_, index) => `${index}`.padEnd(WORKSHOP_CONTENT_LIMITS.keyword, '键'),
+    );
+    const cases = [
+      { keys: atLimit, admitted: true },
+      { keys: [...atLimit, 'extra'], admitted: false },
+      { keys: ['键'.repeat(WORKSHOP_CONTENT_LIMITS.keyword + 1)], admitted: false },
+    ];
+    const baseline = { ...projectWorkshopDymodWorldbookToTavernV2(worldbook(), marker, true), uid: 0 };
+    for (const { keys, admitted } of cases) {
+      const source = worldbook();
+      source.keys = keys;
+      // Upload: authoring validation and publication run this installability gate.
+      const uploadable = runRulesetSync(
+        tavernInstallabilityCheckRuleset,
+        prepareWorkshopDymodTavernProjection({ kind: 'worldbook', content: source }),
+      ).summary.gate === 'passed';
+      // Install: the Tavern write projection.
+      let installed: ReturnType<typeof projectWorkshopDymodWorldbookToTavernV2> | null = null;
+      try {
+        installed = projectWorkshopDymodWorldbookToTavernV2(source, marker, true);
+      } catch {
+        installed = null;
+      }
+      // Read back and runtime index over the same keywords.
+      const observable = workshopTavernObservedWorldbookEntrySchemaV2.safeParse({
+        ...baseline,
+        strategy: { ...baseline.strategy, keys },
+      }).success;
+      let indexable = true;
+      try {
+        createWorkshopEntryIndexV1({
+          revision: 1,
+          workshopOrigin: 'https://workshop.example',
+          entries: [{
+            packageId: `mod:pub_v1_${'a'.repeat(32)}.snow`,
+            packageDisplayName: '雪境奇谭',
+            version: '1.0.0',
+            entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abc',
+            kind: 'worldbook',
+            displayName: '雪境',
+            primaryKeys: keys,
+          }],
+        });
+      } catch {
+        indexable = false;
+      }
+
+      expect({ uploadable, installed: installed !== null, observable, indexable }).toEqual({
+        uploadable: admitted,
+        installed: admitted,
+        observable: admitted,
+        indexable: admitted,
+      });
     }
   });
 
