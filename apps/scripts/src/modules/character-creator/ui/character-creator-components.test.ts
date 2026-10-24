@@ -337,6 +337,18 @@ describe('character creator failure diagnostics', () => {
     expect(writeText).toHaveBeenCalledWith(failure.diagnostic);
     expect(view.getByText('诊断信息已复制。')).toBeTruthy();
   });
+  it('offers an explicit reload after an unconfirmed draft write', async () => {
+    changeCreatorLocale('en');
+    const failure = creatorFailureOf(new OpeningStorageError('unconfirmed', 'The browser did not confirm that the draft was saved. Export a backup before retrying.'),
+      'The draft is not saved. Export a backup.', { operation: 'save-draft', outcome: 'draft-unconfirmed' });
+    const restored = createOpeningDraft(); restored.protagonist.name = '已保存';
+    const reloadDraft = vi.fn(() => ({ values: restored, step: 0, pending: null }));
+    const view = renderCreator(undefined, directory, { initialError: failure, reloadDraft });
+    await clickAndRender(view.getByRole('button', { name: 'Reload draft' }));
+    expect(reloadDraft).toHaveBeenCalledOnce();
+    expect(view.queryByRole('button', { name: 'Reload draft' })).toBeNull();
+    expect((view.getByRole('textbox', { name: /^Name/ }) as HTMLInputElement).value).toBe('已保存');
+  });
   it('keeps the diagnostics selectable when copying is blocked', async () => {
     changeCreatorLocale('en');
     Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new DOMException('Denied', 'NotAllowedError'); } } });
