@@ -6,7 +6,8 @@ import type { OpeningPresetData } from '@daoyuan/catalog/opening/contracts';
 import type { CharacterCreatorHost } from '../host/character-creator-host';
 import type { OpeningChatDraft } from '../persistence/contracts';
 import { OpeningStorageError } from '../persistence/chat-draft';
-import type { CreatorMessage } from '../i18n';
+import { CreatorError, type CreatorMessage } from '../i18n';
+import { OpeningRuleError } from '@daoyuan/catalog/opening/messages';
 import { useCharacterCreator, type CharacterCreatorOptions } from './use-character-creator';
 
 const mounted: (() => void)[] = [];
@@ -115,5 +116,56 @@ describe('character creator draft actions', () => {
     await state.run('start'); expect(host.start).toHaveBeenCalledTimes(1);
     expect(state.draft.value.protagonist.name).toBe('林青');
     complete(); await running;
+  });
+});
+
+describe('character creator failure outcomes', () => {
+  function ready(state: ReturnType<typeof setup>['state']) {
+    state.edit((draft) => { draft.protagonist.name = '林青'; draft.opening = { kind: 'fixed', text: '山门在望。' }; });
+  }
+  it('keeps a stable reason, the original cause and the unchanged chat outcome for a start that wrote nothing', async () => {
+    const { state, host } = setup();
+    ready(state);
+    const lost = new TypeError('Failed to fetch');
+    vi.mocked(host.start).mockRejectedValueOnce(lost);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await state.run('start');
+    expect(state.status.value).toMatchObject({ key: 'The operation did not complete. Retry.', operation: 'start-opening', reason: 'unexpected', outcome: 'chat-unchanged' });
+    expect(state.status.value && 'diagnostic' in state.status.value && state.status.value.diagnostic).toMatch(/subject\.coreVersion: 5\.3\.0[\s\S]*error: TypeError: Failed to fetch/);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('start-opening'), lost);
+    log.mockRestore();
+  });
+  it('reports unknown completion when a recovery record exists after the failure', async () => {
+    const { state, host } = setup();
+    ready(state);
+    const pending = { attemptId: 'attempt-1' } as unknown as ReturnType<CharacterCreatorHost['pending']>;
+    vi.mocked(host.start).mockImplementationOnce(async () => {
+      host.pending = () => pending;
+      throw new CreatorError('The operation stopped or confirmation timed out. Check the saved result first.');
+    });
+    await state.run('start');
+    expect(state.status.value).toMatchObject({ reason: 'creator', outcome: 'opening-pending' });
+    expect(state.pending.value).toBe(pending);
+  });
+  it('separates unconfirmed draft writes from rejected ones and keeps their storage cause', () => {
+    vi.useFakeTimers();
+    const { state, host } = setup();
+    const readback = new Error('Draft readback mismatch');
+    vi.mocked(host.saveDraft).mockImplementationOnce(() => {
+      throw new OpeningStorageError('unconfirmed', 'The browser did not confirm that the draft was saved. Export a backup before retrying.', { cause: readback });
+    });
+    state.edit((draft) => { draft.protagonist.name = '林青'; });
+    vi.advanceTimersByTime(400);
+    expect(state.saved.value).toBe(false);
+    expect(state.saveError.value).toMatchObject({ operation: 'save-draft', reason: 'storage.unconfirmed', outcome: 'draft-unconfirmed' });
+    expect(state.saveError.value && 'diagnostic' in state.saveError.value && state.saveError.value.diagnostic).toContain('cause.1: Error: Draft readback mismatch');
+  });
+  it('keeps expected rule rejections local and leaves the draft unchanged', () => {
+    const { state } = setup();
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    state.reportError(new OpeningRuleError('openingTextCodeFence'));
+    expect(state.status.value).toMatchObject({ reason: 'rule.openingTextCodeFence', outcome: 'draft-unchanged' });
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
   });
 });

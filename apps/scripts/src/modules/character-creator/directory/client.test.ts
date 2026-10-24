@@ -217,6 +217,48 @@ describe('Opening directory client', () => {
     expect(harness.sent).toHaveLength(2);
   });
 
+  it('keeps the bridge failure ID and HTTP status as copyable evidence', async () => {
+    const harness = createHarness();
+    harness.ready();
+    const loading = harness.client.load();
+    const rejected = expect(loading).rejects.toThrow('Workshop failure ID 0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10');
+    const { nonce, requestId } = harness.latestLoad();
+    harness.message({ type: 'error', nonce, requestId, code: 'unavailable', reason: 'http-status', httpStatus: 503, failureId: '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10' });
+    await rejected;
+    const { error } = harness.client.getSnapshot();
+    expect(error).toMatchObject({ code: 'unavailable', failure: { operation: 'load-directory', outcome: 'draft-unchanged' } });
+    expect(error?.failure?.diagnostic).toMatch(/HTTP 503.*Workshop failure ID 0b6f1f8e/u);
+  });
+
+  it('separates a bridge that never became ready from an unanswered request', async () => {
+    const harness = createHarness();
+    const loading = harness.client.load();
+    const rejected = expect(loading).rejects.toThrow('handshake not-ready');
+    await vi.advanceTimersByTimeAsync(45_000);
+    await rejected;
+  });
+
+  it('keeps an older bridge reply readable with its evidence unavailable', async () => {
+    const harness = createHarness();
+    harness.ready();
+    const loading = harness.client.load();
+    const rejected = expect(loading).rejects.toThrow('bridge reason unavailable');
+    const { nonce, requestId } = harness.latestLoad();
+    harness.message({ type: 'error', nonce, requestId, code: 'unavailable' });
+    await rejected;
+  });
+
+  it('keeps access prompts free of failure diagnostics', async () => {
+    const harness = createHarness();
+    harness.ready();
+    const loading = harness.client.load().catch(() => undefined);
+    const { nonce, requestId } = harness.latestLoad();
+    harness.message({ type: 'error', nonce, requestId, code: 'unauthenticated', reason: 'http-status', httpStatus: 401 });
+    await loading;
+    expect(harness.client.getSnapshot()).toMatchObject({ status: 'access-required', error: { code: 'unauthenticated' } });
+    expect(harness.client.getSnapshot().error?.failure).toBeUndefined();
+  });
+
   it('times out an unanswered request and releases its timer', async () => {
     const harness = createHarness();
     const request = harness.client.load();
