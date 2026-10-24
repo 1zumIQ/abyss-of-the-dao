@@ -4,7 +4,7 @@ import { creatorFailureOf, isCreatorFailure, type CreatorFeedback } from '../dia
 import FailureDetails from './FailureDetails.vue';
 import { ref } from 'vue';
 import { v7 as uuidv7 } from 'uuid';
-import { encodeOpeningPreset, encodeOpeningPresetCollection, type OpeningPresetData } from '@daoyuan/catalog/opening/contracts';
+import { OPENING_PRESET_DISPLAY_NAME_MAX_LENGTH, encodeOpeningPreset, encodeOpeningPresetCollection, type OpeningPresetData } from '@daoyuan/catalog/opening/contracts';
 import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
 import type { CharacterCreatorHost } from '../host/character-creator-host';
 import { decodeOpeningPresetImport } from '../persistence/legacy-presets';
@@ -77,7 +77,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
         <span>{{ ccText('Preset name') }}</span>
         <input
           v-model="label"
-          maxlength="128"
+          :maxlength="OPENING_PRESET_DISPLAY_NAME_MAX_LENGTH"
         >
       </label>
       <div class="cc-editor-actions">

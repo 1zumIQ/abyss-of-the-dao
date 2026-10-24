@@ -10,13 +10,20 @@ const normalizedTextSchema = wellFormedUnicodeTextSchema
   .refine((value) => !value.includes('\r'), {
     message: 'Text must use LF line endings',
   });
-const displayTextSchema = normalizedTextSchema.max(256);
+/**
+ * Worldbook titles, outlet/group/automation names and Regex script names can
+ * carry extension-managed metadata, so they share a generous text capacity.
+ */
+export const WORKSHOP_DYMOD_ENTRY_TEXT_MAX_LENGTH = 16_384;
+
+const displayTextSchema = normalizedTextSchema
+  .max(WORKSHOP_DYMOD_ENTRY_TEXT_MAX_LENGTH);
 const displayLabelSchema = normalizedTextSchema
   .min(1)
   .refine((value) => value === value.trim(), {
     message: 'Label must not have surrounding whitespace',
   })
-  .max(256);
+  .max(WORKSHOP_DYMOD_ENTRY_TEXT_MAX_LENGTH);
 
 const addDuplicateIssues = <Item extends string | number>(
   items: readonly Item[],

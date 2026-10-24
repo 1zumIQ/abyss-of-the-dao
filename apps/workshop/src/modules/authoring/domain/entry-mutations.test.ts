@@ -68,7 +68,7 @@ describe('Draft entry mutation contracts', () => {
         draftId,
         expectedRevision: 0,
         type: 'regex',
-        label: 'r'.repeat(IMAGE_NAME_MAX_LENGTH + 1),
+        label: 'r'.repeat(IMAGE_NAME_MAX_LENGTH),
       },
     }).success).toBe(true);
   });

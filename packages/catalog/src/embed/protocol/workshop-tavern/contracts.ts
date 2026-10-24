@@ -48,7 +48,8 @@ export const WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE =
  * `entries` bounds one plan's logical entry closure. The preview derives its
  * client profile from these two values instead of carrying its own numbers, so
  * a previewable closure is always appliable. Raising either only widens what a
- * reader admits.
+ * reader admits. `name` holds every managed entry marker, and the keyword
+ * capacities match host observations so a captured entry can be written back.
  */
 export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
   artifactAggregateBytes: 128 * 1_024 * 1_024,
@@ -57,6 +58,9 @@ export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
   diagnostics: 256,
   entries: 10_240,
   identifier: 256,
+  keywords: WORKSHOP_TAVERN_READ_LIMITS.keywords,
+  keyword: WORKSHOP_TAVERN_READ_LIMITS.keyword,
+  name: 4_096,
   packages: 768,
   snapshotBytes: 16 * 1_024 * 1_024,
   text: 1_024 * 1_024,
@@ -113,6 +117,8 @@ const observedTextSchema = z.string()
   .max(WORKSHOP_TAVERN_READ_LIMITS.text);
 const observedKeywordsSchema = z.array(z.string().max(WORKSHOP_TAVERN_READ_LIMITS.keyword))
   .max(WORKSHOP_TAVERN_READ_LIMITS.keywords);
+const observedNameSchema = z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name);
+const boundedNameSchema = z.string().max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.name);
 const positiveSafeIntegerSchema = z.number().int().positive().safe();
 const nonNegativeSafeIntegerSchema = z.number().int().nonnegative().safe();
 const nullablePositiveSafeIntegerSchema = positiveSafeIntegerSchema.nullable();
@@ -277,8 +283,10 @@ export function formatWorkshopManagedEntryMarkerV1(
     + `[${marker.entryId}]`;
 }
 
-const worldbookKeywordSchema = z.string().max(4_096);
-const worldbookKeywordsSchema = z.array(worldbookKeywordSchema).max(256);
+const worldbookKeywordSchema = z.string()
+  .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.keyword);
+const worldbookKeywordsSchema = z.array(worldbookKeywordSchema)
+  .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords);
 const workshopTavernWorldbookTriggersSchema = z.array(z.enum([
   'normal',
   'continue',
@@ -290,7 +298,7 @@ const workshopTavernWorldbookTriggersSchema = z.array(z.enum([
 
 export const workshopTavernWorldbookEntrySchemaV1 = z.strictObject({
   uid: nonNegativeSafeIntegerSchema,
-  name: z.string().max(1_024),
+  name: boundedNameSchema,
   enabled: z.boolean(),
   strategy: z.strictObject({
     type: z.enum(['constant', 'selective', 'vectorized']),
@@ -369,6 +377,7 @@ export const workshopTavernWorldbookEntrySchemaV2 =
  */
 export const workshopTavernObservedWorldbookEntrySchemaV1 =
   workshopTavernWorldbookEntrySchemaV1.extend({
+    name: observedNameSchema,
     content: observedTextSchema,
     strategy: workshopTavernWorldbookEntrySchemaV1.shape.strategy.extend({
       keys: observedKeywordsSchema,
@@ -447,11 +456,11 @@ function migrateWorkshopTavernObservedWorldbookEntryV1(
 
 export const workshopTavernRegexSchemaV1 = z.strictObject({
   id: lowercaseUuidV4Schema,
-  scriptName: z.string().max(1_024),
+  scriptName: boundedNameSchema,
   enabled: z.boolean(),
   findRegex: boundedTextSchema,
   replaceString: boundedTextSchema,
-  trimStrings: z.array(z.string().max(4_096)).max(256),
+  trimStrings: worldbookKeywordsSchema,
   source: z.strictObject({
     userInput: z.boolean(),
     aiOutput: z.boolean(),
@@ -481,6 +490,7 @@ export const workshopTavernRegexSchemaV2 =
 export const workshopTavernObservedRegexSchemaV1 =
   workshopTavernRegexSchemaV1.extend({
     id: boundedIdentifierSchema,
+    scriptName: observedNameSchema,
     findRegex: observedTextSchema,
     replaceString: observedTextSchema,
     trimStrings: observedKeywordsSchema,
@@ -773,7 +783,7 @@ export const workshopTavernRegexExecutionSchemaV1 = z.strictObject({
   characterAllowed: z.boolean(),
   activePreset: z.strictObject({
     apiId: boundedIdentifierSchema,
-    name: z.string().min(1).max(1_024).refine(
+    name: observedNameSchema.min(1).refine(
       (value) => value === value.trim() && !/[\p{Cc}\p{Cs}]/u.test(value),
       'Expected a trimmed preset name without control characters',
     ),
@@ -886,7 +896,7 @@ export const workshopTavernCapturedInstallationSummarySchemaV1 = z.strictObject(
 
 export const workshopTavernSnapshotSchemaV1 = z.strictObject({
   snapshotId: opaqueIdSchema,
-  cardName: z.string().max(1_024),
+  cardName: observedNameSchema,
   installation: workshopTavernCapturedInstallationSummarySchemaV1.nullable(),
   componentSelection:
     workshopTavernCapturedComponentSelectionSchemaV1.nullable(),
@@ -1268,7 +1278,7 @@ const workshopTavernCardRegexStateSchemaV1 = z.strictObject({
   ]).nullable(),
   sourceIdentity: z.strictObject({
     id: lowercaseUuidV4Schema,
-    scriptName: z.string().min(1).max(1_024),
+    scriptName: observedNameSchema.min(1),
   }),
   enabled: z.boolean(),
   content: workshopTavernRegexObservableContentSchemaV1,

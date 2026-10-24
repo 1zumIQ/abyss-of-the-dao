@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { ccText, CreatorError } from '../i18n';
 import { ref, watch } from 'vue';
-import { companionSchema, fortuneSchema, techniqueSchema, type Companion, type Fortune, type Technique } from '@daoyuan/catalog/opening/contracts';
+import {
+  OPENING_LINE_MAX_LENGTH,
+  OPENING_NAME_MAX_LENGTH,
+  OPENING_PARAGRAPH_MAX_LENGTH,
+  companionSchema, fortuneSchema, techniqueSchema, type Companion, type Fortune, type Technique,
+} from '@daoyuan/catalog/opening/contracts';
 import PresetField from './PresetField.vue';
 import { companionFields } from './fields';
 type Item = Companion | Technique | Fortune;
@@ -76,7 +81,7 @@ function submit() {
         </span>
         <input
           v-model="fields.name"
-          maxlength="128"
+          :maxlength="OPENING_NAME_MAX_LENGTH"
           :disabled="disabled"
         >
       </label>
@@ -84,7 +89,7 @@ function submit() {
         <span>{{ kind === 'technique' ? ccText('Technique description') : ccText('Fortune effect') }}</span>
         <textarea
           v-model="fields.description"
-          maxlength="8192"
+          :maxlength="OPENING_PARAGRAPH_MAX_LENGTH"
           rows="4"
           :disabled="disabled"
         />
@@ -94,7 +99,7 @@ function submit() {
           <span>{{ ccText('Type') }}</span>
           <input
             v-model="fields.type"
-            maxlength="512"
+            :maxlength="OPENING_LINE_MAX_LENGTH"
             :disabled="disabled"
           >
         </label>
@@ -102,7 +107,7 @@ function submit() {
           <span>{{ ccText('Technique realm') }}</span>
           <input
             v-model="fields.realm"
-            maxlength="512"
+            :maxlength="OPENING_LINE_MAX_LENGTH"
             :disabled="disabled"
           >
         </label>

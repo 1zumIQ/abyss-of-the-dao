@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  OPENING_LINE_MAX_LENGTH, OPENING_PARAGRAPH_MAX_LENGTH,
   companionFieldsSchema, companionSchema, fortuneSchema, modeSchema, openingNameSchema,
   openingPartialValuesSchema, openingPresetDataSchema, openingSchema, openingUniqueNames,
   protagonistFieldsSchema, techniqueSchema,
@@ -29,7 +30,7 @@ export function sameOpeningFortuneCandidate(left: OpeningFortuneCandidate, right
 export const openingRandomStateSchema = z.object({
   spiritRootRolls: z.number().int().nonnegative().max(10),
   fortuneRolls: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
-  spiritRootResult: z.string().max(8192).nullable(),
+  spiritRootResult: z.string().max(OPENING_PARAGRAPH_MAX_LENGTH).nullable(),
   candidates: z.array(openingFortuneCandidateSchema),
   selected: z.array(openingFortuneCandidateSchema),
   cheat: z.boolean(), ero: z.boolean(), heavy: z.boolean(), customSelection: z.boolean(),
@@ -37,8 +38,9 @@ export const openingRandomStateSchema = z.object({
 export type OpeningRandomState = z.infer<typeof openingRandomStateSchema>;
 const draftProtagonistSchema = protagonistFieldsSchema.extend({
   name: z.union([z.literal(''), openingNameSchema]),
-  gender: z.string().max(512), race: z.string().max(512), appearance: z.string().max(8192),
-  identity: z.string().max(8192), realm: z.string().max(512), spiritRoot: z.string().max(8192),
+  gender: z.string().max(OPENING_LINE_MAX_LENGTH), race: z.string().max(OPENING_LINE_MAX_LENGTH),
+  appearance: z.string().max(OPENING_PARAGRAPH_MAX_LENGTH), identity: z.string().max(OPENING_PARAGRAPH_MAX_LENGTH),
+  realm: z.string().max(OPENING_LINE_MAX_LENGTH), spiritRoot: z.string().max(OPENING_PARAGRAPH_MAX_LENGTH),
   techniques: z.array(techniqueSchema).refine(openingUniqueNames),
   fortunes: z.array(fortuneSchema).refine(openingUniqueNames),
 });
