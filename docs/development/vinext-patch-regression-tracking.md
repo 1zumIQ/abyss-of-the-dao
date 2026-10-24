@@ -272,7 +272,7 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   The Handler correction and its original-URL semantics remain unchanged.
 - **Regression evidence:** [Encoded Handler tests][encoded-tests] distinguish
   literal, encoded, percent-case and query variants, malformed encodings,
-  response vetoes, ISR keys, and conditional/Range bypasses.
+  response vetoes, ISR keys, and Handler conditional/Range bypasses.
 
 ### V11 — `context-free-rsc-cache`
 
@@ -365,21 +365,58 @@ context-free RSC/empty-slot changes reviewed on 2026-10-18.
   `edgePurgeAccepted` for both purge and SWR invalidation. A failed edge update
   throws to the existing caller retry boundary. `backingStoreUpdated: false`
   with an accepted edge operation is a valid empty match set, not an error.
-- **Interaction:** No new retry owner or cache layer was introduced. [Invalidation
+- **Interaction:** No new retry owner or cache layer was introduced. Vinext 1.3.0
+  logs, rather than rethrows, a CDN-adapter purge failure after the data cache is
+  invalidated. The Response Store CDN adapter has no separate purge, and Workshop's
+  `purgeWorkshopCdnTag` awaits the data handler directly, so this check is still
+  what reaches the retry boundary. [Invalidation
   tests][invalidation-tests] cover both operations, tag identity, empty input,
   empty matches and thrown storage failures. The real Workshop fixture exercises
   backing-store invalidation/refill; it does not prove native deployed edge purge.
 
-### A02 — Preserve conditional and Range request semantics
+### A02 — Answer conditional and Range requests by response owner
 
-- **Origin:** `a2653ae5e` at the Response Store boundary.
-- **Problem and design:** Conditional/Range headers are absent from the upstream
-  full-response storage key. The adapter bypasses lookup for those requests and
-  prevents standalone 206/304 responses from filling a complete-representation key.
-- **Interaction:** V11 does not remove these HTTP headers. Both read and fill
-  protections remain in [the adapter patch][cf-patch]. [Transport tests][transport-tests]
-  cover all six protected request headers and standalone 206/304 responses;
-  [encoded Handler tests][encoded-tests] also cover bypass after a cache hit.
+- **Origin:** `a2653ae5e` at the Response Store boundary; reworked for adapter
+  1.2.0 by [#179][issue-179].
+- **Original problem:** Conditional/Range headers are absent from the store key.
+  The 1.1.0 patch bypassed lookup whenever any of six such headers was present.
+  Browser revalidation of a cached page therefore rendered a full `no-store` 200
+  instead of a 304, and the bypass also hid upstream's stored-page validation
+  ([cloudflare/vinext#3832][upstream-3832]) once the adapter shipped it.
+- **Design and owner:** `dist/cache/response-store-adapter.worker.js` keeps the
+  lookup for pages, whose stored or rendered response is the selected
+  representation. RFC 9110 section 13.2.2 steps 1-2 run first: `If-Match` uses
+  strong comparison, so the store's weak ETag never satisfies it and only `*` does;
+  `If-Unmodified-Since` applies only to a valid date and a stored `Last-Modified`.
+  A failed precondition answers 412 `no-store`; a 412 on a miss still fills the
+  entry. Upstream's `storedForRequest()` then answers a matching `If-None-Match`,
+  including `*`, with 304 for GET and HEAD without replacing the entry. Route
+  Handlers and metadata routes own their validators and partial content; upstream
+  serves their stored bytes without evaluating either, so their four validator
+  headers and GET `Range` still bypass lookup. `isCacheable()` excludes 206 as
+  well as upstream's 304.
+- **Row-by-row behavior for a stored page:**
+
+  | Request | Result | RFC 9110 basis |
+  | --- | --- | --- |
+  | GET or HEAD with matching `If-None-Match` | 304 HIT, entry kept | 13.1.2 |
+  | GET with `If-None-Match: *` | 304 HIT | 13.1.2 |
+  | GET with unsatisfied `If-Match` | 412 HIT, entry kept | 13.1.1, 13.2.2 |
+  | GET with invalid `If-Modified-Since` | 200 HIT | 13.1.3 (ignored) |
+  | GET with `If-Range` and no `Range` | 200 HIT | 13.1.5 (ignored) |
+  | HEAD with `Range` | 200 HIT | 14.2 (only GET defines Range) |
+  | GET with `Range` | 200 HIT, complete page | 14.2 (a page's renderer ignores Range) |
+
+  A Route Handler receives the same validator headers and GET `Range` itself
+  (BYPASS); its own 304, 412 or 206 is returned and never stored.
+- **Interaction:** V11 does not remove these HTTP headers. Upstream's page
+  validation follows Next.js: a request carrying `If-Modified-Since` or
+  `Cache-Control: no-cache` receives the page rather than a 304, because pages have
+  no `Last-Modified`. [Transport tests][transport-tests] run the installed adapter
+  and request stage with a stored page carrying a store-shaped ETag and send it
+  back; [encoded Handler tests][encoded-tests] cover Handler bypass after a cache
+  hit. The Workshop [preview runner][workshop-runner] repeats the page rows against
+  the real Response Store's generated ETag under Miniflare.
 
 ### C01 — Keep metadata in the document head
 
@@ -526,12 +563,15 @@ and distinguish local backing-store evidence from deployed edge evidence.
 | 2026-10-18 | `b30a488eb` plus the two reviewed uncommitted cache corrections; hashes above | No remaining newly introduced product regression found in the recorded scope; this remains the pre-commit review snapshot. |
 | 2026-10-18 | Commit introducing this file, identified by the Git query above | V11 extension, V14, regression tests and this tracking record delivered together locally. No push or deployment. |
 | 2026-10-23 | Commit introducing `patches/vinext@1.3.0.patch` | Upgrade to vinext 1.3.0 and adapter 1.2.0; V04/V05 retired, twelve capabilities ported. Local verification only; no deployment. |
+| 2026-10-23 | Following A02 rework | Stored pages answer validation from their stored validator; Handler conditionals still reach the handler. Local verification only; no deployed CPU measurement. |
 
 [patch-index]: ../../patches/README.md
 [vinext-patch]: ../../patches/vinext@1.3.0.patch
 [cf-patch]: ../../patches/@vinext__cloudflare@1.2.0.patch
 [issue-190]: https://github.com/1zumIQ/abyss-of-the-dao/issues/190
 [issue-191]: https://github.com/1zumIQ/abyss-of-the-dao/issues/191
+[issue-179]: https://github.com/1zumIQ/abyss-of-the-dao/issues/179
+[upstream-3832]: https://github.com/cloudflare/vinext/pull/3832
 [upstream-3717]: https://github.com/cloudflare/vinext/pull/3717
 [hint-tests]: ../../apps/wiki/tooling/vinext/rsc-stream-hints.test.ts
 [lockfile]: ../../pnpm-lock.yaml
