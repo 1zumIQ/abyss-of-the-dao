@@ -11,8 +11,11 @@ import {
   WorkshopTavernMutationConflictError,
 } from '../adapters/silly-tavern';
 import { WorkshopTavernController } from '../controller/controller';
-import { readWorkshopTavernRuntimeContent } from '../controller/inventory';
-import { createWorkshopTavernControlEntry } from '../domain/durable-state';
+import { inspectManagedWorldbook, readWorkshopTavernRuntimeContent } from '../controller/inventory';
+import {
+  createWorkshopTavernControlEntry,
+  workshopTavernWorldbookName,
+} from '../domain/durable-state';
 
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { persistedWorldbookEntry } from './__fixtures__/worldbook-entry';
@@ -42,6 +45,7 @@ function createTavern(fixtureOptions: Readonly<{
   beforeResponse?: (pathname: string, body: Record<string, unknown>) => Promise<void>;
   presetApiAvailable?: boolean;
   sessionNamesAvailable?: boolean;
+  hostCacheAvailable?: boolean;
   charLore?: readonly unknown[];
   settings?: string;
   worldbookNames?: readonly string[];
@@ -67,9 +71,24 @@ function createTavern(fixtureOptions: Readonly<{
     }])),
     failedPath: '',
   };
+  // SillyTavern's worldInfoCache: a hit returns a clone; a miss fetches and caches.
+  const hostCache = new Map<string, unknown>();
+  const loadWorldInfo = async (name: string): Promise<unknown> => {
+    if (hostCache.has(name)) return structuredClone(hostCache.get(name));
+    const response = await (source.fetch as unknown as (
+      pathname: string, options: { body: string },
+    ) => Promise<{ ok: boolean; json(): Promise<unknown> }>)('/api/worldinfo/get', {
+      body: JSON.stringify({ name }),
+    });
+    if (!response.ok) return null;
+    const data = await response.json();
+    hostCache.set(name, data);
+    return data;
+  };
   const memory = {
     additional: [...state.additional],
     worldbookNames: undefined as string[] | undefined,
+    ...(fixtureOptions.hostCacheAvailable === false ? {} : { loadWorldInfo }),
     characterId: 1,
     characters: {
       1: {
@@ -152,7 +171,7 @@ function createTavern(fixtureOptions: Readonly<{
   const bridge = createWorkshopTavernOwnerBridge(source);
   const adapter = createSillyTavernWorkshopAdapter(bridge);
   return {
-    adapter, bridge, state, memory, requests, writes,
+    adapter, bridge, state, memory, requests, writes, hostCache,
     syncCharacter: () => {
       const character = memory.characters[1];
       character.data.extensions.regex_scripts = structuredClone(state.regexes);
@@ -1167,5 +1186,198 @@ describe('Workshop Tavern session reads', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('Workshop Tavern ownership discovery from the host cache', () => {
+  const sha256 = 'a'.repeat(64);
+  const currentInstallation = '123e4567-e89b-42d3-a456-426614174000';
+  const otherInstallation = '123e4567-e89b-42d3-a456-426614174001';
+  const rawControl = (control: ReturnType<typeof createWorkshopTavernControlEntry>) => persistedWorldbookEntry({
+    uid: control.uid, comment: control.name, extra: control.extra,
+    disable: true, content: '', probability: 0, excludeRecursion: true, preventRecursion: true,
+  });
+  const installationBook = (
+    installationId: string,
+    characterId: string,
+    extraEntries: Record<string, Readonly<Record<string, unknown>>> = {},
+  ) => ({
+    entries: {
+      binding: rawControl(createWorkshopTavernControlEntry('binding', 1, {
+        kind: 'character-binding', installationId, characterId,
+      })),
+      ledger: rawControl(createWorkshopTavernControlEntry('ledger', 2, {
+        kind: 'installation-ledger', installationId, revision: 1,
+        registry: { trustDomain: 'preview', generation: '1', indexSha256: sha256 },
+        planHash: sha256, packages: [],
+      })),
+      ...extraEntries,
+    },
+    hostOnly: { revision: 1 },
+  });
+  const addBook = (
+    tavern: ReturnType<typeof createTavern>,
+    name: string,
+    persisted: ReturnType<typeof installationBook>,
+    cached: ReturnType<typeof installationBook> | null = persisted,
+  ) => {
+    tavern.state.worldbooks.set(name, persisted);
+    if (cached !== null) tavern.hostCache.set(name, structuredClone(cached));
+  };
+  const scan = async (tavern: ReturnType<typeof createTavern>, freshness: 'session' | 'durable') => {
+    const reader = tavern.adapter.createReadScope({ freshness });
+    try {
+      return await reader.scanOwnership();
+    } finally {
+      reader.close();
+    }
+  };
+  const otherName = workshopTavernWorldbookName(otherInstallation);
+  const currentName = workshopTavernWorldbookName(currentInstallation);
+
+  it('reads unrelated large candidates from the warm host cache, and persistence when durable', async () => {
+    const tavern = createTavern();
+    const lore = Object.fromEntries(Array.from({ length: 2_000 }, (_, index) => [
+      `lore-${index}`, persistedWorldbookEntry({ uid: 10 + index, content: 'x'.repeat(1_000) }),
+    ]));
+    addBook(tavern, otherName, installationBook(otherInstallation, 'other.png', lore));
+
+    const session = await scan(tavern, 'session');
+    expect(session.ownershipWorldbooks).toEqual([{
+      name: otherName,
+      controls: [
+        expect.objectContaining({ kind: 'binding', status: 'valid' }),
+        expect.objectContaining({ kind: 'ledger', status: 'valid' }),
+      ],
+    }]);
+    expect(inspectManagedWorldbook(session)).toMatchObject({ managed: null, diagnostics: [], ownershipBlocked: false });
+    expect(tavern.count('worldinfo', otherName)).toBe(0);
+
+    expect(await scan(tavern, 'durable')).toEqual(session);
+    expect(tavern.count('worldinfo', otherName)).toBe(1);
+  });
+
+  it('fills a cold host cache once and reuses it for later session scopes', async () => {
+    const tavern = createTavern();
+    addBook(tavern, otherName, installationBook(otherInstallation, 'other.png'), null);
+    await scan(tavern, 'session');
+    await scan(tavern, 'session');
+    expect(tavern.count('worldinfo', otherName)).toBe(1);
+    // SillyTavern owns that request: it is not one Workshop can abort.
+    expect(tavern.signals('worldinfo')).toEqual([undefined]);
+  });
+
+  it('confirms an unbound interrupted installation from persistence before recovering it', async () => {
+    const tavern = createTavern();
+    addBook(tavern, currentName, installationBook(currentInstallation, 'character.png'));
+    const session = await scan(tavern, 'session');
+    expect(tavern.signals('worldinfo').map((signal) => signal !== undefined)).toEqual([true]);
+    expect(inspectManagedWorldbook(session)).toMatchObject({
+      managed: { name: currentName, bound: false },
+      diagnostics: [{ code: 'orphan-binding-marker' }],
+      ownershipBlocked: false,
+    });
+  });
+
+  it('rejects conflicting owners found through the host cache', async () => {
+    const tavern = createTavern();
+    addBook(tavern, currentName, installationBook(currentInstallation, 'character.png'));
+    tavern.state.additional.push(currentName);
+    tavern.memory.additional.push(currentName);
+    addBook(tavern, otherName, installationBook(otherInstallation, 'character.png'));
+
+    expect(inspectManagedWorldbook(await scan(tavern, 'session'))).toMatchObject({
+      managed: null,
+      diagnostics: expect.arrayContaining([expect.objectContaining({ code: 'ownership-ambiguous' })]),
+      ownershipBlocked: true,
+    });
+    expect(tavern.count('worldinfo', currentName)).toBe(1);
+    expect(tavern.count('worldinfo', otherName)).toBe(1);
+  });
+
+  it('does not let a stale host cache stand in for durable ownership evidence', async () => {
+    const tavern = createTavern();
+    // Another tab or device finished part of an install after this page cached the book.
+    addBook(
+      tavern, currentName,
+      installationBook(currentInstallation, 'character.png'),
+      installationBook(currentInstallation, 'other.png'),
+    );
+    expect(inspectManagedWorldbook(await scan(tavern, 'session'))).toMatchObject({ managed: null, diagnostics: [] });
+    expect(tavern.count('worldinfo', currentName)).toBe(0);
+
+    // Apply preflight and final readback are durable and see the interrupted install.
+    expect(inspectManagedWorldbook(await scan(tavern, 'durable'))).toMatchObject({
+      managed: { name: currentName, bound: false },
+      diagnostics: [{ code: 'orphan-binding-marker' }],
+    });
+
+    // A stale cached claim is checked against persistence rather than trusted.
+    addBook(
+      tavern, otherName,
+      installationBook(otherInstallation, 'other.png'),
+      installationBook(otherInstallation, 'character.png'),
+    );
+    const session = await scan(tavern, 'session');
+    expect(tavern.count('worldinfo', otherName)).toBe(1);
+    expect(session.ownershipWorldbooks.find(({ name }) => name === otherName)?.controls)
+      .toEqual((await scan(tavern, 'durable')).ownershipWorldbooks.find(({ name }) => name === otherName)?.controls);
+  });
+
+  it('joins an in-flight host load from an explicit retry instead of starting another', async () => {
+    vi.useFakeTimers();
+    try {
+      let releaseLoad!: () => void;
+      const loadReady = new Promise<void>((resolve) => { releaseLoad = resolve; });
+      const tavern = createTavern({ beforeResponse: async (pathname, body) => {
+        if (pathname === '/api/worldinfo/get' && body.name === otherName) await loadReady;
+      } });
+      addBook(tavern, otherName, installationBook(otherInstallation, 'other.png'), null);
+      const expired = scan(tavern, 'session').catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await expired).toMatchObject({
+        diagnostic: { stage: 'ownership-scan', field: 'worldbook-control-entry', reason: 'host-operation-timeout' },
+      });
+
+      const retry = scan(tavern, 'session');
+      await vi.advanceTimersByTimeAsync(0);
+      releaseLoad();
+      await expect(retry).resolves.toMatchObject({ ownershipWorldbooks: [{ name: otherName }] });
+      expect(tavern.count('worldinfo', otherName)).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('names a stalled host-cache load in the timeout timing', async () => {
+    vi.useFakeTimers();
+    try {
+      const tavern = createTavern({ beforeResponse: async (pathname, body) => {
+        if (pathname === '/api/worldinfo/get' && body.name === otherName) await never();
+      } });
+      addBook(tavern, otherName, installationBook(otherInstallation, 'other.png'), null);
+      const expired = scan(tavern, 'session').catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(30_000);
+      const error = await expired as { cause?: Record<string, unknown> };
+      expect(error.cause).toMatchObject({
+        reason: 'host-operation-timeout',
+        reads: {
+          requests: expect.arrayContaining([
+            expect.objectContaining({ endpoint: 'worldbook', phase: 'awaiting-response', elapsedMs: 30_000 }),
+          ]),
+        },
+      });
+      expect(JSON.stringify(error.cause?.reads)).not.toContain(otherName);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reads candidates from persistence when the host cache API is unavailable', async () => {
+    const tavern = createTavern({ hostCacheAvailable: false });
+    addBook(tavern, otherName, installationBook(otherInstallation, 'other.png'));
+    await scan(tavern, 'session');
+    await scan(tavern, 'session');
+    expect(tavern.count('worldinfo', otherName)).toBe(2);
   });
 });
