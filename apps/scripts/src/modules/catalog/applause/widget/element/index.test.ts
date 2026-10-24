@@ -324,6 +324,36 @@ describe('daoyuan applause V2 web component', () => {
     }));
   });
 
+  it('delivers a late action error to the element of a released interaction', () => {
+    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
+    const element = getElement();
+    const iframe = getRuntimeFrame();
+    const postMessage = installFrameWindow(iframe).postMessage;
+    const errorListener = vi.fn();
+    element.addEventListener('daoyuan-applause-error', errorListener);
+    dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(getChannelId(iframe)));
+    element.shadowRoot?.querySelector('button')?.dispatchEvent(pointerEvent('pointerdown'));
+    const gesture = lastPostedHostGesture(postMessage);
+    dispatchFrameMessage(iframe, createApplauseEmbedMessage(gesture, { type: 'surface', payload: { surface: 'feedback' } }));
+    dispatchFrameMessage(iframe, createApplauseEmbedMessage(gesture, { type: 'surface', payload: { surface: 'closed' } }));
+
+    dispatchFrameMessage(iframe, createApplauseEmbedMessage(gesture, {
+      type: 'error',
+      payload: { code: 'applause-unconfirmed', message: 'Applause could not be confirmed', retryable: false },
+    }));
+    // Other messages for a released interaction stay ignored.
+    dispatchFrameMessage(iframe, createApplauseEmbedMessage(gesture, {
+      type: 'state',
+      payload: { busy: true, disabled: false, holdState: 'active' },
+    }));
+
+    expect(errorListener).toHaveBeenCalledTimes(1);
+    expect(errorListener).toHaveBeenCalledWith(expect.objectContaining({
+      detail: expect.objectContaining({ scope: 'action', code: 'applause-unconfirmed', retryable: false }),
+    }));
+    expect(element.hasAttribute('data-busy')).toBe(false);
+  });
+
   it('ignores messages for stale revisions after configuration changes', () => {
     document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();
