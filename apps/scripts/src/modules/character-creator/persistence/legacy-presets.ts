@@ -16,7 +16,11 @@ export function decodeOpeningPresetImport(raw: string): OpeningPresetData[] {
   const collection = openingPresetCollectionSchemaV1.safeParse(input);
   if (collection.success) return collection.data.data.presets;
   // A future/malformed Envelope must never fall back to the historical mapper.
-  if (typeof input === 'object' && input !== null && 'schemaVersion' in input) throw new CreatorError('Unrecognized preset file version.');
+  if (typeof input === 'object' && input !== null && 'schemaVersion' in input) {
+    const future = typeof input.schemaVersion === 'number' && input.schemaVersion > 1;
+    const key = future ? 'This preset file is from a newer version. Update the creator to import it.' : 'Unrecognized preset file version.';
+    throw new CreatorError(key, undefined, `${key} Received schemaVersion: ${JSON.stringify(input.schemaVersion)}.`, { cause: future ? undefined : collection.error });
+  }
   return decodeLegacyOpeningPresets(input).map((preset) => openingPresetDataSchema.parse({
     ...preset, entryId: `entry_${uuidv7()}`,
   }));
@@ -27,7 +31,9 @@ export function readLegacyOpeningPresets(storage: Storage): { presets: OpeningPr
     const raw = storage.getItem('daoyuanCharacterPresets');
     if (!raw || raw === '{}') return { presets: [], warning: null };
     return { presets: decodeOpeningPresetImport(raw), warning: null };
-  } catch {
+  } catch (error) {
+    // The stored value stays untouched; keep the reason in the local console.
+    console.warn('[DaoYuan Character Creator] The legacy save could not be read:', error);
     return { presets: [], warning: 'The legacy Jade Slip cannot be read. Its original content is preserved. Export the legacy storage value before repairing it.' };
   }
 }

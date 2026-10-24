@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { ccText, CreatorError, creatorMessageOf, type CreatorMessage } from '../i18n';
+import { ccText, CreatorError } from '../i18n';
+import { creatorFailureOf, isCreatorFailure, type CreatorFeedback } from '../diagnostics';
+import FailureDetails from './FailureDetails.vue';
 import { ref } from 'vue';
 import { v7 as uuidv7 } from 'uuid';
 import { encodeOpeningPreset, encodeOpeningPresetCollection, type OpeningPresetData } from '@daoyuan/catalog/opening/contracts';
@@ -11,7 +13,7 @@ const props = defineProps<{ draft: OpeningDraft; host: CharacterCreatorHost; dis
 const emit = defineEmits<{ close: []; select: [preset: OpeningPresetData]; reset: []; save: [] }>();
 const label = ref(props.draft.protagonist.name ? `${props.draft.protagonist.name}${ccText('’s opening')}` : ccText('My opening'));
 const imported = ref<OpeningPresetData[]>([]);
-const error = ref<CreatorMessage | null>(null);
+const error = ref<CreatorFeedback | null>(null);
 const resetRequested = ref(false);
 const legacy = props.host.legacyPresets();
 function download(name: string, text: string) {
@@ -22,7 +24,7 @@ function download(name: string, text: string) {
 function report(errorValue: unknown) {
   if (errorValue instanceof SyntaxError) error.value = { key: 'The file is not readable JSON. Select an exported preset file.' };
   else if (errorValue instanceof Error && errorValue.name === 'ZodError') error.value = { key: 'The preset is invalid. Check names, required fields, and lengths. Your draft is unchanged.' };
-  else error.value = creatorMessageOf(errorValue, 'The file operation did not complete.');
+  else error.value = creatorFailureOf(errorValue, 'The file operation did not complete.', { operation: 'file', outcome: 'draft-unchanged' });
 }
 function exportDraft() {
   try {
@@ -226,5 +228,9 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
     >
       {{ ccText(error.key, error.params) }}
     </p>
+    <FailureDetails
+      v-if="isCreatorFailure(error)"
+      :failure="error"
+    />
   </CreatorDialog>
 </template>
