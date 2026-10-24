@@ -35,6 +35,7 @@ import {
   encodeExternalAuthAttemptResultRequest,
   encodeExternalAuthCapabilityRequest,
   encodeExternalAuthOpenRequest,
+  decodeExternalAuthOpenFailure,
   encodePendingAuthRedirect,
   normalizeAuthReturnToLocation,
   resolveAuthResultMessage,
@@ -754,6 +755,7 @@ function createExternalBrowserPort(): AuthExternalBrowserPort {
   let activeBridge: ExternalAuthBridge | null = null;
   let recoveryEnabled = false;
   const listeners = new Set<(bridge: ExternalAuthBridge) => void>();
+  const openFailureListeners = new Set<Readonly<{ bridge: ExternalAuthBridge; listener: () => void }>>();
   let listening = false;
   const parent = (): Window => window.parent;
   const onMessage = (event: MessageEvent<unknown>) => {
@@ -761,6 +763,14 @@ function createExternalBrowserPort(): AuthExternalBrowserPort {
     const targetOrigin = event.origin === 'null' ? '*' : event.origin;
     const fromActiveParent = activeBridge?.parent === event.source
       && activeBridge?.targetOrigin === targetOrigin;
+    const openFailure = decodeExternalAuthOpenFailure(event.data);
+    if (openFailure) {
+      if (!fromActiveParent) return;
+      for (const subscription of [...openFailureListeners]) {
+        if (subscription.bridge.bridgeId === openFailure.bridgeId) subscription.listener();
+      }
+      return;
+    }
     const recovery = workshopAuthRecoveryCodec.safeDecode(event.data);
     if (recovery.success && recovery.data.data.type === 'workshop-recovery-capability') {
       if (fromActiveParent && activeBridge?.bridgeId === recovery.data.data.bridgeId) {
@@ -811,6 +821,14 @@ function createExternalBrowserPort(): AuthExternalBrowserPort {
       } catch {
         return false;
       }
+    },
+    subscribeOpenFailure(bridge, listener) {
+      // A bridge exists only while a capability subscription listens for messages.
+      const subscription = Object.freeze({ bridge, listener });
+      openFailureListeners.add(subscription);
+      return () => {
+        openFailureListeners.delete(subscription);
+      };
     },
     subscribeCapability(listener) {
       listeners.add(listener);

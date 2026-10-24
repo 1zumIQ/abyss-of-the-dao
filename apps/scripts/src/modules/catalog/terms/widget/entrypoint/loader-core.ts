@@ -39,6 +39,11 @@ export type TermWidgetLoaderEvent =
     type: 'install-started';
   }
   | {
+    type: 'install-failed';
+    /** Why `autoInstall()` resolved without an instance; older runtimes never report it. */
+    error: unknown;
+  }
+  | {
     type: 'install-completed';
     instance: WidgetInstance | undefined;
   };
@@ -169,7 +174,9 @@ export async function loadTermWidget({
   let instance: WidgetInstance | undefined;
   try {
     notify(observer, { type: 'install-started' });
-    instance = sourceLifecycle.adopt(await runtimeApi.autoInstall());
+    instance = sourceLifecycle.adopt(await runtimeApi.autoInstall(observer ? {
+      onInstallFailure: (error) => notify(observer, { type: 'install-failed', error }),
+    } : undefined));
   } catch (error) {
     sourceLifecycle.release();
     throw error;

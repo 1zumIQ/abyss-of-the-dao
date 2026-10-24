@@ -4,6 +4,7 @@ import {
   decodeExternalAuthOpenRequest,
   dpopAttemptIdSchema,
   encodeExternalAuthHostCapability,
+  encodeExternalAuthOpenFailure,
   isExternalAuthAttemptId,
   isExternalAuthEmbedReturnTo,
   workshopAuthRecoveryCodec,
@@ -178,9 +179,19 @@ export function createExternalAuthHostBridge({
     try {
       externalNavigator.openExternalAuth(message.href);
     } catch (error) {
-      // The frame keeps its bounded attempt and exposes a retryable timeout.
-      // It cannot learn why, so keep the host's reason locally.
+      // The reason stays local; the frame learns only that the opener failed,
+      // so it can stop waiting. An opener that returns normally proves nothing
+      // either way: TauriTavern hands the URL to the system browser.
       console.warn('[daoyuan-external-auth] The host could not open the external Auth URL.', error);
+      try {
+        frameWindow.postMessage(encodeExternalAuthOpenFailure({
+          source: EXTERNAL_AUTH_HOST_SOURCE,
+          type: 'external-auth-open-failed',
+          bridgeId,
+        }), normalizedOrigin);
+      } catch {
+        // A detached frame keeps its bounded timeout.
+      }
     }
   };
   let deferredAnnouncement: number | undefined;
