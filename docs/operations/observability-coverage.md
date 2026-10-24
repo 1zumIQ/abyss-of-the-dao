@@ -13,7 +13,7 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 | Workflow | Entry → owner | Stages (span / phase) | Terminal records | Remaining gaps |
 | --- | --- | --- | --- | --- |
 | Session, identity | Route Handlers → `modules/identity` | `profile_prepare`, session phases, `database_close` | `subsystem: identity/session`, `X-Workshop-Failure-Id` | — |
-| Authoring reads/mutations | `api/authoring/_lib` → `modules/authoring` | `request_decode`, `draft_read`, `draft_projection`, `draft_persistence` | `subsystem: authoring`, HTTP status/code | Per-section mutation internals share one phase |
+| Authoring reads/mutations | `api/authoring/_lib` → `modules/authoring` | `request_decode`, `draft_read`, `draft_projection`, `draft_persistence`; inside a Draft update: `draft_materialize`, `draft_prepare`, `draft_lock`, `draft_proposal`, `draft_write`, `draft_slice_write`, `draft_identity_write`, `draft_quota_write`, `draft_after_write` | `subsystem: authoring`, HTTP status/code; a rejected Draft comparison adds its fixed `reason` and integer operands as `counters`, with hashes on the exception's `check` | Returned rejections carry a check rather than a phase; package create/delete and next-version paths keep their existing phases |
 | Validation request | `api/validation` → `modules/validation` | `validation_admission`, `validation_snapshot`, `catalog_snapshot`, `workflow_dispatch`, submission phases | `subsystem: validation` | — |
 | Workflow dispatch | Publication/Validation → `workflow-dispatch/service` | `provider_start`, `decode_provider_result` in failure projection | `dispatch_workflow`, original exception, action/work item IDs and dispatch attempt, `outcome: unknown` (the instance may exist); retryable warning / terminal error. A failed fast-path dispatch after a committed validation request is an `outcome: committed` warning with the run ID | — |
 | Validation Workflow | `WorkshopValidationWorkflow.run` | Workflows are not natively traced; step code inherits phases | `run_validation_workflow` + `executionId`, `workItemId`, step `attempt`; `retry_*_validation` and `execute_/settle_validation` warnings with the same three IDs; an invalid durable payload keeps its decoder issues as `cause`. The run-level record of a failure its step attempt already reported is a warning | Workflow instance status and replay counts stay in the Workflows platform |
@@ -28,18 +28,19 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 | Notification administration | `api/admin/notifications` → `modules/notifications` → Wiki DO RPC | Native cross-script RPC spans | `notifications_<op>`, classification/flags, original RPC exception as `cause`, `X-Workshop-Failure-Id` | — |
 | Readiness | `api/readyz/*` | probe phases | `boundary: readiness` | — |
 | Unhandled render/route errors | vinext `onRequestError` | — | `handle_next_request` + Sentry exception | — |
+| Browser mutation actions (administration, review decision, publication retry) | `sendWorkshopMutation` → action UI | Failure stage (`not-sent`, `transport`, `response`, `rejected`, `result`) | Localized en/zh copy keeps unknown outcomes unconfirmed; copyable diagnostics carry `X-Workshop-Failure-Id`, code, HTTP status and outcome (`rejected`, `not_sent`, `unconfirmed`); transport/5xx/unknown outcomes reuse the consented browser reporter | Authoring, notification and Local Preview actions keep their own presenters |
 
 ## Wiki (Worker `daoyuan-wiki[-preview]`)
 
 | Workflow | Entry → owner | Stages | Terminal records | Remaining gaps |
 | --- | --- | --- | --- | --- |
-| Notification API | `api/notifications/**` → `notifications/server/consumer` | `wiki.notifications.<op>` → `.session` → `.<op>.storage` → `.visibility`; DO RPC platform spans | `notification_failure` (`surface: api`) only for 5xx, with `exception`, `accountKey`, `notificationId` | — |
-| Notification WebSocket upgrade | native `fetch` → `notifications/socket` → Actor `fetch` | `.session`, `.visibility`, `.socket_upgrade` | `notification_failure` (`surface: socket`) with `exception`, `accountKey`, `notificationId` | Post-upgrade close/error frames are not logged (client-driven, high volume) |
-| Notification Actor RPC | Consumer → `NotificationActor` | Fixed RPC operation | Original internal error before RPC transport, Actor/notification IDs; consumer 503 retains the failing notification ID | Actor has no independent Sentry client |
-| Actor discovery/deletion recovery | Actor RPC/Alarm | — | `notification_failure` warnings, `outcome: rescheduled` | Alarm exhaustion after platform retries appears only as an invocation failure |
-| Applause read/write | `api/applause/**` | `wiki.applause.*`, `wiki.redis.*` | `applause_api_failure` | — |
-| Weekly Cron revalidation | `scheduled` → `cron-revalidate` | fetch dispatch | `[applause-cron]` info; failure throws → failed scheduled invocation | No dedicated failure record |
-| Image optimization | native `fetch` → `WikiImageBinding` | `wiki.image.source_fetch`, `wiki.image.source_body`, `wiki.image.transform` | `wiki_image_failure` (non-404) | — |
+| Notification API | `api/notifications/**` → `notifications/server/consumer` | `wiki.notifications.<op>` → `.session` → `.<op>.storage` → `.visibility`; DO RPC platform spans | `notification_failure` (`surface: api`) only for 5xx, with `exception`, `accountKey`, `notificationId`; the 503 carries its `failureId` in `X-DaoYuan-Failure-Id` | — |
+| Notification WebSocket upgrade | native `fetch` → `notifications/socket` → Actor `fetch` | `.session`, `.visibility`, `.socket_upgrade` | `notification_failure` (`surface: socket`) with `exception`, `accountKey`, `notificationId`; the 503 carries `X-DaoYuan-Failure-Id` | Post-upgrade close/error frames are not logged (client-driven, high volume) |
+| Notification Actor RPC | Consumer → `NotificationActor` | Fixed RPC operation | Original internal error before RPC transport, Actor/notification IDs; consumer 503 retains the failing notification ID | Actor has no independent Sentry client: RPC failures reach Sentry through the consumer's 503 report with the RPC exception; Actor-only records stay in Workers Logs/Issues (instrumenting the Actor would wrap its storage, environment and RPC methods) |
+| Actor discovery/deletion recovery | Actor RPC/Alarm | Alarm phase (`read_state`, `deletion_recovery`, `discovery_recovery`, `deadline_signal`, `deadline_schedule`) | `notification_failure` warnings, `outcome: rescheduled`; a throwing Alarm writes `alarm_<phase>` with `alarm.retryCount`/`finalAttempt`, a warning (`outcome: retrying`) while platform retries remain and an error on the last; a failed reschedule keeps the discovery failure beside it in an `AggregateError` | The final attempt follows Cloudflare's documented six retries; an Alarm without invocation info records `null` and is an error |
+| Applause read/write | `api/applause/**` | `wiki.applause.*`, `wiki.redis.*` | `applause_api_failure`; identical 503 records are limited to one per 30 s and the next one counts the skipped ones in `suppressedRecords`; 1% sampled rate-limit records carry `sampleRate` | Applause 503 responses carry no failure ID, because the matching record may be suppressed |
+| Weekly Cron revalidation | `scheduled` → `cron-revalidate` | `dispatch`, `response` | `[applause-cron]` info; `applause_cron_failure` + Sentry with `scheduledAt`, route status, redirect pathname and `revalidation` (`unknown` after a dispatch exception, `not_confirmed` after a rejected response); the error is rethrown, so the scheduled invocation still fails | — |
+| Image optimization | native `fetch` → `WikiImageBinding` | `wiki.image.source_fetch`, `wiki.image.source_body`, `wiki.image.transform` | `wiki_image_failure` (non-404) with `stage` (`config`, `source`, `source_response`, `transform`, `transform_response`), provider status/code and `rejection` (`status`, `content_type`, `missing_body`); 5xx responses carry `X-DaoYuan-Failure-Id`; discarding a rejected body cannot replace the rejection | — |
 | Discord OAuth callback | `api/auth/discord/callback` | stage variable | `oauth_callback_failure` + `providerRequest/Reason/Status`, runtime facts | — |
 | Other Auth routes (session, logout, avatar, embed, OAuth start, DPoP and external attempts) | `api/auth/**` except the callback, through `defineAuthRoute` in `modules/auth/server` | Fixed operation and actual route stage | `auth_request_failure` with original exception and a correlated 503; normal 4xx/pending responses stay silent | — |
 | Catalog/search, pages | vinext | platform | Workers Issues (5xx, uncaught) | No application spans; static data reads |
@@ -73,7 +74,12 @@ kind has no entry-level evidence. Both live protocol
 decoders retain Zod causes without copying rejected messages. Wiki Auth reports
 unexpected terminal transport/decode/5xx failures through the existing consented
 browser reporter, including token-exchange failures projected to a safe response.
-Check IP relies on platform telemetry only.
+
+## Check IP (Worker `daoyuan-check-ip`)
+
+| Workflow | Entry → owner | Stages | Terminal records | Remaining gaps |
+| --- | --- | --- | --- | --- |
+| IP badge | vinext route `GET /` → `modules/ip-badge/server` | platform | `check_ip_detection_failure` (`resolve_client_network`) when no valid client address exists, with `provider` and each consulted header's `missing`/`invalid` state, never its value; `check_ip_request_failure` (`render_badge`) with the original exception before the platform 500. Cloudflare requests (`rayId`) are errors; other providers warn | No Sentry client; Workers Logs/Issues are the destination. Unknown and CN countries are normal warning badges and stay silent |
 
 ## Investigation queries
 
@@ -93,6 +99,11 @@ Workers Logs (Query Builder or `wrangler`):
   group by `operation`, `phase`, `retryable`, `overloaded`, `exception.message`.
   Filter `accountKey` and compare with that inbox's `$workers.durableObjectId`
   invocations.
+- R2 failures: use the actionable view in
+  [expected Response Store misses](./observability.md#expected-response-store-misses-in-r2-spans).
+  It excludes only `r2_get` spans with entrypoint `ResponseStoreBinding`, code `10007`
+  and a `runtime-cache/` key. Count those misses with the expected-miss view as a
+  cache-efficiency signal.
 
 Unsampled traces: Production traces are head-sampled at 10%, so a failure record
 can exist without a trace. The record's own `exception`, `phase`, `durationMs`,

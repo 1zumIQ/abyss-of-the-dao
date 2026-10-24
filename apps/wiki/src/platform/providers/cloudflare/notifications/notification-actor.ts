@@ -48,6 +48,15 @@ import { NotificationSocketActor } from './socket-actor';
 
 const DISCOVERY_RETRY_DELAY_MS = 30_000;
 const BALLOT_SIGNAL_INTERVAL_MS = 1_000;
+// Cloudflare retries a throwing alarm() up to six times with backoff.
+const ALARM_MAX_RETRIES = 6;
+
+type NotificationAlarmPhase =
+  | 'read_state'
+  | 'deletion_recovery'
+  | 'discovery_recovery'
+  | 'deadline_signal'
+  | 'deadline_schedule';
 
 function audienceAuthorizer(audience: StoredNotification['audience']): (accountKey: string) => boolean {
   return audience.type === 'global'
@@ -409,30 +418,63 @@ export class NotificationActor extends NotificationSocketActor {
     } catch (error) { return this.errorResult('dismiss', error); }
   }
 
-  override async alarm(): Promise<void> {
-    const deleted = this.deletion();
-    if (deleted) {
-      // Keep the next recovery durable before cross-Actor cleanup can fail.
-      await this.scheduleRecovery(null);
-      await this.finishDeletion(deleted);
-      return;
-    }
-    const owner = this.owner();
-    if (!owner) return;
-    let revision: number;
-    try { revision = await this.reconcileDiscovery(); } catch (error) {
-      await this.scheduleRecovery();
+  override async alarm(alarmInfo?: AlarmInvocationInfo): Promise<void> {
+    let phase: NotificationAlarmPhase = 'read_state';
+    let notificationId: string | undefined;
+    try {
+      const deleted = this.deletion();
+      if (deleted) {
+        notificationId = deleted.id;
+        phase = 'deletion_recovery';
+        // Keep the next recovery durable before cross-Actor cleanup can fail.
+        await this.scheduleRecovery(null);
+        await this.finishDeletion(deleted);
+        return;
+      }
+      const owner = this.owner();
+      if (!owner) return;
+      notificationId = owner.notification.id;
+      let revision: number;
+      try { revision = await this.reconcileDiscovery(); } catch (error) {
+        phase = 'discovery_recovery';
+        try { await this.scheduleRecovery(); } catch (scheduleError) {
+          // Keep the reconciliation failure that made recovery necessary.
+          throw new AggregateError(
+            [error, scheduleError],
+            'Notification discovery failed and its recovery was not scheduled',
+            { cause: scheduleError },
+          );
+        }
+        logNotificationFailure({
+          surface: 'actor', operation: 'reconcile_discovery', recovered: true, notificationId,
+        }, error);
+        return;
+      }
+      const notification = this.owner()?.notification;
+      if (!notification || notification.contentRevision !== revision) return;
+      // A failed cross-Actor deadline dispatch is retried by the platform's
+      // bounded Alarm retries. Server-time read stages never depend on delivery.
+      phase = 'deadline_signal';
+      this.changed();
+      await this.signalAudience(notification);
+      phase = 'deadline_schedule';
+      await this.scheduleDeadline(revision);
+    } catch (error) {
+      // Only this record survives the last platform retry; the rethrow keeps
+      // the retry itself and the failed invocation.
+      const retryCount = alarmInfo?.retryCount;
       logNotificationFailure({
-        surface: 'actor', operation: 'reconcile_discovery', recovered: true, notificationId: owner.notification.id,
+        surface: 'actor',
+        operation: `alarm_${phase}`,
+        notificationId,
+        actorId: this.ctx.id.toString(),
+        alarm: {
+          retryCount: retryCount ?? null,
+          finalAttempt: retryCount === undefined ? null : retryCount >= ALARM_MAX_RETRIES,
+        },
+        retrying: retryCount !== undefined && retryCount < ALARM_MAX_RETRIES,
       }, error);
-      return;
+      throw error;
     }
-    const notification = this.owner()?.notification;
-    if (!notification || notification.contentRevision !== revision) return;
-    this.changed();
-    // A failed cross-Actor deadline dispatch is retried by the platform's
-    // bounded Alarm retries. Server-time read stages never depend on delivery.
-    await this.signalAudience(notification);
-    await this.scheduleDeadline(revision);
   }
 }
