@@ -329,6 +329,29 @@ describe('Notification query ownership', () => {
     expect(hook.result.current.detailLoading).toBe(false);
   });
 
+  it('stops showing a detail whose settled-subscription read is rejected', async () => {
+    let deleted = false;
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(url !== detailPath ? response(url) : deleted
+      ? json(notificationErrorCodec.encode({ code: 'NOT_FOUND' }), 404)
+      : json(notificationDetailsCodec.encode(details())))));
+    const hook = await mountReadyList();
+    hook.rerender({ listVisible: false, detailId: id });
+    await waitFor(() => expect(hook.result.current.detail?.id).toBe(id));
+
+    // Deleted after the first read but before the subscription opened.
+    deleted = true;
+    await act(() => TestSocket.connections[2].open());
+    await waitFor(() => expect(hook.result.current.detailError).toMatchObject({ code: 'NOT_FOUND', status: 404 }));
+    expect(hook.result.current.detail).toBeUndefined();
+    expect(detailReads()).toBe(2);
+
+    // A later successful read of the same notification shows it again.
+    deleted = false;
+    await act(() => hook.result.current.refresh());
+    await waitFor(() => expect(hook.result.current.detail?.id).toBe(id));
+    expect(hook.result.current.detailError).toBeUndefined();
+  });
+
   it('rereads a cached detail changed while closed when the same notification reopens', async () => {
     let title = 'Original';
     vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(url === detailPath

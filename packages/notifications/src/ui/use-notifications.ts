@@ -196,7 +196,9 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     !authRejected && detailId ? ['notification-detail', detailId] : null,
     async ([, id]: readonly [string, string]) => {
       try {
-        return notificationDetailsCodec.decode(await request(`/api/notifications/${encodeURIComponent(id)}`)).data;
+        const details = notificationDetailsCodec.decode(await request(`/api/notifications/${encodeURIComponent(id)}`)).data;
+        setRejectedDetailId((rejected) => rejected === id ? null : rejected);
+        return details;
       } catch (error) {
         if (error instanceof NotificationRequestError && (error.status === 403 || error.status === 404)) {
           setRejectedDetailId(id);
@@ -504,7 +506,8 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     loading: !authRejected && (list.isLoading || !globalReady || !accountReady),
     loadingMore: loadingMore || list.isValidating,
     error: (list.error as unknown) ?? historyError,
-    detail: authRejected ? undefined : detail.data,
+    // SWR keeps earlier data through a failed read; a rejected detail is no longer visible.
+    detail: authRejected || (detailId !== null && rejectedDetailId === detailId) ? undefined : detail.data,
     detailLoading: Boolean(detailId) && !authRejected && detail.isLoading,
     detailError: detail.error as unknown,
     authRejected,
