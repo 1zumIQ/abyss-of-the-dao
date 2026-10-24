@@ -60,6 +60,10 @@ export type ApplauseFailureLog = Partial<FailurePhase> & Partial<RuntimeFailureF
   stage: FailureStage;
   reason?: DpopSecurityFailure['reason'] | 'invalid-config' | 'authentication-failed';
   errorCode: Extract<ApplauseErrorCode, 'RATE_LIMITED' | 'SERVICE_UNAVAILABLE'>;
+  /** Fraction of these outcomes that are recorded; absent when every one is. */
+  sampleRate?: number;
+  /** Identical service failures answered without a record since the previous record. */
+  suppressedRecords?: number;
 };
 
 type HandlerDependencies = {
@@ -68,8 +72,11 @@ type HandlerDependencies = {
   random: () => number;
   logFailure: (record: ApplauseFailureLog, error?: unknown) => void;
   monotonicNow: () => number;
-  allowServiceFailureLog: (record: ApplauseFailureLog) => boolean;
+  /** `false` suppresses a repeat; otherwise the count suppressed since the last record. */
+  allowServiceFailureLog: (record: ApplauseFailureLog) => number | false;
 };
+
+const RATE_LIMIT_LOG_SAMPLE_RATE = 0.01;
 
 const defaultDependencies = {
   getRuntimeServices: () => {
@@ -167,7 +174,7 @@ function report(
   reason?: ApplauseFailureLog['reason'],
   error?: unknown,
 ): void {
-  if (errorCode === 'RATE_LIMITED' && deps.random() >= 0.01) return;
+  if (errorCode === 'RATE_LIMITED' && deps.random() >= RATE_LIMIT_LOG_SAMPLE_RATE) return;
   const record: ApplauseFailureLog = {
     event: 'applause_api_failure',
     environment: environmentFor(services),
@@ -175,12 +182,18 @@ function report(
     method: logMethod(method),
     stage,
     errorCode,
+    ...(errorCode === 'RATE_LIMITED' ? { sampleRate: RATE_LIMIT_LOG_SAMPLE_RATE } : {}),
     ...(reason ? { reason } : {}),
     ...(error === undefined ? {} : readRuntimeFailureFacts(error)),
     ...readFailurePhase(error),
   };
-  if (errorCode === 'SERVICE_UNAVAILABLE' && !deps.allowServiceFailureLog(record)) return;
-  deps.logFailure(record, error);
+  if (errorCode !== 'SERVICE_UNAVAILABLE') {
+    deps.logFailure(record, error);
+    return;
+  }
+  const suppressedRecords = deps.allowServiceFailureLog(record);
+  if (suppressedRecords === false) return;
+  deps.logFailure(suppressedRecords === 0 ? record : { ...record, suppressedRecords }, error);
 }
 
 function serviceUnavailable(
@@ -217,14 +230,21 @@ function getServices(
 
 export function createApplauseHandlers(overrides: Partial<HandlerDependencies> = {}) {
   const serviceFailureLogs = new BoundedExpiryCache(128);
+  // Keys are fixed labels, so this stays as small as the label combinations.
+  const suppressedServiceFailures = new Map<string, number>();
   const deps: HandlerDependencies = {
     ...defaultDependencies,
     allowServiceFailureLog(record) {
       const nowMono = (overrides.monotonicNow ?? defaultDependencies.monotonicNow)();
       const key = [record.environment, record.route, record.method, record.stage, record.reason].join(':');
-      if (serviceFailureLogs.get(key, nowMono) !== undefined) return false;
+      if (serviceFailureLogs.get(key, nowMono) !== undefined) {
+        suppressedServiceFailures.set(key, (suppressedServiceFailures.get(key) ?? 0) + 1);
+        return false;
+      }
       serviceFailureLogs.set(key, nowMono + 30_000, nowMono);
-      return true;
+      const suppressed = suppressedServiceFailures.get(key) ?? 0;
+      suppressedServiceFailures.delete(key);
+      return suppressed;
     },
     ...overrides,
   };

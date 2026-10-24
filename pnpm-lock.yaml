@@ -526,6 +526,9 @@ importers:
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../../packages/monitoring
       '@vercel/functions':
         specifier: 'catalog:'
         version: 3.7.5(@aws-sdk/credential-provider-web-identity@3.972.49)(ws@8.21.1)

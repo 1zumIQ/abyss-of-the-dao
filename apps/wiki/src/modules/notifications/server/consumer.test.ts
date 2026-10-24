@@ -197,6 +197,8 @@ describe('notification consumer HTTP boundaries', () => {
       },
       phase: 'wiki.notifications.visibility', durationMs: expect.any(Number),
     });
+    // The public 503 carries only the record's ID, never its target or cause.
+    expect(response.headers.get('X-DaoYuan-Failure-Id')).toBe(record.failureId);
 
     errors.mockClear();
     bindingLoader.mockResolvedValue(bindings());

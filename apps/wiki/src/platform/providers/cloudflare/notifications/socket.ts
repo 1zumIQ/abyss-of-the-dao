@@ -2,7 +2,7 @@ import 'server-only';
 
 import { NOTIFICATION_SHARED_FEED_NAME, notificationIdSchema } from '@daoyuan/notifications/contracts';
 import { hasVisibleNotificationReference, notificationInboxName } from '@/modules/notifications/server/contracts';
-import { logNotificationFailure } from '@/modules/notifications/server/diagnostics';
+import { logNotificationFailure, WIKI_FAILURE_ID_HEADER } from '@/modules/notifications/server/diagnostics';
 import { hasNotificationOrigin, readNotificationSession } from '@/modules/notifications/server/security';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
@@ -41,7 +41,9 @@ export async function handleNotificationSocket(request: Request, environment: Cl
       environment.NotificationActor.getByName(id.data).fetch(request)
     ));
   } catch (error) {
-    logNotificationFailure({ surface: 'socket', operation, status: 503, accountKey, notificationId }, error);
-    return new Response(null, { status: 503, headers: { 'Cache-Control': 'private, no-store' } });
+    const failureId = logNotificationFailure({ surface: 'socket', operation, status: 503, accountKey, notificationId }, error);
+    const headers = new Headers({ 'Cache-Control': 'private, no-store' });
+    if (failureId !== undefined) headers.set(WIKI_FAILURE_ID_HEADER, failureId);
+    return new Response(null, { status: 503, headers });
   }
 }
