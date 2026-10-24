@@ -8,7 +8,9 @@ import {
 import { z } from 'zod';
 
 import {
+  workshopTavernApplyPlanFailureEvidenceSchemaV1,
   workshopTavernApplyPlanFailureReasonsV1,
+  workshopTavernApplyPlanFailureSubjectSchemaV1,
 } from '@/modules/local-preview/domain/tavern-apply-rejection';
 import {
   REGISTRY_PREVIEW_MAX_RELEASES,
@@ -96,14 +98,28 @@ export const workshopTavernApplyWorkerErrorResponseSchemaV2 = z.strictObject({
     'plan-invalid',
   ]),
   reason: z.enum(workshopTavernApplyPlanFailureReasonsV1).optional(),
-  // Diagnostic only: never part of the Tavern apply plan.
+  // Diagnostic only: never part of the Tavern apply plan. Structured clone
+  // drops the Error's own fields, so its subject and evidence travel below.
   exception: z.instanceof(Error).optional(),
+  // Optional additions to v2: an absent value means the rejection named none.
+  subject: workshopTavernApplyPlanFailureSubjectSchemaV1.optional(),
+  evidence: workshopTavernApplyPlanFailureEvidenceSchemaV1.optional(),
 }).superRefine((response, context) => {
   if ((response.code === 'plan-invalid') !== (response.reason !== undefined)) {
     context.addIssue({
       code: 'custom',
       path: ['reason'],
       message: 'Plan-invalid responses must carry one safe reason',
+    });
+  }
+  if (
+    response.code !== 'plan-invalid'
+    && (response.subject !== undefined || response.evidence !== undefined)
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['subject'],
+      message: 'Only plan-invalid responses carry a rejected subject or evidence',
     });
   }
 });
