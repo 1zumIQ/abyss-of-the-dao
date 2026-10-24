@@ -40,6 +40,7 @@ import type {
   WorkshopTavernCharacterRegexCapture,
   WorkshopTavernCharacterRegexMutation,
   WorkshopTavernOwnershipScan,
+  WorkshopTavernReadFreshness,
   WorkshopTavernWorldbookProjection,
   WorkshopTavernWorldbookEnabledChange,
 } from '../adapters';
@@ -388,7 +389,10 @@ function verifiedTransportFor(
 }
 
 class FakeAdapter implements WorkshopTavernAdapter {
-  createReadScope() {
+  readonly readFreshness: WorkshopTavernReadFreshness[] = [];
+
+  createReadScope(options?: Readonly<{ freshness?: WorkshopTavernReadFreshness }>) {
+    this.readFreshness.push(options?.freshness ?? 'durable');
     return this;
   }
 
@@ -2852,6 +2856,36 @@ describe('Workshop Tavern controller', () => {
         preserveUnknownFields: false,
       }),
     ]);
+  });
+
+  it('reads persistence for previews after an apply finds the session view stale', async () => {
+    const harness = createHarness();
+    const initialSnapshot = await capture(harness);
+    await apply(harness, plan(initialSnapshot.snapshotId), 'action_apply_freshness_install_01');
+    const snapshot = await capture(harness);
+    const prepared = await prepare(harness, plan(snapshot.snapshotId, { bodyMode: 'preserve-current' }), []);
+    // Previews and runtime refreshes read the session; apply preflight and final readback are durable.
+    expect(harness.adapter.readFreshness).toEqual(['session', 'durable', 'durable', 'session']);
+    harness.adapter.state = {
+      ...harness.adapter.state,
+      worldbooks: harness.adapter.state.worldbooks.map((worldbook) => ({
+        ...worldbook,
+        entries: worldbook.entries.map((candidate) => (
+          candidate.name.startsWith('[MOD]') ? { ...candidate, content: 'changed in persistence' } : candidate
+        )),
+      })),
+    };
+    await harness.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_freshness_stale_01',
+      previewId: prepared.previewId,
+    });
+    expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'stale' });
+
+    harness.adapter.readFreshness.length = 0;
+    await capture(harness);
+    expect(harness.adapter.readFreshness).toEqual(['durable']);
   });
 
   it('rejects a managed body change after preparation before the first write', async () => {
