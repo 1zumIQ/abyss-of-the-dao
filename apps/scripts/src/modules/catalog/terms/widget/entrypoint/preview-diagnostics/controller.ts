@@ -5,6 +5,7 @@ import {
   applyLoaderEvent,
   beginPreviewDiagnosticsRun,
   createPreviewDiagnosticsState,
+  describePreviewDiagnosticError,
   readPreviewDiagnosticsEnvironment,
   type PreviewDiagnosticsSnapshot,
   type PreviewDiagnosticsState,
@@ -195,7 +196,7 @@ async function probeTermIndex({
     if (generation !== currentGeneration()) {
       return;
     }
-    const message = errorMessage(error);
+    const message = describePreviewDiagnosticError(error);
     state.index = { status: 'error', message };
     appendError(state, 'term index', error);
   } finally {
@@ -220,10 +221,6 @@ function createAbortController(targetWindow: Window): AbortController | undefine
 function appendError(state: PreviewDiagnosticsState, stage: string, error: unknown): void {
   state.errors.push({
     stage,
-    message: errorMessage(error),
+    message: describePreviewDiagnosticError(error),
   });
-}
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
