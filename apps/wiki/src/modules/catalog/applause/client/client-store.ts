@@ -59,6 +59,8 @@ import type {
   ApplauseGlobalSnapshot,
   ApplauseLongPressSession,
   ApplauseLongPressUpdate,
+  ApplauseActionFailure,
+  ApplauseActionFailureKey,
   ApplauseNotice,
   ApplausePeriodAuthority,
   ApplauseReadState,
@@ -296,6 +298,22 @@ function retryAfterSeconds(
   return Math.min(maximum, Math.ceil(seconds));
 }
 
+const ACTION_FAILURE_KEYS: ReadonlySet<string> = new Set<ApplauseActionFailureKey>([
+  'applauseFailed',
+  'applauseUnconfirmed',
+  'applauseTooFast',
+  'dailyApplauseExhausted',
+  'characterDailyApplauseExhausted',
+]);
+
+function isActionFailureKey(key: string): key is ApplauseActionFailureKey {
+  return ACTION_FAILURE_KEYS.has(key);
+}
+
+function batchCharacterIds(batch: PendingBatch): number[] {
+  return batch.increments.map(({ characterId }) => characterId);
+}
+
 function isServiceStatus(status: number): boolean {
   return status === 403 || status === 503 || status >= 500;
 }
@@ -328,6 +346,7 @@ export class ApplauseStore implements ApplauseStorePort {
   private readonly weeklyRankingListeners = new Set<() => void>();
   private readonly rankingListeners = new Set<() => void>();
   private readonly quotaListeners = new Set<() => void>();
+  private readonly actionFailureListeners = new Set<(failure: ApplauseActionFailure) => void>();
   private readonly characterSnapshotCache = new Map<number, ApplauseCharacterSnapshot>();
   private globalSnapshotCache?: ApplauseGlobalSnapshot;
   private quotaSnapshotCache?: ApplauseQuotaSnapshot;
@@ -911,6 +930,11 @@ export class ApplauseStore implements ApplauseStorePort {
     return () => this.quotaListeners.delete(listener);
   };
 
+  subscribeActionFailures = (listener: (failure: ApplauseActionFailure) => void): (() => void) => {
+    this.actionFailureListeners.add(listener);
+    return () => this.actionFailureListeners.delete(listener);
+  };
+
   getWeeklyRankingSnapshot = (): ApplauseWeeklyRankingSnapshot => this.weeklyRankingSnapshot;
 
   getRankingSnapshot = (): ApplauseRankingSnapshot => this.rankingSnapshot;
@@ -1008,8 +1032,25 @@ export class ApplauseStore implements ApplauseStorePort {
     return this.env.monoNow() < this.readDisabledUntilMono;
   }
 
-  private emitNotice(messageKey: NonNullable<ApplauseNotice['messageKey']>): void {
+  /**
+   * Shows a notice, deduplicated within a short window. `characterIds` marks it
+   * as the outcome of those characters' applause, which is reported every time.
+   */
+  private emitNotice(
+    messageKey: NonNullable<ApplauseNotice['messageKey']>,
+    characterIds?: readonly number[],
+  ): void {
     const message = translate(messages, DEFAULT_LOCALE, messageKey);
+    if (characterIds !== undefined && characterIds.length > 0 && isActionFailureKey(messageKey)) {
+      const failure: ApplauseActionFailure = { messageKey, message, characterIds: [...new Set(characterIds)] };
+      for (const listener of [...this.actionFailureListeners]) {
+        try {
+          listener(failure);
+        } catch {
+          // A failure observer cannot change the store's outcome.
+        }
+      }
+    }
     const now = this.env.monoNow();
     if (this.lastNotice?.message === message && now - this.lastNotice.atMono < NOTICE_DEDUPE_MS) return;
     this.lastNotice = { message, atMono: now };
@@ -1100,6 +1141,7 @@ export class ApplauseStore implements ApplauseStorePort {
   private enterServiceCooldown(
     noticeMessage: NonNullable<ApplauseNotice['messageKey']>,
     retryAfterSeconds = SERVICE_COOLDOWN_SECONDS,
+    characterIds?: readonly number[],
   ): void {
     const seconds = Math.min(
       SERVICE_COOLDOWN_SECONDS,
@@ -1113,7 +1155,7 @@ export class ApplauseStore implements ApplauseStorePort {
     this.setWriteCooldown(seconds);
     this.markWeeklyReadFailed();
     this.markRankingReadFailed();
-    this.emitNotice(noticeMessage);
+    this.emitNotice(noticeMessage, characterIds);
   }
 
   private serviceCooldownSeconds(response: Response): number {
@@ -1680,11 +1722,13 @@ export class ApplauseStore implements ApplauseStorePort {
         return { state: 'unavailable' };
       }
       if (authorities.account.remaining === 0) {
+        const discarded = this.pendingCharacterIds();
         this.discardPending();
-        this.emitNotice('dailyApplauseExhausted');
+        this.emitNotice('dailyApplauseExhausted', discarded);
       } else if (characterAuthority?.remaining === 0) {
+        const discarded = this.pendingCharacterIds(characterId);
         this.discardPending(characterId);
-        this.emitNotice('characterDailyApplauseExhausted');
+        this.emitNotice('characterDailyApplauseExhausted', discarded);
       }
       const snapshot = this.getQuotaSnapshot(characterId);
       return {
@@ -2208,7 +2252,7 @@ export class ApplauseStore implements ApplauseStorePort {
     if (!this.canWriteCharacter(characterId)) return false;
     const current = this.projectedCharacterCount(characterId);
     if (!Number.isSafeInteger(current) || current >= Number.MAX_SAFE_INTEGER) {
-      this.emitNotice('applauseFailed');
+      this.emitNotice('applauseFailed', [characterId]);
       return false;
     }
     void this.prefetchQuota(characterId);
@@ -2375,7 +2419,7 @@ export class ApplauseStore implements ApplauseStorePort {
     const gestureRoom = session.limit - session.generated;
     const accepted = Math.min(count, safeRoom, gestureRoom);
     if (!Number.isSafeInteger(accepted) || accepted <= 0) {
-      if (safeRoom <= 0) this.emitNotice('applauseFailed');
+      if (safeRoom <= 0) this.emitNotice('applauseFailed', [session.characterId]);
       return this.longPressUpdate(session);
     }
     this.transitionCharacter(session.characterId, (entry) => {
@@ -2479,6 +2523,12 @@ export class ApplauseStore implements ApplauseStorePort {
     }
     this.scheduleDrain();
   };
+
+  private pendingCharacterIds(characterId?: number): number[] {
+    return this.pendingEntries()
+      .map(([entryCharacterId]) => entryCharacterId)
+      .filter((entryCharacterId) => characterId === undefined || entryCharacterId === characterId);
+  }
 
   private pendingEntries(): Array<[number, CharacterEntry]> {
     return Array.from(this.entries.entries()).filter(([, entry]) => entry.pending > 0);
@@ -2635,7 +2685,7 @@ export class ApplauseStore implements ApplauseStorePort {
       if (ownsInFlight) {
         this.removeInFlight(batch);
         // The 200 applied the batch, but its counts cannot be shown.
-        this.emitNotice('applauseUnconfirmed');
+        this.emitNotice('applauseUnconfirmed', batchCharacterIds(batch));
       }
       return;
     }
@@ -2697,7 +2747,7 @@ export class ApplauseStore implements ApplauseStorePort {
           this.removeInFlight(batch);
           this.discardLongPressHeld();
           // A 200 whose body cannot be read still applied the batch.
-          this.emitNotice('applauseUnconfirmed');
+          this.emitNotice('applauseUnconfirmed', batchCharacterIds(batch));
         }
         // Counts are public and monotonic, so a stale account response can
         // still improve them. Quota and held work belong to the account that
@@ -2711,13 +2761,15 @@ export class ApplauseStore implements ApplauseStorePort {
           if (accepted.account && this.quotaIsExhausted()) {
             // The successful batch is already committed. Only later pending
             // work is withdrawn when the authoritative soft gate reaches zero.
+            const discarded = this.pendingCharacterIds();
             this.discardPending();
-            this.emitNotice('dailyApplauseExhausted');
+            this.emitNotice('dailyApplauseExhausted', discarded);
           } else {
             for (const { characterId } of batch.increments) {
               if (!this.characterQuotaIsExhausted(characterId)) continue;
+              const discarded = this.pendingCharacterIds(characterId);
               this.discardPending(characterId);
-              this.emitNotice('characterDailyApplauseExhausted');
+              this.emitNotice('characterDailyApplauseExhausted', discarded);
             }
           }
           if (missingCharacterAuthority) {
@@ -2753,7 +2805,7 @@ export class ApplauseStore implements ApplauseStorePort {
           }
           if (this.quotaIsExhausted()) {
             this.clearAllOptimistic(false);
-            this.emitNotice('dailyApplauseExhausted');
+            this.emitNotice('dailyApplauseExhausted', batchCharacterIds(batch));
             return;
           }
           const exhaustedCharacterIds = batch.increments
@@ -2763,7 +2815,7 @@ export class ApplauseStore implements ApplauseStorePort {
             this.removeInFlight(batch);
             for (const characterId of exhaustedCharacterIds) {
               this.discardPending(characterId);
-              this.emitNotice('characterDailyApplauseExhausted');
+              this.emitNotice('characterDailyApplauseExhausted', [characterId]);
             }
             return;
           }
@@ -2775,16 +2827,17 @@ export class ApplauseStore implements ApplauseStorePort {
           this.env.wallNow(),
           APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
         ));
-        this.emitNotice('applauseTooFast');
+        this.emitNotice('applauseTooFast', batchCharacterIds(batch));
       } else if (isServiceStatus(response.status)) {
         // A 5xx does not prove that the script did not commit the batch.
         this.enterServiceCooldown(
           response.status >= 500 ? 'applauseUnconfirmed' : 'applauseFailed',
           this.serviceCooldownSeconds(response),
+          batchCharacterIds(batch),
         );
       } else {
         this.clearAllOptimistic(false);
-        this.emitNotice('applauseFailed');
+        this.emitNotice('applauseFailed', batchCharacterIds(batch));
       }
     } catch {
       // Fetch rejection/abort does not prove the server-side script did not run.
@@ -2797,7 +2850,7 @@ export class ApplauseStore implements ApplauseStorePort {
       if (batch.generation === this.networkGeneration) {
         this.removeInFlight(batch);
         this.discardLongPressHeld();
-        this.emitNotice('applauseUnconfirmed');
+        this.emitNotice('applauseUnconfirmed', batchCharacterIds(batch));
       }
     } finally {
       if (this.networkWriteOutstanding === batch) {

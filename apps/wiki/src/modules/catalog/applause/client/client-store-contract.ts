@@ -68,6 +68,24 @@ export type ApplauseNotice = {
   messageKey?: 'applauseTooFast' | 'dailyApplauseExhausted' | 'characterDailyApplauseExhausted' | 'weeklyRankingsFailed' | 'rankingsFailed' | 'applauseFailed' | 'applauseUnconfirmed';
 };
 
+/** Notice keys that report applause the store did not complete. */
+export type ApplauseActionFailureKey =
+  | 'applauseFailed'
+  | 'applauseUnconfirmed'
+  | 'applauseTooFast'
+  | 'dailyApplauseExhausted'
+  | 'characterDailyApplauseExhausted';
+
+/**
+ * One action outcome per occurrence, unlike notices, which repeat at most once
+ * per dedupe window. `characterIds` names the characters whose applause it concerns.
+ */
+export type ApplauseActionFailure = Readonly<{
+  messageKey: ApplauseActionFailureKey;
+  message: string;
+  characterIds: readonly number[];
+}>;
+
 export type ApplauseGlobalSnapshot = {
   writeDisabled: boolean;
   writeDisabledUntilMono: number;
@@ -127,6 +145,7 @@ export interface ApplauseStorePort {
   subscribeWeeklyRanking(listener: () => void): () => void;
   subscribeRanking(listener: () => void): () => void;
   subscribeQuota(listener: () => void): () => void;
+  subscribeActionFailures(listener: (failure: ApplauseActionFailure) => void): () => void;
   getWeeklyRankingSnapshot(): ApplauseWeeklyRankingSnapshot;
   getRankingSnapshot(): ApplauseRankingSnapshot;
   getCharacterSnapshot(characterId: number): ApplauseCharacterSnapshot;

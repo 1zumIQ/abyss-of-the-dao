@@ -53,6 +53,12 @@ type ActiveOwner = {
   surface: ApplauseEmbedSurface;
 };
 
+const RELEASED_OWNER_LIMIT = 8;
+
+function ownerKey({ ownerId, revision }: Readonly<{ ownerId: string; revision: number }>): string {
+  return `${ownerId}:${revision}`;
+}
+
 type PendingGesture = {
   messages: ApplauseHostMessage[];
   queuedAt: number;
@@ -148,6 +154,8 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   private readonly observedWindowsByElement = new Map<DaoyuanApplauseElementPort, Window[]>();
   private readonly surfaceDocument: Document;
   private active?: ActiveOwner;
+  /** Recently released interactions; an applause write can fail after its surface closed. */
+  private readonly releasedOwners = new Map<string, DaoyuanApplauseElementPort>();
   private externalAuthBridge?: ExternalAuthHostBridge;
   private frame?: HTMLIFrameElement;
   private loadEventFired = false;
@@ -371,7 +379,18 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       !active
       || message.ownerId !== active.ownerId
       || message.revision !== active.revision
-    ) return;
+    ) {
+      // A late action error still belongs to the element whose applause it concerns.
+      if (message.type === 'error') {
+        this.releasedOwners.get(ownerKey(message))?.reportError(
+          'action',
+          message.payload.code,
+          message.payload.message,
+          message.payload.retryable ?? true,
+        );
+      }
+      return;
+    }
     active.element.receiveRuntimeMessage(message);
     if (message.type === 'surface') this.setSurface(message.payload.surface);
     if (message.type === 'error') {
@@ -511,6 +530,13 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     }
     this.pending = undefined;
     this.active = undefined;
+    const key = ownerKey(active);
+    this.releasedOwners.delete(key);
+    this.releasedOwners.set(key, active.element);
+    for (const oldest of this.releasedOwners.keys()) {
+      if (this.releasedOwners.size <= RELEASED_OWNER_LIMIT) break;
+      this.releasedOwners.delete(oldest);
+    }
     this.hideSurface();
     this.syncBlockedState();
     if (this.restoreFocusTo === active.element) {

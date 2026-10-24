@@ -13,9 +13,12 @@ import {
 } from '@/modules/catalog/applause/client/auth-events';
 import {
   useApplauseCharacterConsumer,
-  useApplauseNotices,
+  useApplauseStore,
 } from '@/modules/catalog/applause/client/ApplauseProvider';
-import type { ApplauseNotice } from '@/modules/catalog/applause/client/client-store-contract';
+import type {
+  ApplauseActionFailure,
+  ApplauseActionFailureKey,
+} from '@/modules/catalog/applause/client/client-store-contract';
 import type { ApplauseFeedbackPresentation } from '@/modules/catalog/applause/client/feedback-presentation';
 import {
   createApplauseEmbedMessage,
@@ -54,10 +57,10 @@ const CHANNEL_PATTERN = /^[a-z0-9_-]{16,128}$/i;
  * Public host error codes for applause actions that did not complete. Ranking
  * read notices are not action results and stay inside the iframe.
  */
-const ACTION_ERRORS: Partial<Record<NonNullable<ApplauseNotice['messageKey']>, Readonly<{
+const ACTION_ERRORS: Record<ApplauseActionFailureKey, Readonly<{
   code: string;
   retryable: boolean;
-}>>> = {
+}>> = {
   applauseFailed: { code: 'applause-failed', retryable: true },
   // The applause may already be counted; trying again could count it twice.
   applauseUnconfirmed: { code: 'applause-unconfirmed', retryable: false },
@@ -78,6 +81,8 @@ export function ApplauseEmbedClient({
   );
   const { dismissPrompt } = useAuth();
   const parentOriginRef = useRef<string | undefined>(undefined);
+  /** The interaction that last applauded each character, for results that settle later. */
+  const actionOwnersRef = useRef(new Map<number, ActiveOwner>());
   const activeRef = useRef<ActiveOwner | undefined>(undefined);
   const controllerRef = useRef<ApplauseGestureController | undefined>(undefined);
   const queuedGestureRef = useRef<QueuedGestureSequence | undefined>(undefined);
@@ -317,15 +322,28 @@ export function ApplauseEmbedClient({
 
   const handleAction = useCallback((count: number, continuous: boolean) => {
     clearQueuedGesture();
+    const current = activeRef.current;
+    // A write settles later, possibly after this owner was released or replaced.
+    if (current) actionOwnersRef.current.set(current.target.characterId, current);
     publishForActive({ type: 'action', payload: { count, continuous } });
   }, [clearQueuedGesture, publishForActive]);
 
-  const handleNotice = useCallback((notice: ApplauseNotice) => {
-    const error = notice.messageKey === undefined ? undefined : ACTION_ERRORS[notice.messageKey];
-    if (!error) return;
-    publishForActive({ type: 'error', payload: { ...error, message: notice.message } });
-  }, [publishForActive]);
-  useApplauseNotices(handleNotice);
+  const store = useApplauseStore();
+  useEffect(() => store.subscribeActionFailures((failure: ApplauseActionFailure) => {
+    const owners = new Map<string, ActiveOwner>();
+    for (const characterId of failure.characterIds) {
+      const owner = actionOwnersRef.current.get(characterId);
+      if (owner) owners.set(`${owner.ownerId}:${owner.revision}`, owner);
+    }
+    // Each failure goes to the interactions whose applause it concerns.
+    for (const owner of owners.values()) {
+      post(createApplauseEmbedMessage({
+        channelId,
+        ownerId: owner.ownerId,
+        revision: owner.revision,
+      }, { type: 'error', payload: { ...ACTION_ERRORS[failure.messageKey], message: failure.message } }));
+    }
+  }), [channelId, post, store]);
 
   const renderTrigger = useCallback(({
     disabled,
