@@ -14,7 +14,7 @@ import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 import { LoginAction } from '@/modules/shell/ui/LoginAction';
 import { useWorkshopBrowserAuth } from '@/modules/shell/ui/useWorkshopBrowserAuth';
 import { messages } from './messages';
-import { deleteNotification, loadNotification, loadNotifications, NotificationAdministrationClientError } from './client';
+import { deleteNotification, loadNotification, loadNotifications, NotificationAdministrationClientError, notificationFailureDetails } from './client';
 import './notification-management.css';
 
 const NotificationForm = dynamic(
@@ -116,10 +116,19 @@ function NotificationManagement() {
     title={copy('title')}
     description={state.error ? <span role="alert">{copy('unavailable')}</span> : <span role="status">{copy('loading')}</span>}
     action={state.error ? <><Button variant="outline" onClick={() => { void state.mutate(); }}>{copy('refresh')}</Button><AdministrationReturnActions /></> : undefined}
-    details={state.error instanceof NotificationAdministrationClientError ? <FailureDetails code={state.error.code} /> : undefined}
+    details={(() => {
+      const details = notificationFailureDetails(state.error, 'list_notifications');
+      return details ? <FailureDetails {...details} /> : undefined;
+    })()}
   />;
 
   const conflict = deleteError instanceof NotificationAdministrationClientError && deleteError.code === 'CONTENT_REVISION_CONFLICT';
+  const deleteFailure = !(deleteError instanceof NotificationAdministrationClientError) ? 'deleteFailed'
+    : conflict ? 'deleteConflict'
+      : deleteError.partial ? 'deletePartial'
+        : deleteError.outcomeUnknown ? 'deleteUnconfirmed' : 'deleteFailed';
+  const deleteDetails = notificationFailureDetails(deleteError, 'delete_notification');
+  const openingDetails = notificationFailureDetails(openingError, 'read_notification');
   return <AdministrationPage title={copy('title')} lead={copy('lead')} section="notifications">
     {editor ? <NotificationForm
       key={editor === 'new' ? 'new' : editor.id}
@@ -140,6 +149,7 @@ function NotificationManagement() {
       </div>
       {notice ? <p className="c-workshop-notice" data-tone="success" role="status">{notice === 'saved' ? copy('saved') : copy('deleted')}</p> : null}
       {openingError || state.error ? <p className="c-workshop-notice" data-tone="error" role="alert">{openingError instanceof NotificationAdministrationClientError && openingError.code === 'NOT_FOUND' ? copy('notFound') : state.error ? copy('refreshHint') : copy('unavailable')}</p> : null}
+      {openingDetails ? <FailureDetails {...openingDetails} /> : null}
       {opening ? <p className="c-feedback-text" role="status">{copy('opening')}</p> : null}
       {state.data.items.length === 0 ? <div className="c-empty">
         <Bell aria-hidden="true" className="c-empty__icon" /><h3 className="c-empty__title">{copy('emptyTitle')}</h3><p className="c-empty__description">{copy('emptyHint')}</p>
@@ -169,7 +179,8 @@ function NotificationManagement() {
         <DialogTitle>{copy('deleteHeading')}</DialogTitle>
         <DialogDescription>{copy('deleteDescription')}</DialogDescription>
         <p className="c-notification-management__target">{deleting?.title}</p>
-        {deleteError ? <p className="c-feedback-text" data-tone="error" role="alert">{copy(conflict ? 'deleteConflict' : 'deleteFailed')}</p> : null}
+        {deleteError ? <p className="c-feedback-text" data-tone="error" role="alert">{copy(deleteFailure)}</p> : null}
+        {deleteDetails ? <FailureDetails {...deleteDetails} /> : null}
         <div className="c-notification-management__actions">
           <Button variant="outline" disabled={deleteBusy} onClick={() => { setDeleting(null); setDeleteError(null); }}>{copy('cancel')}</Button>
           <Button variant="destructive" disabled={deleteBusy || conflict} onClick={() => { void remove(); }}>{copy(deleteBusy ? 'deleting' : 'delete')}</Button>
