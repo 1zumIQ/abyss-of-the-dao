@@ -128,7 +128,9 @@ function NotificationManagement() {
       : deleteError.partial ? 'deletePartial'
         : deleteError.outcomeUnknown ? 'deleteUnconfirmed' : 'deleteFailed';
   const deleteDetails = notificationFailureDetails(deleteError, 'delete_notification');
-  const openingDetails = notificationFailureDetails(openingError, 'read_notification');
+  // The notice names the open failure first, then a failed list refresh over loaded data.
+  const noticeDetails = notificationFailureDetails(openingError, 'read_notification')
+    ?? notificationFailureDetails(state.error, 'list_notifications');
   return <AdministrationPage title={copy('title')} lead={copy('lead')} section="notifications">
     {editor ? <NotificationForm
       key={editor === 'new' ? 'new' : editor.id}
@@ -149,7 +151,7 @@ function NotificationManagement() {
       </div>
       {notice ? <p className="c-workshop-notice" data-tone="success" role="status">{notice === 'saved' ? copy('saved') : copy('deleted')}</p> : null}
       {openingError || state.error ? <p className="c-workshop-notice" data-tone="error" role="alert">{openingError instanceof NotificationAdministrationClientError && openingError.code === 'NOT_FOUND' ? copy('notFound') : state.error ? copy('refreshHint') : copy('unavailable')}</p> : null}
-      {openingDetails ? <FailureDetails {...openingDetails} /> : null}
+      {(openingError || state.error) && noticeDetails ? <FailureDetails {...noticeDetails} /> : null}
       {opening ? <p className="c-feedback-text" role="status">{copy('opening')}</p> : null}
       {state.data.items.length === 0 ? <div className="c-empty">
         <Bell aria-hidden="true" className="c-empty__icon" /><h3 className="c-empty__title">{copy('emptyTitle')}</h3><p className="c-empty__description">{copy('emptyHint')}</p>
