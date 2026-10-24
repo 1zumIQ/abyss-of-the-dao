@@ -497,7 +497,7 @@ function MobileTopBar({
                   dispatch?.setSearchOpen(true);
                 }}
               >
-                <Search aria-hidden="true" />
+                <span className="c-mobile-topbar__action-visual" aria-hidden="true"><Search /></span>
               </button>
             )}
           </div>
@@ -659,7 +659,7 @@ function MobileMenu({
           className="c-mobile-topbar__action"
           aria-label={triggerLabel}
         >
-          <Ellipsis aria-hidden="true" />
+          <span className="c-mobile-topbar__action-visual" aria-hidden="true"><Ellipsis /></span>
           {badgeCount ? (
             <Badge variant="secondary" className="c-mobile-topbar__action-badge">
               {badgeCount > 99 ? '99+' : badgeCount}

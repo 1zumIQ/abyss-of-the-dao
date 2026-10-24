@@ -249,6 +249,11 @@
   block-size: 1.25rem;
 }
 
+.c-mobile-topbar__action-visual {
+  display: inline-flex;
+  pointer-events: none;
+}
+
 .c-mobile-topbar__scroll-top {
   animation: mobile-shell-scroll-top-enter 280ms var(--ease-standard);
   transform-origin: center;
