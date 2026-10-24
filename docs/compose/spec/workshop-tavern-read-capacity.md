@@ -2,7 +2,7 @@
 
 ## Target decoding and discovery
 
-Settings retains the host API and native JSON parsing. Do not apply snapshot byte limits to unrelated global settings or global `charLore` row counts. Strictly decode only the current avatar's binding record: at most 1024 additional books, with duplicate current records, malformed current bindings and memory/persistence disagreement rejected.
+Settings retains the host API and native JSON parsing. Do not apply snapshot byte limits to unrelated global settings or global `charLore` row counts. Strictly decode only the current avatar's binding record: at most 1024 additional books, with duplicate current records, malformed current bindings and memory/persistence disagreement rejected. Durable capture scopes apply these checks. Session scopes answer previews from loaded bindings instead, as the [capture read scope](./workshop-tavern-capture-read-scope.md) describes.
 
 Bound worldbook names at 16384, ownership candidates at 1024 and control records at 16384; ordinary entries do not consume control-record budget. The global index is a bounded string array used completely for discovery and creation collisions. Unrelated unaddressable/duplicate names do not block a current target; current primary, prefixed candidates and actual owner read/write targets require addressability, uniqueness and existence checks.
 
