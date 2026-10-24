@@ -5,6 +5,34 @@
     "transit": {
       "inputs": ["$TURBO_EXTENDS$", "!module-boundaries/cli.ts"]
     },
+    "test:smoke:native-lint": {
+      "dependsOn": [
+        "transit",
+        "@daoyuan/e2e#transit",
+        "@daoyuan/scripts#transit",
+        "@daoyuan/wiki#transit",
+        "@daoyuan/workshop#transit"
+      ],
+      "env": ["CI", "NODE_ENV"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/.claude/**",
+        "!**/AGENTS.md",
+        "!**/CLAUDE.md",
+        "!**/README.md",
+        "$TURBO_ROOT$/eslint.config.mjs",
+        "$TURBO_ROOT$/.oxlintrc.json",
+        "$TURBO_ROOT$/playwright.config.ts",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/tsconfig.json",
+        "$TURBO_ROOT$/apps/*/package.json",
+        "$TURBO_ROOT$/packages/*/package.json",
+        "$TURBO_ROOT$/tooling/*/package.json",
+        "$TURBO_ROOT$/patches/**",
+        "$TURBO_ROOT$/packages/config/testing/**"
+      ],
+      "outputs": []
+    },
     "test:unit": {
       "inputs": [
         "$TURBO_DEFAULT$",

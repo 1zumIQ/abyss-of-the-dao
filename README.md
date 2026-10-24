@@ -169,6 +169,9 @@ It runs serially at the end of `pnpm verify:local` in the pre-push hook, after
 the other checks and tests have finished. `pnpm check` and the CI unit suites
 exclude this smoke test so its temporary source fixtures cannot interfere with
 parallel tests.
+The smoke command uses Turbo to reuse a successful result while its lint rules,
+compiler configuration, application sources and pinned dependencies are unchanged.
+It remains the final serial stage; `TURBO_FORCE=true` reruns it too.
 
 Vitest configurations choose isolated pools and Node/jsdom environments per
 workspace. See [Vitest performance](./docs/development/vitest-performance.md)
@@ -205,6 +208,12 @@ The root Cloudflare preview command caches its generated default fixture.
 Setting `DAOYUAN_WORKSHOP_CLOUDFLARE_PREVIEW_FIXTURE_PATH` selects the uncached
 external-fixture task, including when that file changes in place. Set
 `TURBO_FORCE=true` to rerun every stage.
+
+Resolver Cargo commands default to `cargo-target/` under the repository's Git
+common directory, sharing native compilation across linked worktrees. An explicit
+`CARGO_TARGET_DIR` takes precedence and passes through Turbo without entering
+task hashes. The reproducible WASM build retains its explicit `solver/target`
+output directory.
 
 Vercel build and artifact checks are retained for explicitly requested legacy
 work during retirement; do not add them to routine change acceptance. Set
