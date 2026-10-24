@@ -136,7 +136,7 @@ catalog:
   tsrs: 0.18.0-ts7.1.0-dev.20260929
   typescript: ^5.7.2
   typescript-eslint: ^8.61.0
-  undici: ^8.10.2
+  undici: ^8.12.2
   unified: ^11.0.5
   unist-util-visit: ^5.1.0
   validator: 13.15.35
@@ -174,8 +174,8 @@ overrides:
   'piscina@>=4.0.0 <4.9.4': 4.9.4
   'postcss@>=8.0.0 <8.5.18': 8.5.23
   'sharp@<0.35.5': 0.35.5
-  'undici@>=6.0.0 <6.28.1': 6.28.1
-  'undici@>=7.0.0 <7.29.1': 7.29.1
+  'undici@>=6.0.0 <6.29.1': 6.29.1
+  'undici@>=7.0.0 <7.30.1': 7.30.1
   zod@4.1.11: 4.4.3
 
 allowBuilds:
