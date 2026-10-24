@@ -170,8 +170,9 @@ retryButton?.addEventListener('click', () => applause?.retry());
 ```
 
 Runtime errors may carry an `evidence` object of bounded strings, numbers and
-booleans. `ready-timeout` reports `frameLoaded` (whether the iframe document
-arrived) and `timeoutMs`. `protocol-error` reports the undecodable message's
+booleans. `ready-timeout` reports `timeoutMs` and `loadEventFired`, whether the
+iframe fired `load`. Browsers also fire it for network, CSP and error pages, so
+it does not prove the applause page arrived. `protocol-error` reports the undecodable message's
 `messageVersion` and `messageType`, and `receivedBeforeReady`.
 `unsupported-top-layer` reports `stage` (`install` or `show`). Older runtimes
 omit the field. Runtime errors are also written once to the console with

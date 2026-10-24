@@ -434,6 +434,12 @@ describe('DaoYuanTermWidget browser API', () => {
         { stage: 'timeout', url: indexUrl }],
       [async () => new Response('busy', { status: 503 }),
         { stage: 'http-status', httpStatus: 503, message: 'Failed to load DaoYuan term index: 503' }],
+      [async () => ({
+        ok: true,
+        status: 200,
+        json: async () => { throw new DOMException('Timed out', 'TimeoutError'); },
+      }) as unknown as Response,
+        { stage: 'timeout', httpStatus: 200 }],
       [async () => new Response('<html>', { status: 200 }),
         { stage: 'json', httpStatus: 200, cause: expect.objectContaining({ name: 'SyntaxError' }) }],
       [async () => new Response(JSON.stringify({ schemaVersion: 4, data: termIndex }), { status: 200 }),
@@ -1508,7 +1514,7 @@ describe('DaoYuanTermWidget browser API', () => {
     }
   });
 
-  it('tells a frame that never loaded from one that loaded without a compatible handshake', async () => {
+  it('explains a timeout by undecodable frame messages, not by the iframe load event', async () => {
     await installWidget();
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     vi.useFakeTimers();
@@ -1521,18 +1527,19 @@ describe('DaoYuanTermWidget browser API', () => {
         return { frame, iframe, iframeWindow: stubIframeWindow(iframe) };
       };
 
-      const cold = open();
-      vi.advanceTimersByTime(12_000);
-      expect(shadowView(cold.frame).getByRole('status'))
-        .toHaveTextContent('The page did not finish loading in time.');
-      cold.frame.remove();
-
-      const silent = open();
-      silent.iframe.dispatchEvent(new Event('load'));
-      vi.advanceTimersByTime(12_000);
-      expect(shadowView(silent.frame).getByRole('status'))
-        .toHaveTextContent('The page loaded but did not respond in time.');
-      silent.frame.remove();
+      // `load` also fires for network, CSP and error pages, so it changes no reason.
+      for (const fireLoad of [false, true]) {
+        const pending = open();
+        if (fireLoad) pending.iframe.dispatchEvent(new Event('load'));
+        vi.advanceTimersByTime(12_000);
+        expect(shadowView(pending.frame).getByRole('status'))
+          .toHaveTextContent('The page did not respond in time.');
+        expect(warn).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({
+          reason: 'load-timeout',
+          loadEventFired: fireLoad,
+        }));
+        pending.frame.remove();
+      }
 
       const newer = open();
       newer.iframe.dispatchEvent(new Event('load'));
@@ -1550,7 +1557,7 @@ describe('DaoYuanTermWidget browser API', () => {
         reason: 'incompatible-messages',
         failure: 'load-timeout',
         target: 'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA',
-        documentLoaded: true,
+        loadEventFired: true,
         incompatibleMessages: 1,
         incompatibleSchemaVersion: '3',
         incompatibleType: 'ready',

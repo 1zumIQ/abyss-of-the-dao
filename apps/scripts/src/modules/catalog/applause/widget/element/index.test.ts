@@ -410,11 +410,11 @@ describe('daoyuan applause V2 web component', () => {
         scope: 'runtime',
         code: 'ready-timeout',
         retryable: true,
-        evidence: { frameLoaded: true, timeoutMs: DAOYUAN_APPLAUSE_READY_TIMEOUT_MS },
+        evidence: { loadEventFired: true, timeoutMs: DAOYUAN_APPLAUSE_READY_TIMEOUT_MS },
       });
       expect(warn).toHaveBeenLastCalledWith(
         expect.stringContaining('connection timed out'),
-        expect.objectContaining({ code: 'ready-timeout', frameLoaded: true }),
+        expect.objectContaining({ code: 'ready-timeout', loadEventFired: true }),
       );
 
       (element as HTMLElement & { retry(): void }).retry();
