@@ -11,27 +11,25 @@ MutationObserver measurements keep upstream behavior.
 Remove after an upstream release provides equivalent behavior and the mobile
 WebKit directory regression passes.
 
-## Vinext 1.1.0
+## Vinext 1.3.0
 
 The [design and regression tracking document](../docs/development/vinext-patch-regression-tracking.md)
 records each capability's original problem, Git provenance, retained boundaries,
 cross-capability interactions, regression owners, and dated verification limits.
 
-`vinext@1.1.0` retains fourteen repository-owned capabilities:
+`vinext@1.3.0` retains twelve repository-owned capabilities:
 
 - Exit only active request scopes: HMR leaves inactive module-local AsyncLocalStorage instances in
   vinext’s global registry; nesting exits for every historical instance overflows the call stack.
   The regression registers 20,000 inactive stores and verifies async isolation and caller restoration.
 - Resolve interception ownership from committed App Elements layout IDs.
 - Resolve prefetch interception through the browser runtime; return no context until available.
+  A prefetch whose captured source pathname is no longer current sends no context.
 - Reuse prepared prefetch payloads whose mounted slots match the committed state.
 - Key visited and seeded prefetch responses by their original request interception context;
   middleware-rewritten payload paths must not replace the identity used for lookup.
 - Read the browser's committed query after hydration; retain the server query only for the
   hydration snapshot and server-rendered page props, including rewritten queries.
-- Send only navigation-owned route graph fields to the browser.
-- Preserve the application's `no-transform` directive when replacing storage policy, keeping
-  Registry pointer and search byte/ETag contracts without changing CDN admission.
 - Honor explicit provider cache policy for public Route Handlers that read their keyed URL/query.
   Retain their already-authored policy and tags after complete-body admission; page static proof,
   credentials, forced vetoes, Vary, Set-Cookie and stream-error checks stay authoritative.
@@ -65,25 +63,34 @@ Wiki and Workshop set `htmlLimitedBots: /.*/`, so metadata always renders in `<h
 streams body metadata as parser-inserted markup that React does not own, which leaves the
 previous page's title and description behind after client navigation.
 
-Vinext optimistic loading-shell navigation also consumes route `paramNames` and layout
-`id`, `patternParts`, and `rootBoundaryId`; those belong in the browser projection. Its regression
-tests execute the generated bootstrap and pass the projected graph to the installed navigation
-consumers, in addition to checking that server-only graph data stays out.
+Vinext 1.3.0 owns the browser route-manifest projection and Route Handler `no-transform`
+preservation that the 1.1.0 patch carried locally ([#190](https://github.com/1zumIQ/abyss-of-the-dao/issues/190)).
+Optimistic loading-shell navigation still consumes route `paramNames` and layout `id`,
+`patternParts`, and `rootBoundaryId`. Its regression tests execute the generated manifest module,
+decode it as the browser does and pass it to the installed navigation consumers, in addition to
+checking that server-only graph data stays out. Admission tests keep the Registry pointer and
+search Route Handler byte, ETag and `no-transform` contracts against the upstream policy path.
+Vinext 1.3.0 also forwards incomplete non-hint Flight rows instead of buffering them until their
+newline ([#191](https://github.com/1zumIQ/abyss-of-the-dao/issues/191)); a regression exercises the
+installed normalizer.
 
 Remove each capability only after an upstream release provides equivalent behavior and its
 regression passes. The local capability manifest is installation metadata checked against the
 lockfile-selected package, not a public or durable application format.
 
-Vinext 1.1.0's request/response stages replace the old public middleware pass-through
+Vinext's request/response stages replace the old public middleware pass-through
 patch. The request entry runs routing and access control on every request; the official
 Response Store adapter owns shared response admission, persistent data caching, streaming
 fill, and revalidation. Do not restore the old middleware helper, static RSC header patch,
 or parallel-route implementation.
 
-`@vinext/cloudflare@1.1.0` needs corrections at its existing store boundaries:
+`@vinext/cloudflare@1.2.0` needs corrections at its existing store boundaries:
 propagate a rejected edge invalidation (`edgePurgeAccepted: false`) to the existing caller
 retry boundary. Both purge and SWR invalidation return an explicit acceptance result.
-`backingStoreUpdated: false` alone is a valid empty match set, not an error. The old direct
+`backingStoreUpdated: false` alone is a valid empty match set, not an error. Vinext 1.3.0 logs,
+rather than rethrows, a failed CDN-adapter purge after the data cache is invalidated; the Response
+Store's CDN adapter has no separate purge. Workshop awaits the data handler's invalidation
+directly, so its rejection still reaches the existing retry boundary. The old direct
 Workers Cache purge patch is removed because that adapter no longer owns these caches.
 Conditional and Range requests bypass the store before lookup, preserving origin validators and
 partial-response semantics. Standalone 206/304 responses cannot populate a full-representation key.
@@ -93,7 +100,7 @@ boundary. Regressions use the installed adapters and substitute only storage/ren
 The capability manifest is current-only installation metadata: pnpm atomically installs
 its package bytes, patch, and manifest from the lockfile. It is not shipped as application
 storage or consumed from historical browser/Worker versions; mismatches require reinstalling.
-Schema 14 identifies this release's fourteen capabilities. Old framework/browser wire readers
+Schema 15 identifies this release's twelve capabilities. Old framework/browser wire readers
 and application schema readers are unchanged.
 
 See the [Wiki cache plane](../docs/architecture/wiki-cloudflare-runtime.md#6-cache-plane)

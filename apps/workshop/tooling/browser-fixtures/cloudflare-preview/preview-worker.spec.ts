@@ -1,4 +1,5 @@
 import { readFile, readdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
 import type { ElkNode } from 'elkjs';
@@ -6,10 +7,14 @@ import type { ElkNode } from 'elkjs';
 import {
   decodePublicRouteRegistryFixture,
 } from '../../http/public-route-registry-fixture-file';
+import { readCloudflarePreviewWorkerPath } from '../../deployment/providers/cloudflare';
 import {
   CLOUDFLARE_PREVIEW_FIXTURE_PATH_VARIABLE,
   CLOUDFLARE_PREVIEW_ORIGIN,
 } from './fixture-contract';
+
+// Worker file names are hash-only; the built Preview Provider closure names the Preview Worker.
+const previewWorkerPath = () => readCloudflarePreviewWorkerPath(fileURLToPath(new URL('../../..', import.meta.url)));
 
 
 function captureBrowserErrors(
@@ -164,10 +169,10 @@ test('fresh Cloudflare dist keeps the preloader visible until scripts and styles
     return scrollingElement === null
       || scrollingElement.scrollHeight <= scrollingElement.clientHeight + 1;
   })).toBe(true);
+  const expectedWorkerPath = await previewWorkerPath();
   await expect.poll(() => workerUrls.some((url) => {
     const workerUrl = new URL(url);
-    return workerUrl.origin === CLOUDFLARE_PREVIEW_ORIGIN
-      && /\/workshop-preview\.worker-[A-Za-z0-9_-]+\.js$/u.test(workerUrl.pathname);
+    return workerUrl.origin === CLOUDFLARE_PREVIEW_ORIGIN && workerUrl.pathname === expectedWorkerPath;
   })).toBe(true);
   expect(browserErrors).toEqual([]);
 });
@@ -217,11 +222,8 @@ test('fresh Cloudflare dist bootstraps the Preview Worker from a completed prefe
   })).toBe(true);
 
   await expect.poll(() => workerUrls.length).toBeGreaterThan(0);
-  const previewWorkerUrl = workerUrls.find((url) => (
-    /\/workshop-preview\.worker-[A-Za-z0-9_-]+\.js$/u.test(
-      new URL(url).pathname,
-    )
-  ));
+  const expectedWorkerPath = await previewWorkerPath();
+  const previewWorkerUrl = workerUrls.find((url) => new URL(url).pathname === expectedWorkerPath);
   expect(previewWorkerUrl).toBeDefined();
   const workerUrl = new URL(previewWorkerUrl!);
   expect(workerUrl.protocol).toBe('http:');

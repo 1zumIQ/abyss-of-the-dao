@@ -60,6 +60,8 @@ describe('Wiki request error records', () => {
     const body = await readShell(await renderPage(new Promise(() => undefined)));
 
     await body.cancel();
+    // React may report the abort from work scheduled by the cancel.
+    await vi.waitFor(() => expect(warnings).toHaveBeenCalledOnce());
 
     expect(errors).not.toHaveBeenCalled();
     expect(records(warnings)).toEqual([expect.objectContaining({
@@ -84,6 +86,7 @@ describe('Wiki request error records', () => {
     const disconnect = Object.assign(new Error('Network connection lost.'), { retryable: true });
 
     await body.cancel(disconnect);
+    await vi.waitFor(() => expect(warnings).toHaveBeenCalledOnce());
 
     expect(errors).not.toHaveBeenCalled();
     expect(records(warnings)).toEqual([expect.objectContaining({
