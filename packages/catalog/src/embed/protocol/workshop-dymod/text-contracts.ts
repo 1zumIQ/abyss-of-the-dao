@@ -1,8 +1,4 @@
-import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
+import { workshopNormalizedLabelSchema } from '../workshop-content-text';
 
-export const workshopDymodDisplayLabelSchemaV1 = wellFormedUnicodeTextSchema
-  .refine((value) => value.normalize('NFC') === value)
-  .refine((value) => !value.includes('\r'))
-  .min(1)
-  .refine((value) => value === value.trim())
+export const workshopDymodDisplayLabelSchemaV1 = workshopNormalizedLabelSchema
   .max(256);

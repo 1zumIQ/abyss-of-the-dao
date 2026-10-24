@@ -12,6 +12,10 @@ import { EMBED_THEMES } from '../embed-theme';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '../workshop-character-regex-contract';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '../workshop-dymod/media-types';
 import {
+  WORKSHOP_CONTENT_NAME_MAX_LENGTH,
+  workshopContentNameSchema,
+} from '../workshop-content-text';
+import {
   workshopDymodEntityDisplayNameSchemaV1,
   workshopDymodPackageDisplayNameSchemaV1,
 } from '../workshop-dymod/identity-contracts';
@@ -60,7 +64,7 @@ export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
   identifier: 256,
   keywords: WORKSHOP_TAVERN_READ_LIMITS.keywords,
   keyword: WORKSHOP_TAVERN_READ_LIMITS.keyword,
-  name: 4_096,
+  name: WORKSHOP_CONTENT_NAME_MAX_LENGTH,
   packages: 768,
   snapshotBytes: 16 * 1_024 * 1_024,
   text: 1_024 * 1_024,
@@ -117,8 +121,6 @@ const observedTextSchema = z.string()
   .max(WORKSHOP_TAVERN_READ_LIMITS.text);
 const observedKeywordsSchema = z.array(z.string().max(WORKSHOP_TAVERN_READ_LIMITS.keyword))
   .max(WORKSHOP_TAVERN_READ_LIMITS.keywords);
-const observedNameSchema = z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name);
-const boundedNameSchema = z.string().max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.name);
 const positiveSafeIntegerSchema = z.number().int().positive().safe();
 const nonNegativeSafeIntegerSchema = z.number().int().nonnegative().safe();
 const nullablePositiveSafeIntegerSchema = positiveSafeIntegerSchema.nullable();
@@ -298,7 +300,7 @@ const workshopTavernWorldbookTriggersSchema = z.array(z.enum([
 
 export const workshopTavernWorldbookEntrySchemaV1 = z.strictObject({
   uid: nonNegativeSafeIntegerSchema,
-  name: boundedNameSchema,
+  name: workshopContentNameSchema,
   enabled: z.boolean(),
   strategy: z.strictObject({
     type: z.enum(['constant', 'selective', 'vectorized']),
@@ -377,7 +379,6 @@ export const workshopTavernWorldbookEntrySchemaV2 =
  */
 export const workshopTavernObservedWorldbookEntrySchemaV1 =
   workshopTavernWorldbookEntrySchemaV1.extend({
-    name: observedNameSchema,
     content: observedTextSchema,
     strategy: workshopTavernWorldbookEntrySchemaV1.shape.strategy.extend({
       keys: observedKeywordsSchema,
@@ -456,7 +457,7 @@ function migrateWorkshopTavernObservedWorldbookEntryV1(
 
 export const workshopTavernRegexSchemaV1 = z.strictObject({
   id: lowercaseUuidV4Schema,
-  scriptName: boundedNameSchema,
+  scriptName: workshopContentNameSchema,
   enabled: z.boolean(),
   findRegex: boundedTextSchema,
   replaceString: boundedTextSchema,
@@ -490,7 +491,6 @@ export const workshopTavernRegexSchemaV2 =
 export const workshopTavernObservedRegexSchemaV1 =
   workshopTavernRegexSchemaV1.extend({
     id: boundedIdentifierSchema,
-    scriptName: observedNameSchema,
     findRegex: observedTextSchema,
     replaceString: observedTextSchema,
     trimStrings: observedKeywordsSchema,
@@ -783,7 +783,7 @@ export const workshopTavernRegexExecutionSchemaV1 = z.strictObject({
   characterAllowed: z.boolean(),
   activePreset: z.strictObject({
     apiId: boundedIdentifierSchema,
-    name: observedNameSchema.min(1).refine(
+    name: workshopContentNameSchema.min(1).refine(
       (value) => value === value.trim() && !/[\p{Cc}\p{Cs}]/u.test(value),
       'Expected a trimmed preset name without control characters',
     ),
@@ -896,7 +896,7 @@ export const workshopTavernCapturedInstallationSummarySchemaV1 = z.strictObject(
 
 export const workshopTavernSnapshotSchemaV1 = z.strictObject({
   snapshotId: opaqueIdSchema,
-  cardName: observedNameSchema,
+  cardName: workshopContentNameSchema,
   installation: workshopTavernCapturedInstallationSummarySchemaV1.nullable(),
   componentSelection:
     workshopTavernCapturedComponentSelectionSchemaV1.nullable(),
@@ -1278,7 +1278,7 @@ const workshopTavernCardRegexStateSchemaV1 = z.strictObject({
   ]).nullable(),
   sourceIdentity: z.strictObject({
     id: lowercaseUuidV4Schema,
-    scriptName: observedNameSchema.min(1),
+    scriptName: workshopContentNameSchema.min(1),
   }),
   enabled: z.boolean(),
   content: workshopTavernRegexObservableContentSchemaV1,

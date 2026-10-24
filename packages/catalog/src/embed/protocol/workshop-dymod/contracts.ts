@@ -1,4 +1,3 @@
-import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
 import semver from 'semver';
 import { z } from 'zod';
 import { openingPresetContentMapSchema } from '@daoyuan/catalog/opening/contracts';
@@ -11,6 +10,10 @@ import {
   workshopDymodReleaseAssetPathnameSchemaV1,
 } from './release-asset-pathname';
 import { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
+import {
+  workshopNormalizedTextSchema as normalizedTextSchema,
+  workshopNormalizedLabelSchema as labelSchema,
+} from '../workshop-content-text';
 import {
   regexEntrySchemaV1 as workshopDymodRegexEntrySchemaV1,
   worldbookEntrySchemaV1 as workshopDymodWorldbookEntrySchemaV1,
@@ -58,12 +61,6 @@ export const WORKSHOP_DYMOD_LIMITS = Object.freeze({
   imageBlurDataURLChars: 2_048,
 } as const);
 
-const normalizedTextSchema = wellFormedUnicodeTextSchema
-  .refine((value) => value.normalize('NFC') === value)
-  .refine((value) => !value.includes('\r'));
-const labelSchema = normalizedTextSchema
-  .min(1)
-  .refine((value) => value === value.trim());
 const displayLabelSchema = workshopDymodDisplayLabelSchemaV1;
 const packageSummarySchema = labelSchema.max(120);
 const sha256Schema = z.string().regex(/^[0-9a-f]{64}$/u);

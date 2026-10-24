@@ -1,29 +1,9 @@
-import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
-
-// These fields are shared by authoring and shipped signed DYM content.
-// Keep acceptance identical while preserving precise author-facing paths.
-const normalizedTextSchema = wellFormedUnicodeTextSchema
-  .refine((value) => value.normalize('NFC') === value, {
-    message: 'Text must use NFC normalization',
-  })
-  .refine((value) => !value.includes('\r'), {
-    message: 'Text must use LF line endings',
-  });
-/**
- * Worldbook titles, outlet/group/automation names and Regex script names can
- * carry extension-managed metadata, so they share a generous text capacity.
- */
-export const WORKSHOP_DYMOD_ENTRY_TEXT_MAX_LENGTH = 16_384;
-
-const displayTextSchema = normalizedTextSchema
-  .max(WORKSHOP_DYMOD_ENTRY_TEXT_MAX_LENGTH);
-const displayLabelSchema = normalizedTextSchema
-  .min(1)
-  .refine((value) => value === value.trim(), {
-    message: 'Label must not have surrounding whitespace',
-  })
-  .max(WORKSHOP_DYMOD_ENTRY_TEXT_MAX_LENGTH);
+import {
+  workshopEntryTextSchema as displayTextSchema,
+  workshopEntryLabelSchema as displayLabelSchema,
+  workshopNormalizedTextSchema as normalizedTextSchema,
+} from '../workshop-content-text';
 
 const addDuplicateIssues = <Item extends string | number>(
   items: readonly Item[],
