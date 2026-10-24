@@ -121,6 +121,9 @@ describe('wiki Cloudflare Sentry events', () => {
     ]);
     expect(JSON.stringify(event)).not.toContain(signature);
     expect(event?.request?.headers).toBeUndefined();
+    // Relay must not attribute the event to the Worker's egress address.
+    expect(event?.user?.ip_address).toBeUndefined();
+    expect(event?.sdk?.settings?.infer_ip).toBe('never');
   });
 
   it('keeps records without an exception out of Sentry', async () => {
