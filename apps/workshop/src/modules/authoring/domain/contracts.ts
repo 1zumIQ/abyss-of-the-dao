@@ -140,7 +140,7 @@ export const workshopAuthoringErrorCodeSchema = z.enum([
 export type WorkshopAuthoringErrorCode = z.infer<typeof workshopAuthoringErrorCodeSchema>;
 
 /** A comparison operand: revisions, byte counts, item counts or content hashes, never content. */
-export type WorkshopAuthoringCheckOperand = string | number | null;
+type WorkshopAuthoringCheckOperand = string | number | null;
 
 /**
  * The failed comparison behind a rejection: a fixed reason plus the operands it
