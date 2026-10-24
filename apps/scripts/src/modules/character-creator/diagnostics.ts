@@ -43,6 +43,15 @@ function creatorFailureReason(error: unknown): string {
   return 'unexpected';
 }
 
+/**
+ * The stored draft differs from what this page last observed, after another
+ * window's write or an unconfirmed one of its own. Only an explicit reload
+ * re-reads it; the writing window receives no storage event for its own write.
+ */
+export function needsDraftReload(value: CreatorFeedback | null | undefined): boolean {
+  return isCreatorFailure(value) && (value.reason === 'storage.conflict' || value.reason === 'storage.unconfirmed');
+}
+
 /** The storage outcome of a failed draft write. */
 export function draftSaveOutcome(error: unknown): CreatorFailureOutcome {
   return error instanceof OpeningStorageError && error.code === 'unconfirmed' ? 'draft-unconfirmed' : 'draft-not-saved';

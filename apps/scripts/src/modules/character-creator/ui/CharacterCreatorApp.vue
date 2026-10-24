@@ -20,7 +20,7 @@ import TrainingStep from './TrainingStep.vue';
 import { steps, presetTitleFor } from './fields';
 import PresetField from './PresetField.vue';
 import FailureDetails from './FailureDetails.vue';
-import { isCreatorFailure } from '../diagnostics';
+import { isCreatorFailure, needsDraftReload } from '../diagnostics';
 
 const props = defineProps<{ options: CharacterCreatorOptions }>();
 const { host, directoryClient } = props.options;
@@ -277,6 +277,14 @@ function switchOpening(kind: 'fixed' | 'generated') {
           v-if="isCreatorFailure(globalError)"
           :failure="globalError"
         />
+        <button
+          v-if="needsDraftReload(globalError) && !externalChange"
+          type="button"
+          class="cc-button"
+          @click="reloadDraft"
+        >
+          {{ ccText('Reload draft') }}
+        </button>
         <button
           type="button"
           class="cc-text-button"
