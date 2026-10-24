@@ -4,6 +4,7 @@ export type {
   WorkshopFailureBoundary,
   WorkshopFailureContext,
   WorkshopFailureEnvironment,
+  WorkshopFailureOutcome,
   WorkshopFailureRuntime,
   WorkshopFailureSubsystem,
 } from './contract';
