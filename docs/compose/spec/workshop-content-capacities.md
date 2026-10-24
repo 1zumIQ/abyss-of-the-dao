@@ -8,9 +8,11 @@ Lengths count UTF-16 code units, matching Zod string bounds.
 
 | Content | Capacity | Owner |
 | --- | ---: | --- |
-| Tavern observed/write entry and Regex names, card and active preset names | 65,536 | `WORKSHOP_CONTENT_NAME_MAX_LENGTH` |
-| Tavern write keywords and Regex trim strings | 1,024 items × 16,384 | `WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords` / `keyword` (equal to read) |
-| Worldbook `comment`, `outlet_name`, `group`, `automation_id`; Regex `scriptName`; authoring, release and preview entry titles/labels | 65,536 | `WORKSHOP_CONTENT_NAME_MAX_LENGTH` (Workshop `WORKSHOP_ENTRY_TEXT_MAX_LENGTH`) |
+| Entry, Regex, card and active preset names (authored, installed, observed, projected) | 65,536 | `WORKSHOP_CONTENT_LIMITS.name` |
+| Worldbook content and Regex find/replace text (installed and observed) | 4,194,304 | `WORKSHOP_CONTENT_LIMITS.text` |
+| Worldbook keywords and Regex trim strings (installability, install, observation, runtime entry index) | 1,024 items × 16,384 | `WORKSHOP_CONTENT_LIMITS.keywords` / `keyword` |
+| Packages / logical entries in one installation closure (install plan, preview profile, runtime entry index) | 768 / 10,240 | `WORKSHOP_CONTENT_LIMITS.packages` / `entries` |
+| Worldbook `comment`, `outlet_name`, `group`, `automation_id`; Regex `scriptName`; authoring, release and preview entry titles/labels | 65,536 | `WORKSHOP_CONTENT_LIMITS.name` (`WORKSHOP_CONTENT_NAME_MAX_LENGTH`, Workshop `WORKSHOP_ENTRY_TEXT_MAX_LENGTH`) |
 | Workshop description text | 16,384 | `WORKSHOP_DESCRIPTION_MAX_LENGTH` |
 | Entity, image theme and tag names | 256 | `IMAGE_NAME_MAX_LENGTH` |
 | Image comments | 4,096 | `IMAGE_COMMENT_MAX_LENGTH` |
@@ -19,7 +21,23 @@ Lengths count UTF-16 code units, matching Zod string bounds.
 
 Editor `maxLength`, Tavern JSON import, drafts, validation, publication, signed DYM verification, Registry/ReleaseDocument readers, the Character Creator and Tavern read/write contracts reuse these owners instead of repeating numbers.
 
-`workshop-content-text.ts` owns the common content-name capacity and text schemas.
+## One owner, no forks
+
+`workshop-content-text.ts` exports `WORKSHOP_CONTENT_LIMITS`, the only definition
+of per-field content constraints and installation closure counts. Tavern read
+limits, Tavern protocol (install/write) limits, the Scripts runtime entry index
+and the Workshop editor derive from it; no stage declares its own number. The
+upload gate is the Tavern installability rule run by authoring validation and
+publication, which parses the same Tavern write schemas, so content accepted for
+upload is always installable, readable after installation and indexable at
+runtime. Content beyond a limit is rejected at upload, not after installation.
+
+Signed DYM and ReleaseDocument readers keep their historical acceptance for
+keyword lists because shipped publication did not run the installability gate;
+those historical bytes fail installation exactly as before. Drafts keep
+accepting unfinished input; validation reports the shared limit.
+
+`workshop-content-text.ts` also owns the common content text schemas.
 Tavern observations, write names and display projections use the same bounded
 string schema. Authored entry text and labels add the existing Unicode, NFC, LF,
 nonempty and trimmed-label rules as appropriate, without defining another

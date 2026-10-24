@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { WORKSHOP_CONTENT_LIMITS } from './workshop-content-text';
 import {
   WORKSHOP_ENTRY_INDEX_SCHEMA_VERSION,
   createWorkshopEntryIndexV1,
@@ -129,7 +130,7 @@ describe('Workshop installed entry index protocol', () => {
         entryId: firstEntryId,
         kind: 'character',
         displayName: '雪女',
-        primaryKeys: ['x'.repeat(4_097)],
+        primaryKeys: ['x'.repeat(WORKSHOP_CONTENT_LIMITS.keyword + 1)],
       }],
     })).toThrow();
 
@@ -143,7 +144,7 @@ describe('Workshop installed entry index protocol', () => {
         entryId: firstEntryId,
         kind: 'character',
         displayName: '雪女',
-        primaryKeys: Array.from({ length: 257 }, () => '雪女'),
+        primaryKeys: Array.from({ length: WORKSHOP_CONTENT_LIMITS.keywords + 1 }, () => '雪女'),
       }],
     })).toThrow();
 

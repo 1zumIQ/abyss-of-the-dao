@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
-import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '../workshop-content-text';
+import {
+  WORKSHOP_CONTENT_LIMITS,
+  WORKSHOP_CONTENT_NAME_MAX_LENGTH,
+} from '../workshop-content-text';
 import {
   regexEntrySchemaV1,
   worldbookEntrySchemaV1,
@@ -79,9 +82,12 @@ function snapshot(): WorkshopTavernSnapshotV3 {
 }
 
 describe('Tavern observation capacity', () => {
-  it('keeps complete large disabled observations in fingerprint projections without widening writes', () => {
-    const text = 'x'.repeat(4 * 1_024 * 1_024);
-    const keywords = Array.from({ length: 1_024 }, () => 'k'.repeat(16_384));
+  it('keeps complete large observations in fingerprint projections and writes them back unchanged', () => {
+    const text = 'x'.repeat(WORKSHOP_CONTENT_LIMITS.text);
+    const keywords = Array.from(
+      { length: WORKSHOP_CONTENT_LIMITS.keywords },
+      () => 'k'.repeat(WORKSHOP_CONTENT_LIMITS.keyword),
+    );
     const entry = { ...worldbookEntry(), content: text, group: text,
       outletName: text, automationId: text,
       strategy: { ...worldbookEntry().strategy, keys: keywords,
@@ -100,8 +106,9 @@ describe('Tavern observation capacity', () => {
       expect(project(observedRegex).content).toMatchObject({ findRegex: text,
         replaceString: text, trimStrings: keywords });
     }
-    expect(workshopTavernWorldbookEntrySchemaV2.safeParse(entry).success).toBe(false);
-    expect(workshopTavernRegexSchemaV2.safeParse(observedRegex).success).toBe(false);
+    // Reads and writes share one set of per-field constraints.
+    expect(workshopTavernWorldbookEntrySchemaV2.parse(entry)).toEqual(entry);
+    expect(workshopTavernRegexSchemaV2.parse(observedRegex)).toEqual(observedRegex);
     // The one installation closure shared with the browser preview profile.
     // These pins are not capacity evidence — they make a change to the shared
     // ceiling a deliberate edit; the assertions around them measure the cost.
@@ -110,13 +117,16 @@ describe('Tavern observation capacity', () => {
     expect(WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes).toBe(16 * 1_024 * 1_024);
   });
 
-  it('rejects observations above the text and keyword limits', () => {
-    expect(workshopTavernObservedRegexSchemaV1.safeParse({ ...regex(),
-      findRegex: 'x'.repeat(4 * 1_024 * 1_024 + 1) }).success).toBe(false);
-    expect(workshopTavernObservedRegexSchemaV1.safeParse({ ...regex(),
-      trimStrings: Array.from({ length: 1_025 }, () => '') }).success).toBe(false);
-    expect(workshopTavernObservedRegexSchemaV1.safeParse({ ...regex(),
-      trimStrings: ['x'.repeat(16_385)] }).success).toBe(false);
+  it('rejects observations and writes above the shared text and keyword limits', () => {
+    for (const schema of [workshopTavernObservedRegexSchemaV1, workshopTavernRegexSchemaV2]) {
+      expect(schema.safeParse({ ...regex(),
+        findRegex: 'x'.repeat(WORKSHOP_CONTENT_LIMITS.text + 1) }).success).toBe(false);
+      expect(schema.safeParse({ ...regex(), trimStrings: Array.from(
+        { length: WORKSHOP_CONTENT_LIMITS.keywords + 1 }, () => '',
+      ) }).success).toBe(false);
+      expect(schema.safeParse({ ...regex(),
+        trimStrings: ['x'.repeat(WORKSHOP_CONTENT_LIMITS.keyword + 1)] }).success).toBe(false);
+    }
   });
 
   it('preserves long extension-managed names through observation and transfer', () => {
