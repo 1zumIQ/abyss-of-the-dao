@@ -25,6 +25,9 @@ import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
+import { imageUploadFailureStep } from '../../api/image-upload-step';
+import { workshopAuthoringFailureDetails } from '../../failures';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 import { pickImageFile } from '../assets/asset-files';
 import { EntryImageQuickUpload } from './EntryImageQuickUpload';
 
@@ -299,6 +302,11 @@ export function EntryImagePicker({
           {renderedDropError}
         </p>
       ) : null}
+      {/* The add tile shows a compact bubble; its diagnostics stay in the editor variant. */}
+      {dropError && 'error' in dropError && variant !== 'add-tile' ? (() => {
+        const details = workshopAuthoringFailureDetails(dropError.error, imageUploadFailureStep(dropError.error) ?? 'attach_image');
+        return details ? <FailureDetails {...details} /> : null;
+      })() : null}
       <WorkshopModal open={open} onOpenChange={handleOpenChange}>
         <WorkshopModalContent
           showCloseButton={!uploading}

@@ -31,6 +31,8 @@ import {
 } from '@/modules/shell/ui/WorkshopOverlay';
 
 import { presentWorkshopAuthoringFailure } from '../../api/request';
+import { workshopAuthoringFailureDetails } from '../../failures';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
 
 
@@ -91,6 +93,9 @@ function TavernJsonImportSession({
     : 'messageKey' in submitError
       ? translateCopy(submitError.messageKey)
       : presentWorkshopAuthoringFailure(submitError.error, translateCopy(submitError.fallbackKey), locale);
+  const submitFailureDetails = submitError !== null && 'error' in submitError
+    ? workshopAuthoringFailureDetails(submitError.error, 'import_draft_entries')
+    : null;
   const fileReadSequence = useRef(0);
   const busy = importing || submitting;
 
@@ -272,7 +277,9 @@ function TavernJsonImportSession({
       </WorkshopOverlayBody>
 
       <WorkshopOverlayFooter>
-        <FeedbackHint label={translateCopy("tavernjsonimportsession.tavernJsonImport")} message={renderedSubmitError} />
+        <FeedbackHint label={translateCopy("tavernjsonimportsession.tavernJsonImport")} message={renderedSubmitError}>
+          {submitFailureDetails ? <FailureDetails {...submitFailureDetails} /> : null}
+        </FeedbackHint>
         {preview === null ? (
           <>
             <WorkshopModalClose asChild>
