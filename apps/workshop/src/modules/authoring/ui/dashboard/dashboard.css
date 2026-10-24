@@ -3,7 +3,8 @@
    density and columns. */
 
 .c-dashboard-workspace > .c-empty,
-.c-dashboard-table > .c-empty {
+.c-dashboard-table > .c-empty,
+.c-dashboard-table__exits > .c-empty {
   padding-block: var(--space-6);
 }
 
@@ -153,7 +154,8 @@
 }
 
 .c-dashboard-workspace > .c-empty,
-.c-dashboard-table > .c-empty {
+.c-dashboard-table > .c-empty,
+.c-dashboard-table__exits > .c-empty {
   border: 0;
   border-radius: 0;
 }
@@ -169,6 +171,12 @@
 .c-dashboard-table {
   position: relative;
   --dashboard-columns: minmax(16rem, 1.6fr) minmax(12rem, 1fr) minmax(5.5rem, max-content) minmax(5rem, max-content) minmax(7.5rem, max-content);
+}
+
+.c-dashboard-table__exits {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 .c-dashboard-table__head,
