@@ -1282,7 +1282,11 @@ export class WorkshopPreviewSession {
         pending.reject(new WorkshopTavernApplyPlanError(
           tavernResponse.code,
           tavernResponse.reason,
-          { cause: tavernResponse.exception },
+          {
+            cause: tavernResponse.exception,
+            subject: tavernResponse.subject,
+            evidence: tavernResponse.evidence,
+          },
         ));
       } else {
         pending.resolve(tavernResponse);
