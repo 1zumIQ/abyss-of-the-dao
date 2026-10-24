@@ -14,7 +14,7 @@ export type AdministrationMutationOutcome<Result> =
   /** `reloaded` settles once the read model refresh finishes. */
   | Readonly<{ status: 'committed'; value: Result; reloaded: Promise<boolean> }>
   /** The server state moved; the read model is reloading for reconfirmation. */
-  | Readonly<{ status: 'reconciling'; message: string }>
+  | Readonly<{ status: 'reconciling'; message: string; error: unknown }>
   | Readonly<{ status: 'failed'; error: unknown }>;
 
 function reconciliationMessage(error: unknown, locale: Locale): string | null {
@@ -75,7 +75,7 @@ export function useAdministrationMutation(
         return { status: 'failed', error };
       }
       void reload();
-      return { status: 'reconciling', message };
+      return { status: 'reconciling', message, error };
     }
   }
 
