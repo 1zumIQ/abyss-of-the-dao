@@ -22,12 +22,12 @@ describe('embed frame evidence', () => {
     expect(describeIncompatibleEmbedMessage('ready')).toBeUndefined();
   });
 
-  it('refines only timeouts by what the host observed', () => {
-    expect(embedFrameFallbackReason('embed-error', { documentLoaded: true })).toBe('embed-error');
-    expect(embedFrameFallbackReason('load-timeout', { documentLoaded: false })).toBe('load-timeout');
-    expect(embedFrameFallbackReason('load-timeout', { documentLoaded: true })).toBe('handshake-timeout');
+  it('refines a timeout only by undecodable frame messages', () => {
+    expect(embedFrameFallbackReason('embed-error', { loadEventFired: true })).toBe('embed-error');
+    expect(embedFrameFallbackReason('load-timeout', { loadEventFired: false })).toBe('load-timeout');
+    expect(embedFrameFallbackReason('load-timeout', { loadEventFired: true })).toBe('load-timeout');
     expect(embedFrameFallbackReason('load-timeout', {
-      documentLoaded: false,
+      loadEventFired: false,
       incompatible: { count: 2, schemaVersion: '3', type: 'ready' },
     })).toBe('incompatible-messages');
   });

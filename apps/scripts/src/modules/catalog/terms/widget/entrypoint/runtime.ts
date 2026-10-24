@@ -332,7 +332,7 @@ class DaoModalFrameElement extends HTMLElement {
   private frameLoadTimeoutId?: number;
   private frameReadyTimeoutMs = DEFAULT_FRAME_READY_TIMEOUT_MS;
   private failure?: EmbedFrameFailureReason;
-  private evidence: EmbedFrameEvidence = { documentLoaded: false };
+  private evidence: EmbedFrameEvidence = { loadEventFired: false };
   private iframeReady = false;
   private focusRestored = false;
   private isUpdatingSourceAttribute = false;
@@ -398,7 +398,7 @@ class DaoModalFrameElement extends HTMLElement {
     }
 
     this.failure = source.kind === 'rejected' ? source.reason : undefined;
-    this.evidence = { documentLoaded: false };
+    this.evidence = { loadEventFired: false };
     this.frameReadyTimeoutMs = normalizeFrameReadyTimeoutMs(options?.readyTimeoutMs);
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
@@ -495,7 +495,7 @@ class DaoModalFrameElement extends HTMLElement {
   };
 
   private handleFrameLoad = (): void => {
-    this.evidence.documentLoaded = true;
+    this.evidence.loadEventFired = true;
   };
 
   private handleFallbackCloseClick = (): void => {
@@ -673,7 +673,7 @@ class DaoModalFrameElement extends HTMLElement {
 
   private resetForSourceChange(): void {
     this.failure = undefined;
-    this.evidence = { documentLoaded: false };
+    this.evidence = { loadEventFired: false };
     this.frameReadyTimeoutMs = DEFAULT_FRAME_READY_TIMEOUT_MS;
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
@@ -1615,20 +1615,28 @@ class TermIndexLoadError extends Error {
   }
 }
 
+function isTimeoutError(error: unknown): boolean {
+  return (error as { name?: unknown } | null)?.name === 'TimeoutError';
+}
+
 async function loadTermIndex(indexUrl: string): Promise<TermIndex> {
+  const timeoutError = (error: unknown, httpStatus?: number) => new TermIndexLoadError(
+    'timeout',
+    indexUrl,
+    `DaoYuan term index request exceeded ${TERM_INDEX_FETCH_TIMEOUT_MS}ms: ${indexUrl}`,
+    httpStatus === undefined ? { cause: error } : { cause: error, httpStatus },
+  );
   let response: Response;
   try {
     response = await fetch(indexUrl, {
       signal: window.AbortSignal.timeout(TERM_INDEX_FETCH_TIMEOUT_MS),
     });
   } catch (error) {
-    const timedOut = (error as { name?: unknown } | null)?.name === 'TimeoutError';
+    if (isTimeoutError(error)) throw timeoutError(error);
     throw new TermIndexLoadError(
-      timedOut ? 'timeout' : 'fetch',
+      'fetch',
       indexUrl,
-      timedOut
-        ? `DaoYuan term index request exceeded ${TERM_INDEX_FETCH_TIMEOUT_MS}ms: ${indexUrl}`
-        : `Failed to fetch DaoYuan term index: ${indexUrl}`,
+      `Failed to fetch DaoYuan term index: ${indexUrl}`,
       { cause: error },
     );
   }
@@ -1645,6 +1653,8 @@ async function loadTermIndex(indexUrl: string): Promise<TermIndex> {
   try {
     persisted = await response.json();
   } catch (error) {
+    // The same deadline also aborts a body that stalls after the headers.
+    if (isTimeoutError(error)) throw timeoutError(error, response.status);
     throw new TermIndexLoadError(
       'json',
       indexUrl,

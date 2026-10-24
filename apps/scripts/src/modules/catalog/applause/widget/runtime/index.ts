@@ -150,7 +150,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   private active?: ActiveOwner;
   private externalAuthBridge?: ExternalAuthHostBridge;
   private frame?: HTMLIFrameElement;
-  private frameLoaded = false;
+  private loadEventFired = false;
   private host?: PopoverHost;
   private pending?: PendingGesture;
   private readyTimer?: number;
@@ -315,7 +315,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       this.failRuntime('iframe-load-failed', 'The applause frame failed to load.', true);
     });
     iframe.addEventListener('load', () => {
-      if (this.frame === iframe) this.frameLoaded = true;
+      if (this.frame === iframe) this.loadEventFired = true;
     });
     shadow.append(iframe);
     (this.surfaceDocument.body ?? this.surfaceDocument.documentElement).append(host);
@@ -331,9 +331,10 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     }
     this.setState('loading');
     this.readyTimer = this.surfaceWindow.setTimeout(() => {
-      // A loaded document that never answers differs from one that never arrived.
+      // Browsers fire `load` for network, CSP and error pages too, so this is
+      // a raw fact, not proof that the applause page arrived.
       this.failRuntime('ready-timeout', 'The applause frame connection timed out.', true, {
-        frameLoaded: this.frameLoaded,
+        loadEventFired: this.loadEventFired,
         timeoutMs: DAOYUAN_APPLAUSE_READY_TIMEOUT_MS,
       });
     }, DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
@@ -598,7 +599,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     this.frame?.remove();
     this.host?.remove();
     this.frame = undefined;
-    this.frameLoaded = false;
+    this.loadEventFired = false;
     this.host = undefined;
     this.pending = undefined;
   }

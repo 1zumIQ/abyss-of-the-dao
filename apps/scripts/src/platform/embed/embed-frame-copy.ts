@@ -5,7 +5,6 @@ export type EmbedFrameFallbackReason =
   | 'load-error'
   | 'embed-error'
   | 'load-timeout'
-  | 'handshake-timeout'
   | 'incompatible-messages';
 
 export type EmbedFrameCopy = {
@@ -36,8 +35,7 @@ const CHINESE_EMBED_FRAME_COPY: EmbedFrameCopy = {
     'untrusted-source': '内容地址不是受信任的道渊页面。',
     'load-error': '浏览器无法加载该页面。',
     'embed-error': '页面报告了加载错误。',
-    'load-timeout': '页面未能及时加载完成。',
-    'handshake-timeout': '页面已加载，但没有及时响应。',
+    'load-timeout': '页面未能及时响应。',
     'incompatible-messages': '页面发送了此组件版本无法识别的消息。请更新组件。',
   },
 };
@@ -57,8 +55,7 @@ const DEFAULT_EMBED_FRAME_COPY: EmbedFrameCopy = {
     'untrusted-source': 'The content address is not a trusted DaoYuan page.',
     'load-error': 'The browser could not load the page.',
     'embed-error': 'The page reported a loading error.',
-    'load-timeout': 'The page did not finish loading in time.',
-    'handshake-timeout': 'The page loaded but did not respond in time.',
+    'load-timeout': 'The page did not respond in time.',
     'incompatible-messages': 'The page sent messages this widget version cannot read. Update the widget.',
   },
 };
