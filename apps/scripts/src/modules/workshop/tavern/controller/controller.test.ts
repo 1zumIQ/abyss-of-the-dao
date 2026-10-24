@@ -8,7 +8,7 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_READ_LIMITS,
   workshopTavernApplyPlanSchemaV1,
-  workshopTavernHostMessageDataSchemaV3,
+  workshopTavernHostMessageDataSchemaV4,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernCardRegexStateV1,
   type WorkshopTavernPlanReleaseV1,
@@ -1830,6 +1830,8 @@ describe('Workshop Tavern controller', () => {
         field: 'character-regex.replace-string',
         reason: 'size-limit-exceeded',
       },
+      // The page receives the same Ledger fact the Tavern runtime reported.
+      evidence: { ledger: { status: 'not-read' } },
     });
     expect(JSON.stringify(harness.emitted.at(-1)))
       .not.toMatch(/secret|正文|Private Regex/u);
@@ -4548,6 +4550,20 @@ describe('Workshop Tavern controller', () => {
       type: 'failure',
       code: 'partial-apply',
       partial: true,
+      // The page receives the same completion, not a generic partial flag.
+      evidence: {
+        persistence: {
+          status: 'recorded',
+          completion: 'partial-unknown',
+          writes: [
+            { target: 'character-regexes', outcome: 'confirmed' },
+            { target: 'managed-worldbook', outcome: 'unknown' },
+          ],
+          omittedWriteCount: 0,
+        },
+        verification: { status: 'not-reached' },
+        ledger: { status: 'read', revision: 1 },
+      },
     });
     // The Regex write was confirmed; the lost Worldbook response leaves its
     // completion unknown rather than implying nothing was written.
@@ -4910,6 +4926,54 @@ describe('Workshop Tavern controller', () => {
     consoleError.mockRestore();
   });
 
+  it('sends a known partial change when the failed write was proved not applied', async () => {
+    const adapter = new FakeAdapter();
+    const initial = createHarness(adapter);
+    const initialSnapshot = await capture(initial);
+    await apply(
+      initial,
+      managedRegexPlan(initialSnapshot.snapshotId, [0]),
+      'action_apply_partial_confirmed_initial_01',
+    );
+    const upgradeSnapshot = await capture(initial);
+    const prepared = await prepare(initial, managedRegexPlan(upgradeSnapshot.snapshotId, [0], {
+      version: '1.1.0',
+      sha256: upgradedArtifactSha256,
+      documentSha256: upgradedReleaseDocumentSha256,
+    }));
+    const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
+    adapter.beforeWorldbookReplacement = () => {
+      adapter.beforeWorldbookReplacement = null;
+      throw new WorkshopTavernMutationConflictError();
+    };
+
+    await initial.send({
+      ...frameBase(),
+      type: 'apply-prepared',
+      actionId: 'action_apply_partial_confirmed_01',
+      previewId: prepared.previewId,
+    });
+
+    expect(initial.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'partial-apply',
+      partial: true,
+      evidence: {
+        persistence: {
+          completion: 'partial-confirmed',
+          writes: [
+            { target: 'character-regexes', outcome: 'confirmed' },
+            { target: 'managed-worldbook', outcome: 'conflict-not-applied' },
+          ],
+        },
+      },
+    });
+    // The Tavern runtime's own event states the same completion.
+    expect(report).toHaveBeenCalledWith('prepared apply', expect.any(Error), 'action_apply_partial_confirmed_01',
+      expect.objectContaining({ persistence: expect.objectContaining({ completion: 'partial-confirmed' }) }));
+    report.mockRestore();
+  });
+
   it('reports where final readback departs from the target without compared content', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
@@ -4941,6 +5005,10 @@ describe('Workshop Tavern controller', () => {
       type: 'failure',
       code: 'partial-apply',
       diagnostic: { stage: 'apply-final-verification', field: 'worldbook', reason: 'readback-mismatch' },
+      evidence: {
+        persistence: { status: 'recorded', completion: 'confirmed' },
+        verification: { status: 'mismatch', slot: 'managed-worldbook' },
+      },
     });
     expect(report).toHaveBeenCalledTimes(1);
     const [operation, reported, reportedActionId, diagnostics] = report.mock.calls[0]!;
@@ -5323,7 +5391,7 @@ describe('Workshop Tavern controller', () => {
         partial: false,
         diagnostic: { stage: 'artifact-verification', field: stage },
       });
-      expect(workshopTavernHostMessageDataSchemaV3.safeParse(failure).success).toBe(true);
+      expect(workshopTavernHostMessageDataSchemaV4.safeParse(failure).success).toBe(true);
       expect(JSON.stringify(failure)).not.toContain('private browser detail');
       expect(harness.adapter.calls).toEqual([]);
       expect(harness.emitted.some((message) => message.type === 'prepared')).toBe(false);

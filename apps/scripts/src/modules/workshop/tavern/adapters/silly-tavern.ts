@@ -768,7 +768,7 @@ async function withDeadline<Value>(
       }),
     ]);
   } catch (error) {
-    annotateHostFailure(error, hostOperation, startedAt, worldbookName);
+    annotateHostFailure(error, hostOperation, startedAt, worldbookName, describeReads);
     throw error;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
@@ -776,15 +776,16 @@ async function withDeadline<Value>(
 }
 
 /**
- * Names the host operation and timing on a failure that settled before the
- * deadline, as the timeout already does, without replacing the error whose
- * identity and cause classify the failure.
+ * Names the host operation, timing and owned request phases on a failure that
+ * settled before the deadline, as the timeout already does, without replacing
+ * the error whose identity and cause classify the failure.
  */
 function annotateHostFailure(
   error: unknown,
   hostOperation: keyof SillyTavernHost,
   startedAt: number,
   worldbookName: string | undefined,
+  describeReads: HostFunction | undefined,
 ): void {
   try {
     if (
@@ -799,6 +800,7 @@ function annotateHostFailure(
       hostPhase: 'settled-with-error',
       deadlineMs: HOST_READ_TIMEOUT_MS,
       elapsedMs: Math.round(performance.now() - startedAt),
+      ...describeOwnedReads(describeReads),
     })) {
       Object.defineProperty(error, key, { value, enumerable: true, configurable: true });
     }
