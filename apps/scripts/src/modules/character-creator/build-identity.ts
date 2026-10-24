@@ -8,7 +8,7 @@ export type CharacterCreatorBuildIdentity = Readonly<{
 
 /**
  * The creator is delivered inside Regex JSON rather than a CDN release, so the
- * build tool stamps a content hash of the compiled bundle. A copied report can
+ * build tool stamps a content hash of the shipped Regex artifact. A copied report can
  * then be matched to the exact artifact. Source and test runs have no build.
  */
 export function characterCreatorBuildIdentity(): CharacterCreatorBuildIdentity {
