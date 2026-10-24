@@ -120,6 +120,8 @@ export function applyLoaderEvent(
       return;
     case 'install-started':
       state.installStarted = true;
+      // A new attempt replaces the previous one's failure; a new failure sets it again.
+      state.installFailure = undefined;
       return;
     case 'install-failed':
       state.installFailure = describePreviewDiagnosticError(event.error);

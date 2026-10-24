@@ -589,6 +589,31 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(warn).toHaveBeenCalledWith('DaoYuanTermWidget auto-install failed.', onInstallFailure.mock.calls[0]?.[0]);
   });
 
+  it('tells every caller sharing a failed autoInstall why it failed', async () => {
+    document.body.innerHTML = `
+      <main id="chat">
+        <div class="mes" mesid="1" is_user="false" is_system="false">
+          <div class="mes_text">林雪出现</div>
+        </div>
+      </main>
+    `;
+    let failIndex: ((response: Response) => void) | undefined;
+    stubFetch(vi.fn(() => new Promise<Response>((resolve) => { failIndex = resolve; })) as typeof fetch);
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const firstFailure = vi.fn();
+    const secondFailure = vi.fn();
+    const options = { root: document.body, origin: 'http://127.0.0.1:3000' };
+
+    const first = widgetApi().autoInstall({ ...options, onInstallFailure: firstFailure });
+    const second = widgetApi().autoInstall({ ...options, onInstallFailure: secondFailure });
+    await vi.waitFor(() => expect(failIndex).toBeDefined());
+    failIndex!(new Response('unavailable', { status: 503 }));
+
+    await expect(Promise.all([first, second])).resolves.toEqual([undefined, undefined]);
+    expect(firstFailure).toHaveBeenCalledTimes(1);
+    expect(secondFailure).toHaveBeenCalledWith(firstFailure.mock.calls[0]?.[0]);
+  });
+
   it('keeps one Tavern subscription set across chat reloads and releases it on uninstall', async () => {
     document.body.innerHTML = `
       <main id="chat">
