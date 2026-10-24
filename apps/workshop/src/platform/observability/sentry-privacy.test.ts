@@ -36,6 +36,30 @@ describe('Workshop Sentry privacy gate', () => {
     expect(event?.extra).toEqual({ _diagnosticTruncation: { reason: 'event-node-budget' } });
   });
 
+  it('indexes a known write outcome without changing the grouping', () => {
+    const failure = {
+      ...watermarkFailure,
+      level: 'error' as const,
+      runtime: 'cloudflare-worker' as const,
+      boundary: 'http' as const,
+      subsystem: 'administration' as const,
+      operation: 'notifications_create',
+      workItemId: '8ca6f7fc-fae0-4469-baf8-59b8fe076d60',
+      outcome: 'unknown' as const,
+      error: { kind: 'NotificationStorageError', phase: 'notification_rpc' },
+    };
+    const event = sanitizeWorkshopSentryEvent({ contexts: { workshop: failure } } as never, {});
+    expect(event?.tags).toMatchObject({
+      'workshop.outcome': 'unknown',
+      'workshop.work_item_id': failure.workItemId,
+    });
+    expect(event?.contexts?.workshop).toEqual(failure);
+    expect(event?.fingerprint).toEqual([
+      'workshop', 'administration', 'notifications_create',
+      'NotificationStorageError', 'notification_rpc',
+    ]);
+  });
+
   it('keeps safe Registry reasons distinct in the outgoing fingerprint', () => {
     const reasons = [
       'INDEX_INTEGRITY_INVALID',

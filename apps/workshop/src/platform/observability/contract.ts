@@ -31,6 +31,18 @@ const workshopFailureBoundarySchema = z.enum([
   'workflow',
 ]);
 
+/**
+ * State effect of the reported operation, when its owner knows it: nothing was
+ * sent, the write/job is confirmed, only part of it is confirmed, or it was sent
+ * without a confirmation. Absent means the owner does not classify it.
+ */
+const workshopFailureOutcomeSchema = z.enum([
+  'not_submitted',
+  'committed',
+  'partial',
+  'unknown',
+]);
+
 const workshopFailureSubsystemSchema = z.enum([
   'administration',
   'assets',
@@ -107,6 +119,7 @@ export const sanitizedWorkshopFailureSchema = z.strictObject({
   workItemId: operationalLabelSchema.optional(),
   attempt: z.number().int().positive().max(1_000_000).optional(),
   retryable: z.boolean().optional(),
+  outcome: workshopFailureOutcomeSchema.optional(),
   error: sanitizedWorkshopErrorSchema,
 });
 
@@ -125,6 +138,9 @@ export type WorkshopFailureBoundary = z.infer<
 >;
 export type WorkshopFailureSubsystem = z.infer<
   typeof workshopFailureSubsystemSchema
+>;
+export type WorkshopFailureOutcome = z.infer<
+  typeof workshopFailureOutcomeSchema
 >;
 
 export type WorkshopFailureContext = Readonly<{
@@ -148,6 +164,8 @@ export type WorkshopFailureContext = Readonly<{
   /** 1-based provider delivery or step attempt. */
   attempt?: number;
   retryable?: boolean;
+  /** Known state effect; a lost acknowledgement is `unknown`, never `not_submitted`. */
+  outcome?: WorkshopFailureOutcome;
   /** Already-sanitized output from an owner-specific projector. */
   errorProjection?: SanitizedWorkshopError;
 }>;
