@@ -14,8 +14,6 @@ import {
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
-  workshopTavernHostMessageDataSchemaV3,
-  workshopTavernHostMessageReaderCodec,
   type WorkshopTavernFailureEvidenceV1,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
@@ -337,20 +335,6 @@ const partialFailureEvidence: WorkshopTavernFailureEvidenceV1 = {
   },
 };
 
-function announceHostMessageReader(
-  frameWindow: Window,
-  offer: Readonly<{ channelId: string; sessionNonce: string; actionId: string }>,
-): void {
-  dispatchFrameMessage(frameWindow, workshopTavernHostMessageReaderCodec.encode({
-    source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-    type: 'host-message-reader',
-    connectionActionId: offer.actionId,
-    channelId: offer.channelId,
-    sessionNonce: offer.sessionNonce,
-    maxSchemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
-  }));
-}
-
 function closeButton(modal: HTMLElement): HTMLButtonElement {
   return [...modal.querySelectorAll('button')]
     .find((button) => button.textContent === 'Close')!;
@@ -516,7 +500,6 @@ function acknowledgeMutationTerminal(
 
 async function connectTerminalReplay(
   frameWindow: Window,
-  announceReader = false,
 ): Promise<Readonly<{
   childPort: FakeMessagePort;
   offer: Readonly<{ channelId: string; sessionNonce: string }>;
@@ -534,7 +517,6 @@ async function connectTerminalReplay(
   const offer = workshopTavernHostMessageCodec.decode(envelope).data;
   if (offer.type !== 'terminal-ready') throw new TypeError('Expected terminal replay');
   const childPort = (transferred as unknown as FakeMessagePort[])[0]!;
-  if (announceReader) announceHostMessageReader(frameWindow, offer);
   childPort.start();
   childPort.postMessage(workshopTavernFrameMessageCodec.encode({
     source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
@@ -1063,40 +1045,13 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('sends shipped v7 failures without evidence to a page that never announced v8', async () => {
+  it('sends failure evidence in the current host message version', async () => {
     const controller = deferControllerMutation('partial-failure');
     try {
       installBridge();
       const api = installWorkshopTavernHost(registration('release-1'));
       api.open();
       const { modal, childPort, offer } = await connectOpenModal();
-
-      beginDeferredMutation(childPort, offer);
-      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
-      const raw = nextRawMutationTerminal(childPort);
-      controller.finishMutation();
-      const terminal = await raw;
-
-      // A shipped page decodes only v1-v7 and fails the connection otherwise.
-      expect(terminal.schemaVersion).toBe(7);
-      expect(workshopTavernHostMessageDataSchemaV3.safeParse(terminal.data).success).toBe(true);
-      expect(terminal.data).not.toHaveProperty('evidence');
-      acknowledgeMutationTerminal(childPort, offer);
-    } finally {
-      controller.finishMutationIfPending();
-    }
-  });
-
-  it('sends v8 failure evidence after the page announces its reader', async () => {
-    const controller = deferControllerMutation('partial-failure');
-    try {
-      installBridge();
-      const api = installWorkshopTavernHost(registration('release-1'));
-      api.open();
-      const { modal, frameWindow, childPort, offer } = await connectOpenModal();
-      // An announcement for another connection attempt changes nothing.
-      announceHostMessageReader(frameWindow, { ...offer, actionId: 'connect_other_0123456789' });
-      announceHostMessageReader(frameWindow, offer);
 
       beginDeferredMutation(childPort, offer);
       await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
@@ -1116,7 +1071,7 @@ describe('Workshop Tavern parent host', () => {
     }
   });
 
-  it('replays a terminal with its evidence to a recovering page that announces v8', async () => {
+  it('replays a terminal with its failure evidence', async () => {
     vi.useFakeTimers();
     const controller = deferControllerMutation('partial-failure');
     try {
@@ -1124,17 +1079,15 @@ describe('Workshop Tavern parent host', () => {
       const api = installWorkshopTavernHost(registration('release-1'));
       api.open();
       const { modal, frameWindow, childPort, offer } = await connectOpenModal();
-      const closeButton = [...modal.querySelectorAll('button')]
-        .find((button) => button.textContent === 'Close')!;
 
       beginDeferredMutation(childPort, offer);
-      await vi.waitFor(() => expect(closeButton.disabled).toBe(true));
+      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
       const firstDelivery = nextRawMutationTerminal(childPort);
       controller.finishMutation();
-      expect((await firstDelivery).schemaVersion).toBe(7);
+      await firstDelivery;
 
       await vi.advanceTimersByTimeAsync(750);
-      const replay = await connectTerminalReplay(frameWindow, true);
+      const replay = await connectTerminalReplay(frameWindow);
       const replayed = await waitForMutationTerminal(replay.childPort);
       expect(replayed).toMatchObject({ type: 'failure', evidence: partialFailureEvidence });
       acknowledgeMutationTerminal(replay.childPort, replay.offer);

@@ -113,13 +113,13 @@ with its readback slot. Regex identity rejections in target materialization
 carry the Ledger and compared Regex IDs, and the workload snapshot always lists
 the failed entry and those IDs by scope. Host reads that fail before their
 deadline name the operation, elapsed time and the owned request phases, as
-timeouts do. A Workshop page that announces the host message v8 reader receives
-these facts as the failure's evidence, so its notice, copied report and Sentry
+timeouts do. Host message v8 carries these facts to the Workshop page as the
+failure's evidence, so its notice, copied report and Sentry
 event state the same completion: a known partial change (`partial-confirmed`) is
 reported as partial with re-read-and-preview guidance, and an unknown completion
 asks for verification before applying again. Remaining gaps: a page connected to
-a v7 Scripts host, or one whose announcement did not arrive before the failure,
-still sees only the v7 diagnostic and reports the evidence as unavailable; the
+a v7 Scripts host still sees only the v7 diagnostic and reports the evidence as
+unavailable; the
 Workshop event does not carry the Tavern runtime's workload sample or Regex
 identity focus, which stay in the Tavern event correlated by
 `workshop.action_id`.
