@@ -12,6 +12,7 @@ import {
 } from '@/modules/publication/server/cleanup-runtime';
 import {
   registerWorkshopObservability,
+  runObservedWorkshopRequest,
   workshopCloudflareSentryOptions,
 } from '@/platform/providers/cloudflare/observability';
 import {
@@ -43,7 +44,11 @@ export {
 const workshopCloudflareHandler = {
   fetch(request, workerEnv, context) {
     registerWorkshopObservability();
-    return handler.fetch(request, workerEnv, context);
+    // Request-error reports state the response progress and downstream cancellation.
+    return runObservedWorkshopRequest(
+      request,
+      async () => handler.fetch(request, workerEnv, context),
+    );
   },
 
   async scheduled(controller, workerEnv, _context) {

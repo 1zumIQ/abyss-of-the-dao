@@ -33,7 +33,7 @@ import { workshopTavernWorldbookName } from '../domain';
 import { WorkshopTavernHostError } from '../shared/diagnostics';
 import { reportWorkshopTavernFailure } from '../runtime/console-diagnostics';
 
-import { bytesToHex, applyHash } from './support';
+import { bytesToHex, applyHash, failureEvidenceRegexIds } from './support';
 import {
   findWorldbook,
   inspectManagedWorldbook,
@@ -66,7 +66,12 @@ import {
 } from './readback';
 import {
   WorkshopTavernFinalSessionInvalidatedError,
+  applyPersistenceEvidence,
+  applyVerificationEvidence,
+  capturedLedgerEvidence,
   safeFailureDiagnostic,
+  type ApplyWriteRecord,
+  type ApplyWriteTarget,
   type SessionInvalidationReason,
 } from './failure-diagnostic';
 
@@ -605,7 +610,12 @@ export class WorkshopTavernController {
         return;
       }
       const diagnostic = safeFailureDiagnostic(error, { stage: 'content-projection' });
-      reportWorkshopTavernFailure('snapshot capture', error, message.actionId, { diagnostic, partial: false });
+      // The failed capture produced no Ledger, which is not an empty installation.
+      reportWorkshopTavernFailure('snapshot capture', error, message.actionId, {
+        diagnostic,
+        partial: false,
+        ledger: capturedLedgerEvidence(null),
+      });
       this.#emitFailure(
         emit,
         message.actionId,
@@ -710,7 +720,13 @@ export class WorkshopTavernController {
               reason: error instanceof WorkshopDymodCryptoError ? error.reason : 'artifact-invalid',
             }
           : failureDiagnostic);
-      reportWorkshopTavernFailure('apply preparation', error, message.actionId, { diagnostic, partial: false });
+      const focusRegexIds = failureEvidenceRegexIds(error);
+      reportWorkshopTavernFailure('apply preparation', error, message.actionId, {
+        diagnostic,
+        partial: false,
+        ledger: capturedLedgerEvidence(this.#capture),
+        ...(focusRegexIds.length === 0 ? {} : { focusRegexIds }),
+      });
       this.#emitFailure(
         emit,
         message.actionId,
@@ -766,21 +782,33 @@ export class WorkshopTavernController {
     });
 
     let mutated = false;
+    let finalVerificationReached = false;
+    let finalCaptureFailed = false;
+    const writes: ApplyWriteRecord[] = [];
     const writeMutation = async (
+      target: ApplyWriteTarget,
       operation: () => Promise<void>,
     ): Promise<void> => {
       if (!this.#isActionCurrent(actionEpoch)) {
         throw new TypeError('Controller session was invalidated');
       }
+      const startedAt = performance.now();
+      const record = (outcome: ApplyWriteRecord['outcome']) => {
+        writes.push({ target, outcome, elapsedMs: Math.round(performance.now() - startedAt) });
+      };
       try {
         await operation();
         mutated = true;
+        record('confirmed');
       } catch (error) {
-        if (
-          !(error instanceof WorkshopTavernMutationConflictError)
-          && !(error instanceof WorkshopTavernAdapterError && error.submission === 'not-submitted')
-        ) {
+        if (error instanceof WorkshopTavernMutationConflictError) {
+          record('conflict-not-applied');
+        } else if (error instanceof WorkshopTavernAdapterError && error.submission === 'not-submitted') {
+          record('not-submitted');
+        } else {
+          // A timeout or lost response does not prove that nothing was written.
           mutated = true;
+          record('unknown');
         }
         throw error;
       }
@@ -855,6 +883,7 @@ export class WorkshopTavernController {
       if (regexMutationChangesState(preflight, regexMutation)) {
         failureDiagnostic = { stage: 'apply-write', field: 'regexes' };
         await writeMutation(
+          'character-regexes',
           () => this.#adapter.mutateCharacterRegexes(regexMutation),
         );
         if (this.#closed) throw new TypeError('Controller session was invalidated');
@@ -867,6 +896,7 @@ export class WorkshopTavernController {
         }
         failureDiagnostic = { stage: 'apply-write', field: 'worldbook' };
         await writeMutation(
+          'primary-worldbook',
           () => this.#adapter.setWorldbookEntriesEnabled(name, changes),
         );
         if (this.#closed) throw new TypeError('Controller session was invalidated');
@@ -880,6 +910,7 @@ export class WorkshopTavernController {
       ) ?? null;
       failureDiagnostic = { stage: 'apply-write', field: 'worldbook' };
       await writeMutation(
+        'managed-worldbook',
         () => this.#adapter.replaceWorldbook(
           managedName,
           expectedManagedWorldbook,
@@ -894,6 +925,7 @@ export class WorkshopTavernController {
           field: 'worldbook-bindings',
         };
         await writeMutation(
+          'character-binding',
           () => this.#adapter.rebindCurrentCharacter(
             prepared.capture.characterId,
             preflight.state.bindings,
@@ -912,12 +944,14 @@ export class WorkshopTavernController {
         stage: 'apply-final-verification',
         field: 'snapshot',
       };
+      finalVerificationReached = true;
       let finalCapture: CaptureRecord;
       try {
         finalCapture = await this.#captureCurrent(
           prepared.capture.installationId,
         );
       } catch (cause) {
+        finalCaptureFailed = true;
         throw new WorkshopTavernFinalCaptureError(cause);
       }
       if (!this.#isActionCurrent(actionEpoch)) {
@@ -970,6 +1004,9 @@ export class WorkshopTavernController {
           },
           environment: prepared.capture.state.environment,
           coverage: prepared.capture.state.coverage,
+          ledger: capturedLedgerEvidence(prepared.capture),
+          persistence: applyPersistenceEvidence(writes),
+          verification: applyVerificationEvidence(error, finalVerificationReached, finalCaptureFailed),
         });
       }
       const outcome: ApplyOutcome = {

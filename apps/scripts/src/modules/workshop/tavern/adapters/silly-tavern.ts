@@ -767,8 +767,43 @@ async function withDeadline<Value>(
         );
       }),
     ]);
+  } catch (error) {
+    annotateHostFailure(error, hostOperation, startedAt, worldbookName);
+    throw error;
   } finally {
     if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+/**
+ * Names the host operation and timing on a failure that settled before the
+ * deadline, as the timeout already does, without replacing the error whose
+ * identity and cause classify the failure.
+ */
+function annotateHostFailure(
+  error: unknown,
+  hostOperation: keyof SillyTavernHost,
+  startedAt: number,
+  worldbookName: string | undefined,
+): void {
+  try {
+    if (
+      typeof error !== 'object'
+      || error === null
+      || Object.hasOwn(error, 'hostOperation')
+      || !Object.isExtensible(error)
+    ) return;
+    for (const [key, value] of Object.entries({
+      hostOperation,
+      ...(worldbookName === undefined ? {} : { worldbookName }),
+      hostPhase: 'settled-with-error',
+      deadlineMs: HOST_READ_TIMEOUT_MS,
+      elapsedMs: Math.round(performance.now() - startedAt),
+    })) {
+      Object.defineProperty(error, key, { value, enumerable: true, configurable: true });
+    }
+  } catch {
+    // A frozen or exotic host error keeps its original shape.
   }
 }
 

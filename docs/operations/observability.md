@@ -214,13 +214,21 @@ HTTP access and domain rejections keep their response behavior. The lightweight
 Workshop emitter is `platform/observability/browser-reporter`; it imports no SDK
 and can be used by browser-safe Registry code. The client loader still owns lazy
 SDK initialization. HTTP adapters forward diagnostics without adding console
-output. A later UI report reuses the same diagnostic ID and logs once; remote
+output. A rejected Workshop data fetch keeps its original error and records the
+path without its query, milliseconds until rejection and whether `pagehide`
+fired while it was pending. Production download-count rejections matched
+client-canceled invocations: reloads during a pending read, and reads still
+pending on the server after about 15 s. A later UI report reuses the same diagnostic ID and logs once; remote
 capture and local logging are deduplicated separately. Wiki modal asset failures
 belong to the existing UI diagnostic hook, which includes the resource identity;
 the HTTP reader preserves the cause without reporting ahead of that owner.
 Browser Auth adapters likewise retain only in-memory error/stage/status diagnostics;
 the facade delivers them to Wiki's existing consented reporter at the final failure
-boundary. A diagnostic callback cannot alter authentication state or its response.
+boundary. A rejected fetch also records its endpoint (the fixed path without its
+`/api/auth` segment, which Sentry scrubs), milliseconds until rejection and whether
+`pagehide` fired while it was pending; it never records queries, bodies or cookies.
+Production rejections reached the Worker and got 200 while the embedding host was
+replacing the iframe, so these facts separate teardown from transport loss. A diagnostic callback cannot alter authentication state or its response.
 Cancellation, permission rejection and successful cookie/DPoP fallback stay silent.
 Wiki Auth 503 responses carry the server's diagnostic UUID in
 `X-DaoYuan-Failure-Id`. Fixed same-origin Auth fetch adapters validate that UUID and
@@ -256,7 +264,26 @@ These details never enter the
 public HTTP failure envelope.
 
 Tavern host timeouts retain the host method, configured timeout and measured elapsed
-time. Host HTTP failures retain the method, pathname, elapsed time and response
+time. A host read or write that fails before its deadline keeps its original error
+and gains the same host method, `hostPhase: settled-with-error`, deadline and
+elapsed time. Controller reports name the Installation Ledger as `read` (with
+installation ID, revision and counts), `no-installation` or `not-read`, so a
+Ledger that was never obtained is not reported as an empty installation. Apply
+reports list each write with `confirmed`, `not-submitted`,
+`conflict-not-applied` or `unknown`, plus a completion of `not-submitted`,
+`confirmed`, `partial-confirmed`, `partial-unknown` or `unknown`; a timeout or
+lost response after submission is `unknown`, never "not written". Final
+verification is `not-reached`, `unreadable`, `mismatch`, `uncomparable` or
+`session-invalidated`, with the readback slot when one was compared. Readback
+differences of two strings also give the first differing UTF-16 index, so equal
+lengths are not read as equal content. Target-materialization Regex identity
+rejections carry Console/Sentry-only evidence: the check, the Ledger's recorded
+ID, the compared ID and every captured character Regex with those IDs, and the
+field names that differ for a local collision. Those IDs and the failed entry's
+marker are listed in `tavern_workload` under `focused` for each Regex scope,
+whatever their size: up to 16 per scope, ID matches ahead of marker-only
+matches, with an omitted count. `focus.regexIdsNotFound` names IDs absent from
+every readable scope, counted before that cap. Host HTTP failures retain the method, pathname, elapsed time and response
 status when available. Controller reports use the same final stage/field/reason
 as the iframe failure, and include `partial` and capture coverage. Coverage explains
 which environment values were not read; an empty list or `null` must not be treated
@@ -271,7 +298,13 @@ clone keeps only an Error's name, message, stack and cause, so a plan-invalid
 reply also carries the rejected package/entry `subject` and bounded `evidence` as
 explicit fields. `WorkshopTavernApplyPlanError` holds them as its own properties,
 so the event's error context, the action notice and the copied report show the
-same reason, subject and evidence. Regex identity evidence names the check, the
+same reason, subject and evidence. The notice renders the reason and subject with
+the preflight overlay's own messages, states that SillyTavern was not modified,
+and is retryable only when the rejection reflects release evidence or body state
+that a new check can load; other rejections direct the user to read the
+character again. Copied Tavern action reports add an `Outcome` line that
+follows the same facts as the displayed guidance; a plan rejection is recorded
+with `outcome: not_submitted`. Regex identity evidence names the check, the
 Installation Ledger's recorded ID, the signed release's preferred ID, every
 captured candidate with its position and Workshop claims, and where else the
 recorded ID appears by scope, with omitted counts. It compares a single
@@ -564,11 +597,26 @@ thrown error. Cleanup Queue records separate an undecodable message
 (`queue_handoff`); the retry reruns that work idempotently.
 
 The framework request-error hook adds Sentry's `next_request` context with the
-query-free request path, framework route/render/revalidation context and selected
-RSC/prefetch negotiation headers. A generic React render-aborted error remains
-reportable: its message alone cannot distinguish a canceled navigation from an
-internal response-stream cancellation. Use the matching Cloudflare invocation's
-outcome and related logs to investigate the initiator.
+query-free request path, framework route/render/revalidation context, selected
+RSC/prefetch negotiation headers and the response progress (`responseStage`,
+`responseStatus`, `elapsedMs`).
+
+The Worker observes every HTML and RSC response body with the shared
+`@daoyuan/monitoring/response-lifecycle` observer, which the Wiki also uses. When
+the runtime cancels such a body because the browser abandoned the request (for
+example vinext aborting a superseded segment prefetch), the Worker writes one
+`workshop.request_canceled` warning without Sentry. It carries the query-free
+`path`, the Ray ID as `requestId`, the RSC/prefetch headers, `responseStage:
+canceled`, `responseStatus`, `cancelInitiator: downstream`, the serialized
+`cancelReason` and `cancelAfterMs`. The runtime cancels either without a reason
+(invocation outcome `canceled`) or with its own `Network connection lost.` error
+(outcome `ok`), which it also records as a native exception in Workers Logs and
+Issues. The warning is written even when the render keeps running to complete a
+Response Store fill and the renderer never reports the cancel. The request-error
+hook skips only the renderer's abort raised inside that cancel: the cancel reason
+itself, or React's reasonless abort after a reasonless cancel. The same messages
+raised outside a downstream cancel stay `handle_next_request` failures with a
+Sentry exception.
 
 The `workshop.failure` identity fields are not interchangeable:
 

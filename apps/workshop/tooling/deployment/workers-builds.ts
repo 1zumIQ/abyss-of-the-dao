@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import { readSentryUploadConfiguration, SENTRY_SOURCE_MAPS_ENV } from '@daoyuan/cli/sentry';
 
 import {
@@ -70,11 +71,7 @@ async function main(): Promise<void> {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   void main().catch((error: unknown) => {
-    console.error(
-      error instanceof Error
-        ? error.message
-        : 'Workshop Workers Build failed',
-    );
+    console.error(formatCliFailure(error, 'Workshop Workers Build failed'));
     process.exitCode = 1;
   });
 }
