@@ -27,8 +27,13 @@ import {
   projectWorkshopTavernObservableV2ToV1,
   projectWorkshopTavernWorldbookObservableV1,
   projectWorkshopTavernWorldbookObservableV2,
+  boundWorkshopTavernFailureEvidenceV1,
+  encodeWorkshopTavernHostMessage,
+  negotiateWorkshopTavernHostMessageVersion,
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
+  workshopTavernHostMessageDataSchemaV3,
+  workshopTavernHostMessageReaderCodec,
   workshopTavernHostMessageCodec,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransfersSchemaV1,
@@ -310,7 +315,7 @@ describe('Workshop Tavern protocol codecs', () => {
     ))).toThrow('not canonical');
   });
 
-  it('writes host messages as V7 while reading the shipped V1-V6 envelopes', () => {
+  it('writes host messages as V8 while reading the shipped V1-V7 envelopes', () => {
     const data = {
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId,
@@ -321,16 +326,16 @@ describe('Workshop Tavern protocol codecs', () => {
     };
     const current = workshopTavernHostMessageCodec.encode(data);
 
-    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(7);
-    expect(current.schemaVersion).toBe(7);
-    for (const schemaVersion of [1, 2, 3, 4, 5, 6]) {
+    expect(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION).toBe(8);
+    expect(current.schemaVersion).toBe(8);
+    for (const schemaVersion of [1, 2, 3, 4, 5, 6, 7]) {
       expect(workshopTavernHostMessageCodec.decode({
         schemaVersion,
         data,
       }).data).toEqual(data);
     }
     expect(workshopTavernHostMessageCodec.safeDecode({
-      schemaVersion: 8,
+      schemaVersion: 9,
       data,
     }).success).toBe(false);
   });
@@ -348,6 +353,8 @@ describe('Workshop Tavern protocol codecs', () => {
           code: 'write-failed',
           partial: true,
           diagnostic: { stage: 'apply-write' },
+          // A shipped host could not send evidence: unavailable, not empty.
+          evidence: null,
         },
       });
   });
@@ -713,6 +720,7 @@ describe('Workshop Tavern protocol codecs', () => {
         field: 'character-regex.replace-string',
         reason: 'size-limit-exceeded',
       },
+      evidence: {},
     });
 
     expect(workshopTavernHostMessageCodec.decode(encoded)).toEqual(encoded);
@@ -749,7 +757,7 @@ describe('Workshop Tavern protocol codecs', () => {
       diagnostic: { stage: 'ownership-scan' as const, field: 'worldbook-bindings' as const },
     };
     for (const schemaVersion of [1, 2, 3, 4, 5]) {
-      expect(workshopTavernHostMessageCodec.decode({ schemaVersion, data }).data).toEqual(data);
+      expect(workshopTavernHostMessageCodec.decode({ schemaVersion, data }).data).toEqual({ ...data, evidence: null });
       expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion,
         data: { ...data, diagnostic: { ...data.diagnostic, reason: 'worldbook-binding-missing' } },
       }).success).toBe(false);
@@ -760,10 +768,10 @@ describe('Workshop Tavern protocol codecs', () => {
       { stage: 'snapshot-encoding' as const, field: 'snapshot' as const, reason: 'size-limit-exceeded' as const },
     ]) {
       expect(workshopTavernHostMessageCodec.decode({ schemaVersion: 6, data: { ...data, diagnostic } }).data)
-        .toEqual({ ...data, diagnostic });
-      const encoded = workshopTavernHostMessageCodec.encode({ ...data, diagnostic });
+        .toEqual({ ...data, diagnostic, evidence: null });
+      const encoded = encodeWorkshopTavernHostMessage({ ...data, diagnostic, evidence: {} }, 7);
       expect(encoded.schemaVersion).toBe(7);
-      expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual({ ...data, diagnostic });
+      expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual({ ...data, diagnostic, evidence: null });
     }
     for (const diagnostic of [
       { ...data.diagnostic, reason: 'private arbitrary error' },
@@ -795,15 +803,126 @@ describe('Workshop Tavern protocol codecs', () => {
       },
       { stage: 'apply-final-verification' as const, field: 'snapshot' as const, reason: 'session-closed' as const },
     ]) {
-      const encoded = workshopTavernHostMessageCodec.encode({ ...data, diagnostic });
+      const encoded = encodeWorkshopTavernHostMessage({ ...data, diagnostic, evidence: {} }, 7);
       expect(encoded.schemaVersion).toBe(7);
-      expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual({ ...data, diagnostic });
+      expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual({ ...data, diagnostic, evidence: null });
       expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 6, data: { ...data, diagnostic } }).success)
         .toBe(false);
     }
     expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 7, data: { ...data, diagnostic: {
       stage: 'target-materialization', field: 'regexes', reason: 'preserved-regex-unavailable', entryId: '',
     } } }).success).toBe(false);
+  });
+
+  describe('host V8 failure evidence', () => {
+    const failure = {
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE, channelId, sessionNonce,
+      type: 'failure' as const, actionId: 'action_0123456789',
+      code: 'partial-apply' as const, partial: true,
+      diagnostic: { stage: 'apply-write' as const, field: 'worldbook' as const },
+    };
+    const evidence = {
+      ledger: {
+        status: 'read' as const,
+        installationId: '123e4567-e89b-42d3-a456-426614174000',
+        revision: 2,
+        packageCount: 1,
+        entryCount: 3,
+      },
+      persistence: {
+        status: 'recorded' as const,
+        completion: 'partial-confirmed' as const,
+        writes: [
+          { target: 'character-regexes' as const, outcome: 'confirmed' as const, elapsedMs: 4 },
+          { target: 'managed-worldbook' as const, outcome: 'conflict-not-applied' as const, elapsedMs: 2 },
+        ],
+        omittedWriteCount: 0,
+      },
+      verification: { status: 'not-reached' as const },
+      hostRead: {
+        status: 'settled-with-error' as const,
+        operation: 'getWorldbook',
+        elapsedMs: 40,
+        deadlineMs: 30_000,
+        requests: [{ endpoint: 'worldbook' as const, phase: 'failed' as const, elapsedMs: 40, responseMs: 12 }],
+        omittedRequestCount: 0,
+      },
+    };
+
+    it('reads literal shipped v7 failure bytes as evidence unavailable', () => {
+      const shippedV7 = `{"schemaVersion":7,"data":{"source":"daoyuan-workshop-tavern-host","channelId":"channel_0123456789","sessionNonce":"session_0123456789","type":"failure","actionId":"action_0123456789","code":"partial-apply","partial":true,"diagnostic":{"stage":"apply-write","field":"worldbook"}}}`;
+      expect(decodeFrozenBytes(workshopTavernHostMessageCodec, shippedV7).data)
+        .toEqual({ ...failure, evidence: null });
+    });
+
+    it('round-trips v8 evidence and refuses content or unknown facts', () => {
+      const encoded = encodeWorkshopTavernHostMessage({ ...failure, evidence }, 8);
+      expect(encoded.schemaVersion).toBe(8);
+      expect(workshopTavernHostMessageCodec.decode(JSON.parse(JSON.stringify(encoded))).data)
+        .toEqual({ ...failure, evidence });
+      expect(workshopTavernHostMessageCodec.decode(
+        encodeWorkshopTavernHostMessage({ ...failure, evidence: {} }, 8),
+      ).data.type).toBe('failure');
+      for (const invalid of [
+        { ...evidence, persistence: { ...evidence.persistence, completion: 'mostly' } },
+        { ...evidence, hostRead: { ...evidence.hostRead, operation: 'read Private Book' } },
+        { ...evidence, ledger: { ...evidence.ledger, worldbookName: 'Private Book' } },
+        { ...evidence, content: 'private' },
+      ]) {
+        expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 8, data: { ...failure, evidence: invalid } }).success)
+          .toBe(false);
+      }
+      // v8 requires the key: a v8 writer states evidence or that it has none.
+      expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 8, data: failure }).success).toBe(false);
+    });
+
+    it('downgrades to shipped v7 bytes a v1-v7 page decodes', () => {
+      const shipped = encodeWorkshopTavernHostMessage({ ...failure, evidence }, 7);
+      expect(shipped.schemaVersion).toBe(7);
+      expect(shipped.data).not.toHaveProperty('evidence');
+      // The frozen v7 data schema is the shipped page's reader.
+      expect(workshopTavernHostMessageDataSchemaV3.parse(shipped.data)).toEqual(failure);
+      const theme = encodeWorkshopTavernHostMessage({
+        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE, channelId, sessionNonce,
+        type: 'theme', actionId: 'connect_0123456789', theme: 'dark',
+      }, 7);
+      expect(theme.schemaVersion).toBe(7);
+    });
+
+    it('negotiates v8 only with a page that announced it reads v8', () => {
+      expect(negotiateWorkshopTavernHostMessageVersion(7)).toBe(7);
+      expect(negotiateWorkshopTavernHostMessageVersion(8)).toBe(8);
+      // A later page still reads v8, the newest this host writes.
+      expect(negotiateWorkshopTavernHostMessageVersion(12)).toBe(8);
+      const announcement = workshopTavernHostMessageReaderCodec.encode({
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        type: 'host-message-reader',
+        connectionActionId: 'connect_0123456789',
+        channelId,
+        sessionNonce,
+        maxSchemaVersion: 8,
+      });
+      // Shipped hosts decode window messages only as these lineages and ignore the rest.
+      expect(workshopTavernFrameMessageCodec.safeDecode(announcement).success).toBe(false);
+      expect(workshopTavernConnectionRequestCodec.safeDecode(announcement).success).toBe(false);
+      expect(workshopTavernHostMessageCodec.safeDecode(announcement).success).toBe(false);
+    });
+
+    it('marks a section outside its schema as omitted and keeps the others', () => {
+      const bounded = boundWorkshopTavernFailureEvidenceV1({
+        ledger: evidence.ledger,
+        persistence: { ...evidence.persistence, writes: [{ target: 'private', outcome: 'confirmed', elapsedMs: -1 }] },
+        hostRead: { ...evidence.hostRead, operation: 'not an operation' },
+      });
+      expect(bounded).toEqual({
+        ledger: evidence.ledger,
+        persistence: { status: 'omitted', reason: 'schema-invalid', issueCount: expect.any(Number) },
+        hostRead: { status: 'omitted', reason: 'schema-invalid', issueCount: 1 },
+      });
+      expect(workshopTavernHostMessageCodec.decode(
+        encodeWorkshopTavernHostMessage({ ...failure, evidence: bounded }, 8),
+      ).data).toMatchObject({ evidence: bounded });
+    });
   });
 
   it('defines built-in identity from Tavern-observable behavior only', () => {

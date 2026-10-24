@@ -2,6 +2,7 @@
 
 import type {
   WorkshopTavernFailureDiagnostic,
+  WorkshopTavernFailureEvidenceV1,
   WorkshopTavernHostMessage,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
@@ -180,11 +181,29 @@ export class WorkshopTavernBridgeActionError extends Error {
     readonly partial: boolean,
     readonly diagnostic?: WorkshopTavernFailureDiagnostic,
     readonly actionId?: string,
+    /**
+     * The Tavern runtime's host v8 failure evidence. Null when it is
+     * unavailable: a v1-v7 host, or no terminal arrived from the host.
+     */
+    readonly evidence: WorkshopTavernFailureEvidenceV1 | null = null,
     options?: ErrorOptions,
   ) {
     super('Workshop Tavern controller action failed', options);
     this.name = 'WorkshopTavernBridgeActionError';
   }
+}
+
+/**
+ * The host's persistence completion, when a v8 host sent one that agrees
+ * with the failure's own `partial` flag; null when unavailable.
+ */
+export function workshopTavernApplyCompletion(
+  error: WorkshopTavernBridgeActionError,
+): Extract<NonNullable<WorkshopTavernFailureEvidenceV1['persistence']>, { status: 'recorded' }> | null {
+  const persistence = error.evidence?.persistence;
+  if (persistence?.status !== 'recorded') return null;
+  const wrote = persistence.completion !== 'not-submitted';
+  return wrote === error.partial ? persistence : null;
 }
 
 export type WorkshopTavernBridgeOperation =
