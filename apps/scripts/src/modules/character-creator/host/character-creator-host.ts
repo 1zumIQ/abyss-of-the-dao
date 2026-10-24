@@ -9,7 +9,8 @@ import {
   openingPendingSchema, type OpeningChatDraft, type OpeningPending, type OpeningTarget,
 } from '../persistence/contracts';
 import { createOpeningDraftStore, type OpeningDraftStore } from '../persistence/chat-draft';
-import { CreatorError, creatorMessageOf, type CreatorMessage } from '../i18n';
+import { CreatorError, type CreatorMessage } from '../i18n';
+import { creatorFailureOf, type CreatorFeedback } from '../diagnostics';
 import { readLegacyOpeningPresets } from '../persistence/legacy-presets';
 import { prepareOpeningMvu } from './mvu-update';
 import { createOpeningStatData, isUnstartedMvu } from './initial-state';
@@ -147,7 +148,7 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
   let storageConflict = false;
   let store: OpeningDraftStore | null = null;
   let target: OpeningTarget | null = null;
-  let initialError: CreatorMessage | null = null;
+  let initialError: CreatorFeedback | null = null;
   let initialDraft: OpeningChatDraft | null = null;
   let currentDraft: OpeningChatDraft | null = null;
   let preparingTarget: OpeningTarget | null = null;
@@ -158,7 +159,8 @@ export function createCharacterCreatorSession(adapter: TavernOpeningAdapter, fra
     store = createOpeningDraftStore(adapter.sourceWindow.localStorage, target);
     initialDraft = store.load(); currentDraft = initialDraft;
   } catch (error) {
-    initialError = creatorMessageOf(error, 'Could not read current chat messages. Save the chat, refresh, and retry.');
+    initialError = creatorFailureOf(error, 'Could not read current chat messages. Save the chat, refresh, and retry.',
+      { operation: 'load-draft', outcome: 'draft-unchanged', subject: { coreVersion: target?.coreVersion } });
   }
   const assertCurrent = () => {
     if (storageConflict) throw new CreatorError('Another window changed the draft. Reload to continue.');

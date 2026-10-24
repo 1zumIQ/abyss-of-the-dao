@@ -57,6 +57,12 @@ Updated: 2026-10-13.
   and retain the old initialization/eligibility algorithm and original pending
   JSON where required. Old creators cannot read v3: update them and preserve
   the draft instead of clearing it or rolling back without the matching reader.
+  Storage failures keep the browser, parse or schema exception as `cause`. A
+  write the browser accepted but did not read back unchanged is `unconfirmed`,
+  not unsaved, and the next save stops as a conflict instead of overwriting it.
+  Every action failure shows its known chat or draft outcome and offers copyable
+  English diagnostics (operation, stable reason, outcome, core version and cause
+  chain). They stay local: the creator has no remote error reporter.
 - Protagonist, technique, trait and partner settings become individually editable
   reference-book entries in the game's language; the first turn reuses their
   bodies. Historical owned JSON entries convert to this prose form while

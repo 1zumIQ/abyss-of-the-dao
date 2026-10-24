@@ -217,6 +217,9 @@
 .cc-feedback { padding: 1rem 2rem; background: var(--secondary); border-block-start: 1px solid var(--border); color: var(--secondary-foreground); }
 .cc-feedback ul { margin-block-start: .4rem; padding-inline-start: 1.2rem; font-size: .9rem; }
 .cc-feedback .cc-text-button { min-block-size: var(--touch-target-min-size); }
+.cc-failure__outcome { margin-block-start: .4rem; font-size: .9rem; }
+.cc-failure__details { margin-block-start: .4rem; font-size: .85rem; }
+.cc-failure__text { max-block-size: 12rem; overflow: auto; margin: .4rem 0 0; padding: .6rem .75rem; border: 1px solid var(--border); border-radius: .4rem; background: var(--background); color: var(--foreground); font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .cc-footer { position: relative; z-index: 4; display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem 1.25rem max(.5rem, env(safe-area-inset-bottom)); background: var(--background); border-block-start: 1px solid var(--line-strong); }
 .cc-save-status { display: flex; align-items: center; gap: .4rem; color: var(--muted-foreground); font-size: .8rem; }
 .cc-save-status > span:first-child { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--jade); border-radius: 50%; inline-size: 1.65rem; block-size: 1.65rem; color: var(--jade); }

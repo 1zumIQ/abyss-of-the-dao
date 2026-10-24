@@ -19,6 +19,8 @@ import SaveDialog from './SaveDialog.vue';
 import TrainingStep from './TrainingStep.vue';
 import { steps, presetTitleFor } from './fields';
 import PresetField from './PresetField.vue';
+import FailureDetails from './FailureDetails.vue';
+import { isCreatorFailure, needsDraftReload } from '../diagnostics';
 
 const props = defineProps<{ options: CharacterCreatorOptions }>();
 const { host, directoryClient } = props.options;
@@ -271,6 +273,18 @@ function switchOpening(kind: 'fixed' | 'generated') {
         role="status"
       >
         <p>{{ ccText(globalError.key, globalError.params) }}</p>
+        <FailureDetails
+          v-if="isCreatorFailure(globalError)"
+          :failure="globalError"
+        />
+        <button
+          v-if="needsDraftReload(globalError) && !externalChange"
+          type="button"
+          class="cc-button"
+          @click="reloadDraft"
+        >
+          {{ ccText('Reload draft') }}
+        </button>
         <button
           type="button"
           class="cc-text-button"
@@ -501,6 +515,10 @@ function switchOpening(kind: 'fixed' | 'generated') {
         <p v-if="status">
           {{ ccText(status.key, status.params) }}
         </p>
+        <FailureDetails
+          v-if="isCreatorFailure(status) && status !== globalError"
+          :failure="status"
+        />
         <ul v-if="skipped.length">
           <li
             v-for="(item, index) in skipped"
