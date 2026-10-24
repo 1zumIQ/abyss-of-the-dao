@@ -96,4 +96,40 @@ describe('Tavern workload diagnostics', () => {
     });
     expect(readTavernWorkload({} as Window)).toBeNull();
   });
+
+  it('always lists the failed entry and its named Regex IDs outside the five largest', () => {
+    const regex = (id: string, scriptName: string, size: number) => ({
+      id, scriptName, findRegex: 'f'.repeat(size), replaceString: '',
+    });
+    const marker = '[MOD][Fixture][1.0.0][mod:pub.fixture#0123456789abcdef][entry_failed]';
+    const large = Array.from({ length: 30 }, (_, index) => regex(`large-${index}`, 'Large', 1000 + index));
+    const result = readTavernWorkload(host({
+      characterId: 0,
+      characters: [{ avatar: 'character.png', data: { extensions: { regex_scripts: [
+        ...large, regex('character-b', marker, 1),
+      ] } } }],
+      // The same label in another scope is listed with its own scope.
+      extensionSettings: { disabledExtensions: [], regex: [regex('ledger-a', marker, 2)] },
+    }), {
+      regexIds: ['ledger-a', 'character-b', 'not-loaded'],
+      entry: { packageId: 'mod:pub.fixture', entryId: 'entry_failed' },
+    });
+
+    expect(result?.regex.character).toMatchObject({
+      count: 31,
+      omittedItems: 26,
+      focused: [{ id: 'character-b', position: 31, contentChars: 1, matchedBy: 'regex-id-and-entry-marker' }],
+      omittedFocusedItems: 0,
+    });
+    expect(result?.regex.character?.largest.map(({ id }) => id)).not.toContain('character-b');
+    expect(result?.regex.global).toMatchObject({
+      focused: [{ id: 'ledger-a', position: 1, matchedBy: 'regex-id-and-entry-marker' }],
+    });
+    expect(result).toMatchObject({ focus: {
+      regexIds: ['ledger-a', 'character-b', 'not-loaded'],
+      entry: { packageId: 'mod:pub.fixture', entryId: 'entry_failed' },
+      regexIdsNotFound: ['not-loaded'],
+    } });
+    expect(readTavernWorkload(host({ extensionSettings: { regex: [] } }))).not.toHaveProperty('focus');
+  });
 });

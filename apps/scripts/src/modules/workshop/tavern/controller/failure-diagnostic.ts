@@ -93,3 +93,87 @@ export function safeFailureDiagnostic(
     ...(field === undefined ? {} : { field }),
   };
 }
+
+/** The host write one apply step submits. */
+export type ApplyWriteTarget =
+  | 'character-regexes'
+  | 'primary-worldbook'
+  | 'managed-worldbook'
+  | 'character-binding';
+
+/**
+ * What is known about one write: `confirmed` returned successfully,
+ * `not-submitted` and `conflict-not-applied` carry the adapter's proof that
+ * nothing was written, and `unknown` failed after submission (for example a
+ * lost response), so it may or may not have taken effect.
+ */
+export type ApplyWriteRecord = Readonly<{
+  target: ApplyWriteTarget;
+  outcome: 'confirmed' | 'not-submitted' | 'conflict-not-applied' | 'unknown';
+  elapsedMs: number;
+}>;
+
+/** Console/Sentry-only summary of the state an apply left behind. */
+export function applyPersistenceEvidence(writes: readonly ApplyWriteRecord[]) {
+  const confirmed = writes.filter(({ outcome }) => outcome === 'confirmed').length;
+  const last = writes.at(-1);
+  const completion = last === undefined || (confirmed === 0 && last.outcome !== 'unknown')
+    ? 'not-submitted'
+    : confirmed === writes.length
+      ? 'confirmed'
+      : last.outcome === 'unknown'
+        ? confirmed === 0 ? 'unknown' : 'partial-unknown'
+        : 'partial-confirmed';
+  return { completion, writes };
+}
+
+/**
+ * Final verification outcome: never reached, the final capture or one
+ * readback slot unreadable, a slot that differs or cannot be compared, or the
+ * session invalidated before the comparison.
+ */
+export function applyVerificationEvidence(
+  error: unknown,
+  reached: boolean,
+  finalCaptureFailed: boolean,
+) {
+  if (!reached) return { status: 'not-reached' } as const;
+  if (finalCaptureFailed) return { status: 'unreadable', slot: null } as const;
+  if (error instanceof WorkshopTavernApplyReadbackMismatchError) {
+    return {
+      status: error.reason === 'readback-mismatch'
+        ? 'mismatch'
+        : error.reason === 'readback-uncomparable' ? 'uncomparable' : 'unreadable',
+      slot: error.slot,
+    } as const;
+  }
+  if (error instanceof WorkshopTavernFinalSessionInvalidatedError) {
+    return { status: 'session-invalidated', invalidation: error.invalidation } as const;
+  }
+  return { status: 'failed', slot: null } as const;
+}
+
+/**
+ * Whether the captured Installation Ledger was read, absent or never
+ * obtained. A Ledger that was not read is never reported as empty.
+ */
+export function capturedLedgerEvidence(capture: Readonly<{
+  snapshot: Readonly<{
+    installation: Readonly<{
+      installationId: string;
+      revision: number;
+      packages: readonly Readonly<{ entries: readonly unknown[] }>[];
+    }> | null;
+  }>;
+}> | null) {
+  if (capture === null) return { status: 'not-read' } as const;
+  const installation = capture.snapshot.installation;
+  if (installation === null) return { status: 'no-installation' } as const;
+  return {
+    status: 'read',
+    installationId: installation.installationId,
+    revision: installation.revision,
+    packageCount: installation.packages.length,
+    entryCount: installation.packages.reduce((total, { entries }) => total + entries.length, 0),
+  } as const;
+}
