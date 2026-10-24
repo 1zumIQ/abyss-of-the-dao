@@ -17,12 +17,15 @@ import {
   WorkshopOverlayFooter,
   WorkshopOverlayHeader,
 } from '@/modules/shell/ui/WorkshopOverlay';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
+import type { WorkshopMutationFailureDetails } from '@/modules/shell/ui/client-http';
 
 export function ModerationReasonDialog({
   confirmLabel,
   confirmVariant,
   description,
   error,
+  errorDetails = null,
   onOpenChange,
   onSubmit,
   open,
@@ -30,6 +33,7 @@ export function ModerationReasonDialog({
   pendingLabel,
   reasonDescription,
   reasonId,
+  reasonInvalid = error !== null,
   reasonLabel,
   targetLabel,
   title,
@@ -38,6 +42,8 @@ export function ModerationReasonDialog({
   confirmVariant: 'default' | 'destructive';
   description: string;
   error: string | null;
+  /** Copyable facts of a failed action; absent for a rejected reason. */
+  errorDetails?: WorkshopMutationFailureDetails | null;
   onOpenChange: (open: boolean) => void;
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
   open: boolean;
@@ -45,6 +51,8 @@ export function ModerationReasonDialog({
   pendingLabel: string;
   reasonDescription: string;
   reasonId: string;
+  /** Whether `error` rejects the reason itself rather than the action. */
+  reasonInvalid?: boolean;
   reasonLabel: string;
   targetLabel: string;
   title: string;
@@ -69,10 +77,10 @@ export function ModerationReasonDialog({
             <Field>
               <FieldLabel htmlFor={reasonId}>{reasonLabel}</FieldLabel>
               <Textarea
-                aria-describedby={error
+                aria-describedby={error && reasonInvalid
                   ? `${reasonDescriptionId} ${reasonErrorId}`
                   : reasonDescriptionId}
-                aria-invalid={error ? true : undefined}
+                aria-invalid={error && reasonInvalid ? true : undefined}
                 disabled={pending}
                 id={reasonId}
                 maxLength={1000}
@@ -93,6 +101,7 @@ export function ModerationReasonDialog({
                   {error}
                 </p>
               ) : null}
+              {error && errorDetails ? <FailureDetails {...errorDetails} /> : null}
             </Field>
           </WorkshopOverlayBody>
           <WorkshopOverlayFooter>
