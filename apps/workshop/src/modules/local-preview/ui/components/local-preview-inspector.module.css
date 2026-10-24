@@ -346,21 +346,12 @@
   transform: rotate(180deg);
 }
 
-/* Fade and slide in on mount; unmount on collapse. Global reduced-motion rules apply. */
-.nodeInspectorEntry__expander {
-  animation: node-inspector-entry-expand 180ms ease-out;
-}
-
-@keyframes node-inspector-entry-expand {
-  from {
-    opacity: 0;
-    transform: translateY(-0.25rem);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
+/* Preserve each card's identity as its diff opens, closes, or finishes loading. */
+::view-transition-group(.entryTransition),
+::view-transition-old(.entryTransition),
+::view-transition-new(.entryTransition) {
+  animation-duration: 180ms;
+  animation-timing-function: var(--ease-standard);
 }
 
 /* Inline entry content diff. */

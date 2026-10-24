@@ -48,7 +48,16 @@ const preview: PreviewPanelContentProps['preview'] = {
   actionError: null,
   registry: { status: 'available', source: 'current', error: null },
   tavern: { bridge: { status: 'unavailable' }, operation: { status: 'idle' }, snapshotAvailable: false },
-  localDetails: previewDetails,
+  localDetails: {
+    ...previewDetails,
+    loadNode: async (request, options) => {
+      if (parameters.has('hold-details')) {
+        const response = await fetch(`/fixture/node-detail?ownerId=${encodeURIComponent(request.ownerId)}`);
+        if (!response.ok) throw new Error('Fixture detail unavailable');
+      }
+      return previewDetails.loadNode(request, options);
+    },
+  },
   actions: {
     activateTavernBridge: unavailable,
     start: unavailable,

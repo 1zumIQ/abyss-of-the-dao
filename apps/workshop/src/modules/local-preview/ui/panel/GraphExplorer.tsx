@@ -26,6 +26,7 @@ export function GraphExplorer({
 }: GraphExplorerProps) {
   const t = useTranslations(localPreviewExplorerMessages);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const inspectorOpen = selectedNodeId !== null;
 
   const inspector = (
     <LocalPreviewSelectedNodeInspector
@@ -53,9 +54,14 @@ export function GraphExplorer({
         projection={preview.state.projection}
       />
       {/* Details sit beside the graph in a fixed-height column that paginates its entries. */}
-      {selectedNodeId !== null ? (
-        <div className={styles.explorerInspector}>{inspector}</div>
-      ) : null}
+      <div
+        aria-hidden={!inspectorOpen}
+        className={styles.explorerInspector}
+        data-open={inspectorOpen}
+        inert={!inspectorOpen}
+      >
+        {inspectorOpen ? inspector : null}
+      </div>
     </>
   );
 }

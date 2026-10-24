@@ -8,7 +8,7 @@ import { localPreviewExplorerMessages } from '@/modules/local-preview/ui/compone
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { X } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { addTransitionType, startTransition, useEffect, useId, useState } from 'react';
 
 import {
   localPreviewInteractionEntryContentDetailSchemaV1,
@@ -150,13 +150,19 @@ export function LocalPreviewEntryContentDiff({
       (detail) => {
         if (controller.signal.aborted) return;
         const parsed = localPreviewInteractionEntryContentDetailSchemaV1.safeParse(detail);
-        setState(parsed.success
-          ? { requestKey, status: 'ready', detail: parsed.data }
-          : { requestKey, status: 'failed', detail: null });
+        startTransition(() => {
+          addTransitionType('preview-entry');
+          setState(parsed.success
+            ? { requestKey, status: 'ready', detail: parsed.data }
+            : { requestKey, status: 'failed', detail: null });
+        });
       },
       () => {
         if (!controller.signal.aborted) {
-          setState({ requestKey, status: 'failed', detail: null });
+          startTransition(() => {
+            addTransitionType('preview-entry');
+            setState({ requestKey, status: 'failed', detail: null });
+          });
         }
       },
     );

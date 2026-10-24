@@ -9,12 +9,15 @@ import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { Inbox, MousePointerClick, RotateCcw } from 'lucide-react';
 import {
+  addTransitionType,
+  startTransition,
   useEffect,
   useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  ViewTransition,
   type RefObject,
 } from 'react';
 
@@ -319,6 +322,16 @@ export function LocalPreviewNodeInspector({
     );
   }
 
+  const toggleDetail = (entryId: string | null) => {
+    startTransition(() => {
+      addTransitionType('preview-entry');
+      setDetailSelection((current) => entryId === null
+        || (current?.nodeId === node.nodeId && current.entryId === entryId)
+        ? null
+        : { nodeId: node.nodeId, entryId });
+    });
+  };
+
   const title = localPreviewNodeLabelText(node.label, t);
   const mutationDisabled = checking || pendingOperation !== null;
   const installedVersion = node.versions.installed;
@@ -518,7 +531,7 @@ export function LocalPreviewNodeInspector({
               detailPanel={detailOpenForEntry && detailRequest ? (
                 <LocalPreviewEntryContentDiff
                   loadDetail={loadEntryContentDetail}
-                  onClose={() => setDetailSelection(null)}
+                  onClose={() => toggleDetail(null)}
                   request={detailRequest}
                   title={entryTitle(entry)}
                 />
@@ -565,25 +578,28 @@ export function LocalPreviewNodeInspector({
                   checked ? t("entry_enabled") : t("entry_disabled"),
                 );
               }}
-              onToggleDetail={() => setDetailSelection(activeDetailEntryId === entry.entryId
-                ? null
-                : { nodeId: node.nodeId, entryId: entry.entryId })}
+              onToggleDetail={() => toggleDetail(entry.entryId)}
               ownerKind={node.kind}
             />
           );
         })}
       </div>
 
-      <LocalPreviewEntryPager
-        label={t("value_entry_pages", { value1: title })}
-        onPageChange={(nextPage) => {
-          setEntryPageState({ nodeId: node.nodeId, page: nextPage });
-          setDetailSelection(null);
-        }}
-        page={entryPage}
-        pageSize={pageSize}
-        totalEntries={node.entries.length}
-      />
+      <ViewTransition
+        default="none"
+        update={{ 'preview-entry': styles.entryTransition, default: 'none' }}
+      >
+        <LocalPreviewEntryPager
+          label={t("value_entry_pages", { value1: title })}
+          onPageChange={(nextPage) => {
+            setEntryPageState({ nodeId: node.nodeId, page: nextPage });
+            setDetailSelection(null);
+          }}
+          page={entryPage}
+          pageSize={pageSize}
+          totalEntries={node.entries.length}
+        />
+      </ViewTransition>
     </section>
   );
 }

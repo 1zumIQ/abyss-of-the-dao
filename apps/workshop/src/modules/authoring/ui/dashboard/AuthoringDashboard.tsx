@@ -10,8 +10,9 @@ import { messages } from '@/modules/authoring/ui/dashboard/messages';
 import { Button } from '@daoyuan/ui/button';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@daoyuan/ui/input-group';
 import { MobileShellChrome, type MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
+import { animateGridFrames, captureSettledFrames, GRID_REFLOW_DURATION, type GridFrame, type GridMotion } from '@daoyuan/ui/live-grid-reflow';
 import { Check, RotateCcw } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type {
   WorkshopAuthoringDashboardStageV1,
@@ -47,6 +48,7 @@ const TRANSIENT_STAGES: ReadonlySet<WorkshopAuthoringDashboardStageV1> = new Set
  * re-fetched megabytes per stage transition without observing anything new.
  */
 const TRANSIENT_STAGE_REFRESH_INTERVAL_MILLISECONDS = 30_000;
+const ROW_EXIT_DURATION = 100;
 
 export function hasTransientDashboardStage(
   dashboard: WorkshopAuthoringDashboardV1,
@@ -75,9 +77,15 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
   const [stageFilter, setStageFilter] = useState<DashboardStageFilter>('all');
   const [typeFilter, setTypeFilter] = useState<DashboardTypeFilter>('all');
   const [sort, setSort] = useState<DashboardSort>('updated');
+  const tableRef = useRef<HTMLDivElement>(null);
+  const exitLayerRef = useRef<HTMLDivElement>(null);
+  const previousFrames = useRef<Map<string | HTMLElement, GridFrame> | null>(null);
+  const motions = useRef(new Map<HTMLElement, GridMotion>());
+  const exits = useRef(new Set<Animation>());
+  const tableMotion = useRef<Animation | null>(null);
 
-  const statFilter = getDashboardStatItems(locale).find((item) => item.key === activeStat) ?? null;
   const visiblePackages = useMemo(() => {
+    const statFilter = getDashboardStatItems(locale).find((item) => item.key === activeStat) ?? null;
     const query = search.normalize('NFC').trim().toLowerCase();
     let rows = dashboard.packages;
     // Hide removed packages by default; show them only when the Removed filter is selected.
@@ -106,7 +114,104 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
       ));
     }
     return sorted;
-  }, [dashboard.packages, search, stageFilter, statFilter, sort, typeFilter]);
+  }, [activeStat, dashboard.packages, locale, search, stageFilter, sort, typeFilter]);
+
+  // Animate live rows so the filter menu and search stay interactive above them.
+  useLayoutEffect(() => {
+    const table = tableRef.current;
+    const exitLayer = exitLayerRef.current;
+    const previousHeight = tableMotion.current && table
+      ? table.getBoundingClientRect().height
+      : Math.max(0, ...Array.from(previousFrames.current?.values() ?? [], (frame) => frame.y + frame.height));
+    tableMotion.current?.cancel();
+    tableMotion.current = null;
+    const departing = exits.current;
+    for (const animation of departing) animation.cancel();
+    departing.clear();
+    if (!table || !exitLayer) {
+      previousFrames.current = null;
+      return;
+    }
+    exitLayer.replaceChildren();
+    const nextHeight = table.getBoundingClientRect().height;
+    const rows = Array.from(
+      table.querySelectorAll<HTMLElement>(':scope > .c-dashboard-table__head, :scope > .c-dashboard-row, :scope > .c-empty'),
+    ).filter((element) => element.offsetHeight > 0);
+    if (previousFrames.current && window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      const origin = table.getBoundingClientRect();
+      for (const element of rows) {
+        const motion = motions.current.get(element);
+        if (!motion) continue;
+        const bounds = element.getBoundingClientRect();
+        // Offsets already reflect the new order; retain the previous target plus its live displacement.
+        previousFrames.current.set(element, {
+          x: motion.frame.x + bounds.x - origin.x - element.offsetLeft,
+          y: motion.frame.y + bounds.y - origin.y - element.offsetTop,
+          width: bounds.width,
+          height: bounds.height,
+        });
+      }
+      // React removes actions immediately; only inert pictures remain for the exit.
+      for (const [element, frame] of previousFrames.current) {
+        if (typeof element === 'string' || rows.includes(element)) continue;
+        // An interrupted, detached row no longer has a readable presentation position.
+        if (motions.current.has(element)) continue;
+        const snapshot = element.cloneNode(true) as HTMLElement;
+        snapshot.removeAttribute('id');
+        for (const node of snapshot.querySelectorAll('[id]')) node.removeAttribute('id');
+        Object.assign(snapshot.style, {
+          position: 'absolute',
+          left: `${frame.x}px`,
+          top: `${frame.y}px`,
+          width: `${frame.width}px`,
+          height: `${frame.height}px`,
+        });
+        exitLayer.appendChild(snapshot);
+        const animation = snapshot.animate({ opacity: [1, 0] }, { duration: ROW_EXIT_DURATION, fill: 'forwards' });
+        departing.add(animation);
+        void animation.finished.then(() => {
+          snapshot.remove();
+          departing.delete(animation);
+        }).catch(() => undefined);
+      }
+      const delay = departing.size > 0 ? ROW_EXIT_DURATION : 0;
+      const duration = GRID_REFLOW_DURATION - delay;
+      animateGridFrames(table, rows.map((element) => ({
+        element,
+        x: element.offsetLeft,
+        y: element.offsetTop,
+        width: element.offsetWidth,
+        transformX: 0,
+        transformY: 0,
+      })), previousFrames.current, motions.current, delay ? { delay, duration } : undefined);
+      if (previousHeight !== nextHeight) {
+        // Hold the old geometry during exit, then move the rows and table edge together.
+        const animation = table.animate([
+          { height: `${previousHeight}px` },
+          { height: `${nextHeight}px` },
+        ], { delay, duration, easing: getComputedStyle(table).getPropertyValue('--ease-standard').trim(), fill: 'both' });
+        tableMotion.current = animation;
+        void animation.finished.then(() => {
+          if (tableMotion.current !== animation) return;
+          tableMotion.current = null;
+          animation.cancel();
+        }).catch(() => undefined);
+      }
+    }
+    previousFrames.current = captureSettledFrames(table, rows, motions.current);
+  }, [visiblePackages]);
+
+  useEffect(() => {
+    const running = motions.current;
+    const departing = exits.current;
+    return () => {
+      for (const motion of running.values()) motion.animation.cancel();
+      running.clear();
+      for (const animation of departing) animation.cancel();
+      departing.clear();
+      tableMotion.current?.cancel();
+    };
+  }, []);
 
   const hasActiveFilter = activeStat !== null
     || search.trim().length > 0
@@ -214,40 +319,41 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
               </InputGroupAddon>
             </InputGroup>
           </div>
-          {visiblePackages.length === 0 ? (
-            <div className="c-empty">
-              {hasActiveFilter ? (
-                <>
-                  <p className="c-empty__title">{translateCopy("authoringdashboard.noMatchingWorks")}</p>
-                  <p className="c-empty__description">
-                    {translateCopy("authoringdashboard.adjustYourSearchOrFiltersOrClearAllConditions")}</p>
-                  <div className="c-empty__action">
-                    <Button type="button" variant="outline" onClick={clearFilters}>
-                      {translateCopy("authoringdashboard.clearFilters")}</Button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <p className="c-empty__title">{translateCopy("authoringdashboard.noVisibleWorks")}</p>
-                  <p className="c-empty__description">
-                    {translateCopy("authoringdashboard.allYourWorksHaveBeenRemovedSelectRemovedIn")}</p>
-                </>
-              )}
-            </div>
-          ) : (
-            <div className="c-dashboard-table">
-              <div className="c-dashboard-table__head" aria-hidden="true">
+          <div className="c-dashboard-table" ref={tableRef}>
+            {visiblePackages.length === 0 ? (
+              <div className="c-empty" key="empty">
+                {hasActiveFilter ? (
+                  <>
+                    <p className="c-empty__title">{translateCopy("authoringdashboard.noMatchingWorks")}</p>
+                    <p className="c-empty__description">
+                      {translateCopy("authoringdashboard.adjustYourSearchOrFiltersOrClearAllConditions")}</p>
+                    <div className="c-empty__action">
+                      <Button type="button" variant="outline" onClick={clearFilters}>
+                        {translateCopy("authoringdashboard.clearFilters")}</Button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="c-empty__title">{translateCopy("authoringdashboard.noVisibleWorks")}</p>
+                    <p className="c-empty__description">
+                      {translateCopy("authoringdashboard.allYourWorksHaveBeenRemovedSelectRemovedIn")}</p>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="c-dashboard-table__head" aria-hidden="true" key="head">
                 <span>{translateCopy("authoringdashboard.workNamePackageIdentifier")}</span>
                 <span>{translateCopy("authoringdashboard.currentStatus")}</span>
                 <span>{translateCopy("authoringdashboard.publishedVersion")}</span>
                 <span>{translateCopy("authoringdashboard.updated")}</span>
                 <span>{translateCopy("authoringdashboard.actions")}</span>
               </div>
-              {visiblePackages.map((item) => (
-                <PackageRow actionsDisabled={actionsDisabled} item={item} key={item.packageRecordId} />
-              ))}
-            </div>
-          )}
+            )}
+            {visiblePackages.map((item) => (
+              <PackageRow actionsDisabled={actionsDisabled} item={item} key={item.packageRecordId} />
+            ))}
+            <div className="c-dashboard-table__exits" ref={exitLayerRef} aria-hidden="true" inert />
+          </div>
         </section>
       )}
     </div>

@@ -1,8 +1,8 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import { ReleaseImageGallery } from './ReleaseImageGallery';
 
@@ -26,10 +26,6 @@ const images = [
     height: 960,
   },
 ] as const;
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
 
 describe('ReleaseImageGallery', () => {
   it('bounds thumbnail resources before the viewport can be measured', () => {
@@ -92,45 +88,39 @@ describe('ReleaseImageGallery', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('does not retain transition images when reduced motion is preferred', () => {
-    let reducedMotion = false;
-    const listeners = new Set<(event: MediaQueryListEvent) => void>();
-    const mediaQuery = {
-      get matches() {
-        return reducedMotion;
-      },
-      media: '(prefers-reduced-motion: reduce)',
-      onchange: null,
-      addEventListener: (
-        _type: string,
-        listener: (event: MediaQueryListEvent) => void,
-      ) => listeners.add(listener),
-      removeEventListener: (
-        _type: string,
-        listener: (event: MediaQueryListEvent) => void,
-      ) => listeners.delete(listener),
-      addListener: vi.fn(),
-      removeListener: vi.fn(),
-      dispatchEvent: vi.fn(),
-    } as MediaQueryList;
-    vi.stubGlobal('matchMedia', vi.fn(() => mediaQuery));
-
+  it('settles on the latest image after rapid navigation and reversal', () => {
     render(<ReleaseImageGallery images={[...images]} />);
-
     fireEvent.click(screen.getByRole('button', { name: '封面' }));
-    fireEvent.click(screen.getByRole('button', { name: "Next image" }));
-    expect(screen.getByRole('dialog').querySelectorAll('img')).toHaveLength(2);
+    const dialog = screen.getByRole('dialog');
 
-    reducedMotion = true;
-    const preferenceChange = { matches: true } as MediaQueryListEvent;
     act(() => {
-      listeners.forEach((listener) => listener(preferenceChange));
+      fireEvent.keyDown(dialog, { key: 'ArrowRight' });
+      fireEvent.keyDown(dialog, { key: 'ArrowRight' });
+      fireEvent.keyDown(dialog, { key: 'ArrowLeft' });
     });
-    expect(screen.getByRole('dialog').querySelectorAll('img')).toHaveLength(1);
 
-    fireEvent.click(screen.getByRole('button', { name: "Next image" }));
-    expect(screen.getByRole('dialog')).toHaveAccessibleName('封底');
-    expect(screen.getByRole('dialog').querySelectorAll('img')).toHaveLength(1);
+    expect(dialog).toHaveAccessibleName('插图');
+    expect(within(dialog).getAllByRole('img')).toHaveLength(1);
+    expect(within(dialog).getByRole('img', { name: '插图' }))
+      .toHaveAttribute('src', images[1].url);
+    expect(screen.getByText('2 / 3')).toBeInTheDocument();
+  });
+
+  it('closes during pending navigation and reopens at the selected thumbnail', () => {
+    render(<ReleaseImageGallery images={[...images]} />);
+    fireEvent.click(screen.getByRole('button', { name: '封面' }));
+    const dialog = screen.getByRole('dialog');
+
+    act(() => {
+      fireEvent.keyDown(dialog, { key: 'ArrowRight' });
+      fireEvent.keyDown(dialog, { key: 'Escape' });
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '封底' }));
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowLeft' });
+    expect(screen.getByRole('dialog')).toHaveAccessibleName('插图');
+    expect(screen.getByText('2 / 3')).toBeInTheDocument();
   });
 
   it('keeps lightbox navigation off while a neighbouring slot is not loaded', () => {

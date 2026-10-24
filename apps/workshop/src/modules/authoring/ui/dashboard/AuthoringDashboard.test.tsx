@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 
@@ -186,6 +186,53 @@ describe('AuthoringDashboard', () => {
     });
     expect(screen.getByRole('heading', { name: '雪景增强' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: '官方扩展' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the latest results and search focus through sorting, empty results, and reset', async () => {
+    render(<AuthoringDashboard dashboard={{
+      ...createUnprovisionedAuthoringDashboard(),
+      packages: [
+        dashboardPackage({ displayName: 'Zinnia', lastChangedAt: '2026-07-20T01:00:00.000Z' }),
+        dashboardPackage({
+          packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39005',
+          packageId: 'dlc:daoyuan.aster',
+          displayName: 'Aster',
+          slug: 'aster',
+          packageType: 'dlc',
+        }),
+      ],
+    }} />);
+    const names = () => screen.getAllByRole('heading', { level: 3 }).map((heading) => heading.textContent);
+    expect(names()).toEqual(['Zinnia', 'Aster']);
+
+    fireEvent.pointerDown(screen.getByRole('button', { name: /^Filters and sorting/ }), { button: 0, ctrlKey: false });
+    await flushPendingUpdates();
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'By name' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Done' }));
+    await waitFor(() => expect(names()).toEqual(['Aster', 'Zinnia']));
+    fireEvent.pointerDown(screen.getByRole('button', { name: /^Filters and sorting/ }), { button: 0, ctrlKey: false });
+    await flushPendingUpdates();
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Recently updated' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Done' }));
+    await waitFor(() => expect(names()).toEqual(['Zinnia', 'Aster']));
+
+    const search = screen.getByRole('searchbox', { name: 'Search works' });
+    search.focus();
+    act(() => {
+      fireEvent.change(search, { target: { value: 'Zinnia' } });
+      fireEvent.change(search, { target: { value: 'missing' } });
+      fireEvent.change(search, { target: { value: 'Aster' } });
+    });
+    expect(search).toHaveValue('Aster');
+    expect(search).toHaveFocus();
+    await waitFor(() => expect(names()).toEqual(['Aster']));
+
+    fireEvent.change(search, { target: { value: 'missing' } });
+    expect(await screen.findByText('No matching works')).toBeInTheDocument();
+    expect(search).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(names()).toEqual(['Zinnia', 'Aster']));
+    expect(search).toHaveValue('');
   });
 
   it('renders the current version thumbnail through the authenticated preview path', () => {
