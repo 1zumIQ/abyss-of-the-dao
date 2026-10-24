@@ -1,6 +1,9 @@
 import 'server-only';
 
 import { revalidatePath } from 'next/cache';
+import { readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
+
+import { logWikiServerFailure } from '@/platform/observability/server-failure';
 
 export const APPLAUSE_CRON_TOKEN_ENV = 'APPLAUSE_CRON_TOKEN';
 export const APPLAUSE_CRON_TOKEN_HEADER = 'x-applause-cron-token';
@@ -48,11 +51,49 @@ export type WeeklyCronDispatchResult =
 export type WeeklyCronDispatchOptions = {
   env?: Readonly<Record<string, string | undefined>>;
   log?: (record: Record<string, unknown>) => void;
+  /** The Cron trigger's scheduled time, identifying this run in its failure record. */
+  scheduledTime?: number;
 };
 
-async function rejectWeeklyCronResponse(response: Response): Promise<never> {
-  await response.body?.cancel().catch(() => undefined);
-  throw new Error('Weekly applause cron revalidation failed');
+type WeeklyCronFailurePhase = 'dispatch' | 'response';
+
+/** The redirect target's pathname; a query could carry credentials. */
+function redirectPathname(response: Response): string | null {
+  const location = response.headers.get('location');
+  if (location === null) return null;
+  try {
+    return new URL(location, 'https://wiki.invalid').pathname;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One `applause_cron_failure` record for this run. The rethrown error still
+ * fails the scheduled invocation, and the Sentry client skips the error it
+ * has already captured here.
+ */
+function reportWeeklyCronFailure(
+  phase: WeeklyCronFailurePhase,
+  options: WeeklyCronDispatchOptions,
+  error: unknown,
+  response?: Response,
+): void {
+  logWikiServerFailure({
+    event: 'applause_cron_failure',
+    operation: 'revalidate_weekly_applause',
+    stage: phase,
+    route: APPLAUSE_CRON_ROUTE_PATH,
+    scheduledAt: options.scheduledTime === undefined ? null : new Date(options.scheduledTime).toISOString(),
+    // The route has not confirmed revalidation; a dispatch error leaves it unknown.
+    revalidation: phase === 'dispatch' ? 'unknown' : 'not_confirmed',
+    ...(response === undefined ? {} : {
+      status: response.status,
+      redirected: response.redirected,
+      redirectPath: redirectPathname(response),
+    }),
+    ...readRuntimeFailureFacts(error),
+  }, error);
 }
 
 /**
@@ -74,9 +115,18 @@ export async function dispatchWeeklyCronRevalidation(
     return { dispatched: false };
   }
   const request = buildWeeklyCronRequest(wikiCronOrigin(options.env), token);
-  const response = await dispatch(request);
+  let response: Response;
+  try {
+    response = await dispatch(request);
+  } catch (error) {
+    reportWeeklyCronFailure('dispatch', options, error);
+    throw error;
+  }
   if (response.status !== 204 || response.redirected) {
-    await rejectWeeklyCronResponse(response);
+    await response.body?.cancel().catch(() => undefined);
+    const error = new Error(`Weekly applause cron revalidation returned HTTP ${response.status}`);
+    reportWeeklyCronFailure('response', options, error, response);
+    throw error;
   }
   options.log?.({
     event: 'completed',
