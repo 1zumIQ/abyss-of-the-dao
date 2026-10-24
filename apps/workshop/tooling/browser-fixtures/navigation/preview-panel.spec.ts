@@ -216,6 +216,92 @@ test.describe('touch preview', () => {
 });
 
 for (const width of [800, 1280]) {
+  test(`preview opening preserves early zoom, pan and locate at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    const archive = page.getByRole('group', { name: 'The mountain archive, Installed', exact: true });
+    const graph = page.getByLabel('Local configuration content and dependencies', { exact: true });
+
+    for (const gesture of ['zoom', 'pan', 'locate', 'locate-then-zoom']) {
+      await page.goto(fixture.origin);
+      // Keep the opening in flight long enough for real input even on a busy runner.
+      await graph.evaluate((canvas) => {
+        document.addEventListener('transitionrun', function slowOpening(event) {
+          if (!(event.target instanceof Element) || !event.target.contains(canvas)) return;
+          for (const animation of event.target.getAnimations()) animation.updatePlaybackRate(0.1);
+          document.removeEventListener('transitionrun', slowOpening);
+        });
+      });
+      await archive.click();
+      const opening = await graph.boundingBox();
+      const before = await archive.boundingBox();
+      if (!opening || !before) throw new Error('Opening preview geometry is unavailable');
+      let panStartX = 0;
+      let zoomStartWidth = before.width;
+
+      if (gesture.startsWith('locate')) {
+        await page.getByRole('button', { name: 'Locate selected content or dependency', exact: true }).focus();
+        await page.keyboard.press('Enter');
+        const located = await archive.boundingBox();
+        if (!located) throw new Error('Located preview geometry is unavailable');
+        zoomStartWidth = located.width;
+      }
+      if (gesture === 'zoom' || gesture === 'locate-then-zoom') {
+        // Locator.click waits for the moving control to settle, missing the interruption.
+        await page.getByRole('button', { name: 'Zoom in dependency view', exact: true }).focus();
+        await page.keyboard.press('Enter');
+      } else if (gesture === 'pan') {
+        // Start in the unobstructed pane while its other edge is still moving.
+        await page.mouse.move(opening.x + 3, opening.y + opening.height / 3);
+        await page.mouse.down();
+        await page.mouse.move(opening.x + 8, opening.y + opening.height / 3);
+        const dragging = await archive.boundingBox();
+        const draggingGraph = await graph.boundingBox();
+        if (!dragging || !draggingGraph) throw new Error('Dragging preview geometry is unavailable');
+        panStartX = dragging.x - draggingGraph.x;
+        await page.mouse.move(opening.x + 63, opening.y + opening.height / 3, { steps: 3 });
+        await page.mouse.up();
+      }
+
+      const afterGesture = await archive.boundingBox();
+      const afterGestureGraph = await graph.boundingBox();
+      if (!afterGesture || !afterGestureGraph) throw new Error('Adjusted preview geometry is unavailable');
+      await page.evaluate(() => {
+        for (const animation of document.getAnimations()) animation.updatePlaybackRate(1);
+      });
+      // Observe beyond both the inspector opening and the zoom animation: an eventual
+      // assertion alone could pass on the user's first frame before a later resize reset it.
+      await page.waitForTimeout(400);
+      const settled = await archive.boundingBox();
+      const settledGraph = await graph.boundingBox();
+      if (!settled || !settledGraph) throw new Error('Settled preview geometry is unavailable');
+      expect(Math.abs(settledGraph.width - opening.width) + Math.abs(settledGraph.height - opening.height))
+        .toBeGreaterThan(10);
+      if (gesture === 'zoom' || gesture === 'locate-then-zoom') {
+        expect(settled.width).toBeGreaterThan(zoomStartWidth * 1.1);
+      } else if (gesture === 'pan') {
+        expect(afterGesture.x - afterGestureGraph.x).toBeGreaterThan(panStartX + 30);
+        expect(settled.x - settledGraph.x).toBeCloseTo(afterGesture.x - afterGestureGraph.x, 0);
+        expect(settled.y - settledGraph.y).toBeCloseTo(afterGesture.y - afterGestureGraph.y, 0);
+      } else {
+        expect(settled.x).toBeGreaterThanOrEqual(settledGraph.x);
+        expect(settled.y).toBeGreaterThanOrEqual(settledGraph.y);
+        expect(settled.x + settled.width).toBeLessThanOrEqual(settledGraph.x + settledGraph.width);
+        expect(settled.y + settled.height).toBeLessThanOrEqual(settledGraph.y + settledGraph.height);
+        expect(settled.width).toBeGreaterThan(before.width * 1.1);
+      }
+      await expect(page.getByRole('region', { name: 'The mountain archive', exact: true })).toBeVisible();
+    }
+
+    // Explicit fit restores the responsive overview after a manually chosen viewport.
+    await page.getByRole('button', { name: 'Fit all dependencies', exact: true }).click();
+    await page.setViewportSize({ width: width === 800 ? 1280 : 800, height: 900 });
+    await page.waitForTimeout(400);
+    await expect(archive).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('group', { name: 'Archive helpers, Installed', exact: true }))
+      .toBeInViewport({ ratio: 1 });
+  });
+
   test(`selected preview details paginate without clipping at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
