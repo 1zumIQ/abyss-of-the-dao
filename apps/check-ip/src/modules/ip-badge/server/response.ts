@@ -4,9 +4,11 @@ import { makeBadge } from 'badge-maker';
 import { DEFAULT_LOCALE, defineMessages, parseLocale, translate } from '@daoyuan/i18n/core';
 
 import {
+  describeClientNetworkFailure,
   formatClientLocation,
   resolveClientNetwork,
 } from './client-network';
+import { logCheckIpFailure } from './diagnostics';
 
 const badgeMessages = defineMessages({
   en: { failure: 'Detection failed' },
@@ -51,6 +53,16 @@ const RESPONSE_HEADERS = {
 } as const;
 
 export function createIpBadgeResponse(request: Request): Response {
+  try {
+    return renderIpBadgeResponse(request);
+  } catch (error) {
+    // The platform still records the failed request; this keeps the cause.
+    logCheckIpFailure({ event: 'check_ip_request_failure', operation: 'render_badge' }, request, error);
+    throw error;
+  }
+}
+
+function renderIpBadgeResponse(request: Request): Response {
   const language = request.headers.get('accept-language')?.split(',')[0]?.split(';')[0];
   const locale = parseLocale(language?.trim().toLowerCase().split('-')[0]) ?? DEFAULT_LOCALE;
   const network = resolveClientNetwork(request, locale);
@@ -60,6 +72,11 @@ export function createIpBadgeResponse(request: Request): Response {
   let message: string;
 
   if (!network) {
+    logCheckIpFailure({
+      event: 'check_ip_detection_failure',
+      operation: 'resolve_client_network',
+      ...describeClientNetworkFailure(request),
+    }, request);
     color = COLOR_FAILURE;
     message = `✕ ${translate(badgeMessages, locale, 'failure')}`;
   } else if (!network.countryCode || isCnIp) {
