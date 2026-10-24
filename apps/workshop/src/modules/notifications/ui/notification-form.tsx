@@ -19,7 +19,8 @@ import {
   type NotificationPoll,
 } from '@daoyuan/notifications/contracts';
 import { messages } from './messages';
-import { editNotification, loadNotification, NotificationAdministrationClientError, publishNotification } from './client';
+import { editNotification, loadNotification, NotificationAdministrationClientError, notificationFailureDetails, publishNotification } from './client';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 
 function localDateTime(value: number | null): string {
   if (value === null) return '';
@@ -57,7 +58,10 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
   const [audience, setAudience] = useState<'global' | 'personal'>(notification?.audience ?? 'global');
   const [recipient, setRecipient] = useState('');
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<'invalid' | 'unavailable' | 'loginRequired' | 'denied' | 'conflict' | 'alreadyExists' | 'retryHint' | 'saveRetryHint' | null>(null);
+  const [failure, setFailure] = useState<'invalid' | 'unavailable' | 'loginRequired' | 'denied' | 'conflict' | 'alreadyExists' | 'retryHint' | 'saveRetryHint'
+    | 'publishUnconfirmed' | 'saveUnconfirmed' | 'publishPartial' | 'savePartial' | null>(null);
+  // Request failures keep their facts for the copyable details; local validation has none.
+  const [failureDetails, setFailureDetails] = useState<ReturnType<typeof notificationFailureDetails>>(null);
   const pendingCreate = useRef<ReturnType<typeof createNotificationCommandCodec.encode> | null>(null);
   const pendingEdit = useRef<ReturnType<typeof editNotificationCommandCodec.encode> | null>(null);
   const [retrying, setRetrying] = useState(false);
@@ -74,6 +78,7 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
     if (busy) return;
     setBusy(true);
     setFailure(null);
+    setFailureDetails(null);
     try {
       const closesAt = polls.length
         ? current && deadline === localDateTime(current.closesAt)
@@ -124,7 +129,10 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
           : error.code === 'FORBIDDEN' ? 'denied'
             : error.code === 'CONTENT_REVISION_CONFLICT' ? 'conflict'
               : error.code === 'CREATE_INTENT_CONFLICT' ? 'alreadyExists'
-                : rejected ? 'invalid' : current ? 'saveRetryHint' : 'retryHint');
+                : error.partial ? current ? 'savePartial' : 'publishPartial'
+                  : error.outcomeUnknown ? current ? 'saveUnconfirmed' : 'publishUnconfirmed'
+                    : rejected ? 'invalid' : current ? 'saveRetryHint' : 'retryHint');
+        setFailureDetails(notificationFailureDetails(error, current ? 'edit_notification' : 'publish_notification'));
         setRetrying(pendingCreate.current !== null || pendingEdit.current !== null);
       } else setFailure('invalid');
     } finally { setBusy(false); }
@@ -149,10 +157,14 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
       setAudience(latest.audience);
       setNow(Date.now());
       setFailure(null);
+      setFailureDetails(null);
     } catch (error) {
       if (onAccessFailure && error instanceof NotificationAdministrationClientError && (error.code === 'UNAUTHENTICATED' || error.code === 'FORBIDDEN')) {
         onAccessFailure(error.code === 'UNAUTHENTICATED' ? 'loginRequired' : 'denied');
-      } else setFailure('unavailable');
+      } else {
+        setFailure('unavailable');
+        setFailureDetails(notificationFailureDetails(error, 'read_notification'));
+      }
     }
     finally { setBusy(false); }
   }
@@ -168,6 +180,7 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
       </header>
       {failure ? <div className="c-notification-form__error" role="alert">
         <p>{copy(failure)}</p>
+        {failureDetails ? <FailureDetails {...failureDetails} /> : null}
         {current && !retrying ? <Button type="button" variant="outline" onClick={() => { void reloadCurrent(); }} disabled={busy}>{copy('loadCurrent')}</Button> : null}
       </div> : null}
       <div className="c-notification-form__layout">

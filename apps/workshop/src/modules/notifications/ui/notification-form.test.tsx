@@ -125,6 +125,34 @@ describe('notification authoring', () => {
     expect(requests[1]).toEqual(requests[0]);
     expect(screen.getByLabelText('Title')).toHaveValue('Corrected title');
   });
+  it('states an unconfirmed publication and keeps its server failure ID copyable', async () => {
+    const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(
+      notificationErrorCodec.encode({ code: 'UNAVAILABLE' }),
+      { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } },
+    )));
+    render(<NotificationForm onSaved={() => undefined} onCancel={() => undefined} />);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Hello' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Publish notification' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/could not confirm whether the notification was published/i);
+    fireEvent.click(within(alert).getByText('Diagnostics'));
+    const report = within(alert).getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'));
+    expect(report).toHaveTextContent('Operation：publish_notification');
+    expect(report).toHaveTextContent('Outcome：unconfirmed');
+    expect(report).toHaveTextContent('HTTP status: 503');
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
+  });
+  it('presents a committed edit whose visibility is pending as partial', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(notificationErrorCodec.encode({ code: 'DISCOVERY_UPDATE_FAILED' }), { status: 503 })));
+    render(<NotificationForm notification={notice} onSaved={() => undefined} onCancel={() => undefined} />);
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Corrected title' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/changes were saved, but recipients may not see them yet/i);
+    fireEvent.click(within(alert).getByText('Diagnostics'));
+    expect(within(alert).getByText(/Outcome：partial/u)).toHaveTextContent('Error code：DISCOVERY_UPDATE_FAILED');
+  });
   it('preserves published IDs, structure and an unchanged past cutoff when correcting wording', async () => {
     let submitted: unknown;
     vi.stubGlobal('fetch', vi.fn(async (_path: string, options?: RequestInit) => {

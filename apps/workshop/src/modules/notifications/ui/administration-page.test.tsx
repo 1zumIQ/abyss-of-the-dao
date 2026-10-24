@@ -117,6 +117,30 @@ describe('notification management', () => {
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Published notifications' })).toHaveFocus());
   });
 
+  it('keeps a failed list refresh copyable over the loaded list', async () => {
+    const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
+    let listRequests = 0;
+    vi.stubGlobal('fetch', async (path: string) => {
+      if (path.includes('?page=')) {
+        listRequests++;
+        if (listRequests > 1) {
+          return Response.json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } });
+        }
+        return list();
+      }
+      return Response.json(adminNotificationCodec.encode(notification));
+    });
+    mount();
+    expect(await screen.findByRole('heading', { name: notification.title })).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not be refreshed');
+    fireEvent.click(screen.getByText('Diagnostics'));
+    const report = screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'));
+    expect(report).toHaveTextContent('Operation：list_notifications');
+    expect(report).not.toHaveTextContent('Outcome');
+    expect(screen.getByRole('heading', { name: notification.title })).toBeVisible();
+  });
+
   it('keeps a failed deletion visible and allows retrying the same item', async () => {
     let attempts = 0;
     vi.stubGlobal('fetch', async (path: string, options?: RequestInit) => {
@@ -132,7 +156,9 @@ describe('notification management', () => {
     fireEvent.click(await screen.findByRole('button', { name: `Delete: ${notification.title}` }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: /^Delete$/ }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Try again');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/deleted, but recipients may still see it.*Try again/u);
+    fireEvent.click(within(dialog).getByText('Diagnostics'));
+    expect(within(dialog).getByText(/Operation：delete_notification/u)).toHaveTextContent('Outcome：partial');
     expect(within(dialog).getByText(notification.title)).toBeVisible();
     fireEvent.click(within(dialog).getByRole('button', { name: /^Delete$/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
