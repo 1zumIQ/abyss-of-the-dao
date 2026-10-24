@@ -30,6 +30,7 @@ import { NotificationRequestError, useNotifications, type NotificationFailureRep
 
 const detailPath = `/api/notifications/${id}`;
 const countPath = '/api/notifications/unread-count';
+const listPath = '/api/notifications?page=0';
 
 function page(pageNumber: number, title = `Page ${pageNumber}`): NotificationList {
   const item = details({
@@ -59,11 +60,15 @@ function mount(visible = false, reporting?: NotificationFailureReporting) {
   });
 }
 
-async function openFeeds() {
-  await act(() => TestSocket.connections.filter((socket) => !socket.url.pathname.includes('/detail/')).forEach((socket) => socket.open()));
-}
-
 const detailReads = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === detailPath).length;
+const feedReads = () => vi.mocked(fetch).mock.calls.filter(([url]) => url === countPath || url === listPath).length;
+
+/** Opens both feed subscriptions, which repeats each first feed read once. */
+async function openFeeds() {
+  const firstReads = feedReads();
+  await act(() => TestSocket.connections.filter((socket) => !socket.url.pathname.includes('/detail/')).forEach((socket) => socket.open()));
+  await waitFor(() => expect(feedReads()).toBe(2 * firstReads));
+}
 
 /** Shows the detail once its activation read and its settled-subscription read have both started. */
 async function showDetail(hook: ReturnType<typeof mount>) {
@@ -77,6 +82,7 @@ async function showDetail(hook: ReturnType<typeof mount>) {
 async function mountReadyList(reporting?: NotificationFailureReporting) {
   const hook = mount(true, reporting);
   await openFeeds();
+  await waitFor(() => expect(hook.result.current.loadingMore).toBe(false));
   await waitFor(() => expect(hook.result.current.items).toHaveLength(1));
   return hook;
 }
@@ -116,9 +122,7 @@ describe('Notification query ownership', () => {
         items: pageNumber === 0 ? notificationListFixture(other).items : hidden ? [] : notificationListFixture({ ...target, unread }).items,
       })));
     }));
-    const hook = mount(true);
-    await openFeeds();
-    await waitFor(() => expect(hook.result.current.items).toHaveLength(1));
+    const hook = await mountReadyList();
     await act(() => hook.result.current.loadMore());
     expect(hook.result.current.items).toHaveLength(2);
     const summary = hook.result.current.items.find((item) => item.id === id)!;
@@ -224,13 +228,53 @@ describe('Notification query ownership', () => {
     const hook = mount();
     await openFeeds();
     await waitFor(() => expect(hook.result.current.unreadCount).toBe(1));
-    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([countPath]);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([countPath, countPath]);
     await act(() => TestSocket.connections[0].signal());
-    await waitFor(() => expect(fetcher.mock.calls).toHaveLength(2));
+    await waitFor(() => expect(fetcher.mock.calls).toHaveLength(3));
     expect(fetcher.mock.calls.every(([url]) => url === countPath)).toBe(true);
     hook.rerender({ listVisible: true, detailId: null });
     await waitFor(() => expect(hook.result.current.items).toHaveLength(1));
-    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([countPath, countPath, '/api/notifications?page=0']);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([countPath, countPath, countPath, listPath]);
+  });
+
+  it('reads the first count and list before their subscriptions settle, then rereads once both do', async () => {
+    let unreadCount = 1;
+    let title = 'Before subscribing';
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(url === countPath
+      ? json(notificationUnreadCountCodec.encode({ unreadCount }))
+      : json(notificationListCodec.encode(notificationListFixture(details({ title })))))));
+    const hook = mount(true);
+    // Neither socket has opened, failed or timed out, yet both HTTP snapshots are displayed.
+    await waitFor(() => expect(hook.result.current.items.map((item) => item.title)).toEqual(['Before subscribing']));
+    expect(hook.result.current).toMatchObject({ unreadCount: 1, loading: false });
+    expect(feedReads()).toBe(2);
+
+    // Changes committed before the subscriptions settle have no signal to announce them.
+    unreadCount = 2;
+    title = 'Changed before subscribing';
+    await act(() => TestSocket.connections[0].open());
+    expect(feedReads()).toBe(2);
+    await act(() => TestSocket.connections[1].open());
+    await waitFor(() => expect(hook.result.current.items.map((item) => item.title)).toEqual(['Changed before subscribing']));
+    expect(hook.result.current.unreadCount).toBe(2);
+    expect(feedReads()).toBe(4);
+    await act(() => TestSocket.connections[1].signal());
+    await waitFor(() => expect(feedReads()).toBe(6));
+  });
+
+  it('waits for an in-flight first count read before its settled-subscription reread', async () => {
+    const finish: Array<(value: Response) => void> = [];
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => { finish.push(resolve); })));
+    const hook = mount();
+    expect(finish).toHaveLength(1);
+    await act(() => TestSocket.connections.forEach((socket) => socket.open()));
+    expect(finish).toHaveLength(1);
+    await act(() => finish[0](json(notificationUnreadCountCodec.encode({ unreadCount: 1 }))));
+    await waitFor(() => expect(hook.result.current.unreadCount).toBe(1));
+    await waitFor(() => expect(finish).toHaveLength(2));
+    await act(() => finish[1](json(notificationUnreadCountCodec.encode({ unreadCount: 2 }))));
+    await waitFor(() => expect(hook.result.current.unreadCount).toBe(2));
+    expect(finish).toHaveLength(2);
   });
 
   it.each([0, 1])('refreshes count and one homepage for feed channel %i, never loaded history pages', async (channel) => {
@@ -580,7 +624,7 @@ describe('Notification query ownership', () => {
       { status: 'rejected', reason: expect.objectContaining({ name: 'AbortError' }) },
       { status: 'rejected', reason: expect.objectContaining({ name: 'AbortError' }) },
     ]);
-    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([`${detailPath}/read`, `${detailPath}/vote`]);
+    expect(fetcher.mock.calls.map(([url]) => url)).toEqual([countPath, `${detailPath}/read`, `${detailPath}/vote`]);
   });
 
   it('adopts newer content returned by an acknowledgement and keeps success when a followup count fails', async () => {
