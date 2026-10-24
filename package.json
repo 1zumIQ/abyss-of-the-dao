@@ -76,7 +76,7 @@
     "preview": "pnpm --filter @daoyuan/wiki preview",
     "preview:error-pages": "tsx tooling/dev/error-pages-preview.ts",
     "test": "turbo run test:unit test:resolver-wasm test:workflow:cloudflare --output-logs=new-only --concurrency=8",
-    "test:smoke:native-lint": "pnpm --filter @daoyuan/verification test:smoke:native-lint",
+    "test:smoke:native-lint": "turbo run test:smoke:native-lint --filter=@daoyuan/verification --concurrency=1 --output-logs=new-only",
     "test:applause:redis": "pnpm --filter @daoyuan/wiki test:redis:provider",
     "test:redis:provider": "pnpm --filter @daoyuan/wiki test:redis:provider",
     "test:term-summaries:provider": "pnpm --filter @daoyuan/catalog-data test:provider",

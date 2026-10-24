@@ -24,6 +24,7 @@
       ]
     },
     "build:resolver-wasm": {
+      "passThroughEnv": ["CARGO_TARGET_DIR"],
       "inputs": [
         "package.json",
         "solver/**",
