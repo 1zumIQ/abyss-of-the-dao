@@ -772,6 +772,8 @@ describe('ApplauseStore', () => {
     });
     const store = authenticatedStore(env.value);
     await store.ensureWeeklyRanking();
+    const failures: unknown[] = [];
+    store.subscribeActionFailures((failure) => failures.push(failure));
     store.applaud(character.characterId);
     await env.advance(1000);
     expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(1);
@@ -797,6 +799,7 @@ describe('ApplauseStore', () => {
     await env.flush();
 
     // Write confirmation must win over the read-driven generation invalidation.
+    expect(failures).toEqual([]);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
       confirmedWeek: 11,
       displayWeek: 11,
@@ -804,6 +807,53 @@ describe('ApplauseStore', () => {
     });
     // Service cooldown should honor the shorter Retry-After from the 503.
     expect(store.getGlobalSnapshot().writeDisabledUntilMono).toBe(env.mono + 12_000);
+  });
+
+  it('reports applause a ranking read cooldown discards or stops tracking', async () => {
+    const env = new FakeClientEnvironment();
+    const [sent, waiting] = ACTIVE_APPLAUSE_CHARACTERS;
+    let failPost: (() => void) | undefined;
+    let rankingCalls = 0;
+    env.fetchMock.mockImplementation(async (input, init) => {
+      if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
+      if (init?.method === 'POST') {
+        return new Promise<Response>((_resolve, reject) => {
+          failPost = () => reject(new TypeError('Failed to fetch'));
+        });
+      }
+      rankingCalls += 1;
+      if (rankingCalls === 1) return jsonResponse(weeklyBody(10));
+      return new Response('unavailable', { status: 503 });
+    });
+    const store = authenticatedStore(env.value);
+    await store.ensureWeeklyRanking();
+    const failures: unknown[] = [];
+    store.subscribeActionFailures((failure) => failures.push(failure));
+
+    store.applaud(sent.characterId);
+    await env.advance(1000);
+    expect(failPost).toBeDefined();
+    store.applaud(waiting.characterId);
+    await store.ensureRankings();
+
+    // The waiting applause is discarded and was never sent.
+    expect(failures).toEqual([
+      expect.objectContaining({
+        messageKey: 'applauseFailed',
+        writes: [{ characterId: waiting.characterId, sequence: 2 }],
+      }),
+    ]);
+
+    // The outstanding write still reports how it settled.
+    failPost!();
+    await env.flush();
+    expect(failures).toEqual([
+      expect.objectContaining({ messageKey: 'applauseFailed' }),
+      expect.objectContaining({
+        messageKey: 'applauseUnconfirmed',
+        writes: [{ characterId: sent.characterId, sequence: 1 }],
+      }),
+    ]);
   });
 
   it('keeps single-flight network writes: Batch B waits for A after service cooldown', async () => {
