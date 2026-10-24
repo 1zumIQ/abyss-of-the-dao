@@ -30,6 +30,9 @@ function mismatch(): never {
     200,
     WORKSHOP_MUTATION_OUTCOME_MISMATCH,
     true,
+    null,
+    undefined,
+    'result',
   );
 }
 
