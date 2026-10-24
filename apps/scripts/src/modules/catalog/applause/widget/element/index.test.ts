@@ -354,6 +354,27 @@ describe('daoyuan applause V2 web component', () => {
     expect(element.hasAttribute('data-busy')).toBe(false);
   });
 
+  it('drops a late action error once its element applauds another character', () => {
+    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
+    const element = getElement();
+    const iframe = getRuntimeFrame();
+    const postMessage = installFrameWindow(iframe).postMessage;
+    const errorListener = vi.fn();
+    element.addEventListener('daoyuan-applause-error', errorListener);
+    dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(getChannelId(iframe)));
+    element.shadowRoot?.querySelector('button')?.dispatchEvent(pointerEvent('pointerdown'));
+    const gesture = lastPostedHostGesture(postMessage);
+
+    element.setAttribute('character-id', '3');
+    dispatchFrameMessage(iframe, createApplauseEmbedMessage(gesture, {
+      type: 'error',
+      payload: { code: 'applause-failed', message: 'Applause failed', retryable: true },
+    }));
+
+    expect(errorListener).not.toHaveBeenCalled();
+    expect(element.hasAttribute('data-error-code')).toBe(false);
+  });
+
   it('ignores messages for stale revisions after configuration changes', () => {
     document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();

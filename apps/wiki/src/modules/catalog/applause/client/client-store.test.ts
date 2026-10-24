@@ -627,6 +627,68 @@ describe('ApplauseStore', () => {
     ]);
   });
 
+  it('reports the whole rejected batch when one character has exhausted its quota', async () => {
+    const env = new FakeClientEnvironment();
+    const [exhausted, other] = ACTIVE_APPLAUSE_CHARACTERS;
+    env.fetchMock.mockImplementation(async (input, init) => {
+      if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
+      if (init?.method === 'POST') {
+        const quota = quotaResponse(env.wall, 50, exhausted.characterId, 0);
+        return jsonResponse({ schemaVersion: 1, error: { code: 'RATE_LIMITED', message: 'limited' } }, 429, {
+          Date: quota.headers.get('Date')!,
+          RateLimit: quota.headers.get('RateLimit')!,
+        });
+      }
+      return jsonResponse(weeklyBody());
+    });
+    const store = authenticatedStore(env.value);
+    await store.ensureWeeklyRanking();
+    const failures: unknown[] = [];
+    store.subscribeActionFailures((failure) => failures.push(failure));
+
+    store.applaud(exhausted.characterId);
+    store.applaud(other.characterId);
+    await env.advance(1000);
+
+    expect(failures).toEqual([
+      expect.objectContaining({ messageKey: 'characterDailyApplauseExhausted', characterIds: [exhausted.characterId] }),
+      // The script applied nothing, so the other character's applause failed too.
+      expect.objectContaining({ messageKey: 'applauseFailed', characterIds: [other.characterId] }),
+    ]);
+  });
+
+  it('reports applause a rejection discards before it was sent', async () => {
+    const env = new FakeClientEnvironment();
+    const [sent, waiting] = ACTIVE_APPLAUSE_CHARACTERS;
+    let rejectPost: (() => void) | undefined;
+    env.fetchMock.mockImplementation(async (input, init) => {
+      if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
+      if (init?.method === 'POST') {
+        return new Promise<Response>((resolve) => {
+          rejectPost = () => resolve(jsonResponse({ error: 'invalid' }, 400));
+        });
+      }
+      return jsonResponse(weeklyBody());
+    });
+    const store = authenticatedStore(env.value);
+    await store.ensureWeeklyRanking();
+    const failures: unknown[] = [];
+    store.subscribeActionFailures((failure) => failures.push(failure));
+
+    store.applaud(sent.characterId);
+    await env.advance(1000);
+    expect(rejectPost).toBeDefined();
+    // Accepted while the first write is outstanding, so it waits outside that batch.
+    store.applaud(waiting.characterId);
+    rejectPost!();
+    await env.flush();
+
+    expect(failures).toEqual([
+      expect.objectContaining({ messageKey: 'applauseFailed', characterIds: [sent.characterId, waiting.characterId] }),
+    ]);
+    expect(store.getCharacterSnapshot(waiting.characterId).optimisticDelta).toBe(0);
+  });
+
   it('clears all optimistic work and disables applause on write 429 without auto-resend', async () => {
     const env = new FakeClientEnvironment();
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];
