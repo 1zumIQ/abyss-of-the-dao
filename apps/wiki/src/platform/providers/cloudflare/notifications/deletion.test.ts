@@ -281,6 +281,49 @@ describe('notification deletion', () => {
     })));
   });
 
+  it.each([
+    [2, 'warn', 'retrying', false],
+    [6, 'error', 'failed', true],
+  ] as const)('records a failed deadline Alarm on retry %i with its phase and attempt', async (retryCount, level, outcome, finalAttempt) => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { owner, ownerState, feed, create, environment } = setup();
+    await owner.create(create);
+    vi.spyOn(feed, 'changed').mockRejectedValueOnce(new Error('Feed signal unavailable'));
+    const alarm = new NotificationActor(ownerState, environment).alarm({ isRetry: true, retryCount, scheduledTime: Date.now() });
+    await expect(alarm).rejects.toThrow('Feed signal unavailable');
+    const records = (level === 'warn' ? warnings : errors).mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    expect(records).toEqual([expect.objectContaining({
+      event: 'notification_failure', surface: 'actor', operation: 'alarm_deadline_signal', outcome,
+      notificationId: id, actorId: id, alarm: { retryCount, finalAttempt },
+      exception: expect.objectContaining({ message: 'Feed signal unavailable' }),
+    })]);
+    expect((level === 'warn' ? errors : warnings)).not.toHaveBeenCalled();
+  });
+
+  it('keeps the discovery failure when its Alarm recovery cannot be rescheduled', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { owner, ownerState, feed, create, environment } = setup();
+    await owner.create(create);
+    vi.spyOn(feed, 'upsert').mockRejectedValueOnce(new Error('Discovery is unavailable'));
+    const setAlarm = ownerState.storage.setAlarm.bind(ownerState.storage);
+    vi.spyOn(ownerState.storage, 'setAlarm')
+      .mockImplementationOnce(setAlarm)
+      .mockRejectedValueOnce(new Error('Alarm storage unavailable'));
+    await expect(new NotificationActor(ownerState, environment).alarm()).rejects.toBeInstanceOf(AggregateError);
+    const [record] = errors.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+    expect(record).toMatchObject({
+      operation: 'alarm_discovery_recovery', outcome: 'failed', alarm: { retryCount: null, finalAttempt: null },
+      exception: {
+        name: 'AggregateError',
+        properties: { errors: [
+          expect.objectContaining({ message: 'Discovery is unavailable' }),
+          expect.objectContaining({ message: 'Alarm storage unavailable' }),
+        ] },
+      },
+    });
+  });
+
   it('keeps a live poll deadline when its alarm arrives before the current cutoff', async () => {
     const { owner, ownerState, create, fireAlarm } = setup();
     await owner.create(create);
