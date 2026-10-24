@@ -132,7 +132,9 @@ describe('notification management', () => {
     fireEvent.click(await screen.findByRole('button', { name: `Delete: ${notification.title}` }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: /^Delete$/ }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Try again');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/deleted, but recipients may still see it.*Try again/u);
+    fireEvent.click(within(dialog).getByText('Diagnostics'));
+    expect(within(dialog).getByText(/Operation：delete_notification/u)).toHaveTextContent('Outcome：partial');
     expect(within(dialog).getByText(notification.title)).toBeVisible();
     fireEvent.click(within(dialog).getByRole('button', { name: /^Delete$/ }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
