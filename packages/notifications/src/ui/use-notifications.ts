@@ -77,6 +77,8 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     optimisticallyRead: boolean;
   }>());
   const disposed = useRef(false);
+  // The detail whose subscription has settled and been followed by a read.
+  const settledDetailRead = useRef<string | null>(null);
 
   useEffect(() => {
     disposed.current = false;
@@ -159,7 +161,9 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
   const refreshDetail = useEffectEvent(() => {
     clearTimeout(detailRecovery.current);
     detailRecovery.current = undefined;
-    if (detailId) void refresh().catch(() => undefined);
+    if (!detailId) return;
+    if (detailReady) settledDetailRead.current = detailId;
+    void refresh().catch(() => undefined);
   });
   const recoverFeeds = useEffectEvent(() => {
     if (feedRecovery.current === undefined) feedRecovery.current = setTimeout(refreshFeeds, RECOVERY_INTERVAL_MS);
@@ -187,8 +191,9 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     async () => notificationListCodec.decode(await request('/api/notifications?page=0')).data,
     readOptions,
   );
+  // Each activation reads at once instead of waiting for its subscription.
   const detail = useSWR<NotificationDetails>(
-    !authRejected && detailId && detailReady ? ['notification-detail', detailId] : null,
+    !authRejected && detailId ? ['notification-detail', detailId] : null,
     async ([, id]: readonly [string, string]) => {
       try {
         return notificationDetailsCodec.decode(await request(`/api/notifications/${encodeURIComponent(id)}`)).data;
@@ -240,10 +245,20 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
   }, [listVisible, feedsReady, list.mutate, markHistoryStale]);
 
   useEffect(() => {
-    // A first detail activation loads its snapshot. Reopening cached details
-    // after its subscription settles uses an explicit read.
-    if (detailId && detailReady && detail.data) refreshDetail();
-  }, [detailId, detailReady]);
+    // A first activation loads its snapshot. A cached one is reread at once.
+    if (detailId && detail.data) refreshDetail();
+  }, [detailId]);
+
+  useEffect(() => {
+    if (!detailId || !detailReady) {
+      settledDetailRead.current = null;
+      return;
+    }
+    // A read that started before the subscription settled can miss a change
+    // committed in between. Once no read is in flight, one more read covers it.
+    if (authRejected || rejectedDetailId === detailId || settledDetailRead.current === detailId || detail.isValidating) return;
+    refreshDetail();
+  }, [detailId, detailReady, detail.isValidating, authRejected, rejectedDetailId]);
 
   useEffect(() => {
     if (authRejected) {
@@ -490,7 +505,7 @@ export function useNotifications(detailId: string | null, listVisible: boolean) 
     loadingMore: loadingMore || list.isValidating,
     error: (list.error as unknown) ?? historyError,
     detail: authRejected ? undefined : detail.data,
-    detailLoading: Boolean(detailId) && !authRejected && (detail.isLoading || !detailReady),
+    detailLoading: Boolean(detailId) && !authRejected && detail.isLoading,
     detailError: detail.error as unknown,
     authRejected,
     loadMore,
