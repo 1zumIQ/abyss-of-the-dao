@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { OPENING_TEXT_MAX_LENGTH } from '@daoyuan/catalog/opening/contracts';
 import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot, openingDraftSchema } from '@daoyuan/catalog/opening/rules';
 import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
@@ -27,7 +28,7 @@ const openingPendingSchemaV1 = z.object({
     worldbook: jsonObjectSchema.nullable(),
   }),
   values: openingDraftSchema,
-  firstText: z.string().min(1).max(16384), worldbookName: z.string().min(1).max(1024),
+  firstText: z.string().min(1).max(OPENING_TEXT_MAX_LENGTH), worldbookName: z.string().min(1).max(1024),
 }).refine((value) => value.worldbookName === `道渊开局 · ${value.attemptId}`,
   'Pending worldbook identity mismatch').refine((value) => value.baseline.worldbookName === null
   ? value.baseline.worldbook === null && value.baseline.worldbookHash === null

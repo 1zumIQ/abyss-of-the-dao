@@ -6,6 +6,7 @@ import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_READ_LIMITS,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernHostMessageDataSchemaV4,
@@ -2092,7 +2093,10 @@ describe('Workshop Tavern controller', () => {
     const baselineWorldbook = signedWorldbook();
     const incompatibleWorldbook = {
       ...baselineWorldbook,
-      keys: Array.from({ length: 257 }, (_, index) => `key-${index}`),
+      keys: Array.from(
+        { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 },
+        (_, index) => `key-${index}`,
+      ),
     };
     registerSignedEntry(selectedPlan.target.packages[0]!.release, entryId, {
       entryId,
@@ -3279,6 +3283,39 @@ describe('Workshop Tavern controller', () => {
     }]);
     expect(adapter.state.regexes).toEqual([uncontrolledRegex]);
     expect(adapter.calls).not.toContain('regex');
+  });
+
+  it('captures and applies a primary Worldbook whose titles carry long extension metadata', async () => {
+    const adapter = new FakeAdapter();
+    const titled = (title: string, length: number) => {
+      const prefix = `${title}<!--ACU_SKILL_META_START{"note":"`;
+      const suffix = '"}ACU_SKILL_META_END-->';
+      return `${prefix}${'注'.repeat(length - prefix.length - suffix.length)}${suffix}`;
+    };
+    const longEntry = { ...entry(), uid: 261, name: titled('人物详情：辟易川', 1_945) };
+    const otherEntry = { ...entry(), uid: 234, name: titled('半步超脱', 1_746) };
+    adapter.state = {
+      ...adapter.state,
+      bindings: { primary: 'User Primary', additional: [] },
+      worldbooks: [{ name: 'User Primary', entries: [longEntry, otherEntry] }],
+    };
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    expect(snapshot.worldbookEntries.map(({ entry: captured }) => captured.name))
+      .toEqual([longEntry.name, otherEntry.name]);
+
+    await apply(
+      harness,
+      withPrimarySwitches(plan(snapshot.snapshotId), [{
+        sourceId: snapshot.worldbookEntries[0]!.sourceId,
+        enabled: false,
+      }]),
+      'action_apply_long_primary_title_01',
+    );
+
+    expect(adapter.state.worldbooks.find(
+      (worldbook) => worldbook.name === 'User Primary',
+    )?.entries).toEqual([{ ...longEntry, enabled: false }, otherEntry]);
   });
 
   it('rejects primary title annotation drift after prepare before any mutation', async () => {

@@ -719,7 +719,7 @@ describe('SillyTavern Workshop adapter', () => {
     },
   );
 
-  it('reads large disabled worldbook observations while retaining strict control-entry limits', async () => {
+  it('reads large disabled worldbook observations while rejecting oversized control entries', async () => {
     const content = 'x'.repeat(WORKSHOP_TAVERN_READ_LIMITS.text);
     const keys = Array.from({ length: WORKSHOP_TAVERN_READ_LIMITS.keywords }, (_, index) => (
       `${index}`.padEnd(WORKSHOP_TAVERN_READ_LIMITS.keyword, 'k')
@@ -732,7 +732,7 @@ describe('SillyTavern Workshop adapter', () => {
         },
       })],
       'DaoYuan Workshop · damaged installation': [rawWorldbookEntry({
-        name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME, content,
+        name: WORKSHOP_TAVERN_BINDING_ENTRY_NAME, content: `${content}x`,
       })],
     }));
 
@@ -742,6 +742,45 @@ describe('SillyTavern Workshop adapter', () => {
     expect((await adapter.scanOwnership()).ownershipWorldbooks).toEqual([{
       name: 'DaoYuan Workshop · damaged installation', controls: [{ kind: 'binding', status: 'invalid' }],
     }]);
+  });
+
+  it('captures long extension-managed Worldbook titles byte-for-byte', async () => {
+    const metadata = (length: number) => {
+      const prefix = '<!--ACU_AGENT_WORLDBOOK_TAKEOVER_META_START{"note":"';
+      const suffix = '"}ACU_AGENT_WORLDBOOK_TAKEOVER_META_END-->';
+      return `${prefix}${'注'.repeat(length - prefix.length - suffix.length)}${suffix}`;
+    };
+    const names = [
+      ['人物详情：辟易川', 1_945],
+      ['半步超脱', 1_746],
+      ['人物详情：卡斯蒂利亚_哈布斯堡', 1_045],
+      ['边界', WORKSHOP_TAVERN_READ_LIMITS.name],
+    ].map(([title, length]) => `${title}${metadata(Number(length) - String(title).length)}`);
+    const writes: unknown[] = [];
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({
+        Current: names.map((name, uid) => rawWorldbookEntry({ uid, name })),
+      }),
+      setWorkshopWorldbookEntriesEnabled: (...args: unknown[]) => { writes.push(args); },
+    });
+
+    const entries = (await adapter.readWorldbook('Current')).entries;
+
+    expect(entries.map(({ name }) => name)).toEqual(names);
+    expect(entries.map(({ name }) => name.length)).toEqual([
+      1_945, 1_746, 1_045, WORKSHOP_TAVERN_READ_LIMITS.name,
+    ]);
+    expect(writes).toEqual([]);
+  });
+
+  it('rejects a Worldbook title above the observed name limit', async () => {
+    const adapter = createSillyTavernWorkshopAdapter(createHost({
+      Current: [rawWorldbookEntry({ name: 'x'.repeat(WORKSHOP_TAVERN_READ_LIMITS.name + 1) })],
+    }));
+
+    await expect(adapter.readWorldbook('Current')).rejects.toMatchObject({ diagnostic: {
+      stage: 'content-projection', field: 'worldbook-entry', reason: 'size-limit-exceeded',
+    } });
   });
 
   it('keeps the established Worldbook mutation count limit', async () => {

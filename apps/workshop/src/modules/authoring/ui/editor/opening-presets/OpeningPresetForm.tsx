@@ -1,7 +1,12 @@
 'use client';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/authoring/ui/editor/opening-presets/messages';
-import type { Opening, OpeningPresetContent, ProtagonistFields } from '@daoyuan/catalog/opening/contracts';
+import {
+  OPENING_TEXT_MAX_LENGTH,
+  type Opening,
+  type OpeningPresetContent,
+  type ProtagonistFields,
+} from '@daoyuan/catalog/opening/contracts';
 import { Badge } from '@daoyuan/ui/badge';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
@@ -193,7 +198,7 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
               </Field>
               <Field>
                 <FieldLabel htmlFor={`${idPrefix}-opening-text`}>{opening.kind === 'fixed' ? translateCopy("openingpresetform.openingContent") : translateCopy("openingpresetform.scenarioDescription")}</FieldLabel>
-                <Textarea id={`${idPrefix}-opening-text`} disabled={disabled} rows={6} maxLength={16384} value={opening.kind === 'fixed' ? opening.text : opening.scene} onChange={(event) => {
+                <Textarea id={`${idPrefix}-opening-text`} disabled={disabled} rows={6} maxLength={OPENING_TEXT_MAX_LENGTH} value={opening.kind === 'fixed' ? opening.text : opening.scene} onChange={(event) => {
                   const next = opening.kind === 'fixed' ? { ...opening, text: event.currentTarget.value } : { ...opening, scene: event.currentTarget.value };
                   updateOpening(next);
                 }} />

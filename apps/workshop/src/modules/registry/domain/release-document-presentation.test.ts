@@ -1,6 +1,8 @@
 import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
 
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH } from '@daoyuan/catalog/embed/protocol/workshop-dymod/identity-contracts';
+import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/catalog/embed/protocol/workshop-content-text';
 import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
 
 import { describe, expect, it } from 'vitest';
@@ -232,7 +234,18 @@ describe('consumer ReleaseDocument presentation', () => {
     expect(releaseDocumentMatchesEntryQuery(document, '   ')).toBe(false);
   });
 
-  it('projects entry display labels from verified content', () => {
+  it.each([{
+    caseName: 'short',
+    worldbookLabel: '完整世界书',
+    regexLabel: 'Complete regex settings',
+  }, {
+    caseName: 'maximum-length Unicode',
+    worldbookLabel: '界'.repeat(WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH - 2) + '🌙',
+    regexLabel: '界'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH - 2) + '🌙',
+  }])('projects $caseName entry labels from decoded content through overview and pagination', ({
+    worldbookLabel,
+    regexLabel,
+  }) => {
     const current = fixture();
     const worldbookEntryId = entryId(1);
     const regexEntryId = entryId(2);
@@ -243,7 +256,7 @@ describe('consumer ReleaseDocument presentation', () => {
           type: 'worldbook',
           defaultEnabled: true,
           content: {
-            displayName: '完整世界书',
+            displayName: worldbookLabel,
             worldbook: worldbookContent(11, 'Worldbook body'),
             images: [],
           },
@@ -253,7 +266,7 @@ describe('consumer ReleaseDocument presentation', () => {
           defaultEnabled: true,
           content: {
             id: '00000000-0000-4000-8000-000000000001',
-            scriptName: 'Complete regex settings',
+            scriptName: regexLabel,
             disabled: false,
             runOnEdit: false,
             findRegex: '/scope/gi',
@@ -293,10 +306,10 @@ describe('consumer ReleaseDocument presentation', () => {
       document,
     );
     expect(overview.entries.items).toEqual([
-      expect.objectContaining({ entryId: worldbookEntryId, label: '完整世界书' }),
+      expect.objectContaining({ entryId: worldbookEntryId, label: worldbookLabel }),
       expect.objectContaining({
         entryId: regexEntryId,
-        label: 'Complete regex settings',
+        label: regexLabel,
       }),
     ]);
 
@@ -307,9 +320,27 @@ describe('consumer ReleaseDocument presentation', () => {
       0,
     );
     expect(page.items.map(({ entryId, label }) => ({ entryId, label }))).toEqual([
-      { entryId: worldbookEntryId, label: '完整世界书' },
-      { entryId: regexEntryId, label: 'Complete regex settings' },
+      { entryId: worldbookEntryId, label: worldbookLabel },
+      { entryId: regexEntryId, label: regexLabel },
     ]);
+  });
+
+  it('rejects an over-capacity entry label at the ReleaseDocument boundary', () => {
+    const { document } = fixture();
+    const regexEntryId = entryId(10);
+    expect(() => decodeReleaseDocumentWire({
+      ...document,
+      entries: {
+        ...document.entries,
+        [regexEntryId]: {
+          ...document.entries[regexEntryId],
+          content: {
+            ...document.entries[regexEntryId].content,
+            scriptName: '界'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH + 1),
+          },
+        },
+      },
+    })).toThrow();
   });
 
   it('keeps yanked content readable without creating any install field', () => {

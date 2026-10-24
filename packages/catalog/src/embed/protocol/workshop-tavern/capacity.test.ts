@@ -1,12 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
 import {
+  WORKSHOP_CONTENT_LIMITS,
+  WORKSHOP_CONTENT_NAME_MAX_LENGTH,
+} from '../workshop-content-text';
+import {
+  regexEntrySchemaV1,
+  worldbookEntrySchemaV1,
+} from '../workshop-dymod/content-schemas';
+import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_READ_LIMITS,
   decodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytesV5,
+  formatWorkshopManagedEntryMarkerV1,
+  parseWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
   projectWorkshopTavernRegexObservableV2,
   projectWorkshopTavernWorldbookObservableV1,
@@ -72,9 +82,12 @@ function snapshot(): WorkshopTavernSnapshotV3 {
 }
 
 describe('Tavern observation capacity', () => {
-  it('keeps complete large disabled observations in fingerprint projections without widening writes', () => {
-    const text = 'x'.repeat(4 * 1_024 * 1_024);
-    const keywords = Array.from({ length: 1_024 }, () => 'k'.repeat(16_384));
+  it('keeps complete large observations in fingerprint projections and writes them back unchanged', () => {
+    const text = 'x'.repeat(WORKSHOP_CONTENT_LIMITS.text);
+    const keywords = Array.from(
+      { length: WORKSHOP_CONTENT_LIMITS.keywords },
+      () => 'k'.repeat(WORKSHOP_CONTENT_LIMITS.keyword),
+    );
     const entry = { ...worldbookEntry(), content: text, group: text,
       outletName: text, automationId: text,
       strategy: { ...worldbookEntry().strategy, keys: keywords,
@@ -93,8 +106,9 @@ describe('Tavern observation capacity', () => {
       expect(project(observedRegex).content).toMatchObject({ findRegex: text,
         replaceString: text, trimStrings: keywords });
     }
-    expect(workshopTavernWorldbookEntrySchemaV2.safeParse(entry).success).toBe(false);
-    expect(workshopTavernRegexSchemaV2.safeParse(observedRegex).success).toBe(false);
+    // Reads and writes share one set of per-field constraints.
+    expect(workshopTavernWorldbookEntrySchemaV2.parse(entry)).toEqual(entry);
+    expect(workshopTavernRegexSchemaV2.parse(observedRegex)).toEqual(observedRegex);
     // The one installation closure shared with the browser preview profile.
     // These pins are not capacity evidence — they make a change to the shared
     // ceiling a deliberate edit; the assertions around them measure the cost.
@@ -103,13 +117,84 @@ describe('Tavern observation capacity', () => {
     expect(WORKSHOP_TAVERN_PROTOCOL_LIMITS.snapshotBytes).toBe(16 * 1_024 * 1_024);
   });
 
-  it('rejects observations above the text and keyword limits', () => {
+  it('rejects observations and writes above the shared text and keyword limits', () => {
+    for (const schema of [workshopTavernObservedRegexSchemaV1, workshopTavernRegexSchemaV2]) {
+      expect(schema.safeParse({ ...regex(),
+        findRegex: 'x'.repeat(WORKSHOP_CONTENT_LIMITS.text + 1) }).success).toBe(false);
+      expect(schema.safeParse({ ...regex(), trimStrings: Array.from(
+        { length: WORKSHOP_CONTENT_LIMITS.keywords + 1 }, () => '',
+      ) }).success).toBe(false);
+      expect(schema.safeParse({ ...regex(),
+        trimStrings: ['x'.repeat(WORKSHOP_CONTENT_LIMITS.keyword + 1)] }).success).toBe(false);
+    }
+  });
+
+  it('preserves long extension-managed names through observation and transfer', () => {
+    const metadata = `<!--ACU_SKILL_META_START${JSON.stringify({ skill: '半步超脱', notes: '注'.repeat(1_800) })}ACU_SKILL_META_END-->`;
+    const reported = `人物详情：辟易川${metadata}`;
+    const atLimit = `人物详情：${'名'.repeat(WORKSHOP_TAVERN_READ_LIMITS.name - 5)}`;
+    expect(reported.length).toBeGreaterThan(1_024);
+    const input = snapshot();
+    input.cardName = atLimit;
+    input.worldbookEntries = [reported, atLimit].map((name, index) => ({
+      sourceId: `source_${index.toString().padStart(8, '0')}`, source: 'primary' as const,
+      managed: null, entry: { ...worldbookEntry(), uid: index, name },
+    }));
+    input.regexes = [{ sourceId: 'source_00000002', managed: null,
+      regex: { ...regex(), scriptName: reported } }];
+
+    const decoded = decodeWorkshopTavernSnapshotBytes(encodeWorkshopTavernSnapshotBytesV5(input));
+    expect(decoded.cardName).toBe(atLimit);
+    expect(decoded.worldbookEntries.map(({ entry }) => entry.name)).toEqual([reported, atLimit]);
+    expect(decoded.regexes[0]?.regex.scriptName).toBe(reported);
+    expect(projectWorkshopTavernWorldbookObservableV2({ ...worldbookEntry(), name: reported }))
+      .toEqual(projectWorkshopTavernWorldbookObservableV2(worldbookEntry()));
+  });
+
+  it('preserves authored boundary names through Tavern writes and observations', () => {
+    const name = '名'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH);
+    const worldbook = workshopTavernWorldbookEntrySchemaV2.parse({
+      ...worldbookEntry(), name: worldbookEntrySchemaV1.shape.comment.parse(name),
+    });
+    const writtenRegex = workshopTavernRegexSchemaV2.parse({
+      ...regex(), scriptName: regexEntrySchemaV1.shape.scriptName.parse(name),
+    });
+
+    expect(workshopTavernObservedWorldbookEntrySchemaV2.parse(worldbook).name).toBe(name);
+    expect(workshopTavernObservedRegexSchemaV1.parse(writtenRegex).scriptName).toBe(name);
+  });
+
+  it('rejects authored, written and observed names above their shared limit', () => {
+    const tooLong = 'x'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH + 1);
+    expect(worldbookEntrySchemaV1.shape.comment.safeParse(tooLong).success).toBe(false);
+    expect(regexEntrySchemaV1.shape.scriptName.safeParse(tooLong).success).toBe(false);
+    expect(workshopTavernWorldbookEntrySchemaV2.safeParse({ ...worldbookEntry(),
+      name: tooLong }).success).toBe(false);
+    expect(workshopTavernRegexSchemaV2.safeParse({ ...regex(),
+      scriptName: tooLong }).success).toBe(false);
+    expect(workshopTavernObservedWorldbookEntrySchemaV2.safeParse({ ...worldbookEntry(),
+      name: tooLong }).success).toBe(false);
     expect(workshopTavernObservedRegexSchemaV1.safeParse({ ...regex(),
-      findRegex: 'x'.repeat(4 * 1_024 * 1_024 + 1) }).success).toBe(false);
-    expect(workshopTavernObservedRegexSchemaV1.safeParse({ ...regex(),
-      trimStrings: Array.from({ length: 1_025 }, () => '') }).success).toBe(false);
-    expect(workshopTavernObservedRegexSchemaV1.safeParse({ ...regex(),
-      trimStrings: ['x'.repeat(16_385)] }).success).toBe(false);
+      scriptName: tooLong }).success).toBe(false);
+    expect(workshopTavernSnapshotSchemaV3.safeParse({ ...snapshot(),
+      cardName: tooLong }).success).toBe(false);
+  });
+
+  it('writes every well-formed managed entry marker', () => {
+    const marker = formatWorkshopManagedEntryMarkerV1({
+      title: '题'.repeat(256),
+      packageType: 'mod',
+      packageId: `mod:${'p'.repeat(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier - 4)}`,
+      version: 'v'.repeat(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),
+      artifactSha256Prefix: '0123456789abcdef',
+      entryId: 'e'.repeat(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),
+    });
+    expect(marker.length).toBeGreaterThan(1_024);
+    expect(parseWorkshopManagedEntryMarkerV1(marker)).not.toBeNull();
+    expect(workshopTavernWorldbookEntrySchemaV2.parse({ ...worldbookEntry(), name: marker }).name)
+      .toBe(marker);
+    expect(workshopTavernRegexSchemaV2.parse({ ...regex(), scriptName: marker }).scriptName)
+      .toBe(marker);
   });
 
   it('admits more than 4096 records and enforces one combined 16384 record budget', () => {

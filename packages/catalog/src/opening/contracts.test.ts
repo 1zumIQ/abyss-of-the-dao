@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  OPENING_LINE_MAX_LENGTH, OPENING_NAME_MAX_LENGTH, OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, OPENING_TEXT_MAX_LENGTH,
   decodeLegacyOpeningPresets, openingPresetDataSchema, openingPresetSchemaV1,
   openingPresetCollectionSchemaV1, openingPresetContentMapSchema, validateOpeningFirstText,
 } from './contracts';
@@ -37,8 +38,24 @@ describe('opening preset wire contracts', () => {
     expect(openingPresetSchemaV1.safeParse({ schemaVersion: 2, data: partial({ protagonist: { race: '人族' } }) }).success).toBe(false);
     expect(openingPresetDataSchema.safeParse({ entryId, displayName: '完整', scope: 'complete', values: { mode: 'simple', protagonist: { name: '林青' }, companion: { clothing: '青衣' } } }).success).toBe(false);
   });
+  it('admits non-ASCII fields at their capacities and rejects one unit beyond them', () => {
+    const name = '名'.repeat(OPENING_NAME_MAX_LENGTH);
+    const companion = { name, race: '族'.repeat(OPENING_LINE_MAX_LENGTH), backstory: '汉'.repeat(OPENING_PARAGRAPH_MAX_LENGTH) };
+    expect(openingPresetDataSchema.parse(partial({ companions: [companion] })).values.companions?.[0]).toEqual(companion);
+    const scene = '景'.repeat(OPENING_TEXT_MAX_LENGTH);
+    expect(openingPresetDataSchema.parse(partial({ opening: { kind: 'generated', scene } })).values.opening).toEqual({ kind: 'generated', scene });
+    for (const values of [
+      { companions: [{ ...companion, name: `${name}名` }] },
+      { companions: [{ ...companion, race: '族'.repeat(OPENING_LINE_MAX_LENGTH + 1) }] },
+      { companions: [{ ...companion, backstory: '汉'.repeat(OPENING_PARAGRAPH_MAX_LENGTH + 1) }] },
+      { opening: { kind: 'generated', scene: '景'.repeat(OPENING_TEXT_MAX_LENGTH + 1) } },
+    ]) {
+      expect(openingPresetDataSchema.safeParse(partial(values)).success).toBe(false);
+    }
+  });
   it('enforces the UTF-8 body budget independently of character-field limits', () => {
-    const companions = Array.from({ length: 10 }, (_, index) => ({ name: `人物${index}`, backstory: '汉'.repeat(8192) }));
+    const paragraphBytes = OPENING_PARAGRAPH_MAX_LENGTH * 3;
+    const companions = Array.from({ length: Math.ceil(OPENING_PRESET_MAX_BYTES / paragraphBytes) + 1 }, (_, index) => ({ name: `人物${index}`, backstory: '汉'.repeat(OPENING_PARAGRAPH_MAX_LENGTH) }));
     expect(openingPresetDataSchema.safeParse(partial({ companions })).success).toBe(false);
   });
   it('enforces the shared 64-preset MOD collection limit', () => {
@@ -59,7 +76,8 @@ describe('opening preset wire contracts', () => {
     for (const text of ['<UpdateVariable>[]</UpdateVariable>', '<div>开场</div>', '```html\n<div>开场</div>\n```', '{{user}}在山门前。']) {
       expect(validateOpeningFirstText(text, 'generated')).toEqual([]);
     }
-    for (const text of ['', '  ', '字'.repeat(16385), '[重塑仙缘]']) {
+    expect(validateOpeningFirstText('字'.repeat(OPENING_TEXT_MAX_LENGTH), 'generated')).toEqual([]);
+    for (const text of ['', '  ', '字'.repeat(OPENING_TEXT_MAX_LENGTH + 1), '[重塑仙缘]']) {
       expect(validateOpeningFirstText(text, 'generated').length).toBeGreaterThan(0);
     }
   });

@@ -931,7 +931,7 @@ function createReadAdapter(
         this.getCurrentCharacterId(),
         withDiagnostic(
           { stage: 'character-session', field: 'card-name' },
-          async () => z.string().max(1_024).parse(
+          async () => z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name).parse(
             await withDeadline('getCurrentCharacterName', () => host.getCurrentCharacterName()),
           ),
         ),

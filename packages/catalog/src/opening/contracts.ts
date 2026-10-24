@@ -2,13 +2,19 @@ import { z } from 'zod';
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
 import { createCurrentVersionedEnvelopeCodec, createUnversionedLegacySchema } from '@daoyuan/schema/versioned-envelope';
 import {
+  WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH,
   workshopDymodEntityDisplayNameSchemaV1,
   workshopDymodEntryIdSchemaV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/identity-contracts';
 import { openingIssueParams, type OpeningIssueCode } from './messages';
 
-export const OPENING_PRESET_MAX_BYTES = 64 * 1024;
+export const OPENING_PRESET_MAX_BYTES = 256 * 1024;
 export const OPENING_PRESETS_PER_PACKAGE = 64;
+export const OPENING_NAME_MAX_LENGTH = 256;
+export const OPENING_LINE_MAX_LENGTH = 2_048;
+export const OPENING_PARAGRAPH_MAX_LENGTH = 32_768;
+export const OPENING_TEXT_MAX_LENGTH = 65_536;
+export const OPENING_PRESET_DISPLAY_NAME_MAX_LENGTH = WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH;
 export const modeSchema = z.enum(['simple', 'normal', 'hard']);
 export type Mode = z.infer<typeof modeSchema>;
 
@@ -17,10 +23,10 @@ const wellFormedUnicodeTextSchema = z.string().refine(isWellFormedUnicode, {
   message: 'Text must be well-formed Unicode', ...openingIssueParams('malformedText'),
 });
 const unsafeNames = new Set(['__proto__', 'prototype', 'constructor']);
-export const openingNameSchema = wellFormedUnicodeTextSchema.trim().min(1).max(128)
+export const openingNameSchema = wellFormedUnicodeTextSchema.trim().min(1).max(OPENING_NAME_MAX_LENGTH)
   .refine((name) => !unsafeNames.has(name), { message: 'The name cannot be used as an unsafe record key', ...openingIssueParams('unsafeName') });
-const line = wellFormedUnicodeTextSchema.max(512);
-const paragraph = wellFormedUnicodeTextSchema.max(8192);
+const line = wellFormedUnicodeTextSchema.max(OPENING_LINE_MAX_LENGTH);
+const paragraph = wellFormedUnicodeTextSchema.max(OPENING_PARAGRAPH_MAX_LENGTH);
 
 export const fortuneSchema = z.object({ name: openingNameSchema, description: paragraph }).strict();
 export const techniqueSchema = z.object({
@@ -64,7 +70,7 @@ export const companionSchema = companionFieldsSchema.extend({ name: openingNameS
 export function validateOpeningFirstText(text: string, kind: 'fixed' | 'generated' = 'fixed'): OpeningIssueCode[] {
   const issues: OpeningIssueCode[] = [];
   if (!text.trim()) issues.push('openingTextEmpty');
-  if (text.length > 16384) issues.push('openingTextTooLong');
+  if (text.length > OPENING_TEXT_MAX_LENGTH) issues.push('openingTextTooLong');
   // Generated replies follow the player's Tavern preset and World Info rules.
   // Keep the shipped fixed-preset contract separate from those runtime replies.
   if (kind === 'fixed') {
@@ -77,11 +83,11 @@ export function validateOpeningFirstText(text: string, kind: 'fixed' | 'generate
 }
 
 export const openingSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('fixed'), text: wellFormedUnicodeTextSchema.max(16384)
+  z.object({ kind: z.literal('fixed'), text: wellFormedUnicodeTextSchema.max(OPENING_TEXT_MAX_LENGTH)
     .refine((text) => !text.trim() || validateOpeningFirstText(text).length === 0, {
       message: 'A fixed opening must use plain text or basic Markdown', ...openingIssueParams('fixedOpeningFormat'),
     }) }).strict(),
-  z.object({ kind: z.literal('generated'), scene: wellFormedUnicodeTextSchema.max(16384) }).strict(),
+  z.object({ kind: z.literal('generated'), scene: wellFormedUnicodeTextSchema.max(OPENING_TEXT_MAX_LENGTH) }).strict(),
 ]);
 export const openingPatchSchema = z.object({
   protagonist: protagonistFieldsSchema.optional(),
@@ -108,7 +114,7 @@ const partialContentSchema = z.object({
   ...metadata, scope: z.literal('partial'), values: openingPartialValuesSchema,
 }).strict();
 
-const presetSizeError = { message: 'Preset content exceeds 64 KiB', ...openingIssueParams('presetTooLarge') };
+const presetSizeError = { message: `Preset content exceeds ${OPENING_PRESET_MAX_BYTES / 1024} KiB`, ...openingIssueParams('presetTooLarge') };
 function fitsPresetSize(value: unknown): boolean {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength <= OPENING_PRESET_MAX_BYTES;
 }

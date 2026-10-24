@@ -1,4 +1,5 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/catalog/embed/protocol/workshop-content-text';
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -16,9 +17,15 @@ import {
 } from '@/modules/registry/domain';
 
 import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+import {
+  createLocalPreviewGraphViewModelV1,
+  createLocalPreviewInteractionProjectionV1,
+} from '@/modules/local-preview/view-model';
 
 import type { InstalledPackageReleaseRecognitionV1 } from './installed-package-recognition';
-import type { LocalSnapshotV1 } from './local-snapshot';
+import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1, type LocalSnapshotV1 } from './local-snapshot';
+import { createLocalPreviewDiffV1 } from './diff';
+import { createLocalPreviewProposalStateV1 } from './proposal';
 import {
   LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1,
   LocalPreviewPackageContentInvariantError,
@@ -94,7 +101,10 @@ function regexSource(overrides: Readonly<Record<string, unknown>> = {}) {
   };
 }
 
-function releaseDocument(): ReleaseDocument {
+function releaseDocument(titles: Readonly<{
+  worldbook?: string;
+  regex?: string;
+}> = {}): ReleaseDocument {
   return decodeReleaseDocumentWire({
     schemaVersion: 1,
     package: {
@@ -119,7 +129,7 @@ function releaseDocument(): ReleaseDocument {
         defaultEnabled: true,
         content: {
           displayName: 'Worldbook metadata stays outside the card entry',
-          worldbook: worldbookSource(),
+          worldbook: worldbookSource({ comment: titles.worldbook ?? 'Release title' }),
           images: [],
         },
       },
@@ -139,7 +149,7 @@ function releaseDocument(): ReleaseDocument {
       [REGEX_ENTRY_ID]: {
         type: 'regex',
         defaultEnabled: true,
-        content: regexSource(),
+        content: regexSource({ scriptName: titles.regex ?? 'Release title' }),
       },
     },
     ordering: {
@@ -254,12 +264,12 @@ function recognition(
   };
 }
 
-function hydratedRelease(): HydratedReleaseDocumentV1 {
+function hydratedRelease(document = releaseDocument()): HydratedReleaseDocumentV1 {
   return {
     packageId: PACKAGE_ID,
     version: VERSION,
     availability: 'available',
-    document: releaseDocument(),
+    document,
     canonicalByteLength: 2,
     canonicalBytes: new TextEncoder().encode('{}'),
   };
@@ -540,6 +550,87 @@ describe('local PackageRelease controlled content', () => {
     })));
     expect(JSON.stringify(bodyIntent)).not.toContain('Privately modified');
     expect(JSON.stringify(bodyIntent)).not.toContain('Original body');
+  });
+
+  it('preserves boundary-sized release titles through inventory and interaction projections', () => {
+    const worldbookTitle = ` ${'界'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH - 2)} `;
+    const regexTitle = `${'界'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH - 2)}🌌`;
+    const release = hydratedRelease(releaseDocument({
+      worldbook: worldbookTitle,
+      regex: regexTitle,
+    }));
+    const contentState = createLocalPreviewPackageContentStateV1({
+      snapshot: snapshot(),
+      recognition: recognition(),
+      release,
+    });
+    const inventory = projectLocalPreviewPackageContentInventoryV1(contentState);
+    expect(inventory.entries.find(({ entryId }) => entryId === WORLDBOOK_ENTRY_ID)?.title)
+      .toBe(worldbookTitle);
+    expect(inventory.entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)?.title)
+      .toBe(regexTitle);
+
+    const selectedRelease = {
+      version: VERSION,
+      artifactSha256: HASH,
+      availability: 'available' as const,
+    };
+    const proposal = createLocalPreviewProposalStateV1({
+      coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
+      regexExecution: null,
+      cardContext: 'unsupported-card',
+      coreVersion: null,
+      cardManifestHash: null,
+      closureStatus: 'complete',
+      availableComponents: [],
+      components: [],
+      packages: [{
+        kind: 'package',
+        id: PACKAGE_ID,
+        packageType: 'dlc',
+        installationOwnership: 'manual',
+        selectedRelease,
+        observedReleases: [selectedRelease],
+        entries: inventory.entries.map((entry) => ({
+          entryId: entry.entryId,
+          kind: entry.kind,
+          enabled: entry.actualEnabled,
+          effectiveEnabled: entry.actualEnabled,
+          defaultEnabled: entry.defaultEnabled,
+          bindingStatus: 'recognized',
+          diagnostics: [],
+        })),
+        diagnostics: [],
+      }],
+      diagnostics: [],
+    });
+    const graph = createLocalPreviewGraphViewModelV1({
+      state: proposal,
+      diff: createLocalPreviewDiffV1(proposal),
+      verdict: { status: 'no-verdict', verdict: null, reason: 'resolution-incomplete', diagnosticCodes: [] },
+      readOnly: false,
+    });
+    for (const includeInventory of [true, false]) {
+      const projection = createLocalPreviewInteractionProjectionV1({
+        state: proposal,
+        graph,
+        packageContent: new Map(includeInventory ? [[`${PACKAGE_ID}\u0000${VERSION}`, inventory]] : []),
+        closure: {
+          status: 'complete',
+          registryIndexIdentity: { sha256: HASH, byteLength: 2 },
+          releases: [release],
+          withdrawn: [],
+          usage: { releases: 1, releaseDocumentBytes: 2, entries: inventory.entries.length },
+        },
+        readOnly: false,
+      });
+      const entries = projection.nodes[0]?.entries ?? [];
+      expect(entries.find(({ entryId }) => entryId === REGEX_ENTRY_ID)?.title).toBe(regexTitle);
+      if (includeInventory) {
+        expect(entries.find(({ entryId }) => entryId === WORLDBOOK_ENTRY_ID)?.title)
+          .toBe(worldbookTitle);
+      }
+    }
   });
 
   it('restores one controlled body without changing its marker or current switch', () => {

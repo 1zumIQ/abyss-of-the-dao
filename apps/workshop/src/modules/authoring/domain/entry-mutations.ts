@@ -2,7 +2,7 @@ import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
-  displayLabelSchema,
+  entryLabelSchema,
   draftEntrySchemaV1,
   draftRegexEntrySchemaV1,
   entryIdSchema,
@@ -41,7 +41,7 @@ const createDraftEntryBodyDataSchemaV1 = z.discriminatedUnion('type', [
   }),
   draftMutationBodySchemaV1.extend({
     type: z.literal('regex'),
-    label: displayLabelSchema,
+    label: entryLabelSchema,
   }),
 ]);
 
@@ -59,7 +59,7 @@ export const createDraftEntryCommandSchemaV1 = createEnvelopeSchema(
     }),
     draftMutationAddressSchemaV1.extend({
       type: z.literal('regex'),
-      label: displayLabelSchema,
+      label: entryLabelSchema,
     }),
   ]),
 );

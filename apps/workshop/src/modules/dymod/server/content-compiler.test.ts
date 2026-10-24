@@ -3,6 +3,7 @@ import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
 import { createHash } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
+import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/catalog/images/limits';
 
 import {
   WORKSHOP_COVER_ASSET_PATH,
@@ -415,13 +416,13 @@ describe('dymod content compiler', () => {
       },
     });
 
-    const boundary = compileDymodContent(inputWithName('名'.repeat(100)));
+    const boundary = compileDymodContent(inputWithName('名'.repeat(IMAGE_NAME_MAX_LENGTH)));
     expect(JSON.parse(fileSource(
       boundary,
       `worldbooks/${worldbookEntryId}.json`,
-    ))).toMatchObject({ displayName: '名'.repeat(100) });
+    ))).toMatchObject({ displayName: '名'.repeat(IMAGE_NAME_MAX_LENGTH) });
 
-    for (const displayName of ['名'.repeat(101), 'e\u0301', '名称\r别名']) {
+    for (const displayName of ['名'.repeat(IMAGE_NAME_MAX_LENGTH + 1), 'e\u0301', '名称\r别名']) {
       expect(() => compileDymodContent(inputWithName(displayName))).toThrow(
         expect.objectContaining({ code: 'INPUT_INVALID' }),
       );

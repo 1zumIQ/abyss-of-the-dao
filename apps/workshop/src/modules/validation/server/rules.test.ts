@@ -1,5 +1,6 @@
+import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { describe, expect, it } from 'vitest';
-import { OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/catalog/opening/contracts';
+import { OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/catalog/opening/contracts';
 
 import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 import { authoringDraftDataSchemaV2 } from '@/modules/content/domain';
@@ -114,7 +115,7 @@ describe('active Workshop validation rules', () => {
 
   it('reports a readable historical preset that exceeds the directory budget at its own locator', async () => {
     const preset = { displayName: '旧边界预设', scope: 'partial' as const, values: {
-      protagonist: { appearance: '界'.repeat(8192), identity: '界'.repeat(8192) },
+      protagonist: { appearance: '界'.repeat(OPENING_PARAGRAPH_MAX_LENGTH), identity: '界'.repeat(OPENING_PARAGRAPH_MAX_LENGTH) },
       opening: { kind: 'generated' as const, scene: '' },
     } };
     preset.values.opening.scene = 'x'.repeat(OPENING_PRESET_MAX_BYTES - Buffer.byteLength(JSON.stringify(preset), 'utf8'));
@@ -221,7 +222,7 @@ describe('active Workshop validation rules', () => {
                 ...entry.content.worldbook.extensions,
                 match_whole_words: true,
               },
-              keys: Array.from({ length: 257 }, (_, index) => `key-${index}`),
+              keys: Array.from({ length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 }, (_, index) => `key-${index}`),
             },
           },
         },
@@ -234,7 +235,7 @@ describe('active Workshop validation rules', () => {
             runOnEdit: false,
             findRegex: 'x',
             trimStrings: Array.from(
-              { length: 257 },
+              { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 },
               (_, index) => `trim-${index}`,
             ),
             replaceString: 'y',

@@ -1,19 +1,17 @@
-import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
+import {
+  workshopNormalizedTextSchema as normalizedTextSchema,
+  workshopNormalizedLabelSchema as labelSchema,
+} from '@daoyuan/catalog/embed/protocol/workshop-content-text';
 import { z } from 'zod';
 
-export const normalizedTextSchema = wellFormedUnicodeTextSchema
-  .refine((value) => value.normalize('NFC') === value, {
-    message: 'Text must use NFC normalization',
-  })
-  .refine((value) => !value.includes('\r'), {
-    message: 'Text must use LF line endings',
-  });
-
-export const labelSchema = normalizedTextSchema
-  .min(1)
-  .refine((value) => value === value.trim(), {
-    message: 'Label must not have surrounding whitespace',
-  });
+export {
+  WORKSHOP_CONTENT_LIMITS,
+  WORKSHOP_CONTENT_NAME_MAX_LENGTH as WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
+  workshopNormalizedTextSchema as normalizedTextSchema,
+  workshopNormalizedLabelSchema as labelSchema,
+  workshopEntryTextSchema as entryTextSchema,
+  workshopEntryLabelSchema as entryLabelSchema,
+} from '@daoyuan/catalog/embed/protocol/workshop-content-text';
 
 /**
  * Display text crosses authoring, release, Registry, and configuration
@@ -24,13 +22,17 @@ export const labelSchema = normalizedTextSchema
 export const WORKSHOP_PACKAGE_TITLE_MAX_LENGTH = 120;
 export const WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH = 120;
 export const WORKSHOP_DISPLAY_LABEL_MAX_LENGTH = 256;
-export const WORKSHOP_DESCRIPTION_MAX_LENGTH = 1_024;
-
+export const WORKSHOP_DESCRIPTION_MAX_LENGTH = 16_384;
+/** Release asset labels are stored under a 120-character database check. */
+export const WORKSHOP_ASSET_LABEL_MAX_LENGTH = 120;
 export const displayTextSchema = normalizedTextSchema
   .max(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH);
 
 export const displayLabelSchema = labelSchema
   .max(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH);
+
+export const assetLabelSchema = labelSchema
+  .max(WORKSHOP_ASSET_LABEL_MAX_LENGTH);
 
 export const packageTitleInputSchema = normalizedTextSchema
   .max(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH);
