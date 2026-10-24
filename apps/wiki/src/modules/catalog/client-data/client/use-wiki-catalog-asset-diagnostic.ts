@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 
-import { reportWikiClientFailure } from '@/platform/observability/client-failure';
+import { reportWikiClientFailure, wikiClientFailureIdFor } from '@/platform/observability/client-failure';
 
 import type { WikiCatalogDataError } from './http';
 
@@ -32,4 +32,24 @@ export function useWikiCatalogAssetFailureDiagnostic({
       pathname,
     } });
   }, [error, pathname, resource, version]);
+}
+
+/**
+ * Copyable facts of a failed asset read under the ID its report uses: no
+ * response body or catalog content.
+ */
+export function formatWikiCatalogAssetFailure(
+  error: WikiCatalogDataError,
+  resource: WikiCatalogAssetResource,
+  version: VersionKey,
+): string {
+  const failureId = wikiClientFailureIdFor(error);
+  return [
+    ...(failureId === null ? [] : [`Diagnostic ID: ${failureId}`]),
+    'Operation: catalog_asset_read',
+    `Resource: ${resource}`,
+    `Version: ${version}`,
+    `Reason: ${error.kind}`,
+    `HTTP status: ${error.status ?? 'none'}`,
+  ].join('\n');
 }
