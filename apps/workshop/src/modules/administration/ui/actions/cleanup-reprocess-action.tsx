@@ -1,5 +1,5 @@
 'use client';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/administration/ui/messages';
 
 
@@ -13,13 +13,16 @@ import {
   WorkshopCleanupAdministrationSchemaVersion,
   workshopCleanupReprocessResultSchema,
 } from '@/modules/administration/domain';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 import { HighRiskConfirmDialog } from '@/modules/shell/ui/HighRiskConfirmDialog';
 import {
   presentWorkshopMutationFailure,
   refreshWorkshopProjection,
   sendWorkshopMutation,
+  workshopMutationFailureDetails,
   WorkshopMutationError,
 } from '@/modules/shell/ui/client-http';
+import type { WorkshopMutationFailureDetails } from '@/modules/shell/ui/client-http';
 
 const cleanupReprocessUiResponseSchema = z.object({
   schemaVersion: z.literal(WorkshopCleanupAdministrationSchemaVersion),
@@ -42,6 +45,7 @@ export function CleanupReprocessAction({
   targetLabel: string;
 }>) {
   const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
   const resultMessages = Object.freeze({
   completed: translateCopy("resultmessages.thisCleanupTaskHasAlreadyCompleted"),
   already_scheduled: translateCopy("resultmessages.thisCleanupTaskHasAlreadyBeenRescheduled"),
@@ -59,6 +63,7 @@ export function CleanupReprocessAction({
   const [pending, setPending] = useState(false);
   const [committed, setCommitted] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [failure, setFailure] = useState<WorkshopMutationFailureDetails | null>(null);
 
   async function reprocess(): Promise<void> {
     if (disabled || scheduling || committed || submitting.current) return;
@@ -66,6 +71,7 @@ export function CleanupReprocessAction({
     clientRequestId.current ??= uuidV7();
     setPending(true);
     setMessage(null);
+    setFailure(null);
     try {
       const response = await sendWorkshopMutation({
         pathname,
@@ -89,7 +95,9 @@ export function CleanupReprocessAction({
       setMessage(presentWorkshopMutationFailure(
         error,
         translateCopy("cleanupreprocessaction.reprocessingWasNotRegisteredReloadTheStateAndRetry"),
+        locale,
       ));
+      setFailure(workshopMutationFailureDetails(error, 'administration_cleanup_reprocess'));
     } finally {
       submitting.current = false;
       setPending(false);
@@ -109,6 +117,7 @@ export function CleanupReprocessAction({
         {scheduling ? translateCopy("cleanupreprocessaction.scheduling") : pending ? translateCopy("scheduling2") : committed ? translateCopy("cleanupreprocessaction.registered") : translateCopy("cleanupreprocessaction.reprocess")}
       </Button>
       {message ? <p aria-live="polite" className="c-feedback-text">{message}</p> : null}
+      {failure ? <FailureDetails {...failure} /> : null}
       <HighRiskConfirmDialog
         busy={pending}
         onCloseAutoFocus={(event) => {

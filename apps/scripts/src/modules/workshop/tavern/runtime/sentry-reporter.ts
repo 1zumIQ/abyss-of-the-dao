@@ -4,7 +4,9 @@ import { readEmbedCapabilities } from '@/platform/embed';
 import type * as SentryBrowser from '@sentry/browser';
 
 import { WORKSHOP_TAVERN_RUNTIME_KEY, type WorkshopTavernRuntimeRegistration } from './contracts';
-import { readTavernWorkload } from './host-workload';
+import { z } from 'zod';
+
+import { readTavernWorkload, type TavernWorkloadFocus } from './host-workload';
 
 type SentryModule = typeof import('./daoyuan-workshop-sentry.js');
 type SentryClient = InstanceType<SentryModule['BrowserClient']>;
@@ -26,7 +28,28 @@ const bridgeKey = Symbol.for('daoyuan.workshop.tavern.sentry-reporter.v1');
 export type WorkshopTavernFailureDiagnostics = Readonly<Record<string, unknown>> & Readonly<{
   diagnostic?: WorkshopTavernFailureDiagnostic;
   partial?: boolean;
+  /** Regex IDs the failure's evidence names; always listed in the workload. */
+  focusRegexIds?: readonly string[];
 }>;
+
+// The controller is bundled separately, so its diagnostics arrive as unknown data.
+const focusInputSchema = z.object({
+  focusRegexIds: z.array(z.string().min(1).max(128)).max(16).optional(),
+  diagnostic: z.object({
+    packageId: z.string().min(1).max(256).optional(),
+    entryId: z.string().min(1).max(256).optional(),
+  }).optional(),
+});
+
+/** The failed entry and named Regex IDs, or none when the input is unusable. */
+function workloadFocus(diagnostics: unknown): TavernWorkloadFocus | undefined {
+  const parsed = focusInputSchema.safeParse(diagnostics);
+  if (!parsed.success) return undefined;
+  const regexIds = parsed.data.focusRegexIds ?? [];
+  const { packageId, entryId } = parsed.data.diagnostic ?? {};
+  const entry = packageId !== undefined && entryId !== undefined ? { packageId, entryId } : null;
+  return regexIds.length === 0 && entry === null ? undefined : { regexIds, entry };
+}
 type ReporterBridge = (operation: string, error: unknown, actionId?: string, diagnostics?: WorkshopTavernFailureDiagnostics) => void;
 let ownedBridge: ReporterBridge | null = null;
 
@@ -210,7 +233,7 @@ export function reportWorkshopTavernErrorToSentry(
   }
   if (!consentEnabled) return;
   const epoch = consentEpoch;
-  const workload = readTavernWorkload(window);
+  const workload = readTavernWorkload(window, workloadFocus(diagnostics));
 
   const capture = (): void => {
     if (!consentEnabled || consentEpoch !== epoch || configuredDsn !== dsn

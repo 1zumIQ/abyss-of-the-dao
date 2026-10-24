@@ -10,6 +10,7 @@ import {
   type LocalPreviewActualStateV1,
 } from '@/modules/local-preview/domain';
 import { RegistrySnapshotFreshnessError } from '@/modules/registry/domain';
+import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@/modules/local-preview/domain/tavern-apply-rejection';
 import { WorkshopRegistrySnapshotUnavailableError } from '@/modules/registry/client';
 import {
   createEmptyLocalPreviewProjectionV1,
@@ -44,6 +45,7 @@ import {
   WorkshopPreviewWorkerProtocolError,
   WorkshopPreviewWorkerRuntimeError,
   WorkshopPreviewImportError,
+  WorkshopTavernApplyPlanError,
 } from './errors';
 import {
   createWorkshopPreviewRegistryResourceBytesPort,
@@ -1082,6 +1084,49 @@ describe('Workshop preview client session', () => {
       unsubscribe();
     },
   );
+
+  it('keeps the rejected subject and evidence of an apply plan, and none an older reply lacked', async () => {
+    const fake = createFakeWorker();
+    const fixture = createSessionOptions(fake);
+    const session = new WorkshopPreviewSession({ ...fixture.options, lifecycleTarget: null });
+    const start = session.start();
+    await nextMicrotask();
+    fake.emit(responseFor(fake.requests[0]!));
+    await start;
+    const evidence: WorkshopTavernApplyPlanFailureEvidenceV1 = {
+      kind: 'input-unavailable',
+      missing: ['package-body-state'],
+      capture: { snapshotId: 'snapshot-test', installation: null },
+    };
+
+    const rejected = session.createTavernApplyPlan('snapshot-test').catch((error: unknown) => error);
+    await vi.waitFor(() => expect(fake.tavernApplyRequests).toHaveLength(1));
+    const request = fake.tavernApplyRequests[0]!;
+    fake.emitTavernApply({
+      source: request.source, type: 'error', requestId: request.requestId,
+      sessionRevision: request.sessionRevision, code: 'plan-invalid',
+      reason: 'package-body-state-unavailable',
+      subject: { packageId: 'dlc:daoyuan.subject', entryId: null },
+      evidence,
+    });
+    expect(await rejected).toMatchObject({
+      workerReason: 'package-body-state-unavailable',
+      subject: { packageId: 'dlc:daoyuan.subject', entryId: null },
+      evidence,
+    });
+
+    const historical = session.createTavernApplyPlan('snapshot-test').catch((error: unknown) => error);
+    await vi.waitFor(() => expect(fake.tavernApplyRequests).toHaveLength(2));
+    const second = fake.tavernApplyRequests[1]!;
+    fake.emitTavernApply({
+      source: second.source, type: 'error', requestId: second.requestId,
+      sessionRevision: second.sessionRevision, code: 'plan-invalid',
+      reason: 'preserved-regex-id-mismatch',
+    });
+    const failure = await historical;
+    expect(failure).toBeInstanceOf(WorkshopTavernApplyPlanError);
+    expect(failure).toMatchObject({ subject: null, evidence: null });
+  });
 
   it('keeps one pinned Registry proof reusable across consecutive apply plans', async () => {
     const fake = createFakeWorker();
