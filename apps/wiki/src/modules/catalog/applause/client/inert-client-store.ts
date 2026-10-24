@@ -62,6 +62,10 @@ export class InertApplauseStore implements ApplauseStorePort {
 
   subscribeQuota = (): (() => void) => NOOP;
 
+  subscribeActionFailures = (): (() => void) => NOOP;
+
+  currentWriteSequence = (): number => 0;
+
   getWeeklyRankingSnapshot = (): ApplauseWeeklyRankingSnapshot => IDLE_WEEKLY_SNAPSHOT;
 
   getRankingSnapshot = (): ApplauseRankingSnapshot => IDLE_RANKING_SNAPSHOT;
