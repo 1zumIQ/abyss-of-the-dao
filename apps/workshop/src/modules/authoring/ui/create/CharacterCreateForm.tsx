@@ -10,8 +10,7 @@ import { InputGroupInput } from '@daoyuan/ui/input-group';
 import { HelpHint } from '@/modules/shell/ui/HelpHint';
 import { useState, type FormEvent } from 'react';
 
-import { quickCharacterNameSchema, quickCharacterTitle } from '@/modules/authoring/domain/quick-character-contracts';
-import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@/modules/content/domain';
+import { QUICK_CHARACTER_NAME_MAX_LENGTH, quickCharacterNameSchema, quickCharacterTitle } from '@/modules/authoring/domain/quick-character-contracts';
 import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 
 import { createWorkshopCharacter } from '../api/create-character';
@@ -77,7 +76,7 @@ export function CharacterCreateForm() {
               autoFocus
               autoComplete="off"
               disabled={pending}
-              maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH}
+              maxLength={QUICK_CHARACTER_NAME_MAX_LENGTH}
               aria-invalid={invalid}
               aria-describedby={invalid ? 'quick-character-name-error' : undefined}
               placeholder={translateCopy("charactercreateform.enterACharacterName")}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '../workshop-content-text';
 import {
   regexEntrySchemaV1,
   worldbookEntrySchemaV1,
@@ -58,6 +59,26 @@ describe('shared Workshop content fields', () => {
     expect(regexEntrySchemaV1.parse(regex)).toEqual(regex);
     expect(regexEntrySchemaV1.safeParse({ ...regex, unknown: true }).success)
       .toBe(false);
+  });
+
+  it('admits long non-ASCII entry titles and names up to the entry text capacity', () => {
+    const prefix = '人物详情：辟易川<!--ACU_SKILL_META_START{"k":"';
+    const suffix = '"}ACU_SKILL_META_END-->';
+    const title = `${prefix}${'注'.repeat(
+      WORKSHOP_CONTENT_NAME_MAX_LENGTH - prefix.length - suffix.length,
+    )}${suffix}`;
+    expect(title).toHaveLength(WORKSHOP_CONTENT_NAME_MAX_LENGTH);
+    const extensions = worldbookExtensionsSchemaV1.shape;
+    for (const schema of [
+      worldbookEntrySchemaV1.shape.comment,
+      extensions.outlet_name,
+      extensions.group,
+      extensions.automation_id,
+      regexEntrySchemaV1.shape.scriptName,
+    ]) {
+      expect(schema.parse(title)).toBe(title);
+      expect(schema.safeParse(`${title}名`).success).toBe(false);
+    }
   });
 
   it('retains the author depth relation error at the ending depth field', () => {

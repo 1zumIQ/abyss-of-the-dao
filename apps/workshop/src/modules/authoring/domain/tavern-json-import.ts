@@ -4,6 +4,7 @@ import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 
 import {
   WorkshopBoundedJsonError,
+  WORKSHOP_IMAGE_NAME_MAX_LENGTH,
   WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS,
   decodeWorkshopBoundedJsonText,
   draftRegexEntrySchemaV1,
@@ -59,7 +60,17 @@ export type TavernJsonImportEntryCandidateV1 = z.infer<
  * cannot disagree about which candidate produces a valid Draft entry.
  */
 export function deriveTavernWorldbookImportDisplayName(comment: string): string {
-  return comment.trim();
+  const name = comment.trim();
+  if (name.length <= WORKSHOP_IMAGE_NAME_MAX_LENGTH) return name;
+  // Long memos, including extension-managed metadata, stay verbatim in the
+  // Worldbook comment; only the separate display name keeps a whole-code-point
+  // prefix that fits the entity name capacity.
+  let prefix = '';
+  for (const character of name) {
+    if (prefix.length + character.length > WORKSHOP_IMAGE_NAME_MAX_LENGTH) break;
+    prefix += character;
+  }
+  return prefix.trimEnd();
 }
 
 type TavernJsonImportFormat = 'worldbook' | 'regex-single' | 'regex-batch';
@@ -673,7 +684,15 @@ function parseWorldbookEntry(
 
   const comment = normalizeText(raw.comment, pointer(basePath, 'comment'), issues);
   const content = normalizeText(raw.content, pointer(basePath, 'content'), issues);
-  if (deriveTavernWorldbookImportDisplayName(comment) !== comment) {
+  const displayName = deriveTavernWorldbookImportDisplayName(comment);
+  if (displayName !== comment.trim()) {
+    issues.add(issue(
+      'warning',
+      'compatibility-conversion',
+      pointer(basePath, 'comment'),
+      `Workshop entry names keep the first ${WORKSHOP_IMAGE_NAME_MAX_LENGTH} characters of long Tavern memos; the original memo is preserved.`,
+    ));
+  } else if (displayName !== comment) {
     issues.add(issue(
       'warning',
       'compatibility-conversion',

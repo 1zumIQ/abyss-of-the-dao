@@ -1,5 +1,6 @@
 import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
 
+import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 import { describe, expect, it } from 'vitest';
 
@@ -84,7 +85,10 @@ describe('authoring entry rulesets', () => {
 
   it('retains shared Tavern failure identity and authoring field locations', () => {
     const entry = regexEntry();
-    entry.content.trimStrings = Array.from({ length: 257 }, (_, index) => `trim-${index}`);
+    entry.content.trimStrings = Array.from(
+      { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 },
+      (_, index) => `trim-${index}`,
+    );
     for (const ruleset of [editorEntryRuleset, tavernJsonImportEntryRuleset]) {
       const result = runRulesetSync(ruleset, entry);
       expect(result.summary).toMatchObject({ errorCount: 1, gate: 'blocked' });

@@ -5,13 +5,14 @@ import {
   workshopDymodPackageIdSchemaV1,
   workshopDymodVersionSchemaV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/identity-contracts';
+import {
+  WORKSHOP_CONTENT_LIMITS,
+  workshopContentKeywordsSchema,
+} from '@daoyuan/catalog/embed/protocol/workshop-content-text';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 export const WORKSHOP_ENTRY_INDEX_SCHEMA_VERSION = 1 as const;
-export const WORKSHOP_ENTRY_INDEX_MAX_ENTRIES = 4_096 as const;
-export const WORKSHOP_ENTRY_INDEX_MAX_PRIMARY_KEYS = 256 as const;
-export const WORKSHOP_ENTRY_INDEX_MAX_PRIMARY_KEY_LENGTH = 4_096 as const;
 const WORKSHOP_PAGE_ROOT = '/workshop' as const;
 
 const canonicalHttpOriginSchema = z.string()
@@ -39,9 +40,8 @@ export const workshopEntryIndexEntrySchemaV1 = z.object({
   entryId: workshopDymodEntryIdSchemaV1,
   kind: z.enum(['character', 'worldbook']),
   displayName: workshopDymodEntityDisplayNameSchemaV1,
-  primaryKeys: z.array(
-    z.string().max(WORKSHOP_ENTRY_INDEX_MAX_PRIMARY_KEY_LENGTH),
-  ).max(WORKSHOP_ENTRY_INDEX_MAX_PRIMARY_KEYS),
+  // Installed entries carry the same keyword constraints as their source.
+  primaryKeys: workshopContentKeywordsSchema,
 });
 
 function compareText(left: string, right: string): number {
@@ -106,7 +106,7 @@ export const workshopEntryIndexDataSchemaV1 = z.object({
   revision: z.number().int().positive().safe(),
   workshopOrigin: canonicalHttpOriginSchema,
   entries: z.array(workshopEntryIndexEntrySchemaV1)
-    .max(WORKSHOP_ENTRY_INDEX_MAX_ENTRIES),
+    .max(WORKSHOP_CONTENT_LIMITS.entries),
 }).superRefine((data, context) => {
   let previous: WorkshopEntryIndexEntryV1 | undefined;
 

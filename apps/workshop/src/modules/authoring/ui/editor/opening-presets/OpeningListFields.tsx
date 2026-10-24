@@ -1,7 +1,12 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/authoring/ui/editor/opening-presets/messages';
-import type { Companion, Fortune, Technique } from '@daoyuan/catalog/opening/contracts';
+import {
+  OPENING_NAME_MAX_LENGTH,
+  type Companion,
+  type Fortune,
+  type Technique,
+} from '@daoyuan/catalog/opening/contracts';
 import { Button } from '@daoyuan/ui/button';
 import { Checkbox } from '@daoyuan/ui/checkbox';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
@@ -81,7 +86,7 @@ export function OpeningFortuneFields({ value, disabled, idPrefix, onChange }: Re
               onDelete={() => onChange(value.filter((_, itemIndex) => itemIndex !== index))}
             />
           </div>
-          <OpeningTextField id={`${idPrefix}-${index}-name`} label={translateCopy("openingfortunefields.fortuneName", { value1: String(index + 1) })} maxLength={128} value={item.name} disabled={disabled} onChange={(name) => onChange(value.map((candidate, itemIndex) => itemIndex === index ? { ...candidate, name: name ?? '' } : candidate))} />
+          <OpeningTextField id={`${idPrefix}-${index}-name`} label={translateCopy("openingfortunefields.fortuneName", { value1: String(index + 1) })} maxLength={OPENING_NAME_MAX_LENGTH} value={item.name} disabled={disabled} onChange={(name) => onChange(value.map((candidate, itemIndex) => itemIndex === index ? { ...candidate, name: name ?? '' } : candidate))} />
           <OpeningTextField id={`${idPrefix}-${index}-description`} label={translateCopy("openingfortunefields.fortuneEffect", { value1: String(index + 1) })} value={item.description} paragraph disabled={disabled} onChange={(description) => onChange(value.map((candidate, itemIndex) => itemIndex === index ? { ...candidate, description: description ?? '' } : candidate))} />
         </section>
       ))}
@@ -118,7 +123,7 @@ export function OpeningTechniqueFields({ value, disabled, idPrefix, onChange }: 
             />
           </div>
           <div className="c-opening-fields">
-            <OpeningTextField id={`${idPrefix}-${index}-name`} label={translateCopy("openingtechniquefields.techniqueName", { value1: String(index + 1) })} maxLength={128} value={item.name} disabled={disabled} onChange={(name) => update(index, { name: name ?? '' })} />
+            <OpeningTextField id={`${idPrefix}-${index}-name`} label={translateCopy("openingtechniquefields.techniqueName", { value1: String(index + 1) })} maxLength={OPENING_NAME_MAX_LENGTH} value={item.name} disabled={disabled} onChange={(name) => update(index, { name: name ?? '' })} />
             <OpeningTextField id={`${idPrefix}-${index}-type`} label={translateCopy("openingtechniquefields.techniqueType", { value1: String(index + 1) })} value={item.type} optional disabled={disabled} onChange={(type) => update(index, type === undefined ? {} : { type }, type === undefined ? 'type' : undefined)} />
             <OpeningTextField id={`${idPrefix}-${index}-realm`} label={translateCopy("openingtechniquefields.techniqueRealm", { value1: String(index + 1) })} value={item.realm} optional disabled={disabled} onChange={(realm) => update(index, realm === undefined ? {} : { realm }, realm === undefined ? 'realm' : undefined)} />
             <Field>

@@ -1,4 +1,5 @@
 import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/catalog/opening/contracts';
+import { workshopEntryLabelSchema } from '@daoyuan/catalog/embed/protocol/workshop-content-text';
 import {
   workshopModalAssetCodecV4,
 } from '@daoyuan/catalog/modal/asset';
@@ -142,7 +143,7 @@ function addBoundedProjectionIssues(
  * meaningful titles. Published Index bytes remain unchanged.
  */
 const consumerReleaseEntryItemSchemaV1 = publicReleaseEntrySchemaV1.extend({
-  label: labelSchema.max(256),
+  label: workshopEntryLabelSchema,
 });
 
 function releaseEntryLabel(entry: ReleaseDocumentWire['entries'][string]): string {

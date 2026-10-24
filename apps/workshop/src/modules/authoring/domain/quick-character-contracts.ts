@@ -1,13 +1,20 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
+import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@/modules/content/domain';
 import { characterAuthoringNameSchema } from '@/modules/content/domain/character-name';
 import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@/modules/content/domain/primitives';
 
 const QUICK_CHARACTER_TITLE_PREFIX = 'MOD: ';
 
-export const quickCharacterNameSchema = characterAuthoringNameSchema.max(
+/** The name must fit both the entity name and the derived package title. */
+export const QUICK_CHARACTER_NAME_MAX_LENGTH = Math.min(
+  WORKSHOP_IMAGE_NAME_MAX_LENGTH,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH - QUICK_CHARACTER_TITLE_PREFIX.length,
+);
+
+export const quickCharacterNameSchema = characterAuthoringNameSchema.max(
+  QUICK_CHARACTER_NAME_MAX_LENGTH,
 );
 
 export const createQuickCharacterCommandSchemaV1 = createEnvelopeSchema(1, z.object({

@@ -1,12 +1,16 @@
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 import { contentPresentationMessages } from './presentation-messages';
 
-import type { CompanionFields, ProtagonistFields } from '@daoyuan/catalog/opening/contracts';
+import {
+  OPENING_NAME_MAX_LENGTH,
+  type CompanionFields,
+  type ProtagonistFields,
+} from '@daoyuan/catalog/opening/contracts';
 
 export const OPENING_MODE_LABELS = { simple: 'Simple', normal: 'Normal', hard: 'Hard' } as const;
 
 const PROTAGONIST_FIELDS = [
-  { key: 'name', label: 'Name', maxLength: 128 },
+  { key: 'name', label: 'Name', maxLength: OPENING_NAME_MAX_LENGTH },
   { key: 'gender', label: 'Gender' },
   { key: 'race', label: 'Race' },
   { key: 'realm', label: 'Realm' },
@@ -16,7 +20,7 @@ const PROTAGONIST_FIELDS = [
 ] as const satisfies readonly TextFieldDefinition<keyof ProtagonistFields>[];
 
 const COMPANION_FIELDS = [
-  { key: 'name', label: 'Name', maxLength: 128 },
+  { key: 'name', label: 'Name', maxLength: OPENING_NAME_MAX_LENGTH },
   { key: 'gender', label: 'Gender' },
   { key: 'race', label: 'Race' },
   { key: 'realm', label: 'Realm' },

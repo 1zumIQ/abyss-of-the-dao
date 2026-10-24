@@ -6,7 +6,8 @@ import {
 } from '@daoyuan/catalog/images';
 import { worldbookEntrySchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/content-schemas';
 import { z } from 'zod';
-import { assetIdSchema, labelSchema } from './primitives';
+import { assetIdSchema } from './primitives';
+import { workshopDymodEntityDisplayNameSchemaV1 as worldbookEntityDisplayNameSchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/identity-contracts';
 
 export {
   worldbookExtensionsSchemaV1,
@@ -43,8 +44,7 @@ const sourceImageSchemaV1 = z.strictObject({
   comment: imageCommentSchema.optional(),
 });
 
-export const worldbookEntityDisplayNameSchemaV1 = labelSchema
-  .max(IMAGE_NAME_MAX_LENGTH);
+export { worldbookEntityDisplayNameSchemaV1 };
 export {
   IMAGE_COMMENT_MAX_LENGTH as WORKSHOP_IMAGE_COMMENT_MAX_LENGTH,
   IMAGE_NAME_MAX_LENGTH as WORKSHOP_IMAGE_NAME_MAX_LENGTH,
