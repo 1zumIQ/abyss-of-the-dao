@@ -267,3 +267,26 @@ export function workshopTavernApplyPlanErrorCodeV1(
 ): string {
   return `WORKSHOP_TAVERN_APPLY_PLAN_${reason.toUpperCase().replaceAll('-', '_')}`;
 }
+
+/**
+ * Rejections caused by release evidence or body state the Worker had not yet
+ * loaded. A new check can load it; every other rejection describes the
+ * captured Tavern state, so only reading the character again can change it.
+ */
+const workshopTavernApplyRecheckReasonsV1: ReadonlySet<WorkshopTavernApplyPlanFailureReasonV1> = new Set([
+  'target-release-evidence-incomplete',
+  'package-body-state-unavailable',
+  'retained-package-evidence-unavailable',
+  'release-evidence-unavailable',
+  'release-document-unavailable',
+  'source-evidence-unavailable',
+  'unmanaged-source-evidence-missing',
+  'unrecorded-regex-evidence-missing',
+]);
+
+/** The supported next action after a plan rejection; nothing was written to Tavern. */
+export function workshopTavernApplyPlanRecoveryV1(
+  reason: WorkshopTavernApplyPlanFailureReasonV1,
+): 'recheck' | 'reread' {
+  return workshopTavernApplyRecheckReasonsV1.has(reason) ? 'recheck' : 'reread';
+}
