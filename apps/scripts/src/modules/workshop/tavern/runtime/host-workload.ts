@@ -6,6 +6,24 @@ type WorkloadItem = Readonly<{
   contentChars: number;
 }>;
 
+/**
+ * The failed subject and the Regex IDs its evidence names. Matching Regexes
+ * are always listed, whatever their size, so the general five-largest sample
+ * cannot hide them.
+ */
+export type TavernWorkloadFocus = Readonly<{
+  regexIds: readonly string[];
+  entry: Readonly<{ packageId: string; entryId: string }> | null;
+}>;
+
+type FocusedItem = WorkloadItem & Readonly<{
+  /** 1-based position in its source list. */
+  position: number;
+  matchedBy: 'regex-id' | 'entry-marker' | 'regex-id-and-entry-marker';
+}>;
+
+const FOCUSED_ITEM_LIMIT = 16;
+
 function record(value: unknown): RecordValue | undefined {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
     ? value as RecordValue
@@ -29,10 +47,25 @@ function both(left: boolean | null, right: boolean | null): boolean | null {
 }
 
 /** Only counts and five largest identities leave the host; source text is never copied. */
+function focusMatch(
+  focus: TavernWorkloadFocus | undefined,
+  id: unknown,
+  name: unknown,
+): FocusedItem['matchedBy'] | null {
+  if (focus === undefined) return null;
+  const byId = typeof id === 'string' && focus.regexIds.includes(id);
+  // A Workshop marker ends with its entry and names its package before '#'.
+  const byMarker = focus.entry !== null && typeof name === 'string'
+    && name.endsWith(`[${focus.entry.entryId}]`)
+    && name.includes(`[${focus.entry.packageId}#`);
+  return byId && byMarker ? 'regex-id-and-entry-marker' : byId ? 'regex-id' : byMarker ? 'entry-marker' : null;
+}
+
 function summarize(
   input: unknown,
   kind: 'regex' | 'script',
   scopeEnabled: boolean | null,
+  focus?: TavernWorkloadFocus,
 ) {
   if (!Array.isArray(input)) return null;
   let count = 0;
@@ -41,6 +74,8 @@ function summarize(
   let invalidItems = 0;
   let folderCount = 0;
   const largest: WorkloadItem[] = [];
+  const focused: FocusedItem[] = [];
+  let focusedCount = 0;
   const add = (value: unknown, folderEnabled = true): void => {
     const item = record(value);
     if (item === undefined || (kind === 'script' && item.type !== 'script')) {
@@ -55,12 +90,18 @@ function summarize(
       : (typeof item.findRegex === 'string' ? item.findRegex.length : 0)
         + (typeof item.replaceString === 'string' ? item.replaceString.length : 0);
     contentChars += size;
-    largest.push({
+    const summary = {
       id: label(item.id),
       name: label(kind === 'regex' ? item.scriptName : item.name),
       enabled,
       contentChars: size,
-    });
+    };
+    const matchedBy = kind === 'regex' ? focusMatch(focus, item.id, item.scriptName) : null;
+    if (matchedBy !== null) {
+      focusedCount += 1;
+      if (focused.length < FOCUSED_ITEM_LIMIT) focused.push({ ...summary, position: count, matchedBy });
+    }
+    largest.push(summary);
     largest.sort((left, right) => right.contentChars - left.contentChars);
     if (largest.length > 5) largest.pop();
   };
@@ -82,6 +123,9 @@ function summarize(
     ...(kind === 'script' ? { folderCount } : {}),
     largest,
     omittedItems: count - largest.length,
+    ...(focus === undefined || kind !== 'regex'
+      ? {}
+      : { focused, omittedFocusedItems: focusedCount - focused.length }),
   };
 }
 
@@ -90,7 +134,7 @@ function summarize(
  * helper's getScriptTrees: it deep-clones all script source and variable data.
  * A null source means unavailable, while an empty available list has count 0.
  */
-function captureTavernWorkload(sourceWindow: Window) {
+function captureTavernWorkload(sourceWindow: Window, focus?: TavernWorkloadFocus) {
   const tavern = record((sourceWindow as Window & { SillyTavern?: unknown }).SillyTavern);
   const context = typeof tavern?.getContext === 'function'
     ? record((tavern.getContext as () => unknown).call(tavern)) : undefined;
@@ -136,14 +180,14 @@ function captureTavernWorkload(sourceWindow: Window) {
     const normalized = record(Array.isArray(value) ? Object.fromEntries(value) : value);
     return normalized === undefined ? undefined : normalized.scripts ?? [];
   });
-  return {
+  const workload = {
     source: 'host-memory',
     chatMessageCount: Array.isArray(context.chat) ? context.chat.length : null,
     regex: {
-      global: read(() => summarize(settings === undefined ? undefined : settings.regex ?? [], 'regex', regexEnabled)),
+      global: read(() => summarize(settings === undefined ? undefined : settings.regex ?? [], 'regex', regexEnabled, focus)),
       character: read(() => summarize(characterData === undefined ? undefined : extensions?.regex_scripts ?? [], 'regex',
-        both(regexEnabled, included(settings?.character_allowed_regex, character?.avatar)))),
-      preset: read(() => summarize(presetField('regex_scripts'), 'regex', both(regexEnabled, presetRegexAllowed))),
+        both(regexEnabled, included(settings?.character_allowed_regex, character?.avatar)), focus)),
+      preset: read(() => summarize(presetField('regex_scripts'), 'regex', both(regexEnabled, presetRegexAllowed), focus)),
     },
     scripts: {
       // The current helper schema defaults an absent script section/list to
@@ -157,8 +201,21 @@ function captureTavernWorkload(sourceWindow: Window) {
         preset == null ? null : included(scriptEnabled?.presets, preset.name))),
     },
   };
+  if (focus === undefined) return workload;
+  const found = new Set(Object.values(workload.regex).flatMap((source) => (
+    source?.focused?.map(({ id }) => id) ?? []
+  )));
+  return {
+    ...workload,
+    focus: {
+      regexIds: focus.regexIds,
+      entry: focus.entry,
+      // Absent from every readable scope: unavailable scopes stay null above.
+      regexIdsNotFound: focus.regexIds.filter((id) => !found.has(id)),
+    },
+  };
 }
 
-export function readTavernWorkload(sourceWindow: Window) {
-  return read(() => captureTavernWorkload(sourceWindow));
+export function readTavernWorkload(sourceWindow: Window, focus?: TavernWorkloadFocus) {
+  return read(() => captureTavernWorkload(sourceWindow, focus));
 }
