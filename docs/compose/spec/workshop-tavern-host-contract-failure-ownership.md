@@ -17,3 +17,9 @@ On failure, invalidate only a baseline still holding that plan's source snapshot
 ## Verification boundary
 
 Use the real void success shape, strict persistence failures and Provider/Picker observable behavior. Partial apply must show host write/readback diagnostics and never claim an uncommitted engine failure. Preserve exactly-once reporting, historical schemas and durable rules; this behavior does not change protocol versions.
+
+## Worldbook mutation reads
+
+Worldbook mutation reads stay uncached HTTP reads. Helper/host Worldbook caches and name lists describe only this tab, and `saveWorldInfo` updates its cache before the debounced HTTP save, so they cannot prove a write precondition or persistence; they remain valid for UI refresh and non-durable observation. The `worldinfo_updated` event only selects the committed data that the persisted readback must equal.
+
+The owner's last pre-write check always reloads the `/api/settings/get` name index, so a target that disappeared, appeared or became ambiguous after the adapter snapshot is rejected before the write. Durable confirmation follows a check that already consulted the index in the same operation and only proves that the saved file holds the committed data. SillyTavern answers `/api/worldinfo/get` for a missing file with `{ entries: {} }`, so content equal to anything else proves the file exists; confirmation rereads only that content and reloads the index only when comparing with the placeholder. An index change after the write is left to final verification, whose full capture rejects an ambiguous target. Managed replacement drops from 3 settings + 3 Worldbook reads to 2 + 3, creation from 3 + 1 to 2 + 1, and an enabled-state change from 2 + 2 to 1 + 2. A replacement rejected at the owner's last check still reads 2 + 2.

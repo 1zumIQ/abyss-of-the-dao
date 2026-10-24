@@ -604,6 +604,25 @@ async function readWorkshopWorldbookState(
   };
 }
 
+/**
+ * Rereads a Worldbook whose settings index entry this operation already proved.
+ * SillyTavern answers a missing file with `{ entries: {} }`, so content equal
+ * to any other value also proves that the file still exists; only a
+ * comparison with that placeholder reloads the settings index.
+ */
+async function rereadWorkshopWorldbook(
+  store: PersistedWorldbookStore,
+  worldbookName: string,
+  expected: unknown,
+): Promise<unknown> {
+  persistedWorldbookNameSchema.parse(worldbookName);
+  if (!sameHostValue(expected, { entries: {} })) {
+    return store.read(worldbookName);
+  }
+  const state = await readWorkshopWorldbookState(store, worldbookName);
+  return state.status === 'present' ? state.raw : undefined;
+}
+
 async function readWorkshopWorldbookSnapshot(
   sourceWindow: Window,
   store: PersistedWorldbookStore,
@@ -871,19 +890,17 @@ async function withDurableWorldbookConfirmation<T>(
       commitStarted = true;
     });
     const committedData = await committed;
-    let persistedState: WorkshopWorldbookState;
+    let persisted: unknown;
     try {
-      persistedState = await readWorkshopWorldbookState(store, worldbookName);
+      // Every caller checks this name in the settings index before committing.
+      persisted = await rereadWorkshopWorldbook(store, worldbookName, committedData);
     } catch (error) {
       throw new Error(
         'SillyTavern Worldbook persistence read failed',
         { cause: error },
       );
     }
-    if (
-      persistedState.status !== 'present'
-      || !sameHostValue(persistedState.raw, committedData)
-    ) {
+    if (!sameHostValue(persisted, committedData)) {
       throw new Error('SillyTavern Worldbook persistence mismatch');
     }
     return result;
@@ -939,6 +956,8 @@ function durableWorldbookWriter(
         }
       },
       async (beginCommit) => {
+        // The last pre-write check reloads the index: a target that became
+        // ambiguous after the adapter snapshot must not be written.
         let state: WorkshopWorldbookState;
         try {
           state = await readWorkshopWorldbookState(
