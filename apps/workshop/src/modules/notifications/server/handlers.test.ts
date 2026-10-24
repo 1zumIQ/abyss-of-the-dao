@@ -105,10 +105,16 @@ describe('notification administration HTTP boundary', () => {
       expect.objectContaining({
         boundary: 'http', subsystem: 'administration', operation: 'notifications_create',
         method: 'POST', httpStatus: 503, httpCode: 'UNAVAILABLE',
-        error: { kind: 'NotificationStorageError', classification: 'provider_transient', retryable: true },
+        // The RPC was sent: a lost or failed answer does not prove that nothing was written.
+        workItemId: id, outcome: 'unknown',
+        error: {
+          kind: 'NotificationStorageError', classification: 'provider_transient', retryable: true,
+          phase: 'notification_rpc',
+        },
       }),
       expect.objectContaining({
         operation: 'notifications_remove', httpCode: 'DISCOVERY_UPDATE_FAILED',
+        workItemId: id, outcome: 'unknown',
         error: { kind: 'NotificationStorageResult', code: 'DISCOVERY_UPDATE_FAILED' },
       }),
     ]);
@@ -122,5 +128,47 @@ describe('notification administration HTTP boundary', () => {
       },
     });
     expect(await failed.text()).not.toContain('123456789012345678');
+  });
+  it('separates an unreadable peer result and pre-RPC failures in their reports', async () => {
+    const reports: SanitizedWorkshopFailure[] = [];
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    configureWorkshopServerObservability();
+    installWorkshopFailureReporter((error, context) => {
+      const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+      if (report) reports.push(report);
+      return report;
+    });
+    const accessFailure = new Error('Access store unavailable');
+    const { handlers, backend } = setup({
+      requireAccess: vi.fn()
+        .mockRejectedValueOnce(accessFailure)
+        .mockResolvedValue(undefined),
+    });
+
+    expect((await handlers.create(createRequest())).status).toBe(503);
+    expect(backend.create).not.toHaveBeenCalled();
+    // A newer or older peer answered with a shape this build cannot decode.
+    backend.remove.mockResolvedValueOnce({ schemaVersion: 99, data: {} });
+    expect((await handlers.remove(deleteRequest(), id)).status).toBe(503);
+    backend.get.mockRejectedValueOnce(new Error('Actor unavailable'));
+    expect((await handlers.get(new Request(`https://example.com/workshop/api/admin/notifications/${id}`), id)).status).toBe(503);
+
+    expect(reports).toEqual([
+      expect.objectContaining({
+        operation: 'notifications_create', outcome: 'not_submitted',
+        error: expect.objectContaining({ phase: 'notification_access' }),
+      }),
+      expect.objectContaining({
+        operation: 'notifications_remove', workItemId: id, outcome: 'unknown',
+        error: expect.objectContaining({ phase: 'notification_result_decode', classification: 'schema_validation' }),
+      }),
+      expect.objectContaining({
+        operation: 'notifications_get', workItemId: id,
+        error: expect.objectContaining({ phase: 'notification_rpc' }),
+      }),
+    ]);
+    expect(reports[0]).not.toHaveProperty('workItemId');
+    // Reads change nothing, so they carry no write outcome.
+    expect(reports[2]).not.toHaveProperty('outcome');
   });
 });
