@@ -1349,6 +1349,30 @@ describe('Workshop Tavern ownership discovery from the host cache', () => {
     }
   });
 
+  it('names a stalled host-cache load in the timeout timing', async () => {
+    vi.useFakeTimers();
+    try {
+      const tavern = createTavern({ beforeResponse: async (pathname, body) => {
+        if (pathname === '/api/worldinfo/get' && body.name === otherName) await never();
+      } });
+      addBook(tavern, otherName, installationBook(otherInstallation, 'other.png'), null);
+      const expired = scan(tavern, 'session').catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(30_000);
+      const error = await expired as { cause?: Record<string, unknown> };
+      expect(error.cause).toMatchObject({
+        reason: 'host-operation-timeout',
+        reads: {
+          requests: expect.arrayContaining([
+            expect.objectContaining({ endpoint: 'worldbook', phase: 'awaiting-response', elapsedMs: 30_000 }),
+          ]),
+        },
+      });
+      expect(JSON.stringify(error.cause?.reads)).not.toContain(otherName);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reads candidates from persistence when the host cache API is unavailable', async () => {
     const tavern = createTavern({ hostCacheAvailable: false });
     addBook(tavern, otherName, installationBook(otherInstallation, 'other.png'));
