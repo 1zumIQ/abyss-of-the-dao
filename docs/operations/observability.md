@@ -266,7 +266,21 @@ as proof that the host has no extensions or runtime. Both events keep the same
 Selected-detail Worker replies preserve the originating Error through structured
 clone. Tavern apply-planning replies use current-only v2 within the same build/session;
 the Error stays in the private Worker reply and is never sent in a Tavern apply
-plan. The browser maps it to the displayed failure through `cause`. Wiki framework
+plan. The browser maps it to the displayed failure through `cause`. Structured
+clone keeps only an Error's name, message, stack and cause, so a plan-invalid
+reply also carries the rejected package/entry `subject` and bounded `evidence` as
+explicit fields. `WorkshopTavernApplyPlanError` holds them as its own properties,
+so the event's error context, the action notice and the copied report show the
+same reason, subject and evidence. Regex identity evidence names the check, the
+Installation Ledger's recorded ID, the signed release's preferred ID, every
+captured candidate with its position and Workshop claims, and where else the
+recorded ID appears by scope, with omitted counts. It compares a single
+candidate's body with the signed body field by field and never by length.
+Inventory evidence lists missing, unexpected and duplicated entry IDs; inputs
+that were never obtained are named as unavailable, not empty. Evidence stays
+within 8 observations and 16 entry IDs per list, and IDs are cut at 128
+characters. Evidence that fails its schema is left out of the reply, so the
+rejection still arrives. Wiki framework
 request errors produce the same original exception in Workers Logs and Sentry,
 with the route pattern and method as context. Every Wiki server failure also
 carries one `failureId` in its log and the matching `wiki.failure_id` Sentry tag,
