@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ZodError } from 'zod';
+import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '../workshop-content-text';
+import {
+  regexEntrySchemaV1,
+  worldbookEntrySchemaV1,
+} from '../workshop-dymod/content-schemas';
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
@@ -136,8 +141,27 @@ describe('Tavern observation capacity', () => {
       .toEqual(projectWorkshopTavernWorldbookObservableV2(worldbookEntry()));
   });
 
-  it('rejects observed names above the name limit', () => {
-    const tooLong = 'x'.repeat(WORKSHOP_TAVERN_READ_LIMITS.name + 1);
+  it('preserves authored boundary names through Tavern writes and observations', () => {
+    const name = '名'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH);
+    const worldbook = workshopTavernWorldbookEntrySchemaV2.parse({
+      ...worldbookEntry(), name: worldbookEntrySchemaV1.shape.comment.parse(name),
+    });
+    const writtenRegex = workshopTavernRegexSchemaV2.parse({
+      ...regex(), scriptName: regexEntrySchemaV1.shape.scriptName.parse(name),
+    });
+
+    expect(workshopTavernObservedWorldbookEntrySchemaV2.parse(worldbook).name).toBe(name);
+    expect(workshopTavernObservedRegexSchemaV1.parse(writtenRegex).scriptName).toBe(name);
+  });
+
+  it('rejects authored, written and observed names above their shared limit', () => {
+    const tooLong = 'x'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH + 1);
+    expect(worldbookEntrySchemaV1.shape.comment.safeParse(tooLong).success).toBe(false);
+    expect(regexEntrySchemaV1.shape.scriptName.safeParse(tooLong).success).toBe(false);
+    expect(workshopTavernWorldbookEntrySchemaV2.safeParse({ ...worldbookEntry(),
+      name: tooLong }).success).toBe(false);
+    expect(workshopTavernRegexSchemaV2.safeParse({ ...regex(),
+      scriptName: tooLong }).success).toBe(false);
     expect(workshopTavernObservedWorldbookEntrySchemaV2.safeParse({ ...worldbookEntry(),
       name: tooLong }).success).toBe(false);
     expect(workshopTavernObservedRegexSchemaV1.safeParse({ ...regex(),

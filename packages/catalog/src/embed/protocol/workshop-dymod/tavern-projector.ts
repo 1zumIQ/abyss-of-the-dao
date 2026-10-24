@@ -2,6 +2,7 @@ import { defineRule, defineRuleset, runRulesetSync } from '@daoyuan/rule-engine/
 import type { z } from 'zod';
 
 import {
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernRegexSchemaV1,
   workshopTavernRegexSchemaV2,
   workshopTavernWorldbookEntrySchemaV1,
@@ -334,13 +335,13 @@ function worldbookProjectionFindings(
   if (primary) findings.push(finding(
     'worldbook_primary_keywords_out_of_range',
     sourceListPath('keys', primary, 2),
-    'Worldbook primary keywords are limited to 256 items and 4096 characters per item.',
+    `Worldbook primary keywords are limited to ${WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords} items and ${WORKSHOP_TAVERN_PROTOCOL_LIMITS.keyword} characters per item.`,
   ));
   const secondary = issueAt(issues, 'strategy', 'keysSecondary', 'keys');
   if (secondary) findings.push(finding(
     'worldbook_secondary_keywords_out_of_range',
     sourceListPath('secondary_keys', secondary, 3),
-    'Worldbook secondary keywords are limited to 256 items and 4096 characters per item.',
+    `Worldbook secondary keywords are limited to ${WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords} items and ${WORKSHOP_TAVERN_PROTOCOL_LIMITS.keyword} characters per item.`,
   ));
   if (findings.length === 0) findings.push(finding(
     'worldbook_projection_incompatible',
@@ -357,7 +358,7 @@ function regexProjectionFindings(
   if (trimStrings) return Object.freeze([finding(
     'regex_trim_strings_out_of_range',
     sourceListPath('trimStrings', trimStrings, 1),
-    'Regex trimStrings are limited to 256 items and 4096 characters per item.',
+    `Regex trimStrings are limited to ${WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords} items and ${WORKSHOP_TAVERN_PROTOCOL_LIMITS.keyword} characters per item.`,
   )]);
   return Object.freeze([finding(
     'regex_projection_incompatible',

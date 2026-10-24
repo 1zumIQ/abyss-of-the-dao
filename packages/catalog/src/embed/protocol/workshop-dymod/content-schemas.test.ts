@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '../workshop-content-text';
 import {
-  WORKSHOP_DYMOD_ENTRY_TEXT_MAX_LENGTH,
   regexEntrySchemaV1,
   worldbookEntrySchemaV1,
   worldbookExtensionsSchemaV1,
@@ -65,9 +65,9 @@ describe('shared Workshop content fields', () => {
     const prefix = '人物详情：辟易川<!--ACU_SKILL_META_START{"k":"';
     const suffix = '"}ACU_SKILL_META_END-->';
     const title = `${prefix}${'注'.repeat(
-      WORKSHOP_DYMOD_ENTRY_TEXT_MAX_LENGTH - prefix.length - suffix.length,
+      WORKSHOP_CONTENT_NAME_MAX_LENGTH - prefix.length - suffix.length,
     )}${suffix}`;
-    expect(title).toHaveLength(WORKSHOP_DYMOD_ENTRY_TEXT_MAX_LENGTH);
+    expect(title).toHaveLength(WORKSHOP_CONTENT_NAME_MAX_LENGTH);
     const extensions = worldbookExtensionsSchemaV1.shape;
     for (const schema of [
       worldbookEntrySchemaV1.shape.comment,

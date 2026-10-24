@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { workshopContentNameSchema } from '@daoyuan/catalog/embed/protocol/workshop-content-text';
 
 import {
   localPreviewPackageContentEntryDetailSchemaV1,
@@ -44,7 +45,7 @@ const interactionContentStatusSchema = z.enum([
 const localPreviewInteractionEntrySchemaV1 = z.object({
   entryId: interactionOwnerIdSchema,
   /** Display title from the original PackageRelease comment or scriptName, or null if unavailable. */
-  title: z.string().min(1).max(512).nullable(),
+  title: workshopContentNameSchema.min(1).nullable(),
   kind: interactionEntryKindSchema,
   enabled: z.object({
     installed: z.boolean().nullable(),
