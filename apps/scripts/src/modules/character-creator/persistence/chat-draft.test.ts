@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { createOpeningDraft } from '@daoyuan/catalog/opening/rules';
 import { getOpeningCardIdentity, validateOpeningRandomState } from '@daoyuan/catalog-data/opening';
 import { decodeFrozenBytes, safeDecodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
-import { createOpeningDraftStore, openingDraftKey } from './chat-draft';
+import { OpeningStorageError, createOpeningDraftStore, openingDraftKey } from './chat-draft';
 import { decodeOpeningPresetImport, readLegacyOpeningPresets } from './legacy-presets';
 import { openingChatDraftCodec, openingOwnershipCodec } from './contracts';
 import rawPendingV52 from './fixtures/chat-draft-v1-pending-5.2.0.json';
@@ -211,5 +211,61 @@ describe('shipped opening ownership bytes', () => {
       openingOwnershipCodec,
       frozenShippedOwnershipEnvelope.replace('"schemaVersion":1', '"schemaVersion":2'),
     ).success).toBe(false);
+  });
+});
+
+describe('draft storage failure evidence', () => {
+  const draft = () => ({ values: createOpeningDraft(), step: 1, pending: null });
+  function caught(action: () => unknown): OpeningStorageError {
+    try { action(); } catch (error) { if (error instanceof OpeningStorageError) return error; throw error; }
+    throw new Error('Expected a storage failure.');
+  }
+  it('keeps the browser exception when storage cannot be read or reset', () => {
+    const denied = new DOMException('Access denied', 'SecurityError');
+    const storage = { ...localStorage, getItem: () => { throw denied; }, removeItem: () => { throw denied; } } as unknown as Storage;
+    const store = createOpeningDraftStore(storage, target);
+    expect(caught(() => store.load())).toMatchObject({ code: 'unavailable', cause: denied });
+    expect(caught(() => store.save(draft()))).toMatchObject({ code: 'unavailable' });
+    expect(caught(() => store.reset())).toMatchObject({ code: 'unavailable', cause: denied });
+  });
+  it('keeps the parse and schema causes of unreadable drafts and cites them when saving', () => {
+    localStorage.setItem(openingDraftKey(target), '{not json');
+    const store = createOpeningDraftStore(localStorage, target);
+    const corrupt = caught(() => store.load());
+    expect(corrupt).toMatchObject({ code: 'corrupt' });
+    expect(corrupt.cause).toBeInstanceOf(SyntaxError);
+    expect(caught(() => store.save(draft()))).toMatchObject({ code: 'corrupt', cause: corrupt });
+    expect(store.raw()).toBe('{not json');
+
+    localStorage.setItem(openingDraftKey(target), JSON.stringify({ schemaVersion: 4, data: {} }));
+    const future = caught(() => store.load());
+    expect(future).toMatchObject({ code: 'future' });
+    expect(future.cause).toMatchObject({ name: 'ZodError' });
+    expect(caught(() => store.save(draft()))).toMatchObject({ code: 'future', cause: future });
+  });
+  it('reports an accepted write without a matching readback as unconfirmed, not as unsaved', () => {
+    const values = new Map<string, string>();
+    const storage = {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => { values.set(key, `${value} `); },
+      removeItem: (key: string) => { values.delete(key); },
+    } as unknown as Storage;
+    const store = createOpeningDraftStore(storage, target);
+    store.load();
+    const unconfirmed = caught(() => store.save(draft()));
+    expect(unconfirmed).toMatchObject({ code: 'unconfirmed' });
+    expect(String((unconfirmed.cause as Error).message)).toMatch(/readback mismatch/i);
+    // The unknown write is never treated as the observed state.
+    expect(caught(() => store.save(draft()))).toMatchObject({ code: 'conflict' });
+  });
+  it('keeps quota failures distinct from unavailable storage', () => {
+    const full = new DOMException('Full', 'QuotaExceededError');
+    const storage = { getItem: () => null, setItem: () => { throw full; }, removeItem: () => undefined } as unknown as Storage;
+    const store = createOpeningDraftStore(storage, target);
+    expect(caught(() => store.save(draft()))).toMatchObject({ code: 'quota', cause: full });
+  });
+  it('distinguishes a newer preset file from an unrecognized one', () => {
+    expect(() => decodeOpeningPresetImport('{"schemaVersion":2,"data":{}}')).toThrow('newer version');
+    expect(() => decodeOpeningPresetImport('{"schemaVersion":"1","data":{}}')).toThrow('Unrecognized preset file version');
   });
 });
