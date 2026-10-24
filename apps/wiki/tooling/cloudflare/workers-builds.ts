@@ -1,10 +1,11 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
 import {
   parseCloudflareDeployedVersion,
@@ -188,30 +189,6 @@ export function resolveWikiWorkersBuildArtifactPath(
   return absolutePath;
 }
 
-async function runCommand(
-  command: string,
-  arguments_: readonly string[],
-  cwd: string,
-  environment: NodeJS.ProcessEnv,
-): Promise<void> {
-  await new Promise<void>((resolvePromise, reject) => {
-    const child = spawn(command, [...arguments_], {
-      cwd,
-      env: environment,
-      stdio: 'inherit',
-    });
-    child.once('error', reject);
-    child.once('exit', (code, signal) => {
-      if (code === 0) resolvePromise();
-      else reject(new Error(
-        signal
-          ? `Wiki Workers Build terminated by ${signal}`
-          : `Wiki Workers Build failed with exit code ${code ?? 'unknown'}`,
-      ));
-    });
-  });
-}
-
 async function prepare(
   input: WorkersBuildInput,
   environment: NodeJS.ProcessEnv,
@@ -225,8 +202,7 @@ async function prepare(
   await runCommand(
     resolve(monorepoRoot, 'node_modules/.bin/turbo'),
     wikiWorkersBuildCheckArguments(),
-    monorepoRoot,
-    environment,
+    { cwd: monorepoRoot, environment },
   );
   await runWikiBuild(environment);
   await assertWikiWorkersBuildArtifact(target);
@@ -368,14 +344,16 @@ async function publish(
     runWrangler: (outputPath) => runCommand(
       resolve(projectRoot, 'node_modules/.bin/wrangler'),
       wikiWorkersDeployArguments(action),
-      projectRoot,
-      Object.assign({ ...process.env }, {
-        CLOUDFLARE_ENV: '',
-        CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
-        CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
-        WRANGLER_LOG: 'error',
-        ...(outputPath === undefined ? {} : { WRANGLER_OUTPUT_FILE_PATH: outputPath }),
-      }),
+      {
+        cwd: projectRoot,
+        environment: Object.assign({ ...process.env }, {
+          CLOUDFLARE_ENV: '',
+          CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+          CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
+          WRANGLER_LOG: 'error',
+          ...(outputPath === undefined ? {} : { WRANGLER_OUTPUT_FILE_PATH: outputPath }),
+        }),
+      },
     ),
     readWranglerOutput: (path) => readFile(path, 'utf8'),
     recordRelease: (configuration, version) => recordSentryRelease(configuration, version, target),
