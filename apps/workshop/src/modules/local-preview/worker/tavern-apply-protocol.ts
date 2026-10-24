@@ -8,6 +8,7 @@ import {
 import { z } from 'zod';
 
 import {
+  workshopTavernApplyEvidenceOmissionSchemaV1,
   workshopTavernApplyPlanFailureEvidenceSchemaV1,
   workshopTavernApplyPlanFailureReasonsV1,
   workshopTavernApplyPlanFailureSubjectSchemaV1,
@@ -104,6 +105,8 @@ export const workshopTavernApplyWorkerErrorResponseSchemaV2 = z.strictObject({
   // Optional additions to v2: an absent value means the rejection named none.
   subject: workshopTavernApplyPlanFailureSubjectSchemaV1.optional(),
   evidence: workshopTavernApplyPlanFailureEvidenceSchemaV1.optional(),
+  /** Evidence the Worker held but could not send within its schema. */
+  evidenceOmission: workshopTavernApplyEvidenceOmissionSchemaV1.optional(),
 }).superRefine((response, context) => {
   if ((response.code === 'plan-invalid') !== (response.reason !== undefined)) {
     context.addIssue({
@@ -114,7 +117,11 @@ export const workshopTavernApplyWorkerErrorResponseSchemaV2 = z.strictObject({
   }
   if (
     response.code !== 'plan-invalid'
-    && (response.subject !== undefined || response.evidence !== undefined)
+    && (
+      response.subject !== undefined
+      || response.evidence !== undefined
+      || response.evidenceOmission !== undefined
+    )
   ) {
     context.addIssue({
       code: 'custom',

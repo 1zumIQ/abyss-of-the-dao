@@ -319,11 +319,18 @@ Installation Ledger's recorded ID, the signed release's preferred ID, every
 captured candidate with its position and Workshop claims, and where else the
 recorded ID appears by scope, with omitted counts. It compares a single
 candidate's body with the signed body field by field and never by length.
-Inventory evidence lists missing, unexpected and duplicated entry IDs; inputs
-that were never obtained are named as unavailable, not empty. Evidence stays
-within 8 observations and 16 entry IDs per list, and IDs are cut at 128
-characters. Evidence that fails its schema is left out of the reply, so the
-rejection still arrives. Wiki framework
+Inventory evidence lists missing, unexpected and duplicated entry IDs, and the
+entries whose kind differs, so an inventory with equal IDs and counts is still
+explained entry by entry; inputs that were never obtained are named as
+unavailable, not empty. Evidence stays within 8 observations and 16 entry IDs
+per list, and IDs are cut at 128 characters. Evidence that fails its schema is
+never sent partially: the rejection still arrives with `evidenceOmission` (the
+evidence kind, issue count and failing schema paths, never values), which the
+error context and the copied report (`Evidence: … omitted`) state. The preflight
+overlay shows the same comparison beside the reason in en and zh: Ledger,
+signed and observed Regex IDs, expected and found entry counts, missing,
+unexpected, duplicated and kind-differing entries (four IDs per fact, the rest
+counted), order differences and inputs not yet loaded. Wiki framework
 request errors produce the same original exception in Workers Logs and Sentry,
 with the route pattern and method as context. Every Wiki server failure also
 carries one `failureId` in its log and the matching `wiki.failure_id` Sentry tag,
