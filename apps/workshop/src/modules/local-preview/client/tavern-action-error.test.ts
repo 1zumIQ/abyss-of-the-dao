@@ -192,7 +192,13 @@ describe('Tavern write completion from host v8 evidence', () => {
     completion: 'partial-confirmed' | 'partial-unknown' | 'unknown',
     writes: ReturnType<typeof write>[],
   ) => new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write', field: 'worldbook' },
-    'action_0123456789', { persistence: { status: 'recorded', completion, writes, omittedWriteCount: 0 } });
+    'action_0123456789', { persistence: {
+      status: 'recorded',
+      completion,
+      confirmedWriteCount: writes.filter(({ outcome }) => outcome === 'confirmed').length,
+      writes,
+      omittedWriteCount: 0,
+    } });
   const partialConfirmed = failure('partial-confirmed', [write('character-regexes', 'confirmed'), write('managed-worldbook', 'conflict-not-applied')]);
   const partialUnknown = failure('partial-unknown', [write('character-regexes', 'confirmed'), write('managed-worldbook', 'unknown')]);
   const unknown = failure('unknown', [write('managed-worldbook', 'unknown')]);
@@ -226,9 +232,22 @@ describe('Tavern write completion from host v8 evidence', () => {
 
   it('ignores a completion that contradicts the failure itself', () => {
     const contradictory = new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write' }, undefined, {
-      persistence: { status: 'recorded', completion: 'not-submitted', writes: [], omittedWriteCount: 0 },
+      persistence: { status: 'recorded', completion: 'not-submitted', confirmedWriteCount: 0, writes: [], omittedWriteCount: 0 },
     });
     expect(workshopTavernStateOutcome(contradictory)).toBe('possibly-partial');
+  });
+
+  it('names the terminal write and every confirmed write when writes were omitted', () => {
+    const writes = [
+      ...Array.from({ length: 15 }, () => write('character-regexes', 'confirmed')),
+      write('managed-worldbook', 'conflict-not-applied'),
+    ];
+    const bounded = new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write' }, undefined, {
+      persistence: { status: 'recorded', completion: 'partial-confirmed', confirmedWriteCount: 17, writes, omittedWriteCount: 2 },
+    });
+    const message = presentWorkshopTavernActionError('apply', bounded);
+    expect(message).toContain('17 of 18 writes were confirmed');
+    expect(message).toContain('(Workshop worldbook) was not applied');
   });
 
   it('states each completion in Chinese', () => {

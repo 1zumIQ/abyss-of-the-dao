@@ -288,11 +288,14 @@ function formatWorkshopTavernHostEvidence(input: unknown): string {
   if (persistence?.status === 'omitted') {
     lines.push(`Tavern writes: ${omitted(persistence)}`);
   } else if (persistence !== undefined) {
-    lines.push(`Tavern write completion: ${persistence.completion}`);
+    lines.push(`Tavern write completion: ${persistence.completion}`
+      + ` (${persistence.confirmedWriteCount} of ${persistence.writes.length + persistence.omittedWriteCount} writes confirmed)`);
     persistence.writes.forEach((write, index) => {
       lines.push(`Tavern write ${index + 1}: ${write.target} ${write.outcome} (${write.elapsedMs} ms)`);
     });
-    if (persistence.omittedWriteCount > 0) lines.push(`Tavern writes omitted: ${persistence.omittedWriteCount}`);
+    if (persistence.omittedWriteCount > 0) {
+      lines.push(`Tavern writes omitted before the last: ${persistence.omittedWriteCount}`);
+    }
   }
   if (verification !== undefined) {
     lines.push(`Tavern final verification: ${verification.status === 'omitted'

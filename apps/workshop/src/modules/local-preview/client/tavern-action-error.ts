@@ -322,7 +322,7 @@ function formatApplyCompletion(
       && persistence.completion !== 'unknown')
   ) return null;
   const parameters = {
-    confirmed: persistence.writes.filter(({ outcome }) => outcome === 'confirmed').length,
+    confirmed: persistence.confirmedWriteCount,
     submitted: persistence.writes.length + persistence.omittedWriteCount,
     target: text(`writeTarget.${failed.target}`),
   };
