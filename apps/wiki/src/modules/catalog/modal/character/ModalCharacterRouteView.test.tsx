@@ -132,6 +132,9 @@ describe('modal character static asset route view', () => {
       .mockReturnValueOnce({ data: undefined, error: undefined, mutate: linksMutate });
     render(<ModalCharacterRouteView version="v53" data={foundData} />);
 
+    // A 404 shows that the asset is missing, not that it is older.
+    expect(screen.getByRole('alert')).toHaveTextContent('These details were not found at the address this page expected.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/older/u);
     fireEvent.click(screen.getByRole('button', { name: "Reload character details" }));
     expect(refreshMock).toHaveBeenCalledOnce();
     expect(characterMutate).not.toHaveBeenCalled();

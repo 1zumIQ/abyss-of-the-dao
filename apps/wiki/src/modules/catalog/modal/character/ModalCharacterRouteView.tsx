@@ -56,10 +56,14 @@ type FailedCharacterAsset = Readonly<{
   resource: 'character' | 'links';
 }>;
 
-/** The reason a read failed, as far as its error establishes it. */
+/**
+ * The reason a read failed, as far as its error establishes it. A 404 or a
+ * version mismatch does not say which side is older, so the copy does not either.
+ */
 function failureDescriptionKey(error: WikiCatalogDataError) {
   if (error.kind === 'network') return 'characterDetailsFailedDescription';
-  if (error.kind === 'identity' || error.status === 404) return 'characterDetailsOutdated';
+  if (error.kind === 'http' && error.status === 404) return 'characterDetailsMissing';
+  if (error.kind === 'identity') return 'characterDetailsMismatch';
   if (error.kind === 'decode') return 'characterDetailsUnreadable';
   return 'characterDetailsServerFailed';
 }
