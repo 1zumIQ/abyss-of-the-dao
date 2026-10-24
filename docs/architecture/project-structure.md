@@ -7,13 +7,16 @@ Workshop shipped on 2026-08-30. Production migrations, Registry/R2 artifacts, pu
 ## 1. Architecture principles
 
 - One pnpm lockfile covers `apps/*`, `packages/*`, and `tooling/*`.
-- Apps are independent delivery units. A runtime package requires real consumers in at least two delivery units. Tooling is never deployed.
+- Apps are independent delivery units and own routes, environment/provider binding, deployment configuration, and final composition. Tooling is never deployed.
+- A package owns a cohesive capability or infrastructure responsibility and may serve a single app. Extract it when an explicit dependency boundary, independently runnable verification, or independent development ownership provides a concrete benefit. Keep implementation and tests together, declare runtime requirements, and keep dependencies acyclic. App-specific packages need no speculative generalization; directory size alone does not justify a package or a pass-through layer.
 - Cross-workspace imports use explicit `@daoyuan/*` exports. Apps never import another app's source; packages never depend on apps. Broad root barrels and filesystem deep imports are prohibited.
-- Domain, contract, route, and protocol modules remain independent of React, Next.js, app source, and data implementations. Business UI follows its owning capability; generic primitives belong to `packages/ui`.
-- Catalog Data depends on Catalog domain. Catalog never depends on generated artifacts or data adapters.
-- Widget runtime and CDN tooling belong to Scripts. Shared Term/Applause contracts belong to Catalog.
+- Pure domain, contract, route, and protocol entries remain independent of React, Next.js, app source, and data implementations. A capability package may also contain explicitly separated UI or server entries; their complete import closures must respect the declared runtime. Business UI follows its owning capability; generic primitives belong to `packages/ui`.
+- Data adapters and generators depend on domain definitions, never the reverse. Catalog Data currently depends on Catalog; Catalog never depends on generated artifacts or data adapters.
+- Scripts owns configured Widget entrypoints, artifact assembly, and CDN release tooling. Capability packages may own runtime implementations. Current Widget implementations remain in Scripts and current Term/Applause contracts remain in Catalog; target ownership is defined in the capability-package specification.
 - Wiki alone issues authentication sessions. Shared Auth primitives verify principals and registered DPoP consumer policies; Workshop alone owns its profiles, RBAC, penalties, Registry, download capabilities, and resource limits.
 - Configuration and graph validation enforce route, task, environment, runtime, and publication ownership.
+
+The [capability-package decision](../decisions/2026-10-24-capability-packages-and-domain-consolidation.md) replaces the former two-app admission requirement. The [capability-package specification](./capability-package-boundaries.md) owns the accepted target responsibilities and dependency constraints, with `@daoyuan/content` and `@daoyuan/data` as the target names for the current `@daoyuan/catalog` and `@daoyuan/catalog-data` packages. The inventories below describe the current checkout, not the target architecture.
 
 ## 2. Behavioral contracts
 
@@ -127,6 +130,8 @@ Cloudflare production ingress is active. `dev-cf` is the GitHub default branch a
 CF Wiki's local loopback exception can compose explicitly enabled Workshop rewrites. Scripts remains Vercel-only; enabled CF Wiki optionally proxies anonymous GET/HEAD for `/scripts/**` and `/scripts-static/**` to its configured origin, otherwise 404. Neither zone enters Wiki readiness/runtime dependencies.
 
 ## 6. Shared packages
+
+Packages may serve a single app under the capability rule above. This table records implemented ownership; target boundaries are defined in the [capability-package specification](./capability-package-boundaries.md).
 
 | Package | Owned capability | Explicit entry examples |
 | --- | --- | --- |

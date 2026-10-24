@@ -44,6 +44,12 @@ Important data paths:
 Apps consume data through `@daoyuan/catalog-data/server` or other explicit exports,
 without importing generated files directly or another app's source.
 
+Packages may own a cohesive capability used by a single app. The
+[capability-package specification](./docs/architecture/capability-package-boundaries.md)
+defines the target responsibilities and dependencies; the inventory above
+describes the current implementation. The target names for `@daoyuan/catalog`
+and `@daoyuan/catalog-data` are `@daoyuan/content` and `@daoyuan/data`.
+
 ## Local development
 
 Use the pnpm version in root `package.json`; `devEngines.runtime` pins the Node.js
