@@ -26,7 +26,7 @@ import {
   TestNotificationSocket as TestSocket,
 } from '../../testing/fixtures';
 
-import { useNotifications } from './use-notifications';
+import { NotificationRequestError, useNotifications, type NotificationFailureReporting } from './use-notifications';
 
 const detailPath = `/api/notifications/${id}`;
 const countPath = '/api/notifications/unread-count';
@@ -48,11 +48,11 @@ function response(url: string) {
   return json(notificationDetailsCodec.encode(details()));
 }
 
-function mount(visible = false) {
+function mount(visible = false, reporting?: NotificationFailureReporting) {
   const cache = new Map();
   const initialProps: { listVisible: boolean; detailId: string | null } = { listVisible: visible, detailId: null };
   return renderHook(({ listVisible, detailId }: { listVisible: boolean; detailId: string | null }) => (
-    useNotifications(detailId, listVisible)
+    useNotifications(detailId, listVisible, reporting)
   ), {
     initialProps,
     wrapper: ({ children }: { children: ReactNode }) => <SWRConfig value={{ provider: () => cache }}>{children}</SWRConfig>,
@@ -74,8 +74,8 @@ async function showDetail(hook: ReturnType<typeof mount>) {
   await waitFor(() => expect(hook.result.current.detail?.id).toBe(id));
 }
 
-async function mountReadyList() {
-  const hook = mount(true);
+async function mountReadyList(reporting?: NotificationFailureReporting) {
+  const hook = mount(true, reporting);
   await openFeeds();
   await waitFor(() => expect(hook.result.current.items).toHaveLength(1));
   return hook;
@@ -975,4 +975,99 @@ describe('Notification query ownership', () => {
     expect(fetcher).toHaveBeenCalledTimes(before + 1);
   });
 
+});
+
+describe('Notification request failures', () => {
+  const failureId = '6f1d0c1e-8d2b-4f3a-9c1e-0a1b2c3d4e5f';
+
+  it('keeps the status and server failure ID of an undecodable error response', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => (url.includes('?page=')
+      ? Promise.resolve(new Response('<html>Bad gateway</html>', { status: 502, headers: { 'X-DaoYuan-Failure-Id': failureId } }))
+      : Promise.resolve(response(url)))));
+    const report = vi.fn(() => 'browser-report-id');
+    const hook = mount(true, { report });
+    await openFeeds();
+
+    await waitFor(() => expect(hook.result.current.error).toBeInstanceOf(NotificationRequestError));
+    expect(hook.result.current.error).toMatchObject({
+      operation: 'read_list',
+      stage: 'response',
+      code: 'UNAVAILABLE',
+      status: 502,
+      failureId,
+      diagnosticId: failureId,
+    });
+    expect((hook.result.current.error as Error).cause).toBeInstanceOf(SyntaxError);
+    expect(report).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats a vote whose response was lost as unconfirmed and rereads the saved choices', async () => {
+    const fetcher = vi.fn((url: string) => (url.endsWith('/vote')
+      ? Promise.reject(new TypeError('Failed to fetch'))
+      : Promise.resolve(response(url))));
+    vi.stubGlobal('fetch', fetcher);
+    const report = vi.fn(() => 'browser-report-id');
+    const hook = await mountReadyList({ report });
+    await showDetail(hook);
+    const before = detailReads();
+
+    let error: unknown;
+    await act(async () => {
+      error = await hook.result.current.vote(id, { pollId, selectedOptionIds: [optionId], contentRevision: 1 })
+        .then(() => undefined, (reason: unknown) => reason);
+    });
+
+    expect(error).toMatchObject({ operation: 'vote', stage: 'transport', status: null, diagnosticId: 'browser-report-id' });
+    expect((error as NotificationRequestError).writeOutcome).toBe('unconfirmed');
+    expect((error as NotificationRequestError).voteRecovery).toBe('reread');
+    expect(report).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(detailReads()).toBe(before + 1));
+  });
+
+  it('keeps the vote outcome unknown when the recovery read fails too', async () => {
+    let offline = false;
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (offline && (url.endsWith('/vote') || url === detailPath)) return Promise.reject(new TypeError('Failed to fetch'));
+      return Promise.resolve(response(url));
+    }));
+    const hook = await mountReadyList({ report: () => null });
+    await showDetail(hook);
+    offline = true;
+
+    let error: unknown;
+    await act(async () => {
+      error = await hook.result.current.vote(id, { pollId, selectedOptionIds: [optionId], contentRevision: 1 })
+        .then(() => undefined, (reason: unknown) => reason);
+    });
+    expect((error as NotificationRequestError).voteRecovery).toBe('failed');
+
+    offline = false;
+    let reread = false;
+    await act(async () => { reread = await hook.result.current.rereadDetail(id); });
+    expect(reread).toBe(true);
+  });
+
+  it('does not report a business rejection or a read made while offline', async () => {
+    const fetcher = vi.fn((url: string) => {
+      if (url.endsWith('/vote')) return Promise.resolve(json(notificationErrorCodec.encode({ code: 'INVALID_SELECTION' }), 422));
+      if (url.includes('?page=1')) return Promise.reject(new TypeError('Failed to fetch'));
+      return Promise.resolve(response(url));
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const report = vi.fn(() => 'browser-report-id');
+    const hook = await mountReadyList({ report });
+
+    await act(() => hook.result.current.loadMore());
+    await waitFor(() => expect(hook.result.current.error).toMatchObject({ operation: 'read_history', stage: 'transport' }));
+    await showDetail(hook);
+    let error: unknown;
+    await act(async () => {
+      error = await hook.result.current.vote(id, { pollId, selectedOptionIds: [optionId], contentRevision: 1 })
+        .then(() => undefined, (reason: unknown) => reason);
+    });
+
+    expect(error).toMatchObject({ stage: 'rejected', code: 'INVALID_SELECTION', status: 422, diagnosticId: null });
+    expect((error as NotificationRequestError).writeOutcome).toBe('not_applied');
+    expect(report).not.toHaveBeenCalled();
+  });
 });
