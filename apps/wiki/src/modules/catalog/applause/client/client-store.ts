@@ -61,6 +61,7 @@ import type {
   ApplauseLongPressUpdate,
   ApplauseActionFailure,
   ApplauseActionFailureKey,
+  ApplauseWriteRef,
   ApplauseNotice,
   ApplausePeriodAuthority,
   ApplauseReadState,
@@ -137,6 +138,8 @@ type PendingBatch = {
   authorizationId: string;
   increments: ApplauseIncrement[];
   generation: number;
+  /** The write sequence its applause was accepted under. */
+  sequence: number;
 };
 
 type LongPressSessionState = ApplauseLongPressSession & {
@@ -310,8 +313,8 @@ function isActionFailureKey(key: string): key is ApplauseActionFailureKey {
   return ACTION_FAILURE_KEYS.has(key);
 }
 
-function batchCharacterIds(batch: PendingBatch): number[] {
-  return batch.increments.map(({ characterId }) => characterId);
+function batchWrites(batch: PendingBatch): ApplauseWriteRef[] {
+  return batch.increments.map(({ characterId }) => ({ characterId, sequence: batch.sequence }));
 }
 
 function isServiceStatus(status: number): boolean {
@@ -347,6 +350,8 @@ export class ApplauseStore implements ApplauseStorePort {
   private readonly rankingListeners = new Set<() => void>();
   private readonly quotaListeners = new Set<() => void>();
   private readonly actionFailureListeners = new Set<(failure: ApplauseActionFailure) => void>();
+  /** Advanced each time a batch is sealed; pending applause belongs to the current value. */
+  private writeSequence = 1;
   private readonly characterSnapshotCache = new Map<number, ApplauseCharacterSnapshot>();
   private globalSnapshotCache?: ApplauseGlobalSnapshot;
   private quotaSnapshotCache?: ApplauseQuotaSnapshot;
@@ -930,6 +935,8 @@ export class ApplauseStore implements ApplauseStorePort {
     return () => this.quotaListeners.delete(listener);
   };
 
+  currentWriteSequence = (): number => this.writeSequence;
+
   subscribeActionFailures = (listener: (failure: ApplauseActionFailure) => void): (() => void) => {
     this.actionFailureListeners.add(listener);
     return () => this.actionFailureListeners.delete(listener);
@@ -1033,16 +1040,16 @@ export class ApplauseStore implements ApplauseStorePort {
   }
 
   /**
-   * Shows a notice, deduplicated within a short window. `characterIds` marks it
-   * as the outcome of those characters' applause, which is reported every time.
+   * Shows a notice, deduplicated within a short window. `writes` marks it as
+   * the outcome of that applause, which is reported every time.
    */
   private emitNotice(
     messageKey: NonNullable<ApplauseNotice['messageKey']>,
-    characterIds?: readonly number[],
+    writes?: readonly ApplauseWriteRef[],
   ): void {
     const message = translate(messages, DEFAULT_LOCALE, messageKey);
-    if (characterIds !== undefined && isActionFailureKey(messageKey)) {
-      this.reportActionFailure(messageKey, characterIds);
+    if (writes !== undefined && isActionFailureKey(messageKey)) {
+      this.reportActionFailure(messageKey, writes);
     }
     const now = this.env.monoNow();
     if (this.lastNotice?.message === message && now - this.lastNotice.atMono < NOTICE_DEDUPE_MS) return;
@@ -1134,13 +1141,14 @@ export class ApplauseStore implements ApplauseStorePort {
   /** Reports applause that did not complete, without a notice of its own. */
   private reportActionFailure(
     messageKey: ApplauseActionFailureKey,
-    characterIds: readonly number[],
+    writes: readonly ApplauseWriteRef[],
   ): void {
-    if (characterIds.length === 0) return;
+    if (writes.length === 0) return;
+    const unique = new Map(writes.map((write) => [`${write.characterId}:${write.sequence}`, write]));
     const failure: ApplauseActionFailure = {
       messageKey,
       message: translate(messages, DEFAULT_LOCALE, messageKey),
-      characterIds: [...new Set(characterIds)],
+      writes: [...unique.values()],
     };
     for (const listener of [...this.actionFailureListeners]) {
       try {
@@ -1151,20 +1159,24 @@ export class ApplauseStore implements ApplauseStorePort {
     }
   }
 
-  /** Characters with applause outside `batch` that a reset will discard unsent. */
-  private unsentCharacterIds(batch: PendingBatch): number[] {
-    const inBatch = new Set(batchCharacterIds(batch));
+  /** Applause not yet sent, which a reset discards; it may share characters with a sent batch. */
+  private unsentWrites(): ApplauseWriteRef[] {
     const unsent = new Set(this.pendingCharacterIds());
     for (const session of this.longPressSessions.values()) {
       if (session.held > 0) unsent.add(session.characterId);
     }
-    return [...unsent].filter((characterId) => !inBatch.has(characterId));
+    return this.currentWrites([...unsent]);
+  }
+
+  /** Applause accepted under the current write sequence. */
+  private currentWrites(characterIds: readonly number[]): ApplauseWriteRef[] {
+    return characterIds.map((characterId) => ({ characterId, sequence: this.writeSequence }));
   }
 
   private enterServiceCooldown(
     noticeMessage: NonNullable<ApplauseNotice['messageKey']>,
     retryAfterSeconds = SERVICE_COOLDOWN_SECONDS,
-    characterIds?: readonly number[],
+    writes?: readonly ApplauseWriteRef[],
   ): void {
     const seconds = Math.min(
       SERVICE_COOLDOWN_SECONDS,
@@ -1178,7 +1190,7 @@ export class ApplauseStore implements ApplauseStorePort {
     this.setWriteCooldown(seconds);
     this.markWeeklyReadFailed();
     this.markRankingReadFailed();
-    this.emitNotice(noticeMessage, characterIds);
+    this.emitNotice(noticeMessage, writes);
   }
 
   private serviceCooldownSeconds(response: Response): number {
@@ -1745,11 +1757,11 @@ export class ApplauseStore implements ApplauseStorePort {
         return { state: 'unavailable' };
       }
       if (authorities.account.remaining === 0) {
-        const discarded = this.pendingCharacterIds();
+        const discarded = this.currentWrites(this.pendingCharacterIds());
         this.discardPending();
         this.emitNotice('dailyApplauseExhausted', discarded);
       } else if (characterAuthority?.remaining === 0) {
-        const discarded = this.pendingCharacterIds(characterId);
+        const discarded = this.currentWrites(this.pendingCharacterIds(characterId));
         this.discardPending(characterId);
         this.emitNotice('characterDailyApplauseExhausted', discarded);
       }
@@ -2275,7 +2287,7 @@ export class ApplauseStore implements ApplauseStorePort {
     if (!this.canWriteCharacter(characterId)) return false;
     const current = this.projectedCharacterCount(characterId);
     if (!Number.isSafeInteger(current) || current >= Number.MAX_SAFE_INTEGER) {
-      this.emitNotice('applauseFailed', [characterId]);
+      this.emitNotice('applauseFailed', this.currentWrites([characterId]));
       return false;
     }
     void this.prefetchQuota(characterId);
@@ -2442,7 +2454,7 @@ export class ApplauseStore implements ApplauseStorePort {
     const gestureRoom = session.limit - session.generated;
     const accepted = Math.min(count, safeRoom, gestureRoom);
     if (!Number.isSafeInteger(accepted) || accepted <= 0) {
-      if (safeRoom <= 0) this.emitNotice('applauseFailed', [session.characterId]);
+      if (safeRoom <= 0) this.emitNotice('applauseFailed', this.currentWrites([session.characterId]));
       return this.longPressUpdate(session);
     }
     this.transitionCharacter(session.characterId, (entry) => {
@@ -2630,6 +2642,7 @@ export class ApplauseStore implements ApplauseStorePort {
         authorizationId,
         increments: [{ characterId: singleCharacterBatch.characterId, delta }],
         generation: this.networkGeneration,
+        sequence: this.writeSequence++,
       };
     }
     const pendingIds = this.pendingEntries().map(([characterId]) => characterId).sort((a, b) => a - b);
@@ -2665,7 +2678,7 @@ export class ApplauseStore implements ApplauseStorePort {
     if (increments.length === 0) return null;
     this.notifyQuota();
     this.cursorAfterId = lastVisitedId;
-    return { authorizationId, increments, generation: this.networkGeneration };
+    return { authorizationId, increments, generation: this.networkGeneration, sequence: this.writeSequence++ };
   }
 
   private async drain(keepalive = false): Promise<void> {
@@ -2708,7 +2721,7 @@ export class ApplauseStore implements ApplauseStorePort {
       if (ownsInFlight) {
         this.removeInFlight(batch);
         // The 200 applied the batch, but its counts cannot be shown.
-        this.emitNotice('applauseUnconfirmed', batchCharacterIds(batch));
+        this.emitNotice('applauseUnconfirmed', batchWrites(batch));
       }
       return;
     }
@@ -2770,7 +2783,7 @@ export class ApplauseStore implements ApplauseStorePort {
           this.removeInFlight(batch);
           this.discardLongPressHeld();
           // A 200 whose body cannot be read still applied the batch.
-          this.emitNotice('applauseUnconfirmed', batchCharacterIds(batch));
+          this.emitNotice('applauseUnconfirmed', batchWrites(batch));
         }
         // Counts are public and monotonic, so a stale account response can
         // still improve them. Quota and held work belong to the account that
@@ -2784,13 +2797,13 @@ export class ApplauseStore implements ApplauseStorePort {
           if (accepted.account && this.quotaIsExhausted()) {
             // The successful batch is already committed. Only later pending
             // work is withdrawn when the authoritative soft gate reaches zero.
-            const discarded = this.pendingCharacterIds();
+            const discarded = this.currentWrites(this.pendingCharacterIds());
             this.discardPending();
             this.emitNotice('dailyApplauseExhausted', discarded);
           } else {
             for (const { characterId } of batch.increments) {
               if (!this.characterQuotaIsExhausted(characterId)) continue;
-              const discarded = this.pendingCharacterIds(characterId);
+              const discarded = this.currentWrites(this.pendingCharacterIds(characterId));
               this.discardPending(characterId);
               this.emitNotice('characterDailyApplauseExhausted', discarded);
             }
@@ -2827,9 +2840,9 @@ export class ApplauseStore implements ApplauseStorePort {
             return;
           }
           if (this.quotaIsExhausted()) {
-            const unsent = this.unsentCharacterIds(batch);
+            const unsent = this.unsentWrites();
             this.clearAllOptimistic(false);
-            this.emitNotice('dailyApplauseExhausted', [...batchCharacterIds(batch), ...unsent]);
+            this.emitNotice('dailyApplauseExhausted', [...batchWrites(batch), ...unsent]);
             return;
           }
           const exhaustedCharacterIds = batch.increments
@@ -2838,17 +2851,21 @@ export class ApplauseStore implements ApplauseStorePort {
           if (exhaustedCharacterIds.length > 0) {
             this.removeInFlight(batch);
             for (const characterId of exhaustedCharacterIds) {
+              const discarded = this.currentWrites(this.pendingCharacterIds(characterId));
               this.discardPending(characterId);
-              this.emitNotice('characterDailyApplauseExhausted', [characterId]);
+              this.emitNotice('characterDailyApplauseExhausted', [
+                ...batchWrites(batch).filter((write) => write.characterId === characterId),
+                ...discarded,
+              ]);
             }
             // The script rejects the whole batch: the other characters' applause
             // was not counted either, and may succeed again on its own.
-            this.reportActionFailure('applauseFailed', batchCharacterIds(batch)
-              .filter((characterId) => !exhaustedCharacterIds.includes(characterId)));
+            this.reportActionFailure('applauseFailed', batchWrites(batch)
+              .filter((write) => !exhaustedCharacterIds.includes(write.characterId)));
             return;
           }
         }
-        const unsent = this.unsentCharacterIds(batch);
+        const unsent = this.unsentWrites();
         this.clearAllOptimistic(false);
         this.setWriteCooldown(retryAfterSeconds(
           response,
@@ -2856,21 +2873,21 @@ export class ApplauseStore implements ApplauseStorePort {
           this.env.wallNow(),
           APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
         ));
-        this.emitNotice('applauseTooFast', [...batchCharacterIds(batch), ...unsent]);
+        this.emitNotice('applauseTooFast', [...batchWrites(batch), ...unsent]);
       } else if (isServiceStatus(response.status)) {
-        const unsent = this.unsentCharacterIds(batch);
+        const unsent = this.unsentWrites();
         // A 5xx does not prove that the script did not commit the batch.
         this.enterServiceCooldown(
           response.status >= 500 ? 'applauseUnconfirmed' : 'applauseFailed',
           this.serviceCooldownSeconds(response),
-          batchCharacterIds(batch),
+          batchWrites(batch),
         );
         // Applause not yet sent is discarded by the cooldown and was not counted.
         this.reportActionFailure('applauseFailed', unsent);
       } else {
-        const unsent = this.unsentCharacterIds(batch);
+        const unsent = this.unsentWrites();
         this.clearAllOptimistic(false);
-        this.emitNotice('applauseFailed', [...batchCharacterIds(batch), ...unsent]);
+        this.emitNotice('applauseFailed', [...batchWrites(batch), ...unsent]);
       }
     } catch {
       // Fetch rejection/abort does not prove the server-side script did not run.
@@ -2883,7 +2900,7 @@ export class ApplauseStore implements ApplauseStorePort {
       if (batch.generation === this.networkGeneration) {
         this.removeInFlight(batch);
         this.discardLongPressHeld();
-        this.emitNotice('applauseUnconfirmed', batchCharacterIds(batch));
+        this.emitNotice('applauseUnconfirmed', batchWrites(batch));
       }
     } finally {
       if (this.networkWriteOutstanding === batch) {
