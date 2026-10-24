@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
+import { Button } from '@daoyuan/ui/button';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
 import { useCallback, useMemo } from 'react';
@@ -106,7 +107,7 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
         emptyTitle={scopeEmpty?.title ?? t("this_publisher_has_no_public_packages_yet")}
         emptyDescription={scopeEmpty?.description ?? t("approved_and_published_versions_will_appear_here")}
         loadStatus={collection.loading ? <p role="status" className="c-directory-load-status">{t("loading_more_packages")}</p>
-          : collection.failed ? <div role="alert">{t("remaining_packages_temporarily_unavailable")}<button type="button" className="c-button c-button--outline" onClick={collection.retry}>{t("retry_loading")}</button></div>
+          : collection.failed ? <div role="alert">{t("remaining_packages_temporarily_unavailable")}<Button type="button" variant="outline" onClick={collection.retry}>{t("retry_loading")}</Button></div>
           : null}
         showPublisher={false}
         renderAction={renderDirectoryAction}

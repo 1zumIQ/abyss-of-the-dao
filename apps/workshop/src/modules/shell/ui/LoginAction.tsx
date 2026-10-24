@@ -1,5 +1,6 @@
 'use client';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { Button } from '@daoyuan/ui/button';
 import { messages } from '@/modules/shell/ui/messages';
 
 
@@ -20,6 +21,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
 } from 'react';
 
@@ -30,10 +32,9 @@ import {
 
 export type LoginActionProps = Readonly<{
   children?: ReactNode;
-  className?: string;
   returnTo: string;
   secondaryAction?: ReactNode;
-}>;
+} & Pick<ComponentProps<typeof Button>, 'size' | 'variant'>>;
 
 function presentationFor(
   result: BrowserAuthLoginResult,
@@ -45,9 +46,10 @@ function presentationFor(
 
 export function LoginAction({
   children,
-  className,
   returnTo,
   secondaryAction,
+  size,
+  variant,
 }: LoginActionProps) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
@@ -101,11 +103,12 @@ export function LoginAction({
       {!consumerConnected || pending || secondaryAction ? (
         <div className="c-workshop-login-action__buttons">
           {pending ? null : secondaryAction}
-          {!consumerConnected ? <button
+          {!consumerConnected ? <Button
             aria-busy={(pending && !snapshot.flow.continuation) || undefined}
-            className={className}
             disabled={!snapshot.flow.continuation && (pending || !legalAccepted)}
+            size={size}
             type="button"
+            variant={variant}
             onClick={() => {
               if (snapshot.flow.continuation) {
                 facade.continueLogin();
@@ -124,11 +127,11 @@ export function LoginAction({
             {snapshot.flow.continuation === 'authorize' ? translateCopy("workshopaccountsettingsdialog.continueDiscordSignIn")
               : snapshot.flow.continuation === 'confirm-session' ? translateCopy("workshopaccountsettingsdialog.authorizationCompleteContinue")
                 : pending ? translateCopy("workshoploginaction.connectingToDiscord") : children}
-          </button> : null}
+          </Button> : null}
           {pending ? (
-            <button
-              className="c-button c-button--ghost"
+            <Button
               type="button"
+              variant="ghost"
               onClick={() => {
                 facade.cancelLogin();
                 loginGeneration.current = undefined;
@@ -136,7 +139,7 @@ export function LoginAction({
                 setPresentation(undefined);
               }}
             >
-              {translateCopy("workshoploginaction.cancelSignIn")}</button>
+              {translateCopy("workshoploginaction.cancelSignIn")}</Button>
           ) : null}
         </div>
       ) : null}

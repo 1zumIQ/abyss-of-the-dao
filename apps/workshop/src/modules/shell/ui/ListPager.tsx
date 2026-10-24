@@ -1,13 +1,9 @@
 'use client';
 import { useLocale } from '@daoyuan/i18n/react';
+import { Button } from '@daoyuan/ui/button';
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 import { messages } from '@/modules/shell/ui/messages';
 import type { ReactNode } from 'react';
-
-const pagerButtonClass = Object.freeze({
-  ghost: 'c-button c-button--ghost c-button--sm',
-  outline: 'c-button c-button--outline',
-} satisfies Readonly<Record<'ghost' | 'outline', string>>);
 
 function getPagerLabels(locale: Locale = DEFAULT_LOCALE) {
   return Object.freeze({
@@ -40,9 +36,10 @@ export function ListPager({
   pending?: boolean;
   previousAvailable: boolean;
   /** outline is the administration/review default; ghost is the secondary variant in directory modals. */
-  variant?: keyof typeof pagerButtonClass;
+  variant?: 'ghost' | 'outline';
 }>) {
   const { locale } = useLocale();
+  const size = variant === 'ghost' ? 'sm' : 'default';
   if (!previousAvailable && !nextAvailable && !caption) return null;
   return (
     <div
@@ -51,22 +48,24 @@ export function ListPager({
     >
       {caption ? <span className="c-list-pagination__caption">{caption}</span> : null}
       <div className="c-list-pagination__actions">
-        <button
-          className={pagerButtonClass[variant]}
+        <Button
           disabled={!previousAvailable || pending}
           onClick={onPrevious}
+          size={size}
           type="button"
+          variant={variant}
         >
           {getPagerLabels(locale)[labels].previous}
-        </button>
-        <button
-          className={pagerButtonClass[variant]}
+        </Button>
+        <Button
           disabled={!nextAvailable || pending}
           onClick={onNext}
+          size={size}
           type="button"
+          variant={variant}
         >
           {getPagerLabels(locale)[labels].next}
-        </button>
+        </Button>
       </div>
     </div>
   );

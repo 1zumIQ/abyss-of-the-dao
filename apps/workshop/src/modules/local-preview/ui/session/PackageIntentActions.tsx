@@ -1,6 +1,7 @@
 'use client';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { Button } from '@daoyuan/ui/button';
 import { packageInstallMessages } from '@/modules/local-preview/ui/session/package-install-messages';
 
 // Local Preview owns the behavior; Registry pages receive these through slots.
@@ -34,7 +35,6 @@ import {
   primaryWithRetry,
   retryAlternates,
   type PackageInstallActionIcon,
-  type PackageInstallSecondaryAction,
 } from './package-install-model';
 
 const ACTION_GLYPHS = {
@@ -50,20 +50,10 @@ function ActionGlyph({ icon, pending = false }: Readonly<{
   const Glyph = icon === null ? null : ACTION_GLYPHS[icon];
   return (
     <>
-      {Glyph === null ? null : <Glyph aria-hidden className="c-button__glyph" />}
+      {Glyph === null ? null : <Glyph aria-hidden />}
       {pending ? <LoadingIcon className="c-action-button__pending" /> : null}
     </>
   );
-}
-
-function secondaryActionClassName(
-  action: PackageInstallSecondaryAction,
-  size: 'sm' | 'md',
-): string {
-  const tone = action.tone === 'outline'
-    ? 'c-button--outline'
-    : 'c-button--ghost';
-  return `c-button ${tone}${size === 'sm' ? ' c-button--sm' : ''}`;
 }
 
 const REGISTRY_STATUS_TOAST_ID = 'workshop-registry-status';
@@ -170,9 +160,9 @@ export function DirectoryPackageIntentStatus({
 function CardPlaceholderButtons() {
   const t = useTranslations(packageInstallMessages);
   return <>
-    <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label={t("feedback")} title={t("feedback_is_not_available_yet")}><CircleAlert aria-hidden="true" /></button>
-    <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label={t("share")} title={t("sharing_is_not_available_yet")}><Share2 aria-hidden="true" /></button>
-    <button className="c-button c-button--ghost c-pub-card-placeholder" type="button" disabled aria-label={t("favorite")} title={t("favorites_are_not_available_yet")}><Star aria-hidden="true" /></button>
+    <Button className="c-pub-card-placeholder" size="icon-sm" variant="ghost" type="button" disabled aria-label={t("feedback")} title={t("feedback_is_not_available_yet")}><CircleAlert aria-hidden="true" /></Button>
+    <Button className="c-pub-card-placeholder" size="icon-sm" variant="ghost" type="button" disabled aria-label={t("share")} title={t("sharing_is_not_available_yet")}><Share2 aria-hidden="true" /></Button>
+    <Button className="c-pub-card-placeholder" size="icon-sm" variant="ghost" type="button" disabled aria-label={t("favorite")} title={t("favorites_are_not_available_yet")}><Star aria-hidden="true" /></Button>
   </>;
 }
 
@@ -317,8 +307,9 @@ export function DirectoryPackageIntentAction({
       >
         <div className="c-pub-card-leading" ref={leadingRef}>
         {pending && primary?.intent == null ? <LoadingIcon className="c-pub-card-action__spinner" /> : null}
-        {primary?.intent != null ? <button
-          className="c-button c-action-button"
+        {primary?.intent != null ? <Button
+          className="c-action-button"
+          size="sm"
           data-reveal-on-hover={revealInstallOnHover || undefined}
           aria-busy={pending}
           title={pending ? t("updating_installation_plan") : primary?.label}
@@ -330,11 +321,12 @@ export function DirectoryPackageIntentAction({
         >
           <ActionGlyph icon={primary?.icon ?? null} pending={pending} />
           <span className="c-pub-split-action__label">{primary?.label}</span>
-        </button> : null}
+        </Button> : null}
         {secondaryActions.map((action) => (
-          <button
+          <Button
             key={action.label}
-            className={secondaryActionClassName(action, 'sm')}
+            size="sm"
+            variant={action.tone}
             type="button"
             disabled={
               packageInstallIntentNeedsSupportedCard(action.intent)
@@ -345,7 +337,7 @@ export function DirectoryPackageIntentAction({
           >
             <ActionGlyph icon={action.icon} />
             <span className="c-pub-split-action__label">{action.label}</span>
-          </button>
+          </Button>
         ))}
         </div>
         <span className="c-pub-card-utilities">
@@ -357,12 +349,12 @@ export function DirectoryPackageIntentAction({
             <span className="c-pub-card-utility-toggle-slot" data-visible={utilitiesCollapsed}
               aria-hidden={!utilitiesCollapsed || undefined}>
             <PopoverTrigger asChild>
-              <button className="c-button c-button--ghost c-pub-card-utility-toggle" type="button"
+              <Button className="c-pub-card-utility-toggle" size="icon-sm" variant="ghost" type="button"
                 ref={utilityToggleRef}
                 disabled={!utilitiesCollapsed}
                 aria-label={utilitiesOpen ? t("collapse_additional_card_actions") : t("expand_additional_card_actions")}>
                 <ChevronLeft aria-hidden="true" />
-              </button>
+              </Button>
             </PopoverTrigger>
             </span>
             <PopoverContent side="left" align="center" sideOffset={4}
@@ -435,8 +427,9 @@ export function ExactReleaseIntentActions({
         aria-busy={pending}
       >
         {primary?.intent == null ? null : (
-          <button
-            className="c-button c-action-button"
+          <Button
+            className="c-action-button"
+            size="lg"
             aria-busy={pending}
             title={pending ? t("updating_installation_plan") : undefined}
             type="button"
@@ -447,12 +440,14 @@ export function ExactReleaseIntentActions({
           >
             <ActionGlyph icon={primary.icon} pending={pending} />
             <span>{primary.label}</span>
-          </button>
+          </Button>
         )}
         {model.secondary.map((action) => (
-          <button
+          <Button
             key={action.label}
-            className={`${secondaryActionClassName(action, 'md')} c-action-button`}
+            className="c-action-button"
+            size="lg"
+            variant={action.tone}
             aria-busy={pending && primary?.intent == null}
             title={pending && primary?.intent == null ? t("updating_installation_plan") : undefined}
             type="button"
@@ -465,7 +460,7 @@ export function ExactReleaseIntentActions({
           >
             <ActionGlyph icon={action.icon} pending={pending && primary?.intent == null} />
             <span>{action.label}</span>
-          </button>
+          </Button>
         ))}
       </div>
       <p className="c-pub-action-status" role="status">
@@ -503,8 +498,10 @@ export function UnavailablePackageIntentActions({
       aria-busy={pending}
     >
       {selection.actual ? (
-        <button
-          className="c-button c-button--ghost c-action-button"
+        <Button
+          className="c-action-button"
+          size="lg"
+          variant="ghost"
           aria-busy={pending}
           title={pending ? t("updating_installation_plan") : undefined}
           type="button"
@@ -521,7 +518,7 @@ export function UnavailablePackageIntentActions({
         >
           <ActionGlyph icon={null} pending={pending} />
           <span>{retrying ? t("retry") : (removing ? t("undo_uninstall") : t("uninstall"))}</span>
-        </button>
+        </Button>
       ) : null}
       <p className="c-pub-action-status" role="status">
         {installStatusText(

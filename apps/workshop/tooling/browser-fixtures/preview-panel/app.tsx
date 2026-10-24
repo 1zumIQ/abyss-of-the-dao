@@ -5,6 +5,7 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import { SWRConfig } from 'swr';
 
+import { Button } from '@daoyuan/ui/button';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import {
@@ -87,7 +88,7 @@ const registryActions = {
   slots: {
     DirectoryPackageAction: EmptyAction,
     DirectoryPackageStatus: EmptyAction,
-    ExactReleaseAction: () => <button type="button" className="c-button">Add to preview</button>,
+    ExactReleaseAction: () => <Button type="button" size="lg">Add to preview</Button>,
     RegistryStatus: EmptyAction,
     UnavailablePackageAction: EmptyAction,
   },
