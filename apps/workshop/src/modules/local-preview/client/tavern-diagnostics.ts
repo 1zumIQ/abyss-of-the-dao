@@ -3,7 +3,10 @@
 import { workshopTavernFailureDiagnosticSchemaV3 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
+  workshopTavernApplyEvidenceOmissionSchemaV1,
+  workshopTavernApplyEvidenceOmissionV1,
   workshopTavernApplyPlanFailureEvidenceSchemaV1,
+  type WorkshopTavernApplyEvidenceOmissionV1,
   type WorkshopTavernApplyPlanFailureEvidenceV1,
   type WorkshopTavernApplyRegexObservationV1,
 } from '@/modules/local-preview/domain/tavern-apply-rejection';
@@ -176,15 +179,28 @@ function ids(values: readonly string[], omitted: number): string {
     : values.map(value).join(', ') + (omitted === 0 ? '' : ` (+${omitted} omitted)`);
 }
 
+function formatEvidenceOmission(omission: WorkshopTavernApplyEvidenceOmissionV1): string {
+  return `Evidence: ${omission.kind ?? 'unknown kind'} omitted (schema-invalid, `
+    + `${omission.issueCount} issue${omission.issueCount === 1 ? '' : 's'}`
+    + (omission.paths.length === 0 ? ')' : ` at ${omission.paths.join(', ')})`);
+}
+
 /**
  * Locale-free lines for a copied report. Only IDs, counts and field names
- * appear; evidence that fails its schema is reported as unavailable instead of
- * being partially rendered.
+ * appear; evidence that fails its schema is never partially rendered, but is
+ * named as omitted with its kind and the failing schema paths.
  */
-function formatWorkshopTavernApplyEvidence(input: unknown): string {
+function formatWorkshopTavernApplyEvidence(
+  input: unknown,
+  omission: WorkshopTavernApplyEvidenceOmissionV1 | undefined,
+): string {
+  if (omission !== undefined) {
+    const parsed = workshopTavernApplyEvidenceOmissionSchemaV1.safeParse(omission);
+    return parsed.success ? formatEvidenceOmission(parsed.data) : 'Evidence: omitted';
+  }
   if (input === undefined || input === null) return '';
   const parsed = workshopTavernApplyPlanFailureEvidenceSchemaV1.safeParse(input);
-  if (!parsed.success) return 'Evidence: unavailable';
+  if (!parsed.success) return formatEvidenceOmission(workshopTavernApplyEvidenceOmissionV1(input, parsed.error));
   const evidence: WorkshopTavernApplyPlanFailureEvidenceV1 = parsed.data;
   const lines = [`Evidence: ${evidence.kind}`];
   const capture = evidence.capture;
@@ -238,6 +254,11 @@ function formatWorkshopTavernApplyEvidence(input: unknown): string {
       lines.push(`Missing: ${ids(evidence.missingEntryIds, evidence.omittedMissingCount)}`);
       lines.push(`Unexpected: ${ids(evidence.unexpectedEntryIds, evidence.omittedUnexpectedCount)}`);
       lines.push(`Duplicated: ${ids(evidence.duplicateEntryIds, evidence.omittedDuplicateCount)}`);
+      if (evidence.kindMismatches.length + evidence.omittedKindMismatchCount > 0) {
+        lines.push(`Kind differs: ${evidence.kindMismatches
+          .map(({ entryId, expectedKind, observedKind }) => `${value(entryId)} (expected ${expectedKind}, observed ${observedKind})`)
+          .join(', ')}${evidence.omittedKindMismatchCount === 0 ? '' : ` (+${evidence.omittedKindMismatchCount} omitted)`}`);
+      }
       if (evidence.orderDiffers) lines.push('Order: differs');
       break;
     case 'input-unavailable':
@@ -250,6 +271,7 @@ function formatWorkshopTavernApplyEvidence(input: unknown): string {
 /** Copyable failure facts plus the owner's structured evidence, when any. */
 export type WorkshopLocalPreviewFailureDetails = WorkshopFailureDetailsData & Readonly<{
   evidence?: WorkshopTavernApplyPlanFailureEvidenceV1;
+  evidenceOmission?: WorkshopTavernApplyEvidenceOmissionV1;
 }>;
 
 /** One copied report: audited labels first, then the comparison evidence. */
@@ -257,9 +279,9 @@ export function formatWorkshopLocalPreviewFailureDetails(
   failures: readonly WorkshopLocalPreviewFailureDetails[],
 ): string {
   return failures
-    .map(({ evidence, ...details }) => [
+    .map(({ evidence, evidenceOmission, ...details }) => [
       formatWorkshopFailureDetails(details),
-      formatWorkshopTavernApplyEvidence(evidence),
+      formatWorkshopTavernApplyEvidence(evidence, evidenceOmission),
     ].filter(Boolean).join('\n'))
     .filter(Boolean)
     .join('\n\n');
