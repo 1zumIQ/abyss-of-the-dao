@@ -13,7 +13,7 @@ import { getDownloadUrl } from '@vercel/blob';
 import sharp from 'sharp';
 import { z } from 'zod';
 import { drizzle } from 'drizzle-orm/pglite';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 
 import {
   authoringDraftCodec,
@@ -40,6 +40,7 @@ import {
   publicationBuildPlanCodec,
   publicationObjectPathnameSchema,
   publicationObjectUrl,
+  privateStoreIdentityForEnvironment,
   type PublicationObjectDescriptor,
 } from '@/modules/publication/domain';
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
@@ -81,6 +82,14 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
 import {
+  completeCleanupItemRowsRead,
+  inLoggedTransaction,
+  inRowCountedTransaction,
+  type QueryLogEntry,
+  type ReturnedRowsEntry,
+} from '#test/query-log';
+import { deleteWorkshopUnpublishedPackage } from '@/modules/authoring/server/package-mutations';
+import {
   createWorkshopWorkflowDispatchService,
   createDrizzleWorkshopWorkflowDispatchPersistence,
   type WorkshopWorkflowDispatchService,
@@ -88,7 +97,9 @@ import {
 } from '@/platform/workflow-dispatch';
 
 import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
-import { publicationCanonicalIdentity } from './canonical';
+import { createDrizzleWorkshopPublicationCleanupPersistence } from './drizzle-cleanup-persistence';
+import { PUBLICATION_CLEANUP_INCOMPLETE_FAILURE } from './cleanup-service';
+import { decodePersistedPublicationBuild, publicationCanonicalIdentity } from './canonical';
 import type { SealPublicationBuildRecord } from './persistence';
 import {
   projectWorkshopPublicationError,
@@ -1135,6 +1146,7 @@ function createStepService(
   onPrivatePut?: () => void,
   onCryptoResolve?: () => void,
   runTransaction: typeof inTransaction = inTransaction,
+  persistence = createDrizzleWorkshopPublicationPersistence(),
 ) {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
   const manifestSigner = createEd25519DymodManifestSigner({
@@ -1149,7 +1161,7 @@ function createStepService(
   });
   const generatedIds = [...generatedObjectIds];
   return createWorkshopPublicationStepService<WorkshopDatabaseTransaction>({
-    persistence: createDrizzleWorkshopPublicationPersistence(),
+    persistence,
     runTransaction,
     blobPlatform: createBlobPlatform(privateSource, onPrivatePut),
     crypto: { resolve: () => {
@@ -1170,6 +1182,136 @@ function initialPublicationAddress(workflowRunId: string) {
     attemptId: ids.initialAttempt,
     workflowRunId,
   };
+}
+
+const sealRecordCaptured = new Error('Publication seal record captured before writing');
+
+/** Runs the real zero-image build up to its seal and returns the unwritten record. */
+async function captureZeroImageSealRecord(
+  workflowRunId: string,
+): Promise<SealPublicationBuildRecord> {
+  const persistence = createDrizzleWorkshopPublicationPersistence();
+  let captured: SealPublicationBuildRecord | undefined;
+  const services = createStepService(undefined, undefined, undefined, undefined, inTransaction, {
+    ...persistence,
+    sealBuild: (_transaction, record) => {
+      captured = record;
+      return Promise.reject(sealRecordCaptured);
+    },
+  });
+  await services.registerAndClaimAttempt(initialPublicationAddress(workflowRunId));
+  await expect(services.buildAndPublishArtifact({
+    ...initialPublicationAddress(workflowRunId),
+    generation: 1,
+  })).rejects.toBe(sealRecordCaptured);
+  if (!captured) throw new Error('Expected the build to reach its seal');
+  return captured;
+}
+
+const maximumInventoryAssetIds = Array.from(
+  { length: 100 },
+  (_, index) => publicationFixtureUuid(0x6000 + index),
+);
+
+async function seedMaximumInventoryAssetIdentities(): Promise<void> {
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
+    await testDatabase.database.query(`
+      insert into workshop_package_asset_identities (asset_id, package_record_id)
+      select asset_id, $2 from unnest($1::uuid[]) asset_id
+    `, [maximumInventoryAssetIds, ids.packageRecord]);
+  });
+}
+
+/** Extends a captured zero-image record to the 100-image archive limit. */
+function withMaximumAssetInventory(
+  record: SealPublicationBuildRecord,
+): SealPublicationBuildRecord {
+  const lineage = record.build.data.buildPlan.data.sourceLineage;
+  const artifact = record.objects.find(({ object }) => object.kind === 'artifact');
+  if (!artifact || record.objects.length !== 1) throw new Error('Expected a zero-image record');
+  const assets = maximumInventoryAssetIds.map((assetId, ordinal) => {
+    const sha256 = createHash('sha256').update(`publication-inventory-asset-${ordinal}`).digest('hex');
+    return {
+      objectId: publicationFixtureUuid(0x5000 + ordinal),
+      ordinal,
+      pathname: buildReleaseImageBlobPathname({
+        packageRecordId: lineage.packageRecordId,
+        version: lineage.version,
+        sha256,
+      }),
+      object: {
+        kind: 'asset',
+        assetId: `asset_${assetId}`,
+        normalizerVersion: 'static-lossless-webp-v3',
+        blobId: `sha256:${sha256}`,
+        sha256,
+        mimeType: 'image/webp',
+        width: 16 + ordinal,
+        height: 9 + ordinal,
+        byteLength: 1024 + ordinal,
+        blurDataURL: 'data:image/webp;base64,UklGRg==',
+      },
+    } satisfies SealPublicationBuildRecord['objects'][number];
+  });
+  const objects = [...assets, { ...artifact, ordinal: assets.length }];
+  const objectInventoryHash = publicationCanonicalIdentity({
+    schemaVersion: 1,
+    releasePublicationId: lineage.releasePublicationId,
+    buildPlanHash: record.build.data.buildPlanHash,
+    objects: objects.map(({ ordinal, pathname, object }) => ({ ordinal, pathname, object })),
+  }).sha256;
+  const persisted = record.build.envelope as { schemaVersion: number; data: Record<string, unknown> };
+  const envelope = {
+    ...persisted,
+    data: {
+      ...persisted.data,
+      objectInventoryHash,
+      assetObjectIds: assets.map(({ objectId }) => objectId).sort(),
+    },
+  };
+  const hash = publicationCanonicalIdentity(envelope).sha256;
+  return {
+    ...record,
+    objectInventoryHash,
+    objects,
+    build: { data: decodePersistedPublicationBuild(envelope, hash).data, envelope, hash },
+  };
+}
+
+/**
+ * A restored PGlite data directory resumes its sequences after their pre-logged
+ * window, so advance the revision once first to make later deltas exact.
+ */
+async function settleTrustedCatalogRevisionSequence(): Promise<void> {
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
+    await testDatabase.database.query(`
+      update workshop_trusted_catalog_identity
+      set revision = nextval('workshop_trusted_catalog_revision_seq')
+    `);
+  });
+}
+
+async function readTrustedCatalogRevision(): Promise<bigint> {
+  const result = await testDatabase.database.query<{ revision: string }>(
+    'select revision::text from workshop_trusted_catalog_identity',
+  );
+  return BigInt(result.rows[0]!.revision);
+}
+
+async function readSealedInventoryCounts() {
+  const result = await testDatabase.database.query<{
+    objects: number;
+    builds: number;
+    sealed: boolean;
+  }>(`
+    select (select count(*)::int from workshop_release_publication_objects
+      where release_publication_id = $1) objects,
+      (select count(*)::int from workshop_publication_builds
+      where release_publication_id = $1) builds,
+      (select object_plan_sealed_at is not null from workshop_release_publications
+      where release_publication_id = $1) sealed
+  `, [ids.publication]);
+  return result.rows[0];
 }
 
 async function readPublicationStatus(releasePublicationId: string) {
@@ -1621,6 +1763,286 @@ describe('Drizzle Workshop publication runtime', () => {
         ok: true,
         value: { artifact: { status: 'verified' } },
       });
+  });
+
+  it.each([
+    { images: 0 },
+    { images: 100 },
+  ])('seals a $images-image inventory with one guarded multi-row write', async ({ images }) => {
+    const captured = await captureZeroImageSealRecord(`publication-integration-batched-seal-${images}`);
+    if (images > 0) await seedMaximumInventoryAssetIdentities();
+    const record = images === 0 ? captured : withMaximumAssetInventory(captured);
+    expect(record.objects).toHaveLength(images + 1);
+    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const plan = record.build.data.buildPlan.data;
+
+    await settleTrustedCatalogRevisionSequence();
+    const revisionBefore = await readTrustedCatalogRevision();
+    const statements: QueryLogEntry[] = [];
+    const sealed = await inLoggedTransaction(testDatabase.database, statements, (transaction) => (
+      persistence.sealBuild(transaction, record)
+    ));
+    if (!sealed.ok) throw new Error(`Expected a sealed build: ${sealed.code}`);
+    // The statement-level trusted-catalog trigger fires once for the whole
+    // inventory instead of once per object.
+    expect(await readTrustedCatalogRevision() - revisionBefore).toBe(1n);
+    expect(statements.filter(({ query }) => (
+      query.startsWith('insert into "workshop_release_publication_objects"')
+    ))).toHaveLength(1);
+
+    const ledger = [...sealed.value.assets, sealed.value.artifact]
+      .sort((left, right) => left.ordinal - right.ordinal);
+    expect(ledger.map(({ objectId, ordinal, pathname, object }) => ({
+      objectId, ordinal, pathname, object,
+    }))).toEqual(record.objects);
+    for (const object of ledger) {
+      const artifact = object.object.kind === 'artifact';
+      expect(object).toMatchObject({
+        releasePublicationId: ids.publication,
+        buildPlanHash: record.build.data.buildPlanHash,
+        objectInventoryHash: record.objectInventoryHash,
+        owner: { packageRecordId: ids.packageRecord, packageId, version: plan.sourceLineage.version },
+        environment: plan.environment,
+        store: artifact ? 'private' : 'public',
+        storeIdentity: artifact
+          ? privateStoreIdentityForEnvironment(plan.environment)
+          : plan.publicStoreIdentity,
+        publicOrigin: plan.publicOrigin,
+        status: 'planned',
+        writtenAt: null,
+        verifiedAt: null,
+        updatedAt: object.createdAt,
+      });
+    }
+    await expect(testDatabase.database.query(`
+      select count(*)::int objects,
+        count(*) filter (where updated_by_attempt_id = $2
+          and updated_by_generation = 1
+          and updated_by_workflow_run_id = $3)::int fenced
+      from workshop_release_publication_objects
+      where release_publication_id = $1
+    `, [ids.publication, record.fence.attemptId, record.fence.workflowRunId])).resolves.toMatchObject({
+      rows: [{ objects: images + 1, fenced: images + 1 }],
+    });
+    await expect(inTransaction((transaction) => persistence.readSealedBuild(transaction, record.fence)))
+      .resolves.toEqual(sealed);
+
+    // An exact replay returns the stored identity without writing the inventory again.
+    await expect(inTransaction((transaction) => persistence.sealBuild(transaction, record)))
+      .resolves.toEqual(sealed);
+    expect(await readTrustedCatalogRevision() - revisionBefore).toBe(1n);
+    await expect(readSealedInventoryCounts()).resolves.toEqual({
+      objects: images + 1,
+      builds: 1,
+      sealed: true,
+    });
+  });
+
+  it('rolls back a failed maximum-image seal completely and permits retry', async () => {
+    const record = withMaximumAssetInventory(
+      await captureZeroImageSealRecord('publication-integration-batched-seal-rollback'),
+    );
+    await seedMaximumInventoryAssetIdentities();
+    const persistence = createDrizzleWorkshopPublicationPersistence();
+    // The last image repeats the first image's bytes under its own asset
+    // identity; the ledger's per-publication uniqueness rejects it mid-statement.
+    const [first] = record.objects;
+    const conflicting: SealPublicationBuildRecord = {
+      ...record,
+      objects: record.objects.map((object, index) => (
+        index === 99 && object.object.kind === 'asset' && first?.object.kind === 'asset'
+          ? {
+              ...object,
+              pathname: first.pathname,
+              object: { ...first.object, assetId: object.object.assetId },
+            }
+          : object
+      )),
+    };
+    const revisionBefore = await readTrustedCatalogRevision();
+    await expect(inTransaction((transaction) => persistence.sealBuild(transaction, conflicting)))
+      .rejects.toBeInstanceOf(Error);
+    await expect(readSealedInventoryCounts()).resolves.toEqual({
+      objects: 0,
+      builds: 0,
+      sealed: false,
+    });
+    expect(await readTrustedCatalogRevision()).toBe(revisionBefore);
+
+    await expect(inTransaction((transaction) => persistence.sealBuild(transaction, record)))
+      .resolves.toMatchObject({ ok: true });
+    await expect(readSealedInventoryCounts()).resolves.toEqual({
+      objects: 101,
+      builds: 1,
+      sealed: true,
+    });
+  });
+
+  it('applies the publication-object row guard to every row of a multi-row insert', async () => {
+    const record = withMaximumAssetInventory(
+      await captureZeroImageSealRecord('publication-integration-batched-seal-guard'),
+    );
+    await seedMaximumInventoryAssetIdentities();
+    const persistence = createDrizzleWorkshopPublicationPersistence();
+    const rollback = new Error('Discard the sealed inventory after reading its rows');
+    let rows: Record<string, unknown>[] = [];
+    await expect(inTransaction(async (transaction) => {
+      const sealed = await persistence.sealBuild(transaction, record);
+      if (!sealed.ok) throw new Error(`Expected a sealed build: ${sealed.code}`);
+      const result = await transaction.execute<{ objects: Record<string, unknown>[] }>(sql`
+        select coalesce(jsonb_agg(to_jsonb(object) order by ordinal), '[]'::jsonb) objects
+        from workshop_release_publication_objects object
+        where release_publication_id = ${ids.publication}
+      `);
+      rows = result.rows[0]!.objects;
+      throw rollback;
+    })).rejects.toBe(rollback);
+    expect(rows).toHaveLength(101);
+    await expect(readSealedInventoryCounts()).resolves.toMatchObject({ objects: 0, sealed: false });
+
+    const insertRows = (value: readonly Record<string, unknown>[]) => testDatabase.database.query(`
+      insert into workshop_release_publication_objects
+      select * from jsonb_populate_recordset(
+        null::workshop_release_publication_objects, $1::jsonb
+      )
+    `, [JSON.stringify(value)]);
+    const withLastRow = (patch: Record<string, unknown>) => rows.map((row, index) => (
+      index === rows.length - 1 ? { ...row, ...patch } : row
+    ));
+    // Only the final row carries a stale generation fence.
+    await expect(insertRows(withLastRow({ updated_by_generation: 2 })))
+      .rejects.toMatchObject({ code: '23514' });
+    await expect(readSealedInventoryCounts()).resolves.toMatchObject({ objects: 0 });
+    // Only the final row claims a provider-written status before sealing.
+    await expect(insertRows(withLastRow({ status: 'written' })))
+      .rejects.toMatchObject({ code: '23514' });
+    await expect(readSealedInventoryCounts()).resolves.toMatchObject({ objects: 0 });
+
+    await insertRows(rows);
+    await expect(readSealedInventoryCounts()).resolves.toMatchObject({ objects: 101 });
+  });
+
+  it('cleans a failed 100-image first publication through its package-deletion handoff', async () => {
+    const record = withMaximumAssetInventory(
+      await captureZeroImageSealRecord('publication-integration-cleanup-handoff'),
+    );
+    await seedMaximumInventoryAssetIdentities();
+    await expect(inTransaction((transaction) => (
+      createDrizzleWorkshopPublicationPersistence().sealBuild(transaction, record)
+    ))).resolves.toMatchObject({ ok: true });
+    await createStepService().recordExecutionFailure({
+      address: record.fence,
+      failure: {
+        code: 'PUBLICATION_TEST_FAILURE',
+        classification: 'infrastructure',
+        retryable: true,
+        safeMessage: 'Publication integration failure before any object was written',
+      },
+    });
+
+    let generatedIdSeed = 0x7000;
+    const nextId = () => publicationFixtureUuid(generatedIdSeed++);
+    const deleted = await inTransaction((transaction) => deleteWorkshopUnpublishedPackage(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
+      { generateId: nextId, generateCleanupRecordId: nextId },
+    ));
+    const [cleanupBatchId] = deleted.response.cleanupBatchIds ?? [];
+    if (!cleanupBatchId) throw new Error('Expected a publication cleanup handoff');
+    await expect(testDatabase.database.query(`
+      select count(*)::int items,
+        count(*) filter (where kind = 'asset')::int assets,
+        count(*) filter (where kind = 'artifact')::int artifacts
+      from workshop_blob_cleanup_items where cleanup_batch_id = $1
+    `, [cleanupBatchId])).resolves.toMatchObject({
+      rows: [{ items: 101, assets: 100, artifacts: 1 }],
+    });
+
+    const cleanup = createDrizzleWorkshopPublicationCleanupPersistence();
+    const readCounters = async () => (await testDatabase.database.query<{
+      status: string;
+      deleted_item_count: number;
+      deleted_items: number;
+    }>(`
+      select batch.status, batch.deleted_item_count,
+        (select count(*)::int from workshop_blob_cleanup_items item
+          where item.cleanup_batch_id = batch.cleanup_batch_id
+            and item.status = 'deleted') deleted_items
+      from workshop_blob_cleanup_batches batch
+      where batch.cleanup_batch_id = $1
+    `, [cleanupBatchId])).rows[0];
+    let clock = Date.now() + 60_000;
+    const tick = () => new Date(clock += 1_000).toISOString();
+    const readPerClaim: number[] = [];
+    let deletedCount = 0;
+    for (;;) {
+      const claimedAt = tick();
+      const statements: ReturnedRowsEntry[] = [];
+      const claim = await inRowCountedTransaction(testDatabase.database, statements, (transaction) => (
+        cleanup.claimBatch(transaction, {
+          cleanupBatchId,
+          environment: 'preview',
+          maxItemsPerBatch: 4,
+          maxWorkflowRunsPerBatch: 4,
+          claimedAt,
+          staleBefore: new Date(Date.parse(claimedAt) - 5 * 60_000).toISOString(),
+        })
+      ));
+      if (claim.kind === 'waiting') {
+        await expect(inTransaction((transaction) => cleanup.recordWorkflowRunsTerminal(transaction, {
+          cleanupBatchId,
+          claimUpdatedAt: claim.claimUpdatedAt,
+          workflowRunIds: claim.workflowRuns.map(({ workflowRunId }) => workflowRunId),
+          terminalAt: tick(),
+        }))).resolves.toBe(true);
+        continue;
+      }
+      if (claim.kind !== 'cleanup') throw new Error(`Unexpected cleanup claim ${claim.kind}`);
+      readPerClaim.push(completeCleanupItemRowsRead(statements));
+      expect(claim.items.map(({ ordinal }) => ordinal)).toEqual(
+        Array.from({ length: Math.min(4, 101 - deletedCount) }, (_, index) => deletedCount + index),
+      );
+      for (const item of claim.items) {
+        expect(item.object.kind).toBe(item.ordinal === 100 ? 'artifact' : 'asset');
+        await expect(inTransaction((transaction) => cleanup.recordItemDeleted(transaction, {
+          cleanupBatchId,
+          cleanupItemId: item.cleanupItemId,
+          claimUpdatedAt: claim.claimUpdatedAt,
+          expectedAttemptCount: item.attemptCount,
+          deletedAt: tick(),
+        }))).resolves.toBe(true);
+        deletedCount += 1;
+        await expect(readCounters()).resolves.toEqual({
+          status: 'running',
+          deleted_item_count: deletedCount,
+          deleted_items: deletedCount,
+        });
+      }
+      if (!claim.hasMoreItems) {
+        await expect(inTransaction((transaction) => cleanup.completeBatch(transaction, {
+          cleanupBatchId,
+          claimUpdatedAt: claim.claimUpdatedAt,
+          completedAt: tick(),
+        }))).resolves.toBe('completed');
+        break;
+      }
+      await expect(inTransaction((transaction) => cleanup.recordBatchFailure(transaction, {
+        cleanupBatchId,
+        claimUpdatedAt: claim.claimUpdatedAt,
+        failure: PUBLICATION_CLEANUP_INCOMPLETE_FAILURE,
+        failedAt: tick(),
+      }))).resolves.toBe(true);
+    }
+
+    expect(readPerClaim).toHaveLength(26);
+    expect(readPerClaim.every((rows) => rows <= 4)).toBe(true);
+    expect(readPerClaim.reduce((total, rows) => total + rows, 0)).toBe(101);
+    await expect(readCounters()).resolves.toEqual({
+      status: 'succeeded',
+      deleted_item_count: 101,
+      deleted_items: 101,
+    });
   });
 
   it('continues to reject corrupted frozen Submission content', async () => {

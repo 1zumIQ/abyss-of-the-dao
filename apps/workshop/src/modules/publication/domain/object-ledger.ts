@@ -56,8 +56,28 @@ const publicationArtifactObjectDescriptorSchema = z.strictObject({
     .safe(),
 });
 
-export const publicationObjectDescriptorSchema = z.discriminatedUnion('kind', [
+const publicationObjectDescriptorSchema = z.discriminatedUnion('kind', [
   publicationAssetObjectDescriptorSchema,
+  publicationArtifactObjectDescriptorSchema,
+]);
+
+/**
+ * Cleanup items copy a ledger object's storage identity but not its blur
+ * placeholder, which deleting the object never needs. A descriptor that still
+ * carries one stays readable; every other image identity check is unchanged.
+ */
+export const publicationCleanupObjectDescriptorSchema = z.discriminatedUnion('kind', [
+  publicationAssetObjectDescriptorSchema.extend({
+    blurDataURL: publicationAssetObjectDescriptorSchema.shape.blurDataURL.optional(),
+  }).superRefine((descriptor, context) => {
+    if (descriptor.blobId !== `sha256:${descriptor.sha256}`) {
+      context.addIssue({
+        code: 'custom',
+        path: ['blobId'],
+        message: 'blobId must be derived from the normalized image SHA-256',
+      });
+    }
+  }),
   publicationArtifactObjectDescriptorSchema,
 ]);
 

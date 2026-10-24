@@ -869,6 +869,50 @@ describe('publication cleanup handoff', () => {
     }).success).toBe(false);
   });
 
+  it('reads image cleanup items without the ledger blur placeholder', () => {
+    const ledger = assetObject('planned');
+    if (ledger.object.kind !== 'asset') throw new Error('Expected an asset ledger fixture');
+    const { blurDataURL, ...cleanupObject } = ledger.object;
+    expect(blurDataURL).toMatch(/^data:image\/webp;base64,/u);
+    const item = {
+      cleanupItemId: ids.cleanupItem,
+      cleanupBatchId: ids.cleanupBatch,
+      sourceReleasePublicationId: ids.releasePublication,
+      sourceObjectId: ids.object,
+      ordinal: ledger.ordinal,
+      buildPlanHash: ledger.buildPlanHash,
+      objectInventoryHash: ledger.objectInventoryHash,
+      environment: ledger.environment,
+      store: ledger.store,
+      storeIdentity: ledger.storeIdentity,
+      publicOrigin: ledger.publicOrigin,
+      owner: ledger.owner,
+      pathname: ledger.pathname,
+      object: cleanupObject,
+      destination: null,
+      attemptCount: 0,
+      createdAt: times.created,
+      updatedAt: times.created,
+      status: 'pending' as const,
+      nextAttemptAt: null,
+      deletedAt: null,
+      failure: null,
+    };
+    const parses = (object: unknown) => blobCleanupItemCodec.currentSchema.safeParse({
+      schemaVersion: 1,
+      data: { ...item, object },
+    }).success;
+
+    expect(blobCleanupItemCodec.encode(item)).toEqual({ schemaVersion: 1, data: item });
+    expect(parses(ledger.object)).toBe(true);
+    expect(parses({ ...cleanupObject, blobId: `sha256:${'f'.repeat(64)}` })).toBe(false);
+    expect(parses({ ...cleanupObject, mimeType: 'image/png' })).toBe(false);
+    expect(parses({ ...cleanupObject, width: 0 })).toBe(false);
+    expect(parses({ ...cleanupObject, assetId: null })).toBe(false);
+    expect(parses({ ...cleanupObject, blurDataURL: 'not-a-data-url' })).toBe(false);
+    expect(parses({ ...cleanupObject, unexpected: true })).toBe(false);
+  });
+
   it('models Registry ReleaseDocument cleanup without publication build identities', () => {
     const pathname = `packages/${ids.packageRecord}/releases/${version}/release-document.json`;
     const releaseDocument = {
