@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import { useToast } from '@daoyuan/ui/toast';
-import { CopyErrorButton } from '@/modules/shell/ui/CopyErrorButton';
+import { LocalPreviewCopyFailureButton } from '@/modules/local-preview/ui/session/WorkshopPreviewFailureNotices';
 
 const TAVERN_APPLY_TOAST_ID = 'workshop-tavern-apply';
 
@@ -54,7 +54,7 @@ export function TavernApplyFeedback({ preview }: Readonly<{
       id: TAVERN_APPLY_TOAST_ID,
       message,
       actions: operation.status === 'failed' && operation.diagnostic
-        ? <CopyErrorButton failure={operation.diagnostic} />
+        ? <LocalPreviewCopyFailureButton failure={operation.diagnostic} />
         : undefined,
       tone: failed ? 'warning' : 'info',
       persistent: true,

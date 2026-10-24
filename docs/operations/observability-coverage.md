@@ -54,7 +54,14 @@ clone. Browser errors correlate to the server only through a copied
 Worker runtime failures reject all pending main/detail/Tavern requests with the
 same original error; deliberate session disposal remains a normal termination.
 Tavern pre-write read failures retain the existing not-submitted proof and are
-reported without being mistaken for a confirmed CAS conflict. Both live protocol
+reported without being mistaken for a confirmed CAS conflict. Local Preview
+apply-plan rejections carry their package/entry subject and bounded comparison
+evidence (Ledger, signed and observed Regex IDs by scope; inventory differences;
+unavailable inputs) as explicit Worker reply fields, so the action notice,
+copied report and Sentry error context agree; diagnostics stay copyable with
+remote reporting off. Remaining gaps: evidence that fails its schema is left out
+rather than partially reported, and an inventory mismatch shown only by entry
+kind has no entry-level evidence. Both live protocol
 decoders retain Zod causes without copying rejected messages. Wiki Auth reports
 unexpected terminal transport/decode/5xx failures through the existing consented
 browser reporter, including token-exchange failures projected to a safe response.
