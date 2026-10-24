@@ -111,6 +111,33 @@ export const messages = defineMessages({
   },
 });
 
+export const favoriteStorageMessages = defineMessages({
+  en: {
+    unreadableTitle: 'Saved favorites could not be read',
+    futureVersionDescription: 'They were saved by a newer version of this site. Reload to use them. Changes made here stay in this tab and do not replace them.',
+    unreadableDescription: 'Your saved favorites have been kept unchanged. Changes made here stay in this tab until you replace the saved favorites.',
+    readUnavailableTitle: 'Favorites storage is unavailable',
+    readUnavailableDescription: 'This browser blocked access to saved favorites, for example in private browsing. Changes made here stay in this tab.',
+    writeFailedTitle: 'Favorite changes were not saved',
+    writeFailedDescription: 'The browser did not save them, for example because storage is full. They stay in this tab until it closes.',
+    reload: 'Reload',
+    replaceSaved: 'Replace saved favorites',
+    copyDiagnostics: 'Copy diagnostics',
+  },
+  zh: {
+    unreadableTitle: '无法读取已保存的收藏',
+    futureVersionDescription: '这些收藏由本站的新版本保存，请重新加载后使用。在此处的更改只保留在当前标签页，不会覆盖它们。',
+    unreadableDescription: '已保存的收藏保持不变。在替换已保存的收藏之前，此处的更改只保留在当前标签页。',
+    readUnavailableTitle: '收藏存储不可用',
+    readUnavailableDescription: '浏览器阻止了对已保存收藏的访问（例如无痕模式）。此处的更改只保留在当前标签页。',
+    writeFailedTitle: '收藏更改未保存',
+    writeFailedDescription: '浏览器没有保存这些更改（例如存储空间已满）。它们会保留到当前标签页关闭为止。',
+    reload: '重新加载',
+    replaceSaved: '替换已保存的收藏',
+    copyDiagnostics: '复制诊断信息',
+  },
+});
+
 const migrationErrorMessages = defineMessages({
   en: {
     "Enter a migration code.": "Enter a migration code.",
@@ -128,6 +155,7 @@ const migrationErrorMessages = defineMessages({
     "The new domain has not been configured. Navigation is unavailable.": "The new site is unavailable. Try again later.",
     "This environment cannot save migration data.": "Favorites could not be saved in this browser.",
     "The browser did not save migration data. Try again or use a manual migration code.": "Favorites could not be saved. Try again or use a migration code.",
+    "Saved favorites in this browser could not be read, so migration data was not merged.": "Your saved favorites could not be read, so nothing was imported. Your saved favorites have not been changed.",
   },
   zh: {
     "Enter a migration code.": "请输入迁移码。",
@@ -145,6 +173,7 @@ const migrationErrorMessages = defineMessages({
     "The new domain has not been configured. Navigation is unavailable.": "新站暂不可用，请稍后再试。",
     "This environment cannot save migration data.": "无法在此浏览器保存收藏。",
     "The browser did not save migration data. Try again or use a manual migration code.": "收藏保存失败，请重试或使用迁移码。",
+    "Saved favorites in this browser could not be read, so migration data was not merged.": "无法读取已保存的收藏，因此没有导入。已保存的收藏未被更改。",
   },
 });
 
