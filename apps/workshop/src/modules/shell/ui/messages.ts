@@ -2,6 +2,16 @@ import { defineMessages } from '@daoyuan/i18n/core';
 
 export const messages = defineMessages({
   "en": {
+    "mutationfailure.serviceUnavailable": "The service is temporarily unavailable. Try again later.",
+    "mutationfailure.sessionExpired": "Your session has expired. Sign in again and retry.",
+    "mutationfailure.forbidden": "This account does not have permission to perform this action.",
+    "mutationfailure.stateChanged": "The server state has changed. Reload and retry.",
+    "mutationfailure.tooLarge": "The submitted content is too large. Adjust it and retry.",
+    "mutationfailure.invalidContent": "The submitted content does not meet the current requirements. Check it and retry.",
+    "mutationfailure.rateLimited": "Too many requests. Try again later.",
+    "mutationfailure.networkUnconfirmed": "The network connection failed and the outcome is unconfirmed. Retry with the same content.",
+    "mutationfailure.outcomeUnconfirmed": "The action was sent, but its outcome is unconfirmed. Reload the state and retry with the same content.",
+    "mutationfailure.incompleteState": "The server returned incomplete state. Reload the state.",
     "confirmdialog.confirm": "Confirm",
     "confirmdialog.cancel": "Cancel",
     "workshopaccountsettingsdialog.discordAvatarFor": "Discord avatar for {value1}",
@@ -97,6 +107,16 @@ export const messages = defineMessages({
     "pagerlabels.previousSection": "Previous section"
   },
   "zh": {
+    "mutationfailure.serviceUnavailable": "服务暂时不可用，请稍后重试。",
+    "mutationfailure.sessionExpired": "登录已过期，请重新登录后重试。",
+    "mutationfailure.forbidden": "此账号无权执行此操作。",
+    "mutationfailure.stateChanged": "服务器状态已变化，请重新加载后重试。",
+    "mutationfailure.tooLarge": "提交的内容过大，请调整后重试。",
+    "mutationfailure.invalidContent": "提交的内容不符合当前要求，请检查后重试。",
+    "mutationfailure.rateLimited": "请求过于频繁，请稍后重试。",
+    "mutationfailure.networkUnconfirmed": "网络连接失败，操作结果未确认。请使用相同内容重试。",
+    "mutationfailure.outcomeUnconfirmed": "操作已发送，但结果未确认。请重新加载状态，并使用相同内容重试。",
+    "mutationfailure.incompleteState": "服务器返回的状态不完整，请重新加载。",
     "confirmdialog.confirm": "确认",
     "confirmdialog.cancel": "取消",
     "workshopaccountsettingsdialog.discordAvatarFor": "{value1} 的 Discord 头像",

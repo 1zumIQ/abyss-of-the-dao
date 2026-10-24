@@ -19,6 +19,10 @@ export type WorkshopFailureDetailsData = Readonly<{
   stage?: string | null;
   field?: string | null;
   providerStatus?: number | null;
+  /** HTTP status of the Workshop response that failed, when one arrived. */
+  httpStatus?: number | null;
+  /** Known state outcome, such as `rejected`, `not_sent` or `unconfirmed`. */
+  outcome?: string | null;
   reason?: string | null;
   /** Public package and entry identifiers of the rejected content, when known. */
   packageId?: string | null;
@@ -40,7 +44,7 @@ export function formatWorkshopFailureDetails(input: WorkshopFailureDetailsData):
   if (id.success) lines.push(`Diagnostic ID: ${id.data}`);
   for (const [label, value] of [
     ['Action ID', input.actionId], ['Error code', input.code], ['Operation', input.operation], ['Stage', input.stage],
-    ['Field', input.field], ['Reason', input.reason],
+    ['Field', input.field], ['Reason', input.reason], ['Outcome', input.outcome],
     ['Package', input.packageId], ['Entry', input.entryId],
   ] as const) {
     const parsed = diagnosticLabelSchema.safeParse(value);
@@ -64,6 +68,8 @@ export function formatWorkshopFailureDetails(input: WorkshopFailureDetailsData):
       lines.push(`Detected: ${actual.data}`);
     }
   }
+  const httpStatus = z.number().int().min(100).max(599).safeParse(input.httpStatus);
+  if (httpStatus.success) lines.push(`HTTP status: ${httpStatus.data}`);
   const status = z.number().int().min(100).max(599).safeParse(input.providerStatus);
   if (status.success) lines.push(`Host HTTP status: ${status.data}`);
   return lines.join('\n');
