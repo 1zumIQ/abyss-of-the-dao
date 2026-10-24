@@ -317,6 +317,24 @@ describe('LocalPreviewNodeInspector', () => {
     expect(secondToggle).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('settles consecutive toggles on the latest expanded selection', async () => {
+    render(<LocalPreviewNodeInspector {...inertProps} node={node()} />);
+    const toggle = screen.getByRole('button', { name: "View content changes" });
+
+    act(() => {
+      toggle.click();
+      toggle.click();
+    });
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: "Collapse content changes" }))
+      .not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(await screen.findByRole('heading', { name: "Content" })).toBeInTheDocument();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
   it('asks for a re-open instead of a retry when a content detail fails', async () => {
     let calls = 0;
     const loadEntryContentDetail = vi.fn(async () => {

@@ -1420,12 +1420,18 @@ a.c-pub-byline:hover strong {
   cursor: default;
   user-select: none;
   -webkit-user-drag: none;
-  animation: c-pub-lightbox-image-in 340ms var(--ease-standard) both;
 }
 
-.c-pub-lightbox__image--out {
-  pointer-events: none;
-  animation: c-pub-lightbox-image-out 260ms cubic-bezier(0.4, 0, 1, 1) both;
+.c-pub-lightbox__image--pending {
+  opacity: 0;
+}
+
+.c-pub-lightbox__image--in {
+  animation: c-pub-lightbox-image-in 240ms var(--ease-standard) both;
+}
+
+.c-pub-lightbox__image--leaving {
+  animation: c-pub-lightbox-image-out 240ms var(--ease-standard) both;
 }
 
 .c-pub-lightbox__chrome {
@@ -1538,24 +1544,22 @@ a.c-pub-byline:hover strong {
 @keyframes c-pub-lightbox-image-in {
   from {
     opacity: 0;
-    transform: translateX(calc(var(--lightbox-direction, 0) * 1.5rem))
-      scale(0.96);
+    transform: translateX(calc(var(--lightbox-direction, 0) * 1.5rem));
   }
   to {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: translateX(0);
   }
 }
 
 @keyframes c-pub-lightbox-image-out {
   from {
     opacity: 1;
-    transform: translateX(0) scale(1);
+    transform: translateX(0);
   }
   to {
     opacity: 0;
-    transform: translateX(calc(var(--lightbox-direction, 0) * -1.5rem))
-      scale(0.97);
+    transform: translateX(calc(var(--lightbox-direction, 0) * -1.5rem));
   }
 }
 
@@ -2000,9 +2004,14 @@ a.c-pub-byline:hover strong {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .c-pub-lightbox__image--in,
+  .c-pub-lightbox__image--leaving {
+    /* Keep animationend cleanup while completing loaded image swaps immediately. */
+    animation-duration: 0.01ms;
+  }
+
   .c-dialog__overlay.c-pub-lightbox__overlay,
   .c-pub-lightbox .c-dialog__close,
-  .c-pub-lightbox__image,
   .c-pub-lightbox__chrome,
   .c-pub-hero,
   .c-pub-index,
