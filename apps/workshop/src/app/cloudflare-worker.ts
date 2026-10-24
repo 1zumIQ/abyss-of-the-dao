@@ -35,6 +35,7 @@ import {
 } from '@/modules/publication/server/registry-publication-runtime';
 
 export {
+  WorkshopPublicationStepEntrypoint,
   WorkshopReleasePublicationWorkflow,
 } from '@/platform/providers/cloudflare/workflows/publication';
 export {
