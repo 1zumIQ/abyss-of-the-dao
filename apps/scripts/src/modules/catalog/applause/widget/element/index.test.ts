@@ -302,6 +302,28 @@ describe('daoyuan applause V2 web component', () => {
     }));
   });
 
+  it.each([
+    { payload: { code: 'applause-unconfirmed', message: 'Applause could not be confirmed', retryable: false }, retryable: false },
+    // Iframes released before the field keep the previous default.
+    { payload: { code: 'action-error', message: 'Applause failed' }, retryable: true },
+  ])('relays the iframe action error $payload.code with its retryability', ({ payload, retryable }) => {
+    document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
+    const element = getElement();
+    const iframe = getRuntimeFrame();
+    const postMessage = installFrameWindow(iframe).postMessage;
+    const errorListener = vi.fn();
+    element.addEventListener('daoyuan-applause-error', errorListener);
+    dispatchFrameMessage(iframe, createApplauseEmbedReadyMessage(getChannelId(iframe)));
+    element.shadowRoot?.querySelector('button')?.dispatchEvent(pointerEvent('pointerdown'));
+    const gesture = lastPostedHostGesture(postMessage);
+
+    dispatchFrameMessage(iframe, createApplauseEmbedMessage(gesture, { type: 'error', payload }));
+
+    expect(errorListener).toHaveBeenCalledWith(expect.objectContaining({
+      detail: expect.objectContaining({ scope: 'action', code: payload.code, message: payload.message, retryable }),
+    }));
+  });
+
   it('ignores messages for stale revisions after configuration changes', () => {
     document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
     const element = getElement();

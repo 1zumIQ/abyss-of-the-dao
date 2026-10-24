@@ -2634,7 +2634,8 @@ export class ApplauseStore implements ApplauseStorePort {
     if (!freshness) {
       if (ownsInFlight) {
         this.removeInFlight(batch);
-        this.emitNotice('applauseFailed');
+        // The 200 applied the batch, but its counts cannot be shown.
+        this.emitNotice('applauseUnconfirmed');
       }
       return;
     }
@@ -2695,7 +2696,8 @@ export class ApplauseStore implements ApplauseStorePort {
         else if (batch.generation === this.networkGeneration) {
           this.removeInFlight(batch);
           this.discardLongPressHeld();
-          this.emitNotice('applauseFailed');
+          // A 200 whose body cannot be read still applied the batch.
+          this.emitNotice('applauseUnconfirmed');
         }
         // Counts are public and monotonic, so a stale account response can
         // still improve them. Quota and held work belong to the account that
@@ -2775,7 +2777,11 @@ export class ApplauseStore implements ApplauseStorePort {
         ));
         this.emitNotice('applauseTooFast');
       } else if (isServiceStatus(response.status)) {
-        this.enterServiceCooldown('applauseFailed', this.serviceCooldownSeconds(response));
+        // A 5xx does not prove that the script did not commit the batch.
+        this.enterServiceCooldown(
+          response.status >= 500 ? 'applauseUnconfirmed' : 'applauseFailed',
+          this.serviceCooldownSeconds(response),
+        );
       } else {
         this.clearAllOptimistic(false);
         this.emitNotice('applauseFailed');
@@ -2791,7 +2797,7 @@ export class ApplauseStore implements ApplauseStorePort {
       if (batch.generation === this.networkGeneration) {
         this.removeInFlight(batch);
         this.discardLongPressHeld();
-        this.emitNotice('applauseFailed');
+        this.emitNotice('applauseUnconfirmed');
       }
     } finally {
       if (this.networkWriteOutstanding === batch) {

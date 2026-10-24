@@ -18,6 +18,7 @@ import type {
   ActivateApplauseStore,
   ApplauseCharacterSnapshot,
   ApplauseGlobalSnapshot,
+  ApplauseNotice,
   ApplauseRankingSnapshot,
   ApplauseStorePort,
   ApplauseWeeklyRankingSnapshot,
@@ -211,16 +212,24 @@ export function useApplauseCharacterConsumer(characterId: number, enabled = true
   }, [characterId, enabled, store]);
 }
 
-function ApplauseNoticeBridge({ onNotice }: { onNotice?: (message: ReactNode) => void }) {
+/** Calls `onNotice` once for each new store notice. */
+export function useApplauseNotices(onNotice: ((notice: ApplauseNotice) => void) | undefined): void {
   const { notice } = useApplauseGlobal();
   const lastNoticeIdRef = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (!notice || notice.id === lastNoticeIdRef.current) return;
     lastNoticeIdRef.current = notice.id;
+    onNotice?.(notice);
+  }, [notice, onNotice]);
+}
+
+function ApplauseNoticeBridge({ onNotice }: { onNotice?: (message: ReactNode) => void }) {
+  const showNotice = useCallback((notice: ApplauseNotice) => {
     onNotice?.(notice.messageKey
       ? <LocalizedMessage message={selectMessage(messages, notice.messageKey)} />
       : notice.message);
-  }, [notice, onNotice]);
+  }, [onNotice]);
+  useApplauseNotices(showNotice);
 
   return null;
 }

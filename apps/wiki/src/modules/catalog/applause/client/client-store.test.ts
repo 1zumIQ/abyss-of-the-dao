@@ -572,12 +572,35 @@ describe('ApplauseStore', () => {
     store.applaud(character.characterId);
     await env.advance(1000);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({ displayWeek: 10, optimisticDelta: 0 });
-    expect(store.getGlobalSnapshot().notice?.message).toBe("Applause failed");
+    // A rejected fetch does not prove the server did not count the applause.
+    expect(store.getGlobalSnapshot().notice).toMatchObject({
+      messageKey: 'applauseUnconfirmed',
+      message: "Applause could not be confirmed and may not have been counted",
+    });
     await env.advance(5000);
     expect(postAttempts).toBe(1);
     store.applaud(character.characterId);
     await env.advance(1000);
     expect(postAttempts).toBe(2);
+  });
+
+  it.each([
+    { name: 'a 5xx', response: () => jsonResponse({ error: 'unavailable' }, 502), messageKey: 'applauseUnconfirmed' },
+    { name: 'a 200 whose body cannot be read', response: () => new Response('not json', { status: 200 }), messageKey: 'applauseUnconfirmed' },
+    { name: 'a 4xx rejection', response: () => jsonResponse({ error: 'invalid' }, 400), messageKey: 'applauseFailed' },
+  ] as const)('says applause was not confirmed only when $name leaves it unknown', async ({ response, messageKey }) => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    env.fetchMock.mockImplementation(async (_input, init) => (
+      init?.method === 'POST' ? response() : jsonResponse(weeklyBody())
+    ));
+    const store = authenticatedStore(env.value);
+    await store.ensureWeeklyRanking();
+
+    store.applaud(character.characterId);
+    await env.advance(1000);
+
+    expect(store.getGlobalSnapshot().notice?.messageKey).toBe(messageKey);
   });
 
   it('clears all optimistic work and disables applause on write 429 without auto-resend', async () => {
