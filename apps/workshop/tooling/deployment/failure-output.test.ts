@@ -28,6 +28,7 @@ describe('deployment failure output', () => {
     error.cause = error;
     expect(formatCliFailure(error, 'failed')).toBe('wrangler failed with CLOUDFLARE_API_TOKEN=[Redacted]');
     expect(formatCliFailure(undefined, 'Workshop deployment command failed')).toBe('Workshop deployment command failed');
+    expect(formatCliFailure(new Error('authorization: bearer abc.def'), 'failed')).toBe('authorization: bearer [Redacted]');
   });
 
   it('names the failed step without its environment', async () => {
