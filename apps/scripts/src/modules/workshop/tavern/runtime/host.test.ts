@@ -9,10 +9,12 @@ import {
 import { getHostThemeObserver } from '@/platform/embed';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
+  type WorkshopTavernFailureEvidenceV1,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
@@ -320,6 +322,41 @@ function externalAuthCapability(frameWindow: Window) {
   return capability;
 }
 
+const partialFailureEvidence: WorkshopTavernFailureEvidenceV1 = {
+  persistence: {
+    status: 'recorded',
+    completion: 'partial-confirmed',
+    confirmedWriteCount: 1,
+    writes: [
+      { target: 'character-regexes', outcome: 'confirmed', elapsedMs: 3 },
+      { target: 'managed-worldbook', outcome: 'conflict-not-applied', elapsedMs: 2 },
+    ],
+    omittedWriteCount: 0,
+  },
+};
+
+function closeButton(modal: HTMLElement): HTMLButtonElement {
+  return [...modal.querySelectorAll('button')]
+    .find((button) => button.textContent === 'Close')!;
+}
+
+/** The undecoded envelope of the next mutation terminal, as a page receives it. */
+function nextRawMutationTerminal(childPort: FakeMessagePort): Promise<Readonly<{
+  schemaVersion: number;
+  data: Readonly<Record<string, unknown>>;
+}>> {
+  return new Promise((resolve) => {
+    const listener = (event: Event) => {
+      const raw = (event as MessageEvent<{ schemaVersion: number; data: Record<string, unknown> }>).data;
+      if (raw.data.actionId !== 'action_mutating_0123456789') return;
+      if (raw.data.type !== 'result' && raw.data.type !== 'failure') return;
+      childPort.removeEventListener('message', listener);
+      resolve(raw);
+    };
+    childPort.addEventListener('message', listener);
+  });
+}
+
 function deferControllerMutation(
   terminal: 'result' | 'partial-failure' = 'result',
 ) {
@@ -372,6 +409,7 @@ function deferControllerMutation(
               type: 'failure',
               code: 'partial-apply',
               partial: true,
+              evidence: partialFailureEvidence,
             });
         invalidateSession = () => emit({
           ...base,
@@ -385,6 +423,7 @@ function deferControllerMutation(
           type: 'failure',
           code: 'cancelled',
           partial: false,
+          evidence: {},
         });
       }
     });
@@ -1001,6 +1040,57 @@ describe('Workshop Tavern parent host', () => {
       const reloadButton = [...modal.querySelectorAll('button')]
         .find((button) => button.textContent === 'Reload')!;
       await vi.waitFor(() => expect(reloadButton.disabled).toBe(false));
+    } finally {
+      controller.finishMutationIfPending();
+    }
+  });
+
+  it('sends failure evidence in the current host message version', async () => {
+    const controller = deferControllerMutation('partial-failure');
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+      const { modal, childPort, offer } = await connectOpenModal();
+
+      beginDeferredMutation(childPort, offer);
+      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
+      const raw = nextRawMutationTerminal(childPort);
+      controller.finishMutation();
+      const terminal = await raw;
+
+      expect(terminal.schemaVersion).toBe(WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION);
+      expect(workshopTavernHostMessageCodec.decode(terminal).data).toMatchObject({
+        type: 'failure',
+        partial: true,
+        evidence: partialFailureEvidence,
+      });
+      acknowledgeMutationTerminal(childPort, offer);
+    } finally {
+      controller.finishMutationIfPending();
+    }
+  });
+
+  it('replays a terminal with its failure evidence', async () => {
+    vi.useFakeTimers();
+    const controller = deferControllerMutation('partial-failure');
+    try {
+      installBridge();
+      const api = installWorkshopTavernHost(registration('release-1'));
+      api.open();
+      const { modal, frameWindow, childPort, offer } = await connectOpenModal();
+
+      beginDeferredMutation(childPort, offer);
+      await vi.waitFor(() => expect(closeButton(modal).disabled).toBe(true));
+      const firstDelivery = nextRawMutationTerminal(childPort);
+      controller.finishMutation();
+      await firstDelivery;
+
+      await vi.advanceTimersByTimeAsync(750);
+      const replay = await connectTerminalReplay(frameWindow);
+      const replayed = await waitForMutationTerminal(replay.childPort);
+      expect(replayed).toMatchObject({ type: 'failure', evidence: partialFailureEvidence });
+      acknowledgeMutationTerminal(replay.childPort, replay.offer);
     } finally {
       controller.finishMutationIfPending();
     }

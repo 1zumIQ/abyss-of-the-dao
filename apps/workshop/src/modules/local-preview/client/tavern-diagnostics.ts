@@ -1,6 +1,10 @@
 'use client';
 
-import { workshopTavernFailureDiagnosticSchemaV3 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import {
+  workshopTavernFailureDiagnosticSchemaV3,
+  workshopTavernFailureEvidenceSchemaV1,
+  type WorkshopTavernFailureEvidenceV1,
+} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import {
   workshopTavernApplyEvidenceOmissionSchemaV1,
@@ -20,28 +24,33 @@ import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
   WorkshopTavernSessionTerminatedError,
+  workshopTavernApplyCompletion,
 } from './errors';
 
 /**
  * What a failed Tavern action is known to have done to Tavern state:
- * `possibly-partial` after a failed write, `written-unverified` when every
- * write returned but final verification did not confirm the target, and
- * `unknown` when no result arrived for a submitted apply.
+ * `partially-written` when some writes were confirmed and the failed one is
+ * known not to have been applied, `possibly-partial` after a failed write
+ * whose completion is unknown (or a host that could not say), and
+ * `written-unverified` when every submitted write was confirmed but final
+ * verification did not confirm the target. `unknown`: no write is known to
+ * have completed, but one may have.
  */
 export type WorkshopTavernStateOutcome =
   | 'not-modified'
+  | 'partially-written'
   | 'possibly-partial'
   | 'written-unverified'
   | 'written'
   | 'unknown';
 
 /**
- * Every write returned for `written-unverified`; `possibly-partial` may
- * include a write whose completion is unknown, so it is not reported as a
- * known partial change.
+ * Only `partially-written` is a known partial change; `possibly-partial` may
+ * include a write whose completion is unknown, so it stays `unknown`.
  */
 const workshopFailureOutcomes = {
   'not-modified': 'not_submitted',
+  'partially-written': 'partial',
   'possibly-partial': 'unknown',
   'written-unverified': 'committed',
   written: 'committed',
@@ -58,9 +67,18 @@ export function workshopTavernStateOutcome(error: unknown): WorkshopTavernStateO
   if (error instanceof WorkshopTavernBridgeActionError) {
     if (error.controllerCode === 'apply-outcome-unknown') return 'unknown';
     if (!error.partial) return 'not-modified';
-    return error.diagnostic?.stage === 'apply-final-verification'
-      ? 'written-unverified'
-      : 'possibly-partial';
+    switch (workshopTavernApplyCompletion(error)?.completion) {
+      case 'partial-confirmed': return 'partially-written';
+      case 'partial-unknown': return 'possibly-partial';
+      case 'unknown': return 'unknown';
+      case 'confirmed': return 'written-unverified';
+      default:
+        // A v1-v7 host sends only `partial`: a known partial change cannot
+        // be told from an unknown completion.
+        return error.diagnostic?.stage === 'apply-final-verification'
+          ? 'written-unverified'
+          : 'possibly-partial';
+    }
   }
   if (error instanceof WorkshopTavernBridgeTransportError) {
     // Undelivered or unconnected actions never reached Tavern; an apply that
@@ -268,10 +286,70 @@ function formatWorkshopTavernApplyEvidence(
   return lines.join('\n');
 }
 
+function omitted(section: Readonly<{ issueCount: number }>): string {
+  return `omitted (schema-invalid, ${section.issueCount} issue${section.issueCount === 1 ? '' : 's'})`;
+}
+
+/**
+ * Locale-free lines for the Tavern runtime's v8 failure evidence. Null means
+ * the host could not send it; a section the host marked omitted says so.
+ */
+function formatWorkshopTavernHostEvidence(input: unknown): string {
+  if (input === undefined) return '';
+  if (input === null) return 'Tavern evidence: unavailable (sent by an older Tavern runtime, or no result arrived)';
+  const parsed = workshopTavernFailureEvidenceSchemaV1.safeParse(input);
+  if (!parsed.success) return 'Tavern evidence: unavailable';
+  const { ledger, persistence, verification, hostRead } = parsed.data;
+  const lines: string[] = [];
+  if (ledger !== undefined) {
+    lines.push(`Tavern Ledger: ${ledger.status === 'read'
+      ? `read, ${ledger.installationId} revision ${ledger.revision} (${ledger.packageCount} packages, ${ledger.entryCount} entries)`
+      : ledger.status === 'omitted' ? omitted(ledger) : ledger.status}`);
+  }
+  if (persistence?.status === 'omitted') {
+    lines.push(`Tavern writes: ${omitted(persistence)}`);
+  } else if (persistence !== undefined) {
+    lines.push(`Tavern write completion: ${persistence.completion}`
+      + ` (${persistence.confirmedWriteCount} of ${persistence.writes.length + persistence.omittedWriteCount} writes confirmed)`);
+    persistence.writes.forEach((write, index) => {
+      lines.push(`Tavern write ${index + 1}: ${write.target} ${write.outcome} (${write.elapsedMs} ms)`);
+    });
+    if (persistence.omittedWriteCount > 0) {
+      lines.push(`Tavern writes omitted before the last: ${persistence.omittedWriteCount}`);
+    }
+  }
+  if (verification !== undefined) {
+    lines.push(`Tavern final verification: ${verification.status === 'omitted'
+      ? omitted(verification)
+      : verification.status
+        + ('slot' in verification
+          ? `, slot ${verification.slot ?? 'final capture'}`
+          : '')
+        + ('invalidation' in verification ? `, ${verification.invalidation}` : '')}`);
+  }
+  if (hostRead?.status === 'omitted') {
+    lines.push(`Tavern host read: ${omitted(hostRead)}`);
+  } else if (hostRead !== undefined) {
+    lines.push(`Tavern host read: ${hostRead.operation} ${hostRead.status} after ${hostRead.elapsedMs} ms (deadline ${hostRead.deadlineMs} ms)`);
+    if (hostRead.requests === null) {
+      lines.push('Tavern host requests: unavailable');
+    } else {
+      hostRead.requests.forEach((request, index) => {
+        lines.push(`Tavern host request ${index + 1}: ${request.endpoint} ${request.phase} after ${request.elapsedMs} ms`
+          + (request.responseMs === undefined ? '' : `, response at ${request.responseMs} ms`));
+      });
+      if (hostRead.omittedRequestCount > 0) lines.push(`Tavern host requests omitted: ${hostRead.omittedRequestCount}`);
+    }
+  }
+  return lines.length === 0 ? 'Tavern evidence: none recorded for this failure' : lines.join('\n');
+}
+
 /** Copyable failure facts plus the owner's structured evidence, when any. */
 export type WorkshopLocalPreviewFailureDetails = WorkshopFailureDetailsData & Readonly<{
   evidence?: WorkshopTavernApplyPlanFailureEvidenceV1;
   evidenceOmission?: WorkshopTavernApplyEvidenceOmissionV1;
+  /** The Tavern runtime's failure evidence; null when the host could not send it. */
+  hostEvidence?: WorkshopTavernFailureEvidenceV1 | null;
 }>;
 
 /** One copied report: audited labels first, then the comparison evidence. */
@@ -279,9 +357,10 @@ export function formatWorkshopLocalPreviewFailureDetails(
   failures: readonly WorkshopLocalPreviewFailureDetails[],
 ): string {
   return failures
-    .map(({ evidence, evidenceOmission, ...details }) => [
+    .map(({ evidence, evidenceOmission, hostEvidence, ...details }) => [
       formatWorkshopFailureDetails(details),
       formatWorkshopTavernApplyEvidence(evidence, evidenceOmission),
+      formatWorkshopTavernHostEvidence(hostEvidence),
     ].filter(Boolean).join('\n'))
     .filter(Boolean)
     .join('\n\n');

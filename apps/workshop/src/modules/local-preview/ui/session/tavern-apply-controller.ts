@@ -322,6 +322,7 @@ export class WorkshopTavernApplyController<
         failureId,
         operation: TAVERN_FAILURE_OPERATIONS[action],
         ...(outcome === null ? {} : { outcome }),
+        ...(error instanceof WorkshopTavernBridgeActionError ? { hostEvidence: error.evidence } : {}),
       };
     } else {
       const reported = this.#host.reportFailure(error, operation)?.error;

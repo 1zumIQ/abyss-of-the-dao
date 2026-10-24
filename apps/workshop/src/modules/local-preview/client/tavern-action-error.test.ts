@@ -183,3 +183,112 @@ describe('Tavern action failure presentation', () => {
       .toContain(`Outcome：${outcome}`);
   });
 });
+
+describe('Tavern write completion from host v8 evidence', () => {
+  const write = (target: 'character-regexes' | 'managed-worldbook', outcome: 'confirmed' | 'conflict-not-applied' | 'unknown') => (
+    { target, outcome, elapsedMs: 3 }
+  );
+  const failure = (
+    completion: 'partial-confirmed' | 'partial-unknown' | 'unknown',
+    writes: ReturnType<typeof write>[],
+  ) => new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write', field: 'worldbook' },
+    'action_0123456789', { persistence: {
+      status: 'recorded',
+      completion,
+      confirmedWriteCount: writes.filter(({ outcome }) => outcome === 'confirmed').length,
+      writes,
+      omittedWriteCount: 0,
+    } });
+  const partialConfirmed = failure('partial-confirmed', [write('character-regexes', 'confirmed'), write('managed-worldbook', 'conflict-not-applied')]);
+  const partialUnknown = failure('partial-unknown', [write('character-regexes', 'confirmed'), write('managed-worldbook', 'unknown')]);
+  const unknown = failure('unknown', [write('managed-worldbook', 'unknown')]);
+
+  it('reports a known partial change as partial, not unknown', () => {
+    expect(workshopTavernStateOutcome(partialConfirmed)).toBe('partially-written');
+    const message = presentWorkshopTavernActionError('apply', partialConfirmed);
+    expect(message).toContain('1 of 2 writes were confirmed');
+    expect(message).toContain('(Workshop worldbook) was not applied');
+    expect(message).toMatch(/partial change/i);
+    expect(message).not.toMatch(/unknown/i);
+  });
+
+  it('reports confirmed writes that stopped before the rest were submitted as partial', () => {
+    const stopped = failure('partial-confirmed', [write('character-regexes', 'confirmed')]);
+    expect(workshopTavernStateOutcome(stopped)).toBe('partially-written');
+    const message = presentWorkshopTavernActionError('apply', stopped);
+    expect(message).toContain('all 1 submitted writes were confirmed, but the remaining writes were never submitted');
+    expect(message).not.toMatch(/failed write|unknown/i);
+    expect(presentWorkshopTavernActionError('apply', stopped, 'zh')).toContain('其余写入未提交');
+  });
+
+  it('never treats a write set that stopped before final verification as complete', () => {
+    const stopped = new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write' }, undefined, {
+      persistence: {
+        status: 'recorded',
+        completion: 'confirmed',
+        confirmedWriteCount: 1,
+        writes: [write('character-regexes', 'confirmed')],
+        omittedWriteCount: 0,
+      },
+      verification: { status: 'not-reached' },
+    });
+    expect(workshopTavernStateOutcome(stopped)).toBe('possibly-partial');
+  });
+
+  it('never presents an unknown completion as safe to retry', () => {
+    expect(workshopTavernStateOutcome(partialUnknown)).toBe('possibly-partial');
+    expect(workshopTavernStateOutcome(unknown)).toBe('unknown');
+    for (const error of [partialUnknown, unknown]) {
+      const message = presentWorkshopTavernActionError('apply', error);
+      expect(message).toMatch(/is unknown/i);
+      expect(message).toMatch(/verify the result before applying again/i);
+      expect(message).not.toMatch(/^.*\bRetry\b/u);
+    }
+    expect(presentWorkshopTavernActionError('apply', partialUnknown)).toContain('1 of 2 writes were confirmed');
+  });
+
+  it('keeps the shipped wording when a v7 host sent no completion', () => {
+    const shipped = new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write', field: 'worldbook' });
+    expect(workshopTavernStateOutcome(shipped)).toBe('possibly-partial');
+    expect(presentWorkshopTavernActionError('apply', shipped)).toContain('Writing failed partway through');
+  });
+
+  it('ignores a completion that contradicts the failure itself', () => {
+    const contradictory = new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write' }, undefined, {
+      persistence: { status: 'recorded', completion: 'not-submitted', confirmedWriteCount: 0, writes: [], omittedWriteCount: 0 },
+    });
+    expect(workshopTavernStateOutcome(contradictory)).toBe('possibly-partial');
+  });
+
+  it('names the terminal write and every confirmed write when writes were omitted', () => {
+    const writes = [
+      ...Array.from({ length: 15 }, () => write('character-regexes', 'confirmed')),
+      write('managed-worldbook', 'conflict-not-applied'),
+    ];
+    const bounded = new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write' }, undefined, {
+      persistence: { status: 'recorded', completion: 'partial-confirmed', confirmedWriteCount: 17, writes, omittedWriteCount: 2 },
+    });
+    const message = presentWorkshopTavernActionError('apply', bounded);
+    expect(message).toContain('17 of 18 writes were confirmed');
+    expect(message).toContain('(Workshop worldbook) was not applied');
+  });
+
+  it('states each completion in Chinese', () => {
+    expect(presentWorkshopTavernActionError('apply', partialConfirmed, 'zh')).toContain('2 次写入中已确认 1 次，失败的写入（工坊世界书）未生效');
+    expect(presentWorkshopTavernActionError('apply', partialUnknown, 'zh')).toContain('是否生效未知');
+    expect(presentWorkshopTavernActionError('apply', unknown, 'zh')).toContain('无法确定是否生效');
+  });
+
+  it('copies the completion, writes and outcome the notice states', () => {
+    const report = formatWorkshopLocalPreviewFailureDetails([{
+      code: 'partial-apply',
+      outcome: workshopTavernStateOutcome(partialConfirmed),
+      hostEvidence: partialConfirmed.evidence,
+    }]);
+    expect(report).toContain('Outcome：partially-written');
+    expect(report).toContain('Tavern write completion: partial-confirmed');
+    expect(report).toContain('Tavern write 2: managed-worldbook conflict-not-applied (3 ms)');
+    expect(formatWorkshopLocalPreviewFailureDetails([{ code: 'partial-apply', hostEvidence: null }]))
+      .toContain('Tavern evidence: unavailable');
+  });
+});

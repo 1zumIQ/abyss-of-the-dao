@@ -23,7 +23,13 @@ import { loadWorkshopBrowserObservability } from '@/platform/observability/clien
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { formatWorkshopFailureDetails } from '@/platform/observability/support';
 import { workshopTavernHostMessageCodec } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
-import { describeWorkshopTavernClientFailure, reportWorkshopTavernClientFailure, WorkshopTavernClientRuntimeError } from './tavern-diagnostics';
+import {
+  describeWorkshopTavernClientFailure,
+  formatWorkshopLocalPreviewFailureDetails,
+  reportWorkshopTavernClientFailure,
+  workshopTavernStateOutcome,
+  WorkshopTavernClientRuntimeError,
+} from './tavern-diagnostics';
 import { WorkshopTavernBridgeActionError, WorkshopTavernBridgeTransportError } from './errors';
 
 function outgoingEvents(): ErrorEvent[] {
@@ -119,6 +125,39 @@ describe('Tavern failure reporting', () => {
     reportWorkshopTavernClientFailure(error, 'tavern_apply_prepared');
     await getClient()!.flush(1_000);
     expect(outgoingEvents()[0]?.tags).toMatchObject({ 'workshop.outcome': outcome });
+  });
+
+  it('delivers the host evidence and outcome the notice and copied report state', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const evidence = {
+      persistence: {
+        status: 'recorded' as const,
+        completion: 'partial-confirmed' as const,
+        confirmedWriteCount: 1,
+        writes: [
+          { target: 'character-regexes' as const, outcome: 'confirmed' as const, elapsedMs: 3 },
+          { target: 'managed-worldbook' as const, outcome: 'conflict-not-applied' as const, elapsedMs: 2 },
+        ],
+        omittedWriteCount: 0,
+      },
+      verification: { status: 'not-reached' as const },
+    };
+    const error = new WorkshopTavernBridgeActionError('partial-apply', true, {
+      stage: 'apply-write', field: 'worldbook',
+    }, 'action_08e060bf570974a0a73559d4b1c946af2b46', evidence);
+    reportWorkshopTavernClientFailure(error, 'tavern_apply_prepared');
+    await getClient()!.flush(1_000);
+    const [event] = outgoingEvents();
+    // A known partial change is a partial outcome, not an unknown one.
+    expect(event?.tags).toMatchObject({ 'workshop.outcome': 'partial' });
+    expect(event?.contexts?.WorkshopTavernBridgeActionError).toMatchObject({ evidence });
+    const copied = formatWorkshopLocalPreviewFailureDetails([{
+      ...describeWorkshopTavernClientFailure(error),
+      outcome: workshopTavernStateOutcome(error),
+      hostEvidence: error.evidence,
+    }]);
+    expect(copied).toContain('Outcome：partially-written');
+    expect(copied).toContain('Tavern write completion: partial-confirmed');
   });
 
   it('separates failures by reason and target while keeping repeated actions grouped', async () => {
