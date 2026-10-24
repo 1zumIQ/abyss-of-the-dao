@@ -41,6 +41,50 @@ export class WorkshopMutationError extends Error {
   }
 }
 
+/**
+ * The transport facts the shared presenter and details need. Mutation clients
+ * with their own error classes supply them instead of re-deriving outcomes.
+ */
+export type WorkshopMutationFailureFacts = Readonly<{
+  status: number | null;
+  code: string | null;
+  outcomeUnknown: boolean;
+  failureId: string | null;
+  stage: WorkshopMutationFailureStage;
+}>;
+
+export type WorkshopMutationFailureMessageKey = Extract<keyof typeof messages.en, `mutationfailure.${string}`>;
+
+/**
+ * The shared message key for a failure, or null when the caller's fallback
+ * applies. Callers with their own catalogue map these keys to their terms.
+ */
+export function workshopMutationFailureMessageKey(facts: WorkshopMutationFailureFacts): WorkshopMutationFailureMessageKey | null {
+  // Unknown outcomes keep the command's uncertainty; never imply a safe new attempt.
+  if (facts.outcomeUnknown) {
+    return facts.stage === 'transport' ? 'mutationfailure.networkUnconfirmed'
+      : facts.stage === 'result' ? 'mutationfailure.incompleteState' : 'mutationfailure.outcomeUnconfirmed';
+  }
+  if (facts.status === 503 || facts.code === 'WORKSHOP_ACCESS_DENIED') return 'mutationfailure.serviceUnavailable';
+  switch (facts.status) {
+    case 401:
+      return 'mutationfailure.sessionExpired';
+    case 403:
+      return 'mutationfailure.forbidden';
+    case 409:
+      return 'mutationfailure.stateChanged';
+    case 413:
+      return 'mutationfailure.tooLarge';
+    case 415:
+    case 422:
+      return 'mutationfailure.invalidContent';
+    case 429:
+      return 'mutationfailure.rateLimited';
+    default:
+      return null;
+  }
+}
+
 /** Maps shared transport semantics to safe UI copy in the page locale. */
 export function presentWorkshopMutationFailure(
   error: unknown,
@@ -48,48 +92,33 @@ export function presentWorkshopMutationFailure(
   locale: Locale = 'en',
 ): string {
   if (!(error instanceof WorkshopMutationError)) return fallback;
-  const text = (key: Parameters<typeof translate<keyof typeof messages.en>>[2]) => translate(messages, locale, key);
-  // Unknown outcomes keep the command's uncertainty; never imply a safe new attempt.
-  if (error.outcomeUnknown) {
-    return text(error.stage === 'transport' ? 'mutationfailure.networkUnconfirmed'
-      : error.stage === 'result' ? 'mutationfailure.incompleteState' : 'mutationfailure.outcomeUnconfirmed');
-  }
-  if (error.status === 503 || error.code === 'WORKSHOP_ACCESS_DENIED') return text('mutationfailure.serviceUnavailable');
-  switch (error.status) {
-    case 401:
-      return text('mutationfailure.sessionExpired');
-    case 403:
-      return text('mutationfailure.forbidden');
-    case 409:
-      return text('mutationfailure.stateChanged');
-    case 413:
-      return text('mutationfailure.tooLarge');
-    case 415:
-    case 422:
-      return text('mutationfailure.invalidContent');
-    case 429:
-      return text('mutationfailure.rateLimited');
-    default:
-      return fallback;
-  }
+  const key = workshopMutationFailureMessageKey(error);
+  return key === null ? fallback : translate(messages, locale, key);
 }
 
 export type WorkshopMutationFailureDetails = WorkshopFailureDetailsData;
+
+/** Copyable facts of a failed mutation from any client's transport facts. */
+export function workshopMutationFailureFactsDetails(
+  facts: WorkshopMutationFailureFacts,
+  operation: string,
+): WorkshopMutationFailureDetails {
+  return {
+    failureId: facts.failureId,
+    code: facts.code,
+    operation,
+    stage: facts.stage,
+    httpStatus: facts.status,
+    outcome: facts.stage === 'not-sent' ? 'not_sent' : facts.outcomeUnknown ? 'unconfirmed' : 'rejected',
+  };
+}
 
 /**
  * Copyable facts of a failed mutation: the server failure ID for correlation,
  * the stable code and status, and whether the change may have been applied.
  */
 export function workshopMutationFailureDetails(error: unknown, operation: string): WorkshopMutationFailureDetails | null {
-  if (!(error instanceof WorkshopMutationError)) return null;
-  return {
-    failureId: error.failureId,
-    code: error.code,
-    operation,
-    stage: error.stage,
-    httpStatus: error.status,
-    outcome: error.stage === 'not-sent' ? 'not_sent' : error.outcomeUnknown ? 'unconfirmed' : 'rejected',
-  };
+  return error instanceof WorkshopMutationError ? workshopMutationFailureFactsDetails(error, operation) : null;
 }
 
 /** Keeps a committed command distinct from a later projection refresh. */

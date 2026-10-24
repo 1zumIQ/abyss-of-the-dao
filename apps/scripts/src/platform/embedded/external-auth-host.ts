@@ -162,8 +162,10 @@ export function createExternalAuthHostBridge({
       if (request.bridgeId !== bridgeId) return;
       try {
         externalNavigator.openExternalAuth(new URL(request.returnTo, normalizedOrigin).href);
-      } catch {
+      } catch (error) {
         // The recovery UI also exposes a copyable URL for unavailable openers.
+        // The frame cannot learn why, so keep the host's reason locally.
+        console.warn('[daoyuan-external-auth] The host could not open the Workshop recovery URL.', error);
       }
       return;
     }
@@ -175,8 +177,10 @@ export function createExternalAuthHostBridge({
     ) return;
     try {
       externalNavigator.openExternalAuth(message.href);
-    } catch {
+    } catch (error) {
       // The frame keeps its bounded attempt and exposes a retryable timeout.
+      // It cannot learn why, so keep the host's reason locally.
+      console.warn('[daoyuan-external-auth] The host could not open the external Auth URL.', error);
     }
   };
   let deferredAnnouncement: number | undefined;

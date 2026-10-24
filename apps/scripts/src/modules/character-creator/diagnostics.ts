@@ -1,6 +1,7 @@
 import { OpeningRuleError } from '@daoyuan/catalog/opening/messages';
 import { CreatorError, creatorMessageOf, type CreatorMessage, type CreatorMessageKey } from './i18n';
 import { OpeningStorageError } from './persistence/chat-draft';
+import { characterCreatorBuildIdentity } from './build-identity';
 
 export type CreatorOperation =
   | 'load-draft' | 'save-draft' | 'reload-draft' | 'reset-draft' | 'edit-draft'
@@ -117,12 +118,15 @@ export function creatorFailureOf(
 ): CreatorFailure {
   const message = creatorMessageOf(error, fallback);
   const reason = creatorFailureReason(error);
+  const build = characterCreatorBuildIdentity();
   const lines = [
     'DaoYuan Character Creator failure',
     `operation: ${context.operation}`,
     `reason: ${reason}`,
     `outcome: ${context.outcome}`,
     `occurredAt: ${new Date().toISOString()}`,
+    `build.id: ${build.buildId}`,
+    `build.workshopOrigin: ${build.workshopOrigin}`,
     ...Object.entries(context.subject ?? {}).map(([key, value]) => `subject.${key}: ${value ?? 'unavailable'}`),
     `error: ${error === undefined ? 'unavailable' : describe(error)}`,
     ...causeChain(error).map((line, index) => `cause.${index + 1}: ${line}`),

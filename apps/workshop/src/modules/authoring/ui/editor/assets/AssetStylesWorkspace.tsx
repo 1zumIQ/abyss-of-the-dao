@@ -47,6 +47,7 @@ import {
   updateStyle,
 } from '../../api/assets';
 import { uploadAndAttachImage } from '../../api/image-upload';
+import { imageUploadFailureStep } from '../../api/image-upload-step';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
 import { PromptDialog } from '../../components/PromptDialog';
@@ -88,7 +89,8 @@ import {
   styleNameError,
   uniqueAssetPath,
 } from './asset-files';
-import { assetPathConflictMessage } from '../../failures';
+import { assetPathConflictMessage, workshopAuthoringFailureDetails } from '../../failures';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 
 type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
   | Readonly<{ messageKey: keyof typeof messages.en }>;
@@ -298,6 +300,12 @@ export function AssetStylesWorkspace({
     : 'messageKey' in uploadOutcome.text
       ? translateCopy(uploadOutcome.text.messageKey)
       : presentWorkshopAuthoringFailure(uploadOutcome.text.error, translateCopy(uploadOutcome.text.fallbackKey), locale);
+  const uploadFailureDetails = uploadOutcome?.kind === 'error' && 'error' in uploadOutcome.text
+    ? workshopAuthoringFailureDetails(
+      uploadOutcome.text.error,
+      imageUploadFailureStep(uploadOutcome.text.error) ?? 'attach_image',
+    )
+    : null;
   const [newStyleName, setNewStyleName] = useState('theme');
   const [selectedStylePath, setSelectedStylePath] = useState(selectedStyle?.path ?? '');
   const [loadedStyle, setLoadedStyle] = useState(selectedStyle);
@@ -766,6 +774,7 @@ export function AssetStylesWorkspace({
               {uploadMessage}
             </p>
           ) : null}
+          {uploadFailureDetails ? <FailureDetails {...uploadFailureDetails} /> : null}
         </div>
       </section>
 
