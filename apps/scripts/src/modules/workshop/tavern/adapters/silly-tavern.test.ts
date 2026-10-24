@@ -413,6 +413,27 @@ describe('SillyTavern Workshop adapter', () => {
     }
   });
 
+  it('names the host operation and timing of a read that fails before its deadline', async () => {
+    const original = new TypeError('Worldbook request failed');
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...createHost({ 'DaoYuan Workshop · unreadable': [] }),
+      getWorldbook: () => Promise.reject(original),
+    });
+
+    await expect(adapter.scanOwnership()).rejects.toMatchObject({
+      diagnostic: { stage: 'ownership-scan', field: 'worldbook-control-entry' },
+      // The original failure keeps its identity; only the timing is added.
+      cause: original,
+    });
+    expect(original).toMatchObject({
+      hostOperation: 'getWorldbook',
+      worldbookName: 'DaoYuan Workshop · unreadable',
+      hostPhase: 'settled-with-error',
+      deadlineMs: 30_000,
+      elapsedMs: expect.any(Number),
+    });
+  });
+
   it('keeps malformed reserved control entries visible to ownership checks', async () => {
     const adapter = createSillyTavernWorkshopAdapter(createHost({
       Current: [],
