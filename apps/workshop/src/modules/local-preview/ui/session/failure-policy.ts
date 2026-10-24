@@ -33,6 +33,7 @@ import {
   type WorkshopPreviewWorkerRuntimeStage,
 } from '@/modules/local-preview/client/errors';
 import type { LocalPreviewProfileViolationV1 } from '@/modules/local-preview/view-model';
+import type { WorkshopFailureOutcome } from '@/platform/observability';
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';
@@ -119,6 +120,8 @@ type WorkshopPreviewFailureDisposition = Readonly<{
       phase?: WorkshopPreviewFailureStage;
       retryable: boolean;
     }>;
+    /** Set only when the failure itself establishes the Tavern state outcome. */
+    outcome?: WorkshopFailureOutcome;
   }> | null;
 }>;
 
@@ -345,6 +348,7 @@ function reportableDisposition(
   options: Readonly<{
     target?: WorkshopPreviewFailureUiTarget;
     reason?: string | null;
+    outcome?: WorkshopFailureOutcome;
   }> = {},
 ): WorkshopPreviewFailureDisposition {
   const projection = Object.freeze({
@@ -362,7 +366,11 @@ function reportableDisposition(
       target: options.target ?? 'action',
       error: { ...presentation, diagnosticCode: code },
     }),
-    report: Object.freeze({ error, projection }),
+    report: Object.freeze({
+      error,
+      projection,
+      ...(options.outcome === undefined ? {} : { outcome: options.outcome }),
+    }),
   });
 }
 
@@ -517,7 +525,8 @@ export function classifyWorkshopPreviewFailure(
         ...(error.evidence === null ? {} : { evidence: error.evidence }),
       }),
       workshopTavernApplyPlanErrorCodeV1(reason),
-      { target: 'action', reason },
+      // A rejected plan is never sent to Tavern.
+      { target: 'action', reason, outcome: 'not_submitted' },
     );
   }
   if (error instanceof WorkshopPrivateArtifactReadError) {

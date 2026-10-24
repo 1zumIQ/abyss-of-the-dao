@@ -152,6 +152,15 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
     ]);
   });
 
+  it('records a plan rejection as not submitted to Tavern', () => {
+    const rejection = classifyWorkshopPreviewFailure(
+      new WorkshopTavernApplyPlanError('plan-invalid', 'preserved-regex-id-mismatch'),
+    );
+
+    expect(rejection.report?.outcome).toBe('not_submitted');
+    expect(classifyWorkshopPreviewFailure(new Error('unexpected')).report).not.toHaveProperty('outcome');
+  });
+
   it.each(['en', 'zh'] as const)('names the preflight reason, subject and outcome in the %s action notice', (locale) => {
     const result = classifyWorkshopPreviewFailure(new WorkshopTavernApplyPlanError(
       'plan-invalid',
