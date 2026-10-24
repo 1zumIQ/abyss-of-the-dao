@@ -3,6 +3,7 @@
 import {
   createBrowserFailureChannel,
   type BrowserFailureReporter,
+  type BrowserFailureUpload,
 } from '@daoyuan/monitoring/browser-failure-channel';
 
 export type WikiClientFailure = Readonly<{
@@ -85,11 +86,15 @@ export function reportWikiClientFailure(
  * once user consent has installed the remote reporter. A failure sent earlier
  * is not sent again; its first delivery decides the outcome.
  */
-export async function sendWikiClientFailure(error: unknown, operation: string): Promise<'sent' | 'failed'> {
+export async function sendWikiClientFailure(
+  error: unknown,
+  operation: string,
+): Promise<Exclude<BrowserFailureUpload, 'recorded'>> {
   const outcome = await failureChannel.send(error, () => {
     const { failure, remember } = prepareWikiClientFailure(error, operation, { logToConsole: false });
     remember();
     return failure;
   });
-  return outcome === 'sent' ? 'sent' : 'failed';
+  // Wiki has no server-recorded browser failures; keep the delivery evidence otherwise.
+  return outcome === 'recorded' ? 'failed' : outcome;
 }

@@ -58,8 +58,10 @@ export const WORKSHOP_TAVERN_APPLY_EVIDENCE_ITEM_LIMIT = 8;
 export const WORKSHOP_TAVERN_APPLY_EVIDENCE_ENTRY_LIMIT = 16;
 const WORKSHOP_TAVERN_APPLY_EVIDENCE_ID_LENGTH = 128;
 
+const WORKSHOP_TAVERN_APPLY_EVIDENCE_TRUNCATION = '...';
+
 const evidenceIdSchema = z.string().min(1)
-  .max(WORKSHOP_TAVERN_APPLY_EVIDENCE_ID_LENGTH + 1);
+  .max(WORKSHOP_TAVERN_APPLY_EVIDENCE_ID_LENGTH);
 const evidenceCountSchema = z.number().int().nonnegative().safe();
 const evidenceReleaseSchema = z.strictObject({
   packageId: evidenceIdSchema,
@@ -240,10 +242,13 @@ export type WorkshopTavernApplyPlanFailureSubjectV1 = z.infer<
   typeof workshopTavernApplyPlanFailureSubjectSchemaV1
 >;
 
-/** Truncates an untrusted host ID to the evidence bound, marking the cut. */
+/**
+ * Truncates an ID to the evidence bound with an ASCII marker, so a cut
+ * package or entry ID remains a valid copied-diagnostics label.
+ */
 export function boundedWorkshopTavernEvidenceId(value: string): string {
   return value.length > WORKSHOP_TAVERN_APPLY_EVIDENCE_ID_LENGTH
-    ? `${value.slice(0, WORKSHOP_TAVERN_APPLY_EVIDENCE_ID_LENGTH)}…`
+    ? `${value.slice(0, WORKSHOP_TAVERN_APPLY_EVIDENCE_ID_LENGTH - WORKSHOP_TAVERN_APPLY_EVIDENCE_TRUNCATION.length)}${WORKSHOP_TAVERN_APPLY_EVIDENCE_TRUNCATION}`
     : value;
 }
 
