@@ -53,6 +53,22 @@ type ActiveOwner = {
   surface: ApplauseEmbedSurface;
 };
 
+const RELEASED_OWNER_LIMIT = 8;
+
+function sameApplauseTarget(
+  left: ApplauseElementConfig | undefined,
+  right: ApplauseElementConfig | undefined,
+): boolean {
+  return left !== undefined
+    && right !== undefined
+    && left.characterId === right.characterId
+    && left.version === right.version;
+}
+
+function ownerKey({ ownerId, revision }: Readonly<{ ownerId: string; revision: number }>): string {
+  return `${ownerId}:${revision}`;
+}
+
 type PendingGesture = {
   messages: ApplauseHostMessage[];
   queuedAt: number;
@@ -148,6 +164,14 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   private readonly observedWindowsByElement = new Map<DaoyuanApplauseElementPort, Window[]>();
   private readonly surfaceDocument: Document;
   private active?: ActiveOwner;
+  /**
+   * Recently released interactions and the configuration they applauded; an
+   * applause write can fail after its surface closed.
+   */
+  private readonly releasedOwners = new Map<string, Readonly<{
+    element: DaoyuanApplauseElementPort;
+    config: ApplauseElementConfig | undefined;
+  }>>();
   private externalAuthBridge?: ExternalAuthHostBridge;
   private frame?: HTMLIFrameElement;
   private loadEventFired = false;
@@ -371,7 +395,20 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       !active
       || message.ownerId !== active.ownerId
       || message.revision !== active.revision
-    ) return;
+    ) {
+      // A late action error still belongs to the element whose applause it concerns.
+      const released = message.type === 'error' ? this.releasedOwners.get(ownerKey(message)) : undefined;
+      // An element now configured for another character must not report this one's failure.
+      if (message.type === 'error' && released && sameApplauseTarget(released.config, released.element.getConfig())) {
+        released.element.reportError(
+          'action',
+          message.payload.code,
+          message.payload.message,
+          message.payload.retryable ?? true,
+        );
+      }
+      return;
+    }
     active.element.receiveRuntimeMessage(message);
     if (message.type === 'surface') this.setSurface(message.payload.surface);
     if (message.type === 'error') {
@@ -379,7 +416,8 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
         'action',
         message.payload.code,
         message.payload.message,
-        true,
+        // Older iframes do not say; their relayed errors keep the previous default.
+        message.payload.retryable ?? true,
       );
     }
   };
@@ -510,6 +548,14 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     }
     this.pending = undefined;
     this.active = undefined;
+    const key = ownerKey(active);
+    this.releasedOwners.delete(key);
+    // Configuration changes release before they apply, so this is still the applauded one.
+    this.releasedOwners.set(key, { element: active.element, config: active.element.getConfig() });
+    for (const oldest of this.releasedOwners.keys()) {
+      if (this.releasedOwners.size <= RELEASED_OWNER_LIMIT) break;
+      this.releasedOwners.delete(oldest);
+    }
     this.hideSurface();
     this.syncBlockedState();
     if (this.restoreFocusTo === active.element) {

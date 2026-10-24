@@ -147,6 +147,11 @@ const applauseEmbedMessageDataSchema = z.discriminatedUnion('type', [
     payload: z.object({
       code: z.string().min(1).max(128),
       message: z.string().min(1).max(1024),
+      /**
+       * Whether trying the action again may succeed. Absent from older iframes;
+       * `false` when the action may already have been counted.
+       */
+      retryable: z.boolean().optional(),
     }),
   }),
 ]);
