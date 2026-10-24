@@ -7,8 +7,11 @@ const MAX_LABEL_LENGTH = 64;
 
 /** What the host page observed about one embed load, for the fallback and local diagnostics. */
 export type EmbedFrameEvidence = {
-  /** The iframe fired `load`: a document arrived, though not necessarily a DaoYuan page. */
-  documentLoaded: boolean;
+  /**
+   * The iframe fired `load`. Browsers also fire it for network, CSP and error
+   * pages, so this never proves the DaoYuan page arrived; only messages do.
+   */
+  loadEventFired: boolean;
   /** Payload of an `error` message the embedded page sent. */
   reported?: { message: string; path?: string };
   /** Messages from the trusted frame that carried the embed source but could not be decoded. */
@@ -66,9 +69,8 @@ export function embedFrameFallbackReason(
   failure: EmbedFrameFailureReason,
   evidence: EmbedFrameEvidence,
 ): EmbedFrameFallbackReason {
-  if (failure !== 'load-timeout') return failure;
-  if (evidence.incompatible) return 'incompatible-messages';
-  return evidence.documentLoaded ? 'handshake-timeout' : 'load-timeout';
+  if (failure === 'load-timeout' && evidence.incompatible) return 'incompatible-messages';
+  return failure;
 }
 
 export function formatEmbedFrameEvidence(
@@ -87,7 +89,7 @@ export function formatEmbedFrameEvidence(
     reason: embedFrameFallbackReason(failure, evidence),
     failure,
     target,
-    documentLoaded: evidence.documentLoaded,
+    loadEventFired: evidence.loadEventFired,
     readyTimeoutMs: context.readyTimeoutMs,
     ...(evidence.reported ? {
       reportedMessage: evidence.reported.message,
