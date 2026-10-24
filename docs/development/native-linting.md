@@ -3,8 +3,8 @@
 The existing 21 workspace `lint` commands run Oxlint with its tsgolint backend,
 then residual ESLint checks through `tooling/verification/lint.mjs`. Both
 invocations receive the existing targets and `--max-warnings=0`; a failure
-stops the command. Root commands, CI triggers, check stages, affected selection
-and Git hooks retain their existing ordering and coverage.
+stops the command. The native integration regressions run as the push smoke
+check described below.
 
 This implements [#152](https://github.com/1zumIQ/abyss-of-the-dao/issues/152).
 The verification workspace owns the pinned `oxlint@1.89.0` and
@@ -255,3 +255,13 @@ Validation of the optimized implementation:
 
 These results establish local macOS ARM64 verification. They do not establish
 execution on other hosts or deployment acceptance.
+
+### Push smoke verification
+
+`tooling/verification/tests/native-lint.smoke.test.ts` retains the 12 native,
+residual and compiler integration contracts. The regular verification unit
+suite excludes it, so `pnpm check` does not run it in CI. `pnpm verify:local`,
+called by the pre-push hook, runs `pnpm test:smoke:native-lint` as its final
+step, serially after the other verification completes. The smoke command also
+runs directly from the repository root. Its real lint and compiler subprocesses
+and fixture lifetimes remain unchanged.
