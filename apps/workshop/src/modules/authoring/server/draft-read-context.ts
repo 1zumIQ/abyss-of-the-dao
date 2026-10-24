@@ -22,7 +22,7 @@ import {
   assertWorkshopBrowserJsonSize,
   WorkshopBrowserJsonResponseTooLargeError,
 } from '@/platform/browser-json';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import {
@@ -201,7 +201,19 @@ export async function loadAuthoringDraftContext(
   );
   const baseRelease = alias(workshopPackageReleases, 'authoring_base_release');
   const workItemRelease = authoringWorkItemReleaseSubquery(transaction);
-  const latestRelease = latestAuthoringReleaseSubquery(transaction);
+  // Rank only the requested Draft's complete package partition, not site-wide history.
+  const latestRelease = latestAuthoringReleaseSubquery(transaction, inArray(
+    workshopPackageReleases.packageRecordId,
+    transaction.select({
+      packageRecordId: workshopPackageVersionWorkflows.packageRecordId,
+    }).from(workshopAuthoringDrafts).innerJoin(
+      workshopPackageVersionWorkflows,
+      eq(
+        workshopPackageVersionWorkflows.workItemId,
+        workshopAuthoringDrafts.workItemId,
+      ),
+    ).where(eq(workshopAuthoringDrafts.draftId, draftId)),
+  ));
 
   const [row] = await transaction.select({
     packageRecordId: workshopPackages.packageRecordId,
