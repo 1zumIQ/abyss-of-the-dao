@@ -583,11 +583,26 @@ thrown error. Cleanup Queue records separate an undecodable message
 (`queue_handoff`); the retry reruns that work idempotently.
 
 The framework request-error hook adds Sentry's `next_request` context with the
-query-free request path, framework route/render/revalidation context and selected
-RSC/prefetch negotiation headers. A generic React render-aborted error remains
-reportable: its message alone cannot distinguish a canceled navigation from an
-internal response-stream cancellation. Use the matching Cloudflare invocation's
-outcome and related logs to investigate the initiator.
+query-free request path, framework route/render/revalidation context, selected
+RSC/prefetch negotiation headers and the response progress (`responseStage`,
+`responseStatus`, `elapsedMs`).
+
+The Worker observes every HTML and RSC response body with the shared
+`@daoyuan/monitoring/response-lifecycle` observer, which the Wiki also uses. When
+the runtime cancels such a body because the browser abandoned the request (for
+example vinext aborting a superseded segment prefetch), the Worker writes one
+`workshop.request_canceled` warning without Sentry. It carries the query-free
+`path`, the Ray ID as `requestId`, the RSC/prefetch headers, `responseStage:
+canceled`, `responseStatus`, `cancelInitiator: downstream`, the serialized
+`cancelReason` and `cancelAfterMs`. The runtime cancels either without a reason
+(invocation outcome `canceled`) or with its own `Network connection lost.` error
+(outcome `ok`), which it also records as a native exception in Workers Logs and
+Issues. The warning is written even when the render keeps running to complete a
+Response Store fill and the renderer never reports the cancel. The request-error
+hook skips only the renderer's abort raised inside that cancel: the cancel reason
+itself, or React's reasonless abort after a reasonless cancel. The same messages
+raised outside a downstream cancel stay `handle_next_request` failures with a
+Sentry exception.
 
 The `workshop.failure` identity fields are not interchangeable:
 
