@@ -432,15 +432,16 @@ describe('AuthProvider', () => {
   );
 
   it('renders the Discord avatar and falls back to the account initial when it fails', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
-      Response.json({
+    // Only the session answers; other signed-in reads, such as notifications, stay pending.
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input) => (String(input) === '/api/auth/session'
+      ? Promise.resolve(Response.json({
         ...AUTHENTICATED_SESSION,
         profile: {
           ...AUTHENTICATED_SESSION.profile,
           avatarUrl: '/api/auth/discord/avatar',
         },
-      }),
-    );
+      }))
+      : new Promise<Response>(() => undefined)));
     renderProvider();
 
     await userEvent.click(screen.getByRole('button', { name: 'open settings' }));
