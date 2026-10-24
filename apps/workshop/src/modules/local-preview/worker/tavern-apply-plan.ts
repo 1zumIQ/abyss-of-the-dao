@@ -972,6 +972,22 @@ function createSourcePackages(
         'withdrawn-source-inventory-mismatch',
         'Workshop Tavern withdrawn source inventory is not exact',
         installed.packageId,
+        null,
+        workshopTavernEntryInventoryEvidence(input.snapshot, {
+          comparison: 'ledger-against-recognized',
+          release: installed,
+          // Kinds as physical sources: a character entry lives in a worldbook.
+          expected: installed.entries.map(({ entryId, kind }) => ({
+            entryId,
+            kind: kind === 'regex' ? 'regex' : 'worldbook',
+          })),
+          observed: input.recognition.releases
+            .filter(({ packageId }) => packageId === installed.packageId)
+            .flatMap(({ entries }) => entries.map(({ entryId, sources }) => (
+              sources.length === 1 ? { entryId, kind: sources[0]!.kind } : entryId
+            ))),
+          ordered: false,
+        }),
       );
     }
   }
@@ -1427,8 +1443,11 @@ function createTargetPackage(
       workshopTavernEntryInventoryEvidence(input.snapshot, {
         comparison: 'ledger-against-signed',
         release,
-        expected: orderedEntryIds,
-        observed: installed.entries.map(({ entryId }) => entryId),
+        expected: orderedEntryIds.map((entryId) => {
+          const definition = document.entries[entryId];
+          return definition === undefined ? entryId : { entryId, kind: definition.type };
+        }),
+        observed: installed.entries.map(({ entryId, kind }) => ({ entryId, kind })),
         ordered: true,
       }),
     );

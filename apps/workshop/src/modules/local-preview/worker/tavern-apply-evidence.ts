@@ -285,28 +285,68 @@ export function workshopTavernRegexIdentityEvidence(
   };
 }
 
+type InventoryEntryKind = EntryInventoryEvidence['kindMismatches'][number]['expectedKind'];
+/** An inventory member: its entry ID, with its kind when the inventory records one. */
+type InventoryMember = string | Readonly<{ entryId: string; kind: InventoryEntryKind }>;
+
+function memberId(member: InventoryMember): string {
+  return typeof member === 'string' ? member : member.entryId;
+}
+
 /**
- * States how an observed entry inventory differs from the expected one, or
- * returns undefined when the IDs alone show no difference (for example a kind
- * mismatch), rather than presenting equal counts as the explanation.
+ * Entries both inventories hold under different kinds, so an inventory that
+ * differs only by kind is still explained entry by entry.
+ */
+function kindMismatches(
+  expected: readonly InventoryMember[],
+  observed: readonly InventoryMember[],
+): EntryInventoryEvidence['kindMismatches'] {
+  const expectedKinds = new Map<string, InventoryEntryKind>();
+  for (const member of expected) {
+    if (typeof member !== 'string' && !expectedKinds.has(member.entryId)) {
+      expectedKinds.set(member.entryId, member.kind);
+    }
+  }
+  const found: EntryInventoryEvidence['kindMismatches'][number][] = [];
+  const reported = new Set<string>();
+  for (const member of observed) {
+    if (typeof member === 'string' || reported.has(member.entryId)) continue;
+    const expectedKind = expectedKinds.get(member.entryId);
+    if (expectedKind === undefined || expectedKind === member.kind) continue;
+    reported.add(member.entryId);
+    found.push({
+      entryId: boundedWorkshopTavernEvidenceId(member.entryId),
+      expectedKind,
+      observedKind: member.kind,
+    });
+  }
+  return found;
+}
+
+/**
+ * States how an observed entry inventory differs from the expected one, by
+ * entry ID, kind and order, or returns undefined when the members show no
+ * difference, rather than presenting equal counts as the explanation.
  */
 export function workshopTavernEntryInventoryEvidence(
   snapshot: LocalSnapshotV1,
   check: Readonly<{
     comparison: EntryInventoryEvidence['comparison'];
     release: Readonly<{ packageId: string; version: string; artifactSha256: string | null }>;
-    expected: readonly string[];
-    observed: readonly string[];
+    expected: readonly InventoryMember[];
+    observed: readonly InventoryMember[];
     ordered: boolean;
   }>,
 ): EntryInventoryEvidence | undefined {
   const capture = capturedTavernApplyState(snapshot);
   if (capture === null) return undefined;
-  const expected = new Set(check.expected);
-  const observed = new Set(check.observed);
+  const expectedIds = check.expected.map(memberId);
+  const observedIds = check.observed.map(memberId);
+  const expected = new Set(expectedIds);
+  const observed = new Set(observedIds);
   const seen = new Set<string>();
   const duplicates = new Set<string>();
-  for (const entryId of check.observed) {
+  for (const entryId of observedIds) {
     if (seen.has(entryId)) duplicates.add(entryId);
     seen.add(entryId);
   }
@@ -317,12 +357,18 @@ export function workshopTavernEntryInventoryEvidence(
   const missing = ids([...expected].filter((entryId) => !observed.has(entryId)));
   const unexpected = ids([...observed].filter((entryId) => !expected.has(entryId)));
   const duplicate = ids(duplicates);
+  const kinds = limited(kindMismatches(check.expected, check.observed), WORKSHOP_TAVERN_APPLY_EVIDENCE_ENTRY_LIMIT);
   const sameMembers = missing.items.length + unexpected.items.length + duplicate.items.length === 0;
   const orderDiffers = check.ordered
     && sameMembers
-    && check.expected.length === check.observed.length
-    && check.expected.some((entryId, index) => check.observed[index] !== entryId);
-  if (sameMembers && !orderDiffers && check.expected.length === check.observed.length) {
+    && expectedIds.length === observedIds.length
+    && expectedIds.some((entryId, index) => observedIds[index] !== entryId);
+  if (
+    sameMembers
+    && kinds.items.length === 0
+    && !orderDiffers
+    && expectedIds.length === observedIds.length
+  ) {
     return undefined;
   }
   return {
@@ -330,14 +376,16 @@ export function workshopTavernEntryInventoryEvidence(
     comparison: check.comparison,
     release: boundedRelease(check.release),
     capture,
-    expectedCount: check.expected.length,
-    observedCount: check.observed.length,
+    expectedCount: expectedIds.length,
+    observedCount: observedIds.length,
     missingEntryIds: missing.items,
     omittedMissingCount: missing.omitted,
     unexpectedEntryIds: unexpected.items,
     omittedUnexpectedCount: unexpected.omitted,
     duplicateEntryIds: duplicate.items,
     omittedDuplicateCount: duplicate.omitted,
+    kindMismatches: kinds.items,
+    omittedKindMismatchCount: kinds.omitted,
     orderDiffers,
   };
 }

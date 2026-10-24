@@ -22,5 +22,6 @@ export function workshopPreviewUiFailureDetails(
       : { packageId: error.packageId, entryId: error.entryId ?? null }),
     profileViolation: error.profileViolation ?? null,
     ...(error.evidence === undefined ? {} : { evidence: error.evidence }),
+    ...(error.evidenceOmission === undefined ? {} : { evidenceOmission: error.evidenceOmission }),
   };
 }
