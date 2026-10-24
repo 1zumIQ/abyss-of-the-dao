@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ZodError } from 'zod';
 
 import {
   validationExecutionWorkflowInputCodec,
@@ -65,6 +66,7 @@ vi.mock('./step-service', () => ({
   getWorkshopValidationWorkflowStepService: () => stepService,
 }));
 
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 import {
   executeValidationRunOperation,
   settleValidationRunOperation,
@@ -77,6 +79,10 @@ beforeEach(() => {
   stepService.settleValidationRun.mockReset();
 });
 
+afterEach(() => {
+  installWorkshopFailureReporter(() => undefined);
+});
+
 describe('validation Workflow durable operations', () => {
   it('binds the Workflow run fence and returns a compact terminal result', async () => {
     stepService.executeValidationAttempt.mockResolvedValue({
@@ -84,7 +90,7 @@ describe('validation Workflow durable operations', () => {
       run: terminalRun,
     });
 
-    await expect(executeValidationRunOperation(input, workflowRunId)).resolves.toEqual(
+    await expect(executeValidationRunOperation(input, workflowRunId, 1)).resolves.toEqual(
       validationExecutionWorkflowResultCodec.encode({
         validationRunId,
         status: 'failed',
@@ -93,6 +99,7 @@ describe('validation Workflow durable operations', () => {
     expect(stepService.executeValidationAttempt).toHaveBeenCalledWith(
       validationRunId,
       workflowRunId,
+      1,
     );
   });
 
@@ -105,9 +112,24 @@ describe('validation Workflow durable operations', () => {
         retryAfterSeconds: 7,
       });
 
-      const rejection = executeValidationRunOperation(input, workflowRunId);
+      const report = vi.fn();
+      installWorkshopFailureReporter(report);
+
+      const rejection = executeValidationRunOperation(input, workflowRunId, 2);
       await expect(rejection).rejects.toBeInstanceOf(ValidationWorkflowRetryError);
       await expect(rejection).rejects.toMatchObject({ retryAfterMs: 7_000 });
+      expect(report).toHaveBeenCalledWith(
+        expect.any(ValidationWorkflowRetryError),
+        expect.objectContaining({
+          level: 'warning',
+          operation: 'retry_execute_validation',
+          executionId: workflowRunId,
+          workItemId: validationRunId,
+          attempt: 2,
+          errorProjection: expect.objectContaining({ reason: kind }),
+        }),
+        undefined,
+      );
     },
   );
 
@@ -117,7 +139,7 @@ describe('validation Workflow durable operations', () => {
       run: terminalRun,
     });
 
-    await expect(settleValidationRunOperation(input, workflowRunId)).resolves.toEqual(
+    await expect(settleValidationRunOperation(input, workflowRunId, 3)).resolves.toEqual(
       validationExecutionWorkflowResultCodec.encode({
         validationRunId,
         status: 'failed',
@@ -126,14 +148,20 @@ describe('validation Workflow durable operations', () => {
     expect(stepService.settleValidationRun).toHaveBeenCalledWith(
       validationRunId,
       workflowRunId,
+      3,
     );
   });
 
   it('rejects malformed replay arguments before calling the service', async () => {
-    await expect(executeValidationRunOperation({
+    const rejection = executeValidationRunOperation({
       schemaVersion: 2,
       data: { validationRunId },
-    }, workflowRunId)).rejects.toBeInstanceOf(ValidationWorkflowBoundaryError);
+    }, workflowRunId);
+    await expect(rejection).rejects.toBeInstanceOf(ValidationWorkflowBoundaryError);
+    // The decoder's issues survive the durable boundary as the cause.
+    await expect(rejection).rejects.toMatchObject({ cause: expect.any(ZodError) });
+    await expect(executeValidationRunOperation(input, ' non-canonical '))
+      .rejects.toMatchObject({ cause: expect.any(ZodError) });
     expect(stepService.executeValidationAttempt).not.toHaveBeenCalled();
   });
 });
