@@ -132,4 +132,25 @@ describe('Tavern workload diagnostics', () => {
     } });
     expect(readTavernWorkload(host({ extensionSettings: { regex: [] } }))).not.toHaveProperty('focus');
   });
+
+  it('keeps a named Regex ID ahead of many same-entry markers', () => {
+    const marker = '[MOD][Fixture][1.0.0][mod:pub.fixture#0123456789abcdef][entry_failed]';
+    const markers = Array.from({ length: 20 }, (_, index) => ({
+      id: `marker-${index}`, scriptName: marker, findRegex: 'f', replaceString: '',
+    }));
+    const result = readTavernWorkload(host({
+      extensionSettings: { disabledExtensions: [], regex: [
+        ...markers, { id: 'ledger-a', scriptName: 'Other', findRegex: 'f', replaceString: '' },
+      ] },
+    }), {
+      regexIds: ['ledger-a'],
+      entry: { packageId: 'mod:pub.fixture', entryId: 'entry_failed' },
+    });
+
+    const focused = result?.regex.global?.focused ?? [];
+    expect(focused).toHaveLength(16);
+    expect(focused.at(-1)).toMatchObject({ id: 'ledger-a', position: 21, matchedBy: 'regex-id' });
+    expect(result?.regex.global?.omittedFocusedItems).toBe(5);
+    expect(result).toMatchObject({ focus: { regexIdsNotFound: [] } });
+  });
 });
