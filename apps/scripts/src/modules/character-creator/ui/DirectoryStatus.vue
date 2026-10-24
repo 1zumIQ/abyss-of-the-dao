@@ -2,6 +2,7 @@
 import { ccText } from '../i18n';
 import type { OpeningDirectoryClientState } from '../directory/client';
 import CcIcon from './CcIcon.vue';
+import FailureDetails from './FailureDetails.vue';
 defineProps<{ state: OpeningDirectoryClientState }>();
 const emit = defineEmits<{ retry: []; access: [] }>();
 </script>
@@ -35,6 +36,10 @@ const emit = defineEmits<{ retry: []; access: [] }>();
     role="status"
   >
     <p>{{ ccText(state.error?.key ?? 'The preset directory is temporarily unavailable.') }}</p>
+    <FailureDetails
+      v-if="state.error?.failure"
+      :failure="state.error.failure"
+    />
     <button
       type="button"
       class="cc-button"

@@ -4,7 +4,7 @@ import { OpeningStorageError } from './persistence/chat-draft';
 
 export type CreatorOperation =
   | 'load-draft' | 'save-draft' | 'reload-draft' | 'reset-draft' | 'edit-draft'
-  | 'start-opening' | 'resume-opening' | 'retry-opening' | 'file';
+  | 'start-opening' | 'resume-opening' | 'retry-opening' | 'file' | 'load-directory';
 /** What is known about chat and draft state after a failed operation. */
 export type CreatorFailureOutcome =
   | 'chat-unchanged' | 'draft-unchanged' | 'draft-not-saved' | 'draft-unconfirmed' | 'opening-pending';
@@ -36,7 +36,7 @@ export function isCreatorFailure(value: CreatorFeedback | null | undefined): val
 }
 
 /** Stable reason families: storage/rule codes, a known creator check, or an unexpected error. */
-export function creatorFailureReason(error: unknown): string {
+function creatorFailureReason(error: unknown): string {
   if (error instanceof OpeningStorageError) return `storage.${error.code}`;
   if (error instanceof OpeningRuleError) return `rule.${error.code}`;
   if (error instanceof CreatorError) return 'creator';
