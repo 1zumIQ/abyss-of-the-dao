@@ -7,7 +7,7 @@ import { FeedbackHint } from '@daoyuan/ui/feedback';
 
 import { Button } from '@daoyuan/ui/button';
 import dynamic from 'next/dynamic';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { addTransitionType, startTransition, useEffect, useMemo, useRef, useState, ViewTransition } from 'react';
 
 import {
   WORKSHOP_EDITOR_README_MAX_BYTES,
@@ -173,7 +173,12 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
           label={translateCopy("readmeeditor.readmeView")}
           value={activeView}
           views={README_VIEWS}
-          onChange={setView}
+          onChange={(nextView) => {
+            startTransition(() => {
+              addTransitionType('readme-view');
+              setView(nextView);
+            });
+          }}
         />
         {editable && assets.length > 0 ? (
           <details className="c-menu c-readme__insert" ref={insertMenuRef}>
@@ -212,12 +217,14 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
         <span className="c-readme__bytes" data-over={bytes > WORKSHOP_EDITOR_README_MAX_BYTES || undefined}>
           {bytes.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')} / {WORKSHOP_EDITOR_README_MAX_BYTES.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')} {translateCopy("basicinformationform.bytes")}</span>
       </div>
-      {activeView === 'split' ? (
-        <div className="c-readme__split">
-          {sourceEditor}
-          {previewPane}
-        </div>
-      ) : activeView === 'preview' ? previewPane : sourceEditor}
+      <ViewTransition default="none" update={{ 'readme-view': 'readme-view', default: 'none' }}>
+        {activeView === 'split' ? (
+          <div className="c-readme__split">
+            {sourceEditor}
+            {previewPane}
+          </div>
+        ) : activeView === 'preview' ? previewPane : sourceEditor}
+      </ViewTransition>
       {readmeIssues.length > 0 ? (
         <FieldIssueList id="readme-field-issues" issues={readmeIssues} />
       ) : null}

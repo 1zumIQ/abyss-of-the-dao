@@ -10,8 +10,9 @@ import { messages } from '@/modules/authoring/ui/dashboard/messages';
 import { Button } from '@daoyuan/ui/button';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@daoyuan/ui/input-group';
 import { MobileShellChrome, type MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
+import { animateGridFrames, captureSettledFrames, type GridFrame, type GridMotion } from '@daoyuan/ui/live-grid-reflow';
 import { Check, RotateCcw } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type {
   WorkshopAuthoringDashboardStageV1,
@@ -75,9 +76,12 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
   const [stageFilter, setStageFilter] = useState<DashboardStageFilter>('all');
   const [typeFilter, setTypeFilter] = useState<DashboardTypeFilter>('all');
   const [sort, setSort] = useState<DashboardSort>('updated');
+  const tableRef = useRef<HTMLDivElement>(null);
+  const previousFrames = useRef<Map<string | HTMLElement, GridFrame> | null>(null);
+  const motions = useRef(new Map<HTMLElement, GridMotion>());
 
-  const statFilter = getDashboardStatItems(locale).find((item) => item.key === activeStat) ?? null;
   const visiblePackages = useMemo(() => {
+    const statFilter = getDashboardStatItems(locale).find((item) => item.key === activeStat) ?? null;
     const query = search.normalize('NFC').trim().toLowerCase();
     let rows = dashboard.packages;
     // Hide removed packages by default; show them only when the Removed filter is selected.
@@ -106,7 +110,33 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
       ));
     }
     return sorted;
-  }, [dashboard.packages, search, stageFilter, statFilter, sort, typeFilter]);
+  }, [activeStat, dashboard.packages, locale, search, stageFilter, sort, typeFilter]);
+
+  // Animate live rows so the filter menu and search stay interactive above them.
+  useLayoutEffect(() => {
+    const table = tableRef.current;
+    if (!table) return;
+    const rows = Array.from(table.querySelectorAll<HTMLElement>(':scope > .c-dashboard-row, :scope > .c-empty'));
+    if (previousFrames.current && window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      animateGridFrames(table, rows.map((element) => ({
+        element,
+        x: element.offsetLeft,
+        y: element.offsetTop,
+        width: element.offsetWidth,
+        transformX: 0,
+        transformY: 0,
+      })), previousFrames.current, motions.current);
+    }
+    previousFrames.current = captureSettledFrames(table, rows, motions.current);
+  }, [visiblePackages]);
+
+  useEffect(() => {
+    const running = motions.current;
+    return () => {
+      for (const motion of running.values()) motion.animation.cancel();
+      running.clear();
+    };
+  }, []);
 
   const hasActiveFilter = activeStat !== null
     || search.trim().length > 0
@@ -214,28 +244,28 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
               </InputGroupAddon>
             </InputGroup>
           </div>
-          {visiblePackages.length === 0 ? (
-            <div className="c-empty">
-              {hasActiveFilter ? (
-                <>
-                  <p className="c-empty__title">{translateCopy("authoringdashboard.noMatchingWorks")}</p>
-                  <p className="c-empty__description">
-                    {translateCopy("authoringdashboard.adjustYourSearchOrFiltersOrClearAllConditions")}</p>
-                  <div className="c-empty__action">
-                    <Button type="button" variant="outline" onClick={clearFilters}>
-                      {translateCopy("authoringdashboard.clearFilters")}</Button>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <p className="c-empty__title">{translateCopy("authoringdashboard.noVisibleWorks")}</p>
-                  <p className="c-empty__description">
-                    {translateCopy("authoringdashboard.allYourWorksHaveBeenRemovedSelectRemovedIn")}</p>
-                </>
-              )}
-            </div>
-          ) : (
-            <div className="c-dashboard-table">
+          <div className="c-dashboard-table" ref={tableRef}>
+            {visiblePackages.length === 0 ? (
+              <div className="c-empty">
+                {hasActiveFilter ? (
+                  <>
+                    <p className="c-empty__title">{translateCopy("authoringdashboard.noMatchingWorks")}</p>
+                    <p className="c-empty__description">
+                      {translateCopy("authoringdashboard.adjustYourSearchOrFiltersOrClearAllConditions")}</p>
+                    <div className="c-empty__action">
+                      <Button type="button" variant="outline" onClick={clearFilters}>
+                        {translateCopy("authoringdashboard.clearFilters")}</Button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="c-empty__title">{translateCopy("authoringdashboard.noVisibleWorks")}</p>
+                    <p className="c-empty__description">
+                      {translateCopy("authoringdashboard.allYourWorksHaveBeenRemovedSelectRemovedIn")}</p>
+                  </>
+                )}
+              </div>
+            ) : (
               <div className="c-dashboard-table__head" aria-hidden="true">
                 <span>{translateCopy("authoringdashboard.workNamePackageIdentifier")}</span>
                 <span>{translateCopy("authoringdashboard.currentStatus")}</span>
@@ -243,11 +273,11 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
                 <span>{translateCopy("authoringdashboard.updated")}</span>
                 <span>{translateCopy("authoringdashboard.actions")}</span>
               </div>
-              {visiblePackages.map((item) => (
-                <PackageRow actionsDisabled={actionsDisabled} item={item} key={item.packageRecordId} />
-              ))}
-            </div>
-          )}
+            )}
+            {visiblePackages.map((item) => (
+              <PackageRow actionsDisabled={actionsDisabled} item={item} key={item.packageRecordId} />
+            ))}
+          </div>
         </section>
       )}
     </div>
