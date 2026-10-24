@@ -1122,6 +1122,19 @@ describe('Workshop Tavern session reads', () => {
     expect(tavern.requests).toEqual([]);
   });
 
+  it('keeps the name list its discovery saw for later existence checks', async () => {
+    const tavern = createTavern();
+    const session = sessionScope(tavern);
+    expect((await session.scanOwnership()).worldbookNames).toEqual(['First', 'Second']);
+    // A book deleted or created after discovery does not change this scope's view.
+    tavern.memory.worldbookNames = ['Second', 'Created later'];
+    await expect(session.readWorldbook('First')).resolves.toMatchObject({ name: 'First' });
+    await expect(session.readWorldbook('Created later')).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+    session.close();
+    expect(tavern.count('settings')).toBe(0);
+    expect(tavern.count('worldinfo', 'Created later')).toBe(0);
+  });
+
   it('lists names from settings when the loaded name getter is unavailable', async () => {
     const tavern = createTavern({ sessionNamesAvailable: false });
     const scan = await sessionScope(tavern).scanOwnership();
