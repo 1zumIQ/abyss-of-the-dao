@@ -21,4 +21,10 @@ describe('creator failure diagnostics', () => {
     const direct = creatorFailureOf(helper, 'The operation did not complete. Retry.', { operation: 'edit-draft', outcome: 'draft-unchanged' });
     expect(direct.diagnostic).toContain('error: Error: Helper rejected the write');
   });
+
+  it('states the build identity, which only a built creator knows', () => {
+    const failure = creatorFailureOf(new OpeningStorageError('unavailable', 'The browser did not allow saving this chat draft. Export a backup first.'), 'The operation did not complete. Retry.', { operation: 'save-draft', outcome: 'draft-not-saved' });
+    expect(failure.diagnostic).toContain('build.id: unavailable');
+    expect(failure.diagnostic).toContain('build.workshopOrigin: unavailable');
+  });
 });

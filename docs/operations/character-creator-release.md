@@ -61,8 +61,11 @@ Updated: 2026-10-13.
   write the browser accepted but did not read back unchanged is `unconfirmed`,
   not unsaved, and the next save stops as a conflict instead of overwriting it.
   Every action failure shows its known chat or draft outcome and offers copyable
-  English diagnostics (operation, stable reason, outcome, core version and cause
-  chain). They stay local: the creator has no remote error reporter.
+  English diagnostics (operation, stable reason, outcome, core version, build
+  identity and cause chain). The build identity is the bundle's content hash
+  (`build.id`, also printed by the build and written to `authoring-notes.md`)
+  with its Workshop origin, so a report can be matched to the Regex artifact
+  that produced it. They stay local: the creator has no remote error reporter.
 - Protagonist, technique, trait and partner settings become individually editable
   reference-book entries in the game's language; the first turn reuses their
   bodies. Historical owned JSON entries convert to this prose form while
