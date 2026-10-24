@@ -6,7 +6,7 @@ import { localPreviewExplorerMessages } from '@/modules/local-preview/ui/compone
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { ChevronDown, RotateCcw } from 'lucide-react';
-import { useId, type ReactNode } from 'react';
+import { useId, ViewTransition, type ReactNode } from 'react';
 
 import type {
   LocalPreviewInteractionEntryV1,
@@ -58,120 +58,122 @@ export function LocalPreviewEntryCard({
   const hasActions = canRestoreOriginal || entry.content.detailAvailable;
 
   return (
-    <article
-      className={styles.nodeInspectorEntry}
-      data-detail-open={detailOpen || undefined}
-      data-enabled={entry.enabled.next === null
-        ? 'unknown'
-        : entry.enabled.next ? 'true' : 'false'}
-      data-state={unchanged ? 'unchanged' : 'changed'}
+    <ViewTransition
+      default="none"
+      update={{ 'preview-entry': styles.entryTransition, default: 'none' }}
     >
-      <div className={styles.nodeInspectorEntry__head}>
-        <div className={styles.nodeInspectorEntry__identity}>
-          <Badge className={styles.nodeInspectorEntry__kind} variant="outline">
-            {entryKindLabel(entry.kind, t)}
-          </Badge>
-          <h4 title={entry.entryId}>{title}</h4>
-        </div>
-        <div className={styles.nodeInspectorEntry__headActions}>
-          {switchAvailable ? (
-            <Button
-              aria-checked={entry.enabled.next === true}
-              aria-label={t("value_toggle", { value1: title })}
-              className={styles.nodeInspectorEntry__switch}
-              disabled={mutationDisabled}
-              onClick={() => onSwitchToggle(entry.enabled.next !== true)}
-              role="switch"
-              size="xs"
-              type="button"
-              variant="outline"
-            >
-              <LocalPreviewStatusPoint
-                className={styles.nodeInspectorEntry__statePoint}
-                decorative
-                label={enabledLabel(entry.enabled.next, t)}
-                tone={enabledTone(entry.enabled.next)}
-              />
-              {enabledLabel(entry.enabled.next, t)}
-            </Button>
-          ) : (
-            <Badge
-              className={styles.nodeInspectorEntry__switchStatus}
-              variant="outline"
-            >
-              <LocalPreviewStatusPoint
-                className={styles.nodeInspectorEntry__statePoint}
-                decorative
-                label={enabledLabel(entry.enabled.next, t)}
-                tone={enabledTone(entry.enabled.next)}
-              />
-              {enabledLabel(entry.enabled.next, t)}
+      <article
+        className={styles.nodeInspectorEntry}
+        data-detail-open={detailOpen || undefined}
+        data-enabled={entry.enabled.next === null
+          ? 'unknown'
+          : entry.enabled.next ? 'true' : 'false'}
+        data-state={unchanged ? 'unchanged' : 'changed'}
+      >
+        <div className={styles.nodeInspectorEntry__head}>
+          <div className={styles.nodeInspectorEntry__identity}>
+            <Badge className={styles.nodeInspectorEntry__kind} variant="outline">
+              {entryKindLabel(entry.kind, t)}
             </Badge>
-          )}
-          {entry.canResetSwitchDefault ? (
-            <Button
-              aria-label={t("restore_value_default_toggle", { value1: title })}
-              disabled={mutationDisabled}
-              onClick={onResetSwitchDefault}
-              size="icon-xs"
-              title={t("restore_default_toggle")}
-              type="button"
-              variant="ghost"
-            >
-              <RotateCcw />
-            </Button>
-          ) : null}
-        </div>
-      </div>
-
-      <footer className={styles.nodeInspectorEntry__foot}>
-        <dl className={styles.nodeInspectorEntry__facts}>
-          {facts.map((fact) => (
-            <div key={fact.label}>
-              <dt className={fact.summary ? 'sr-only' : undefined}>{fact.label}</dt>
-              <dd className={fact.summary ? styles.nodeInspectorEntry__summary : undefined}>
-                {fact.value}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        {hasActions ? (
-          <div className={styles.nodeInspectorEntry__actions}>
-            {canRestoreOriginal ? (
+            <h4 title={entry.entryId}>{title}</h4>
+          </div>
+          <div className={styles.nodeInspectorEntry__headActions}>
+            {switchAvailable ? (
               <Button
+                aria-checked={entry.enabled.next === true}
+                aria-label={t("value_toggle", { value1: title })}
+                className={styles.nodeInspectorEntry__switch}
                 disabled={mutationDisabled}
-                onClick={onRestoreOriginal}
+                onClick={() => onSwitchToggle(entry.enabled.next !== true)}
+                role="switch"
                 size="xs"
                 type="button"
-                variant="ghost"
+                variant="outline"
               >
-                {t("restore_original")}</Button>
-            ) : null}
-            {entry.content.detailAvailable ? (
+                <LocalPreviewStatusPoint
+                  className={styles.nodeInspectorEntry__statePoint}
+                  decorative
+                  label={enabledLabel(entry.enabled.next, t)}
+                  tone={enabledTone(entry.enabled.next)}
+                />
+                {enabledLabel(entry.enabled.next, t)}
+              </Button>
+            ) : (
+              <Badge
+                className={styles.nodeInspectorEntry__switchStatus}
+                variant="outline"
+              >
+                <LocalPreviewStatusPoint
+                  className={styles.nodeInspectorEntry__statePoint}
+                  decorative
+                  label={enabledLabel(entry.enabled.next, t)}
+                  tone={enabledTone(entry.enabled.next)}
+                />
+                {enabledLabel(entry.enabled.next, t)}
+              </Badge>
+            )}
+            {entry.canResetSwitchDefault ? (
               <Button
-                aria-controls={detailOpen ? detailPanelId : undefined}
-                aria-expanded={detailOpen}
-                className={styles.nodeInspectorEntry__toggle}
-                onClick={onToggleDetail}
-                size="xs"
+                aria-label={t("restore_value_default_toggle", { value1: title })}
+                disabled={mutationDisabled}
+                onClick={onResetSwitchDefault}
+                size="icon-xs"
+                title={t("restore_default_toggle")}
                 type="button"
                 variant="ghost"
               >
-                <ChevronDown aria-hidden />
-                {t("view_content_changes")}</Button>
+                <RotateCcw />
+              </Button>
             ) : null}
           </div>
-        ) : null}
-      </footer>
-
-      {detailOpen ? (
-        <div
-          className={styles.nodeInspectorEntry__expander}
-          id={detailPanelId}
-        >
-          {detailPanel}
         </div>
-      ) : null}
-    </article>
+
+        <footer className={styles.nodeInspectorEntry__foot}>
+          <dl className={styles.nodeInspectorEntry__facts}>
+            {facts.map((fact) => (
+              <div key={fact.label}>
+                <dt className={fact.summary ? 'sr-only' : undefined}>{fact.label}</dt>
+                <dd className={fact.summary ? styles.nodeInspectorEntry__summary : undefined}>
+                  {fact.value}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          {hasActions ? (
+            <div className={styles.nodeInspectorEntry__actions}>
+              {canRestoreOriginal ? (
+                <Button
+                  disabled={mutationDisabled}
+                  onClick={onRestoreOriginal}
+                  size="xs"
+                  type="button"
+                  variant="ghost"
+                >
+                  {t("restore_original")}</Button>
+              ) : null}
+              {entry.content.detailAvailable ? (
+                <Button
+                  aria-controls={detailOpen ? detailPanelId : undefined}
+                  aria-expanded={detailOpen}
+                  className={styles.nodeInspectorEntry__toggle}
+                  onClick={onToggleDetail}
+                  size="xs"
+                  type="button"
+                  variant="ghost"
+                >
+                  <ChevronDown aria-hidden />
+                  {t("view_content_changes")}</Button>
+              ) : null}
+            </div>
+          ) : null}
+        </footer>
+
+        {detailOpen ? (
+          <div id={detailPanelId}>
+            {detailPanel}
+          </div>
+        ) : null}
+      </article>
+    </ViewTransition>
   );
 }

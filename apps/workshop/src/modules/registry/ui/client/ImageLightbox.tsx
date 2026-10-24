@@ -40,18 +40,6 @@ interface ImageLightboxProps {
   onNavigate(index: number): void;
 }
 
-/** Navigation direction: 1 forward, -1 backward, 0 initial opening with scale/fade only. */
-type LightboxDirection = -1 | 0 | 1;
-
-const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
-
-function reducedMotionQuery(): MediaQueryList | null {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return null;
-  }
-  return window.matchMedia(REDUCED_MOTION_QUERY);
-}
-
 /**
  * Fullscreen transparent lightbox with centered bounded media and floating glass controls. Radix handles focus
  * trapping and Escape; add arrow keys, horizontal swipes, adjacent-image prefetch, and directional transitions.
@@ -72,50 +60,34 @@ export function ImageLightbox({
     0,
   ) > 1;
 
-  const [direction, setDirection] = useState<LightboxDirection>(0);
+  const [direction, setDirection] = useState<-1 | 0 | 1>(0);
   const [leaving, setLeaving] = useState<LightboxImage | null>(null);
-  const reducedMotionQueryRef = useRef<MediaQueryList | null>(null);
+  const [readyUrl, setReadyUrl] = useState<string | null>(null);
+  const imageReady = readyUrl === image?.url;
+  // Navigation is the only index writer while open; keep intent ahead of image commits.
+  const navigationIndexRef = useRef<number | null>(null);
+  const imageRef = useRef<HTMLImageElement | null>(null);
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const close = () => {
+    navigationIndexRef.current = null;
     setLeaving(null);
+    setReadyUrl(null);
+    setDirection(0);
     onClose();
   };
 
-  const navigate = (target: number) => {
-    if (index === null || !canNavigate(target)) return;
-    const prefersReducedMotion = (
-      reducedMotionQueryRef.current ?? reducedMotionQuery()
-    )?.matches === true;
-    if (prefersReducedMotion) {
-      setDirection(0);
-      setLeaving(null);
-    } else {
-      setDirection(target > index ? 1 : -1);
+  const navigate = (direction: -1 | 1) => {
+    if (index === null) return;
+    const target = (navigationIndexRef.current ?? index) + direction;
+    if (!canNavigate(target)) return;
+    navigationIndexRef.current = target;
+    if (imageRef.current?.complete && imageRef.current.naturalWidth > 0) {
       setLeaving(image ?? null);
     }
+    setDirection(direction);
     onNavigate(target);
   };
-
-  // Reduced-motion preference can change while open. Remove exiting media immediately
-  // when reduction becomes active, since disabled animation will not fire animationend.
-  useEffect(() => {
-    const query = reducedMotionQuery();
-    reducedMotionQueryRef.current = query;
-    if (query === null) return undefined;
-
-    const handleChange = (event: MediaQueryListEvent) => {
-      if (event.matches) {
-        setDirection(0);
-        setLeaving(null);
-      }
-    };
-    query.addEventListener('change', handleChange);
-    return () => {
-      query.removeEventListener('change', handleChange);
-      reducedMotionQueryRef.current = null;
-    };
-  }, []);
 
   // Prefetch adjacent images so navigation transitions are not interrupted by loading.
   useEffect(() => {
@@ -133,7 +105,7 @@ export function ImageLightbox({
     if (index === null) return;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       event.preventDefault();
-      navigate(event.key === 'ArrowRight' ? index + 1 : index - 1);
+      navigate(event.key === 'ArrowRight' ? 1 : -1);
     }
   };
 
@@ -158,7 +130,7 @@ export function ImageLightbox({
     if (Math.abs(deltaX) < 48 || Math.abs(deltaX) < Math.abs(deltaY) * 1.5) {
       return;
     }
-    navigate(deltaX < 0 ? index + 1 : index - 1);
+    navigate(deltaX < 0 ? 1 : -1);
   };
 
   return (
@@ -184,27 +156,34 @@ export function ImageLightbox({
             onTouchEnd={handleTouchEnd}
           >
             {leaving !== null && leaving.url !== image.url ? (
-              /* Outgoing media overlays the incoming media for transition. */
+              /* Hold the last decoded image until its replacement is ready. */
               /* oxlint-disable-next-line nextjs/no-img-element */
               <img
                 key={`leaving-${leaving.url}`}
-                className="c-pub-lightbox__image c-pub-lightbox__image--out"
+                className={`c-pub-lightbox__image${imageReady ? ' c-pub-lightbox__image--leaving' : ''}`}
                 src={leaving.url}
+                width={leaving.width}
+                height={leaving.height}
                 alt=""
                 aria-hidden="true"
                 draggable={false}
-                onAnimationEnd={() => setLeaving(null)}
               />
             ) : null}
             {/* Published media uses immutable CDN URLs and needs no next/image optimization. */}
             {/* oxlint-disable-next-line nextjs/no-img-element */}
             <img
               key={image.url}
-              className="c-pub-lightbox__image"
+              ref={imageRef}
+              className={`c-pub-lightbox__image ${imageReady ? 'c-pub-lightbox__image--in' : 'c-pub-lightbox__image--pending'}`}
               src={image.url}
+              width={image.width}
+              height={image.height}
               alt={image.label}
               decoding="async"
               draggable={false}
+              onLoad={() => setReadyUrl(image.url)}
+              onError={() => setReadyUrl(image.url)}
+              onAnimationEnd={() => setLeaving(null)}
             />
           </div>
           <div className="c-pub-lightbox__chrome">
@@ -225,7 +204,7 @@ export function ImageLightbox({
                   type="button"
                   aria-label={t("previous_image")}
                   disabled={!canNavigate(index - 1)}
-                  onClick={() => navigate(index - 1)}
+                  onClick={() => navigate(-1)}
                 >
                   <ChevronLeft aria-hidden="true" />
                 </button>
@@ -237,7 +216,7 @@ export function ImageLightbox({
                   type="button"
                   aria-label={t("next_image")}
                   disabled={!canNavigate(index + 1)}
-                  onClick={() => navigate(index + 1)}
+                  onClick={() => navigate(1)}
                 >
                   <ChevronRight aria-hidden="true" />
                 </button>

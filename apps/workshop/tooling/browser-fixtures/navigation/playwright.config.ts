@@ -14,7 +14,7 @@ export default defineConfig({
   ],
   reporter: 'line',
   testDir: '.',
-  testMatch: ['navigation.spec.ts', 'preview-panel.spec.ts'],
+  testMatch: ['navigation.spec.ts', 'preview-panel.spec.ts', 'interaction-motion.spec.ts'],
   timeout: 20_000,
   use: {
     trace: 'retain-on-failure',

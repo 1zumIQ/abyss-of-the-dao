@@ -45,7 +45,12 @@ const node: LocalPreviewInteractionNodeV1 = {
 const preview = Array.from({ length: 30 }, (_, index) => `Line ${index + 1}`).join('\n');
 const value = { status: 'value' as const, preview, utf8Bytes: new TextEncoder().encode(preview).byteLength, truncated: false };
 const apply = async () => true;
-const loadDetail = async ({ entryId }: { entryId: string }): Promise<LocalPreviewInteractionEntryContentDetailV1> => ({
+const loadDetail = async ({ entryId }: { entryId: string }): Promise<LocalPreviewInteractionEntryContentDetailV1> => {
+  if (new URLSearchParams(window.location.search).has('hold-details')) {
+    const response = await fetch(`/fixture/entry-detail?entryId=${entryId}`);
+    if (!response.ok) throw new Error('Fixture detail unavailable');
+  }
+  return {
   schemaVersion: 1,
   packageId: node.ownerId,
   version: '1.0.0',
@@ -64,7 +69,8 @@ const loadDetail = async ({ entryId }: { entryId: string }): Promise<LocalPrevie
   }],
   truncated: false,
   usage: { fields: 1, previewUtf8Bytes: value.utf8Bytes * 3 },
-});
+  };
+};
 
 createRoot(document.getElementById('root')!).render(
   <main>
