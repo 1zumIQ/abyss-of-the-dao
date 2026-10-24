@@ -2403,10 +2403,12 @@ export class ApplauseStore implements ApplauseStorePort {
     predicate: (session: LongPressSessionState) => boolean = () => true,
   ): void {
     let discarded = 0;
+    const discardedCharacterIds = new Set<number>();
     for (const [sessionId, session] of this.longPressSessions) {
       if (!predicate(session)) continue;
       const held = session.held;
       discarded += held;
+      if (held > 0) discardedCharacterIds.add(session.characterId);
       this.quotaPending = Math.max(0, this.quotaPending - held);
       this.transitionCharacter(session.characterId, () => {
         session.generated -= held;
@@ -2418,6 +2420,8 @@ export class ApplauseStore implements ApplauseStorePort {
     if (discarded > 0) {
       this.notifyQuota();
     }
+    // Held applause was never sent, so it was not counted.
+    this.reportActionFailure('applauseFailed', this.currentWrites([...discardedCharacterIds]));
   }
 
   private advanceLongPressSessions(): void {
@@ -2807,9 +2811,9 @@ export class ApplauseStore implements ApplauseStorePort {
           this.reportAbandonedWrite(batch, 'applauseUnconfirmed');
         } else {
           this.removeInFlight(batch);
-          this.discardLongPressHeld();
           // A 200 whose body cannot be read still applied the batch.
           this.emitNotice('applauseUnconfirmed', batchWrites(batch));
+          this.discardLongPressHeld();
         }
         // Counts are public and monotonic, so a stale account response can
         // still improve them. Quota and held work belong to the account that
@@ -2925,8 +2929,8 @@ export class ApplauseStore implements ApplauseStorePort {
       }
       if (batch.generation === this.networkGeneration) {
         this.removeInFlight(batch);
-        this.discardLongPressHeld();
         this.emitNotice('applauseUnconfirmed', batchWrites(batch));
+        this.discardLongPressHeld();
       } else {
         this.reportAbandonedWrite(batch, 'applauseUnconfirmed');
       }
