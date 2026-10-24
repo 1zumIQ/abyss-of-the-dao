@@ -1804,12 +1804,18 @@ describe('Workshop Tavern controller', () => {
     const harness = createHarness(adapter);
     const consoleError = vi.spyOn(console, 'error')
       .mockImplementation(() => undefined);
+    const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
 
     await harness.send({
       ...frameBase(),
       type: 'capture-snapshot',
       actionId: 'action_capture_diagnostic_01',
     });
+
+    // The scan failed, so the Ledger was never obtained; it is not an empty installation.
+    expect(report).toHaveBeenCalledWith('snapshot capture', adapterError, 'action_capture_diagnostic_01',
+      expect.objectContaining({ ledger: { status: 'not-read' } }));
+    report.mockRestore();
 
     expect(harness.emitted.at(-1)).toEqual({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
@@ -3791,11 +3797,13 @@ describe('Workshop Tavern controller', () => {
       expect(workshopTavernPreservedLedgerRegexVectorsV1.find(
         ({ name }) => name === 'another Regex preserved',
       )?.expected).toBe(false);
+      const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
       const { adapter, createRegexId } = await installAfterCollision();
       divergeFromLedger(adapter);
       const restarted = createHarness(adapter, { createRegexId });
       const snapshot = await capture(restarted);
       const mutationCount = adapter.regexMutations.length;
+      const recoveryPosition = adapter.state.regexes.findIndex(({ id }) => id === recoveryRegexId) + 1;
 
       await expect(prepare(
         restarted,
@@ -3811,6 +3819,23 @@ describe('Workshop Tavern controller', () => {
         },
       });
       expect(adapter.regexMutations).toHaveLength(mutationCount);
+      // Ledger A (reassigned at install) against character Regex B; the user
+      // Regex holding the signed ID is not part of the comparison.
+      expect(report).toHaveBeenCalledWith('apply preparation', expect.objectContaining({
+        evidence: {
+          kind: 'regex-identity',
+          check: 'ledger-recorded-regex-id',
+          scope: 'character',
+          recordedRegexId: remappedRegexId,
+          comparedRegexId: recoveryRegexId,
+          observed: [{ position: recoveryPosition, id: recoveryRegexId, enabled: true }],
+          omittedObservedCount: 0,
+        },
+      }), expect.any(String), expect.objectContaining({
+        focusRegexIds: [remappedRegexId, recoveryRegexId],
+        ledger: expect.objectContaining({ status: 'read', packageCount: 1 }),
+      }));
+      report.mockRestore();
     });
   });
 
@@ -4508,9 +4533,10 @@ describe('Workshop Tavern controller', () => {
       documentSha256: upgradedReleaseDocumentSha256,
     });
     const prepared = await prepare(initial, upgradePlan);
+    const report = vi.spyOn(sentryReporter, 'reportWorkshopTavernErrorToSentry').mockImplementation(() => undefined);
     adapter.beforeWorldbookReplacement = () => {
       adapter.beforeWorldbookReplacement = null;
-      throw new Error('fixture managed Worldbook write failure');
+      throw new Error('fixture managed Worldbook response lost');
     };
     await initial.send({
       ...frameBase(),
@@ -4523,6 +4549,19 @@ describe('Workshop Tavern controller', () => {
       code: 'partial-apply',
       partial: true,
     });
+    // The Regex write was confirmed; the lost Worldbook response leaves its
+    // completion unknown rather than implying nothing was written.
+    expect(report).toHaveBeenCalledWith('prepared apply', expect.any(Error), 'action_apply_split_recovery_partial_01', expect.objectContaining({
+      persistence: {
+        completion: 'partial-unknown',
+        writes: [
+          { target: 'character-regexes', outcome: 'confirmed', elapsedMs: expect.any(Number) },
+          { target: 'managed-worldbook', outcome: 'unknown', elapsedMs: expect.any(Number) },
+        ],
+      },
+      verification: { status: 'not-reached' },
+    }));
+    report.mockRestore();
     expect(managedLedger(adapter)).toMatchObject({
       revision: 1,
       packages: [{ version: '1.0.0' }],
@@ -4907,7 +4946,11 @@ describe('Workshop Tavern controller', () => {
     const [operation, reported, reportedActionId, diagnostics] = report.mock.calls[0]!;
     expect(operation).toBe('prepared apply');
     expect(reportedActionId).toBe(actionId);
-    expect(diagnostics).toMatchObject({ partial: true });
+    expect(diagnostics).toMatchObject({
+      partial: true,
+      persistence: { completion: 'confirmed' },
+      verification: { status: 'mismatch', slot: 'managed-worldbook' },
+    });
     expect(reported).toMatchObject({
       name: 'WorkshopTavernApplyReadbackMismatchError',
       slot: 'managed-worldbook',
@@ -4918,6 +4961,7 @@ describe('Workshop Tavern controller', () => {
         target: 'string',
         observedLength: 'private concurrent edit'.length,
         targetLength: 'managed content'.length,
+        firstDifferenceIndex: 0,
       }],
       differencesTruncated: false,
     });
