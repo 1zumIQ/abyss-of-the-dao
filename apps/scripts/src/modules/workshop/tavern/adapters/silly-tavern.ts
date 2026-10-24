@@ -62,6 +62,17 @@ const characterRegexCaptureSchema = z.object({
   rawRegexes: z.array(z.unknown())
     .max(WORKSHOP_TAVERN_READ_LIMITS.entries),
 });
+/** Bounded owner-bridge request timing attached to a read timeout. */
+const readEvidenceSchema = z.strictObject({
+  requests: z.array(z.strictObject({
+    endpoint: z.enum(['settings', 'character', 'worldbook']),
+    phase: z.enum(['awaiting-response', 'reading-body', 'settled', 'failed']),
+    elapsedMs: z.number().int().nonnegative(),
+    responseMs: z.number().int().nonnegative().optional(),
+  })).max(16),
+  omittedCount: z.number().int().nonnegative(),
+});
+
 const worldbookSnapshotSchema = z.discriminatedUnion('status', [
   z.strictObject({ status: z.literal('absent') }),
   z.strictObject({
@@ -168,8 +179,15 @@ type ReadAdapter = Readonly<{
   close(): void;
 }>;
 
+/**
+ * `session` may answer from state the Tavern page already loaded; it serves
+ * previews and runtime refreshes. `durable` reads persistence and is required
+ * wherever a write is admitted or confirmed.
+ */
+export type WorkshopTavernReadFreshness = 'session' | 'durable';
+
 export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
-  createReadScope(): ReadAdapter;
+  createReadScope(options?: Readonly<{ freshness?: WorkshopTavernReadFreshness }>): ReadAdapter;
   /** Mutation methods resolve only after the owning host confirms persistence. */
   mutateCharacterRegexes(
     mutation: WorkshopTavernCharacterRegexMutation,
@@ -217,6 +235,7 @@ type HostFunction = (...args: unknown[]) => unknown;
 
 type SillyTavernHost = Readonly<{
   createWorkshopReadScope?: HostFunction;
+  describeWorkshopReads?: HostFunction;
   getCurrentCharacterId: HostFunction;
   getCurrentCharacterName: HostFunction;
   getWorldbookNames: HostFunction;
@@ -593,7 +612,12 @@ async function captureRawCharacterRegexes(
   host: SillyTavernHost,
 ): Promise<WorkshopTavernCharacterRegexCapture> {
   return normalizeCharacterRegexCapture(
-    await withDeadline('captureWorkshopCharacterRegexes', (signal) => host.captureWorkshopCharacterRegexes({ signal })),
+    await withDeadline(
+      'captureWorkshopCharacterRegexes',
+      (signal) => host.captureWorkshopCharacterRegexes({ signal }),
+      undefined,
+      host.describeWorkshopReads,
+    ),
   );
 }
 
@@ -714,6 +738,7 @@ async function withDeadline<Value>(
   hostOperation: keyof SillyTavernHost,
   operation: (signal: AbortSignal) => PromiseLike<Value> | Value,
   worldbookName?: string,
+  describeReads?: HostFunction,
 ): Promise<Value> {
   const startedAt = performance.now();
   const wait = new AbortController();
@@ -732,6 +757,7 @@ async function withDeadline<Value>(
               ...(worldbookName === undefined ? {} : { worldbookName }),
               timeoutMs: HOST_READ_TIMEOUT_MS,
               elapsedMs: Math.round(performance.now() - startedAt),
+              ...describeOwnedReads(describeReads),
             });
             reject(timeout);
             wait.abort(timeout);
@@ -742,6 +768,20 @@ async function withDeadline<Value>(
     ]);
   } finally {
     if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+/** Names the owned requests a timed-out read was still waiting for. */
+function describeOwnedReads(describeReads: HostFunction | undefined): Readonly<{
+  reads?: z.infer<typeof readEvidenceSchema>;
+}> {
+  if (describeReads === undefined) return {};
+  try {
+    const reads = readEvidenceSchema.safeParse(describeReads());
+    return reads.success ? { reads: reads.data } : {};
+  } catch {
+    // Diagnostics cannot replace the timeout itself.
+    return {};
   }
 }
 
@@ -818,14 +858,24 @@ function createReadAdapter(
         withDiagnostic(
           { stage: 'ownership-scan', field: 'worldbook-bindings' },
           async () => workshopTavernCharacterBindingsSchema.parse(
-            await withDeadline('getCharWorldbookNames', (signal) => host.getCharWorldbookNames('current', { signal })),
+            await withDeadline(
+              'getCharWorldbookNames',
+              (signal) => host.getCharWorldbookNames('current', { signal }),
+              undefined,
+              host.describeWorkshopReads,
+            ),
           ),
         ),
         withDiagnostic(
           { stage: 'ownership-scan', field: 'worldbook-names' },
           async () => z.array(z.string())
             .max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames)
-            .parse(await withDeadline('getWorldbookNames', (signal) => host.getWorldbookNames({ signal }))),
+            .parse(await withDeadline(
+              'getWorldbookNames',
+              (signal) => host.getWorldbookNames({ signal }),
+              undefined,
+              host.describeWorkshopReads,
+            )),
         ),
       ]);
       const uniqueNames = [...new Set(names)];
@@ -874,6 +924,7 @@ function createReadAdapter(
                   'getWorldbook',
                   (signal) => host.getWorldbook(name, { scope: 'ownership', signal }),
                   name,
+                  host.describeWorkshopReads,
                 ),
               ),
             ),
@@ -955,6 +1006,7 @@ function createReadAdapter(
               'readWorkshopWorldbookSnapshot',
               (signal) => host.readWorkshopWorldbookSnapshot(parsedName as never, { signal }),
               parsedName,
+              host.describeWorkshopReads,
             ),
           );
           if (snapshot.projection === null) {
@@ -1018,10 +1070,13 @@ export function createSillyTavernWorkshopAdapter(
 
   return Object.freeze({
     ...reader,
-    createReadScope(): ReadAdapter {
+    createReadScope(options): ReadAdapter {
       // A cached controller can still receive a bridge from an older release.
       if (host.createWorkshopReadScope === undefined) return reader;
-      const scope = host.createWorkshopReadScope();
+      // Older bridges ignore the options, which keeps their scopes durable.
+      const scope = host.createWorkshopReadScope(
+        options?.freshness === 'session' ? { freshness: 'session' } : undefined,
+      );
       const names = [
         'getCharWorldbookNames',
         'getWorldbookNames',
@@ -1034,6 +1089,7 @@ export function createSillyTavernWorkshopAdapter(
         || names.some((name) => typeof scope[name] !== 'function')
         // Bridges released before read cancellation have no close capability.
         || (scope.close !== undefined && typeof scope.close !== 'function')
+        || (scope.describeWorkshopReads !== undefined && typeof scope.describeWorkshopReads !== 'function')
       ) {
         throw new TypeError('SillyTavern read scope is incompatible');
       }
@@ -1041,7 +1097,14 @@ export function createSillyTavernWorkshopAdapter(
         SillyTavernHost, typeof names[number]
       >;
       const close = scope.close as HostFunction | undefined;
-      return createReadAdapter({ ...host, ...reads }, () => {
+      const describeWorkshopReads = scope.describeWorkshopReads as HostFunction | undefined;
+      return createReadAdapter({
+        ...host,
+        ...reads,
+        describeWorkshopReads: describeWorkshopReads === undefined
+          ? undefined
+          : () => describeWorkshopReads.call(scope),
+      }, () => {
         try {
           close?.call(scope);
         } catch {
