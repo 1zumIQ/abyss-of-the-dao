@@ -35,12 +35,16 @@ import {
 } from '@/modules/notifications/server/contracts';
 import { hasNotificationOrigin, readNotificationSession } from '@/modules/notifications/server/security';
 import { logNotificationFailure } from './diagnostics';
+import { WIKI_FAILURE_ID_HEADER } from '@/platform/observability/server-failure';
 import { contentLengthExceedsLimit, hasIdentityContentEncoding, parseUtf8Json, readBoundedRequestBody } from '@/platform/http';
 
 const privateHeaders = { 'Cache-Control': 'private, no-store', Vary: 'Cookie' };
 
-function notificationFailure(code: NotificationErrorCode): Response {
-  return Response.json(notificationErrorCodec.encode({ code }), { status: NOTIFICATION_ERROR_HTTP_STATUS[code], headers: privateHeaders });
+function notificationFailure(code: NotificationErrorCode, failureId?: string): Response {
+  return Response.json(notificationErrorCodec.encode({ code }), {
+    status: NOTIFICATION_ERROR_HTTP_STATUS[code],
+    headers: failureId === undefined ? privateHeaders : { ...privateHeaders, [WIKI_FAILURE_ID_HEADER]: failureId },
+  });
 }
 
 type NotificationApiOperation = 'unread_count' | 'list' | 'details' | 'vote' | 'read' | 'dismiss';
@@ -55,13 +59,10 @@ function successOrError(
 ): Response {
   const error = notificationErrorCodec.safeDecode(result);
   if (!error.success) return Response.json(codec.decode(result), { headers: privateHeaders });
-  const response = notificationFailure(error.data.data.code);
-  if (response.status >= 500) {
-    logNotificationFailure({
-      surface: 'api', operation, errorCode: error.data.data.code, status: response.status, ...target,
-    });
-  }
-  return response;
+  const { code } = error.data.data;
+  const status = NOTIFICATION_ERROR_HTTP_STATUS[code];
+  if (status < 500) return notificationFailure(code);
+  return notificationFailure(code, logNotificationFailure({ surface: 'api', operation, errorCode: code, status, ...target }));
 }
 
 function expectedRejection(error: unknown): Response | null {
@@ -83,8 +84,9 @@ async function authenticated(
     if (request.method !== 'GET' && !hasNotificationOrigin(request)) return notificationFailure('FORBIDDEN');
     const bindings = await getNotificationBindings();
     if (!bindings) {
-      logNotificationFailure({ surface: 'api', operation: name, errorCode: 'UNAVAILABLE', status: 503, notificationId });
-      return notificationFailure('UNAVAILABLE');
+      return notificationFailure('UNAVAILABLE', logNotificationFailure({
+        surface: 'api', operation: name, errorCode: 'UNAVAILABLE', status: 503, notificationId,
+      }));
     }
     const key = bindings.accountKey(session.subject);
     accountKey = key;
@@ -100,11 +102,10 @@ async function authenticated(
     });
   } catch (error) {
     // Domain rejections resolved inside the storage phase; anything here is a failure.
-    logNotificationFailure({
+    return notificationFailure('UNAVAILABLE', logNotificationFailure({
       surface: 'api', operation: name, errorCode: 'UNAVAILABLE', status: 503, accountKey, notificationId,
       ...(Object.keys(workload).length === 0 ? {} : { workload }),
-    }, error);
-    return notificationFailure('UNAVAILABLE');
+    }, error));
   }
 }
 
