@@ -20,6 +20,7 @@ import {
   WORKSHOP_TAVERN_EXTRA_KEY,
   WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
   controlEntryKindOf,
+  decodeWorkshopTavernBindingEntry,
   type WorkshopTavernHostWorldbookEntry,
 } from '../domain';
 
@@ -825,9 +826,51 @@ function controlEntryKind(
   return isRecord(input) ? controlEntryKindOf(input.name) : null;
 }
 
+function normalizeOwnershipControls(rawControls: readonly unknown[]): ControlEntryScan[] {
+  const controls: ControlEntryScan[] = [];
+  for (const rawEntry of rawControls) {
+    const kind = controlEntryKind(rawEntry);
+    if (kind === null) continue;
+    try {
+      const entry = normalizeWorldbookEntry(rawEntry, {
+        stage: 'ownership-scan',
+        field: 'worldbook-control-entry',
+      });
+      const strictEntry: Record<string, unknown> = { ...entry };
+      delete strictEntry.extra;
+      if (!workshopTavernWorldbookEntrySchemaV2.safeParse(strictEntry).success) {
+        controls.push({ kind, status: 'invalid' });
+        continue;
+      }
+      controls.push({
+        kind,
+        status: 'valid',
+        entry,
+      });
+    } catch {
+      controls.push({ kind, status: 'invalid' });
+    }
+  }
+  return controls;
+}
+
+/**
+ * An unbound book affects ownership only through a Binding that claims this
+ * character. Treat a Binding the cache cannot decode as a possible claim.
+ */
+function mayClaimCharacter(controls: readonly ControlEntryScan[], characterId: string): boolean {
+  return controls.some((control) => {
+    if (control.kind !== 'binding') return false;
+    if (control.status === 'invalid') return true;
+    const binding = decodeWorkshopTavernBindingEntry(control.entry);
+    return binding === null || binding.characterId === characterId;
+  });
+}
+
 function createReadAdapter(
   host: SillyTavernHost,
   close: () => void = () => undefined,
+  freshness: WorkshopTavernReadFreshness = 'durable',
 ): ReadAdapter {
   return Object.freeze({
     close,
@@ -915,25 +958,46 @@ function createReadAdapter(
         // A later fast failure must not hide earlier ownership evidence/errors.
         const batch = await Promise.allSettled(candidateNames
           .slice(offset, offset + OWNERSHIP_READ_CONCURRENCY)
-          .map(async (name) => ({
-            name,
-            rawEntries: await withDiagnostic(
-              { stage: 'ownership-scan', field: 'worldbook-control-entry' },
-              async () => z.array(z.unknown()).parse(
-                await withDeadline(
-                  'getWorldbook',
-                  (signal) => host.getWorldbook(name, { scope: 'ownership', signal }),
-                  name,
-                  host.describeWorkshopReads,
+          .map(async (name) => {
+            const readControls = async (hostCache: boolean) => {
+              const rawEntries = await withDiagnostic(
+                { stage: 'ownership-scan', field: 'worldbook-control-entry' },
+                async () => z.array(z.unknown()).parse(
+                  await withDeadline(
+                    'getWorldbook',
+                    (signal) => host.getWorldbook(name, {
+                      scope: 'ownership',
+                      ...(hostCache ? { cache: 'host' } : {}),
+                      signal,
+                    }),
+                    name,
+                    host.describeWorkshopReads,
+                  ),
                 ),
-              ),
-            ),
-          })));
+              );
+              // Older bridges ignore the scope and still return ordinary entries.
+              const rawControls = rawEntries.filter((entry) => controlEntryKind(entry) !== null);
+              return { rawControls, controls: normalizeOwnershipControls(rawControls) };
+            };
+            // A session preview may take an unbound book from the host cache.
+            // Bound books are content targets, and any possible claim on this
+            // character is read from persistence before it can count.
+            if (
+              freshness !== 'session'
+              || name === bindings.primary
+              || bindings.additional.includes(name)
+            ) {
+              return { name, ...await readControls(false) };
+            }
+            const cached = await readControls(true);
+            return {
+              name,
+              ...mayClaimCharacter(cached.controls, characterId) ? await readControls(false) : cached,
+            };
+          }));
         for (const result of batch) {
           if (result.status === 'rejected') throw result.reason;
-          const { name, rawEntries } = result.value;
-          // Older bridges ignore the scope and still return ordinary entries.
-          const rawControls = rawEntries.filter((entry) => controlEntryKind(entry) !== null);
+          const { name, rawControls, controls } = result.value;
           entryCount += rawControls.length;
           if (entryCount > WORKSHOP_TAVERN_READ_LIMITS.entries) {
             throw new WorkshopTavernAdapterError({
@@ -950,30 +1014,6 @@ function createReadAdapter(
                 field: 'worldbook-names',
                 reason: 'size-limit-exceeded',
               });
-            }
-          }
-          const controls: ControlEntryScan[] = [];
-          for (const rawEntry of rawControls) {
-            const kind = controlEntryKind(rawEntry);
-            if (kind === null) continue;
-            try {
-              const entry = normalizeWorldbookEntry(rawEntry, {
-                stage: 'ownership-scan',
-                field: 'worldbook-control-entry',
-              });
-              const strictEntry: Record<string, unknown> = { ...entry };
-              delete strictEntry.extra;
-              if (!workshopTavernWorldbookEntrySchemaV2.safeParse(strictEntry).success) {
-                controls.push({ kind, status: 'invalid' });
-                continue;
-              }
-              controls.push({
-                kind,
-                status: 'valid',
-                entry,
-              });
-            } catch {
-              controls.push({ kind, status: 'invalid' });
             }
           }
           ownershipWorldbooks.push(Object.freeze({
@@ -1110,7 +1150,7 @@ export function createSillyTavernWorkshopAdapter(
         } catch {
           // Cleanup cannot replace the capture's own result.
         }
-      });
+      }, options?.freshness ?? 'durable');
     },
 
     async mutateCharacterRegexes(

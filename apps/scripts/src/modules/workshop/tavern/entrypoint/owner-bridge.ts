@@ -677,6 +677,7 @@ async function readWorkshopWorldbookState(
   store: PersistedWorldbookStore,
   worldbookName: string,
   signal?: AbortSignal,
+  readBody: PersistedWorldbookStore['read'] = store.read,
 ): Promise<WorkshopWorldbookState> {
   persistedWorldbookNameSchema.parse(worldbookName);
   const names = await store.listNames(signal);
@@ -687,7 +688,7 @@ async function readWorkshopWorldbookState(
   }
   return {
     status: 'present',
-    raw: await store.read(worldbookName, signal),
+    raw: await readBody(worldbookName, signal),
   };
 }
 
@@ -744,6 +745,7 @@ function createWorkshopReadBridge(
   readCharacter: PersistedCharacterReader = readPersistedCharacter,
   readSettings: PersistedSettingsReader = (signal) => readPersistedTavernSettings(sourceWindow, signal),
   freshness: ReadFreshness = 'durable',
+  readCachedWorldbook?: (name: string, signal?: AbortSignal) => Promise<WorkshopWorldbookState | null>,
 ) {
   return Object.freeze({
     getCharWorldbookNames: async (character: unknown, options?: unknown) => {
@@ -757,7 +759,12 @@ function createWorkshopReadBridge(
     getWorldbookNames: (options?: unknown) => store.listNames(readOptionalSignal(options)),
     getWorldbook: async (name: unknown, options?: unknown) => {
       if (typeof name !== 'string') throw new TypeError('Workshop Worldbook name is invalid');
-      const state = await readWorkshopWorldbookState(store, name, readOptionalSignal(options));
+      const signal = readOptionalSignal(options);
+      // Only ownership discovery may ask for a host-cached body.
+      const cached = isRecord(options) && options.scope === 'ownership' && options.cache === 'host'
+        ? await readCachedWorldbook?.(name, signal) ?? null
+        : null;
+      const state = cached ?? await readWorkshopWorldbookState(store, name, signal);
       if (state.status !== 'present') {
         throw new WorkshopTavernHostError('worldbook-missing', 'SillyTavern Worldbook data is unavailable');
       }
@@ -784,7 +791,11 @@ function createWorkshopReadBridge(
  * of its consumers is restarted for a later consumer. `close` ends the scope
  * and aborts whatever is still pending.
  */
-function createWorkshopReadScope(sourceWindow: Window, freshness: ReadFreshness) {
+function createWorkshopReadScope(
+  sourceWindow: Window,
+  freshness: ReadFreshness,
+  hostLoads: Map<string, Promise<unknown>>,
+) {
   const reads = new Map<string, SharedRead<unknown>>();
   let closed = false;
   // Bounded request timing for timeout diagnostics; no names, bodies or headers.
@@ -844,8 +855,48 @@ function createWorkshopReadScope(sourceWindow: Window, freshness: ReadFreshness)
       (onResponse) => freshStore.read(name, owned, onResponse),
     ), signal),
   };
+  /**
+   * A session scope may let ownership discovery read a body through
+   * SillyTavern's loadWorldInfo. It answers from worldInfoCache when this page
+   * already loaded the book, without HTTP, and otherwise fetches and caches it.
+   * The cache can trail persistence written elsewhere, so it is never durable
+   * ownership evidence. That request cannot be aborted, so scopes join an
+   * in-flight load of the same book instead of starting another; nothing is
+   * retained after it settles.
+   */
+  const readCachedWorldbook = async (
+    name: string,
+    signal?: AbortSignal,
+  ): Promise<WorkshopWorldbookState | null> => {
+    if (freshness !== 'session') return null;
+    const context = getSillyTavernContext(sourceWindow);
+    const loadWorldInfo = context.loadWorldInfo;
+    if (typeof loadWorldInfo !== 'function') return null;
+    return readWorkshopWorldbookState(store, name, signal, (worldbookName, consumer) => share(
+      `host-worldbook:${worldbookName}`,
+      () => {
+        let load = hostLoads.get(worldbookName);
+        if (load === undefined) {
+          const started = (async (): Promise<unknown> => loadWorldInfo.call(context, worldbookName))();
+          load = started.finally(() => {
+            if (hostLoads.get(worldbookName) === load) hostLoads.delete(worldbookName);
+          });
+          hostLoads.set(worldbookName, load);
+        }
+        return load;
+      },
+      consumer,
+    ));
+  };
   return Object.freeze({
-    ...createWorkshopReadBridge(sourceWindow, store, readCharacter, readSettings, freshness),
+    ...createWorkshopReadBridge(
+      sourceWindow,
+      store,
+      readCharacter,
+      readSettings,
+      freshness,
+      readCachedWorldbook,
+    ),
     /** Pending requests first, so a timeout names what it was still waiting for. */
     describeWorkshopReads: () => {
       const now = performance.now();
@@ -2027,8 +2078,10 @@ export function createWorkshopTavernOwnerBridge(
   const saveSettings = builtin.saveSettings.bind(builtin) as TavernSettingsWriter;
   const persistedWorldbooks = createPersistedWorldbookStore(sourceWindow);
   Object.assign(bridge, createWorkshopReadBridge(sourceWindow, persistedWorldbooks));
+  // In-flight host Worldbook loads, shared because they cannot be aborted.
+  const hostWorldbookLoads = new Map<string, Promise<unknown>>();
   bridge.createWorkshopReadScope = (options?: unknown) => (
-    createWorkshopReadScope(sourceWindow, readScopeFreshness(options))
+    createWorkshopReadScope(sourceWindow, readScopeFreshness(options), hostWorldbookLoads)
   );
   bridge.createOrReplaceWorldbook = durableWorldbookWriter(
     sourceWindow,
