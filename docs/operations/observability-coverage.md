@@ -60,6 +60,13 @@ unexpected terminal transport/decode/5xx failures through the existing consented
 browser reporter, including token-exchange failures projected to a safe response.
 Check IP relies on platform telemetry only.
 
+### Browser and Scripts failure UI
+
+| Surface | Failure evidence kept for the user | Remote destination | Remaining gaps |
+| --- | --- | --- | --- |
+| Character Creator draft storage and actions | Operation, stable reason (`storage.<code>`, `rule.<code>`, `creator`, `unexpected`), known chat/draft outcome (`chat-unchanged`, `draft-not-saved`, `draft-unconfirmed`, `opening-pending`) and the original cause chain in copyable English diagnostics; unexpected errors also reach the local console with their stack | None: the creator runs in a Tavern message iframe without a Sentry client | Diagnostics carry no build ID; the opening-directory 503 response has no `X-Workshop-Failure-Id`, so the forwarded failure ID is absent until the server sets it |
+| Creator ↔ Workshop opening-directory iframe | Bridge error replies add optional `reason`, `httpStatus`, `failureId` and `retryAfterSeconds`; the creator records whether its own timeout happened before or after the bridge handshake | Server records only | Older bridges report only the code, which the creator shows as unavailable evidence |
+
 ## Investigation queries
 
 Workers Logs (Query Builder or `wrangler`):

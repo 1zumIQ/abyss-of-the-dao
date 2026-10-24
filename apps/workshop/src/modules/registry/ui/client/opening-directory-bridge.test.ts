@@ -122,7 +122,7 @@ describe('Opening directory iframe bridge', () => {
     expect(harness.reload).not.toHaveBeenCalled();
     expect(harness.messages).toEqual([
       { data: { type: 'ready' }, origin: '*' },
-      { data: { ...request, type: 'error', code: 'unauthenticated' }, origin: parentOrigin },
+      { data: { ...request, type: 'error', code: 'unauthenticated', reason: 'access-gate' }, origin: parentOrigin },
     ]);
     expect(vi.getTimerCount()).toBe(0);
   });
@@ -134,7 +134,7 @@ describe('Opening directory iframe bridge', () => {
     const request = loadMessage();
     harness.send(request);
     await vi.advanceTimersByTimeAsync(0);
-    expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unauthenticated' });
+    expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unauthenticated', reason: 'http-status', httpStatus: 401 });
     expect(harness.reload).not.toHaveBeenCalled();
     harness.send(request); await settle();
     expect(fetcher).toHaveBeenCalledTimes(1);
@@ -153,7 +153,7 @@ describe('Opening directory iframe bridge', () => {
     const request = loadMessage(); harness.send(request);
     await vi.advanceTimersByTimeAsync(35_000);
     expect(signal?.aborted).toBe(true);
-    expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unavailable' });
+    expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unavailable', reason: 'timeout' });
     pending.resolve(directoryBytes); await settle();
     expect(harness.messages).toHaveLength(2);
     expect(vi.getTimerCount()).toBe(0);
@@ -267,6 +267,35 @@ describe('Opening directory HTTP boundary', () => {
   ] as const)('decodes only supported error envelopes for HTTP %s', async (status, body, code) => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(body, { status })));
     await expect(fetchOpeningDirectory(new AbortController().signal)).rejects.toMatchObject({ code });
+  });
+
+  it('forwards the HTTP status, server failure ID and retry delay without the response body', async () => {
+    const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(openingDirectoryHttpErrorCodec.encode({ code: 'unavailable' }), {
+      status: 503, headers: { 'X-Workshop-Failure-Id': failureId, 'Retry-After': '30' },
+    })));
+    const harness = createHarness();
+    const request = loadMessage(); harness.send(request);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(harness.messages.at(-1)?.data).toEqual({
+      ...request, type: 'error', code: 'unavailable', reason: 'http-status', httpStatus: 503, failureId, retryAfterSeconds: 30,
+    });
+  });
+
+  it('distinguishes a transport failure from a rejected response', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    const harness = createHarness();
+    const request = loadMessage(); harness.send(request);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(harness.messages.at(-1)?.data).toEqual({ ...request, type: 'error', code: 'unavailable', reason: 'transport' });
+  });
+
+  it('keeps v1 error replies from older and newer peers readable', () => {
+    const request = loadMessage();
+    expect(openingDirectoryBridgeMessageSchemaV1.parse({ schemaVersion: 1, data: { ...request, type: 'error', code: 'forbidden' } }).data)
+      .toEqual({ ...request, type: 'error', code: 'forbidden' });
+    expect(openingDirectoryBridgeMessageSchemaV1.parse({ schemaVersion: 1, data: { ...request, type: 'error', code: 'unavailable', reason: 'future-reason', httpStatus: 503 } }).data)
+      .toEqual({ ...request, type: 'error', code: 'unavailable', httpStatus: 503 });
   });
 
   it('preserves request cancellation as cancellation', async () => {
