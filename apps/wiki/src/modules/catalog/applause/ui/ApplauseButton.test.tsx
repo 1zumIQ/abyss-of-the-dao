@@ -612,7 +612,7 @@ describe('ApplauseButton', () => {
     await waitFor(() => {
       expect(feedback()).toHaveTextContent('…');
     });
-    expect(screen.getByText("Applause failed")).toBeInTheDocument();
+    expect(screen.getByText("Applause could not be confirmed and may not have been counted")).toBeInTheDocument();
   });
 
   it('keeps only the actually clicked instance open while sharing the count', async () => {

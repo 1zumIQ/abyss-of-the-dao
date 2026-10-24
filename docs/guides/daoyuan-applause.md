@@ -178,6 +178,21 @@ it does not prove the applause page arrived. `protocol-error` reports the undeco
 omit the field. Runtime errors are also written once to the console with
 `console.warn`; instance attribute errors stay off the console.
 
+Action errors (`scope: "action"`) describe applause the iframe did not
+complete. The iframe also shows them to the user, so hosts need not repeat
+them. `retryable` says whether pressing again may succeed:
+
+| Code | `retryable` | Meaning |
+| --- | --- | --- |
+| `applause-failed` | `true` | The applause was rejected and not counted |
+| `applause-unconfirmed` | `false` | The response was lost, unreadable or a server error; the applause may already be counted |
+| `rate-limited` | `true` | Applause was too fast; wait before pressing again |
+| `quota-exhausted` | `false` | The account's or character's daily quota is used up |
+
+Applause pages released before these codes send no action errors; any other
+code from an older page is reported with `retryable: true`. Scripts runtimes
+released before the field report every action error as retryable.
+
 ## Interaction
 
 Short press adds one; a roughly 0.4-second hold starts continuous applause.

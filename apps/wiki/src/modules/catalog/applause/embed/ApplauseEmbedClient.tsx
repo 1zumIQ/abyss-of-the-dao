@@ -11,7 +11,11 @@ import {
 import {
   APPLAUSE_SURFACE_DISMISS_EVENT,
 } from '@/modules/catalog/applause/client/auth-events';
-import { useApplauseCharacterConsumer } from '@/modules/catalog/applause/client/ApplauseProvider';
+import {
+  useApplauseCharacterConsumer,
+  useApplauseNotices,
+} from '@/modules/catalog/applause/client/ApplauseProvider';
+import type { ApplauseNotice } from '@/modules/catalog/applause/client/client-store-contract';
 import type { ApplauseFeedbackPresentation } from '@/modules/catalog/applause/client/feedback-presentation';
 import {
   createApplauseEmbedMessage,
@@ -45,6 +49,22 @@ type QueuedGestureSequence = {
 };
 
 const CHANNEL_PATTERN = /^[a-z0-9_-]{16,128}$/i;
+
+/**
+ * Public host error codes for applause actions that did not complete. Ranking
+ * read notices are not action results and stay inside the iframe.
+ */
+const ACTION_ERRORS: Partial<Record<NonNullable<ApplauseNotice['messageKey']>, Readonly<{
+  code: string;
+  retryable: boolean;
+}>>> = {
+  applauseFailed: { code: 'applause-failed', retryable: true },
+  // The applause may already be counted; trying again could count it twice.
+  applauseUnconfirmed: { code: 'applause-unconfirmed', retryable: false },
+  applauseTooFast: { code: 'rate-limited', retryable: true },
+  dailyApplauseExhausted: { code: 'quota-exhausted', retryable: false },
+  characterDailyApplauseExhausted: { code: 'quota-exhausted', retryable: false },
+};
 
 export function ApplauseEmbedClient({
   publishedVersionKeys,
@@ -299,6 +319,13 @@ export function ApplauseEmbedClient({
     clearQueuedGesture();
     publishForActive({ type: 'action', payload: { count, continuous } });
   }, [clearQueuedGesture, publishForActive]);
+
+  const handleNotice = useCallback((notice: ApplauseNotice) => {
+    const error = notice.messageKey === undefined ? undefined : ACTION_ERRORS[notice.messageKey];
+    if (!error) return;
+    publishForActive({ type: 'error', payload: { ...error, message: notice.message } });
+  }, [publishForActive]);
+  useApplauseNotices(handleNotice);
 
   const renderTrigger = useCallback(({
     disabled,
