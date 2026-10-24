@@ -173,6 +173,8 @@ export function useNotifications(
   const reportedReads = useRef(new Set<string>());
   // The detail whose subscription has settled and been followed by a read.
   const settledDetailRead = useRef<string | null>(null);
+  // Whether both feed subscriptions have settled and been followed by a read.
+  const settledFeedRead = useRef(false);
 
   useEffect(() => {
     disposed.current = false;
@@ -290,6 +292,7 @@ export function useNotifications(
   const refreshFeeds = useEffectEvent(() => {
     clearTimeout(feedRecovery.current);
     feedRecovery.current = undefined;
+    if (feedsSubscribed) settledFeedRead.current = true;
     markHistoryStale();
     // Mutation completion refreshes both snapshots after all queued dismiss/Undo writes.
     if (dismissalWrites.current > 0) return;
@@ -318,14 +321,15 @@ export function useNotifications(
     recoverDetail,
     stopForAuth,
   );
-  const feedsReady = !authRejected && globalReady && accountReady;
+  const feedsSubscribed = !authRejected && globalReady && accountReady;
+  // Feed activations read at once instead of waiting for their subscriptions.
   const count = useSWR(
-    feedsReady ? 'notification-unread-count' : null,
+    authRejected ? null : 'notification-unread-count',
     async () => request('/api/notifications/unread-count', 'read_count', (data) => notificationUnreadCountCodec.decode(data).data),
     readOptions,
   );
   const list = useSWR<NotificationList>(
-    feedsReady && listVisible ? 'notification-list' : null,
+    !authRejected && listVisible ? 'notification-list' : null,
     async () => request('/api/notifications?page=0', 'read_list', (data) => notificationListCodec.decode(data).data),
     readOptions,
   );
@@ -385,8 +389,15 @@ export function useNotifications(
     if (!listVisible) return;
     markHistoryStale();
     // A first key activation loads its snapshot. Reopening uses an explicit read.
-    if (feedsReady && list.data && dismissalWrites.current === 0) void list.mutate().catch(() => undefined);
-  }, [listVisible, feedsReady, list.mutate, markHistoryStale]);
+    if (list.data && dismissalWrites.current === 0) void list.mutate().catch(() => undefined);
+  }, [listVisible, list.mutate, markHistoryStale]);
+
+  useEffect(() => {
+    // Feed reads that started before both subscriptions settled can miss a
+    // change committed in between. Once none is in flight, one more read covers it.
+    if (!feedsSubscribed || settledFeedRead.current || count.isValidating || list.isValidating) return;
+    refreshFeeds();
+  }, [feedsSubscribed, count.isValidating, list.isValidating]);
 
   useEffect(() => {
     // A first activation loads its snapshot. A cached one is reread at once.
@@ -680,7 +691,7 @@ export function useNotifications(
     // Arrival baselines require a resolved count, excluding optimistic dismiss/Undo changes.
     countLoaded: !authRejected && count.data !== undefined && !dismissalPending,
     hasMore: (historyStale.current ? list.data?.hasMore : (history.at(-1) ?? list.data)?.hasMore) ?? false,
-    loading: !authRejected && (list.isLoading || !globalReady || !accountReady),
+    loading: !authRejected && list.isLoading,
     loadingMore: loadingMore || list.isValidating,
     error: (list.error as unknown) ?? historyError,
     // SWR keeps earlier data through a failed read; a rejected detail is no longer visible.
