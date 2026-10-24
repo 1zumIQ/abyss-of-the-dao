@@ -659,9 +659,13 @@ describe('applause API handlers', () => {
     expect(logs[0]).toMatchObject({ phase: 'wiki.redis.hmget', durationMs: expect.any(Number) });
     expect(JSON.stringify(logs[0]?.exception)).toContain('Upstash HMGET failed');
 
+    expect(logs[0]).not.toHaveProperty('suppressedRecords');
+
     nowMono = 30_000;
     expect((await handlers.weeklyGet(request())).status).toBe(503);
     expect(logs).toHaveLength(2);
+    // The next record counts the identical failure answered without one.
+    expect(logs[1]).toMatchObject({ suppressedRecords: 1 });
   });
 
   it('normalizes arbitrary methods before structured logging', async () => {

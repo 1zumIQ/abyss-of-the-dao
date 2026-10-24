@@ -6,6 +6,13 @@ import { readFailurePhase, readRuntimeFailureFacts } from '@daoyuan/monitoring/f
 
 import { isDownstreamRenderCancellation, readWikiResponseLifecycle } from '@/platform/observability/request-lifecycle';
 
+/**
+ * Response header carrying `failureId` on a Wiki 5xx. It is the header Auth
+ * responses already use (`AUTH_FAILURE_ID_HEADER`), so one ID scheme serves
+ * every Wiki owner.
+ */
+export const WIKI_FAILURE_ID_HEADER = 'X-DaoYuan-Failure-Id';
+
 /** A structured failure record; `exception` is the serialized original error. */
 export type WikiServerFailureRecord = Readonly<Record<string, unknown> & {
   event: string;

@@ -8,6 +8,7 @@ import {
   WorkshopAuthoringError,
   type DeletedUnpublishedPackage,
   type SavedAuthoringDraft,
+  type WorkshopAuthoringCheck,
   type WorkshopAuthoringErrorCode,
 } from '@/modules/authoring/domain/contracts';
 import type { ReadonlyAuthoringDraftDataV2 } from '@/modules/content/domain/draft';
@@ -20,6 +21,8 @@ export type PersistenceFailure = Readonly<{
   ok: false;
   code: WorkshopAuthoringErrorCode;
   cause?: unknown;
+  /** The rejected comparison, when the failure came from one. */
+  check?: WorkshopAuthoringCheck;
 }>;
 
 export type PersistenceResult<Value> = Readonly<{
@@ -59,7 +62,10 @@ export function unwrapWorkshopAuthoringPersistenceResult<Value>(
   result: PersistenceResult<Value>,
 ): Value {
   if (result.ok) return result.value;
-  throw new WorkshopAuthoringError(result.code, failureMessages[result.code], { cause: result.cause });
+  throw new WorkshopAuthoringError(result.code, failureMessages[result.code], {
+    cause: result.cause,
+    ...(result.check === undefined ? {} : { check: result.check }),
+  });
 }
 
 export type CreatePackageDraftRecord = Readonly<{
