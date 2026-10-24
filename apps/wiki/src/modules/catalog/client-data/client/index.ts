@@ -13,5 +13,6 @@ export {
   useWikiCatalogData,
 } from './use-wiki-catalog-data';
 export {
+  formatWikiCatalogAssetFailure,
   useWikiCatalogAssetFailureDiagnostic,
 } from './use-wiki-catalog-asset-diagnostic';

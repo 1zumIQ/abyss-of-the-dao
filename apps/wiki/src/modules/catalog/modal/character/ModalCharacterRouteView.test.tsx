@@ -132,6 +132,9 @@ describe('modal character static asset route view', () => {
       .mockReturnValueOnce({ data: undefined, error: undefined, mutate: linksMutate });
     render(<ModalCharacterRouteView version="v53" data={foundData} />);
 
+    // A 404 shows that the asset is missing, not that it is older.
+    expect(screen.getByRole('alert')).toHaveTextContent('These details were not found at the address this page expected.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent(/older/u);
     fireEvent.click(screen.getByRole('button', { name: "Reload character details" }));
     expect(refreshMock).toHaveBeenCalledOnce();
     expect(characterMutate).not.toHaveBeenCalled();
@@ -182,6 +185,30 @@ describe('modal character static asset route view', () => {
         },
       );
     });
+  });
+
+  it('names the failure reason and copies the ID its report uses', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    useWikiCatalogAssetDataMock
+      .mockReturnValueOnce({ data: undefined, error: catalogDataError('decode', 200), mutate: characterMutate })
+      .mockReturnValueOnce({ data: undefined, error: undefined, mutate: linksMutate });
+    render(<ModalCharacterRouteView version="v53" data={foundData} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent('The details that arrived could not be read. Try again later.');
+    fireEvent.click(screen.getByRole('button', { name: 'Copy error' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+    const report = String(writeText.mock.calls[0]?.[0]);
+    expect(report).toContain('Operation: catalog_asset_read');
+    expect(report).toContain('Reason: decode');
+    expect(report).not.toContain('sensitive response detail');
+    const reportedId = /Diagnostic ID: (\S+)/u.exec(report)?.[1];
+    await waitFor(() => expect(consoleError).toHaveBeenCalledWith(
+      expect.stringContaining(`(${reportedId})`),
+      expect.anything(),
+      expect.anything(),
+    ));
   });
 
   it('passes the retained Gallery query into canonical modal content', () => {

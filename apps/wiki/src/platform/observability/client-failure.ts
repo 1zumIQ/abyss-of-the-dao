@@ -16,6 +16,8 @@ type ReportedWikiFailure = { failure: WikiClientFailure; logged: boolean };
 
 const failureChannel = createBrowserFailureChannel<WikiClientFailure>();
 const reportedFailures = new WeakMap<object, ReportedWikiFailure>();
+/** IDs shown before their error is reported; the report reuses them. */
+const assignedFailureIds = new WeakMap<object, string | null>();
 
 /** Installed only by the consented browser SDK bootstrap. */
 export function setWikiClientRemoteReporter(reporter: BrowserFailureReporter<WikiClientFailure>): void {
@@ -28,6 +30,17 @@ function createFailureId(): string | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * The diagnostic ID an error is or will be reported under. A screen can show
+ * it while rendering, before the effect that reports the error runs.
+ */
+export function wikiClientFailureIdFor(error: object): string | null {
+  const reported = reportedFailures.get(error);
+  if (reported) return reported.failure.failureId;
+  if (!assignedFailureIds.has(error)) assignedFailureIds.set(error, createFailureId());
+  return assignedFailureIds.get(error) ?? null;
 }
 
 type WikiClientFailureReportOptions = Readonly<{
@@ -46,7 +59,7 @@ function prepareWikiClientFailure(
   const key = typeof error === 'object' && error !== null ? error : null;
   const previous = key === null ? undefined : reportedFailures.get(key);
   const failure: WikiClientFailure = previous?.failure ?? {
-    failureId: options.failureId ?? createFailureId(), operation, ...(options.details === undefined ? {} : { details: options.details }),
+    failureId: options.failureId ?? (key !== null && assignedFailureIds.has(key) ? assignedFailureIds.get(key) ?? null : createFailureId()), operation, ...(options.details === undefined ? {} : { details: options.details }),
   };
   const logToConsole = options.logToConsole !== false && !previous?.logged;
   const remember = () => {
