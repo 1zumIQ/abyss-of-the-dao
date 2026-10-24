@@ -214,13 +214,21 @@ HTTP access and domain rejections keep their response behavior. The lightweight
 Workshop emitter is `platform/observability/browser-reporter`; it imports no SDK
 and can be used by browser-safe Registry code. The client loader still owns lazy
 SDK initialization. HTTP adapters forward diagnostics without adding console
-output. A later UI report reuses the same diagnostic ID and logs once; remote
+output. A rejected Workshop data fetch keeps its original error and records the
+path without its query, milliseconds until rejection and whether `pagehide`
+fired while it was pending. Production download-count rejections matched
+client-canceled invocations: reloads during a pending read, and reads still
+pending on the server after about 15 s. A later UI report reuses the same diagnostic ID and logs once; remote
 capture and local logging are deduplicated separately. Wiki modal asset failures
 belong to the existing UI diagnostic hook, which includes the resource identity;
 the HTTP reader preserves the cause without reporting ahead of that owner.
 Browser Auth adapters likewise retain only in-memory error/stage/status diagnostics;
 the facade delivers them to Wiki's existing consented reporter at the final failure
-boundary. A diagnostic callback cannot alter authentication state or its response.
+boundary. A rejected fetch also records its endpoint (the fixed path without its
+`/api/auth` segment, which Sentry scrubs), milliseconds until rejection and whether
+`pagehide` fired while it was pending; it never records queries, bodies or cookies.
+Production rejections reached the Worker and got 200 while the embedding host was
+replacing the iframe, so these facts separate teardown from transport loss. A diagnostic callback cannot alter authentication state or its response.
 Cancellation, permission rejection and successful cookie/DPoP fallback stay silent.
 Wiki Auth 503 responses carry the server's diagnostic UUID in
 `X-DaoYuan-Failure-Id`. Fixed same-origin Auth fetch adapters validate that UUID and
@@ -577,12 +585,38 @@ Signature values and raw descriptor envelopes are excluded. A mismatch does not
 identify data corruption or a failed download: pointer CAS and database
 finalization are separate operations, and readiness reads the stores independently.
 
+Asset normalization runs each lifecycle stage as a failure phase, so the record
+names the stage that failed. When terminalizing the upload intent also fails, the
+settlement error becomes the HTTP failure, as before. The original failure is then
+kept as a `normalize_upload_superseded` warning with the same request ID. A
+retryable private image GC returns its R2 delete or verification failure in memory
+to the cleanup Queue consumer. The consumer reports it as a warning before the
+service's retry. An uncertain GC completion marks the deletion as confirmed on the
+thrown error. Cleanup Queue records separate an undecodable message
+(`decode_message`) from a failed follow-up send after the service settled its work
+(`queue_handoff`); the retry reruns that work idempotently.
+
 The framework request-error hook adds Sentry's `next_request` context with the
-query-free request path, framework route/render/revalidation context and selected
-RSC/prefetch negotiation headers. A generic React render-aborted error remains
-reportable: its message alone cannot distinguish a canceled navigation from an
-internal response-stream cancellation. Use the matching Cloudflare invocation's
-outcome and related logs to investigate the initiator.
+query-free request path, framework route/render/revalidation context, selected
+RSC/prefetch negotiation headers and the response progress (`responseStage`,
+`responseStatus`, `elapsedMs`).
+
+The Worker observes every HTML and RSC response body with the shared
+`@daoyuan/monitoring/response-lifecycle` observer, which the Wiki also uses. When
+the runtime cancels such a body because the browser abandoned the request (for
+example vinext aborting a superseded segment prefetch), the Worker writes one
+`workshop.request_canceled` warning without Sentry. It carries the query-free
+`path`, the Ray ID as `requestId`, the RSC/prefetch headers, `responseStage:
+canceled`, `responseStatus`, `cancelInitiator: downstream`, the serialized
+`cancelReason` and `cancelAfterMs`. The runtime cancels either without a reason
+(invocation outcome `canceled`) or with its own `Network connection lost.` error
+(outcome `ok`), which it also records as a native exception in Workers Logs and
+Issues. The warning is written even when the render keeps running to complete a
+Response Store fill and the renderer never reports the cancel. The request-error
+hook skips only the renderer's abort raised inside that cancel: the cancel reason
+itself, or React's reasonless abort after a reasonless cancel. The same messages
+raised outside a downstream cancel stay `handle_next_request` failures with a
+Sentry exception.
 
 The `workshop.failure` identity fields are not interchangeable:
 
