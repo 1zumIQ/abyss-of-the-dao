@@ -248,6 +248,28 @@ export function useGridReorderFlip({
       && sequenceRef.current !== null
       && sequenceRef.current !== sequence;
     sequenceRef.current = sequence;
+    const capture = () => {
+      framesRef.current = captureSettledFrames(
+        grid,
+        grid.querySelectorAll<HTMLElement>(itemSelector),
+        running,
+      );
+    };
+    // The document entrance owns motion until its state clears. Sampling every
+    // initialization commit forces geometry work and records transformed card
+    // bounds. Capture once after it settles, even if React does not commit again,
+    // so the first subsequent sort has a current baseline.
+    const root = document.documentElement;
+    if (root.hasAttribute('data-app-entrance')) {
+      framesRef.current = null;
+      const observer = new MutationObserver(() => {
+        if (root.hasAttribute('data-app-entrance')) return;
+        observer.disconnect();
+        capture();
+      });
+      observer.observe(root, { attributes: true, attributeFilter: ['data-app-entrance'] });
+      return () => observer.disconnect();
+    }
     // Only a usable baseline makes a picture: a grid captured while hidden holds
     // zero-size frames, and tweening from those would grow the cards out of
     // nothing. A hidden grid must not tween either — nobody would see it, and a
@@ -262,10 +284,6 @@ export function useGridReorderFlip({
     ) {
       animateGridFrames(grid, targets(grid), previous, running);
     }
-    framesRef.current = captureSettledFrames(
-      grid,
-      grid.querySelectorAll<HTMLElement>(itemSelector),
-      running,
-    );
+    capture();
   });
 }
