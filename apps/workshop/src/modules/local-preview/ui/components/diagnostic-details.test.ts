@@ -5,6 +5,8 @@ import type { LocalPreviewActualDiagnosticV1 } from '@/modules/local-preview/dom
 import {
   createLocalPreviewDiagnosticOverlayViewModelV1,
   localPreviewDiagnosticOverlayViewModelSchemaV1,
+  presentLocalPreviewTavernApplyEvidence,
+  presentLocalPreviewTavernApplyRejection,
   type LocalPreviewDiagnosticDetailV1,
 } from '@/modules/local-preview/view-model';
 
@@ -124,6 +126,68 @@ describe('local preview diagnostic evidence', () => {
     expect(bodyText).toContain('WORKSHOP_TAVERN_APPLY_PLAN_PACKAGE_BODY_STATE_UNAVAILABLE');
     expect(bodyText).toContain('dlc:publisher.package');
     expect(bodyText).not.toContain('entry_regex');
+  });
+
+  it.each(['en', 'zh'] as const)('shows the bounded comparison evidence beside the rejection in %s', (locale) => {
+    const capture = { snapshotId: 'snapshot_0123456789', installation: null };
+    const release = { packageId: 'dlc:publisher.package', version: '1.0.0', artifactSha256: null };
+    const inventory = presentLocalPreviewTavernApplyEvidence({
+      kind: 'entry-inventory',
+      comparison: 'ledger-against-signed',
+      release,
+      capture,
+      expectedCount: 2,
+      observedCount: 2,
+      missingEntryIds: [],
+      omittedMissingCount: 0,
+      unexpectedEntryIds: ['entry_a', 'entry_b', 'entry_c', 'entry_d', 'entry_e'],
+      omittedUnexpectedCount: 3,
+      duplicateEntryIds: [],
+      omittedDuplicateCount: 0,
+      kindMismatches: [{ entryId: 'entry_lore', expectedKind: 'worldbook', observedKind: 'regex' }],
+      omittedKindMismatchCount: 0,
+      orderDiffers: false,
+    });
+    const regex = presentLocalPreviewTavernApplyEvidence({
+      kind: 'regex-identity',
+      basis: 'ledger-recorded-regex-id',
+      scope: 'character',
+      release,
+      entryId: 'entry_regex',
+      capture,
+      ledger: { status: 'recorded', version: '1.0.0', regexId: 'ledger-regex-a' },
+      signedRegexId: 'signed-regex-a',
+      ledgerAssignment: 'signed-id',
+      candidates: [{ scope: 'character', position: 2, regexId: null, claims: [], omittedClaimCount: 0 }],
+      omittedCandidateCount: 0,
+      signedContent: null,
+      standInRejection: null,
+      recordedIdObservations: [],
+      omittedRecordedIdObservationCount: 0,
+    });
+    const result = localPreviewDiagnosticOverlayViewModelSchemaV1.parse(createLocalPreviewDiagnosticOverlayViewModelV1({
+      graph: { nodes: [], edges: [], unresolvedRelations: [] },
+      verdict: { status: 'verdict', verdict: 'invalid', reason: null, diagnosticCodes: ['TAVERN_APPLY_PLAN_INVALID'] },
+      checkDetails: { TAVERN_APPLY_PLAN_INVALID: [
+        presentLocalPreviewTavernApplyRejection({
+          reason: 'installed-inventory-mismatch', packageId: 'dlc:publisher.package', entryId: null,
+        }),
+        ...inventory,
+        ...regex,
+      ] },
+    }));
+    const text = detailText(result.items[0]!.details, locale);
+    // Only the kind differs, and the entry is named rather than equal counts.
+    expect(text).toContain(locale === 'en'
+      ? 'Entry kind differs: entry_lore (expected worldbook entry, found Regex).'
+      : '条目类型不符：entry_lore（应为世界书词条，实际为Regex）。');
+    // At most four IDs per fact; the rest are counted, including those omitted upstream.
+    expect(text).toContain('entry_d');
+    expect(text).not.toContain('entry_e');
+    expect(text).toContain(locale === 'en' ? 'and 4 more' : '另有 4 项');
+    expect(text).toContain('ledger-regex-a');
+    expect(text).toContain('signed-regex-a');
+    expect(text).toContain(locale === 'en' ? 'Unreadable' : '无法读取');
   });
 
   it('retains each plugin and both sides of a regex collision through decoding', () => {

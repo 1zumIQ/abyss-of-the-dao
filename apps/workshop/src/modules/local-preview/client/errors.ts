@@ -326,6 +326,8 @@ export class WorkshopTavernApplyPlanError extends Error {
   readonly subject: NonNullable<WorkshopTavernApplyWorkerErrorV2['subject']> | null;
   /** Null when the check recorded no comparison operands. */
   readonly evidence: NonNullable<WorkshopTavernApplyWorkerErrorV2['evidence']> | null;
+  /** Evidence the Worker held but omitted because it failed its schema. */
+  readonly evidenceOmission: NonNullable<WorkshopTavernApplyWorkerErrorV2['evidenceOmission']> | null;
 
   constructor(
     readonly workerCode: WorkshopTavernApplyWorkerErrorV2['code'],
@@ -333,12 +335,14 @@ export class WorkshopTavernApplyPlanError extends Error {
     options?: ErrorOptions & Readonly<{
       subject?: WorkshopTavernApplyWorkerErrorV2['subject'];
       evidence?: WorkshopTavernApplyWorkerErrorV2['evidence'];
+      evidenceOmission?: WorkshopTavernApplyWorkerErrorV2['evidenceOmission'];
     }>,
   ) {
     super('Workshop Tavern apply plan could not be created', options);
     this.name = 'WorkshopTavernApplyPlanError';
     this.subject = options?.subject ?? null;
     this.evidence = options?.evidence ?? null;
+    this.evidenceOmission = options?.evidenceOmission ?? null;
   }
 }
 

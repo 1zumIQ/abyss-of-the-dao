@@ -1286,6 +1286,7 @@ export class WorkshopPreviewSession {
             cause: tavernResponse.exception,
             subject: tavernResponse.subject,
             evidence: tavernResponse.evidence,
+            evidenceOmission: tavernResponse.evidenceOmission,
           },
         ));
       } else {
