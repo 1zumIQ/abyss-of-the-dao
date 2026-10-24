@@ -1547,17 +1547,18 @@ describe('Workshop Tavern lifecycle bridge', () => {
   });
 
   it.each([
-    { scenario: 'replacement', exists: true, changed: false, settingsReads: 1, written: true },
-    { scenario: 'creation', exists: false, changed: false, settingsReads: 2, written: true },
-    { scenario: 'replacement that changes after its snapshot', exists: true, changed: true, settingsReads: 1, written: false },
-  ])('checks the settings index once per managed Worldbook $scenario', async ({
-    exists, changed, settingsReads, written,
+    { scenario: 'replacement', exists: true, race: null, written: true },
+    { scenario: 'creation', exists: false, race: null, written: true },
+    { scenario: 'replacement whose content changes after its snapshot', exists: true, race: 'content', written: false },
+    { scenario: 'replacement whose name becomes ambiguous after its snapshot', exists: true, race: 'duplicate', written: false },
+  ] as const)('rechecks only the pre-write index for a managed Worldbook $scenario', async ({
+    exists, race, written,
   }) => {
     const before = { entries: { 1: persistedWorldbookEntry({ content: 'before' }) }, hostOnly: { keep: true } };
     const target = { entries: { 1: persistedWorldbookEntry({ content: 'target' }) } };
     let names = ['Managed'];
     let persisted: unknown = target;
-    let changeAfterSnapshot = false;
+    let raceAfterSnapshot: typeof race = null;
     const requests: string[] = [];
     const listeners = new Map<string, (...args: unknown[]) => void>();
     const write = vi.fn(async (name: string) => {
@@ -1571,9 +1572,10 @@ describe('Workshop Tavern lifecycle bridge', () => {
       fetch: vi.fn(async (pathname: string) => {
         requests.push(pathname);
         const body = pathname === '/api/settings/get' ? persistedTavernSettings(names) : persisted;
-        if (pathname === '/api/worldinfo/get' && changeAfterSnapshot) {
-          changeAfterSnapshot = false;
-          persisted = { ...before, hostOnly: { keep: false } };
+        if (pathname === '/api/worldinfo/get' && raceAfterSnapshot !== null) {
+          if (raceAfterSnapshot === 'content') persisted = { ...before, hostOnly: { keep: false } };
+          else names = ['Managed', 'Managed'];
+          raceAfterSnapshot = null;
         }
         return { ok: true, json: async () => body };
       }),
@@ -1583,16 +1585,18 @@ describe('Workshop Tavern lifecycle bridge', () => {
     persisted = before;
     const expected = exists ? await adapter.readWorldbook('Managed') : null;
     if (!exists) names = [];
-    // The owner's last pre-write check must still see a change after the adapter snapshot.
-    changeAfterSnapshot = changed;
+    // The owner's last pre-write check must still see changes after the adapter snapshot.
+    raceAfterSnapshot = race;
     requests.length = 0;
 
     const outcome = adapter.replaceWorldbook('Managed', expected, entries);
-    await (written ? expect(outcome).resolves.toBeUndefined() : expect(outcome).rejects.toThrow('target changed'));
+    if (written) await expect(outcome).resolves.toBeUndefined();
+    else await expect(outcome).rejects.toThrow(race === 'content' ? 'target changed' : 'host data is incompatible');
     expect(write).toHaveBeenCalledTimes(written ? 1 : 0);
-    expect(requests.filter((pathname) => pathname === '/api/settings/get')).toHaveLength(settingsReads);
-    // Durable confirmation still rereads persisted content after the save.
-    expect(requests.at(-1)).toBe(written || exists ? '/api/worldinfo/get' : '/api/settings/get');
+    // The adapter snapshot and the owner's last check each read the index;
+    // durable confirmation rereads only the saved content.
+    expect(requests.filter((pathname) => pathname === '/api/settings/get')).toHaveLength(2);
+    if (written) expect(requests.at(-1)).toBe('/api/worldinfo/get');
   });
 
   it.each(['replace', 'enabled'].flatMap(mutation => ['http', 'network', 'json'].map(failure => ({ mutation, failure }))))(
