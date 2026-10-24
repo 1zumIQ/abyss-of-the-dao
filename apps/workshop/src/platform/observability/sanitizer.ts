@@ -141,6 +141,7 @@ export function createSanitizedWorkshopFailure(
       ...correlationField('workItemId', context.workItemId),
       ...correlationField('attempt', context.attempt),
       ...(context.retryable === undefined ? {} : { retryable: context.retryable }),
+      ...(context.outcome === undefined ? {} : { outcome: context.outcome }),
       error: context.errorProjection === undefined
         ? projectWorkshopError(error)
         : normalizeSanitizedWorkshopError(context.errorProjection),
