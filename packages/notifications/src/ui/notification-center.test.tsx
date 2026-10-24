@@ -623,6 +623,27 @@ describe('Notification center', () => {
     expect(screen.getAllByText(item.title)).toHaveLength(2);
   });
 
+  it('shows the saved choices, not the draft, after a vote whose response was lost', async () => {
+    const item = details();
+    const fetcher = vi.fn((url: string) => {
+      if (url.endsWith('/read')) return Promise.resolve(json(notificationDetailsCodec.encode({ ...item, unread: false })));
+      if (url.endsWith('/vote')) return Promise.reject(new TypeError('Failed to fetch'));
+      return Promise.resolve(json(snapshot(url, item)));
+    });
+    vi.stubGlobal('fetch', fetcher);
+    render(<Center />);
+    await connectFeeds();
+    await openDetail();
+    fireEvent.click(screen.getByRole('radio', { name: 'Forest' }));
+    expect(screen.getByRole('radio', { name: 'Forest' })).toHaveProperty('checked', true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Submit vote' }));
+
+    expect(await screen.findByText(/Your vote could not be confirmed/u)).toBeTruthy();
+    // The reread returned the same saved choices (none); the unsaved draft is gone.
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Forest' })).toHaveProperty('checked', false));
+  });
+
   it('requires a new user submission after stale content and keeps Markdown scripts inert', async () => {
     let item = details({ body: 'Notification body stays visible\n\n[Unsafe](javascript:alert(1))\n\n<script>Hidden script</script>' });
     const votes: number[] = [];
