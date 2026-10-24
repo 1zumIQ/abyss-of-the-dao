@@ -28,7 +28,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/catalog-data` | Inputs, generators, committed generated data and server loaders |
 | `packages/ui`, `packages/config` | Shared design tokens, UI primitives and engineering configuration; see the [design system](./docs/architecture/design-system.md) |
 | `packages/i18n` | Shared English/Chinese locale and message primitives |
-| `tooling/*` | Non-deployed verification and local development tools |
+| `tooling/*` | Non-deployed verification, local development and operator tools |
 
 Important data paths:
 
@@ -320,6 +320,7 @@ historical readers.
 - [Production status monitoring](./docs/operations/status-monitoring.md)
 - [Sentry source maps for Workers Builds and Scripts releases](./docs/operations/sentry-source-maps.md)
 - [Application errors and Workers logs, traces and issues](./docs/operations/observability.md)
+- [Response Store retention](./docs/operations/response-store-retention.md)
 
 ### Find the current owner
 

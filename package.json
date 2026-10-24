@@ -29,6 +29,7 @@
     "sync:image:clean": "pnpm --filter @daoyuan/catalog-data sync:image:clean",
     "sync:applause:waf": "pnpm --filter @daoyuan/wiki sync:applause:waf",
     "sync:site:waf": "pnpm --filter @daoyuan/wiki sync:site:waf",
+    "response-store:retention": "pnpm --filter @daoyuan/response-store-tooling retention",
     "migrate:applause:global-limiter": "pnpm --filter @daoyuan/wiki migrate:applause:global-limiter",
     "publish:script": "pnpm --filter @daoyuan/scripts publish:script",
     "sync:script:cdn-cache": "pnpm --filter @daoyuan/scripts sync:script:cdn-cache",
