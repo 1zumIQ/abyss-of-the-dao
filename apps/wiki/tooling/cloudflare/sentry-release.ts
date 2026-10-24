@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import { parseCliOptions } from '@daoyuan/cli/parse';
 import { readSentryUploadConfiguration, recordSentryRelease } from '@daoyuan/cli/sentry';
 import { z } from 'zod';
@@ -83,8 +84,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   void Promise.resolve()
     .then(() => reconcileWikiSentryRelease(parseWikiSentryReleaseReconciliation(process.argv.slice(2))))
     .catch((error: unknown) => {
-      console.error(error instanceof Error ? error.message : 'Sentry release reconciliation failed');
-      if (error instanceof Error && error.cause instanceof Error) console.error(`Cause: ${error.cause.message}`);
+      console.error(formatCliFailure(error, 'Sentry release reconciliation failed'));
       process.exitCode = 1;
     });
 }

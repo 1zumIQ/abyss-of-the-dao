@@ -35,6 +35,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "catalog:",
+    "@daoyuan/cli": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
     "@types/react": "catalog:",

@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { basename, dirname } from 'node:path';
 
 import { z } from 'zod';
 
@@ -135,10 +135,12 @@ export async function runWorkshopCommand(
         resolvePromise();
         return;
       }
+      // Name the step; its own output was already inherited, and the environment holds credentials.
+      const step = [basename(command), arguments_[0]].filter(Boolean).join(' ');
       reject(new Error(
         signal
-          ? `Workshop command terminated by ${signal}`
-          : `Workshop command failed with exit code ${code ?? 'unknown'}`,
+          ? `Workshop command ${step} terminated by ${signal}`
+          : `Workshop command ${step} failed with exit code ${code ?? 'unknown'}`,
       ));
     });
   });

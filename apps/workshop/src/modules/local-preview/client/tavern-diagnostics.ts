@@ -8,6 +8,7 @@ import {
   type WorkshopTavernApplyRegexObservationV1,
 } from '@/modules/local-preview/domain/tavern-apply-rejection';
 import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
+import type { WorkshopFailureOutcome } from '@/platform/observability';
 import {
   formatWorkshopFailureDetails,
   type WorkshopFailureDetailsData,
@@ -15,7 +16,56 @@ import {
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,
+  WorkshopTavernSessionTerminatedError,
 } from './errors';
+
+/**
+ * What a failed Tavern action is known to have done to Tavern state:
+ * `possibly-partial` after a failed write, `written-unverified` when every
+ * write returned but final verification did not confirm the target, and
+ * `unknown` when no result arrived for a submitted apply.
+ */
+export type WorkshopTavernStateOutcome =
+  | 'not-modified'
+  | 'possibly-partial'
+  | 'written-unverified'
+  | 'written'
+  | 'unknown';
+
+/**
+ * Every write returned for `written-unverified`; `possibly-partial` may
+ * include a write whose completion is unknown, so it is not reported as a
+ * known partial change.
+ */
+const workshopFailureOutcomes = {
+  'not-modified': 'not_submitted',
+  'possibly-partial': 'unknown',
+  'written-unverified': 'committed',
+  written: 'committed',
+  unknown: 'unknown',
+} as const satisfies Record<WorkshopTavernStateOutcome, WorkshopFailureOutcome>;
+
+/** Null when the failure itself does not establish the outcome. */
+export function workshopTavernStateOutcome(error: unknown): WorkshopTavernStateOutcome | null {
+  if (error instanceof WorkshopTavernSessionTerminatedError) {
+    return error.interruptedOperation === null
+      ? null
+      : error.interruptedOperation === 'apply' ? 'unknown' : 'not-modified';
+  }
+  if (error instanceof WorkshopTavernBridgeActionError) {
+    if (error.controllerCode === 'apply-outcome-unknown') return 'unknown';
+    if (!error.partial) return 'not-modified';
+    return error.diagnostic?.stage === 'apply-final-verification'
+      ? 'written-unverified'
+      : 'possibly-partial';
+  }
+  if (error instanceof WorkshopTavernBridgeTransportError) {
+    // Undelivered or unconnected actions never reached Tavern; an apply that
+    // timed out after delivery is unknown.
+    return error.operation === 'apply' && error.reason === 'timeout' ? 'unknown' : 'not-modified';
+  }
+  return null;
+}
 
 export type WorkshopTavernClientFailureOperation =
   | 'connection_deadline'
@@ -65,6 +115,12 @@ export function describeWorkshopTavernClientFailure(error: unknown): WorkshopFai
   if (error instanceof WorkshopTavernBridgeTransportError) {
     return { code: error.code, reason: error.reason, ...error.diagnostic };
   }
+  if (error instanceof WorkshopTavernSessionTerminatedError) {
+    return {
+      code: error.code,
+      ...(error.interruptedOperation === null ? {} : { stage: `interrupted-${error.interruptedOperation}` }),
+    };
+  }
   if (error instanceof WorkshopTavernClientRuntimeError) return { code: error.code };
   return {};
 }
@@ -74,10 +130,13 @@ export function reportWorkshopTavernClientFailure(
   operation: WorkshopTavernClientFailureOperation,
 ): string | null {
   const details = describeWorkshopTavernClientFailure(error);
+  const outcome = workshopTavernStateOutcome(error);
   return reportWorkshopClientFailure(error, {
     subsystem: 'session',
     operation,
     ...(details.actionId == null ? {} : { actionId: details.actionId }),
+    // The same outcome the notice and copied report state, in the record's vocabulary.
+    ...(outcome === null ? {} : { outcome: workshopFailureOutcomes[outcome] }),
     errorProjection: {
       kind: 'WorkshopTavernFailure',
       ...(details.code == null ? {} : { code: details.code }),

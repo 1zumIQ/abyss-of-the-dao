@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
 import { presentWorkshopTavernActionError } from './tavern-action-error';
-import { WorkshopTavernBridgeActionError } from './errors';
+import {
+  WorkshopTavernBridgeActionError,
+  WorkshopTavernBridgeTransportError,
+  WorkshopTavernSessionTerminatedError,
+} from './errors';
+import {
+  formatWorkshopLocalPreviewFailureDetails,
+  workshopTavernStateOutcome,
+} from './tavern-diagnostics';
 
 describe('Tavern action failure presentation', () => {
   it('requires verification after an apply acknowledgement times out', () => {
@@ -156,5 +164,22 @@ describe('Tavern action failure presentation', () => {
     expect(message).toContain('读取当前角色失败');
     expect(message).toContain('4194304 个 UTF-16 代码单元');
     expect(message).not.toMatch(/failed|Diagnostic/u);
+  });
+
+  it.each([
+    ['apply', new WorkshopTavernSessionTerminatedError({ interruptedOperation: 'apply' }), 'unknown', /may have been partially applied/i],
+    ['prepare', new WorkshopTavernSessionTerminatedError({ interruptedOperation: 'prepare' }), 'not-modified', /session ended\. Reopen Workshop/i],
+    ['apply', new WorkshopTavernBridgeActionError('apply-outcome-unknown', true), 'unknown', /may have been partially applied/i],
+    ['apply', new WorkshopTavernBridgeActionError('write-failed', false, { stage: 'apply-preflight' }), 'not-modified', /not modified/i],
+    ['apply', new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write', field: 'worldbook' }), 'possibly-partial', /changed partially/i],
+    ['apply', new WorkshopTavernBridgeActionError('partial-apply', true, {
+      stage: 'apply-final-verification', field: 'worldbook', reason: 'readback-unreadable',
+    }), 'written-unverified', /written, but final verification did not finish/i],
+    ['apply', new WorkshopTavernBridgeTransportError('apply', 'not-delivered'), 'not-modified', /did not finish/i],
+  ] as const)('keeps the %s guidance and copied outcome %#', (action, error, outcome, guidance) => {
+    expect(workshopTavernStateOutcome(error)).toBe(outcome);
+    expect(presentWorkshopTavernActionError(action, error)).toMatch(guidance);
+    expect(formatWorkshopLocalPreviewFailureDetails([{ code: 'fixture', outcome }]))
+      .toContain(`Outcome：${outcome}`);
   });
 });
