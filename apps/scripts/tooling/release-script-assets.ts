@@ -147,6 +147,16 @@ async function main(): Promise<void> {
   await releaseScriptAssets();
 }
 
+type ReleaseStep = 'build:data' | 'build:script' | 'sentry:source-maps' | 'publish:script';
+
+/** Remote state an operator must assume when the release stops at each step. */
+const RELEASE_STEP_STATE: Readonly<Record<ReleaseStep, string>> = {
+  'build:data': 'No remote change.',
+  'build:script': 'No remote change.',
+  'sentry:source-maps': 'Sentry may hold some source maps for this release; the CDN is unchanged.',
+  'publish:script': 'The publish:script cause states which CDN objects were confirmed.',
+};
+
 export async function releaseScriptAssets({
   argv = process.argv.slice(2),
   runPnpm = runPnpmCommand,
@@ -186,44 +196,60 @@ export async function releaseScriptAssets({
   log(formatReleaseIntro({ channel: args.channel, releaseId }));
   log(formatReleaseTrustRoot(publicKeyRegistry.source));
   log('');
-  await runPnpmStep(runPnpm, ['build:data']);
-  log(formatReleaseStep(0));
-  await runPnpmStep(runPnpm, [
-    'build:script',
-    '--channel',
-    args.channel,
-    '--canonical-origin',
-    args.canonicalOrigin,
-    '--asset-origin',
-    args.assetOrigin,
-    '--app-origin',
-    args.appOrigin,
-    '--release-id',
-    releaseId,
-    '--git-sha',
-    gitSha,
-  ], {
-    [WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV]: publicKeyRegistry.value,
-    [WORKSHOP_PUBLIC_SENTRY_DSN_ENV]: sentryDsn?.value ?? '',
-    [SENTRY_SOURCE_MAPS_ENV]: sentryUpload === undefined ? 'false' : 'true',
-  });
-  log(formatReleaseStep(1));
-  if (sentryUpload !== undefined) {
-    await uploadSentrySourceMaps(path.join(scriptsAppRoot, '.sentry-sourcemaps', args.channel), sentryUpload);
+  const completed: ReleaseStep[] = [];
+  let step: ReleaseStep = 'build:data';
+  try {
+    await runPnpmStep(runPnpm, ['build:data']);
+    completed.push(step);
+    log(formatReleaseStep(0));
+    step = 'build:script';
+    await runPnpmStep(runPnpm, [
+      'build:script',
+      '--channel',
+      args.channel,
+      '--canonical-origin',
+      args.canonicalOrigin,
+      '--asset-origin',
+      args.assetOrigin,
+      '--app-origin',
+      args.appOrigin,
+      '--release-id',
+      releaseId,
+      '--git-sha',
+      gitSha,
+    ], {
+      [WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV]: publicKeyRegistry.value,
+      [WORKSHOP_PUBLIC_SENTRY_DSN_ENV]: sentryDsn?.value ?? '',
+      [SENTRY_SOURCE_MAPS_ENV]: sentryUpload === undefined ? 'false' : 'true',
+    });
+    completed.push(step);
+    log(formatReleaseStep(1));
+    if (sentryUpload !== undefined) {
+      step = 'sentry:source-maps';
+      await uploadSentrySourceMaps(path.join(scriptsAppRoot, '.sentry-sourcemaps', args.channel), sentryUpload);
+      completed.push(step);
+    }
+    const publishArgs = [
+      'publish:script',
+      '--channel',
+      args.channel,
+      '--asset-origin',
+      args.assetOrigin,
+    ];
+    publishArgs.push('--app-origin', args.appOrigin);
+    publishArgs.push('--release-id', releaseId, '--git-sha', gitSha);
+    if (args.channel === 'prod' || args.allowDirty) {
+      publishArgs.push('--allow-dirty');
+    }
+    step = 'publish:script';
+    await runPnpmStep(runPnpm, publishArgs);
+  } catch (error) {
+    throw new Error(
+      `Script ${args.channel} release ${releaseId} failed at ${step}. `
+      + `Completed: ${completed.length === 0 ? 'none' : completed.join(', ')}. ${RELEASE_STEP_STATE[step]}`,
+      { cause: error },
+    );
   }
-  const publishArgs = [
-    'publish:script',
-    '--channel',
-    args.channel,
-    '--asset-origin',
-    args.assetOrigin,
-  ];
-  publishArgs.push('--app-origin', args.appOrigin);
-  publishArgs.push('--release-id', releaseId, '--git-sha', gitSha);
-  if (args.channel === 'prod' || args.allowDirty) {
-    publishArgs.push('--allow-dirty');
-  }
-  await runPnpmStep(runPnpm, publishArgs);
   log(formatReleaseStep(2));
   log('');
   log(formatReleaseSummary({

@@ -7,6 +7,7 @@ import {
 } from '@/modules/local-preview/domain/errors';
 import {
   workshopTavernApplyPlanErrorCodeV1,
+  workshopTavernApplyPlanRecoveryV1,
   type WorkshopTavernApplyPlanFailureEvidenceV1,
 } from '@/modules/local-preview/domain/tavern-apply-rejection';
 
@@ -32,6 +33,7 @@ import {
   type WorkshopPreviewWorkerRuntimeStage,
 } from '@/modules/local-preview/client/errors';
 import type { LocalPreviewProfileViolationV1 } from '@/modules/local-preview/view-model';
+import type { WorkshopFailureOutcome } from '@/platform/observability';
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';
@@ -118,6 +120,8 @@ type WorkshopPreviewFailureDisposition = Readonly<{
       phase?: WorkshopPreviewFailureStage;
       retryable: boolean;
     }>;
+    /** Set only when the failure itself establishes the Tavern state outcome. */
+    outcome?: WorkshopFailureOutcome;
   }> | null;
 }>;
 
@@ -344,6 +348,7 @@ function reportableDisposition(
   options: Readonly<{
     target?: WorkshopPreviewFailureUiTarget;
     reason?: string | null;
+    outcome?: WorkshopFailureOutcome;
   }> = {},
 ): WorkshopPreviewFailureDisposition {
   const projection = Object.freeze({
@@ -361,7 +366,11 @@ function reportableDisposition(
       target: options.target ?? 'action',
       error: { ...presentation, diagnosticCode: code },
     }),
-    report: Object.freeze({ error, projection }),
+    report: Object.freeze({
+      error,
+      projection,
+      ...(options.outcome === undefined ? {} : { outcome: options.outcome }),
+    }),
   });
 }
 
@@ -488,11 +497,23 @@ export function classifyWorkshopPreviewFailure(
     }
     const reason = error.workerReason ?? 'plan-contract-invalid';
     const internal = reason === 'plan-contract-invalid';
-    const presentation = internal
+    const next = internal ? null : workshopTavernApplyPlanRecoveryV1(reason);
+    // The notice names the same reason and subject as the preflight overlay,
+    // and offers a retry only when a new check can load what was missing.
+    const presentation = next === null
       ? withFailure(WORKSHOP_PREVIEW_UI_ERRORS.checkEngineFailed, {
         category: 'internal',
       })
-      : WORKSHOP_PREVIEW_UI_ERRORS.tavernPlanInvalid;
+      : withFailure(WORKSHOP_PREVIEW_UI_ERRORS.tavernPlanInvalid, {
+        retryable: next === 'recheck',
+        message: Object.freeze({
+          kind: 'tavern-plan-rejection',
+          reason,
+          packageId: error.subject?.packageId ?? null,
+          entryId: error.subject?.entryId ?? null,
+          next,
+        }),
+      });
     return reportableDisposition(
       error,
       Object.freeze({
@@ -504,7 +525,8 @@ export function classifyWorkshopPreviewFailure(
         ...(error.evidence === null ? {} : { evidence: error.evidence }),
       }),
       workshopTavernApplyPlanErrorCodeV1(reason),
-      { target: 'action', reason },
+      // A rejected plan is never sent to Tavern.
+      { target: 'action', reason, outcome: 'not_submitted' },
     );
   }
   if (error instanceof WorkshopPrivateArtifactReadError) {

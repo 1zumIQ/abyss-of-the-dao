@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import {
   assertNoFlagEquals,
   assertNoRepeatedFlags,
@@ -73,7 +74,17 @@ export async function runApplauseGlobalLimiterMigration(
     return;
   }
 
-  const result = await dependencies.retire(options.environment);
+  let result: Awaited<ReturnType<ApplauseGlobalLimiterMigrationDependencies['retire']>>;
+  try {
+    result = await dependencies.retire(options.environment);
+  } catch (cause) {
+    // A timed-out or rejected request does not prove the write was not applied.
+    throw new Error(
+      `${key}: retirement fence is not confirmed and may already be written; `
+      + 're-run without --apply to inspect it',
+      { cause },
+    );
+  }
   dependencies.log(`${result.key}: retirement fence verified with PTTL=-1.`);
 }
 
@@ -134,7 +145,7 @@ async function main(): Promise<void> {
 
 if (fileURLToPath(import.meta.url) === resolve(process.argv[1] ?? '')) {
   main().catch((error: unknown) => {
-    console.error(error instanceof Error ? error.message : 'Applause limiter migration failed');
+    console.error(formatCliFailure(error, 'Applause limiter migration failed'));
     process.exitCode = 1;
   });
 }

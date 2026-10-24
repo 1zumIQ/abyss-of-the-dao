@@ -5,13 +5,15 @@
   "type": "module",
   "exports": {
     "./parse": "./src/parse.ts",
-    "./sentry": "./src/sentry.ts"
+    "./sentry": "./src/sentry.ts",
+    "./failure": "./src/failure.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit",
     "lint": "node ../../tooling/verification/lint.mjs src --max-warnings=0"
   },
   "dependencies": {
+    "@daoyuan/monitoring": "workspace:*",
     "@sentry/cli": "catalog:",
     "cac": "catalog:",
     "dotenv": "catalog:",

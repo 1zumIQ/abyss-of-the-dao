@@ -21,6 +21,7 @@ const tavernActionMessages = defineMessages({
   en: {
     'failed': '{action} failed: {message}',
     'sessionEnded': 'the Tavern session ended. Reopen Workshop.',
+    'sessionEndedDuringApply': 'the Tavern session ended before the apply result arrived. Content may have been partially applied. Reopen Workshop and read the current character before continuing.',
     'unfinished': 'the operation did not finish. Retry; reopen Workshop if the session refreshed.',
     'finalVerificationUnconfirmed': 'Content was written, but final verification could not confirm that local state matches the installation target; read the current character again to verify the result.',
     'finalVerificationUnfinished': 'Content was written, but final verification did not finish; read the current character again to verify the result.',
@@ -141,6 +142,7 @@ const tavernActionMessages = defineMessages({
   zh: {
     'failed': '{action}失败：{message}',
     'sessionEnded': 'Tavern 会话已结束，请重新打开 Workshop。',
+    'sessionEndedDuringApply': '应用结果返回前 Tavern 会话已结束，内容可能已部分应用。请重新打开 Workshop 并读取当前角色，确认结果后再继续。',
     'unfinished': '操作未完成，请重试；若会话已刷新，请重新打开 Workshop。',
     'finalVerificationUnconfirmed': '内容已写入，但最终核对未能确认本地状态与安装目标一致；请重新读取当前角色确认结果。',
     'finalVerificationUnfinished': '内容已写入，但最终核对未能完成；请重新读取当前角色确认结果。',
@@ -296,7 +298,10 @@ export function presentWorkshopTavernActionError(
     translate(tavernActionMessages, locale, key, parameters)
   );
   const failed = (message: string) => text('failed', { action: text(`action.${action}`), message });
-  if (error instanceof WorkshopTavernSessionTerminatedError) return failed(text('sessionEnded'));
+  if (error instanceof WorkshopTavernSessionTerminatedError) {
+    // A pending apply may have written before the session ended; never imply it did not.
+    return failed(text(error.interruptedOperation === 'apply' ? 'sessionEndedDuringApply' : 'sessionEnded'));
+  }
   if (!(error instanceof WorkshopTavernBridgeActionError)) return failed(text('unfinished'));
   if (
     error.controllerCode === 'partial-apply'

@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import {
   resolveWorkshopDeploymentRequest,
   runWorkshopCommand,
@@ -54,11 +55,7 @@ async function main(): Promise<void> {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   void main().catch((error) => {
-    console.error(
-      error instanceof Error
-        ? error.message
-        : 'Workshop deployment command failed',
-    );
+    console.error(formatCliFailure(error, 'Workshop deployment command failed'));
     process.exitCode = 1;
   });
 }
