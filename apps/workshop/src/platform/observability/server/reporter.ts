@@ -2,10 +2,12 @@ import 'server-only';
 
 import {
   reportWorkshopHttpFailure,
+  sanitizedWorkshopFailureSchema,
   type WorkshopFailureContext,
   type WorkshopFailureSubsystem,
   type WorkshopHttpFailureOutcome,
 } from '@/platform/observability';
+import { WORKSHOP_FAILURE_ID_HEADER } from '@/platform/observability/support';
 
 export type WorkshopFailureReporter = (
   error: unknown,
@@ -35,6 +37,24 @@ export function reportWorkshopFailure(
   } catch {
     return undefined;
   }
+}
+
+/** Reports a failure whose response is built later and returns its identity, if any. */
+export function reportWorkshopFailureId(
+  error: unknown,
+  context: WorkshopFailureContext,
+  request?: Request,
+): string | undefined {
+  const reported = sanitizedWorkshopFailureSchema.safeParse(
+    reportWorkshopFailure(error, context, request),
+  );
+  return reported.success ? reported.data.failureId : undefined;
+}
+
+/** Correlates a response with a failure reported earlier in the same request. */
+export function withWorkshopFailureId(response: Response, failureId: string | undefined): Response {
+  if (failureId !== undefined) response.headers.set(WORKSHOP_FAILURE_ID_HEADER, failureId);
+  return response;
 }
 
 export function mapAndReportWorkshopHttpFailure(

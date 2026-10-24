@@ -7,7 +7,8 @@ import { createArtifactConsumerRuntime } from './artifact-consumer-runtime';
 
 type ConsumerPreviewAccess =
   | Readonly<{ kind: 'allowed' }>
-  | Readonly<{ kind: 'unauthenticated' | 'denied' | 'unavailable' }>
+  | Readonly<{ kind: 'unauthenticated' | 'denied' }>
+  | Readonly<{ kind: 'unavailable'; failureId?: string }>
   | Readonly<{ kind: 'limited'; retryAfterSeconds: number }>;
 
 export function createConsumerPreviewAuthorizer(dependencies: Readonly<{
