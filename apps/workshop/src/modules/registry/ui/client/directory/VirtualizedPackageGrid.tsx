@@ -14,6 +14,7 @@ import {
 
 import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
+import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 
 import type { PackageGridProps } from './package-grid-props';
 import { VirtualizedPackageMasonry } from './VirtualizedPackageMasonry';
@@ -152,6 +153,7 @@ function VirtualizedPackageRows<
     scrollMargin: metrics.scrollMargin,
     enabled: shouldVirtualize && rows.length > 0,
   });
+  useAppEntranceReadiness({ ready: !shouldVirtualize || isVirtualizing });
 
   const renderCard = (item: Item) => (
     <PackageCard
