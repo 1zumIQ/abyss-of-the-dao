@@ -180,6 +180,6 @@ describe('Tavern action failure presentation', () => {
     expect(workshopTavernStateOutcome(error)).toBe(outcome);
     expect(presentWorkshopTavernActionError(action, error)).toMatch(guidance);
     expect(formatWorkshopLocalPreviewFailureDetails([{ code: 'fixture', outcome }]))
-      .toContain(`State outcome: ${outcome}`);
+      .toContain(`Outcome：${outcome}`);
   });
 });
