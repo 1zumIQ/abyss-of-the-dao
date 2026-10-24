@@ -1956,13 +1956,16 @@ export const workshopTavernFailureEvidenceSchemaV1 = z.strictObject({
     workshopTavernOmittedFailureEvidenceSchemaV1,
   ]).optional(),
   /**
-   * Each submitted write in order. `unknown` failed after submission, so it
-   * may or may not have taken effect; `partial-confirmed` means some writes
-   * were confirmed and the failed one is known not to have been applied.
+   * Submitted writes in order. `unknown` failed after submission, so it may
+   * or may not have taken effect; `partial-confirmed` means some writes were
+   * confirmed and the failed one is known not to have been applied. Over the
+   * limit, writes are omitted from the middle so the terminal write stays
+   * last; `confirmedWriteCount` counts every confirmed write.
    */
   persistence: z.union([
     z.strictObject({
       status: z.literal('recorded'),
+      confirmedWriteCount: nonNegativeSafeIntegerSchema,
       completion: z.enum([
         'not-submitted',
         'confirmed',

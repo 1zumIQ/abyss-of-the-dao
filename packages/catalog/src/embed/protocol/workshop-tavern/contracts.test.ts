@@ -832,6 +832,7 @@ describe('Workshop Tavern protocol codecs', () => {
       persistence: {
         status: 'recorded' as const,
         completion: 'partial-confirmed' as const,
+        confirmedWriteCount: 1,
         writes: [
           { target: 'character-regexes' as const, outcome: 'confirmed' as const, elapsedMs: 4 },
           { target: 'managed-worldbook' as const, outcome: 'conflict-not-applied' as const, elapsedMs: 2 },
