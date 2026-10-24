@@ -4,7 +4,7 @@ import { makeFetchTransport } from '@sentry/browser';
 import type * as SentryBrowser from '@sentry/browser';
 import type { Client, Envelope, ErrorEvent, EventHint, Scope, Transport } from '@sentry/core';
 
-import type { BrowserFailureReporter } from '@daoyuan/monitoring/browser-failure-channel';
+import type { BrowserFailureDelivery, BrowserFailureReporter } from '@daoyuan/monitoring/browser-failure-channel';
 import { readErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
 import { linkedErrorDataIntegration } from '@daoyuan/monitoring/sentry-error-data';
 import {
@@ -33,6 +33,22 @@ export type BrowserSentrySdk = Pick<typeof SentryBrowser,
 export type BrowserSentryEventSanitizer = (event: ErrorEvent, hint: EventHint) => ErrorEvent | null;
 
 const sanitizedEvents = new WeakSet<object>();
+// Event IDs the consent check or app sanitizer dropped. They are never sent,
+// so a delivery waiting for one settles as rejected instead of timing out.
+const droppedEventIds = new Set<string>();
+const dropListeners = new Map<string, () => void>();
+const MAX_DROPPED_EVENT_IDS = 32;
+
+function recordDroppedEvent(eventId: string | undefined): void {
+  if (eventId === undefined) return;
+  const listener = dropListeners.get(eventId);
+  if (listener) { listener(); return; }
+  // The SDK can process an event before capture returns its ID.
+  droppedEventIds.add(eventId);
+  if (droppedEventIds.size > MAX_DROPPED_EVENT_IDS) {
+    droppedEventIds.delete(droppedEventIds.values().next().value as string);
+  }
+}
 
 /** Browser consent is checked synchronously for every event, including queued errors. */
 export function sanitizeConsentedBrowserSentryEvent(
@@ -41,7 +57,10 @@ export function sanitizeConsentedBrowserSentryEvent(
   sanitize: BrowserSentryEventSanitizer,
 ): ErrorEvent | null {
   try {
-    if (!readErrorReportingPreference().enabled) return null;
+    if (!readErrorReportingPreference().enabled) {
+      recordDroppedEvent(event.event_id);
+      return null;
+    }
     const contexts = { ...event.contexts };
     delete contexts.client;
     const sanitized = sanitize({
@@ -50,8 +69,10 @@ export function sanitizeConsentedBrowserSentryEvent(
       contexts: { client: readBrowserDiagnosticContext(window), ...contexts },
     }, hint);
     if (sanitized !== null) sanitizedEvents.add(sanitized);
+    else recordDroppedEvent(event.event_id);
     return sanitized;
   } catch {
+    recordDroppedEvent(event.event_id);
     return null;
   }
 }
@@ -78,41 +99,51 @@ export function guardConsentedBrowserTransport(transport: Transport): Transport 
 }
 
 /**
- * Runs `capture` and resolves whether the destination accepted the event it
- * returns the ID of. A sanitizer drop, a rejected or failed request and a
- * timeout all resolve false. Without consent nothing is captured and the
- * result is undefined, so the caller can still send the failure once consent
- * arrives.
+ * Runs `capture` and resolves the delivery evidence for the event it returns
+ * the ID of: `accepted` only for a 2xx response; `rejected` for a sanitizer
+ * or consent drop, a refused response or a failed request; `unconfirmed` when
+ * no response arrived before the timeout, so the event may still arrive.
+ * Without consent nothing is captured and the result is undefined, so the
+ * caller can still send the failure once consent arrives.
  */
 export function captureConsentedBrowserSentryDelivery(
   client: Pick<Client, 'on'> | undefined,
   capture: () => string,
   timeoutMs: number,
-): Promise<boolean> | undefined {
+): Promise<BrowserFailureDelivery> | undefined {
   if (!readErrorReportingPreference().enabled) return undefined;
   if (client === undefined) {
     capture();
-    return Promise.resolve(false);
+    return Promise.resolve('rejected');
   }
   return new Promise((resolve) => {
     let eventId: string | undefined;
+    let settled = false;
     const cleanups: Array<() => void> = [];
-    const settle = (accepted: boolean) => {
+    const settle = (delivery: BrowserFailureDelivery) => {
+      if (settled) return;
+      settled = true;
       for (const cleanup of cleanups) cleanup();
-      resolve(accepted);
+      resolve(delivery);
     };
     // The SDK emits after an asynchronous send, so the ID is known before any callback.
     cleanups.push(client.on('afterSendEvent', (event, response) => {
       if (eventId === undefined || event.event_id !== eventId) return;
-      settle(response.statusCode !== undefined && response.statusCode >= 200 && response.statusCode < 300);
+      settle(response.statusCode !== undefined && response.statusCode >= 200 && response.statusCode < 300
+        ? 'accepted' : 'rejected');
     }));
-    const timer = setTimeout(() => settle(false), timeoutMs);
+    const timer = setTimeout(() => settle('unconfirmed'), timeoutMs);
     cleanups.push(() => clearTimeout(timer));
     try {
       eventId = capture();
     } catch {
-      settle(false);
+      settle('rejected');
+      return;
     }
+    if (droppedEventIds.delete(eventId)) { settle('rejected'); return; }
+    const id = eventId;
+    dropListeners.set(id, () => settle('rejected'));
+    cleanups.push(() => { dropListeners.delete(id); });
   });
 }
 

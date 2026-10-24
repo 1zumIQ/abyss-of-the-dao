@@ -22,7 +22,12 @@ the single opt-in. `browser-failure-channel` owns the state around caught
 failures: the reporter slot the consented bootstrap installs and the wait for
 it, sending each error at most once, and the `sent`/`recorded`/`failed` outcome
 of an error screen's upload. `createConsentedSentryFailureReporter` captures each
-failure in its own scope and confirms delivery. Each app keeps its failure
+failure in its own scope and confirms delivery. An upload's status follows
+the delivery evidence rather than the SDK event ID: `sent` needs a 2xx
+response; a consent or sanitizer drop, a refused response or a failed request
+is `failed`; a send without any response before the timeout is `unconfirmed`,
+because the event may still arrive; and `unavailable` means no reporter
+captured it, for example when the SDK chunk did not load. Each app keeps its failure
 record, diagnostic ID, console format and scope tags; Workshop also keeps its
 capacity watermarks and leaves failures with a server digest to the server.
 The route error screen in `@daoyuan/ui/route-error` reports through a
