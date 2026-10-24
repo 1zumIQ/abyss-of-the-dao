@@ -213,6 +213,24 @@ describe('Workshop section-mutation HTTP handlers', () => {
     expect(JSON.stringify(reports)).not.toMatch(/a{64}|b{64}/u);
   });
 
+  it('still answers and reports a failure whose cause accessor throws', async () => {
+    const reports: SanitizedWorkshopFailure[] = [];
+    installWorkshopFailureReporter((error, context) => {
+      const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+      if (report) reports.push(report);
+      return report;
+    });
+    const hostile = new Error('hostile cause');
+    Object.defineProperty(hostile, 'cause', { get() { throw new Error('cause getter'); } });
+    operations.updateBasic.mockRejectedValueOnce(hostile);
+    const basic = { expectedRevision: 3, version: '1.1.0', displayName: 'Snow', summary: 'Summary', tags: ['story'] };
+
+    const response = await handlers().updateBasic(requestWith('PUT', '/basic', basic), parameters());
+
+    expect(response.status).toBe(503);
+    expect(reports).toEqual([expect.objectContaining({ httpCode: 'SERVICE_UNAVAILABLE' })]);
+  });
+
   it('classifies a persistence outage without exposing driver details', async () => {
     let report: SanitizedWorkshopFailure | null = null;
     installWorkshopFailureReporter((error, context) => {
