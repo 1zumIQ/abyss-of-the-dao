@@ -60,6 +60,9 @@ catalogs:
     '@next/eslint-plugin-next':
       specifier: 16.4.2
       version: 16.4.2
+    '@noble/curves':
+      specifier: 2.4.0
+      version: 2.4.0
     '@noble/hashes':
       specifier: 2.4.0
       version: 2.4.0
@@ -1398,6 +1401,9 @@ importers:
       '@daoyuan/ui':
         specifier: workspace:*
         version: link:../ui
+      '@noble/curves':
+        specifier: 'catalog:'
+        version: 2.4.0
       '@noble/hashes':
         specifier: 'catalog:'
         version: 2.4.0
@@ -3741,6 +3747,10 @@ packages:
     engines: {node: '>= 10'}
     cpu: [x64]
     os: [win32]
+
+  '@noble/curves@2.4.0':
+    resolution: {integrity: sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew==}
+    engines: {node: '>= 20.19.0'}
 
   '@noble/hashes@2.4.0':
     resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
@@ -11980,6 +11990,10 @@ snapshots:
 
   '@next/swc-win32-x64-msvc@16.4.2':
     optional: true
+
+  '@noble/curves@2.4.0':
+    dependencies:
+      '@noble/hashes': 2.4.0
 
   '@noble/hashes@2.4.0': {}
 
