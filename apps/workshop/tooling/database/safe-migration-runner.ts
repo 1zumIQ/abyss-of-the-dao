@@ -31,6 +31,37 @@ export type WorkshopMigrationRunResult = Readonly<{
   alreadyAppliedCount: number;
 }>;
 
+/** What a stopped run changed, so an operator need not infer it from the journal. */
+export type WorkshopMigrationProgress = Readonly<{
+  /** Journal entries before this run; `null` when it stopped before reading them. */
+  alreadyAppliedCount: number | null;
+  /** Migrations this run committed, in order. */
+  committed: readonly string[];
+  /**
+   * The migration whose transaction stopped. `unknown` means COMMIT was sent
+   * without an acknowledgement; the next run's journal reconciliation decides it.
+   */
+  interrupted: Readonly<{ tag: string; commit: 'not_committed' | 'unknown' }> | null;
+}>;
+
+/** A run failure with its progress and any lock release failure that followed it. */
+export class WorkshopMigrationRunError extends WorkshopMigrationError {
+  readonly progress: WorkshopMigrationProgress;
+  readonly lockReleaseFailure: WorkshopMigrationError | null;
+
+  constructor(
+    cause: WorkshopMigrationError,
+    progress: WorkshopMigrationProgress,
+    lockReleaseFailure: WorkshopMigrationError | null,
+  ) {
+    super(cause.code, undefined, { cause });
+    this.name = 'WorkshopMigrationRunError';
+    this.message = cause.message;
+    this.progress = progress;
+    this.lockReleaseFailure = lockReleaseFailure;
+  }
+}
+
 export type WorkshopMigrationRunInput = Readonly<{
   expectedDatabaseName: string;
   /** Application migrations use an already provisioned, owned drizzle schema. */
@@ -245,6 +276,7 @@ async function applyMigration(
   plan: WorkshopMigrationPlan,
   index: number,
   schemaPreProvisioned: boolean,
+  attempt: { commitSent: boolean },
 ): Promise<void> {
   const migration = plan[index];
   if (migration === undefined) {
@@ -283,6 +315,7 @@ async function applyMigration(
         `journal did not record migration ${migration.tag}`,
       );
     }
+    attempt.commitSent = true;
     await session.query('COMMIT');
   } catch (error) {
     try {
@@ -295,7 +328,9 @@ async function applyMigration(
     }
     throw new WorkshopMigrationError(
       'migration-execution-failed',
-      `migration ${migration.tag} did not commit`,
+      attempt.commitSent
+        ? `migration ${migration.tag} commit outcome is unknown`
+        : `migration ${migration.tag} did not commit`,
       { cause: error },
     );
   }
@@ -345,10 +380,11 @@ async function releaseMigrationLock(session: WorkshopMigrationSession): Promise<
     if (!result.released) {
       throw new Error('lock was not held');
     }
-  } catch {
+  } catch (error) {
     throw new WorkshopMigrationError(
       'migration-lock-release-failed',
       'migration mutex release could not be verified',
+      { cause: error },
     );
   }
 }
@@ -362,12 +398,21 @@ export async function runWorkshopMigrations(
 
   let result: WorkshopMigrationRunResult | undefined;
   let failure: WorkshopMigrationError | undefined;
+  let alreadyAppliedCount: number | null = null;
+  const applied: string[] = [];
+  let interrupted: WorkshopMigrationProgress['interrupted'] = null;
   try {
     await session.query('SET search_path TO public, pg_catalog, pg_temp');
     const initial = await reconcileDatabase(session, input.plan);
-    const applied: string[] = [];
+    alreadyAppliedCount = initial.appliedCount;
     for (let index = initial.appliedCount; index < input.plan.length; index += 1) {
-      await applyMigration(session, input.plan, index, input.migrationRole !== undefined);
+      const attempt = { commitSent: false };
+      try {
+        await applyMigration(session, input.plan, index, input.migrationRole !== undefined, attempt);
+      } catch (error) {
+        interrupted = { tag: input.plan[index]!.tag, commit: attempt.commitSent ? 'unknown' : 'not_committed' };
+        throw error;
+      }
       applied.push(input.plan[index]!.tag);
     }
     const finalState = await reconcileDatabase(session, input.plan);
@@ -387,16 +432,21 @@ export async function runWorkshopMigrations(
       : new WorkshopMigrationError(
         'migration-execution-failed',
         'migration runner stopped before completion',
+        { cause: error },
       );
   }
 
+  let lockReleaseFailure: WorkshopMigrationError | null = null;
   try {
     await releaseMigrationLock(session);
   } catch (error) {
-    failure ??= error as WorkshopMigrationError;
+    lockReleaseFailure = error as WorkshopMigrationError;
   }
-  if (failure !== undefined) {
-    throw failure;
-  }
-  return result!;
+  if (failure === undefined && lockReleaseFailure === null) return result!;
+  // The primary failure stays first; a later lock release failure is reported beside it.
+  throw new WorkshopMigrationRunError(
+    failure ?? lockReleaseFailure!,
+    Object.freeze({ alreadyAppliedCount, committed: Object.freeze([...applied]), interrupted }),
+    failure === undefined ? null : lockReleaseFailure,
+  );
 }

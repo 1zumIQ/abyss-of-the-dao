@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { formatCliFailure } from '@daoyuan/cli/failure';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import { parse as parseDotenv } from 'dotenv';
 import { parse as parseJsonc } from 'jsonc-parser';
@@ -415,7 +416,7 @@ async function main(): Promise<void> {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   void main().catch((error) => {
-    console.error(error instanceof Error ? error.message : 'Cloudflare command failed.');
+    console.error(formatCliFailure(error, 'Cloudflare command failed.'));
     process.exitCode = 1;
   });
 }
