@@ -59,6 +59,11 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     const visualHeadings = page.getByRole('heading', { level: 3, includeHidden: true });
     const search = page.getByRole('searchbox', { name: 'Search works' });
     await expect(headings).toHaveText(['Zinnia', 'Aster', 'Birch']);
+    const works = page.getByRole('region', { name: 'Works', exact: true });
+    const retained = page.getByRole('heading', { name: 'Aster', exact: true });
+    const initialTable = await works.boundingBox();
+    const initialRow = await retained.boundingBox();
+    if (!initialTable || !initialRow) throw new Error('The work list has no visible bounds');
 
     // Hold the browser timeline so an exit cannot finish before its visible phase is checked.
     const timeline = await page.context().newCDPSession(page);
@@ -70,9 +75,48 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(search).toBeFocused();
     const departed = page.getByRole('heading', { name: 'Zinnia', exact: true, includeHidden: true });
     if (reducedMotion === 'reduce') await expect(departed).toHaveCount(0);
-    else await expect(departed).toBeVisible();
+    else {
+      await expect(departed).toBeVisible();
+      expect(Math.abs((await retained.boundingBox())!.y - initialRow.y)).toBeLessThan(1);
+      expect(Math.abs((await works.boundingBox())!.height - initialTable.height)).toBeLessThan(1);
+    }
+    // Reversing during the exit must not jump a retained work to the abandoned destination.
+    await search.fill('');
+    await expect(visualHeadings).toHaveText(['Zinnia', 'Aster', 'Birch']);
+    expect(Math.abs((await retained.boundingBox())!.y - initialRow.y)).toBeLessThan(1);
+    await search.fill('Aster');
+    await search.fill('missing');
+    await expect(headings).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Aster', exact: true, includeHidden: true })).toHaveCount(0);
+    await search.fill('');
+    await search.fill('Aster');
     await timeline.send('Animation.setPlaybackRate', { playbackRate: 1 });
+    const playback = await works.evaluate(async (element) => {
+      const heading = Array.from(element.querySelectorAll('h3')).find((node) => node.textContent === 'Aster');
+      if (!heading) throw new Error('The retained work is unavailable');
+      const frames: Array<{ height: number; y: number }> = [];
+      let frameId = 0;
+      const sample = () => {
+        frames.push({ height: element.getBoundingClientRect().height, y: heading.getBoundingClientRect().y });
+        frameId = requestAnimationFrame(sample);
+      };
+      sample();
+      await Promise.all(element.getAnimations({ subtree: true }).map((animation) => animation.finished.catch(() => undefined)));
+      cancelAnimationFrame(frameId);
+      frames.push({ height: element.getBoundingClientRect().height, y: heading.getBoundingClientRect().y });
+      return frames;
+    });
     await expect(departed).toHaveCount(0);
+    if (reducedMotion === 'no-preference') {
+      const final = playback.at(-1)!;
+      const moving = playback.filter((frame) => frame.height < initialTable.height - 1 && frame.height > final.height + 1);
+      expect(moving.length).toBeGreaterThan(1);
+      for (const frame of moving) {
+        const rowProgress = (initialRow.y - frame.y) / (initialRow.y - final.y);
+        const tableProgress = (initialTable.height - frame.height) / (initialTable.height - final.height);
+        expect(Math.abs(rowProgress - tableProgress)).toBeLessThan(0.08);
+      }
+    }
 
     await timeline.send('Animation.setPlaybackRate', { playbackRate: 0 });
     await search.fill('missing');

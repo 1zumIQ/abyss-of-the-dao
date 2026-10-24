@@ -10,7 +10,7 @@ import { messages } from '@/modules/authoring/ui/dashboard/messages';
 import { Button } from '@daoyuan/ui/button';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@daoyuan/ui/input-group';
 import { MobileShellChrome, type MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
-import { animateGridFrames, captureSettledFrames, type GridFrame, type GridMotion } from '@daoyuan/ui/live-grid-reflow';
+import { animateGridFrames, captureSettledFrames, GRID_REFLOW_DURATION, type GridFrame, type GridMotion } from '@daoyuan/ui/live-grid-reflow';
 import { Check, RotateCcw } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -48,6 +48,7 @@ const TRANSIENT_STAGES: ReadonlySet<WorkshopAuthoringDashboardStageV1> = new Set
  * re-fetched megabytes per stage transition without observing anything new.
  */
 const TRANSIENT_STAGE_REFRESH_INTERVAL_MILLISECONDS = 30_000;
+const ROW_EXIT_DURATION = 100;
 
 export function hasTransientDashboardStage(
   dashboard: WorkshopAuthoringDashboardV1,
@@ -81,6 +82,7 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
   const previousFrames = useRef<Map<string | HTMLElement, GridFrame> | null>(null);
   const motions = useRef(new Map<HTMLElement, GridMotion>());
   const exits = useRef(new Set<Animation>());
+  const tableMotion = useRef<Animation | null>(null);
 
   const visiblePackages = useMemo(() => {
     const statFilter = getDashboardStatItems(locale).find((item) => item.key === activeStat) ?? null;
@@ -118,6 +120,11 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
   useLayoutEffect(() => {
     const table = tableRef.current;
     const exitLayer = exitLayerRef.current;
+    const previousHeight = tableMotion.current && table
+      ? table.getBoundingClientRect().height
+      : Math.max(0, ...Array.from(previousFrames.current?.values() ?? [], (frame) => frame.y + frame.height));
+    tableMotion.current?.cancel();
+    tableMotion.current = null;
     const departing = exits.current;
     for (const animation of departing) animation.cancel();
     departing.clear();
@@ -126,12 +133,29 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
       return;
     }
     exitLayer.replaceChildren();
-    table.style.minHeight = '';
-    const rows = Array.from(table.querySelectorAll<HTMLElement>(':scope > .c-dashboard-row, :scope > .c-empty'));
+    const nextHeight = table.getBoundingClientRect().height;
+    const rows = Array.from(
+      table.querySelectorAll<HTMLElement>(':scope > .c-dashboard-table__head, :scope > .c-dashboard-row, :scope > .c-empty'),
+    ).filter((element) => element.offsetHeight > 0);
     if (previousFrames.current && window.matchMedia('(prefers-reduced-motion: no-preference)').matches) {
+      const origin = table.getBoundingClientRect();
+      for (const element of rows) {
+        const motion = motions.current.get(element);
+        if (!motion) continue;
+        const bounds = element.getBoundingClientRect();
+        // Offsets already reflect the new order; retain the previous target plus its live displacement.
+        previousFrames.current.set(element, {
+          x: motion.frame.x + bounds.x - origin.x - element.offsetLeft,
+          y: motion.frame.y + bounds.y - origin.y - element.offsetTop,
+          width: bounds.width,
+          height: bounds.height,
+        });
+      }
       // React removes actions immediately; only inert pictures remain for the exit.
       for (const [element, frame] of previousFrames.current) {
         if (typeof element === 'string' || rows.includes(element)) continue;
+        // An interrupted, detached row no longer has a readable presentation position.
+        if (motions.current.has(element)) continue;
         const snapshot = element.cloneNode(true) as HTMLElement;
         snapshot.removeAttribute('id');
         for (const node of snapshot.querySelectorAll('[id]')) node.removeAttribute('id');
@@ -143,18 +167,15 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
           height: `${frame.height}px`,
         });
         exitLayer.appendChild(snapshot);
-        const animation = snapshot.animate({ opacity: [1, 0] }, { duration: 160, fill: 'forwards' });
+        const animation = snapshot.animate({ opacity: [1, 0] }, { duration: ROW_EXIT_DURATION, fill: 'forwards' });
         departing.add(animation);
         void animation.finished.then(() => {
           snapshot.remove();
           departing.delete(animation);
-          if (departing.size === 0) table.style.minHeight = '';
         }).catch(() => undefined);
       }
-      if (departing.size > 0) {
-        // The workspace clips overflow, so retain room for the departing rows.
-        table.style.minHeight = `${Math.max(...Array.from(previousFrames.current.values(), (frame) => frame.y + frame.height))}px`;
-      }
+      const delay = departing.size > 0 ? ROW_EXIT_DURATION : 0;
+      const duration = GRID_REFLOW_DURATION - delay;
       animateGridFrames(table, rows.map((element) => ({
         element,
         x: element.offsetLeft,
@@ -162,7 +183,20 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
         width: element.offsetWidth,
         transformX: 0,
         transformY: 0,
-      })), previousFrames.current, motions.current);
+      })), previousFrames.current, motions.current, delay ? { delay, duration } : undefined);
+      if (previousHeight !== nextHeight) {
+        // Hold the old geometry during exit, then move the rows and table edge together.
+        const animation = table.animate([
+          { height: `${previousHeight}px` },
+          { height: `${nextHeight}px` },
+        ], { delay, duration, easing: getComputedStyle(table).getPropertyValue('--ease-standard').trim(), fill: 'both' });
+        tableMotion.current = animation;
+        void animation.finished.then(() => {
+          if (tableMotion.current !== animation) return;
+          tableMotion.current = null;
+          animation.cancel();
+        }).catch(() => undefined);
+      }
     }
     previousFrames.current = captureSettledFrames(table, rows, motions.current);
   }, [visiblePackages]);
@@ -175,6 +209,7 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
       running.clear();
       for (const animation of departing) animation.cancel();
       departing.clear();
+      tableMotion.current?.cancel();
     };
   }, []);
 
@@ -286,7 +321,7 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
           </div>
           <div className="c-dashboard-table" ref={tableRef}>
             {visiblePackages.length === 0 ? (
-              <div className="c-empty">
+              <div className="c-empty" key="empty">
                 {hasActiveFilter ? (
                   <>
                     <p className="c-empty__title">{translateCopy("authoringdashboard.noMatchingWorks")}</p>
@@ -306,7 +341,7 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
                 )}
               </div>
             ) : (
-              <div className="c-dashboard-table__head" aria-hidden="true">
+              <div className="c-dashboard-table__head" aria-hidden="true" key="head">
                 <span>{translateCopy("authoringdashboard.workNamePackageIdentifier")}</span>
                 <span>{translateCopy("authoringdashboard.currentStatus")}</span>
                 <span>{translateCopy("authoringdashboard.publishedVersion")}</span>
