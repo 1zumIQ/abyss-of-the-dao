@@ -7,9 +7,7 @@ import {
   WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS,
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
-  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
   workshopTavernHostMessageCodec,
-  workshopTavernHostMessageReaderCodec,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernApplyPhaseV1,
   type WorkshopTavernArtifactTransferV1,
@@ -909,23 +907,6 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       }
     });
     port.start();
-    try {
-      // Before the handshake, so the host can send a replayed terminal as v8.
-      // Older hosts ignore it and keep sending v7.
-      options.targetWindow.parent.postMessage(
-        workshopTavernHostMessageReaderCodec.encode({
-          source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-          type: 'host-message-reader',
-          connectionActionId: ready.actionId,
-          channelId: ready.channelId,
-          sessionNonce: ready.sessionNonce,
-          maxSchemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
-        }),
-        event.origin === 'null' ? '*' : event.origin,
-      );
-    } catch {
-      // The announcement is optional: without it the host keeps sending v7.
-    }
     try {
       port.postMessage(workshopTavernFrameMessageCodec.encode({
         source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,

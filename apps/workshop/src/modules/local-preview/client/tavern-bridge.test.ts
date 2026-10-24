@@ -8,7 +8,6 @@ import {
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
-  workshopTavernHostMessageReaderCodec,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
@@ -907,7 +906,7 @@ describe('Workshop Tavern iframe bridge', () => {
     }
   });
 
-  describe('host message v7 and v8 interoperability', () => {
+  describe('host message failure evidence', () => {
     const hostEvidence = {
       ledger: { status: 'not-read' as const },
       hostRead: {
@@ -944,31 +943,12 @@ describe('Workshop Tavern iframe bridge', () => {
       const error = await bridge.captureSnapshot().catch((reason: unknown) => reason);
       disconnect();
       channel.port2.close();
-      return { harness, error };
+      return error;
     }
-
-    it('announces its host message reader for the offered connection before the handshake', async () => {
-      const { harness } = await rejectCapture((actionId) => workshopTavernHostMessageCodec.encode({
-        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE, channelId, sessionNonce,
-        type: 'failure', actionId, code: 'host-incompatible', partial: false, evidence: {},
-      }));
-      const announcements = vi.mocked(harness.parent.postMessage).mock.calls
-        .map(([message]) => workshopTavernHostMessageReaderCodec.safeDecode(message))
-        .filter((decoded) => decoded.success)
-        .map((decoded) => decoded.data.data);
-      expect(announcements).toEqual([{
-        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-        type: 'host-message-reader',
-        connectionActionId: 'connect_0123456789',
-        channelId,
-        sessionNonce,
-        maxSchemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
-      }]);
-    });
 
     it('reads a shipped v7 host failure with its evidence unavailable', async () => {
       // Literal bytes a released v7 Scripts host sends.
-      const { error } = await rejectCapture((actionId) => ({
+      const error = await rejectCapture((actionId) => ({
         schemaVersion: 7,
         data: {
           source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE, channelId, sessionNonce,
@@ -981,7 +961,7 @@ describe('Workshop Tavern iframe bridge', () => {
     });
 
     it('keeps v8 host evidence on the rejected action', async () => {
-      const { error } = await rejectCapture((actionId) => workshopTavernHostMessageCodec.encode({
+      const error = await rejectCapture((actionId) => workshopTavernHostMessageCodec.encode({
         source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE, channelId, sessionNonce,
         type: 'failure', actionId, code: 'host-incompatible', partial: false,
         diagnostic: { stage: 'ownership-scan', field: 'worldbook-control-entry', reason: 'host-request-failed' },
