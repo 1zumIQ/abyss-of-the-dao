@@ -30,6 +30,7 @@ import type {
   AuthDpopKeyHandle,
   AuthPopupHandle,
   BrowserAuthPorts,
+  ExternalAuthBridge,
   StorageAccessResult,
 } from './ports';
 import type {
@@ -1175,6 +1176,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
         });
         return;
       }
+      if (bridge) this.#failWhenHostOpenFails(flow, bridge);
       this.#setFlow({
         generation: flow.generation,
         phase: 'waiting-result',
@@ -1296,6 +1298,21 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
       if (!flow.isActive() || flow.signal.aborted || isAbortError(error)) return;
       flow.fail(unexpectedFailure('result-poll', error));
     }
+  }
+
+  /**
+   * Ends a system-browser attempt at once when the host reports that its
+   * opener failed, instead of waiting for the attempt deadline.
+   */
+  #failWhenHostOpenFails(
+    flow: AuthFlowHandle<BrowserAuthLoginResult>,
+    bridge: ExternalAuthBridge,
+  ): void {
+    const stop = this.#ports.externalBrowser.subscribeOpenFailure(bridge, () => {
+      flow.fail({ kind: 'terminal', stage: 'navigation', reason: 'navigation-unavailable' });
+    });
+    if (flow.signal.aborted) stop();
+    else flow.signal.addEventListener('abort', stop, { once: true });
   }
 
   #waitForLoginGesture(attempt: RelayAttempt, navigate: () => boolean): Promise<boolean> {
@@ -1577,6 +1594,7 @@ class DefaultBrowserAuthFacade implements BrowserAuthFacade {
           });
           return;
         }
+        if (bridge) this.#failWhenHostOpenFails(flow, bridge);
         this.#setFlow({
           generation: flow.generation,
           phase: 'waiting-result',

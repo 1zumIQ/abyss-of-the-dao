@@ -92,6 +92,12 @@ export type TavernBridge = ImportedTavernBridge;
 
 export type AutoInstallOptions = Omit<InstallOptions, 'scanRules'> & {
   scanRules?: ScanRules;
+  /**
+   * Receives the error when installing failed and this call resolves
+   * `undefined`. A call made while another install is pending shares that
+   * install, and each sharing call's callback receives its failure.
+   */
+  onInstallFailure?: (error: unknown) => void;
 };
 
 export type WidgetInstance = {
@@ -137,6 +143,8 @@ type WidgetState = {
   nextInstanceId: number;
   defaultInstanceId?: string;
   defaultInstallPromise?: Promise<WidgetInstance | undefined>;
+  /** Every `onInstallFailure` of the callers sharing the pending default install. */
+  defaultInstallFailureListeners?: Set<(error: unknown) => void>;
   /**
    * Sealed embed allowlist lives on window state so custom elements registered
    * once still observe later installs after module re-evaluation (tests / HMR).
@@ -1488,7 +1496,9 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
   };
 }
 
-export async function autoInstall(options: AutoInstallOptions = {}): Promise<WidgetInstance | undefined> {
+export async function autoInstall(
+  { onInstallFailure, ...options }: AutoInstallOptions = {},
+): Promise<WidgetInstance | undefined> {
   if (!supportsWidgetRuntime()) {
     return undefined;
   }
@@ -1500,6 +1510,7 @@ export async function autoInstall(options: AutoInstallOptions = {}): Promise<Wid
   }
 
   if (state.defaultInstallPromise) {
+    if (onInstallFailure) state.defaultInstallFailureListeners?.add(onInstallFailure);
     return state.defaultInstallPromise;
   }
 
@@ -1514,6 +1525,8 @@ export async function autoInstall(options: AutoInstallOptions = {}): Promise<Wid
     return undefined;
   }
 
+  const failureListeners = new Set<(error: unknown) => void>(onInstallFailure ? [onInstallFailure] : []);
+  state.defaultInstallFailureListeners = failureListeners;
   state.defaultInstallPromise = install({
     ...options,
     root,
@@ -1525,11 +1538,19 @@ export async function autoInstall(options: AutoInstallOptions = {}): Promise<Wid
   }).then((instance) => {
     state.defaultInstanceId = instance.id;
     state.defaultInstallPromise = undefined;
+    if (state.defaultInstallFailureListeners === failureListeners) state.defaultInstallFailureListeners = undefined;
     return instance;
   }).catch((error: unknown) => {
     state.defaultInstallPromise = undefined;
-    if (options.debug) {
-      console.warn('DaoYuanTermWidget auto-install failed.', error);
+    if (state.defaultInstallFailureListeners === failureListeners) state.defaultInstallFailureListeners = undefined;
+    // The public contract resolves `undefined`; the console keeps the staged cause.
+    console.warn('DaoYuanTermWidget auto-install failed.', error);
+    for (const listener of failureListeners) {
+      try {
+        listener(error);
+      } catch {
+        // An observer cannot change the install result.
+      }
     }
     return undefined;
   });
@@ -1556,6 +1577,7 @@ export function uninstall(instanceId?: string): void {
     recordRegistry.clear();
     state.defaultInstanceId = undefined;
     state.defaultInstallPromise = undefined;
+    state.defaultInstallFailureListeners = undefined;
     // Drop install-scoped trust while preserving the executing runtime's
     // immutable baseline. Manual frame consumers remain usable after teardown.
     state.sealedTrustedEmbedOrigins.clear();

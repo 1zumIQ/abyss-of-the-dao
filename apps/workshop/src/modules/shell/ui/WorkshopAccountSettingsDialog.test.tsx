@@ -174,6 +174,7 @@ function createSettingsFixture(
       open: unexpected,
       openWorkshop: (path) => { recoveryPaths.push(path); return options.nativeRecovery ?? false; },
       subscribeCapability: subscribe,
+      subscribeOpenFailure: () => () => undefined,
     },
     sessionBroadcast: { broadcast: () => undefined, subscribe },
     lifecycle: {
