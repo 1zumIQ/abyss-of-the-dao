@@ -564,6 +564,31 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(document.querySelector('dao-term')?.textContent).toBe('林雪');
   });
 
+  it('keeps the reason a failed autoInstall resolved without an instance', async () => {
+    document.body.innerHTML = `
+      <main id="chat">
+        <div class="mes" mesid="1" is_user="false" is_system="false">
+          <div class="mes_text">林雪出现</div>
+        </div>
+      </main>
+    `;
+    stubFetch(vi.fn(async () => new Response('unavailable', { status: 503 })) as typeof fetch);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const onInstallFailure = vi.fn();
+
+    const instance = await widgetApi().autoInstall({
+      root: document.body,
+      origin: 'http://127.0.0.1:3000',
+      onInstallFailure,
+    });
+
+    expect(instance).toBeUndefined();
+    expect(onInstallFailure).toHaveBeenCalledTimes(1);
+    expect(onInstallFailure).toHaveBeenCalledWith(expect.objectContaining({ stage: 'http-status', httpStatus: 503 }));
+    // Production pages pass no `debug`, yet still keep the evidence.
+    expect(warn).toHaveBeenCalledWith('DaoYuanTermWidget auto-install failed.', onInstallFailure.mock.calls[0]?.[0]);
+  });
+
   it('keeps one Tavern subscription set across chat reloads and releases it on uninstall', async () => {
     document.body.innerHTML = `
       <main id="chat">
