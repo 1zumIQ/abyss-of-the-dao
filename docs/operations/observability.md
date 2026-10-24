@@ -272,8 +272,10 @@ lengths are not read as equal content. Target-materialization Regex identity
 rejections carry Console/Sentry-only evidence: the check, the Ledger's recorded
 ID, the compared ID and every captured character Regex with those IDs, and the
 field names that differ for a local collision. Those IDs and the failed entry's
-marker are always listed in `tavern_workload` under `focused` for each Regex
-scope, with `focus.regexIdsNotFound` for IDs absent from every readable scope. Host HTTP failures retain the method, pathname, elapsed time and response
+marker are listed in `tavern_workload` under `focused` for each Regex scope,
+whatever their size: up to 16 per scope, ID matches ahead of marker-only
+matches, with an omitted count. `focus.regexIdsNotFound` names IDs absent from
+every readable scope, counted before that cap. Host HTTP failures retain the method, pathname, elapsed time and response
 status when available. Controller reports use the same final stage/field/reason
 as the iframe failure, and include `partial` and capture coverage. Coverage explains
 which environment values were not read; an empty list or `null` must not be treated
