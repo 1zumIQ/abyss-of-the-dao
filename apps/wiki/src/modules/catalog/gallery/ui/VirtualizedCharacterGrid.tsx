@@ -27,6 +27,7 @@ import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
 import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/catalog/applause/domain/contracts';
 import type { VersionKey } from '@daoyuan/catalog/versioning';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
+import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { useHydrated } from '@/shared/ui/useHydrated';
 import { chunkRows, readCssLength } from '@/shared/ui/grid-metrics';
 import {
@@ -470,6 +471,11 @@ export function VirtualizedCharacterGrid({
     overscan: 2,
     scrollMargin: metrics.scrollMargin,
     enabled: shouldVirtualize && rows.length > 0,
+  });
+  // Mount and measure behind the preloader before the static first screen is
+  // replaced. A modal's frozen background does not own document readiness.
+  useAppEntranceReadiness({
+    ready: freezeMeasurements || (columnsMeasured && (!shouldVirtualize || isVirtualizing)),
   });
   // TanStack only exposes this as a mutable Virtualizer instance field (not a
   // hook option). Assign during render so it is active before measureElement

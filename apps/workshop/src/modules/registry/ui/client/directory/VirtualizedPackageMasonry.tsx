@@ -8,6 +8,7 @@ import { gridItemTransitionName, isGridReflowActive, registerGridReflowLayout } 
 import { defaultRangeExtractor } from '@tanstack/react-virtual';
 import { flushSync } from 'react-dom';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
+import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { revealDelayMs } from '@daoyuan/ui/reveal';
 import { MasonryPackageCard } from '../MasonryPackageCard';
 import { INITIAL_VISIBLE_ITEMS, readDirectoryGridGeometry, type DirectoryGridGeometry } from './grid-geometry';
@@ -139,6 +140,10 @@ export function VirtualizedPackageMasonry<Item extends PublicPackageListItemV1>(
     overscan: metrics.columns * 2,
     scrollMargin: metrics.scrollMargin,
   });
+
+  // Ordering reveals the mounted grid first; usable geometry and the first
+  // virtual window then release the document preloader independently.
+  useAppEntranceReadiness({ ready: items.length === 0 || isActive });
 
   // A sidebar reflow is not newly loaded content above the reading position.
   // Configure TanStack before refs/layout effects perform synchronous measures.

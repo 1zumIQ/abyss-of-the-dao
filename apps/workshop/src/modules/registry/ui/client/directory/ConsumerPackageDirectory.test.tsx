@@ -89,6 +89,7 @@ async function renderDirectory(sort: 'random' | 'downloads' | 'latest', collecti
 
 describe('consumer package directory branch selection', () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.mocked(useDocumentShuffleSeed).mockReset();
     vi.mocked(usePackageDownloadCounts).mockReset();
     window.sessionStorage.clear();
@@ -96,7 +97,11 @@ describe('consumer package directory branch selection', () => {
     document.documentElement.removeAttribute('style');
   });
 
-  it('holds the site preloader until the arranged grid can reveal', async () => {
+  it('holds the site preloader until the arranged grid has a measured virtual window', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(0, 0, this.closest('[hidden]') ? 0 : 900, 400);
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(400);
     startDocumentEntrance();
     mockSeed(0x0bad_c0de);
     mockCounts({ ready: 12 });
@@ -105,8 +110,23 @@ describe('consumer package directory branch selection', () => {
 
     view.rerender(directory('random'));
     await flushPendingUpdates();
+    expect(entranceState()).toBe('pending');
+    // jsdom has no ResizeObserver layout delivery when hidden is removed.
+    fireEvent(window, new Event('resize'));
+    await flushPendingUpdates();
     expect(entranceState()).toBe('entering');
     expect(screen.getByText('分支选择测试内容')).toBeVisible();
+  });
+
+  it.each(['list', 'gallery'] as const)('releases an empty %s directory without waiting for a virtual window', async (layout) => {
+    startDocumentEntrance();
+    mockSeed(0x0bad_c0de);
+    mockCounts({ ready: 0 });
+    render(<ConsumerPackageDirectory items={[]} layout={layout} sort="latest"
+      onSortChange={() => undefined} title="Directory content" titleId="directory-title" />);
+    await flushPendingUpdates();
+    expect(entranceState()).toBe('entering');
+    expect(screen.getByText('The public directory is empty')).toBeVisible();
   });
 
   it('releases the site preloader so a download-count failure keeps its retry reachable', async () => {
