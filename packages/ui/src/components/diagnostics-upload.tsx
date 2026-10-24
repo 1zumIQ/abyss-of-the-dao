@@ -10,8 +10,12 @@ import {
 import { Check, CircleAlert, LoaderCircle } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 
-/** `recorded`: the server already holds this failure, so the browser sends nothing. */
-export type DiagnosticsUploadOutcome = 'sent' | 'recorded' | 'failed';
+/**
+ * The delivery evidence of an upload. `recorded`: the server already holds
+ * this failure, so the browser sends nothing. `unavailable`: reporting could
+ * not start in this browser. `unconfirmed`: sent, but no response confirmed it.
+ */
+export type DiagnosticsUploadOutcome = 'sent' | 'recorded' | 'failed' | 'unavailable' | 'unconfirmed';
 
 type DiagnosticsUpload = () => Promise<DiagnosticsUploadOutcome>;
 
@@ -24,6 +28,8 @@ const diagnosticsUploadMessages = defineMessages({
     sent: 'This error was sent. Mention the diagnostic ID when you report the issue.',
     recorded: 'The server already recorded this error. Future errors from this browser will be sent.',
     failed: 'This error could not be sent. Copy the diagnostics instead.',
+    unavailable: 'Reporting could not start in this browser, for example while offline or when blocked. Copy the diagnostics instead.',
+    unconfirmed: 'This error was sent, but its delivery was not confirmed. Copy the diagnostics if you report the issue.',
     notSaved: 'Setting could not be saved. Reporting stays off on this page.',
   },
   zh: {
@@ -34,6 +40,8 @@ const diagnosticsUploadMessages = defineMessages({
     sent: '此错误已发送。反馈问题时请提供诊断 ID。',
     recorded: '服务器已记录此错误，之后此浏览器中的错误将自动发送。',
     failed: '未能发送此错误，请改为复制诊断信息。',
+    unavailable: '此浏览器中无法启动错误报告（例如离线或被拦截），请改为复制诊断信息。',
+    unconfirmed: '此错误已发送，但未确认送达。反馈问题时请附上诊断信息。',
     notSaved: '无法保存设置，当前页面不会发送报告。',
   },
 });
