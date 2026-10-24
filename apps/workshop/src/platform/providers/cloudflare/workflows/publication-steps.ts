@@ -189,32 +189,27 @@ export function decodePublicationStepResult(
   return { error, reported: result.reported };
 }
 
-class PublicationStepRunner extends WorkerEntrypoint<CloudflareEnv> {
+class WorkshopPublicationStepEntrypointBase extends WorkerEntrypoint<CloudflareEnv> {
+  /**
+   * Each loopback call is a separate Worker invocation that Cloudflare
+   * measures apart from the Workflow invocation, so step CPU is not counted
+   * there. Custom RPC methods bypass Workers Caching.
+   */
   async runStep(request: PublicationStepRequest): Promise<PublicationStepResult> {
     registerWorkshopObservability();
     return executePublicationStep(request);
   }
 }
 
-const InstrumentedPublicationStepRunner = Sentry.withSentry<
+const InstrumentedWorkshopPublicationStepEntrypoint = Sentry.withSentry<
   CloudflareEnv,
   unknown,
   unknown,
-  typeof PublicationStepRunner
+  typeof WorkshopPublicationStepEntrypointBase
 >(
   workshopCloudflareSentryOptions,
-  PublicationStepRunner,
+  WorkshopPublicationStepEntrypointBase,
 );
 
-/**
- * Each call is its own Worker invocation with its own CPU budget, so CPU
- * spent by one step does not accumulate in the Workflow invocation.
- *
- * The export extends WorkerEntrypoint directly: Cloudflare's version upload
- * rejected a subclass of the Sentry-wrapped class as an unknown entrypoint.
- */
-export class WorkshopPublicationStepEntrypoint extends WorkerEntrypoint<CloudflareEnv> {
-  runStep(request: PublicationStepRequest): Promise<PublicationStepResult> {
-    return new InstrumentedPublicationStepRunner(this.ctx, this.env).runStep(request);
-  }
-}
+export class WorkshopPublicationStepEntrypoint
+  extends InstrumentedWorkshopPublicationStepEntrypoint {}
