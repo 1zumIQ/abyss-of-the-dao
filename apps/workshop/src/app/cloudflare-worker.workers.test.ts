@@ -38,7 +38,8 @@ vi.mock('@/modules/publication/server/registry-publication-runtime', () => ({
     },
   }),
 }));
-vi.mock('@/platform/observability/server/reporter', () => ({
+vi.mock('@/platform/observability/server/reporter', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/platform/observability/server/reporter')>(),
   installWorkshopFailureReporter: vi.fn(),
   reportWorkshopFailure: vi.fn(),
 }));
