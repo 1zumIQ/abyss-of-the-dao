@@ -1,12 +1,17 @@
+import { AUTH_FAILURE_ID_HEADER } from '@daoyuan/auth/contracts';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { createElement, Suspense, use } from 'react';
 import { renderToReadableStream } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { runObservedWikiRequest } from '@/platform/observability/request-lifecycle';
-import { onWikiRequestError } from '@/platform/observability/server-failure';
+import { onWikiRequestError, WIKI_FAILURE_ID_HEADER } from '@/platform/observability/server-failure';
 
 afterEach(() => vi.restoreAllMocks());
+
+it('shares the Auth failure ID header so clients read one correlation header', () => {
+  expect(WIKI_FAILURE_ID_HEADER).toBe(AUTH_FAILURE_ID_HEADER);
+});
 
 const REQUEST = {
   path: '/v54/characters/%E6%85%95?code=secret',
