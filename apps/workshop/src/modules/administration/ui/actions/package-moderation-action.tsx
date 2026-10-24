@@ -42,6 +42,8 @@ export function PackageModerationAction({
   const {
     changeOpen,
     error,
+    errorDetails,
+    reasonInvalid,
     notice,
     open,
     pending,
@@ -107,6 +109,8 @@ export function PackageModerationAction({
         confirmVariant={action === 'soft-delete' ? 'destructive' : 'default'}
         description={translateCopy("packagemoderationaction.thisActionChangesOnlyWhetherThePackageIsPublic")}
         error={error}
+        errorDetails={errorDetails}
+        reasonInvalid={reasonInvalid}
         onOpenChange={changeOpen}
         onSubmit={(event) => { void submit(event); }}
         open={open}

@@ -22,7 +22,12 @@ the single opt-in. `browser-failure-channel` owns the state around caught
 failures: the reporter slot the consented bootstrap installs and the wait for
 it, sending each error at most once, and the `sent`/`recorded`/`failed` outcome
 of an error screen's upload. `createConsentedSentryFailureReporter` captures each
-failure in its own scope and confirms delivery. Each app keeps its failure
+failure in its own scope and confirms delivery. An upload's status follows
+the delivery evidence rather than the SDK event ID: `sent` needs a 2xx
+response; a consent or sanitizer drop, a refused response or a failed request
+is `failed`; no response before the timeout is `unconfirmed`, because
+nothing shows whether the event left the browser or may still arrive; and `unavailable` means no reporter
+captured it, for example when the SDK chunk did not load. Each app keeps its failure
 record, diagnostic ID, console format and scope tags; Workshop also keeps its
 capacity watermarks and leaves failures with a server digest to the server.
 The route error screen in `@daoyuan/ui/route-error` reports through a
@@ -162,7 +167,13 @@ Publication, validation, authoring and review persistence results carry an optio
 in-memory cause through their existing unwrap functions. Neither that cause nor its
 stack enters a persisted failure envelope or an HTTP response.
 Validation, Authoring and Moderation projection failures also retain known target
-IDs and fixed invariant reasons when no decoder exception was thrown. Frozen
+IDs and fixed invariant reasons when no decoder exception was thrown. A rejected
+Draft write comparison keeps both operands on the thrown `WorkshopAuthoringError`
+as `check` (`reason`, `expected`, `observed`): revisions, byte counts, item counts
+and content hashes, never content or profile IDs. An operand the check did not read
+is absent; for example, a conditional write that matched no row has no observed
+revision. The HTTP failure record projects the reason and integer operands as
+`counters`; hashes remain in the exception record. Frozen
 Registry recovery reports at most three candidate root causes only after every
 representation fails; redundant composition wrappers are removed so LinkedErrors
 can retain all three within its normal exception budget. A successful historical
@@ -375,6 +386,126 @@ There is no separate `workshop.failure` span around console writes. Such a span
 measured logging time, not the failed operation. Failure IDs, safe classifications
 and the deepest failed phase's `error.durationMs` remain in the existing structured
 log. Correlate that log with operation spans using its invocation and trace IDs.
+
+### Expected Response Store misses in R2 spans
+
+Wiki and Workshop use Vinext's self-contained Response Store. Each binding read
+calls `CACHE_BODIES.get()` for
+`runtime-cache/<version-id>/r2-v2/[shards-<count>/]<digest>/active`. For an
+absent object, workerd resolves `get()` to `null`. The store then returns `404` with
+[`X-Workers-Response-Store: MISS`](https://github.com/cloudflare/vinext/blob/5e84aeaeb96ca2d11cb74c0183ac173fbe2a49b5/packages/workers-response-store/README.md#response-headers),
+and the `@vinext/cloudflare` adapter treats that response as an ordinary miss.
+The native `r2_get` span is still recorded at level `error`, with
+`cloudflare.r2.response.success: false` and `cloudflare.r2.error.code: 10007`.
+These records are cache-efficiency signals: they do not report an application
+exception, broken ISR or an R2 outage.
+
+A `r2_get` span is an expected miss only when **all** of these hold:
+
+| Field | Value |
+| --- | --- |
+| `name` | `r2_get` |
+| `cloudflare.entrypoint` | `ResponseStoreBinding` |
+| `cloudflare.r2.error.code` | `10007` |
+| `cloudflare.r2.request.key` | starts with `runtime-cache/` |
+
+Any other combination remains a potential failure. This includes a missing field,
+another error code, another operation (`r2_head` and `r2_put` stay actionable even
+under `runtime-cache/`), another entrypoint, and a business key such as a Registry
+or draft object. Raw traces keep every span; the classification only selects
+what an actionable R2-failure view shows.
+
+Use these filters with the Workers Observability
+[telemetry query API](https://developers.cloudflare.com/api/resources/workers/subresources/observability/)
+(`POST /accounts/{account_id}/workers/observability/telemetry/query`, with
+`parameters.filterCombination: "and"`). The expected-miss view:
+
+```json
+[
+  { "key": "name", "operation": "eq", "type": "string", "value": "r2_get" },
+  { "key": "$metadata.level", "operation": "eq", "type": "string", "value": "error" },
+  { "key": "cloudflare.entrypoint", "operation": "eq", "type": "string", "value": "ResponseStoreBinding" },
+  { "key": "cloudflare.r2.error.code", "operation": "eq", "type": "number", "value": 10007 },
+  { "key": "cloudflare.r2.request.key", "operation": "starts_with", "type": "string", "value": "runtime-cache/" }
+]
+```
+
+The actionable R2-failure view covers every failed R2 binding span (`r2_get`,
+`r2_head`, `r2_put` and the other `r2_*` operations) except that exact combination:
+
+```json
+[
+  { "key": "name", "operation": "starts_with", "type": "string", "value": "r2_" },
+  { "key": "$metadata.level", "operation": "eq", "type": "string", "value": "error" },
+  {
+    "kind": "group",
+    "filterCombination": "or",
+    "filters": [
+      { "key": "name", "operation": "neq", "type": "string", "value": "r2_get" },
+      { "key": "cloudflare.entrypoint", "operation": "is_null", "type": "string" },
+      { "key": "cloudflare.entrypoint", "operation": "neq", "type": "string", "value": "ResponseStoreBinding" },
+      { "key": "cloudflare.r2.error.code", "operation": "is_null", "type": "number" },
+      { "key": "cloudflare.r2.error.code", "operation": "neq", "type": "number", "value": 10007 },
+      { "key": "cloudflare.r2.request.key", "operation": "is_null", "type": "string" },
+      {
+        "key": "cloudflare.r2.request.key",
+        "operation": "regex",
+        "type": "string",
+        "value": "(?s)^(?:.{0,13}$|[^r]|r[^u]|ru[^n]|run[^t]|runt[^i]|runti[^m]|runtim[^e]|runtime[^-]|runtime-[^c]|runtime-c[^a]|runtime-ca[^c]|runtime-cac[^h]|runtime-cach[^e]|runtime-cache[^/])"
+      }
+    ]
+  }
+]
+```
+
+The query API's behavior shaped both filters (read back on 2026-10-24):
+
+- `neq` does not match events without the field, so each `neq` is paired with
+  `is_null`.
+- There is no negated `starts_with`. The regex matches exactly the keys that do
+  not start with `runtime-cache/`, including keys shorter than the prefix.
+- Groups use `kind: "group"` and nest up to four levels. The string operators
+  `eq`, `neq`, `includes`, `not_includes`, `starts_with`, `ends_with`, `regex`,
+  `exists` and `is_null` were accepted; `not_starts_with`, `not_regex` and
+  `not_exists` were rejected.
+- `groupBys` omit events that lack a grouped field. Compare an ungrouped count
+  before concluding that a category is empty: grouping the actionable view by
+  `cloudflare.entrypoint` hides Registry draft `r2_head` misses, whose spans have
+  no entrypoint.
+
+The dashboard query language documents `NOT` and `startsWith()`. Its handling of
+missing fields under `NOT` has not been verified, so use the filter tree above for
+alerts and saved views.
+
+Keep three statuses apart:
+
+| Signal | Where it appears | Meaning |
+| --- | --- | --- |
+| Internal `404` + `MISS` | `ResponseStoreBinding` invocation (`$workers.entrypoint`), usually with outcome `ok`; its `r2_get` child span is classified above | The Response Store had no object. The adapter renders and fills the entry. |
+| Final HTTP status | The outer `fetch` invocation of the same request (`$workers.event.response.status`, Ray ID, trace) | What the visitor received. A binding `404` does not establish the final status. |
+| Regeneration or admission failure | `Workers Response Store SWR regeneration failed` logs, failed `CacheMetadata` RPC spans and `ResponseStoreBinding` invocations with outcome `exception` | Cache refill or lookup failed. These remain actionable and are tracked separately ([#123](https://github.com/1zumIQ/abyss-of-the-dao/issues/123)). |
+
+The exclusion applies only to `r2_get` span events. Invocation views (failed
+`$workers.outcome`, 5xx responses), Workers Issues and regeneration logs never
+filter on these fields. A classified child miss therefore cannot hide a failed
+parent invocation. Storage timeouts and authentication or provider errors carry
+another code or none, so they remain actionable.
+
+The span's error status is set by the platform, not by application code. In workerd,
+[`objectNotFound()`](https://github.com/cloudflare/workerd/blob/f1e6e3435dd697b556b17f41a333cf9f97268362/src/workerd/api/r2-rpc.h#L80-L90)
+is `404` with code `10007`, and `get()` returns `null` for it. However,
+[`addR2ResponseSpanTags`](https://github.com/cloudflare/workerd/blob/f1e6e3435dd697b556b17f41a333cf9f97268362/src/workerd/api/r2-bucket.c%2B%2B#L341-L350)
+records `success()` (status below 400) together with the error code and message.
+Nothing is thrown, so no application `catch`, logging change or Sentry filter can
+rewrite that span. Changing it requires an upstream Cloudflare change. The minimal
+reproduction, derived from that source and the production spans but not run in
+isolation, is a deployed Worker with traces enabled and an R2 binding that runs
+`await env.BUCKET.get('absent')`: the call returns `null`, and its `r2_get` span is
+an error with code `10007`. Do not add a HEAD before GET, retries or suppression of
+all `r2_get` spans to quiet this view. Do not disable tracing for that purpose
+either. See Vinext's
+[tracing guide](https://vinext.dev/docs/guides/tracing#cloudflare-workers-traces)
+and Cloudflare's [R2 span attributes](https://developers.cloudflare.com/workers/observability/traces/spans-and-attributes/#r2).
 
 ### Interpreting missing or zero durations
 
