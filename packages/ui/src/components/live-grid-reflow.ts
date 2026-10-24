@@ -117,6 +117,7 @@ export function animateGridFrames(
   targets: readonly GridTarget[],
   previous: Map<string | HTMLElement, GridFrame> | null,
   motions: Map<HTMLElement, GridMotion>,
+  timing?: { delay: number; duration: number },
 ): void {
   const origin = grid.getBoundingClientRect();
   const changes = targets.flatMap(({ element, transformX, transformY, ...target }) => {
@@ -142,13 +143,16 @@ export function animateGridFrames(
     if (typeof element.animate !== 'function') continue;
     running?.animation.cancel();
     if (!from) {
-      if (previous) element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
+      if (previous) element.animate([{ opacity: 0 }, { opacity: 1 }], {
+        duration: 160,
+        ...(timing ? { delay: timing.delay, fill: 'backwards' as const } : {}),
+      });
       continue;
     }
     const animation = element.animate([
       { transform: `translate(${transformX + from.x - frame.x}px, ${transformY + from.y - frame.y}px) scale(${from.width / frame.width}, ${from.height / Math.max(1, frame.height)})` },
       { transform: `translate(${transformX}px, ${transformY}px) scale(1)` },
-    ], { duration: GRID_REFLOW_DURATION, easing: GRID_REFLOW_EASING, fill: 'both' });
+    ], { duration: GRID_REFLOW_DURATION, easing: GRID_REFLOW_EASING, fill: 'both', ...timing });
     motions.set(element, { frame, animation });
     void animation.finished.then(() => {
       if (motions.get(element)?.animation !== animation) return;
