@@ -31,6 +31,13 @@ jobs:
       # round-tripping it through actions/cache; turbo.json's cacheMaxAge and
       # cacheMaxSize evict it.
       TURBO_CACHE_DIR: ${{ github.workspace }}/../turbo-cache
+      # pnpm/setup clears its destination on installation. Keep package contents
+      # outside it, and reuse matching pnpm/Node installations before calling it.
+      PNPM_HOME: ${{ github.workspace }}/../pnpm
+      pnpm_config_store_dir: ${{ github.workspace }}/../pnpm-store
+      # Reuse Cargo compilation even when the solver test misses Turbo's cache.
+      # Checkout's clean must not delete these native test artifacts.
+      CARGO_TARGET_DIR: ${{ github.workspace }}/../cargo-target
       HUSKY: '0'
       TURBO_TELEMETRY_DISABLED: '1'
     steps:
@@ -40,13 +47,41 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Installs pnpm from packageManager and Node.js from devEngines.runtime,
-      # then runs a frozen-lockfile install. The pnpm store and the Cargo
-      # registry live in the runner's home directory and persist without
-      # actions/cache; a solver test reruns only on a Turbo cache miss.
+      - name: Reuse local pnpm and Node
+        id: toolchain
+        shell: bash
+        run: |
+          if [[ -x "$PNPM_HOME/pnpm" && -x "$PNPM_HOME/bin/node" ]] &&
+            "$PNPM_HOME/bin/node" --input-type=module <<'NODE'
+          import { execFileSync } from 'node:child_process';
+          import { readFileSync } from 'node:fs';
+          const { packageManager, devEngines } = JSON.parse(readFileSync('package.json', 'utf8'));
+          const pnpmVersion = execFileSync(`${process.env.PNPM_HOME}/pnpm`, ['--version'], {
+            cwd: process.env.PNPM_HOME,
+            encoding: 'utf8',
+          }).trim();
+          process.exit(pnpmVersion === packageManager.slice(5).split('+')[0] &&
+            process.versions.node === devEngines.runtime.version ? 0 : 1);
+          NODE
+          then
+            echo 'hit=true' >> "$GITHUB_OUTPUT"
+            echo "$PNPM_HOME" >> "$GITHUB_PATH"
+            echo "$PNPM_HOME/bin" >> "$GITHUB_PATH"
+            echo 'Reusing local pnpm and Node matching package.json'
+          fi
+
+      # Only a missing or changed toolchain needs the installer. Versions still
+      # come from packageManager and devEngines.runtime in package.json.
       - uses: pnpm/setup@fbda4c85fc2e1e08721cd8763afea8f48d60f024 # v3.0.0
+        if: steps.toolchain.outputs.hit != 'true'
         with:
-          require-lockfile: true
+          dest: ${{ env.PNPM_HOME }}
+          install: false
+
+      # Checkout still cleans node_modules. Relink from the persistent local
+      # store, downloading only missing content; verify the lockfile every run.
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile --no-runtime --prefer-offline
 
       # Report-only: the pull request's change surface goes to the job summary.
       # It measures coupling and is not a gate, so its failure never fails the job.
