@@ -943,7 +943,7 @@
   gap: 0.25rem;
 }
 
-.c-pub-card--gallery :is(.c-pub-split-action, .c-pub-card-leading) > .c-button {
+.c-pub-card--gallery :is(.c-pub-split-action, .c-pub-card-leading) > [data-slot="button"] {
   min-height: 1.875rem;
   padding: 0.25rem 0.625rem;
   font-size: 0.75rem;
@@ -1225,7 +1225,7 @@
 .c-directory__banner--publisher { display: flex; }
 .c-directory__banner--publisher .c-pub-profile__avatar { width: 3.5rem; height: 3.5rem; }
 
-.c-pub-card--gallery .c-pub-card__type .c-badge,
+.c-pub-card--gallery .c-pub-card__type [data-slot="badge"],
 .c-pub-card__media-version {
   display: inline-flex;
   align-items: center;
