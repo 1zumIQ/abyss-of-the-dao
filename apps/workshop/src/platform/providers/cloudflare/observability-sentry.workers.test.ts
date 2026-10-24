@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { reportWorkshopServerFailure } from '@/platform/observability/server';
 import {
   registerWorkshopObservability,
+  runObservedWorkshopRequest,
   workshopCloudflareSentryOptions,
 } from '@/platform/providers/cloudflare/observability';
 import { onWorkshopRequestError } from './observability-server';
@@ -259,5 +260,132 @@ describe('Cloudflare framework request diagnostics', () => {
     expect(events[0]?.contexts?.workshop).toMatchObject({
       boundary: 'http', subsystem: 'authoring', operation: 'get_draft',
     });
+  });
+});
+
+describe('Cloudflare framework request cancellation', () => {
+  const path = '/workshop/packages/mod%3Apub_v1_example.package';
+  const prefetch = new Request(`https://daoyuan.example${path}?token=private-query`, {
+    headers: {
+      Accept: 'text/x-component',
+      RSC: '1',
+      'Next-Router-Prefetch': '1',
+      'Next-Router-Segment-Prefetch': '1',
+      'cf-ray': 'abcdef0123456789-LAX',
+      Cookie: 'session=private-cookie',
+    },
+  });
+  const frameworkRequest = {
+    path: `${path}?token=private-query`,
+    method: 'GET',
+    headers: { rsc: '1', 'next-router-prefetch': '1', 'cf-ray': 'abcdef0123456789-LAX' },
+  };
+  const context = {
+    routerKind: 'App Router',
+    routePath: '/workshop/[locale]/packages/[packageId]',
+    routeType: 'render',
+    renderSource: 'react-server-components-payload',
+    revalidateReason: undefined,
+  } as const;
+
+  function records(spy: { mock: { calls: unknown[][] } }): Record<string, unknown>[] {
+    return spy.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+  }
+
+  /** An observed RSC render that reports its abort like React Flight when its body is canceled. */
+  async function serveRender(abort: ((reason: unknown) => unknown) | null): Promise<ReadableStream<Uint8Array>> {
+    const worker = Sentry.withSentry<CloudflareEnv>(workshopCloudflareSentryOptions, {
+      fetch(request) {
+        registerWorkshopObservability();
+        return runObservedWorkshopRequest(request as unknown as Request, async () => (
+          new Response(new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('0:{}\n'));
+            },
+            cancel(reason) {
+              if (abort !== null) void onWorkshopRequestError(abort(reason), frameworkRequest, context);
+            },
+          }), { status: 200, headers: { 'Content-Type': 'text/x-component' } })
+        ));
+      },
+    } satisfies ExportedHandler<CloudflareEnv>);
+    const response = await worker.fetch!(
+      prefetch.clone() as Parameters<NonNullable<typeof worker.fetch>>[0],
+      env,
+      { waitUntil() {}, passThroughOnException() {}, props: {} } as unknown as ExecutionContext,
+    );
+    const body = response.body!;
+    const reader = body.getReader();
+    expect((await reader.read()).done).toBe(false);
+    reader.releaseLock();
+    return body;
+  }
+
+  it.each([
+    ['the runtime disconnect reason', Object.assign(new Error('Network connection lost.'), { retryable: true }),
+      (reason: unknown) => reason, expect.objectContaining({ message: 'Network connection lost.' })],
+    ['a reasonless abort', undefined,
+      () => new Error('The render was aborted by the server without a reason.'), { name: 'undefined', message: 'undefined' }],
+  ])('records a downstream cancel reported as %s once, without a failure', async (_case, reason, abort, cancelReason) => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { events } = recordWorkflowSentryEvents();
+    const body = await serveRender(abort);
+
+    await body.cancel(reason);
+
+    expect(errors).not.toHaveBeenCalled();
+    expect(events).toHaveLength(0);
+    expect(records(warnings)).toEqual([expect.objectContaining({
+      event: 'workshop.request_canceled',
+      operation: 'handle_next_request',
+      method: 'GET',
+      path,
+      requestId: 'abcdef0123456789-LAX',
+      headers: {
+        accept: 'text/x-component',
+        rsc: '1',
+        'next-router-prefetch': '1',
+        'next-router-segment-prefetch': '1',
+      },
+      responseStage: 'canceled',
+      responseStatus: 200,
+      cancelInitiator: 'downstream',
+      cancelReason,
+    })]);
+    expect(JSON.stringify(warnings.mock.calls)).not.toContain('private-');
+  });
+
+  it('records a cancel the renderer never reports, such as a render kept for a cache fill', async () => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const body = await serveRender(null);
+
+    await body.cancel();
+
+    expect(records(warnings)).toEqual([expect.objectContaining({
+      event: 'workshop.request_canceled',
+      cancelReason: { name: 'undefined', message: 'undefined' },
+    })]);
+  });
+
+  it('keeps the same message raised outside a downstream cancel as a render failure', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { events } = recordWorkflowSentryEvents();
+    const lost = Object.assign(new Error('Network connection lost.'), { retryable: true });
+
+    await invoke(async () => runObservedWorkshopRequest(prefetch.clone() as unknown as Request, async () => {
+      await onWorkshopRequestError(lost, frameworkRequest, context);
+      return new Response(null, { status: 500 });
+    }));
+
+    await vi.waitFor(() => expect(events).toHaveLength(1));
+    expect(warnings).not.toHaveBeenCalled();
+    expect(events[0]?.contexts?.next_request).toMatchObject({
+      path,
+      routePath: '/workshop/[locale]/packages/[packageId]',
+      responseStage: 'pending',
+    });
+    expect(events[0]?.contexts?.next_request).not.toHaveProperty('cancelInitiator');
   });
 });
