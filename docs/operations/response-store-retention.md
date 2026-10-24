@@ -69,7 +69,9 @@ CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... pnpm response-store:retention
    deployments and versions. It deletes nothing unless every planned version is
    still `retired`. It then lists and deletes every object under each
    `runtime-cache/<version-id>/` prefix, lists that prefix again and writes a
-   receipt beside the plan: versions, objects and bytes removed, objects that
+   receipt. Each run reserves a new timestamped receipt beside the plan (or the
+   new `--receipt` file) before its first deletion, and records a refused or
+   failed run there too. The receipt lists versions, objects and bytes removed, objects that
    remain, failed keys and the metadata outcome. An `incomplete` version sets a
    failing exit code.
 4. **Readback.** Run preview again. The retired prefixes must be absent, and the
