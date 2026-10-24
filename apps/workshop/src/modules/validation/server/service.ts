@@ -107,13 +107,16 @@ export type WorkshopValidationRequestOperations<Transaction> = Readonly<{
 
 export type WorkshopValidationService<Transaction> =
   WorkshopValidationRequestOperations<Transaction> & Readonly<{
+  /** `stepAttempt` is the provider's 1-based step attempt, for diagnostics only. */
   executeValidationAttempt: (
     validationRunId: string,
     workflowRunId: string,
+    stepAttempt?: number,
   ) => Promise<WorkshopValidationExecutionAttemptResult>;
   settleValidationRun: (
     validationRunId: string,
     workflowRunId: string,
+    stepAttempt?: number,
   ) => Promise<WorkshopValidationExecutionAttemptResult>;
   settleExhaustedRecoveryClaim: (
     recovery: ValidationWorkflowRecoveryClaim,
@@ -354,6 +357,7 @@ export function createWorkshopValidationService<Transaction>(
     validationRunId: string,
     rawWorkflowRunId: string,
     settleOnly: boolean,
+    stepAttempt?: number,
   ): Promise<WorkshopValidationExecutionAttemptResult> {
     const workflowRunId = validationWorkflowRunIdSchema.parse(rawWorkflowRunId);
     const claimStartedAt = performance.now();
@@ -379,7 +383,9 @@ export function createWorkshopValidationService<Transaction>(
         boundary: 'workflow',
         subsystem: 'validation',
         operation: settleOnly ? 'settle_validation' : 'execute_validation',
-        actionId: validationRunId,
+        executionId: workflowRunId,
+        workItemId: validationRunId,
+        ...(stepAttempt === undefined ? {} : { attempt: stepAttempt }),
         retryable: true,
       });
       throw error;
@@ -389,12 +395,12 @@ export function createWorkshopValidationService<Transaction>(
   return Object.freeze({
     ...createWorkshopValidationRequestOperations(options),
 
-    executeValidationAttempt(validationRunId, workflowRunId) {
-      return executeAttempt(validationRunId, workflowRunId, false);
+    executeValidationAttempt(validationRunId, workflowRunId, stepAttempt) {
+      return executeAttempt(validationRunId, workflowRunId, false, stepAttempt);
     },
 
-    settleValidationRun(validationRunId, workflowRunId) {
-      return executeAttempt(validationRunId, workflowRunId, true);
+    settleValidationRun(validationRunId, workflowRunId, stepAttempt) {
+      return executeAttempt(validationRunId, workflowRunId, true, stepAttempt);
     },
 
     async settleExhaustedRecoveryClaim(recovery) {
