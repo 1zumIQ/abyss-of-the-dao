@@ -4,6 +4,7 @@ import {
   displayTextSchema,
   entryIdSchema,
   normalizedTextSchema,
+  WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
   packageSummaryInputSchema,
   packageTitleInputSchema,
 } from '@/modules/content/domain/primitives';
@@ -233,7 +234,8 @@ export const workshopAuthoringEditorRelationsSchemaV1 = z.object({
 
 const workshopAuthoringEntrySummaryShapeV1 = {
   entryId: entryIdSchema,
-  label: z.string().max(120),
+  // Regex script names or entity display names, projected without truncation.
+  label: z.string().max(WORKSHOP_ENTRY_TEXT_MAX_LENGTH),
   order: z.number().int().nonnegative().safe(),
 } as const;
 

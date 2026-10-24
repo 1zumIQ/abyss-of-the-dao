@@ -14,7 +14,7 @@ import {
   assetIdSchema,
   assetPathSchemaV1,
   blobIdSchema,
-  displayLabelSchema,
+  assetLabelSchema,
   normalizedTextSchema,
   sha256Schema,
 } from '@/modules/content/domain';
@@ -194,7 +194,7 @@ export const cancelImageUploadBodySchemaV1 = createEnvelopeSchema(
 const attachNormalizedImageOperationSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('create'),
-    label: displayLabelSchema,
+    label: assetLabelSchema,
     path: assetPathSchemaV1,
   }),
   z.object({

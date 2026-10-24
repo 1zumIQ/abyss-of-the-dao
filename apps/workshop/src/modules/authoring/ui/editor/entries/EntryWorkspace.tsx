@@ -23,7 +23,7 @@ import type {
   WorkshopAuthoringEntryReadModelV1,
 } from '@/modules/authoring/domain';
 import {
-  WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
+  WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
   WORKSHOP_IMAGE_NAME_MAX_LENGTH,
   type DraftEntryV1,
 } from '@/modules/content/domain';
@@ -609,7 +609,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               <NativeSelect aria-label={translateCopy("entryworkspace.newEntryType")} value={newType} disabled={orderingDisabled} onChange={(event) => setNewType(event.currentTarget.value as EntryType)}>
                 <NativeSelectOption value="worldbook">{translateCopy("entryworkspace.worldbook")}</NativeSelectOption><NativeSelectOption value="character">{translateCopy("entryworkspace.character")}</NativeSelectOption><NativeSelectOption value="regex">Regex</NativeSelectOption>
               </NativeSelect>
-              <Input aria-label={translateCopy("entryworkspace.newEntryName")} value={newLabel} maxLength={newType === 'regex' ? WORKSHOP_DISPLAY_LABEL_MAX_LENGTH : WORKSHOP_IMAGE_NAME_MAX_LENGTH} disabled={orderingDisabled} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
+              <Input aria-label={translateCopy("entryworkspace.newEntryName")} value={newLabel} maxLength={newType === 'regex' ? WORKSHOP_ENTRY_TEXT_MAX_LENGTH : WORKSHOP_IMAGE_NAME_MAX_LENGTH} disabled={orderingDisabled} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
               <Button type="button" disabled={!newLabel || orderingDisabled} onClick={() => void addEntry()}>{creating ? translateCopy("entryworkspace.creating") : translateCopy("entryworkspace.create")}</Button>
             </div>
           ) : null}

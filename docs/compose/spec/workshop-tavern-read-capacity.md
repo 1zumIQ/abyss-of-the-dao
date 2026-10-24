@@ -10,7 +10,7 @@ Discover only names retaining `DaoYuan Workshop · `. Names restrict discovery w
 
 ## Shared observation limits
 
-The shared Tavern protocol owns read-only limits: 64 MiB snapshot, 16384 combined records, 4194304 UTF-16 code units per observed text, 1024 keyword/trimmed-string items per group and 16384 code units per item. Existing name/identity limits remain. Capture, observation validation, transport and Worker use the same constants. Required content, including disabled entries, must fit completely.
+The shared Tavern protocol owns read-only limits: 64 MiB snapshot, 16384 combined records, 4194304 UTF-16 code units per observed text, 1024 keyword/trimmed-string items per group, 16384 code units per item and 65536 code units per observed Worldbook entry name, Regex script name, card name and active preset name. Names can carry extension-managed metadata such as AutoCardUpdater comments; they are kept verbatim and never parsed, stripped or truncated. Identity limits (character IDs, Worldbook names, identifiers) remain. See [Workshop content capacities](./workshop-content-capacities.md). Capture, observation validation, transport and Worker use the same constants. Required content, including disabled entries, must fit completely.
 
 The capacity rollout introduced host/snapshot Envelope v5 without changing data semantics. Retain host v1-v4, raw snapshot v1 and snapshot Envelope v2-v4 readers. Deploy Workshop readers before Scripts writers; an old page fails closed on an unsupported v5 offer, and rollback keeps emitted-version readers. Frame commands, apply plans, durable ledgers, package/artifact/upload quotas and writes retain their separate budgets and semantics.
 

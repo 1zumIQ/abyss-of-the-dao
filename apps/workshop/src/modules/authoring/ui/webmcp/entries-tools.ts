@@ -7,7 +7,7 @@ import {
   tavernJsonImportModeSchemaV1,
 } from '@/modules/authoring/domain/tavern-json-import';
 import {
-  displayLabelSchema,
+  entryLabelSchema,
   entryIdSchema,
 } from '@/modules/content/domain/primitives';
 import { worldbookEntityDisplayNameSchemaV1 } from '@/modules/content/domain';
@@ -39,7 +39,7 @@ const createEntryActionSchema = z.discriminatedUnion('type', [
     action: z.literal('create'),
     expectedRevision: expectedDraftRevisionSchema,
     type: z.literal('regex'),
-    label: displayLabelSchema,
+    label: entryLabelSchema,
   }),
 ]);
 
