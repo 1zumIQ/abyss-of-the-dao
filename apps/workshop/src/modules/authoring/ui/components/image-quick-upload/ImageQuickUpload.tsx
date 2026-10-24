@@ -19,6 +19,9 @@ import {
   pickImageFile,
 } from '../../editor/assets/asset-files';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
+import { imageUploadFailureStep } from '../../api/image-upload-step';
+import { workshopAuthoringFailureDetails } from '../../failures';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 
 import './image-quick-upload.css';
 
@@ -69,6 +72,9 @@ export function ImageQuickUpload({
     : 'messageKey' in message
       ? translateCopy(message.messageKey)
       : presentWorkshopAuthoringFailure(message.error, translateCopy(message.fallbackKey), locale);
+  const failureDetails = message !== null && 'error' in message
+    ? workshopAuthoringFailureDetails(message.error, imageUploadFailureStep(message.error) ?? 'attach_image')
+    : null;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const dragDepth = useRef(0);
   const mountedRef = useRef(true);
@@ -184,7 +190,9 @@ export function ImageQuickUpload({
         </span>
       </div>
       <div className="c-image-upload__action">
-        <FeedbackHint label={ariaLabel} message={renderedMessage} />
+        <FeedbackHint label={ariaLabel} message={renderedMessage}>
+          {failureDetails ? <FailureDetails {...failureDetails} /> : null}
+        </FeedbackHint>
         <Button
           type="button"
           variant={size === 'compact' ? 'outline' : 'default'}

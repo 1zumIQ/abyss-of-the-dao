@@ -26,6 +26,7 @@ import {
   WorkshopAuthoringApiError,
 } from './request';
 import { DraftMutationRequestError } from '../state/draft-mutation-coordinator';
+import { recordImageUploadFailureStep } from './image-upload-step';
 
 const UPLOAD_CANCELLATION_DEADLINE_MS = 1_500;
 
@@ -113,6 +114,10 @@ function normalizeImageUpload(
       410,
       'UPLOAD_INTENT_EXPIRED',
       'The image upload intent has expired',
+      null,
+      null,
+      undefined,
+      'not-sent',
     ));
   }
   return new Promise((resolve, reject) => {
@@ -146,7 +151,7 @@ function normalizeImageUpload(
       if (request.status >= 200 && request.status < 300) {
         const parsed = normalizedImageUploadSchemaV1.safeParse(request.response);
         if (!parsed.success) {
-          reject(new DraftMutationRequestError("The server returned an incompatible image response", true, failureId));
+          reject(new DraftMutationRequestError("The server returned an incompatible image response", true, failureId, null, undefined, request.status, 'result'));
           return;
         }
         onProgress?.(100);
@@ -178,7 +183,7 @@ export async function uploadAndAttachImage(input: Readonly<{
 }>> {
   await validateSourceImageBeforeUpload(input.file);
   const clientRequestId = uuidV7();
-  const begun = await requestEnvelope(
+  const begun = await recordImageUploadFailureStep('begin_image_upload', () => requestEnvelope(
     '/workshop/api/assets/upload-intents',
     begunImageUploadSchemaV1,
     jsonRequest('POST', {
@@ -190,15 +195,15 @@ export async function uploadAndAttachImage(input: Readonly<{
         declaredMediaType: input.file.type,
       },
     }),
-  );
+  ));
   try {
-    const normalized = await normalizeImageUpload(
+    const normalized = await recordImageUploadFailureStep('normalize_image_upload', () => normalizeImageUpload(
       `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/normalize`,
       input.file,
       begun.data.uploadDeadlineAt,
       input.onProgress,
-    );
-    const attached = await requestEnvelope(
+    ));
+    const attached = await recordImageUploadFailureStep('attach_image_upload', () => requestEnvelope(
       `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/attach`,
       attachedNormalizedImageSchemaV1,
       jsonRequest('POST', {
@@ -209,7 +214,7 @@ export async function uploadAndAttachImage(input: Readonly<{
           operation: input.operation,
         },
       }),
-    );
+    ));
     return { normalized: normalized.data, attached: attached.data };
   } catch (error) {
     await cancelImageUploadBestEffort(begun.data.uploadIntentId).catch(() => undefined);
