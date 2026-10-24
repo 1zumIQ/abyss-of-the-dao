@@ -71,6 +71,10 @@ export function createWorkshopValidationRequestService<Transaction>(
           subsystem: 'validation',
           operation,
           level: 'warning',
+          workItemId: prepared.validationRunId,
+          // The queued run is committed and answered; only the fast-path
+          // Workflow start is left to recovery.
+          outcome: 'committed',
         }, request);
       }
     }
