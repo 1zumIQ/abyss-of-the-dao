@@ -28,7 +28,7 @@ import {
   type PortraitPreferences,
   versionStorageCodec,
 } from '@/modules/catalog/preferences/domain';
-import { useLocalStorageState, type LocalStorageStatus } from './useLocalStorage';
+import { unreadableStoredValue, useLocalStorageState, type LocalStorageStatus } from './useLocalStorage';
 
 type ImportedPreferences = {
   favorites: string[];
@@ -172,6 +172,10 @@ export function UserPreferencesProvider({
         : undefined;
     } catch {
       return { ok: false, error: messages.en.migrationStorageUnavailable };
+    }
+    // Another tab, possibly running a newer build, may have written since hydration.
+    if (unreadableStoredValue(previousFavoriteListRaw, favoriteListStorageCodec) !== null) {
+      return { ok: false, error: messages.en.migrationStoredFavoritesUnreadable };
     }
 
     try {

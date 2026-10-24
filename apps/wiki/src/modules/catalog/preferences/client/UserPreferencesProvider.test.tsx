@@ -438,6 +438,54 @@ describe('UserPreferencesProvider', () => {
     expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(invalidRaw);
   });
 
+  it('keeps favorites a newer tab wrote after this tab hydrated', async () => {
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['林若悠']));
+    const { result } = renderHook(useUserPreferences, {
+      wrapper: ({ children }) => (
+        <UserPreferencesProvider initialVersion="v51">{children}</UserPreferencesProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.favoriteList).toEqual(['林若悠']));
+    const newerRaw = JSON.stringify({ schemaVersion: 2, data: { names: ['林若悠', '韩立'] } });
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, newerRaw);
+
+    act(() => result.current.toggleFavorite('乔梦玉'));
+
+    await waitFor(() => expect(result.current.favoriteStorage.issue).toMatchObject({
+      kind: 'unreadable',
+      reason: 'future-version',
+      schemaVersion: 2,
+    }));
+    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(newerRaw);
+    act(() => result.current.toggleFavorite('韩立'));
+    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(newerRaw);
+
+    // Only an explicit replacement writes over the bytes this build cannot read.
+    act(() => result.current.favoriteStorage.replaceStored());
+    await waitFor(() => {
+      expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY))
+        .toBe(encodeFavoriteListPreference(['林若悠', '乔梦玉', '韩立']));
+    });
+    expect(result.current.favoriteStorage.issue).toBeNull();
+  });
+
+  it('refuses an import over favorites a newer tab wrote after hydration', async () => {
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, encodeFavoriteListPreference(['林若悠']));
+    const { result } = renderHook(useUserPreferences, {
+      wrapper: ({ children }) => (
+        <UserPreferencesProvider initialVersion="v51">{children}</UserPreferencesProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.favoriteList).toEqual(['林若悠']));
+    const newerRaw = JSON.stringify({ schemaVersion: 2, data: { names: ['韩立'] } });
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, newerRaw);
+
+    const imported = result.current.mergeImportedPreferences({ favorites: ['乔梦玉'] });
+
+    expect(imported).toMatchObject({ ok: false, error: expect.stringContaining('could not be read') });
+    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(newerRaw);
+  });
+
   it('reports a favorite change the browser did not save', async () => {
     const { result } = renderHook(useUserPreferences, {
       wrapper: ({ children }) => (
