@@ -4,6 +4,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 
 import { createWorkshopAccessPolicy } from './policy';
+import { createSanitizedWorkshopFailure } from '@/platform/observability';
 import { installWorkshopFailureReporter } from '@/platform/observability/server';
 
 const request = new Request('https://workshop.example/workshop', {
@@ -193,6 +194,21 @@ describe('Workshop access policy', () => {
       await createDependencies(null).policy(request, { DAOYUAN_ENVIRONMENT: 'production' });
       await createDependencies(verifiedSession(), false).policy(request, { DAOYUAN_ENVIRONMENT: 'production' });
       expect(report).toHaveBeenCalledOnce();
+    } finally {
+      installWorkshopFailureReporter(() => undefined);
+    }
+  });
+
+  it('keeps the reported failure identity on an unavailable check', async () => {
+    installWorkshopFailureReporter((error, context) => (
+      createSanitizedWorkshopFailure(error, 'cloudflare-worker', context)
+    ));
+    try {
+      const dependencies = createDependencies();
+      dependencies.evaluateFlag.mockRejectedValueOnce(new Error('provider unavailable'));
+      expect(await dependencies.policy(request, { DAOYUAN_ENVIRONMENT: 'production' })).toEqual({
+        kind: 'unavailable', reason: 'flags', failureId: expect.stringMatching(/^[0-9a-f-]{36}$/u),
+      });
     } finally {
       installWorkshopFailureReporter(() => undefined);
     }
