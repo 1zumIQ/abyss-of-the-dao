@@ -552,6 +552,7 @@
   --app-entrance-cascade-scale: 1;
 }
 
+:root:is([data-app-entrance="entering"], [data-app-entrance="dismissed"]) .c-mobile-topbar__action-visual,
 :root:is([data-app-entrance="entering"], [data-app-entrance="dismissed"]) .c-mobile-topbar__actions .c-mobile-topbar__action > svg:not([data-slot="loading-icon"]) {
   animation: c-app-entrance-visual-pop var(--app-entrance-cascade-duration) var(--app-entrance-ease) backwards;
   animation-delay: calc(var(--app-entrance-cascade-delay) + var(--app-entrance-cascade-step) * var(--app-entrance-cascade-index, 7));

@@ -3,6 +3,7 @@ import { render, screen, within, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { act, useState } from 'react';
 import { GRID_REFLOW_DURATION } from '@daoyuan/ui/live-grid-reflow';
+import { AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
 import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/catalog/applause/domain/contracts';
 import { VirtualizedCharacterGrid } from './VirtualizedCharacterGrid';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
@@ -190,6 +191,7 @@ describe('VirtualizedCharacterGrid', () => {
     for (const cleanup of animationRecorderCleanups.splice(0)) cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    document.documentElement.removeAttribute('data-app-entrance');
   });
 
   it('server-renders an aria-busy grid before columns are measured', () => {
@@ -327,6 +329,29 @@ describe('VirtualizedCharacterGrid', () => {
     });
   });
 
+  it('holds the document entrance until the static screen becomes a visible virtual window', async () => {
+    installLayoutMocks();
+    document.documentElement.setAttribute('data-app-entrance', 'pending');
+    mockUseWindowVirtualizer.mockImplementation((options: MockWindowVirtualizerOptions) => (
+      createMockWindowVirtualizer(options, [])
+    ));
+    const characters = makeCharacters(24);
+    const content = () => <>
+      <AppEntranceOverlay brand="Daoyuan" label="Loading gallery"
+        stages={{ resources: 'Loading resources', startup: 'Starting up', content: 'Preparing content' }} />
+      <VirtualizedCharacterGrid characters={characters} version="v52"
+        favoriteNames={new Set()} onToggleFavorite={() => undefined} onOpen={() => undefined} />
+    </>;
+    const view = render(content());
+    await flushPendingUpdates();
+    expect(document.documentElement).toHaveAttribute('data-app-entrance', 'pending');
+    mockUseWindowVirtualizer.mockImplementation(createMockWindowVirtualizer);
+    view.rerender(content());
+    await flushPendingUpdates();
+    expect(document.documentElement).toHaveAttribute('data-app-entrance', 'entering');
+    expect(screen.getByRole('link', { name: 'View 测试角色01 details' })).toBeInTheDocument();
+  });
+
 
 
 
@@ -345,6 +370,26 @@ describe('VirtualizedCharacterGrid', () => {
       [...characters.slice(0, 6)].reverse().concat(characters.slice(6))
     );
     const firstCardName = () => within(screen.getAllByRole('article')[0]!).getByRole('heading').textContent;
+
+    it('captures the settled entrance baseline before the first sort without another grid render', async () => {
+      installLayoutMocks();
+      installMotionPreference();
+      installCardBoxes({ orderAware: true });
+      const recorder = installAnimationRecorder();
+      document.documentElement.setAttribute('data-app-entrance', 'entering');
+      const characters = makeCharacters(24);
+      const view = render(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
+      await flushPendingUpdates();
+      const reordered = permutedHead(characters);
+      view.rerender(<VirtualizedCharacterGrid {...gridProps} characters={reordered} />);
+      expect(firstCardName()).toBe(reordered[0].name);
+      expect(recorder.cardAnimations()).toHaveLength(0);
+
+      document.documentElement.removeAttribute('data-app-entrance');
+      await flushPendingUpdates();
+      view.rerender(<VirtualizedCharacterGrid {...gridProps} characters={characters} />);
+      expect(recorder.cardAnimations().length).toBeGreaterThan(0);
+    });
 
     it('still tweens when the next reorder lands while the previous tween plays', async () => {
       installLayoutMocks();
