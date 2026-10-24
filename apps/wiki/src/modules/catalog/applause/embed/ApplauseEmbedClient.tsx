@@ -18,6 +18,7 @@ import {
 import type {
   ApplauseActionFailure,
   ApplauseActionFailureKey,
+  ApplauseWriteRef,
 } from '@/modules/catalog/applause/client/client-store-contract';
 import type { ApplauseFeedbackPresentation } from '@/modules/catalog/applause/client/feedback-presentation';
 import {
@@ -53,6 +54,47 @@ type QueuedGestureSequence = {
 
 const CHANNEL_PATTERN = /^[a-z0-9_-]{16,128}$/i;
 
+/** The interactions whose accepted applause for one character joined one write. */
+type WriteOwners = {
+  sequence: number;
+  owners: Map<string, ActiveOwner>;
+};
+
+const RETAINED_WRITES_PER_CHARACTER = 16;
+
+function recordWriteOwner(
+  byCharacter: Map<number, WriteOwners[]>,
+  owner: ActiveOwner,
+  sequence: number,
+): void {
+  const characterId = owner.target.characterId;
+  const writes = byCharacter.get(characterId) ?? [];
+  let write = writes.at(-1);
+  if (write?.sequence !== sequence) {
+    write = { sequence, owners: new Map() };
+    writes.push(write);
+    if (writes.length > RETAINED_WRITES_PER_CHARACTER) writes.shift();
+  }
+  write.owners.set(`${owner.ownerId}:${owner.revision}`, owner);
+  byCharacter.set(characterId, writes);
+}
+
+/**
+ * The owners of a failed write. Applause left over from a partly sent batch
+ * joins a later write, so a write without its own record belongs to the
+ * latest earlier one.
+ */
+function writeOwners(
+  byCharacter: Map<number, WriteOwners[]>,
+  { characterId, sequence }: ApplauseWriteRef,
+): Iterable<ActiveOwner> {
+  const writes = byCharacter.get(characterId) ?? [];
+  for (let index = writes.length - 1; index >= 0; index -= 1) {
+    if (writes[index].sequence <= sequence) return writes[index].owners.values();
+  }
+  return [];
+}
+
 /**
  * Public host error codes for applause actions that did not complete. Ranking
  * read notices are not action results and stay inside the iframe.
@@ -82,7 +124,8 @@ export function ApplauseEmbedClient({
   const { dismissPrompt } = useAuth();
   const parentOriginRef = useRef<string | undefined>(undefined);
   /** The interaction that last applauded each character, for results that settle later. */
-  const actionOwnersRef = useRef(new Map<number, ActiveOwner>());
+  const store = useApplauseStore();
+  const writeOwnersRef = useRef(new Map<number, WriteOwners[]>());
   const activeRef = useRef<ActiveOwner | undefined>(undefined);
   const controllerRef = useRef<ApplauseGestureController | undefined>(undefined);
   const queuedGestureRef = useRef<QueuedGestureSequence | undefined>(undefined);
@@ -324,16 +367,18 @@ export function ApplauseEmbedClient({
     clearQueuedGesture();
     const current = activeRef.current;
     // A write settles later, possibly after this owner was released or replaced.
-    if (current) actionOwnersRef.current.set(current.target.characterId, current);
+    if (current) {
+      recordWriteOwner(writeOwnersRef.current, current, store.currentWriteSequence());
+    }
     publishForActive({ type: 'action', payload: { count, continuous } });
-  }, [clearQueuedGesture, publishForActive]);
+  }, [clearQueuedGesture, publishForActive, store]);
 
-  const store = useApplauseStore();
   useEffect(() => store.subscribeActionFailures((failure: ApplauseActionFailure) => {
     const owners = new Map<string, ActiveOwner>();
-    for (const characterId of failure.characterIds) {
-      const owner = actionOwnersRef.current.get(characterId);
-      if (owner) owners.set(`${owner.ownerId}:${owner.revision}`, owner);
+    for (const write of failure.writes) {
+      for (const owner of writeOwners(writeOwnersRef.current, write)) {
+        owners.set(`${owner.ownerId}:${owner.revision}`, owner);
+      }
     }
     // Each failure goes to the interactions whose applause it concerns.
     for (const owner of owners.values()) {

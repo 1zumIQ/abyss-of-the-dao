@@ -622,8 +622,8 @@ describe('ApplauseStore', () => {
 
     expect(store.getGlobalSnapshot().notice?.id).toBe(firstNotice);
     expect(failures).toEqual([
-      { messageKey: 'applauseFailed', message: 'Applause failed', characterIds: [character.characterId] },
-      { messageKey: 'applauseFailed', message: 'Applause failed', characterIds: [character.characterId] },
+      { messageKey: 'applauseFailed', message: 'Applause failed', writes: [{ characterId: character.characterId, sequence: 1 }] },
+      { messageKey: 'applauseFailed', message: 'Applause failed', writes: [{ characterId: character.characterId, sequence: 2 }] },
     ]);
   });
 
@@ -651,9 +651,44 @@ describe('ApplauseStore', () => {
     await env.advance(1000);
 
     expect(failures).toEqual([
-      expect.objectContaining({ messageKey: 'characterDailyApplauseExhausted', characterIds: [exhausted.characterId] }),
+      expect.objectContaining({ messageKey: 'characterDailyApplauseExhausted', writes: [{ characterId: exhausted.characterId, sequence: 1 }] }),
       // The script applied nothing, so the other character's applause failed too.
-      expect.objectContaining({ messageKey: 'applauseFailed', characterIds: [other.characterId] }),
+      expect.objectContaining({ messageKey: 'applauseFailed', writes: [{ characterId: other.characterId, sequence: 1 }] }),
+    ]);
+  });
+
+  it('keeps a lost write apart from later applause for the same character', async () => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    let failPost: (() => void) | undefined;
+    env.fetchMock.mockImplementation(async (input, init) => {
+      if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
+      if (init?.method === 'POST') {
+        return new Promise<Response>((_resolve, reject) => {
+          failPost = () => reject(new TypeError('Failed to fetch'));
+        });
+      }
+      return jsonResponse(weeklyBody());
+    });
+    const store = authenticatedStore(env.value);
+    await store.ensureWeeklyRanking();
+    const failures: unknown[] = [];
+    store.subscribeActionFailures((failure) => failures.push(failure));
+
+    expect(store.currentWriteSequence()).toBe(1);
+    store.applaud(character.characterId);
+    await env.advance(1000);
+    // The first write is outstanding; new applause joins the next one.
+    expect(store.currentWriteSequence()).toBe(2);
+    store.applaud(character.characterId);
+    failPost!();
+    await env.flush();
+
+    expect(failures).toEqual([
+      expect.objectContaining({
+        messageKey: 'applauseUnconfirmed',
+        writes: [{ characterId: character.characterId, sequence: 1 }],
+      }),
     ]);
   });
 
@@ -684,7 +719,10 @@ describe('ApplauseStore', () => {
     await env.flush();
 
     expect(failures).toEqual([
-      expect.objectContaining({ messageKey: 'applauseFailed', characterIds: [sent.characterId, waiting.characterId] }),
+      expect.objectContaining({
+        messageKey: 'applauseFailed',
+        writes: [{ characterId: sent.characterId, sequence: 1 }, { characterId: waiting.characterId, sequence: 2 }],
+      }),
     ]);
     expect(store.getCharacterSnapshot(waiting.characterId).optimisticDelta).toBe(0);
   });

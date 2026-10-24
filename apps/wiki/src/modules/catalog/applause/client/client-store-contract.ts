@@ -77,13 +77,22 @@ export type ApplauseActionFailureKey =
   | 'characterDailyApplauseExhausted';
 
 /**
+ * One character's applause in one write: `sequence` is the store's
+ * `currentWriteSequence()` when that applause was accepted.
+ */
+export type ApplauseWriteRef = Readonly<{
+  characterId: number;
+  sequence: number;
+}>;
+
+/**
  * One action outcome per occurrence, unlike notices, which repeat at most once
- * per dedupe window. `characterIds` names the characters whose applause it concerns.
+ * per dedupe window. `writes` names the applause it concerns.
  */
 export type ApplauseActionFailure = Readonly<{
   messageKey: ApplauseActionFailureKey;
   message: string;
-  characterIds: readonly number[];
+  writes: readonly ApplauseWriteRef[];
 }>;
 
 export type ApplauseGlobalSnapshot = {
@@ -146,6 +155,11 @@ export interface ApplauseStorePort {
   subscribeRanking(listener: () => void): () => void;
   subscribeQuota(listener: () => void): () => void;
   subscribeActionFailures(listener: (failure: ApplauseActionFailure) => void): () => void;
+  /**
+   * The write that applause accepted now will join. Work left over from a
+   * partly sent batch joins a later write.
+   */
+  currentWriteSequence(): number;
   getWeeklyRankingSnapshot(): ApplauseWeeklyRankingSnapshot;
   getRankingSnapshot(): ApplauseRankingSnapshot;
   getCharacterSnapshot(characterId: number): ApplauseCharacterSnapshot;
