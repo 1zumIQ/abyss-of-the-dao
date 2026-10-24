@@ -65,7 +65,12 @@ kind has no entry-level evidence. Both live protocol
 decoders retain Zod causes without copying rejected messages. Wiki Auth reports
 unexpected terminal transport/decode/5xx failures through the existing consented
 browser reporter, including token-exchange failures projected to a safe response.
-Check IP relies on platform telemetry only.
+
+## Check IP (Worker `daoyuan-check-ip`)
+
+| Workflow | Entry → owner | Stages | Terminal records | Remaining gaps |
+| --- | --- | --- | --- | --- |
+| IP badge | vinext route `GET /` → `modules/ip-badge/server` | platform | `check_ip_detection_failure` (`resolve_client_network`) when no valid client address exists, with `provider` and each consulted header's `missing`/`invalid` state, never its value; `check_ip_request_failure` (`render_badge`) with the original exception before the platform 500. Cloudflare requests (`rayId`) are errors; other providers warn | No Sentry client; Workers Logs/Issues are the destination. Unknown and CN countries are normal warning badges and stay silent |
 
 ## Investigation queries
 
