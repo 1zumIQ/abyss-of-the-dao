@@ -9,7 +9,7 @@ import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
 
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
-  publicationObjectDescriptorSchema,
+  publicationCleanupObjectDescriptorSchema,
 } from './object-ledger';
 import { releasePublicationIdSchema } from './release-publication';
 import {
@@ -250,7 +250,7 @@ const registryReleaseDocumentCleanupObjectSchemaV1 = z.strictObject({
 });
 
 const blobCleanupObjectDescriptorSchemaV1 = z.discriminatedUnion('kind', [
-  ...publicationObjectDescriptorSchema.options,
+  ...publicationCleanupObjectDescriptorSchema.options,
   registryReleaseDocumentCleanupObjectSchemaV1,
 ]);
 
