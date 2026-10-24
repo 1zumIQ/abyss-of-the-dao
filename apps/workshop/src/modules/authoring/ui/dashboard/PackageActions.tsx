@@ -37,6 +37,8 @@ import {
   getSubmissionRejection,
 } from '../api/packages';
 import { presentWorkshopAuthoringFailure } from '../api/request';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
+import { workshopAuthoringFailureDetails } from '../failures';
 import { useOpenCreatedDraft } from '../open-created-draft';
 import { draftEditorPath } from '../routes';
 import {
@@ -46,7 +48,7 @@ import {
 } from './ActionMenu';
 import { formatAbsoluteTime, formatRelativeTime } from './format';
 
-type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
+type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en; operation: string }>
   | Readonly<{ messageKey: keyof typeof messages.en }>;
 
 type PendingAction = 'next_version' | 'revise' | 'delete' | null;
@@ -109,6 +111,11 @@ export function PackageActions({ item, disabled = false }: PackageActionsProps) 
     : 'messageKey' in deleteError
       ? translateCopy(deleteError.messageKey)
       : presentWorkshopAuthoringFailure(deleteError.error, translateCopy(deleteError.fallbackKey), locale);
+  const failureDetails = (failure: FailureMessage | null) => failure !== null && 'error' in failure
+    ? workshopAuthoringFailureDetails(failure.error, failure.operation)
+    : null;
+  const messageDetails = failureDetails(message);
+  const deleteDetails = failureDetails(deleteError);
   const [copied, setCopied] = useState(false);
   const [showProfileId, setShowProfileId] = useState(false);
 
@@ -135,7 +142,7 @@ export function PackageActions({ item, disabled = false }: PackageActionsProps) 
         (clientRequestId) => createNextVersionDraft(packageRecordId, clientRequestId),
       );
     } catch (error) {
-      setMessage({ error, fallbackKey: "dashboardpackageactions.theEditorCouldNotBeOpened" });
+      setMessage({ error, fallbackKey: "dashboardpackageactions.theEditorCouldNotBeOpened", operation: 'create_next_version' });
     } finally {
       setPending(null);
     }
@@ -152,7 +159,7 @@ export function PackageActions({ item, disabled = false }: PackageActionsProps) 
         rejectionDetails.revisionCasToken,
       ));
     } catch (error) {
-      setMessage({ error, fallbackKey: "dashboardpackageactions.aRevisionDraftCouldNotBeCreated" });
+      setMessage({ error, fallbackKey: "dashboardpackageactions.aRevisionDraftCouldNotBeCreated", operation: 'create_rejected_revision' });
     } finally {
       setPending(null);
     }
@@ -174,7 +181,7 @@ export function PackageActions({ item, disabled = false }: PackageActionsProps) 
       }
       setPending(null);
     } catch (error) {
-      setDeleteError({ error, fallbackKey: "dashboardpackageactions.theDraftCouldNotBeDeleted" });
+      setDeleteError({ error, fallbackKey: "dashboardpackageactions.theDraftCouldNotBeDeleted", operation: 'delete_unpublished_package' });
       setPending(null);
     }
   }
@@ -278,6 +285,7 @@ export function PackageActions({ item, disabled = false }: PackageActionsProps) 
         {message ? (
           <p className="c-feedback-text c-dashboard-message" data-tone="error" role="alert">{renderedMessage}</p>
         ) : null}
+        {messageDetails ? <FailureDetails {...messageDetails} packageId={item.packageId} /> : null}
       </div>
       {rejection ? (
         <div className="c-workshop-notice c-dashboard-rejection" data-tone="error">
@@ -305,6 +313,7 @@ export function PackageActions({ item, disabled = false }: PackageActionsProps) 
                 {renderedDeleteError}
               </p>
             ) : null}
+            {deleteDetails ? <FailureDetails {...deleteDetails} packageId={item.packageId} /> : null}
           </WorkshopOverlayBody>
           <WorkshopOverlayFooter>
             <WorkshopModalClose asChild>

@@ -45,7 +45,8 @@ import {
   reorderEntries,
 } from '../../api/entries';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
-import { presentDraftSaveMessage } from '../../failures';
+import { presentDraftSaveMessage, workshopAuthoringFailureDetails } from '../../failures';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 import {
   useAutosave,
   useDraftCoordinator,
@@ -67,7 +68,7 @@ import {
 } from './TavernJsonImportDialog';
 
 
-type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
+type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en; operation: string }>
   | Readonly<{ messageKey: keyof typeof messages.en }>;
 
 type EntryType = DraftEntryV1['type'];
@@ -175,6 +176,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     messageKey: keyof typeof messages.en;
     parameters?: MessageParameters;
   }> | null>(null);
+  const messageDetails = message !== null && 'error' in message
+    ? workshopAuthoringFailureDetails(message.error, message.operation)
+    : null;
   const renderedNotice = notice ? translateCopy(notice.messageKey, notice.parameters) : null;
   const [creating, setCreating] = useState(false);
   const [closingRecursion, setClosingRecursion] = useState(false);
@@ -323,7 +327,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       }
     } catch (error) {
       if (requestSequence === entryRequestSequence.current) {
-        setMessage({ error, fallbackKey: "entryworkspace.theEntryCouldNotBeLoaded" });
+        setMessage({ error, fallbackKey: "entryworkspace.theEntryCouldNotBeLoaded", operation: 'read_draft_entry' });
       }
     } finally {
       if (requestSequence === entryRequestSequence.current) setLoading(false);
@@ -350,7 +354,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       setNewLabel('');
       if (createdId) await selectEntry(createdId);
     } catch (error) {
-      setMessage({ error, fallbackKey: "entryworkspace.theEntryCouldNotBeCreated" });
+      setMessage({ error, fallbackKey: "entryworkspace.theEntryCouldNotBeCreated", operation: 'create_draft_entry' });
     } finally {
       setCreating(false);
     }
@@ -438,7 +442,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       setSelected(null);
       replaceEntryUrlParam(null);
     } catch (error) {
-      setMessage({ error, fallbackKey: "assetstylesworkspace.returnToTheListAfterSavingCompletes" });
+      setMessage({ error, fallbackKey: "assetstylesworkspace.returnToTheListAfterSavingCompletes", operation: 'draft_save' });
     }
   }
 
@@ -457,7 +461,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         document.getElementById('entry-select-all')?.focus({ preventScroll: true });
       });
     } catch (error) {
-      setMessage({ error, fallbackKey: "entryworkspace.waitForSavingToCompleteBeforeSelectingMultipleEntries" });
+      setMessage({ error, fallbackKey: "entryworkspace.waitForSavingToCompleteBeforeSelectingMultipleEntries", operation: 'draft_save' });
     } finally {
       setBatchPending(null);
     }
@@ -504,7 +508,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         parameters: { value1: entryIds.length },
       });
     } catch (error) {
-      setMessage({ error, fallbackKey: "entryworkspace.theSelectedEntriesCouldNotBeDeleted" });
+      setMessage({ error, fallbackKey: "entryworkspace.theSelectedEntriesCouldNotBeDeleted", operation: 'delete_draft_entries' });
     } finally {
       setBatchDeleteOpen(false);
       setBatchPending(null);
@@ -528,7 +532,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
       );
       setNotice({ kind: 'recursion', messageKey: "entryworkspace.recursiveActivationHasBeenDisabledForAllEntries" });
     } catch (error) {
-      setMessage({ error, fallbackKey: "entryworkspace.entryRecursionCouldNotBeDisabled" });
+      setMessage({ error, fallbackKey: "entryworkspace.entryRecursionCouldNotBeDisabled", operation: 'disable_draft_entry_recursion' });
     } finally {
       setClosingRecursion(false);
     }
@@ -578,7 +582,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               label={operationError ? translateCopy("entryworkspace.entryActions") : notice?.kind === 'import' ? translateCopy("entryworkspace.importResults") : translateCopy("entryworkspace.entryActionResults")}
               message={operationError ?? renderedNotice ?? saveMessage}
               tone={operationError ? 'error' : entryListStale ? 'warning' : 'success'}
-            />
+            >
+              {renderedMessage && messageDetails ? <FailureDetails {...messageDetails} /> : null}
+            </FeedbackStatus>
             {!batchMode ? (
               <Button
                 type="button"
