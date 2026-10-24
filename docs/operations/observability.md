@@ -294,8 +294,9 @@ same reason, subject and evidence. The notice renders the reason and subject wit
 the preflight overlay's own messages, states that SillyTavern was not modified,
 and is retryable only when the rejection reflects release evidence or body state
 that a new check can load; other rejections direct the user to read the
-character again. Copied Tavern action reports add a `State outcome` line that
-follows the same facts as the displayed guidance. Regex identity evidence names the check, the
+character again. Copied Tavern action reports add an `Outcome` line that
+follows the same facts as the displayed guidance; a plan rejection is recorded
+with `outcome: not_submitted`. Regex identity evidence names the check, the
 Installation Ledger's recorded ID, the signed release's preferred ID, every
 captured candidate with its position and Workshop claims, and where else the
 recorded ID appears by scope, with omitted counts. It compares a single

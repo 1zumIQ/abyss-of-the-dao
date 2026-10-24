@@ -250,8 +250,6 @@ function formatWorkshopTavernApplyEvidence(input: unknown): string {
 /** Copyable failure facts plus the owner's structured evidence, when any. */
 export type WorkshopLocalPreviewFailureDetails = WorkshopFailureDetailsData & Readonly<{
   evidence?: WorkshopTavernApplyPlanFailureEvidenceV1;
-  /** The known Tavern state outcome, matching the displayed guidance. */
-  outcome?: WorkshopTavernStateOutcome;
 }>;
 
 /** One copied report: audited labels first, then the comparison evidence. */
@@ -259,9 +257,8 @@ export function formatWorkshopLocalPreviewFailureDetails(
   failures: readonly WorkshopLocalPreviewFailureDetails[],
 ): string {
   return failures
-    .map(({ evidence, outcome, ...details }) => [
+    .map(({ evidence, ...details }) => [
       formatWorkshopFailureDetails(details),
-      outcome === undefined ? '' : `State outcome: ${outcome}`,
       formatWorkshopTavernApplyEvidence(evidence),
     ].filter(Boolean).join('\n'))
     .filter(Boolean)
