@@ -203,7 +203,8 @@ function PublisherSecurityActionsForm({
             });
         return;
       case 'reconciling':
-        setMessage({ kind: 'error', text: outcome.message });
+        setMessage({ kind: 'error', text: outcome.message,
+          details: workshopMutationFailureDetails(outcome.error, 'administration_publisher') });
         return;
       case 'failed':
         setMessage({

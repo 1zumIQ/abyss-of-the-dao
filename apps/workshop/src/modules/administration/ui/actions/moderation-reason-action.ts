@@ -97,7 +97,8 @@ export function useModerationReasonAction({
       case 'reconciling':
         setOpen(false);
         showError(null);
-        setNotice({ message: outcome.message, tone: 'error' });
+        setNotice({ message: outcome.message, tone: 'error',
+          details: workshopMutationFailureDetails(outcome.error, 'administration_moderation') });
         return;
       case 'failed':
         showError(
