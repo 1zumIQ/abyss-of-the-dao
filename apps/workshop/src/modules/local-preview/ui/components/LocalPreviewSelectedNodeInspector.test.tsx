@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -187,6 +187,61 @@ describe('LocalPreviewSelectedNodeInspector', () => {
     );
 
     expect(loadNodeDetail.mock.calls[0]?.[1].signal.aborted).toBe(true);
+  });
+
+  it('keeps the latest selected node when an earlier detail request finishes late', async () => {
+    let resolveEarlierDetail!: (node: LocalPreviewInteractionNodeV1) => void;
+    const earlierDetail = new Promise<LocalPreviewInteractionNodeV1>((resolve) => {
+      resolveEarlierDetail = resolve;
+    });
+    const nextOwnerId = 'dlc:daoyuan.next_node';
+    const nextNodeId = `package:${nextOwnerId}`;
+    const nextNode: LocalPreviewInteractionNodeV1 = {
+      ...node(),
+      nodeId: nextNodeId,
+      ownerId: nextOwnerId,
+      label: { kind: 'named', name: 'Latest selected package' },
+    };
+    const currentGraph = graph();
+    const nextGraph: LocalPreviewGraphViewModelV1 = {
+      ...currentGraph,
+      nodes: currentGraph.nodes.map((item) => ({
+        ...item,
+        nodeId: nextNodeId,
+        ownerId: nextOwnerId,
+        label: nextNode.label,
+      })),
+    };
+    const loadNodeDetail = vi.fn(({ ownerId }: LocalPreviewNodeDetailRequestV1) => (
+      ownerId === OWNER_ID ? earlierDetail : Promise.resolve(nextNode)
+    ));
+    const { rerender } = render(
+      <LocalPreviewSelectedNodeInspector
+        {...inertProps}
+        graph={currentGraph}
+        loadNodeDetail={loadNodeDetail}
+        revision={4}
+        selectedNodeId={NODE_ID}
+      />,
+    );
+
+    rerender(
+      <LocalPreviewSelectedNodeInspector
+        {...inertProps}
+        graph={nextGraph}
+        loadNodeDetail={loadNodeDetail}
+        revision={4}
+        selectedNodeId={nextNodeId}
+      />,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Latest selected package' }))
+      .toBeInTheDocument();
+    await act(async () => resolveEarlierDetail(node()));
+    expect(screen.getByRole('heading', { name: 'Latest selected package' }))
+      .toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: '选择详情测试包' }))
+      .not.toBeInTheDocument();
   });
 
   it('waits for a mutation to finish before reloading the selected node', async () => {
