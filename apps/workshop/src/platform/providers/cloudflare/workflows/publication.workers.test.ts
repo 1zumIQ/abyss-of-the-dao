@@ -1,3 +1,4 @@
+import { WorkerEntrypoint } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -5,6 +6,7 @@ import {
   publicationWorkflowInputCodec,
 } from '@/modules/publication/domain';
 import {
+  WorkshopPublicationStepEntrypoint,
   WorkshopReleasePublicationWorkflow,
   type PublicationStepRequest,
   type PublicationStepResult,
@@ -121,6 +123,11 @@ it('executes the publication step sequence', async () => {
     expect(call.attempts).toBe(1);
     expect(call.delays).toEqual([]);
   }
+});
+
+it('exports the step entrypoint as a direct WorkerEntrypoint subclass', () => {
+  // Cloudflare's version upload does not see a subclass of the Sentry Proxy as an entrypoint.
+  expect(Object.getPrototypeOf(WorkshopPublicationStepEntrypoint)).toBe(WorkerEntrypoint);
 });
 
 it('runs every publication step attempt in its own step invocation', async () => {
