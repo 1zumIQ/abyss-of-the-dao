@@ -27,6 +27,8 @@ function requireSettled(
   >>,
   operation: 'execute_validation' | 'settle_validation',
   workflowRunId: string,
+  validationRunId: string,
+  attempt: number | undefined,
 ): ValidationExecutionWorkflowResultEnvelopeV1 {
   if (result.kind !== 'settled') {
     const error = new ValidationWorkflowRetryError(result.retryAfterSeconds * 1_000);
@@ -36,7 +38,10 @@ function requireSettled(
       subsystem: 'validation',
       operation: `retry_${operation}`,
       executionId: workflowRunId,
+      workItemId: validationRunId,
+      ...(attempt === undefined ? {} : { attempt }),
       retryable: true,
+      errorProjection: { kind: 'ValidationWorkflowRetry', reason: result.kind },
     });
     throw error;
   }
@@ -49,7 +54,11 @@ function requireSettled(
 function decodeInput(persistedInput: unknown) {
   const decoded = validationExecutionWorkflowInputCodec.safeDecode(persistedInput);
   if (!decoded.success) {
-    throw new ValidationWorkflowBoundaryError('Validation Workflow step input is invalid');
+    // The decoder issues name the rejected fields; the persisted value is not copied.
+    throw new ValidationWorkflowBoundaryError(
+      'Validation Workflow step input is invalid',
+      { cause: decoded.error },
+    );
   }
   return decoded.data.data;
 }
@@ -59,14 +68,17 @@ function runId(rawWorkflowRunId: string): string {
   if (!parsed.success) {
     throw new ValidationWorkflowBoundaryError(
       'Validation Workflow run identity is invalid',
+      { cause: parsed.error },
     );
   }
   return parsed.data;
 }
 
+/** `attempt` is the provider's 1-based step attempt; it only labels diagnostics. */
 export async function executeValidationRunOperation(
   persistedInput: unknown,
   rawWorkflowRunId: string,
+  attempt?: number,
 ): Promise<ValidationExecutionWorkflowResultEnvelopeV1> {
   const input = decodeInput(persistedInput);
   const workflowRunId = runId(rawWorkflowRunId);
@@ -74,15 +86,19 @@ export async function executeValidationRunOperation(
     await getWorkshopValidationWorkflowStepService().executeValidationAttempt(
       input.validationRunId,
       workflowRunId,
+      attempt,
     ),
     'execute_validation',
     workflowRunId,
+    input.validationRunId,
+    attempt,
   );
 }
 
 export async function settleValidationRunOperation(
   persistedInput: unknown,
   rawWorkflowRunId: string,
+  attempt?: number,
 ): Promise<ValidationExecutionWorkflowResultEnvelopeV1> {
   const input = decodeInput(persistedInput);
   const workflowRunId = runId(rawWorkflowRunId);
@@ -90,8 +106,11 @@ export async function settleValidationRunOperation(
     await getWorkshopValidationWorkflowStepService().settleValidationRun(
       input.validationRunId,
       workflowRunId,
+      attempt,
     ),
     'settle_validation',
     workflowRunId,
+    input.validationRunId,
+    attempt,
   );
 }
