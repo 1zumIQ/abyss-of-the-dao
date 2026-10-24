@@ -137,34 +137,43 @@ const checkCounterSchema = z.number().int().nonnegative().safe();
 const MAX_CHECK_DEPTH = 4;
 const MAX_CHECK_COUNTERS = 16;
 
+/** An own data property only: accessors on caught errors are never invoked. */
+function ownDataProperty(value: object, key: 'cause' | 'check'): unknown {
+  const descriptor: PropertyDescriptor | undefined = Object.getOwnPropertyDescriptor(value, key);
+  return descriptor !== undefined && 'value' in descriptor ? descriptor.value : undefined;
+}
+
 /**
  * The fixed reason and integer operands of a rejected Draft comparison, from the
  * error or its causes. Hash operands stay on the error for the exception record.
+ * A malformed error yields no projection rather than breaking the error boundary.
  */
 function projectAuthoringCheck(error: unknown): SanitizedWorkshopError | undefined {
-  let current = error;
-  for (let depth = 0; depth < MAX_CHECK_DEPTH && current instanceof Error; depth += 1) {
-    const descriptor: PropertyDescriptor | undefined = Object.getOwnPropertyDescriptor(current, 'check');
-    const parsed = authoringCheckSchema.safeParse(descriptor?.value);
-    if (parsed.success) {
-      const entries: [string, number][] = [];
-      for (const side of ['expected', 'observed'] as const) {
-        for (const [name, value] of Object.entries(parsed.data[side])) {
-          const counter = checkCounterSchema.safeParse(value);
-          if (counter.success) entries.push([`${side}_${name}`, counter.data]);
+  try {
+    let current = error;
+    for (let depth = 0; depth < MAX_CHECK_DEPTH && current instanceof Error; depth += 1) {
+      const parsed = authoringCheckSchema.safeParse(ownDataProperty(current, 'check'));
+      if (parsed.success) {
+        const entries: [string, number][] = [];
+        for (const side of ['expected', 'observed'] as const) {
+          for (const [name, value] of Object.entries(parsed.data[side])) {
+            const counter = checkCounterSchema.safeParse(value);
+            if (counter.success) entries.push([`${side}_${name}`, counter.data]);
+          }
         }
+        const counters: Record<string, number> = Object.fromEntries(
+          entries.slice(0, MAX_CHECK_COUNTERS),
+        );
+        return {
+          kind: 'WorkshopAuthoringCheck',
+          reason: parsed.data.reason,
+          ...(Object.keys(counters).length === 0 ? {} : { counters }),
+        };
       }
-      const counters: Record<string, number> = Object.fromEntries(
-        entries.slice(0, MAX_CHECK_COUNTERS),
-      );
-      return {
-        kind: 'WorkshopAuthoringCheck',
-        reason: parsed.data.reason,
-        ...(Object.keys(counters).length === 0 ? {} : { counters }),
-      };
+      current = ownDataProperty(current, 'cause');
     }
-    const cause: unknown = current.cause;
-    current = cause;
+  } catch {
+    // Hostile proxies or accessors inside a check must not replace the failure response.
   }
   return undefined;
 }
