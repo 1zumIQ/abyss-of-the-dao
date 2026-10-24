@@ -173,6 +173,9 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
       addListener: vi.fn(),
       removeListener: vi.fn(),
     })));
+    // The provider's theme script arrives in server HTML. React warns once when this
+    // client-only render creates it instead; any other console error still fails.
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     render(
       <ThemeProvider>
@@ -209,5 +212,8 @@ describe('WorkshopTavernConnectionBadgeSlot', () => {
       });
     });
     await screen.findByRole('button', { name: "Current theme: light" });
+    expect(consoleError.mock.calls.filter(([message]) => (
+      !String(message).startsWith('Encountered a script tag while rendering React component.')
+    ))).toEqual([]);
   });
 });

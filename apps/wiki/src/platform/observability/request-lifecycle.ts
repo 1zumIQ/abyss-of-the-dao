@@ -34,8 +34,10 @@ const REASONLESS_RENDER_ABORT = 'The render was aborted by the server without a 
 const RENDER_CONTENT_TYPE = /^\s*text\/(?:html|x-component)\b/iu;
 
 const lifecycles = new AsyncLocalStorage<Lifecycle>();
-// The runtime cancels the body outside any request's async context. The renderer
-// reports its abort synchronously inside that cancel call, so this identifies it.
+// The runtime cancels the body outside any request's async context. Flight reports
+// its abort synchronously inside that cancel call, so this identifies it. React 19.3
+// Fizz reports it from work scheduled by that call, which inherits the request's
+// context because the cancel runs inside it.
 let cancelingLifecycle: Lifecycle | undefined;
 
 function elapsed(lifecycle: Lifecycle): number {
@@ -62,7 +64,7 @@ function observeRenderBody(body: ReadableStream<Uint8Array>, lifecycle: Lifecycl
       const previous = cancelingLifecycle;
       cancelingLifecycle = lifecycle;
       try {
-        return reader.cancel(reason);
+        return lifecycles.run(lifecycle, () => reader.cancel(reason));
       } finally {
         cancelingLifecycle = previous;
       }
@@ -114,7 +116,7 @@ export function readWikiResponseLifecycle(): WikiResponseLifecycleFacts | undefi
  * the same messages raised outside that cancel, remains a render failure.
  */
 export function isDownstreamRenderCancellation(error: unknown): boolean {
-  const lifecycle = cancelingLifecycle;
+  const lifecycle = currentLifecycle();
   if (lifecycle?.cancellation === undefined) return false;
   const { reason } = lifecycle.cancellation;
   if (reason !== undefined) return error === reason;
