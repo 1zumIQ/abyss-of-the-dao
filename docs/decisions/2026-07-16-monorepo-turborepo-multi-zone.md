@@ -14,6 +14,8 @@
 >
 > Workshop platform amendment, 2026-10-20: [Retiring the Workshop Vercel target](./2026-10-20-retire-workshop-vercel-target.md) removes `dev:workshop:vercel` from the preserved command list; Workshop builds and develops only on Cloudflare.
 >
+> Capability-package amendment, 2026-10-24: [Capability packages and Domain consolidation](./2026-10-24-capability-packages-and-domain-consolidation.md) replaces section 6's two-consumer admission requirement with cohesive responsibility, explicit dependencies, and independent verification or development ownership. Single-app packages are allowed. The [capability-package specification](../architecture/capability-package-boundaries.md) defines target ownership; source locations recorded below are historical architecture context. Delivery, runtime isolation, and release boundaries remain in force.
+>
 > Platform amendment, 2026-08-14: The original Vercel branch rules, universal WDK integration, and shared session-secret setup are historical. Cloudflare Workers/vinext became the active line (`dev-cf` Preview, `main-cf` Production); at that date Preview Builds were connected, Production Builds/triggers were not yet configured, and Vercel Production no longer served official domains. Resolve current state from the stable specification and [Wiki migration](./2026-07-29-wiki-vinext-cloudflare.md), [Workshop migration](./2026-07-30-workshop-vinext-cloudflare.md), [Workers Builds](./2026-08-01-cloudflare-workers-builds-github.md), and [Check IP migration](./2026-08-04-check-ip-vinext-cloudflare.md).
 
 ## Context
@@ -54,7 +56,7 @@ User entrypoints, canonical metadata, and share URLs use the Wiki domain. Upstre
 
 ### 6. Extract genuinely shared packages
 
-Initial packages were Config, UI, Catalog, Catalog Data, and planned Search. Auth was to be extracted only when Workshop became a real server-auth consumer. Admission requires two actual independent delivery-unit consumers; do not mechanically package every module.
+Initial packages were Config, UI, Catalog, Catalog Data, and planned Search. Auth was to be extracted only when Workshop became a real server-auth consumer. The original admission rule required two actual independent delivery-unit consumers. The [2026-10-24 capability-package decision](./2026-10-24-capability-packages-and-domain-consolidation.md) replaces that threshold: a cohesive package may serve one app when it creates a concrete dependency, verification, or development-ownership boundary. Do not mechanically package every module.
 
 Config owns reusable TS/ESLint/PostCSS configuration plus the checked-in local development port topology (`packages/config/development-ports.ts`), which build/dev tooling consumes; it still does not own app Next/env/deployment/test composition. UI owns shadcn/Radix primitives, `cn()`, and shared tokens; apps own Tailwind detection, page variants, root/body styles, headers, and layout.
 
@@ -66,7 +68,7 @@ Catalog Data owns raw inputs, generators, committed outputs, and reading adapter
 
 Every workspace is private under `@daoyuan/*`. Imports cross exports only, never filesystem paths. Search has browser-safe `provider`, `ranking`, `query`, `query/pinyin`, `orama`, and `substring` entries, no root barrel/app source/domain DTOs.
 
-Catalog has explicit capability entries for versioning (registry/policy/normalization/core-version), Character/Lore domain/routes, Fortune, Embed protocols (messages, Tavern, `.dymod` contracts/inspector/projector/verifier), Search contracts/adapters, Terms domain/index/popover/Markdown/CSS, and Applause domain/contracts/periods/ranking/registry/protocol. Domain/routes/protocol do not import React, Next, Node, or UI. UI consumes its own domain and shared UI; interactive files declare `use client` individually. No mixed client/server root barrel.
+Catalog has explicit capability entries for versioning (registry/policy/normalization/core-version), Character/Lore domain/routes, Fortune, Embed protocols (messages, Tavern, `.dymod` contracts/inspector/projector/verifier), Search contracts/adapters, Terms domain/index/popover/Markdown/CSS, and Applause domain/contracts/periods/ranking/registry/protocol. Pure domain/routes/protocol entries do not import React, Next, Node, or UI. A capability package may contain separate runtime-specific entries without exposing their closure through those pure entries. UI consumes its own domain and shared UI; interactive files declare `use client` individually. No mixed client/server root barrel.
 
 Generated Catalog Data is private. Consumers use explicit `server`, `image-normalizer`, `artifacts`, `search-metadata`, `paths`, `term-summaries`, `workshop-card-manifests`, and `workshop-character-pools` exports.
 
@@ -78,7 +80,7 @@ Commit generated Catalog Data as auditable release facts. Local verification reb
 
 ### 9. Keep Scripts delivery separate from CDN release
 
-Scripts owns Widget runtime/custom elements/Tavern adapters/window injection, build entries, fixtures, performance tests, manifests, release, and publish logic. Shared Catalog domains/protocols/popovers remain in Catalog.
+Scripts currently contains Widget runtime/custom elements/Tavern adapters/window injection, build entries, fixtures, performance tests, manifests, release, and publish logic. Under the capability-package amendment, runtime implementations and their tests may belong to capability packages; configured entrypoints, final artifact assembly, manifests, release, and publish authority belong to Scripts. Target Content and runtime responsibilities are defined in the capability-package specification.
 
 Enabled Scripts deployments expose current-Git `/scripts/prod/latest/**` and `/scripts/preview/latest/**` fixture channels. In the historical Vercel line only the deployment's `VERCEL_ENV` channel embeds the Workshop key registry (`prod` Production; `preview` Preview/Development); the other uses empty trust roots and fails closed. Environment values never cross-read.
 
@@ -124,4 +126,4 @@ Multiple project/env/config/link sets, monorepo tracing/transpilation, explicit 
 
 ### Guardrails
 
-Apps never import one another's source; packages never import apps. Widget runtime stays out of shared Catalog. Domain/protocol do not import frameworks/data implementations. Preserve secure Cookies, disabled-zone direct-origin 404s, URLs/Redis/APIs/Widgets/visual behavior, and explicit CDN release authorization.
+Apps never import one another's source; packages never import apps. Widget Host runtime stays out of the game-content package and pure domain entries. Pure domain/protocol entries do not import frameworks/data implementations; runtime-specific capability entries remain explicit. Preserve secure Cookies, disabled-zone direct-origin 404s, URLs/Redis/APIs/Widgets/visual behavior, and explicit CDN release authorization.
