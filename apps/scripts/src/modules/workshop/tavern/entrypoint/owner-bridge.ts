@@ -505,6 +505,25 @@ async function readWorkshopWorldbookState(
   };
 }
 
+/**
+ * Rereads a Worldbook whose settings index entry this operation already proved.
+ * SillyTavern answers a missing file with `{ entries: {} }`, so content equal
+ * to any other value also proves that the file still exists; only a
+ * comparison with that placeholder reloads the settings index.
+ */
+async function rereadWorkshopWorldbook(
+  store: PersistedWorldbookStore,
+  worldbookName: string,
+  expected: unknown,
+): Promise<unknown> {
+  persistedWorldbookNameSchema.parse(worldbookName);
+  if (!sameHostValue(expected, { entries: {} })) {
+    return store.read(worldbookName);
+  }
+  const state = await readWorkshopWorldbookState(store, worldbookName);
+  return state.status === 'present' ? state.raw : undefined;
+}
+
 async function readWorkshopWorldbookSnapshot(
   sourceWindow: Window,
   store: PersistedWorldbookStore,
@@ -742,19 +761,17 @@ async function withDurableWorldbookConfirmation<T>(
       commitStarted = true;
     });
     const committedData = await committed;
-    let persistedState: WorkshopWorldbookState;
+    let persisted: unknown;
     try {
-      persistedState = await readWorkshopWorldbookState(store, worldbookName);
+      // Every caller checks this name in the settings index before committing.
+      persisted = await rereadWorkshopWorldbook(store, worldbookName, committedData);
     } catch (error) {
       throw new Error(
         'SillyTavern Worldbook persistence read failed',
         { cause: error },
       );
     }
-    if (
-      persistedState.status !== 'present'
-      || !sameHostValue(persistedState.raw, committedData)
-    ) {
+    if (!sameHostValue(persisted, committedData)) {
       throw new Error('SillyTavern Worldbook persistence mismatch');
     }
     return result;
@@ -810,25 +827,20 @@ function durableWorldbookWriter(
         }
       },
       async (beginCommit) => {
-        let state: WorkshopWorldbookState;
+        let unchanged: boolean;
         try {
-          state = await readWorkshopWorldbookState(
-            store,
-            worldbookName,
-          );
+          // A present precondition comes from this operation's
+          // readWorkshopWorldbookSnapshot, which proved the index entry.
+          unchanged = expectedRaw === null
+            ? (await readWorkshopWorldbookState(store, worldbookName)).status === 'absent'
+            : sameHostValue(
+              await rereadWorkshopWorldbook(store, worldbookName, expectedRaw),
+              expectedRaw,
+            );
         } catch (cause) {
           throwMutationNotSubmitted(cause);
         }
-        if (
-          (expectedRaw === null && state.status !== 'absent')
-          || (
-            expectedRaw !== null
-            && (
-              state.status !== 'present'
-              || !sameHostValue(state.raw, expectedRaw)
-            )
-          )
-        ) {
+        if (!unchanged) {
           throwMutationConflict('Workshop Worldbook target changed');
         }
         beginCommit();
