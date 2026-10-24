@@ -3,13 +3,30 @@ import {
   openingDirectoryBridgeMessageSchemaV1,
   openingDirectoryHttpErrorCodec,
   type OpeningDirectoryErrorCode,
+  type OpeningDirectoryErrorEvidence,
 } from '@daoyuan/catalog/opening/bridge';
 import { OPENING_DIRECTORY_MAX_BYTES } from '@daoyuan/catalog/opening/directory';
+import { z } from 'zod';
 
 export class OpeningDirectoryBridgeError extends Error {
-  constructor(readonly code: OpeningDirectoryErrorCode, options?: ErrorOptions) {
+  constructor(
+    readonly code: OpeningDirectoryErrorCode,
+    readonly evidence: OpeningDirectoryErrorEvidence = { reason: 'response-body' },
+    options?: ErrorOptions,
+  ) {
     super(code, options); this.name = 'OpeningDirectoryBridgeError';
   }
+}
+
+// The server's correlation header; only a valid UUID crosses to the parent.
+function failureIdOf(headers: Headers): string | undefined {
+  const parsed = z.uuid().safeParse(headers.get('X-Workshop-Failure-Id'));
+  return parsed.success ? parsed.data : undefined;
+}
+
+function retryAfterSeconds(headers: Headers): number | undefined {
+  const value = headers.get('retry-after');
+  return value !== null && /^\d{1,5}$/u.test(value) ? Math.min(Number(value), 86_400) : undefined;
 }
 
 async function readUtf8Response(response: Response, maximumBytes: number): Promise<string> {
@@ -55,7 +72,12 @@ export async function fetchOpeningDirectory(signal: AbortSignal, fetcher: typeof
       const decoded = openingDirectoryHttpErrorCodec.safeDecodeJson(await readUtf8Response(response, 4096));
       if (decoded.success) code = decoded.data.data.code;
     } catch { /* A proxy response may have no bounded JSON error body. */ }
-    throw new OpeningDirectoryBridgeError(code);
+    const failureId = failureIdOf(response.headers);
+    const retryAfter = retryAfterSeconds(response.headers);
+    throw new OpeningDirectoryBridgeError(code, {
+      reason: 'http-status', httpStatus: response.status,
+      ...(failureId ? { failureId } : {}), ...(retryAfter === undefined ? {} : { retryAfterSeconds: retryAfter }),
+    });
   }
   if (!response.headers.get('content-type')?.toLowerCase().startsWith('application/json')) {
     throw new OpeningDirectoryBridgeError('invalid-directory');
@@ -98,18 +120,18 @@ export function installOpeningDirectoryBridge(
         encodeOpeningDirectoryBridgeMessage(data), origin.origin,
       );
     };
-    if (accessError) { respond({ type: 'error', nonce, requestId, code: accessError }); return; }
+    if (accessError) { respond({ type: 'error', nonce, requestId, code: accessError, reason: 'access-gate' }); return; }
     timeout = setTimeout(() => {
       requestController.abort();
-      respond({ type: 'error', nonce, requestId, code: 'unavailable' });
+      respond({ type: 'error', nonce, requestId, code: 'unavailable', reason: 'timeout' });
       if (activeKey === key) activeKey = null;
     }, 35_000);
     void load(signal).then((directoryBytes) => {
       respond({ type: 'result', nonce, requestId, directoryBytes });
     }).catch((error: unknown) => {
-      const code = error instanceof OpeningDirectoryBridgeError ? error.code : 'unavailable';
-      respond({ type: 'error', nonce, requestId, code });
-
+      // Only fixed codes and correlation cross to the parent; the error itself stays here.
+      if (error instanceof OpeningDirectoryBridgeError) respond({ type: 'error', nonce, requestId, code: error.code, ...error.evidence });
+      else respond({ type: 'error', nonce, requestId, code: 'unavailable', reason: 'transport' });
     }).finally(() => {
       if (activeKey === key && timeout !== undefined) clearTimeout(timeout);
     });

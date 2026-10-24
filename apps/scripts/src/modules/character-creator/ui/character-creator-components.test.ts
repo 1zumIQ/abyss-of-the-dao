@@ -11,6 +11,8 @@ import CharacterCreatorApp from './CharacterCreatorApp.vue';
 import type { CharacterCreatorHost } from '../host/character-creator-host';
 import { createOpeningDraft, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
 import type { OpeningDirectoryClientState } from '../directory/client';
+import { creatorFailureOf } from '../diagnostics';
+import { OpeningStorageError } from '../persistence/chat-draft';
 
 const cleanup: (() => void)[] = [];
 beforeEach(() => changeCreatorLocale('zh'));
@@ -310,4 +312,52 @@ describe('character creator secondary preset pages', () => {
     expect((view.getByRole('textbox', { name: '姓名' }) as HTMLInputElement).value).toBe('重新载入的人物');
   });
 
+});
+
+describe('character creator failure diagnostics', () => {
+  function unreadable() {
+    const cause = new SyntaxError('Unexpected token n in JSON');
+    return creatorFailureOf(new OpeningStorageError('corrupt', 'This chat draft is corrupt. Export its original content before explicitly resetting it.', { cause }),
+      'The operation did not complete. Retry.', { operation: 'load-draft', outcome: 'draft-unchanged', subject: { coreVersion: '5.3.0' } });
+  }
+  it('shows the outcome and copyable diagnostics beside a localized failure', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    cleanup.push(() => { Reflect.deleteProperty(navigator, 'clipboard'); });
+    const failure = unreadable();
+    const view = renderCreator(undefined, directory, { initialError: failure });
+    expect(view.getByText('草稿已损坏，请先导出备份再重置。')).toBeTruthy();
+    expect(view.getByText('草稿未被修改。')).toBeTruthy();
+    await clickAndRender(view.getByText('诊断详情'));
+    const details = view.getByLabelText('诊断详情');
+    expect(details.textContent).toContain('reason: storage.corrupt');
+    expect(details.textContent).toContain('cause.1: SyntaxError: Unexpected token n in JSON');
+    await clickAndRender(view.getByRole('button', { name: '复制诊断信息' }));
+    await Promise.resolve();
+    expect(writeText).toHaveBeenCalledWith(failure.diagnostic);
+    expect(view.getByText('诊断信息已复制。')).toBeTruthy();
+  });
+  it('offers an explicit reload after an unconfirmed draft write', async () => {
+    changeCreatorLocale('en');
+    const failure = creatorFailureOf(new OpeningStorageError('unconfirmed', 'The browser did not confirm that the draft was saved. Export a backup before retrying.'),
+      'The draft is not saved. Export a backup.', { operation: 'save-draft', outcome: 'draft-unconfirmed' });
+    const restored = createOpeningDraft(); restored.protagonist.name = '已保存';
+    const reloadDraft = vi.fn(() => ({ values: restored, step: 0, pending: null }));
+    const view = renderCreator(undefined, directory, { initialError: failure, reloadDraft });
+    await clickAndRender(view.getByRole('button', { name: 'Reload draft' }));
+    expect(reloadDraft).toHaveBeenCalledOnce();
+    expect(view.queryByRole('button', { name: 'Reload draft' })).toBeNull();
+    expect((view.getByRole('textbox', { name: /^Name/ }) as HTMLInputElement).value).toBe('已保存');
+  });
+  it('keeps the diagnostics selectable when copying is blocked', async () => {
+    changeCreatorLocale('en');
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async () => { throw new DOMException('Denied', 'NotAllowedError'); } } });
+    cleanup.push(() => { Reflect.deleteProperty(navigator, 'clipboard'); });
+    const view = renderCreator(undefined, directory, { initialError: unreadable() });
+    await clickAndRender(view.getByText('Diagnostic details'));
+    await clickAndRender(view.getByRole('button', { name: 'Copy diagnostics' }));
+    await Promise.resolve(); await nextTick();
+    expect(view.getByText('Copying is unavailable. Select the text to copy it.')).toBeTruthy();
+    expect(view.getByLabelText('Diagnostic details').textContent).toContain('operation: load-draft');
+  });
 });
