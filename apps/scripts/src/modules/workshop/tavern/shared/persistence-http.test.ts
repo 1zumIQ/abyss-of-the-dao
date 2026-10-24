@@ -19,4 +19,15 @@ describe('Tavern persistence diagnostics', () => {
     });
     if (reason === 'host-http-error') expect(error).toMatchObject({ providerStatus: 403 });
   });
+
+  it('reports a cancelled body read as a cancelled request rather than invalid JSON', async () => {
+    const cancellation = new AbortController();
+    const source = { fetch: async (): Promise<unknown> => ({ ok: true, json: async (): Promise<unknown> => {
+      cancellation.abort(new Error('wait expired'));
+      throw new DOMException('The operation was aborted.', 'AbortError');
+    } }) } as unknown as Window;
+    await expect(postTavernJson(
+      source, { getRequestHeaders: () => ({}) }, '/api/settings/get', {}, cancellation.signal,
+    )).rejects.toMatchObject({ reason: 'host-request-failed', message: 'SillyTavern request was cancelled' });
+  });
 });

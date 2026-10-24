@@ -93,8 +93,25 @@ type TavernEventRemoveListener = (
 ) => unknown;
 
 type PersistedWorldbookStore = Readonly<{
-  listNames(): Promise<readonly string[]>;
-  read(worldbookName: string): Promise<unknown>;
+  listNames(signal?: AbortSignal): Promise<readonly string[]>;
+  read(worldbookName: string, signal?: AbortSignal): Promise<unknown>;
+}>;
+
+type PersistedSettingsReader = (signal?: AbortSignal) => Promise<unknown>;
+
+type PersistedCharacterReader = (
+  sourceWindow: Window,
+  context: SillyTavernContext,
+  avatar: string,
+  signal?: AbortSignal,
+) => Promise<unknown>;
+
+/** An owned persistence read that the consumers of one capture scope share. */
+type SharedRead<T> = Readonly<{
+  /** Rejects this consumer when its signal aborts, without waiting for the request. */
+  consume(signal?: AbortSignal): Promise<T>;
+  abort(reason: unknown): void;
+  readonly abandoned: boolean;
 }>;
 
 type TavernSettingsWriter = () => Promise<void>;
@@ -473,17 +490,98 @@ function subscribeTavernEvent(
   });
 }
 
+/**
+ * Read options are optional so historical adapters keep calling without them.
+ * The wait signal can belong to another bundle's realm, so check its shape.
+ */
+function readOptionalSignal(options: unknown): AbortSignal | undefined {
+  if (!isRecord(options) || options.signal === undefined) return undefined;
+  const signal = options.signal;
+  if (
+    !isRecord(signal)
+    || typeof signal.aborted !== 'boolean'
+    || typeof signal.addEventListener !== 'function'
+    || typeof signal.removeEventListener !== 'function'
+  ) {
+    throw new TypeError('Workshop read signal is invalid');
+  }
+  return signal as unknown as AbortSignal;
+}
+
+/** Older browsers lack `AbortSignal.reason`; keep a consumer's own Error when present. */
+function readAbortReason(signal: AbortSignal): Error {
+  const reason: unknown = signal.reason;
+  return isRecord(reason) && typeof reason.message === 'string'
+    ? reason as unknown as Error
+    : new TypeError('Workshop read was cancelled');
+}
+
+/**
+ * A consumer that passes a signal holds a lease until its wait ends. The request
+ * is aborted only when its last lease ends before it settles, or when the scope
+ * closes. A consumer without a signal holds its lease until settlement. Aborting
+ * stops client transfer and parsing; it does not prove that SillyTavern stopped
+ * work its handler had already started.
+ */
+function createSharedRead<T>(
+  start: (signal: AbortSignal) => Promise<T>,
+): SharedRead<T> {
+  const controller = new AbortController();
+  let leases = 0;
+  let settled = false;
+  const response = (async () => start(controller.signal))();
+  response.then(() => { settled = true; }, () => { settled = true; });
+  const abort = (reason: unknown) => {
+    if (!settled && !controller.signal.aborted) controller.abort(reason);
+  };
+  return Object.freeze({
+    get abandoned() { return controller.signal.aborted; },
+    abort,
+    consume: async (signal?: AbortSignal): Promise<T> => {
+      if (signal === undefined) {
+        leases += 1;
+        return response;
+      }
+      if (signal.aborted) throw readAbortReason(signal);
+      leases += 1;
+      let release!: () => boolean;
+      const cancelled = new Promise<never>((_resolve, reject) => {
+        let active = true;
+        const onAbort = () => {
+          if (!release()) return;
+          if (leases === 0) abort(signal.reason);
+          reject(readAbortReason(signal));
+        };
+        release = () => {
+          if (!active) return false;
+          active = false;
+          leases -= 1;
+          signal.removeEventListener('abort', onAbort);
+          return true;
+        };
+        signal.addEventListener('abort', onAbort);
+      });
+      try {
+        return await Promise.race([response, cancelled]);
+      } finally {
+        release();
+      }
+    },
+  });
+}
+
 function createPersistedWorldbookStore(
   sourceWindow: Window,
-  readSettings = () => readPersistedTavernSettings(sourceWindow),
+  readSettings: PersistedSettingsReader = (signal) => readPersistedTavernSettings(sourceWindow, signal),
 ): PersistedWorldbookStore {
   return Object.freeze({
-    listNames: async () => decodePersistedWorldbookNames(await readSettings()),
-    read: (worldbookName: string) => postTavernJson(
+    listNames: async (signal?: AbortSignal) => decodePersistedWorldbookNames(await readSettings(signal)),
+    read: (worldbookName: string, signal?: AbortSignal) => postTavernJson(
       sourceWindow,
       getSillyTavernContext(sourceWindow),
       '/api/worldinfo/get',
       { name: worldbookName },
+      signal,
     ),
   });
 }
@@ -491,9 +589,10 @@ function createPersistedWorldbookStore(
 async function readWorkshopWorldbookState(
   store: PersistedWorldbookStore,
   worldbookName: string,
+  signal?: AbortSignal,
 ): Promise<WorkshopWorldbookState> {
   persistedWorldbookNameSchema.parse(worldbookName);
-  const names = await store.listNames();
+  const names = await store.listNames(signal);
   const matches = names.filter((name) => name === worldbookName).length;
   if (matches === 0) return { status: 'absent' };
   if (matches > 1) {
@@ -501,7 +600,7 @@ async function readWorkshopWorldbookState(
   }
   return {
     status: 'present',
-    raw: await store.read(worldbookName),
+    raw: await store.read(worldbookName, signal),
   };
 }
 
@@ -509,6 +608,7 @@ async function readWorkshopWorldbookSnapshot(
   sourceWindow: Window,
   store: PersistedWorldbookStore,
   worldbookName: unknown,
+  signal?: AbortSignal,
 ): Promise<WorkshopWorldbookSnapshot> {
   if (typeof worldbookName !== 'string') {
     throw new TypeError('Workshop Worldbook name is invalid');
@@ -516,6 +616,7 @@ async function readWorkshopWorldbookSnapshot(
   const state = await readWorkshopWorldbookState(
     store,
     worldbookName,
+    signal,
   );
   if (state.status === 'absent') {
     return Object.freeze({ status: 'absent' });
@@ -534,20 +635,25 @@ async function readWorkshopWorldbookSnapshot(
 function createWorkshopReadBridge(
   sourceWindow: Window,
   store: PersistedWorldbookStore,
-  readCharacter = readPersistedCharacter,
-  readSettings = () => readPersistedTavernSettings(sourceWindow),
+  readCharacter: PersistedCharacterReader = readPersistedCharacter,
+  readSettings: PersistedSettingsReader = (signal) => readPersistedTavernSettings(sourceWindow, signal),
 ) {
   return Object.freeze({
-    getCharWorldbookNames: (character: unknown) => {
+    getCharWorldbookNames: (character: unknown, options?: unknown) => {
       if (character !== 'current') {
         throw new TypeError('Workshop character binding target is invalid');
       }
-      return captureWorkshopCharacterBindings(sourceWindow, readCharacter, readSettings);
+      return captureWorkshopCharacterBindings(
+        sourceWindow,
+        readCharacter,
+        readSettings,
+        readOptionalSignal(options),
+      );
     },
-    getWorldbookNames: () => store.listNames(),
+    getWorldbookNames: (options?: unknown) => store.listNames(readOptionalSignal(options)),
     getWorldbook: async (name: unknown, options?: unknown) => {
       if (typeof name !== 'string') throw new TypeError('Workshop Worldbook name is invalid');
-      const state = await readWorkshopWorldbookState(store, name);
+      const state = await readWorkshopWorldbookState(store, name, readOptionalSignal(options));
       if (state.status !== 'present') {
         throw new WorkshopTavernHostError('worldbook-missing', 'SillyTavern Worldbook data is unavailable');
       }
@@ -557,42 +663,65 @@ function createWorkshopReadBridge(
         isRecord(options) && options.scope === 'ownership',
       );
     },
-    readWorkshopWorldbookSnapshot: (name: unknown) => (
-      readWorkshopWorldbookSnapshot(sourceWindow, store, name)
+    readWorkshopWorldbookSnapshot: (name: unknown, options?: unknown) => (
+      readWorkshopWorldbookSnapshot(sourceWindow, store, name, readOptionalSignal(options))
     ),
-    captureWorkshopCharacterRegexes: () => (
-      captureWorkshopCharacterRegexes(sourceWindow, readCharacter)
+    captureWorkshopCharacterRegexes: (options?: unknown) => (
+      captureWorkshopCharacterRegexes(sourceWindow, readCharacter, readOptionalSignal(options))
     ),
   });
 }
 
-/** Each capture owns these promises; mutations never receive this store. */
+/**
+ * Each capture owns these requests; mutations never receive this store. A
+ * failed request stays failed for the scope, while a request abandoned by all
+ * of its consumers is restarted for a later consumer. `close` ends the scope
+ * and aborts whatever is still pending.
+ */
 function createWorkshopReadScope(sourceWindow: Window) {
-  let settings: ReturnType<typeof readPersistedTavernSettings> | undefined;
-  const readSettings = () => settings ??= readPersistedTavernSettings(sourceWindow);
-  let character: Readonly<{ avatar: string; response: Promise<unknown> }> | undefined;
-  const readCharacter: typeof readPersistedCharacter = (source, context, avatar) => {
-    if (character !== undefined && character.avatar !== avatar) {
+  const reads = new Map<string, SharedRead<unknown>>();
+  let closed = false;
+  const share = <T>(
+    key: string,
+    start: (signal: AbortSignal) => Promise<T>,
+    signal?: AbortSignal,
+  ): Promise<T> => {
+    if (closed) return Promise.reject(new TypeError('Workshop read scope is closed'));
+    if (signal?.aborted === true) return Promise.reject(readAbortReason(signal));
+    let read = reads.get(key) as SharedRead<T> | undefined;
+    if (read === undefined || read.abandoned) {
+      read = createSharedRead(start);
+      reads.set(key, read as SharedRead<unknown>);
+    }
+    return read.consume(signal);
+  };
+  const readSettings: PersistedSettingsReader = (signal) => share(
+    'settings',
+    (owned) => readPersistedTavernSettings(sourceWindow, owned),
+    signal,
+  );
+  let characterAvatar: string | undefined;
+  const readCharacter: PersistedCharacterReader = (source, context, avatar, signal) => {
+    if (characterAvatar !== undefined && characterAvatar !== avatar) {
       return Promise.reject(new WorkshopTavernHostError('character-changed', 'SillyTavern character changed while reading'));
     }
-    character ??= { avatar, response: readPersistedCharacter(source, context, avatar) };
-    return character.response;
+    characterAvatar = avatar;
+    return share('character', (owned) => readPersistedCharacter(source, context, avatar, owned), signal);
   };
   const freshStore = createPersistedWorldbookStore(sourceWindow, readSettings);
-  let names: Promise<readonly string[]> | undefined;
-  const worldbooks = new Map<string, Promise<unknown>>();
   const store: PersistedWorldbookStore = {
-    listNames: () => names ??= freshStore.listNames(),
-    read: (name) => {
-      let response = worldbooks.get(name);
-      if (response === undefined) {
-        response = freshStore.read(name);
-        worldbooks.set(name, response);
-      }
-      return response;
-    },
+    listNames: (signal) => share('names', (owned) => freshStore.listNames(owned), signal),
+    read: (name, signal) => share(`worldbook:${name}`, (owned) => freshStore.read(name, owned), signal),
   };
-  return createWorkshopReadBridge(sourceWindow, store, readCharacter, readSettings);
+  return Object.freeze({
+    ...createWorkshopReadBridge(sourceWindow, store, readCharacter, readSettings),
+    close: () => {
+      if (closed) return;
+      closed = true;
+      const reason = new TypeError('Workshop read scope closed');
+      for (const read of reads.values()) read.abort(reason);
+    },
+  });
 }
 
 function projectPersistedWorldbookEntry(
@@ -846,7 +975,8 @@ function durableWorldbookWriter(
 
 async function captureWorkshopCharacterRegexes(
   sourceWindow: Window,
-  readCharacter = readPersistedCharacter,
+  readCharacter: PersistedCharacterReader = readPersistedCharacter,
+  signal?: AbortSignal,
 ): Promise<CharacterRegexCapture> {
   const initial = getCurrentCharacterRegexState(
     sourceWindow,
@@ -855,6 +985,7 @@ async function captureWorkshopCharacterRegexes(
     sourceWindow,
     initial.context,
     initial.avatar,
+    signal,
   ));
   const final = getCurrentCharacterRegexState(sourceWindow);
   if (
@@ -1012,12 +1143,14 @@ async function readPersistedCharacter(
   sourceWindow: Window,
   context: SillyTavernContext,
   avatar: string,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   return postTavernJson(
     sourceWindow,
     context,
     '/api/characters/get',
     { avatar_url: avatar },
+    signal,
   );
 }
 
@@ -1221,12 +1354,14 @@ function decodePersistedWorldbookNames(input: unknown): readonly string[] {
 
 async function readPersistedTavernSettings(
   sourceWindow: Window,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   return postTavernJson(
     sourceWindow,
     getSillyTavernContext(sourceWindow),
     '/api/settings/get',
     {},
+    signal,
   );
 }
 
@@ -1284,8 +1419,9 @@ function readCurrentCharacterBindings(
 
 async function captureWorkshopCharacterBindings(
   sourceWindow: Window,
-  readCharacter = readPersistedCharacter,
-  readSettings = () => readPersistedTavernSettings(sourceWindow),
+  readCharacter: PersistedCharacterReader = readPersistedCharacter,
+  readSettings: PersistedSettingsReader = (signal) => readPersistedTavernSettings(sourceWindow, signal),
+  signal?: AbortSignal,
 ): Promise<CharacterWorldbookBindings> {
   const initialCharacter = getCurrentCharacterRegexState(sourceWindow);
   const initialBindings = readCurrentCharacterBindings(sourceWindow);
@@ -1294,8 +1430,9 @@ async function captureWorkshopCharacterBindings(
       sourceWindow,
       initialCharacter.context,
       initialCharacter.avatar,
+      signal,
     ),
-    readSettings(),
+    readSettings(signal),
   ]);
   const finalCharacter = getCurrentCharacterRegexState(sourceWindow);
   const finalBindings = readCurrentCharacterBindings(sourceWindow);

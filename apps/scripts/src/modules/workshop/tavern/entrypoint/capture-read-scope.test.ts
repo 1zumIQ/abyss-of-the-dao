@@ -17,6 +17,27 @@ import { createWorkshopTavernControlEntry } from '../domain/durable-state';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { persistedWorldbookEntry } from './__fixtures__/worldbook-entry';
 
+/** Settles like a real fetch: an aborted request rejects with the abort reason. */
+async function untilSettledOrAborted(
+  pending: Promise<void> | undefined,
+  signal: AbortSignal | undefined,
+): Promise<void> {
+  if (pending === undefined || signal === undefined) return pending;
+  if (signal.aborted) throw signal.reason as Error;
+  let onAbort!: () => void;
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => reject(signal.reason as Error);
+    signal.addEventListener('abort', onAbort);
+  });
+  try {
+    await Promise.race([pending, aborted]);
+  } finally {
+    signal.removeEventListener('abort', onAbort);
+  }
+}
+
+const never = () => new Promise<void>(() => undefined);
+
 function createTavern(fixtureOptions: Readonly<{
   beforeResponse?: (pathname: string, body: Record<string, unknown>) => Promise<void>;
   presetApiAvailable?: boolean;
@@ -78,13 +99,14 @@ function createTavern(fixtureOptions: Readonly<{
   editor.id = 'character_json_data';
   editor.value = memory.characters[1].json_data;
   document.body.replaceChildren(editor);
-  const requests: { pathname: string; body: Record<string, unknown> }[] = [];
+  const requests: { pathname: string; body: Record<string, unknown>; signal?: AbortSignal }[] = [];
   const writes: string[] = [];
   const source = {
     document,
-    fetch: async (pathname: string, options: { body: string }) => {
+    fetch: async (pathname: string, options: { body: string; signal?: AbortSignal }) => {
       const body = JSON.parse(options.body) as Record<string, unknown>;
-      requests.push({ pathname, body });
+      const { signal } = options;
+      requests.push({ pathname, body, ...(signal === undefined ? {} : { signal }) });
       if (state.failedPath === pathname) return { ok: false };
       let payload: unknown;
       if (pathname === '/api/settings/get') {
@@ -105,7 +127,7 @@ function createTavern(fixtureOptions: Readonly<{
         throw new Error(`Unexpected request: ${pathname}`);
       }
       const response = structuredClone(payload);
-      await fixtureOptions.beforeResponse?.(pathname, body);
+      await untilSettledOrAborted(fixtureOptions.beforeResponse?.(pathname, body), signal);
       return { ok: true, json: async () => response };
     },
     eventOn: () => undefined,
@@ -136,6 +158,9 @@ function createTavern(fixtureOptions: Readonly<{
       request.pathname === `/api/${pathname}/get`
       && (name === undefined || request.body.name === name)
     )).length,
+    signals: (pathname: string) => requests
+      .filter((request) => request.pathname === `/api/${pathname}/get`)
+      .map((request) => request.signal),
   };
 }
 
@@ -842,5 +867,171 @@ describe('Workshop Tavern capture read scope', () => {
       expect(tavern.count('worldinfo', 'First')).toBe(round);
       expect(tavern.count('worldinfo', 'Second')).toBe(0);
     }
+  });
+});
+
+describe('Workshop Tavern capture read cancellation', () => {
+  type ReadScope = Readonly<Record<string, (...args: unknown[]) => Promise<unknown>>> & Readonly<{
+    close(): void;
+  }>;
+  const openScope = (bridge: Readonly<Record<string, unknown>>) => (
+    (bridge.createWorkshopReadScope as () => ReadScope)()
+  );
+
+  it('cancels an expired read and lets an explicit retry start one bounded replacement', async () => {
+    vi.useFakeTimers();
+    try {
+      let hold = true;
+      const tavern = createTavern({ beforeResponse: async (pathname) => {
+        if (pathname === '/api/characters/get' && hold) await never();
+      } });
+      const expired = tavern.adapter.createReadScope().scanOwnership();
+      const outcome = expired.catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(await outcome).toMatchObject({
+        diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'host-operation-timeout' },
+      });
+      // Only the expired bindings consumer needed the character response.
+      expect(tavern.signals('characters').map((signal) => signal?.aborted)).toEqual([true]);
+      expect(tavern.signals('settings').map((signal) => signal?.aborted)).toEqual([false]);
+
+      hold = false;
+      const retry = tavern.adapter.createReadScope();
+      await expect(retry.scanOwnership()).resolves.toMatchObject({
+        bindings: { primary: 'First', additional: ['First', 'Second'] },
+      });
+      retry.close();
+      expect(tavern.signals('characters').map((signal) => signal?.aborted)).toEqual([true, false]);
+      expect(tavern.count('settings')).toBe(2);
+      expect(tavern.writes).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps a shared request while another consumer of the same scope still waits', async () => {
+    let releaseSettings!: () => void;
+    const settingsReady = new Promise<void>((resolve) => { releaseSettings = resolve; });
+    const tavern = createTavern({ beforeResponse: async (pathname) => {
+      if (pathname === '/api/characters/get') await never();
+      if (pathname === '/api/settings/get') await settingsReady;
+    } });
+    const scope = openScope(tavern.bridge);
+    const bindingsWait = new AbortController();
+    const namesWait = new AbortController();
+    const bindings = scope.getCharWorldbookNames!('current', { signal: bindingsWait.signal });
+    const names = scope.getWorldbookNames!({ signal: namesWait.signal });
+    const repeatedNames = scope.getWorldbookNames!();
+    await vi.waitFor(() => expect(tavern.count('characters')).toBe(1));
+
+    bindingsWait.abort(new Error('bindings wait expired'));
+    await expect(bindings).rejects.toThrow('bindings wait expired');
+    expect(tavern.signals('characters')[0]?.aborted).toBe(true);
+    expect(tavern.signals('settings')[0]?.aborted).toBe(false);
+
+    namesWait.abort(new Error('names wait expired'));
+    await expect(names).rejects.toThrow('names wait expired');
+    // A historical consumer without a signal keeps the request until it settles.
+    expect(tavern.signals('settings')[0]?.aborted).toBe(false);
+    releaseSettings();
+    await expect(repeatedNames).resolves.toEqual(['First', 'Second']);
+    expect(tavern.count('settings')).toBe(1);
+  });
+
+  it('aborts a request when its last waiting consumer leaves', async () => {
+    const tavern = createTavern({ beforeResponse: async (pathname) => {
+      if (pathname === '/api/settings/get') await never();
+    } });
+    const scope = openScope(tavern.bridge);
+    const waits = [new AbortController(), new AbortController()];
+    const reads = waits.map(({ signal }) => scope.getWorldbookNames!({ signal }));
+    await vi.waitFor(() => expect(tavern.count('settings')).toBe(1));
+    waits[0]!.abort(new Error('first'));
+    expect(tavern.signals('settings')[0]?.aborted).toBe(false);
+    waits[1]!.abort(new Error('second'));
+    await expect(Promise.allSettled(reads)).resolves.toEqual([
+      { status: 'rejected', reason: expect.objectContaining({ message: 'first' }) },
+      { status: 'rejected', reason: expect.objectContaining({ message: 'second' }) },
+    ]);
+    expect(tavern.signals('settings')[0]?.aborted).toBe(true);
+
+    // A later consumer of the same scope gets its own request, not the abandoned one.
+    const later = scope.getWorldbookNames!({ signal: new AbortController().signal });
+    await vi.waitFor(() => expect(tavern.count('settings')).toBe(2));
+    scope.close();
+    await expect(later).rejects.toBeInstanceOf(Error);
+    expect(tavern.signals('settings').map((signal) => signal?.aborted)).toEqual([true, true]);
+    await expect(scope.getWorldbookNames!()).rejects.toThrow('Workshop read scope is closed');
+  });
+
+  it('aborts a cancelled capture without waiting for its deadline', async () => {
+    const tavern = createTavern({ beforeResponse: async (pathname, body) => {
+      if (pathname === '/api/worldinfo/get' && body.name === 'First') await never();
+    } });
+    const channelId = 'channel_0123456789';
+    const sessionNonce = 'session_0123456789';
+    let nextId = 0;
+    const controller = new WorkshopTavernController({
+      adapter: tavern.adapter,
+      artifactVerifier: { verify: async () => { throw new Error('Capture does not verify artifacts'); } },
+      channelId,
+      sessionNonce,
+      releaseId: 'local-test',
+      generation: 1,
+      createOpaqueId: () => `opaque_${String(++nextId).padStart(8, '0')}`,
+      createInstallationId: () => '123e4567-e89b-42d3-a456-426614174000',
+    });
+    const emitted: WorkshopTavernHostMessage[] = [];
+    const message = { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId, sessionNonce } as const;
+    const capture = controller.handle({ ...message, type: 'capture-snapshot', actionId: 'action_capture_0001' },
+      (event) => { emitted.push(event); });
+    await vi.waitFor(() => expect(tavern.count('worldinfo', 'First')).toBe(1));
+    await controller.handle({ ...message, type: 'cancel', actionId: 'action_cancel_0001' },
+      (event) => { emitted.push(event); });
+    await capture;
+
+    expect(tavern.signals('worldinfo').every((signal) => signal?.aborted)).toBe(true);
+    expect(emitted.map((event) => [event.type, event.actionId])).toEqual([
+      ['failure', 'action_cancel_0001'],
+      ['failure', 'action_capture_0001'],
+    ]);
+    expect(emitted).toMatchObject([{ code: 'cancelled' }, { code: 'cancelled' }]);
+    expect(tavern.writes).toEqual([]);
+  });
+
+  it('supports a released read scope that ignores signals and cannot close', async () => {
+    const tavern = createTavern();
+    const adapter = createSillyTavernWorkshopAdapter({
+      ...tavern.bridge,
+      createWorkshopReadScope: () => {
+        const scope = openScope(tavern.bridge);
+        return Object.fromEntries(Object.entries(scope)
+          .filter(([name]) => name !== 'close')
+          .map(([name, read]) => [name, (first?: unknown) => read(first)]));
+      },
+    });
+    const reader = adapter.createReadScope();
+    expect((await reader.scanOwnership()).bindings.additional).toEqual(['First', 'Second']);
+    expect((await reader.readWorldbook('First')).entries[0]).toMatchObject({ content: 'First content' });
+    reader.close();
+    // Without consumer signals or close, owned requests run to completion.
+    expect(tavern.requests.some((request) => request.signal?.aborted)).toBe(false);
+  });
+
+  it('never gives a mutation read a cancellation signal', async () => {
+    const tavern = createTavern();
+    const reader = tavern.adapter.createReadScope();
+    const expected = await reader.readWorldbook('First');
+    reader.close();
+    const captureRequests = tavern.requests.length;
+    tavern.state.worldbooks.get('First')!.hostOnly.revision = 2;
+
+    await expect(tavern.adapter.replaceWorldbook('First', expected, expected.entries))
+      .rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
+    const mutationRequests = tavern.requests.slice(captureRequests);
+    expect(mutationRequests.length).toBeGreaterThan(0);
+    expect(mutationRequests.every((request) => request.signal === undefined)).toBe(true);
+    expect(tavern.requests.slice(0, captureRequests).every((request) => request.signal !== undefined)).toBe(true);
   });
 });
