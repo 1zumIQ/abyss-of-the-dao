@@ -644,6 +644,33 @@ describe('Notification center', () => {
     await waitFor(() => expect(screen.getByRole('radio', { name: 'Forest' })).toHaveProperty('checked', false));
   });
 
+  it('does not claim saved choices when the poll cannot be reread after a lost vote', async () => {
+    const item = details();
+    let offline = false;
+    const fetcher = vi.fn((url: string) => {
+      if (url.endsWith('/read')) return Promise.resolve(json(notificationDetailsCodec.encode({ ...item, unread: false })));
+      if (url.endsWith('/vote')) return Promise.reject(new TypeError('Failed to fetch'));
+      if (offline && url === `/api/notifications/${item.id}`) return Promise.reject(new TypeError('Failed to fetch'));
+      return Promise.resolve(json(snapshot(url, item)));
+    });
+    vi.stubGlobal('fetch', fetcher);
+    render(<Center />);
+    await connectFeeds();
+    await openDetail();
+    fireEvent.click(screen.getByRole('radio', { name: 'Forest' }));
+    offline = true;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Submit vote' }));
+
+    expect(await screen.findByText(/could not be reloaded to check it/u)).toBeTruthy();
+    expect(screen.queryByText(/now shows your saved choices/u)).toBeNull();
+    offline = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Reload poll' }));
+
+    expect(await screen.findByText(/now shows your saved choices/u)).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Forest' })).toHaveProperty('checked', false));
+  });
+
   it('requires a new user submission after stale content and keeps Markdown scripts inert', async () => {
     let item = details({ body: 'Notification body stays visible\n\n[Unsafe](javascript:alert(1))\n\n<script>Hidden script</script>' });
     const votes: number[] = [];
