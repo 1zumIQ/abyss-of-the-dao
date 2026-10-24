@@ -32,10 +32,10 @@ function entranceState(): string | null {
 }
 
 function runBootstrap(component = <AppEntranceBootstrap />): void {
-  const { container, unmount } = render(component);
-  const source = container.querySelector('script')?.textContent ?? '';
-  unmount();
-  // React never executes inline scripts it inserts; the browser parser does, before first paint.
+  // The script arrives in server markup; the browser parser executes it before first paint.
+  const markup = document.createElement('template');
+  markup.innerHTML = renderToStaticMarkup(component);
+  const source = markup.content.querySelector('script')?.textContent ?? '';
   new Function(source)();
 }
 

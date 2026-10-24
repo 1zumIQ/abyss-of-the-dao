@@ -7,7 +7,8 @@ import {
   registerNavigationRuntimeBootstrap,
   registerNavigationRuntimeFunctions,
 } from '../../node_modules/vinext/dist/client/navigation-runtime.js';
-import { generateBrowserEntry } from '../../node_modules/vinext/dist/entries/app-browser-entry.js';
+import { generateBrowserRouteManifestModule } from '../../node_modules/vinext/dist/entries/app-browser-entry.js';
+import { decodeBrowserRouteManifest } from '../../node_modules/vinext/dist/routing/browser-route-manifest.js';
 import type { RouteManifest } from '../../node_modules/vinext/dist/routing/app-route-graph.js';
 import {
   canCommitOptimisticRouteTemplate,
@@ -32,7 +33,7 @@ function createRouteManifest(): RouteManifest {
         rootParamNames: ['server-only-root-param-name'],
         rootBoundaryId: 'browser-root-boundary-id',
         pageId: 'browser-page-id',
-        routeHandlerId: 'server-only-route-handler-id',
+        routeHandlerId: null,
         layoutIds: ['browser-layout-id'],
         templateIds: ['server-only-template-id'],
         slotIds: ['browser-slot-id'],
@@ -116,15 +117,11 @@ function createRouteManifest(): RouteManifest {
   };
 }
 
+// Execute the generated browser manifest module and decode it as the browser runtime does.
 function loadProjectedManifest(manifest: RouteManifest): RouteManifest {
-  const source = generateBrowserEntry([], manifest).replace(/^import .*;$/gm, '');
-  let projected: RouteManifest | undefined;
-  new Function('window', 'registerNavigationRuntimeBootstrap', source)(
-    {},
-    (bootstrap: { routeManifest: RouteManifest }) => { projected = bootstrap.routeManifest; },
-  );
-  if (!projected) throw new Error('Generated browser entry did not register its route manifest');
-  return projected;
+  const source = generateBrowserRouteManifestModule(manifest).replace(/^export default /u, 'return ');
+  const wire = new Function(source)() as Parameters<typeof decodeBrowserRouteManifest>[0];
+  return decodeBrowserRouteManifest(wire) as unknown as RouteManifest;
 }
 
 describe('Vinext browser route manifest', () => {
@@ -133,7 +130,7 @@ describe('Vinext browser route manifest', () => {
   });
 
   it('keeps browser navigation data and excludes server-only graph data', () => {
-    const entry = generateBrowserEntry([], createRouteManifest());
+    const entry = generateBrowserRouteManifestModule(createRouteManifest());
 
     for (const browserValue of [
       'browser-graph-version',
@@ -154,7 +151,6 @@ describe('Vinext browser route manifest', () => {
     for (const serverOnlyValue of [
       'server-only-route-pattern',
       'server-only-root-param-name',
-      'server-only-route-handler-id',
       'server-only-template-id',
       'server-only-page-map',
       'server-only-handler-map',

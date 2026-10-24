@@ -91,6 +91,8 @@ export default defineDaoyuanVitestConfig({
           pool: 'forks',
           environment: 'jsdom',
           include: browserTests,
+          // Vinext's optimistic router reads import.meta.env, which only Vite-transformed modules define.
+          server: { deps: { inline: [/vinext\/dist\/server\/app-optimistic-routing\.js$/u] } },
         },
       },
     ],
