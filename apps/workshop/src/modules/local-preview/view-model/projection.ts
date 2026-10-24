@@ -34,7 +34,10 @@ import {
   createLocalPreviewDiagnosticOverlayViewModelV1,
   type LocalPreviewDiagnosticEvidenceV1,
 } from './diagnostic-overlay';
-import { presentLocalPreviewTavernApplyRejection } from './diagnostic-subjects';
+import {
+  presentLocalPreviewTavernApplyEvidence,
+  presentLocalPreviewTavernApplyRejection,
+} from './diagnostic-subjects';
 import {
   createLocalPreviewGraphViewModelV1,
   type LocalPreviewGraphViewModelV1,
@@ -697,6 +700,7 @@ function assembleProjection(
         checkDetails: {
           [tavernApplyRejection.code]: [
             presentLocalPreviewTavernApplyRejection(tavernApplyRejection.rejection),
+            ...presentLocalPreviewTavernApplyEvidence(tavernApplyRejection.rejection.evidence),
           ],
         },
       }),

@@ -318,6 +318,8 @@ export function localPreviewDiagnosticDetailText(
         version: value(detail.version),
         range: value(detail.versionRange),
       });
+    case 'tavern-apply-evidence':
+      return tavernApplyEvidenceText(detail.fact, t);
     case 'tavern-apply-rejection':
       return t('diagnostic.detail.tavernApplyRejection', {
         reason: t(`diagnostic.detail.tavernApplyReason.${detail.reason}`),
@@ -330,6 +332,52 @@ export function localPreviewDiagnosticDetailText(
               packageId: detail.packageId,
               entryId: detail.entryId,
             }),
+      });
+  }
+}
+
+function tavernApplyEvidenceText(
+  fact: Extract<LocalPreviewDiagnosticDetailV1, { kind: 'tavern-apply-evidence' }>['fact'],
+  t: LocalPreviewGraphTranslator,
+): string {
+  const list = (values: readonly string[], omittedCount: number) => {
+    const joined = values.length === 0
+      ? t('diagnostic.detail.tavernApplyEvidence.none')
+      : values.join(t('diagnostic.detail.tavernApplyEvidence.listSeparator'));
+    return omittedCount === 0
+      ? joined
+      : t('diagnostic.detail.tavernApplyEvidence.more', { list: joined, count: omittedCount });
+  };
+  const id = (value: string | null) => value ?? t('diagnostic.detail.tavernApplyEvidence.notRecorded');
+  switch (fact.type) {
+    case 'ledger-regex':
+      return t('diagnostic.detail.tavernApplyEvidence.ledgerRegex', {
+        recorded: id(fact.recordedId),
+        signed: id(fact.signedId),
+      });
+    case 'observed-regex':
+      return t('diagnostic.detail.tavernApplyEvidence.observedRegex', {
+        ids: list(fact.ids.map((value) => value ?? t('diagnostic.detail.unreadable')), fact.omittedCount),
+      });
+    case 'entry-count':
+      return t('diagnostic.detail.tavernApplyEvidence.entryCount', { expected: fact.expected, observed: fact.observed });
+    case 'entries':
+      return t(`diagnostic.detail.tavernApplyEvidence.entries.${fact.difference}`, {
+        ids: list(fact.ids, fact.omittedCount),
+      });
+    case 'kind':
+      return t('diagnostic.detail.tavernApplyEvidence.kind', {
+        entries: list(fact.entries.map((entry) => t('diagnostic.detail.tavernApplyEvidence.kindEntry', {
+          entryId: entry.entryId,
+          expected: t(`diagnostic.detail.tavernApplyEvidence.entryKind.${entry.expectedKind}`),
+          observed: t(`diagnostic.detail.tavernApplyEvidence.entryKind.${entry.observedKind}`),
+        })), fact.omittedCount),
+      });
+    case 'order':
+      return t('diagnostic.detail.tavernApplyEvidence.order');
+    case 'unavailable':
+      return t('diagnostic.detail.tavernApplyEvidence.unavailable', {
+        inputs: list(fact.inputs.map((input) => t(`diagnostic.detail.tavernApplyEvidence.input.${input}`)), 0),
       });
   }
 }

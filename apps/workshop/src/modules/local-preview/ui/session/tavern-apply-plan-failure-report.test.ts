@@ -151,6 +151,24 @@ describe('Tavern apply-plan rejection through the serialized browser Sentry tran
     ]) expect(copied).toContain(line);
   });
 
+  it('delivers and copies the same omission when the evidence failed its schema', async () => {
+    const evidenceOmission = {
+      reason: 'schema-invalid' as const,
+      kind: 'entry-inventory' as const,
+      issueCount: 1,
+      paths: ['unexpectedEntryIds'],
+    };
+    const { copied } = await reportAndCopy(new WorkshopTavernApplyPlanError(
+      'plan-invalid',
+      'installed-inventory-mismatch',
+      { subject: { packageId: subject.packageId, entryId: null }, evidenceOmission },
+    ));
+
+    const [event] = outgoingEvents();
+    expect(event?.contexts?.WorkshopTavernApplyPlanError).toMatchObject({ evidence: null, evidenceOmission });
+    expect(copied).toContain('Evidence: entry-inventory omitted (schema-invalid, 1 issue at unexpectedEntryIds)');
+  });
+
   it('keeps the same local diagnostics when remote reporting is off', async () => {
     writeErrorReportingPreference(false);
     const { failureId, copied } = await reportAndCopy(workerRejection());
