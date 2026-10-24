@@ -39,6 +39,7 @@ import {
 import { presentWorkshopAuthoringFailure } from '../api/request';
 import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 import { workshopAuthoringFailureDetails } from '../failures';
+import type { WorkshopFailureDetailsData } from '@/platform/observability/support';
 import { useOpenCreatedDraft } from '../open-created-draft';
 import { draftEditorPath } from '../routes';
 import {
@@ -49,7 +50,7 @@ import {
 import { formatAbsoluteTime, formatRelativeTime } from './format';
 
 type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en; operation: string }>
-  | Readonly<{ messageKey: keyof typeof messages.en }>;
+  | Readonly<{ messageKey: keyof typeof messages.en; details?: WorkshopFailureDetailsData }>;
 
 type PendingAction = 'next_version' | 'revise' | 'delete' | null;
 
@@ -111,9 +112,9 @@ export function PackageActions({ item, disabled = false }: PackageActionsProps) 
     : 'messageKey' in deleteError
       ? translateCopy(deleteError.messageKey)
       : presentWorkshopAuthoringFailure(deleteError.error, translateCopy(deleteError.fallbackKey), locale);
-  const failureDetails = (failure: FailureMessage | null) => failure !== null && 'error' in failure
-    ? workshopAuthoringFailureDetails(failure.error, failure.operation)
-    : null;
+  const failureDetails = (failure: FailureMessage | null) => failure === null ? null
+    : 'error' in failure ? workshopAuthoringFailureDetails(failure.error, failure.operation)
+      : failure.details ?? null;
   const messageDetails = failureDetails(message);
   const deleteDetails = failureDetails(deleteError);
   const [copied, setCopied] = useState(false);
@@ -177,7 +178,11 @@ export function PackageActions({ item, disabled = false }: PackageActionsProps) 
           .map((key) => mutate(key)),
       ));
       if (!refreshed) {
-        setMessage({ messageKey: "dashboardpackageactions.theDraftWasDeletedButTheWorkListCould" });
+        // The deletion committed; only the list refresh failed.
+        setMessage({
+          messageKey: "dashboardpackageactions.theDraftWasDeletedButTheWorkListCould",
+          details: { operation: 'delete_unpublished_package', stage: 'refresh', outcome: 'committed' },
+        });
       }
       setPending(null);
     } catch (error) {
