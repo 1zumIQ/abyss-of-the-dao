@@ -104,7 +104,7 @@ describe('ReleaseModerationAction', () => {
     expect(screen.getByRole('heading', { name: `Withdraw ${targetLabel}` })).toBeVisible();
 
     submit();
-    await screen.findByText('结果未知');
+    await screen.findByText('The network connection failed and the outcome is unconfirmed. Retry with the same content.');
     submit();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 

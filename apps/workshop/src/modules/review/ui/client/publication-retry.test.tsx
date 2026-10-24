@@ -115,7 +115,7 @@ describe('PublicationRetry command outcome', () => {
     renderRetry();
 
     confirmRetry();
-    await screen.findByText('The outcome is not yet confirmed');
+    await screen.findByText('The network connection failed and the outcome is unconfirmed. Retry with the same content.');
     confirmRetry();
     expect(await screen.findByRole('button', { name: 'Publication retry scheduled' }))
       .toBeDisabled();
