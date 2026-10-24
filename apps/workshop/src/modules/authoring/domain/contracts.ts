@@ -139,13 +139,29 @@ export const workshopAuthoringErrorCodeSchema = z.enum([
 
 export type WorkshopAuthoringErrorCode = z.infer<typeof workshopAuthoringErrorCodeSchema>;
 
+/** A comparison operand: revisions, byte counts, item counts or content hashes, never content. */
+export type WorkshopAuthoringCheckOperand = string | number | null;
+
+/**
+ * The failed comparison behind a rejection: a fixed reason plus the operands it
+ * compared. An operand the check did not read is absent rather than `null`.
+ */
+export type WorkshopAuthoringCheck = Readonly<{
+  reason: string;
+  expected: Readonly<Record<string, WorkshopAuthoringCheckOperand>>;
+  observed: Readonly<Record<string, WorkshopAuthoringCheckOperand>>;
+}>;
+
 export class WorkshopAuthoringError extends Error {
+  readonly check: WorkshopAuthoringCheck | undefined;
+
   constructor(
     readonly code: WorkshopAuthoringErrorCode,
     message: string,
-    options?: ErrorOptions,
+    options?: ErrorOptions & Readonly<{ check?: WorkshopAuthoringCheck }>,
   ) {
     super(message, options);
     this.name = 'WorkshopAuthoringError';
+    this.check = options?.check;
   }
 }
