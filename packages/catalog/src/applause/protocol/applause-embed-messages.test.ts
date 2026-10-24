@@ -128,6 +128,10 @@ describe('applause embed messages', () => {
         type: 'error',
         payload: { code: 'action-error', message: '点赞失败' },
       }),
+      createApplauseEmbedMessage(owner, {
+        type: 'error',
+        payload: { code: 'applause-unconfirmed', message: 'Applause could not be confirmed', retryable: false },
+      }),
     ];
 
     for (const message of messages) {

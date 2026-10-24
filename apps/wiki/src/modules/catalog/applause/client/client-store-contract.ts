@@ -65,7 +65,7 @@ export type ApplauseRankingSnapshot = {
 export type ApplauseNotice = {
   id: number;
   message: string;
-  messageKey?: 'applauseTooFast' | 'dailyApplauseExhausted' | 'characterDailyApplauseExhausted' | 'weeklyRankingsFailed' | 'rankingsFailed' | 'applauseFailed';
+  messageKey?: 'applauseTooFast' | 'dailyApplauseExhausted' | 'characterDailyApplauseExhausted' | 'weeklyRankingsFailed' | 'rankingsFailed' | 'applauseFailed' | 'applauseUnconfirmed';
 };
 
 export type ApplauseGlobalSnapshot = {

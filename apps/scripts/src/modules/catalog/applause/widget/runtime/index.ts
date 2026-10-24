@@ -379,7 +379,8 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
         'action',
         message.payload.code,
         message.payload.message,
-        true,
+        // Older iframes do not say; their relayed errors keep the previous default.
+        message.payload.retryable ?? true,
       );
     }
   };
