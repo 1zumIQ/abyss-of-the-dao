@@ -222,8 +222,18 @@
   transform: scale(0.9);
 }
 
+/* Icon options fill the track, which clips them, so in mobile layouts and the mobile menu the track
+   grows until its content box reaches the touch target floor. The indicator keeps its own height,
+   matching the text pill's mobile control height. */
+@media (max-width: 40rem) {
+  .c-icon-segment {
+    --sort-control-height: calc(var(--touch-target-min-size) + (var(--sort-control-border-width) * 2));
+    --sort-control-indicator-height: var(--control-block-size-mobile);
+  }
+}
+
 .c-mobile-menu__custom .c-icon-segment {
-  --sort-control-height: 2.5rem;
+  --sort-control-height: calc(var(--touch-target-min-size) + (var(--sort-control-border-width) * 2));
   --sort-control-indicator-height: 2rem;
   --sort-control-indicator-width: max(2rem, calc((100% / var(--sort-control-count)) - 0.5rem));
   width: 100%;

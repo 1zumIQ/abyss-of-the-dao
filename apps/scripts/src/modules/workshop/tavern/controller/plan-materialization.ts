@@ -41,6 +41,8 @@ import {
 } from '../domain';
 
 import {
+  differingRegexFields,
+  observedRegexEvidence,
   targetMaterializationFailure,
   isControlEntry,
   entryKey,
@@ -340,12 +342,26 @@ export function materializeApplySource(
                 evidence.get(selectedReleaseKey),
               )
             : recorded;
+          const ledgerEntry = installed.entries.find(({ entryId }) => entryId === entry.entryId);
+          const recordedRegexId = ledgerEntry?.kind === 'regex' ? ledgerEntry.regexId : null;
+          const sourceEvidence = (
+            check: 'ledger-recorded-regex-id' | 'source-regex-switch' | 'source-regex-unclaimed',
+          ) => ({
+            kind: 'regex-identity' as const,
+            check,
+            scope: 'character' as const,
+            recordedRegexId,
+            comparedRegexId: regex?.id ?? null,
+            ...observedRegexEvidence(capture.state.regexes, [recordedRegexId, regex?.id ?? null]),
+            plannedEnabled: entry.enabled,
+          });
           if (regex === null && recorded === undefined) {
             targetMaterializationFailure(
               'regexes',
               'source-regex-ledger-id-absent',
               'Plan source Regex is absent at its captured ledger ID',
               { packageId: pkg.release.packageId, entryId: entry.entryId },
+              sourceEvidence('ledger-recorded-regex-id'),
             );
           }
           if (
@@ -358,6 +374,9 @@ export function materializeApplySource(
               'source-regex-ledger-mismatch',
               'Plan source Regex does not match the captured ledger',
               { packageId: pkg.release.packageId, entryId: entry.entryId },
+              sourceEvidence(regex !== null && claimedRegexIds.has(regex.id)
+                ? 'source-regex-unclaimed'
+                : regex === null ? 'ledger-recorded-regex-id' : 'source-regex-switch'),
             );
           }
           claimedRegexIds.add(regex.id);
@@ -446,6 +465,17 @@ export function materializeApplySource(
             'source-marker-regex-mismatch',
             'Plan source marker Regex is not exact',
             { packageId: pkg.release.packageId, entryId: entry.entryId },
+            {
+              kind: 'regex-identity',
+              check: current === undefined
+                ? 'signed-marker-content'
+                : claimedRegexIds.has(current.id) ? 'source-regex-unclaimed' : 'source-regex-switch',
+              scope: 'character',
+              recordedRegexId: null,
+              comparedRegexId: current?.id ?? null,
+              ...observedRegexEvidence(capture.state.regexes, [current?.id ?? null]),
+              plannedEnabled: entry.enabled,
+            },
           );
         }
         claimedRegexIds.add(current.id);
@@ -669,6 +699,14 @@ export function materializeApplyTarget(
             'preserved-regex-ledger-mismatch',
             'Preserved target Regex is not the captured ledger Regex',
             { packageId: pkg.release.packageId, entryId: entry.entryId },
+            {
+              kind: 'regex-identity',
+              check: 'ledger-recorded-regex-id',
+              scope: 'character',
+              recordedRegexId,
+              comparedRegexId: current?.id ?? null,
+              ...observedRegexEvidence(capture.state.regexes, [recordedRegexId, current?.id ?? null]),
+            },
           );
         }
         if (signed !== undefined && signed.kind !== 'regex') {
@@ -832,6 +870,14 @@ export function materializeApplyTarget(
         'target-regex-id-duplicate',
         'Target Regex identity is duplicated',
         { packageId: target.identity.packageId, entryId: target.identity.entryId },
+        {
+          kind: 'regex-identity',
+          check: 'unique-target-regex-id',
+          scope: 'character',
+          recordedRegexId: null,
+          comparedRegexId: target.regex.id,
+          ...observedRegexEvidence(capture.state.regexes, [target.regex.id]),
+        },
       );
     }
     desiredRegexIds.add(target.regex.id);
@@ -850,6 +896,18 @@ export function materializeApplyTarget(
         'target-regex-local-collision',
         'Target Regex collides with local content',
         { packageId: target.identity.packageId, entryId: target.identity.entryId },
+        {
+          kind: 'regex-identity',
+          check: 'target-regex-local-collision',
+          scope: 'character',
+          recordedRegexId: null,
+          comparedRegexId: target.regex.id,
+          ...observedRegexEvidence(capture.state.regexes, [target.regex.id]),
+          // Which fields of the one occupant differ from the Regex the plan expected there.
+          ...(collisions.length === 1 && target.expected !== null
+            ? { differingFields: differingRegexFields(collisions[0]!, target.expected) }
+            : {}),
+        },
       );
     }
   }

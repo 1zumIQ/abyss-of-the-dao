@@ -50,6 +50,8 @@ export function ReleaseModerationAction({
   const {
     changeOpen,
     error,
+    errorDetails,
+    reasonInvalid,
     notice,
     open,
     pending,
@@ -119,6 +121,8 @@ export function ReleaseModerationAction({
         confirmVariant={action === 'yank' ? 'destructive' : 'default'}
         description={translateCopy("releasemoderationaction.thisActionChangesOnlyWhetherThisVersionIsPublic")}
         error={error}
+        errorDetails={errorDetails}
+        reasonInvalid={reasonInvalid}
         onOpenChange={changeOpen}
         onSubmit={(event) => { void submit(event); }}
         open={open}

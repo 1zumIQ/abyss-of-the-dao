@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
+import { boundedWorkshopTavernEvidenceId } from '@/modules/local-preview/domain/tavern-apply-rejection';
+import { formatWorkshopLocalPreviewFailureDetails } from '@/modules/local-preview/client/tavern-diagnostics';
+import { workshopPreviewUiFailureDetails } from './failure-details';
 
 import {
   WorkshopTavernApplyPlanError,
@@ -116,6 +119,17 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
     expect(result.report?.projection.code).toBe(
       'WORKSHOP_TAVERN_APPLY_PLAN_BUILTIN_REGEX_CHANGE_INVALID',
     );
+  });
+
+  it('keeps a truncated long package ID in the copied report', () => {
+    const packageId = boundedWorkshopTavernEvidenceId(`mod:pub_v1_${'a'.repeat(240)}.long`);
+    const result = classifyWorkshopPreviewFailure(new WorkshopTavernApplyPlanError(
+      'plan-invalid', 'package-body-state-unavailable', { subject: { packageId, entryId: null } },
+    ));
+
+    expect(packageId).toHaveLength(128);
+    expect(formatWorkshopLocalPreviewFailureDetails([workshopPreviewUiFailureDetails(result.ui!.error)]))
+      .toContain(`Package：${packageId}`);
   });
 
   it('reports a distinct code for each concrete package plan rejection', () => {

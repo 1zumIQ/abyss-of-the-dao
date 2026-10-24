@@ -1,4 +1,8 @@
-import type { LocalPreviewTavernApplyRejectionV1 } from '@/modules/local-preview/domain/tavern-apply-rejection';
+import {
+  boundedWorkshopTavernEvidenceId,
+  workshopTavernApplyPlanFailureEvidenceSchemaV1,
+  type LocalPreviewTavernApplyRejectionV1,
+} from '@/modules/local-preview/domain/tavern-apply-rejection';
 import type { LocalPreviewProjectionV1 } from '@/modules/local-preview/view-model';
 import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
 
@@ -9,6 +13,7 @@ import {
   WorkshopTavernApplyPlanFailure,
   type WorkshopTavernApplySourceInputV1,
 } from './tavern-apply-plan';
+import { workshopTavernUnavailableInputEvidence } from './tavern-apply-evidence';
 import type {
   WorkshopTavernApplyWorkerRequestV1,
   WorkshopTavernApplyWorkerResponseV2,
@@ -129,20 +134,46 @@ export function respondToTavernApplyRequest(
       });
     }
     return Object.freeze({
-      response: {
-        source: request.source,
-        type: 'error',
-        requestId: request.requestId,
-        sessionRevision: request.sessionRevision,
-        code: 'plan-invalid',
-        ...(error instanceof Error ? { exception: error } : {}),
-        reason: error instanceof WorkshopTavernApplyPlanFailure
-          ? error.reason
-          : 'plan-contract-invalid',
-      },
+      response: workshopTavernApplyPlanErrorResponse(request, error),
       transfer: [],
     });
   }
+}
+
+/**
+ * The plan-invalid reply for one rejected request. The rejected subject and
+ * evidence are explicit fields: structured clone keeps only the exception's
+ * name, message, stack and cause.
+ */
+export function workshopTavernApplyPlanErrorResponse(
+  request: WorkshopTavernApplyWorkerRequestV1,
+  error: unknown,
+): Extract<WorkshopTavernApplyWorkerResponseV2, { type: 'error' }> {
+  const rejection = workshopTavernApplyPlanRejectionV1(error);
+  const evidence = workshopTavernApplyPlanFailureEvidenceSchemaV1.safeParse(
+    rejection.evidence,
+  );
+  return {
+    source: request.source,
+    type: 'error',
+    requestId: request.requestId,
+    sessionRevision: request.sessionRevision,
+    code: 'plan-invalid',
+    ...(error instanceof Error ? { exception: error } : {}),
+    reason: rejection.reason,
+    ...(rejection.packageId === null
+      ? {}
+      : {
+          subject: {
+            packageId: boundedWorkshopTavernEvidenceId(rejection.packageId),
+            entryId: rejection.entryId === null
+              ? null
+              : boundedWorkshopTavernEvidenceId(rejection.entryId),
+          },
+        }),
+    // Evidence the reply schema would refuse is withheld, not the reply.
+    ...(evidence.success ? { evidence: evidence.data } : {}),
+  };
 }
 
 /** The Worker state a Tavern apply preflight reads, at projection time. */
@@ -175,10 +206,19 @@ export class WorkshopTavernApplyPreflight {
       || recognition === null
     ) {
       this.#sourceReadinessMemo = null;
+      const evidence = workshopTavernUnavailableInputEvidence(
+        snapshot?.format === 'workshop-tavern-snapshot' ? snapshot : null,
+        [
+          ...(registry === null ? ['registry-snapshot' as const] : []),
+          ...(snapshot?.format === 'workshop-tavern-snapshot' ? [] : ['tavern-snapshot' as const]),
+          ...(recognition === null ? ['installation-recognition' as const] : []),
+        ],
+      );
       return Object.freeze({
         reason: 'source-evidence-unavailable',
         packageId: null,
         entryId: null,
+        ...(evidence === undefined ? {} : { evidence }),
       });
     }
     const index = registry.index.current;

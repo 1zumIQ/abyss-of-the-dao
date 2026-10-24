@@ -1,7 +1,10 @@
 import 'server-only';
 
 import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
-import type { SavedAuthoringDraft } from '@/modules/authoring/domain/contracts';
+import type {
+  SavedAuthoringDraft,
+  WorkshopAuthoringCheck,
+} from '@/modules/authoring/domain/contracts';
 import { requireWorkshopAuthoringChangedSliceSizes } from '@/modules/authoring/domain/section-size';
 import {
   assetIdSchema,
@@ -58,6 +61,7 @@ import {
   inArray,
   isNull,
 } from 'drizzle-orm';
+import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 import type {
   AuthoringDraftIdentityDelta,
@@ -144,9 +148,33 @@ type DraftProposalFactory<Result> = (
   context: DraftProposalContext,
 ) => Awaitable<PersistenceFailure | DraftUpdateProposal<Result>>;
 
-const failure = (code: PersistenceFailure['code'], cause?: unknown): PersistenceFailure => ({
-  ok: false, code, ...(cause === undefined ? {} : { cause }),
+const failure = (
+  code: PersistenceFailure['code'],
+  cause?: unknown,
+  check?: WorkshopAuthoringCheck,
+): PersistenceFailure => ({
+  ok: false,
+  code,
+  ...(cause === undefined ? {} : { cause }),
+  ...(check === undefined ? {} : { check }),
 });
+
+const check = (
+  reason: string,
+  expected: WorkshopAuthoringCheck['expected'],
+  observed: WorkshopAuthoringCheck['observed'],
+): WorkshopAuthoringCheck => Object.freeze({ reason, expected, observed });
+
+/** An internal invariant failure that keeps its compared counts, never the IDs. */
+function identityDeltaMismatch(
+  message: string,
+  declared: Readonly<{ created: number; deleted: number }>,
+  diffed: Readonly<{ created: number; deleted: number }>,
+): Error {
+  return Object.assign(new Error(message), {
+    check: check('identity_delta_mismatch', declared, diffed),
+  });
+}
 
 function isPersistenceFailure<Result>(
   value: PersistenceFailure | DraftUpdateProposal<Result>,
@@ -197,13 +225,21 @@ function requireExactIdentityDelta(
     !sameStringSet(entries.created, declaredCreatedEntryIds)
     || !sameStringSet(entries.deleted, declaredDeletedEntryIds)
   ) {
-    throw new Error('Trusted Draft mutation entry identity delta does not match its content diff');
+    throw identityDeltaMismatch(
+      'Trusted Draft mutation entry identity delta does not match its content diff',
+      { created: declaredCreatedEntryIds.length, deleted: declaredDeletedEntryIds.length },
+      { created: entries.created.length, deleted: entries.deleted.length },
+    );
   }
   if (
     !sameStringSet(assets.created, declaredCreatedAssetIds)
     || !sameStringSet(assets.deleted, declaredDeletedAssetIds)
   ) {
-    throw new Error('Trusted Draft mutation asset identity delta does not match its content diff');
+    throw identityDeltaMismatch(
+      'Trusted Draft mutation asset identity delta does not match its content diff',
+      { created: declaredCreatedAssetIds.length, deleted: declaredDeletedAssetIds.length },
+      { created: assets.created.length, deleted: assets.deleted.length },
+    );
   }
 
   return Object.freeze({
@@ -302,7 +338,11 @@ async function readEditableDraft(
     return failure('DRAFT_NOT_EDITABLE');
   }
   if (lookup.revision !== record.expectedRevision) {
-    return failure('DRAFT_REVISION_CONFLICT');
+    return failure('DRAFT_REVISION_CONFLICT', undefined, check(
+      'revision_stale',
+      { revision: record.expectedRevision },
+      { revision: lookup.revision },
+    ));
   }
 
   // Read and verify the content before taking package and shared account locks.
@@ -310,7 +350,9 @@ async function readEditableDraft(
   let decodedDraft: Awaited<ReturnType<typeof readMaterializedAuthoringDraft>>;
   const materializeStartedAt = profile ? performance.now() : 0;
   try {
-    decodedDraft = await readMaterializedAuthoringDraft(transaction, lookup);
+    decodedDraft = await runFailurePhase('draft_materialize', () => (
+      readMaterializedAuthoringDraft(transaction, lookup)
+    ));
   } catch (cause) {
     // A concurrent writer may advance the parent between the two reads. Its
     // newer slices are a revision conflict, rather than corrupt Draft content.
@@ -318,7 +360,13 @@ async function readEditableDraft(
       revision: workshopAuthoringDrafts.revision,
     }).from(workshopAuthoringDrafts).where(eq(workshopAuthoringDrafts.draftId, record.draftId));
     if (!current) return failure('DRAFT_NOT_FOUND');
-    if (current.revision !== lookup.revision) return failure('DRAFT_REVISION_CONFLICT');
+    if (current.revision !== lookup.revision) {
+      return failure('DRAFT_REVISION_CONFLICT', cause, check(
+        'revision_advanced_during_read',
+        { revision: lookup.revision },
+        { revision: current.revision },
+      ));
+    }
     return failure('DRAFT_DATA_INVALID', cause);
   }
   profile?.('materialize', performance.now() - materializeStartedAt);
@@ -409,14 +457,36 @@ async function lockEditableDraft(
       lockedPackage.packageRecordId,
     ))
     .for('update');
+  if (!allocation) {
+    return failure('DRAFT_DATA_INVALID', undefined, check(
+      'quota_allocation_missing', { allocations: 1 }, { allocations: 0 },
+    ));
+  }
+  if (allocation.workItemId !== workItem.workItemId) {
+    return failure('DRAFT_DATA_INVALID', undefined, check(
+      'quota_allocation_work_item_mismatch',
+      { workItemId: workItem.workItemId },
+      { workItemId: allocation.workItemId },
+    ));
+  }
   if (
-    !allocation
-    || allocation.workItemId !== workItem.workItemId
-    || (lockedPackage.packageType === 'mod'
+    lockedPackage.packageType === 'mod'
       ? allocation.contentOwnerProfileId !== record.actor.profileId
-      : allocation.contentOwnerProfileId !== null || allocation.contentBytes !== 0)
+      : allocation.contentOwnerProfileId !== null || allocation.contentBytes !== 0
   ) {
-    return failure('DRAFT_DATA_INVALID');
+    // Profile IDs identify people, so only their presence is compared here.
+    return failure('DRAFT_DATA_INVALID', undefined, check(
+      'quota_allocation_owner_mismatch',
+      lockedPackage.packageType === 'mod'
+        ? { packageType: 'mod', contentOwner: 'actor' }
+        : { packageType: lockedPackage.packageType, contentOwner: null, contentBytes: 0 },
+      {
+        contentOwner: allocation.contentOwnerProfileId === null
+          ? null
+          : allocation.contentOwnerProfileId === record.actor.profileId ? 'actor' : 'other',
+        contentBytes: allocation.contentBytes,
+      },
+    ));
   }
 
   const [draft] = await transaction
@@ -441,7 +511,11 @@ async function lockEditableDraft(
     return failure('DRAFT_NOT_EDITABLE');
   }
   if (draft.revision !== record.expectedRevision) {
-    return failure('DRAFT_REVISION_CONFLICT');
+    return failure('DRAFT_REVISION_CONFLICT', undefined, check(
+      'revision_stale_at_lock',
+      { revision: record.expectedRevision },
+      { revision: draft.revision },
+    ));
   }
 
   if (
@@ -450,7 +524,24 @@ async function lockEditableDraft(
     || draft.baseContentHash !== lookup.baseContentHash
     || draft.basePayloadBytes !== lookup.basePayloadBytes
   ) {
-    return failure('DRAFT_DATA_INVALID');
+    // The same revision changed content between the unlocked read and the lock.
+    return failure('DRAFT_DATA_INVALID', undefined, check(
+      'content_changed_before_lock',
+      {
+        revision: lookup.revision,
+        contentHash: lookup.contentHash,
+        payloadBytes: lookup.payloadBytes,
+        baseContentHash: lookup.baseContentHash,
+        basePayloadBytes: lookup.basePayloadBytes,
+      },
+      {
+        revision: draft.revision,
+        contentHash: draft.contentHash,
+        payloadBytes: draft.payloadBytes,
+        baseContentHash: draft.baseContentHash,
+        basePayloadBytes: draft.basePayloadBytes,
+      },
+    ));
   }
 
   return {
@@ -515,19 +606,24 @@ async function updateEditableDraft<Result>(
     | Readonly<{ reduce: MutateAuthoringDraftRecord<Result>['reduce'] }>,
   profile?: DraftUpdateProfileRecorder,
 ): Promise<PersistenceResult<MutatedAuthoringDraft<Result>>> {
-  const current = await readEditableDraft(transaction, record, profile);
+  // Each stage records the deepest failed phase; returned rejections carry a check instead.
+  const current = await runFailurePhase('draft_read', () => (
+    readEditableDraft(transaction, record, profile)
+  ));
   if (!current.ok) return current;
   const proposalStartedAt = profile ? performance.now() : 0;
   const pending = 'reduce' in source
-    ? { prepared: prepareDraftUpdate(
+    ? { prepared: runFailurePhaseSync('draft_prepare', () => prepareDraftUpdate(
         current.value,
         source.reduce(current.value.draft),
         proposalStartedAt,
         profile,
-      ) }
+      )) }
     : source;
   const lockStartedAt = profile ? performance.now() : 0;
-  const locked = await lockEditableDraft(transaction, record, current.value);
+  const locked = await runFailurePhase('draft_lock', () => (
+    lockEditableDraft(transaction, record, current.value)
+  ));
   if (!locked.ok) return locked;
 
   const currentDraft = locked.value.draft;
@@ -536,15 +632,21 @@ async function updateEditableDraft<Result>(
     prepared = pending.prepared;
   } else {
     const proposalStartedAt = profile ? performance.now() : 0;
-    const proposal = await pending.createProposal({ transaction, lockedDraft: locked.value });
+    const proposal = await runFailurePhase('draft_proposal', () => (
+      pending.createProposal({ transaction, lockedDraft: locked.value })
+    ));
     if (isPersistenceFailure(proposal)) return proposal;
-    prepared = prepareDraftUpdate(current.value, proposal, proposalStartedAt, profile);
+    prepared = runFailurePhaseSync('draft_prepare', () => (
+      prepareDraftUpdate(current.value, proposal, proposalStartedAt, profile)
+    ));
   }
   const { proposal, proposedDraft, encodedDraft, sliceWrites, identityDelta } = prepared;
 
   if (locked.value.authoringMode === 'single_character'
     && !permitsQuickCharacterUpdate(currentDraft, proposedDraft)) {
-    return failure('DRAFT_DATA_INVALID');
+    return failure('DRAFT_DATA_INVALID', undefined, check(
+      'quick_character_update_rejected', {}, {},
+    ));
   }
   if (
     locked.value.contentHash === encodedDraft.contentHash
@@ -585,67 +687,84 @@ async function updateEditableDraft<Result>(
     Date.now(),
     locked.value.updatedAt.getTime() + 1,
   ));
-  const [updated] = await transaction.update(workshopAuthoringDrafts).set({
-    revision: nextRevision,
-    contentHash: encodedDraft.contentHash,
-    payloadBytes: encodedDraft.payloadBytes,
-    updatedByProfileId: record.actor.profileId,
-    updatedAt,
-  }).where(and(
-    eq(workshopAuthoringDrafts.draftId, record.draftId),
-    eq(workshopAuthoringDrafts.revision, record.expectedRevision),
-    isNull(workshopAuthoringDrafts.frozenAt),
-  )).returning({ revision: workshopAuthoringDrafts.revision });
-  if (!updated) return failure('DRAFT_REVISION_CONFLICT');
+  const [updated] = await runFailurePhase('draft_write', () => (
+    transaction.update(workshopAuthoringDrafts).set({
+      revision: nextRevision,
+      contentHash: encodedDraft.contentHash,
+      payloadBytes: encodedDraft.payloadBytes,
+      updatedByProfileId: record.actor.profileId,
+      updatedAt,
+    }).where(and(
+      eq(workshopAuthoringDrafts.draftId, record.draftId),
+      eq(workshopAuthoringDrafts.revision, record.expectedRevision),
+      isNull(workshopAuthoringDrafts.frozenAt),
+    )).returning({ revision: workshopAuthoringDrafts.revision })
+  ));
+  if (!updated) {
+    // The conditional write matched no row; the current revision was not read.
+    return failure('DRAFT_REVISION_CONFLICT', undefined, check(
+      'revision_write_conflict', { revision: record.expectedRevision }, {},
+    ));
+  }
 
-  await persistAuthoringDraftSlices(transaction, {
+  await runFailurePhase('draft_slice_write', () => persistAuthoringDraftSlices(transaction, {
     draftId: record.draftId,
     draftRevision: nextRevision,
     writes: sliceWrites,
     updatedAt,
-  });
+  }));
 
-  if (identityDelta.createdEntryIds.length > 0) {
-    await transaction.insert(workshopPackageEntryIdentities).values(
-      identityDelta.createdEntryIds.map((entryId) => ({
-        entryId: entryId.slice('entry_'.length),
-        packageRecordId: locked.value.packageRecordId,
-      })),
-    );
-  }
-  if (identityDelta.createdAssetIds.length > 0) {
-    await transaction.insert(workshopPackageAssetIdentities).values(
-      identityDelta.createdAssetIds.map((assetId) => ({
-        assetId: assetId.slice('asset_'.length),
-        packageRecordId: locked.value.packageRecordId,
-      })),
-    );
-  }
+  await runFailurePhase('draft_identity_write', async () => {
+    if (identityDelta.createdEntryIds.length > 0) {
+      await transaction.insert(workshopPackageEntryIdentities).values(
+        identityDelta.createdEntryIds.map((entryId) => ({
+          entryId: entryId.slice('entry_'.length),
+          packageRecordId: locked.value.packageRecordId,
+        })),
+      );
+    }
+    if (identityDelta.createdAssetIds.length > 0) {
+      await transaction.insert(workshopPackageAssetIdentities).values(
+        identityDelta.createdAssetIds.map((assetId) => ({
+          assetId: assetId.slice('asset_'.length),
+          packageRecordId: locked.value.packageRecordId,
+        })),
+      );
+    }
+  });
 
   if (
     locked.value.packageType === 'mod'
     && nextUnpublishedContentBytes !== null
     && encodedDraft.payloadBytes !== locked.value.allocationContentBytes
   ) {
-    const [updatedAllocation] = await transaction.update(
-      workshopUnpublishedQuotaAllocations,
-    ).set({
-      contentBytes: encodedDraft.payloadBytes,
-      updatedAt,
-    }).where(and(
-      eq(
-        workshopUnpublishedQuotaAllocations.packageRecordId,
-        locked.value.packageRecordId,
-      ),
-      eq(workshopUnpublishedQuotaAllocations.workItemId, locked.value.workItemId),
-      eq(
-        workshopUnpublishedQuotaAllocations.contentBytes,
-        locked.value.allocationContentBytes,
-      ),
-    )).returning({
-      packageRecordId: workshopUnpublishedQuotaAllocations.packageRecordId,
-    });
-    if (!updatedAllocation) return failure('DRAFT_REVISION_CONFLICT');
+    const [updatedAllocation] = await runFailurePhase('draft_quota_write', () => (
+      transaction.update(
+        workshopUnpublishedQuotaAllocations,
+      ).set({
+        contentBytes: encodedDraft.payloadBytes,
+        updatedAt,
+      }).where(and(
+        eq(
+          workshopUnpublishedQuotaAllocations.packageRecordId,
+          locked.value.packageRecordId,
+        ),
+        eq(workshopUnpublishedQuotaAllocations.workItemId, locked.value.workItemId),
+        eq(
+          workshopUnpublishedQuotaAllocations.contentBytes,
+          locked.value.allocationContentBytes,
+        ),
+      )).returning({
+        packageRecordId: workshopUnpublishedQuotaAllocations.packageRecordId,
+      })
+    ));
+    if (!updatedAllocation) {
+      return failure('DRAFT_REVISION_CONFLICT', undefined, check(
+        'quota_allocation_write_conflict',
+        { contentBytes: locked.value.allocationContentBytes },
+        {},
+      ));
+    }
   }
 
   const savedDraft: SavedAuthoringDraft = {
@@ -654,12 +773,15 @@ async function updateEditableDraft<Result>(
     changed: true,
     payloadBytes: encodedDraft.payloadBytes,
   };
-  await proposal.afterWrite?.({
-    transaction,
-    lockedDraft: locked.value,
-    proposedDraft,
-    savedDraft,
-  });
+  if (proposal.afterWrite !== undefined) {
+    const { afterWrite } = proposal;
+    await runFailurePhase('draft_after_write', () => afterWrite({
+      transaction,
+      lockedDraft: locked.value,
+      proposedDraft,
+      savedDraft,
+    }));
+  }
 
   profile?.('lock-held', performance.now() - lockStartedAt);
 
