@@ -3,6 +3,14 @@ import { messages } from '@/modules/authoring/ui/messages';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 
 import { WorkshopDataError } from '@/modules/client-data';
+import {
+  workshopMutationFailureFactsDetails,
+  workshopMutationFailureMessageKey,
+  type WorkshopMutationFailureFacts,
+  type WorkshopMutationFailureMessageKey,
+  type WorkshopMutationFailureStage,
+} from '@/modules/shell/ui/client-http';
+import type { WorkshopFailureDetailsData } from '@/platform/observability/support';
 
 export type DraftMutationObservationErrorCode =
   | 'CURRENT_SECTION_CHANGED'
@@ -51,6 +59,9 @@ export class DraftMutationRequestError extends Error {
     readonly failureId: string | null = null,
     readonly code: string | null = null,
     options?: ErrorOptions,
+    /** HTTP status of the response, when one arrived. */
+    readonly status: number | null = null,
+    readonly stage: WorkshopMutationFailureStage = status === null ? 'transport' : 'rejected',
   ) {
     super(message, options);
     this.name = 'DraftMutationRequestError';
@@ -65,6 +76,8 @@ export class WorkshopAuthoringApiError extends Error {
     readonly failureId: string | null = null,
     readonly retryAfterMilliseconds: number | null = null,
     options?: ErrorOptions,
+    /** A local precondition can reject the action before anything is sent. */
+    readonly stage: Extract<WorkshopMutationFailureStage, 'rejected' | 'not-sent'> = 'rejected',
   ) {
     super(message, options);
     this.name = 'WorkshopAuthoringApiError';
@@ -157,38 +170,89 @@ export function presentWorkshopAuthoringFailure(
     case 'ASSET_PATH_CONFLICT':
       return assetPathConflictMessage(locale);
   }
-  switch (error.status) {
-    case 401:
-      return translate(messages, locale, "presentworkshopauthoringfailure.yourSessionHasExpiredSignInAgainAndRetry");
-    case 403:
-      return translate(messages, locale, "presentworkshopauthoringfailure.thisAccountDoesNotHavePermissionToPerformThis");
-    case 409:
-      return translate(messages, locale, "presentworkshopauthoringfailure.theServerStateHasChangedReloadAndRetry");
-    case 413:
-      return translate(messages, locale, "presentworkshopauthoringfailure.theSubmittedContentIsTooLargeAdjustItAnd");
-    case 415:
-    case 422:
-      return translate(messages, locale, "presentworkshopauthoringfailure.theSubmittedContentDoesNotMeetTheCurrentRequirements");
-    case 429:
-      return translate(messages, locale, "presentworkshopauthoringfailure.tooManyRequestsTryAgainLater");
-    case 503:
-      return translate(messages, locale, "presentworkshopauthoringfailure.theServiceIsTemporarilyUnavailableTryAgainLater");
-    default:
-      return fallback;
+  const facts = authoringFailureFacts(error);
+  const sharedKey = facts === null ? null : workshopMutationFailureMessageKey(facts);
+  return sharedKey === null ? fallback : translate(messages, locale, authoringKeyBySharedKey[sharedKey]);
+}
+
+/** Authoring keeps its own terms for the shared failure classes. */
+const authoringKeyBySharedKey = {
+  'mutationfailure.serviceUnavailable': 'presentworkshopauthoringfailure.theServiceIsTemporarilyUnavailableTryAgainLater',
+  'mutationfailure.sessionExpired': 'presentworkshopauthoringfailure.yourSessionHasExpiredSignInAgainAndRetry',
+  'mutationfailure.forbidden': 'presentworkshopauthoringfailure.thisAccountDoesNotHavePermissionToPerformThis',
+  'mutationfailure.stateChanged': 'presentworkshopauthoringfailure.theServerStateHasChangedReloadAndRetry',
+  'mutationfailure.tooLarge': 'presentworkshopauthoringfailure.theSubmittedContentIsTooLargeAdjustItAnd',
+  'mutationfailure.invalidContent': 'presentworkshopauthoringfailure.theSubmittedContentDoesNotMeetTheCurrentRequirements',
+  'mutationfailure.rateLimited': 'presentworkshopauthoringfailure.tooManyRequestsTryAgainLater',
+  'mutationfailure.networkUnconfirmed': 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState',
+  'mutationfailure.outcomeUnconfirmed': 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState',
+  'mutationfailure.incompleteState': 'presentworkshopauthoringfailure.theActionOutcomeIsUnconfirmedReloadTheLatestState',
+} as const satisfies Record<WorkshopMutationFailureMessageKey, AuthoringMessageKey>;
+
+/** The shared transport facts of an authoring request failure; local failures have none. */
+function authoringFailureFacts(error: unknown): WorkshopMutationFailureFacts | null {
+  if (error instanceof WorkshopAuthoringApiError) {
+    return {
+      status: error.stage === 'not-sent' ? null : error.status,
+      code: error.code, outcomeUnknown: false, failureId: error.failureId, stage: error.stage,
+    };
   }
+  if (error instanceof DraftRevisionConflictError) {
+    return { status: 409, code: 'DRAFT_REVISION_CONFLICT', outcomeUnknown: false, failureId: error.failureId, stage: 'rejected' };
+  }
+  if (error instanceof DraftMutationRequestError) {
+    return { status: error.status, code: error.code, outcomeUnknown: error.uncertain, failureId: error.failureId, stage: error.stage };
+  }
+  if (error instanceof WorkshopDataError) {
+    // Reads change nothing, so a failed read never has an unknown outcome.
+    return {
+      status: error.status, code: error.code, outcomeUnknown: false, failureId: error.failureId,
+      stage: error.kind === 'network' ? 'transport' : error.kind === 'decode' ? 'response' : 'rejected',
+    };
+  }
+  return null;
 }
 
 export type WorkshopAuthoringFailureDetails = Readonly<{
   code: string | null;
   failureId: string | null;
+  stage: string | null;
+  httpStatus: number | null;
+  outcome: string | null;
 }>;
 
+const NO_FAILURE_DETAILS: WorkshopAuthoringFailureDetails = Object.freeze({
+  code: null, failureId: null, stage: null, httpStatus: null, outcome: null,
+});
+
+/**
+ * Copyable facts without an operation, for state that records its operation
+ * separately. A committed action whose refresh failed is partial, not unknown.
+ */
 export function getWorkshopAuthoringFailureDetails(error: unknown): WorkshopAuthoringFailureDetails {
-  if (error instanceof WorkshopAuthoringApiError || error instanceof DraftMutationRequestError || error instanceof WorkshopDataError) {
-    return { code: error.code, failureId: error.failureId };
+  if (error instanceof DraftStructuralReloadError) {
+    return { ...NO_FAILURE_DETAILS, code: error.code, stage: 'refresh', outcome: 'committed' };
   }
-  if (error instanceof DraftRevisionConflictError) {
-    return { code: 'DRAFT_REVISION_CONFLICT', failureId: error.failureId };
-  }
-  return { code: null, failureId: null };
+  const facts = authoringFailureFacts(error);
+  if (facts === null) return NO_FAILURE_DETAILS;
+  const details = workshopMutationFailureFactsDetails(facts, 'authoring');
+  return {
+    code: facts.code,
+    failureId: facts.failureId,
+    stage: facts.stage,
+    httpStatus: facts.status,
+    // A failed read has no state outcome to report.
+    outcome: error instanceof WorkshopDataError ? null : details.outcome ?? null,
+  };
+}
+
+/**
+ * Copyable facts for an authoring action, or null for local validation and
+ * stale-editor checks, which stay plain messages.
+ */
+export function workshopAuthoringFailureDetails(error: unknown, operation: string): WorkshopFailureDetailsData | null {
+  const details = getWorkshopAuthoringFailureDetails(error);
+  return details.code === null && details.failureId === null && details.stage === null
+    ? null
+    : { ...details, operation };
 }
