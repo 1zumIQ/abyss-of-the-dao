@@ -4,10 +4,11 @@ import {
   WORKSHOP_TAVERN_READ_LIMITS,
   WorkshopTavernSnapshotLimitError,
   encodeWorkshopTavernSnapshotBytesV5,
-  workshopTavernHostMessageDataSchemaV3,
+  workshopTavernHostMessageDataSchemaV4,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernFailureDiagnostic,
+  type WorkshopTavernFailureEvidenceV1,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
   type WorkshopTavernRegistrySnapshotTransferV1,
@@ -70,6 +71,7 @@ import {
   applyVerificationEvidence,
   capturedLedgerEvidence,
   safeFailureDiagnostic,
+  wireFailureEvidence,
   type ApplyWriteRecord,
   type ApplyWriteTarget,
   type SessionInvalidationReason,
@@ -117,6 +119,7 @@ type ApplyOutcome =
     code: Extract<WorkshopTavernHostMessage, { type: 'failure' }>['code'];
     partial: boolean;
     diagnostic?: WorkshopTavernFailureDiagnostic;
+    evidence: WorkshopTavernFailureEvidenceV1;
   }>;
 
 function verifiedRegistryAuthorityIsCurrent(
@@ -611,10 +614,11 @@ export class WorkshopTavernController {
       }
       const diagnostic = safeFailureDiagnostic(error, { stage: 'content-projection' });
       // The failed capture produced no Ledger, which is not an empty installation.
+      const ledger = capturedLedgerEvidence(null);
       reportWorkshopTavernFailure('snapshot capture', error, message.actionId, {
         diagnostic,
         partial: false,
-        ledger: capturedLedgerEvidence(null),
+        ledger,
       });
       this.#emitFailure(
         emit,
@@ -622,6 +626,7 @@ export class WorkshopTavernController {
         'host-incompatible',
         false,
         diagnostic,
+        wireFailureEvidence({ error, ledger }),
       );
     }
   }
@@ -721,10 +726,11 @@ export class WorkshopTavernController {
             }
           : failureDiagnostic);
       const focusRegexIds = failureEvidenceRegexIds(error);
+      const ledger = capturedLedgerEvidence(this.#capture);
       reportWorkshopTavernFailure('apply preparation', error, message.actionId, {
         diagnostic,
         partial: false,
-        ledger: capturedLedgerEvidence(this.#capture),
+        ledger,
         ...(focusRegexIds.length === 0 ? {} : { focusRegexIds }),
       });
       this.#emitFailure(
@@ -735,6 +741,7 @@ export class WorkshopTavernController {
           : 'verification-failed',
         false,
         diagnostic,
+        wireFailureEvidence({ error, ledger }),
       );
     }
   }
@@ -764,6 +771,7 @@ export class WorkshopTavernController {
           prior.code,
           prior.partial,
           prior.diagnostic,
+          prior.evidence,
         );
       }
       return;
@@ -833,6 +841,10 @@ export class WorkshopTavernController {
           code: 'stale',
           partial: false,
           diagnostic: failureDiagnostic,
+          evidence: wireFailureEvidence({
+            ledger: capturedLedgerEvidence(prepared.capture),
+            persistence: applyPersistenceEvidence(writes),
+          }),
         };
         this.#outcomes.set(message.actionId, outcome);
         this.#emitFailure(
@@ -841,6 +853,7 @@ export class WorkshopTavernController {
           outcome.code,
           outcome.partial,
           outcome.diagnostic,
+          outcome.evidence,
         );
         return;
       }
@@ -857,6 +870,10 @@ export class WorkshopTavernController {
           code: 'verification-failed',
           partial: false,
           diagnostic,
+          evidence: wireFailureEvidence({
+            ledger: capturedLedgerEvidence(prepared.capture),
+            persistence: applyPersistenceEvidence(writes),
+          }),
         };
         this.#outcomes.set(message.actionId, outcome);
         this.#emitFailure(
@@ -865,6 +882,7 @@ export class WorkshopTavernController {
           outcome.code,
           outcome.partial,
           outcome.diagnostic,
+          outcome.evidence,
         );
         return;
       }
@@ -994,6 +1012,9 @@ export class WorkshopTavernController {
           : failureDiagnostic,
         false,
       );
+      const ledger = capturedLedgerEvidence(prepared.capture);
+      const persistence = applyPersistenceEvidence(writes);
+      const verification = applyVerificationEvidence(error, finalVerificationReached, finalCaptureFailed);
       if (!conflict) {
         reportWorkshopTavernFailure('prepared apply', error, message.actionId, {
           diagnostic,
@@ -1004,9 +1025,9 @@ export class WorkshopTavernController {
           },
           environment: prepared.capture.state.environment,
           coverage: prepared.capture.state.coverage,
-          ledger: capturedLedgerEvidence(prepared.capture),
-          persistence: applyPersistenceEvidence(writes),
-          verification: applyVerificationEvidence(error, finalVerificationReached, finalCaptureFailed),
+          ledger,
+          persistence,
+          verification,
         });
       }
       const outcome: ApplyOutcome = {
@@ -1022,6 +1043,8 @@ export class WorkshopTavernController {
                 : 'write-failed',
         partial: mutated,
         diagnostic,
+        // The same facts the Tavern runtime reported, so the page agrees with it.
+        evidence: wireFailureEvidence({ error, ledger, persistence, verification }),
       };
       this.#outcomes.set(message.actionId, outcome);
       this.#capture = null;
@@ -1031,6 +1054,7 @@ export class WorkshopTavernController {
         outcome.code,
         outcome.partial,
         outcome.diagnostic,
+        outcome.evidence,
       );
     } finally {
       this.#activeApplyMutating = false;
@@ -1041,7 +1065,7 @@ export class WorkshopTavernController {
     emit: Emit,
     message: HostMessageBody,
   ): void {
-    emit(workshopTavernHostMessageDataSchemaV3.parse({
+    emit(workshopTavernHostMessageDataSchemaV4.parse({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId: this.#channelId,
       sessionNonce: this.#sessionNonce,
@@ -1055,6 +1079,7 @@ export class WorkshopTavernController {
     code: Extract<WorkshopTavernHostMessage, { type: 'failure' }>['code'],
     partial: boolean,
     diagnostic?: WorkshopTavernFailureDiagnostic,
+    evidence: WorkshopTavernFailureEvidenceV1 = {},
   ): void {
     this.#emit(emit, {
       type: 'failure',
@@ -1062,6 +1087,7 @@ export class WorkshopTavernController {
       code,
       partial,
       ...(diagnostic === undefined ? {} : { diagnostic }),
+      evidence,
     });
   }
 

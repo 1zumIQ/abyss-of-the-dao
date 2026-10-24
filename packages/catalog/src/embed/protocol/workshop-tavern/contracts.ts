@@ -28,7 +28,7 @@ export { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '../workshop-character-
 export const WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION = 1 as const;
 const WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION =
   WORKSHOP_TAVERN_PROTOCOL_SCHEMA_VERSION;
-export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 7 as const;
+export const WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION = 8 as const;
 export const WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION = 5 as const;
 /**
  * Historical environment metadata retained for existing consumers. Current
@@ -1905,6 +1905,146 @@ export const workshopTavernFailureDiagnosticSchemaV3 = z.strictObject({
   entryId: boundedIdentifierSchema.optional(),
 });
 
+/** At most this many apply writes or owned host requests; the rest are counted. */
+export const WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT = 16;
+
+/**
+ * A section the host held but could not state within its schema. Its facts
+ * are omitted, never guessed, and the failure itself is still delivered.
+ */
+const workshopTavernOmittedFailureEvidenceSchemaV1 = z.strictObject({
+  status: z.literal('omitted'),
+  reason: z.literal('schema-invalid'),
+  issueCount: positiveSafeIntegerSchema,
+});
+
+const workshopTavernApplyWriteTargetSchemaV1 = z.enum([
+  'character-regexes',
+  'primary-worldbook',
+  'managed-worldbook',
+  'character-binding',
+]);
+
+const workshopTavernApplyReadbackSlotSchemaV1 = z.enum([
+  'character-id',
+  'bindings',
+  'managed-worldbook',
+  'workshop-regexes',
+  'card-regexes',
+  'primary-worldbooks',
+  'blocked',
+]);
+
+/**
+ * Host v8 failure evidence: what the Tavern runtime knew when the action
+ * failed. Every section is optional because a failure reports only the facts
+ * its action reached; an absent section is not an empty one. Values are
+ * opaque IDs, counts, timings and fixed vocabularies, never Tavern content.
+ */
+export const workshopTavernFailureEvidenceSchemaV1 = z.strictObject({
+  /** Whether the captured Installation Ledger was read, absent or never obtained. */
+  ledger: z.union([
+    z.strictObject({
+      status: z.literal('read'),
+      installationId: lowercaseUuidV4Schema,
+      revision: positiveSafeIntegerSchema,
+      packageCount: nonNegativeSafeIntegerSchema,
+      entryCount: nonNegativeSafeIntegerSchema,
+    }),
+    z.strictObject({ status: z.literal('no-installation') }),
+    z.strictObject({ status: z.literal('not-read') }),
+    workshopTavernOmittedFailureEvidenceSchemaV1,
+  ]).optional(),
+  /**
+   * Each submitted write in order. `unknown` failed after submission, so it
+   * may or may not have taken effect; `partial-confirmed` means some writes
+   * were confirmed and the failed one is known not to have been applied.
+   */
+  persistence: z.union([
+    z.strictObject({
+      status: z.literal('recorded'),
+      completion: z.enum([
+        'not-submitted',
+        'confirmed',
+        'partial-confirmed',
+        'partial-unknown',
+        'unknown',
+      ]),
+      writes: z.array(z.strictObject({
+        target: workshopTavernApplyWriteTargetSchemaV1,
+        outcome: z.enum(['confirmed', 'not-submitted', 'conflict-not-applied', 'unknown']),
+        elapsedMs: nonNegativeSafeIntegerSchema,
+      })).max(WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT),
+      omittedWriteCount: nonNegativeSafeIntegerSchema,
+    }),
+    workshopTavernOmittedFailureEvidenceSchemaV1,
+  ]).optional(),
+  /** Final verification after every write returned, with its readback slot. */
+  verification: z.union([
+    z.strictObject({ status: z.literal('not-reached') }),
+    z.strictObject({
+      status: z.literal('unreadable'),
+      /** Null when the final capture itself could not be read. */
+      slot: workshopTavernApplyReadbackSlotSchemaV1.nullable(),
+    }),
+    z.strictObject({
+      status: z.enum(['mismatch', 'uncomparable']),
+      slot: workshopTavernApplyReadbackSlotSchemaV1,
+    }),
+    z.strictObject({
+      status: z.literal('session-invalidated'),
+      invalidation: z.enum(['character-changed', 'closed', 'reloaded', 'session-closed']),
+    }),
+    z.strictObject({ status: z.literal('failed') }),
+    workshopTavernOmittedFailureEvidenceSchemaV1,
+  ]).optional(),
+  /**
+   * The host read that failed, how and when, and the owned bridge requests it
+   * was waiting for. `requests` is null when the bridge reported no timing.
+   */
+  hostRead: z.union([
+    z.strictObject({
+      status: z.enum(['timed-out', 'settled-with-error']),
+      operation: z.string().regex(/^[A-Za-z][A-Za-z0-9]{0,63}$/u),
+      elapsedMs: nonNegativeSafeIntegerSchema,
+      deadlineMs: positiveSafeIntegerSchema,
+      requests: z.array(z.strictObject({
+        endpoint: z.enum(['settings', 'character', 'worldbook']),
+        phase: z.enum(['awaiting-response', 'reading-body', 'settled', 'failed']),
+        elapsedMs: nonNegativeSafeIntegerSchema,
+        responseMs: nonNegativeSafeIntegerSchema.optional(),
+      })).max(WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT).nullable(),
+      omittedRequestCount: nonNegativeSafeIntegerSchema,
+    }),
+    workshopTavernOmittedFailureEvidenceSchemaV1,
+  ]).optional(),
+});
+
+export type WorkshopTavernFailureEvidenceV1 = z.infer<
+  typeof workshopTavernFailureEvidenceSchemaV1
+>;
+
+/**
+ * Validates each evidence section on its own. A section outside its schema is
+ * replaced by an `omitted` marker with its issue count, so one bad fact never
+ * withholds the others or the failure that carries them.
+ */
+export function boundWorkshopTavernFailureEvidenceV1(
+  input: Readonly<Partial<Record<keyof WorkshopTavernFailureEvidenceV1, unknown>>>,
+): WorkshopTavernFailureEvidenceV1 {
+  const shape = workshopTavernFailureEvidenceSchemaV1.shape;
+  const evidence: Record<string, unknown> = {};
+  for (const key of Object.keys(shape) as (keyof typeof shape)[]) {
+    const value = input[key];
+    if (value === undefined) continue;
+    const parsed = shape[key].unwrap().safeParse(value);
+    evidence[key] = parsed.success
+      ? parsed.data
+      : { status: 'omitted', reason: 'schema-invalid', issueCount: Math.max(1, parsed.error.issues.length) };
+  }
+  return workshopTavernFailureEvidenceSchemaV1.parse(evidence);
+}
+
 const workshopTavernHostReadyMessageSchemaV1 = z.strictObject({
   ...hostMessageBase,
   type: z.literal('ready'),
@@ -2028,6 +2168,18 @@ export const workshopTavernHostMessageDataSchemaV3 = z.discriminatedUnion('type'
     diagnostic: workshopTavernFailureDiagnosticSchemaV3.optional(),
   }),
 ]);
+/**
+ * Host v8 adds failure evidence. Null means it is unavailable: a v1-v7 host
+ * could not send it. A v8 host always sends an object, empty when its failure
+ * reached none of the evidence sections.
+ */
+export const workshopTavernHostMessageDataSchemaV4 = z.discriminatedUnion('type', [
+  ...workshopTavernHostNonFailureMessages,
+  workshopTavernHostFailureMessageSchemaV1.extend({
+    diagnostic: workshopTavernFailureDiagnosticSchemaV3.optional(),
+    evidence: workshopTavernFailureEvidenceSchemaV1.nullable(),
+  }),
+]);
 
 export const workshopTavernFrameMessageCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_FRAME_MESSAGE_SCHEMA_VERSION,
@@ -2062,13 +2214,18 @@ const workshopTavernHostMessageEnvelopeSchemaV6 = createEnvelopeSchema(
 );
 
 const workshopTavernHostMessageEnvelopeSchemaV7 = createEnvelopeSchema(
-  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
+  7,
   workshopTavernHostMessageDataSchemaV3,
+);
+
+const workshopTavernHostMessageEnvelopeSchemaV8 = createEnvelopeSchema(
+  WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
+  workshopTavernHostMessageDataSchemaV4,
 );
 
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
-  dataSchema: workshopTavernHostMessageDataSchemaV3,
+  dataSchema: workshopTavernHostMessageDataSchemaV4,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     workshopTavernHostMessageEnvelopeSchemaV1,
     workshopTavernHostMessageEnvelopeSchemaV2,
@@ -2077,9 +2234,71 @@ export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
     workshopTavernHostMessageEnvelopeSchemaV5,
     workshopTavernHostMessageEnvelopeSchemaV6,
     workshopTavernHostMessageEnvelopeSchemaV7,
+    workshopTavernHostMessageEnvelopeSchemaV8,
   ]),
-  migrate: (persisted) => persisted.data,
+  // A v1-v7 host could not send failure evidence: unavailable, never empty.
+  migrate: (persisted): WorkshopTavernHostMessage => {
+    if (persisted.schemaVersion === WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION) return persisted.data;
+    const data = persisted.data;
+    return data.type === 'failure' ? { ...data, evidence: null } : data;
+  },
 });
+
+/** The newest host message version a page that sent no reader announcement decodes. */
+export const WORKSHOP_TAVERN_SHIPPED_HOST_MESSAGE_SCHEMA_VERSION = 7 as const;
+
+export type WorkshopTavernHostMessageReaderVersion =
+  | typeof WORKSHOP_TAVERN_SHIPPED_HOST_MESSAGE_SCHEMA_VERSION
+  | typeof WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION;
+
+// Shipped pages read only v1-v7 and fail the connection on a v8 message.
+const workshopTavernShippedHostMessageCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: WORKSHOP_TAVERN_SHIPPED_HOST_MESSAGE_SCHEMA_VERSION,
+  dataSchema: workshopTavernHostMessageDataSchemaV3,
+});
+
+/**
+ * Encodes one host message for the version its page reads: v8 after that
+ * page announced it, otherwise shipped v7 without the v8 failure evidence.
+ */
+export function encodeWorkshopTavernHostMessage(
+  data: WorkshopTavernHostMessage,
+  readerVersion: WorkshopTavernHostMessageReaderVersion,
+) {
+  if (readerVersion === WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION) {
+    return workshopTavernHostMessageCodec.encode(data);
+  }
+  if (data.type !== 'failure') return workshopTavernShippedHostMessageCodec.encode(data);
+  const { evidence: _evidence, ...shipped } = data;
+  return workshopTavernShippedHostMessageCodec.encode(shipped);
+}
+
+/**
+ * Portless and connection-bound frame announcement of the newest host message
+ * version the page decodes, sent before its handshake. It is independent of
+ * the shipped business lineages: older hosts ignore it and keep sending v7,
+ * and a host that never receives it keeps v7 too.
+ */
+export const workshopTavernHostMessageReaderCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.object({
+    source: z.literal(WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE),
+    type: z.literal('host-message-reader'),
+    connectionActionId: connectionAttemptIdSchema,
+    channelId: safeTokenSchema,
+    sessionNonce: safeTokenSchema,
+    maxSchemaVersion: positiveSafeIntegerSchema,
+  }),
+});
+
+/** The host message version to send after a page's reader announcement. */
+export function negotiateWorkshopTavernHostMessageVersion(
+  maxSchemaVersion: number,
+): WorkshopTavernHostMessageReaderVersion {
+  return maxSchemaVersion >= WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION
+    ? WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION
+    : WORKSHOP_TAVERN_SHIPPED_HOST_MESSAGE_SCHEMA_VERSION;
+}
 
 export type WorkshopTavernRegistryIdentityV1 = z.infer<
   typeof workshopTavernRegistryIdentitySchemaV1
@@ -2159,5 +2378,5 @@ export type WorkshopTavernFailureDiagnostic = z.infer<
   typeof workshopTavernFailureDiagnosticSchemaV3
 >;
 export type WorkshopTavernHostMessage = z.infer<
-  typeof workshopTavernHostMessageDataSchemaV3
+  typeof workshopTavernHostMessageDataSchemaV4
 >;

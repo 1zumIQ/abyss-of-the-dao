@@ -183,3 +183,70 @@ describe('Tavern action failure presentation', () => {
       .toContain(`Outcome：${outcome}`);
   });
 });
+
+describe('Tavern write completion from host v8 evidence', () => {
+  const write = (target: 'character-regexes' | 'managed-worldbook', outcome: 'confirmed' | 'conflict-not-applied' | 'unknown') => (
+    { target, outcome, elapsedMs: 3 }
+  );
+  const failure = (
+    completion: 'partial-confirmed' | 'partial-unknown' | 'unknown',
+    writes: ReturnType<typeof write>[],
+  ) => new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write', field: 'worldbook' },
+    'action_0123456789', { persistence: { status: 'recorded', completion, writes, omittedWriteCount: 0 } });
+  const partialConfirmed = failure('partial-confirmed', [write('character-regexes', 'confirmed'), write('managed-worldbook', 'conflict-not-applied')]);
+  const partialUnknown = failure('partial-unknown', [write('character-regexes', 'confirmed'), write('managed-worldbook', 'unknown')]);
+  const unknown = failure('unknown', [write('managed-worldbook', 'unknown')]);
+
+  it('reports a known partial change as partial, not unknown', () => {
+    expect(workshopTavernStateOutcome(partialConfirmed)).toBe('partially-written');
+    const message = presentWorkshopTavernActionError('apply', partialConfirmed);
+    expect(message).toContain('1 of 2 writes were confirmed');
+    expect(message).toContain('(Workshop worldbook) was not applied');
+    expect(message).toMatch(/partial change/i);
+    expect(message).not.toMatch(/unknown/i);
+  });
+
+  it('never presents an unknown completion as safe to retry', () => {
+    expect(workshopTavernStateOutcome(partialUnknown)).toBe('possibly-partial');
+    expect(workshopTavernStateOutcome(unknown)).toBe('unknown');
+    for (const error of [partialUnknown, unknown]) {
+      const message = presentWorkshopTavernActionError('apply', error);
+      expect(message).toMatch(/is unknown/i);
+      expect(message).toMatch(/verify the result before applying again/i);
+      expect(message).not.toMatch(/^.*\bRetry\b/u);
+    }
+    expect(presentWorkshopTavernActionError('apply', partialUnknown)).toContain('1 of 2 writes were confirmed');
+  });
+
+  it('keeps the shipped wording when a v7 host sent no completion', () => {
+    const shipped = new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write', field: 'worldbook' });
+    expect(workshopTavernStateOutcome(shipped)).toBe('possibly-partial');
+    expect(presentWorkshopTavernActionError('apply', shipped)).toContain('Writing failed partway through');
+  });
+
+  it('ignores a completion that contradicts the failure itself', () => {
+    const contradictory = new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write' }, undefined, {
+      persistence: { status: 'recorded', completion: 'not-submitted', writes: [], omittedWriteCount: 0 },
+    });
+    expect(workshopTavernStateOutcome(contradictory)).toBe('possibly-partial');
+  });
+
+  it('states each completion in Chinese', () => {
+    expect(presentWorkshopTavernActionError('apply', partialConfirmed, 'zh')).toContain('2 次写入中已确认 1 次，失败的写入（工坊世界书）未生效');
+    expect(presentWorkshopTavernActionError('apply', partialUnknown, 'zh')).toContain('是否生效未知');
+    expect(presentWorkshopTavernActionError('apply', unknown, 'zh')).toContain('无法确定是否生效');
+  });
+
+  it('copies the completion, writes and outcome the notice states', () => {
+    const report = formatWorkshopLocalPreviewFailureDetails([{
+      code: 'partial-apply',
+      outcome: workshopTavernStateOutcome(partialConfirmed),
+      hostEvidence: partialConfirmed.evidence,
+    }]);
+    expect(report).toContain('Outcome：partially-written');
+    expect(report).toContain('Tavern write completion: partial-confirmed');
+    expect(report).toContain('Tavern write 2: managed-worldbook conflict-not-applied (3 ms)');
+    expect(formatWorkshopLocalPreviewFailureDetails([{ code: 'partial-apply', hostEvidence: null }]))
+      .toContain('Tavern evidence: unavailable');
+  });
+});

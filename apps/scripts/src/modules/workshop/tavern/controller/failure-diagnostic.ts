@@ -1,6 +1,9 @@
-import type {
-  WorkshopTavernFailureDiagnostic,
-  WorkshopTavernHostMessage,
+import {
+  WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT,
+  boundWorkshopTavernFailureEvidenceV1,
+  type WorkshopTavernFailureDiagnostic,
+  type WorkshopTavernFailureEvidenceV1,
+  type WorkshopTavernHostMessage,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 
 import { WorkshopTavernAdapterError } from '../adapters';
@@ -176,4 +179,63 @@ export function capturedLedgerEvidence(capture: Readonly<{
     packageCount: installation.packages.length,
     entryCount: installation.packages.reduce((total, { entries }) => total + entries.length, 0),
   } as const;
+}
+
+/** The first error in a bounded cause chain that names its host operation. */
+function hostOperationFailure(error: unknown): Readonly<Record<string, unknown>> | null {
+  let current = error;
+  for (let depth = 0; depth < 5; depth += 1) {
+    if (typeof current !== 'object' || current === null) return null;
+    if (Object.hasOwn(current, 'hostOperation')) return current as Readonly<Record<string, unknown>>;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return null;
+}
+
+/**
+ * The host read behind a failure, from the timing the adapter attached:
+ * whether it timed out or settled with an error, and the owned bridge
+ * requests it was waiting for. Undefined when no read names itself.
+ */
+function hostReadEvidence(error: unknown): unknown {
+  const failure = hostOperationFailure(error);
+  if (failure === null) return undefined;
+  const timedOut = failure.hostPhase === undefined;
+  const reads = failure.reads as Readonly<{ requests?: unknown; omittedCount?: unknown }> | undefined;
+  return {
+    status: timedOut ? 'timed-out' : failure.hostPhase,
+    operation: failure.hostOperation,
+    elapsedMs: failure.elapsedMs,
+    deadlineMs: timedOut ? failure.timeoutMs : failure.deadlineMs,
+    requests: reads?.requests ?? null,
+    omittedRequestCount: reads?.omittedCount ?? 0,
+  };
+}
+
+/**
+ * The facts a failed action sends to the Workshop page: the same Ledger,
+ * persistence and verification evidence the Tavern runtime reports, plus the
+ * failed host read. Each section is checked on its own; one that does not fit
+ * the wire is marked omitted instead of withholding the others.
+ */
+export function wireFailureEvidence(input: Readonly<{
+  error?: unknown;
+  ledger?: ReturnType<typeof capturedLedgerEvidence>;
+  persistence?: ReturnType<typeof applyPersistenceEvidence>;
+  verification?: ReturnType<typeof applyVerificationEvidence>;
+}>): WorkshopTavernFailureEvidenceV1 {
+  const { persistence, verification } = input;
+  return boundWorkshopTavernFailureEvidenceV1({
+    ledger: input.ledger,
+    persistence: persistence === undefined
+      ? undefined
+      : {
+          status: 'recorded',
+          completion: persistence.completion,
+          writes: persistence.writes.slice(0, WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT),
+          omittedWriteCount: Math.max(0, persistence.writes.length - WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT),
+        },
+    verification: verification?.status === 'failed' ? { status: 'failed' } : verification,
+    hostRead: hostReadEvidence(input.error),
+  });
 }
