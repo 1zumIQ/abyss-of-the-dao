@@ -1,5 +1,6 @@
 import type {
   SanitizedWorkshopError,
+  WorkshopFailureOutcome,
   WorkshopFailureSubsystem,
 } from './contract';
 import { sanitizedWorkshopFailureSchema } from './contract';
@@ -10,6 +11,7 @@ export type WorkshopHttpFailureOutcome = Readonly<{
   status: number;
   code?: string;
   workItemId?: string;
+  outcome?: WorkshopFailureOutcome;
   errorProjection?: SanitizedWorkshopError;
 }>;
 
@@ -23,6 +25,7 @@ export type WorkshopHttpFailureReporter = (
     httpCode?: string;
     workItemId?: string;
     method?: string;
+    outcome?: WorkshopFailureOutcome;
     errorProjection?: SanitizedWorkshopError;
   }>,
   request?: Request,
@@ -46,6 +49,7 @@ export function reportWorkshopHttpFailure(
       ...(method.success && method.data !== undefined ? { method: method.data } : {}),
       ...(outcome.code === undefined ? {} : { httpCode: outcome.code }),
       ...(outcome.workItemId === undefined ? {} : { workItemId: outcome.workItemId }),
+      ...(outcome.outcome === undefined ? {} : { outcome: outcome.outcome }),
       ...(outcome.errorProjection === undefined
         ? {}
         : { errorProjection: outcome.errorProjection }),

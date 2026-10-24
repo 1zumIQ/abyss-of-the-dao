@@ -28,11 +28,12 @@ import { PublicationWorkflowTerminalError } from './terminal-error';
 type DurableWorkflowBoundaryCodec<Data> = Readonly<{
   safeDecode: (persisted: unknown) =>
     | { success: true; data: Readonly<{ schemaVersion: number; data: Data }> }
-    | { success: false };
+    | { success: false; error: unknown };
 }>;
 
 export type PublicationWorkflowSteps = Readonly<{
-  fatal(message: string): never;
+  /** `cause` keeps the rejected boundary's decoder issues. */
+  fatal(message: string, cause?: unknown): never;
   registerAttempt(input: unknown): Promise<unknown>;
   listAssets(input: unknown): Promise<unknown>;
   publishAsset(input: unknown, objectId: string): Promise<unknown>;
@@ -51,7 +52,7 @@ function decodeDurableWorkflowBoundary<Data>(
 ): Data {
   const decoded = codec.safeDecode(persisted);
   if (!decoded.success) {
-    return steps.fatal('Publication Workflow durable boundary is invalid');
+    return steps.fatal('Publication Workflow durable boundary is invalid', decoded.error);
   }
   return decoded.data.data;
 }
