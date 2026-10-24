@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createIpBadgeResponse } from './response';
+
+afterEach(() => vi.restoreAllMocks());
 
 function requestWith(headers: HeadersInit): Request {
   return new Request('https://check-ip.mayuworld.com/', {
@@ -80,6 +82,7 @@ describe('IP badge response', () => {
   });
 
   it('returns a visible failure badge for a missing or malformed IP', async () => {
+    const warnings = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const response = createIpBadgeResponse(requestWith({
       'x-real-ip': '203.0.113.7"><script>alert(1)</script>',
       'x-vercel-ip-country': 'SG',
@@ -88,5 +91,28 @@ describe('IP badge response', () => {
     const svg = await response.text();
     expect(svg).toContain('✕');
     expect(svg).not.toContain('<script>');
+    expect(warnings).toHaveBeenCalledOnce();
+    expect(String(warnings.mock.calls[0]![0])).not.toContain('script');
+  });
+
+  it('records which Cloudflare address headers were missing or invalid without their values', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const response = createIpBadgeResponse(requestWith({
+      'cf-ray': '0123456789abcdef-NRT',
+      'cf-connecting-ip': 'not-an-address',
+    }));
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('✕');
+    expect(errors).toHaveBeenCalledOnce();
+    const line = String(errors.mock.calls[0]![0]);
+    expect(line).not.toContain('not-an-address');
+    expect(JSON.parse(line)).toEqual({
+      event: 'check_ip_detection_failure',
+      operation: 'resolve_client_network',
+      provider: 'cloudflare',
+      sources: { 'cf-connecting-ipv6': 'missing', 'cf-connecting-ip': 'invalid', 'x-real-ip': 'missing' },
+      rayId: '0123456789abcdef-NRT',
+    });
   });
 });
