@@ -1,15 +1,17 @@
-import type { PGlite } from '@electric-sql/pglite';
-import { drizzle } from 'drizzle-orm/pglite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { publicationFailureDataSchemaV1 } from '@/modules/publication/domain';
-import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@/platform/database/server';
-import * as databaseSchema from '@/platform/database/schema';
+import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
   createWorkshopPGliteTestDatabase,
   withReplicaFixtureWrites,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
+import {
+  completeCleanupItemRowsRead,
+  inRowCountedTransaction,
+  type ReturnedRowsEntry,
+} from '#test/query-log';
 
 import {
   PUBLICATION_CLEANUP_INCOMPLETE_FAILURE,
@@ -50,63 +52,18 @@ function minutes(value: number): number {
   return value * 60 * 1_000;
 }
 
-type ObservedStatement = Readonly<{ query: string; rowCount: number }>;
-
-type PGliteQueryClient = Pick<PGlite, 'query'> & Partial<Pick<PGlite, 'transaction'>>;
-
-/** Records each statement and how many rows it returned to the application. */
-function observeRows<Client extends PGliteQueryClient>(
-  client: Client,
-  statements: ObservedStatement[],
-): Client {
-  return new Proxy(client, {
-    get(target, property) {
-      if (property === 'query') {
-        return async (...args: Parameters<PGlite['query']>) => {
-          const result = await target.query(...args);
-          statements.push({ query: args[0], rowCount: result.rows.length });
-          return result;
-        };
-      }
-      if (property === 'transaction' && target.transaction) {
-        const transaction = target.transaction.bind(target);
-        return (operation: Parameters<PGlite['transaction']>[0]) => transaction((inner) => (
-          operation(observeRows(inner, statements))
-        ));
-      }
-      const value: unknown = Reflect.get(target, property, target);
-      return typeof value === 'function' ? value.bind(target) : value;
-    },
-  });
-}
-
 function inTransaction<Result>(
   operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
-  statements?: ObservedStatement[],
+  statements?: ReturnedRowsEntry[],
 ): Promise<Result> {
-  if (!statements) {
-    return testDatabase.execute((database) => database.transaction(operation));
-  }
-  const observed = drizzle(observeRows(testDatabase.database, statements), {
-    schema: databaseSchema,
-  }) as unknown as WorkshopDatabase;
-  return observed.transaction(operation);
-}
-
-/** Complete cleanup-item rows the application selected, excluding projections. */
-function completeItemRowsRead(statements: readonly ObservedStatement[]): number {
   return statements
-    .filter(({ query }) => (
-      query.startsWith('select ')
-      && query.includes('from "workshop_blob_cleanup_items"')
-      && query.includes('"pathname"')
-    ))
-    .reduce((total, { rowCount }) => total + rowCount, 0);
+    ? inRowCountedTransaction(testDatabase.database, statements, operation)
+    : testDatabase.execute((database) => database.transaction(operation));
 }
 
 /**
- * Seeds a complete mixed-Store handoff with written private objects. Each item
- * keeps its own release pathname so the destination identities stay distinct.
+ * Seeds the mixed-Store handoff of a failed first publication: written image
+ * objects in ordinal order followed by its private artifact.
  */
 async function seedCleanupBatch(itemCount: number): Promise<void> {
   await withReplicaFixtureWrites(testDatabase.database, async () => {
@@ -127,30 +84,46 @@ async function seedCleanupBatch(itemCount: number): Promise<void> {
     `, [cleanupBatchId, sourceReleasePublicationId]);
     await testDatabase.database.query(`
       with fixture as (
-        select ordinal,
+        select ordinal, ordinal = $5::integer - 1 is_artifact,
           '01890d57-02d8-7cc1-98a1-' || lpad(to_hex(4096 + ordinal), 12, '0') item_id,
           '01890d57-02d8-7cc1-98a1-' || lpad(to_hex(8192 + ordinal), 12, '0') object_id,
-          '1.0.' || ordinal owner_version
+          '01890d57-02d8-7cc1-98a1-' || lpad(to_hex(12288 + ordinal), 12, '0') asset_id,
+          encode(sha256(convert_to('cleanup-object-' || ordinal, 'UTF8')), 'hex') sha256
         from generate_series(0, $5::integer - 1) ordinal
       ), located as (
         select fixture.*,
-          'packages/' || $2::text || '/releases/' || owner_version || '/artifact.dymod' pathname
+          'packages/' || $2::text || '/releases/1.0.0/' || case when is_artifact
+            then 'artifact.dymod' else 'assets/' || sha256 || '.webp' end pathname
         from fixture
       )
       insert into workshop_blob_cleanup_items (
         cleanup_item_id, cleanup_batch_id, source_release_publication_id,
         source_object_id, source_object_status, ordinal, build_plan_hash,
         object_inventory_hash, owner_package_record_id, owner_package_id,
-        owner_version, kind, environment, store, store_identity,
-        public_origin, pathname, url, etag, sha256, byte_length, mime_type,
-        content_type, status, attempt_count, created_at, updated_at
+        owner_version, kind, asset_id, environment, store, store_identity,
+        public_origin, pathname, url, download_url, etag, blob_id, sha256,
+        byte_length, normalizer_version, mime_type, content_type, width, height,
+        status, attempt_count, created_at, updated_at
       )
       select item_id::uuid, $1::uuid, $3::uuid, object_id::uuid, 'verified', ordinal,
-        repeat('b', 64), repeat('c', 64), $2::uuid, $4, owner_version, 'artifact',
-        'preview', 'private', 'workshop-preview-blob-private', $6::text, pathname,
-        $7::text || '/' || pathname, 'etag-' || ordinal,
-        encode(sha256(convert_to('cleanup-object-' || ordinal, 'UTF8')), 'hex'),
-        4096 + ordinal, 'application/octet-stream', 'application/octet-stream',
+        repeat('b', 64), repeat('c', 64), $2::uuid, $4, '1.0.0',
+        case when is_artifact then 'artifact' else 'asset' end
+          ::workshop_blob_cleanup_object_kind,
+        case when is_artifact then null else asset_id::uuid end, 'preview',
+        case when is_artifact then 'private' else 'public' end,
+        case when is_artifact then 'workshop-preview-blob-private'
+          else 'workshop-preview-blob-public' end,
+        $6::text, pathname,
+        case when is_artifact then $7::text else $6::text end || '/' || pathname,
+        case when is_artifact then null else $6::text || '/' || pathname || '?download=1' end,
+        'etag-' || ordinal,
+        case when is_artifact then null else 'sha256:' || sha256 end,
+        sha256, 4096 + ordinal,
+        case when is_artifact then null else 'static-lossless-webp-v3' end,
+        case when is_artifact then 'application/octet-stream' else 'image/webp' end,
+        case when is_artifact then 'application/octet-stream' else 'image/webp' end,
+        case when is_artifact then null else 16 end,
+        case when is_artifact then null else 9 end,
         'pending', 0, $8::timestamptz, $8::timestamptz
       from located
     `, [
@@ -184,7 +157,7 @@ async function readBatchCounters() {
 
 function claim(
   claimedAt: string,
-  statements?: ObservedStatement[],
+  statements?: ReturnedRowsEntry[],
 ): Promise<PublicationCleanupClaim> {
   return inTransaction((transaction) => persistence.claimBatch(transaction, {
     cleanupBatchId,
@@ -256,15 +229,15 @@ afterEach(async () => {
 });
 
 describe('Drizzle publication cleanup persistence', () => {
-  it('drains a 101-object batch while loading each item row only for its own claim', async () => {
+  it('drains 100 image objects and the artifact while loading each item row once', async () => {
     await seedCleanupBatch(101);
     const readPerClaim: number[] = [];
     let deleted = 0;
     let offset = 0;
     for (;;) {
-      const statements: ObservedStatement[] = [];
+      const statements: ReturnedRowsEntry[] = [];
       const claimed = expectCleanupClaim(await claim(at(offset), statements));
-      readPerClaim.push(completeItemRowsRead(statements));
+      readPerClaim.push(completeCleanupItemRowsRead(statements));
       expect(claimed.items.map(({ ordinal }) => ordinal)).toEqual(
         Array.from({ length: Math.min(claimBudget, 101 - deleted) }, (_, index) => deleted + index),
       );
