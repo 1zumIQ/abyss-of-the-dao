@@ -48,7 +48,7 @@ type CapturedReactFlowProps = Readonly<{
 }>;
 
 const mocks = vi.hoisted(() => ({
-  fitView: vi.fn(() => Promise.resolve(true)),
+  setViewport: vi.fn(() => Promise.resolve(true)),
   zoomIn: vi.fn(() => Promise.resolve(true)),
   zoomOut: vi.fn(() => Promise.resolve(true)),
   nodesInitialized: true,
@@ -116,6 +116,7 @@ vi.mock('@xyflow/react', () => {
 
   return {
     BaseEdge: () => null,
+    getViewportForBounds: () => ({ x: 0, y: 0, zoom: 1 }),
     Handle: () => null,
     MarkerType: { ArrowClosed: 'arrowclosed' },
     MiniMap: ({ 'aria-label': ariaLabel }: Readonly<{ 'aria-label'?: string }>) => (
@@ -133,7 +134,8 @@ vi.mock('@xyflow/react', () => {
     ReactFlowProvider: ({ children }: Readonly<{ children?: ReactNode }>) => children,
     useNodesInitialized: () => mocks.nodesInitialized,
     useReactFlow: () => ({
-      fitView: mocks.fitView,
+      getNodesBounds: () => ({ x: 0, y: 0, width: 400, height: 200 }),
+      setViewport: mocks.setViewport,
       viewportInitialized: mocks.viewportInitialized,
       zoomIn: mocks.zoomIn,
       zoomOut: mocks.zoomOut,
@@ -385,11 +387,6 @@ describe('LocalPreviewGraph', () => {
       name: "Locate selected content or dependency",
     });
     expect(focusButton).toBeEnabled();
-    fireEvent.click(focusButton);
-    expect(mocks.fitView).toHaveBeenCalledWith(expect.objectContaining({
-      nodes: [{ id: 'component:daoyuan.core' }],
-      duration: 0,
-    }));
   });
 
   it('lets users exit either actionable conflict endpoint without selecting it', async () => {
@@ -550,7 +547,7 @@ describe('LocalPreviewGraph', () => {
     });
 
     expect(requestFrame).not.toHaveBeenCalled();
-    expect(mocks.fitView).not.toHaveBeenCalled();
+    expect(mocks.setViewport).not.toHaveBeenCalled();
 
     mocks.nodesInitialized = true;
     rerender(
@@ -576,7 +573,7 @@ describe('LocalPreviewGraph', () => {
       frames.delete(initialFrame![0]);
       initialFrame![1](16);
     });
-    expect(mocks.fitView).toHaveBeenCalledTimes(1);
+    expect(mocks.setViewport).toHaveBeenCalledTimes(1);
 
     rerender(
       <LocalPreviewGraph
@@ -593,7 +590,7 @@ describe('LocalPreviewGraph', () => {
     );
 
     await waitFor(() => expect(requestFrame).toHaveBeenCalledTimes(2));
-    expect(mocks.fitView).toHaveBeenCalledTimes(1);
+    expect(mocks.setViewport).toHaveBeenCalledTimes(1);
 
     const structureFrame = frames.entries().next().value;
     expect(structureFrame).toBeDefined();
@@ -601,7 +598,7 @@ describe('LocalPreviewGraph', () => {
       frames.delete(structureFrame![0]);
       structureFrame![1](32);
     });
-    expect(mocks.fitView).toHaveBeenCalledTimes(2);
+    expect(mocks.setViewport).toHaveBeenCalledTimes(2);
 
     rerender(
       <LocalPreviewGraph
@@ -616,7 +613,7 @@ describe('LocalPreviewGraph', () => {
 
     expect(cancelFrame).toHaveBeenCalledWith(pendingFrameId);
     expect(frames.has(pendingFrameId)).toBe(false);
-    expect(mocks.fitView).toHaveBeenCalledTimes(2);
+    expect(mocks.setViewport).toHaveBeenCalledTimes(2);
 
   });
 

@@ -225,6 +225,98 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     await expect(source).toBeFocused();
     await expect.poll(() => saved.at(-1), { timeout: 15_000 }).toContain('Final edit.');
   });
+
+  test(`README accepts the latest mode before the first transition settles (${reducedMotion})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion });
+    for (const gap of [0, 10]) {
+      await page.goto(`${fixture.origin}/?readme`);
+      const editor = page.getByRole('textbox', { name: 'README Markdown source' });
+      await expect(editor).toContainText('Keep this text');
+      const content = await editor.textContent();
+      const views = page.getByRole('group', { name: 'README view' });
+      const preview = views.getByRole('button', { name: 'Preview', exact: true });
+      const source = views.getByRole('button', { name: 'Source', exact: true });
+      const previewBounds = await preview.boundingBox();
+      const sourceBounds = await source.boundingBox();
+      if (!previewBounds || !sourceBounds) throw new Error('README mode buttons have no visible bounds');
+      // Raw input must reach the second button without waiting for the first mode to render.
+      await page.mouse.click(previewBounds.x + previewBounds.width / 2, previewBounds.y + previewBounds.height / 2);
+      if (gap) await page.waitForTimeout(gap);
+      await page.mouse.click(sourceBounds.x + sourceBounds.width / 2, sourceBounds.y + sourceBounds.height / 2);
+      await expect(source).toHaveAttribute('aria-pressed', 'true');
+      await expect(source).toBeFocused();
+      await expect(editor).toHaveText(content!);
+      await expect(page.getByRole('heading', { name: 'Motion fixture' })).toHaveCount(0);
+
+      // Dispatched clicks also cover state ordering without pointer hit testing.
+      await preview.dispatchEvent('click');
+      await source.dispatchEvent('click');
+      await expect(source).toHaveAttribute('aria-pressed', 'true');
+      await expect(editor).toHaveText(content!);
+      await expect(source).toBeFocused();
+    }
+  });
+}
+
+for (const phase of ['exit', 'reflow'] as const) {
+  test(`dashboard settles active ${phase} when reduced motion changes`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto(fixture.origin);
+    const works = page.getByRole('region', { name: 'Works', exact: true });
+    const headings = page.getByRole('heading', { level: 3 });
+    const visualHeadings = page.getByRole('heading', { level: 3, includeHidden: true });
+    const search = page.getByRole('searchbox', { name: 'Search works' });
+    const retained = page.getByRole('heading', { name: 'Aster', exact: true });
+    await expect(headings).toHaveText(['Zinnia', 'Aster', 'Birch']);
+    const settled = new Map<string, { height: number; y?: number }>();
+    // Compare interruption geometry with the same filters rendered without motion.
+    for (const query of ['Aster', 'missing', '']) {
+      await search.fill(query);
+      const bounds = await works.boundingBox();
+      if (!bounds) throw new Error('The works region has no visible bounds');
+      settled.set(query, { height: bounds.height, y: query === 'missing' ? undefined : (await retained.boundingBox())?.y });
+    }
+    const timeline = await page.context().newCDPSession(page);
+    await timeline.send('Animation.enable');
+    await timeline.send('Animation.setPlaybackRate', { playbackRate: 0 });
+
+    for (const query of ['Aster', 'missing', '']) {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await search.fill(query);
+      const expectedNames = query === '' ? ['Zinnia', 'Aster', 'Birch'] : query === 'Aster' ? ['Aster'] : [];
+      await expect(headings).toHaveText(expectedNames);
+      const moving = await works.evaluate((element, activePhase) => {
+        const animations = element.getAnimations({ subtree: true })
+          .filter((animation) => !(animation instanceof CSSAnimation || animation instanceof CSSTransition));
+        const latestDelay = Math.max(...animations.map((animation) => animation.effect!.getTiming().delay!));
+        const latestEnd = Math.max(...animations.map((animation) => Number(animation.effect!.getComputedTiming().endTime)));
+        const progress = activePhase === 'exit' && latestDelay > 0 ? latestDelay / 2 : (latestDelay + latestEnd) / 2;
+        for (const animation of animations) animation.currentTime = progress;
+        return animations.length;
+      }, phase);
+      expect(moving).toBeGreaterThan(0);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      const remainingAnimations = await works.evaluate(async (element) => {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        return element.getAnimations({ subtree: true })
+          .filter((animation) => !(animation instanceof CSSAnimation || animation instanceof CSSTransition)).length;
+      });
+      // The held timeline cannot conceal a missing preference listener by finishing normally.
+      expect(remainingAnimations).toBe(0);
+      await expect(visualHeadings).toHaveText(expectedNames);
+      await expect(search).toBeFocused();
+      await expect(search).toHaveValue(query);
+      const bounds = await works.boundingBox();
+      expect(Math.abs(bounds!.height - settled.get(query)!.height)).toBeLessThan(1);
+      if (query !== 'missing') {
+        expect(Math.abs((await retained.boundingBox())!.y - settled.get(query)!.y!)).toBeLessThan(1);
+      } else {
+        await expect(page.getByText('No matching works', { exact: true })).toBeVisible();
+      }
+    }
+    await timeline.send('Animation.setPlaybackRate', { playbackRate: 1 });
+    await timeline.detach();
+  });
 }
 
 test('lightbox resolves an uncached second neighbor after rapid navigation', async ({ page }) => {
