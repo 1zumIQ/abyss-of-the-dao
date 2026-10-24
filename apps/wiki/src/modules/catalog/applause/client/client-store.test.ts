@@ -572,12 +572,200 @@ describe('ApplauseStore', () => {
     store.applaud(character.characterId);
     await env.advance(1000);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({ displayWeek: 10, optimisticDelta: 0 });
-    expect(store.getGlobalSnapshot().notice?.message).toBe("Applause failed");
+    // A rejected fetch does not prove the server did not count the applause.
+    expect(store.getGlobalSnapshot().notice).toMatchObject({
+      messageKey: 'applauseUnconfirmed',
+      message: "Applause could not be confirmed and may not have been counted",
+    });
     await env.advance(5000);
     expect(postAttempts).toBe(1);
     store.applaud(character.characterId);
     await env.advance(1000);
     expect(postAttempts).toBe(2);
+  });
+
+  it.each([
+    { name: 'a 5xx', response: () => jsonResponse({ error: 'unavailable' }, 502), messageKey: 'applauseUnconfirmed' },
+    { name: 'a 200 whose body cannot be read', response: () => new Response('not json', { status: 200 }), messageKey: 'applauseUnconfirmed' },
+    { name: 'a 4xx rejection', response: () => jsonResponse({ error: 'invalid' }, 400), messageKey: 'applauseFailed' },
+  ] as const)('says applause was not confirmed only when $name leaves it unknown', async ({ response, messageKey }) => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    env.fetchMock.mockImplementation(async (_input, init) => (
+      init?.method === 'POST' ? response() : jsonResponse(weeklyBody())
+    ));
+    const store = authenticatedStore(env.value);
+    await store.ensureWeeklyRanking();
+
+    store.applaud(character.characterId);
+    await env.advance(1000);
+
+    expect(store.getGlobalSnapshot().notice?.messageKey).toBe(messageKey);
+  });
+
+  it('reports every failed action even while its repeated notice is deduplicated', async () => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    env.fetchMock.mockImplementation(async (_input, init) => (
+      init?.method === 'POST' ? jsonResponse({ error: 'invalid' }, 400) : jsonResponse(weeklyBody())
+    ));
+    const store = authenticatedStore(env.value);
+    await store.ensureWeeklyRanking();
+    const failures: unknown[] = [];
+    store.subscribeActionFailures((failure) => failures.push(failure));
+
+    store.applaud(character.characterId);
+    await env.advance(1000);
+    const firstNotice = store.getGlobalSnapshot().notice?.id;
+    store.applaud(character.characterId);
+    await env.advance(1000);
+
+    expect(store.getGlobalSnapshot().notice?.id).toBe(firstNotice);
+    expect(failures).toEqual([
+      { messageKey: 'applauseFailed', message: 'Applause failed', writes: [{ characterId: character.characterId, sequence: 1 }] },
+      { messageKey: 'applauseFailed', message: 'Applause failed', writes: [{ characterId: character.characterId, sequence: 2 }] },
+    ]);
+  });
+
+  it('reports the whole rejected batch when one character has exhausted its quota', async () => {
+    const env = new FakeClientEnvironment();
+    const [exhausted, other] = ACTIVE_APPLAUSE_CHARACTERS;
+    env.fetchMock.mockImplementation(async (input, init) => {
+      if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
+      if (init?.method === 'POST') {
+        const quota = quotaResponse(env.wall, 50, exhausted.characterId, 0);
+        return jsonResponse({ schemaVersion: 1, error: { code: 'RATE_LIMITED', message: 'limited' } }, 429, {
+          Date: quota.headers.get('Date')!,
+          RateLimit: quota.headers.get('RateLimit')!,
+        });
+      }
+      return jsonResponse(weeklyBody());
+    });
+    const store = authenticatedStore(env.value);
+    await store.ensureWeeklyRanking();
+    const failures: unknown[] = [];
+    store.subscribeActionFailures((failure) => failures.push(failure));
+
+    store.applaud(exhausted.characterId);
+    store.applaud(other.characterId);
+    await env.advance(1000);
+
+    expect(failures).toEqual([
+      expect.objectContaining({ messageKey: 'characterDailyApplauseExhausted', writes: [{ characterId: exhausted.characterId, sequence: 1 }] }),
+      // The script applied nothing, so the other character's applause failed too.
+      expect.objectContaining({ messageKey: 'applauseFailed', writes: [{ characterId: other.characterId, sequence: 1 }] }),
+    ]);
+  });
+
+  it('keeps a lost write apart from later applause for the same character', async () => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    let failPost: (() => void) | undefined;
+    env.fetchMock.mockImplementation(async (input, init) => {
+      if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
+      if (init?.method === 'POST') {
+        return new Promise<Response>((_resolve, reject) => {
+          failPost = () => reject(new TypeError('Failed to fetch'));
+        });
+      }
+      return jsonResponse(weeklyBody());
+    });
+    const store = authenticatedStore(env.value);
+    await store.ensureWeeklyRanking();
+    const failures: unknown[] = [];
+    store.subscribeActionFailures((failure) => failures.push(failure));
+
+    expect(store.currentWriteSequence()).toBe(1);
+    store.applaud(character.characterId);
+    await env.advance(1000);
+    // The first write is outstanding; new applause joins the next one.
+    expect(store.currentWriteSequence()).toBe(2);
+    store.applaud(character.characterId);
+    failPost!();
+    await env.flush();
+
+    expect(failures).toEqual([
+      expect.objectContaining({
+        messageKey: 'applauseUnconfirmed',
+        writes: [{ characterId: character.characterId, sequence: 1 }],
+      }),
+    ]);
+  });
+
+  it('reports held long-press applause a lost write discards', async () => {
+    const env = new FakeClientEnvironment();
+    const [sent, held] = ACTIVE_APPLAUSE_CHARACTERS;
+    let failPost: (() => void) | undefined;
+    env.fetchMock.mockImplementation(async (input, init) => {
+      if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
+      if (init?.method === 'POST') {
+        return new Promise<Response>((_resolve, reject) => {
+          failPost = () => reject(new TypeError('Failed to fetch'));
+        });
+      }
+      return jsonResponse(weeklyBody());
+    });
+    const store = authenticatedStore(env.value);
+    await store.ensureWeeklyRanking();
+    const failures: unknown[] = [];
+    store.subscribeActionFailures((failure) => failures.push(failure));
+
+    store.applaud(sent.characterId);
+    await env.advance(1000);
+    expect(failPost).toBeDefined();
+    // The first write is outstanding, so the long press holds its applause.
+    const session = store.beginLongPress(held.characterId, false);
+    if (!session) throw new Error('Expected a long-press session');
+    store.addLongPress(session.id, 5);
+    failPost!();
+    await env.flush();
+
+    expect(failures).toEqual([
+      expect.objectContaining({
+        messageKey: 'applauseUnconfirmed',
+        writes: [{ characterId: sent.characterId, sequence: 1 }],
+      }),
+      expect.objectContaining({
+        messageKey: 'applauseFailed',
+        writes: [{ characterId: held.characterId, sequence: 2 }],
+      }),
+    ]);
+    expect(store.getCharacterSnapshot(held.characterId).optimisticDelta).toBe(0);
+  });
+
+  it('reports applause a rejection discards before it was sent', async () => {
+    const env = new FakeClientEnvironment();
+    const [sent, waiting] = ACTIVE_APPLAUSE_CHARACTERS;
+    let rejectPost: (() => void) | undefined;
+    env.fetchMock.mockImplementation(async (input, init) => {
+      if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
+      if (init?.method === 'POST') {
+        return new Promise<Response>((resolve) => {
+          rejectPost = () => resolve(jsonResponse({ error: 'invalid' }, 400));
+        });
+      }
+      return jsonResponse(weeklyBody());
+    });
+    const store = authenticatedStore(env.value);
+    await store.ensureWeeklyRanking();
+    const failures: unknown[] = [];
+    store.subscribeActionFailures((failure) => failures.push(failure));
+
+    store.applaud(sent.characterId);
+    await env.advance(1000);
+    expect(rejectPost).toBeDefined();
+    // Accepted while the first write is outstanding, so it waits outside that batch.
+    store.applaud(waiting.characterId);
+    rejectPost!();
+    await env.flush();
+
+    expect(failures).toEqual([
+      expect.objectContaining({
+        messageKey: 'applauseFailed',
+        writes: [{ characterId: sent.characterId, sequence: 1 }, { characterId: waiting.characterId, sequence: 2 }],
+      }),
+    ]);
+    expect(store.getCharacterSnapshot(waiting.characterId).optimisticDelta).toBe(0);
   });
 
   it('clears all optimistic work and disables applause on write 429 without auto-resend', async () => {
@@ -625,6 +813,8 @@ describe('ApplauseStore', () => {
     });
     const store = authenticatedStore(env.value);
     await store.ensureWeeklyRanking();
+    const failures: unknown[] = [];
+    store.subscribeActionFailures((failure) => failures.push(failure));
     store.applaud(character.characterId);
     await env.advance(1000);
     expect(store.getCharacterSnapshot(character.characterId).optimisticDelta).toBe(1);
@@ -650,6 +840,7 @@ describe('ApplauseStore', () => {
     await env.flush();
 
     // Write confirmation must win over the read-driven generation invalidation.
+    expect(failures).toEqual([]);
     expect(store.getCharacterSnapshot(character.characterId)).toMatchObject({
       confirmedWeek: 11,
       displayWeek: 11,
@@ -657,6 +848,53 @@ describe('ApplauseStore', () => {
     });
     // Service cooldown should honor the shorter Retry-After from the 503.
     expect(store.getGlobalSnapshot().writeDisabledUntilMono).toBe(env.mono + 12_000);
+  });
+
+  it('reports applause a ranking read cooldown discards or stops tracking', async () => {
+    const env = new FakeClientEnvironment();
+    const [sent, waiting] = ACTIVE_APPLAUSE_CHARACTERS;
+    let failPost: (() => void) | undefined;
+    let rankingCalls = 0;
+    env.fetchMock.mockImplementation(async (input, init) => {
+      if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
+      if (init?.method === 'POST') {
+        return new Promise<Response>((_resolve, reject) => {
+          failPost = () => reject(new TypeError('Failed to fetch'));
+        });
+      }
+      rankingCalls += 1;
+      if (rankingCalls === 1) return jsonResponse(weeklyBody(10));
+      return new Response('unavailable', { status: 503 });
+    });
+    const store = authenticatedStore(env.value);
+    await store.ensureWeeklyRanking();
+    const failures: unknown[] = [];
+    store.subscribeActionFailures((failure) => failures.push(failure));
+
+    store.applaud(sent.characterId);
+    await env.advance(1000);
+    expect(failPost).toBeDefined();
+    store.applaud(waiting.characterId);
+    await store.ensureRankings();
+
+    // The waiting applause is discarded and was never sent.
+    expect(failures).toEqual([
+      expect.objectContaining({
+        messageKey: 'applauseFailed',
+        writes: [{ characterId: waiting.characterId, sequence: 2 }],
+      }),
+    ]);
+
+    // The outstanding write still reports how it settled.
+    failPost!();
+    await env.flush();
+    expect(failures).toEqual([
+      expect.objectContaining({ messageKey: 'applauseFailed' }),
+      expect.objectContaining({
+        messageKey: 'applauseUnconfirmed',
+        writes: [{ characterId: sent.characterId, sequence: 1 }],
+      }),
+    ]);
   });
 
   it('keeps single-flight network writes: Batch B waits for A after service cooldown', async () => {
