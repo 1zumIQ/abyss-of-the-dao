@@ -1,5 +1,6 @@
 import {
   boundedWorkshopTavernEvidenceId,
+  workshopTavernApplyEvidenceOmissionV1,
   workshopTavernApplyPlanFailureEvidenceSchemaV1,
   type LocalPreviewTavernApplyRejectionV1,
 } from '@/modules/local-preview/domain/tavern-apply-rejection';
@@ -171,8 +172,13 @@ export function workshopTavernApplyPlanErrorResponse(
               : boundedWorkshopTavernEvidenceId(rejection.entryId),
           },
         }),
-    // Evidence the reply schema would refuse is withheld, not the reply.
-    ...(evidence.success ? { evidence: evidence.data } : {}),
+    // Evidence the reply schema refuses is not sent partially; the reply says
+    // which evidence was omitted and where its schema failed.
+    ...(rejection.evidence === undefined
+      ? {}
+      : evidence.success
+        ? { evidence: evidence.data }
+        : { evidenceOmission: workshopTavernApplyEvidenceOmissionV1(rejection.evidence, evidence.error) }),
   };
 }
 

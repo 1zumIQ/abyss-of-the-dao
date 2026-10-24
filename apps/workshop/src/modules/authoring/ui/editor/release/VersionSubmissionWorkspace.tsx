@@ -315,7 +315,14 @@ function ReleaseCard({
               tone={notice?.tone ?? 'error'}
             >
               {notice?.tone === 'error' ? (
-                <FailureDetails failureId={notice.failureId} code={notice.code} operation={notice.operation} />
+                <FailureDetails
+                  failureId={notice.failureId}
+                  code={notice.code}
+                  operation={notice.operation}
+                  stage={notice.stage}
+                  httpStatus={notice.httpStatus}
+                  outcome={notice.outcome}
+                />
               ) : null}
             </FeedbackStatus>
           </div>

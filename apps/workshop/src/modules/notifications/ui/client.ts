@@ -1,6 +1,12 @@
 'use client';
 import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
 import { readWorkshopFailureId } from '@/platform/observability/support';
+import {
+  workshopMutationFailureDetails,
+  WorkshopMutationError,
+  type WorkshopMutationFailureDetails,
+  type WorkshopMutationFailureStage,
+} from '@/modules/shell/ui/client-http';
 
 import {
   adminNotificationCodec,
@@ -12,11 +18,44 @@ import {
   type NotificationErrorCode,
 } from '@daoyuan/notifications/contracts';
 
-export class NotificationAdministrationClientError extends Error {
-  constructor(readonly code: NotificationErrorCode, options?: ErrorOptions, readonly failureId: string | null = null) {
-    super(code, options);
+/**
+ * A notification request failure with the shared mutation facts, so the
+ * shared presenter and copyable details apply to it.
+ */
+export class NotificationAdministrationClientError extends WorkshopMutationError {
+  declare readonly code: NotificationErrorCode;
+
+  constructor(
+    code: NotificationErrorCode,
+    options?: ErrorOptions,
+    failureId: string | null = null,
+    status: number | null = null,
+    outcomeUnknown = false,
+    stage: WorkshopMutationFailureStage = status === null ? 'transport' : 'rejected',
+  ) {
+    super(code, status, code, outcomeUnknown, failureId, options, stage);
     this.name = 'NotificationAdministrationClientError';
   }
+
+  /** The write committed, but recipients may not see it until discovery is retried. */
+  get partial(): boolean {
+    return this.code === 'DISCOVERY_UPDATE_FAILED';
+  }
+}
+
+export type NotificationOperation =
+  | 'list_notifications'
+  | 'read_notification'
+  | 'publish_notification'
+  | 'edit_notification'
+  | 'delete_notification';
+
+/** Copyable facts of a failed notification request; reads have no state outcome. */
+export function notificationFailureDetails(error: unknown, operation: NotificationOperation): WorkshopMutationFailureDetails | null {
+  const details = workshopMutationFailureDetails(error, operation);
+  if (details === null || !(error instanceof NotificationAdministrationClientError)) return null;
+  if (operation === 'list_notifications' || operation === 'read_notification') return { ...details, outcome: null };
+  return error.partial ? { ...details, outcome: 'partial' } : details;
 }
 
 const base = '/workshop/api/admin/notifications';
@@ -27,6 +66,8 @@ async function request<Result>(
   method = 'GET',
   command?: unknown,
 ): Promise<Result> {
+  // A failed write after sending may have completed unless the server says otherwise.
+  const mutating = method !== 'GET';
   try {
     let response: Response;
     try {
@@ -37,16 +78,28 @@ async function request<Result>(
         headers: { Accept: 'application/json', ...(command ? { 'Content-Type': 'application/json' } : {}) },
         ...(command ? { body: JSON.stringify(command) } : {}),
       });
-    } catch (cause) { throw new NotificationAdministrationClientError('UNAVAILABLE', { cause }); }
+    } catch (cause) { throw new NotificationAdministrationClientError('UNAVAILABLE', { cause }, null, null, mutating, 'transport'); }
     const failureId = readWorkshopFailureId(response.headers);
+    const unknownAfterResponse = mutating && (response.ok || response.status >= 500);
     let raw: unknown;
     try { raw = await response.json() as unknown; }
-    catch (cause) { throw new NotificationAdministrationClientError('UNAVAILABLE', { cause }, failureId); }
+    catch (cause) {
+      throw new NotificationAdministrationClientError('UNAVAILABLE', { cause }, failureId, response.status, unknownAfterResponse, 'response');
+    }
     const error = notificationErrorCodec.currentSchema.safeParse(raw);
-    if (error.success) throw new NotificationAdministrationClientError(error.data.data.code, undefined, failureId);
-    if (!response.ok) throw new NotificationAdministrationClientError('UNAVAILABLE', { cause: error.error }, failureId);
+    if (error.success) {
+      const code = error.data.data.code;
+      // A discovery failure follows a committed write, so its outcome is known.
+      throw new NotificationAdministrationClientError(
+        code, undefined, failureId, response.status,
+        mutating && response.status >= 500 && code !== 'DISCOVERY_UPDATE_FAILED',
+      );
+    }
+    if (!response.ok) {
+      throw new NotificationAdministrationClientError('UNAVAILABLE', { cause: error.error }, failureId, response.status, unknownAfterResponse);
+    }
     try { return decode(raw); }
-    catch (cause) { throw new NotificationAdministrationClientError('UNAVAILABLE', { cause }, failureId); }
+    catch (cause) { throw new NotificationAdministrationClientError('UNAVAILABLE', { cause }, failureId, response.status, mutating, 'result'); }
   } catch (error) {
     if (error instanceof NotificationAdministrationClientError && error.code === 'UNAVAILABLE') {
       reportWorkshopClientFailure(error, {

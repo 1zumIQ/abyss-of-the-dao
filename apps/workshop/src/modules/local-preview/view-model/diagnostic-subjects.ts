@@ -3,7 +3,10 @@ import { matchesCardEntrySourceName } from '@/modules/local-preview/domain/card-
 import {
   workshopTavernApplyPlanErrorCodeV1,
   type LocalPreviewTavernApplyRejectionV1,
+  type WorkshopTavernApplyPlanFailureEvidenceV1,
   type WorkshopTavernApplyPlanFailureReasonV1,
+  type workshopTavernApplyEvidenceEntryKindsV1,
+  type workshopTavernApplyUnavailableInputsV1,
 } from '@/modules/local-preview/domain/tavern-apply-rejection';
 
 import {
@@ -84,7 +87,46 @@ export type LocalPreviewDiagnosticDetailV1 =
     code: string;
     packageId: string | null;
     entryId: string | null;
-  }>;
+  }>
+  | Readonly<{ kind: 'tavern-apply-evidence'; fact: LocalPreviewTavernApplyEvidenceFactV1 }>;
+
+type EntryKind = (typeof workshopTavernApplyEvidenceEntryKindsV1)[number];
+
+/**
+ * One bounded comparison fact behind a rejected Tavern apply check, shown in
+ * the preflight overlay beside the reason. IDs are public package entry IDs or
+ * opaque host IDs; at most four per fact, the rest counted.
+ */
+type LocalPreviewTavernApplyEvidenceFactV1 =
+  | Readonly<{ type: 'ledger-regex'; recordedId: string | null; signedId: string | null }>
+  | Readonly<{ type: 'observed-regex'; ids: readonly (string | null)[]; omittedCount: number }>
+  | Readonly<{ type: 'entry-count'; expected: number; observed: number }>
+  | Readonly<{
+    type: 'entries';
+    difference: 'missing' | 'unexpected' | 'duplicated';
+    ids: readonly string[];
+    omittedCount: number;
+  }>
+  | Readonly<{
+    type: 'kind';
+    entries: readonly Readonly<{ entryId: string; expectedKind: EntryKind; observedKind: EntryKind }>[];
+    omittedCount: number;
+  }>
+  | Readonly<{ type: 'order' }>
+  | Readonly<{ type: 'unavailable'; inputs: readonly (typeof workshopTavernApplyUnavailableInputsV1)[number][] }>;
+
+/** At most this many IDs per overlay fact; the copied report lists more. */
+export const LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS = 4;
+
+function boundedFact<Value>(values: readonly Value[], omitted: number): Readonly<{
+  items: Value[];
+  omittedCount: number;
+}> {
+  return {
+    items: values.slice(0, LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS),
+    omittedCount: omitted + Math.max(0, values.length - LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS),
+  };
+}
 
 function bounded(value: string | number): string;
 function bounded(value: string | number | null): string | null;
@@ -192,6 +234,56 @@ export function presentLocalPreviewDiagnosticSubjects(
     }
   }
   return { details, omittedDetailCount };
+}
+
+/**
+ * The comparison facts a rejected check recorded, as bounded overlay details:
+ * what the Ledger and signed release record against what was observed, or
+ * which inventory members differ by ID, kind or order.
+ */
+export function presentLocalPreviewTavernApplyEvidence(
+  evidence: WorkshopTavernApplyPlanFailureEvidenceV1 | undefined,
+): readonly LocalPreviewDiagnosticDetailV1[] {
+  if (evidence === undefined) return [];
+  const facts: LocalPreviewTavernApplyEvidenceFactV1[] = [];
+  switch (evidence.kind) {
+    case 'regex-identity': {
+      facts.push({
+        type: 'ledger-regex',
+        recordedId: bounded(evidence.ledger.regexId),
+        signedId: bounded(evidence.signedRegexId),
+      });
+      const ids = boundedFact(evidence.candidates.map(({ regexId }) => bounded(regexId)), evidence.omittedCandidateCount);
+      facts.push({ type: 'observed-regex', ids: ids.items, omittedCount: ids.omittedCount });
+      break;
+    }
+    case 'entry-inventory': {
+      facts.push({ type: 'entry-count', expected: evidence.expectedCount, observed: evidence.observedCount });
+      for (const [difference, values, omitted] of [
+        ['missing', evidence.missingEntryIds, evidence.omittedMissingCount],
+        ['unexpected', evidence.unexpectedEntryIds, evidence.omittedUnexpectedCount],
+        ['duplicated', evidence.duplicateEntryIds, evidence.omittedDuplicateCount],
+      ] as const) {
+        if (values.length + omitted === 0) continue;
+        const ids = boundedFact(values.map((value) => bounded(value)), omitted);
+        facts.push({ type: 'entries', difference, ids: ids.items, omittedCount: ids.omittedCount });
+      }
+      if (evidence.kindMismatches.length + evidence.omittedKindMismatchCount > 0) {
+        const entries = boundedFact(evidence.kindMismatches, evidence.omittedKindMismatchCount);
+        facts.push({
+          type: 'kind',
+          entries: entries.items.map((entry) => ({ ...entry, entryId: bounded(entry.entryId) })),
+          omittedCount: entries.omittedCount,
+        });
+      }
+      if (evidence.orderDiffers) facts.push({ type: 'order' });
+      break;
+    }
+    case 'input-unavailable':
+      facts.push({ type: 'unavailable', inputs: evidence.missing });
+      break;
+  }
+  return facts.map((fact) => Object.freeze({ kind: 'tavern-apply-evidence', fact }));
 }
 
 /** The rejected Tavern apply check, with its bounded package and entry IDs. */
