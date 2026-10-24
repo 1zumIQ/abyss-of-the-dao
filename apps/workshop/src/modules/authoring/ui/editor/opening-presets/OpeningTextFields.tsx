@@ -5,7 +5,12 @@ import { Checkbox } from '@daoyuan/ui/checkbox';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
-import type { CompanionFields, ProtagonistFields } from '@daoyuan/catalog/opening/contracts';
+import {
+  OPENING_LINE_MAX_LENGTH,
+  OPENING_PARAGRAPH_MAX_LENGTH,
+  type CompanionFields,
+  type ProtagonistFields,
+} from '@daoyuan/catalog/opening/contracts';
 import type { ChangeEvent } from 'react';
 import { getCompanionFields, getProtagonistFields } from '@/modules/content/domain/opening-preset-fields';
 
@@ -28,7 +33,7 @@ export function OpeningTextField({
     'aria-label': label,
     disabled: disabled || (optional && !provided),
     value: value ?? '',
-    maxLength: maxLength ?? (paragraph ? 8192 : 512),
+    maxLength: maxLength ?? (paragraph ? OPENING_PARAGRAPH_MAX_LENGTH : OPENING_LINE_MAX_LENGTH),
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(event.currentTarget.value),
   };
   return (

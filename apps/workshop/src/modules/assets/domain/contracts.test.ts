@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { WORKSHOP_DISPLAY_LABEL_MAX_LENGTH } from '@/modules/content/domain';
+import { WORKSHOP_ASSET_LABEL_MAX_LENGTH } from '@/modules/content/domain';
 
 import {
   attachNormalizedImageCommandSchemaV1,
@@ -254,7 +254,21 @@ describe('Workshop image protocol', () => {
         expectedRevision: 2,
         operation: {
           kind: 'create',
-          label: 'x'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
+          label: '图'.repeat(WORKSHOP_ASSET_LABEL_MAX_LENGTH),
+          path: 'assets/portrait.webp',
+        },
+      },
+    }).success).toBe(true);
+    // Release asset labels are stored under a 120-character database check.
+    expect(attachNormalizedImageCommandSchemaV1.safeParse({
+      schemaVersion: 1,
+      data: {
+        draftId,
+        uploadIntentId,
+        expectedRevision: 2,
+        operation: {
+          kind: 'create',
+          label: '图'.repeat(WORKSHOP_ASSET_LABEL_MAX_LENGTH + 1),
           path: 'assets/portrait.webp',
         },
       },

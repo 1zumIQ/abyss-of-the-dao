@@ -38,7 +38,7 @@ import type {
 import { HelpHint } from '@/modules/shell/ui/HelpHint';
 
 import {
-  WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
+  WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
   type DraftEntryV1,
   type WorldbookTriggerV1,
 } from '@/modules/content/domain';
@@ -311,7 +311,7 @@ function AdvancedTextField({ disabled, field, idPrefix, label, onChange, value }
         <Input
           id={controlId}
           value={value}
-          maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH}
+          maxLength={WORKSHOP_ENTRY_TEXT_MAX_LENGTH}
           disabled={disabled}
           onChange={(event) => onChange(event.currentTarget.value)}
         />
@@ -595,7 +595,7 @@ export const WorldbookFields = forwardRef<
       </div>
       {variant === 'full' ? <Field>
         <FieldLabel htmlFor={`${idPrefix}-comment`}>{translateCopy("worldbookfields.entryNameNote")}</FieldLabel>
-        <Input id={`${idPrefix}-comment`} value={content.comment} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={disabled} onChange={(event) => onChange({ ...content, comment: event.currentTarget.value })} />
+        <Input id={`${idPrefix}-comment`} value={content.comment} maxLength={WORKSHOP_ENTRY_TEXT_MAX_LENGTH} disabled={disabled} onChange={(event) => onChange({ ...content, comment: event.currentTarget.value })} />
       </Field> : null}
       <Field>
         <div className="c-entries-field-label-row c-entries-markdown__head">
@@ -1028,7 +1028,7 @@ export function RegexFields({
 
   return (
     <div className="c-entries-fields">
-      <Field><FieldLabel htmlFor={`${idPrefix}-name`}>{translateCopy("regexfields.scriptName")}</FieldLabel><Input id={`${idPrefix}-name`} value={content.scriptName} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={disabled} onChange={(event) => onChange({ ...content, scriptName: event.currentTarget.value })} /></Field>
+      <Field><FieldLabel htmlFor={`${idPrefix}-name`}>{translateCopy("regexfields.scriptName")}</FieldLabel><Input id={`${idPrefix}-name`} value={content.scriptName} maxLength={WORKSHOP_ENTRY_TEXT_MAX_LENGTH} disabled={disabled} onChange={(event) => onChange({ ...content, scriptName: event.currentTarget.value })} /></Field>
       <Field>
         <FieldLabel id={`${idPrefix}-find-label`}>{translateCopy("regexfields.matchExpression")}</FieldLabel>
         <TextCodeEditor

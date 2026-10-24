@@ -26,6 +26,7 @@ import {
 } from './validation';
 import {
   WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
+  WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
 } from './primitives';
@@ -299,7 +300,7 @@ describe('authoring draft codec', () => {
             displayName: 'Snow',
             worldbook: {
               ...createWorldbookEntry(),
-              comment: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH),
+              comment: 'c'.repeat(WORKSHOP_ENTRY_TEXT_MAX_LENGTH),
             },
             images: [],
           },
@@ -331,7 +332,7 @@ describe('authoring draft codec', () => {
             ...boundary.entries[entryId].content,
             worldbook: {
               ...boundary.entries[entryId].content.worldbook,
-              comment: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
+              comment: 'c'.repeat(WORKSHOP_ENTRY_TEXT_MAX_LENGTH + 1),
             },
           },
         },

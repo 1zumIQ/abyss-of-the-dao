@@ -1,3 +1,4 @@
+import { WORKSHOP_DYMOD_ENTRY_TEXT_MAX_LENGTH } from '@daoyuan/catalog/embed/protocol/workshop-dymod/content-schemas';
 import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
@@ -24,13 +25,29 @@ export const labelSchema = normalizedTextSchema
 export const WORKSHOP_PACKAGE_TITLE_MAX_LENGTH = 120;
 export const WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH = 120;
 export const WORKSHOP_DISPLAY_LABEL_MAX_LENGTH = 256;
-export const WORKSHOP_DESCRIPTION_MAX_LENGTH = 1_024;
+export const WORKSHOP_DESCRIPTION_MAX_LENGTH = 16_384;
+/** Release asset labels are stored under a 120-character database check. */
+export const WORKSHOP_ASSET_LABEL_MAX_LENGTH = 120;
+/**
+ * Worldbook titles, outlet/group/automation names and Regex script names share
+ * the signed entry content capacity, including extension-managed metadata.
+ */
+export const WORKSHOP_ENTRY_TEXT_MAX_LENGTH = WORKSHOP_DYMOD_ENTRY_TEXT_MAX_LENGTH;
 
 export const displayTextSchema = normalizedTextSchema
   .max(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH);
 
 export const displayLabelSchema = labelSchema
   .max(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH);
+
+export const assetLabelSchema = labelSchema
+  .max(WORKSHOP_ASSET_LABEL_MAX_LENGTH);
+
+export const entryTextSchema = normalizedTextSchema
+  .max(WORKSHOP_ENTRY_TEXT_MAX_LENGTH);
+
+export const entryLabelSchema = labelSchema
+  .max(WORKSHOP_ENTRY_TEXT_MAX_LENGTH);
 
 export const packageTitleInputSchema = normalizedTextSchema
   .max(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH);
