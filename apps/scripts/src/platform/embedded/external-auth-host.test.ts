@@ -288,6 +288,32 @@ describe('external Auth host bridge', () => {
     bridge.dispose();
   });
 
+  it('keeps a host opener failure in the local console without throwing into the message loop', () => {
+    installTauriHost();
+    const frameWindow = { postMessage: vi.fn() } as unknown as Window;
+    const denied = new DOMException('Popup blocked', 'NotAllowedError');
+    vi.spyOn(window, 'open').mockImplementation(() => { throw denied; });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const bridge = createExternalAuthHostBridge({
+      surfaceWindow: window,
+      frameWindow,
+      appOrigin: APP_ORIGIN,
+    })!;
+    bridge.announce();
+    const capability = decodeExternalAuthHostCapability(
+      vi.mocked(frameWindow.postMessage).mock.calls[0]?.[0],
+    )!;
+
+    expect(() => dispatchFrameMessage(frameWindow, encodeExternalAuthOpenRequest({
+      source: EXTERNAL_AUTH_FRAME_SOURCE,
+      type: 'open-external-auth',
+      bridgeId: capability.bridgeId,
+      href: startUrl(),
+    }))).not.toThrow();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('external Auth URL'), denied);
+    bridge.dispose();
+  });
+
   it('rejects spoofed frames, origins, bridge IDs, and broadened URLs', () => {
     installTauriHost();
     const frameWindow = { postMessage: vi.fn() } as unknown as Window;

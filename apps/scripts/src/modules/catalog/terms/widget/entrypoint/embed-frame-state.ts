@@ -2,6 +2,7 @@ export type EmbedFrameFailureReason =
   | 'missing-source'
   | 'untrusted-source'
   | 'load-error'
+  | 'embed-error'
   | 'load-timeout';
 
 export type EmbedFrameState =
@@ -26,7 +27,7 @@ type EmbedSourceResolution =
 export function shouldShowEmbedFailureDiagnostics(
   reason: EmbedFrameFailureReason,
 ): boolean {
-  return reason === 'load-error' || reason === 'load-timeout';
+  return reason === 'load-error' || reason === 'embed-error' || reason === 'load-timeout';
 }
 
 export function resolveEmbedSource(
