@@ -1,0 +1,129 @@
+# Response Store retention
+
+Wiki and Workshop use Vinext's self-contained Response Store
+(`responseStoreAdapter({ mode: 'self-contained' })` in each app's `vite.config.ts`,
+`@cloudflare/workers-response-store` 1.1.2). Every deployed Worker version starts
+with its own cold cache. Neither the store nor Vinext removes a version's data
+when it leaves traffic. This runbook retires the data of versions that can no
+longer serve and keeps everything that still can.
+
+Upstream references are pinned to vinext commit
+[`5e84aeae`](https://github.com/cloudflare/vinext/blob/5e84aeaeb96ca2d11cb74c0183ac173fbe2a49b5/packages/workers-response-store/README.md),
+whose package README is identical to the installed 1.1.2 package's.
+
+## Three retention clocks
+
+| Clock | Owner | What it controls | What it does not do |
+| --- | --- | --- | --- |
+| Content freshness | Route `revalidate`/cache headers, tag and path invalidation ([Vinext caching guide](https://vinext.dev/docs/guides/caching), [freshness and tags](https://github.com/cloudflare/vinext/blob/5e84aeaeb96ca2d11cb74c0183ac173fbe2a49b5/packages/workers-response-store/README.md#freshness-and-tags)) | Whether an entry is fresh, may be served stale while it regenerates, or is hard-expired | Delete R2 objects. Regenerating a key replaces that version's `active` object in place. |
+| R2 retention | This runbook | Objects under `runtime-cache/<version-id>/` in each `CACHE_BODIES` bucket | Change freshness. The buckets have no expiration rule, only the default seven-day abort of incomplete multipart uploads. |
+| Durable Object retention | `CacheMetadata` SQLite objects in each Worker's namespace | Revisions, write reservations, tombstones and tag timestamps of one version and layout | Cross-version cleanup. The store's alarm only fences abandoned reservations and drains tombstones. |
+
+An [R2 lifecycle rule](https://developers.cloudflare.com/r2/buckets/object-lifecycles/)
+is a storage-retention mechanism, not an ISR timer. Do not add an age rule on
+`runtime-cache/`. Wiki entries can stay fresh for a year, so an age rule would
+delete valid data of the active version and of rollback targets
+([upstream guidance](https://github.com/cloudflare/vinext/blob/5e84aeaeb96ca2d11cb74c0183ac173fbe2a49b5/packages/workers-response-store/README.md#version-retention-and-cleanup)).
+Do not shorten ISR freshness or share a version ID between deployments to reclaim
+storage.
+
+## Retention policy
+
+`pnpm response-store:retention preview` classifies every
+`runtime-cache/<version-id>/` prefix against the Worker's deployments and full
+version list. The Workers API lists the 10 most recent deployments.
+
+| Class | Rule |
+| --- | --- |
+| `active` | A version of the current deployment, at any percentage |
+| `rollback-protected` | A version of one of the previous 3 deployments (Production) or the previous deployment (Preview); a version passed with `--retain`; a version uploaded after the current deployment (a candidate); or a version that stopped serving less than one hour ago |
+| `retired` | Any other version of this Worker |
+| `unknown` | A segment that is not a version ID, or a version ID that this Worker does not list. Never deleted; review it. |
+
+Age alone never retires a prefix. Before an apply, pass `--retain` for any older
+version that must stay a rollback target. Rolling back to a version whose prefix
+was retired is still safe: that version starts with a cold cache and refills it.
+The one-hour window follows the store's one-hour retention of abandoned write
+reservations. It keeps the data of a version whose in-flight requests may still
+be writing.
+
+## Procedure
+
+Use an API token with Workers Scripts Read and Workers R2 Storage Read for the
+preview, and R2 Write only for apply:
+
+```bash
+CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... pnpm response-store:retention preview --app wiki --target preview --plan ~/response-store/wiki-preview-plan.json
+```
+
+1. **Preview (read-only).** Prints each prefix with its class, reason, object
+   count, bytes and layouts, plus objects outside any version prefix. Listing
+   stops after `--max-pages` pages of 1,000 objects per prefix (default 10); a `+`
+   marks a lower bound. `--plan` writes the classified inventory and the retired
+   versions to a new file; relative paths resolve from the directory the command
+   ran in. Keep plans and receipts outside the checkout as operation records.
+2. **Review.** Confirm the current deployment and every `retired` version. Rerun
+   with `--retain` to keep more rollback targets. Apply needs an explicit
+   authorization for the named environment.
+3. **Apply.** `pnpm response-store:retention apply --plan <file>` re-reads the
+   deployments and versions. It deletes nothing unless every planned version is
+   still `retired`. It then lists and deletes every object under each
+   `runtime-cache/<version-id>/` prefix, lists that prefix again and writes a
+   receipt beside the plan: versions, objects and bytes removed, objects that
+   remain, failed keys and the metadata outcome. An `incomplete` version sets a
+   failing exit code.
+4. **Readback.** Run preview again. The retired prefixes must be absent, and the
+   active and protected prefixes must have the same classification. Repeating
+   apply with the same plan is safe: it reports `already-absent` and deletes
+   nothing.
+5. **Live check.** Verify a cached page of the active deployment, for example
+   with `pnpm workshop:smoke:revalidation:<target>` for Workshop.
+
+## Following the upstream retirement sequence
+
+Upstream's [cleanup sequence](https://github.com/cloudflare/vinext/blob/5e84aeaeb96ca2d11cb74c0183ac173fbe2a49b5/packages/workers-response-store/README.md#version-retention-and-cleanup)
+has three steps. This workflow applies them as follows.
+
+1. **Purge through the retired version: not performed.** No application-owned
+   path calls `purge({ purgeEverything: true })`. Its edge purge is not
+   version-scoped: the store tags edge entries `runtime-cache-<key-hash>` for every
+   version, so the purge would also evict the active version's edge copies and
+   force a refill. The purge also writes tombstones, which
+   [fence delayed writes](https://github.com/cloudflare/vinext/blob/5e84aeaeb96ca2d11cb74c0183ac173fbe2a49b5/packages/workers-response-store/README.md#storage-and-operational-behavior)
+   only for the version that serves them. A retired version receives no
+   deployment traffic. Both apps keep `preview_urls: true`, so a request to a
+   retired version's preview URL can still miss, refill and write under that
+   version's own prefix. Those objects belong only to the retired version and
+   cannot reach another version. The next preview reports them, and apply removes
+   them again.
+2. **Delete the whole R2 prefix: performed.** Apply deletes everything under
+   `runtime-cache/<version-id>/`, covering every layout (`r2-v2`,
+   `r2-v2/shards-<count>` and older layouts). It never deletes single objects
+   inside an active or protected prefix: their tombstones keep purged entries
+   from returning. The tool only reads and writes the `CACHE_BODIES` bucket that
+   the app's `wrangler.jsonc` names for the target. Registry history, MOD
+   artifacts, business objects and other buckets stay outside this workflow.
+3. **Reclaim `CacheMetadata` SQLite storage: deferred.** No application-owned
+   path calls `deleteAll()` on a named object. The REST API lists only opaque
+   object IDs. A read on 2026-10-24 found 7, 6, 39 and 69 `CacheMetadata`
+   objects with stored data for `daoyuan-wiki`, `daoyuan-workshop`,
+   `daoyuan-wiki-preview` and `daoyuan-workshop-preview`. The same buckets had 7,
+   6, 39 and 22 version prefixes, so Durable Object retention cannot be inferred
+   from R2. The receipt lists the retired versions' object names (`<version-id>:r2-v2`,
+   or one `:metadata-shard:<index>-of-<count>` name per shard) for a later
+   administrative path. Never delete the shared namespace while active versions
+   use it.
+
+No scheduler runs this workflow. Add one only after a demonstrated operational
+need.
+
+## Verification
+
+`tooling/response-store` tests seed a local Miniflare R2 bucket with active,
+rollback, retired, candidate and unknown versions. The seed also contains
+sharded and older layouts, a lookalike prefix, a loose object, a sibling root and
+a business key. The tests prove that apply removes exactly the retired prefixes
+and can be repeated without changes. They also prove that a rollback between
+preview and apply deletes nothing, and that a failed deletion is reported and
+finished by a later run. ISR behavior is unchanged and remains covered by the
+apps' existing Response Store tests.
