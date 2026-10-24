@@ -2247,62 +2247,6 @@ export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   },
 });
 
-/** The newest host message version a page that sent no reader announcement decodes. */
-export const WORKSHOP_TAVERN_SHIPPED_HOST_MESSAGE_SCHEMA_VERSION = 7 as const;
-
-export type WorkshopTavernHostMessageReaderVersion =
-  | typeof WORKSHOP_TAVERN_SHIPPED_HOST_MESSAGE_SCHEMA_VERSION
-  | typeof WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION;
-
-// Shipped pages read only v1-v7 and fail the connection on a v8 message.
-const workshopTavernShippedHostMessageCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: WORKSHOP_TAVERN_SHIPPED_HOST_MESSAGE_SCHEMA_VERSION,
-  dataSchema: workshopTavernHostMessageDataSchemaV3,
-});
-
-/**
- * Encodes one host message for the version its page reads: v8 after that
- * page announced it, otherwise shipped v7 without the v8 failure evidence.
- */
-export function encodeWorkshopTavernHostMessage(
-  data: WorkshopTavernHostMessage,
-  readerVersion: WorkshopTavernHostMessageReaderVersion,
-) {
-  if (readerVersion === WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION) {
-    return workshopTavernHostMessageCodec.encode(data);
-  }
-  if (data.type !== 'failure') return workshopTavernShippedHostMessageCodec.encode(data);
-  const { evidence: _evidence, ...shipped } = data;
-  return workshopTavernShippedHostMessageCodec.encode(shipped);
-}
-
-/**
- * Portless and connection-bound frame announcement of the newest host message
- * version the page decodes, sent before its handshake. It is independent of
- * the shipped business lineages: older hosts ignore it and keep sending v7,
- * and a host that never receives it keeps v7 too.
- */
-export const workshopTavernHostMessageReaderCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: 1,
-  dataSchema: z.object({
-    source: z.literal(WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE),
-    type: z.literal('host-message-reader'),
-    connectionActionId: connectionAttemptIdSchema,
-    channelId: safeTokenSchema,
-    sessionNonce: safeTokenSchema,
-    maxSchemaVersion: positiveSafeIntegerSchema,
-  }),
-});
-
-/** The host message version to send after a page's reader announcement. */
-export function negotiateWorkshopTavernHostMessageVersion(
-  maxSchemaVersion: number,
-): WorkshopTavernHostMessageReaderVersion {
-  return maxSchemaVersion >= WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION
-    ? WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION
-    : WORKSHOP_TAVERN_SHIPPED_HOST_MESSAGE_SCHEMA_VERSION;
-}
-
 export type WorkshopTavernRegistryIdentityV1 = z.infer<
   typeof workshopTavernRegistryIdentitySchemaV1
 >;

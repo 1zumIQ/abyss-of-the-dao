@@ -28,12 +28,8 @@ import {
   projectWorkshopTavernWorldbookObservableV1,
   projectWorkshopTavernWorldbookObservableV2,
   boundWorkshopTavernFailureEvidenceV1,
-  encodeWorkshopTavernHostMessage,
-  negotiateWorkshopTavernHostMessageVersion,
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
-  workshopTavernHostMessageDataSchemaV3,
-  workshopTavernHostMessageReaderCodec,
   workshopTavernHostMessageCodec,
   workshopTavernApplyPlanSchemaV1,
   workshopTavernArtifactTransfersSchemaV1,
@@ -769,9 +765,11 @@ describe('Workshop Tavern protocol codecs', () => {
     ]) {
       expect(workshopTavernHostMessageCodec.decode({ schemaVersion: 6, data: { ...data, diagnostic } }).data)
         .toEqual({ ...data, diagnostic, evidence: null });
-      const encoded = encodeWorkshopTavernHostMessage({ ...data, diagnostic, evidence: {} }, 7);
-      expect(encoded.schemaVersion).toBe(7);
-      expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual({ ...data, diagnostic, evidence: null });
+      expect(workshopTavernHostMessageCodec.decode({ schemaVersion: 7, data: { ...data, diagnostic } }).data)
+        .toEqual({ ...data, diagnostic, evidence: null });
+      const encoded = workshopTavernHostMessageCodec.encode({ ...data, diagnostic, evidence: {} });
+      expect(encoded.schemaVersion).toBe(8);
+      expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual({ ...data, diagnostic, evidence: {} });
     }
     for (const diagnostic of [
       { ...data.diagnostic, reason: 'private arbitrary error' },
@@ -803,9 +801,11 @@ describe('Workshop Tavern protocol codecs', () => {
       },
       { stage: 'apply-final-verification' as const, field: 'snapshot' as const, reason: 'session-closed' as const },
     ]) {
-      const encoded = encodeWorkshopTavernHostMessage({ ...data, diagnostic, evidence: {} }, 7);
-      expect(encoded.schemaVersion).toBe(7);
-      expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual({ ...data, diagnostic, evidence: null });
+      expect(workshopTavernHostMessageCodec.decode({ schemaVersion: 7, data: { ...data, diagnostic } }).data)
+        .toEqual({ ...data, diagnostic, evidence: null });
+      const encoded = workshopTavernHostMessageCodec.encode({ ...data, diagnostic, evidence: {} });
+      expect(encoded.schemaVersion).toBe(8);
+      expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual({ ...data, diagnostic, evidence: {} });
       expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 6, data: { ...data, diagnostic } }).success)
         .toBe(false);
     }
@@ -857,12 +857,12 @@ describe('Workshop Tavern protocol codecs', () => {
     });
 
     it('round-trips v8 evidence and refuses content or unknown facts', () => {
-      const encoded = encodeWorkshopTavernHostMessage({ ...failure, evidence }, 8);
+      const encoded = workshopTavernHostMessageCodec.encode({ ...failure, evidence });
       expect(encoded.schemaVersion).toBe(8);
       expect(workshopTavernHostMessageCodec.decode(JSON.parse(JSON.stringify(encoded))).data)
         .toEqual({ ...failure, evidence });
       expect(workshopTavernHostMessageCodec.decode(
-        encodeWorkshopTavernHostMessage({ ...failure, evidence: {} }, 8),
+        workshopTavernHostMessageCodec.encode({ ...failure, evidence: {} }),
       ).data.type).toBe('failure');
       for (const invalid of [
         { ...evidence, persistence: { ...evidence.persistence, completion: 'mostly' } },
@@ -877,38 +877,6 @@ describe('Workshop Tavern protocol codecs', () => {
       expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 8, data: failure }).success).toBe(false);
     });
 
-    it('downgrades to shipped v7 bytes a v1-v7 page decodes', () => {
-      const shipped = encodeWorkshopTavernHostMessage({ ...failure, evidence }, 7);
-      expect(shipped.schemaVersion).toBe(7);
-      expect(shipped.data).not.toHaveProperty('evidence');
-      // The frozen v7 data schema is the shipped page's reader.
-      expect(workshopTavernHostMessageDataSchemaV3.parse(shipped.data)).toEqual(failure);
-      const theme = encodeWorkshopTavernHostMessage({
-        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE, channelId, sessionNonce,
-        type: 'theme', actionId: 'connect_0123456789', theme: 'dark',
-      }, 7);
-      expect(theme.schemaVersion).toBe(7);
-    });
-
-    it('negotiates v8 only with a page that announced it reads v8', () => {
-      expect(negotiateWorkshopTavernHostMessageVersion(7)).toBe(7);
-      expect(negotiateWorkshopTavernHostMessageVersion(8)).toBe(8);
-      // A later page still reads v8, the newest this host writes.
-      expect(negotiateWorkshopTavernHostMessageVersion(12)).toBe(8);
-      const announcement = workshopTavernHostMessageReaderCodec.encode({
-        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-        type: 'host-message-reader',
-        connectionActionId: 'connect_0123456789',
-        channelId,
-        sessionNonce,
-        maxSchemaVersion: 8,
-      });
-      // Shipped hosts decode window messages only as these lineages and ignore the rest.
-      expect(workshopTavernFrameMessageCodec.safeDecode(announcement).success).toBe(false);
-      expect(workshopTavernConnectionRequestCodec.safeDecode(announcement).success).toBe(false);
-      expect(workshopTavernHostMessageCodec.safeDecode(announcement).success).toBe(false);
-    });
-
     it('marks a section outside its schema as omitted and keeps the others', () => {
       const bounded = boundWorkshopTavernFailureEvidenceV1({
         ledger: evidence.ledger,
@@ -921,7 +889,7 @@ describe('Workshop Tavern protocol codecs', () => {
         hostRead: { status: 'omitted', reason: 'schema-invalid', issueCount: 1 },
       });
       expect(workshopTavernHostMessageCodec.decode(
-        encodeWorkshopTavernHostMessage({ ...failure, evidence: bounded }, 8),
+        workshopTavernHostMessageCodec.encode({ ...failure, evidence: bounded }),
       ).data).toMatchObject({ evidence: bounded });
     });
   });

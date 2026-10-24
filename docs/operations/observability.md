@@ -286,8 +286,8 @@ marker are listed in `tavern_workload` under `focused` for each Regex scope,
 whatever their size: up to 16 per scope, ID matches ahead of marker-only
 matches, with an omitted count. `focus.regexIdsNotFound` names IDs absent from
 every readable scope, counted before that cap. The same Ledger, write, completion,
-verification and failed-host-read facts reach a Workshop page that announced the
-host message v8 reader, as the failure's `evidence` (writes and owned requests
+verification and failed-host-read facts reach the Workshop page in host message
+v8, as the failure's `evidence` (writes and owned requests
 capped at 16 with omitted counts; a section that fails its schema is sent as
 `omitted` with its issue count). The page's notice, copied report (`Tavern …`
 lines) and Sentry error context use them: a `partial-confirmed` completion is the

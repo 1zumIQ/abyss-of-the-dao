@@ -3,15 +3,11 @@ import {
   isWorkshopTavernApplyPhaseDismissible,
   WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
-  WORKSHOP_TAVERN_SHIPPED_HOST_MESSAGE_SCHEMA_VERSION,
   WORKSHOP_TAVERN_STARTUP_TIMEOUT_MS,
-  encodeWorkshopTavernHostMessage,
-  negotiateWorkshopTavernHostMessageVersion,
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
-  workshopTavernHostMessageReaderCodec,
+  workshopTavernHostMessageCodec,
   type WorkshopTavernHostMessage,
-  type WorkshopTavernHostMessageReaderVersion,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import {
   workshopTavernReportingMessageCodec,
@@ -92,8 +88,6 @@ type ConnectionAttempt = {
   controller: WorkshopTavernController;
   stopCharacterChange: () => void;
   handshakeReceived: boolean;
-  /** v7 until the page announces that it reads a newer host message version. */
-  hostMessageReaderVersion: WorkshopTavernHostMessageReaderVersion;
 };
 
 type ActiveSession = {
@@ -632,14 +626,14 @@ function postModalState(state: HostState): void {
   }
   try {
     frameWindow.postMessage(
-      encodeWorkshopTavernHostMessage({
+      workshopTavernHostMessageCodec.encode({
         source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
         channelId: attempt.channelId,
         sessionNonce: attempt.sessionNonce,
         type: 'modal-state',
         actionId: attempt.attemptId,
         dismissible: state.dismissible,
-      }, attempt.hostMessageReaderVersion),
+      }),
       state.registration.workshopOrigin,
     );
   } catch (error) {
@@ -652,14 +646,14 @@ function postTheme(state: HostState): void {
   const attempt = session?.attempt;
   if (!session || !attempt || session.phase !== 'handshake-confirmed') return;
   try {
-    attempt.port.postMessage(encodeWorkshopTavernHostMessage({
+    attempt.port.postMessage(workshopTavernHostMessageCodec.encode({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId: attempt.channelId,
       sessionNonce: attempt.sessionNonce,
       type: 'theme',
       actionId: attempt.attemptId,
       theme: state.theme,
-    }, attempt.hostMessageReaderVersion));
+    }));
   } catch (error) {
     failConnection(state, session, 'theme delivery', error);
   }
@@ -699,31 +693,12 @@ function receiveLifecycleMessage(
     !session
     || state.disposed
     || session.generation !== state.generation
+    || session.recovery !== null
     || event.source !== session.iframe.contentWindow
     || event.origin !== state.registration.workshopOrigin
   ) {
     return;
   }
-  // Accepted for any attempt, including terminal recovery, so a replayed
-  // terminal reaches a page that reads it with its evidence.
-  const reader = workshopTavernHostMessageReaderCodec.safeDecode(event.data);
-  if (reader.success) {
-    const message = reader.data.data;
-    const attempt = session.attempt;
-    if (
-      event.ports.length === 0
-      && attempt !== null
-      && message.connectionActionId === attempt.attemptId
-      && message.channelId === attempt.channelId
-      && message.sessionNonce === attempt.sessionNonce
-    ) {
-      attempt.hostMessageReaderVersion = negotiateWorkshopTavernHostMessageVersion(
-        message.maxSchemaVersion,
-      );
-    }
-    return;
-  }
-  if (session.recovery !== null) return;
   const requested = workshopTavernConnectionRequestCodec.safeDecode(event.data);
   if (requested.success) {
     if (
@@ -1198,7 +1173,7 @@ function postPreservedTerminal(
       }
     : { ...terminal };
   try {
-    const encoded = encodeWorkshopTavernHostMessage(outbound, attempt.hostMessageReaderVersion);
+    const encoded = workshopTavernHostMessageCodec.encode(outbound);
     const transfer = outbound.type === 'result'
       && outbound.snapshotBytes.buffer instanceof ArrayBuffer
       ? [outbound.snapshotBytes.buffer]
@@ -1264,7 +1239,6 @@ function startTerminalReplayAttempt(
     controller: previous.controller,
     stopCharacterChange: () => undefined,
     handshakeReceived: false,
-    hostMessageReaderVersion: WORKSHOP_TAVERN_SHIPPED_HOST_MESSAGE_SCHEMA_VERSION,
   };
   session.attempt = attempt;
   session.phase = 'offer-sent';
@@ -1318,7 +1292,7 @@ function startTerminalReplayAttempt(
       if (session.retryTimer !== null) clearTimeout(session.retryTimer);
       session.retryTimer = null;
       try {
-        attempt.port.postMessage(encodeWorkshopTavernHostMessage({
+        attempt.port.postMessage(workshopTavernHostMessageCodec.encode({
           source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
           channelId: attempt.channelId,
           sessionNonce: attempt.sessionNonce,
@@ -1327,7 +1301,7 @@ function startTerminalReplayAttempt(
           releaseId: state.registration.releaseId,
           generation: state.generation,
           terminalActionId,
-        }, attempt.hostMessageReaderVersion));
+        }));
       } catch (error) {
         failConnection(state, session, 'controller result delivery', error);
         scheduleTerminalReplay(state, session);
@@ -1364,7 +1338,7 @@ function startTerminalReplayAttempt(
 
   try {
     session.iframe.contentWindow.postMessage(
-      encodeWorkshopTavernHostMessage({
+      workshopTavernHostMessageCodec.encode({
         source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
         channelId: attempt.channelId,
         sessionNonce: attempt.sessionNonce,
@@ -1373,7 +1347,7 @@ function startTerminalReplayAttempt(
         releaseId: state.registration.releaseId,
         generation: state.generation,
         terminalActionId,
-      }, attempt.hostMessageReaderVersion),
+      }),
       state.registration.workshopOrigin,
       [portChannel.port2],
     );
@@ -1497,7 +1471,6 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     controller,
     stopCharacterChange: () => undefined,
     handshakeReceived: false,
-    hostMessageReaderVersion: WORKSHOP_TAVERN_SHIPPED_HOST_MESSAGE_SCHEMA_VERSION,
   };
   session.attempt = attempt;
   session.phase = 'offer-sent';
@@ -1559,7 +1532,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       : updateApplyState(state, session, message);
     if (state.active !== session || session.attempt !== attempt) return;
     try {
-      const encoded = encodeWorkshopTavernHostMessage(message, attempt.hostMessageReaderVersion);
+      const encoded = workshopTavernHostMessageCodec.encode(message);
       const transfer = (message.type === 'snapshot' || message.type === 'result')
         && message.snapshotBytes.buffer instanceof ArrayBuffer
         ? [message.snapshotBytes.buffer]
@@ -1703,7 +1676,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
   });
   portChannel.port1.start();
 
-  const offer = encodeWorkshopTavernHostMessage({
+  const offer = workshopTavernHostMessageCodec.encode({
     source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
     channelId,
     sessionNonce,
@@ -1719,7 +1692,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       transferableSnapshots: true,
       pageOwnedChrome: true,
     },
-  }, attempt.hostMessageReaderVersion);
+  });
   try {
     session.iframe.contentWindow.postMessage(
       offer,
