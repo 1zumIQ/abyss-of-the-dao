@@ -554,6 +554,9 @@ importers:
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
         version: 1.63.1(@types/node@22.19.20)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))(wrangler@4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20))
+      '@daoyuan/cli':
+        specifier: workspace:*
+        version: link:../../tooling/cli
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -1980,6 +1983,9 @@ importers:
 
   tooling/cli:
     dependencies:
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../../packages/monitoring
       '@sentry/cli':
         specifier: 'catalog:'
         version: 3.8.0

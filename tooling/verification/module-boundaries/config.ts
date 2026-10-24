@@ -2015,6 +2015,7 @@ const cloudflareWafAllowedEdges: AllowedEntryEdge[] = [
 
 const monitoringAllowedEdges: AllowedEntryEdge[] = [
   { from: 'monitoring.failure-phase', to: 'monitoring.redaction' },
+  { from: 'cli.failure', to: 'monitoring.redaction' },
   { from: 'monitoring.failure-phase', to: 'monitoring.tracing' },
   { from: 'monitoring.tracing', to: 'monitoring.redaction' },
   { from: 'monitoring.sentry', to: 'monitoring.redaction' },

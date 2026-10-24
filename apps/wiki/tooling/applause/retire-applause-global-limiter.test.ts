@@ -102,4 +102,20 @@ describe('retire applause global limiter CLI', () => {
       'applause:v2:development:rl:global: retirement fence verified with PTTL=-1.',
     );
   });
+
+  it('states that a failed apply may already have written the fence', async () => {
+    const deps = dependencies();
+    const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+    deps.retire.mockRejectedValueOnce(timeout);
+
+    await expect(runApplauseGlobalLimiterMigration(
+      { apply: true, environment: 'development' },
+      deps.value,
+    )).rejects.toMatchObject({
+      message: 'applause:v2:development:rl:global: retirement fence is not confirmed and may already be written; '
+        + 're-run without --apply to inspect it',
+      cause: timeout,
+    });
+    expect(deps.log).not.toHaveBeenCalled();
+  });
 });
