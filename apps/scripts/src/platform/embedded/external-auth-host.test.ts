@@ -3,6 +3,7 @@ import {
   DAOYUAN_WIKI_LEGAL_VERSION,
   EXTERNAL_AUTH_FRAME_SOURCE,
   decodeExternalAuthHostCapability,
+  decodeExternalAuthOpenFailure,
   encodeExternalAuthOpenRequest,
   workshopAuthRecoveryCodec,
 } from '@daoyuan/auth/contracts';
@@ -311,6 +312,43 @@ describe('external Auth host bridge', () => {
       href: startUrl(),
     }))).not.toThrow();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('external Auth URL'), denied);
+    // The frame learns only that the opener failed, not the host's reason.
+    const reply = vi.mocked(frameWindow.postMessage).mock.calls.at(-1);
+    expect(reply?.[1]).toBe(APP_ORIGIN);
+    expect(decodeExternalAuthOpenFailure(reply?.[0])).toEqual({
+      source: 'daoyuan-auth-host',
+      type: 'external-auth-open-failed',
+      bridgeId: capability.bridgeId,
+    });
+    expect(JSON.stringify(reply?.[0])).not.toContain('Popup blocked');
+    bridge.dispose();
+  });
+
+  it('sends no failure when the opener returns, even without a window', () => {
+    installTauriHost();
+    const frameWindow = { postMessage: vi.fn() } as unknown as Window;
+    // TauriTavern hands the URL to the system browser and may return null.
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    const bridge = createExternalAuthHostBridge({
+      surfaceWindow: window,
+      frameWindow,
+      appOrigin: APP_ORIGIN,
+    })!;
+    bridge.announce();
+    const capability = decodeExternalAuthHostCapability(
+      vi.mocked(frameWindow.postMessage).mock.calls[0]?.[0],
+    )!;
+    const before = vi.mocked(frameWindow.postMessage).mock.calls.length;
+
+    dispatchFrameMessage(frameWindow, encodeExternalAuthOpenRequest({
+      source: EXTERNAL_AUTH_FRAME_SOURCE,
+      type: 'open-external-auth',
+      bridgeId: capability.bridgeId,
+      href: startUrl(),
+    }));
+
+    expect(vi.mocked(frameWindow.postMessage).mock.calls.slice(before)
+      .some(([message]) => decodeExternalAuthOpenFailure(message) !== null)).toBe(false);
     bridge.dispose();
   });
 

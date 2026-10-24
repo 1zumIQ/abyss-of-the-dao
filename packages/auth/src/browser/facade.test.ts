@@ -170,6 +170,7 @@ function createHarness() {
     expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
     startUrl: EXTERNAL_AUTH_START_URL,
   } satisfies ExternalAuthAttemptCreateResponse));
+  const openFailureListeners = new Set<() => void>();
   const pollExternalAttempt = vi.fn<
     BrowserAuthPorts['http']['pollExternalAttempt']
   >(async () => success({
@@ -344,6 +345,10 @@ function createHarness() {
       currentCapability: () => externalBridge,
       open: openExternal,
       subscribeCapability: () => () => undefined,
+      subscribeOpenFailure: (_bridge, listener) => {
+        openFailureListeners.add(listener);
+        return () => openFailureListeners.delete(listener);
+      },
     },
     sessionBroadcast: {
       broadcast,
@@ -413,6 +418,10 @@ function createHarness() {
     clearDpopStorage,
     openExternal,
     broadcast,
+    reportHostOpenFailure() {
+      for (const listener of [...openFailureListeners]) listener();
+    },
+    openFailureListenerCount: () => openFailureListeners.size,
     setVisible(value: boolean) {
       visible = value;
     },
@@ -1417,6 +1426,38 @@ describe('browser Auth facade characterization', () => {
         authorizationClass: 'full-session',
       },
     });
+  });
+
+  it('ends a system-browser attempt when the host reports that its opener failed', async () => {
+    const harness = createHarness();
+    const bridge = {
+      bridgeId: 'b'.repeat(32),
+      parent: {},
+      targetOrigin: 'tauri://localhost',
+    };
+    harness.setExternalBridge(bridge);
+    harness.readSession.mockResolvedValue(success(UNAUTHENTICATED_SESSION));
+    harness.createExternalAttempt.mockResolvedValue(success({
+      attemptId: 'a'.repeat(32),
+      pollSecret: 's'.repeat(43),
+      expiresAt: new Date(Date.now() + 5 * 60 * 1_000).toISOString(),
+      startUrl: WORKSHOP_EXTERNAL_AUTH_START_URL,
+    }));
+    const { facade, results } = startFacade(harness, 'workshop-tavern-iframe');
+
+    facade.startLogin('settings', { returnTo: '/workshop/drafts/active' });
+    await flushMicrotasks();
+    expect(harness.openExternal).toHaveBeenCalledWith(bridge, WORKSHOP_EXTERNAL_AUTH_START_URL);
+    harness.reportHostOpenFailure();
+    await flushMicrotasks();
+
+    expect(results[0]).toMatchObject({
+      kind: 'failure',
+      failure: { stage: 'navigation', reason: 'navigation-unavailable' },
+    });
+    expect(harness.openFailureListenerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(harness.pollExternalAttempt).not.toHaveBeenCalled();
   });
 
   it('stops a relayed Workshop login before OAuth when the embed Cookie probe fails', async () => {

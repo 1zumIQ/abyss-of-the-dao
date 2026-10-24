@@ -61,7 +61,10 @@ export async function createPreviewTermWidgetDiagnostics({
       if (typeof api?.autoInstall !== 'function') {
         throw new Error('The target page DaoYuanTermWidget API is not ready.');
       }
-      const instance = await api.autoInstall({ debug: true });
+      const instance = await api.autoInstall({
+        debug: true,
+        onInstallFailure: (error) => applyLoaderEvent(state, { type: 'install-failed', error }),
+      });
       instance?.refresh();
       state.installStarted = true;
       state.installComplete = true;

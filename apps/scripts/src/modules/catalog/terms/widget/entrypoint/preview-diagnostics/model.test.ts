@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  applyLoaderEvent,
   describePreviewDiagnosticError,
   concludePreviewDiagnostics,
   createPreviewDiagnosticsState,
@@ -70,6 +71,26 @@ describe('preview diagnostics model', () => {
       severity: 'error',
       message: 'loader failed: Failed to load module',
     });
+  });
+
+  it('names the runtime failure instead of host detection when autoInstall resolved empty', () => {
+    document.body.innerHTML = '<main id="chat"></main>';
+    const state = createPreviewDiagnosticsState();
+    Object.assign(state, {
+      loaderStatus: 'complete',
+      runtimeReady: true,
+      installStarted: true,
+      installComplete: true,
+      index: { status: 'ready', httpStatus: 200, recordCount: 1, appOrigin: 'https://daoyuan.mayuworld.com' },
+    });
+    applyLoaderEvent(state, { type: 'install-failed', error: new Error('Term index request failed with HTTP 503.') });
+    const snapshot: PreviewDiagnosticsSnapshot = { state, environment: readPreviewDiagnosticsEnvironment(window) };
+
+    expect(concludePreviewDiagnostics(snapshot)).toEqual({
+      severity: 'error',
+      message: expect.stringContaining('autoInstall failed: Term index request failed with HTTP 503.'),
+    });
+    expect(formatPreviewDiagnosticsReport(snapshot)).toContain('autoInstall failure: Term index request failed with HTTP 503.');
   });
 
   it('keeps a bounded cause chain beside a wrapped error message', () => {

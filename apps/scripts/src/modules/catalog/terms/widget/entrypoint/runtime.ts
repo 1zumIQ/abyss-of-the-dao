@@ -92,6 +92,11 @@ export type TavernBridge = ImportedTavernBridge;
 
 export type AutoInstallOptions = Omit<InstallOptions, 'scanRules'> & {
   scanRules?: ScanRules;
+  /**
+   * Receives the error when installing failed and this call resolves
+   * `undefined`. A call made while another install is pending shares it.
+   */
+  onInstallFailure?: (error: unknown) => void;
 };
 
 export type WidgetInstance = {
@@ -1488,7 +1493,9 @@ export async function install(options: InstallOptions): Promise<WidgetInstance> 
   };
 }
 
-export async function autoInstall(options: AutoInstallOptions = {}): Promise<WidgetInstance | undefined> {
+export async function autoInstall(
+  { onInstallFailure, ...options }: AutoInstallOptions = {},
+): Promise<WidgetInstance | undefined> {
   if (!supportsWidgetRuntime()) {
     return undefined;
   }
@@ -1528,8 +1535,12 @@ export async function autoInstall(options: AutoInstallOptions = {}): Promise<Wid
     return instance;
   }).catch((error: unknown) => {
     state.defaultInstallPromise = undefined;
-    if (options.debug) {
-      console.warn('DaoYuanTermWidget auto-install failed.', error);
+    // The public contract resolves `undefined`; the console keeps the staged cause.
+    console.warn('DaoYuanTermWidget auto-install failed.', error);
+    try {
+      onInstallFailure?.(error);
+    } catch {
+      // An observer cannot change the install result.
     }
     return undefined;
   });
