@@ -84,7 +84,10 @@ export const imagePreferencesStorageCodec = createCurrentVersionedEnvelopeCodec(
   dataSchema: imagePreferencesSchema,
 });
 
-export type PreferenceStorageCodec<Data> = VersionedEnvelopeStorageCodec<Data>;
+export type PreferenceStorageCodec<Data> = VersionedEnvelopeStorageCodec<Data> & Readonly<{
+  /** The version this build writes; a stored higher version comes from a newer build. */
+  schemaVersion: number;
+}>;
 
 export function encodeFavoriteListPreference(value: string[]): string {
   return favoriteListStorageCodec.encodeJson(value);

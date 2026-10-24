@@ -11,6 +11,10 @@ vi.mock('./DomainMigrationBanner', () => ({
   DomainMigrationBanner: () => <div>migration banner</div>,
 }));
 
+vi.mock('./FavoriteStorageNotice', () => ({
+  FavoriteStorageNotice: () => null,
+}));
+
 const mockUsePathname = usePathname as MockedFunction<typeof usePathname>;
 
 describe('RuntimeChrome', () => {

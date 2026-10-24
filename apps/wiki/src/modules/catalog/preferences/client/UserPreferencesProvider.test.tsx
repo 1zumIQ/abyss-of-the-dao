@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -374,6 +374,95 @@ describe('UserPreferencesProvider', () => {
     expect(imported).toMatchObject({ ok: false, error: expect.any(String) });
     expect(result.current.favoriteList).toEqual(['乔梦玉']);
     expect(result.current.defaultVersion).toBe('v49');
+  });
+
+  it('keeps a favorites list from a newer version instead of writing over it', async () => {
+    const newerRaw = JSON.stringify({ schemaVersion: 2, data: { names: ['林若悠'] } });
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, newerRaw);
+    const { result } = renderHook(useUserPreferences, {
+      wrapper: ({ children }) => (
+        <UserPreferencesProvider initialVersion="v51">{children}</UserPreferencesProvider>
+      ),
+    });
+
+    await waitFor(() => expect(result.current.isFavoriteListHydrated).toBe(true));
+    expect(result.current.favoriteStorage.issue).toEqual({
+      kind: 'unreadable',
+      reason: 'future-version',
+      schemaVersion: 2,
+      byteLength: new TextEncoder().encode(newerRaw).byteLength,
+    });
+    act(() => result.current.toggleFavorite('韩立'));
+
+    expect(result.current.favoriteList).toEqual(['韩立']);
+    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(newerRaw);
+  });
+
+  it('replaces an unreadable favorites list only when asked', async () => {
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, '{"schemaVersion":1,');
+    const { result } = renderHook(useUserPreferences, {
+      wrapper: ({ children }) => (
+        <UserPreferencesProvider initialVersion="v51">{children}</UserPreferencesProvider>
+      ),
+    });
+
+    await waitFor(() => expect(result.current.favoriteStorage.issue).toMatchObject({
+      kind: 'unreadable',
+      reason: 'malformed-json',
+      schemaVersion: null,
+    }));
+    act(() => result.current.toggleFavorite('韩立'));
+    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe('{"schemaVersion":1,');
+
+    act(() => result.current.favoriteStorage.replaceStored());
+
+    await waitFor(() => {
+      expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(encodeFavoriteListPreference(['韩立']));
+    });
+    expect(result.current.favoriteStorage.issue).toBeNull();
+  });
+
+  it('refuses to merge imported favorites into a list it could not read', async () => {
+    const invalidRaw = JSON.stringify({ schemaVersion: 1, data: ['林若悠', 7] });
+    window.localStorage.setItem(FAVORITES_STORAGE_KEY, invalidRaw);
+    const { result } = renderHook(useUserPreferences, {
+      wrapper: ({ children }) => (
+        <UserPreferencesProvider initialVersion="v51">{children}</UserPreferencesProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.favoriteStorage.issue).toMatchObject({ reason: 'invalid' }));
+
+    const imported = result.current.mergeImportedPreferences({ favorites: ['韩立'], defaultVersion: 'v52' });
+
+    expect(imported).toMatchObject({ ok: false, error: expect.stringContaining('could not be read') });
+    expect(window.localStorage.getItem(FAVORITES_STORAGE_KEY)).toBe(invalidRaw);
+  });
+
+  it('reports a favorite change the browser did not save', async () => {
+    const { result } = renderHook(useUserPreferences, {
+      wrapper: ({ children }) => (
+        <UserPreferencesProvider initialVersion="v51">{children}</UserPreferencesProvider>
+      ),
+    });
+    await waitFor(() => expect(result.current.isFavoriteListHydrated).toBe(true));
+    const nativeSetItem = Storage.prototype.setItem;
+    const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function failFavorites(
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (key === FAVORITES_STORAGE_KEY) throw new DOMException('Quota exceeded', 'QuotaExceededError');
+      nativeSetItem.call(this, key, value);
+    });
+
+    act(() => result.current.toggleFavorite('韩立'));
+
+    await waitFor(() => expect(result.current.favoriteStorage.issue).toEqual({ kind: 'unavailable', operation: 'write' }));
+    expect(result.current.favoriteList).toEqual(['韩立']);
+
+    setItem.mockRestore();
+    act(() => result.current.toggleFavorite('林若悠'));
+    await waitFor(() => expect(result.current.favoriteStorage.issue).toBeNull());
   });
 
   it('keeps the favorite toggle identity stable across a favorite change', async () => {
