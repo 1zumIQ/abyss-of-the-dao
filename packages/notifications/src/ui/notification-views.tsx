@@ -20,6 +20,7 @@ import { Markdown } from '@daoyuan/ui/markdown';
 import { useToast } from '@daoyuan/ui/toast';
 
 import {
+  NotificationRequestError,
   notificationWriteOutcome,
   type NotificationsClient,
 } from './use-notifications';
@@ -600,7 +601,9 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
   const { locale } = useLocale();
   const attempted = useRef(new Set<string>());
   const [readFailed, setReadFailed] = useState(false);
-  const [voteError, setVoteError] = useState<unknown>();
+  /** A failed vote, and whether the poll was reread afterwards to show its saved choices. */
+  const [voteFailure, setVoteFailure] = useState<Readonly<{ error: unknown; reread: boolean }>>();
+  const [rereading, setRereading] = useState(false);
   // Remounts the polls so drafts match the saved choices the recovery read returned.
   const [pollRecovery, setPollRecovery] = useState(0);
   const closed = useClosedDeadline(item.closesAt);
@@ -627,16 +630,30 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
   }, [item.id, item.currentStage, item.unread, client.acknowledge]);
 
   async function vote(command: VoteNotificationCommand) {
-    setVoteError(undefined);
+    setVoteFailure(undefined);
     try {
       await client.vote(item.id, command);
     } catch (error) {
-      setVoteError(error);
-      // The hook has reread the poll; an unchanged reply must still replace the draft.
-      if (notificationWriteOutcome(error) === 'unconfirmed') setPollRecovery((count) => count + 1);
+      const reread = error instanceof NotificationRequestError && error.voteRecovery === 'reread';
+      setVoteFailure({ error, reread });
+      // After a successful reread an unchanged reply must still replace the draft.
+      if (reread) setPollRecovery((count) => count + 1);
       throw error;
     }
   }
+
+  async function rereadPoll(error: unknown) {
+    setRereading(true);
+    try {
+      if (!await client.rereadDetail(item.id)) return;
+      setVoteFailure({ error, reread: true });
+      setPollRecovery((count) => count + 1);
+    } finally {
+      setRereading(false);
+    }
+  }
+
+  const voteUnconfirmed = voteFailure !== undefined && notificationWriteOutcome(voteFailure.error) === 'unconfirmed';
 
   return (
     <article className="c-notifications__detail">
@@ -661,10 +678,25 @@ function NotificationDetail({ item, client }: { item: NotificationDetails; clien
       <div className="c-notifications__detail-body">
         <Markdown source={item.body} skipHtml={true} />
       </div>
-      {voteError ? (
+      {voteFailure ? (
         <div role="alert" className="c-notifications__vote-error">
-          <p>{t(notificationWriteOutcome(voteError) === 'unconfirmed' ? 'voteUnconfirmed' : notificationFailureMessage(voteError))}</p>
-          <NotificationFailureCopy error={voteError} />
+          <p>{t(!voteUnconfirmed
+            ? notificationFailureMessage(voteFailure.error)
+            : voteFailure.reread ? 'voteUnconfirmed' : 'voteUnconfirmedUnchecked')}</p>
+          <div className="c-notifications__feedback-actions">
+            {voteUnconfirmed && !voteFailure.reread ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={rereading}
+                onClick={() => { void rereadPoll(voteFailure.error); }}
+              >
+                {t('reloadPoll')}
+              </Button>
+            ) : null}
+            <NotificationFailureCopy error={voteFailure.error} />
+          </div>
         </div>
       ) : null}
       {item.polls.map((poll) => (
