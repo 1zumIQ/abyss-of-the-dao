@@ -318,7 +318,12 @@ describe('releaseScriptAssets', () => {
       readWorkshopPublicSentryDsn: () => ({ value: 'https://browser@example.ingest.sentry.io/2', source: 'fixture' }),
       runPnpm: async args => { commands.push(args[0]!); },
       log: () => undefined,
-    })).rejects.toThrow('Upload failed');
+    })).rejects.toMatchObject({
+      message: expect.stringMatching(
+        /failed at sentry:source-maps\. Completed: build:data, build:script\. Sentry may hold some source maps/u,
+      ),
+      cause: new Error('Upload failed'),
+    });
     expect(commands).toEqual(['build:data', 'build:script']);
   });
 

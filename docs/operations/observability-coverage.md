@@ -46,6 +46,25 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 | Catalog/search, pages | vinext | platform | Workers Issues (5xx, uncaught) | No application spans; static data reads |
 | Unhandled render/route errors | native `fetch` → vinext `onRequestError` → `observability/server-failure` | Recorded phase of the failed operation (for example `wiki.redis.hmget`) | `wiki_request_failure` + Sentry exception with concrete `path`, `routePath`, `renderSource`, `rsc`, `prefetch`, `rayId` and `responseStage` (`pending` before the Response, `responded` after its status was sent, `completed`, `canceled`); `wiki_request_canceled` warning without Sentry only for the renderer's abort raised inside a downstream cancel of the render stream (`cancelInitiator: downstream`, serialized `cancelReason`) | Native invocation outcome and final status stay in Workers Logs; correlate by `rayId` |
 
+## Operational tooling (CLI and Workers Builds)
+
+These commands write to stdout/stderr and exit non-zero on failure; they have no
+Sentry client. `formatCliFailure` (`@daoyuan/cli/failure`) prints the final
+failure with every `AggregateError` member and cause, bounded to five levels and
+ten members, with URL queries, bearer tokens and `*_TOKEN=`/`*_SECRET=`-style
+assignments redacted.
+
+| Command | Owner | Failure report | Remaining gaps |
+| --- | --- | --- | --- |
+| `db:migrate:*` | `apps/workshop/tooling/database/run-migrations` → `safe-migration-runner` | Failure code and fixed message; journal entries before the run, migrations this run committed, the interrupted migration as `not committed` or COMMIT sent without acknowledgement (rerun reconciles), a lock release failure after the primary failure, and driver causes as class name plus SQLSTATE/errno only. A connection cleanup failure after a completed run still lists what it committed | Driver messages are withheld because they can quote SQL values |
+| `release:script:*` | `apps/scripts/tooling/release-script-assets` | Failed step, completed steps and the remote state that step implies; the child `publish:script` output is the cause | — |
+| `publish:script` | `apps/scripts/tooling/publish-script-assets` | `ScriptPublishError`: failed phase (`release_upload`, `release_verify`, `promote_read`, `latest_upload`, `cdn_purge`, `latest_verify`), confirmed release/latest object counts, the upload whose outcome is unknown, and whether `latest` is unchanged, possibly mixed, unpurged or unverified; provider error as cause | — |
+| Workshop `deploy:*`, Workers Builds | `apps/workshop/tooling/deployment` | Failed step named by tool and subcommand; "Worker was deployed, but …" for Sentry release or Registry Queue handoff failures, with each member and cause | Wrangler's own output is inherited, not summarized |
+| Wiki `cf:*`, Workers Builds, `sentry:release:reconcile` | `apps/wiki/tooling/cloudflare` | Full cause chain; "Wiki Worker version … was deployed, but Sentry release tracking failed" names the version to reconcile | — |
+| `migrate:applause:global-limiter --apply` | `apps/wiki/tooling/applause` | A failed or timed-out apply states that the fence is not confirmed and may already be written, with the provider cause | — |
+| Check IP Workers Builds | `apps/check-ip/tooling/cloudflare` | Failed step named by tool and subcommand; artifact read failures keep their cause | — |
+| Database rebaseline, remote preflight/verification, identity grants; root `tooling/**` verification runners | `apps/workshop/tooling/{database,identity}`, `tooling/**` | Existing reports | Not audited against this matrix; their messages and exit codes are unchanged |
+
 ## Browser and Tavern
 
 Workshop browser and Tavern Sentry clients (consented) report exceptions with
