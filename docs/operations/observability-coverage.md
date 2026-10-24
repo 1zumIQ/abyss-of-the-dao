@@ -60,7 +60,15 @@ apply-plan rejections carry their package/entry subject and bounded comparison
 evidence (Ledger, signed and observed Regex IDs by scope; inventory differences;
 unavailable inputs) as explicit Worker reply fields, so the action notice,
 copied report and Sentry error context agree; diagnostics stay copyable with
-remote reporting off. Remaining gaps: evidence that fails its schema is left out
+remote reporting off. The action notice uses the preflight overlay's reason and
+subject text and offers a new check only for evidence that was not yet loaded.
+Copied Tavern reports state the known outcome (`not-modified`,
+`possibly-partial`, `written-unverified`, `written` or `unknown`), and the
+Workshop event's `workshop.outcome` tag records the same fact (a possibly partial
+apply is `unknown`, not a known partial change); a session that
+ends while an apply awaits its result is presented and copied as unknown
+completion. The preflight overlay shows the reason, code and subject but not the
+comparison evidence, which only the action's copied report and event carry. Remaining gaps: evidence that fails its schema is left out
 rather than partially reported, and an inventory mismatch shown only by entry
 kind has no entry-level evidence. Both live protocol
 decoders retain Zod causes without copying rejected messages. Wiki Auth reports

@@ -110,6 +110,17 @@ describe('Tavern failure reporting', () => {
     expect(event?.fingerprint).not.toContain(actionId);
   });
 
+  it.each([
+    [new WorkshopTavernBridgeActionError('apply-outcome-unknown', true, undefined, 'action_08e060bf570974a0a73559d4b1c946af2b45'), 'unknown'],
+    [new WorkshopTavernBridgeActionError('write-failed', false, { stage: 'apply-preflight' }), 'not_submitted'],
+    [new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write', field: 'regexes' }), 'unknown'],
+  ] as const)('tags the event with the outcome the copied report states (%#)', async (error, outcome) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    reportWorkshopTavernClientFailure(error, 'tavern_apply_prepared');
+    await getClient()!.flush(1_000);
+    expect(outgoingEvents()[0]?.tags).toMatchObject({ 'workshop.outcome': outcome });
+  });
+
   it('separates failures by reason and target while keeping repeated actions grouped', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const diagnostics = [
