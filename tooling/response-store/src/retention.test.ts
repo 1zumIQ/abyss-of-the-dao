@@ -5,6 +5,7 @@ import {
   classifyPrefixes,
   retireVersions,
   RetirementFenceError,
+  RetirementInterruptedError,
   takeInventory,
   type CacheBucket,
   type Deployment,
@@ -232,6 +233,36 @@ describe('Response Store version retirement against local R2', () => {
 
     expect(retry.versions[0]).toMatchObject({ outcome: 'removed', objectsDeleted: 1, remainingObjects: 0 });
     expect(await snapshot()).toEqual(without(before, retiredKeys.filter((key) => key.includes(retiredDeployed))));
+  });
+
+  it('keeps the deletions of a run interrupted by a failed listing', async () => {
+    const bucket = fixtureBucket();
+    let deletions = 0;
+    const interrupted: CacheBucket = {
+      async list(options) {
+        if (deletions > 0) throw new Error('injected listing failure');
+        return bucket.list(options);
+      },
+      async delete(key) {
+        await bucket.delete(key);
+        deletions += 1;
+      },
+    };
+
+    const failure = await retireVersions({ bucket: interrupted, source: source(), policy, targets, now })
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(RetirementInterruptedError);
+    expect((failure as RetirementInterruptedError).receipt.versions).toEqual([{
+      versionId: retiredDeployed,
+      outcome: 'incomplete',
+      objectsDeleted: 4,
+      bytesDeleted: ['retired 1', 'retired two', 'sharded', 'older layout'].join('').length,
+      remainingObjects: null,
+      failures: [],
+      error: 'injected listing failure',
+    }]);
+    expect((failure as Error).cause).toEqual(new Error('injected listing failure'));
   });
 });
 

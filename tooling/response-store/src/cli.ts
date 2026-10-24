@@ -15,6 +15,7 @@ import {
   DEFAULT_SETTLE_MS,
   isVersionId,
   ROLLBACK_DEPTH,
+  RetirementInterruptedError,
   retireVersions,
   takeInventory,
   type Inventory,
@@ -173,11 +174,14 @@ async function apply(args: readonly string[]): Promise<void> {
       ...header, finishedAt: new Date().toISOString(), ...receipt,
     }, null, 2)}\n`);
   } catch (error) {
+    // An interrupted run keeps the results of the deletions it already made.
     await receiptFile.writeFile(`${JSON.stringify({
       ...header,
       finishedAt: new Date().toISOString(),
       error: error instanceof Error ? error.message : String(error),
+      ...error instanceof RetirementInterruptedError ? error.receipt : {},
     }, null, 2)}\n`);
+    console.error(`Receipt written to ${receiptPath}.`);
     throw error;
   } finally {
     await receiptFile.close();
