@@ -55,6 +55,31 @@ function cloudflareClientIp(headers: Headers): string | undefined {
     ?? normalizeIp(headers.get('cf-connecting-ip'));
 }
 
+/** A consulted IP source: absent, or present without a valid address. */
+type ClientIpSourceState = 'missing' | 'invalid';
+
+export type ClientNetworkFailure = Readonly<{
+  provider: 'cloudflare' | 'other';
+  /** States of every consulted header; the rejected values are never copied. */
+  sources: Readonly<Record<string, ClientIpSourceState>>;
+}>;
+
+function sourceState(value: string | null): ClientIpSourceState {
+  return value === null || value.trim() === '' ? 'missing' : 'invalid';
+}
+
+/** Why `resolveClientNetwork` found no address, in its own lookup order. */
+export function describeClientNetworkFailure(request: Request): ClientNetworkFailure {
+  const cloudflare = request.headers.has('cf-ray');
+  const names = cloudflare
+    ? ['cf-connecting-ipv6', 'cf-connecting-ip', 'x-real-ip']
+    : ['x-real-ip'];
+  return {
+    provider: cloudflare ? 'cloudflare' : 'other',
+    sources: Object.fromEntries(names.map((name) => [name, sourceState(request.headers.get(name))])),
+  };
+}
+
 export function resolveClientNetwork(request: Request, locale: Locale = DEFAULT_LOCALE): ClientNetwork | undefined {
   const cloudflareIp = cloudflareClientIp(request.headers);
   const ip = cloudflareIp ?? normalizeIp(ipAddress(request));

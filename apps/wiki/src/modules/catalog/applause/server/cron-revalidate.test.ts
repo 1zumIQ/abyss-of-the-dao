@@ -79,24 +79,56 @@ describe('weekly applause cron revalidation', () => {
   });
 
   it.each([
-    ['a non-204 response', new Response(null, { status: 200 })],
-    ['a redirected response', Object.defineProperty(
-      new Response(null, { status: 204 }),
-      'redirected',
-      { value: true },
-    )],
-  ])('fails the scheduled invocation for %s', async (_label, response) => {
+    ['a non-204 response', new Response(null, { status: 200 }), { status: 200, redirected: false, redirectPath: null }],
+    ['a redirected response', new Response(null, {
+      status: 307,
+      headers: { location: 'https://daoyuan.mayuworld.com/login?token=secret' },
+    }), { status: 307, redirected: false, redirectPath: '/login' }],
+  ])('records and fails the scheduled invocation for %s', async (_label, response, observed) => {
     vi.stubEnv(APPLAUSE_CRON_TOKEN_ENV, 'secret');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const dispatch = vi.fn(async () => response);
     const log = vi.fn();
+    const scheduledTime = Date.UTC(2026, 9, 18, 16);
 
-    await expect(dispatchWeeklyCronRevalidation(dispatch, { log }))
-      .rejects.toThrow();
+    await expect(dispatchWeeklyCronRevalidation(dispatch, { log, scheduledTime }))
+      .rejects.toThrow(`returned HTTP ${observed.status}`);
 
     expect(dispatch).toHaveBeenCalledOnce();
     expect(log).not.toHaveBeenCalledWith(
       expect.objectContaining({ event: 'completed' }),
     );
+    expect(errors).toHaveBeenCalledOnce();
+    const line = String(errors.mock.calls[0]![0]);
+    expect(line).not.toContain('secret');
+    expect(JSON.parse(line)).toMatchObject({
+      event: 'applause_cron_failure',
+      operation: 'revalidate_weekly_applause',
+      stage: 'response',
+      scheduledAt: '2026-10-18T16:00:00.000Z',
+      revalidation: 'not_confirmed',
+      failureId: expect.any(String),
+      ...observed,
+    });
+    errors.mockRestore();
+  });
+
+  it('records a dispatch exception with unknown revalidation and rethrows it', async () => {
+    vi.stubEnv(APPLAUSE_CRON_TOKEN_ENV, 'secret');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const failure = new TypeError('Route handler crashed');
+
+    await expect(dispatchWeeklyCronRevalidation(async () => { throw failure; }))
+      .rejects.toBe(failure);
+
+    expect(JSON.parse(String(errors.mock.calls[0]![0]))).toMatchObject({
+      event: 'applause_cron_failure',
+      stage: 'dispatch',
+      scheduledAt: null,
+      revalidation: 'unknown',
+      exception: { name: 'TypeError', message: 'Route handler crashed' },
+    });
+    errors.mockRestore();
   });
 
   it('skips the dispatch without a deployment token and records the skip', async () => {

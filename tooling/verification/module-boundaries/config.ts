@@ -1698,6 +1698,7 @@ const legacyAllowedEntryEdges: AllowedEntryEdge[] = [
   { from: 'auth.server', to: 'platform.observability.server' },
   { from: 'auth.server', to: 'platform.http.server' },
   { from: 'auth.server', to: 'monitoring.failure-phase' },
+  { from: 'check-ip.badge.server', to: 'monitoring.failure-phase' },
   { from: 'auth.server', to: 'auth.session.server' },
   { from: 'auth.server', to: 'auth.discord-oauth.server' },
   { from: 'auth.server.principal', to: 'auth.server' },
