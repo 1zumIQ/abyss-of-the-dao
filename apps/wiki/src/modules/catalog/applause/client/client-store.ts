@@ -1041,15 +1041,8 @@ export class ApplauseStore implements ApplauseStorePort {
     characterIds?: readonly number[],
   ): void {
     const message = translate(messages, DEFAULT_LOCALE, messageKey);
-    if (characterIds !== undefined && characterIds.length > 0 && isActionFailureKey(messageKey)) {
-      const failure: ApplauseActionFailure = { messageKey, message, characterIds: [...new Set(characterIds)] };
-      for (const listener of [...this.actionFailureListeners]) {
-        try {
-          listener(failure);
-        } catch {
-          // A failure observer cannot change the store's outcome.
-        }
-      }
+    if (characterIds !== undefined && isActionFailureKey(messageKey)) {
+      this.reportActionFailure(messageKey, characterIds);
     }
     const now = this.env.monoNow();
     if (this.lastNotice?.message === message && now - this.lastNotice.atMono < NOTICE_DEDUPE_MS) return;
@@ -1136,6 +1129,36 @@ export class ApplauseStore implements ApplauseStorePort {
   private handleUnauthorized(): void {
     this.bindAuthSession(undefined);
     announceApplauseAuthRequired();
+  }
+
+  /** Reports applause that did not complete, without a notice of its own. */
+  private reportActionFailure(
+    messageKey: ApplauseActionFailureKey,
+    characterIds: readonly number[],
+  ): void {
+    if (characterIds.length === 0) return;
+    const failure: ApplauseActionFailure = {
+      messageKey,
+      message: translate(messages, DEFAULT_LOCALE, messageKey),
+      characterIds: [...new Set(characterIds)],
+    };
+    for (const listener of [...this.actionFailureListeners]) {
+      try {
+        listener(failure);
+      } catch {
+        // A failure observer cannot change the store's outcome.
+      }
+    }
+  }
+
+  /** Characters with applause outside `batch` that a reset will discard unsent. */
+  private unsentCharacterIds(batch: PendingBatch): number[] {
+    const inBatch = new Set(batchCharacterIds(batch));
+    const unsent = new Set(this.pendingCharacterIds());
+    for (const session of this.longPressSessions.values()) {
+      if (session.held > 0) unsent.add(session.characterId);
+    }
+    return [...unsent].filter((characterId) => !inBatch.has(characterId));
   }
 
   private enterServiceCooldown(
@@ -2804,8 +2827,9 @@ export class ApplauseStore implements ApplauseStorePort {
             return;
           }
           if (this.quotaIsExhausted()) {
+            const unsent = this.unsentCharacterIds(batch);
             this.clearAllOptimistic(false);
-            this.emitNotice('dailyApplauseExhausted', batchCharacterIds(batch));
+            this.emitNotice('dailyApplauseExhausted', [...batchCharacterIds(batch), ...unsent]);
             return;
           }
           const exhaustedCharacterIds = batch.increments
@@ -2817,9 +2841,14 @@ export class ApplauseStore implements ApplauseStorePort {
               this.discardPending(characterId);
               this.emitNotice('characterDailyApplauseExhausted', [characterId]);
             }
+            // The script rejects the whole batch: the other characters' applause
+            // was not counted either, and may succeed again on its own.
+            this.reportActionFailure('applauseFailed', batchCharacterIds(batch)
+              .filter((characterId) => !exhaustedCharacterIds.includes(characterId)));
             return;
           }
         }
+        const unsent = this.unsentCharacterIds(batch);
         this.clearAllOptimistic(false);
         this.setWriteCooldown(retryAfterSeconds(
           response,
@@ -2827,17 +2856,21 @@ export class ApplauseStore implements ApplauseStorePort {
           this.env.wallNow(),
           APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
         ));
-        this.emitNotice('applauseTooFast', batchCharacterIds(batch));
+        this.emitNotice('applauseTooFast', [...batchCharacterIds(batch), ...unsent]);
       } else if (isServiceStatus(response.status)) {
+        const unsent = this.unsentCharacterIds(batch);
         // A 5xx does not prove that the script did not commit the batch.
         this.enterServiceCooldown(
           response.status >= 500 ? 'applauseUnconfirmed' : 'applauseFailed',
           this.serviceCooldownSeconds(response),
           batchCharacterIds(batch),
         );
+        // Applause not yet sent is discarded by the cooldown and was not counted.
+        this.reportActionFailure('applauseFailed', unsent);
       } else {
+        const unsent = this.unsentCharacterIds(batch);
         this.clearAllOptimistic(false);
-        this.emitNotice('applauseFailed', batchCharacterIds(batch));
+        this.emitNotice('applauseFailed', [...batchCharacterIds(batch), ...unsent]);
       }
     } catch {
       // Fetch rejection/abort does not prove the server-side script did not run.

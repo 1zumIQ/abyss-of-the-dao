@@ -55,6 +55,16 @@ type ActiveOwner = {
 
 const RELEASED_OWNER_LIMIT = 8;
 
+function sameApplauseTarget(
+  left: ApplauseElementConfig | undefined,
+  right: ApplauseElementConfig | undefined,
+): boolean {
+  return left !== undefined
+    && right !== undefined
+    && left.characterId === right.characterId
+    && left.version === right.version;
+}
+
 function ownerKey({ ownerId, revision }: Readonly<{ ownerId: string; revision: number }>): string {
   return `${ownerId}:${revision}`;
 }
@@ -154,8 +164,14 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
   private readonly observedWindowsByElement = new Map<DaoyuanApplauseElementPort, Window[]>();
   private readonly surfaceDocument: Document;
   private active?: ActiveOwner;
-  /** Recently released interactions; an applause write can fail after its surface closed. */
-  private readonly releasedOwners = new Map<string, DaoyuanApplauseElementPort>();
+  /**
+   * Recently released interactions and the configuration they applauded; an
+   * applause write can fail after its surface closed.
+   */
+  private readonly releasedOwners = new Map<string, Readonly<{
+    element: DaoyuanApplauseElementPort;
+    config: ApplauseElementConfig | undefined;
+  }>>();
   private externalAuthBridge?: ExternalAuthHostBridge;
   private frame?: HTMLIFrameElement;
   private loadEventFired = false;
@@ -381,8 +397,10 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       || message.revision !== active.revision
     ) {
       // A late action error still belongs to the element whose applause it concerns.
-      if (message.type === 'error') {
-        this.releasedOwners.get(ownerKey(message))?.reportError(
+      const released = message.type === 'error' ? this.releasedOwners.get(ownerKey(message)) : undefined;
+      // An element now configured for another character must not report this one's failure.
+      if (message.type === 'error' && released && sameApplauseTarget(released.config, released.element.getConfig())) {
+        released.element.reportError(
           'action',
           message.payload.code,
           message.payload.message,
@@ -532,7 +550,8 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     this.active = undefined;
     const key = ownerKey(active);
     this.releasedOwners.delete(key);
-    this.releasedOwners.set(key, active.element);
+    // Configuration changes release before they apply, so this is still the applauded one.
+    this.releasedOwners.set(key, { element: active.element, config: active.element.getConfig() });
     for (const oldest of this.releasedOwners.keys()) {
       if (this.releasedOwners.size <= RELEASED_OWNER_LIMIT) break;
       this.releasedOwners.delete(oldest);
