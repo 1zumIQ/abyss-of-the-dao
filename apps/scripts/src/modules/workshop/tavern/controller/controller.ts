@@ -175,6 +175,7 @@ export class WorkshopTavernController {
   #activeApplyMutating = false;
   #pendingSessionInvalidation: SessionInvalidationReason | null = null;
   readonly #outcomes = new Map<string, ApplyOutcome>();
+  readonly #activeReads = new Set<ReturnType<WorkshopTavernAdapter['createReadScope']>>();
 
   constructor(options: ControllerOptions) {
     this.#adapter = options.adapter;
@@ -195,6 +196,16 @@ export class WorkshopTavernController {
     this.#actionEpoch += 1;
     this.#capture = null;
     this.#prepared = null;
+    this.#cancelActiveReads();
+  }
+
+  /**
+   * A cancelled or closed session no longer needs its pending capture reads.
+   * While an apply mutates, its readback continues so the outcome stays known.
+   */
+  #cancelActiveReads(): void {
+    if (this.#activeApplyMutating) return;
+    for (const reader of this.#activeReads) reader.close();
   }
 
   async pinCurrentCharacter(emit: Emit): Promise<void> {
@@ -336,6 +347,7 @@ export class WorkshopTavernController {
     }
     this.#actionEpoch += 1;
     this.#prepared = null;
+    this.#cancelActiveReads();
     this.#emitFailure(emit, message.actionId, 'cancelled', false);
   }
 
@@ -347,6 +359,19 @@ export class WorkshopTavernController {
     installationHint?: string,
   ): Promise<CaptureRecord> {
     const reader = this.#adapter.createReadScope();
+    this.#activeReads.add(reader);
+    try {
+      return await this.#captureFrom(reader, installationHint);
+    } finally {
+      this.#activeReads.delete(reader);
+      reader.close();
+    }
+  }
+
+  async #captureFrom(
+    reader: ReturnType<WorkshopTavernAdapter['createReadScope']>,
+    installationHint?: string,
+  ): Promise<CaptureRecord> {
     const scan = await reader.scanOwnership();
     if (
       this.#sessionCharacterId === null

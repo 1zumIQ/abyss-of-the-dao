@@ -392,6 +392,8 @@ class FakeAdapter implements WorkshopTavernAdapter {
     return this;
   }
 
+  close() {}
+
   sessionIndex: string | number = 1;
   state: Omit<
     CapturedWorkshopTavernState,

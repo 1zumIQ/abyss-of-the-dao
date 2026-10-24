@@ -38,6 +38,10 @@ export async function postTavernJson(
   try {
     return await response.json.call(response);
   } catch (cause) {
+    // Cancelling a read also interrupts its body; that is not a malformed response.
+    if (signal?.aborted === true) {
+      throw persistenceFailure('host-request-failed', 'SillyTavern request was cancelled', pathname, startedAt, { cause });
+    }
     throw persistenceFailure('host-json-invalid', 'SillyTavern response JSON is invalid', pathname, startedAt, { cause });
   }
 }
@@ -81,7 +85,11 @@ export async function postTavern(
   try {
     response = await fetch.call(sourceWindow, pathname, request);
   } catch (cause) {
-    throw persistenceFailure('host-request-failed', 'SillyTavern request failed', pathname, startedAt, { cause });
+    throw persistenceFailure(
+      'host-request-failed',
+      signal?.aborted === true ? 'SillyTavern request was cancelled' : 'SillyTavern request failed',
+      pathname, startedAt, { cause },
+    );
   }
   if (
     !isRecord(response)

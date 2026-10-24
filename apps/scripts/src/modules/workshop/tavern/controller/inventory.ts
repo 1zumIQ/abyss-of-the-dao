@@ -446,6 +446,16 @@ export async function readWorkshopTavernRuntimeContent(
   adapter: WorkshopTavernAdapter,
 ): Promise<WorkshopTavernRuntimeContent> {
   const reader = adapter.createReadScope();
+  try {
+    return await readRuntimeContent(reader);
+  } finally {
+    reader.close();
+  }
+}
+
+async function readRuntimeContent(
+  reader: ReturnType<WorkshopTavernAdapter['createReadScope']>,
+): Promise<WorkshopTavernRuntimeContent> {
   const scan = await reader.scanOwnership();
   const ownership = inspectManagedWorldbook(scan);
   if (ownership.ownershipBlocked) {
