@@ -131,6 +131,7 @@ export function AuthProvider({
         stage: failure.stage,
         reason: failure.reason,
         status: failure.diagnostics.status,
+        ...failure.diagnostics.request,
       } });
     },
   }));

@@ -7,6 +7,7 @@ import {
 } from '@/modules/local-preview/domain/errors';
 import {
   workshopTavernApplyPlanErrorCodeV1,
+  type WorkshopTavernApplyPlanFailureEvidenceV1,
 } from '@/modules/local-preview/domain/tavern-apply-rejection';
 
 import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
@@ -85,6 +86,13 @@ export type WorkshopPreviewUiError = Readonly<{
   retryAfterMilliseconds?: number | null;
   resourceViolation?: LocalSnapshotResourceViolation;
   profileViolation?: LocalPreviewProfileViolationV1;
+  /** The owner's stable, locale-free reason, when it named one. */
+  reason?: string;
+  /** Public package and entry IDs of the rejected content, when known. */
+  packageId?: string;
+  entryId?: string | null;
+  /** Local-only comparison facts; the Sentry event receives them via the Error. */
+  evidence?: WorkshopTavernApplyPlanFailureEvidenceV1;
   category: WorkshopPreviewFailureCategory;
   message: WorkshopPreviewUiMessage;
   retryable: boolean;
@@ -105,7 +113,7 @@ type WorkshopPreviewFailureDisposition = Readonly<{
     projection: Readonly<{
       kind: 'WorkshopPreviewFailure';
       code: string;
-      reason?: WorkshopRegistrySnapshotFailureReason;
+      reason?: string;
       classification: WorkshopPreviewFailureCategory;
       phase?: WorkshopPreviewFailureStage;
       retryable: boolean;
@@ -335,7 +343,7 @@ function reportableDisposition(
   code: string,
   options: Readonly<{
     target?: WorkshopPreviewFailureUiTarget;
-    reason?: WorkshopRegistrySnapshotFailureReason | null;
+    reason?: string | null;
   }> = {},
 ): WorkshopPreviewFailureDisposition {
   const projection = Object.freeze({
@@ -480,15 +488,23 @@ export function classifyWorkshopPreviewFailure(
     }
     const reason = error.workerReason ?? 'plan-contract-invalid';
     const internal = reason === 'plan-contract-invalid';
+    const presentation = internal
+      ? withFailure(WORKSHOP_PREVIEW_UI_ERRORS.checkEngineFailed, {
+        category: 'internal',
+      })
+      : WORKSHOP_PREVIEW_UI_ERRORS.tavernPlanInvalid;
     return reportableDisposition(
       error,
-      internal
-        ? withFailure(WORKSHOP_PREVIEW_UI_ERRORS.checkEngineFailed, {
-          category: 'internal',
-        })
-        : WORKSHOP_PREVIEW_UI_ERRORS.tavernPlanInvalid,
+      Object.freeze({
+        ...presentation,
+        reason,
+        ...(error.subject === null
+          ? {}
+          : { packageId: error.subject.packageId, entryId: error.subject.entryId }),
+        ...(error.evidence === null ? {} : { evidence: error.evidence }),
+      }),
       workshopTavernApplyPlanErrorCodeV1(reason),
-      { target: 'action' },
+      { target: 'action', reason },
     );
   }
   if (error instanceof WorkshopPrivateArtifactReadError) {

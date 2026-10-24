@@ -22,6 +22,7 @@ import {
 import {
   reportWorkshopTavernClientFailure,
   describeWorkshopTavernClientFailure,
+  type WorkshopLocalPreviewFailureDetails,
   type WorkshopTavernClientFailureOperation,
 } from '@/modules/local-preview/client/tavern-diagnostics';
 import { settleBeforeAbort } from '@/modules/local-preview/client/settle-before-abort';
@@ -34,7 +35,8 @@ import {
   WorkshopTavernSessionTerminatedError,
   type WorkshopTavernTransportDiagnostic,
 } from '@/modules/local-preview/client/errors';
-import type { WorkshopFailureDetailsData } from '@/platform/observability/support';
+
+import { workshopPreviewUiFailureDetails } from './failure-details';
 
 import type {
   WorkshopPreviewTavernOperation,
@@ -303,7 +305,7 @@ export class WorkshopTavernApplyController<
       || error instanceof WorkshopTavernBridgeTransportError
       || error instanceof WorkshopTavernSessionTerminatedError;
     let failure: WorkshopTavernFailure | null;
-    let diagnostic: WorkshopFailureDetailsData | undefined;
+    let diagnostic: WorkshopLocalPreviewFailureDetails | undefined;
     if (isTavernFailure) {
       let failureId: string | null = null;
       if (shouldReportWorkshopTavernActionError(error)) {
@@ -321,7 +323,7 @@ export class WorkshopTavernApplyController<
     } else {
       const reported = this.#host.reportFailure(error, operation)?.error;
       failure = reported ? { message: reported.message } : null;
-      if (reported) diagnostic = { failureId: reported.failureId, code: reported.diagnosticCode ?? reported.code, stage: reported.stage, operation };
+      if (reported) diagnostic = workshopPreviewUiFailureDetails(reported, operation);
     }
     if (
       this.#host.isActive()
@@ -335,7 +337,7 @@ export class WorkshopTavernApplyController<
     }
   }
 
-  #setFailure(action: WorkshopTavernAction, failure: WorkshopTavernFailure, diagnostic?: WorkshopFailureDetailsData): void {
+  #setFailure(action: WorkshopTavernAction, failure: WorkshopTavernFailure, diagnostic?: WorkshopLocalPreviewFailureDetails): void {
     this.#setOperation(Object.freeze({ status: 'failed', action, ...failure, ...(diagnostic ? { diagnostic } : {}) }));
   }
 
@@ -799,12 +801,9 @@ export class WorkshopTavernApplyController<
       || this.#host.currentSession() !== session
     ) return;
     if (!this.#invalidatePreparedBaseline(prepared)) return;
-    this.#setFailure('apply', { message: UI_ERRORS.tavernBaselineRefreshRequired.message }, {
-      failureId: failure?.error.failureId,
-      code: failure?.error.diagnosticCode ?? failure?.error.code,
-      stage: failure?.error.stage,
-      operation: 'refresh_applied_tavern_snapshot',
-    });
+    this.#setFailure('apply', { message: UI_ERRORS.tavernBaselineRefreshRequired.message }, failure
+      ? workshopPreviewUiFailureDetails(failure.error, 'refresh_applied_tavern_snapshot')
+      : { operation: 'refresh_applied_tavern_snapshot' });
   }
 
   async cancel(): Promise<void> {

@@ -220,6 +220,38 @@ describe('Tavern Sentry reporter', () => {
     expect(getContext).toHaveBeenCalledOnce();
   });
 
+  it('lists the failed entry and evidence Regex IDs in the delivered workload', async () => {
+    const marker = '[MOD][Fixture][1.0.0][mod:pub.fixture#0123456789abcdef][entry_failed]';
+    const large = Array.from({ length: 12 }, (_, index) => ({
+      id: `large-${index}`, scriptName: 'Large', findRegex: 'f'.repeat(1000), replaceString: '',
+    }));
+    vi.stubGlobal('SillyTavern', { getContext: () => ({
+      characterId: 0,
+      characters: [{ data: { extensions: { regex_scripts: [
+        ...large, { id: 'character-b', scriptName: marker, findRegex: 'f', replaceString: '' },
+      ] } } }],
+      extensionSettings: {},
+    }) });
+    reporter.configureWorkshopTavernSentryReporter(dsn, registration);
+    reporter.setWorkshopTavernReportingConsent(true);
+    reporter.reportWorkshopTavernErrorToSentry('apply preparation', new Error('identity rejected'), 'action_prepare_1234', {
+      diagnostic: {
+        stage: 'target-materialization', field: 'regexes', reason: 'preserved-regex-ledger-mismatch',
+        packageId: 'mod:pub.fixture', entryId: 'entry_failed',
+      },
+      focusRegexIds: ['ledger-a', 'character-b'],
+    });
+    await waitForMessages(['identity rejected']);
+    const event = sentSentryEvent(delivery.envelopes[0]!);
+    expect(event.contexts?.tavern_workload).toMatchObject({
+      regex: { character: {
+        count: 13,
+        focused: [{ id: 'character-b', position: 13, matchedBy: 'regex-id-and-entry-marker' }],
+      } },
+      focus: { regexIdsNotFound: ['ledger-a'] },
+    });
+  });
+
   it('drops pending and approved events across revocation and re-enable', async () => {
     reporter.configureWorkshopTavernSentryReporter(dsn, registration);
     reporter.setWorkshopTavernReportingConsent(true);
