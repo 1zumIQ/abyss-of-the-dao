@@ -4,8 +4,10 @@ import {
   type WorkshopMigration,
   type WorkshopMigrationPlan,
 } from './migration-contract';
+import { formatWorkshopMigrationFailure } from './migration-failure-report';
 import {
   runWorkshopMigrations,
+  WorkshopMigrationRunError,
   type WorkshopMigrationSession,
 } from './safe-migration-runner';
 
@@ -78,6 +80,9 @@ class FakeMigrationSession implements WorkshopMigrationSession {
   hasIntegritySentinel = false;
   lockAvailable = true;
   failStatement: string | undefined;
+  /** Rejects COMMIT after applying it, like a connection lost before the acknowledgement. */
+  loseCommitAcknowledgement = false;
+  releaseLock = true;
   private transactionSnapshot:
     | {
       journal: FakeJournalRow[];
@@ -100,7 +105,7 @@ class FakeMigrationSession implements WorkshopMigrationSession {
       return { rows: [{ acquired: this.lockAvailable }] };
     }
     if (normalized.includes('pg_advisory_unlock')) {
-      return { rows: [{ released: true }] };
+      return { rows: [{ released: this.releaseLock }] };
     }
     if (normalized.startsWith('SET ')) {
       return { rows: [] };
@@ -139,6 +144,7 @@ class FakeMigrationSession implements WorkshopMigrationSession {
     }
     if (normalized === 'COMMIT') {
       this.transactionSnapshot = undefined;
+      if (this.loseCommitAcknowledgement) throw Object.assign(new Error('Connection terminated unexpectedly'), { code: 'ECONNRESET' });
       return { rows: [] };
     }
     if (normalized === 'ROLLBACK') {
@@ -301,6 +307,69 @@ describe('safe Workshop migration runner', () => {
       alreadyAppliedCount: 2,
     });
     expect(session.journal).toHaveLength(2);
+  });
+
+  it('reports what a stopped run committed and which migration did not commit', async () => {
+    const session = new FakeMigrationSession();
+    session.failStatement = 'SELECT migration_two';
+
+    const failure = await runWorkshopMigrations(session, { expectedDatabaseName: 'workshop_preview', plan })
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(WorkshopMigrationRunError);
+    expect(failure).toMatchObject({
+      code: 'migration-execution-failed',
+      message: 'migration-execution-failed: migration integrity did not commit',
+      progress: { alreadyAppliedCount: 0, committed: [plan[0]!.tag], interrupted: { tag: 'integrity', commit: 'not_committed' } },
+      lockReleaseFailure: null,
+    });
+    const report = formatWorkshopMigrationFailure('preview', failure);
+    expect(report).toContain(`committed in this run: 1 (${plan[0]!.tag})`);
+    expect(report).toContain('integrity: not committed');
+    // Driver messages can quote values; only the error class reaches the report.
+    expect(report).toContain('cause: Error');
+    expect(report).not.toContain('synthetic database failure');
+  });
+
+  it('marks a commit without acknowledgement as unknown and keeps a later lock release failure', async () => {
+    const session = new FakeMigrationSession();
+    session.loseCommitAcknowledgement = true;
+    session.releaseLock = false;
+
+    const failure = await runWorkshopMigrations(session, { expectedDatabaseName: 'workshop_preview', plan })
+      .catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({
+      code: 'migration-execution-failed',
+      progress: { committed: [], interrupted: { tag: plan[0]!.tag, commit: 'unknown' } },
+      lockReleaseFailure: { code: 'migration-lock-release-failed' },
+    });
+    const report = formatWorkshopMigrationFailure('preview', failure);
+    expect(report).toContain('COMMIT was sent without an acknowledgement');
+    expect(report).toContain('afterwards: migration-lock-release-failed');
+    expect(report).toContain('cause: Error [ECONNRESET]');
+    expect(report).not.toContain('Connection terminated');
+  });
+
+  it('reports committed migrations when only the lock release fails', async () => {
+    const session = new FakeMigrationSession();
+    session.releaseLock = false;
+
+    await expect(runWorkshopMigrations(session, { expectedDatabaseName: 'workshop_preview', plan })).rejects.toMatchObject({
+      code: 'migration-lock-release-failed',
+      progress: { alreadyAppliedCount: 0, committed: plan.map(({ tag }) => tag), interrupted: null },
+      lockReleaseFailure: null,
+    });
+    expect(session.journal).toHaveLength(plan.length);
+  });
+
+  it('keeps a completed run when only connection cleanup fails', () => {
+    const cleanup = new AggregateError([new Error('pool end failed')], 'POSTGRES_POOL_SESSION_CLEANUP_FAILED');
+    const report = formatWorkshopMigrationFailure('production', cleanup, { applied: ['integrity'], alreadyAppliedCount: 1 });
+    expect(report).toContain('Workshop migration failed: POSTGRES_POOL_SESSION_CLEANUP_FAILED');
+    expect(report).toContain('committed in this run: 1 (integrity)');
+    expect(report).toContain('production database journal is current');
+    expect(report).not.toContain('pool end failed');
   });
 
   it('keeps an exact phased prefix and resumes only the failed suffix', async () => {
