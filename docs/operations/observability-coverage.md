@@ -83,6 +83,11 @@ Workers Logs (Query Builder or `wrangler`):
   group by `operation`, `phase`, `retryable`, `overloaded`, `exception.message`.
   Filter `accountKey` and compare with that inbox's `$workers.durableObjectId`
   invocations.
+- R2 failures: use the actionable view in
+  [expected Response Store misses](./observability.md#expected-response-store-misses-in-r2-spans).
+  It excludes only `r2_get` spans with entrypoint `ResponseStoreBinding`, code `10007`
+  and a `runtime-cache/` key. Count those misses with the expected-miss view as a
+  cache-efficiency signal.
 
 Unsampled traces: Production traces are head-sampled at 10%, so a failure record
 can exist without a trace. The record's own `exception`, `phase`, `durationMs`,
