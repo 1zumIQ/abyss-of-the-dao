@@ -126,6 +126,52 @@ function renderPage({
   ));
 }
 
+const pointerBytes = '{"generation":1}';
+const pointerEtag = '"canonical-pointer-bytes"';
+
+// Finalize an actual Route Handler response through the installed admission boundary.
+async function finalizeRouteHandler({ method, status, headers }: {
+  method: string;
+  status: number;
+  headers: Record<string, string>;
+}) {
+  const request = new Request('https://wiki.example/workshop-static/registry/v1/current.json', {
+    method,
+    headers: { Accept: 'application/json' },
+  });
+  const context = createWorkerCacheabilityAdmissionContext(
+    { waitUntil() {} },
+    request,
+    undefined,
+    undefined,
+    adapter.requiresCompletedResponseAdmission,
+    undefined,
+  );
+  return runWithExecutionContext(context, async () => {
+    beginRouteCacheability('app-route', '/workshop-static/registry/v1/current.json');
+    markRouteCacheabilityExplicitResponsePolicy();
+    const routeResponse = finalizeRouteHandlerResponse(new Response(status === 304 ? null : pointerBytes, {
+      status,
+      headers: { 'Content-Type': 'application/json', ETag: pointerEtag, ...headers },
+    }), { pendingCookies: [], isHead: method === 'HEAD' });
+    const finalized = await finalizeAppRscResponse(routeResponse, request, {
+      basePath: '',
+      configHeaders: [],
+      i18nConfig: null,
+      requestContext: requestContextFromRequest(request),
+    });
+    return finalizeWorkerCacheabilityResponse(finalized, context);
+  });
+}
+
+async function expectPointerRepresentation(response: Response, method: string, status: number) {
+  const cacheControl = response.headers.get('Cache-Control')?.toLowerCase();
+  expect(cacheControl?.split(/,\s*/u)).toContain('no-transform');
+  expect(response.headers.get('ETag')).toBe(pointerEtag);
+  if (method === 'HEAD' || status === 304) expect(response.body).toBeNull();
+  await expect(response.text()).resolves.toBe(method === 'HEAD' || status === 304 ? '' : pointerBytes);
+}
+
 function expectNoSharedCache(response: Response) {
   expect(response.headers.get('Cache-Control')).toMatch(/no-store|private/u);
   expect(response.headers.get('CDN-Cache-Control')).toBeNull();
@@ -212,67 +258,42 @@ describe('vinext Cloudflare completed-response admission', () => {
     { method: 'HEAD', status: 200 },
     { method: 'GET', status: 304 },
   ])('preserves no-transform and strong pointer identity for $method $status under an explicit storage veto', async ({ method, status }) => {
-    const pointerBytes = '{"generation":1}';
-    const etag = '"canonical-pointer-bytes"';
-    const request = new Request('https://wiki.example/workshop-static/registry/v1/current.json', {
+    const response = await finalizeRouteHandler({
       method,
-      headers: { Accept: 'application/json' },
-    });
-    const context = createWorkerCacheabilityAdmissionContext(
-      { waitUntil() {} },
-      request,
-      undefined,
-      undefined,
-      adapter.requiresCompletedResponseAdmission,
-      undefined,
-    );
-    const response = await runWithExecutionContext(context, async () => {
-      beginRouteCacheability('app-route', '/workshop-static/registry/v1/current.json');
-      markRouteCacheabilityExplicitResponsePolicy();
-      const routeResponse = finalizeRouteHandlerResponse(new Response(status === 304 ? null : pointerBytes, {
-        status,
-        headers: {
-          'Content-Type': 'application/json',
-          'Cache-Control': 'no-store, No-Transform',
-          'Cloudflare-CDN-Cache-Control': 'no-store',
-          'Cache-Tag': 'registry-pointer',
-          ETag: etag,
-        },
-      }), { pendingCookies: [], isHead: method === 'HEAD' });
-      const finalized = await finalizeAppRscResponse(routeResponse, request, {
-        basePath: '',
-        configHeaders: [],
-        i18nConfig: null,
-        requestContext: requestContextFromRequest(request),
-      });
-      return finalizeWorkerCacheabilityResponse(finalized, context);
+      status,
+      headers: {
+        'Cache-Control': 'no-store, No-Transform',
+        'Cloudflare-CDN-Cache-Control': 'no-store',
+        'Cache-Tag': 'registry-pointer',
+      },
     });
 
     expect(response.status).toBe(status);
     expectNoSharedCache(response);
-    const cacheControl = response.headers.get('Cache-Control')?.toLowerCase();
-    expect(cacheControl?.split(/,\s*/u)).toContain('no-transform');
-    expect(response.headers.get('ETag')).toBe(etag);
-    if (method === 'HEAD' || status === 304) expect(response.body).toBeNull();
-    await expect(response.text()).resolves.toBe(method === 'HEAD' || status === 304 ? '' : pointerBytes);
+    await expectPointerRepresentation(response, method, status);
   });
 
-  it('retains one no-transform directive when admitting an ordinary cacheable page', async () => {
-    const response = await renderPage({
-      revalidateSeconds: 60,
-      responseHeaders: {
-        'Cache-Control': 'public, max-age=60, No-Transform, no-transform',
-        'Cache-Tag': 'public-page',
+  // Registry pointers and immutable search resources are the Route Handlers that author
+  // no-transform. Admission keeps their browser policy while emitting the shared policy.
+  it.each([
+    { method: 'GET', status: 200, browser: 'public, max-age=0, must-revalidate, no-transform' },
+    { method: 'HEAD', status: 200, browser: 'public, max-age=0, must-revalidate, no-transform' },
+    { method: 'GET', status: 304, browser: 'public, max-age=0, must-revalidate, no-transform' },
+    { method: 'GET', status: 200, browser: 'public, max-age=31536000, immutable, no-transform' },
+  ])('admits an explicitly public Route Handler with $browser for $method $status', async ({ method, status, browser }) => {
+    const response = await finalizeRouteHandler({
+      method,
+      status,
+      headers: {
+        'Cache-Control': browser,
+        'Cloudflare-CDN-Cache-Control': 'public, s-maxage=60',
       },
     });
 
-    expect(response.status).toBe(200);
-    const directives = response.headers.get('Cache-Control')?.toLowerCase().split(/,\s*/u);
-    expect(directives?.filter((directive) => directive === 'no-transform')).toHaveLength(1);
-    expect(directives).toContain('max-age=0');
-    expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toContain('max-age=60');
-    expect(response.headers.get('Cache-Tag')).toBe(pageTags.map(encodeCloudflareCacheTag).join(','));
-    await expect(response.text()).resolves.toBe('route:complete');
+    expect(response.status).toBe(status);
+    expect(response.headers.get('Cache-Control')).toBe(browser);
+    expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toContain('60');
+    await expectPointerRepresentation(response, method, status);
   });
 
   it.each([
