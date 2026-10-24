@@ -84,6 +84,10 @@ export type DraftSectionSnapshot<Value = unknown> = Readonly<{
   code?: string | null;
   failureId?: string | null;
   operation?: DraftDiagnosticOperation | null;
+  /** Where the failed request stopped, its HTTP status and known state outcome. */
+  stage?: string | null;
+  httpStatus?: number | null;
+  outcome?: string | null;
   dirtyOrigin?: DraftDirtyOrigin;
 }>;
 
@@ -132,6 +136,10 @@ type MutableSection = {
   code?: string | null;
   failureId?: string | null;
   operation?: DraftDiagnosticOperation | null;
+  /** Where the failed request stopped, its HTTP status and known state outcome. */
+  stage?: string | null;
+  httpStatus?: number | null;
+  outcome?: string | null;
   dirtyOrigin?: DraftDirtyOrigin;
 };
 
@@ -143,6 +151,9 @@ function resetDiagnostics(
   section.message = null;
   section.code = null;
   section.failureId = null;
+  section.stage = null;
+  section.httpStatus = null;
+  section.outcome = null;
   section.operation = operation;
 }
 
@@ -557,6 +568,8 @@ export class DraftMutationCoordinator {
         } catch (reloadError) {
           Object.assign(reloadSection, getWorkshopAuthoringFailureDetails(reloadError));
           reloadSection.operation = operation;
+          // The mutation committed; only its refresh failed.
+          reloadSection.outcome = 'committed';
           // The mutation revision has already been accepted. Even an invalid
           // refresh revision cannot undo that acknowledgement.
           this.#block(reloadId, 'failure.reloadAfterCommit');
@@ -645,6 +658,9 @@ export class DraftMutationCoordinator {
             && previous.code === section.code
             && previous.failureId === section.failureId
             && previous.operation === section.operation
+            && (previous.stage ?? null) === (section.stage ?? null)
+            && (previous.httpStatus ?? null) === (section.httpStatus ?? null)
+            && (previous.outcome ?? null) === (section.outcome ?? null)
             && previous.dirtyOrigin === section.dirtyOrigin
           ) {
             return [sectionId, previous];
@@ -660,6 +676,9 @@ export class DraftMutationCoordinator {
             ...(section.operation == null
               ? {}
               : { operation: section.operation }),
+            ...(section.stage == null ? {} : { stage: section.stage }),
+            ...(section.httpStatus == null ? {} : { httpStatus: section.httpStatus }),
+            ...(section.outcome == null ? {} : { outcome: section.outcome }),
             ...(section.dirtyOrigin === undefined
               ? {}
               : { dirtyOrigin: section.dirtyOrigin }),
