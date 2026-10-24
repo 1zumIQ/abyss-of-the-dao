@@ -367,6 +367,77 @@ describe('ApplauseEmbedClient', () => {
     }, { timeout: 4_000 });
   });
 
+  it('sends a lost write\'s error to its own interaction, not a later one for the same character', async () => {
+    const postMessage = vi.fn();
+    const parent = installParent(postMessage);
+    let failFirstPost: (() => void) | undefined;
+    let posts = 0;
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/auth/session') return Promise.resolve(authenticatedSessionResponse());
+      if (url === '/api/v1/characters/applause/quota') return Promise.resolve(quotaResponse());
+      if (url === '/api/v1/characters/applause' && init?.method === 'POST') {
+        posts += 1;
+        if (posts === 1) {
+          return new Promise<Response>((_resolve, reject) => {
+            failFirstPost = () => reject(new TypeError('Failed to fetch'));
+          });
+        }
+      }
+      return new Promise<Response>(() => undefined);
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(fetchMock as unknown as typeof fetch);
+    const store = new ApplauseStore({
+      fetch: fetchMock as unknown as typeof fetch,
+      wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
+      monoNow: () => performance.now(),
+      setTimeout: (callback, delayMs) => setTimeout(callback, delayMs),
+      clearTimeout: (timer) => clearTimeout(timer),
+    });
+    render(
+      <ToastProvider>
+        <ApplauseProvider store={store} enableLifecycle={false}>
+          <AuthClientComposition>
+            <ApplauseEmbedClient publishedVersionKeys={PUBLISHED_VERSION_KEYS} />
+          </AuthClientComposition>
+        </ApplauseProvider>
+      </ToastProvider>,
+    );
+    await waitFor(() => {
+      expect(postedEmbedMessages(postMessage).some((message) => message.type === 'ready')).toBe(true);
+    });
+    const anchor = { height: 32, left: 40, top: 80, width: 32 };
+    const press = (revision: number) => act(() => {
+      dispatchHostMessage(createApplauseHostMessage(owner(revision), {
+        type: 'gesture',
+        payload: {
+          anchor,
+          intent: { kind: 'pointer-start', clientX: 56, clientY: 96, elapsedMs: 0, pointerId: revision, pointerType: 'mouse' },
+          target: { characterId: 2, label: '林若悠', version: 'v52' },
+        },
+      }), parent);
+      dispatchHostMessage(createApplauseHostMessage(owner(revision), {
+        type: 'gesture',
+        payload: { anchor, intent: { kind: 'pointer-end', pointerId: revision } },
+      }), parent);
+    });
+
+    press(1);
+    await waitFor(() => expect(failFirstPost).toBeDefined(), { timeout: 4_000 });
+    // A second interaction applauds the same character while the first write is outstanding.
+    press(2);
+    await waitFor(() => {
+      expect(postedEmbedMessages(postMessage).filter((message) => message.type === 'action')).toHaveLength(2);
+    });
+    act(() => failFirstPost!());
+
+    await waitFor(() => {
+      expect(postedEmbedMessages(postMessage).filter((message) => message.type === 'error')).toEqual([
+        expect.objectContaining({ ...owner(1), payload: expect.objectContaining({ code: 'applause-unconfirmed' }) }),
+      ]);
+    });
+  });
+
   it('uses an existing primary session for applause in a Safari third-party embed', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,
