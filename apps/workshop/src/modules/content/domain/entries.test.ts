@@ -5,6 +5,7 @@ import {
   IMAGE_COMMENT_MAX_LENGTH,
   IMAGE_NAME_MAX_LENGTH,
 } from '@daoyuan/catalog/images';
+import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/catalog/embed/protocol/workshop-content-text';
 import {
   characterEntrySchemaV1,
   regexEntrySchemaV1,
@@ -15,6 +16,7 @@ import {
 } from './entries';
 import {
   assetIdSchema,
+  assetLabelSchema,
   blobIdSchema,
   descriptionTextSchema,
   displayLabelSchema,
@@ -24,6 +26,7 @@ import {
   normalizedTextSchema,
   packageSummarySchema,
   packageTitleSchema,
+  WORKSHOP_ASSET_LABEL_MAX_LENGTH,
   WORKSHOP_DESCRIPTION_MAX_LENGTH,
   WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
@@ -104,6 +107,12 @@ describe('Workshop V1 entry primitives', () => {
     expect(displayLabelSchema.safeParse('x'.repeat(
       WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1,
     )).success).toBe(false);
+    expect(assetLabelSchema.safeParse('图'.repeat(
+      WORKSHOP_ASSET_LABEL_MAX_LENGTH,
+    )).success).toBe(true);
+    expect(assetLabelSchema.safeParse('图'.repeat(
+      WORKSHOP_ASSET_LABEL_MAX_LENGTH + 1,
+    )).success).toBe(false);
     expect(descriptionTextSchema.safeParse('x'.repeat(
       WORKSHOP_DESCRIPTION_MAX_LENGTH,
     )).success).toBe(true);
@@ -147,11 +156,11 @@ describe('Workshop V1 Worldbook entries', () => {
   it('bounds source names that configuration presentation will display', () => {
     expect(worldbookEntrySchemaV1.safeParse({
       ...createWorldbookEntry(),
-      comment: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH),
+      comment: 'c'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH),
     }).success).toBe(true);
     expect(worldbookEntrySchemaV1.safeParse({
       ...createWorldbookEntry(),
-      comment: 'c'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
+      comment: 'c'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH + 1),
     }).success).toBe(false);
   });
 });
@@ -190,11 +199,11 @@ describe('Workshop V1 Regex entries', () => {
   it('bounds the displayed script name', () => {
     expect(regexEntrySchemaV1.safeParse({
       ...createRegexEntry(),
-      scriptName: 'r'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH),
+      scriptName: 'r'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH),
     }).success).toBe(true);
     expect(regexEntrySchemaV1.safeParse({
       ...createRegexEntry(),
-      scriptName: 'r'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
+      scriptName: 'r'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH + 1),
     }).success).toBe(false);
   });
 });

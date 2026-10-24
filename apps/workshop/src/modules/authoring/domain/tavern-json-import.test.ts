@@ -1,6 +1,14 @@
+import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
 import { describe, expect, it } from 'vitest';
 
 import {
+  WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
+  WORKSHOP_IMAGE_NAME_MAX_LENGTH,
+  worldbookEntityDisplayNameSchemaV1,
+} from '@/modules/content/domain';
+
+import {
+  deriveTavernWorldbookImportDisplayName,
   parseTavernJsonImport,
   WORKSHOP_TAVERN_JSON_IMPORT_MAX_BYTES,
   WORKSHOP_TAVERN_JSON_IMPORT_MAX_ISSUE_SAMPLES_PER_SEVERITY,
@@ -117,6 +125,57 @@ describe('parseTavernJsonImport', () => {
       severity: 'warning',
       code: 'compatibility-conversion',
       path: '/entries/51/comment',
+    }));
+  });
+
+  it('imports long extension-managed memos verbatim and derives a bounded display name', () => {
+    const memo = (title: string, length: number) => {
+      const prefix = `${title}<!--ACU_SKILL_META_START{"note":"`;
+      const suffix = '"}ACU_SKILL_META_END-->';
+      return `${prefix}${'注'.repeat(length - prefix.length - suffix.length)}${suffix}`;
+    };
+    const comments = [
+      memo('人物详情：辟易川', 1_945),
+      memo('半步超脱', 1_746),
+      memo('边界', WORKSHOP_ENTRY_TEXT_MAX_LENGTH),
+    ];
+    const preview = parseTavernJsonImport(JSON.stringify({
+      entries: Object.fromEntries(comments.map((comment, uid) => [uid, {
+        uid, comment, content: '人物设定',
+      }])),
+    }), { mode: 'append', existingEntries: [] });
+
+    expect(preview.canImport).toBe(true);
+    expect(preview.entries.map((entry) => (
+      entry.type === 'worldbook' ? entry.content.worldbook.comment : null
+    ))).toEqual(comments);
+    expect(preview.issues).toEqual(expect.arrayContaining(comments.map((_, uid) => (
+      expect.objectContaining({
+        severity: 'warning',
+        code: 'compatibility-conversion',
+        path: `/entries/${uid}/comment`,
+      })
+    ))));
+    for (const comment of comments) {
+      const displayName = deriveTavernWorldbookImportDisplayName(comment);
+      expect(comment.startsWith(displayName)).toBe(true);
+      expect(displayName.length).toBeLessThanOrEqual(WORKSHOP_IMAGE_NAME_MAX_LENGTH);
+      expect(worldbookEntityDisplayNameSchemaV1.parse(displayName)).toBe(displayName);
+    }
+    expect(deriveTavernWorldbookImportDisplayName(`${'名'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH - 1)}😀尾`))
+      .toBe('名'.repeat(WORKSHOP_IMAGE_NAME_MAX_LENGTH - 1));
+  });
+
+  it('rejects an imported memo above the entry text capacity', () => {
+    const preview = parseTavernJsonImport(JSON.stringify({
+      entries: { 1: { uid: 1, comment: '注'.repeat(WORKSHOP_ENTRY_TEXT_MAX_LENGTH + 1), content: '内容' } },
+    }), { mode: 'append', existingEntries: [] });
+
+    expect(preview.canImport).toBe(false);
+    expect(preview.issues).toContainEqual(expect.objectContaining({
+      severity: 'error',
+      code: 'field-invalid',
+      path: '/entries/1/content/worldbook/comment',
     }));
   });
 
@@ -273,7 +332,7 @@ describe('parseTavernJsonImport', () => {
           uid: 8,
           comment: '不兼容条目',
           content: '内容',
-          key: Array.from({ length: 257 }, (_, index) => `key-${index}`),
+          key: Array.from({ length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 }, (_, index) => `key-${index}`),
         },
       },
     }), { mode: 'append', existingEntries: [] });
@@ -311,7 +370,7 @@ describe('parseTavernJsonImport', () => {
       placement: [2],
       substituteRegex: 2,
       trimStrings: Array.from(
-        { length: 257 },
+        { length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 },
         (_, index) => `trim-${index}`,
       ),
     }), { mode: 'append', existingEntries: [] });
@@ -332,7 +391,7 @@ describe('parseTavernJsonImport', () => {
           comment: '角色详情：雪',
           content: '内容',
           probability: 101,
-          key: Array.from({ length: 257 }, (_, index) => `key-${index}`),
+          key: Array.from({ length: WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords + 1 }, (_, index) => `key-${index}`),
         },
       },
     }), { mode: 'append', existingEntries: [] });

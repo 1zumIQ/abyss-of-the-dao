@@ -1,5 +1,6 @@
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+import { workshopContentNameSchema } from '@daoyuan/catalog/embed/protocol/workshop-content-text';
 import {
   projectWorkshopDymodRegexObservableV2,
   projectWorkshopDymodWorldbookObservableV2,
@@ -195,7 +196,7 @@ const packageContentInventoryEntrySchemaV1 = z.object({
   entryId: entryIdSchema,
   kind: z.enum(['worldbook', 'character', 'regex']),
   /** Entry display title: worldbook or character comment, or regex scriptName; may be empty. */
-  title: z.string().max(256),
+  title: workshopContentNameSchema,
   actualContentStatus: z.enum(localPreviewPackageContentStatuses),
   proposedContentStatus: z.enum(localPreviewPackageContentStatuses),
   contentChangedFromActual: z.boolean(),

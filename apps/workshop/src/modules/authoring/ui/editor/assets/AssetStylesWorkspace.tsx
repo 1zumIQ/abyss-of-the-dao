@@ -31,7 +31,7 @@ import {
   type WorkshopAuthoringStyleListV1,
   type WorkshopAuthoringStyleReadModelV1,
 } from '@/modules/authoring/domain';
-import { WORKSHOP_DISPLAY_LABEL_MAX_LENGTH } from '@/modules/content/domain';
+import { WORKSHOP_ASSET_LABEL_MAX_LENGTH } from '@/modules/content/domain';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { HelpHint } from '@/modules/shell/ui/HelpHint';
 import { SectionHead } from '@/modules/shell/ui/SectionHead';
@@ -675,7 +675,7 @@ export function AssetStylesWorkspace({
               <>
                 <div className="c-assets-upload__field">
                   <span className="c-assets-upload__label" id="asset-upload-label-label">{translateCopy("assetstylesworkspace.imageName")}</span>
-                  <Input aria-labelledby="asset-upload-label-label" value={label} maxLength={WORKSHOP_DISPLAY_LABEL_MAX_LENGTH} disabled={!editable} placeholder={translateCopy("assetstylesworkspace.forExampleMainCharacterPortrait")} onChange={(event) => setLabel(event.currentTarget.value)} />
+                  <Input aria-labelledby="asset-upload-label-label" value={label} maxLength={WORKSHOP_ASSET_LABEL_MAX_LENGTH} disabled={!editable} placeholder={translateCopy("assetstylesworkspace.forExampleMainCharacterPortrait")} onChange={(event) => setLabel(event.currentTarget.value)} />
                 </div>
                 <div className="c-assets-upload__field">
                   <span className="c-assets-upload__label" id="asset-upload-path-label">{translateCopy("assetstylesworkspace.filePath")}</span>

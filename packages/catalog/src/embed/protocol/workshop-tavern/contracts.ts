@@ -12,6 +12,12 @@ import { EMBED_THEMES } from '../embed-theme';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '../workshop-character-regex-contract';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '../workshop-dymod/media-types';
 import {
+  WORKSHOP_CONTENT_LIMITS,
+  workshopContentKeywordsSchema,
+  workshopContentNameSchema,
+  workshopContentTextSchema,
+} from '../workshop-content-text';
+import {
   workshopDymodEntityDisplayNameSchemaV1,
   workshopDymodPackageDisplayNameSchemaV1,
 } from '../workshop-dymod/identity-contracts';
@@ -48,18 +54,23 @@ export const WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE =
  * `entries` bounds one plan's logical entry closure. The preview derives its
  * client profile from these two values instead of carrying its own numbers, so
  * a previewable closure is always appliable. Raising either only widens what a
- * reader admits.
+ * reader admits. Closure counts and per-field capacities come from the shared
+ * content limits, so Tavern installability and writes use exactly the
+ * constraints authoring validation, observations and the runtime index use.
  */
 export const WORKSHOP_TAVERN_PROTOCOL_LIMITS = Object.freeze({
   artifactAggregateBytes: 128 * 1_024 * 1_024,
   registryDescriptorBytes: REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   registryIndexBytes: REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   diagnostics: 256,
-  entries: 10_240,
+  entries: WORKSHOP_CONTENT_LIMITS.entries,
   identifier: 256,
-  packages: 768,
+  keywords: WORKSHOP_CONTENT_LIMITS.keywords,
+  keyword: WORKSHOP_CONTENT_LIMITS.keyword,
+  name: WORKSHOP_CONTENT_LIMITS.name,
+  packages: WORKSHOP_CONTENT_LIMITS.packages,
   snapshotBytes: 16 * 1_024 * 1_024,
-  text: 1_024 * 1_024,
+  text: WORKSHOP_CONTENT_LIMITS.text,
 } as const);
 
 export const WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS = 60_000;
@@ -107,12 +118,6 @@ const cardComponentIdSchema = boundedIdentifierSchema.regex(
   /^daoyuan\.[^\s:]+$/u,
 );
 const sourceContentHashSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/u);
-const boundedTextSchema = z.string()
-  .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.text);
-const observedTextSchema = z.string()
-  .max(WORKSHOP_TAVERN_READ_LIMITS.text);
-const observedKeywordsSchema = z.array(z.string().max(WORKSHOP_TAVERN_READ_LIMITS.keyword))
-  .max(WORKSHOP_TAVERN_READ_LIMITS.keywords);
 const positiveSafeIntegerSchema = z.number().int().positive().safe();
 const nonNegativeSafeIntegerSchema = z.number().int().nonnegative().safe();
 const nullablePositiveSafeIntegerSchema = positiveSafeIntegerSchema.nullable();
@@ -277,8 +282,6 @@ export function formatWorkshopManagedEntryMarkerV1(
     + `[${marker.entryId}]`;
 }
 
-const worldbookKeywordSchema = z.string().max(4_096);
-const worldbookKeywordsSchema = z.array(worldbookKeywordSchema).max(256);
 const workshopTavernWorldbookTriggersSchema = z.array(z.enum([
   'normal',
   'continue',
@@ -290,14 +293,14 @@ const workshopTavernWorldbookTriggersSchema = z.array(z.enum([
 
 export const workshopTavernWorldbookEntrySchemaV1 = z.strictObject({
   uid: nonNegativeSafeIntegerSchema,
-  name: z.string().max(1_024),
+  name: workshopContentNameSchema,
   enabled: z.boolean(),
   strategy: z.strictObject({
     type: z.enum(['constant', 'selective', 'vectorized']),
-    keys: worldbookKeywordsSchema,
+    keys: workshopContentKeywordsSchema,
     keysSecondary: z.strictObject({
       logic: z.enum(['and_any', 'and_all', 'not_all', 'not_any']),
-      keys: worldbookKeywordsSchema,
+      keys: workshopContentKeywordsSchema,
     }),
     scanDepth: z.union([
       z.literal('same_as_global'),
@@ -319,7 +322,7 @@ export const workshopTavernWorldbookEntrySchemaV1 = z.strictObject({
     depth: nonNegativeSafeIntegerSchema,
     order: z.number().int().safe(),
   }),
-  content: boundedTextSchema,
+  content: workshopContentTextSchema,
   probability: z.number().int().min(0).max(100),
   recursion: z.strictObject({
     preventIncoming: z.boolean(),
@@ -341,8 +344,8 @@ export const workshopTavernWorldbookEntrySchemaV1 = z.strictObject({
  */
 export const workshopTavernWorldbookEntrySchemaV2 =
   workshopTavernWorldbookEntrySchemaV1.extend({
-    outletName: boundedTextSchema,
-    group: boundedTextSchema,
+    outletName: workshopContentTextSchema,
+    group: workshopContentTextSchema,
     groupOverride: z.boolean(),
     groupWeight: positiveSafeIntegerSchema,
     useGroupScoring: z.union([
@@ -351,7 +354,7 @@ export const workshopTavernWorldbookEntrySchemaV2 =
     ]),
     matchWholeWords: z.boolean().nullable(),
     caseSensitive: z.boolean().nullable(),
-    automationId: boundedTextSchema,
+    automationId: workshopContentTextSchema,
     matchPersonaDescription: z.boolean(),
     matchCharacterDescription: z.boolean(),
     matchCharacterPersonality: z.boolean(),
@@ -369,11 +372,11 @@ export const workshopTavernWorldbookEntrySchemaV2 =
  */
 export const workshopTavernObservedWorldbookEntrySchemaV1 =
   workshopTavernWorldbookEntrySchemaV1.extend({
-    content: observedTextSchema,
+    content: workshopContentTextSchema,
     strategy: workshopTavernWorldbookEntrySchemaV1.shape.strategy.extend({
-      keys: observedKeywordsSchema,
+      keys: workshopContentKeywordsSchema,
       keysSecondary: workshopTavernWorldbookEntrySchemaV1.shape.strategy.shape.keysSecondary.extend({
-        keys: observedKeywordsSchema,
+        keys: workshopContentKeywordsSchema,
       }),
       scanDepth: z.union([
         z.literal('same_as_global'),
@@ -397,8 +400,8 @@ export const workshopTavernObservedWorldbookEntrySchemaV1 =
 
 export const workshopTavernObservedWorldbookEntrySchemaV2 =
   workshopTavernObservedWorldbookEntrySchemaV1.extend({
-    outletName: observedTextSchema,
-    group: observedTextSchema,
+    outletName: workshopContentTextSchema,
+    group: workshopContentTextSchema,
     groupOverride: z.boolean(),
     groupWeight: finiteSafeNumberSchema,
     useGroupScoring: z.union([
@@ -407,7 +410,7 @@ export const workshopTavernObservedWorldbookEntrySchemaV2 =
     ]),
     matchWholeWords: z.boolean().nullable(),
     caseSensitive: z.boolean().nullable(),
-    automationId: observedTextSchema,
+    automationId: workshopContentTextSchema,
     matchPersonaDescription: z.boolean(),
     matchCharacterDescription: z.boolean(),
     matchCharacterPersonality: z.boolean(),
@@ -447,11 +450,11 @@ function migrateWorkshopTavernObservedWorldbookEntryV1(
 
 export const workshopTavernRegexSchemaV1 = z.strictObject({
   id: lowercaseUuidV4Schema,
-  scriptName: z.string().max(1_024),
+  scriptName: workshopContentNameSchema,
   enabled: z.boolean(),
-  findRegex: boundedTextSchema,
-  replaceString: boundedTextSchema,
-  trimStrings: z.array(z.string().max(4_096)).max(256),
+  findRegex: workshopContentTextSchema,
+  replaceString: workshopContentTextSchema,
+  trimStrings: workshopContentKeywordsSchema,
   source: z.strictObject({
     userInput: z.boolean(),
     aiOutput: z.boolean(),
@@ -481,9 +484,9 @@ export const workshopTavernRegexSchemaV2 =
 export const workshopTavernObservedRegexSchemaV1 =
   workshopTavernRegexSchemaV1.extend({
     id: boundedIdentifierSchema,
-    findRegex: observedTextSchema,
-    replaceString: observedTextSchema,
-    trimStrings: observedKeywordsSchema,
+    findRegex: workshopContentTextSchema,
+    replaceString: workshopContentTextSchema,
+    trimStrings: workshopContentKeywordsSchema,
     substituteRegex: z.number().int().min(0).max(2).default(0),
     minDepth: finiteSafeNumberSchema.nullable(),
     maxDepth: finiteSafeNumberSchema.nullable(),
@@ -773,7 +776,7 @@ export const workshopTavernRegexExecutionSchemaV1 = z.strictObject({
   characterAllowed: z.boolean(),
   activePreset: z.strictObject({
     apiId: boundedIdentifierSchema,
-    name: z.string().min(1).max(1_024).refine(
+    name: workshopContentNameSchema.min(1).refine(
       (value) => value === value.trim() && !/[\p{Cc}\p{Cs}]/u.test(value),
       'Expected a trimmed preset name without control characters',
     ),
@@ -886,7 +889,7 @@ export const workshopTavernCapturedInstallationSummarySchemaV1 = z.strictObject(
 
 export const workshopTavernSnapshotSchemaV1 = z.strictObject({
   snapshotId: opaqueIdSchema,
-  cardName: z.string().max(1_024),
+  cardName: workshopContentNameSchema,
   installation: workshopTavernCapturedInstallationSummarySchemaV1.nullable(),
   componentSelection:
     workshopTavernCapturedComponentSelectionSchemaV1.nullable(),
@@ -1268,7 +1271,7 @@ const workshopTavernCardRegexStateSchemaV1 = z.strictObject({
   ]).nullable(),
   sourceIdentity: z.strictObject({
     id: lowercaseUuidV4Schema,
-    scriptName: z.string().min(1).max(1_024),
+    scriptName: workshopContentNameSchema.min(1),
   }),
   enabled: z.boolean(),
   content: workshopTavernRegexObservableContentSchemaV1,

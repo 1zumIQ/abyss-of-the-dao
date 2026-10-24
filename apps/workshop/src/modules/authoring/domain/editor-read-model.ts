@@ -1,3 +1,4 @@
+import { workshopContentNameSchema } from '@daoyuan/catalog/embed/protocol/workshop-content-text';
 import { openingPresetContentMapSchema } from '@daoyuan/catalog/opening/contracts';
 import {
   assetIdSchema,
@@ -233,7 +234,8 @@ export const workshopAuthoringEditorRelationsSchemaV1 = z.object({
 
 const workshopAuthoringEntrySummaryShapeV1 = {
   entryId: entryIdSchema,
-  label: z.string().max(120),
+  // Regex script names or entity display names, projected without truncation.
+  label: workshopContentNameSchema,
   order: z.number().int().nonnegative().safe(),
 } as const;
 

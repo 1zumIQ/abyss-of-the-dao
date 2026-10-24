@@ -1,22 +1,9 @@
-import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
-
-// These fields are shared by authoring and shipped signed DYM content.
-// Keep acceptance identical while preserving precise author-facing paths.
-const normalizedTextSchema = wellFormedUnicodeTextSchema
-  .refine((value) => value.normalize('NFC') === value, {
-    message: 'Text must use NFC normalization',
-  })
-  .refine((value) => !value.includes('\r'), {
-    message: 'Text must use LF line endings',
-  });
-const displayTextSchema = normalizedTextSchema.max(256);
-const displayLabelSchema = normalizedTextSchema
-  .min(1)
-  .refine((value) => value === value.trim(), {
-    message: 'Label must not have surrounding whitespace',
-  })
-  .max(256);
+import {
+  workshopEntryTextSchema as displayTextSchema,
+  workshopEntryLabelSchema as displayLabelSchema,
+  workshopNormalizedTextSchema as normalizedTextSchema,
+} from '../workshop-content-text';
 
 const addDuplicateIssues = <Item extends string | number>(
   items: readonly Item[],

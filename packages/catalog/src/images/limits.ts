@@ -1,2 +1,2 @@
-export const IMAGE_NAME_MAX_LENGTH = 100;
-export const IMAGE_COMMENT_MAX_LENGTH = 500;
+export const IMAGE_NAME_MAX_LENGTH = 256;
+export const IMAGE_COMMENT_MAX_LENGTH = 4_096;

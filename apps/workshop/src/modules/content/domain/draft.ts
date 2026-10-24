@@ -22,6 +22,7 @@ import {
   blobIdSchema,
   displayTextSchema,
   entryIdSchema,
+  entryTextSchema,
   labelSchema,
   normalizedTextSchema,
   packageSummaryInputSchema,
@@ -36,7 +37,7 @@ export const draftRegexEntrySchemaV1 = z.strictObject({
   substituteRegex: z.union([z.number().int(), normalizedTextSchema]),
   minDepth: z.union([z.number().int(), normalizedTextSchema, z.null()]),
   maxDepth: z.union([z.number().int(), normalizedTextSchema, z.null()]),
-  scriptName: displayTextSchema,
+  scriptName: entryTextSchema,
   findRegex: normalizedTextSchema,
   placement: z.array(regexPlacementSchemaV1),
 });
@@ -70,7 +71,7 @@ const draftWorldbookExtensionsSchemaV1 = z.strictObject({
 
 export const draftWorldbookEntrySchemaV1 = z.strictObject({
   ...worldbookEntrySchemaV1.shape,
-  comment: displayTextSchema,
+  comment: entryTextSchema,
   insertion_order: draftIntegerInputSchema,
   position: z.union([z.enum(['before_char', 'after_char']), z.literal('')]),
   extensions: draftWorldbookExtensionsSchemaV1,
