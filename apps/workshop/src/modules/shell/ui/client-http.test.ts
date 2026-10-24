@@ -7,6 +7,7 @@ import {
   sendWorkshopMutation,
   WorkshopMutationError,
   workshopMutationErrorSchema,
+  workshopMutationFailureDetails,
 } from './client-http';
 
 afterEach(() => {
@@ -34,9 +35,30 @@ describe('Workshop shell mutation HTTP errors', () => {
     expect(presentWorkshopMutationFailure(
       new WorkshopMutationError('safe client uncertainty', null, null, true),
       'The action did not complete',
-    )).toBe('safe client uncertainty');
+    )).toBe("The network connection failed and the outcome is unconfirmed. Retry with the same content.");
     expect(presentWorkshopMutationFailure(new Error('private'), 'The action did not complete'))
       .toBe('The action did not complete');
+  });
+
+  it('localizes shared failure copy without dropping the unknown outcome', () => {
+    expect(presentWorkshopMutationFailure(new WorkshopMutationError('detail', 401), '未完成', 'zh')).toBe('登录已过期，请重新登录后重试。');
+    expect(presentWorkshopMutationFailure(new WorkshopMutationError('detail', null, null, true), '未完成', 'zh'))
+      .toBe('网络连接失败，操作结果未确认。请使用相同内容重试。');
+    expect(presentWorkshopMutationFailure(new WorkshopMutationError('detail', 200, null, true, null, undefined, 'result'), 'x'))
+      .toBe('The server returned incomplete state. Reload the state.');
+    expect(presentWorkshopMutationFailure(new WorkshopMutationError('detail', 400), '未完成', 'zh')).toBe('未完成');
+  });
+
+  it('keeps the correlation, status and known outcome as copyable facts', () => {
+    const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+    expect(workshopMutationFailureDetails(new WorkshopMutationError('detail', 409, 'STALE', false, failureId), 'op')).toEqual({
+      failureId, code: 'STALE', operation: 'op', stage: 'rejected', httpStatus: 409, outcome: 'rejected',
+    });
+    expect(workshopMutationFailureDetails(new WorkshopMutationError('detail', 502, null, true, failureId, undefined, 'response'), 'op'))
+      .toMatchObject({ outcome: 'unconfirmed', stage: 'response', httpStatus: 502 });
+    expect(workshopMutationFailureDetails(new WorkshopMutationError('detail', null, null, false, null, undefined, 'not-sent'), 'op'))
+      .toMatchObject({ outcome: 'not_sent' });
+    expect(workshopMutationFailureDetails(new Error('other'), 'op')).toBeNull();
   });
 
   it('strips same-version additions and fails closed on future schemas', () => {

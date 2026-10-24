@@ -1,7 +1,10 @@
 'use client';
+import { translate, type Locale } from '@daoyuan/i18n/core';
 import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
 import { z } from 'zod';
-import { readWorkshopFailureId } from '@/platform/observability/support';
+import { readWorkshopFailureId, type WorkshopFailureDetailsData } from '@/platform/observability/support';
+
+import { messages } from './messages';
 
 const WORKSHOP_MUTATION_HTTP_SCHEMA_VERSION = 1 as const;
 
@@ -17,6 +20,12 @@ export const workshopMutationErrorSchema = z.object({
 const mutationOutcomeUnknownMessage =
   "The action was sent, but its outcome is unconfirmed. Reload the state and retry with the same content.";
 
+/**
+ * Where a mutation stopped: before sending (`not-sent`), in transport, while
+ * reading the response, on a server rejection or on an incomplete success.
+ */
+export type WorkshopMutationFailureStage = 'not-sent' | 'transport' | 'response' | 'rejected' | 'result';
+
 export class WorkshopMutationError extends Error {
   constructor(
     message: string,
@@ -25,41 +34,62 @@ export class WorkshopMutationError extends Error {
     readonly outcomeUnknown = false,
     readonly failureId: string | null = null,
     options?: ErrorOptions,
+    readonly stage: WorkshopMutationFailureStage = outcomeUnknown && status === null ? 'transport' : 'rejected',
   ) {
     super(message, options);
     this.name = 'WorkshopMutationError';
   }
 }
 
-/** Maps shared transport semantics to safe UI copy. */
+/** Maps shared transport semantics to safe UI copy in the page locale. */
 export function presentWorkshopMutationFailure(
   error: unknown,
   fallback: string,
+  locale: Locale = 'en',
 ): string {
   if (!(error instanceof WorkshopMutationError)) return fallback;
-  // These messages are authored locally by sendWorkshopMutation; they never
-  // originate from a response body and preserve the command's uncertainty.
-  if (error.outcomeUnknown) return error.message;
-  if (error.status === 503 || error.code === 'WORKSHOP_ACCESS_DENIED') {
-    return "The service is temporarily unavailable. Try again later.";
+  const text = (key: Parameters<typeof translate<keyof typeof messages.en>>[2]) => translate(messages, locale, key);
+  // Unknown outcomes keep the command's uncertainty; never imply a safe new attempt.
+  if (error.outcomeUnknown) {
+    return text(error.stage === 'transport' ? 'mutationfailure.networkUnconfirmed'
+      : error.stage === 'result' ? 'mutationfailure.incompleteState' : 'mutationfailure.outcomeUnconfirmed');
   }
+  if (error.status === 503 || error.code === 'WORKSHOP_ACCESS_DENIED') return text('mutationfailure.serviceUnavailable');
   switch (error.status) {
     case 401:
-      return "Your session has expired. Sign in again and retry.";
+      return text('mutationfailure.sessionExpired');
     case 403:
-      return "This account does not have permission to perform this action.";
+      return text('mutationfailure.forbidden');
     case 409:
-      return "The server state has changed. Reload and retry.";
+      return text('mutationfailure.stateChanged');
     case 413:
-      return "The submitted content is too large. Adjust it and retry.";
+      return text('mutationfailure.tooLarge');
     case 415:
     case 422:
-      return "The submitted content does not meet the current requirements. Check it and retry.";
+      return text('mutationfailure.invalidContent');
     case 429:
-      return "Too many requests. Try again later.";
+      return text('mutationfailure.rateLimited');
     default:
       return fallback;
   }
+}
+
+export type WorkshopMutationFailureDetails = WorkshopFailureDetailsData;
+
+/**
+ * Copyable facts of a failed mutation: the server failure ID for correlation,
+ * the stable code and status, and whether the change may have been applied.
+ */
+export function workshopMutationFailureDetails(error: unknown, operation: string): WorkshopMutationFailureDetails | null {
+  if (!(error instanceof WorkshopMutationError)) return null;
+  return {
+    failureId: error.failureId,
+    code: error.code,
+    operation,
+    stage: error.stage,
+    httpStatus: error.status,
+    outcome: error.stage === 'not-sent' ? 'not_sent' : error.outcomeUnknown ? 'unconfirmed' : 'rejected',
+  };
 }
 
 /** Keeps a committed command distinct from a later projection refresh. */
@@ -86,7 +116,7 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
     const label = input.operationLabel ?? "Workshop action";
     const endpoint = new URL(input.pathname, window.location.origin);
     if (endpoint.origin !== window.location.origin) {
-      throw new WorkshopMutationError(`${label} can only be sent to the current site`);
+      throw new WorkshopMutationError(`${label} can only be sent to the current site`, null, null, false, null, undefined, 'not-sent');
     }
 
     let response: Response;
@@ -130,6 +160,7 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
         outcomeUnknown,
         readWorkshopFailureId(response.headers),
         { cause },
+        'response',
       );
     }
 
@@ -161,6 +192,7 @@ export async function sendWorkshopMutation<Result>(input: Readonly<{
         true,
         readWorkshopFailureId(response.headers),
         { cause: parsed.error },
+        'result',
       );
     }
     return parsed.data;

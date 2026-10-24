@@ -2,9 +2,10 @@ import type { BrowserFailureReporter } from '@daoyuan/monitoring/browser-failure
 
 /**
  * How the fake settles each report: accepted or rejected by the destination,
- * or not captured, as when the user has not opted in.
+ * sent without a confirming response, or not captured, as when the user has
+ * not opted in.
  */
-export type FakeBrowserFailureOutcome = 'accepted' | 'rejected' | 'not-captured';
+export type FakeBrowserFailureOutcome = 'accepted' | 'rejected' | 'unconfirmed' | 'not-captured';
 
 export type FakeBrowserFailureReporter<Failure> = BrowserFailureReporter<Failure> & Readonly<{
   /** Every report, in order. */
@@ -21,7 +22,7 @@ export function createFakeBrowserFailureReporter<Failure>(
   let current = outcome;
   const report: BrowserFailureReporter<Failure> = (failure, error) => {
     reports.push({ failure, error });
-    return current === 'not-captured' ? undefined : Promise.resolve(current === 'accepted');
+    return current === 'not-captured' ? undefined : Promise.resolve(current);
   };
   return Object.assign(report, {
     reports,
