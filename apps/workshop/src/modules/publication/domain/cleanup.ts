@@ -4,12 +4,16 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { sha256Schema } from '@/modules/content/domain';
+import {
+  normalizedPrivateImageMetadataSchemaV1,
+  refineNormalizedImageBlobId,
+} from '@/modules/assets/domain';
+import { assetIdSchema, sha256Schema } from '@/modules/content/domain';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
 
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
-  publicationCleanupObjectDescriptorSchema,
+  publicationArtifactObjectDescriptorSchema,
 } from './object-ledger';
 import { releasePublicationIdSchema } from './release-publication';
 import {
@@ -242,6 +246,26 @@ export function blobCleanupObjectUrlV1(origin: string, pathname: string): string
   return publicationObjectUrlSchema.parse(`${parsedOrigin}/${parsedPathname}`);
 }
 
+const imageMetadata = normalizedPrivateImageMetadataSchemaV1.shape;
+
+/**
+ * An image item keeps the storage identity and metadata columns its row
+ * retains, not display metadata: deleting the object never needs a blur
+ * placeholder, and an item that still carries one stays readable.
+ */
+const blobCleanupAssetObjectSchemaV1 = z.strictObject({
+  kind: z.literal('asset'),
+  assetId: assetIdSchema,
+  normalizerVersion: imageMetadata.normalizerVersion,
+  blobId: imageMetadata.blobId,
+  sha256: imageMetadata.sha256,
+  mimeType: imageMetadata.mimeType,
+  width: imageMetadata.width,
+  height: imageMetadata.height,
+  byteLength: imageMetadata.byteLength,
+  blurDataURL: imageMetadata.blurDataURL.optional(),
+}).superRefine(refineNormalizedImageBlobId);
+
 const registryReleaseDocumentCleanupObjectSchemaV1 = z.strictObject({
   kind: z.literal('registry_release_document'),
   sha256: sha256Schema,
@@ -250,7 +274,8 @@ const registryReleaseDocumentCleanupObjectSchemaV1 = z.strictObject({
 });
 
 const blobCleanupObjectDescriptorSchemaV1 = z.discriminatedUnion('kind', [
-  ...publicationCleanupObjectDescriptorSchema.options,
+  blobCleanupAssetObjectSchemaV1,
+  publicationArtifactObjectDescriptorSchema,
   registryReleaseDocumentCleanupObjectSchemaV1,
 ]);
 
