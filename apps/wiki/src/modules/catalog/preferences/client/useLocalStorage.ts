@@ -50,6 +50,16 @@ function classifyUnreadable(raw: string, currentSchemaVersion: number): LocalSto
   };
 }
 
+/** Why stored bytes cannot be read by this build, or `null` when they are absent or readable. */
+export function unreadableStoredValue<T>(
+  raw: string | null,
+  codec: PreferenceStorageCodec<T>,
+): LocalStorageIssue | null {
+  return raw !== null && !codec.safeDecodeJson(raw).success
+    ? classifyUnreadable(raw, codec.schemaVersion)
+    : null;
+}
+
 export function useLocalStorageState<T>(
   key: string,
   initialValue: T,
@@ -61,6 +71,8 @@ export function useLocalStorageState<T>(
   const [value, setValue] = useState<T>(initialValue);
   const [issue, setIssue] = useState<LocalStorageIssue | null>(null);
   const [preservedKey, setPreservedKey] = useState<string | null>(null);
+  // Set by `replaceStored`: the next write may replace bytes this build cannot read.
+  const replaceRequestedRef = useRef(false);
 
   useEffect(() => {
     initialValueRef.current = initialValue;
@@ -105,18 +117,36 @@ export function useLocalStorageState<T>(
   useEffect(() => {
     if (hydratedKey !== key || preservedKey === key) return;
 
-    let saved: boolean;
-    try {
-      window.localStorage.setItem(key, codec.encodeJson(value));
-      saved = true;
-    } catch {
-      // The value stays in memory; the issue tells the owner it was not saved.
-      saved = false;
+    const replace = replaceRequestedRef.current;
+    replaceRequestedRef.current = false;
+    // Another tab, possibly running a newer build, may have written since
+    // hydration. Bytes this build cannot read are kept, not overwritten.
+    let preserved: LocalStorageIssue | null = null;
+    if (preserveUnreadable && !replace) {
+      try {
+        preserved = unreadableStoredValue(window.localStorage.getItem(key), codec);
+      } catch {
+        preserved = { kind: 'unavailable', operation: 'read' };
+      }
+    }
+    let saved = false;
+    if (preserved === null) {
+      try {
+        window.localStorage.setItem(key, codec.encodeJson(value));
+        saved = true;
+      } catch {
+        // The value stays in memory; the issue tells the owner it was not saved.
+      }
     }
     // Publish the outcome like hydration does, outside the effect's own render pass.
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
+      if (preserved !== null) {
+        setIssue(preserved);
+        setPreservedKey(key);
+        return;
+      }
       setIssue((current) => {
         const writeFailed = current?.kind === 'unavailable' && current.operation === 'write';
         if (saved) return writeFailed ? null : current;
@@ -126,9 +156,10 @@ export function useLocalStorageState<T>(
     return () => {
       cancelled = true;
     };
-  }, [codec, hydratedKey, key, preservedKey, value]);
+  }, [codec, hydratedKey, key, preserveUnreadable, preservedKey, value]);
 
   const replaceStored = useCallback(() => {
+    replaceRequestedRef.current = true;
     setPreservedKey(null);
     setIssue(null);
   }, []);
