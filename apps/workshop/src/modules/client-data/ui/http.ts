@@ -23,7 +23,16 @@ export type WorkshopDataFailureKind =
   | 'unavailable'
   | 'unexpected';
 
+/**
+ * Correlates a rejected fetch without its query: the request path, milliseconds
+ * until rejection and whether the page fired `pagehide` while it was pending.
+ */
+type WorkshopDataRequestCorrelation = Readonly<{ endpoint: string; elapsedMs: number; pageHidden: boolean }>;
+
 export class WorkshopDataError extends Error {
+  /** Present only for a rejected fetch; reported with the error's own properties. */
+  readonly request?: WorkshopDataRequestCorrelation;
+
   constructor(
     readonly kind: WorkshopDataErrorKind,
     message: string,
@@ -31,10 +40,11 @@ export class WorkshopDataError extends Error {
     readonly code: string | null = null,
     readonly retryAfterMilliseconds: number | null = null,
     readonly failureId: string | null = null,
-    options?: ErrorOptions,
+    options?: ErrorOptions & Readonly<{ request?: WorkshopDataRequestCorrelation }>,
   ) {
     super(message, options);
     this.name = 'WorkshopDataError';
+    if (options?.request !== undefined) this.request = options.request;
   }
 }
 
@@ -80,6 +90,14 @@ export async function requestWorkshopData<Value>(
 ): Promise<Value> {
   try {
     let response: Response;
+    // Separates document teardown, such as a reload while a slow read is
+    // pending, from transport loss when the browser rejects the fetch.
+    const startedAt = performance.now();
+    let pageHidden = false;
+    const onPageHide = () => {
+      pageHidden = true;
+    };
+    globalThis.addEventListener?.('pagehide', onPageHide);
     try {
       response = await fetch(pathname, {
         cache: options?.cache ?? 'no-store',
@@ -87,6 +105,11 @@ export async function requestWorkshopData<Value>(
         headers: { Accept: 'application/json' },
       });
     } catch (cause) {
+      const request = {
+        endpoint: pathname.split('?', 1)[0]!,
+        elapsedMs: Math.round(performance.now() - startedAt),
+        pageHidden,
+      };
       throw new WorkshopDataError(
         'network',
         "The network connection was interrupted. Try again later.",
@@ -94,8 +117,10 @@ export async function requestWorkshopData<Value>(
         undefined,
         undefined,
         undefined,
-        { cause },
+        { cause, request },
       );
+    } finally {
+      globalThis.removeEventListener?.('pagehide', onPageHide);
     }
 
     if (!response.ok) {

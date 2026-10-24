@@ -203,7 +203,11 @@ HTTP access and domain rejections keep their response behavior. The lightweight
 Workshop emitter is `platform/observability/browser-reporter`; it imports no SDK
 and can be used by browser-safe Registry code. The client loader still owns lazy
 SDK initialization. HTTP adapters forward diagnostics without adding console
-output. A later UI report reuses the same diagnostic ID and logs once; remote
+output. A rejected Workshop data fetch keeps its original error and records the
+path without its query, milliseconds until rejection and whether `pagehide`
+fired while it was pending. Production download-count rejections matched
+client-canceled invocations: reloads during a pending read, and reads still
+pending on the server after about 15 s. A later UI report reuses the same diagnostic ID and logs once; remote
 capture and local logging are deduplicated separately. Wiki modal asset failures
 belong to the existing UI diagnostic hook, which includes the resource identity;
 the HTTP reader preserves the cause without reporting ahead of that owner.
