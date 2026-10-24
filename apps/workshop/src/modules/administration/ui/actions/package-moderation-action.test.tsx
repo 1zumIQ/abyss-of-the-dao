@@ -139,6 +139,9 @@ describe('PackageModerationAction', () => {
         200,
         null,
         true,
+        null,
+        undefined,
+        'result',
       ))
       .mockResolvedValueOnce(packageOutcome({ mutationId: mutationIds[1] }));
     renderAction();
@@ -281,6 +284,51 @@ describe('PackageModerationAction', () => {
 
     settle(packageOutcome());
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('keeps a server failure ID copyable without marking the reason invalid', async () => {
+    const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+    mocks.sendMutation.mockRejectedValueOnce(new WorkshopMutationError('private detail', 503, 'SERVICE_UNAVAILABLE', false, failureId));
+    renderAction();
+    const textarea = openAndFill();
+
+    submit();
+    await screen.findByText('The service is temporarily unavailable. Try again later.');
+    expect(textarea).not.toHaveAttribute('aria-invalid');
+    fireEvent.click(screen.getByText('Diagnostics'));
+    const report = screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'));
+    expect(report).toHaveTextContent('Outcome：rejected');
+    expect(report).toHaveTextContent('HTTP status: 503');
+    expect(screen.getByRole('button', { name: 'Copy diagnostics' })).toBeVisible();
+  });
+
+  it('marks a rejected reason as invalid input', async () => {
+    mocks.sendMutation.mockRejectedValueOnce(new WorkshopMutationError('invalid', 422, 'INVALID_REQUEST'));
+    renderAction();
+    const textarea = openAndFill();
+    submit();
+    await screen.findByText('The submitted content does not meet the current requirements. Check it and retry.');
+    expect(textarea).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('marks an empty reason invalid before anything is sent', async () => {
+    renderAction();
+    const textarea = openAndFill(' ');
+    submit();
+    await waitFor(() => expect(textarea).toHaveAttribute('aria-invalid', 'true'));
+    expect(mocks.sendMutation).not.toHaveBeenCalled();
+    expect(screen.queryByText('Diagnostics')).not.toBeInTheDocument();
+  });
+
+  it('keeps the failure details of a state conflict while reloading', async () => {
+    const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+    mocks.sendMutation.mockRejectedValueOnce(new WorkshopMutationError('conflict', 409, 'PACKAGE_STATE_CONFLICT', false, failureId));
+    renderAction();
+    openAndFill();
+    submit();
+    await screen.findByText("The package state changed. Load the latest state and confirm again.");
+    fireEvent.click(screen.getByText('Diagnostics'));
+    expect(screen.getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'))).toHaveTextContent('Error code：PACKAGE_STATE_CONFLICT');
   });
 
   it('closes and announces a mutation-ID conflict for explicit reconfirmation', async () => {
