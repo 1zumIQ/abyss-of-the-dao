@@ -22,7 +22,7 @@ Every read resolves the current character from the loaded session, so a missing 
 
 Session values describe what this Tavern page uses. They are not durable evidence. Unsaved bindings, duplicate or malformed `charLore` records, unsaved Regex edits, and changes from another tab or device stay invisible until a durable scope reads persistence. Durable scopes keep rejecting those disagreements. Mutations still check their own durable preconditions before writing.
 
-When a host-read deadline expires, its timeout carries bounded request timing from the scope: at most 16 requests, pending first, each with its endpoint kind, phase (`awaiting-response`, `reading-body`, `settled` or `failed`), elapsed time and response time. The timing contains no names, bodies, headers, settings, card text or chats.
+When a host-read deadline expires, its timeout carries bounded request timing from the scope: at most 16 requests, pending first, each with its endpoint kind, phase (`awaiting-response`, `reading-body`, `settled` or `failed`), elapsed time and response time. A `loadWorldInfo` load counts as a `worldbook` request; it has no response phase, so it stays `awaiting-response` until it settles. The timing contains no names, bodies, headers, settings, card text or chats.
 
 ## Cancellation
 
