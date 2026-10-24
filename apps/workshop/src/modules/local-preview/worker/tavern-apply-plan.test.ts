@@ -53,7 +53,10 @@ import {
 import {
   createWorkshopTavernApplyPlanDraft,
   preflightWorkshopTavernApplySourceV1,
+  WorkshopTavernApplyPlanFailure,
 } from './tavern-apply-plan';
+import { workshopTavernApplyPlanErrorResponse } from './runtime-tavern-apply';
+import { workshopTavernApplyWorkerResponseCodec } from './tavern-apply-protocol';
 
 const SOURCE_COMPONENT_ID =
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy;
@@ -2112,7 +2115,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     const scenario = await unmanagedRegexRemovalScenario();
     const recognized = scenario.input.recognition.releases[0]!;
     expect(preflightWorkshopTavernApplySourceV1(scenario.input)).toBeNull();
-    const rejected = (reason: string, entryId: string | null = null) => ({
+    const rejected = (reason: string, entryId: string | null = null) => expect.objectContaining({
       reason,
       packageId: recognized.packageId,
       entryId,
@@ -2124,7 +2127,12 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     expect(preflightWorkshopTavernApplySourceV1({
       ...scenario.input,
       evidenceClosure: null,
-    })).toEqual({ reason: 'source-evidence-unavailable', packageId: null, entryId: null });
+    })).toEqual({
+      reason: 'source-evidence-unavailable',
+      packageId: null,
+      entryId: null,
+      evidence: expect.objectContaining({ missing: ['release-evidence-closure'] }),
+    });
     expect(preflightWorkshopTavernApplySourceV1({
       ...scenario.input,
       recognition: {
@@ -3012,6 +3020,11 @@ describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', 
     expect(preflightWorkshopTavernApplySourceV1(scenario.input)).toEqual({
       reason: 'unrecorded-regex-not-signed',
       ...subject,
+      evidence: expect.objectContaining({
+        kind: 'regex-identity',
+        ledger: expect.objectContaining({ regexId: ledgerRegexId }),
+        standInRejection: 'marker-regex-not-signed',
+      }),
     });
     expect(() => createWorkshopTavernApplyPlanDraft({
       ...scenario.input,
@@ -3069,6 +3082,12 @@ describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', 
             reason: 'unrecorded-regex-not-signed',
             packageId: BODY_PACKAGE_ID,
             entryId: BODY_REGEX_ENTRY_ID,
+            // The evidence names the shared rule's own rejection.
+            evidence: expect.objectContaining({
+              standInRejection: vector?.expected.status === 'rejected'
+                ? vector.expected.reason
+                : null,
+            }),
           },
     );
   });
@@ -3103,6 +3122,13 @@ describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', 
       reason: 'source-entry-ambiguous',
       packageId: BODY_PACKAGE_ID,
       entryId: BODY_REGEX_ENTRY_ID,
+      evidence: expect.objectContaining({
+        basis: 'one-regex-source-per-entry',
+        candidates: [
+          expect.objectContaining({ scope: 'character' }),
+          expect.objectContaining({ scope: 'character' }),
+        ],
+      }),
     });
   });
 
@@ -3138,6 +3164,7 @@ describe('Workshop Tavern apply plan with a Regex left under an unrecorded ID', 
       reason: 'unrecorded-regex-evidence-missing',
       packageId: BODY_PACKAGE_ID,
       entryId: null,
+      evidence: expect.objectContaining({ missing: ['hydrated-release-document'] }),
     });
   });
 });
@@ -3332,4 +3359,259 @@ describe('Workshop Tavern structural-component apply plan', () => {
     })]);
   });
 
+});
+
+describe('Workshop Tavern apply plan failure evidence', () => {
+  const LEDGER_REGEX_ID = '01890d57-02d8-4cc1-98a1-123456789361';
+  const contentKey = `${BODY_PACKAGE_ID}\u0000${BODY_VERSION}`;
+
+  // A surviving Regex the plan preserves, with its Worldbook entry deleted so
+  // the plan reaches the preserved Ledger Regex guard.
+  function preservedRegexScenario(ledgerRegexId: string) {
+    const scenario = bodyPlanScenario([BODY_WORLDBOOK_ENTRY_ID], {
+      ledgerRegexId: BODY_REGEX_ID,
+      signedBody: true,
+    });
+    const tavern = scenario.input.snapshot.tavern!;
+    const installation = tavern.installation!;
+    return {
+      ...scenario.input,
+      packageContent: new Map([[contentKey, scenario.packageContent]]),
+      snapshot: { ...scenario.input.snapshot, tavern: { ...tavern, installation: {
+        ...installation,
+        packages: installation.packages.map((pkg) => ({
+          ...pkg,
+          entries: pkg.entries.map((entry) => entry.kind === 'regex'
+            ? { ...entry, regexId: ledgerRegexId }
+            : entry),
+        })),
+      } } },
+    };
+  }
+
+  function rejection(run: () => unknown): WorkshopTavernApplyPlanFailure {
+    try {
+      run();
+    } catch (error) {
+      if (error instanceof WorkshopTavernApplyPlanFailure) return error;
+      throw error;
+    }
+    throw new TypeError('Expected the plan to be rejected');
+  }
+
+  function bodyRegexPosition(input: ReturnType<typeof preservedRegexScenario>): number {
+    return input.snapshot.projection.regexes.findIndex(
+      ({ locator }) => locator?.sourceId === BODY_REGEX_ID,
+    ) + 1;
+  }
+
+  it('reports Ledger Regex A against character Regex B with both IDs and the captured state', () => {
+    const input = preservedRegexScenario(LEDGER_REGEX_ID);
+    const failure = rejection(() => createWorkshopTavernApplyPlanDraft(input));
+
+    expect(failure.reason).toBe('preserved-regex-id-mismatch');
+    expect(failure.subject).toEqual({ packageId: BODY_PACKAGE_ID, entryId: BODY_REGEX_ENTRY_ID });
+    expect(failure.evidence).toEqual({
+      kind: 'regex-identity',
+      basis: 'ledger-recorded-regex-id',
+      scope: 'character',
+      release: { packageId: BODY_PACKAGE_ID, version: BODY_VERSION, artifactSha256: BODY_ARTIFACT_HASH },
+      entryId: BODY_REGEX_ENTRY_ID,
+      capture: {
+        snapshotId: input.snapshotId,
+        installation: { installationId: input.snapshot.tavern!.installation!.installationId, revision: 1 },
+      },
+      ledger: { status: 'recorded', version: BODY_VERSION, regexId: LEDGER_REGEX_ID },
+      // The signed release prefers B; the Ledger assigned A at installation.
+      signedRegexId: BODY_REGEX_ID,
+      ledgerAssignment: 'reassigned-at-installation',
+      candidates: [{
+        scope: 'character',
+        position: bodyRegexPosition(input),
+        regexId: BODY_REGEX_ID,
+        claims: [{ packageId: BODY_PACKAGE_ID, entryId: BODY_REGEX_ENTRY_ID }],
+        omittedClaimCount: 0,
+      }],
+      omittedCandidateCount: 0,
+      signedContent: { status: 'matches', differingFields: [] },
+      standInRejection: null,
+      recordedIdObservations: [],
+      omittedRecordedIdObservationCount: 0,
+    });
+  });
+
+  it('accepts a Regex the host installed under another ID than the signed one', () => {
+    const input = preservedRegexScenario(LEDGER_REGEX_ID);
+    const reassigned = {
+      ...input,
+      snapshot: {
+        ...input.snapshot,
+        projection: {
+          ...input.snapshot.projection,
+          regexes: input.snapshot.projection.regexes.map((regex) => (
+            regex.locator?.sourceId === BODY_REGEX_ID
+              ? { ...regex, locator: { ...regex.locator, sourceId: LEDGER_REGEX_ID } }
+              : regex
+          )),
+        },
+      },
+    };
+
+    expect(createWorkshopTavernApplyPlanDraft(reassigned).type).toBe('apply-plan');
+  });
+
+  it('keeps Regexes with the same label or ID in other scopes apart from the character Regex', () => {
+    const input = preservedRegexScenario(LEDGER_REGEX_ID);
+    const character = input.snapshot.projection.regexes.find(
+      ({ locator }) => locator?.sourceId === BODY_REGEX_ID,
+    )!;
+    if (
+      character.contentIdentity.kind !== 'tavern-observable'
+      || character.contentIdentity.value.kind !== 'regex'
+    ) throw new TypeError('Expected an observable character Regex');
+    const body = character.contentIdentity.value.content;
+    const sameLabel = (id: string, content: number) => ({
+      ...body,
+      id,
+      scriptName: character.locator!.sourceName,
+      enabled: true,
+      findRegex: 'x'.repeat(content),
+      replaceString: 'y'.repeat(content),
+    });
+    // Twenty larger global Regexes precede the one carrying the Ledger ID, so
+    // a five-largest sample would never have included it.
+    const externalRegexes = [
+      ...Array.from({ length: 20 }, (_, index) => ({
+        scope: 'global' as const,
+        regex: sameLabel(`01890d57-02d8-4cc1-98a1-1234567894${String(index).padStart(2, '0')}`, 2_000),
+        effectiveEnabled: true,
+      })),
+      { scope: 'global' as const, regex: sameLabel(LEDGER_REGEX_ID, 1), effectiveEnabled: true },
+      { scope: 'preset' as const, regex: sameLabel(LEDGER_REGEX_ID, 1), effectiveEnabled: false },
+    ];
+    const failure = rejection(() => createWorkshopTavernApplyPlanDraft({
+      ...input,
+      snapshot: { ...input.snapshot, externalRegexes },
+    }));
+
+    expect(failure.evidence).toMatchObject({
+      kind: 'regex-identity',
+      entryId: BODY_REGEX_ENTRY_ID,
+      candidates: [{ scope: 'character', regexId: BODY_REGEX_ID }],
+      recordedIdObservations: [
+        { scope: 'global', position: 21, regexId: LEDGER_REGEX_ID, claims: [] },
+        { scope: 'preset', position: 1, regexId: LEDGER_REGEX_ID, claims: [] },
+      ],
+      omittedRecordedIdObservationCount: 0,
+    });
+  });
+
+  it('distinguishes an ambiguous claim from an unreadable Regex identity', () => {
+    const input = preservedRegexScenario(BODY_REGEX_ID);
+    const position = bodyRegexPosition(input);
+    const ambiguous = rejection(() => createWorkshopTavernApplyPlanDraft({
+      ...input,
+      recognition: {
+        ...input.recognition,
+        releases: input.recognition.releases.map((release) => ({
+          ...release,
+          entries: release.entries.map((entry) => entry.entryId === BODY_REGEX_ENTRY_ID
+            ? { ...entry, sources: [...entry.sources, { kind: 'regex' as const, sourceIndex: 0 }] }
+            : entry),
+        })),
+      },
+    }));
+    expect(ambiguous.reason).toBe('regex-ownership-ambiguous');
+    expect(ambiguous.evidence).toMatchObject({
+      basis: 'one-regex-source-per-entry',
+      candidates: [
+        { scope: 'character', position, regexId: BODY_REGEX_ID },
+        { scope: 'character', position: 1, claims: [{ packageId: BODY_PACKAGE_ID, entryId: BODY_REGEX_ENTRY_ID }] },
+      ],
+      // Two candidates have no single body to compare.
+      signedContent: null,
+    });
+
+    const unreadable = rejection(() => createWorkshopTavernApplyPlanDraft({
+      ...input,
+      snapshot: { ...input.snapshot, projection: {
+        ...input.snapshot.projection,
+        regexes: input.snapshot.projection.regexes.map((regex, index) => (
+          index === position - 1 ? { ...regex, locator: null } : regex
+        )),
+      } },
+    }));
+    expect(unreadable.reason).toBe('regex-locator-unavailable');
+    expect(unreadable.evidence).toMatchObject({
+      basis: 'readable-regex-locator',
+      ledger: { status: 'recorded', regexId: BODY_REGEX_ID },
+      candidates: [{ scope: 'character', position, regexId: null }],
+      signedContent: { status: 'unavailable' },
+    });
+  });
+
+  it('names the unrecorded Regex and the stand-in rule that refused it', () => {
+    const scenario = bodyPlanScenario([], { ledgerRegexId: LEDGER_REGEX_ID, signedBody: false });
+    const failure = rejection(() => createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      packageContent: new Map([[contentKey, scenario.packageContent]]),
+    }));
+
+    expect(failure.reason).toBe('unrecorded-regex-not-signed');
+    expect(failure.evidence).toMatchObject({
+      kind: 'regex-identity',
+      ledger: { status: 'recorded', regexId: LEDGER_REGEX_ID },
+      candidates: [{ scope: 'character', regexId: BODY_REGEX_ID }],
+      standInRejection: 'marker-regex-not-signed',
+      // Content evidence names the differing field, not equal lengths.
+      signedContent: { status: 'differs', differingFields: ['replaceString'] },
+      recordedIdObservations: [],
+    });
+  });
+
+  it('states missing source evidence and body state as unavailable, not empty', () => {
+    const scenario = bodyPlanScenario();
+    expect(preflightWorkshopTavernApplySourceV1({ ...scenario.input, evidenceClosure: null })).toEqual({
+      reason: 'source-evidence-unavailable',
+      packageId: null,
+      entryId: null,
+      evidence: {
+        kind: 'input-unavailable',
+        missing: ['release-evidence-closure'],
+        capture: expect.objectContaining({ snapshotId: scenario.input.snapshotId }),
+      },
+    });
+
+    const failure = rejection(() => createWorkshopTavernApplyPlanDraft({
+      ...scenario.input,
+      packageContent: new Map(),
+    }));
+    expect(failure.reason).toBe('package-body-state-unavailable');
+    expect(failure.subject).toEqual({ packageId: BODY_PACKAGE_ID, entryId: null });
+    expect(failure.evidence).toMatchObject({ kind: 'input-unavailable', missing: ['package-body-state'] });
+  });
+
+  it('carries the subject and evidence through the cloned Worker reply', () => {
+    const failure = rejection(() => createWorkshopTavernApplyPlanDraft(
+      preservedRegexScenario(LEDGER_REGEX_ID),
+    ));
+    const encoded = workshopTavernApplyWorkerResponseCodec.encode(workshopTavernApplyPlanErrorResponse({
+      source: 'daoyuan-workshop-tavern-apply-worker',
+      type: 'create-apply-plan',
+      requestId: 'request_0123456789',
+      snapshotId: 'snapshot_body_intent_plan',
+      sessionRevision: 3,
+    }, failure));
+    const { data } = workshopTavernApplyWorkerResponseCodec.decode(structuredClone(encoded));
+
+    expect(data).toMatchObject({
+      type: 'error',
+      code: 'plan-invalid',
+      reason: 'preserved-regex-id-mismatch',
+      subject: { packageId: BODY_PACKAGE_ID, entryId: BODY_REGEX_ENTRY_ID },
+      evidence: failure.evidence,
+    });
+    // The clone keeps the Error itself but not its own diagnostic fields.
+    expect(data.type === 'error' && Reflect.get(data.exception!, 'subject')).toBeUndefined();
+  });
 });

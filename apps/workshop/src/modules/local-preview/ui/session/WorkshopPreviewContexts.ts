@@ -5,7 +5,7 @@ import type { WorkshopTavernApplyStateV1, WorkshopTavernBridgeState, WorkshopTav
 import type { WorkshopTavernAction } from '@/modules/local-preview/client/tavern-action-error';
 import type { WorkshopPreviewCardFile, WorkshopPreviewRegistrySnapshotSourceV1, WorkshopPreviewSession } from '@/modules/local-preview/client/session';
 import type { WorkshopPreviewWorkerViewState } from '@/modules/local-preview/worker/protocol';
-import type { WorkshopFailureDetailsData } from '@/platform/observability/support';
+import type { WorkshopLocalPreviewFailureDetails } from '@/modules/local-preview/client/tavern-diagnostics';
 import type { WorkshopPreviewUiError } from './failure-policy';
 import type { WorkshopPreviewUiMessage } from './failure-messages';
 import type { WorkshopPreviewPackageSelection } from './package-selection';
@@ -77,7 +77,7 @@ export type WorkshopPreviewTavernOperation =
       /** All Tavern operation failures, including local validation and readback. */
       status: 'failed';
       action: WorkshopTavernAction;
-      diagnostic?: WorkshopFailureDetailsData;
+      diagnostic?: WorkshopLocalPreviewFailureDetails;
     }> & WorkshopTavernFailure);
 
 /** Failures stay locale-free so the UI presents them in the viewer's locale. */

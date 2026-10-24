@@ -24,12 +24,21 @@ const MAINTENANCE_ITEM_TIMEOUT_MS = 45 * 1_000;
 const MAINTENANCE_RETRY_BASE_MS = 60 * 1_000;
 const MAINTENANCE_RETRY_MAX_MS = 60 * 60 * 1_000;
 
+/** The provider failure a retryable GC settled, for the Queue consumer to report. */
+type WorkshopImageCleanupFailure = Readonly<{
+  /** In memory only; never persisted or sent in a Queue message. */
+  cause: unknown;
+  phase: 'blob_delete' | 'blob_delete_verify';
+  /** Durable delete attempts, including this one. */
+  deleteAttempt: number;
+}>;
+
 export type WorkshopImageCleanupResult =
   | Readonly<{ status: 'completed' }>
   | Readonly<{ status: 'terminal' }>
   | Readonly<{ status: 'not_due'; retryAt: Date }>
   | Readonly<{ status: 'lease_held'; retryAt: Date }>
-  | Readonly<{ status: 'retryable'; retryAt: Date }>;
+  | Readonly<{ status: 'retryable'; retryAt: Date; failure?: WorkshopImageCleanupFailure }>;
 
 export type WorkshopImageAssetMaintenanceOperations = Readonly<{
   runExpiryCleanup: (uploadIntentId: string) => Promise<WorkshopImageCleanupResult>;
@@ -88,8 +97,11 @@ export function createWorkshopImageAssetMaintenanceOperations<Transaction>(
   async function deleteBlobAndConfirm(
     pathname: ServerOwnedBlobPathname,
     signal: AbortSignal,
+    onPhase: (phase: WorkshopImageCleanupFailure['phase']) => void,
   ): Promise<void> {
+    onPhase('blob_delete');
     await privateStore.delete(pathname, { signal });
+    onPhase('blob_delete_verify');
     if (await privateStore.head(pathname, { signal })) {
       throw new WorkshopImageError(
         'PRIVATE_IMAGE_NOT_AVAILABLE',
@@ -101,6 +113,7 @@ export function createWorkshopImageAssetMaintenanceOperations<Transaction>(
   async function settleProviderFailure(
     candidate: PrivateImageGcClaim,
     providerError: unknown,
+    phase: WorkshopImageCleanupFailure['phase'],
   ): Promise<WorkshopImageCleanupResult> {
     const failedAt = now();
     const settlement = await runTransaction(
@@ -121,6 +134,11 @@ export function createWorkshopImageAssetMaintenanceOperations<Transaction>(
     return Object.freeze({
       status: 'retryable' as const,
       retryAt: settlement.retryAt,
+      failure: Object.freeze({
+        cause: providerError,
+        phase,
+        deleteAttempt: candidate.deleteAttemptCount,
+      }),
     });
   }
 
@@ -157,10 +175,11 @@ export function createWorkshopImageAssetMaintenanceOperations<Transaction>(
 
       const candidate = claimResult.cleanup;
       const signal = AbortSignal.timeout(maintenanceItemTimeoutMs);
+      let phase: WorkshopImageCleanupFailure['phase'] = 'blob_delete';
       try {
-        await deleteBlobAndConfirm(candidate.pathname, signal);
+        await deleteBlobAndConfirm(candidate.pathname, signal, (next) => { phase = next; });
       } catch (providerError) {
-        return settleProviderFailure(candidate, providerError);
+        return settleProviderFailure(candidate, providerError, phase);
       }
 
       const completedAt = now();
@@ -172,7 +191,11 @@ export function createWorkshopImageAssetMaintenanceOperations<Transaction>(
         }),
       );
       if (settlement === null) {
-        throw new Error('Workshop private image GC settlement is uncertain');
+        // The object is confirmed deleted; only the lease-fenced completion was lost.
+        throw Object.assign(new Error('Workshop private image GC settlement is uncertain'), {
+          deletionConfirmed: true,
+          deleteAttempt: candidate.deleteAttemptCount,
+        });
       }
       return settlement;
     },

@@ -159,6 +159,78 @@ describe('Workshop section-mutation HTTP handlers', () => {
     },
   );
 
+  it('reports the compared operands of a rejected Draft check without its hashes', async () => {
+    const reports: SanitizedWorkshopFailure[] = [];
+    installWorkshopFailureReporter((error, context) => {
+      const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+      if (report) reports.push(report);
+      return report;
+    });
+    operations.updateBasic.mockRejectedValueOnce(new WorkshopAuthoringError(
+      'DRAFT_REVISION_CONFLICT', 'stale', {
+        check: { reason: 'revision_stale', expected: { revision: 3 }, observed: { revision: 5 } },
+      },
+    ));
+    operations.deleteEntries.mockRejectedValueOnce(new WorkshopAuthoringError(
+      'DRAFT_DATA_INVALID', 'changed', {
+        check: {
+          reason: 'content_changed_before_lock',
+          expected: { revision: 3, contentHash: 'a'.repeat(64), payloadBytes: 10 },
+          observed: { revision: 3, contentHash: 'b'.repeat(64), payloadBytes: 12 },
+        },
+      },
+    ));
+    const basic = { expectedRevision: 3, version: '1.1.0', displayName: 'Snow', summary: 'Summary', tags: ['story'] };
+
+    expect((await handlers().updateBasic(requestWith('PUT', '/basic', basic), parameters())).status).toBe(409);
+    expect((await handlers().deleteEntries(
+      requestWith('DELETE', '/entries', { expectedRevision: 3, entryIds: [entryId] }), parameters(),
+    )).status).toBe(503);
+
+    expect(reports).toEqual([
+      expect.objectContaining({
+        level: 'warning',
+        httpCode: 'DRAFT_REVISION_CONFLICT',
+        error: expect.objectContaining({
+          kind: 'WorkshopAuthoringCheck',
+          reason: 'revision_stale',
+          counters: { expected_revision: 3, observed_revision: 5 },
+        }),
+      }),
+      expect.objectContaining({
+        level: 'error',
+        httpCode: 'DRAFT_DATA_INVALID',
+        error: expect.objectContaining({
+          reason: 'content_changed_before_lock',
+          counters: {
+            expected_revision: 3, expected_payloadBytes: 10,
+            observed_revision: 3, observed_payloadBytes: 12,
+          },
+        }),
+      }),
+    ]);
+    // Hashes stay on the thrown error for the exception record, not in the projection.
+    expect(JSON.stringify(reports)).not.toMatch(/a{64}|b{64}/u);
+  });
+
+  it('still answers and reports a failure whose cause accessor throws', async () => {
+    const reports: SanitizedWorkshopFailure[] = [];
+    installWorkshopFailureReporter((error, context) => {
+      const report = reportWorkshopServerFailure(error, 'cloudflare-worker', context);
+      if (report) reports.push(report);
+      return report;
+    });
+    const hostile = new Error('hostile cause');
+    Object.defineProperty(hostile, 'cause', { get() { throw new Error('cause getter'); } });
+    operations.updateBasic.mockRejectedValueOnce(hostile);
+    const basic = { expectedRevision: 3, version: '1.1.0', displayName: 'Snow', summary: 'Summary', tags: ['story'] };
+
+    const response = await handlers().updateBasic(requestWith('PUT', '/basic', basic), parameters());
+
+    expect(response.status).toBe(503);
+    expect(reports).toEqual([expect.objectContaining({ httpCode: 'SERVICE_UNAVAILABLE' })]);
+  });
+
   it('classifies a persistence outage without exposing driver details', async () => {
     let report: SanitizedWorkshopFailure | null = null;
     installWorkshopFailureReporter((error, context) => {

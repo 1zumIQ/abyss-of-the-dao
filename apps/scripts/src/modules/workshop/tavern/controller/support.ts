@@ -4,7 +4,7 @@ import type {
   WorkshopTavernFailureDiagnostic,
   WorkshopTavernObservedRegexV1,
 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
   controlEntryKindOf,
@@ -65,6 +65,71 @@ export type FailureReason = NonNullable<
 /** The package entry a rejection concerns, when the owner knows it. */
 type FailureSubject = Readonly<{ packageId: string; entryId?: string }>;
 
+/** At most this many observed Regexes enter one piece of evidence. */
+const REGEX_EVIDENCE_LIMIT = 8;
+
+/** One captured character Regex a check looked at; never its body. */
+type ObservedRegexEvidence = Readonly<{
+  /** 1-based position in the captured character Regex list. */
+  position: number;
+  id: string;
+  enabled: boolean;
+}>;
+
+/**
+ * Console/Sentry-only operands of a rejected Regex identity check, never
+ * sent on the Tavern wire. Null means the value was not available to the
+ * check, not that it was empty.
+ */
+type RegexIdentityEvidence = Readonly<{
+  kind: 'regex-identity';
+  check:
+    | 'ledger-recorded-regex-id'
+    | 'source-regex-switch'
+    | 'source-regex-unclaimed'
+    | 'unique-target-regex-id'
+    | 'target-regex-local-collision'
+    | 'signed-marker-content';
+  scope: 'character';
+  /** The ID the Installation Ledger records for the entry. */
+  recordedRegexId: string | null;
+  /** The ID of the Regex the check compared with the record. */
+  comparedRegexId: string | null;
+  /** Every captured character Regex with the compared or recorded ID. */
+  observed: readonly ObservedRegexEvidence[];
+  omittedObservedCount: number;
+  /** Planned and captured switches, when the switch was compared. */
+  plannedEnabled?: boolean;
+  /** Field names whose values differ from the signed or expected body. */
+  differingFields?: readonly string[];
+}>;
+
+/** Every captured Regex carrying one of the IDs, bounded with an omitted count. */
+export function observedRegexEvidence(
+  regexes: readonly WorkshopTavernObservedRegexV1[],
+  ids: readonly (string | null)[],
+): Pick<RegexIdentityEvidence, 'observed' | 'omittedObservedCount'> {
+  const wanted = new Set(ids.filter((id): id is string => id !== null));
+  const observed = regexes.flatMap((regex, index) => (
+    wanted.has(regex.id) ? [{ position: index + 1, id: regex.id, enabled: regex.enabled }] : []
+  ));
+  return {
+    observed: observed.slice(0, REGEX_EVIDENCE_LIMIT),
+    omittedObservedCount: Math.max(0, observed.length - REGEX_EVIDENCE_LIMIT),
+  };
+}
+
+/** Names the top-level fields that differ; values never leave the check. */
+export function differingRegexFields(
+  observed: Readonly<Record<string, unknown>>,
+  expected: Readonly<Record<string, unknown>>,
+): readonly string[] {
+  return [...new Set([...Object.keys(observed), ...Object.keys(expected)])]
+    .filter((field) => !canonicalJsonEquals(observed[field] ?? null, expected[field] ?? null))
+    .sort()
+    .slice(0, 16);
+}
+
 export class WorkshopTavernTargetMaterializationError extends TypeError {
   constructor(
     readonly field: Extract<
@@ -73,14 +138,19 @@ export class WorkshopTavernTargetMaterializationError extends TypeError {
     >,
     readonly reason: FailureReason,
     message: string,
-    options?: ErrorOptions & Readonly<{ subject?: FailureSubject }>,
+    options?: ErrorOptions & Readonly<{
+      subject?: FailureSubject;
+      evidence?: RegexIdentityEvidence;
+    }>,
   ) {
     super(message, options);
     this.name = 'WorkshopTavernTargetMaterializationError';
     this.subject = options?.subject;
+    this.evidence = options?.evidence;
   }
 
   readonly subject: FailureSubject | undefined;
+  readonly evidence: RegexIdentityEvidence | undefined;
 }
 
 export function targetMaterializationFailure(
@@ -88,13 +158,31 @@ export function targetMaterializationFailure(
   reason: FailureReason,
   message: string,
   subject?: FailureSubject,
+  evidence?: RegexIdentityEvidence,
 ): never {
   throw new WorkshopTavernTargetMaterializationError(
     field,
     reason,
     message,
-    subject === undefined ? undefined : { subject },
+    subject === undefined && evidence === undefined
+      ? undefined
+      : {
+          ...(subject === undefined ? {} : { subject }),
+          ...(evidence === undefined ? {} : { evidence }),
+        },
   );
+}
+
+/** The Regex IDs a failure's evidence names, for the bounded host workload. */
+export function failureEvidenceRegexIds(error: unknown): readonly string[] {
+  if (!(error instanceof WorkshopTavernTargetMaterializationError)) return [];
+  const evidence = error.evidence;
+  if (evidence === undefined) return [];
+  return [...new Set([
+    evidence.recordedRegexId,
+    evidence.comparedRegexId,
+    ...evidence.observed.map(({ id }) => id),
+  ].filter((id): id is string => id !== null))];
 }
 
 export function isControlEntry(entry: WorkshopTavernHostWorldbookEntry): boolean {

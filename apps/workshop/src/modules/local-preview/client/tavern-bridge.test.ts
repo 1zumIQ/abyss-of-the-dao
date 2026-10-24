@@ -1856,6 +1856,8 @@ describe('Workshop Tavern iframe bridge', () => {
     await vi.advanceTimersByTimeAsync(1);
 
     await expect(outcome).resolves.toBeInstanceOf(WorkshopTavernSessionTerminatedError);
+    // The apply was already mutating, so its completion is unknown.
+    await expect(outcome).resolves.toMatchObject({ interruptedOperation: 'apply' });
     expect(bridge.getSnapshot()).toEqual({
       status: 'failed',
       reason: 'controller-incompatible',
