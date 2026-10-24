@@ -12,6 +12,7 @@ import { StrictMode, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopAuthoringAssetDescriptorV1 } from '@/modules/authoring/domain';
+import { WorkshopAuthoringApiError } from '@/modules/authoring/ui/failures';
 
 import { EntryImagePicker } from './EntryImagePicker';
 
@@ -259,5 +260,31 @@ describe('EntryImagePicker accessibility', () => {
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps the copyable report in the add tile bubble', async () => {
+    const failureId = '018f0000-0000-7000-8000-0000000000ff';
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    render(
+      <EntryImagePicker
+        ariaLabel="Entity images"
+        assets={assets}
+        disabled={false}
+        id="entity-image"
+        onChange={vi.fn()}
+        onQuickUpload={() => Promise.reject(new WorkshopAuthoringApiError(503, 'SERVICE_UNAVAILABLE', 'down', failureId))}
+        value={null}
+        variant="add-tile"
+      />,
+    );
+
+    fireEvent.drop(screen.getByRole('button', { name: 'Entity images' }), {
+      dataTransfer: { files: [new File(['portrait'], 'portrait.png', { type: 'image/png' })] },
+    });
+
+    const alert = await screen.findByRole('alert');
+    fireEvent.click(within(alert).getByRole('button', { name: 'Copy error' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(expect.stringContaining(failureId)));
   });
 });
