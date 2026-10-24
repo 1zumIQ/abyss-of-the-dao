@@ -7,6 +7,7 @@ import {
 } from '@/modules/local-preview/domain/errors';
 import {
   workshopTavernApplyPlanErrorCodeV1,
+  workshopTavernApplyPlanRecoveryV1,
   type WorkshopTavernApplyPlanFailureEvidenceV1,
 } from '@/modules/local-preview/domain/tavern-apply-rejection';
 
@@ -488,11 +489,23 @@ export function classifyWorkshopPreviewFailure(
     }
     const reason = error.workerReason ?? 'plan-contract-invalid';
     const internal = reason === 'plan-contract-invalid';
-    const presentation = internal
+    const next = internal ? null : workshopTavernApplyPlanRecoveryV1(reason);
+    // The notice names the same reason and subject as the preflight overlay,
+    // and offers a retry only when a new check can load what was missing.
+    const presentation = next === null
       ? withFailure(WORKSHOP_PREVIEW_UI_ERRORS.checkEngineFailed, {
         category: 'internal',
       })
-      : WORKSHOP_PREVIEW_UI_ERRORS.tavernPlanInvalid;
+      : withFailure(WORKSHOP_PREVIEW_UI_ERRORS.tavernPlanInvalid, {
+        retryable: next === 'recheck',
+        message: Object.freeze({
+          kind: 'tavern-plan-rejection',
+          reason,
+          packageId: error.subject?.packageId ?? null,
+          entryId: error.subject?.entryId ?? null,
+          next,
+        }),
+      });
     return reportableDisposition(
       error,
       Object.freeze({
