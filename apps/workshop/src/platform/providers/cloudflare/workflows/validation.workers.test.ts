@@ -70,6 +70,7 @@ it('settles the validation run in a single execute step', async () => {
   expect(service.executeValidationAttempt).toHaveBeenCalledWith(
     validationWorkflowTestRunId,
     instanceId,
+    1,
   );
   expect(service.settleValidationRun).not.toHaveBeenCalled();
 });
@@ -120,17 +121,20 @@ it('bounds execute retries at two and settles the run afterwards', async () => {
   expect(service.settleValidationRun).toHaveBeenCalledWith(
     validationWorkflowTestRunId,
     instanceId,
+    1,
   );
   expect(consoleWarn).toHaveBeenCalledTimes(3);
-  for (const [serialized] of consoleWarn.mock.calls) {
-    expect(JSON.parse(String(serialized))).toMatchObject({
+  expect(consoleWarn.mock.calls.map(([serialized]) => JSON.parse(String(serialized))))
+    .toEqual([1, 2, 3].map(attempt => expect.objectContaining({
       event: 'workshop.failure',
       level: 'warning',
       subsystem: 'validation',
       operation: 'retry_execute_validation',
+      executionId: instanceId,
+      workItemId: validationWorkflowTestRunId,
+      attempt,
       retryable: true,
-    });
-  }
+    })));
 });
 
 it('waits out a live claim after a transient database error even when Workflow serializes retry errors', async () => {
@@ -243,4 +247,85 @@ it('captures the final owner failure when validation cannot settle after retries
       },
     },
   });
+});
+
+it('keeps one terminal error when Workflows serializes the reported step failure', async () => {
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const { service } = installValidationWorkflowTestContext();
+  const busy = {
+    kind: 'busy' as const,
+    run: validationWorkflowTestTerminalRun,
+    retryAfterSeconds: 46,
+  };
+  service.executeValidationAttempt.mockResolvedValue(busy);
+  service.settleValidationRun.mockResolvedValue(busy);
+  const harness = createRecordingWorkflowStep();
+  // The runtime hands run() a copy of the step's final error, not the object.
+  const serializingStep = new Proxy(harness.step, {
+    get(target, property, receiver) {
+      if (property !== 'do') return Reflect.get(target, property, receiver);
+      return (async (...args: Parameters<WorkflowStep['do']>) => {
+        try {
+          return await (target.do as (...input: unknown[]) => Promise<unknown>)(...args);
+        } catch (error) {
+          const copy = new Error((error as Error).message);
+          copy.name = (error as Error).name;
+          throw copy;
+        }
+      }) as WorkflowStep['do'];
+    },
+  });
+  const workflow = new WorkshopValidationWorkflow(
+    createWorkflowEntrypointTestContext(),
+    {} as CloudflareEnv,
+  );
+
+  await expect(workflow.run(createWorkflowEvent(), serializingStep)).rejects.toThrow();
+
+  expect(consoleError).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(consoleError.mock.calls[0]?.[0]))).toMatchObject({
+    operation: 'run_validation_workflow',
+    executionId: instanceId,
+    workItemId: validationWorkflowTestRunId,
+    attempt: 3,
+  });
+  const runRecords = consoleWarn.mock.calls
+    .map(([serialized]) => JSON.parse(String(serialized)))
+    .filter(record => record.operation === 'run_validation_workflow');
+  expect(runRecords).toEqual([expect.objectContaining({
+    level: 'warning',
+    executionId: instanceId,
+    workItemId: validationWorkflowTestRunId,
+  })]);
+  expect(runRecords[0]).not.toHaveProperty('attempt');
+});
+
+it('keeps the decoder issues of an invalid durable Workflow payload', async () => {
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const { service } = installValidationWorkflowTestContext();
+  const workflow = new WorkshopValidationWorkflow(
+    createWorkflowEntrypointTestContext(),
+    {} as CloudflareEnv,
+  );
+
+  const rejection = workflow.run(
+    { ...createWorkflowEvent(), payload: { schemaVersion: 1, data: { validationRunId: 7 } } },
+    createRecordingWorkflowStep().step,
+  );
+
+  await expect(rejection).rejects.toMatchObject({
+    message: 'Validation Workflow durable boundary is invalid',
+    cause: expect.objectContaining({ name: 'ZodError' }),
+  });
+  expect(service.executeValidationAttempt).not.toHaveBeenCalled();
+  expect(consoleError).toHaveBeenCalledOnce();
+  const record = JSON.parse(String(consoleError.mock.calls[0]?.[0]));
+  expect(record).toMatchObject({
+    operation: 'run_validation_workflow',
+    executionId: instanceId,
+    exception: { cause: { name: 'ZodError' } },
+  });
+  // An unreadable payload has no run identity to report.
+  expect(record).not.toHaveProperty('workItemId');
 });

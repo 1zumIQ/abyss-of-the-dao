@@ -206,11 +206,12 @@ describe('Workshop explicit Workflow dispatch', () => {
       workItemId: validationClaim.work.kind === 'validation' ? validationClaim.work.validationRunId : '',
       attempt: 2,
       retryable: true,
+      outcome: 'unknown',
       errorProjection: expect.objectContaining({ phase: 'provider_start' }),
     }), undefined);
   });
 
-  it('reports a provider timeout while preserving the failed dispatch outcome', async () => {
+  it('reports a provider timeout as an unknown start outcome', async () => {
     vi.useFakeTimers();
     const report = vi.fn();
     installWorkshopFailureReporter(report);
@@ -225,7 +226,11 @@ describe('Workshop explicit Workflow dispatch', () => {
     expect(report).toHaveBeenCalledOnce();
     expect(report).toHaveBeenCalledWith(
       expect.objectContaining({ timeoutMs: WORKSHOP_WORKFLOW_PROVIDER_TIMEOUT_SECONDS * 1_000 }),
-      expect.objectContaining({ errorProjection: expect.objectContaining({ phase: 'provider_start' }) }),
+      expect.objectContaining({
+        // The timed-out create may still have started the instance.
+        outcome: 'unknown',
+        errorProjection: expect.objectContaining({ phase: 'provider_start' }),
+      }),
       undefined,
     );
     expect(persistence.acknowledge).not.toHaveBeenCalled();
@@ -302,6 +307,7 @@ describe('Workshop explicit Workflow dispatch', () => {
       level: 'error',
       attempt: 2,
       retryable: false,
+      outcome: 'unknown',
       errorProjection: expect.objectContaining({
         code: 'provider_contract_invalid',
         phase: 'decode_provider_result',
