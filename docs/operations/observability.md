@@ -25,8 +25,8 @@ of an error screen's upload. `createConsentedSentryFailureReporter` captures eac
 failure in its own scope and confirms delivery. An upload's status follows
 the delivery evidence rather than the SDK event ID: `sent` needs a 2xx
 response; a consent or sanitizer drop, a refused response or a failed request
-is `failed`; a send without any response before the timeout is `unconfirmed`,
-because the event may still arrive; and `unavailable` means no reporter
+is `failed`; no response before the timeout is `unconfirmed`, because
+nothing shows whether the event left the browser or may still arrive; and `unavailable` means no reporter
 captured it, for example when the SDK chunk did not load. Each app keeps its failure
 record, diagnostic ID, console format and scope tags; Workshop also keeps its
 capacity watermarks and leaves failures with a server digest to the server.
