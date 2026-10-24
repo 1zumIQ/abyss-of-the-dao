@@ -104,6 +104,9 @@ function reportDispatchFailure(
     workItemId: claim.work.kind === 'validation' ? claim.work.validationRunId : claim.work.releasePublicationId,
     attempt: claim.dispatchAttemptCount,
     retryable: failure.retryable,
+    // A start that threw, timed out or answered unreadably may still have
+    // created the instance; redispatch resolves the same instance ID.
+    outcome: 'unknown',
     errorProjection: { kind: 'WorkflowDispatchError', ...failure, phase },
   });
 }
