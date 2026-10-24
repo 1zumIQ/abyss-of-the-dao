@@ -323,7 +323,10 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     deferredInvalidation = null;
     for (const [actionId, pending] of [...pendingActions]) {
       settlePending(actionId, pending, (current) => {
-        current.reject(new WorkshopTavernSessionTerminatedError());
+        // A pending apply may already have written to Tavern.
+        current.reject(new WorkshopTavernSessionTerminatedError({
+          interruptedOperation: current.kind,
+        }));
       });
     }
   }
