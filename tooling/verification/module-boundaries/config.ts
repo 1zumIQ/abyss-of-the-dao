@@ -2031,6 +2031,8 @@ const monitoringAllowedEdges: AllowedEntryEdge[] = [
   { from: 'monitoring.browser-sentry', to: 'monitoring.browser-failure-channel' },
   { from: 'workshop.observability', to: 'monitoring.browser-failure-channel' },
   { from: 'platform.observability.client', to: 'monitoring.browser-failure-channel' },
+  { from: 'shared-auth.browser', to: 'monitoring.request-lifetime' },
+  { from: 'workshop.client-data', to: 'monitoring.request-lifetime' },
   { from: 'monitoring.browser-sentry-loader', to: 'monitoring.error-reporting-preference' },
   { from: 'monitoring.error-reporting-preference', to: 'schema.versioned-envelope' },
   { from: 'workshop.observability.server', to: 'monitoring.failure-phase' },

@@ -1,5 +1,6 @@
 'use client';
 import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
+import { observeRequestLifetime, type RequestLifetimeFacts } from '@daoyuan/monitoring/request-lifetime';
 import { z } from 'zod';
 import { readWorkshopFailureId } from '@/platform/observability/support';
 
@@ -23,11 +24,8 @@ export type WorkshopDataFailureKind =
   | 'unavailable'
   | 'unexpected';
 
-/**
- * Correlates a rejected fetch without its query: the request path, milliseconds
- * until rejection and whether the page fired `pagehide` while it was pending.
- */
-type WorkshopDataRequestCorrelation = Readonly<{ endpoint: string; elapsedMs: number; pageHidden: boolean }>;
+/** Correlates a rejected fetch with its request path, without the query. */
+type WorkshopDataRequestCorrelation = RequestLifetimeFacts & Readonly<{ endpoint: string }>;
 
 export class WorkshopDataError extends Error {
   /** Present only for a rejected fetch; reported with the error's own properties. */
@@ -89,27 +87,13 @@ export async function requestWorkshopData<Value>(
   options?: Pick<RequestInit, 'cache' | 'credentials'>,
 ): Promise<Value> {
   try {
-    let response: Response;
-    // Separates document teardown, such as a reload while a slow read is
-    // pending, from transport loss when the browser rejects the fetch.
-    const startedAt = performance.now();
-    let pageHidden = false;
-    const onPageHide = () => {
-      pageHidden = true;
-    };
-    globalThis.addEventListener?.('pagehide', onPageHide);
-    try {
-      response = await fetch(pathname, {
-        cache: options?.cache ?? 'no-store',
-        credentials: options?.credentials ?? 'same-origin',
-        headers: { Accept: 'application/json' },
-      });
-    } catch (cause) {
-      const request = {
-        endpoint: pathname.split('?', 1)[0]!,
-        elapsedMs: Math.round(performance.now() - startedAt),
-        pageHidden,
-      };
+    const observed = await observeRequestLifetime(() => fetch(pathname, {
+      cache: options?.cache ?? 'no-store',
+      credentials: options?.credentials ?? 'same-origin',
+      headers: { Accept: 'application/json' },
+    }));
+    if (observed.status === 'rejected') {
+      const request = { endpoint: pathname.split('?', 1)[0]!, ...observed.lifetime };
       throw new WorkshopDataError(
         'network',
         "The network connection was interrupted. Try again later.",
@@ -117,11 +101,10 @@ export async function requestWorkshopData<Value>(
         undefined,
         undefined,
         undefined,
-        { cause, request },
+        { cause: observed.reason, request },
       );
-    } finally {
-      globalThis.removeEventListener?.('pagehide', onPageHide);
     }
+    const response = observed.value;
 
     if (!response.ok) {
       // Status and Retry-After remain authoritative for non-JSON error bodies;
