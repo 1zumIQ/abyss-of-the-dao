@@ -6,6 +6,8 @@ import {
 } from '@/modules/publication/domain';
 import {
   WorkshopReleasePublicationWorkflow,
+  type PublicationStepRequest,
+  type PublicationStepResult,
 } from '@/platform/providers/cloudflare/workflows/publication';
 import {
   createRecordingWorkflowStep,
@@ -42,9 +44,12 @@ const registryQueueBusyFailure = Object.freeze({
   retryAfterMs: 60_000,
 });
 
-function createWorkflow(environment: Readonly<Record<string, string>> = {}) {
+function createWorkflow(
+  environment: Readonly<Record<string, string>> = {},
+  context = createWorkflowEntrypointTestContext(),
+) {
   return new WorkshopReleasePublicationWorkflow(
-    createWorkflowEntrypointTestContext(),
+    context,
     {
       DAOYUAN_ENVIRONMENT: 'preview',
       DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true',
@@ -52,6 +57,13 @@ function createWorkflow(environment: Readonly<Record<string, string>> = {}) {
       ...environment,
     } as unknown as CloudflareEnv,
   );
+}
+
+/** The loopback step entrypoint as the test context provides it. */
+function stepEntrypointOf(context: ExecutionContext) {
+  return context.exports.WorkshopPublicationStepEntrypoint as unknown as {
+    runStep(request: PublicationStepRequest): Promise<PublicationStepResult>;
+  };
 }
 
 function createWorkflowEvent(
@@ -109,6 +121,76 @@ it('executes the publication step sequence', async () => {
     expect(call.attempts).toBe(1);
     expect(call.delays).toEqual([]);
   }
+});
+
+it('runs every publication step attempt in its own step invocation', async () => {
+  installPublicationWorkflowTestContext();
+  const context = createWorkflowEntrypointTestContext();
+  const runStep = vi.spyOn(stepEntrypointOf(context), 'runStep');
+  const harness = createRecordingWorkflowStep();
+
+  await expect(createWorkflow({}, context).run(
+    createWorkflowEvent(),
+    harness.step,
+  )).resolves.toMatchObject({ data: { status: 'succeeded' } });
+
+  expect(runStep.mock.calls.map(([request]) => request.operation)).toEqual([
+    'register_attempt',
+    'build_artifact',
+    'list_assets',
+    ...publicationWorkflowTestAssetObjectIds.map(() => 'publish_asset'),
+    'prepare_registry',
+    'seal_registry',
+    'commit_registry',
+  ]);
+  for (const [request] of runStep.mock.calls) {
+    expect(request.identity).toEqual({
+      executionId: instanceId,
+      workItemId: publicationWorkflowTestInput.releasePublicationId,
+    });
+    expect(request.attempt).toBe(1);
+  }
+});
+
+it('retries a step whose invocation fails before it returns', async () => {
+  const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const { service } = installPublicationWorkflowTestContext();
+  const context = createWorkflowEntrypointTestContext();
+  const terminated = new Error('Worker exceeded CPU time limit.');
+  const entrypoint = stepEntrypointOf(context);
+  const runStep = entrypoint.runStep.bind(entrypoint);
+  vi.spyOn(entrypoint, 'runStep').mockImplementation(async (request) => {
+    if (request.operation === 'build_artifact' && request.attempt === 1) {
+      throw terminated;
+    }
+    if (request.operation === 'prepare_registry') throw terminated;
+    return runStep(request);
+  });
+  const harness = createRecordingWorkflowStep();
+
+  await expect(createWorkflow({}, context).run(
+    createWorkflowEvent(),
+    harness.step,
+  )).rejects.toBe(terminated);
+
+  const buildCall = harness.calls.find(
+    (call) => call.name === 'build publication artifact',
+  );
+  expect(buildCall).toMatchObject({ attempts: 2, delays: [1_000] });
+  expect(service.buildAndPublishArtifact).toHaveBeenCalledOnce();
+  const prepareCall = harness.calls.find(
+    (call) => call.name === 'prepare registry publication',
+  );
+  expect(prepareCall).toMatchObject({ attempts: 4, delays: [1_000, 1_000, 1_000] });
+  // Only the exhausted invocation failure is reported, with its step identity.
+  expect(consoleError).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(consoleError.mock.calls[0]?.[0]))).toMatchObject({
+    level: 'error',
+    operation: 'run_publication_workflow',
+    executionId: instanceId,
+    attempt: 4,
+    exception: { message: 'Worker exceeded CPU time limit.' },
+  });
 });
 
 it('refreshes after a recovered publish even when changed is false', async () => {
@@ -305,6 +387,7 @@ it('does not record publication failure when consumer refresh retries exhaust', 
 
 it('maps a boundary failure to a non-retryable step error', async () => {
   const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   const { service } = installPublicationWorkflowTestContext();
   const harness = createRecordingWorkflowStep();
 
@@ -330,6 +413,17 @@ it('maps a boundary failure to a non-retryable step error', async () => {
   });
   // The invalid provider identity is omitted; the failure itself is kept.
   expect(boundaryFailure).not.toHaveProperty('executionId');
+  // The run receives a reconstructed step error, reported once more as a warning.
+  expect(consoleError).toHaveBeenCalledOnce();
+  expect(consoleWarn).toHaveBeenCalledOnce();
+  expect(JSON.parse(String(consoleWarn.mock.calls[0]?.[0]))).toMatchObject({
+    level: 'warning',
+    operation: 'run_publication_workflow',
+    exception: {
+      name: 'NonRetryableError',
+      message: 'Publication Workflow run identity is invalid',
+    },
+  });
 });
 
 it('retries a retryable step failure with the classified delay', async () => {

@@ -5,8 +5,13 @@ import type {
   WorkflowStepConfig,
   WorkflowStepContext,
 } from 'cloudflare:workers';
+import { env } from 'cloudflare:workers';
 import { NonRetryableError } from 'cloudflare:workflows';
 
+import {
+  WorkshopPublicationStepEntrypoint,
+  type PublicationStepRequest,
+} from '@/platform/providers/cloudflare/workflows/publication';
 import vinextFetchHandlerStub from './vinext-fetch-handler-stub';
 
 export type RecordedWorkflowStepCall = Readonly<{
@@ -50,10 +55,20 @@ function normalizeDelayMs(delay: number | string): number {
   );
 }
 
+function createInvocationContext(): ExecutionContext {
+  return {
+    passThroughOnException() {},
+    waitUntil(promise: Promise<unknown>) {
+      void promise.catch(() => undefined);
+    },
+    props: {},
+  } as unknown as ExecutionContext;
+}
+
 export function createWorkflowEntrypointTestContext(): ExecutionContext {
   const context: ExecutionContext = {
     passThroughOnException() {},
-    waitUntil(promise) {
+    waitUntil(promise: Promise<unknown>) {
       void promise.catch(() => undefined);
     },
     exports: {
@@ -62,8 +77,18 @@ export function createWorkflowEntrypointTestContext(): ExecutionContext {
           vinextFetchHandlerStub.fetch(request, undefined, context),
         ),
       },
+      // A loopback RPC call is a separate invocation of the same Worker, and
+      // its arguments and result cross the boundary as structured clones.
+      WorkshopPublicationStepEntrypoint: {
+        runStep: async (request: PublicationStepRequest) => structuredClone(
+          await new WorkshopPublicationStepEntrypoint(
+            createInvocationContext(),
+            env as unknown as CloudflareEnv,
+          ).runStep(structuredClone(request)),
+        ),
+      },
     },
-  } as ExecutionContext;
+  } as unknown as ExecutionContext;
   return context;
 }
 
