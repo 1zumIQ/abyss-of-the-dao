@@ -1,6 +1,11 @@
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
+import type { WorkshopMutationFailureDetails } from '@/modules/shell/ui/client-http';
+
 export type ModerationActionNoticeState = Readonly<{
   message: string;
   tone: 'error' | 'success';
+  /** Copyable facts of the failed action, such as a state conflict. */
+  details?: WorkshopMutationFailureDetails | null;
 }>;
 
 export function ModerationActionNotice({
@@ -11,12 +16,15 @@ export function ModerationActionNotice({
   if (!notice) return null;
 
   return (
-    <p
-      aria-live="polite"
-      className="c-feedback-text"
-      data-tone={notice.tone}
-    >
-      {notice.message}
-    </p>
+    <>
+      <p
+        aria-live="polite"
+        className="c-feedback-text"
+        data-tone={notice.tone}
+      >
+        {notice.message}
+      </p>
+      {notice.details ? <FailureDetails {...notice.details} /> : null}
+    </>
   );
 }
