@@ -61,18 +61,51 @@ async function runBranch<Result>(
   }
 }
 
+/** The oldest overdue item a lane reports: its ID, plan time and attempts when tracked. */
+type OverdueCleanupSubject = Readonly<{
+  id: string;
+  plannedAt: string | Date;
+  attemptCount?: number;
+}>;
+
 type OldestOverdueReader = (
   transaction: WorkshopDatabaseTransaction,
   environment: DeployedWorkshopEnvironment,
   now: Date,
-) => Promise<unknown | null>;
+) => Promise<OverdueCleanupSubject | null>;
 
 /** Each Outbox lane's domain evidence that committed cleanup is overdue. */
 const OVERDUE_READERS: Readonly<Record<WorkshopCleanupOutboxTopic, OldestOverdueReader>> = Object.freeze({
-  asset_expiry: readOldestOverdueUploadCleanupIssue,
-  asset_gc: readOldestOverduePrivateObjectCleanupIssue,
-  publication_cleanup: readOldestOverduePublicationCleanupIssue,
+  asset_expiry: async (transaction, environment, now) => {
+    const item = await readOldestOverdueUploadCleanupIssue(transaction, environment, now);
+    return item && { id: item.uploadIntentId, plannedAt: item.plannedAt };
+  },
+  asset_gc: async (transaction, environment, now) => {
+    const item = await readOldestOverduePrivateObjectCleanupIssue(transaction, environment, now);
+    return item && {
+      id: item.privateObjectId, plannedAt: item.plannedAt, attemptCount: item.attemptCount,
+    };
+  },
+  publication_cleanup: async (transaction, environment, now) => {
+    const item = await readOldestOverduePublicationCleanupIssue(transaction, environment, now);
+    return item && {
+      id: item.cleanupBatchId, plannedAt: item.plannedAt, attemptCount: item.attemptCount,
+    };
+  },
 });
+
+function overdueCounters(
+  subject: OverdueCleanupSubject,
+  now: Date,
+): Readonly<Record<string, number>> {
+  const plannedAt = new Date(subject.plannedAt).getTime();
+  return {
+    ...(Number.isFinite(plannedAt) && now.getTime() >= plannedAt
+      ? { overdueSeconds: Math.floor((now.getTime() - plannedAt) / 1_000) }
+      : {}),
+    ...(subject.attemptCount === undefined ? {} : { attemptCount: subject.attemptCount }),
+  };
+}
 
 function reconcileCleanupLane(
   topic: WorkshopCleanupOutboxTopic,
@@ -91,12 +124,18 @@ function reconcileCleanupLane(
       environment,
     );
     if (oldestOverdue !== null) {
+      // Names the oldest overdue item; the others stay in the cleanup administration view.
       reportWorkshopFailure(new Error('Workshop cleanup lane is overdue'), {
         level: 'warning',
         boundary: 'scheduled',
         subsystem,
         operation: `observe_overdue_${topic}`,
+        workItemId: oldestOverdue.id,
         retryable: false,
+        errorProjection: {
+          kind: 'CleanupLaneOverdue',
+          counters: overdueCounters(oldestOverdue, now),
+        },
       });
     }
     return reconciliation;

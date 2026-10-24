@@ -23,6 +23,32 @@ describe('Workshop client data HTTP policy', () => {
     await expect(requestWorkshopData('/workshop/api/example', z.unknown()))
       .rejects.toMatchObject({ status: 503, code: 'SERVICE_UNAVAILABLE', failureId });
   });
+  it('correlates a rejected fetch with its path and page lifecycle', async () => {
+    const page = new EventTarget();
+    vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
+    vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page));
+    const rejection = new TypeError('Failed to fetch');
+    vi.stubGlobal('fetch', vi.fn()
+      .mockRejectedValueOnce(rejection)
+      .mockImplementationOnce(async () => {
+        page.dispatchEvent(new Event('pagehide'));
+        throw rejection;
+      }));
+
+    for (const pageHidden of [false, true]) {
+      const failure = await requestWorkshopData(
+        '/workshop/api/registry/downloads/counts?packageId=dlc%3Adaoyuan.alpha',
+        z.unknown(),
+      ).catch((error: unknown) => error);
+      expect(failure).toBeInstanceOf(WorkshopDataError);
+      expect(failure).toMatchObject({
+        kind: 'network',
+        cause: rejection,
+        request: { endpoint: '/workshop/api/registry/downloads/counts', elapsedMs: expect.any(Number), pageHidden },
+      });
+    }
+  });
+
   it('keeps private reads uncached and authenticated by default', async () => {
     const fetch = vi.fn(async () => Response.json({ value: 4 }));
     vi.stubGlobal('fetch', fetch);
