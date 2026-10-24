@@ -27,7 +27,8 @@ import { PackageTypeBadge } from '@/modules/registry/ui/PackageTypeBadge';
 import { PackageDownloadCount } from '@/modules/registry/ui/PackageDownloadCount';
 import { PackageTags } from '@/modules/registry/ui/PackageTags';
 import { PublisherIdentity } from '../PublisherIdentity';
-import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
+import { Badge } from '@daoyuan/ui/badge';
+import { Button } from '@daoyuan/ui/button';
 import { ReleaseHistory } from '@/modules/registry/ui/ReleaseHistory';
 
 import { ConsumerBackLink } from '../ConsumerBackLink';
@@ -172,13 +173,13 @@ export function ReleaseView({
         <div className="c-pub-hero__heading">
           <div className="c-pub-hero__badges">
             <PackageTypeBadge type={release.type} />
-            <RegistryBadge tone="outline">v{release.version}</RegistryBadge>
+            <Badge variant="outline">v{release.version}</Badge>
             {release.availability === 'yanked' ? (
-              <RegistryBadge tone="secondary">{t("withdrawn")}</RegistryBadge>
+              <Badge variant="secondary">{t("withdrawn")}</Badge>
             ) : isLatest ? (
-              <RegistryBadge tone="secondary">{t("current_version")}</RegistryBadge>
+              <Badge variant="secondary">{t("current_version")}</Badge>
             ) : (
-              <RegistryBadge tone="secondary">{t("historical_version")}</RegistryBadge>
+              <Badge variant="secondary">{t("historical_version")}</Badge>
             )}
           </div>
           <h1 className="c-pub-hero__title">{release.displayName}</h1>
@@ -202,7 +203,7 @@ export function ReleaseView({
         <div className="c-pub-hero__bar">
           <div className="c-pub-hero__actions">
             {presetOnly && release.availability === 'available' ? (
-              <a className="c-button c-button--lg" href={`#${regionId}-opening`}>{t("view_usage")}</a>
+              <Button asChild size="lg"><a href={`#${regionId}-opening`}>{t("view_usage")}</a></Button>
             ) : actions}
           </div>
           {contentIndex.length > 0 ? (

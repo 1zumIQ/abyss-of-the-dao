@@ -1,6 +1,7 @@
 'use client';
 import { LockKeyhole } from 'lucide-react';
 import { useTranslations } from '@daoyuan/i18n/react';
+import { Button } from '@daoyuan/ui/button';
 import { messages } from '@/modules/access/ui/messages';
 import { StatePanel } from '@daoyuan/ui/state-panel';
 import { LoginAction } from '@/modules/shell/ui/LoginAction';
@@ -46,15 +47,17 @@ export function AccessGateState({
         action={(
           <div className="c-workshop-access-actions">
             {state === 'preparing' || accountDenied ? (
-              <LoginAction className="c-button" returnTo={safeReturnTo}>
+              <LoginAction returnTo={safeReturnTo}>
                 {translateCopy(accountDenied ? 'switchAccount' : 'signIn')}
               </LoginAction>
             ) : null}
-            <a className="c-button c-button--outline" href={safeReturnTo}>{translateCopy('retry')}</a>
+            <Button asChild variant="outline"><a href={safeReturnTo}>{translateCopy('retry')}</a></Button>
             {homeOrigin ? (
-              <a className="c-button c-button--ghost" href={`${homeOrigin}/`}>
-                {translateCopy('home')}
-              </a>
+              <Button asChild variant="ghost">
+                <a href={`${homeOrigin}/`}>
+                  {translateCopy('home')}
+                </a>
+              </Button>
             ) : null}
           </div>
         )}

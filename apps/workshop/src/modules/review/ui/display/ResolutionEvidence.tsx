@@ -3,7 +3,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/review/ui/display/messages';
 
 
-import { ReviewBadge as Badge } from './ReviewBadge';
+import { Badge } from '@daoyuan/ui/badge';
 
 import type {
   ReviewResolutionSummaryTransportV1,

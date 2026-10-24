@@ -102,8 +102,9 @@ function AuthenticationFailure({
     action = (
       <div className="c-workshop-access-actions">
         <LoginAction
-          className="c-button c-button--outline c-button--lg"
           returnTo={returnTo}
+          size="lg"
+          variant="outline"
         />
       </div>
     );
@@ -113,8 +114,8 @@ function AuthenticationFailure({
     action = (
       <div className="c-workshop-access-actions">
         <LoginAction
-          className="c-button c-button--outline"
           returnTo={returnTo}
+          variant="outline"
           secondaryAction={(
             <RefreshActionButton
               label={translateCopy("workshopauthenticationfailure.reload")}
