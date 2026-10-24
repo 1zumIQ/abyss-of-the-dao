@@ -2,7 +2,24 @@
 
 Each complete capture and runtime-entity capture creates its own optional synchronous owner-bridge read scope. Lazily share one settings response, one current-character response and one Promise per worldbook name within that invocation. Concurrent and sequential consumers reuse the same raw result while their existing decoders, fingerprints, unknown-field handling and character synchronization checks still run.
 
-Scopes end with the invocation. New captures reread persistence; a failure affects only its own scope. This is not an atomic snapshot across Tavern HTTP requests. Writes keep uncached owner reads, last-moment preconditions and durable confirmation. Preserve separate complete captures before writes, final readbacks and runtime refresh after a terminal installation.
+Scopes end with the invocation. New durable captures reread persistence; a failure affects only its own scope. This is not an atomic snapshot across Tavern HTTP requests. Writes keep uncached owner reads, last-moment preconditions and durable confirmation. Preserve separate complete captures before writes, final readbacks and runtime refresh after a terminal installation.
+
+## Freshness
+
+A scope is either `durable` or `session`. Durable is the default, and an older bridge that ignores the option always provides it. Apply preflight and final readback always use durable scopes. Snapshot previews and runtime content refreshes use session scopes. After an apply ends `stale`, previews use durable scopes until another apply outcome replaces it, so a stale session view cannot keep repeating.
+
+| Read | Session source | Durable source |
+| --- | --- | --- |
+| Current bindings | Helper `getCharWorldbookNames('current')`: the loaded card's `extensions.world` and in-memory `charLore` | Loaded bindings compared with `/api/characters/get` and `/api/settings/get` |
+| Worldbook names | Helper `getWorldbookNames`, or durable settings when Helper lacks it | `/api/settings/get` |
+| Character Regex | The loaded card's raw `extensions.regex_scripts`, the array `RawCharacter.getRegexScripts` returns | The loaded array compared with `/api/characters/get` |
+| Worldbook bodies | `/api/worldinfo/get` | `/api/worldinfo/get` |
+
+Every read resolves the current character from the loaded session, so a missing character fails as `character-unavailable`. A character SillyTavern has not fully loaded (`shallow`) uses its durable reads. Session reads copy raw values before returning them, keep unknown Regex fields, and never use Helper's projected Regex getter. Session values hold for the scope that read them and invalidate with it.
+
+Session values describe what this Tavern page uses. They are not durable evidence. Unsaved bindings, duplicate or malformed `charLore` records, unsaved Regex edits, and changes from another tab or device stay invisible until a durable scope reads persistence. Durable scopes keep rejecting those disagreements. Mutations still check their own durable preconditions before writing.
+
+When a host-read deadline expires, its timeout carries bounded request timing from the scope: at most 16 requests, pending first, each with its endpoint kind, phase (`awaiting-response`, `reading-body`, `settled` or `failed`), elapsed time and response time. The timing contains no names, bodies, headers, settings, card text or chats.
 
 ## Cancellation
 

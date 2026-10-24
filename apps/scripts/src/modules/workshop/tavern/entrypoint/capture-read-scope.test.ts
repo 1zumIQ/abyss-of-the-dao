@@ -41,6 +41,7 @@ const never = () => new Promise<void>(() => undefined);
 function createTavern(fixtureOptions: Readonly<{
   beforeResponse?: (pathname: string, body: Record<string, unknown>) => Promise<void>;
   presetApiAvailable?: boolean;
+  sessionNamesAvailable?: boolean;
   charLore?: readonly unknown[];
   settings?: string;
   worldbookNames?: readonly string[];
@@ -68,6 +69,7 @@ function createTavern(fixtureOptions: Readonly<{
   };
   const memory = {
     additional: [...state.additional],
+    worldbookNames: undefined as string[] | undefined,
     characterId: 1,
     characters: {
       1: {
@@ -137,6 +139,10 @@ function createTavern(fixtureOptions: Readonly<{
     getCharWorldbookNames: () => ({
       primary: state.primary,
       additional: [...memory.additional],
+    }),
+    // Helper copies SillyTavern's loaded name list; it does not request settings.
+    ...(fixtureOptions.sessionNamesAvailable === false ? {} : {
+      getWorldbookNames: () => [...(memory.worldbookNames ?? fixtureOptions.worldbookNames ?? state.worldbooks.keys())],
     }),
     createOrReplaceWorldbook: async (name: string) => { writes.push(name); },
     setCurrentCharLorebooks: () => { writes.push('bindings'); },
@@ -790,8 +796,9 @@ describe('Workshop Tavern capture read scope', () => {
     });
     for (const round of [1, 2]) {
       expect(await readWorkshopTavernRuntimeContent(tavern.adapter)).toMatchObject({ entities: [], worldbookNames: ['First'] });
-      expect(tavern.count('settings')).toBe(round);
-      expect(tavern.count('characters')).toBe(round);
+      // Runtime content reads loaded session bindings and names, never full settings or cards.
+      expect(tavern.count('settings')).toBe(0);
+      expect(tavern.count('characters')).toBe(0);
       expect(tavern.count('worldinfo', 'First')).toBe(round);
       expect(tavern.count('worldinfo', 'Second')).toBe(0);
     }
@@ -862,8 +869,9 @@ describe('Workshop Tavern capture read scope', () => {
           ? { extensionEnabled: true, characterAllowed: true, activePreset: null }
           : null,
       });
-      expect(tavern.count('settings')).toBe(round);
-      expect(tavern.count('characters')).toBe(round);
+      // A preview reads the session's bindings, names and raw Regexes from memory.
+      expect(tavern.count('settings')).toBe(0);
+      expect(tavern.count('characters')).toBe(0);
       expect(tavern.count('worldinfo', 'First')).toBe(round);
       expect(tavern.count('worldinfo', 'Second')).toBe(0);
     }
@@ -1033,5 +1041,118 @@ describe('Workshop Tavern capture read cancellation', () => {
     expect(mutationRequests.length).toBeGreaterThan(0);
     expect(mutationRequests.every((request) => request.signal === undefined)).toBe(true);
     expect(tavern.requests.slice(0, captureRequests).every((request) => request.signal !== undefined)).toBe(true);
+  });
+});
+
+describe('Workshop Tavern session reads', () => {
+  const sessionScope = (tavern: ReturnType<typeof createTavern>) => (
+    tavern.adapter.createReadScope({ freshness: 'session' })
+  );
+
+  it('answers bindings, names and character Regex without settings or character requests', async () => {
+    const tavern = createTavern();
+    const session = sessionScope(tavern);
+    const scan = await session.scanOwnership();
+    const regexes = await session.captureCharacterRegexes();
+    session.close();
+    expect(scan).toMatchObject({
+      characterId: 'character.png',
+      bindings: { primary: 'First', additional: ['First', 'Second'] },
+      worldbookNames: ['First', 'Second'],
+    });
+    expect(regexes).toMatchObject({ target: { sessionIndex: 1, avatar: 'character.png' }, rawRegexes: tavern.state.regexes });
+    expect(tavern.requests).toEqual([]);
+
+    const durable = tavern.adapter.createReadScope();
+    expect(await durable.scanOwnership()).toEqual(scan);
+    expect(await durable.captureCharacterRegexes()).toEqual(regexes);
+    durable.close();
+    expect(tavern.count('settings')).toBe(1);
+    expect(tavern.count('characters')).toBe(1);
+  });
+
+  it('keeps every raw character Regex field and snapshots the shared memory array', async () => {
+    const tavern = createTavern();
+    const raw = tavern.memory.characters[1].data.extensions.regex_scripts as Record<string, unknown>[];
+    Object.assign(raw[0]!, { substituteRegex: 2, placement: [1, 2], futureField: { kept: true } });
+    const capture = await sessionScope(tavern).captureCharacterRegexes();
+    raw[0]!.replaceString = 'edited after capture';
+
+    expect(capture.rawRegexes).toEqual([expect.objectContaining({
+      substituteRegex: 2, placement: [1, 2], futureField: { kept: true }, replaceString: 'bar',
+    })]);
+    expect(tavern.requests).toEqual([]);
+  });
+
+  it('reads a not yet fully loaded character from persistence', async () => {
+    const tavern = createTavern();
+    Object.assign(tavern.memory.characters[1], { shallow: true });
+    const session = sessionScope(tavern);
+    await session.scanOwnership();
+    await session.captureCharacterRegexes();
+    expect(tavern.count('characters')).toBe(1);
+    expect(tavern.count('settings')).toBe(1);
+  });
+
+  it('leaves memory and persistence disagreement to durable scopes', async () => {
+    const tavern = createTavern({ charLore: [{ name: 'character', extraBooks: [] }] });
+    tavern.memory.characters[1].data.extensions.regex_scripts[0]!.replaceString = 'unsaved';
+    await expect(sessionScope(tavern).scanOwnership()).resolves.toMatchObject({
+      bindings: { additional: ['First', 'Second'] },
+    });
+    await expect(sessionScope(tavern).captureCharacterRegexes()).resolves.toMatchObject({
+      rawRegexes: [expect.objectContaining({ replaceString: 'unsaved' })],
+    });
+
+    // Apply preflight and final readback use durable scopes, which still reject both.
+    await expect(tavern.adapter.createReadScope().scanOwnership()).rejects.toMatchObject({
+      diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'character-bindings-unsynchronized' },
+    });
+    await expect(tavern.adapter.createReadScope().captureCharacterRegexes())
+      .rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+    expect(tavern.writes).toEqual([]);
+  });
+
+  it('rejects a session read when no current character is loaded', async () => {
+    const tavern = createTavern();
+    tavern.memory.characterId = 2;
+    await expect(sessionScope(tavern).scanOwnership()).rejects.toMatchObject({
+      diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'character-unavailable' },
+    });
+    expect(tavern.requests).toEqual([]);
+  });
+
+  it('lists names from settings when the loaded name getter is unavailable', async () => {
+    const tavern = createTavern({ sessionNamesAvailable: false });
+    const scan = await sessionScope(tavern).scanOwnership();
+    expect(scan.worldbookNames).toEqual(['First', 'Second']);
+    expect(tavern.count('settings')).toBe(1);
+    expect(tavern.count('characters')).toBe(0);
+  });
+
+  it('names the owned request a timed-out read was still waiting for', async () => {
+    vi.useFakeTimers();
+    try {
+      const tavern = createTavern({ beforeResponse: async (pathname) => {
+        if (pathname === '/api/characters/get') await never();
+      } });
+      const outcome = tavern.adapter.createReadScope().scanOwnership().catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(30_000);
+      const error = await outcome as { cause?: Record<string, unknown> };
+      expect(error.cause).toMatchObject({
+        reason: 'host-operation-timeout',
+        hostOperation: 'getCharWorldbookNames',
+        reads: {
+          requests: [
+            { endpoint: 'character', phase: 'awaiting-response', elapsedMs: 30_000 },
+            { endpoint: 'settings', phase: 'settled', responseMs: expect.any(Number) },
+          ],
+          omittedCount: 0,
+        },
+      });
+      expect(JSON.stringify(error.cause?.reads)).not.toMatch(/First|character\.png|charLore/u);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

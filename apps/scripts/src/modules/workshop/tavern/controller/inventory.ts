@@ -445,7 +445,8 @@ export type WorkshopTavernRuntimeContent = Readonly<{
 export async function readWorkshopTavernRuntimeContent(
   adapter: WorkshopTavernAdapter,
 ): Promise<WorkshopTavernRuntimeContent> {
-  const reader = adapter.createReadScope();
+  // Runtime content describes what this Tavern session uses, not durable proof.
+  const reader = adapter.createReadScope({ freshness: 'session' });
   try {
     return await readRuntimeContent(reader);
   } finally {
