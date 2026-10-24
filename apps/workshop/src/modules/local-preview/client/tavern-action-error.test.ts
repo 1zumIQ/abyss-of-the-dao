@@ -123,6 +123,20 @@ describe('Tavern action failure presentation', () => {
     expect(present('session-closed')).toContain('session closed during verification');
   });
 
+  it('does not call an unconfirmed binding save a settings structure error', () => {
+    const present = (reason: 'readback-mismatch' | 'settings-response-invalid') => (
+      presentWorkshopTavernActionError('apply', new WorkshopTavernBridgeActionError('partial-apply', true, {
+        stage: 'apply-write', field: 'worldbook-bindings', reason,
+      }))
+    );
+    const unsaved = present('readback-mismatch');
+    expect(unsaved).toContain('Writing failed partway through');
+    expect(unsaved).toContain('Character worldbook bindings');
+    expect(unsaved).toContain('differs from the installation target');
+    expect(unsaved).not.toContain('settings structure');
+    expect(present('settings-response-invalid')).toContain('Invalid Tavern settings structure');
+  });
+
   it('keeps the midway-failure wording for partial writes outside final verification', () => {
     const message = presentWorkshopTavernActionError('apply',
       new WorkshopTavernBridgeActionError('partial-apply', true, {

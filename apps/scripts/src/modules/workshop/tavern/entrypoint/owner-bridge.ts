@@ -1687,7 +1687,9 @@ async function rebindWorkshopCharacterWorldbooks(
     expectedCharacterId,
   );
   if (!sameHostValue(persistedAdditional, targetBindings.additional)) {
-    throw new WorkshopTavernHostError('settings-response-invalid', 'SillyTavern settings persistence was not confirmed');
+    // The readback decoded; native saveSettings can defer or swallow a failed
+    // save, so a mismatch is not malformed settings.
+    throw new WorkshopTavernHostError('readback-mismatch', 'SillyTavern settings persistence was not confirmed');
   }
 }
 
