@@ -25,7 +25,7 @@ const MAINTENANCE_RETRY_BASE_MS = 60 * 1_000;
 const MAINTENANCE_RETRY_MAX_MS = 60 * 60 * 1_000;
 
 /** The provider failure a retryable GC settled, for the Queue consumer to report. */
-export type WorkshopImageCleanupFailure = Readonly<{
+type WorkshopImageCleanupFailure = Readonly<{
   /** In memory only; never persisted or sent in a Queue message. */
   cause: unknown;
   phase: 'blob_delete' | 'blob_delete_verify';
