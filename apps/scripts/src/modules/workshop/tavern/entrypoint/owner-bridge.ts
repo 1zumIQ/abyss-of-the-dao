@@ -874,7 +874,8 @@ function createWorkshopReadScope(
     if (typeof loadWorldInfo !== 'function') return null;
     return readWorkshopWorldbookState(store, name, signal, (worldbookName, consumer) => share(
       `host-worldbook:${worldbookName}`,
-      () => {
+      // Timed as a worldbook read, so a stalled cache miss still shows as pending.
+      () => track('worldbook', () => {
         let load = hostLoads.get(worldbookName);
         if (load === undefined) {
           const started = (async (): Promise<unknown> => loadWorldInfo.call(context, worldbookName))();
@@ -884,7 +885,7 @@ function createWorkshopReadScope(
           hostLoads.set(worldbookName, load);
         }
         return load;
-      },
+      }),
       consumer,
     ));
   };
