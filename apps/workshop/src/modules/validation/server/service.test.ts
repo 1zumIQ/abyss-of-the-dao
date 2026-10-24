@@ -651,7 +651,7 @@ describe('Workshop validation service execution fences', () => {
     });
 
     await expect(service.executeValidationAttempt(
-      validationTestIds.validationRunId, workflowRunId,
+      validationTestIds.validationRunId, workflowRunId, 2,
     )).rejects.toBe(error);
     await expect(service.settleValidationRun(
       validationTestIds.validationRunId, workflowRunId,
@@ -663,9 +663,13 @@ describe('Workshop validation service execution fences', () => {
       boundary: 'workflow',
       subsystem: 'validation',
       operation: 'execute_validation',
-      actionId: validationTestIds.validationRunId,
+      // The run is the work item; the Workflow instance and step attempt stay distinct.
+      executionId: workflowRunId,
+      workItemId: validationTestIds.validationRunId,
+      attempt: 2,
       error: { phase, classification: 'database_connection', code: '08006' },
     }]);
+    expect(failures[0]).not.toHaveProperty('actionId');
     expect(JSON.stringify(failures)).not.toMatch(/private|parameters|connection details/iu);
   });
 
