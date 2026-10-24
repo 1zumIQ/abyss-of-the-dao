@@ -18,7 +18,9 @@ import {
   type WorkshopPublisherDetailReadModelV1,
 } from '@/modules/identity/domain';
 import { HighRiskConfirmDialog } from '@/modules/shell/ui/HighRiskConfirmDialog';
-import { presentWorkshopMutationFailure, sendWorkshopMutation } from '@/modules/shell/ui/client-http';
+import { presentWorkshopMutationFailure, sendWorkshopMutation, workshopMutationFailureDetails } from '@/modules/shell/ui/client-http';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
+import type { WorkshopMutationFailureDetails } from '@/modules/shell/ui/client-http';
 
 import {
   buildPublisherAdministrationMutation,
@@ -137,6 +139,7 @@ function PublisherSecurityActionsForm({
   const [message, setMessage] = useState<Readonly<{
     kind: 'error' | 'success';
     text: string;
+    details?: WorkshopMutationFailureDetails | null;
   }> | null>(null);
 
   function prepare(event: React.FormEvent<HTMLFormElement>) {
@@ -208,7 +211,9 @@ function PublisherSecurityActionsForm({
           text: presentWorkshopMutationFailure(
             outcome.error,
             translateCopy("publishersecurityactionsform.theActionDidNotCompleteCheckTheReasonAnd"),
+            locale,
           ),
+          details: workshopMutationFailureDetails(outcome.error, 'administration_publisher'),
         });
         return;
     }
@@ -274,6 +279,7 @@ function PublisherSecurityActionsForm({
               {message.text}
             </p>
           ) : null}
+          {message?.details ? <FailureDetails {...message.details} /> : null}
         </div>
       </form>
       <HighRiskConfirmDialog

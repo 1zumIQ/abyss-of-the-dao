@@ -1,11 +1,13 @@
 'use client';
-import { useTranslations } from '@daoyuan/i18n/react';
+import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/administration/ui/messages';
 
 
 import { useState } from 'react';
+import { z } from 'zod';
 
-import { presentWorkshopMutationFailure } from '@/modules/shell/ui/client-http';
+import { presentWorkshopMutationFailure, WorkshopMutationError, workshopMutationFailureDetails } from '@/modules/shell/ui/client-http';
+import type { WorkshopMutationFailureDetails } from '@/modules/shell/ui/client-http';
 
 import { useAdministrationMutation } from './administration-mutation';
 import { canonicalizeAdministrationReason } from './commands';
@@ -37,6 +39,7 @@ export function useModerationReasonAction({
   }>;
 }>) {
   const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
   const mutation = useAdministrationMutation(onReadModelChanged);
   const { pending } = mutation;
   const [open, setOpen] = useState(false);
@@ -46,12 +49,20 @@ export function useModerationReasonAction({
     if (disabled && open) setOpen(false);
   }
   const [error, setError] = useState<string | null>(null);
+  // Only a rejected reason marks the field invalid; action failures keep their own facts.
+  const [reasonInvalid, setReasonInvalid] = useState(false);
+  const [errorDetails, setErrorDetails] = useState<WorkshopMutationFailureDetails | null>(null);
+  function showError(text: string | null, details: WorkshopMutationFailureDetails | null = null, invalid = false) {
+    setError(text);
+    setErrorDetails(details);
+    setReasonInvalid(invalid);
+  }
   const [notice, setNotice] = useState<ModerationActionNoticeState | null>(null);
 
   function changeOpen(next: boolean) {
     if (disabled || pending) return;
     setOpen(next);
-    setError(null);
+    showError(null);
     if (next) setNotice(null);
   }
 
@@ -60,7 +71,7 @@ export function useModerationReasonAction({
     if (disabled) return;
     const rawReason = new FormData(event.currentTarget).get('reason');
     if (typeof rawReason !== 'string') {
-      setError(translateCopy("packagemoderationaction.enterAReasonForThisAction"));
+      showError(translateCopy("packagemoderationaction.enterAReasonForThisAction"), null, true);
       return;
     }
 
@@ -68,11 +79,11 @@ export function useModerationReasonAction({
     try {
       reason = canonicalizeAdministrationReason(rawReason);
     } catch {
-      setError(copy.failed);
+      showError(copy.failed, null, true);
       return;
     }
 
-    setError(null);
+    showError(null);
     setNotice(null);
     const { intent, send } = request(reason);
     const outcome = await mutation.run(intent, send);
@@ -85,11 +96,18 @@ export function useModerationReasonAction({
         return;
       case 'reconciling':
         setOpen(false);
-        setError(null);
+        showError(null);
         setNotice({ message: outcome.message, tone: 'error' });
         return;
       case 'failed':
-        setError(presentWorkshopMutationFailure(outcome.error, copy.failed));
+        showError(
+          presentWorkshopMutationFailure(outcome.error, copy.failed, locale),
+          workshopMutationFailureDetails(outcome.error, 'administration_moderation'),
+          // The reason is this command's only input: a local command validation
+          // failure or a content rejection concerns it.
+          outcome.error instanceof z.ZodError || (outcome.error instanceof WorkshopMutationError && !outcome.error.outcomeUnknown
+            && (outcome.error.status === 413 || outcome.error.status === 415 || outcome.error.status === 422)),
+        );
         return;
     }
   }
@@ -97,9 +115,11 @@ export function useModerationReasonAction({
   return {
     changeOpen,
     error,
+    errorDetails,
     notice,
     open: !disabled && open,
     pending,
+    reasonInvalid,
     submit,
   };
 }

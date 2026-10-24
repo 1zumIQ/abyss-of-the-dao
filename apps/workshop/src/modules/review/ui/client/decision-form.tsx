@@ -29,6 +29,7 @@ import {
 import {
   presentWorkshopMutationFailure,
   sendWorkshopMutation,
+  workshopMutationFailureDetails,
   WorkshopMutationError,
 } from '@/modules/shell/ui/client-http';
 import {
@@ -65,7 +66,7 @@ function presentReviewDecisionFailure(error: unknown, locale: Locale = DEFAULT_L
         return translate(messages, locale, "presentreviewdecisionfailure.theFeedbackTargetOrLocationIsInvalidSoThe");
     }
   }
-  return presentWorkshopMutationFailure(error, translate(messages, locale, "presentreviewdecisionfailure.theReviewDecisionDidNotCompleteReloadAndRetry"));
+  return presentWorkshopMutationFailure(error, translate(messages, locale, "presentreviewdecisionfailure.theReviewDecisionDidNotCompleteReloadAndRetry"), locale);
 }
 
 export function ReviewDecisionForm({
@@ -279,7 +280,7 @@ export function ReviewDecisionForm({
           <p aria-live="polite" className="c-feedback-text">{message}</p>
         ) : null}
         {failure ? (
-          <FailureDetails failureId={failure.failureId} code={failure.code} operation="review_decision" />
+          <FailureDetails {...workshopMutationFailureDetails(failure, 'review_decision')} />
         ) : null}
         {state.status === 'committed' && state.projection === 'stale' ? (
           <div className="c-review-actions">
