@@ -68,6 +68,7 @@ function runId(value: string): string {
   if (!parsed.success) {
     throw new PublicationWorkflowBoundaryError(
       'Publication Workflow run identity is invalid',
+      { cause: parsed.error },
     );
   }
   return parsed.data;
@@ -76,7 +77,7 @@ function runId(value: string): string {
 type StepInputCodec<Data> = Readonly<{
   safeDecode: (persisted: unknown) =>
     | { success: true; data: Readonly<{ data: Data }> }
-    | { success: false };
+    | { success: false; error: unknown };
 }>;
 
 function decodeInput<Data>(
@@ -86,7 +87,8 @@ function decodeInput<Data>(
 ): Data {
   const parsed = codec.safeDecode(persisted);
   if (!parsed.success) {
-    throw new PublicationWorkflowBoundaryError(invalidMessage);
+    // The decoder issues name the rejected fields; the persisted value is not copied.
+    throw new PublicationWorkflowBoundaryError(invalidMessage, { cause: parsed.error });
   }
   return parsed.data.data;
 }

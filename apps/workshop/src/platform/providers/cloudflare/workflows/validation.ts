@@ -8,6 +8,7 @@ import {
 import { NonRetryableError } from 'cloudflare:workflows';
 import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
 
+import { validationExecutionWorkflowInputCodec } from '@/modules/validation/domain';
 import {
   runValidationWorkflow,
 } from '@/modules/validation/workflow/orchestration';
@@ -35,16 +36,39 @@ const RETRIES = Object.freeze({
   delay: (WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS + 1) * 1_000,
 });
 
+type WorkflowFailureIdentity = Readonly<{
+  executionId: string;
+  /** Validation run from the durable input; absent when that input is invalid. */
+  workItemId?: string;
+}>;
+
+function validationRunIdOf(payload: unknown): string | undefined {
+  const decoded = validationExecutionWorkflowInputCodec.safeDecode(payload);
+  return decoded.success ? decoded.data.data.validationRunId : undefined;
+}
+
+/**
+ * Workflows serializes a step's thrown error, so the run-level catch receives a
+ * different object than the step attempt reported. Name and message identify
+ * that same failure without hiding a later, distinct one.
+ */
+function stepFailureKey(error: unknown): string | null {
+  return error instanceof Error ? `${error.name}\u0000${error.message}` : null;
+}
+
 function reportFailure(
   error: unknown,
-  executionId: string,
+  identity: WorkflowFailureIdentity,
   attempt?: number,
+  level?: 'warning',
 ): void {
   reportWorkshopFailure(error, {
+    ...(level === undefined ? {} : { level }),
     boundary: 'workflow',
     subsystem: 'validation',
     operation: 'run_validation_workflow',
-    executionId,
+    executionId: identity.executionId,
+    ...(identity.workItemId === undefined ? {} : { workItemId: identity.workItemId }),
     ...(attempt === undefined ? {} : { attempt }),
   });
 }
@@ -53,12 +77,13 @@ async function runStep(
   step: WorkflowStep,
   name: string,
   input: unknown,
-  workflowRunId: string,
+  identity: WorkflowFailureIdentity,
   operation: typeof executeValidationRunOperation,
+  onTerminalReport: (error: unknown) => void,
 ) {
   return step.do(name, { retries: RETRIES }, async (context) => {
     try {
-      return await operation(input, workflowRunId);
+      return await operation(input, identity.executionId, context.attempt);
     } catch (error) {
       const stepError = error instanceof ValidationWorkflowBoundaryError
         ? Object.assign(new NonRetryableError(error.message), { cause: error })
@@ -71,7 +96,8 @@ async function runStep(
         )
       ) {
         // Expected execute contention can still recover in settle.
-        reportFailure(stepError, workflowRunId, context.attempt);
+        reportFailure(stepError, identity, context.attempt);
+        onTerminalReport(stepError);
       }
       throw stepError;
     }
@@ -87,28 +113,52 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
     step: WorkflowStep,
   ) {
     registerWorkshopObservability();
+    const workItemId = validationRunIdOf(event.payload);
+    const identity: WorkflowFailureIdentity = {
+      executionId: event.instanceId,
+      ...(workItemId === undefined ? {} : { workItemId }),
+    };
+    const reportedStepFailures = new Set<string>();
+    const onTerminalReport = (error: unknown) => {
+      const key = stepFailureKey(error);
+      if (key !== null) reportedStepFailures.add(key);
+    };
+    const wasReportedByStep = (error: unknown) => {
+      const key = stepFailureKey(error);
+      return key !== null && reportedStepFailures.has(key);
+    };
     try {
       return await runValidationWorkflow(event.payload, {
-        fatal(message): never {
-          throw new NonRetryableError(message);
+        fatal(message, cause): never {
+          throw Object.assign(
+            new NonRetryableError(message),
+            cause === undefined ? {} : { cause },
+          );
         },
         execute: (input) => runStep(
           step,
           'execute validation run',
           input,
-          event.instanceId,
+          identity,
           executeValidationRunOperation,
+          onTerminalReport,
         ),
         settle: (input) => runStep(
           step,
           'settle validation run',
           input,
-          event.instanceId,
+          identity,
           settleValidationRunOperation,
+          onTerminalReport,
         ),
       });
     } catch (error) {
-      reportFailure(error, event.instanceId);
+      reportFailure(
+        error,
+        identity,
+        undefined,
+        wasReportedByStep(error) ? 'warning' : undefined,
+      );
       throw error;
     }
   }
