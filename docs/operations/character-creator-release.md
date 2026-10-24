@@ -62,7 +62,7 @@ Updated: 2026-10-13.
   not unsaved, and the next save stops as a conflict instead of overwriting it.
   Every action failure shows its known chat or draft outcome and offers copyable
   English diagnostics (operation, stable reason, outcome, core version, build
-  identity and cause chain). The build identity is the bundle's content hash
+  identity and cause chain). The build identity is a content hash of the shipped Regex artifact
   (`build.id`, also printed by the build and written to `authoring-notes.md`)
   with its Workshop origin, so a report can be matched to the Regex artifact
   that produced it. They stay local: the creator has no remote error reporter.

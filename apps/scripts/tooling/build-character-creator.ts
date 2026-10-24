@@ -35,7 +35,7 @@ type BuildCharacterCreatorOptions = {
   includeDebug?: boolean;
 };
 export type CharacterCreatorBuildResult = {
-  /** Content hash of the compiled bundle, shown in the creator's copied diagnostics. */
+  /** Content hash of the shipped Regex artifact, shown in the creator's copied diagnostics. */
   buildId: string;
   regex: CharacterCreatorRegex;
   javascript: string;
@@ -208,15 +208,16 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
   const css = assets.map((asset) => typeof asset.source === 'string' ? asset.source : Buffer.from(asset.source).toString('utf8')).join('\n');
   if (!css.trim()) throw new Error('Character creator stylesheet was not emitted');
   if (!chunks[0].code.includes(BUILD_ID_PLACEHOLDER)) throw new Error('Character creator bundle lost its build identity');
-  // Hash the bundle with the placeholder in place, so the ID is reproducible from the same inputs.
-  const buildId = createHash('sha256').update(chunks[0].code).update('\0').update(css).digest('hex').slice(0, 16);
-  const javascript = chunks[0].code.replaceAll(BUILD_ID_PLACEHOLDER, buildId);
-  const html = createCharacterCreatorHtml(javascript, css, productionBoot());
-  const regex = characterCreatorRegexSchema.parse({
+  const regexFor = (bundle: string) => characterCreatorRegexSchema.parse({
     id: CHARACTER_CREATOR_REGEX_ID, scriptName: 'Reshape Your Fate · Workshop opening creator',
-    findRegex: '\\[重塑仙缘\\]', replaceString: `\`\`\`html\n${html}\n\`\`\``, trimStrings: [], placement: [2],
+    findRegex: '\\[重塑仙缘\\]', replaceString: `\`\`\`html\n${createCharacterCreatorHtml(bundle, css, productionBoot())}\n\`\`\``, trimStrings: [], placement: [2],
     disabled: false, markdownOnly: true, promptOnly: false, runOnEdit: true, substituteRegex: 0, minDepth: null, maxDepth: null,
   });
+  // Hash the complete shipped Regex (bundle, CSS, loader, boot and metadata) with the
+  // placeholder in place, so the ID changes with any shipped byte and is reproducible.
+  const buildId = createHash('sha256').update(JSON.stringify(regexFor(chunks[0].code))).digest('hex').slice(0, 16);
+  const javascript = chunks[0].code.replaceAll(BUILD_ID_PLACEHOLDER, buildId);
+  const regex = regexFor(javascript);
   const regexPath = path.join(outputDirectory, 'character-creator.regex.json');
   const guidancePath = path.join(outputDirectory, 'authoring-notes.md');
   const includeDebug = options.includeDebug !== false;
