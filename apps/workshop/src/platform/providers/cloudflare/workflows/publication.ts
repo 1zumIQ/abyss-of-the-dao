@@ -12,6 +12,7 @@ import {
   runReleasePublicationWorkflow,
 } from '@/modules/publication/workflow/orchestration';
 import {
+  publicationWorkflowInputCodec,
   publicationWorkflowPublishRegistryStepOutputCodec,
   publicationWorkflowSealRegistryStepOutputCodec,
 } from '@/modules/publication/domain';
@@ -67,19 +68,43 @@ const RETRIES = Object.freeze({
   ),
 });
 
+type WorkflowFailureIdentity = Readonly<{
+  executionId: string;
+  /** Release publication from the durable input; absent when that input is invalid. */
+  workItemId?: string;
+}>;
+
+function releasePublicationIdOf(payload: unknown): string | undefined {
+  const decoded = publicationWorkflowInputCodec.safeDecode(payload);
+  return decoded.success ? decoded.data.data.releasePublicationId : undefined;
+}
+
+/**
+ * Workflows serializes a step's thrown error, so the run-level catch receives a
+ * different object than the step attempt reported. Name and message identify
+ * that same failure without hiding a later, distinct one.
+ */
+function stepFailureKey(error: unknown): string | null {
+  return error instanceof Error ? `${error.name}\u0000${error.message}` : null;
+}
+
 function reportFailure(
   error: unknown,
-  executionId: string,
+  identity: WorkflowFailureIdentity,
   attempt?: number,
+  alreadyReported = false,
 ): void {
   reportWorkshopFailure(error, {
     // A classified terminal outcome's original exception was already reported
     // at error level by the step attempt that observed it.
-    ...(error instanceof PublicationWorkflowTerminalError ? { level: 'warning' as const } : {}),
+    ...(alreadyReported || error instanceof PublicationWorkflowTerminalError
+      ? { level: 'warning' as const }
+      : {}),
     boundary: 'workflow',
     subsystem: 'publication',
     operation: 'run_publication_workflow',
-    executionId,
+    executionId: identity.executionId,
+    ...(identity.workItemId === undefined ? {} : { workItemId: identity.workItemId }),
     ...(attempt === undefined ? {} : { attempt }),
     errorProjection: projectPublicationWorkflowError(error),
   });
@@ -89,13 +114,14 @@ function runStep(
   step: WorkflowStep,
   name: string,
   persisted: unknown,
-  workflowRunId: string,
+  identity: WorkflowFailureIdentity,
   operation: PublicationOperation,
+  onTerminalReport: (error: unknown) => void,
 ) {
   return step.do(name, { retries: RETRIES }, async (context) => {
     try {
       return await operation(persisted, {
-        workflowRunId,
+        workflowRunId: identity.executionId,
         attempt: context.attempt,
       });
     } catch (error) {
@@ -104,7 +130,8 @@ function runStep(
         : error;
       if (stepError instanceof NonRetryableError || context.attempt > RETRIES.limit) {
         // Capture the thrown object with owner context before the SDK's step hook.
-        reportFailure(stepError, workflowRunId, context.attempt);
+        reportFailure(stepError, identity, context.attempt);
+        onTerminalReport(stepError);
       }
       throw stepError;
     }
@@ -120,16 +147,33 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
     step: WorkflowStep,
   ) {
     registerWorkshopObservability();
+    const workItemId = releasePublicationIdOf(event.payload);
+    const identity: WorkflowFailureIdentity = {
+      executionId: event.instanceId,
+      ...(workItemId === undefined ? {} : { workItemId }),
+    };
+    const reportedStepFailures = new Set<string>();
+    const onTerminalReport = (error: unknown) => {
+      const key = stepFailureKey(error);
+      if (key !== null) reportedStepFailures.add(key);
+    };
+    const wasReportedByStep = (error: unknown) => {
+      const key = stepFailureKey(error);
+      return key !== null && reportedStepFailures.has(key);
+    };
     const run = (
       name: string,
       input: unknown,
       operation: PublicationOperation,
-    ) => runStep(step, name, input, event.instanceId, operation);
+    ) => runStep(step, name, input, identity, operation, onTerminalReport);
 
     try {
       return await runReleasePublicationWorkflow(event.payload, {
-        fatal(message): never {
-          throw new NonRetryableError(message);
+        fatal(message, cause): never {
+          throw Object.assign(
+            new NonRetryableError(message),
+            cause === undefined ? {} : { cause },
+          );
         },
         registerAttempt: (input) => run(
           'register publication attempt',
@@ -198,7 +242,8 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
                 return null;
               } catch (error) {
                 if (context.attempt > RETRIES.limit) {
-                  reportFailure(error, event.instanceId, context.attempt);
+                  reportFailure(error, identity, context.attempt);
+                  onTerminalReport(error);
                 }
                 throw error;
               }
@@ -207,7 +252,12 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
         },
       });
     } catch (error) {
-      reportFailure(error, event.instanceId);
+      reportFailure(
+        error,
+        identity,
+        undefined,
+        wasReportedByStep(error),
+      );
       throw error;
     }
   }
