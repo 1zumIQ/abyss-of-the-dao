@@ -81,7 +81,14 @@ import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
 } from '#test/pglite-database';
-import { inLoggedTransaction, type QueryLogEntry } from '#test/query-log';
+import {
+  completeCleanupItemRowsRead,
+  inLoggedTransaction,
+  inRowCountedTransaction,
+  type QueryLogEntry,
+  type ReturnedRowsEntry,
+} from '#test/query-log';
+import { deleteWorkshopUnpublishedPackage } from '@/modules/authoring/server/package-mutations';
 import {
   createWorkshopWorkflowDispatchService,
   createDrizzleWorkshopWorkflowDispatchPersistence,
@@ -90,6 +97,8 @@ import {
 } from '@/platform/workflow-dispatch';
 
 import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
+import { createDrizzleWorkshopPublicationCleanupPersistence } from './drizzle-cleanup-persistence';
+import { PUBLICATION_CLEANUP_INCOMPLETE_FAILURE } from './cleanup-service';
 import { decodePersistedPublicationBuild, publicationCanonicalIdentity } from './canonical';
 import type { SealPublicationBuildRecord } from './persistence';
 import {
@@ -1911,6 +1920,129 @@ describe('Drizzle Workshop publication runtime', () => {
 
     await insertRows(rows);
     await expect(readSealedInventoryCounts()).resolves.toMatchObject({ objects: 101 });
+  });
+
+  it('cleans a failed 100-image first publication through its package-deletion handoff', async () => {
+    const record = withMaximumAssetInventory(
+      await captureZeroImageSealRecord('publication-integration-cleanup-handoff'),
+    );
+    await seedMaximumInventoryAssetIdentities();
+    await expect(inTransaction((transaction) => (
+      createDrizzleWorkshopPublicationPersistence().sealBuild(transaction, record)
+    ))).resolves.toMatchObject({ ok: true });
+    await createStepService().recordExecutionFailure({
+      address: record.fence,
+      failure: {
+        code: 'PUBLICATION_TEST_FAILURE',
+        classification: 'infrastructure',
+        retryable: true,
+        safeMessage: 'Publication integration failure before any object was written',
+      },
+    });
+
+    let generatedIdSeed = 0x7000;
+    const nextId = () => publicationFixtureUuid(generatedIdSeed++);
+    const deleted = await inTransaction((transaction) => deleteWorkshopUnpublishedPackage(
+      actor,
+      transaction,
+      { schemaVersion: 1, data: { packageRecordId: ids.packageRecord } },
+      { generateId: nextId, generateCleanupRecordId: nextId },
+    ));
+    const [cleanupBatchId] = deleted.response.cleanupBatchIds ?? [];
+    if (!cleanupBatchId) throw new Error('Expected a publication cleanup handoff');
+    await expect(testDatabase.database.query(`
+      select count(*)::int items,
+        count(*) filter (where kind = 'asset')::int assets,
+        count(*) filter (where kind = 'artifact')::int artifacts
+      from workshop_blob_cleanup_items where cleanup_batch_id = $1
+    `, [cleanupBatchId])).resolves.toMatchObject({
+      rows: [{ items: 101, assets: 100, artifacts: 1 }],
+    });
+
+    const cleanup = createDrizzleWorkshopPublicationCleanupPersistence();
+    const readCounters = async () => (await testDatabase.database.query<{
+      status: string;
+      deleted_item_count: number;
+      deleted_items: number;
+    }>(`
+      select batch.status, batch.deleted_item_count,
+        (select count(*)::int from workshop_blob_cleanup_items item
+          where item.cleanup_batch_id = batch.cleanup_batch_id
+            and item.status = 'deleted') deleted_items
+      from workshop_blob_cleanup_batches batch
+      where batch.cleanup_batch_id = $1
+    `, [cleanupBatchId])).rows[0];
+    let clock = Date.now() + 60_000;
+    const tick = () => new Date(clock += 1_000).toISOString();
+    const readPerClaim: number[] = [];
+    let deletedCount = 0;
+    for (;;) {
+      const claimedAt = tick();
+      const statements: ReturnedRowsEntry[] = [];
+      const claim = await inRowCountedTransaction(testDatabase.database, statements, (transaction) => (
+        cleanup.claimBatch(transaction, {
+          cleanupBatchId,
+          environment: 'preview',
+          maxItemsPerBatch: 4,
+          maxWorkflowRunsPerBatch: 4,
+          claimedAt,
+          staleBefore: new Date(Date.parse(claimedAt) - 5 * 60_000).toISOString(),
+        })
+      ));
+      if (claim.kind === 'waiting') {
+        await expect(inTransaction((transaction) => cleanup.recordWorkflowRunsTerminal(transaction, {
+          cleanupBatchId,
+          claimUpdatedAt: claim.claimUpdatedAt,
+          workflowRunIds: claim.workflowRuns.map(({ workflowRunId }) => workflowRunId),
+          terminalAt: tick(),
+        }))).resolves.toBe(true);
+        continue;
+      }
+      if (claim.kind !== 'cleanup') throw new Error(`Unexpected cleanup claim ${claim.kind}`);
+      readPerClaim.push(completeCleanupItemRowsRead(statements));
+      expect(claim.items.map(({ ordinal }) => ordinal)).toEqual(
+        Array.from({ length: Math.min(4, 101 - deletedCount) }, (_, index) => deletedCount + index),
+      );
+      for (const item of claim.items) {
+        expect(item.object.kind).toBe(item.ordinal === 100 ? 'artifact' : 'asset');
+        await expect(inTransaction((transaction) => cleanup.recordItemDeleted(transaction, {
+          cleanupBatchId,
+          cleanupItemId: item.cleanupItemId,
+          claimUpdatedAt: claim.claimUpdatedAt,
+          expectedAttemptCount: item.attemptCount,
+          deletedAt: tick(),
+        }))).resolves.toBe(true);
+        deletedCount += 1;
+        await expect(readCounters()).resolves.toEqual({
+          status: 'running',
+          deleted_item_count: deletedCount,
+          deleted_items: deletedCount,
+        });
+      }
+      if (!claim.hasMoreItems) {
+        await expect(inTransaction((transaction) => cleanup.completeBatch(transaction, {
+          cleanupBatchId,
+          claimUpdatedAt: claim.claimUpdatedAt,
+          completedAt: tick(),
+        }))).resolves.toBe('completed');
+        break;
+      }
+      await expect(inTransaction((transaction) => cleanup.recordBatchFailure(transaction, {
+        cleanupBatchId,
+        claimUpdatedAt: claim.claimUpdatedAt,
+        failure: PUBLICATION_CLEANUP_INCOMPLETE_FAILURE,
+        failedAt: tick(),
+      }))).resolves.toBe(true);
+    }
+
+    expect(readPerClaim).toHaveLength(26);
+    expect(readPerClaim.every((rows) => rows <= 4)).toBe(true);
+    expect(readPerClaim.reduce((total, rows) => total + rows, 0)).toBe(101);
+    await expect(readCounters()).resolves.toEqual({
+      status: 'succeeded',
+      deleted_item_count: 101,
+      deleted_items: 101,
+    });
   });
 
   it('continues to reject corrupted frozen Submission content', async () => {
