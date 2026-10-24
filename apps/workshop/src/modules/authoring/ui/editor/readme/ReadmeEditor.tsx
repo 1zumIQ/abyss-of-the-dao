@@ -7,7 +7,7 @@ import { FeedbackHint } from '@daoyuan/ui/feedback';
 
 import { Button } from '@daoyuan/ui/button';
 import dynamic from 'next/dynamic';
-import { addTransitionType, startTransition, useEffect, useMemo, useRef, useState, ViewTransition } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   WORKSHOP_EDITOR_README_MAX_BYTES,
@@ -97,6 +97,7 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
   });
   const editorRef = useRef<TextCodeEditorHandle>(null);
   const insertMenuRef = useRef<HTMLDetailsElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<MarkdownView>('source');
   const [appliedTextPosition, setAppliedTextPosition] = useState<string | null>(null);
   const readme = controller.snapshot.value;
@@ -114,6 +115,18 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
     });
     return () => window.cancelAnimationFrame(frame);
   }, [textPosition, textPositionKey]);
+  useEffect(() => {
+    const content = contentRef.current;
+    const motionPreference = window.matchMedia('(prefers-reduced-motion: no-preference)');
+    const cancelMotion = () => {
+      for (const animation of content?.getAnimations() ?? []) animation.cancel();
+    };
+    motionPreference.addEventListener('change', cancelMotion);
+    return () => {
+      motionPreference.removeEventListener('change', cancelMotion);
+      cancelMotion();
+    };
+  }, []);
 
   function insertAsset(asset: WorkshopAuthoringAssetDescriptorV1) {
     if (!editable) return;
@@ -174,9 +187,15 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
           value={activeView}
           views={README_VIEWS}
           onChange={(nextView) => {
-            startTransition(() => {
-              addTransitionType('readme-view');
-              setView(nextView);
+            setView(nextView);
+            const content = contentRef.current;
+            if (!content || nextView === activeView) return;
+            for (const animation of content.getAnimations()) animation.cancel();
+            if (!window.matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
+            // Animate live content so rapid tab clicks keep reaching the toolbar.
+            content.animate({ opacity: [0, 1] }, {
+              duration: 180,
+              easing: getComputedStyle(content).getPropertyValue('--ease-standard').trim(),
             });
           }}
         />
@@ -217,14 +236,14 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
         <span className="c-readme__bytes" data-over={bytes > WORKSHOP_EDITOR_README_MAX_BYTES || undefined}>
           {bytes.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')} / {WORKSHOP_EDITOR_README_MAX_BYTES.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')} {translateCopy("basicinformationform.bytes")}</span>
       </div>
-      <ViewTransition default="none" update={{ 'readme-view': 'readme-view', default: 'none' }}>
+      <div className="c-readme__content" ref={contentRef}>
         {activeView === 'split' ? (
           <div className="c-readme__split">
             {sourceEditor}
             {previewPane}
           </div>
         ) : activeView === 'preview' ? previewPane : sourceEditor}
-      </ViewTransition>
+      </div>
       {readmeIssues.length > 0 ? (
         <FieldIssueList id="readme-field-issues" issues={readmeIssues} />
       ) : null}
