@@ -2,7 +2,7 @@
 
 ## Host completion
 
-JS-Slash-Runner `saveSettings()` is `() => Promise<void>`. Successful completion does not return a boolean sentinel and does not prove persistence. After `rebindCharWorldbooks`, await it, then use the existing bounded `/api/settings/get` target decoder and exact comparison as durable confirmation. Rejection, malformed/oversized data, missing/duplicate targets and mismatch fail closed. All host writers with durable guarantees rely on their actual event/API readbacks.
+JS-Slash-Runner `saveSettings()` is `() => Promise<void>`. Successful completion does not return a boolean sentinel and does not prove persistence. After `rebindCharWorldbooks`, await it, then use the existing bounded `/api/settings/get` target decoder and exact comparison as durable confirmation. Rejection, malformed/oversized data, missing/duplicate targets and mismatch fail closed. Native saveSettings can defer or swallow a failed save, so a decodable readback without the target reports the existing host v7 `readback-mismatch` reason; `settings-response-invalid` stays limited to undecodable settings structure. All host writers with durable guarantees rely on their actual event/API readbacks.
 
 ## Failure presentation
 
