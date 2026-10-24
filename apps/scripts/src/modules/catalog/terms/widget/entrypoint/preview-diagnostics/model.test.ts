@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  describePreviewDiagnosticError,
   concludePreviewDiagnostics,
   createPreviewDiagnosticsState,
   formatPreviewDiagnosticsReport,
@@ -69,6 +70,15 @@ describe('preview diagnostics model', () => {
       severity: 'error',
       message: 'loader failed: Failed to load module',
     });
+  });
+
+  it('keeps a bounded cause chain beside a wrapped error message', () => {
+    const root = new TypeError('Failed to fetch');
+    const wrapped = new Error('Failed to fetch DaoYuan term index: https://example.test/terms.json', { cause: root });
+    expect(describePreviewDiagnosticError(wrapped)).toBe(
+      'Failed to fetch DaoYuan term index: https://example.test/terms.json ← caused by TypeError: Failed to fetch',
+    );
+    expect(describePreviewDiagnosticError('plain')).toBe('plain');
   });
 
   it('reports native index timeout support', () => {
