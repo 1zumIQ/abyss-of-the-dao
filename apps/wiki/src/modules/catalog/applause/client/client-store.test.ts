@@ -692,6 +692,47 @@ describe('ApplauseStore', () => {
     ]);
   });
 
+  it('reports held long-press applause a lost write discards', async () => {
+    const env = new FakeClientEnvironment();
+    const [sent, held] = ACTIVE_APPLAUSE_CHARACTERS;
+    let failPost: (() => void) | undefined;
+    env.fetchMock.mockImplementation(async (input, init) => {
+      if (isQuotaRequest(input)) return quotaResponseForRequest(input, env.wall, 200);
+      if (init?.method === 'POST') {
+        return new Promise<Response>((_resolve, reject) => {
+          failPost = () => reject(new TypeError('Failed to fetch'));
+        });
+      }
+      return jsonResponse(weeklyBody());
+    });
+    const store = authenticatedStore(env.value);
+    await store.ensureWeeklyRanking();
+    const failures: unknown[] = [];
+    store.subscribeActionFailures((failure) => failures.push(failure));
+
+    store.applaud(sent.characterId);
+    await env.advance(1000);
+    expect(failPost).toBeDefined();
+    // The first write is outstanding, so the long press holds its applause.
+    const session = store.beginLongPress(held.characterId, false);
+    if (!session) throw new Error('Expected a long-press session');
+    store.addLongPress(session.id, 5);
+    failPost!();
+    await env.flush();
+
+    expect(failures).toEqual([
+      expect.objectContaining({
+        messageKey: 'applauseUnconfirmed',
+        writes: [{ characterId: sent.characterId, sequence: 1 }],
+      }),
+      expect.objectContaining({
+        messageKey: 'applauseFailed',
+        writes: [{ characterId: held.characterId, sequence: 2 }],
+      }),
+    ]);
+    expect(store.getCharacterSnapshot(held.characterId).optimisticDelta).toBe(0);
+  });
+
   it('reports applause a rejection discards before it was sent', async () => {
     const env = new FakeClientEnvironment();
     const [sent, waiting] = ACTIVE_APPLAUSE_CHARACTERS;
