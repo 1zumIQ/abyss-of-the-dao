@@ -843,7 +843,7 @@ export class WorkshopTavernController {
           diagnostic: failureDiagnostic,
           evidence: wireFailureEvidence({
             ledger: capturedLedgerEvidence(prepared.capture),
-            persistence: applyPersistenceEvidence(writes),
+            persistence: applyPersistenceEvidence(writes, false),
           }),
         };
         this.#outcomes.set(message.actionId, outcome);
@@ -872,7 +872,7 @@ export class WorkshopTavernController {
           diagnostic,
           evidence: wireFailureEvidence({
             ledger: capturedLedgerEvidence(prepared.capture),
-            persistence: applyPersistenceEvidence(writes),
+            persistence: applyPersistenceEvidence(writes, false),
           }),
         };
         this.#outcomes.set(message.actionId, outcome);
@@ -1013,7 +1013,7 @@ export class WorkshopTavernController {
         false,
       );
       const ledger = capturedLedgerEvidence(prepared.capture);
-      const persistence = applyPersistenceEvidence(writes);
+      const persistence = applyPersistenceEvidence(writes, finalVerificationReached);
       const verification = applyVerificationEvidence(error, finalVerificationReached, finalCaptureFailed);
       if (!conflict) {
         reportWorkshopTavernFailure('prepared apply', error, message.actionId, {
