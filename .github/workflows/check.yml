@@ -6,6 +6,12 @@ name: Check
 on:
   pull_request:
     branches: [dev-cf]
+    # GitHub reports retargeting a pull request to dev-cf, such as a stacked
+    # one whose base merged, only as `edited`. Title and description edits
+    # rerun the check too. Don't limit `edited` to base changes with a job
+    # condition: that run would still cancel the one in progress, and its
+    # skipped `pnpm check` result could replace a failed one.
+    types: [opened, synchronize, reopened, edited]
   workflow_dispatch:
 
 permissions:
