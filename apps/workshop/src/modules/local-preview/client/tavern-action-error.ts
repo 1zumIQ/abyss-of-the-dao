@@ -140,6 +140,7 @@ const tavernActionMessages = defineMessages({
     'diagnosticPackage': ', extension: {packageId}',
     'diagnosticEntry': ', extension: {packageId}, entry: {entryId}',
     'completion.partialConfirmed': 'Writing stopped partway: {confirmed} of {submitted} writes were confirmed, and the failed write ({target}) was not applied. Tavern now holds a partial change; read the current character again and preview it before applying.',
+    'completion.partialStopped': 'Writing stopped partway: all {confirmed} submitted writes were confirmed, but the remaining writes were never submitted. Tavern now holds a partial change; read the current character again and preview it before applying.',
     'completion.partialUnknown': 'Writing stopped partway: {confirmed} of {submitted} writes were confirmed, but whether the last write ({target}) took effect is unknown. Reopen Workshop and read the current character to verify the result before applying again.',
     'completion.unknown': 'The result of the write ({target}) was lost, so whether it took effect is unknown. Reopen Workshop and read the current character to verify the result before applying again.',
     'writeTarget.character-regexes': 'character Regexes',
@@ -268,6 +269,7 @@ const tavernActionMessages = defineMessages({
     'diagnosticPackage': '，扩展：{packageId}',
     'diagnosticEntry': '，扩展：{packageId}，条目：{entryId}',
     'completion.partialConfirmed': '写入中途停止：{submitted} 次写入中已确认 {confirmed} 次，失败的写入（{target}）未生效。酒馆现处于部分修改状态；请重新读取当前角色并预览后再应用。',
+    'completion.partialStopped': '写入中途停止：已确认 {confirmed} 次写入，其余写入未提交。酒馆现处于部分修改状态；请重新读取当前角色并预览后再应用。',
     'completion.partialUnknown': '写入中途停止：{submitted} 次写入中已确认 {confirmed} 次，但最后一次写入（{target}）是否生效未知。请重新打开工坊并读取当前角色，确认结果后再重新应用。',
     'completion.unknown': '写入（{target}）的结果已丢失，无法确定是否生效。请重新打开工坊并读取当前角色，确认结果后再重新应用。',
     'writeTarget.character-regexes': '角色 Regex',
@@ -327,7 +329,11 @@ function formatApplyCompletion(
     target: text(`writeTarget.${failed.target}`),
   };
   switch (persistence.completion) {
-    case 'partial-confirmed': return text('completion.partialConfirmed', parameters);
+    case 'partial-confirmed':
+      // Every submitted write was confirmed; the rest were never submitted.
+      return failed.outcome === 'confirmed'
+        ? text('completion.partialStopped', parameters)
+        : text('completion.partialConfirmed', parameters);
     case 'partial-unknown': return text('completion.partialUnknown', parameters);
     case 'unknown': return text('completion.unknown', parameters);
   }

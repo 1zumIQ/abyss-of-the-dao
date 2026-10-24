@@ -116,16 +116,23 @@ export type ApplyWriteRecord = Readonly<{
   elapsedMs: number;
 }>;
 
-/** Console/Sentry-only summary of the state an apply left behind. */
-export function applyPersistenceEvidence(writes: readonly ApplyWriteRecord[]) {
+/**
+ * Summary of the state an apply left behind. `confirmed` needs every planned
+ * write submitted (`writeSetComplete`): an apply that stopped after confirmed
+ * writes, before the rest were submitted, is a known partial change.
+ */
+export function applyPersistenceEvidence(
+  writes: readonly ApplyWriteRecord[],
+  writeSetComplete: boolean,
+) {
   const confirmed = writes.filter(({ outcome }) => outcome === 'confirmed').length;
   const last = writes.at(-1);
   const completion = last === undefined || (confirmed === 0 && last.outcome !== 'unknown')
     ? 'not-submitted'
-    : confirmed === writes.length
-      ? 'confirmed'
-      : last.outcome === 'unknown'
-        ? confirmed === 0 ? 'unknown' : 'partial-unknown'
+    : last.outcome === 'unknown'
+      ? confirmed === 0 ? 'unknown' : 'partial-unknown'
+      : confirmed === writes.length && writeSetComplete
+        ? 'confirmed'
         : 'partial-confirmed';
   return { completion, writes };
 }

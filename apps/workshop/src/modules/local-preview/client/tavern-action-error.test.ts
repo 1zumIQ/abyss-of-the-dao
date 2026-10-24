@@ -212,6 +212,29 @@ describe('Tavern write completion from host v8 evidence', () => {
     expect(message).not.toMatch(/unknown/i);
   });
 
+  it('reports confirmed writes that stopped before the rest were submitted as partial', () => {
+    const stopped = failure('partial-confirmed', [write('character-regexes', 'confirmed')]);
+    expect(workshopTavernStateOutcome(stopped)).toBe('partially-written');
+    const message = presentWorkshopTavernActionError('apply', stopped);
+    expect(message).toContain('all 1 submitted writes were confirmed, but the remaining writes were never submitted');
+    expect(message).not.toMatch(/failed write|unknown/i);
+    expect(presentWorkshopTavernActionError('apply', stopped, 'zh')).toContain('其余写入未提交');
+  });
+
+  it('never treats a write set that stopped before final verification as complete', () => {
+    const stopped = new WorkshopTavernBridgeActionError('partial-apply', true, { stage: 'apply-write' }, undefined, {
+      persistence: {
+        status: 'recorded',
+        completion: 'confirmed',
+        confirmedWriteCount: 1,
+        writes: [write('character-regexes', 'confirmed')],
+        omittedWriteCount: 0,
+      },
+      verification: { status: 'not-reached' },
+    });
+    expect(workshopTavernStateOutcome(stopped)).toBe('possibly-partial');
+  });
+
   it('never presents an unknown completion as safe to retry', () => {
     expect(workshopTavernStateOutcome(partialUnknown)).toBe('possibly-partial');
     expect(workshopTavernStateOutcome(unknown)).toBe('unknown');

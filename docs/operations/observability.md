@@ -274,7 +274,9 @@ Ledger that was never obtained is not reported as an empty installation. Apply
 reports list each write with `confirmed`, `not-submitted`,
 `conflict-not-applied` or `unknown`, plus a completion of `not-submitted`,
 `confirmed`, `partial-confirmed`, `partial-unknown` or `unknown`; a timeout or
-lost response after submission is `unknown`, never "not written". Final
+lost response after submission is `unknown`, never "not written". `confirmed`
+needs every planned write submitted; confirmed writes followed by a stop before
+the rest (for example a session close) are `partial-confirmed`. Final
 verification is `not-reached`, `unreadable`, `mismatch`, `uncomparable` or
 `session-invalidated`, with the readback slot when one was compared. Readback
 differences of two strings also give the first differing UTF-16 index, so equal
