@@ -5,11 +5,16 @@ import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
 
 import { useEffect, useState } from 'react';
 import { useToast } from '@daoyuan/ui/toast';
-import { CopyErrorButton } from '@/modules/shell/ui/CopyErrorButton';
+import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
+import {
+  formatWorkshopLocalPreviewFailureDetails,
+  type WorkshopLocalPreviewFailureDetails,
+} from '@/modules/local-preview/client/tavern-diagnostics';
 
 import type {
   WorkshopPreviewContextValue,
 } from './WorkshopPreviewProvider';
+import { workshopPreviewUiFailureDetails } from './failure-details';
 import { presentWorkshopPreviewUiMessage } from './failure-messages';
 
 export type WorkshopPreviewFailureNoticesProps = Pick<
@@ -18,6 +23,14 @@ export type WorkshopPreviewFailureNoticesProps = Pick<
 >;
 
 const PREVIEW_FAILURE_TOAST_ID = 'workshop-preview-failure';
+
+/** Copies the same reason, subject and evidence the failure was decided on. */
+export function LocalPreviewCopyFailureButton({ failure }: Readonly<{
+  failure: WorkshopLocalPreviewFailureDetails | readonly WorkshopLocalPreviewFailureDetails[];
+}>) {
+  const failures = 'length' in failure ? failure : [failure];
+  return <CopyDiagnosticsButton report={formatWorkshopLocalPreviewFailureDetails(failures)} />;
+}
 
 export function WorkshopPreviewFailureNotices({
   actionError,
@@ -50,12 +63,9 @@ export function WorkshopPreviewFailureNotices({
       description: errors
         .map((error) => presentWorkshopPreviewUiMessage(error.message, locale))
         .join(locale === 'zh' ? '；' : ' '),
-      actions: <CopyErrorButton failure={errors.map((error) => ({
-        failureId: error.failureId,
-        code: error.diagnosticCode ?? error.code,
-        stage: error.stage,
-        profileViolation: error.profileViolation ?? null,
-      }))} />,
+      actions: <LocalPreviewCopyFailureButton failure={errors.map((error) => (
+        workshopPreviewUiFailureDetails(error)
+      ))} />,
       tone: 'warning',
       persistent: true,
       onDismiss: () => setDismissed([registryError, actionError]),
