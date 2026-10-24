@@ -19,8 +19,10 @@ import { workshopDataInvalidations } from '@/modules/client-data';
 import {
   presentWorkshopMutationFailure,
   sendWorkshopMutation,
+  workshopMutationFailureDetails,
   WorkshopMutationError,
 } from '@/modules/shell/ui/client-http';
+import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 import {
   HighRiskConfirmDialog,
 } from '@/modules/shell/ui/HighRiskConfirmDialog';
@@ -95,6 +97,7 @@ export function PublicationRetry({
         : presentWorkshopMutationFailure(
             state.error,
             translateCopy("publicationretry.publicationRetryWasNotRegisteredRefreshTheStateAnd"),
+            locale,
           );
     }
     if (state.status !== 'committed') return null;
@@ -110,6 +113,7 @@ export function PublicationRetry({
   }
 
   const message = presentMessage();
+  const failure = state.status === 'failed' ? workshopMutationFailureDetails(state.error, 'publication_retry') : null;
 
   return (
     <>
@@ -129,6 +133,7 @@ export function PublicationRetry({
           {pending ? translateCopy("publicationretry.registeringRetry") : committed ? translateCopy("publicationretry.publicationRetryRegistered") : translateCopy("publicationretry.retryPublication")}
         </Button>
         {message ? <p aria-live="polite" className="c-feedback-text">{message}</p> : null}
+        {failure ? <FailureDetails {...failure} /> : null}
         {state.status === 'committed' && state.projection === 'stale' ? (
           <RefreshActionButton
             label={translateCopy("publicationretry.reloadPublicationStatus")}

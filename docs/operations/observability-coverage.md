@@ -13,7 +13,7 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 | Workflow | Entry → owner | Stages (span / phase) | Terminal records | Remaining gaps |
 | --- | --- | --- | --- | --- |
 | Session, identity | Route Handlers → `modules/identity` | `profile_prepare`, session phases, `database_close` | `subsystem: identity/session`, `X-Workshop-Failure-Id` | — |
-| Authoring reads/mutations | `api/authoring/_lib` → `modules/authoring` | `request_decode`, `draft_read`, `draft_projection`, `draft_persistence` | `subsystem: authoring`, HTTP status/code | Per-section mutation internals share one phase |
+| Authoring reads/mutations | `api/authoring/_lib` → `modules/authoring` | `request_decode`, `draft_read`, `draft_projection`, `draft_persistence`; inside a Draft update: `draft_materialize`, `draft_prepare`, `draft_lock`, `draft_proposal`, `draft_write`, `draft_slice_write`, `draft_identity_write`, `draft_quota_write`, `draft_after_write` | `subsystem: authoring`, HTTP status/code; a rejected Draft comparison adds its fixed `reason` and integer operands as `counters`, with hashes on the exception's `check` | Returned rejections carry a check rather than a phase; package create/delete and next-version paths keep their existing phases |
 | Validation request | `api/validation` → `modules/validation` | `validation_admission`, `validation_snapshot`, `catalog_snapshot`, `workflow_dispatch`, submission phases | `subsystem: validation` | — |
 | Workflow dispatch | Publication/Validation → `workflow-dispatch/service` | `provider_start`, `decode_provider_result` in failure projection | `dispatch_workflow`, original exception, action/work item IDs and dispatch attempt, `outcome: unknown` (the instance may exist); retryable warning / terminal error. A failed fast-path dispatch after a committed validation request is an `outcome: committed` warning with the run ID | — |
 | Validation Workflow | `WorkshopValidationWorkflow.run` | Workflows are not natively traced; step code inherits phases | `run_validation_workflow` + `executionId`, `workItemId`, step `attempt`; `retry_*_validation` and `execute_/settle_validation` warnings with the same three IDs; an invalid durable payload keeps its decoder issues as `cause`. The run-level record of a failure its step attempt already reported is a warning | Workflow instance status and replay counts stay in the Workflows platform |
@@ -28,6 +28,7 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 | Notification administration | `api/admin/notifications` → `modules/notifications` → Wiki DO RPC | Native cross-script RPC spans | `notifications_<op>`, classification/flags, original RPC exception as `cause`, `X-Workshop-Failure-Id` | — |
 | Readiness | `api/readyz/*` | probe phases | `boundary: readiness` | — |
 | Unhandled render/route errors | vinext `onRequestError` | — | `handle_next_request` + Sentry exception | — |
+| Browser mutation actions (administration, review decision, publication retry) | `sendWorkshopMutation` → action UI | Failure stage (`not-sent`, `transport`, `response`, `rejected`, `result`) | Localized en/zh copy keeps unknown outcomes unconfirmed; copyable diagnostics carry `X-Workshop-Failure-Id`, code, HTTP status and outcome (`rejected`, `not_sent`, `unconfirmed`); transport/5xx/unknown outcomes reuse the consented browser reporter | Authoring, notification and Local Preview actions keep their own presenters |
 
 ## Wiki (Worker `daoyuan-wiki[-preview]`)
 
@@ -83,6 +84,11 @@ Workers Logs (Query Builder or `wrangler`):
   group by `operation`, `phase`, `retryable`, `overloaded`, `exception.message`.
   Filter `accountKey` and compare with that inbox's `$workers.durableObjectId`
   invocations.
+- R2 failures: use the actionable view in
+  [expected Response Store misses](./observability.md#expected-response-store-misses-in-r2-spans).
+  It excludes only `r2_get` spans with entrypoint `ResponseStoreBinding`, code `10007`
+  and a `runtime-cache/` key. Count those misses with the expected-miss view as a
+  cache-efficiency signal.
 
 Unsampled traces: Production traces are head-sampled at 10%, so a failure record
 can exist without a trace. The record's own `exception`, `phase`, `durationMs`,
