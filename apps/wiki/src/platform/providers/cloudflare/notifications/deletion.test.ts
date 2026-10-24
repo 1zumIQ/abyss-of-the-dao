@@ -301,6 +301,16 @@ describe('notification deletion', () => {
     expect((level === 'warn' ? errors : warnings)).not.toHaveBeenCalled();
   });
 
+  it('records a failed local deadline notification as the deadline signal phase', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { owner, ownerState, create, environment } = setup();
+    await owner.create(create);
+    const actor = new NotificationActor(ownerState, environment);
+    vi.spyOn(actor, 'changed').mockImplementationOnce(() => { throw new Error('Socket layer unavailable'); });
+    await expect(actor.alarm()).rejects.toThrow('Socket layer unavailable');
+    expect(JSON.parse(String(errors.mock.calls[0]![0]))).toMatchObject({ operation: 'alarm_deadline_signal' });
+  });
+
   it('keeps the discovery failure when its Alarm recovery cannot be rescheduled', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { owner, ownerState, feed, create, environment } = setup();
