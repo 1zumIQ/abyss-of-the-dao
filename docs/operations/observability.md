@@ -175,9 +175,24 @@ and rate-limit storage failures carry their cause to the Wiki or Workshop HTTP
 owner; invalid proofs remain ordinary authentication rejections. Request headers,
 proofs and tokens are not diagnostic context.
 
+Notification administration (`notifications_<op>`) reports Wiki Durable Object
+RPC failures with the failed stage as `phase`: `notification_access`,
+`notification_rpc`, or `notification_result_decode` when an older or newer Wiki
+peer answers with a result this build cannot decode. The original RPC or decoder
+exception remains the `cause`, and the notification ID is the `workItemId`. A
+create, edit or delete that failed before the RPC is `outcome: not_submitted`;
+after the RPC was sent it is `outcome: unknown`, because a lost or unreadable
+answer does not prove that the Actor wrote nothing. A Wiki storage result carries
+only its code, so the Wiki's own diagnostics stay in its `notification_failure`
+record; correlate the two by notification ID and time.
+
 Workflow dispatch records provider-start/timeouts and invalid provider results
 before projecting them into durable failure data, with the actual dispatch attempt
-and target identity. Publication cleanup reports one representative original error
+and target identity. These records carry `outcome: unknown`: a create that threw,
+timed out or answered unreadably may still have started the instance, which a
+later dispatch resolves through the same instance ID. Validation and Publication
+Workflow payloads or step inputs that fail decoding keep the Zod issues as the
+boundary error's `cause`; the persisted value itself is not copied. Publication cleanup reports one representative original error
 at the first failed wave, with claimed/attempted/completed/failed counts. Retryable
 failures are warnings and terminal failures are errors; neither reporter changes
 dispatch acknowledgement, Queue ACK/retry or settlement behavior.
@@ -417,8 +432,9 @@ The `workshop.failure` identity fields are not interchangeable:
 | `failureId` | Application report identity; also `X-Workshop-Failure-Id` and the Sentry `workshop.failure_id` tag |
 | `requestId` | Cloudflare Ray ID of the HTTP request only |
 | `executionId` | Provider execution: the Workflow instance ID |
-| `workItemId` | Durable application work item: publication/registry request or validation run |
+| `workItemId` | Durable application work item: publication/registry request, validation run or administered notification |
 | `attempt` | 1-based Workflow step attempt or Queue delivery attempt |
+| `outcome` | Known state effect of the reported operation: `not_submitted`, `committed`, `partial` or `unknown`; absent when the owner does not classify it |
 
 Workers Logs adds the invocation (`$workers.requestId`), script version
 (`$workers.scriptVersion.id`) and, for sampled invocations, trace and span IDs.
@@ -444,7 +460,12 @@ Publication step attempts report the original exception inside the attempt that
 observed it (`retry_<phase>` warning, `fail_<phase>` or `classify_<phase>`
 error), because only the classified failure survives the durable step boundary.
 The workflow-level `run_publication_workflow` record for a classified terminal
-outcome is therefore a warning; unclassified runtime failures remain errors. A
+outcome is therefore a warning; unclassified runtime failures remain errors.
+Workflows hands `run()` a serialized copy of a step's final error, so identity
+deduplication cannot recognize it there. Both Workflow entrypoints therefore also
+write the run-level record of a failure with the same name and message as an
+already-reported terminal step failure as a warning; a later, distinct failure
+remains an error. A
 `fail_<phase>` error remains when later failure recording reconciles the run to
 success (for example an ambiguous Registry pointer result): the dependency did
 fail, and the run's successful outcome shows the recovery.
