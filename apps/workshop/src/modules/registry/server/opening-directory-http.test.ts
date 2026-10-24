@@ -1,8 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
 import type { WorkshopAccessResult } from '@/modules/access/server/policy';
 import { createWorkshopOpeningDirectoryHttpHandler } from './opening-directory-http';
 import { MaterializedOpeningDirectoryReadError } from './materialized/opening-directory';
+import { createSanitizedWorkshopFailure, type SanitizedWorkshopFailure } from '@/platform/observability';
+import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
 const request = () => new Request('https://workshop.example/workshop/api/registry/opening-directory');
 const directory = '{"data":{"atoms":{},"presets":[],"sources":[]},"schemaVersion":1}';
@@ -18,6 +20,8 @@ function expectNoStore(response: Response) {
   expect(response.headers.get('cloudflare-cdn-cache-control')).toBe('no-store');
   expect(response.headers.get('access-control-allow-origin')).toBeNull();
 }
+
+afterEach(() => installWorkshopFailureReporter(() => undefined));
 
 describe('protected opening directory HTTP operation', () => {
   it.each(['GET', 'HEAD'])('serves only the published Production directory without a grant for %s', async method => {
@@ -109,5 +113,43 @@ describe('protected opening directory HTTP operation', () => {
     expect(await response.text()).not.toContain('credentials');
     expect(response.status).toBe(503);
     expectNoStore(response);
+  });
+
+  it.each(['GET', 'HEAD'])('correlates a failed %s directory read with its single failure record', async method => {
+    const events: SanitizedWorkshopFailure[] = [];
+    installWorkshopFailureReporter((error, context) => {
+      const event = createSanitizedWorkshopFailure(error, 'cloudflare-worker', context);
+      if (event) events.push(event);
+      return event;
+    });
+    const get = createWorkshopOpeningDirectoryHttpHandler({
+      environment: enabled,
+      authorize: async () => ({ kind: 'allowed', source: 'access-flag' }),
+      loadDirectory: async () => { throw new MaterializedOpeningDirectoryReadError('incompatible', { cause: new Error('private provider URL') }); },
+    });
+    const response = await get(new Request(request(), { method }));
+    expect(response.status).toBe(503);
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({ boundary: 'http', subsystem: 'registry', operation: 'read_opening_directory', httpStatus: 503, httpCode: 'incompatible', method });
+    expect(response.headers.get('x-workshop-failure-id')).toBe(events[0]?.failureId);
+    expect(await response.text()).toBe(method === 'HEAD' ? '' : JSON.stringify({ schemaVersion: 1, data: { code: 'incompatible' } }));
+    expectNoStore(response);
+  });
+
+  it('forwards the access check failure identity without reporting it twice', async () => {
+    const report = vi.fn();
+    installWorkshopFailureReporter(report);
+    const failureId = '6f1c2a54-9a7e-4c8b-8d2e-3f4a5b6c7d8e';
+    const response = await handler({ kind: 'unavailable', reason: 'session', failureId }).get(request());
+    expect(response.status).toBe(503);
+    expect(response.headers.get('x-workshop-failure-id')).toBe(failureId);
+    expect(report).not.toHaveBeenCalled();
+  });
+
+  it('omits the failure identity when no failure record was produced', async () => {
+    const get = createWorkshopOpeningDirectoryHttpHandler({ environment: enabled, authorize: async () => ({ kind: 'allowed', source: 'access-flag' }), loadDirectory: async () => { throw new Error('offline'); } });
+    const response = await get(request());
+    expect(response.status).toBe(503);
+    expect(response.headers.get('x-workshop-failure-id')).toBeNull();
   });
 });
