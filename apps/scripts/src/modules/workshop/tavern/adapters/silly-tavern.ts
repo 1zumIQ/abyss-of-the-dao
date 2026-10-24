@@ -164,6 +164,8 @@ type ReadAdapter = Readonly<{
   readGlobalRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
   readPresetRegexes(): Promise<readonly WorkshopTavernObservedRegexV1[]>;
   readEnvironment(): Promise<EnvironmentCapture>;
+  /** Ends a capture: aborts its owned reads that are still pending. */
+  close(): void;
 }>;
 
 export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
@@ -591,7 +593,7 @@ async function captureRawCharacterRegexes(
   host: SillyTavernHost,
 ): Promise<WorkshopTavernCharacterRegexCapture> {
   return normalizeCharacterRegexCapture(
-    await withDeadline('captureWorkshopCharacterRegexes', () => host.captureWorkshopCharacterRegexes()),
+    await withDeadline('captureWorkshopCharacterRegexes', (signal) => host.captureWorkshopCharacterRegexes({ signal })),
   );
 }
 
@@ -703,27 +705,37 @@ function toRawCharacterRegex(
   };
 }
 
+/**
+ * Bounds the caller's wait. A read operation may forward the signal so the
+ * owner can release this caller's interest when the deadline expires; mutation
+ * wrappers ignore it, so an expired wait never cancels a write.
+ */
 async function withDeadline<Value>(
   hostOperation: keyof SillyTavernHost,
-  operation: () => PromiseLike<Value> | Value,
+  operation: (signal: AbortSignal) => PromiseLike<Value> | Value,
   worldbookName?: string,
 ): Promise<Value> {
   const startedAt = performance.now();
+  const wait = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
-      Promise.resolve(operation()),
+      Promise.resolve(operation(wait.signal)),
       new Promise<never>((_resolve, reject) => {
         timer = setTimeout(
-          () => reject(Object.assign(new WorkshopTavernHostError(
-            'host-operation-timeout',
-            `SillyTavern ${hostOperation} timed out after ${HOST_READ_TIMEOUT_MS} ms`,
-          ), {
-            hostOperation,
-            ...(worldbookName === undefined ? {} : { worldbookName }),
-            timeoutMs: HOST_READ_TIMEOUT_MS,
-            elapsedMs: Math.round(performance.now() - startedAt),
-          })),
+          () => {
+            const timeout = Object.assign(new WorkshopTavernHostError(
+              'host-operation-timeout',
+              `SillyTavern ${hostOperation} timed out after ${HOST_READ_TIMEOUT_MS} ms`,
+            ), {
+              hostOperation,
+              ...(worldbookName === undefined ? {} : { worldbookName }),
+              timeoutMs: HOST_READ_TIMEOUT_MS,
+              elapsedMs: Math.round(performance.now() - startedAt),
+            });
+            reject(timeout);
+            wait.abort(timeout);
+          },
           HOST_READ_TIMEOUT_MS,
         );
       }),
@@ -773,8 +785,13 @@ function controlEntryKind(
   return isRecord(input) ? controlEntryKindOf(input.name) : null;
 }
 
-function createReadAdapter(host: SillyTavernHost): ReadAdapter {
+function createReadAdapter(
+  host: SillyTavernHost,
+  close: () => void = () => undefined,
+): ReadAdapter {
   return Object.freeze({
+    close,
+
     async getCurrentCharacterId(): Promise<string> {
       return withDiagnostic(
         { stage: 'character-session', field: 'character-id' },
@@ -801,14 +818,14 @@ function createReadAdapter(host: SillyTavernHost): ReadAdapter {
         withDiagnostic(
           { stage: 'ownership-scan', field: 'worldbook-bindings' },
           async () => workshopTavernCharacterBindingsSchema.parse(
-            await withDeadline('getCharWorldbookNames', () => host.getCharWorldbookNames('current')),
+            await withDeadline('getCharWorldbookNames', (signal) => host.getCharWorldbookNames('current', { signal })),
           ),
         ),
         withDiagnostic(
           { stage: 'ownership-scan', field: 'worldbook-names' },
           async () => z.array(z.string())
             .max(WORKSHOP_TAVERN_READ_LIMITS.worldbookNames)
-            .parse(await withDeadline('getWorldbookNames', () => host.getWorldbookNames())),
+            .parse(await withDeadline('getWorldbookNames', (signal) => host.getWorldbookNames({ signal }))),
         ),
       ]);
       const uniqueNames = [...new Set(names)];
@@ -853,7 +870,11 @@ function createReadAdapter(host: SillyTavernHost): ReadAdapter {
             rawEntries: await withDiagnostic(
               { stage: 'ownership-scan', field: 'worldbook-control-entry' },
               async () => z.array(z.unknown()).parse(
-                await withDeadline('getWorldbook', () => host.getWorldbook(name, { scope: 'ownership' }), name),
+                await withDeadline(
+                  'getWorldbook',
+                  (signal) => host.getWorldbook(name, { scope: 'ownership', signal }),
+                  name,
+                ),
               ),
             ),
           })));
@@ -932,7 +953,7 @@ function createReadAdapter(host: SillyTavernHost): ReadAdapter {
             parsedName,
             await withDeadline(
               'readWorkshopWorldbookSnapshot',
-              () => host.readWorkshopWorldbookSnapshot(parsedName as never),
+              (signal) => host.readWorkshopWorldbookSnapshot(parsedName as never, { signal }),
               parsedName,
             ),
           );
@@ -1008,13 +1029,25 @@ export function createSillyTavernWorkshopAdapter(
         'readWorkshopWorldbookSnapshot',
         'captureWorkshopCharacterRegexes',
       ] as const;
-      if (!isRecord(scope) || names.some((name) => typeof scope[name] !== 'function')) {
+      if (
+        !isRecord(scope)
+        || names.some((name) => typeof scope[name] !== 'function')
+        // Bridges released before read cancellation have no close capability.
+        || (scope.close !== undefined && typeof scope.close !== 'function')
+      ) {
         throw new TypeError('SillyTavern read scope is incompatible');
       }
       const reads = Object.fromEntries(names.map((name) => [name, scope[name]])) as Pick<
         SillyTavernHost, typeof names[number]
       >;
-      return createReadAdapter({ ...host, ...reads });
+      const close = scope.close as HostFunction | undefined;
+      return createReadAdapter({ ...host, ...reads }, () => {
+        try {
+          close?.call(scope);
+        } catch {
+          // Cleanup cannot replace the capture's own result.
+        }
+      });
     },
 
     async mutateCharacterRegexes(
