@@ -32,6 +32,7 @@
     "./embed/protocol/messages": "./src/embed/protocol/embed-messages.ts",
     "./embed/protocol/theme": "./src/embed/protocol/embed-theme.ts",
     "./embed/protocol/workshop-character-regex-contract": "./src/embed/protocol/workshop-character-regex-contract.ts",
+    "./embed/protocol/workshop-content-text": "./src/embed/protocol/workshop-content-text.ts",
     "./embed/ui/theme-bootstrap": "./src/embed/ui/embed-theme-bootstrap.tsx",
     "./embed/ui/modal-bridge": "./src/embed/ui/modal-bridge/index.tsx",
     "./embed/ui/status": "./src/embed/ui/status/index.tsx",

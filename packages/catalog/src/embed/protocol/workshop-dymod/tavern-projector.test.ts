@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 
+import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '../workshop-content-text';
 import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '../workshop-tavern/contracts';
 import type {
   WorkshopDymodRegexEntryV1,
@@ -143,12 +144,41 @@ describe('Workshop DYM Tavern projection', () => {
       const checked = runRulesetSync(tavernInstallabilityCheckRuleset, facts);
       const findings = checked.results.flatMap((rule) => rule.findings);
       expect(findings).toEqual([expect.objectContaining({ code, path })]);
+      if (['keys', 'secondary_keys', 'trimStrings'].includes(path[0])) {
+        expect(findings[0]?.message).toContain(
+          `${WORKSHOP_TAVERN_PROTOCOL_LIMITS.keywords} items and ${WORKSHOP_TAVERN_PROTOCOL_LIMITS.keyword} characters per item`,
+        );
+      }
       expect(checked.summary).toMatchObject({ errorCount: 1, gate: 'blocked' });
       const project = () => input.kind === 'regex'
         ? projectWorkshopDymodRegexToTavernV2(input.content, marker, input.content.id, true)
         : projectWorkshopDymodWorldbookToTavernV2(input.content, marker, true);
       expect(project).toThrow(expect.objectContaining({ findings }));
     }
+  });
+
+  it('projects full-capacity authored names through the installation gate', () => {
+    const name = '名'.repeat(WORKSHOP_CONTENT_NAME_MAX_LENGTH);
+    const worldbookSource = worldbook();
+    worldbookSource.comment = name;
+    worldbookSource.extensions.outlet_name = name;
+    worldbookSource.extensions.group = name;
+    worldbookSource.extensions.automation_id = name;
+    const regexSource = { ...regex(), scriptName: name };
+
+    for (const input of [
+      { kind: 'worldbook', content: worldbookSource },
+      { kind: 'regex', content: regexSource },
+    ] as const) {
+      expect(runRulesetSync(
+        tavernInstallationRuleset,
+        prepareWorkshopDymodTavernProjection(input),
+      ).summary.gate).toBe('passed');
+    }
+    expect(projectWorkshopDymodWorldbookToTavernV2(worldbookSource, marker, true))
+      .toMatchObject({ name: marker, outletName: name, group: name, automationId: name });
+    expect(projectWorkshopDymodRegexToTavernV2(regexSource, marker, regexSource.id, true))
+      .toMatchObject({ scriptName: marker });
   });
 
   it('preserves authored content and activation settings in the Tavern projection', () => {

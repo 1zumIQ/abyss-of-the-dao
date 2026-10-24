@@ -1,20 +1,16 @@
-import { WORKSHOP_DYMOD_ENTRY_TEXT_MAX_LENGTH } from '@daoyuan/catalog/embed/protocol/workshop-dymod/content-schemas';
-import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
+import {
+  workshopNormalizedTextSchema as normalizedTextSchema,
+  workshopNormalizedLabelSchema as labelSchema,
+} from '@daoyuan/catalog/embed/protocol/workshop-content-text';
 import { z } from 'zod';
 
-export const normalizedTextSchema = wellFormedUnicodeTextSchema
-  .refine((value) => value.normalize('NFC') === value, {
-    message: 'Text must use NFC normalization',
-  })
-  .refine((value) => !value.includes('\r'), {
-    message: 'Text must use LF line endings',
-  });
-
-export const labelSchema = normalizedTextSchema
-  .min(1)
-  .refine((value) => value === value.trim(), {
-    message: 'Label must not have surrounding whitespace',
-  });
+export {
+  WORKSHOP_CONTENT_NAME_MAX_LENGTH as WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
+  workshopNormalizedTextSchema as normalizedTextSchema,
+  workshopNormalizedLabelSchema as labelSchema,
+  workshopEntryTextSchema as entryTextSchema,
+  workshopEntryLabelSchema as entryLabelSchema,
+} from '@daoyuan/catalog/embed/protocol/workshop-content-text';
 
 /**
  * Display text crosses authoring, release, Registry, and configuration
@@ -28,12 +24,6 @@ export const WORKSHOP_DISPLAY_LABEL_MAX_LENGTH = 256;
 export const WORKSHOP_DESCRIPTION_MAX_LENGTH = 16_384;
 /** Release asset labels are stored under a 120-character database check. */
 export const WORKSHOP_ASSET_LABEL_MAX_LENGTH = 120;
-/**
- * Worldbook titles, outlet/group/automation names and Regex script names share
- * the signed entry content capacity, including extension-managed metadata.
- */
-export const WORKSHOP_ENTRY_TEXT_MAX_LENGTH = WORKSHOP_DYMOD_ENTRY_TEXT_MAX_LENGTH;
-
 export const displayTextSchema = normalizedTextSchema
   .max(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH);
 
@@ -42,12 +32,6 @@ export const displayLabelSchema = labelSchema
 
 export const assetLabelSchema = labelSchema
   .max(WORKSHOP_ASSET_LABEL_MAX_LENGTH);
-
-export const entryTextSchema = normalizedTextSchema
-  .max(WORKSHOP_ENTRY_TEXT_MAX_LENGTH);
-
-export const entryLabelSchema = labelSchema
-  .max(WORKSHOP_ENTRY_TEXT_MAX_LENGTH);
 
 export const packageTitleInputSchema = normalizedTextSchema
   .max(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH);
