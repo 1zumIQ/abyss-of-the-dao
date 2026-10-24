@@ -16,10 +16,12 @@ import {
 } from '#workshop/provider/blob';
 import { withWorkshopDb } from '@/platform/database/server/client';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 import {
   createWorkshopAssetNormalizationHttpHandler,
 } from './handlers';
+import { projectWorkshopAssetError } from './http';
 
 export const workshopAssetNormalizeUploadHandler =
   createWorkshopAssetNormalizationHttpHandler({
@@ -33,6 +35,22 @@ export const workshopAssetNormalizeUploadHandler =
         process.env,
       ),
       deferCleanupOutbox: outboxId => deferWorkshopCleanupOutbox(outboxId, process.env),
+      runStage: runFailurePhase,
+      // The settlement failure becomes the HTTP failure, whose phase names the
+      // settlement stage; this record keeps the original failure it replaced.
+      reportSupersededFailure: (primary, _settlement, request) => {
+        const projected = projectWorkshopAssetError(primary);
+        reportWorkshopFailure(primary, {
+          level: 'warning',
+          boundary: 'http',
+          subsystem: 'assets',
+          operation: 'normalize_upload_superseded',
+          ...(projected.code === undefined ? {} : { httpCode: projected.code }),
+          ...(projected.errorProjection === undefined
+            ? {}
+            : { errorProjection: projected.errorProjection }),
+        }, request);
+      },
     }),
     environment: process.env,
     reportFailure: reportWorkshopFailure,

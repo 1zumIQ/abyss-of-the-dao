@@ -202,6 +202,36 @@ describe('Workshop cleanup Outbox publisher', () => {
     expect(mocks.remove).not.toHaveBeenCalled();
   });
 
+  it('summarizes an overdue reconciliation page with its item counts', async () => {
+    const createdAt = new Date(now.getTime() - 3 * 60 * 60 * 1_000);
+    const secondOutboxId = '019b1022-8a8e-7a86-96e8-3d458ac32009';
+    mocks.readPage.mockResolvedValue([
+      expiryRow({ createdAt }),
+      expiryRow({
+        outboxId: secondOutboxId,
+        payload: { schemaVersion: 1, data: { outboxId: secondOutboxId, uploadIntentId } },
+        createdAt: now,
+      }),
+    ]);
+    mocks.send.mockRejectedValueOnce(new Error('Queue unavailable')).mockResolvedValue(undefined);
+
+    await reconcileWorkshopCleanupOutbox('asset_expiry', {}, now);
+
+    expect(mocks.report).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({
+      level: 'warning',
+      operation: 'cleanup_outbox_overdue',
+      errorProjection: expect.objectContaining({
+        counters: {
+          attemptedItems: 2,
+          sentItems: 1,
+          failedItems: 1,
+          morePending: 0,
+          oldestPendingSeconds: 3 * 60 * 60,
+        },
+      }),
+    }));
+  });
+
   it('fails closed on an inconsistent persisted identity', async () => {
     mocks.read.mockResolvedValue(expiryRow({
       aggregateId: '019b1022-8a8e-7a86-96e8-3d458ac32003',

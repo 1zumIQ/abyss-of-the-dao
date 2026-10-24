@@ -89,6 +89,35 @@ type WorkshopImageNormalizationBlobPort = Readonly<{
   privateStore: WorkshopBlobStorePort<'private'>;
 }>;
 
+/** Names one lifecycle stage for tracing and failure phases; must return the operation's result. */
+type WorkshopImageNormalizationStageRunner = <Result>(
+  stage: WorkshopImageNormalizationStage,
+  operation: () => Promise<Result>,
+) => Promise<Result>;
+
+type WorkshopImageNormalizationStage =
+  | 'image_admission'
+  | 'image_source_read'
+  | 'image_claim'
+  | 'image_normalize'
+  | 'image_canonical_plan'
+  | 'image_canonical_write'
+  | 'image_finalize'
+  | 'image_intent_rejection'
+  | 'image_failure_settlement';
+
+/**
+ * Receives a failure that a later settlement failure replaced as the thrown
+ * error, so the original cause is not lost. It must not throw.
+ */
+export type WorkshopImageSupersededFailureReporter = (
+  primary: unknown,
+  settlement: WorkshopImageNormalizationStage,
+  request: Request,
+) => void;
+
+const runUntracedStage: WorkshopImageNormalizationStageRunner = (_stage, operation) => operation();
+
 type CreateWorkshopImageNormalizationOperationsOptions<Transaction> = Readonly<{
   persistence: WorkshopImageNormalizationPersistence<Transaction>;
   requestIdentity: WorkshopRequestIdentity<Transaction>;
@@ -99,6 +128,8 @@ type CreateWorkshopImageNormalizationOperationsOptions<Transaction> = Readonly<{
   generateId?: WorkshopImageIdGenerator;
   now?: WorkshopImageClock;
   normalizationComputeTimeoutMs?: number;
+  runStage?: WorkshopImageNormalizationStageRunner;
+  reportSupersededFailure?: WorkshopImageSupersededFailureReporter;
 }>;
 
 function requireNormalizationComputeTimeout(timeoutMs: number): number {
@@ -185,7 +216,28 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
     now = () => new Date(),
     normalizationComputeTimeoutMs: rawNormalizationComputeTimeoutMs =
       WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS,
+    runStage = runUntracedStage,
+    reportSupersededFailure = () => undefined,
   } = options;
+
+  /** Keeps the original failure when terminalizing the intent fails as well. */
+  async function settleAfterFailure(
+    request: Request,
+    primary: unknown,
+    stage: 'image_intent_rejection' | 'image_failure_settlement',
+    settle: () => Promise<void>,
+  ): Promise<void> {
+    try {
+      await runStage(stage, settle);
+    } catch (settlementError) {
+      try {
+        reportSupersededFailure(primary, stage, request);
+      } catch {
+        // Reporting must not replace the settlement outcome.
+      }
+      throw settlementError;
+    }
+  }
   const normalizationComputeTimeoutMs = requireNormalizationComputeTimeout(
     rawNormalizationComputeTimeoutMs,
   );
@@ -206,14 +258,15 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       privateObjectId: claim.privateObjectId,
       sha256: normalized.metadata.sha256,
     });
-    const planned = unwrap(await runTransaction((transaction) => (
-      persistence.planNormalizedImage(transaction, {
+    // Unwrapping inside the stage attributes a returned rejection to it as well.
+    const planned = await runStage('image_canonical_plan', async () => unwrap(
+      await runTransaction((transaction) => persistence.planNormalizedImage(transaction, {
         claim,
         pathname,
         metadata: normalized.metadata,
         plannedAt: now(),
-      })
-    )));
+      })),
+    ));
     if (!sameNormalizedPrivateImageMetadata(planned.metadata, normalized.metadata)) {
       throw new WorkshopImageError(
         'NORMALIZATION_FAILED',
@@ -222,7 +275,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       );
     }
     operationSignal.throwIfAborted();
-    const written = await blobPlatform.privateStore.put({
+    const written = await runStage('image_canonical_write', () => blobPlatform.privateStore.put({
       pathname,
       body: normalized.bytes,
       contentType: WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
@@ -230,7 +283,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
       maximumSizeInBytes: WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
       expectedSha256: normalized.metadata.sha256,
       signal: operationSignal,
-    });
+    }));
     operationSignal.throwIfAborted();
     if (
       written.pathname !== pathname
@@ -354,7 +407,7 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
 
   return Object.freeze({
     async normalizeUpload(request, command, openSource, environment) {
-      const admission = await runCommittedImageMutation(
+      const admission = await runStage('image_admission', () => runCommittedImageMutation(
         requestIdentity,
         request,
         environment,
@@ -364,21 +417,28 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
           uploadIntentId: command.data.uploadIntentId,
           authorizedAt: now(),
         })),
-      );
+      ));
 
       let source: AcceptedImageSource;
       try {
-        source = await acceptSource(admission, openSource, request.signal);
+        source = await runStage('image_source_read', () => (
+          acceptSource(admission, openSource, request.signal)
+        ));
       } catch (error) {
-        await rejectIntent(request, command, environment);
+        await settleAfterFailure(request, error, 'image_intent_rejection', () => (
+          rejectIntent(request, command, environment)
+        ));
         throw error;
       }
 
       const claimedAt = now();
       let claim: NormalizeImageClaim;
       try {
-        claim = await runCommittedImageMutation(requestIdentity, request, environment, async (actor, transaction) => {
-          return unwrap(await persistence.claimNormalization(transaction, {
+        claim = await runStage('image_claim', () => runCommittedImageMutation(
+          requestIdentity,
+          request,
+          environment,
+          async (actor, transaction) => unwrap(await persistence.claimNormalization(transaction, {
             actor,
             environment: blobPlatform.environment,
             uploadIntentId: command.data.uploadIntentId,
@@ -386,11 +446,13 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
             claimedAt,
             receivedByteLength: source.bytes.byteLength,
             receivedMediaType: source.mediaType,
-          }));
-        });
+          })),
+        ));
       } catch (error) {
         const failure = committedFailure(error);
-        await rejectIntent(request, command, environment);
+        await settleAfterFailure(request, failure, 'image_intent_rejection', () => (
+          rejectIntent(request, command, environment)
+        ));
         throw failure;
       }
 
@@ -401,13 +463,13 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
           now(),
         );
         operationSignal.throwIfAborted();
-        const normalized = await normalizeImage({
+        const normalized = await runStage('image_normalize', () => normalizeImage({
           bytes: source.bytes,
           declaredMediaType: claim.declaredMediaType,
         }, {
           signal: operationSignal,
           timeoutMs: normalizationComputeTimeoutMs,
-        });
+        }));
         operationSignal.throwIfAborted();
         const prepared = await putNormalizedImage(
           claim,
@@ -416,24 +478,26 @@ export function createWorkshopImageNormalizationOperations<Transaction>(
         );
         operationSignal.throwIfAborted();
         const completedAt = now();
-        const finalized = unwrap(await runTransaction((transaction) => (
-          persistence.finalizeNormalization(transaction, {
+        const finalized = await runStage('image_finalize', async () => unwrap(
+          await runTransaction((transaction) => persistence.finalizeNormalization(transaction, {
             claim,
             pathname: prepared.object.pathname,
             metadata: prepared.object.metadata,
             blobUrl: prepared.blobUrl,
             etag: prepared.etag,
             completedAt,
-          })
-        )));
+          })),
+        ));
         return normalizedResponse(claim.uploadIntentId, finalized.metadata);
       } catch (error) {
         const failure = committedFailure(error);
-        try {
-          await persistFailure(claim, failure);
-        } catch (settlementError) {
-          if (!isConcurrentIntentSettlement(settlementError)) throw settlementError;
-        }
+        await settleAfterFailure(request, failure, 'image_failure_settlement', async () => {
+          try {
+            await persistFailure(claim, failure);
+          } catch (settlementError) {
+            if (!isConcurrentIntentSettlement(settlementError)) throw settlementError;
+          }
+        });
         throw failure;
       }
     },
