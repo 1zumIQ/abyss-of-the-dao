@@ -10,10 +10,15 @@ import {
 } from '@/modules/local-preview/domain';
 import {
   workshopTavernApplyPlanFailureReasonsV1,
+  workshopTavernApplyEvidenceEntryKindsV1,
+  workshopTavernApplyUnavailableInputsV1,
 } from '@/modules/local-preview/domain/tavern-apply-rejection';
 
 import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './diagnostic-overlay';
-import { localPreviewOwnershipReasonsV1 } from './diagnostic-subjects';
+import {
+  LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS,
+  localPreviewOwnershipReasonsV1,
+} from './diagnostic-subjects';
 import {
   localPreviewGraphEdgeStatusLabelsV1,
   localPreviewGraphNodeStatusLabelsV1,
@@ -785,6 +790,42 @@ const diagnosticDetailSchema = z.discriminatedUnion('kind', [
     code: diagnosticDetailValueSchema,
     packageId: diagnosticDetailValueSchema.nullable(),
     entryId: diagnosticDetailValueSchema.nullable(),
+  }),
+  z.object({
+    kind: z.literal('tavern-apply-evidence'),
+    fact: z.discriminatedUnion('type', [
+      z.object({
+        type: z.literal('ledger-regex'),
+        recordedId: diagnosticDetailValueSchema.nullable(),
+        signedId: diagnosticDetailValueSchema.nullable(),
+      }),
+      z.object({
+        type: z.literal('observed-regex'),
+        ids: z.array(diagnosticDetailValueSchema.nullable()).max(LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS),
+        omittedCount: safeCountSchema,
+      }),
+      z.object({ type: z.literal('entry-count'), expected: safeCountSchema, observed: safeCountSchema }),
+      z.object({
+        type: z.literal('entries'),
+        difference: z.enum(['missing', 'unexpected', 'duplicated']),
+        ids: z.array(diagnosticDetailValueSchema).max(LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS),
+        omittedCount: safeCountSchema,
+      }),
+      z.object({
+        type: z.literal('kind'),
+        entries: z.array(z.object({
+          entryId: diagnosticDetailValueSchema,
+          expectedKind: z.enum(workshopTavernApplyEvidenceEntryKindsV1),
+          observedKind: z.enum(workshopTavernApplyEvidenceEntryKindsV1),
+        })).max(LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS),
+        omittedCount: safeCountSchema,
+      }),
+      z.object({ type: z.literal('order') }),
+      z.object({
+        type: z.literal('unavailable'),
+        inputs: z.array(z.enum(workshopTavernApplyUnavailableInputsV1)).max(workshopTavernApplyUnavailableInputsV1.length),
+      }),
+    ]),
   }),
 ]);
 

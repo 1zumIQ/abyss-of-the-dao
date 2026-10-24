@@ -8,6 +8,7 @@ import {
 import {
   workshopTavernApplyPlanErrorCodeV1,
   workshopTavernApplyPlanRecoveryV1,
+  type WorkshopTavernApplyEvidenceOmissionV1,
   type WorkshopTavernApplyPlanFailureEvidenceV1,
 } from '@/modules/local-preview/domain/tavern-apply-rejection';
 
@@ -95,6 +96,8 @@ export type WorkshopPreviewUiError = Readonly<{
   entryId?: string | null;
   /** Local-only comparison facts; the Sentry event receives them via the Error. */
   evidence?: WorkshopTavernApplyPlanFailureEvidenceV1;
+  /** Evidence the owner omitted because it failed its schema. */
+  evidenceOmission?: WorkshopTavernApplyEvidenceOmissionV1;
   category: WorkshopPreviewFailureCategory;
   message: WorkshopPreviewUiMessage;
   retryable: boolean;
@@ -523,6 +526,7 @@ export function classifyWorkshopPreviewFailure(
           ? {}
           : { packageId: error.subject.packageId, entryId: error.subject.entryId }),
         ...(error.evidence === null ? {} : { evidence: error.evidence }),
+        ...(error.evidenceOmission === null ? {} : { evidenceOmission: error.evidenceOmission }),
       }),
       workshopTavernApplyPlanErrorCodeV1(reason),
       // A rejected plan is never sent to Tavern.

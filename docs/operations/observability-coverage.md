@@ -86,10 +86,14 @@ Copied Tavern reports state the known outcome (`not-modified`,
 Workshop event's `workshop.outcome` tag records the same fact (a possibly partial
 apply is `unknown`, not a known partial change); a session that
 ends while an apply awaits its result is presented and copied as unknown
-completion. The preflight overlay shows the reason, code and subject but not the
-comparison evidence, which only the action's copied report and event carry. Remaining gaps: evidence that fails its schema is left out
-rather than partially reported, and an inventory mismatch shown only by entry
-kind has no entry-level evidence. Both live protocol
+completion. The preflight overlay shows the reason, code and subject with the
+bounded comparison evidence (four IDs per fact, the rest counted); the copied
+report and event carry the full bounded evidence. Inventory evidence names
+entries whose kind differs, and evidence that fails its schema is reported as
+omitted with its kind, issue count and schema paths. Remaining gaps: a
+Ledger/physical inventory difference that is not a membership, kind or order
+difference (for example a physical source outside the capture) still has no
+entry-level evidence, and omitted evidence is not partially shown. Both live protocol
 decoders retain Zod causes without copying rejected messages. Wiki Auth reports
 unexpected terminal transport/decode/5xx failures through the existing consented
 browser reporter, including token-exchange failures projected to a safe response.
