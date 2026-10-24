@@ -232,10 +232,15 @@ export class WorkshopTavernBridgeTransportError extends Error {
 
 export class WorkshopTavernSessionTerminatedError extends Error {
   readonly code = 'WORKSHOP_TAVERN_SESSION_TERMINATED' as const;
+  /** The action still awaiting its result when the session ended, if any. */
+  readonly interruptedOperation: WorkshopTavernBridgeOperation | null;
 
-  constructor(options?: ErrorOptions) {
+  constructor(options?: ErrorOptions & Readonly<{
+    interruptedOperation?: WorkshopTavernBridgeOperation;
+  }>) {
     super('Workshop Tavern session has ended', options);
     this.name = 'WorkshopTavernSessionTerminatedError';
+    this.interruptedOperation = options?.interruptedOperation ?? null;
   }
 }
 

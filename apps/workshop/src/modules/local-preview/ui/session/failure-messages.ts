@@ -11,7 +11,9 @@ import type {
   LocalSnapshotDecodeErrorCode,
   LocalSnapshotResourceViolation,
 } from '@/modules/local-preview/domain/errors';
+import type { WorkshopTavernApplyPlanFailureReasonV1 } from '@/modules/local-preview/domain/tavern-apply-rejection';
 import type { LocalPreviewProfileViolationV1 } from '@/modules/local-preview/view-model';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
 import type { WorkshopRegistrySnapshotFailureReason } from '@/modules/registry/client';
 import { presentWorkshopRegistryFailure } from '@/modules/registry/ui/client/registry-failure-presentation';
 
@@ -25,6 +27,9 @@ const workshopPreviewFailureMessages = defineMessages({
     checkIncomplete: 'Checks incomplete. Some content failed to load. Retry.',
     checkEngineUnavailable: 'Checks could not start. Retry or refresh the page.',
     checkEngineFailed: 'Checks failed. This adjustment was not applied; retry.',
+    tavernPlanRejected: 'The SillyTavern save plan was rejected: {reason}.{subject} SillyTavern was not modified. {next}',
+    'tavernPlanNext.recheck': 'Check again to reload the release information.',
+    'tavernPlanNext.reread': 'Read the current character again; if the same check fails, copy the diagnostics when reporting it.',
     tavernPlanInvalid: 'Some entries could not be identified. Read the character again and check for duplicate entries.',
     tavernBaselineRefreshRequired: 'Applied to Tavern, but the resulting state could not be loaded. Read the current character again.',
     'artifact.authorizationRequired': 'Your login session expired. Nothing was applied; sign in again and retry.',
@@ -77,6 +82,9 @@ const workshopPreviewFailureMessages = defineMessages({
     checkIncomplete: '检查没有完成，部分内容加载失败，请重试。',
     checkEngineUnavailable: '自动检查引擎未能加载，请重试；如果仍然失败，请刷新页面。',
     checkEngineFailed: '自动检查引擎运行异常，本次调整尚未应用；请重试。',
+    tavernPlanRejected: 'SillyTavern 保存方案未通过检查：{reason}。{subject}SillyTavern 内容未被修改。{next}',
+    'tavernPlanNext.recheck': '请重新检查以重新载入版本信息。',
+    'tavernPlanNext.reread': '请重新读取当前角色；如果同一检查仍未通过，反馈问题时请复制诊断信息。',
     tavernPlanInvalid: '无法确认要修改的角色卡条目。请重新读取当前角色，并检查是否有重复或已变化的条目。',
     tavernBaselineRefreshRequired: '已应用到 Tavern，但写入后的状态未能载入；请重新读取当前角色。',
     'artifact.authorizationRequired': '登录状态已失效，本次尚未应用；请重新登录后重试。',
@@ -137,7 +145,14 @@ export type WorkshopPreviewUiMessage =
     reason: LocalSnapshotDecodeErrorCode;
     resourceViolation: LocalSnapshotResourceViolation | null;
   }>
-  | Readonly<{ kind: 'profile-limit'; violation: LocalPreviewProfileViolationV1 }>;
+  | Readonly<{ kind: 'profile-limit'; violation: LocalPreviewProfileViolationV1 }>
+  | Readonly<{
+    kind: 'tavern-plan-rejection';
+    reason: WorkshopTavernApplyPlanFailureReasonV1;
+    packageId: string | null;
+    entryId: string | null;
+    next: 'recheck' | 'reread';
+  }>;
 
 export function workshopPreviewTextMessage(
   key: WorkshopPreviewFailureMessageKey,
@@ -181,6 +196,25 @@ export function presentWorkshopPreviewUiMessage(
         resource: t(`resource.${violation.resource}`),
         limit: formatCount(violation.limit),
         actual: formatCount(violation.actual),
+      });
+    }
+    case 'tavern-plan-rejection': {
+      // The same reason and subject text the preflight overlay shows.
+      const shared = (key: keyof typeof localPreviewMessages.en, params?: MessageParameters) => (
+        translate(localPreviewMessages, locale, key, params)
+      );
+      const subject = message.packageId === null
+        ? ''
+        : message.entryId === null
+          ? shared('diagnostic.detail.tavernApplyPackage', { packageId: message.packageId })
+          : shared('diagnostic.detail.tavernApplyEntry', {
+            packageId: message.packageId,
+            entryId: message.entryId,
+          });
+      return t('tavernPlanRejected', {
+        reason: shared(`diagnostic.detail.tavernApplyReason.${message.reason}`),
+        subject,
+        next: t(`tavernPlanNext.${message.next}`),
       });
     }
     case 'profile-limit': {
