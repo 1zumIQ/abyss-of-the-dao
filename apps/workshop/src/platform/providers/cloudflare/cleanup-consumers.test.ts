@@ -99,9 +99,74 @@ describe('Workshop Cloudflare cleanup Queue consumers', () => {
       retryable: true,
       errorProjection: {
         kind: 'UnknownFailure',
+        phase: 'cleanup_run',
         counters: { batchMessages: 1, concurrency: 4 },
       },
     }]);
+  });
+
+  it('reports the provider failure behind a retryable private image GC', async () => {
+    const reports: Array<Readonly<{ error: unknown; context: WorkshopFailureContext }>> = [];
+    installWorkshopFailureReporter((error, context) => { reports.push({ error, context }); });
+    const providerError = new Error('R2 delete timed out');
+    const delivered = queueMessage(assetGcMessageCodec.encode({
+      outboxId: ids.outbox,
+      privateObjectId: ids.privateObject,
+    }), 2);
+
+    await handleAssetGcBatch(queueBatch('gc', [delivered.message]), () => assetService({
+      runGcCleanup: async () => ({
+        status: 'retryable',
+        retryAt: new Date(now + 60_000),
+        failure: { cause: providerError, phase: 'blob_delete_verify', deleteAttempt: 4 },
+      }),
+    }), () => now);
+
+    // The service already settled the retry; the consumer only reports and keeps that decision.
+    expect(delivered.decisions).toEqual([{ kind: 'retry', delaySeconds: 60 }]);
+    expect(reports).toEqual([{
+      error: providerError,
+      context: {
+        level: 'warning',
+        boundary: 'maintenance',
+        subsystem: 'assets',
+        operation: 'consume_asset_gc',
+        attempt: 2,
+        workItemId: ids.privateObject,
+        retryable: true,
+        errorProjection: {
+          kind: 'PrivateImageGcFailure',
+          code: 'BLOB_DELETE_FAILED',
+          phase: 'blob_delete_verify',
+          retryable: true,
+          counters: { deleteAttempt: 4 },
+        },
+      },
+    }]);
+  });
+
+  it('separates an undecodable message from a failed handoff after settled work', async () => {
+    const contexts: WorkshopFailureContext[] = [];
+    installWorkshopFailureReporter((_error, context) => { contexts.push(context); });
+    const poison = queueMessage({ schemaVersion: 2, data: {} });
+    const notDue = queueMessage(assetExpiryMessageCodec.encode({
+      outboxId: ids.outbox,
+      uploadIntentId: ids.uploadIntent,
+    }));
+
+    await handleAssetExpiryBatch(
+      queueBatch('expiry', [poison.message, notDue.message]),
+      () => assetService({
+        runExpiryCleanup: async () => ({ status: 'not_due', retryAt: new Date(now + 1_001) }),
+      }),
+      () => now,
+      async () => { throw new Error('Queue send unavailable'); },
+    );
+
+    expect(contexts.map(context => [context.workItemId, context.errorProjection?.phase])).toEqual([
+      [undefined, 'decode_message'],
+      [ids.uploadIntent, 'queue_handoff'],
+    ]);
   });
 
   it('rounds and clamps authoritative retry times to the Queue delay range', () => {

@@ -538,6 +538,17 @@ Signature values and raw descriptor envelopes are excluded. A mismatch does not
 identify data corruption or a failed download: pointer CAS and database
 finalization are separate operations, and readiness reads the stores independently.
 
+Asset normalization runs each lifecycle stage as a failure phase, so the record
+names the stage that failed. When terminalizing the upload intent also fails, the
+settlement error becomes the HTTP failure, as before. The original failure is then
+kept as a `normalize_upload_superseded` warning with the same request ID. A
+retryable private image GC returns its R2 delete or verification failure in memory
+to the cleanup Queue consumer. The consumer reports it as a warning before the
+service's retry. An uncertain GC completion marks the deletion as confirmed on the
+thrown error. Cleanup Queue records separate an undecodable message
+(`decode_message`) from a failed follow-up send after the service settled its work
+(`queue_handoff`); the retry reruns that work idempotently.
+
 The framework request-error hook adds Sentry's `next_request` context with the
 query-free request path, framework route/render/revalidation context and selected
 RSC/prefetch negotiation headers. A generic React render-aborted error remains

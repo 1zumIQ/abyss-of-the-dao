@@ -90,6 +90,18 @@ export async function reconcileWorkshopCleanupOutbox(
         kind: 'CleanupOutboxOverdue',
         classification: topic,
         retryable: true,
+        // Each failed send has its own record; `morePending` means rows beyond this page.
+        counters: {
+          attemptedItems: page.length,
+          sentItems: sentCount,
+          failedItems: page.length - sentCount,
+          morePending: hasMore ? 1 : 0,
+          ...(oldestCreatedAt === null ? {} : {
+            oldestPendingSeconds: Math.max(0, Math.floor(
+              (now.getTime() - oldestCreatedAt.getTime()) / 1_000,
+            )),
+          }),
+        },
       },
     });
   }
