@@ -15,9 +15,9 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 | Session, identity | Route Handlers → `modules/identity` | `profile_prepare`, session phases, `database_close` | `subsystem: identity/session`, `X-Workshop-Failure-Id` | — |
 | Authoring reads/mutations | `api/authoring/_lib` → `modules/authoring` | `request_decode`, `draft_read`, `draft_projection`, `draft_persistence` | `subsystem: authoring`, HTTP status/code | Per-section mutation internals share one phase |
 | Validation request | `api/validation` → `modules/validation` | `validation_admission`, `validation_snapshot`, `catalog_snapshot`, `workflow_dispatch`, submission phases | `subsystem: validation` | — |
-| Workflow dispatch | Publication/Validation → `workflow-dispatch/service` | `provider_start`, `decode_provider_result` in failure projection | `dispatch_workflow`, original exception, action/work item IDs and dispatch attempt; retryable warning / terminal error | — |
-| Validation Workflow | `WorkshopValidationWorkflow.run` | Workflows are not natively traced; step code inherits phases | `run_validation_workflow` + `executionId`, `attempt`; `retry_*_validation` warnings + `executionId` | Retry warnings lack `attempt` (operation signature carries only the run ID) |
-| Publication Workflow | `WorkshopReleasePublicationWorkflow.run` → `modules/publication/workflow` | `publication.<phase>` per attempt with `daoyuan.attempt`; durable waits outside spans | `retry_/fail_/classify_<phase>` with original exception, `executionId`, `attempt`, classified code; terminal `run_publication_workflow` warning | Vercel Workflow adapter has no native spans |
+| Workflow dispatch | Publication/Validation → `workflow-dispatch/service` | `provider_start`, `decode_provider_result` in failure projection | `dispatch_workflow`, original exception, action/work item IDs and dispatch attempt, `outcome: unknown` (the instance may exist); retryable warning / terminal error. A failed fast-path dispatch after a committed validation request is an `outcome: committed` warning with the run ID | — |
+| Validation Workflow | `WorkshopValidationWorkflow.run` | Workflows are not natively traced; step code inherits phases | `run_validation_workflow` + `executionId`, `workItemId`, step `attempt`; `retry_*_validation` and `execute_/settle_validation` warnings with the same three IDs; an invalid durable payload keeps its decoder issues as `cause`. The run-level record of a failure its step attempt already reported is a warning | Workflow instance status and replay counts stay in the Workflows platform |
+| Publication Workflow | `WorkshopReleasePublicationWorkflow.run` → `modules/publication/workflow` | `publication.<phase>` per attempt with `daoyuan.attempt`; durable waits outside spans | `retry_/fail_/classify_<phase>` with original exception, `executionId`, `attempt`, classified code; terminal `run_publication_workflow` warning with the publication as `workItemId`; invalid durable payloads and step inputs keep their decoder issues as `cause` | Vercel Workflow adapter has no native spans |
 | Workflow recovery (`*/10` Cron) | `scheduled` → `workflow-recovery` | `workshop.recovery.publication`, `.validation` | `recover_*` errors, `recover_*_restarted` warnings, `workItemId` + `executionId` | — |
 | Maintenance (`10 */2` Cron) | `scheduled` → `scheduled-maintenance` | `workshop.maintenance.<operation>` | `reconcile_*` errors, `observe_overdue_*` warnings | — |
 | Cleanup Queues | `queue` → `cleanup-consumers` → asset/publication services | `workshop.cleanup.<topic>` (`asset_expiry`, `asset_gc`, `publication_cleanup`) with `daoyuan.attempt` | `consume_*` + `attempt`; Publication `cleanup_publication_objects` reports one representative error per failed execution wave, batch identity and item counts | Asset service-level recovery results retain their existing reporting behavior |
@@ -58,7 +58,12 @@ reported without being mistaken for a confirmed CAS conflict. Both live protocol
 decoders retain Zod causes without copying rejected messages. Wiki Auth reports
 unexpected terminal transport/decode/5xx failures through the existing consented
 browser reporter, including token-exchange failures projected to a safe response.
-Check IP relies on platform telemetry only.
+
+## Check IP (Worker `daoyuan-check-ip`)
+
+| Workflow | Entry → owner | Stages | Terminal records | Remaining gaps |
+| --- | --- | --- | --- | --- |
+| IP badge | vinext route `GET /` → `modules/ip-badge/server` | platform | `check_ip_detection_failure` (`resolve_client_network`) when no valid client address exists, with `provider` and each consulted header's `missing`/`invalid` state, never its value; `check_ip_request_failure` (`render_badge`) with the original exception before the platform 500. Cloudflare requests (`rayId`) are errors; other providers warn | No Sentry client; Workers Logs/Issues are the destination. Unknown and CN countries are normal warning badges and stay silent |
 
 ## Investigation queries
 
