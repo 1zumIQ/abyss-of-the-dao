@@ -332,3 +332,28 @@ function rectanglesOverlap(first: DOMRect, second: DOMRect): boolean {
     && first.top < second.bottom
     && first.bottom > second.top;
 }
+
+const MAX_REPORTED_CAUSES = 3;
+
+/** The message plus a bounded cause chain, so a wrapped failure keeps its origin. */
+export function describePreviewDiagnosticError(error: unknown): string {
+  if (!(error instanceof Error)) return describeNonError(error);
+  const parts = [error.message];
+  const seen = new Set<unknown>([error]);
+  let cause = error.cause;
+  while (cause !== undefined && parts.length <= MAX_REPORTED_CAUSES && !seen.has(cause)) {
+    seen.add(cause);
+    parts.push(cause instanceof Error ? `${cause.name}: ${cause.message}` : describeNonError(cause));
+    cause = cause instanceof Error ? cause.cause : undefined;
+  }
+  return parts.join(' ← caused by ');
+}
+
+function describeNonError(value: unknown): string {
+  if (typeof value === 'string') return value;
+  try {
+    return JSON.stringify(value) ?? typeof value;
+  } catch {
+    return typeof value;
+  }
+}
