@@ -4,6 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 
 import { ModalFrame } from '@daoyuan/catalog/modal/frame';
 import { Button } from '@daoyuan/ui/button';
+import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
 import { StatePanel } from '@daoyuan/ui/state-panel';
 import { CircleAlert } from 'lucide-react';
 import { characterPath } from '@daoyuan/catalog/character/routes';
@@ -16,8 +17,10 @@ import {
   type WikiCatalogAssetReference,
 } from '@/modules/catalog/client-data/domain';
 import {
+  formatWikiCatalogAssetFailure,
   useWikiCatalogAssetData,
   useWikiCatalogAssetFailureDiagnostic,
+  type WikiCatalogDataError,
 } from '@/modules/catalog/client-data/client';
 import {
   CharacterModalLoadingState,
@@ -48,20 +51,38 @@ type ModalCharacterRouteViewData =
     linksAsset: WikiCatalogAssetReference;
   };
 
+type FailedCharacterAsset = Readonly<{
+  error: WikiCatalogDataError;
+  resource: 'character' | 'links';
+}>;
+
+/**
+ * The reason a read failed, as far as its error establishes it. A 404 or a
+ * version mismatch does not say which side is older, so the copy does not either.
+ */
+function failureDescriptionKey(error: WikiCatalogDataError) {
+  if (error.kind === 'network') return 'characterDetailsFailedDescription';
+  if (error.kind === 'http' && error.status === 404) return 'characterDetailsMissing';
+  if (error.kind === 'identity') return 'characterDetailsMismatch';
+  if (error.kind === 'decode') return 'characterDetailsUnreadable';
+  return 'characterDetailsServerFailed';
+}
+
 function ModalCharacterAssetPendingState({
-  error,
+  failure,
   name,
   onRetry,
   surface,
   version,
 }: {
-  error: boolean;
+  failure: FailedCharacterAsset | undefined;
   name: string;
   onRetry: () => void;
   surface: ModalSurfaceName;
   version: VersionKey;
 }) {
   const t = useTranslations(messages);
+  const error = failure !== undefined;
   const canonicalPath = characterPath(version, name) as import('next').Route;
   const { routeAdapter } = resolveModalSurface(surface);
   const {
@@ -97,8 +118,13 @@ function ModalCharacterAssetPendingState({
         <StatePanel
           icon={<CircleAlert strokeWidth={1.5} />}
           title={t('characterDetailsFailed')}
-          description={t('characterDetailsFailedDescription')}
-          action={<Button type="button" onClick={onRetry}>{t('reloadCharacterDetails')}</Button>}
+          description={t(failureDescriptionKey(failure.error))}
+          action={(
+            <>
+              <Button type="button" onClick={onRetry}>{t('reloadCharacterDetails')}</Button>
+              <CopyDiagnosticsButton report={formatWikiCatalogAssetFailure(failure.error, failure.resource, version)} />
+            </>
+          )}
         />
       </div>
     </ModalFrame>
@@ -139,7 +165,9 @@ function FoundModalCharacterRouteView({
     resource: 'links',
     version,
   });
-  const error = characterResource.error ?? linksResource.error;
+  const failure: FailedCharacterAsset | undefined = characterResource.error
+    ? { error: characterResource.error, resource: 'character' }
+    : linksResource.error ? { error: linksResource.error, resource: 'links' } : undefined;
   const hasMissingAsset = (
     characterResource.error?.kind === 'http'
     && characterResource.error.status === 404
@@ -151,7 +179,7 @@ function FoundModalCharacterRouteView({
   if (!characterResource.data || !linksResource.data) {
     return (
       <ModalCharacterAssetPendingState
-        error={error !== undefined}
+        failure={failure}
         name={data.canonicalName}
         onRetry={() => {
           if (hasMissingAsset) {
