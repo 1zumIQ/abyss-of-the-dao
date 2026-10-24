@@ -98,9 +98,14 @@ payloads, use the stored or rendered page as the selected representation (RFC 91
 an unsatisfied `If-Match` (strong comparison) or `If-Unmodified-Since` answers 412; upstream's
 page validation then answers a matching `If-None-Match`, including `*`, with 304 for GET and HEAD
 without replacing the entry. Invalid or inapplicable conditions, `If-Range` without `Range`, and
-`Range` (which a page ignores) receive the complete page. Route Handlers and metadata routes own
-their validators and partial responses, and upstream serves their stored bytes without evaluating
-either, so their validator headers and GET `Range` still reach the handler, bypassing the store.
+`Range` (which a page ignores) receive the complete page. For Route Handlers and metadata routes,
+the adapter records whether admission supplied an ETag before the store generates one
+([#216](https://github.com/1zumIQ/abyss-of-the-dao/issues/216)). Fresh successful representations
+with generated ETags answer `If-None-Match` with 304 on a match or the complete response otherwise.
+This also reuses a newly regenerated response when the browser carries an expired revision's tag.
+Application-owned validators, other handler preconditions and GET `Range` still reach the handler.
+The ownership header stays internal; older unmarked entries keep handler validation. Stale and
+edge `UPDATING` responses cannot validate a handler request from the store.
 `Range` on HEAD and `If-Range` without `Range` are ignored for them too. Upstream excludes a
 standalone 304 from full-response admission; the patch also excludes 206. Regressions use the
 installed adapters and substitute only storage/render stages; the Workshop Cloudflare preview
