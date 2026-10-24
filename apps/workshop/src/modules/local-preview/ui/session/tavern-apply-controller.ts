@@ -22,6 +22,7 @@ import {
 import {
   reportWorkshopTavernClientFailure,
   describeWorkshopTavernClientFailure,
+  workshopTavernStateOutcome,
   type WorkshopLocalPreviewFailureDetails,
   type WorkshopTavernClientFailureOperation,
 } from '@/modules/local-preview/client/tavern-diagnostics';
@@ -315,15 +316,24 @@ export class WorkshopTavernApplyController<
         );
       }
       failure = { error };
+      const outcome = workshopTavernStateOutcome(error);
       diagnostic = {
         ...describeWorkshopTavernClientFailure(error),
         failureId,
         operation: TAVERN_FAILURE_OPERATIONS[action],
+        ...(outcome === null ? {} : { outcome }),
       };
     } else {
       const reported = this.#host.reportFailure(error, operation)?.error;
       failure = reported ? { message: reported.message } : null;
-      if (reported) diagnostic = workshopPreviewUiFailureDetails(reported, operation);
+      // Capture, preparation and cancellation never write to Tavern; an
+      // apply that failed in this realm states no outcome it cannot know.
+      if (reported) {
+        diagnostic = {
+          ...workshopPreviewUiFailureDetails(reported, operation),
+          ...(action === 'apply' ? {} : { outcome: 'not-modified' as const }),
+        };
+      }
     }
     if (
       this.#host.isActive()
@@ -801,9 +811,13 @@ export class WorkshopTavernApplyController<
       || this.#host.currentSession() !== session
     ) return;
     if (!this.#invalidatePreparedBaseline(prepared)) return;
-    this.#setFailure('apply', { message: UI_ERRORS.tavernBaselineRefreshRequired.message }, failure
-      ? workshopPreviewUiFailureDetails(failure.error, 'refresh_applied_tavern_snapshot')
-      : { operation: 'refresh_applied_tavern_snapshot' });
+    // Tavern confirmed the apply; only loading its resulting state failed.
+    this.#setFailure('apply', { message: UI_ERRORS.tavernBaselineRefreshRequired.message }, {
+      ...(failure
+        ? workshopPreviewUiFailureDetails(failure.error, 'refresh_applied_tavern_snapshot')
+        : { operation: 'refresh_applied_tavern_snapshot' }),
+      outcome: 'written',
+    });
   }
 
   async cancel(): Promise<void> {
