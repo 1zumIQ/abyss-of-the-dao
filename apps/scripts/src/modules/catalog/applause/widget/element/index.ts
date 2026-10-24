@@ -10,6 +10,7 @@ import {
   getApplauseSurfaceRuntime,
   installApplauseSurfaceRuntime,
   type ApplauseElementConfig,
+  type ApplauseErrorEvidence,
   type ApplauseErrorScope,
   type ApplauseRuntimeState,
   type ApplauseSurfaceRuntimePort,
@@ -241,6 +242,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
       code: string,
       message: string,
       retryable: boolean,
+      evidence?: ApplauseErrorEvidence,
     ): void {
       if (scope !== 'action') this.dataset.state = 'error';
       this.dataset.errorScope = scope;
@@ -251,6 +253,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
         message,
         retryable,
         scope,
+        ...(evidence ? { evidence } : {}),
         ...this.eventConfig(),
       });
     }
