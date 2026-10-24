@@ -33,13 +33,13 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 
 | Workflow | Entry → owner | Stages | Terminal records | Remaining gaps |
 | --- | --- | --- | --- | --- |
-| Notification API | `api/notifications/**` → `notifications/server/consumer` | `wiki.notifications.<op>` → `.session` → `.<op>.storage` → `.visibility`; DO RPC platform spans | `notification_failure` (`surface: api`) only for 5xx, with `exception`, `accountKey`, `notificationId` | — |
-| Notification WebSocket upgrade | native `fetch` → `notifications/socket` → Actor `fetch` | `.session`, `.visibility`, `.socket_upgrade` | `notification_failure` (`surface: socket`) with `exception`, `accountKey`, `notificationId` | Post-upgrade close/error frames are not logged (client-driven, high volume) |
-| Notification Actor RPC | Consumer → `NotificationActor` | Fixed RPC operation | Original internal error before RPC transport, Actor/notification IDs; consumer 503 retains the failing notification ID | Actor has no independent Sentry client |
-| Actor discovery/deletion recovery | Actor RPC/Alarm | — | `notification_failure` warnings, `outcome: rescheduled` | Alarm exhaustion after platform retries appears only as an invocation failure |
-| Applause read/write | `api/applause/**` | `wiki.applause.*`, `wiki.redis.*` | `applause_api_failure` | — |
-| Weekly Cron revalidation | `scheduled` → `cron-revalidate` | fetch dispatch | `[applause-cron]` info; failure throws → failed scheduled invocation | No dedicated failure record |
-| Image optimization | native `fetch` → `WikiImageBinding` | `wiki.image.source_fetch`, `wiki.image.source_body`, `wiki.image.transform` | `wiki_image_failure` (non-404) | — |
+| Notification API | `api/notifications/**` → `notifications/server/consumer` | `wiki.notifications.<op>` → `.session` → `.<op>.storage` → `.visibility`; DO RPC platform spans | `notification_failure` (`surface: api`) only for 5xx, with `exception`, `accountKey`, `notificationId`; the 503 carries its `failureId` in `X-DaoYuan-Failure-Id` | — |
+| Notification WebSocket upgrade | native `fetch` → `notifications/socket` → Actor `fetch` | `.session`, `.visibility`, `.socket_upgrade` | `notification_failure` (`surface: socket`) with `exception`, `accountKey`, `notificationId`; the 503 carries `X-DaoYuan-Failure-Id` | Post-upgrade close/error frames are not logged (client-driven, high volume) |
+| Notification Actor RPC | Consumer → `NotificationActor` | Fixed RPC operation | Original internal error before RPC transport, Actor/notification IDs; consumer 503 retains the failing notification ID | Actor has no independent Sentry client: RPC failures reach Sentry through the consumer's 503 report with the RPC exception; Actor-only records stay in Workers Logs/Issues (instrumenting the Actor would wrap its storage, environment and RPC methods) |
+| Actor discovery/deletion recovery | Actor RPC/Alarm | Alarm phase (`read_state`, `deletion_recovery`, `discovery_recovery`, `deadline_signal`, `deadline_schedule`) | `notification_failure` warnings, `outcome: rescheduled`; a throwing Alarm writes `alarm_<phase>` with `alarm.retryCount`/`finalAttempt`, a warning (`outcome: retrying`) while platform retries remain and an error on the last; a failed reschedule keeps the discovery failure beside it in an `AggregateError` | The final attempt follows Cloudflare's documented six retries; an Alarm without invocation info records `null` and is an error |
+| Applause read/write | `api/applause/**` | `wiki.applause.*`, `wiki.redis.*` | `applause_api_failure`; identical 503 records are limited to one per 30 s and the next one counts the skipped ones in `suppressedRecords`; 1% sampled rate-limit records carry `sampleRate` | Applause 503 responses carry no failure ID, because the matching record may be suppressed |
+| Weekly Cron revalidation | `scheduled` → `cron-revalidate` | `dispatch`, `response` | `[applause-cron]` info; `applause_cron_failure` + Sentry with `scheduledAt`, route status, redirect pathname and `revalidation` (`unknown` after a dispatch exception, `not_confirmed` after a rejected response); the error is rethrown, so the scheduled invocation still fails | — |
+| Image optimization | native `fetch` → `WikiImageBinding` | `wiki.image.source_fetch`, `wiki.image.source_body`, `wiki.image.transform` | `wiki_image_failure` (non-404) with `stage` (`config`, `source`, `source_response`, `transform`, `transform_response`), provider status/code and `rejection` (`status`, `content_type`, `missing_body`); 5xx responses carry `X-DaoYuan-Failure-Id`; discarding a rejected body cannot replace the rejection | — |
 | Discord OAuth callback | `api/auth/discord/callback` | stage variable | `oauth_callback_failure` + `providerRequest/Reason/Status`, runtime facts | — |
 | Other Auth routes (session, logout, avatar, embed, OAuth start, DPoP and external attempts) | `api/auth/**` except the callback, through `defineAuthRoute` in `modules/auth/server` | Fixed operation and actual route stage | `auth_request_failure` with original exception and a correlated 503; normal 4xx/pending responses stay silent | — |
 | Catalog/search, pages | vinext | platform | Workers Issues (5xx, uncaught) | No application spans; static data reads |
@@ -58,7 +58,12 @@ reported without being mistaken for a confirmed CAS conflict. Both live protocol
 decoders retain Zod causes without copying rejected messages. Wiki Auth reports
 unexpected terminal transport/decode/5xx failures through the existing consented
 browser reporter, including token-exchange failures projected to a safe response.
-Check IP relies on platform telemetry only.
+
+## Check IP (Worker `daoyuan-check-ip`)
+
+| Workflow | Entry → owner | Stages | Terminal records | Remaining gaps |
+| --- | --- | --- | --- | --- |
+| IP badge | vinext route `GET /` → `modules/ip-badge/server` | platform | `check_ip_detection_failure` (`resolve_client_network`) when no valid client address exists, with `provider` and each consulted header's `missing`/`invalid` state, never its value; `check_ip_request_failure` (`render_badge`) with the original exception before the platform 500. Cloudflare requests (`rayId`) are errors; other providers warn | No Sentry client; Workers Logs/Issues are the destination. Unknown and CN countries are normal warning badges and stay silent |
 
 ### Browser and Scripts failure UI
 
