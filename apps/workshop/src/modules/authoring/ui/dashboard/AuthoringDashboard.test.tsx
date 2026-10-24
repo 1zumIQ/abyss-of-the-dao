@@ -8,6 +8,7 @@ import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updat
 
 import type { WorkshopAuthoringDashboardPackageV1 } from '@/modules/authoring/domain';
 import { createUnprovisionedAuthoringDashboard } from '@/modules/authoring/domain';
+import { DraftMutationRequestError } from '../failures';
 
 const navigation = vi.hoisted(() => ({
   push: vi.fn(),
@@ -35,6 +36,21 @@ vi.mock('next/link', () => ({
 }));
 
 vi.mock('../api/packages', () => packageApi);
+
+// Lets a test make the dashboard's projection refresh fail after a committed action.
+const projection = vi.hoisted(() => ({ refreshFails: false }));
+vi.mock('swr', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('swr')>();
+  return {
+    ...actual,
+    useSWRConfig: () => {
+      const config = actual.useSWRConfig();
+      return projection.refreshFails
+        ? { ...config, mutate: () => Promise.reject(new Error('offline')) }
+        : config;
+    },
+  };
+});
 
 let AuthoringDashboard: typeof import('./AuthoringDashboard').AuthoringDashboard;
 let hasTransientDashboardStage:
@@ -88,6 +104,7 @@ beforeEach(() => {
   packageApi.createRejectedRevision.mockReset();
   packageApi.deleteUnpublishedPackage.mockReset();
   packageApi.getSubmissionRejection.mockReset();
+  projection.refreshFails = false;
 });
 
 describe('AuthoringDashboard', () => {
@@ -264,6 +281,49 @@ describe('AuthoringDashboard', () => {
     expect(screen.queryByRole('button', { name: "Confirm deletion" })).not.toBeInTheDocument();
     expect(screen.getByRole('searchbox', { name: "Search works" })).toHaveValue('雪景');
     expect(packageApi.deleteUnpublishedPackage).not.toHaveBeenCalled();
+  });
+
+  it('keeps an unconfirmed deletion copyable with its failure ID, outcome and package', async () => {
+    const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
+    packageApi.deleteUnpublishedPackage.mockRejectedValueOnce(
+      new DraftMutationRequestError('private detail', true, failureId, 'SERVICE_UNAVAILABLE', undefined, 503),
+    );
+    const dashboard = { ...createUnprovisionedAuthoringDashboard(), packages: [dashboardPackage({})] };
+    render(<AuthoringDashboard dashboard={dashboard} />);
+    fireEvent.pointerDown(screen.getByRole('button', { name: "More actions for 雪景增强" }), { button: 0, ctrlKey: false });
+    await flushPendingUpdates();
+    fireEvent.click(screen.getByRole('menuitem', { name: "Delete work" }));
+    await flushPendingUpdates();
+    fireEvent.click(screen.getByRole('button', { name: "Confirm deletion" }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/could not confirm whether this completed/i);
+    fireEvent.click(within(dialog).getByText('Diagnostics'));
+    const report = within(dialog).getByText(new RegExp(`Diagnostic ID: ${failureId}`, 'u'));
+    expect(report).toHaveTextContent('Operation：delete_unpublished_package');
+    expect(report).toHaveTextContent('Outcome：unconfirmed');
+    expect(report).toHaveTextContent('Package：mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow');
+    expect(report).toHaveTextContent('HTTP status: 503');
+    expect(report).not.toHaveTextContent('private detail');
+  });
+
+  it('keeps a committed deletion with a failed list refresh copyable as committed', async () => {
+    packageApi.deleteUnpublishedPackage.mockResolvedValueOnce(undefined);
+    projection.refreshFails = true;
+    const dashboard = { ...createUnprovisionedAuthoringDashboard(), packages: [dashboardPackage({})] };
+    render(<AuthoringDashboard dashboard={dashboard} />);
+    fireEvent.pointerDown(screen.getByRole('button', { name: "More actions for 雪景增强" }), { button: 0, ctrlKey: false });
+    await flushPendingUpdates();
+    fireEvent.click(screen.getByRole('menuitem', { name: "Delete work" }));
+    await flushPendingUpdates();
+    fireEvent.click(screen.getByRole('button', { name: "Confirm deletion" }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/deleted/i);
+    fireEvent.click(screen.getByText('Diagnostics'));
+    const report = screen.getByText(/Operation：delete_unpublished_package/u);
+    expect(report).toHaveTextContent('Outcome：committed');
+    expect(report).toHaveTextContent('Package：mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.snow');
+    projection.refreshFails = false;
   });
 
   it('opens a published package as an edit and restores the action after navigation starts', async () => {

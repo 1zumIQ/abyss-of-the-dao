@@ -425,6 +425,33 @@ describe('DaoYuanTermWidget browser API', () => {
     expect(document.querySelector('dao-term')).toBeNull();
   });
 
+  it('keeps the failed term index step, URL and status distinguishable', async () => {
+    const indexUrl = 'https://daoyuan.mayuworld.com/scripts/terms.json';
+    const cases: Array<[() => Promise<Response>, Record<string, unknown>]> = [
+      [async () => { throw new TypeError('Failed to fetch'); },
+        { stage: 'fetch', url: indexUrl, cause: expect.objectContaining({ name: 'TypeError' }) }],
+      [async () => { throw new DOMException('Timed out', 'TimeoutError'); },
+        { stage: 'timeout', url: indexUrl }],
+      [async () => new Response('busy', { status: 503 }),
+        { stage: 'http-status', httpStatus: 503, message: 'Failed to load DaoYuan term index: 503' }],
+      [async () => ({
+        ok: true,
+        status: 200,
+        json: async () => { throw new DOMException('Timed out', 'TimeoutError'); },
+      }) as unknown as Response,
+        { stage: 'timeout', httpStatus: 200 }],
+      [async () => new Response('<html>', { status: 200 }),
+        { stage: 'json', httpStatus: 200, cause: expect.objectContaining({ name: 'SyntaxError' }) }],
+      [async () => new Response(JSON.stringify({ schemaVersion: 4, data: termIndex }), { status: 200 }),
+        { stage: 'schema', message: 'Failed to decode DaoYuan term index (schemaVersion: 4).' }],
+    ];
+    for (const [respond, expected] of cases) {
+      stubFetch(vi.fn(respond) as typeof fetch);
+      await expect(installWidget({ indexUrl })).rejects.toMatchObject(expected);
+    }
+    expect(document.querySelector('dao-term')).toBeNull();
+  });
+
   it('keeps a retained term interactive after host metadata is stripped and refreshed', async () => {
     const instance = await installWidget();
     const term = document.querySelector<HTMLElement>('dao-term')!;
@@ -1425,6 +1452,7 @@ describe('DaoYuanTermWidget browser API', () => {
     const statusFrame = view.getByTitle('DaoYuan service status');
     expect(view.queryByTitle('DaoYuan content frame')).toBeNull();
     expect(view.getByRole('status')).toHaveTextContent('Content could not load');
+    expect(view.getByRole('status')).toHaveTextContent('The browser could not load the page.');
     expect(view.queryByRole('link')).toBeNull();
     expect(statusFrame).toHaveAttribute('src', 'https://status.daoyuan.mayuworld.com/badge?theme=light');
     expect(statusFrame.getAttribute('sandbox')).not.toContain('allow-scripts');
@@ -1456,6 +1484,89 @@ describe('DaoYuanTermWidget browser API', () => {
     }));
 
     expect(shadowView(frame).getByRole('status')).toHaveTextContent('Content could not load');
+  });
+
+  it('keeps the reason and path an embedded page reports', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const { frame, iframe } = await installAndOpenModal();
+      const iframeWindow = stubIframeWindow(iframe);
+      window.dispatchEvent(new MessageEvent('message', {
+        data: encodeDaoyuanEmbedMessage(createEmbedErrorMessage('Wiki embed failed', '/embed/error')),
+        origin: 'https://daoyuan.mayuworld.com',
+        source: iframeWindow,
+      }));
+
+      const view = shadowView(frame);
+      expect(view.getByRole('status')).toHaveTextContent('The page reported a loading error.');
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('content frame could not load'),
+        expect.objectContaining({
+          reason: 'embed-error',
+          reportedMessage: 'Wiki embed failed',
+          reportedPath: '/embed/error',
+        }),
+      );
+      frame.setAttribute('lang', 'zh');
+      expect(view.getByRole('status')).toHaveTextContent('页面报告了加载错误。');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('explains a timeout by undecodable frame messages, not by the iframe load event', async () => {
+    await installWidget();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    try {
+      const open = () => {
+        const frame = document.createElement('dao-modal-frame') as HTMLElement;
+        frame.setAttribute('src', 'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA');
+        document.body.append(frame);
+        const iframe = frame.shadowRoot!.querySelector('iframe')!;
+        return { frame, iframe, iframeWindow: stubIframeWindow(iframe) };
+      };
+
+      // `load` also fires for network, CSP and error pages, so it changes no reason.
+      for (const fireLoad of [false, true]) {
+        const pending = open();
+        if (fireLoad) pending.iframe.dispatchEvent(new Event('load'));
+        vi.advanceTimersByTime(12_000);
+        expect(shadowView(pending.frame).getByRole('status'))
+          .toHaveTextContent('The page did not respond in time.');
+        expect(warn).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({
+          reason: 'load-timeout',
+          loadEventFired: fireLoad,
+        }));
+        pending.frame.remove();
+      }
+
+      const newer = open();
+      newer.iframe.dispatchEvent(new Event('load'));
+      window.dispatchEvent(new MessageEvent('message', {
+        data: { schemaVersion: 3, data: { source: 'daoyuan-embed', type: 'ready' } },
+        origin: 'https://daoyuan.mayuworld.com',
+        source: newer.iframeWindow,
+      }));
+      // An unreadable message alone does not fail a frame that may still become ready.
+      expect(shadowView(newer.frame).getByRole('status')).toHaveTextContent('Loading DaoYuan');
+      vi.advanceTimersByTime(12_000);
+      expect(shadowView(newer.frame).getByRole('status'))
+        .toHaveTextContent('The page sent messages this widget version cannot read.');
+      expect(warn).toHaveBeenLastCalledWith(expect.any(String), expect.objectContaining({
+        reason: 'incompatible-messages',
+        failure: 'load-timeout',
+        target: 'https://daoyuan.mayuworld.com/embed/v52/characters/%E6%9E%97%E9%9B%AA',
+        loadEventFired: true,
+        incompatibleMessages: 1,
+        incompatibleSchemaVersion: '3',
+        incompatibleType: 'ready',
+      }));
+      newer.frame.remove();
+    } finally {
+      vi.useRealTimers();
+      warn.mockRestore();
+    }
   });
 
   it('renders a closeable fallback instead of an empty modal when no source is provided', () => {
