@@ -103,7 +103,7 @@ describe('route error screen', () => {
     ['recorded', /server already recorded this error/iu],
     ['failed', /could not be sent/iu],
     ['unavailable', /reporting could not start/iu],
-    ['unconfirmed', /delivery was not confirmed/iu],
+    ['unconfirmed', /could not be confirmed/iu],
   ])('sends the failure in view when the user turns reporting on (%s)', async (outcome, message) => {
     const upload = vi.fn(async (): Promise<DiagnosticsUploadOutcome> => outcome);
     const { error } = renderScreen({ report: async () => diagnostics, upload });
