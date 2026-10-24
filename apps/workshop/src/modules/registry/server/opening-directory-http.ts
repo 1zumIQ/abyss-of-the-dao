@@ -5,6 +5,7 @@ import { openingDirectoryHttpErrorCodec, type OpeningDirectoryErrorCode } from '
 import { authorizeConsumerPreview, type ConsumerPreviewAuthorizer } from './consumer-preview-access';
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
 import { readWorkshopRuntimeEnvironment } from '#workshop/provider/runtime-environment';
+import { mapAndReportWorkshopHttpFailure, withWorkshopFailureId } from '@/platform/observability/server/reporter';
 import { publicRegistryReadHeaders } from './public-cache-policy';
 import { getWorkshopMaterializedRegistryRuntime } from './materialized/read-runtime';
 import {
@@ -66,17 +67,17 @@ export function createWorkshopOpeningDirectoryHttpHandler(dependencies: Readonly
       }
       if (access.kind === 'unauthenticated') return errorResponse('unauthenticated', 401, request);
       if (access.kind === 'denied') return errorResponse('forbidden', 403, request);
-      if (access.kind !== 'allowed') return errorResponse('unavailable', 503, request);
+      // The access check already reported this failure; reuse its identity.
+      if (access.kind === 'unavailable') return withWorkshopFailureId(errorResponse('unavailable', 503, request), access.failureId);
       const canonicalJson = await (dependencies.loadDirectory ?? loadRuntimeDirectory)();
       return new Response(request.method === 'HEAD' ? null : canonicalJson, { status: 200, headers: publishedPublicRead
         ? { ...publicRegistryReadHeaders(environment), 'Content-Type': 'application/json; charset=utf-8' }
         : privateHeaders() });
     } catch (error) {
-      return errorResponse(
-        error instanceof MaterializedOpeningDirectoryReadError ? error.code : 'unavailable',
-        503,
-        request,
-      );
+      const code = error instanceof MaterializedOpeningDirectoryReadError ? error.code : 'unavailable';
+      return mapAndReportWorkshopHttpFailure(error, 'registry', 'read_opening_directory', () => ({
+        response: errorResponse(code, 503, request), status: 503, code,
+      }), request);
     }
   };
 }
