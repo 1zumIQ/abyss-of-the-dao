@@ -121,20 +121,45 @@ function classifyDecodedFailure(
     : { kind: 'terminal', stage, reason: 'invalid-schema', diagnostics: { error, status, failureId } };
 }
 
+/**
+ * Fetches a constant same-origin Auth path. A rejection keeps the original
+ * error with the endpoint, time to rejection and whether `pagehide` fired
+ * while pending, which separates document teardown from transport loss.
+ */
+async function fetchAuthEndpoint(
+  path: string,
+  init: RequestInit,
+  stage: AuthFailureStage,
+): Promise<Readonly<{ kind: 'response'; response: Response } | { kind: 'failure'; failure: AuthAdapterFailure }>> {
+  const startedAt = performance.now();
+  let pageHidden = false;
+  const onPageHide = () => {
+    pageHidden = true;
+  };
+  globalThis.addEventListener?.('pagehide', onPageHide);
+  try {
+    return { kind: 'response', response: await fetch(path, init) };
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    // Sentry's server-side scrubbing replaces values that contain "auth".
+    const endpoint = path.replace('/api/auth/', '/');
+    const request = { endpoint, elapsedMs: Math.round(performance.now() - startedAt), pageHidden };
+    return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network', diagnostics: { error, request } } };
+  } finally {
+    globalThis.removeEventListener?.('pagehide', onPageHide);
+  }
+}
+
 async function requestJson<Value>(
-  input: RequestInfo | URL,
+  path: string,
   init: RequestInit,
   stage: AuthFailureStage,
   currentSchemaVersion: number,
   decode: (value: unknown) => Value,
 ): Promise<AuthHttpResult<Value>> {
-  let response: Response;
-  try {
-    response = await fetch(input, init);
-  } catch (error) {
-    if (init.signal?.aborted) throw error;
-    return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network', diagnostics: { error } } };
-  }
+  const fetched = await fetchAuthEndpoint(path, init, stage);
+  if (fetched.kind === 'failure') return fetched;
+  const { response } = fetched;
   if (!response.ok) {
     return { kind: 'failure', failure: mapHttpFailure(stage, response.status, responseFailureId(response)) };
   }
@@ -160,17 +185,13 @@ async function requestJson<Value>(
 }
 
 async function requestEmpty(
-  input: RequestInfo | URL,
+  path: string,
   init: RequestInit,
   stage: AuthFailureStage,
 ): Promise<AuthHttpResult<undefined>> {
-  let response: Response;
-  try {
-    response = await fetch(input, init);
-  } catch (error) {
-    if (init.signal?.aborted) throw error;
-    return { kind: 'failure', failure: { kind: 'retryable', stage, reason: 'network', diagnostics: { error } } };
-  }
+  const fetched = await fetchAuthEndpoint(path, init, stage);
+  if (fetched.kind === 'failure') return fetched;
+  const { response } = fetched;
   return response.status === 204
     ? { kind: 'success', value: undefined }
     : { kind: 'failure', failure: mapHttpFailure(stage, response.status, responseFailureId(response)) };
@@ -421,32 +442,20 @@ function createHttpPort(
       proof: string,
       signal?: AbortSignal,
     ): Promise<AuthDpopTokenExchangeResult> {
-      let response: Response;
-      try {
-        response = await fetch('/api/auth/dpop/token', {
-          method: 'POST',
-          credentials: 'omit',
-          cache: 'no-store',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            DPoP: proof,
-          },
-          body: JSON.stringify(encodeDpopTokenExchangeRequest(request)),
-          ...(signal ? { signal } : {}),
-        });
-      } catch (error) {
-        if (signal?.aborted) throw error;
-        return {
-          kind: 'failure',
-          failure: {
-            kind: 'retryable',
-            stage: 'grant-exchange',
-            reason: 'network',
-            diagnostics: { error },
-          },
-        };
-      }
+      const fetched = await fetchAuthEndpoint('/api/auth/dpop/token', {
+        method: 'POST',
+        credentials: 'omit',
+        cache: 'no-store',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          DPoP: proof,
+        },
+        body: JSON.stringify(encodeDpopTokenExchangeRequest(request)),
+        ...(signal ? { signal } : {}),
+      }, 'grant-exchange');
+      if (fetched.kind === 'failure') return fetched;
+      const { response } = fetched;
       let value: unknown;
       try {
         value = await response.json();
