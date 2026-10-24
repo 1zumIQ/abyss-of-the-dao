@@ -1,6 +1,15 @@
 diff --git a/dist/cache/response-store-adapter.worker.js b/dist/cache/response-store-adapter.worker.js
 --- a/dist/cache/response-store-adapter.worker.js
 +++ b/dist/cache/response-store-adapter.worker.js
+@@ -6,7 +6,7 @@
+ import { loadVinextRequestStage } from "vinext/server/request-stage";
+ import { loadVinextResponseStage } from "vinext/server/response-stage";
+ import { traceCachedResponseStart } from "vinext/internal/server/response-start-tracing";
+-import { isPageNotModified } from "vinext/internal/server/http-conditional";
++import { evaluateStaticPreconditions, isPageNotModified } from "vinext/internal/server/http-conditional";
+ //#region src/cache/response-store-adapter.worker.ts
+ const ROUTE_REVALIDATOR_ID = "vinext:response";
+ const RESPONSE_STORE_KEY_PARAM = "__workers_response_store";
 @@ -162,7 +162,7 @@
  }
  function isCacheable(response) {
@@ -10,15 +19,106 @@ diff --git a/dist/cache/response-store-adapter.worker.js b/dist/cache/response-s
  }
  /**
  * A page's 304 headers. Next.js sends the 304 before it sets the payload's
-@@ -271,7 +271,7 @@
+@@ -215,6 +215,56 @@
+ 		ifModifiedSince: request.headers.get("If-Modified-Since") ?? void 0,
+ 		ifNoneMatch: request.headers.get("If-None-Match") ?? void 0
+ 	}, etag) ? notModifiedResponse(stored) : stored;
++}
++const STRONG_ENTITY_TAG = /^"[\x21\x23-\x7e\x80-\xff]*"$/;
++const ENTITY_TAG_LIST_MEMBER = /[\s,]*(W\/)?("[\x21\x23-\x7e\x80-\xff]*")[\s]*(?=,|$)/y;
++/** RFC 9110 section 13.1.1: If-Match uses strong comparison; `*` matches any current representation. */
++function matchesIfMatchStrongly(ifMatch, etag) {
++	if (ifMatch.trim() === "*") return true;
++	if (!etag || !STRONG_ENTITY_TAG.test(etag)) return false;
++	ENTITY_TAG_LIST_MEMBER.lastIndex = 0;
++	let matched = false;
++	let member;
++	while (ENTITY_TAG_LIST_MEMBER.lastIndex < ifMatch.length && (member = ENTITY_TAG_LIST_MEMBER.exec(ifMatch))) matched ||= member[1] === void 0 && member[2] === etag;
++	return matched && /^[\s,]*$/.test(ifMatch.slice(ENTITY_TAG_LIST_MEMBER.lastIndex));
++}
++/**
++* RFC 9110 section 13.2.2 steps 1-2 for a page this adapter answers. Next.js
++* leaves If-Match and If-Unmodified-Since unevaluated; the stored or rendered
++* page is the selected representation, so evaluate them before If-None-Match.
++* Preconditions are ignored for a response that would not be 2xx.
++*/
++function failsPagePrecondition(response, request, responseStageProps) {
++	if (response.status < 200 || response.status >= 300 || !answersConditionalRequest(responseStageProps, response.status)) return false;
++	const ifMatch = request.headers.get("If-Match");
++	if (ifMatch !== null) return !matchesIfMatchStrongly(ifMatch, response.headers.get("ETag"));
++	const ifUnmodifiedSince = request.headers.get("If-Unmodified-Since");
++	const lastModified = Date.parse(response.headers.get("Last-Modified") ?? "");
++	return ifUnmodifiedSince !== null && evaluateStaticPreconditions({ ifUnmodifiedSince }, request.method, void 0, lastModified) === "precondition-failed";
++}
++function preconditionFailedResponse(response) {
++	response.body?.cancel().catch(() => {});
++	return new Response(null, {
++		headers: { "Cache-Control": "no-store" },
++		status: 412
++	});
++}
++/**
++* Whether the stored full representation cannot answer this request. Range is
++* defined only for GET; a page ignores it, as its renderer does, while a route
++* handler may answer 206. Pages evaluate their validators here. Route handlers
++* and metadata routes own theirs: upstream serves their stored bytes without
++* evaluating them, so their validation requests still reach the handler.
++*/
++function requiresOriginResponse(request, responseStageProps) {
++	if (answersConditionalRequest(responseStageProps, 200)) return false;
++	if (request.method === "GET" && request.headers.has("Range")) return true;
++	return [
++		"If-Match",
++		"If-Modified-Since",
++		"If-None-Match",
++		"If-Unmodified-Since"
++	].some((header) => request.headers.has(header));
+ }
+ async function readStoredResponse(key) {
+ 	try {
+@@ -271,7 +321,7 @@
  const handler = { async fetch(request, env, ctx) {
  	const context = stageContext(ctx, env);
  	const dispatchResponseStage = async (stageRequest, props, options) => {
 -		if (options.cache === "bypass" || stageRequest.method !== "GET" && stageRequest.method !== "HEAD") return publicResponse(await invokeResponseStage(stageRequest, props, env, ctx, { cache: "bypass" }), "BYPASS", props);
-+		if (options.cache === "bypass" || stageRequest.method !== "GET" && stageRequest.method !== "HEAD" || ["Range", "If-Range", "If-Match", "If-Unmodified-Since", "If-None-Match", "If-Modified-Since"].some((header) => stageRequest.headers.has(header))) return publicResponse(await invokeResponseStage(stageRequest, props, env, ctx, { cache: "bypass" }), "BYPASS", props);
++		if (options.cache === "bypass" || stageRequest.method !== "GET" && stageRequest.method !== "HEAD" || requiresOriginResponse(stageRequest, props)) return publicResponse(await invokeResponseStage(stageRequest, props, env, ctx, { cache: "bypass" }), "BYPASS", props);
  		const identityRequest = options.cacheIdentity?.request ?? stageRequest;
  		const identityProps = options.cacheIdentity?.props ?? props;
  		const isWarmup = request.headers.get("user-agent") === WARMUP_USER_AGENT;
+@@ -288,12 +338,13 @@
+ 		const rscKey = rscInvocation ? await cacheRequest(rscInvocation) : void 0;
+ 		const key = await cacheRequest(invocation);
+ 		const stored = await readStoredResponse(key);
++		const answerStored = (stored) => failsPagePrecondition(stored, stageRequest, props) ? preconditionFailedResponse(stored) : storedForRequest(stored, stageRequest, props);
+ 		if (stored) {
+-			if (!rscKey) return publicResponse(storedForRequest(stored, stageRequest, props), "HIT", props);
++			if (!rscKey) return publicResponse(answerStored(stored), "HIT", props);
+ 			const storedRsc = await readStoredResponse(rscKey);
+ 			if (storedRsc) {
+ 				storedRsc.body?.cancel().catch(() => {});
+-				return publicResponse(storedForRequest(stored, stageRequest, props), "HIT", props);
++				return publicResponse(answerStored(stored), "HIT", props);
+ 			}
+ 			stored.body?.cancel().catch(() => {});
+ 		}
+@@ -306,7 +357,8 @@
+ 			replayable: isReplayableInvocation(stageRequest, props),
+ 			serialized: options.cacheIdentity ? serializeInvocation(stageRequest, props) : serializedInvocation
+ 		});
+-		const foreground = (response) => capture.notModified ? notModifiedResponse(response) : response;
++		const preconditionFailed = failsPagePrecondition(rendered, stageRequest, props);
++		const foreground = (response) => preconditionFailed ? preconditionFailedResponse(response) : capture.notModified ? notModifiedResponse(response) : response;
+ 		if (capture.admittedResponse) {
+ 			ctx.waitUntil(capture.admittedResponse.then(async (admitted) => {
+ 				if (!isCacheable(admitted)) {
+@@ -326,6 +378,7 @@
+ 					error: error instanceof Error ? error.message : String(error)
+ 				}));
+ 			}));
++			if (preconditionFailed) return publicResponse(preconditionFailedResponse(rendered), "MISS", props);
+ 			if (!capture.notModified) return publicResponse(rendered, "MISS", props, true);
+ 			const notModified = notModifiedResponse(rendered);
+ 			const admitted = await capture.admittedResponse.catch(() => null);
 diff --git a/dist/cache/response-store-data.runtime.js b/dist/cache/response-store-data.runtime.js
 --- a/dist/cache/response-store-data.runtime.js
 +++ b/dist/cache/response-store-data.runtime.js
