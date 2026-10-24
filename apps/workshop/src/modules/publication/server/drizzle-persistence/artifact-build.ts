@@ -243,47 +243,51 @@ export async function sealBuild(
     || candidateBuild.artifact.byteLength !== artifact.object.byteLength
   ) return failure('object_conflict');
 
-  for (const object of record.objects) {
-    const descriptor = object.object;
-    await transaction.insert(workshopReleasePublicationObjects).values({
-      objectId: object.objectId,
-      releasePublicationId: publication.releasePublicationId,
-      ordinal: object.ordinal,
-      buildPlanHash: publication.inputHash,
-      objectInventoryHash: record.objectInventoryHash,
-      packageRecordId: publication.packageRecordId,
-      version: publication.version,
-      kind: descriptor.kind,
-      assetId: descriptor.kind === 'asset'
-        ? descriptor.assetId.slice('asset_'.length)
-        : null,
-      environment: plan.environment,
-      store: descriptor.kind === 'artifact' ? 'private' : 'public',
-      storeIdentity: descriptor.kind === 'artifact'
-        ? privateStoreIdentityForEnvironment(plan.environment)
-        : plan.publicStoreIdentity,
-      publicOrigin: plan.publicOrigin,
-      pathname: publicationObjectPathnameSchema.parse(object.pathname),
-      blobId: descriptor.kind === 'asset' ? descriptor.blobId : null,
-      sha256: descriptor.sha256,
-      byteLength: descriptor.byteLength,
-      normalizerVersion: descriptor.kind === 'asset'
-        ? descriptor.normalizerVersion
-        : null,
-      mimeType: descriptor.kind === 'asset'
-        ? descriptor.mimeType
-        : DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-      width: descriptor.kind === 'asset' ? descriptor.width : null,
-      height: descriptor.kind === 'asset' ? descriptor.height : null,
-      blurDataUrl: descriptor.kind === 'asset' ? descriptor.blurDataURL : null,
-      status: 'planned',
-      updatedByAttemptId: record.fence.attemptId,
-      updatedByGeneration: record.fence.generation,
-      updatedByWorkflowRunId: record.fence.workflowRunId,
-      createdAt: sql`statement_timestamp()`,
-      updatedAt: sql`statement_timestamp()`,
-    });
-  }
+  // One multi-row statement keeps the row guard per object while the
+  // statement-level trusted-catalog trigger advances once for the inventory.
+  await transaction.insert(workshopReleasePublicationObjects).values(
+    record.objects.map((object) => {
+      const descriptor = object.object;
+      return {
+        objectId: object.objectId,
+        releasePublicationId: publication.releasePublicationId,
+        ordinal: object.ordinal,
+        buildPlanHash: publication.inputHash,
+        objectInventoryHash: record.objectInventoryHash,
+        packageRecordId: publication.packageRecordId,
+        version: publication.version,
+        kind: descriptor.kind,
+        assetId: descriptor.kind === 'asset'
+          ? descriptor.assetId.slice('asset_'.length)
+          : null,
+        environment: plan.environment,
+        store: descriptor.kind === 'artifact' ? 'private' as const : 'public' as const,
+        storeIdentity: descriptor.kind === 'artifact'
+          ? privateStoreIdentityForEnvironment(plan.environment)
+          : plan.publicStoreIdentity,
+        publicOrigin: plan.publicOrigin,
+        pathname: publicationObjectPathnameSchema.parse(object.pathname),
+        blobId: descriptor.kind === 'asset' ? descriptor.blobId : null,
+        sha256: descriptor.sha256,
+        byteLength: descriptor.byteLength,
+        normalizerVersion: descriptor.kind === 'asset'
+          ? descriptor.normalizerVersion
+          : null,
+        mimeType: descriptor.kind === 'asset'
+          ? descriptor.mimeType
+          : DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+        width: descriptor.kind === 'asset' ? descriptor.width : null,
+        height: descriptor.kind === 'asset' ? descriptor.height : null,
+        blurDataUrl: descriptor.kind === 'asset' ? descriptor.blurDataURL : null,
+        status: 'planned' as const,
+        updatedByAttemptId: record.fence.attemptId,
+        updatedByGeneration: record.fence.generation,
+        updatedByWorkflowRunId: record.fence.workflowRunId,
+        createdAt: sql`statement_timestamp()`,
+        updatedAt: sql`statement_timestamp()`,
+      };
+    }),
+  );
   await transaction.insert(workshopPublicationBuilds).values({
     buildId: candidateBuild.buildId,
     releasePublicationId: candidateBuild.releasePublicationId,
