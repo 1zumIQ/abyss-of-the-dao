@@ -63,9 +63,16 @@ export type AuthFailureStage =
   | 'resource-request'
   | 'session-confirmation';
 
+/**
+ * Correlates a rejected fetch without its URL query, body or credentials: the
+ * same-origin path without its `/api/auth` segment, milliseconds until
+ * rejection and whether the page fired `pagehide` while the request was pending.
+ */
+type AuthRequestCorrelation = Readonly<{ endpoint: string; elapsedMs: number; pageHidden: boolean }>;
+
 /** Diagnostic evidence stays in this browser's memory, outside auth wire/storage contracts. */
 export type AuthAdapterFailure = Readonly<{
-  diagnostics?: Readonly<{ error: unknown; status?: number; failureId?: string }>;
+  diagnostics?: Readonly<{ error: unknown; status?: number; failureId?: string; request?: AuthRequestCorrelation }>;
 }> & (
   | Readonly<{
       kind: 'capability-unavailable';

@@ -209,7 +209,11 @@ belong to the existing UI diagnostic hook, which includes the resource identity;
 the HTTP reader preserves the cause without reporting ahead of that owner.
 Browser Auth adapters likewise retain only in-memory error/stage/status diagnostics;
 the facade delivers them to Wiki's existing consented reporter at the final failure
-boundary. A diagnostic callback cannot alter authentication state or its response.
+boundary. A rejected fetch also records its endpoint (the fixed path without its
+`/api/auth` segment, which Sentry scrubs), milliseconds until rejection and whether
+`pagehide` fired while it was pending; it never records queries, bodies or cookies.
+Production rejections reached the Worker and got 200 while the embedding host was
+replacing the iframe, so these facts separate teardown from transport loss. A diagnostic callback cannot alter authentication state or its response.
 Cancellation, permission rejection and successful cookie/DPoP fallback stay silent.
 Wiki Auth 503 responses carry the server's diagnostic UUID in
 `X-DaoYuan-Failure-Id`. Fixed same-origin Auth fetch adapters validate that UUID and
