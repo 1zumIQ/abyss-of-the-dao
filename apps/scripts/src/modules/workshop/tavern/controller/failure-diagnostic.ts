@@ -212,6 +212,12 @@ function hostReadEvidence(error: unknown): unknown {
   };
 }
 
+/** Omits writes from the middle, so the terminal (failed) write stays last. */
+function boundedWrites(writes: readonly ApplyWriteRecord[]): readonly ApplyWriteRecord[] {
+  if (writes.length <= WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT) return writes;
+  return [...writes.slice(0, WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT - 1), writes.at(-1)!];
+}
+
 /**
  * The facts a failed action sends to the Workshop page: the same Ledger,
  * persistence and verification evidence the Tavern runtime reports, plus the
@@ -232,7 +238,8 @@ export function wireFailureEvidence(input: Readonly<{
       : {
           status: 'recorded',
           completion: persistence.completion,
-          writes: persistence.writes.slice(0, WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT),
+          confirmedWriteCount: persistence.writes.filter(({ outcome }) => outcome === 'confirmed').length,
+          writes: boundedWrites(persistence.writes),
           omittedWriteCount: Math.max(0, persistence.writes.length - WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT),
         },
     verification: verification?.status === 'failed' ? { status: 'failed' } : verification,

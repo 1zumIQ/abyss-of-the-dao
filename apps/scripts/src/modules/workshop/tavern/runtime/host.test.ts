@@ -328,6 +328,7 @@ const partialFailureEvidence: WorkshopTavernFailureEvidenceV1 = {
   persistence: {
     status: 'recorded',
     completion: 'partial-confirmed',
+    confirmedWriteCount: 1,
     writes: [
       { target: 'character-regexes', outcome: 'confirmed', elapsedMs: 3 },
       { target: 'managed-worldbook', outcome: 'conflict-not-applied', elapsedMs: 2 },
