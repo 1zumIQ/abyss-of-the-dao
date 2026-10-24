@@ -195,7 +195,8 @@ export class WorkshopTavernBridgeActionError extends Error {
 
 /**
  * The host's persistence completion, when a v8 host sent one that agrees
- * with the failure's own `partial` flag; null when unavailable.
+ * with the failure's own `partial` flag and, for `confirmed`, with final
+ * verification having been reached; null when unavailable.
  */
 export function workshopTavernApplyCompletion(
   error: WorkshopTavernBridgeActionError,
@@ -203,7 +204,10 @@ export function workshopTavernApplyCompletion(
   const persistence = error.evidence?.persistence;
   if (persistence?.status !== 'recorded') return null;
   const wrote = persistence.completion !== 'not-submitted';
-  return wrote === error.partial ? persistence : null;
+  if (wrote !== error.partial) return null;
+  // Writes stop before verification only partway through the write set.
+  if (persistence.completion === 'confirmed' && error.evidence?.verification?.status === 'not-reached') return null;
+  return persistence;
 }
 
 export type WorkshopTavernBridgeOperation =
