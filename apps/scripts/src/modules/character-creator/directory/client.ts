@@ -1,10 +1,12 @@
 import { v4 as uuidv4 } from 'uuid';
 import { createExternalAuthHostBridge, type ExternalAuthHostBridge } from '@/platform/embedded';
 import { ccText, CreatorError, type CreatorMessageKey } from '../i18n';
+import { creatorFailureOf, type CreatorFailure } from '../diagnostics';
 import {
   encodeOpeningDirectoryBridgeMessage,
   openingDirectoryBridgeMessageSchemaV1,
   type OpeningDirectoryErrorCode,
+  type OpeningDirectoryErrorEvidence,
 } from '@daoyuan/catalog/opening/bridge';
 import {
   openingDirectorySchemaV1,
@@ -14,7 +16,7 @@ import {
 export type OpeningDirectoryClientState = Readonly<{
   status: 'idle' | 'loading' | 'ready' | 'access-required' | 'error';
   directory: OpeningDirectoryV1 | null;
-  error: Readonly<{ code: OpeningDirectoryErrorCode; key: CreatorMessageKey }> | null;
+  error: Readonly<{ code: OpeningDirectoryErrorCode; key: CreatorMessageKey; failure?: CreatorFailure }> | null;
 }>;
 export type OpeningDirectoryClient = Readonly<{
   getSnapshot(): OpeningDirectoryClientState;
@@ -73,15 +75,29 @@ export function createOpeningDirectoryClient({
     frame.hidden = next.status !== 'access-required';
     for (const listener of listeners) listener(state);
   }
-  function fail(code: OpeningDirectoryErrorCode) {
+  /**
+   * `evidence` is what the Workshop bridge reported, or what this side observed
+   * when no reply arrived; an older bridge reports only the code.
+   */
+  function fail(code: OpeningDirectoryErrorCode, evidence: OpeningDirectoryErrorEvidence & { handshake?: 'ready' | 'not-ready' }, cause?: unknown) {
     const request = pending;
     pending = null;
     if (request) clearTimeout(request.timeout);
     const accessRequired = code === 'unauthenticated' || code === 'forbidden';
     const key = errorMessages[code];
-    publish({ ...state, status: accessRequired ? 'access-required' : 'error', error: { code, key } });
-    request?.reject(new CreatorError(key, undefined, code === 'unavailable'
-      ? `The preset directory is unavailable (${workshopOrigin}). Check the Workshop address or try again later.` : undefined));
+    const facts = [`code ${code}`, `bridge reason ${evidence.reason ?? 'unavailable'}`,
+      ...(evidence.handshake ? [`handshake ${evidence.handshake}`] : []),
+      ...(evidence.httpStatus === undefined ? [] : [`HTTP ${evidence.httpStatus}`]),
+      ...(evidence.failureId ? [`Workshop failure ID ${evidence.failureId}`] : []),
+      ...(evidence.retryAfterSeconds === undefined ? [] : [`retry after ${evidence.retryAfterSeconds}s`])];
+    const error = new CreatorError(key, undefined, `${code === 'unavailable'
+      ? `The preset directory is unavailable (${workshopOrigin}). Check the Workshop address or try again later.` : key} Evidence: ${facts.join(', ')}.`,
+    cause === undefined ? undefined : { cause });
+    // Access prompts are expected outcomes; other failures keep copyable evidence.
+    const failure = accessRequired ? undefined
+      : creatorFailureOf(error, key, { operation: 'load-directory', outcome: 'draft-unchanged', subject: { workshopOrigin } });
+    publish({ ...state, status: accessRequired ? 'access-required' : 'error', error: { code, key, ...(failure ? { failure } : {}) } });
+    request?.reject(error);
   }
   function send() {
     if (!pending || pending.sent || !ready || !frame.contentWindow || !mounted) return;
@@ -99,7 +115,7 @@ export function createOpeningDirectoryClient({
     const promise = new Promise<OpeningDirectoryV1>((yes, no) => { resolve = yes; reject = no; });
     pending = {
       requestId: uuidv4(), sent: false, promise, resolve, reject,
-      timeout: setTimeout(() => fail('unavailable'), 45_000),
+      timeout: setTimeout(() => fail('unavailable', { reason: 'timeout', handshake: ready ? 'ready' : 'not-ready' }), 45_000),
     };
     publish({ ...state, status: 'loading', error: null });
     send();
@@ -125,10 +141,14 @@ export function createOpeningDirectoryClient({
       return;
     }
     if (!pending || data.type === 'load' || data.nonce !== nonce || data.requestId !== pending.requestId) return;
-    if (data.type === 'error') { fail(data.code); return; }
+    if (data.type === 'error') {
+      const { code, reason, httpStatus, failureId, retryAfterSeconds } = data;
+      fail(code, { reason, httpStatus, failureId, retryAfterSeconds });
+      return;
+    }
     let directory: OpeningDirectoryV1;
     try { directory = openingDirectorySchemaV1.parse(JSON.parse(data.directoryBytes)); }
-    catch { fail('invalid-directory'); return; }
+    catch (error) { fail('invalid-directory', { reason: 'response-body' }, error); return; }
     const request = pending;
     pending = null;
     clearTimeout(request.timeout);

@@ -18,11 +18,32 @@ const directoryBytes = z.string().max(OPENING_DIRECTORY_MAX_BYTES).refine(
   'Opening directory exceeds its byte budget',
 );
 
+/**
+ * Optional failure evidence added after v1 shipped. Older peers omit it and
+ * ignore it; an unrecognized value is dropped instead of rejecting the reply.
+ */
+export const openingDirectoryErrorReasonSchema = z.enum([
+  'http-status', 'transport', 'timeout', 'response-body', 'access-gate',
+]);
+export type OpeningDirectoryErrorReason = z.infer<typeof openingDirectoryErrorReasonSchema>;
+const errorEvidence = {
+  reason: openingDirectoryErrorReasonSchema.optional().catch(undefined),
+  httpStatus: z.number().int().min(100).max(599).optional().catch(undefined),
+  failureId: z.uuid().optional().catch(undefined),
+  retryAfterSeconds: z.number().int().nonnegative().max(86_400).optional().catch(undefined),
+};
+export type OpeningDirectoryErrorEvidence = Readonly<{
+  reason?: OpeningDirectoryErrorReason;
+  httpStatus?: number;
+  failureId?: string;
+  retryAfterSeconds?: number;
+}>;
+
 const bridgeDataSchema = z.discriminatedUnion('type', [
     z.object({ type: z.literal('ready') }),
     correlation.extend({ type: z.literal('load') }),
     correlation.extend({ type: z.literal('result'), directoryBytes }),
-    correlation.extend({ type: z.literal('error'), code: openingDirectoryErrorCodeSchema }),
+    correlation.extend({ type: z.literal('error'), code: openingDirectoryErrorCodeSchema, ...errorEvidence }),
   ]);
 export const openingDirectoryBridgeCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 1, dataSchema: bridgeDataSchema,
