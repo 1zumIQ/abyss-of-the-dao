@@ -85,6 +85,7 @@ const wikiCloudflareHandler = {
     await dispatchWeeklyCronRevalidation(
       async (request) => handler.fetch(request, environment, context),
       {
+        scheduledTime: controller.scheduledTime,
         log(record) {
           console.info('[applause-cron]', {
             scheduledAt: new Date(controller.scheduledTime).toISOString(),
