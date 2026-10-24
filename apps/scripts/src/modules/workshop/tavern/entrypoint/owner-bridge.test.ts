@@ -338,13 +338,23 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(saveSettings).toHaveBeenCalledOnce();
     persistSettings = false;
     persistedAdditional = currentBindings.additional;
-    await expect(rebind(
+    const unsaved = await rebind(
       'character.png',
       currentBindings,
       targetBindings,
-    )).rejects.toThrow('persistence was not confirmed');
+    ).catch((error: unknown) => error);
+    expect(unsaved).toMatchObject({ message: 'SillyTavern settings persistence was not confirmed' });
+    // A decodable readback that lacks the target is not a settings structure error.
+    expect(diagnoseTavernHostFailure(unsaved)).toEqual({ reason: 'readback-mismatch' });
     expect(setCurrentCharLorebooks).toHaveBeenCalledTimes(2);
     expect(saveSettings).toHaveBeenCalledTimes(2);
+    persistedSettingsOverride = JSON.stringify({ world_info_settings: {} });
+    const malformed = await rebind(
+      'character.png',
+      currentBindings,
+      targetBindings,
+    ).catch((error: unknown) => error);
+    expect(diagnoseTavernHostFailure(malformed)).toEqual({ reason: 'settings-response-invalid' });
     persistedSettingsOverride = '{';
     await expect(rebind(
       'character.png',
