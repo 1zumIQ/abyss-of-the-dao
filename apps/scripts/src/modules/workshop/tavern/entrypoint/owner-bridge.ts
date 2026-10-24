@@ -832,9 +832,13 @@ function createWorkshopReadScope(sourceWindow: Window, freshness: ReadFreshness)
     ), signal);
   };
   const freshStore = createPersistedWorldbookStore(sourceWindow, readSettings);
+  // Every existence check in a scope uses the name list its discovery saw.
+  let sessionNames: readonly string[] | null | undefined;
   const store: PersistedWorldbookStore = {
-    listNames: async (signal) => (freshness === 'session' ? readSessionWorldbookNames(sourceWindow) : null)
-      ?? share('names', (owned) => freshStore.listNames(owned), signal),
+    listNames: async (signal) => {
+      if (freshness === 'session') sessionNames ??= readSessionWorldbookNames(sourceWindow);
+      return sessionNames ?? share('names', (owned) => freshStore.listNames(owned), signal);
+    },
     read: (name, signal) => share(`worldbook:${name}`, (owned) => track(
       'worldbook',
       (onResponse) => freshStore.read(name, owned, onResponse),
