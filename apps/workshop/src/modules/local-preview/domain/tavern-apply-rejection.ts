@@ -158,6 +158,9 @@ const regexIdentityEvidenceSchemaV1 = z.strictObject({
 const entryIdListSchema = z.array(evidenceIdSchema)
   .max(WORKSHOP_TAVERN_APPLY_EVIDENCE_ENTRY_LIMIT);
 
+export const workshopTavernApplyEvidenceEntryKindsV1 = ['worldbook', 'regex', 'character'] as const;
+const entryKindSchema = z.enum(workshopTavernApplyEvidenceEntryKindsV1);
+
 const entryInventoryEvidenceSchemaV1 = z.strictObject({
   kind: z.literal('entry-inventory'),
   /** Which observed inventory was compared with which expected one. */
@@ -169,6 +172,7 @@ const entryInventoryEvidenceSchemaV1 = z.strictObject({
     'source-against-recognized',
     'target-against-proposal',
     'ledger-against-signed',
+    'ledger-against-recognized',
   ]),
   release: evidenceReleaseSchema,
   capture: capturedStateSchema,
@@ -182,6 +186,13 @@ const entryInventoryEvidenceSchemaV1 = z.strictObject({
   omittedUnexpectedCount: evidenceCountSchema,
   duplicateEntryIds: entryIdListSchema,
   omittedDuplicateCount: evidenceCountSchema,
+  /** Entries present in both inventories under a different kind. */
+  kindMismatches: z.array(z.strictObject({
+    entryId: evidenceIdSchema,
+    expectedKind: entryKindSchema,
+    observedKind: entryKindSchema,
+  })).max(WORKSHOP_TAVERN_APPLY_EVIDENCE_ENTRY_LIMIT),
+  omittedKindMismatchCount: evidenceCountSchema,
   /** Same members in another order; only meaningful for ordered comparisons. */
   orderDiffers: z.boolean(),
 }).superRefine((value, context) => {
@@ -189,7 +200,8 @@ const entryInventoryEvidenceSchemaV1 = z.strictObject({
   if (
     value.missingEntryIds.length + value.omittedMissingCount
     + value.unexpectedEntryIds.length + value.omittedUnexpectedCount
-    + value.duplicateEntryIds.length + value.omittedDuplicateCount === 0
+    + value.duplicateEntryIds.length + value.omittedDuplicateCount
+    + value.kindMismatches.length + value.omittedKindMismatchCount === 0
     && !value.orderDiffers
     && value.expectedCount === value.observedCount
   ) {
@@ -200,19 +212,21 @@ const entryInventoryEvidenceSchemaV1 = z.strictObject({
   }
 });
 
+export const workshopTavernApplyUnavailableInputsV1 = [
+  'registry-snapshot',
+  'tavern-snapshot',
+  'installation-recognition',
+  'release-evidence-closure',
+  'registry-release',
+  'registry-artifact-match',
+  'hydrated-release-document',
+  'package-body-state',
+] as const;
+
 const unavailableInputEvidenceSchemaV1 = z.strictObject({
   kind: z.literal('input-unavailable'),
   /** The inputs the check needed but did not have; never a known empty value. */
-  missing: z.array(z.enum([
-    'registry-snapshot',
-    'tavern-snapshot',
-    'installation-recognition',
-    'release-evidence-closure',
-    'registry-release',
-    'registry-artifact-match',
-    'hydrated-release-document',
-    'package-body-state',
-  ])).min(1).max(8),
+  missing: z.array(z.enum(workshopTavernApplyUnavailableInputsV1)).min(1).max(8),
   capture: capturedStateSchema.nullable(),
 });
 
@@ -250,6 +264,45 @@ export function boundedWorkshopTavernEvidenceId(value: string): string {
   return value.length > WORKSHOP_TAVERN_APPLY_EVIDENCE_ID_LENGTH
     ? `${value.slice(0, WORKSHOP_TAVERN_APPLY_EVIDENCE_ID_LENGTH - WORKSHOP_TAVERN_APPLY_EVIDENCE_TRUNCATION.length)}${WORKSHOP_TAVERN_APPLY_EVIDENCE_TRUNCATION}`
     : value;
+}
+
+/**
+ * Evidence the owner held but that failed its schema: never sent partially,
+ * but named with its kind and the failing schema paths (never values).
+ */
+export const workshopTavernApplyEvidenceOmissionSchemaV1 = z.strictObject({
+  reason: z.literal('schema-invalid'),
+  kind: z.enum(['regex-identity', 'entry-inventory', 'input-unavailable']).nullable(),
+  issueCount: z.number().int().positive().safe(),
+  paths: z.array(z.string().min(1).max(128).regex(/^[A-Za-z0-9_.]+$/u))
+    .max(WORKSHOP_TAVERN_APPLY_EVIDENCE_ITEM_LIMIT),
+});
+
+export type WorkshopTavernApplyEvidenceOmissionV1 = z.infer<
+  typeof workshopTavernApplyEvidenceOmissionSchemaV1
+>;
+
+/** Describes evidence that failed its schema without copying any of its values. */
+export function workshopTavernApplyEvidenceOmissionV1(
+  evidence: unknown,
+  error: z.ZodError,
+): WorkshopTavernApplyEvidenceOmissionV1 {
+  const kind = typeof evidence === 'object' && evidence !== null
+    ? (evidence as { kind?: unknown }).kind
+    : undefined;
+  const kinds = workshopTavernApplyEvidenceOmissionSchemaV1.shape.kind.unwrap();
+  const paths = [...new Set(error.issues.map(({ path }) => (
+    path.map((segment) => (typeof segment === 'symbol' ? '?' : String(segment)))
+      .join('.')
+      .replace(/[^A-Za-z0-9_.]/gu, '_')
+      .slice(0, 128) || 'evidence'
+  )))];
+  return {
+    reason: 'schema-invalid',
+    kind: kinds.safeParse(kind).success ? kinds.parse(kind) : null,
+    issueCount: Math.max(1, error.issues.length),
+    paths: paths.slice(0, WORKSHOP_TAVERN_APPLY_EVIDENCE_ITEM_LIMIT),
+  };
 }
 
 /** One rejected plan check and the package entry it concerns, when known. */

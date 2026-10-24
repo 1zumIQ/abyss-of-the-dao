@@ -3460,6 +3460,13 @@ describe('Workshop preview Worker runtime', () => {
           code: 'WORKSHOP_TAVERN_APPLY_PLAN_UNRECORDED_REGEX_NOT_SIGNED',
           packageId,
           entryId,
+        }, {
+          // The overlay shows the compared IDs beside the reason.
+          kind: 'tavern-apply-evidence',
+          fact: expect.objectContaining({ type: 'ledger-regex' }),
+        }, {
+          kind: 'tavern-apply-evidence',
+          fact: expect.objectContaining({ type: 'observed-regex' }),
         }],
       })]),
     });
@@ -3665,6 +3672,9 @@ describe('Workshop preview Worker runtime', () => {
           code: 'WORKSHOP_TAVERN_APPLY_PLAN_UNMANAGED_SOURCE_EVIDENCE_MISSING',
           packageId: fixturePackageId(1),
           entryId: null,
+        }, {
+          kind: 'tavern-apply-evidence',
+          fact: { type: 'unavailable', inputs: expect.any(Array) },
         }],
       })]),
     });

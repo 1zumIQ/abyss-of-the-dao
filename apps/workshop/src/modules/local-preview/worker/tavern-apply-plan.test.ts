@@ -55,6 +55,8 @@ import {
   preflightWorkshopTavernApplySourceV1,
   WorkshopTavernApplyPlanFailure,
 } from './tavern-apply-plan';
+import { formatWorkshopLocalPreviewFailureDetails } from '@/modules/local-preview/client/tavern-diagnostics';
+
 import { workshopTavernApplyPlanErrorResponse } from './runtime-tavern-apply';
 import { workshopTavernApplyWorkerResponseCodec } from './tavern-apply-protocol';
 
@@ -2397,7 +2399,27 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         } },
       };
       expect(() => createWorkshopTavernApplyPlanDraft({ ...scenario.input, snapshot }))
-        .toThrow(expect.objectContaining({ reason: 'installed-inventory-mismatch' }));
+        .toThrow(expect.objectContaining({
+          reason: 'installed-inventory-mismatch',
+          // Equal IDs and counts still name the entry whose kind differs.
+          evidence: expect.objectContaining(damage === 'extra'
+            ? {
+                comparison: 'ledger-against-signed',
+                unexpectedEntryIds: ['entry_018f0000-0000-7000-8000-000000000399'],
+                kindMismatches: [],
+              }
+            : {
+                comparison: 'ledger-against-signed',
+                missingEntryIds: [],
+                unexpectedEntryIds: [],
+                kindMismatches: [{
+                  entryId: BODY_WORLDBOOK_ENTRY_ID,
+                  expectedKind: 'worldbook',
+                  observedKind: 'regex',
+                }],
+                omittedKindMismatchCount: 0,
+              }),
+        }));
     },
   );
 
@@ -3613,5 +3635,56 @@ describe('Workshop Tavern apply plan failure evidence', () => {
     });
     // The clone keeps the Error itself but not its own diagnostic fields.
     expect(data.type === 'error' && Reflect.get(data.exception!, 'subject')).toBeUndefined();
+  });
+
+  it('marks evidence that fails its schema as omitted instead of dropping it silently', () => {
+    const entryIds = Array.from({ length: 20 }, (_, index) => `entry_${index}`);
+    const failure = new WorkshopTavernApplyPlanFailure('installed-inventory-mismatch', {
+      subject: { packageId: BODY_PACKAGE_ID, entryId: null },
+      // More IDs than the evidence bound: an owner bug the reply must not hide.
+      evidence: {
+        kind: 'entry-inventory',
+        comparison: 'ledger-against-signed',
+        release: { packageId: BODY_PACKAGE_ID, version: '1.0.0', artifactSha256: null },
+        capture: { snapshotId: 'snapshot_body_intent_plan', installation: null },
+        expectedCount: 0,
+        observedCount: 20,
+        missingEntryIds: [],
+        omittedMissingCount: 0,
+        unexpectedEntryIds: entryIds,
+        omittedUnexpectedCount: 0,
+        duplicateEntryIds: [],
+        omittedDuplicateCount: 0,
+        kindMismatches: [],
+        omittedKindMismatchCount: 0,
+        orderDiffers: false,
+      },
+    });
+    const encoded = workshopTavernApplyWorkerResponseCodec.encode(workshopTavernApplyPlanErrorResponse({
+      source: 'daoyuan-workshop-tavern-apply-worker',
+      type: 'create-apply-plan',
+      requestId: 'request_0123456789',
+      snapshotId: 'snapshot_body_intent_plan',
+      sessionRevision: 3,
+    }, failure));
+    const { data } = workshopTavernApplyWorkerResponseCodec.decode(structuredClone(encoded));
+
+    expect(data).not.toHaveProperty('evidence');
+    expect(data).toMatchObject({
+      reason: 'installed-inventory-mismatch',
+      subject: { packageId: BODY_PACKAGE_ID, entryId: null },
+      evidenceOmission: {
+        reason: 'schema-invalid',
+        kind: 'entry-inventory',
+        issueCount: 1,
+        paths: ['unexpectedEntryIds'],
+      },
+    });
+    // Schema paths only: no rejected value travels.
+    expect(JSON.stringify(data.type === 'error' && data.evidenceOmission)).not.toContain('entry_0');
+    expect(formatWorkshopLocalPreviewFailureDetails([{
+      code: 'WORKSHOP_TAVERN_APPLY_PLAN_INSTALLED_INVENTORY_MISMATCH',
+      ...(data.type === 'error' && data.evidenceOmission ? { evidenceOmission: data.evidenceOmission } : {}),
+    }])).toContain('Evidence: entry-inventory omitted (schema-invalid, 1 issue at unexpectedEntryIds)');
   });
 });
