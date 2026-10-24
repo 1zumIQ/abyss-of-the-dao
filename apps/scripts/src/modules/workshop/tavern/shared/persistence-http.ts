@@ -23,6 +23,7 @@ export async function postTavernJson(
   pathname: string,
   body: Readonly<Record<string, unknown>>,
   signal?: AbortSignal,
+  onResponse?: () => void,
 ): Promise<unknown> {
   const startedAt = performance.now();
   const response = await postTavern(
@@ -32,6 +33,8 @@ export async function postTavernJson(
     body,
     signal,
   );
+  // Separates waiting for SillyTavern from reading and parsing its body.
+  onResponse?.();
   if (typeof response.json !== 'function') {
     throw persistenceFailure('host-response-invalid', 'SillyTavern persistence was not confirmed', pathname, startedAt);
   }
