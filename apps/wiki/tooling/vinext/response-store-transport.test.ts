@@ -255,10 +255,10 @@ describe.each(['html', 'rsc-prefetch'] as const)('a stored %s page', representat
   });
 });
 
-// Route Handlers own their validators and partial responses; upstream serves their
-// stored bytes without evaluating either, so those requests still reach the handler.
-function handlerFixture() {
-  const { store } = responseStore();
+// Authored validators and partial responses belong to the Route Handler; the
+// adapter may answer a fresh representation's generated store validator.
+function handlerFixture(etag: string | null = '"complete"') {
+  const { entries, store } = responseStore();
   const handler = createVinextResponseStoreHandler(store);
   stages.request.mockImplementation((request, dispatch) => dispatch(
     request, { kind: 'app-route-handler' } as Parameters<DispatchAppWorkerResponseStage>[1], { cache: 'shared' },
@@ -267,7 +267,7 @@ function handlerFixture() {
     headers: {
       'Cache-Control': 'public, max-age=0, must-revalidate, no-transform',
       'Cloudflare-CDN-Cache-Control': 'public, max-age=60',
-      ETag: '"complete"',
+      ...(etag === null ? {} : { ETag: etag }),
     },
   }));
   const environment = {} as Parameters<typeof handler.fetch>[1];
@@ -275,10 +275,61 @@ function handlerFixture() {
   const fetch = ({ url = 'https://wiki.example/public.json', ...init }: {
     url?: string; method?: string; headers?: HeadersInit;
   } = {}) => handler.fetch(new Request(url, init), environment, context);
-  return { fetch, store };
+  return { entries, fetch, store };
 }
 
 describe('a stored Route Handler response', () => {
+  it.each(['GET', 'HEAD'])('answers its generated ETag on %s without executing the handler again', async method => {
+    const { fetch, store } = handlerFixture(null);
+    expect((await fetch({ method })).headers.get('X-Vinext-Cache')).toBe('MISS');
+    const hit = await fetch({ method });
+    const etag = hit.headers.get('ETag')!;
+    const body = await hit.text();
+    expect(hit.headers.get('X-Vinext-Cache')).toBe('HIT');
+    expect(etag).toMatch(/^W\//u);
+
+    const validated = await fetch({ method, headers: { 'If-None-Match': etag, 'Cache-Control': 'max-age=0' } });
+    expect(validated.status).toBe(304);
+    expect(validated.headers.get('X-Vinext-Cache')).toBe('HIT');
+    expect(validated.headers.get('ETag')).toBe(etag);
+    expect(await validated.text()).toBe('');
+
+    const after = await fetch({ method });
+    expect(after.status).toBe(200);
+    expect(after.headers.get('X-Vinext-Cache')).toBe('HIT');
+    expect(after.headers.get('ETag')).toBe(etag);
+    expect(await after.text()).toBe(body);
+    expect(stages.response).toHaveBeenCalledOnce();
+    expect(store.put).toHaveBeenCalledOnce();
+  });
+
+  it.each(['missing', 'replaced', 'stale', 'updating'] as const)(
+    'does not validate a generated ETag when its stored representation is %s',
+    async state => {
+      const { entries, fetch, store } = handlerFixture(null);
+      await fetch();
+      const etag = (await fetch()).headers.get('ETag')!;
+      if (state === 'missing' || state === 'replaced') {
+        entries.clear();
+        if (state === 'replaced') await fetch();
+      } else {
+        const read = store.fetch.getMockImplementation()!;
+        store.fetch.mockImplementationOnce(async request => {
+          const response = await read(request);
+          response.headers.set(state === 'stale' ? 'X-Workers-Response-Store' : 'CF-Cache-Status',
+            state === 'stale' ? 'BLOB-STALE' : 'UPDATING');
+          return response;
+        });
+      }
+      const renders = stages.response.mock.calls.length;
+      const response = await fetch({ headers: { 'If-None-Match': etag } });
+      expect(response.status).toBe(200);
+      expect(response.headers.get('X-Vinext-Cache')).toBe(state === 'replaced' ? 'HIT' : 'BYPASS');
+      expect(await response.text()).toBe('complete');
+      expect(stages.response).toHaveBeenCalledTimes(renders + (state === 'replaced' ? 0 : 1));
+    },
+  );
+
   it('reuses a complete response and keeps query variants separate', async () => {
     const { fetch } = handlerFixture();
     stages.response.mockImplementation(async request => new Response(new URL(request.url).search, {
@@ -291,16 +342,23 @@ describe('a stored Route Handler response', () => {
     expect(hit.headers.get('Cloudflare-CDN-Cache-Control')).toBeNull();
     expect(await hit.text()).toBe('?page=1');
     expect(await (await query('?page=2')).text()).toBe('?page=2');
+    const differentQuery = await fetch({
+      url: 'https://wiki.example/public.json?page=2', headers: { 'If-None-Match': hit.headers.get('ETag')! },
+    });
+    expect(differentQuery.status).toBe(200);
+    expect(differentQuery.headers.get('X-Vinext-Cache')).toBe('HIT');
+    expect(await differentQuery.text()).toBe('?page=2');
     expect(stages.response).toHaveBeenCalledTimes(2);
   });
 
   it.each([
     { header: 'If-None-Match', value: '"complete"', status: 304 },
+    { header: 'If-None-Match', value: 'W/"complete"', status: 304 },
     { header: 'If-Modified-Since', value: 'Fri, 23 Oct 2026 00:00:00 GMT', status: 304 },
     { header: 'If-Match', value: '"different"', status: 412 },
     { header: 'If-Unmodified-Since', value: 'Thu, 01 Jan 1970 00:00:00 GMT', status: 412 },
   ])('sends $header to the handler and keeps the stored entry', async ({ header, value, status }) => {
-    const { fetch, store } = handlerFixture();
+    const { fetch, store } = handlerFixture(header === 'If-None-Match' ? value : '"complete"');
     await fetch();
     stages.response.mockImplementationOnce(async request => {
       expect(request.headers.get(header)).toBe(value);
@@ -310,7 +368,6 @@ describe('a stored Route Handler response', () => {
     expect(response.status).toBe(status);
     expect(response.headers.get('X-Vinext-Cache')).toBe('BYPASS');
     expect(response.headers.get('Cache-Control')).toContain('no-transform');
-    expect(store.fetch).toHaveBeenCalledOnce();
     expect(store.put).toHaveBeenCalledOnce();
     expect(await (await fetch()).text()).toBe('complete');
   });
