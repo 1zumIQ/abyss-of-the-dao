@@ -47,6 +47,13 @@ describe('self-contained character creator Regex build', () => {
     expect(notes).toContain('daoyuan.character_creator');
   });
 
+  it('stamps a reproducible content build ID into the bundle for copied diagnostics', async () => {
+    expect(artifact.buildId).toMatch(/^[0-9a-f]{16}$/u);
+    expect(artifact.javascript).toContain(artifact.buildId);
+    expect(artifact.javascript).not.toContain('__daoyuan_character_creator_build_identity__');
+    expect(await fs.readFile(artifact.guidancePath, 'utf8')).toContain(`Build ID: ${artifact.buildId}`);
+  });
+
   it('keeps the creator fence on its own line below a display label above the placeholder', () => {
     // Tavern compiles a findRegex without slashes as a plain, unanchored RegExp source.
     const rendered = '第0楼\n[重塑仙缘]'.replace(new RegExp(artifact.regex.findRegex), () => artifact.regex.replaceString);
