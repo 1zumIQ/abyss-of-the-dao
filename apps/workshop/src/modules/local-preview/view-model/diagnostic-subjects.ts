@@ -97,7 +97,7 @@ type EntryKind = (typeof workshopTavernApplyEvidenceEntryKindsV1)[number];
  * the preflight overlay beside the reason. IDs are public package entry IDs or
  * opaque host IDs; at most four per fact, the rest counted.
  */
-export type LocalPreviewTavernApplyEvidenceFactV1 =
+type LocalPreviewTavernApplyEvidenceFactV1 =
   | Readonly<{ type: 'ledger-regex'; recordedId: string | null; signedId: string | null }>
   | Readonly<{ type: 'observed-regex'; ids: readonly (string | null)[]; omittedCount: number }>
   | Readonly<{ type: 'entry-count'; expected: number; observed: number }>
