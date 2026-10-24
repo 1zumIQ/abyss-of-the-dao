@@ -707,6 +707,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           message.partial,
           message.diagnostic,
           message.actionId,
+          message.evidence,
         ));
       });
       if (settled) {
@@ -772,6 +773,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
             message.partial,
             message.diagnostic,
             message.actionId,
+            message.evidence,
           ));
         }
       });

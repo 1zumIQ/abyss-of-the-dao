@@ -82,9 +82,10 @@ copied report and Sentry error context agree; diagnostics stay copyable with
 remote reporting off. The action notice uses the preflight overlay's reason and
 subject text and offers a new check only for evidence that was not yet loaded.
 Copied Tavern reports state the known outcome (`not-modified`,
-`possibly-partial`, `written-unverified`, `written` or `unknown`), and the
-Workshop event's `workshop.outcome` tag records the same fact (a possibly partial
-apply is `unknown`, not a known partial change); a session that
+`partially-written`, `possibly-partial`, `written-unverified`, `written` or
+`unknown`), and the Workshop event's `workshop.outcome` tag records the same
+fact (`partially-written` is `partial`; a possibly partial apply is `unknown`,
+not a known partial change); a session that
 ends while an apply awaits its result is presented and copied as unknown
 completion. The preflight overlay shows the reason, code and subject with the
 bounded comparison evidence (four IDs per fact, the rest counted); the copied
@@ -110,12 +111,18 @@ outcome (`confirmed`, `not-submitted`, `conflict-not-applied` or `unknown` after
 a lost response) with the overall completion; and the final verification status
 with its readback slot. Regex identity rejections in target materialization
 carry the Ledger and compared Regex IDs, and the workload snapshot always lists
-the failed entry and those IDs by scope. Remaining gaps: these facts stay in the
-Tavern runtime's own event. The Workshop page receives only the shipped v7
-failure diagnostic (stage/field/reason, subject and `partial`), so its notice
-cannot tell partial-confirmed from unknown completion. Host reads that fail
-before their deadline name the operation and elapsed time, but not which owned
-request phase failed.
+the failed entry and those IDs by scope. Host reads that fail before their
+deadline name the operation, elapsed time and the owned request phases, as
+timeouts do. Host message v8 carries these facts to the Workshop page as the
+failure's evidence, so its notice, copied report and Sentry
+event state the same completion: a known partial change (`partial-confirmed`) is
+reported as partial with re-read-and-preview guidance, and an unknown completion
+asks for verification before applying again. Remaining gaps: a page connected to
+a v7 Scripts host still sees only the v7 diagnostic and reports the evidence as
+unavailable; the
+Workshop event does not carry the Tavern runtime's workload sample or Regex
+identity focus, which stay in the Tavern event correlated by
+`workshop.action_id`.
 
 ### Browser and Scripts failure UI
 

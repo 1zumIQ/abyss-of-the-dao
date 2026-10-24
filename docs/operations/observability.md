@@ -266,13 +266,17 @@ public HTTP failure envelope.
 Tavern host timeouts retain the host method, configured timeout and measured elapsed
 time. A host read or write that fails before its deadline keeps its original error
 and gains the same host method, `hostPhase: settled-with-error`, deadline and
-elapsed time. Controller reports name the Installation Ledger as `read` (with
+elapsed time, plus the owned bridge requests (`reads`: endpoint and phase
+`awaiting-response`, `reading-body`, `settled` or `failed`) that a timeout already
+records. Controller reports name the Installation Ledger as `read` (with
 installation ID, revision and counts), `no-installation` or `not-read`, so a
 Ledger that was never obtained is not reported as an empty installation. Apply
 reports list each write with `confirmed`, `not-submitted`,
 `conflict-not-applied` or `unknown`, plus a completion of `not-submitted`,
 `confirmed`, `partial-confirmed`, `partial-unknown` or `unknown`; a timeout or
-lost response after submission is `unknown`, never "not written". Final
+lost response after submission is `unknown`, never "not written". `confirmed`
+needs every planned write submitted; confirmed writes followed by a stop before
+the rest (for example a session close) are `partial-confirmed`. Final
 verification is `not-reached`, `unreadable`, `mismatch`, `uncomparable` or
 `session-invalidated`, with the readback slot when one was compared. Readback
 differences of two strings also give the first differing UTF-16 index, so equal
@@ -283,7 +287,15 @@ field names that differ for a local collision. Those IDs and the failed entry's
 marker are listed in `tavern_workload` under `focused` for each Regex scope,
 whatever their size: up to 16 per scope, ID matches ahead of marker-only
 matches, with an omitted count. `focus.regexIdsNotFound` names IDs absent from
-every readable scope, counted before that cap. Host HTTP failures retain the method, pathname, elapsed time and response
+every readable scope, counted before that cap. The same Ledger, write, completion,
+verification and failed-host-read facts reach the Workshop page in host message
+v8, as the failure's `evidence` (writes and owned requests
+capped at 16 with omitted counts; a section that fails its schema is sent as
+`omitted` with its issue count). The page's notice, copied report (`Tavern …`
+lines) and Sentry error context use them: a `partial-confirmed` completion is the
+`partially-written` outcome and the `partial` `workshop.outcome` tag, while
+`partial-unknown` and `unknown` stay `unknown`. A v7 host or a lost terminal
+leaves the evidence unavailable, never empty. Host HTTP failures retain the method, pathname, elapsed time and response
 status when available. Controller reports use the same final stage/field/reason
 as the iframe failure, and include `partial` and capture coverage. Coverage explains
 which environment values were not read; an empty list or `null` must not be treated

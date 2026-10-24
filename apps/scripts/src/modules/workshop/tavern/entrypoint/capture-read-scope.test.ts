@@ -1187,6 +1187,27 @@ describe('Workshop Tavern session reads', () => {
       vi.useRealTimers();
     }
   });
+
+  it('names the owned request phase of a read that fails before its deadline', async () => {
+    const tavern = createTavern();
+    tavern.state.failedPath = '/api/characters/get';
+    const error = await tavern.adapter.createReadScope().scanOwnership()
+      .catch((caught: unknown) => caught) as { cause?: Record<string, unknown> };
+    let failed: Record<string, unknown> | undefined = error.cause;
+    while (failed !== undefined && !Object.hasOwn(failed, 'hostOperation')) {
+      failed = failed.cause as Record<string, unknown> | undefined;
+    }
+    expect(failed).toMatchObject({
+      hostOperation: 'getCharWorldbookNames',
+      hostPhase: 'settled-with-error',
+      reads: {
+        requests: expect.arrayContaining([
+          expect.objectContaining({ endpoint: 'character', phase: 'failed' }),
+        ]),
+        omittedCount: 0,
+      },
+    });
+  });
 });
 
 describe('Workshop Tavern ownership discovery from the host cache', () => {

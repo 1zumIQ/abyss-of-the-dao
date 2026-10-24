@@ -9,6 +9,7 @@ import {
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernSessionTerminatedError,
+  workshopTavernApplyCompletion,
 } from './errors';
 
 export type WorkshopTavernAction =
@@ -138,6 +139,14 @@ const tavernActionMessages = defineMessages({
     'field.snapshot-blocked': 'Character readability',
     'diagnosticPackage': ', extension: {packageId}',
     'diagnosticEntry': ', extension: {packageId}, entry: {entryId}',
+    'completion.partialConfirmed': 'Writing stopped partway: {confirmed} of {submitted} writes were confirmed, and the failed write ({target}) was not applied. Tavern now holds a partial change; read the current character again and preview it before applying.',
+    'completion.partialStopped': 'Writing stopped partway: all {confirmed} submitted writes were confirmed, but the remaining writes were never submitted. Tavern now holds a partial change; read the current character again and preview it before applying.',
+    'completion.partialUnknown': 'Writing stopped partway: {confirmed} of {submitted} writes were confirmed, but whether the last write ({target}) took effect is unknown. Reopen Workshop and read the current character to verify the result before applying again.',
+    'completion.unknown': 'The result of the write ({target}) was lost, so whether it took effect is unknown. Reopen Workshop and read the current character to verify the result before applying again.',
+    'writeTarget.character-regexes': 'character Regexes',
+    'writeTarget.primary-worldbook': 'main worldbook entry switches',
+    'writeTarget.managed-worldbook': 'Workshop worldbook',
+    'writeTarget.character-binding': 'character worldbook binding',
   },
   zh: {
     'failed': '{action}失败：{message}',
@@ -259,6 +268,14 @@ const tavernActionMessages = defineMessages({
     'field.snapshot-blocked': '角色可读状态',
     'diagnosticPackage': '，扩展：{packageId}',
     'diagnosticEntry': '，扩展：{packageId}，条目：{entryId}',
+    'completion.partialConfirmed': '写入中途停止：{submitted} 次写入中已确认 {confirmed} 次，失败的写入（{target}）未生效。酒馆现处于部分修改状态；请重新读取当前角色并预览后再应用。',
+    'completion.partialStopped': '写入中途停止：已确认 {confirmed} 次写入，其余写入未提交。酒馆现处于部分修改状态；请重新读取当前角色并预览后再应用。',
+    'completion.partialUnknown': '写入中途停止：{submitted} 次写入中已确认 {confirmed} 次，但最后一次写入（{target}）是否生效未知。请重新打开工坊并读取当前角色，确认结果后再重新应用。',
+    'completion.unknown': '写入（{target}）的结果已丢失，无法确定是否生效。请重新打开工坊并读取当前角色，确认结果后再重新应用。',
+    'writeTarget.character-regexes': '角色 Regex',
+    'writeTarget.primary-worldbook': '主世界书词条开关',
+    'writeTarget.managed-worldbook': '工坊世界书',
+    'writeTarget.character-binding': '角色世界书绑定',
   },
 });
 
@@ -286,6 +303,40 @@ function formatDiagnostic(
     field,
     reason: reason + subject,
   });
+}
+
+/**
+ * Guidance from the host's write completion when it is a partial or unknown
+ * one: a known partial change is never presented as unknown, and an unknown
+ * completion never as safe to retry. Null when the host sent no completion.
+ */
+function formatApplyCompletion(
+  error: WorkshopTavernBridgeActionError,
+  text: (key: TavernActionMessageKey, parameters?: Readonly<Record<string, string | number>>) => string,
+): string | null {
+  const persistence = workshopTavernApplyCompletion(error);
+  const failed = persistence?.writes.at(-1);
+  if (
+    persistence === null
+    || failed === undefined
+    || (persistence.completion !== 'partial-confirmed'
+      && persistence.completion !== 'partial-unknown'
+      && persistence.completion !== 'unknown')
+  ) return null;
+  const parameters = {
+    confirmed: persistence.confirmedWriteCount,
+    submitted: persistence.writes.length + persistence.omittedWriteCount,
+    target: text(`writeTarget.${failed.target}`),
+  };
+  switch (persistence.completion) {
+    case 'partial-confirmed':
+      // Every submitted write was confirmed; the rest were never submitted.
+      return failed.outcome === 'confirmed'
+        ? text('completion.partialStopped', parameters)
+        : text('completion.partialConfirmed', parameters);
+    case 'partial-unknown': return text('completion.partialUnknown', parameters);
+    case 'unknown': return text('completion.unknown', parameters);
+  }
 }
 
 /** Rendered where the failure is shown so the copy follows the viewer's locale. */
@@ -317,6 +368,8 @@ export function presentWorkshopTavernActionError(
       : text('finalVerificationUnfinished');
     return failed(outcome) + formatDiagnostic(error.diagnostic, text);
   }
+  const completion = formatApplyCompletion(error, text);
+  if (completion !== null) return failed(completion) + formatDiagnostic(error.diagnostic, text);
   const partial = error.partial
     && error.controllerCode !== 'partial-apply'
     && error.controllerCode !== 'apply-outcome-unknown'
