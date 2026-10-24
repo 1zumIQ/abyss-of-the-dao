@@ -7,6 +7,8 @@ import {
 } from '@/modules/local-preview/domain/errors';
 import {
   workshopTavernApplyPlanErrorCodeV1,
+  workshopTavernApplyPlanRecoveryV1,
+  type WorkshopTavernApplyPlanFailureEvidenceV1,
 } from '@/modules/local-preview/domain/tavern-apply-rejection';
 
 import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
@@ -31,6 +33,7 @@ import {
   type WorkshopPreviewWorkerRuntimeStage,
 } from '@/modules/local-preview/client/errors';
 import type { LocalPreviewProfileViolationV1 } from '@/modules/local-preview/view-model';
+import type { WorkshopFailureOutcome } from '@/platform/observability';
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';
@@ -85,6 +88,13 @@ export type WorkshopPreviewUiError = Readonly<{
   retryAfterMilliseconds?: number | null;
   resourceViolation?: LocalSnapshotResourceViolation;
   profileViolation?: LocalPreviewProfileViolationV1;
+  /** The owner's stable, locale-free reason, when it named one. */
+  reason?: string;
+  /** Public package and entry IDs of the rejected content, when known. */
+  packageId?: string;
+  entryId?: string | null;
+  /** Local-only comparison facts; the Sentry event receives them via the Error. */
+  evidence?: WorkshopTavernApplyPlanFailureEvidenceV1;
   category: WorkshopPreviewFailureCategory;
   message: WorkshopPreviewUiMessage;
   retryable: boolean;
@@ -105,11 +115,13 @@ type WorkshopPreviewFailureDisposition = Readonly<{
     projection: Readonly<{
       kind: 'WorkshopPreviewFailure';
       code: string;
-      reason?: WorkshopRegistrySnapshotFailureReason;
+      reason?: string;
       classification: WorkshopPreviewFailureCategory;
       phase?: WorkshopPreviewFailureStage;
       retryable: boolean;
     }>;
+    /** Set only when the failure itself establishes the Tavern state outcome. */
+    outcome?: WorkshopFailureOutcome;
   }> | null;
 }>;
 
@@ -335,7 +347,8 @@ function reportableDisposition(
   code: string,
   options: Readonly<{
     target?: WorkshopPreviewFailureUiTarget;
-    reason?: WorkshopRegistrySnapshotFailureReason | null;
+    reason?: string | null;
+    outcome?: WorkshopFailureOutcome;
   }> = {},
 ): WorkshopPreviewFailureDisposition {
   const projection = Object.freeze({
@@ -353,7 +366,11 @@ function reportableDisposition(
       target: options.target ?? 'action',
       error: { ...presentation, diagnosticCode: code },
     }),
-    report: Object.freeze({ error, projection }),
+    report: Object.freeze({
+      error,
+      projection,
+      ...(options.outcome === undefined ? {} : { outcome: options.outcome }),
+    }),
   });
 }
 
@@ -480,15 +497,36 @@ export function classifyWorkshopPreviewFailure(
     }
     const reason = error.workerReason ?? 'plan-contract-invalid';
     const internal = reason === 'plan-contract-invalid';
+    const next = internal ? null : workshopTavernApplyPlanRecoveryV1(reason);
+    // The notice names the same reason and subject as the preflight overlay,
+    // and offers a retry only when a new check can load what was missing.
+    const presentation = next === null
+      ? withFailure(WORKSHOP_PREVIEW_UI_ERRORS.checkEngineFailed, {
+        category: 'internal',
+      })
+      : withFailure(WORKSHOP_PREVIEW_UI_ERRORS.tavernPlanInvalid, {
+        retryable: next === 'recheck',
+        message: Object.freeze({
+          kind: 'tavern-plan-rejection',
+          reason,
+          packageId: error.subject?.packageId ?? null,
+          entryId: error.subject?.entryId ?? null,
+          next,
+        }),
+      });
     return reportableDisposition(
       error,
-      internal
-        ? withFailure(WORKSHOP_PREVIEW_UI_ERRORS.checkEngineFailed, {
-          category: 'internal',
-        })
-        : WORKSHOP_PREVIEW_UI_ERRORS.tavernPlanInvalid,
+      Object.freeze({
+        ...presentation,
+        reason,
+        ...(error.subject === null
+          ? {}
+          : { packageId: error.subject.packageId, entryId: error.subject.entryId }),
+        ...(error.evidence === null ? {} : { evidence: error.evidence }),
+      }),
       workshopTavernApplyPlanErrorCodeV1(reason),
-      { target: 'action' },
+      // A rejected plan is never sent to Tavern.
+      { target: 'action', reason, outcome: 'not_submitted' },
     );
   }
   if (error instanceof WorkshopPrivateArtifactReadError) {

@@ -202,6 +202,36 @@ describe('default session HTTP adapter', () => {
     );
   });
 
+  it('correlates a rejected session read with its endpoint and page lifecycle', async () => {
+    const page = new EventTarget();
+    vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
+    vi.stubGlobal('removeEventListener', page.removeEventListener.bind(page));
+    const rejection = new TypeError('Failed to fetch');
+    vi.spyOn(globalThis, 'fetch')
+      .mockRejectedValueOnce(rejection)
+      .mockImplementationOnce(async () => {
+        page.dispatchEvent(new Event('pagehide'));
+        throw rejection;
+      });
+    const http = createDefaultBrowserAuthPorts().http;
+
+    for (const pageHidden of [false, true]) {
+      const result = await http.readSession();
+      expect(result).toEqual({
+        kind: 'failure',
+        failure: {
+          kind: 'retryable',
+          stage: 'session-confirmation',
+          reason: 'network',
+          diagnostics: {
+            error: rejection,
+            request: { endpoint: '/session', elapsedMs: expect.any(Number), pageHidden },
+          },
+        },
+      });
+    }
+  });
+
   it('keeps the default endpoint when it succeeds', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(jsonResponse(authenticatedSession));

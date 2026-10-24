@@ -13,18 +13,18 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 | Workflow | Entry → owner | Stages (span / phase) | Terminal records | Remaining gaps |
 | --- | --- | --- | --- | --- |
 | Session, identity | Route Handlers → `modules/identity` | `profile_prepare`, session phases, `database_close` | `subsystem: identity/session`, `X-Workshop-Failure-Id` | — |
-| Authoring reads/mutations | `api/authoring/_lib` → `modules/authoring` | `request_decode`, `draft_read`, `draft_projection`, `draft_persistence` | `subsystem: authoring`, HTTP status/code | Per-section mutation internals share one phase |
+| Authoring reads/mutations | `api/authoring/_lib` → `modules/authoring` | `request_decode`, `draft_read`, `draft_projection`, `draft_persistence`; inside a Draft update: `draft_materialize`, `draft_prepare`, `draft_lock`, `draft_proposal`, `draft_write`, `draft_slice_write`, `draft_identity_write`, `draft_quota_write`, `draft_after_write` | `subsystem: authoring`, HTTP status/code; a rejected Draft comparison adds its fixed `reason` and integer operands as `counters`, with hashes on the exception's `check` | Returned rejections carry a check rather than a phase; package create/delete and next-version paths keep their existing phases |
 | Validation request | `api/validation` → `modules/validation` | `validation_admission`, `validation_snapshot`, `catalog_snapshot`, `workflow_dispatch`, submission phases | `subsystem: validation` | — |
 | Workflow dispatch | Publication/Validation → `workflow-dispatch/service` | `provider_start`, `decode_provider_result` in failure projection | `dispatch_workflow`, original exception, action/work item IDs and dispatch attempt, `outcome: unknown` (the instance may exist); retryable warning / terminal error. A failed fast-path dispatch after a committed validation request is an `outcome: committed` warning with the run ID | — |
 | Validation Workflow | `WorkshopValidationWorkflow.run` | Workflows are not natively traced; step code inherits phases | `run_validation_workflow` + `executionId`, `workItemId`, step `attempt`; `retry_*_validation` and `execute_/settle_validation` warnings with the same three IDs; an invalid durable payload keeps its decoder issues as `cause`. The run-level record of a failure its step attempt already reported is a warning | Workflow instance status and replay counts stay in the Workflows platform |
 | Publication Workflow | `WorkshopReleasePublicationWorkflow.run` → `modules/publication/workflow` | `publication.<phase>` per attempt with `daoyuan.attempt`; durable waits outside spans | `retry_/fail_/classify_<phase>` with original exception, `executionId`, `attempt`, classified code; terminal `run_publication_workflow` warning with the publication as `workItemId`; invalid durable payloads and step inputs keep their decoder issues as `cause` | Vercel Workflow adapter has no native spans |
 | Workflow recovery (`*/10` Cron) | `scheduled` → `workflow-recovery` | `workshop.recovery.publication`, `.validation` | `recover_*` errors, `recover_*_restarted` warnings, `workItemId` + `executionId` | — |
-| Maintenance (`10 */2` Cron) | `scheduled` → `scheduled-maintenance` | `workshop.maintenance.<operation>` | `reconcile_*` errors, `observe_overdue_*` warnings | — |
-| Cleanup Queues | `queue` → `cleanup-consumers` → asset/publication services | `workshop.cleanup.<topic>` (`asset_expiry`, `asset_gc`, `publication_cleanup`) with `daoyuan.attempt` | `consume_*` + `attempt`; Publication `cleanup_publication_objects` reports one representative error per failed execution wave, batch identity and item counts | Asset service-level recovery results retain their existing reporting behavior |
+| Maintenance (`10 */2` Cron) | `scheduled` → `scheduled-maintenance` | `workshop.maintenance.<operation>` | `reconcile_*` errors; `observe_overdue_*` warnings name the oldest overdue item as `workItemId` with its overdue age and attempt count; `cleanup_outbox_overdue` warnings count attempted/sent/failed rows, whether more are pending and the oldest pending age | Other overdue items are listed only in cleanup administration |
+| Cleanup Queues | `queue` → `cleanup-consumers` → asset/publication services | `workshop.cleanup.<topic>` (`asset_expiry`, `asset_gc`, `publication_cleanup`) with `daoyuan.attempt` | `consume_*` + `attempt` and the failed delivery stage (`decode_message`, the service's deepest phase or `cleanup_run`, `queue_handoff` after settled work); a retryable private image GC reports its original R2 failure as a warning with `blob_delete`/`blob_delete_verify` and the durable delete attempt; Publication `cleanup_publication_objects` reports one representative error per failed execution wave, batch identity and item counts | Asset expiry has no provider step to report |
 | Registry metadata Queue | `queue` → `registry-metadata-consumer` | `consume_registry_metadata_*` phases | `consume_registry_metadata_*` + `attempt`, `workItemId` | — |
 | Registry reads, current/Index | `api/registry`, `workshop-static` → `materialized/registry-reader` | `registry_read`, `registry_current_read` → `registry_current_body_read`, `registry_descriptor_verify`, `registry_index_read`, `registry_index_verify`; R2/fetch platform spans | `subsystem: registry` | — |
 | Downloads, counters | registry artifact/ranking handlers | `registry_read`, `download_counts_snapshot`; Redis/R2 platform spans | `subsystem: registry` | — |
-| Asset upload/normalization | `api/assets`, `api/drafts/*/assets` | `request_decode`; Images/R2 platform spans | `subsystem: assets` | Normalization lifecycle has no named stage spans |
+| Asset upload/normalization | `api/assets`, `api/drafts/*/assets` | `request_decode`; normalization `image_admission`, `image_source_read`, `image_claim`, `image_normalize`, `image_canonical_plan`, `image_canonical_write`, `image_finalize`, and `image_intent_rejection`/`image_failure_settlement` after a failure; Images/R2 platform spans | `subsystem: assets`; a failure replaced by a failed intent settlement keeps a `normalize_upload_superseded` warning on the same request | Upload intent, attachment and preview paths keep their existing phases |
 | Notification administration | `api/admin/notifications` → `modules/notifications` → Wiki DO RPC | Native cross-script RPC spans | `notifications_<op>`, classification/flags, original RPC exception as `cause`, `X-Workshop-Failure-Id` | — |
 | Readiness | `api/readyz/*` | probe phases | `boundary: readiness` | — |
 | Unhandled render/route errors | vinext `onRequestError` | — | `handle_next_request` + Sentry exception | — |
@@ -74,7 +74,22 @@ clone. Browser errors correlate to the server only through a copied
 Worker runtime failures reject all pending main/detail/Tavern requests with the
 same original error; deliberate session disposal remains a normal termination.
 Tavern pre-write read failures retain the existing not-submitted proof and are
-reported without being mistaken for a confirmed CAS conflict. Both live protocol
+reported without being mistaken for a confirmed CAS conflict. Local Preview
+apply-plan rejections carry their package/entry subject and bounded comparison
+evidence (Ledger, signed and observed Regex IDs by scope; inventory differences;
+unavailable inputs) as explicit Worker reply fields, so the action notice,
+copied report and Sentry error context agree; diagnostics stay copyable with
+remote reporting off. The action notice uses the preflight overlay's reason and
+subject text and offers a new check only for evidence that was not yet loaded.
+Copied Tavern reports state the known outcome (`not-modified`,
+`possibly-partial`, `written-unverified`, `written` or `unknown`), and the
+Workshop event's `workshop.outcome` tag records the same fact (a possibly partial
+apply is `unknown`, not a known partial change); a session that
+ends while an apply awaits its result is presented and copied as unknown
+completion. The preflight overlay shows the reason, code and subject but not the
+comparison evidence, which only the action's copied report and event carry. Remaining gaps: evidence that fails its schema is left out
+rather than partially reported, and an inventory mismatch shown only by entry
+kind has no entry-level evidence. Both live protocol
 decoders retain Zod causes without copying rejected messages. Wiki Auth reports
 unexpected terminal transport/decode/5xx failures through the existing consented
 browser reporter, including token-exchange failures projected to a safe response.
@@ -84,6 +99,19 @@ browser reporter, including token-exchange failures projected to a safe response
 | Workflow | Entry → owner | Stages | Terminal records | Remaining gaps |
 | --- | --- | --- | --- | --- |
 | IP badge | vinext route `GET /` → `modules/ip-badge/server` | platform | `check_ip_detection_failure` (`resolve_client_network`) when no valid client address exists, with `provider` and each consulted header's `missing`/`invalid` state, never its value; `check_ip_request_failure` (`render_badge`) with the original exception before the platform 500. Cloudflare requests (`rayId`) are errors; other providers warn | No Sentry client; Workers Logs/Issues are the destination. Unknown and CN countries are normal warning badges and stay silent |
+
+Tavern controller reports, correlated by `workshop.action_id`, state whether the
+Installation Ledger was read, absent or never obtained; each apply write's
+outcome (`confirmed`, `not-submitted`, `conflict-not-applied` or `unknown` after
+a lost response) with the overall completion; and the final verification status
+with its readback slot. Regex identity rejections in target materialization
+carry the Ledger and compared Regex IDs, and the workload snapshot always lists
+the failed entry and those IDs by scope. Remaining gaps: these facts stay in the
+Tavern runtime's own event. The Workshop page receives only the shipped v7
+failure diagnostic (stage/field/reason, subject and `partial`), so its notice
+cannot tell partial-confirmed from unknown completion. Host reads that fail
+before their deadline name the operation and elapsed time, but not which owned
+request phase failed.
 
 ## Investigation queries
 

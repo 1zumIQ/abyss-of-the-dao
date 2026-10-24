@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
+import { boundedWorkshopTavernEvidenceId } from '@/modules/local-preview/domain/tavern-apply-rejection';
+import { formatWorkshopLocalPreviewFailureDetails } from '@/modules/local-preview/client/tavern-diagnostics';
+import { workshopPreviewUiFailureDetails } from './failure-details';
 
 import {
   WorkshopTavernApplyPlanError,
@@ -13,7 +16,8 @@ import {
   WorkshopPrivateArtifactReadError,
 } from '@/modules/local-preview/client/private-artifact-fetch';
 
-import type { Locale } from '@daoyuan/i18n/core';
+import { translate, type Locale } from '@daoyuan/i18n/core';
+import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
 
 import { classifyWorkshopPreviewFailure } from './failure-policy';
 import { presentWorkshopPreviewUiMessage } from './failure-messages';
@@ -118,6 +122,17 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
     );
   });
 
+  it('keeps a truncated long package ID in the copied report', () => {
+    const packageId = boundedWorkshopTavernEvidenceId(`mod:pub_v1_${'a'.repeat(240)}.long`);
+    const result = classifyWorkshopPreviewFailure(new WorkshopTavernApplyPlanError(
+      'plan-invalid', 'package-body-state-unavailable', { subject: { packageId, entryId: null } },
+    ));
+
+    expect(packageId).toHaveLength(128);
+    expect(formatWorkshopLocalPreviewFailureDetails([workshopPreviewUiFailureDetails(result.ui!.error)]))
+      .toContain(`Package：${packageId}`);
+  });
+
   it('reports a distinct code for each concrete package plan rejection', () => {
     const reasons = [
       'installed-inventory-mismatch',
@@ -135,6 +150,55 @@ describe('Workshop Tavern apply-plan failure presentation', () => {
       'WORKSHOP_TAVERN_APPLY_PLAN_PACKAGE_BODY_STATE_UNAVAILABLE',
       'WORKSHOP_TAVERN_APPLY_PLAN_RELEASE_IDENTITY_CONFLICT',
     ]);
+  });
+
+  it('records a plan rejection as not submitted to Tavern', () => {
+    const rejection = classifyWorkshopPreviewFailure(
+      new WorkshopTavernApplyPlanError('plan-invalid', 'preserved-regex-id-mismatch'),
+    );
+
+    expect(rejection.report?.outcome).toBe('not_submitted');
+    expect(classifyWorkshopPreviewFailure(new Error('unexpected')).report).not.toHaveProperty('outcome');
+  });
+
+  it.each(['en', 'zh'] as const)('names the preflight reason, subject and outcome in the %s action notice', (locale) => {
+    const result = classifyWorkshopPreviewFailure(new WorkshopTavernApplyPlanError(
+      'plan-invalid',
+      'preserved-regex-id-mismatch',
+      { subject: { packageId: 'dlc:daoyuan.notice', entryId: 'entry_notice' } },
+    ));
+    const notice = presentWorkshopPreviewUiMessage(result.ui!.error.message, locale);
+    const shared = (key: keyof typeof localPreviewMessages.en, params?: Readonly<Record<string, string>>) => (
+      translate(localPreviewMessages, locale, key, params)
+    );
+
+    // The overlay renders the same keys for the same rejection.
+    expect(notice).toContain(shared('diagnostic.detail.tavernApplyReason.preserved-regex-id-mismatch'));
+    expect(notice).toContain(shared('diagnostic.detail.tavernApplyEntry', {
+      packageId: 'dlc:daoyuan.notice', entryId: 'entry_notice',
+    }).trim());
+    expect(notice).toMatch(locale === 'en' ? /was not modified/u : /未被修改/u);
+    expect(result.ui?.error).toMatchObject({
+      reason: 'preserved-regex-id-mismatch',
+      packageId: 'dlc:daoyuan.notice',
+      entryId: 'entry_notice',
+      retryable: false,
+    });
+  });
+
+  it('offers a recheck only when the rejection lacked loadable evidence', () => {
+    const recheck = classifyWorkshopPreviewFailure(
+      new WorkshopTavernApplyPlanError('plan-invalid', 'release-document-unavailable'),
+    );
+    const reread = classifyWorkshopPreviewFailure(
+      new WorkshopTavernApplyPlanError('plan-invalid', 'regex-ownership-ambiguous'),
+    );
+
+    expect(recheck.ui?.error.retryable).toBe(true);
+    expect(presentWorkshopPreviewUiMessage(recheck.ui!.error.message, 'en')).toMatch(/Check again/u);
+    expect(reread.ui?.error.retryable).toBe(false);
+    expect(presentWorkshopPreviewUiMessage(reread.ui!.error.message, 'en')).toMatch(/Read the current character again/u);
+    expect(reread.report?.projection).toMatchObject({ reason: 'regex-ownership-ambiguous', retryable: false });
   });
 
   it('keeps an unexpected plan-contract failure in the internal category', () => {

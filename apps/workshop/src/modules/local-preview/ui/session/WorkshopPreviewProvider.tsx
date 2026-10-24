@@ -685,6 +685,7 @@ class WorkshopPreviewReactStore {
         operation: `local_preview_${operation}`,
         retryable: disposition.ui?.error.retryable,
         errorProjection: disposition.report.projection,
+        ...(disposition.report.outcome === undefined ? {} : { outcome: disposition.report.outcome }),
       }, {
         capture: disposition.report.error,
       });

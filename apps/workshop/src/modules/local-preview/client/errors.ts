@@ -232,10 +232,15 @@ export class WorkshopTavernBridgeTransportError extends Error {
 
 export class WorkshopTavernSessionTerminatedError extends Error {
   readonly code = 'WORKSHOP_TAVERN_SESSION_TERMINATED' as const;
+  /** The action still awaiting its result when the session ended, if any. */
+  readonly interruptedOperation: WorkshopTavernBridgeOperation | null;
 
-  constructor(options?: ErrorOptions) {
+  constructor(options?: ErrorOptions & Readonly<{
+    interruptedOperation?: WorkshopTavernBridgeOperation;
+  }>) {
     super('Workshop Tavern session has ended', options);
     this.name = 'WorkshopTavernSessionTerminatedError';
+    this.interruptedOperation = options?.interruptedOperation ?? null;
   }
 }
 
@@ -305,22 +310,35 @@ export class WorkshopPreviewWorkerRuntimeError extends Error {
   }
 }
 
+type WorkshopTavernApplyWorkerErrorV2 = Extract<
+  WorkshopTavernApplyWorkerResponseV2,
+  { type: 'error' }
+>;
+
+/**
+ * The Worker's apply-plan rejection in the page realm. `subject` and
+ * `evidence` are own fields, so Local Preview UI, copied diagnostics and the
+ * Sentry event (ExtraErrorData) read the same facts the Worker decided on.
+ */
 export class WorkshopTavernApplyPlanError extends Error {
   readonly code = 'WORKSHOP_TAVERN_APPLY_PLAN_FAILED' as const;
+  /** Null when the rejection named no package. */
+  readonly subject: NonNullable<WorkshopTavernApplyWorkerErrorV2['subject']> | null;
+  /** Null when the check recorded no comparison operands. */
+  readonly evidence: NonNullable<WorkshopTavernApplyWorkerErrorV2['evidence']> | null;
 
   constructor(
-    readonly workerCode: Extract<
-      WorkshopTavernApplyWorkerResponseV2,
-      { type: 'error' }
-    >['code'],
-    readonly workerReason?: Exclude<Extract<
-      WorkshopTavernApplyWorkerResponseV2,
-      { type: 'error' }
-    >['reason'], undefined>,
-    options?: ErrorOptions,
+    readonly workerCode: WorkshopTavernApplyWorkerErrorV2['code'],
+    readonly workerReason?: Exclude<WorkshopTavernApplyWorkerErrorV2['reason'], undefined>,
+    options?: ErrorOptions & Readonly<{
+      subject?: WorkshopTavernApplyWorkerErrorV2['subject'];
+      evidence?: WorkshopTavernApplyWorkerErrorV2['evidence'];
+    }>,
   ) {
     super('Workshop Tavern apply plan could not be created', options);
     this.name = 'WorkshopTavernApplyPlanError';
+    this.subject = options?.subject ?? null;
+    this.evidence = options?.evidence ?? null;
   }
 }
 

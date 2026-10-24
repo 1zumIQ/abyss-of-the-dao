@@ -22,6 +22,8 @@ import {
 import {
   reportWorkshopTavernClientFailure,
   describeWorkshopTavernClientFailure,
+  workshopTavernStateOutcome,
+  type WorkshopLocalPreviewFailureDetails,
   type WorkshopTavernClientFailureOperation,
 } from '@/modules/local-preview/client/tavern-diagnostics';
 import { settleBeforeAbort } from '@/modules/local-preview/client/settle-before-abort';
@@ -34,7 +36,8 @@ import {
   WorkshopTavernSessionTerminatedError,
   type WorkshopTavernTransportDiagnostic,
 } from '@/modules/local-preview/client/errors';
-import type { WorkshopFailureDetailsData } from '@/platform/observability/support';
+
+import { workshopPreviewUiFailureDetails } from './failure-details';
 
 import type {
   WorkshopPreviewTavernOperation,
@@ -303,7 +306,7 @@ export class WorkshopTavernApplyController<
       || error instanceof WorkshopTavernBridgeTransportError
       || error instanceof WorkshopTavernSessionTerminatedError;
     let failure: WorkshopTavernFailure | null;
-    let diagnostic: WorkshopFailureDetailsData | undefined;
+    let diagnostic: WorkshopLocalPreviewFailureDetails | undefined;
     if (isTavernFailure) {
       let failureId: string | null = null;
       if (shouldReportWorkshopTavernActionError(error)) {
@@ -313,15 +316,24 @@ export class WorkshopTavernApplyController<
         );
       }
       failure = { error };
+      const outcome = workshopTavernStateOutcome(error);
       diagnostic = {
         ...describeWorkshopTavernClientFailure(error),
         failureId,
         operation: TAVERN_FAILURE_OPERATIONS[action],
+        ...(outcome === null ? {} : { outcome }),
       };
     } else {
       const reported = this.#host.reportFailure(error, operation)?.error;
       failure = reported ? { message: reported.message } : null;
-      if (reported) diagnostic = { failureId: reported.failureId, code: reported.diagnosticCode ?? reported.code, stage: reported.stage, operation };
+      // Capture, preparation and cancellation never write to Tavern; an
+      // apply that failed in this realm states no outcome it cannot know.
+      if (reported) {
+        diagnostic = {
+          ...workshopPreviewUiFailureDetails(reported, operation),
+          ...(action === 'apply' ? {} : { outcome: 'not-modified' as const }),
+        };
+      }
     }
     if (
       this.#host.isActive()
@@ -335,7 +347,7 @@ export class WorkshopTavernApplyController<
     }
   }
 
-  #setFailure(action: WorkshopTavernAction, failure: WorkshopTavernFailure, diagnostic?: WorkshopFailureDetailsData): void {
+  #setFailure(action: WorkshopTavernAction, failure: WorkshopTavernFailure, diagnostic?: WorkshopLocalPreviewFailureDetails): void {
     this.#setOperation(Object.freeze({ status: 'failed', action, ...failure, ...(diagnostic ? { diagnostic } : {}) }));
   }
 
@@ -799,11 +811,12 @@ export class WorkshopTavernApplyController<
       || this.#host.currentSession() !== session
     ) return;
     if (!this.#invalidatePreparedBaseline(prepared)) return;
+    // Tavern confirmed the apply; only loading its resulting state failed.
     this.#setFailure('apply', { message: UI_ERRORS.tavernBaselineRefreshRequired.message }, {
-      failureId: failure?.error.failureId,
-      code: failure?.error.diagnosticCode ?? failure?.error.code,
-      stage: failure?.error.stage,
-      operation: 'refresh_applied_tavern_snapshot',
+      ...(failure
+        ? workshopPreviewUiFailureDetails(failure.error, 'refresh_applied_tavern_snapshot')
+        : { operation: 'refresh_applied_tavern_snapshot' }),
+      outcome: 'written',
     });
   }
 

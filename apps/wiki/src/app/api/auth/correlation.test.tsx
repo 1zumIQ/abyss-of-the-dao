@@ -128,4 +128,35 @@ describe('Auth diagnostic correlation', () => {
     },
   );
 
+  it('reports a rejected session read with its endpoint and page lifecycle', async () => {
+    const wiki = await startWiki('true');
+    wiki.writeErrorReportingPreference(true);
+    await vi.dynamicImportSettled();
+    const output = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/auth/session') throw new TypeError('Failed to fetch');
+      return new Response(null, { status: 200 });
+    });
+    const { AuthProvider, useAuth } = await import('@/modules/auth/client/AuthProvider');
+    function Status() { return createElement('output', null, useAuth().status); }
+    const view = render(createElement(AuthProvider, null, createElement(Status)));
+    await waitFor(() => expect(view.getByText('error')).toBeTruthy());
+    await getClient()?.flush(1_000);
+
+    expect(output).toHaveBeenCalledOnce();
+    const [browserEvent] = outgoingEvents();
+    expect(browserEvent?.exception?.values).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'TypeError', value: 'Failed to fetch' }),
+    ]));
+    expect(browserEvent?.contexts?.wiki).toMatchObject({
+      operation: 'auth',
+      details: {
+        stage: 'session-confirmation',
+        reason: 'network',
+        endpoint: '/session',
+        elapsedMs: expect.any(Number),
+        pageHidden: false,
+      },
+    });
+  });
 });

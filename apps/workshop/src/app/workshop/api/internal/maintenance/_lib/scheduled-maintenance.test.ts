@@ -91,12 +91,21 @@ describe('Workshop scheduled maintenance', () => {
   it('reports domain overdue evidence without creating recovery work', async () => {
     mocks.reconcile.mockImplementation(async (topic: string) => ({ topic }));
     mocks.registry.mockResolvedValue(undefined);
-    mocks.overdueUpload.mockResolvedValue({ overdue: true });
+    const uploadIntentId = '019b1022-8a8e-7a86-96e8-3d458ac37301';
+    const privateObjectId = '019b1022-8a8e-7a86-96e8-3d458ac37302';
+    const scheduledAt = Date.parse('2030-01-01T02:00:00.000Z');
+    mocks.overdueUpload.mockResolvedValue({
+      uploadIntentId, plannedAt: '2030-01-01T01:00:00.000Z',
+    });
+    mocks.overduePrivateObject.mockResolvedValue({
+      privateObjectId, plannedAt: '2030-01-01T01:30:00.000Z', attemptCount: 4,
+    });
 
-    const result = await runScheduled(0, 'production');
+    const result = await runScheduled(scheduledAt, 'production');
 
     expect(result.assetExpiry.status).toBe('fulfilled');
     expect(mocks.overdueUpload).toHaveBeenCalledOnce();
+    // The warning names the oldest overdue item and how far behind it is.
     expect(mocks.report).toHaveBeenCalledWith(
       expect.any(Error),
       expect.objectContaining({
@@ -104,6 +113,25 @@ describe('Workshop scheduled maintenance', () => {
         boundary: 'scheduled',
         subsystem: 'assets',
         operation: 'observe_overdue_asset_expiry',
+        workItemId: uploadIntentId,
+        errorProjection: {
+          kind: 'CleanupLaneOverdue',
+          counters: { overdueSeconds: expect.toSatisfy((value: number) => value >= 3_600) },
+        },
+      }),
+    );
+    expect(mocks.report).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        operation: 'observe_overdue_asset_gc',
+        workItemId: privateObjectId,
+        errorProjection: {
+          kind: 'CleanupLaneOverdue',
+          counters: {
+            overdueSeconds: expect.toSatisfy((value: number) => value >= 1_800),
+            attemptCount: 4,
+          },
+        },
       }),
     );
   });
