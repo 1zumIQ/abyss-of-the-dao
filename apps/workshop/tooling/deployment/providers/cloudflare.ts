@@ -134,8 +134,10 @@ const viteClientManifestSchema = z.record(
 const WORKSHOP_REGISTRY_CLIENT_CHUNK_NAME =
   'WorkshopConsumerRegistryProvider';
 const WORKSHOP_PREVIEW_CLIENT_CHUNK_NAME = 'WorkshopPreviewProvider';
+// Vinext emits Web Workers under its managed workers directory with hash-only
+// names, so the Preview Provider's closure, not the file name, identifies it.
 const WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN =
-  /(?:^|\/)workshop-preview\.worker-[A-Za-z0-9_-]+\.js$/u;
+  /(?:^|\/)_next\/static\/workers\/[a-f0-9]{8}-[A-Za-z0-9_-]+\.js$/u;
 const DIRECT_WORKER_CONSTRUCTOR_URL_PATTERN =
   /new\s+Worker\s*\(\s*(["'`])([^"'`]+)\1/gu;
 const BASED_WORKER_CONSTRUCTOR_URL_PATTERN =
@@ -396,7 +398,7 @@ async function readManifestArtifactClosure(
 async function assertCloudflarePreviewWorkerArtifact(
   clientRoot: string,
   manifest: ViteClientManifest,
-): Promise<void> {
+): Promise<string> {
   const previewEntries = Object.entries(manifest).filter(
     ([, entry]) => entry.name === WORKSHOP_PREVIEW_CLIENT_CHUNK_NAME,
   );
@@ -483,13 +485,10 @@ async function assertCloudflarePreviewWorkerArtifact(
       { cause: error },
     );
   }
+  return resolvedWorkerUrl.pathname;
 }
 
-export async function assertCloudflareBrowserBuildArtifact(
-  projectRoot: string,
-  environment: Readonly<Record<string, string | undefined>>,
-): Promise<void> {
-  const clientRoot = resolve(projectRoot, 'dist/client');
+async function readCloudflareClientManifest(clientRoot: string): Promise<ViteClientManifest> {
   let manifestInput: unknown;
   try {
     manifestInput = JSON.parse(await readFile(
@@ -506,6 +505,21 @@ export async function assertCloudflareBrowserBuildArtifact(
   if (!manifest.success) {
     throw new Error('Cloudflare Workshop client artifact manifest is unavailable');
   }
+  return manifest.data;
+}
+
+/** The same-origin path of the built Preview Worker, validated like a deployment artifact. */
+export async function readCloudflarePreviewWorkerPath(projectRoot: string): Promise<string> {
+  const clientRoot = resolve(projectRoot, 'dist/client');
+  return assertCloudflarePreviewWorkerArtifact(clientRoot, await readCloudflareClientManifest(clientRoot));
+}
+
+export async function assertCloudflareBrowserBuildArtifact(
+  projectRoot: string,
+  environment: Readonly<Record<string, string | undefined>>,
+): Promise<void> {
+  const clientRoot = resolve(projectRoot, 'dist/client');
+  const manifest = { data: await readCloudflareClientManifest(clientRoot) };
   const registryEntries = Object.entries(manifest.data).filter(
     ([, entry]) => entry.name === WORKSHOP_REGISTRY_CLIENT_CHUNK_NAME,
   );

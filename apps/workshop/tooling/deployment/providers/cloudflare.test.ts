@@ -120,9 +120,10 @@ async function writeBrowserBuildFixture(
   const registryPath = join(staticRoot, 'chunks/registry.js');
   const registryTrustPath = join(staticRoot, 'chunks/registry-trust.js');
   const previewPath = join(staticRoot, 'chunks/preview.js');
-  const workerPath = join(staticRoot, 'workshop-preview.worker-fixture.js');
+  const workerPath = join(staticRoot, 'workers/0a1b2c3d-fixture.js');
   await mkdir(join(projectRoot, 'dist/client/.vite'), { recursive: true });
   await mkdir(join(staticRoot, 'chunks'), { recursive: true });
+  await mkdir(join(staticRoot, 'workers'), { recursive: true });
   await writeFile(
     join(projectRoot, 'dist/client/.vite/manifest.json'),
     JSON.stringify({
@@ -144,7 +145,7 @@ async function writeBrowserBuildFixture(
         : {}),
       preview: {
         assets: [
-          'workshop-static/_next/static/workshop-preview.worker-fixture.js',
+          'workshop-static/_next/static/workers/0a1b2c3d-fixture.js',
         ],
         file: 'workshop-static/_next/static/chunks/preview.js',
         name: 'WorkshopPreviewProvider',
@@ -394,7 +395,7 @@ describe('Cloudflare Workshop deployment input', () => {
       await writeBrowserBuildFixture(
         projectRoot,
         environment,
-        '/workshop-static/_next/static/workshop-preview.worker-fixture.js',
+        '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js',
       );
 
       await expect(assertCloudflareBrowserBuildArtifact(
@@ -413,7 +414,7 @@ describe('Cloudflare Workshop deployment input', () => {
       await writeBrowserBuildFixture(
         projectRoot,
         environment,
-        '/workshop-static/_next/static/workshop-preview.worker-fixture.js',
+        '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js',
         { registryTrustLocation: 'reachable-import' },
       );
       await expect(assertCloudflareBrowserBuildArtifact(
@@ -424,7 +425,7 @@ describe('Cloudflare Workshop deployment input', () => {
       await writeBrowserBuildFixture(
         projectRoot,
         environment,
-        '/workshop-static/_next/static/workshop-preview.worker-fixture.js',
+        '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js',
         { registryTrustLocation: 'unreachable-chunk' },
       );
       await expect(assertCloudflareBrowserBuildArtifact(
@@ -443,7 +444,7 @@ describe('Cloudflare Workshop deployment input', () => {
       await writeBrowserBuildFixture(
         projectRoot,
         environment,
-        '/workshop-static/_next/static/workshop-preview.worker-fixture.js',
+        '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js',
         { workerBaseUrl: 'file:///ROOT/preview-worker-provider.ts' },
       );
       await expect(assertCloudflareBrowserBuildArtifact(
@@ -456,25 +457,25 @@ describe('Cloudflare Workshop deployment input', () => {
   });
 
   it.each([
-    ['file URL', 'file:///private/workshop-preview.worker-fixture.js', true],
+    ['file URL', 'file:///private/_next/static/workers/0a1b2c3d-fixture.js', true],
     [
       'blob URL',
-      'blob:https://preview.example/workshop-preview.worker-fixture.js',
+      'blob:https://preview.example/_next/static/workers/0a1b2c3d-fixture.js',
       true,
     ],
     [
       'cross-origin URL',
-      'https://assets.example/workshop-preview.worker-fixture.js',
+      'https://assets.example/_next/static/workers/0a1b2c3d-fixture.js',
       true,
     ],
     [
       'unhashed same-build path',
-      '/workshop-static/_next/static/workshop-preview.worker.js',
+      '/workshop-static/_next/static/workers/preview.js',
       true,
     ],
     [
       'missing Worker asset',
-      '/workshop-static/_next/static/workshop-preview.worker-fixture.js',
+      '/workshop-static/_next/static/workers/0a1b2c3d-fixture.js',
       false,
     ],
   ] as const)('rejects a %s in the Preview Worker artifact', async (
