@@ -109,6 +109,8 @@ The default skip rules still protect interactive elements, editable regions, hid
 
 `install()` and `autoInstall()` both resolve to an instance with `uninstall()` for repeated injection or hot reload cleanup.
 
+`install()` rejects when the term index cannot be loaded. `autoInstall()` instead resolves `undefined`, writes the error once with `console.warn`, and passes it to the optional `onInstallFailure(error)` callback. The error keeps its `stage` (`fetch`, `timeout`, `http-status`, `json` or `schema`), `url`, `httpStatus` and `cause`. A call made while another install is pending shares that install, and its own callback also receives the failure.
+
 ## Origin Model
 
 - `assetOrigin` is where the loader, runtime bundle, and default term-index JSON are loaded from. By default this comes from the loader script URL, or from the explicit `origin` override.

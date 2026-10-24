@@ -183,6 +183,28 @@ describe('loadTermWidget', () => {
     expect(instance.uninstall).toHaveBeenCalledOnce();
   });
 
+  it('reports why the runtime resolved without an instance', async () => {
+    const failure = new Error('term index unavailable');
+    const autoInstall: DaoYuanTermWidgetApi['autoInstall'] = vi.fn(async (options) => {
+      options?.onInstallFailure?.(failure);
+      return undefined;
+    });
+    const events: TermWidgetLoaderEvent[] = [];
+
+    const result = await loadTermWidget({
+      sourceWindow: windowTarget(),
+      runtimeUrl,
+      observer: (event) => events.push(event),
+      dependencies: dependencies({ importRuntime: vi.fn(async () => ({ autoInstall })) }),
+    });
+
+    expect(result.instance).toBeUndefined();
+    expect(events.slice(-2)).toEqual([
+      { type: 'install-failed', error: failure },
+      { type: 'install-completed', instance: undefined },
+    ]);
+  });
+
   it('propagates installation failures to the loader caller', async () => {
     const failure = new Error('install failed');
 
