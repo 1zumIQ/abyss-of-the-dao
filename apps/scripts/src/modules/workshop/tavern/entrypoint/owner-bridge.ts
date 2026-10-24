@@ -827,20 +827,27 @@ function durableWorldbookWriter(
         }
       },
       async (beginCommit) => {
-        let unchanged: boolean;
+        // The last pre-write check reloads the index: a target that became
+        // ambiguous after the adapter snapshot must not be written.
+        let state: WorkshopWorldbookState;
         try {
-          // A present precondition comes from this operation's
-          // readWorkshopWorldbookSnapshot, which proved the index entry.
-          unchanged = expectedRaw === null
-            ? (await readWorkshopWorldbookState(store, worldbookName)).status === 'absent'
-            : sameHostValue(
-              await rereadWorkshopWorldbook(store, worldbookName, expectedRaw),
-              expectedRaw,
-            );
+          state = await readWorkshopWorldbookState(
+            store,
+            worldbookName,
+          );
         } catch (cause) {
           throwMutationNotSubmitted(cause);
         }
-        if (!unchanged) {
+        if (
+          (expectedRaw === null && state.status !== 'absent')
+          || (
+            expectedRaw !== null
+            && (
+              state.status !== 'present'
+              || !sameHostValue(state.raw, expectedRaw)
+            )
+          )
+        ) {
           throwMutationConflict('Workshop Worldbook target changed');
         }
         beginCommit();
