@@ -28,7 +28,7 @@ import {
   type PortraitPreferences,
   versionStorageCodec,
 } from '@/modules/catalog/preferences/domain';
-import { useLocalStorageState } from './useLocalStorage';
+import { unreadableStoredValue, useLocalStorageState, type LocalStorageStatus } from './useLocalStorage';
 
 type ImportedPreferences = {
   favorites: string[];
@@ -51,6 +51,8 @@ type UserPreferencesContextValue = {
   portraitPreferences: PortraitPreferences;
   imagePreferences: ImagePreferences;
   isFavoriteListHydrated: boolean;
+  /** Whether stored favorites match the list in memory, and how to replace them. */
+  favoriteStorage: LocalStorageStatus;
   isPortraitHydrated: boolean;
   isVersionHydrated: boolean;
   setDefaultVersion: (version: VersionKey) => void;
@@ -90,10 +92,12 @@ export function UserPreferencesProvider({
   children: ReactNode;
   initialVersion: VersionKey;
 }) {
-  const [favoriteList, setStoredFavoriteList, isFavoriteListHydrated] = useLocalStorageState(
+  // Favorites are user data: an unreadable stored list is kept, not replaced by `[]`.
+  const [favoriteList, setStoredFavoriteList, isFavoriteListHydrated, favoriteStorage] = useLocalStorageState(
     FAVORITES_STORAGE_KEY,
     [],
     favoriteListStorageCodec,
+    { preserveUnreadable: true },
   );
   const [defaultVersion, setStoredVersion, isVersionHydrated] = useLocalStorageState(
     VERSION_STORAGE_KEY,
@@ -110,7 +114,7 @@ export function UserPreferencesProvider({
     DEFAULT_IMAGE_PREFERENCES,
     imagePreferencesStorageCodec,
   );
-  // The storage codecs and hook own normalization and corrupt-value repair.
+  // The storage codecs and hook own normalization and repair of settings.
   const favoriteNames = useMemo(() => new Set(favoriteList), [favoriteList]);
   const portraitPreferences = storedPortrait;
   const imagePreferences = storedImagePreferences;
@@ -149,6 +153,11 @@ export function UserPreferencesProvider({
     if (typeof window === 'undefined' || typeof document === 'undefined') {
       return { ok: false, error: messages.en.migrationStorageUnavailable };
     }
+    const favoriteIssue = favoriteStorage.issue;
+    if (favoriteIssue?.kind === 'unreadable' || (favoriteIssue?.kind === 'unavailable' && favoriteIssue.operation === 'read')) {
+      // Merging would write over favorites this page could not read.
+      return { ok: false, error: messages.en.migrationStoredFavoritesUnreadable };
+    }
 
     const nextFavoriteList = mergeImportedFavoriteLists(preferences.favorites, favoriteList);
     const nextFavoriteListRaw = encodeFavoriteListPreference(nextFavoriteList);
@@ -163,6 +172,10 @@ export function UserPreferencesProvider({
         : undefined;
     } catch {
       return { ok: false, error: messages.en.migrationStorageUnavailable };
+    }
+    // Another tab, possibly running a newer build, may have written since hydration.
+    if (unreadableStoredValue(previousFavoriteListRaw, favoriteListStorageCodec) !== null) {
+      return { ok: false, error: messages.en.migrationStoredFavoritesUnreadable };
     }
 
     try {
@@ -203,7 +216,7 @@ export function UserPreferencesProvider({
       favoriteCount: preferences.favorites.length,
       defaultVersionImported: Boolean(preferences.defaultVersion),
     };
-  }, [favoriteList, setStoredFavoriteList, setStoredVersion]);
+  }, [favoriteList, favoriteStorage.issue, setStoredFavoriteList, setStoredVersion]);
 
   // The favorite toggle is a memoized card prop; creating it inside the context memo
   // would rerender the whole grid after each favorite change.
@@ -222,6 +235,7 @@ export function UserPreferencesProvider({
     portraitPreferences,
     imagePreferences,
     isFavoriteListHydrated,
+    favoriteStorage,
     isPortraitHydrated,
     isVersionHydrated,
     setDefaultVersion: setStoredVersion,
@@ -233,6 +247,7 @@ export function UserPreferencesProvider({
     defaultVersion,
     favoriteList,
     favoriteNames,
+    favoriteStorage,
     imagePreferences,
     isFavoriteListHydrated,
     isPortraitHydrated,
