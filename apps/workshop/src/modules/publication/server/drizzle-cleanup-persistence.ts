@@ -6,6 +6,8 @@ import {
   count,
   eq,
   inArray,
+  lte,
+  or,
   sql,
 } from 'drizzle-orm';
 
@@ -163,10 +165,14 @@ function mapItem(row: CleanupItemRow): BlobCleanupItemDataV1 {
   });
 }
 
+/**
+ * Checks the given source objects, or every source object in the batch,
+ * including deleted items, when none are given.
+ */
 async function batchIsUnsafe(
   transaction: WorkshopDatabaseTransaction,
   batch: CleanupBatchRow,
-  sourceObjectIds: readonly string[],
+  sourceObjectIds?: readonly string[],
 ): Promise<boolean> {
   const [sourcePackage] = await transaction.select({
     packageRecordId: workshopPackages.packageRecordId,
@@ -175,15 +181,25 @@ async function batchIsUnsafe(
     batch.sourcePackageRecordId,
   )).limit(1);
   if (sourcePackage) return true;
-  if (sourceObjectIds.length === 0) return false;
+  if (sourceObjectIds?.length === 0) return false;
+  const batchSourceObjectIds = () => transaction.select({
+    sourceObjectId: workshopBlobCleanupItems.sourceObjectId,
+  }).from(workshopBlobCleanupItems).where(eq(
+    workshopBlobCleanupItems.cleanupBatchId,
+    batch.cleanupBatchId,
+  ));
   const [[artifactReference], [assetReference]] = await Promise.all([
     transaction.select({ objectId: workshopPackageReleases.artifactObjectId })
       .from(workshopPackageReleases)
-      .where(inArray(workshopPackageReleases.artifactObjectId, sourceObjectIds))
+      .where(sourceObjectIds === undefined
+        ? inArray(workshopPackageReleases.artifactObjectId, batchSourceObjectIds())
+        : inArray(workshopPackageReleases.artifactObjectId, sourceObjectIds))
       .limit(1),
     transaction.select({ objectId: workshopPackageReleaseAssets.objectId })
       .from(workshopPackageReleaseAssets)
-      .where(inArray(workshopPackageReleaseAssets.objectId, sourceObjectIds))
+      .where(sourceObjectIds === undefined
+        ? inArray(workshopPackageReleaseAssets.objectId, batchSourceObjectIds())
+        : inArray(workshopPackageReleaseAssets.objectId, sourceObjectIds))
       .limit(1),
   ]);
   return Boolean(artifactReference || assetReference);
@@ -214,10 +230,36 @@ async function loadLockedItem(
   return item ?? null;
 }
 
-function dueItem(row: CleanupItemRow, claimedAt: Date): boolean {
-  if (row.status === 'deleted') return false;
-  if (row.status === 'pending' || row.status === 'deleting') return true;
-  return row.nextAttemptAt !== null && row.nextAttemptAt <= claimedAt;
+function dueItem(claimedAt: Date) {
+  return or(
+    inArray(workshopBlobCleanupItems.status, ['pending', 'deleting']),
+    and(
+      eq(workshopBlobCleanupItems.status, 'failed'),
+      lte(workshopBlobCleanupItems.nextAttemptAt, claimedAt),
+    ),
+  );
+}
+
+/** Summarizes remaining batch work without transferring its item rows. */
+async function readBatchWork(
+  transaction: WorkshopDatabaseTransaction,
+  cleanupBatchId: string,
+  claimedAt: Date,
+) {
+  const [work] = await transaction.select({
+    dueCount: sql<number>`count(*) filter (where ${dueItem(claimedAt)})::integer`,
+    nextAttemptAt: sql<Date | null>`min(${workshopBlobCleanupItems.nextAttemptAt})
+      filter (where ${workshopBlobCleanupItems.status} = 'failed'
+        and ${workshopBlobCleanupItems.nextAttemptAt} > ${claimedAt})`
+      .mapWith(workshopBlobCleanupItems.nextAttemptAt),
+    hasUndeletedItems: sql<boolean>`coalesce(bool_or(
+      ${workshopBlobCleanupItems.status} <> 'deleted'), false)`,
+  }).from(workshopBlobCleanupItems).where(eq(
+    workshopBlobCleanupItems.cleanupBatchId,
+    cleanupBatchId,
+  ));
+  if (!work) throw new Error('Publication cleanup work summary disappeared');
+  return work;
 }
 
 async function moveToDeleting(
@@ -286,17 +328,9 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
         });
       }
 
-      const itemRows = await transaction.select().from(
-        workshopBlobCleanupItems,
-      ).where(eq(
-        workshopBlobCleanupItems.cleanupBatchId,
-        batch.cleanupBatchId,
-      )).orderBy(asc(workshopBlobCleanupItems.ordinal)).for('update');
-      const unsafe = await batchIsUnsafe(
-        transaction,
-        batch,
-        itemRows.map(({ sourceObjectId }) => sourceObjectId),
-      );
+      // Every item writer must also transition this locked parent, so item
+      // reads below stay consistent without locking the whole batch.
+      const unsafe = await batchIsUnsafe(transaction, batch);
       const claimTimestamp = new Date(Math.max(
         claimedAt.getTime(),
         batch.updatedAt.getTime() + 1,
@@ -351,24 +385,15 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
         });
       }
 
-      const dueRows = itemRows.filter((row) => dueItem(row, claimedAt));
-      const futureRetryDates = itemRows.flatMap((row) => (
-        row.status === 'failed'
-        && row.nextAttemptAt !== null
-        && row.nextAttemptAt > claimedAt
-          ? [row.nextAttemptAt]
-          : []
-      ));
-      const nextAttemptAt = futureRetryDates.length === 0
-        ? null
-        : new Date(Math.min(...futureRetryDates.map((date) => date.getTime()))).toISOString();
-      if (batch.status === 'failed' && dueRows.length === 0 && nextAttemptAt !== null) {
+      const work = await readBatchWork(transaction, batch.cleanupBatchId, claimedAt);
+      const nextAttemptAt = work.nextAttemptAt === null ? null : iso(work.nextAttemptAt);
+      if (batch.status === 'failed' && work.dueCount === 0 && nextAttemptAt !== null) {
         return Object.freeze({ kind: 'not_due', nextAttemptAt });
       }
       if (
         batch.status === 'failed'
-        && dueRows.length === 0
-        && itemRows.some(({ status }) => status !== 'deleted')
+        && work.dueCount === 0
+        && work.hasUndeletedItems
       ) {
         throw new Error('Retryable publication cleanup batch has no eligible item');
       }
@@ -389,9 +414,15 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
       )).returning({ updatedAt: workshopBlobCleanupBatches.updatedAt });
       if (!claimedBatch) throw new Error('Publication cleanup claim disappeared');
 
-      const hasMoreItems = dueRows.length > input.maxItemsPerBatch;
+      const dueRows = await transaction.select().from(workshopBlobCleanupItems).where(and(
+        eq(workshopBlobCleanupItems.cleanupBatchId, batch.cleanupBatchId),
+        dueItem(claimedAt),
+      )).orderBy(asc(workshopBlobCleanupItems.ordinal))
+        .limit(input.maxItemsPerBatch)
+        .for('update');
+      const hasMoreItems = work.dueCount > input.maxItemsPerBatch;
       const claimedItems: BlobCleanupItemDataV1[] = [];
-      for (const row of dueRows.slice(0, input.maxItemsPerBatch)) {
+      for (const row of dueRows) {
         const claimedItem = destination(row) === null
           ? row
           : await moveToDeleting(transaction, row);
@@ -564,14 +595,11 @@ WorkshopPublicationCleanupRuntimePersistence<WorkshopDatabaseTransaction> {
         cleanupItemId: workshopBlobCleanupItems.cleanupItemId,
       });
       if (!updated) return false;
-      const [deleted] = await transaction.select({ value: count() }).from(
-        workshopBlobCleanupItems,
-      ).where(and(
-        eq(workshopBlobCleanupItems.cleanupBatchId, input.cleanupBatchId),
-        eq(workshopBlobCleanupItems.status, 'deleted'),
-      ));
+      // The locked parent serializes item transitions and this item was not
+      // deleted before, so one increment keeps the counter exact. The
+      // deferred integrity trigger still recounts at commit.
       const [closed] = await transaction.update(workshopBlobCleanupBatches).set({
-        deletedItemCount: deleted?.value ?? 0,
+        deletedItemCount: sql`${workshopBlobCleanupBatches.deletedItemCount} + 1`,
       }).where(eq(
         workshopBlobCleanupBatches.cleanupBatchId,
         input.cleanupBatchId,
