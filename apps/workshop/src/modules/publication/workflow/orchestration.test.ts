@@ -296,6 +296,8 @@ describe('release publication orchestration', () => {
       )).rejects.toThrow('Publication Workflow durable boundary is invalid');
       expect(steps.fatal).toHaveBeenCalledWith(
         'Publication Workflow durable boundary is invalid',
+        // The rejected future version stays diagnosable through its issues.
+        expect.objectContaining({ name: 'ZodError' }),
       );
       expect(nextStep).not.toHaveBeenCalled();
       expect(steps.recordFailure).not.toHaveBeenCalled();
