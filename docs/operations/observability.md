@@ -167,7 +167,13 @@ Publication, validation, authoring and review persistence results carry an optio
 in-memory cause through their existing unwrap functions. Neither that cause nor its
 stack enters a persisted failure envelope or an HTTP response.
 Validation, Authoring and Moderation projection failures also retain known target
-IDs and fixed invariant reasons when no decoder exception was thrown. Frozen
+IDs and fixed invariant reasons when no decoder exception was thrown. A rejected
+Draft write comparison keeps both operands on the thrown `WorkshopAuthoringError`
+as `check` (`reason`, `expected`, `observed`): revisions, byte counts, item counts
+and content hashes, never content or profile IDs. An operand the check did not read
+is absent; for example, a conditional write that matched no row has no observed
+revision. The HTTP failure record projects the reason and integer operands as
+`counters`; hashes remain in the exception record. Frozen
 Registry recovery reports at most three candidate root causes only after every
 representation fails; redundant composition wrappers are removed so LinkedErrors
 can retain all three within its normal exception budget. A successful historical
