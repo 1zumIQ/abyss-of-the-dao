@@ -92,10 +92,19 @@ rather than rethrows, a failed CDN-adapter purge after the data cache is invalid
 Store's CDN adapter has no separate purge. Workshop awaits the data handler's invalidation
 directly, so its rejection still reaches the existing retry boundary. The old direct
 Workers Cache purge patch is removed because that adapter no longer owns these caches.
-Conditional and Range requests bypass the store before lookup, preserving origin validators and
-partial-response semantics. Standalone 206/304 responses cannot populate a full-representation key.
-These headers are absent from the upstream store key, so both the hit and fill paths need this
-boundary. Regressions use the installed adapters and substitute only storage/render stages.
+Conditional and Range headers are absent from the store key, so the adapter decides who answers
+them ([#179](https://github.com/1zumIQ/abyss-of-the-dao/issues/179)). Pages, including App RSC
+payloads, use the stored or rendered page as the selected representation (RFC 9110 section 13.2.2):
+an unsatisfied `If-Match` (strong comparison) or `If-Unmodified-Since` answers 412; upstream's
+page validation then answers a matching `If-None-Match`, including `*`, with 304 for GET and HEAD
+without replacing the entry. Invalid or inapplicable conditions, `If-Range` without `Range`, and
+`Range` (which a page ignores) receive the complete page. Route Handlers and metadata routes own
+their validators and partial responses, and upstream serves their stored bytes without evaluating
+either, so their validator headers and GET `Range` still reach the handler, bypassing the store.
+`Range` on HEAD and `If-Range` without `Range` are ignored for them too. Upstream excludes a
+standalone 304 from full-response admission; the patch also excludes 206. Regressions use the
+installed adapters and substitute only storage/render stages; the Workshop Cloudflare preview
+checks the same rows against the real Response Store's validator.
 
 The capability manifest is current-only installation metadata: pnpm atomically installs
 its package bytes, patch, and manifest from the lockfile. It is not shipped as application
