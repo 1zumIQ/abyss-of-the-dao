@@ -1,7 +1,9 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
 import { describe, expect, it } from 'vitest';
-
-import { runWorkshopCommand } from './contracts';
 
 describe('deployment failure output', () => {
   it('keeps every aggregated failure and cause after the deployment outcome', () => {
@@ -31,10 +33,15 @@ describe('deployment failure output', () => {
     expect(formatCliFailure(new Error('authorization: bearer abc.def'), 'failed')).toBe('authorization: bearer [Redacted]');
   });
 
-  it('names the failed step without its environment', async () => {
-    await expect(runWorkshopCommand(process.execPath, ['-e', 'process.exit(3)'], {
-      cwd: process.cwd(),
-      environment: { ...process.env, CLOUDFLARE_API_TOKEN: 'private' },
-    })).rejects.toThrow(/^Workshop command node -e failed with exit code 3$/u);
+  it('names the failed step without its later arguments or environment', async () => {
+    const options = { cwd: process.cwd(), environment: { ...process.env, CLOUDFLARE_API_TOKEN: 'private' } };
+    await expect(runCommand(process.execPath, ['-e', 'process.exit(0)'], options)).resolves.toBeUndefined();
+    await expect(runCommand(process.execPath, ['-e', 'process.exit(3)', 'private'], options))
+      .rejects.toThrow(/^Command node -e failed with exit code 3$/u);
+    await expect(runCommand(process.execPath, ['-e', 'process.kill(process.pid, "SIGTERM")'], options))
+      .rejects.toThrow(/^Command node -e terminated by SIGTERM$/u);
+    const missing = runCommand(join(tmpdir(), 'daoyuan-missing-command'), ['deploy', 'private'], options);
+    await expect(missing).rejects.toThrow(/^Command daoyuan-missing-command deploy could not start$/u);
+    await expect(missing).rejects.toMatchObject({ cause: { code: 'ENOENT' } });
   });
 });
