@@ -263,5 +263,11 @@ residual and compiler integration contracts. The regular verification unit
 suite excludes it, so `pnpm check` does not run it in CI. `pnpm verify:local`,
 called by the pre-push hook, runs `pnpm test:smoke:native-lint` as its final
 step, serially after the other verification completes. The smoke command also
-runs directly from the repository root. Its real lint and compiler subprocesses
-and fixture lifetimes remain unchanged.
+runs directly from the repository root through Turbo, with one task at a time.
+Its cache inputs include the verification workspace, lint and compiler
+configuration, workspace package manifests, dependency patches and the source
+transit chains for E2E, Scripts, Wiki and Workshop. The lockfile and pinned tool
+versions remain part of Turbo's dependency hashes. Temporary fixture files are
+not cached as outputs.
+Its real lint and compiler subprocesses and fixture lifetimes remain unchanged;
+`TURBO_FORCE=true pnpm test:smoke:native-lint` forces execution.

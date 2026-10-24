@@ -511,6 +511,14 @@ describe('monorepo operational safety', () => {
     expect(verify).toContain('-- generated/resolver');
   });
 
+  it('passes the Cargo cache directory through without hashing it', () => {
+    for (const task of ['build:resolver-wasm', 'test:resolver-wasm']) {
+      expect(appTurbo.workshop.tasks?.[task]?.passThroughEnv).toContain('CARGO_TARGET_DIR');
+      expect(appTurbo.workshop.tasks?.[task]?.env ?? []).not.toContain('CARGO_TARGET_DIR');
+    }
+    expect(turbo.globalEnv ?? []).not.toContain('CARGO_TARGET_DIR');
+  });
+
   it('allows automatic Preview deployment only from dev', () => {
     for (const config of vercelConfigs) {
       const rules = config.git?.deploymentEnabled ?? {};
@@ -532,7 +540,7 @@ describe('monorepo operational safety', () => {
     expect(verificationPackage.scripts?.['test:smoke:native-lint'])
       .toBe('vitest run --config vitest.config.ts tests/native-lint.smoke.test.ts');
     expect(rootPackage.scripts?.['test:smoke:native-lint'])
-      .toBe('pnpm --filter @daoyuan/verification test:smoke:native-lint');
+      .toBe('turbo run test:smoke:native-lint --filter=@daoyuan/verification --concurrency=1 --output-logs=new-only');
     expect(rootPackage.scripts?.['verify:local']?.split(' && ').at(-1))
       .toBe('pnpm test:smoke:native-lint');
     for (const command of ['check', 'check:static', 'check:test', 'check:affected', 'test']) {
