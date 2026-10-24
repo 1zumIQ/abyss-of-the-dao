@@ -1,7 +1,7 @@
 /**
  * The delivery evidence for one captured failure: the destination accepted
  * it, refused it or the request failed (`rejected`), or no response arrived
- * in time, so it may still have arrived (`unconfirmed`).
+ * in time, so whether it was sent is unknown (`unconfirmed`).
  */
 export type BrowserFailureDelivery = 'accepted' | 'rejected' | 'unconfirmed';
 
@@ -19,7 +19,7 @@ export type BrowserFailureReporter<Failure> = (
 /**
  * `recorded`: another runtime, such as the server, reports this failure instead.
  * `unavailable`: no reporter captured it, for example because the SDK did not
- * load. `unconfirmed`: it was sent without a response in time.
+ * load. `unconfirmed`: no response confirmed its delivery in time.
  */
 export type BrowserFailureUpload = 'sent' | 'recorded' | 'failed' | 'unavailable' | 'unconfirmed';
 
