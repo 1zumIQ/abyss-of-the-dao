@@ -393,6 +393,65 @@ describe('daoyuan applause V2 web component', () => {
     expect(element.dataset.state).toBe('ready');
   });
 
+  it('keeps runtime failure evidence on the error event and in the local console', () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG} character-id="2">Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
+      const element = getElement();
+      const errors: Array<Record<string, unknown>> = [];
+      element.addEventListener('daoyuan-applause-error', (event) => {
+        errors.push((event as CustomEvent<Record<string, unknown>>).detail);
+      });
+
+      getRuntimeFrame().dispatchEvent(new Event('load'));
+      vi.advanceTimersByTime(DAOYUAN_APPLAUSE_READY_TIMEOUT_MS);
+      expect(errors.at(-1)).toMatchObject({
+        scope: 'runtime',
+        code: 'ready-timeout',
+        retryable: true,
+        evidence: { frameLoaded: true, timeoutMs: DAOYUAN_APPLAUSE_READY_TIMEOUT_MS },
+      });
+      expect(warn).toHaveBeenLastCalledWith(
+        expect.stringContaining('connection timed out'),
+        expect.objectContaining({ code: 'ready-timeout', frameLoaded: true }),
+      );
+
+      (element as HTMLElement & { retry(): void }).retry();
+      const newerFrame = getRuntimeFrame();
+      window.dispatchEvent(new MessageEvent('message', {
+        data: {
+          schemaVersion: 9,
+          data: { source: 'daoyuan-applause-embed', type: 'ready', channelId: getChannelId(newerFrame) },
+        },
+        origin: new URL(newerFrame.src).origin,
+        source: newerFrame.contentWindow,
+      }));
+      expect(errors.at(-1)).toMatchObject({
+        code: 'protocol-error',
+        evidence: { messageVersion: '9', messageType: 'ready', receivedBeforeReady: true },
+      });
+
+      (element as HTMLElement & { retry(): void }).retry();
+      const nextFrame = getRuntimeFrame();
+      dispatchFrameMessage(nextFrame, createApplauseEmbedReadyMessage(getChannelId(nextFrame)));
+      expect(element.dataset.state).toBe('ready');
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('keeps instance configuration errors off the console', () => {
+    const warn = vi.spyOn(console, 'warn');
+    try {
+      document.body.innerHTML = `<${DAOYUAN_APPLAUSE_TAG}>Applaud</${DAOYUAN_APPLAUSE_TAG}>`;
+      expect(getElement().dataset.errorCode).toBe('missing-character-id');
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it('releases an active owner when its iframe window is destroyed', () => {
     const runtime = getApplauseSurfaceRuntime(window)?.runtime;
     if (!runtime) throw new Error('Expected shared applause runtime.');

@@ -48,6 +48,13 @@ import {
   attachWorkshopEntrySource,
   type WorkshopTermOverlay,
 } from './workshop-entry-source';
+import {
+  describeIncompatibleEmbedMessage,
+  embedFrameFallbackReason,
+  formatEmbedFrameEvidence,
+  recordIncompatibleEmbedMessage,
+  type EmbedFrameEvidence,
+} from './embed-frame-evidence';
 import { unwrapWidgetTerms } from '../highlighting/dom-applier';
 import {
   TERM_CANDIDATE_IDS_ATTRIBUTE,
@@ -325,6 +332,7 @@ class DaoModalFrameElement extends HTMLElement {
   private frameLoadTimeoutId?: number;
   private frameReadyTimeoutMs = DEFAULT_FRAME_READY_TIMEOUT_MS;
   private failure?: EmbedFrameFailureReason;
+  private evidence: EmbedFrameEvidence = { documentLoaded: false };
   private iframeReady = false;
   private focusRestored = false;
   private isUpdatingSourceAttribute = false;
@@ -390,6 +398,7 @@ class DaoModalFrameElement extends HTMLElement {
     }
 
     this.failure = source.kind === 'rejected' ? source.reason : undefined;
+    this.evidence = { documentLoaded: false };
     this.frameReadyTimeoutMs = normalizeFrameReadyTimeoutMs(options?.readyTimeoutMs);
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
@@ -448,7 +457,15 @@ class DaoModalFrameElement extends HTMLElement {
     }
 
     const message = decodeIframeToParentEmbedMessage(event.data);
-    if (!message) return;
+    if (!message) {
+      // A newer or older page may speak another envelope. Keep that as evidence
+      // for a later timeout instead of failing a frame that may still be ready.
+      const incompatible = describeIncompatibleEmbedMessage(event.data);
+      if (incompatible && !this.iframeReady && !this.failure) {
+        recordIncompatibleEmbedMessage(this.evidence, incompatible);
+      }
+      return;
+    }
 
     if (message.type === 'ready') {
       this.markFrameReady();
@@ -461,7 +478,10 @@ class DaoModalFrameElement extends HTMLElement {
     }
 
     if (message.type === 'error') {
-      this.showFallback('load-error');
+      this.evidence.reported = message.payload.path
+        ? { message: message.payload.message, path: message.payload.path }
+        : { message: message.payload.message };
+      this.showFallback('embed-error');
       return;
     }
 
@@ -472,6 +492,10 @@ class DaoModalFrameElement extends HTMLElement {
 
   private handleFrameError = (): void => {
     this.showFallback('load-error');
+  };
+
+  private handleFrameLoad = (): void => {
+    this.evidence.documentLoaded = true;
   };
 
   private handleFallbackCloseClick = (): void => {
@@ -517,11 +541,23 @@ class DaoModalFrameElement extends HTMLElement {
   }
 
   private showFallback = (reason: EmbedFrameFailureReason): void => {
+    if (this.failure) {
+      return;
+    }
+    const src = this.src;
     this.failure = reason;
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
     this.setIframeCloseSurface(false);
     this.render();
+    // The widget has no remote reporter; keep the evidence in the local console.
+    console.warn(
+      '[daoyuan-term-widget] The DaoYuan content frame could not load.',
+      formatEmbedFrameEvidence(reason, this.evidence, {
+        src,
+        readyTimeoutMs: this.frameReadyTimeoutMs,
+      }),
+    );
   };
 
   private markFrameReady(): void {
@@ -596,6 +632,11 @@ class DaoModalFrameElement extends HTMLElement {
     const textBySelector = new Map<string, string>([
       ['[data-frame-loading-label]', copy.loadingLabel],
       ['[data-frame-fallback-title]', copy.fallbackTitle],
+      ...(this.failure
+        ? [['[data-frame-fallback-reason]', copy.fallbackReasons[
+          embedFrameFallbackReason(this.failure, this.evidence)
+        ]] as const]
+        : []),
       ['[data-frame-wiki-status-label]', copy.wikiStatusLabel],
       ['[data-frame-current-ip-label]', copy.currentIpLabel],
     ]);
@@ -632,6 +673,7 @@ class DaoModalFrameElement extends HTMLElement {
 
   private resetForSourceChange(): void {
     this.failure = undefined;
+    this.evidence = { documentLoaded: false };
     this.frameReadyTimeoutMs = DEFAULT_FRAME_READY_TIMEOUT_MS;
     this.iframeReady = false;
     this.clearFrameLoadTimeout();
@@ -753,6 +795,7 @@ class DaoModalFrameElement extends HTMLElement {
     const fallbackMarkup = frameState.kind === 'fallback'
       ? `<div class="c-dao-modal-frame__fallback" data-frame-fallback role="status">
           <p class="c-dao-modal-frame__fallback-title" data-frame-fallback-title>${escapeHtml(copy.fallbackTitle)}</p>
+          <p class="c-dao-modal-frame__fallback-reason" data-frame-fallback-reason>${escapeHtml(copy.fallbackReasons[embedFrameFallbackReason(frameState.reason, this.evidence)])}</p>
           <button class="c-dao-modal-frame__close-button c-dao-modal-frame__close-button--fallback" type="button" data-frame-host-close data-frame-fallback-close data-frame-close-label>${escapeHtml(copy.closeLabel)}</button>
         </div>`
       : '';
@@ -967,6 +1010,12 @@ class DaoModalFrameElement extends HTMLElement {
           text-shadow: var(--dao-frame-fallback-title-shadow);
         }
 
+        .c-dao-modal-frame__fallback-reason {
+          font-size: 0.875rem;
+          line-height: 1.5;
+          margin: 0;
+        }
+
         .c-dao-modal-frame__close-button {
           align-items: center;
           appearance: none;
@@ -1089,6 +1138,7 @@ class DaoModalFrameElement extends HTMLElement {
     const iframe = this.getEmbedIframe();
     if (iframe) {
       iframe.addEventListener('error', this.handleFrameError);
+      iframe.addEventListener('load', this.handleFrameLoad);
       const frameWindow = iframe.contentWindow;
       const appOrigin = originForUrl(frameState.kind === 'fallback' ? '' : frameState.src);
       const surfaceWindow = this.ownerDocument.defaultView;
@@ -1546,23 +1596,71 @@ function disposeInstance(instance: InternalWidgetInstance): void {
   instances.delete(instance.id);
 }
 
+/** Which step of loading the public term index failed. */
+type TermIndexLoadStage = 'fetch' | 'timeout' | 'http-status' | 'json' | 'schema';
+
+/** A term-index failure that keeps its step, URL and status as properties. */
+class TermIndexLoadError extends Error {
+  override readonly name = 'TermIndexLoadError';
+  readonly httpStatus?: number;
+
+  constructor(
+    readonly stage: TermIndexLoadStage,
+    readonly url: string,
+    message: string,
+    options?: ErrorOptions & { httpStatus?: number },
+  ) {
+    super(message, options);
+    if (options?.httpStatus !== undefined) this.httpStatus = options.httpStatus;
+  }
+}
+
 async function loadTermIndex(indexUrl: string): Promise<TermIndex> {
-  const response = await fetch(indexUrl, {
-    signal: window.AbortSignal.timeout(TERM_INDEX_FETCH_TIMEOUT_MS),
-  });
+  let response: Response;
+  try {
+    response = await fetch(indexUrl, {
+      signal: window.AbortSignal.timeout(TERM_INDEX_FETCH_TIMEOUT_MS),
+    });
+  } catch (error) {
+    const timedOut = (error as { name?: unknown } | null)?.name === 'TimeoutError';
+    throw new TermIndexLoadError(
+      timedOut ? 'timeout' : 'fetch',
+      indexUrl,
+      timedOut
+        ? `DaoYuan term index request exceeded ${TERM_INDEX_FETCH_TIMEOUT_MS}ms: ${indexUrl}`
+        : `Failed to fetch DaoYuan term index: ${indexUrl}`,
+      { cause: error },
+    );
+  }
   if (!response.ok) {
-    throw new Error(`Failed to load DaoYuan term index: ${response.status}`);
+    throw new TermIndexLoadError(
+      'http-status',
+      indexUrl,
+      `Failed to load DaoYuan term index: ${response.status}`,
+      { httpStatus: response.status },
+    );
   }
 
   let persisted: unknown;
   try {
     persisted = await response.json();
+  } catch (error) {
+    throw new TermIndexLoadError(
+      'json',
+      indexUrl,
+      'Failed to parse DaoYuan term index JSON.',
+      { cause: error, httpStatus: response.status },
+    );
+  }
+  try {
     return decodeTermIndex(persisted).data;
   } catch (error) {
     const schemaVersion = persistedSchemaVersionLabel(persisted);
-    throw new Error(
+    throw new TermIndexLoadError(
+      'schema',
+      indexUrl,
       `Failed to decode DaoYuan term index (schemaVersion: ${schemaVersion}).`,
-      { cause: error },
+      { cause: error, httpStatus: response.status },
     );
   }
 }
