@@ -31,6 +31,9 @@ jobs:
       # round-tripping it through actions/cache; turbo.json's cacheMaxAge and
       # cacheMaxSize evict it.
       TURBO_CACHE_DIR: ${{ github.workspace }}/../turbo-cache
+      # Reuse Cargo compilation even when the solver test misses Turbo's cache.
+      # Checkout's clean must not delete these native test artifacts.
+      CARGO_TARGET_DIR: ${{ github.workspace }}/../cargo-target
       HUSKY: '0'
       TURBO_TELEMETRY_DISABLED: '1'
     steps:

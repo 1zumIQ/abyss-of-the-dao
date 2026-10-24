@@ -116,7 +116,7 @@ const droppedCauses = [
   '',
 ].join('\n');
 
-/** Keeps the residual typed rule; native-lint.test.ts covers the native cause rules and their scopes. */
+/** Keeps the residual typed rule; native-lint.smoke.test.ts covers the native cause rules and their scopes. */
 function lintCauses(fixtures: Array<{ filePath: string; code: string }>, diskFiles = false): string[][] {
   const runner = `
     import { ESLint } from 'eslint';
