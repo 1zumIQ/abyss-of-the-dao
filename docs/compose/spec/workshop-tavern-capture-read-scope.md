@@ -13,13 +13,16 @@ A scope is either `durable` or `session`. Durable is the default, and an older b
 | Current bindings | Helper `getCharWorldbookNames('current')`: the loaded card's `extensions.world` and in-memory `charLore` | Loaded bindings compared with `/api/characters/get` and `/api/settings/get` |
 | Worldbook names | Helper `getWorldbookNames`, or durable settings when Helper lacks it | `/api/settings/get` |
 | Character Regex | The loaded card's raw `extensions.regex_scripts`, the array `RawCharacter.getRegexScripts` returns | The loaded array compared with `/api/characters/get` |
-| Worldbook bodies | `/api/worldinfo/get` | `/api/worldinfo/get` |
+| Worldbook bodies | `/api/worldinfo/get`, except unbound ownership candidates | `/api/worldinfo/get` |
+| Unbound ownership candidates | SillyTavern `loadWorldInfo`, confirmed through `/api/worldinfo/get` when a Binding may claim the character | `/api/worldinfo/get` |
+
+Ownership discovery still reads every `DaoYuan Workshop · ` candidate. In a session scope, a candidate that is neither the primary book nor bound to the current character comes from `loadWorldInfo`. A warm `worldInfoCache` answers without HTTP; a miss fetches the book once and caches it for later scopes. Only control entries are projected and copied. If a cached Binding claims the current character, or cannot be decoded, the candidate is read from persistence before it counts, so a cache can never create ownership. A cache that trails persistence written elsewhere can hide an unbound install or a second owner from a preview. It is therefore not durable orphan or ambiguity coverage, and durable scopes never use it. `loadWorldInfo` requests cannot be aborted, so scopes join an in-flight load of the same book; nothing is retained after it settles. `/api/worldinfo/list` is not a cheaper source, because it parses every book.
 
 Every read resolves the current character from the loaded session, so a missing character fails as `character-unavailable`. A character SillyTavern has not fully loaded (`shallow`) uses its durable reads. Session reads copy raw values before returning them, keep unknown Regex fields, and never use Helper's projected Regex getter. Session values hold for the scope that read them and invalidate with it.
 
 Session values describe what this Tavern page uses. They are not durable evidence. Unsaved bindings, duplicate or malformed `charLore` records, unsaved Regex edits, and changes from another tab or device stay invisible until a durable scope reads persistence. Durable scopes keep rejecting those disagreements. Mutations still check their own durable preconditions before writing.
 
-When a host-read deadline expires, its timeout carries bounded request timing from the scope: at most 16 requests, pending first, each with its endpoint kind, phase (`awaiting-response`, `reading-body`, `settled` or `failed`), elapsed time and response time. The timing contains no names, bodies, headers, settings, card text or chats.
+When a host-read deadline expires, its timeout carries bounded request timing from the scope: at most 16 requests, pending first, each with its endpoint kind, phase (`awaiting-response`, `reading-body`, `settled` or `failed`), elapsed time and response time. A `loadWorldInfo` load counts as a `worldbook` request; it has no response phase, so it stays `awaiting-response` until it settles. The timing contains no names, bodies, headers, settings, card text or chats.
 
 ## Cancellation
 
