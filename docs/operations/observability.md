@@ -478,11 +478,18 @@ Workflow recovery records each restart as a `recover_*_restarted` warning.
 
 The Wiki's unexpected server failures are single JSON console records
 (`notification_failure`, `wiki_image_failure`, `oauth_callback_failure`, `auth_request_failure`,
-`applause_api_failure`, `wiki_readiness_failure`) with stage/operation labels,
+`applause_api_failure`, `applause_cron_failure`, `wiki_readiness_failure`) with stage/operation labels,
 runtime facts including the `exception`, and failure phase. Notification records
 add `accountKey` (the InboxActor ID, equal to `$workers.durableObjectId` of that
 inbox's invocations) and `notificationId`; image records add `assetPath` and
-`width`. Expected domain rejections and missing
+`width`. Notification, notification socket and image 5xx responses carry the
+record's `failureId` in `X-DaoYuan-Failure-Id`, the header Auth already uses.
+Applause 503 responses carry none, because repeated identical records are
+limited to one per 30 seconds; the next record states the skipped count in
+`suppressedRecords`. The weekly Cron writes `applause_cron_failure` before its
+scheduled invocation fails, and a NotificationActor Alarm writes
+`alarm_<phase>` with its platform retry count: a warning while retries remain,
+an error on the final attempt. Expected domain rejections and missing
 images write nothing; client cancellation and recovered work are `console.warn`
 so Workers Issues tracks only `console.error` failures.
 
