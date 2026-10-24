@@ -179,8 +179,9 @@ omit the field. Runtime errors are also written once to the console with
 `console.warn`; instance attribute errors stay off the console.
 
 Action errors (`scope: "action"`) describe applause the iframe did not
-complete. The iframe also shows them to the user, so hosts need not repeat
-them. `retryable` says whether pressing again may succeed:
+complete, once per failed write, on the element that applauded, even when the
+write settles after its feedback closed. The iframe also shows them to the
+user, so hosts need not repeat them. `retryable` says whether pressing again may succeed:
 
 | Code | `retryable` | Meaning |
 | --- | --- | --- |

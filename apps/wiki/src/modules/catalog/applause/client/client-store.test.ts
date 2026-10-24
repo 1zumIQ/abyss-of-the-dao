@@ -603,6 +603,30 @@ describe('ApplauseStore', () => {
     expect(store.getGlobalSnapshot().notice?.messageKey).toBe(messageKey);
   });
 
+  it('reports every failed action even while its repeated notice is deduplicated', async () => {
+    const env = new FakeClientEnvironment();
+    const character = ACTIVE_APPLAUSE_CHARACTERS[0];
+    env.fetchMock.mockImplementation(async (_input, init) => (
+      init?.method === 'POST' ? jsonResponse({ error: 'invalid' }, 400) : jsonResponse(weeklyBody())
+    ));
+    const store = authenticatedStore(env.value);
+    await store.ensureWeeklyRanking();
+    const failures: unknown[] = [];
+    store.subscribeActionFailures((failure) => failures.push(failure));
+
+    store.applaud(character.characterId);
+    await env.advance(1000);
+    const firstNotice = store.getGlobalSnapshot().notice?.id;
+    store.applaud(character.characterId);
+    await env.advance(1000);
+
+    expect(store.getGlobalSnapshot().notice?.id).toBe(firstNotice);
+    expect(failures).toEqual([
+      { messageKey: 'applauseFailed', message: 'Applause failed', characterIds: [character.characterId] },
+      { messageKey: 'applauseFailed', message: 'Applause failed', characterIds: [character.characterId] },
+    ]);
+  });
+
   it('clears all optimistic work and disables applause on write 429 without auto-resend', async () => {
     const env = new FakeClientEnvironment();
     const character = ACTIVE_APPLAUSE_CHARACTERS[0];

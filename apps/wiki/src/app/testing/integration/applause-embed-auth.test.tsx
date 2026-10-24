@@ -346,6 +346,14 @@ describe('ApplauseEmbedClient', () => {
     });
 
     await waitFor(() => {
+      expect(postedEmbedMessages(postMessage).some((message) => message.type === 'action')).toBe(true);
+    });
+    // The host releases the interaction before the write settles; its result still names it.
+    act(() => {
+      dispatchHostMessage(createApplauseHostMessage(owner(1), { type: 'release' }), parent);
+    });
+
+    await waitFor(() => {
       expect(postedEmbedMessages(postMessage).filter((message) => message.type === 'error')).toEqual([
         expect.objectContaining({
           ...owner(1),
