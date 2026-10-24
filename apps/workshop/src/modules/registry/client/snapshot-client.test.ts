@@ -338,12 +338,12 @@ describe('Workshop browser Registry snapshot acceptance', () => {
     }
   });
 
-  it('preserves the missing Web Crypto reason before descriptor hashing', async () => {
+  it('verifies the signed chain without Web Crypto on insecure Tavern hosts', async () => {
     const chain = await createSignedChain();
     const client = createClient(chain, { storage: null });
     vi.stubGlobal('crypto', undefined);
     try {
-      await expect(client.load()).rejects.toMatchObject({ reason: 'CRYPTO_UNAVAILABLE' });
+      await expect(client.load()).resolves.toMatchObject({ source: 'current' });
     } finally {
       vi.unstubAllGlobals();
     }
@@ -919,13 +919,25 @@ describe('Workshop browser Registry snapshot acceptance', () => {
 });
 
 describe('Workshop Registry build trust root constants', () => {
-  it.each(['importKey', 'digest'] as const)('preserves unavailable browser algorithms at %s', async (method) => {
+  it('preserves an unavailable browser digest algorithm', async () => {
     const chain = await createSignedChain();
     const client = createClient(chain, { storage: null });
-    const mock = vi.spyOn(globalThis.crypto.subtle, method)
+    const mock = vi.spyOn(globalThis.crypto.subtle, 'digest')
       .mockRejectedValue(new DOMException('unsupported browser algorithm', 'NotSupportedError'));
     try {
       await expect(client.load()).rejects.toMatchObject({ reason: 'CRYPTO_ALGORITHM_UNSUPPORTED' });
+    } finally {
+      mock.mockRestore();
+    }
+  });
+
+  it('verifies the descriptor when browser Ed25519 is unsupported', async () => {
+    const chain = await createSignedChain();
+    const client = createClient(chain, { storage: null });
+    const mock = vi.spyOn(globalThis.crypto.subtle, 'importKey')
+      .mockRejectedValue(new DOMException('Algorithm: Unrecognized name', 'NotSupportedError'));
+    try {
+      await expect(client.load()).resolves.toMatchObject({ source: 'current' });
     } finally {
       mock.mockRestore();
     }

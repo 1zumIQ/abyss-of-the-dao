@@ -591,10 +591,38 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
   });
 
   it.each(['registry-snapshot', 'artifacts'] as const)(
-    'preserves unsupported crypto and its cause at %s',
+    'verifies through the Ed25519 fallback when the browser rejects the algorithm at %s',
     async (stage) => {
       const original = crypto.subtle.importKey.bind(crypto.subtle);
-      const unsupported = new DOMException('private browser detail', 'NotSupportedError');
+      const unsupportedKey = stage === 'registry-snapshot'
+        ? registrySnapshotPublicKeyValue
+        : rawPublicKey;
+      const spy = vi.spyOn(crypto.subtle, 'importKey').mockImplementation((...args) => {
+        if (
+          args[1] instanceof ArrayBuffer
+          && base64url(new Uint8Array(args[1])) === unsupportedKey
+        ) {
+          return Promise.reject(new DOMException('Algorithm: Unrecognized name', 'NotSupportedError'));
+        }
+        return original(...args);
+      });
+      try {
+        await expect(transportVerifier().verify({
+          plan: fixture.plan,
+          registrySnapshot: fixture.registrySnapshot,
+          artifacts: [fixture.transfer],
+        })).resolves.toMatchObject({ materials: [{}] });
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
+
+  it.each(['registry-snapshot', 'artifacts'] as const)(
+    'preserves a native crypto failure and its cause at %s',
+    async (stage) => {
+      const original = crypto.subtle.importKey.bind(crypto.subtle);
+      const unsupported = new DOMException('private browser detail', 'OperationError');
       const unavailableKey = stage === 'registry-snapshot'
         ? registrySnapshotPublicKeyValue
         : rawPublicKey;
@@ -613,7 +641,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
           registrySnapshot: fixture.registrySnapshot,
           artifacts: [fixture.transfer],
         })).rejects.toMatchObject({
-          reason: 'CRYPTO_ALGORITHM_UNSUPPORTED',
+          reason: 'CRYPTO_OPERATION_FAILED',
           algorithm: 'Ed25519',
           operation: 'import-key',
           stage,
