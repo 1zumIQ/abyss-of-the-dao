@@ -28,6 +28,7 @@ Legend: **span** = application `traceOperation`/`runFailurePhase` name;
 | Notification administration | `api/admin/notifications` → `modules/notifications` → Wiki DO RPC | Native cross-script RPC spans | `notifications_<op>`, classification/flags, original RPC exception as `cause`, `X-Workshop-Failure-Id` | — |
 | Readiness | `api/readyz/*` | probe phases | `boundary: readiness` | — |
 | Unhandled render/route errors | vinext `onRequestError` | — | `handle_next_request` + Sentry exception | — |
+| Browser mutation actions (administration, review decision, publication retry) | `sendWorkshopMutation` → action UI | Failure stage (`not-sent`, `transport`, `response`, `rejected`, `result`) | Localized en/zh copy keeps unknown outcomes unconfirmed; copyable diagnostics carry `X-Workshop-Failure-Id`, code, HTTP status and outcome (`rejected`, `not_sent`, `unconfirmed`); transport/5xx/unknown outcomes reuse the consented browser reporter | Authoring, notification and Local Preview actions keep their own presenters |
 
 ## Wiki (Worker `daoyuan-wiki[-preview]`)
 
@@ -102,6 +103,11 @@ Workers Logs (Query Builder or `wrangler`):
   group by `operation`, `phase`, `retryable`, `overloaded`, `exception.message`.
   Filter `accountKey` and compare with that inbox's `$workers.durableObjectId`
   invocations.
+- R2 failures: use the actionable view in
+  [expected Response Store misses](./observability.md#expected-response-store-misses-in-r2-spans).
+  It excludes only `r2_get` spans with entrypoint `ResponseStoreBinding`, code `10007`
+  and a `runtime-cache/` key. Count those misses with the expected-miss view as a
+  cache-efficiency signal.
 
 Unsampled traces: Production traces are head-sampled at 10%, so a failure record
 can exist without a trace. The record's own `exception`, `phase`, `durationMs`,
