@@ -18,8 +18,9 @@ when maintaining game content.
 
 ## Architecture
 
-- `apps/wiki`, `apps/workshop`, `apps/scripts`, and `apps/check-ip` deploy independently; never import app source across apps. Runtime code belongs in `packages/*` only when at least two delivery units consume it. Cross-workspace imports use explicit `@daoyuan/*` exports, without filesystem deep imports or broad root barrels.
-- `tooling/*` is non-deployed. Catalog inputs/generated data belong to `packages/catalog-data`; Widget runtime/CDN tooling belongs to `apps/scripts`.
+- `apps/wiki`, `apps/workshop`, `apps/scripts`, and `apps/check-ip` deploy independently; never import app source across apps. Apps own routes, environment/provider binding, deployment configuration, and final composition.
+- A package may serve one app when it owns a cohesive capability or infrastructure responsibility and provides a concrete dependency boundary, independently runnable verification, or independent development ownership. Keep implementation and tests together, dependencies acyclic, and runtime requirements explicit. Do not mechanically package every directory or add pass-through wrappers. Packages never import app source; cross-workspace imports use explicit `@daoyuan/*` exports, without filesystem deep imports or broad root barrels. See the [capability-package decision](./docs/decisions/2026-10-24-capability-packages-and-domain-consolidation.md).
+- `tooling/*` is non-deployed. Game inputs and generated data belong to the data package: currently `packages/catalog-data`, with target name `@daoyuan/data`. Scripts owns configured Widget entrypoints, artifact assembly, and CDN release tooling; runtime implementations may belong to capability packages.
 - Workshop and Scripts fail closed unless their enable flag is exactly `true`. Builds/deployments never publish CDN assets; only explicit `release:script:*` commands may do so.
 
 ## Workshop import boundaries
