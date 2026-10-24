@@ -313,6 +313,13 @@ function isActionFailureKey(key: string): key is ApplauseActionFailureKey {
   return ACTION_FAILURE_KEYS.has(key);
 }
 
+/** How a write that settled after a cooldown abandoned it failed. */
+function abandonedWriteFailure(status: number): ApplauseActionFailureKey {
+  if (status === 429) return 'applauseTooFast';
+  // A 5xx does not prove that the script did not commit the batch.
+  return status >= 500 ? 'applauseUnconfirmed' : 'applauseFailed';
+}
+
 function batchWrites(batch: PendingBatch): ApplauseWriteRef[] {
   return batch.increments.map(({ characterId }) => ({ characterId, sequence: batch.sequence }));
 }
@@ -352,6 +359,8 @@ export class ApplauseStore implements ApplauseStorePort {
   private readonly actionFailureListeners = new Set<(failure: ApplauseActionFailure) => void>();
   /** Advanced each time a batch is sealed; pending applause belongs to the current value. */
   private writeSequence = 1;
+  /** Writes a service cooldown stopped tracking; their outcome is still reported when they settle. */
+  private readonly writesAbandonedByCooldown = new WeakSet<PendingBatch>();
   private readonly characterSnapshotCache = new Map<number, ApplauseCharacterSnapshot>();
   private globalSnapshotCache?: ApplauseGlobalSnapshot;
   private quotaSnapshotCache?: ApplauseQuotaSnapshot;
@@ -1182,6 +1191,12 @@ export class ApplauseStore implements ApplauseStorePort {
       SERVICE_COOLDOWN_SECONDS,
       Math.max(1, retryAfterSeconds),
     );
+    // A cooldown started by a read discards applause the host was told it accepted.
+    const unsent = this.unsentWrites();
+    const outstanding = this.networkWriteOutstanding;
+    if (outstanding && outstanding.generation === this.networkGeneration) {
+      this.writesAbandonedByCooldown.add(outstanding);
+    }
     this.clearAllOptimistic(true);
     this.readDisabledUntilMono = Math.max(
       this.readDisabledUntilMono,
@@ -1191,6 +1206,13 @@ export class ApplauseStore implements ApplauseStorePort {
     this.markWeeklyReadFailed();
     this.markRankingReadFailed();
     this.emitNotice(noticeMessage, writes);
+    this.reportActionFailure('applauseFailed', unsent);
+  }
+
+  /** Reports a failed outcome for a write a cooldown abandoned while it was outstanding. */
+  private reportAbandonedWrite(batch: PendingBatch, messageKey: ApplauseActionFailureKey): void {
+    if (!this.writesAbandonedByCooldown.delete(batch)) return;
+    this.reportActionFailure(messageKey, batchWrites(batch));
   }
 
   private serviceCooldownSeconds(response: Response): number {
@@ -2722,6 +2744,8 @@ export class ApplauseStore implements ApplauseStorePort {
         this.removeInFlight(batch);
         // The 200 applied the batch, but its counts cannot be shown.
         this.emitNotice('applauseUnconfirmed', batchWrites(batch));
+      } else {
+        this.reportAbandonedWrite(batch, 'applauseUnconfirmed');
       }
       return;
     }
@@ -2779,7 +2803,9 @@ export class ApplauseStore implements ApplauseStorePort {
         const authorities = parseApplauseQuotaAuthorities(response.headers, this.env.monoNow());
         const parsed = parseApplausePostResponse(await safeJson(response), batch.increments);
         if (parsed) this.applyPostSuccess(batch, parsed);
-        else if (batch.generation === this.networkGeneration) {
+        else if (batch.generation !== this.networkGeneration) {
+          this.reportAbandonedWrite(batch, 'applauseUnconfirmed');
+        } else {
           this.removeInFlight(batch);
           this.discardLongPressHeld();
           // A 200 whose body cannot be read still applied the batch.
@@ -2830,7 +2856,10 @@ export class ApplauseStore implements ApplauseStorePort {
         if (batch.authorizationId === this.authorizationId) this.handleUnauthorized();
         return;
       }
-      if (batch.generation !== this.networkGeneration) return;
+      if (batch.generation !== this.networkGeneration) {
+        this.reportAbandonedWrite(batch, abandonedWriteFailure(response.status));
+        return;
+      }
       if (response.status === 429) {
         const authorities = parseApplauseQuotaAuthorities(response.headers, this.env.monoNow());
         if (authorities) {
@@ -2875,15 +2904,12 @@ export class ApplauseStore implements ApplauseStorePort {
         ));
         this.emitNotice('applauseTooFast', [...batchWrites(batch), ...unsent]);
       } else if (isServiceStatus(response.status)) {
-        const unsent = this.unsentWrites();
         // A 5xx does not prove that the script did not commit the batch.
         this.enterServiceCooldown(
           response.status >= 500 ? 'applauseUnconfirmed' : 'applauseFailed',
           this.serviceCooldownSeconds(response),
           batchWrites(batch),
         );
-        // Applause not yet sent is discarded by the cooldown and was not counted.
-        this.reportActionFailure('applauseFailed', unsent);
       } else {
         const unsent = this.unsentWrites();
         this.clearAllOptimistic(false);
@@ -2901,6 +2927,8 @@ export class ApplauseStore implements ApplauseStorePort {
         this.removeInFlight(batch);
         this.discardLongPressHeld();
         this.emitNotice('applauseUnconfirmed', batchWrites(batch));
+      } else {
+        this.reportAbandonedWrite(batch, 'applauseUnconfirmed');
       }
     } finally {
       if (this.networkWriteOutstanding === batch) {
