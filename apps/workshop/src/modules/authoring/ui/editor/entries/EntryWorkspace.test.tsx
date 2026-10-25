@@ -260,6 +260,11 @@ function entrySelectionButton(label: string): HTMLButtonElement {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  });
   api.authoringIssues = [];
   api.getRelationsSection.mockResolvedValue({ draftId, revision: 1, dependencies: {}, conflicts: {} });
   window.history.replaceState({}, '', `/workshop/drafts/${draftId}/entries`);
@@ -466,12 +471,16 @@ describe('EntryWorkspace ordering coordination', () => {
     renderWorkspace({ initialEntry: characterEntryReadModel(entryB, '雪', 1) });
 
     const help = screen.getByRole('button', { name: "View help for Character name" });
-    await user.click(help);
-    const guidance = screen.getByRole('dialog', { name: "Help for Character name" });
-    expect(guidance).toBeVisible();
+    act(() => {
+      help.focus();
+    });
+    const guidance = await screen.findByRole('tooltip');
+    expect(guidance).toHaveTextContent(/primary keyword/);
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog', { name: "Help for Character name" })).not.toBeInTheDocument();
-    await waitFor(() => expect(help).toHaveFocus());
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+    expect(help).toHaveFocus();
   });
 
   it('returns from content preview and focuses source when its issue is selected', async () => {

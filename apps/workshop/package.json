@@ -220,6 +220,7 @@
     "jsdom": "catalog:",
     "miniflare": "catalog:",
     "tailwindcss": "catalog:",
+    "tw-animate-css": "catalog:",
     "tsx": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
