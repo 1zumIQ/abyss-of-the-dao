@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
-import { validationReportCodec } from './validation';
+import {
+  validationFindingSchemaV1,
+  validationLocatorSchemaV1,
+} from '@daoyuan/rules/findings';
+
+import {
+  reviewFeedbackSchemaV1,
+  validationReportCodec,
+} from './validation';
+
+const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
+const runId = '01890d57-02d8-7cc1-98a1-123456789abc';
 
 /**
  * Frozen bytes of the release-revision v1 validation report writers; the
@@ -45,5 +56,64 @@ describe('validation report codec', () => {
       ...decodeFrozenBytes(validationReportCodec, frozenCompletedReportV1),
       schemaVersion: 2,
     }).success).toBe(false);
+  });
+});
+
+describe('validation report contracts', () => {
+  it('models completed findings separately from infrastructure failure', () => {
+    const finding = {
+      source: 'validation' as const,
+      ruleId: 'entry-schema-v1',
+      ruleVersion: '1',
+      code: 'invalid_entry',
+      severity: 'error' as const,
+      message: 'Entry is incomplete',
+      locator: {
+        area: 'entries' as const,
+        target: { kind: 'entry' as const, entryId },
+        pointer: '/content',
+      },
+      relatedLocators: [],
+    };
+    expect(validationFindingSchemaV1.safeParse(finding).success).toBe(true);
+
+    const report = {
+      runId,
+      draftId: runId,
+      revision: 3,
+      snapshotHash: 'c'.repeat(64),
+      rulesetVersion: 'workshop-v1',
+      status: 'completed' as const,
+      findings: [finding],
+    };
+    expect(validationReportCodec.decode(validationReportCodec.encode(report)).data).toEqual(report);
+    expect(validationReportCodec.decode({
+      ...validationReportCodec.encode(report),
+      extension: true,
+      data: { ...report, extension: true },
+    })).toEqual(validationReportCodec.encode(report));
+    expect(validationReportCodec.safeDecode({
+      schemaVersion: 2,
+      data: report,
+    }).success).toBe(false);
+  });
+
+  it('shares coherent locators with explicitly sourced review feedback', () => {
+    expect(validationLocatorSchemaV1.safeParse({
+      area: 'readme',
+      target: { kind: 'entry', entryId },
+    }).success).toBe(false);
+    expect(reviewFeedbackSchemaV1.safeParse({
+      source: 'review',
+      feedbackId: runId,
+      code: 'review_revision_requested',
+      message: 'Clarify this entry',
+      locator: {
+        area: 'entries',
+        target: { kind: 'entry', entryId },
+        pointer: '/content',
+      },
+      relatedLocators: [],
+    }).success).toBe(true);
   });
 });

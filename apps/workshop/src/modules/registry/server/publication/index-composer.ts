@@ -4,7 +4,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import semver from 'semver';
 import { z } from 'zod';
 
-import { packageVersionSchema } from '@/modules/content/domain';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content';
 import {
   encodeRegistryIndexWire,
   identifyOpeningDirectory,
@@ -32,7 +32,7 @@ import {
   type RegistrySnapshotPublicationSourceReadData,
   type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
-import { compareBinaryText } from '@/modules/resolution/domain';
+import { compareBinaryText } from '@daoyuan/domain/resolution';
 
 const registryReleaseExecutionIdentitySchemaV1 = z.strictObject({
   releasePublicationId: z.uuidv7(),

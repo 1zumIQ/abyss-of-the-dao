@@ -9,8 +9,8 @@ import {
   type AttachedNormalizedImageV1,
   type CancelImageUploadCommandV1,
   type CancelledImageUploadV1,
-} from '@/modules/assets/domain';
-import { assetIdSchema, type AssetId } from '@/modules/content/domain';
+} from '@daoyuan/domain/assets';
+import { assetIdSchema, type AssetId } from '@daoyuan/domain/mod-content';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import { v7 as uuidV7 } from 'uuid';
 

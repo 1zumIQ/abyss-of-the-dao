@@ -5,7 +5,7 @@ import {
   createDraftEntry,
 } from '@/modules/authoring/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
-import { submissionContentDataSchemaV2 } from '@/modules/validation/domain';
+import { submissionContentDataSchemaV2 } from '@daoyuan/domain/submission/content';
 
 import type { ContentDiffBaselinePort } from '@/modules/content-diff/server';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';

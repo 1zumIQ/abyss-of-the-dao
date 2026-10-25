@@ -21,8 +21,8 @@ import {
 import {
   WORKSHOP_COVER_ASSET_PATH,
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
-} from '@/modules/assets/domain';
-import type { DraftEntryV1 } from '@/modules/content/domain';
+} from '@daoyuan/domain/assets';
+import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,

@@ -1,7 +1,7 @@
 import 'server-only';
 
-import type { ValidationLocatorV1 } from '@/modules/content/domain';
-import type { SubmissionContentDataV1 } from '@/modules/validation/domain';
+import type { ValidationLocatorV1 } from '@daoyuan/rules/findings';
+import type { SubmissionContentDataV1 } from '@daoyuan/domain/submission/content';
 
 type ReviewFeedbackLocatorFailureReason =
   | 'target_not_found'

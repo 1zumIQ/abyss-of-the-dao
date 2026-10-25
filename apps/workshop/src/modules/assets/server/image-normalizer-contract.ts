@@ -3,7 +3,7 @@ import 'server-only';
 import type {
   NormalizedPrivateImageMetadataV1,
   WorkshopSourceImageMediaType,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 
 export type NormalizeWorkshopImageInput = Readonly<{
   bytes: Uint8Array;

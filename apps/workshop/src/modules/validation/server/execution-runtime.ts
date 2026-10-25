@@ -7,7 +7,7 @@ import {
   type WorkshopDatabaseTransaction,
 } from '@/platform/database/server/client';
 
-import { activeWorkshopValidationRuleset } from './active-ruleset';
+import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
   createDrizzleValidationPorts,
 } from './drizzle-service-dependencies';

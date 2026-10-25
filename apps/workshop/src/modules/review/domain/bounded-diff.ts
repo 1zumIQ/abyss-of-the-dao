@@ -8,7 +8,7 @@ import {
   normalizedTextSchema,
   packageIdentitySchemaV1,
   semverRangeSchema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   reviewDiffDataSchemaV1,
   reviewDiffSummarySchemaV1,
@@ -18,7 +18,7 @@ import {
   type ReviewJsonValueChangeV1,
   type ReviewRelationDiffV1,
   type ReviewTextFileDiffV1,
-} from '@/modules/content-diff/domain';
+} from '@daoyuan/domain/content-diff';
 
 export const WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS = Object.freeze({
   packageChanges: 32,

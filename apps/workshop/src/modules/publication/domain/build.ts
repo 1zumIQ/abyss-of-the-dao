@@ -8,7 +8,7 @@ import {
   dymodKeyIdSchema,
   dymodSignatureAlgorithmSchema,
   sha256Schema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   DYMOD_MAX_ARTIFACT_BYTES,
   DYMOD_MAX_MANIFEST_BYTES,

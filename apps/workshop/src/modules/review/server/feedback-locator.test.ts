@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   authoringDraftDataSchemaV2,
+} from '@daoyuan/domain/mod-content';
+import {
   validationLocatorSchemaV1,
-} from '@/modules/content/domain';
+} from '@daoyuan/rules/findings';
 import {
   projectValidationSnapshotToSubmissionContent,
   type SubmissionContentDataV2,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/content';
 
 import { resolveReviewFeedbackLocator } from './feedback-locator';
 import {

@@ -26,7 +26,7 @@ import {
   worldbookEntrySchemaV1,
   type RegexEntryV1,
   type WorldbookEntryV1,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import type { ReleaseDocumentEntryV1 } from '@/modules/registry/domain';
 
 import { deepFreezeLocalPreviewValue } from './actual-state';

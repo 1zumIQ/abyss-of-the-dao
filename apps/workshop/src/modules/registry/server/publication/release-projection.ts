@@ -19,7 +19,7 @@ import {
   type ReleaseDocumentPersistedWire,
   type VerifiedRegistryCanonicalWireBytes,
 } from '@/modules/registry/domain';
-import { compareBinaryText } from '@/modules/resolution/domain';
+import { compareBinaryText } from '@daoyuan/domain/resolution';
 import { buildRegistryReleaseDocumentBlobPathname } from '@/platform/blob';
 
 import type {

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { WorkshopImageError } from '@/modules/assets/domain';
+import { WorkshopImageError } from '@daoyuan/domain/assets';
 import type {
   ServerOwnedBlobPathname,
   WorkshopBlobStorePort,

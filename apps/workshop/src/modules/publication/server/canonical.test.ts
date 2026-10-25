@@ -9,7 +9,7 @@ import {
   publicationBuildPlanCodec,
   publicationFailureCodec,
 } from '@/modules/publication/domain';
-import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain';
+import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
 
 import {
   decodePersistedPublicationBuildPlan,

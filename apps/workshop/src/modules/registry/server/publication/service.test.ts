@@ -29,7 +29,7 @@ import {
 } from '@/modules/publication/server';
 import {
   submissionContentCodec,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/content';
 import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   identifyRegistryCanonicalJson,

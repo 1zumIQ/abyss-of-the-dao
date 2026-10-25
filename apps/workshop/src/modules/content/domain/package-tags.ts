@@ -3,18 +3,8 @@ import { contentPresentationMessages } from './presentation-messages';
 
 import {
   WORKSHOP_PACKAGE_TAG_IDS,
-  WORKSHOP_PACKAGE_TAG_MAX_COUNT,
-  workshopPackageTagIdSchema,
-  workshopPackageTagsSchema,
   type WorkshopPackageTagId,
 } from '@daoyuan/domain/dymod/package-tags';
-
-export {
-  WORKSHOP_PACKAGE_TAG_MAX_COUNT,
-  workshopPackageTagIdSchema,
-  workshopPackageTagsSchema,
-};
-export type { WorkshopPackageTagId };
 
 /**
  * The Workshop presentation catalog for public PackageRelease theme tags.

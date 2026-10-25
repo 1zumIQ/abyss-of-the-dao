@@ -13,18 +13,20 @@ import {
   normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
   type NormalizedPrivateImageMetadataV1,
-} from '@/modules/assets/domain';
-import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain';
+} from '@daoyuan/domain/assets';
+import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
 import {
   publicationObjectUrl,
   type PublicationObjectLedger,
 } from '@/modules/publication/domain';
 import {
   submissionContentCodec,
-  validationAssetSourceSchemaV1,
   type SubmissionContentDataV2,
+} from '@daoyuan/domain/submission/content';
+import {
+  validationAssetSourceSchemaV1,
   type ValidationAssetSourceV1,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/validation-snapshot';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 import {

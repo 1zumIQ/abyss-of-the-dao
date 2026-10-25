@@ -24,7 +24,7 @@ import {
   readAuthoringStyle,
   readAuthoringStyleList,
 } from '@/modules/authoring/server/section-read-query';
-import type { AuthoringDraftDataV2 } from '@/modules/content/domain/draft';
+import type { AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
 import { readMaterializedAuthoringDraft } from '@/modules/content/server/drizzle-draft-slices';
 import { encodeAuthoringDraftForStorage } from '@/modules/content/server/draft-storage';
 import type { WorkshopActor } from '@/modules/identity/domain/contracts';

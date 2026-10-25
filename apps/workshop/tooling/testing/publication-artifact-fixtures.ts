@@ -4,26 +4,28 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
-import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
+import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
 } from '@/modules/dymod/domain';
 import {
   createDymodTestBuild,
-  createDymodTestWorldbook,
   dymodTestEntryId,
   dymodTestPackageRecordId,
   dymodTestSigningKeyId,
 } from './dymod-archive-fixtures';
 import {
+  createDymodTestWorldbook,
+} from '@daoyuan/domain/mod-content/testing/fixtures';
+import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV1,
-} from '@/modules/resolution/domain';
+} from '@daoyuan/domain/resolution';
 import {
   submissionContentCodec,
   submissionContentDataSchemaV2,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/content';
 
 import {
   publicationBuildPlanCodec,

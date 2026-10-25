@@ -16,9 +16,13 @@ import {
   type ValidateDraftCommandV1,
   type ValidationExecutionReportDataV1,
   type ValidationRunReadModelV1,
-  type ValidationRuleFindingV1,
-  type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
+import {
+  type ValidationRuleFindingV1,
+} from '@daoyuan/rules/findings';
+import {
+  type ValidationSnapshotDataV2,
+} from '@daoyuan/domain/submission/validation-snapshot';
 import { v7 as uuidV7 } from 'uuid';
 import { WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS } from '@/platform/database/schema';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';

@@ -18,7 +18,7 @@ import {
   WorkshopImageError,
   workshopSourceImageMediaTypeSchema,
   type WorkshopImageFailurePhase,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   type NormalizedWorkshopImage,
   type NormalizeWorkshopImageInput,

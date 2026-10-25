@@ -4,7 +4,7 @@ import {
   packageIdSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
-} from '@/modules/content/domain/manifest';
+} from '@daoyuan/domain/mod-content/manifest';
 
 const WORKSHOP_REGISTRY_API_ROOT = '/workshop/api/registry' as const;
 const WORKSHOP_REGISTRY_PAGE_ROOT = '/workshop' as const;

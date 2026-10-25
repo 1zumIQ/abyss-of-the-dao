@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   authoringDraftCodec,
   authoringDraftDataSchemaV2,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
 } from '@/modules/authoring/server/drizzle-image-preview-persistence';
@@ -15,9 +15,11 @@ import {
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   packageReleaseAuthoringSnapshotCodec,
-} from '@/modules/validation/domain/published-authoring-snapshot';
+} from '@daoyuan/domain/submission/published-authoring-snapshot';
 import {
   submissionContentCodec,
+} from '@daoyuan/domain/submission/content';
+import {
   validationExecutionReportDataSchemaV1,
 } from '@/modules/validation/domain';
 import {
@@ -48,7 +50,7 @@ import {
 } from '@/platform/workflow-dispatch';
 import { asc, eq } from 'drizzle-orm';
 
-import { activeWorkshopValidationRuleset } from './active-ruleset';
+import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
@@ -65,9 +67,9 @@ import {
   createValidValidationSnapshot,
   createValidValidationDraft,
   validationTestIds,
-} from './test-fixtures';
+} from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { runValidationRuleset } from './runner';
-import { packageLocator } from './rule-findings';
+import { packageLocator } from '@daoyuan/rules/submission/findings';
 import { unwrapValidationPersistenceResult } from './persistence-result';
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789aa0';

@@ -4,9 +4,11 @@ import type { WorkshopActor } from '@/modules/identity/domain';
 import type {
   SubmittedVersionV1,
   ValidationExecutionReportDataV1,
-  ValidationSnapshotDataV2,
   WorkshopValidationErrorCode,
 } from '@/modules/validation/domain';
+import type {
+  ValidationSnapshotDataV2,
+} from '@daoyuan/domain/submission/validation-snapshot';
 
 import type { FrozenWorkshopValidationCatalog } from './catalog';
 

@@ -16,7 +16,7 @@ import {
 } from './canonical';
 import { classifyPublicationFailure } from './errors';
 import { projectPackageRelease } from './release-projector';
-import { submissionContentCodec } from '@/modules/validation/domain';
+import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 
 /** Publication-owned parsing and projection used by Registry publication. */
 export const workshopRegistryPublicationBusinessPort = Object.freeze({

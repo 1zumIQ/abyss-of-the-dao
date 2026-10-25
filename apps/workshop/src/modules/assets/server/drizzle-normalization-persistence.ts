@@ -5,7 +5,7 @@ import {
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
   WorkshopImageError,
   workshopSourceImageMediaTypeSchema,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import { scheduleAssetGcCleanup } from '@/modules/cleanup/server/outbox';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
 import {

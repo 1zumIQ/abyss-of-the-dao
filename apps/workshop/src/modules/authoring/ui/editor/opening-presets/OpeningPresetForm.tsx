@@ -14,7 +14,7 @@ import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { Textarea } from '@daoyuan/ui/textarea';
 import { useEffect } from 'react';
 
-import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@/modules/content/domain';
+import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@daoyuan/domain/mod-content';
 import { HelpHint } from '@/modules/shell/ui/HelpHint';
 
 import { focusEditorElement } from '../navigation';

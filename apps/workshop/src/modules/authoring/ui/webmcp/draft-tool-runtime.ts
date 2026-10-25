@@ -8,10 +8,10 @@ import {
   workshopAuthoringEntrySummarySchemaV1,
   type WorkshopAuthoringEditorReadModelV1,
 } from '@/modules/authoring/domain/editor-read-model';
-import { draftStylePathSchemaV1 } from '@/modules/content/domain/draft';
+import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import {
   entryIdSchema,
-} from '@/modules/content/domain/primitives';
+} from '@daoyuan/domain/mod-content/primitives';
 import { WorkshopDataError } from '@/modules/client-data';
 
 import type { getAssets, getStyle, getStyleList } from '../api/assets';

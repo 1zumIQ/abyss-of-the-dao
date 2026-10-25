@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   WorkshopImageError,
   type AttachNormalizedImageCommandV1,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   createWorkshopImageAttachmentOperations,
 } from '@/modules/assets/server/attachment-operations';

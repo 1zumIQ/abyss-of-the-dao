@@ -2,7 +2,7 @@ import 'server-only';
 
 import { and, eq, isNull } from 'drizzle-orm';
 
-import type { AuthoringDraftDataV2 } from '@/modules/content/domain';
+import type { AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content';
 import {
   readMaterializedAuthoringDraft,
 } from '@/modules/content/server/drizzle-draft-slices';

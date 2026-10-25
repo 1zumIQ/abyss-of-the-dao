@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import {
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   type NormalizedPrivateImageMetadataV1,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import { publicationAssetImageMetadata } from '@/modules/publication/domain';
 
 import {

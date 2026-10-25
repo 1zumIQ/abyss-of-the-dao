@@ -16,7 +16,7 @@ import {
   WORKSHOP_IMAGE_COMMENT_MAX_LENGTH,
   WORKSHOP_IMAGE_NAME_MAX_LENGTH,
   type DraftEntryV1,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import { HelpHint } from '@/modules/shell/ui/HelpHint';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';

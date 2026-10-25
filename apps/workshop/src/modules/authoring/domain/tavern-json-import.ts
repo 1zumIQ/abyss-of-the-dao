@@ -11,8 +11,8 @@ import {
   draftWorldbookEntrySchemaV1,
   workshopJsonDiagnosticPathSegment,
   type DraftEntryV1,
-} from '@/modules/content/domain';
-import { tavernJsonImportEntryRuleset } from '@/modules/content/domain/entry-rules';
+} from '@daoyuan/domain/mod-content';
+import { tavernJsonImportEntryRuleset } from '@daoyuan/rules/entry';
 
 import {
   requireWorkshopAuthoringEntrySize,

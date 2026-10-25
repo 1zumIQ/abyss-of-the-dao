@@ -1,10 +1,12 @@
 import 'server-only';
 
-import type { DraftAssetV1 } from '@/modules/content/domain';
+import type { DraftAssetV1 } from '@daoyuan/domain/mod-content';
 import type {
   SubmissionContentDataV2,
+} from '@daoyuan/domain/submission/content';
+import type {
   ValidationAssetSourceV1,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/validation-snapshot';
 
 import { sha256CanonicalJson } from './canonical';
 

@@ -15,12 +15,18 @@ import {
   packageSummaryInputSchema,
   packageVersionSchema,
   publisherIdSchema,
-  reviewFeedbackSchemaV1,
   semverRangeSchema,
+} from '@daoyuan/domain/mod-content';
+import {
+  reviewFeedbackSchemaV1,
+} from '@/modules/content/domain/validation';
+import {
   validationFindingSchemaV1,
+} from '@daoyuan/rules/findings';
+import {
   workshopPackageTagsSchema,
-} from '@/modules/content/domain';
-import { reviewDiffSummarySchemaV1 } from '@/modules/content-diff/domain';
+} from '@daoyuan/domain/dymod/package-tags';
+import { reviewDiffSummarySchemaV1 } from '@daoyuan/domain/content-diff';
 import { workshopRoleSchema } from '@/modules/identity/domain';
 import {
   releasePublicationIdSchema,
@@ -28,9 +34,11 @@ import {
 } from '@/modules/publication/domain/release-publication';
 import {
   ResolverVersion,
-} from '@/modules/resolution/domain';
+} from '@daoyuan/domain/resolution';
 import {
   submissionContentDataSchemaV1,
+} from '@daoyuan/domain/submission/content';
+import {
   validationFindingSummarySchemaV1,
 } from '@/modules/validation/domain';
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type {
   TrustedCatalogSnapshotDataV1,
   TrustedPackageV1,
-} from '@/modules/resolution/domain';
+} from '@daoyuan/domain/resolution';
 import { WorkshopValidationError } from '@/modules/validation/domain';
 
 import { createWorkshopValidationCatalogPort } from './catalog';

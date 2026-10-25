@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   authoringDraftCodec,
   authoringDraftDataSchemaV2,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
 import { projectSubmissionContentToAuthoringDraft } from './rejected-revision';
 

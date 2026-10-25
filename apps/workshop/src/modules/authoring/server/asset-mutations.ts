@@ -10,10 +10,10 @@ import {
   type RenamedDraftAsset,
 } from '@/modules/authoring/domain/asset-mutations';
 import { WorkshopAuthoringError } from '@/modules/authoring/domain/contracts';
-import { ResourceReferenceRewriteError } from '@/modules/content/server/resource-references/contracts';
+import { ResourceReferenceRewriteError } from '@daoyuan/domain/resource-references/contracts';
 import {
   rewriteDraftResourceReferences,
-} from '@/modules/content/server/resource-references/draft';
+} from '@daoyuan/domain/resource-references/draft';
 import {
   requireWorkshopCapability,
   type WorkshopActor,

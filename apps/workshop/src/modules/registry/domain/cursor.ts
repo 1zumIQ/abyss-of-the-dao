@@ -4,12 +4,12 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { publisherIdSchema } from '@/modules/content/domain';
-import { sha256Schema } from '@/modules/content/domain';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content';
+import { sha256Schema } from '@daoyuan/domain/mod-content';
 import {
   packageIdSchemaV1,
   resolutionNodeIdSchemaV1,
-} from '@/modules/resolution/domain/contracts';
+} from '@daoyuan/domain/resolution/contracts';
 
 import {
   MAX_REGISTRY_CURSOR_CHARS,

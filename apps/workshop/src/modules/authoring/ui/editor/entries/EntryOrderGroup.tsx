@@ -10,7 +10,7 @@ import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 
 import type { WorkshopAuthoringEntryListV1 } from '@/modules/authoring/domain';
-import type { DraftEntryV1 } from '@/modules/content/domain';
+import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
 
 import { AccessibleSortableItem, AccessibleSortableList } from '../../components/sortable-list';
 import { useDraftSectionSnapshot } from '../../state';

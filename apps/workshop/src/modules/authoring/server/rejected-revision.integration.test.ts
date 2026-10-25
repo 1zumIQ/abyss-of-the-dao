@@ -4,7 +4,7 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   createBlankAuthoringDraft,
   createDraftEntry,
@@ -19,7 +19,7 @@ import {
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   submissionContentEnvelopeSchemaV1,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/content';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {

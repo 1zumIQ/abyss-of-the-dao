@@ -1,6 +1,6 @@
 'use client';
 import { useLocale } from '@daoyuan/i18n/react';
-import type { ValidationLocatorV1 } from '@/modules/content/domain';
+import type { ValidationLocatorV1 } from '@daoyuan/rules/findings';
 
 import { reviewLocatorLabel, reviewLocatorTargetId } from './locator';
 

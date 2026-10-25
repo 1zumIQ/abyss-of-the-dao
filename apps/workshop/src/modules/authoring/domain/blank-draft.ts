@@ -1,7 +1,7 @@
 import {
   authoringDraftDataSchemaV2,
   type AuthoringDraftDataV2,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
 export const WORKSHOP_INITIAL_RELEASE_VERSION = '1.0.0' as const;
 

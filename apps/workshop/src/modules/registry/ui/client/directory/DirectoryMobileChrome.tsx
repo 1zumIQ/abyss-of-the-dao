@@ -19,8 +19,10 @@ import {
 } from '@daoyuan/ui/mobile-shell';
 import {
   getWorkshopPackageTagDefinitions,
-  type WorkshopPackageTagId,
 } from '@/modules/content/domain/package-tags';
+import {
+  type WorkshopPackageTagId,
+} from '@daoyuan/domain/dymod/package-tags';
 import {
   WorkshopBottomDrawer,
   WorkshopBottomDrawerContent,

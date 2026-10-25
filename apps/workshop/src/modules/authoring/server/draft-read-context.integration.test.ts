@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { authoringDraftDataSchemaV2 } from '@/modules/content/domain';
+import { authoringDraftDataSchemaV2 } from '@daoyuan/domain/mod-content';
 import { encodeAuthoringDraftForStorage } from '@/modules/content/server';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import { inLoggedTransaction, type QueryLogEntry } from '#test/query-log';

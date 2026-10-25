@@ -3,8 +3,8 @@ import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import {
   WORKSHOP_COVER_ASSET_PATH,
   WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
-} from '@/modules/assets/domain';
-import { assetPathSchemaV1 } from '@/modules/content/domain';
+} from '@daoyuan/domain/assets';
+import { assetPathSchemaV1 } from '@daoyuan/domain/mod-content';
 
 /** Supported image types are shared by file-input accept, drag-and-drop, and paste. */
 export const WORKSHOP_IMAGE_ACCEPT = WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES.join(',');

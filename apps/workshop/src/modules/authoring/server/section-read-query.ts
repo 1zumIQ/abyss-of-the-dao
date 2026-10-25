@@ -26,8 +26,8 @@ import {
 import {
   draftStylePathSchemaV1,
   type AuthoringDraftDataV2,
-} from '@/modules/content/domain/draft';
-import { entryIdSchema } from '@/modules/content/domain/primitives';
+} from '@daoyuan/domain/mod-content/draft';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import type {
   AuthoringDraftReadProjection,
   AuthoringDraftReadSelection,

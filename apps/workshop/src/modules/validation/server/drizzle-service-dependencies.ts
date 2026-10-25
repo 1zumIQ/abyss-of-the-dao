@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   packageReleaseAuthoringSnapshotCodec,
-} from '@/modules/validation/domain/published-authoring-snapshot';
+} from '@daoyuan/domain/submission/published-authoring-snapshot';
 import {
   resolveWorkshopRuntimeDatabaseConfig,
 } from '@/platform/database/server/runtime-config';

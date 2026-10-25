@@ -1,6 +1,6 @@
 import { messages } from '@/modules/authoring/ui/editor/messages';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
-import type { ValidationFindingV1, ValidationLocatorV1 } from '@/modules/content/domain';
+import type { ValidationFindingV1, ValidationLocatorV1 } from '@daoyuan/rules/findings';
 
 import {
   editorSectionForLocator,

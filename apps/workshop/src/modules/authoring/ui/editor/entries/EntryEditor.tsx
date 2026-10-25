@@ -19,8 +19,8 @@ import type {
   WorkshopAuthoringMode,
 } from '@/modules/authoring/domain';
 import { withDefaultCharacterNameKey, withEntryRecursionDisabled } from '@/modules/authoring/domain/entry-mutations';
-import { WORKSHOP_IMAGE_NAME_MAX_LENGTH, type DraftEntryV1 } from '@/modules/content/domain';
-import { ENTRY_RECURSION_ACTIVATION_FINDING_CODE } from '@/modules/content/domain/entry-rules';
+import { WORKSHOP_IMAGE_NAME_MAX_LENGTH, type DraftEntryV1 } from '@daoyuan/domain/mod-content';
+import { ENTRY_RECURSION_ACTIVATION_FINDING_CODE } from '@daoyuan/rules/entry';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { HelpHint } from '@/modules/shell/ui/HelpHint';
 import { Notice } from '@/modules/shell/ui/Notice';

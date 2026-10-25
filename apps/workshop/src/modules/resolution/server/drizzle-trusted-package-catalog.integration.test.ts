@@ -1,4 +1,4 @@
-import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -27,7 +27,7 @@ import {
   type FrozenPublicationPlanV1,
   type PackageReleasePrivateData,
 } from '@/modules/publication/domain';
-import { submissionContentCodec } from '@/modules/validation/domain';
+import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { createDrizzleWorkshopValidationCatalogPort } from '@/modules/validation/server/drizzle-catalog';
 import { createPublishedWorkshopValidationCatalogPort } from '@/modules/validation/server/published-catalog';
 import { inLoggedTransaction, type QueryLogEntry } from '#test/query-log';

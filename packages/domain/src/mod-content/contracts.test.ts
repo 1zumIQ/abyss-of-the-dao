@@ -1,0 +1,391 @@
+import { createDymodTestWorldbook } from './testing/fixtures';
+
+import { describe, expect, it } from 'vitest';
+import {
+  IMAGE_COMMENT_MAX_LENGTH,
+  IMAGE_NAME_MAX_LENGTH,
+} from '@daoyuan/content/images';
+
+import {
+  authoringDraftCodec,
+  authoringDraftDataSchemaV2,
+  draftSourceImageSchemaV1,
+  type AuthoringDraftDataV2,
+} from './draft';
+import { worldbookEntrySchemaV1, type WorldbookEntryV1 } from './entries';
+import {
+  dymodManifestSchemaV1,
+  type DymodManifestV1,
+} from './manifest';
+import {
+  WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
+  WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
+  WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
+  WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
+} from './primitives';
+
+const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
+const runId = '01890d57-02d8-7cc1-98a1-123456789abc';
+
+function createWorldbookEntry(): WorldbookEntryV1 {
+  return {
+    ...createDymodTestWorldbook(),
+    content: '',
+  };
+}
+
+function createDraft(): AuthoringDraftDataV2 {
+  return {
+    version: '',
+    displayName: '',
+    summary: '',
+    tags: [],
+    dependencies: { 'daoyuan.core': '' },
+    conflicts: {},
+    openingPresets: {},
+    entries: {
+      [entryId]: {
+        type: 'worldbook',
+        content: {
+          displayName: 'Snow',
+          worldbook: createWorldbookEntry(),
+          images: [],
+        },
+      },
+    },
+    ordering: {
+      openingPresetOrder: [],
+      worldbookOrder: [entryId],
+      regexOrder: [],
+      styleOrder: [],
+    },
+    readme: '',
+    styles: {},
+    assets: {},
+  };
+}
+function createManifest(): DymodManifestV1 {
+  const publisherId = `pub_v1_${'a'.repeat(32)}`;
+  const name = `${publisherId}.snow`;
+  return {
+    schemaVersion: 1,
+    payload: {
+      package: {
+        type: 'mod',
+        id: `mod:${name}`,
+        name,
+        version: '1.0.0',
+        displayName: 'Snow',
+        publisherId,
+      },
+      dependencies: { 'daoyuan.core': '^5.2.0' },
+      conflicts: {},
+      entries: {
+        [entryId]: {
+          type: 'worldbook',
+          path: `worldbooks/${entryId}.json`,
+          defaultEnabled: true,
+        },
+      },
+      ordering: {
+        worldbookOrder: [entryId],
+        regexOrder: [],
+        styleOrder: [],
+      },
+      files: [{
+        path: `worldbooks/${entryId}.json`,
+        sha256: 'b'.repeat(64),
+        byteLength: 12,
+      }],
+      assets: {},
+      blobs: [],
+    },
+    signature: {
+      algorithm: 'Ed25519',
+      keyId: 'workshop-v1',
+      value: 'A'.repeat(86),
+    },
+  };
+}
+
+describe('authoring draft codec', () => {
+  it('keeps incomplete author input inside a versioned structure', () => {
+    const draft = createDraft();
+    expect(authoringDraftCodec.encode(draft)).toEqual({ schemaVersion: 2, data: draft });
+    expect(authoringDraftCodec.decodeJson(authoringDraftCodec.encodeJson(draft))).toEqual({
+      schemaVersion: 2,
+      data: draft,
+    });
+  });
+
+  it('strips same-version additions and rejects unknown future versions', () => {
+    expect(authoringDraftDataSchemaV2.parse({
+      ...createDraft(),
+      arbitrary: true,
+    })).toEqual(createDraft());
+    expect(authoringDraftCodec.decode({
+      ...authoringDraftCodec.encode(createDraft()),
+      arbitrary: true,
+      data: {
+        ...createDraft(),
+        additiveDataField: true,
+      },
+    })).toEqual({
+      schemaVersion: 2,
+      data: createDraft(),
+    });
+    expect(authoringDraftCodec.safeDecode({
+      schemaVersion: 3,
+      data: createDraft(),
+    }).success).toBe(false);
+  });
+
+  it('rejects unknown fields throughout nested draft objects', () => {
+    expect(authoringDraftDataSchemaV2.safeParse({
+      ...createDraft(),
+      ordering: {
+        ...createDraft().ordering,
+        arbitrary: true,
+      },
+    }).success).toBe(false);
+
+    const worldbook = createWorldbookEntry();
+    expect(authoringDraftDataSchemaV2.safeParse({
+      ...createDraft(),
+      entries: {
+        [entryId]: {
+          type: 'worldbook',
+          content: {
+            displayName: 'Snow',
+            worldbook: {
+              ...worldbook,
+              extensions: {
+                ...worldbook.extensions,
+                arbitrary: true,
+              },
+            },
+            images: [],
+          },
+        },
+      },
+    }).success).toBe(false);
+
+    const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abc';
+    const blobId = `sha256:${'d'.repeat(64)}`;
+    expect(authoringDraftDataSchemaV2.safeParse({
+      ...createDraft(),
+      assets: {
+        [assetId]: {
+          label: 'Snow',
+          path: 'assets/snow.webp',
+          blobId,
+          source: {
+            kind: 'draft_private',
+            privateObjectId: runId,
+            blobId,
+            arbitrary: true,
+          },
+        },
+      },
+    }).success).toBe(false);
+  });
+
+  it('preserves explicit unfinished form values until submission normalization', () => {
+    const worldbook = createWorldbookEntry();
+    const draft = {
+      ...createDraft(),
+      entries: {
+        [entryId]: {
+          type: 'character',
+          content: {
+            displayName: '',
+            worldbook: {
+              ...worldbook,
+              insertion_order: '',
+              extensions: {
+                ...worldbook.extensions,
+                probability: '',
+                delay_until_recursion: 1,
+              },
+            },
+            images: [{
+              assetId: null,
+              theme: '',
+              tags: [''],
+              comment: '',
+            }],
+          },
+        },
+      },
+    };
+    expect(authoringDraftDataSchemaV2.safeParse(draft).success).toBe(true);
+    // The release gate stays strict for the same unfinished numeric fields.
+    expect(worldbookEntrySchemaV1.safeParse(draft.entries[entryId].content.worldbook).success)
+      .toBe(false);
+  });
+
+  it('keeps only explicit empty image inputs beyond the upstream metadata contract', () => {
+    const boundary = {
+      assetId: null,
+      theme: 't'.repeat(IMAGE_NAME_MAX_LENGTH),
+      tags: ['g'.repeat(IMAGE_NAME_MAX_LENGTH)],
+      comment: 'c'.repeat(IMAGE_COMMENT_MAX_LENGTH),
+    };
+    expect(draftSourceImageSchemaV1.safeParse(boundary).success).toBe(true);
+    expect(draftSourceImageSchemaV1.safeParse({
+      assetId: null,
+      theme: '',
+      tags: [''],
+      comment: '',
+    }).success).toBe(true);
+    expect(draftSourceImageSchemaV1.safeParse({
+      ...boundary,
+      theme: 't'.repeat(IMAGE_NAME_MAX_LENGTH + 1),
+    }).success).toBe(false);
+    expect(draftSourceImageSchemaV1.safeParse({
+      ...boundary,
+      tags: ['duplicate', 'duplicate'],
+    }).success).toBe(false);
+    expect(draftSourceImageSchemaV1.safeParse({
+      ...boundary,
+      comment: ' trailing ',
+    }).success).toBe(false);
+    expect(draftSourceImageSchemaV1.safeParse({
+      ...boundary,
+      comment: 'c'.repeat(IMAGE_COMMENT_MAX_LENGTH + 1),
+    }).success).toBe(false);
+  });
+
+  it('uses the same canonical entity name in unfinished drafts and releases', () => {
+    const boundary = createDraft();
+    const boundaryEntry = boundary.entries[entryId];
+    if (!boundaryEntry || boundaryEntry.type === 'regex') {
+      throw new TypeError('Expected an entity entry fixture');
+    }
+    boundaryEntry.content.displayName = '名'.repeat(IMAGE_NAME_MAX_LENGTH);
+    expect(authoringDraftDataSchemaV2.safeParse(boundary).success).toBe(true);
+
+    for (const displayName of [
+      '名'.repeat(IMAGE_NAME_MAX_LENGTH + 1),
+      'e\u0301',
+      '名称\r别名',
+    ]) {
+      const invalid = structuredClone(boundary);
+      const invalidEntry = invalid.entries[entryId];
+      if (!invalidEntry || invalidEntry.type === 'regex') {
+        throw new TypeError('Expected an entity entry fixture');
+      }
+      invalidEntry.content.displayName = displayName;
+      expect(authoringDraftDataSchemaV2.safeParse(invalid).success).toBe(false);
+    }
+  });
+
+  it('bounds unfinished display fields without changing additive V1 decoding', () => {
+    const boundary = {
+      ...createDraft(),
+      displayName: 't'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH),
+      summary: 's'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH),
+      entries: {
+        [entryId]: {
+          ...createDraft().entries[entryId],
+          content: {
+            displayName: 'Snow',
+            worldbook: {
+              ...createWorldbookEntry(),
+              comment: 'c'.repeat(WORKSHOP_ENTRY_TEXT_MAX_LENGTH),
+            },
+            images: [],
+          },
+        },
+      },
+      additiveDataField: true,
+    };
+    const parsed = authoringDraftDataSchemaV2.parse(boundary);
+    expect(parsed).not.toHaveProperty('additiveDataField');
+    expect(parsed).toMatchObject({
+      displayName: boundary.displayName,
+      summary: boundary.summary,
+      entries: boundary.entries,
+    });
+    expect(authoringDraftDataSchemaV2.safeParse({
+      ...boundary,
+      displayName: 't'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH + 1),
+    }).success).toBe(false);
+    expect(authoringDraftDataSchemaV2.safeParse({
+      ...boundary,
+      summary: 's'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH + 1),
+    }).success).toBe(false);
+    expect(authoringDraftDataSchemaV2.safeParse({
+      ...boundary,
+      entries: {
+        [entryId]: {
+          ...boundary.entries[entryId],
+          content: {
+            ...boundary.entries[entryId].content,
+            worldbook: {
+              ...boundary.entries[entryId].content.worldbook,
+              comment: 'c'.repeat(WORKSHOP_ENTRY_TEXT_MAX_LENGTH + 1),
+            },
+          },
+        },
+      },
+    }).success).toBe(false);
+  });
+
+  it('requires exact content ordering and resolvable stable references', () => {
+    expect(authoringDraftDataSchemaV2.safeParse({
+      ...createDraft(),
+      ordering: { ...createDraft().ordering, worldbookOrder: [] },
+    }).success).toBe(false);
+    expect(authoringDraftDataSchemaV2.safeParse({
+      ...createDraft(),
+      ordering: { ...createDraft().ordering, worldbookOrder: [entryId, entryId] },
+    }).success).toBe(false);
+
+    const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abc';
+    const blobId = `sha256:${'d'.repeat(64)}`;
+    const asset = {
+      label: 'Snow',
+      path: 'assets/snow.webp',
+      blobId,
+      source: { kind: 'draft_private' as const, privateObjectId: runId, blobId },
+    };
+    expect(authoringDraftDataSchemaV2.safeParse({
+      ...createDraft(),
+      assets: {
+        [assetId]: asset,
+        'asset_01890d57-02d8-7cc1-98a1-123456789abd': asset,
+      },
+    }).success).toBe(false);
+  });
+});
+
+describe('Dymod V1 manifest contracts', () => {
+  it('bounds release display fields before artifact construction', () => {
+    const manifest = createManifest();
+    expect(dymodManifestSchemaV1.safeParse({
+      ...manifest,
+      payload: {
+        ...manifest.payload,
+        package: {
+          ...manifest.payload.package,
+          displayName: 't'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH + 1),
+        },
+      },
+    }).success).toBe(false);
+    expect(dymodManifestSchemaV1.safeParse({
+      ...manifest,
+      payload: {
+        ...manifest.payload,
+        assets: {
+          'asset_01890d57-02d8-7cc1-98a1-123456789abc': {
+            label: 'a'.repeat(WORKSHOP_DISPLAY_LABEL_MAX_LENGTH + 1),
+            path: 'assets/snow.webp',
+            blobId: `sha256:${'d'.repeat(64)}`,
+          },
+        },
+      },
+    }).success).toBe(false);
+  });
+
+});

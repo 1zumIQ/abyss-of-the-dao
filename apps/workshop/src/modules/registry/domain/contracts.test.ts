@@ -8,7 +8,7 @@ import {
   WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
 import {
   MAX_REGISTRY_TARGET_CORE_PATH_STEPS,

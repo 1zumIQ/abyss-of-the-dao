@@ -13,7 +13,7 @@ import { useMemo, useRef, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
 
 import type { WorkshopAuthoringOpeningPresetsReadModelV1 } from '@/modules/authoring/domain/editor-read-model';
-import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@/modules/content/domain';
+import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@daoyuan/domain/mod-content';
 import { HelpHint } from '@/modules/shell/ui/HelpHint';
 import { SectionHead } from '@/modules/shell/ui/SectionHead';
 

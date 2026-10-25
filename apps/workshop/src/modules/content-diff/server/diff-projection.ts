@@ -15,11 +15,11 @@ import {
   normalizedTextSchema,
   modPackageSchemaV1,
   semverRangeSchema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   submissionContentDataSchemaV2,
   type SubmissionContentDataV2,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/content';
 
 const reviewDiffRelationProjectionSchemaV1 = z.strictObject({
   relationId: z.string().min(1),

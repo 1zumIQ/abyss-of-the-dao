@@ -24,7 +24,7 @@ import type {
   CardManifestDataV1,
 } from '@daoyuan/domain/card-manifest';
 
-import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
   createLocalPreviewActualStateV1,

@@ -16,17 +16,19 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
   WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   normalizedTextSchema,
   packageIdentitySchemaV1,
-  validateManifestSemanticsV1,
   type DymodManifestWire,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
+import {
+  validateManifestSemanticsV1,
+} from '@daoyuan/rules/manifest-semantics';
 import {
   inspectCssResourceReferences,
   inspectMarkdownResourceReferences,
-} from '@/modules/content/server';
+} from '@daoyuan/domain/resource-references';
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   dymodEntryDocumentSchemasV1,
@@ -38,7 +40,7 @@ import {
 import {
   resolvePrePublicationCandidate,
   trustedCatalogSnapshotDataSchemaV1,
-} from '@/modules/resolution/domain';
+} from '@daoyuan/domain/resolution';
 
 import { DymodArchiveError } from './archive-errors';
 import { compareDymodUtf8Paths } from './archive-profile';

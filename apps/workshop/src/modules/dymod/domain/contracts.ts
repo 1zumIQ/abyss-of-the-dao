@@ -18,7 +18,7 @@ import {
   dymodSignatureValueSchema,
   manifestPayloadSchemaV1,
   type DymodManifestV1,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
 export const DYMOD_SIGNATURE_CONTEXT = 'daoyuan.workshop.dymod' as const;
 

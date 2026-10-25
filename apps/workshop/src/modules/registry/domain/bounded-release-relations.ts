@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { compareBinaryText } from '@/modules/resolution/domain/graph';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
 import {
   MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,

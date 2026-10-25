@@ -1,10 +1,14 @@
 import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { compareBinaryText } from '@/modules/resolution/domain';
+import { compareBinaryText } from '@daoyuan/domain/resolution';
 import {
   submissionContentCodec,
+} from '@daoyuan/domain/submission/content';
+import {
   type ValidationSnapshotDataV2,
+} from '@daoyuan/domain/submission/validation-snapshot';
+import {
   type WorkshopValidationErrorCode,
 } from '@/modules/validation/domain';
 

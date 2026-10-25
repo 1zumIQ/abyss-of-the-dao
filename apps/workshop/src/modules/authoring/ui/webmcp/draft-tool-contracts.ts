@@ -1,11 +1,11 @@
 import { z } from 'zod';
 
 import { workshopAuthoringBasicValueSchemaV1 } from '@/modules/authoring/domain/editor-read-model';
-import { draftEntrySchemaV1 } from '@/modules/content/domain/draft';
+import { draftEntrySchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import {
   labelSchema,
   normalizedTextSchema,
-} from '@/modules/content/domain/primitives';
+} from '@daoyuan/domain/mod-content/primitives';
 
 const relationsValueSchema = z.strictObject({
   dependencies: z.record(labelSchema, normalizedTextSchema),

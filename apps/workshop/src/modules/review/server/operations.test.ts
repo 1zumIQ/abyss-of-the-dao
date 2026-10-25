@@ -12,11 +12,11 @@ import {
   ResolverVersion,
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV1,
-} from '@/modules/resolution/domain';
+} from '@daoyuan/domain/resolution';
 import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/content';
 import {
   encodeSubmissionContent,
   encodeValidationExecutionReport,

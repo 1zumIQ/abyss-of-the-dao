@@ -8,7 +8,7 @@ import {
   WorkshopImageError,
   getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type {
   WorkshopReadOnlyRequestIdentity,

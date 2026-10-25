@@ -9,7 +9,7 @@ import {
   type WorkshopDraftResolutionPreviewV1,
   type WorkshopDraftResolutionPreviewVersionV1,
 } from '@/modules/authoring/domain';
-import { packageVersionSchema } from '@/modules/content/domain';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import {
   prePublicationPackageCandidateSchemaV1,
@@ -17,7 +17,7 @@ import {
   type PrePublicationPackageCandidateV1,
   type PrePublicationCandidateResolutionV1,
   type ResolverIssueV1,
-} from '@/modules/resolution/domain';
+} from '@daoyuan/domain/resolution';
 import {
   createDrizzleWorkshopTrustedPackageCatalogReadPort,
 } from '@/modules/resolution/server/drizzle-trusted-package-catalog';

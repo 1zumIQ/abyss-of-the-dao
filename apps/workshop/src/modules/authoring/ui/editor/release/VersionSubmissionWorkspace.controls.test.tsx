@@ -16,7 +16,7 @@ import type {
   WorkshopAuthoringValidationReadModelV1,
 } from '@/modules/authoring/domain';
 import { WorkshopDataError, WorkshopDataProvider } from '@/modules/client-data';
-import type { ValidationFindingV1 } from '@/modules/content/domain';
+import type { ValidationFindingV1 } from '@daoyuan/rules/findings';
 import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
 
 import { WorkshopAuthoringApiError } from '../../api/request';

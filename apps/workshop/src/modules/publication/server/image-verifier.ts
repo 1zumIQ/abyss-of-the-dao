@@ -11,7 +11,7 @@ import {
   WORKSHOP_IMAGE_LQIP_MAX_EDGE,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   type NormalizedPrivateImageMetadataV1,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import type { PublicationImageVerificationSite } from './image-verifier-error';
 
 export { PublicationImageVerificationError } from './image-verifier-error';

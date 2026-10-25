@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
 import { createBlankAuthoringDraft } from './blank-draft';
 import {

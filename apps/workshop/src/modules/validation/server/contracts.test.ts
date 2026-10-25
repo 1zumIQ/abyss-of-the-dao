@@ -8,11 +8,13 @@ import {
   validateDraftCommandSchemaV1,
   validationExecutionReportDataSchemaV1,
   validationRunReadModelSchemaV1,
-  validationSnapshotDataSchemaV2,
 } from '@/modules/validation/domain';
+import {
+  validationSnapshotDataSchemaV2,
+} from '@daoyuan/domain/submission/validation-snapshot';
 
 import { encodeValidationSnapshot } from './canonical';
-import { createValidValidationSnapshot, validationTestIds } from './test-fixtures';
+import { createValidValidationSnapshot, validationTestIds } from '@daoyuan/domain/submission/testing/validation-fixtures';
 
 describe('validation domain contracts', () => {
   it('freezes validated Draft, catalog, lineage, and source facts', () => {

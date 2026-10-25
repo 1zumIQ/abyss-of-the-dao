@@ -10,7 +10,7 @@ import {
   useState,
 } from 'react';
 
-import type { PackageIdentityV1 } from '@/modules/content/domain';
+import type { PackageIdentityV1 } from '@daoyuan/domain/mod-content';
 import {
   TextDiffScopeHint,
 } from '@/modules/review/ui/text-diff-scope-hint';

@@ -2,13 +2,13 @@ import 'server-only';
 
 import { z } from 'zod';
 
-import { packageVersionSchema } from '@/modules/content/domain';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content';
 import {
   WorkshopRegistryError,
   assertRegistrySnapshotDescriptorFreshAtV1,
   registryArtifactIdentitySchemaV1,
 } from '@/modules/registry/domain';
-import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
+import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 
 import { createMaterializedRegistryQuery } from './query';
 import type {

@@ -3,11 +3,11 @@ import { z } from 'zod';
 import {
   normalizedPrivateImageMetadataSchemaV1,
   type NormalizedPrivateImageMetadataV1,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   assetIdSchema,
   sha256Schema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   DYMOD_MAX_ARTIFACT_BYTES,

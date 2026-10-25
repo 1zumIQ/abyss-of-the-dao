@@ -5,7 +5,7 @@ import {
   draftStylePathSchemaV1,
   entryIdSchema,
   labelSchema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
 const singleSearchValueSchema = z.string().max(1_024);
 const jsonPointerSchema = singleSearchValueSchema.regex(/^(?:\/(?:[^~/]|~0|~1)*)*$/u);

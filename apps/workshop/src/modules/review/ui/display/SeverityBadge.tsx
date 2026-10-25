@@ -7,7 +7,7 @@ import { severityBadgeVariant } from '@/modules/shell/static-ui';
 
 import { Badge } from '@daoyuan/ui/badge';
 
-import type { ValidationFindingV1 } from '@/modules/content/domain';
+import type { ValidationFindingV1 } from '@daoyuan/rules/findings';
 
 function getSeveritypresentation(locale: Locale = DEFAULT_LOCALE) {
   return {

@@ -6,7 +6,7 @@ import {
 } from '@/modules/publication/server/release-asset-identity';
 import {
   projectValidationSnapshotToSubmissionContent,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/content';
 import { buildReleaseImageBlobPathname } from '@/platform/blob';
 
 import {

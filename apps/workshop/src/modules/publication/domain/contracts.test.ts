@@ -1,15 +1,15 @@
-import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
-import { WORKSHOP_IMAGE_NORMALIZER_VERSION } from '@/modules/assets/domain';
+import { WORKSHOP_IMAGE_NORMALIZER_VERSION } from '@daoyuan/domain/assets';
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
 } from '@/modules/dymod/domain';
-import { submissionContentCodec } from '@/modules/validation/domain';
+import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,

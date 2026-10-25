@@ -23,8 +23,8 @@ import {
   readAuthoringStyle,
   readAuthoringStyleList,
 } from '@/modules/authoring/server/section-read-query';
-import { draftStylePathSchemaV1 } from '@/modules/content/domain/draft';
-import { entryIdSchema } from '@/modules/content/domain/primitives';
+import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
 import type { WorkshopActor } from '@/modules/identity/domain/contracts';

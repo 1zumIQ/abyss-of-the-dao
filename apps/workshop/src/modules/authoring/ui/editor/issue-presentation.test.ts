@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { ValidationFindingV1, ValidationLocatorV1 } from '@/modules/content/domain';
+import type { ValidationFindingV1, ValidationLocatorV1 } from '@daoyuan/rules/findings';
 
 import { validationFindingMessage } from './issue-presentation';
 

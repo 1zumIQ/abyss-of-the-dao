@@ -14,7 +14,7 @@ import {
 import {
   submissionContentCodec,
   type SubmissionContentDataV1,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/content';
 import {
   activeWorkshopValidationRuleset,
   createDrizzleWorkshopValidationPersistence,

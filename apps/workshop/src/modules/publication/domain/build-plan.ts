@@ -7,7 +7,7 @@ import { z } from 'zod';
 import {
   dymodKeyIdSchema,
   sha256Schema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
@@ -19,7 +19,7 @@ import {
 } from '@/modules/dymod/domain';
 import {
   trustedCatalogSnapshotEnvelopeSchemaV1,
-} from '@/modules/resolution/domain/contracts';
+} from '@daoyuan/domain/resolution/contracts';
 
 import {
   releasePublicationInputDataSchemaV1,

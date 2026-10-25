@@ -1,4 +1,4 @@
-import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { createHash } from 'node:crypto';
 
@@ -10,7 +10,7 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   DYMOD_CONTENT_COMPILER_PROFILE_V2,
   type DymodContentCompilerProfileV1,
@@ -18,7 +18,7 @@ import {
 import {
   submissionContentDataSchemaV1,
   type SubmissionContentDataV1,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/content';
 
 import {
   compileDymodContent,

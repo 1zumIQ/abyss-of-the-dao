@@ -13,7 +13,7 @@ import {
   type NormalizedImageUploadV1,
   type NormalizedPrivateImageMetadataV1,
   type WorkshopSourceImageMediaType,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import {
   buildPrivateImageBlobPathname,

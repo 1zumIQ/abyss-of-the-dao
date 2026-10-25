@@ -5,7 +5,7 @@ import {
   publishedCardCoreVersions,
 } from '@daoyuan/card-data/manifests';
 
-import type { TrustedPackageV1 } from '@/modules/resolution/domain';
+import type { TrustedPackageV1 } from '@daoyuan/domain/resolution';
 
 import { createPublishedWorkshopValidationCatalogPort } from './published-catalog';
 

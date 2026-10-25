@@ -11,7 +11,7 @@ import {
   type WorkshopImageFailurePhase,
   type WorkshopImageProviderFailureReason,
   type WorkshopSourceImageMediaType,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 
 export const WEBP_DATA_URL_PREFIX = 'data:image/webp;base64,';
 // Cloudflare Images defines WebP quality 100 as lossless output.

@@ -17,7 +17,7 @@ import {
 import {
   createDrizzleValidationPorts,
 } from './drizzle-service-dependencies';
-import { ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION } from './ruleset-version';
+import { ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION } from '@daoyuan/rules/submission/ruleset-version';
 import { createWorkshopValidationRequestOperations } from './service';
 
 export function createWorkshopValidationRuntime(

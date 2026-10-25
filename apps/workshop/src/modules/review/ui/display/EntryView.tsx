@@ -9,7 +9,7 @@ import {
   worldbookEntitySchemaV1,
   type RegexEntryV1,
   type WorldbookEntityV1,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import type {
   ReviewSubmissionEntryRawTransportV1,
 } from '@/modules/review/domain';

@@ -41,7 +41,7 @@ import {
   WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
   type DraftEntryV1,
   type WorldbookTriggerV1,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
 import {
   TextCodeEditor,
