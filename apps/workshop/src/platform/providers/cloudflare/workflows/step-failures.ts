@@ -1,3 +1,5 @@
+import 'server-only';
+
 /** Step failures one Workflow run has already reported at error level. */
 export type ReportedStepFailures = Readonly<{
   add: (error: unknown) => void;
