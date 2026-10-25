@@ -1,9 +1,9 @@
 'use client';
 
-import { publicPageRoute } from '@/platform/navigation/public-page-route';
+import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 import { Button } from '@daoyuan/ui/button';
 import { FileQuestion } from 'lucide-react';
 import Link from 'next/link';

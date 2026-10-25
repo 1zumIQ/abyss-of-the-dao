@@ -30,7 +30,7 @@ import {
 import {
   MarkdownViewTabs,
   type MarkdownView,
-} from '@/modules/shell/ui/MarkdownViewTabs';
+} from '@daoyuan/workshop-client/shell/MarkdownViewTabs';
 import type {
   TextCodeEditorHandle,
 } from '@daoyuan/editor/ui/components/text-code-editor';

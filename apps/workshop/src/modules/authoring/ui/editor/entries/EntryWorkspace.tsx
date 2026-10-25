@@ -34,7 +34,7 @@ import {
   moveByOffset,
   reorderByIdentity,
 } from '@daoyuan/editor/ui/components/sortable-list';
-import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
+import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import {
   createEntry,
   deleteEntries,
@@ -46,7 +46,7 @@ import {
 } from '../../api/entries';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { presentDraftSaveMessage, workshopAuthoringFailureDetails } from '../../failures';
-import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import {
   useAutosave,
   useDraftCoordinator,

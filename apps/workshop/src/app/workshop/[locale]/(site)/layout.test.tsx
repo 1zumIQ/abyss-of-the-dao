@@ -18,7 +18,7 @@ import {
   vi,
 } from 'vitest';
 
-import { useWorkshopBrowserAuth } from '@/modules/shell/ui/useWorkshopBrowserAuth';
+import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 
 import WorkshopConsumerLayout from './(consumer)/layout';
 import WorkshopLayout from './layout';

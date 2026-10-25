@@ -1,10 +1,7 @@
 'use client';
 import useSWR from 'swr';
 
-import {
-  workshopDataKeys,
-  WorkshopDataError,
-} from '@/modules/client-data';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import type {
   ListWorkshopPrivateObjectCleanupQueryV1,
   ListWorkshopPublicationCleanupQueryV1,
@@ -29,6 +26,7 @@ import {
   getAdministrationPublishers,
   type PublisherAdministrationDetailQueries,
 } from './client';
+import { administrationDataKeys } from './keys';
 
 /** Shared list hook retains the previous page while its key changes, keeping list and pagination mounted. */
 const listOptions = Object.freeze({ keepPreviousData: true });
@@ -40,7 +38,7 @@ export function useAdministrationPublishers(
     Awaited<ReturnType<typeof getAdministrationPublishers>>,
     WorkshopDataError
   >(
-    workshopDataKeys.administrationPublishers(query),
+    administrationDataKeys.publishers(query),
     () => getAdministrationPublishers(query),
     listOptions,
   );
@@ -54,7 +52,7 @@ export function useAdministrationPublisherDetail(
     Awaited<ReturnType<typeof getAdministrationPublisherDetail>>,
     WorkshopDataError
   >(
-    workshopDataKeys.administrationPublisherDetail(publisherId, queries),
+    administrationDataKeys.publisherDetail(publisherId, queries),
     () => getAdministrationPublisherDetail(publisherId, queries),
     listOptions,
   );
@@ -67,7 +65,7 @@ export function useAdministrationPackages(
     Awaited<ReturnType<typeof getAdministrationPackages>>,
     WorkshopDataError
   >(
-    workshopDataKeys.administrationPackages(query),
+    administrationDataKeys.packages(query),
     () => getAdministrationPackages(query),
     listOptions,
   );
@@ -81,7 +79,7 @@ export function useAdministrationPackageReleases(
     Awaited<ReturnType<typeof getAdministrationPackageReleases>>,
     WorkshopDataError
   >(
-    workshopDataKeys.administrationPackageReleases(packageRecordId, query),
+    administrationDataKeys.packageReleases(packageRecordId, query),
     () => getAdministrationPackageReleases(packageRecordId, query),
     listOptions,
   );
@@ -92,7 +90,7 @@ export function useAdministrationCardManifest(coreVersion?: string) {
     Awaited<ReturnType<typeof getAdministrationCardManifest>>,
     WorkshopDataError
   >(
-    workshopDataKeys.administrationCardManifest(coreVersion),
+    administrationDataKeys.cardManifest(coreVersion),
     () => getAdministrationCardManifest(coreVersion),
   );
 }
@@ -104,7 +102,7 @@ export function useAdministrationUploadCleanup(
     Awaited<ReturnType<typeof getAdministrationUploadCleanup>>,
     WorkshopDataError
   >(
-    workshopDataKeys.administrationUploadCleanup(query),
+    administrationDataKeys.uploadCleanup(query),
     () => getAdministrationUploadCleanup(query),
     listOptions,
   );
@@ -117,7 +115,7 @@ export function useAdministrationPrivateObjectCleanup(
     Awaited<ReturnType<typeof getAdministrationPrivateObjectCleanup>>,
     WorkshopDataError
   >(
-    workshopDataKeys.administrationPrivateObjectCleanup(query),
+    administrationDataKeys.privateObjectCleanup(query),
     () => getAdministrationPrivateObjectCleanup(query),
     listOptions,
   );
@@ -130,7 +128,7 @@ export function useAdministrationPublicationCleanup(
     Awaited<ReturnType<typeof getAdministrationPublicationCleanup>>,
     WorkshopDataError
   >(
-    workshopDataKeys.administrationPublicationCleanup(query),
+    administrationDataKeys.publicationCleanup(query),
     () => getAdministrationPublicationCleanup(query),
     listOptions,
   );

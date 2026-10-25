@@ -55,7 +55,7 @@ import {
 } from '@/modules/authoring/server/section-mutations';
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { z } from 'zod';
 
 import {

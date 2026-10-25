@@ -21,7 +21,7 @@ import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import {
   assertWorkshopBrowserJsonSize,
   WorkshopBrowserJsonResponseTooLargeError,
-} from '@/platform/browser-json';
+} from '@daoyuan/workshop-client/server/browser-json';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 

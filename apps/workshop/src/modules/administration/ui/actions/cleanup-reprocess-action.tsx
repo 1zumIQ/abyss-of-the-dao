@@ -13,16 +13,16 @@ import {
   WorkshopCleanupAdministrationSchemaVersion,
   workshopCleanupReprocessResultSchema,
 } from '@/modules/administration/domain';
-import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
-import { HighRiskConfirmDialog } from '@/modules/shell/ui/HighRiskConfirmDialog';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
+import { HighRiskConfirmDialog } from '@daoyuan/workshop-client/shell/HighRiskConfirmDialog';
 import {
   presentWorkshopMutationFailure,
   refreshWorkshopProjection,
   sendWorkshopMutation,
   workshopMutationFailureDetails,
   WorkshopMutationError,
-} from '@/modules/shell/ui/client-http';
-import type { WorkshopMutationFailureDetails } from '@/modules/shell/ui/client-http';
+} from '@daoyuan/workshop-client/shell/client-http';
+import type { WorkshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
 
 const cleanupReprocessUiResponseSchema = z.object({
   schemaVersion: z.literal(WorkshopCleanupAdministrationSchemaVersion),

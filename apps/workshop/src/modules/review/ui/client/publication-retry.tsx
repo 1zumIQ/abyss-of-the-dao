@@ -14,23 +14,23 @@ import {
   retryWorkshopPublicationCommandSchemaV1,
   workshopPublicationRetryResponseSchemaV1,
 } from '@daoyuan/publication/domain/browser-transport';
-import { workshopDataInvalidations } from '@/modules/client-data';
 
 import {
   presentWorkshopMutationFailure,
   sendWorkshopMutation,
   workshopMutationFailureDetails,
   WorkshopMutationError,
-} from '@/modules/shell/ui/client-http';
-import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
+} from '@daoyuan/workshop-client/shell/client-http';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import {
   HighRiskConfirmDialog,
-} from '@/modules/shell/ui/HighRiskConfirmDialog';
+} from '@daoyuan/workshop-client/shell/HighRiskConfirmDialog';
 import {
   RefreshActionButton,
 } from '@daoyuan/ui/refresh-action-button';
 import { publicationRetryConfirmationPolicy } from './high-risk-policy';
 import { useReviewCommand } from './use-review-command';
+import { reviewDataInvalidations } from '@/modules/review/ui/data/keys';
 
 type PublicationRetryProps = Readonly<{
   disabled?: boolean;
@@ -55,7 +55,7 @@ export function PublicationRetry({
   const command = useReviewCommand<'retry'>({
     disabled,
     refreshProjections: () => Promise.all([
-      ...workshopDataInvalidations.reviewPublicationRetried(releasePublicationId)
+      ...reviewDataInvalidations.publicationRetried(releasePublicationId)
         .map((key) => mutate(key)),
       ...(onProjectionRefresh ? [onProjectionRefresh()] : []),
     ]),

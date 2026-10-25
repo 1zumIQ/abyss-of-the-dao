@@ -9,7 +9,7 @@ import {
 import type {
   ListWorkshopPublishersQueryV1,
 } from '@/modules/identity/domain';
-import { useCursorPages } from '@/modules/shell/ui/use-cursor-pages';
+import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
 import { PublisherList } from '../publisher-list';

@@ -22,15 +22,16 @@
 @import "@daoyuan/ui/diagnostics.css";
 @import "@daoyuan/content/embed/ui/status.css";
 @import "@daoyuan/ui/mobile-shell.css";
-@import "../modules/shell/ui/workshop-overlay.css";
+@import "@daoyuan/workshop-client/workshop-overlay.css";
 @import "@daoyuan/ui/notice.css";
 @import "@daoyuan/ui/section-head.css";
-@import "../modules/shell/ui/primitives.css";
-@import "../modules/shell/ui/shell.css";
+@import "@daoyuan/workshop-client/primitives.css";
+@import "@daoyuan/workshop-client/shell.css";
 @import "../modules/registry/ui/workshop-embed.css";
 
 @source "../**/*.{ts,tsx}";
 @source "../../../../packages/ui/src/**/*.{ts,tsx}";
+@source "../../../../packages/workshop-client/src/**/*.{ts,tsx}";
 
 /* Workshop consumes the shared design tokens from @daoyuan/ui/tokens.css and adds only its
    layout widths and font aliases. The site uses two breakpoints:

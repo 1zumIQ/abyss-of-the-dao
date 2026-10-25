@@ -8,7 +8,7 @@ import { Button } from '@daoyuan/ui/button';
 import {
   workshopPackageModerationHttpResponseCodec,
 } from '@/modules/moderation/domain';
-import { sendWorkshopMutation } from '@/modules/shell/ui/client-http';
+import { sendWorkshopMutation } from '@daoyuan/workshop-client/shell/client-http';
 
 import {
   buildPackageModerationMutation,

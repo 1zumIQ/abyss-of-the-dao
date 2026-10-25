@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   withSessionHistoryMarker,
-} from '@/platform/browser/session-history';
+} from '@daoyuan/workshop-client/browser/session-history';
 
 import { ConsumerBackLink } from './ConsumerBackLink';
 

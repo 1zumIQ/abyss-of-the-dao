@@ -49,7 +49,7 @@ import {
 import { uploadAndAttachImage } from '../../api/image-upload';
 import { imageUploadFailureStep } from '../../api/image-upload-step';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
-import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
+import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { PromptDialog } from '../../components/PromptDialog';
 import {
   CssCodeEditor,
@@ -90,7 +90,7 @@ import {
   uniqueAssetPath,
 } from './asset-files';
 import { assetPathConflictMessage, workshopAuthoringFailureDetails } from '../../failures';
-import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 
 type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en }>
   | Readonly<{ messageKey: keyof typeof messages.en }>;

@@ -13,7 +13,7 @@ import { ReviewDiffCompact, type ReviewDiffCompactProps } from '@/modules/review
 import { ReviewStaleData } from '@/modules/review/ui/client/review-data-failure';
 import { PublicationOperations } from '@/modules/review/ui/publication-operations';
 import { ReviewPage } from '@/modules/review/ui/review-page';
-import { StaleData } from '@/modules/shell/ui/StaleData';
+import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
 
 import { createFixtureAppRouter } from '../fixture-app-router';
 

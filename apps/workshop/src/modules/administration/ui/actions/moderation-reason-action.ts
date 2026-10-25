@@ -6,8 +6,8 @@ import { messages } from '@/modules/administration/ui/messages';
 import { useState } from 'react';
 import { z } from 'zod';
 
-import { presentWorkshopMutationFailure, WorkshopMutationError, workshopMutationFailureDetails } from '@/modules/shell/ui/client-http';
-import type { WorkshopMutationFailureDetails } from '@/modules/shell/ui/client-http';
+import { presentWorkshopMutationFailure, WorkshopMutationError, workshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
+import type { WorkshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
 
 import { useAdministrationMutation } from './administration-mutation';
 import { canonicalizeAdministrationReason } from './commands';

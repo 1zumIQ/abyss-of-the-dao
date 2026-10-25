@@ -36,7 +36,7 @@ import type {
   WorkshopImageUploadOperations,
 } from '@/modules/assets/server/upload-operations';
 import { assetIdSchema } from '@daoyuan/domain/mod-content';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   WORKSHOP_API_RESPONSE_SECURITY_HEADERS,

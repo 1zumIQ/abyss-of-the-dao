@@ -8,7 +8,7 @@ import { Button } from '@daoyuan/ui/button';
 
 import type { WorkshopDraftResolutionPreviewAttemptV1 } from '@/modules/authoring/domain';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
-import { WorkshopDataError } from '@/modules/client-data';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 
 import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { useDraftResolutionPreviewProjection } from '../data/relations-data';

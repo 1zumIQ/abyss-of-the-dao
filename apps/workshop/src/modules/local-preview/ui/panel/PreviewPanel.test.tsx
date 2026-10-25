@@ -44,7 +44,7 @@ const testState = vi.hoisted(() => ({
   preview: null as WorkshopPreviewContextValue | null,
 }));
 
-vi.mock('@/modules/shell/ui/use-embed-mode', () => ({
+vi.mock('@daoyuan/workshop-client/shell/use-embed-mode', () => ({
   useEmbedMode: () => testState.embedMode,
 }));
 

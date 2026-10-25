@@ -4,7 +4,7 @@ import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/authoring/ui/dashboard/messages';
 import { Badge } from '@daoyuan/ui/badge';
-import { packageTypeBadgeVariant, workflowStageBadgeVariant } from '@/modules/shell/static-ui';
+import { packageTypeBadgeVariant, workflowStageBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { ThumbnailImage } from '#workshop/image-components';
 
 import type { WorkshopAuthoringDashboardPackageV1 } from '@/modules/authoring/domain';

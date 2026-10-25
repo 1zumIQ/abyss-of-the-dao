@@ -6,14 +6,14 @@ import { messages } from '@/modules/authoring/ui/editor/messages';
 
 import { useState } from 'react';
 import { Button } from '@daoyuan/ui/button';
-import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import {
   WorkshopModal, WorkshopModalClose, WorkshopModalContent,
   WorkshopModalTitle, WorkshopModalDescription,
   WorkshopOverlayHeader, WorkshopOverlayBody, WorkshopOverlayFooter,
-} from '@/modules/shell/ui/WorkshopOverlay';
+} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
 
-import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
+import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { presentDraftSaveMessage } from '../failures';
 import {
   useDraftCoordinatorSelector,

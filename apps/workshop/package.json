@@ -128,6 +128,7 @@
     "@daoyuan/search": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@daoyuan/webmcp": "workspace:*",
+    "@daoyuan/workshop-client": "workspace:*",
     "@daoyuan/workshop-observability": "workspace:*",
     "@logtape/logtape": "catalog:",
     "@neondatabase/serverless": "catalog:",

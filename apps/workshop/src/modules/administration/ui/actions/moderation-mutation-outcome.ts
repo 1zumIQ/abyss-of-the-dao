@@ -1,4 +1,4 @@
-import { WorkshopMutationError } from '@/modules/shell/ui/client-http';
+import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
 
 export const WORKSHOP_MUTATION_OUTCOME_MISMATCH =
   'MUTATION_OUTCOME_MISMATCH' as const;

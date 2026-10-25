@@ -10,7 +10,7 @@ import { AccessGateState } from './AccessGateState';
 vi.mock('./AccessGateRefreshBridge', () => ({
   AccessGateRefreshBridge: () => null,
 }));
-vi.mock('@/modules/shell/ui/LoginAction', () => ({
+vi.mock('@daoyuan/workshop-client/shell/LoginAction', () => ({
   LoginAction: ({ children }: { children: ReactNode }) => <button type="button">{children}</button>,
 }));
 

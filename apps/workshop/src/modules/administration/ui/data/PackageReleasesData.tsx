@@ -8,16 +8,16 @@ import { useSWRConfig } from 'swr';
 import {
   packageReleaseGovernanceRoute,
 } from '@/modules/administration/routes';
-import { workshopDataInvalidations } from '@/modules/client-data';
 import type {
   ListWorkshopPackageReleaseGovernanceQueryV1,
 } from '@/modules/moderation/domain';
-import { useCursorPages } from '@/modules/shell/ui/use-cursor-pages';
+import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
 import { ReleaseGovernance } from '../release-governance';
 import { AdministrationDataState } from './AdministrationDataState';
 import { useAdministrationPackageReleases } from './hooks';
+import { administrationDataInvalidations } from './keys';
 
 export function PackageReleasesData({
   packageRecordId,
@@ -59,7 +59,7 @@ export function PackageReleasesData({
           <ReleaseGovernance
             actionsDisabled={actionsDisabled}
             onReadModelChanged={() => Promise.all(
-              workshopDataInvalidations.administrationPackageReleaseChanged(
+              administrationDataInvalidations.packageReleaseChanged(
                 packageRecordId,
                 { ...query, cursor: pages.cursors.releases },
               ).map((key) => mutate(key)),

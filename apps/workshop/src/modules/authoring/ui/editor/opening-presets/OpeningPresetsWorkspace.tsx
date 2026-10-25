@@ -18,7 +18,7 @@ import { HelpHint } from '@daoyuan/ui/help-hint';
 import { SectionHead } from '@daoyuan/ui/section-head';
 
 import { getOpeningPresets, saveOpeningPresets, type OpeningPresetsValue } from '../../api/opening-presets';
-import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
+import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { moveByOffset } from '@daoyuan/editor/ui/components/sortable-list';
 import { presentDraftSaveMessage } from '../../failures';
 import { useAutosave, useDraftSection } from '../../state';

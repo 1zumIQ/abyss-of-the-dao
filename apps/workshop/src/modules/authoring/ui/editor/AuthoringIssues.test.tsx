@@ -24,7 +24,7 @@ import type { ValidationFindingV1 } from '@daoyuan/rules/findings';
 import {
   WorkshopDataError,
   WorkshopDataProvider,
-} from '@/modules/client-data';
+} from '@daoyuan/workshop-client/data';
 import type {
   WorkshopAuthorValidationRunTransportV1,
 } from '@/modules/validation/domain';

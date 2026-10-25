@@ -20,7 +20,7 @@ import {
   type WorkshopApiErrorMapping,
   type WorkshopApiTransportErrorCode,
 } from '@/app/workshop/api/_lib/http';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 
 const cleanupPublicErrorCodeSchema = z.union([

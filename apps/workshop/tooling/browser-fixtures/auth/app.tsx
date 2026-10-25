@@ -3,12 +3,12 @@ import { useState } from 'react';
 import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
 import { WorkshopConsumerPreview } from '@/modules/registry/ui/client/WorkshopConsumerPreview';
 import { workshopModalTestIds } from '../../testing/workshop-modal-asset-fixture';
-import { WorkshopAccountSettingsDialog } from '@/modules/shell/ui/WorkshopAccountSettingsDialog';
-import { LoginAction } from '@/modules/shell/ui/LoginAction';
+import { WorkshopAccountSettingsDialog } from '@daoyuan/workshop-client/shell/WorkshopAccountSettingsDialog';
+import { LoginAction } from '@daoyuan/workshop-client/shell/LoginAction';
 import {
   WorkshopBrowserAuthProvider,
   useWorkshopBrowserAuth,
-} from '@/modules/shell/ui/useWorkshopBrowserAuth';
+} from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 
 // Only the surrounding product controls are fixture-owned. Login, consent,
 // continuation, persistence and logout are the actual Workshop components/ports.

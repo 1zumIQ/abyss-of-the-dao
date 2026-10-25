@@ -10,7 +10,7 @@ import {
 import {
   projectWorkshopAuthorValidationRunTransport,
 } from '@/modules/validation/server/author-transport';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   parseWorkshopJson,

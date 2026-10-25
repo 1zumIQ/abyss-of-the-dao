@@ -27,7 +27,7 @@ import { Notice } from '@daoyuan/ui/notice';
 
 import { convertEntry, deleteEntry, getEntry, updateEntry } from '../../api/entries';
 import { presentDraftSaveMessage } from '../../failures';
-import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
+import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { useAutosave, useDraftCoordinator, useDraftSection } from '../../state';
 import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
 import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';

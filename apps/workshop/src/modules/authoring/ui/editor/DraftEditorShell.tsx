@@ -3,9 +3,9 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/authoring/ui/editor/messages';
 
 
-import { HeaderLeading } from '@/modules/shell/ui/HeaderActions';
+import { HeaderLeading } from '@daoyuan/workshop-client/shell/HeaderActions';
 import { Badge } from '@daoyuan/ui/badge';
-import { packageTypeBadgeVariant, workflowStageBadgeVariant } from '@/modules/shell/static-ui';
+import { packageTypeBadgeVariant, workflowStageBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { MobileShellTopBarActions } from '@daoyuan/ui/mobile-shell';
 import type { ReactNode } from 'react';
 

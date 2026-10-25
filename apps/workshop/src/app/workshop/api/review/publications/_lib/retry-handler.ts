@@ -21,7 +21,7 @@ import {
   retryWorkshopPublication,
   workshopPublicationRetryRequestSchema,
 } from '@/modules/publication/server/manual-retry';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 

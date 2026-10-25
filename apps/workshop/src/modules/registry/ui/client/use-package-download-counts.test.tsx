@@ -11,14 +11,12 @@ import {
   registryPackageDownloadCountApiPath,
   registryPackageDownloadCountsApiUrl,
 } from '@/modules/registry/domain';
-import {
-  workshopDataKeys,
-} from '@/modules/client-data';
 
 import {
   usePackageDownloadCount,
   usePackageDownloadCounts,
 } from './use-package-download-counts';
+import { registryDataKeys } from './data-keys';
 
 const fetch = vi.fn<typeof globalThis.fetch>();
 
@@ -81,7 +79,7 @@ describe('package download count hooks', () => {
       return {
         count,
         revalidate: () => mutate(
-          workshopDataKeys.registryPackageDownloadCount(packageId),
+          registryDataKeys.packageDownloadCount(packageId),
         ),
       };
     }, { wrapper: createWrapper() });
@@ -111,7 +109,7 @@ describe('package download count hooks', () => {
       return {
         counts,
         revalidate: () => mutate(
-          workshopDataKeys.registryDownloadCounts([packageId]),
+          registryDataKeys.downloadCounts([packageId]),
         ),
       };
     }, { wrapper: createWrapper() });

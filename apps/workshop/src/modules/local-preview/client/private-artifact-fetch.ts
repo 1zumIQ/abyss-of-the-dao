@@ -2,7 +2,7 @@
 
 import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
-import { parseRetryAfterMilliseconds } from '@/modules/client-data';
+import { parseRetryAfterMilliseconds } from '@daoyuan/workshop-client/data';
 
 import { settleBeforeAbort } from './settle-before-abort';
 

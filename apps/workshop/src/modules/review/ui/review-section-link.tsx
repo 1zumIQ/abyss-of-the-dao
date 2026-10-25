@@ -3,7 +3,7 @@ import type { ComponentPropsWithoutRef, MouseEvent } from 'react';
 
 import type { ReviewSubmissionSectionQueryV2 } from '@/modules/review/domain';
 import { reviewSubmissionPagePath } from '@/modules/review/ui/routes';
-import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
+import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 
 export type ReviewSectionSelect = (
   query: ReviewSubmissionSectionQueryV2 | null,

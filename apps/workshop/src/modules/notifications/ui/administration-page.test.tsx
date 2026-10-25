@@ -1,15 +1,15 @@
 /** @vitest-environment jsdom */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { WorkshopDataProvider } from '@/modules/client-data';
+import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { adminNotificationCodec, adminNotificationListCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
 import { NotificationAdministrationPage } from './administration-page';
 
 const auth = vi.hoisted(() => ({ sessionKey: 'admin-first-session' }));
-vi.mock('@/modules/shell/ui/useWorkshopBrowserAuth', () => ({
+vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({
   useWorkshopBrowserAuth: () => ({ snapshot: { session: { sessionKey: auth.sessionKey } } }),
 }));
-vi.mock('@/modules/shell/ui/LoginAction', () => ({
+vi.mock('@daoyuan/workshop-client/shell/LoginAction', () => ({
   LoginAction: () => <button>Sign in</button>,
 }));
 

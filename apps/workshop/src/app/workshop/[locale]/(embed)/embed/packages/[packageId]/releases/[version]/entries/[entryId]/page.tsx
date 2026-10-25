@@ -1,7 +1,7 @@
 import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
 
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 import { notFound } from 'next/navigation';
 import { decodeWorkshopPreviewRouteParams, type WorkshopModalEntryRouteParams } from '@/modules/registry/domain/preview-route';
 import { WorkshopConsumerPreview } from '@/modules/registry/ui/client/WorkshopConsumerPreview';

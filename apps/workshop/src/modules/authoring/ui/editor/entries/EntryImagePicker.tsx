@@ -20,14 +20,14 @@ import {
   WorkshopModalTitle,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
-} from '@/modules/shell/ui/WorkshopOverlay';
-import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
+} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-focus';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { imageUploadFailureStep } from '../../api/image-upload-step';
 import { workshopAuthoringFailureDetails } from '../../failures';
-import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { pickImageFile } from '../assets/asset-files';
 import { EntryImageQuickUpload } from './EntryImageQuickUpload';
 

@@ -21,7 +21,7 @@ import {
   directoryScopeEmptyState,
   useDirectoryScope,
 } from './directory/DirectoryScopeFilters';
-import { useDirectorySearchMode } from '@/modules/shell/ui/use-directory-search-mode';
+import { useDirectorySearchMode } from './directory/use-directory-search-mode';
 import { DirectoryMobileChrome } from './directory/DirectoryMobileChrome';
 import { PublisherAvatar } from './PublisherAvatar';
 import { usePinnedPublisherProjection } from './use-pinned-consumer-projection';

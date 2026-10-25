@@ -6,7 +6,7 @@ import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 import {
   parseRetryAfterMilliseconds,
   WorkshopDataError,
-} from '@/modules/client-data';
+} from '@daoyuan/workshop-client/data';
 
 import {
   WorkshopAuthoringApiError,

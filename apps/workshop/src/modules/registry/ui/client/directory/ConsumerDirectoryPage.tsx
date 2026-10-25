@@ -18,7 +18,7 @@ import {
   directoryScopeEmptyState,
   useDirectoryScope,
 } from './DirectoryScopeFilters';
-import { useDirectorySearchMode } from '@/modules/shell/ui/use-directory-search-mode';
+import { useDirectorySearchMode } from './use-directory-search-mode';
 
 import { ConsumerMissingContent } from '../ConsumerMissingContent';
 import { useConsumerRegistryActions } from '../ConsumerRegistryActionsContext';

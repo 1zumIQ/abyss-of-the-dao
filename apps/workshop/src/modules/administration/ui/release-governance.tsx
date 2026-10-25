@@ -2,14 +2,14 @@
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/administration/ui/messages';
 import { Badge } from '@daoyuan/ui/badge';
-import { availabilityBadgeVariant, packageTypeBadgeVariant } from '@/modules/shell/static-ui';
+import { availabilityBadgeVariant, packageTypeBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { Button } from '@daoyuan/ui/button';
 import type { ReactNode } from 'react';
 
 import type {
   WorkshopPackageReleaseGovernanceReadModelV1,
 } from '@/modules/moderation/domain';
-import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
+import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 
 import { packageGovernanceRoute } from '@/modules/administration/routes';
 import { ReleaseModerationAction } from './actions/release-moderation-action';

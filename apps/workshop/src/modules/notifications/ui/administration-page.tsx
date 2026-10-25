@@ -10,9 +10,9 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@daoyuan/
 import { deleteNotificationCommandCodec, type AdminNotification } from '@daoyuan/notifications/contracts';
 import { AdministrationPage, AdministrationReturnActions } from '@/modules/administration/ui/admin-page';
 import { StatePanel } from '@daoyuan/ui/state-panel';
-import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
-import { LoginAction } from '@/modules/shell/ui/LoginAction';
-import { useWorkshopBrowserAuth } from '@/modules/shell/ui/useWorkshopBrowserAuth';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
+import { LoginAction } from '@daoyuan/workshop-client/shell/LoginAction';
+import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import { messages } from './messages';
 import { deleteNotification, loadNotification, loadNotifications, NotificationAdministrationClientError, notificationFailureDetails } from './client';
 import './notification-management.css';

@@ -332,7 +332,7 @@ describe('caught HTTP diagnostics', () => {
     fixture.writeErrorReportingPreference(true);
     fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
     await vi.dynamicImportSettled();
-    const { requestWorkshopData } = await import('@/modules/client-data');
+    const { requestWorkshopData } = await import('@daoyuan/workshop-client/data');
     const { z } = await import('zod');
     const fetch = vi.fn()
       .mockRejectedValueOnce(new TypeError('Network interrupted'))
@@ -359,7 +359,7 @@ describe('caught HTTP diagnostics', () => {
     fixture.writeErrorReportingPreference(true);
     fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
     await vi.dynamicImportSettled();
-    const { requestWorkshopData } = await import('@/modules/client-data');
+    const { requestWorkshopData } = await import('@daoyuan/workshop-client/data');
     const { createSanitizedWorkshopFailure, reportWorkshopHttpFailure } = await import('@daoyuan/workshop-observability/failure');
     const { z } = await import('zod');
     const serverError = new Error('Database read failed');
@@ -391,7 +391,7 @@ describe('caught HTTP diagnostics', () => {
 
   it('delivers the network cause only after consent and stops on withdrawal', async () => {
     const fixture = await createFixture();
-    const { requestWorkshopData } = await import('@/modules/client-data');
+    const { requestWorkshopData } = await import('@daoyuan/workshop-client/data');
     const { z } = await import('zod');
     const cause = new TypeError('Network connection interrupted');
     vi.stubGlobal('fetch', vi.fn(async () => { throw cause; }));

@@ -1,6 +1,6 @@
 'use client';
 
-import { publicPageRoute } from '@/platform/navigation/public-page-route';
+import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/review/ui/client/messages';
@@ -10,10 +10,10 @@ import { Button } from '@daoyuan/ui/button';
 import Link from 'next/link';
 import {
   DataFailure,
-} from '@/modules/shell/ui/DataFailure';
+} from '@daoyuan/workshop-client/shell/DataFailure';
 import {
   StaleData,
-} from '@/modules/shell/ui/StaleData';
+} from '@daoyuan/workshop-client/shell/StaleData';
 import type { ReactNode } from 'react';
 
 export function ReviewDataFailure({

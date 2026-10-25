@@ -10,7 +10,7 @@ import {
 
 import { consumerPublisherPageCodec } from '@/modules/registry/domain/public-index-query';
 import { workshopPublisherPagePath } from '@/modules/registry/domain/routes';
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 import {
   readWorkshopRuntimeEnvironment,
 } from '#workshop/provider/runtime-environment';

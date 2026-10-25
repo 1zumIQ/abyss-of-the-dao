@@ -21,6 +21,7 @@
     "@daoyuan/sharing": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@daoyuan/verification": "workspace:*",
+    "@daoyuan/workshop-client": "workspace:*",
     "@playwright/test": "catalog:",
     "@tailwindcss/postcss": "catalog:",
     "@types/node": "catalog:",

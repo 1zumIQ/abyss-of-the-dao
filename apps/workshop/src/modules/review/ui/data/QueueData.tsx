@@ -12,8 +12,8 @@ import type {
 } from '@daoyuan/publication/domain/browser-transport';
 import {
   shouldWithdrawWorkshopData,
-} from '@/modules/client-data';
-import { useCursorPages } from '@/modules/shell/ui/use-cursor-pages';
+} from '@daoyuan/workshop-client/data';
+import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
 import { PublicationOperations } from '@/modules/review/ui/publication-operations';
 import { ReviewPage } from '@/modules/review/ui/review-page';
 import { ReviewQueue } from '@/modules/review/ui/review-queue';

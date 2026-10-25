@@ -1,14 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { HeaderLeading } from '@/modules/shell/ui/HeaderActions';
+import { HeaderLeading } from '@daoyuan/workshop-client/shell/HeaderActions';
 import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import type { MouseEvent, ReactNode } from 'react';
 
 import {
   sessionHistoryMarker,
-} from '@/platform/browser/session-history';
+} from '@daoyuan/workshop-client/browser/session-history';
 
 interface ConsumerBackLinkProps {
   /** Fallback destination when this session has no preceding entry, including direct detail-page visits. */

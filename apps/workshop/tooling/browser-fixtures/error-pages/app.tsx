@@ -19,13 +19,13 @@ import EmbedError from '@/app/workshop/[locale]/(embed)/embed/packages/[packageI
 import EmbedNotFound from '@/app/workshop/[locale]/(embed)/embed/packages/[packageId]/releases/[version]/entries/[entryId]/not-found';
 import WorkshopNotFound from '@/app/workshop/_components/WorkshopNotFound';
 /* oxlint-enable daoyuan-boundaries/path-imports */
-import { WorkshopDataError } from '@/modules/client-data';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { ConsumerMissingContent } from '@/modules/registry/ui/client/ConsumerMissingContent';
 import type { WorkshopRegistrySnapshotFailureReason } from '@/modules/registry/client';
 import { ReviewDataFailure } from '@/modules/review/ui/client/review-data-failure';
 import { ReviewInlineDataState } from '@/modules/review/ui/client/inline-data-state';
-import { StaleData } from '@/modules/shell/ui/StaleData';
-import { WorkshopBrowserAuthProvider } from '@/modules/shell/ui/useWorkshopBrowserAuth';
+import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
+import { WorkshopBrowserAuthProvider } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 
 import { cases } from './cases';
 import { fixtureFailureId } from './route-failure-stub';
