@@ -4,8 +4,8 @@ import { LoreIndexRouteContent } from './LoreIndexRouteContent';
 
 const getLoreIndexDataMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@/modules/catalog/lore/query', () => ({
-  getLoreIndexData: getLoreIndexDataMock,
+vi.mock('@/platform/catalog', () => ({
+  wikiCatalog: { getLoreIndexData: getLoreIndexDataMock },
 }));
 
 vi.mock('./LoreCatalogShell', () => ({

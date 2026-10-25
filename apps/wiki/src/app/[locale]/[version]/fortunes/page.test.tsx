@@ -12,7 +12,7 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   notFound: () => notFoundMock(),
 }); });
 
-vi.mock('@/modules/catalog/fortune/query', () => ({
+vi.mock('@daoyuan/catalog-data/server/fortune', () => ({
   getFortuneSummaryData: getFortuneSummaryDataMock,
 }));
 

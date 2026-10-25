@@ -17,7 +17,7 @@ import {
 } from '@/modules/catalog/modal/client/modal-page-scroll-lock';
 import {
   hasWikiPortraitDimensions,
-} from '@/modules/catalog/character/contracts';
+} from '@daoyuan/catalog-data/domain/character';
 import { ProgressiveImage } from '@/platform/image/client';
 import { LoadingSkeleton } from '@daoyuan/wiki-ui/shell/LoadingSkeleton';
 

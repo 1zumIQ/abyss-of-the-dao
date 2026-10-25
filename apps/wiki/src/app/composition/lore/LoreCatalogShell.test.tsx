@@ -19,8 +19,8 @@ import {
   type MobileShellLinkComponentProps,
 } from '@daoyuan/ui/mobile-shell';
 import type { LoreCategoryGroup } from '@daoyuan/content/lore/domain';
-import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
-import type { CatalogSearchState } from '@/modules/catalog/search/client/use-catalog-search';
+import { WikiCatalogDataProvider } from '@daoyuan/catalog-data/client';
+import type { CatalogSearchState } from '@daoyuan/catalog-data/client/use-catalog-search';
 import { LoreCatalogShell } from './LoreCatalogShell';
 
 const GENERATED_AT = '2026-07-27T00:00:00.000Z';

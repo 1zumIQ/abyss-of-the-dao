@@ -9,6 +9,7 @@ import {
   materializeModalCatalogAssets,
   materializeModalAssetsManifest,
   removeRetiredModalDescriptorAssets,
+  resolveModalAssetOrigin,
 } from './sync-modal-assets';
 
 const temporaryRoots: string[] = [];
@@ -115,5 +116,19 @@ describe('modal Catalog static asset materialization', () => {
       },
     });
     expect(exported.modalAssetsManifest).toEqual(manifest);
+  });
+});
+
+describe('modal Catalog asset origin', () => {
+  it('embeds the asset origin of the selected build provider', () => {
+    const environment = {
+      DAOYUAN_ENVIRONMENT: 'preview',
+      DAOYUAN_ASSET_ORIGIN: 'https://cloudflare-assets.example',
+      NEXT_PUBLIC_ASSET_CDN_BASE_URL: 'https://vercel-assets.example',
+    };
+    expect(resolveModalAssetOrigin({ ...environment, DAOYUAN_WIKI_PLATFORM_PROVIDER: 'cloudflare' }))
+      .toBe('https://cloudflare-assets.example');
+    expect(resolveModalAssetOrigin({ ...environment, DAOYUAN_WIKI_PLATFORM_PROVIDER: 'vercel' }))
+      .toBe('https://vercel-assets.example');
   });
 });

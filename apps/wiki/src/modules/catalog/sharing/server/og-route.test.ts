@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { wikiAvatarUrl } from './og-assets';
 import { createOgHandler } from './og';
 import { characterPrimaryPortraitFor } from '@daoyuan/content/character/domain';
-import { findDatasetCharacterByName } from '@/modules/catalog/character/query';
 import type { ShareReader } from '@daoyuan/sharing/server';
+import { wikiCatalog } from '@/platform/catalog';
 
 describe('OG route', () => {
   it.each(['latest', 'bad'])('rejects direct OG version %s', async (version) => {
@@ -101,7 +101,7 @@ describe('OG route', () => {
   it('uses female OG portraits for direct portrait=female requests when available', async () => {
     const rendered: unknown[] = [];
     const handler = createTestHandler(rendered);
-    const character = await findDatasetCharacterByName('v52', '韩立');
+    const character = await wikiCatalog.findDatasetCharacterByName('v52', '韩立');
     if (!character) throw new Error('Expected 韩立 in v52 dataset');
 
     const response = await handler.GET(new Request('https://example.test/api/og?name=%E9%9F%A9%E7%AB%8B&version=v52&portrait=female'));
@@ -127,7 +127,7 @@ describe('OG route', () => {
         };
       },
     });
-    const character = await findDatasetCharacterByName('v52', '韩立');
+    const character = await wikiCatalog.findDatasetCharacterByName('v52', '韩立');
     if (!character) throw new Error('Expected 韩立 in v52 dataset');
 
     const response = await handler.GET(new Request('https://example.test/api/og?share=portrait123'));

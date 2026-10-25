@@ -2,11 +2,11 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { characterPrimaryPortraitFor } from '@daoyuan/content/character/domain';
 
-import { getVersionDataset } from '@/modules/catalog/character/query';
 import { RankingsPodium } from '@/modules/catalog/applause/ui/rankings/RankingsPodium';
 import { catalogImagePathFromCloudflareSource } from '@/platform/image';
 import { resolveWeeklyRankingsBoard } from './rankings-board';
 import { tryResolveBoardPresentation } from './rankings-board-presentation';
+import { wikiCatalog } from '@/platform/catalog';
 
 describe('weekly ranking portrait presentation', () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -14,7 +14,7 @@ describe('weekly ranking portrait presentation', () => {
   it('renders the tagged managed portrait from the catalog without changing the gallery default or fetching images.json', async () => {
     const fetchMock = vi.fn(async () => { throw new Error('unexpected network request'); });
     vi.stubGlobal('fetch', fetchMock);
-    const dataset = await getVersionDataset('v54');
+    const dataset = await wikiCatalog.getVersionDataset('v54');
     const character = dataset.characters.find(({ name }) => name === '公孙清')!;
     const weeklyPortrait = character.images.find(({ tags }) => tags.includes('WIKI-2026-W33'))!;
     expect(weeklyPortrait.theme).toBe('swimsuit');

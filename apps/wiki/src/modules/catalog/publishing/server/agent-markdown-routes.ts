@@ -2,17 +2,7 @@ import 'server-only';
 
 import { notFound, redirect } from 'next/navigation';
 import { normalizeVersionKey } from '@daoyuan/content/versioning';
-import {
-  getAllCharacterRouteParams,
-  getCharacterNavigationEntries,
-  resolveCharacterRouteName,
-} from '@/modules/catalog/character/query';
 import { characterPath, isCanonicalRouteName } from '@daoyuan/content/character/routes';
-import {
-  getAllLoreEntryRouteParams,
-  getLoreEntryData,
-  getLoreIndexData,
-} from '@/modules/catalog/lore/query';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/content/lore/routes';
 import {
   createMarkdownDetailResponse,
@@ -22,6 +12,7 @@ import {
 import { absoluteAgentUrl } from './agent-markdown-paths';
 import { characterMarkdownPath, loreMarkdownPath } from '@daoyuan/publishing/paths';
 import { resolveMetadataBaseUrl } from './site-url';
+import { wikiCatalog } from '@/platform/catalog';
 
 export type CharacterMarkdownParams = {
   version: string;
@@ -38,12 +29,12 @@ type MarkdownAccessMode = 'direct' | 'negotiated';
 
 export async function generateCharacterMarkdownStaticParams(enabled = true) {
   if (!enabled) return [];
-  return getAllCharacterRouteParams();
+  return wikiCatalog.getAllCharacterRouteParams();
 }
 
 export async function generateLoreMarkdownStaticParams(enabled = true) {
   if (!enabled) return [];
-  return getAllLoreEntryRouteParams();
+  return wikiCatalog.getAllLoreEntryRouteParams();
 }
 
 export async function handleCharacterMarkdownRoute(
@@ -57,7 +48,7 @@ export async function handleCharacterMarkdownRoute(
   const version = normalizeVersionKey(rawVersion);
   if (!version) notFound();
 
-  const resolution = await resolveCharacterRouteName(version, rawName);
+  const resolution = await wikiCatalog.resolveCharacterRouteName(version, rawName);
   if (!resolution) notFound();
 
   if (resolution.matchedBy === 'alias' || !isCanonicalRouteName(rawName, resolution.canonicalName)) {
@@ -67,8 +58,8 @@ export async function handleCharacterMarkdownRoute(
   }
 
   const [charactersForNavigation, loreData] = await Promise.all([
-    getCharacterNavigationEntries(version),
-    getLoreIndexData(version),
+    wikiCatalog.getCharacterNavigationEntries(version),
+    wikiCatalog.getLoreIndexData(version),
   ]);
   const markdown = await renderCharacterMarkdown({
     ...resolution,
@@ -94,8 +85,8 @@ export async function handleLoreMarkdownRoute(
   if (!version) notFound();
 
   const [loreData, characterNavigation] = await Promise.all([
-    getLoreEntryData(version, rawCategory, rawEntry),
-    getCharacterNavigationEntries(version),
+    wikiCatalog.getLoreEntryData(version, rawCategory, rawEntry),
+    wikiCatalog.getCharacterNavigationEntries(version),
   ]);
   if (!loreData) notFound();
   if (!isCanonicalLoreCategory(rawCategory, loreData.category) || !isCanonicalLoreEntrySlug(rawEntry, loreData.entry)) {

@@ -4,13 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   fortuneDescriptionsCodec,
   WIKI_CATALOG_PROJECTION_REVISION_HEADER,
-} from '@/modules/catalog/client-data/domain';
+} from '@daoyuan/catalog-data/domain';
 
 const { getFortuneDescriptionsResource } = vi.hoisted(() => ({
   getFortuneDescriptionsResource: vi.fn(),
 }));
 
-vi.mock('@/modules/catalog/fortune/query', () => ({
+vi.mock('@daoyuan/catalog-data/server/fortune', () => ({
   getFortuneDescriptionsResource,
 }));
 

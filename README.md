@@ -41,6 +41,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/workshop-observability` | Workshop failure contract, sanitization, consented browser failure channel, route failure reporting and server failure logging; Workshop binds the Sentry SDK |
 | `packages/wiki-observability` | Wiki server failure logging and request-error records, consented browser failure channel, route failure reporting and Sentry event sanitizer; Wiki binds the Sentry SDK |
 | `packages/wiki-ui` | Wiki presentation atoms and shared views: search highlighting and controls, results/loading states, navigation links, character atoms and term-aware Markdown sections |
+| `packages/catalog-data` | Wiki catalog data: client-data contracts and SWR transport, catalog search providers and ranking, character/lore/fortune reads with image projection, and Modal asset projections, build and manifest; Wiki binds the asset origin and search assets |
 | `packages/http` | Delivery-neutral request mechanisms: bounded bodies, strict JSON bodies, origin parsing and browser-write attestation over the origins a delivery trusts |
 | `packages/notifications` | Notification contracts, notification center UI and notification management (HTTP adapter, page, form and client); Wiki and Workshop bind their deliveries |
 | `packages/database` | Workshop PostgreSQL schema, migration history, executor/transaction mechanisms, cleanup outbox, lineage tooling and the PGlite test harness; Workshop binds the connection and operator commands |

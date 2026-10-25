@@ -6,7 +6,7 @@ import {
   GalleryClientProvider,
   type GalleryClientDependencies,
 } from '@/modules/catalog/gallery/client/gallery-client-context';
-import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
+import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
 import { consumeShareModalPendingTarget } from '@/modules/catalog/sharing/modal-opening';
 

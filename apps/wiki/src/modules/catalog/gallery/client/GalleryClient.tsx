@@ -86,7 +86,7 @@ import {
 } from '@daoyuan/applause/client/provider';
 import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
 import { useGalleryClient } from './gallery-client-context';
-import { getCatalogSearchProgress } from '@/modules/catalog/search/client/use-catalog-search';
+import { getCatalogSearchProgress } from '@daoyuan/catalog-data/client/use-catalog-search';
 
 export interface GalleryClientProps {
   initialData: GalleryData;

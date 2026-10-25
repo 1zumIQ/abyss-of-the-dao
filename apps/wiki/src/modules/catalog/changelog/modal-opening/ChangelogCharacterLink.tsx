@@ -3,9 +3,9 @@
 import type { ComponentProps, MouseEvent } from 'react';
 import { publicWikiRoute } from '@/platform/navigation/public-route';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
-import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
+import type { WikiPortraitSource } from '@daoyuan/catalog-data/domain/character';
 import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';
-import { decodedImageHandoffFrom } from '@/modules/catalog/character/contracts';
+import { decodedImageHandoffFrom } from '@daoyuan/catalog-data/domain/character';
 import { resolveChangelogModalRoute } from './changelog-route-resolver';
 
 type ChangelogCharacterLinkProps = Omit<

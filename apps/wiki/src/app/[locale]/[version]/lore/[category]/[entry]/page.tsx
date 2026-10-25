@@ -6,12 +6,6 @@ import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 import { normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
 import { LoreEntryPage } from '@/app/composition/lore/LoreEntryPage';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/content/lore/routes';
-import { getCharacterNavigationEntries } from '@/modules/catalog/character/query';
-import {
-  getAllLoreEntryRouteParams,
-  getLoreEntryData,
-  findLoreSummary,
-} from '@/modules/catalog/lore/query';
 import {
   absoluteAgentUrl,
 } from '@/modules/catalog/publishing/server/agent-markdown-paths';
@@ -19,6 +13,7 @@ import {
   loreMarkdownPath,
 } from '@daoyuan/publishing/paths';
 import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
+import { wikiCatalog } from '@/platform/catalog';
 
 type LoreEntryPageParams = {
   version: string;
@@ -31,7 +26,7 @@ export const dynamic = 'force-static';
 export const revalidate = false;
 
 export async function generateStaticParams() {
-  return getAllLoreEntryRouteParams();
+  return wikiCatalog.getAllLoreEntryRouteParams();
 }
 
 export async function generateMetadata({ params }: { params: Promise<LoreEntryPageParams & { locale: string }> }): Promise<Metadata> {
@@ -40,7 +35,7 @@ export async function generateMetadata({ params }: { params: Promise<LoreEntryPa
   const version = normalizeVersionKey(rawVersion);
   if (!locale || !version) return {};
 
-  const data = await getLoreEntryData(version, rawCategory, rawEntry);
+  const data = await wikiCatalog.getLoreEntryData(version, rawCategory, rawEntry);
   if (!data) return {};
 
   const url = loreEntryPath(version, data.entry);
@@ -52,7 +47,7 @@ export async function generateMetadata({ params }: { params: Promise<LoreEntryPa
       },
     }
     : { canonical: url };
-  const description = await findLoreSummary(version, data.entry)
+  const description = await wikiCatalog.findLoreSummary(version, data.entry)
     ?? translate(messages, locale, 'loreEntryDescription', { p0: VERSION_LABELS[version], p1: data.entry.title, p2: data.entry.category });
 
   return {
@@ -73,8 +68,8 @@ export default async function LoreEntryRoutePage({ params }: { params: Promise<L
   if (!version) notFound();
 
   const [data, characterLinks] = await Promise.all([
-    getLoreEntryData(version, rawCategory, rawEntry),
-    getCharacterNavigationEntries(version),
+    wikiCatalog.getLoreEntryData(version, rawCategory, rawEntry),
+    wikiCatalog.getCharacterNavigationEntries(version),
   ]);
   if (!data) notFound();
   if (!isCanonicalLoreCategory(rawCategory, data.category) || !isCanonicalLoreEntrySlug(rawEntry, data.entry)) {

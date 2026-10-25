@@ -4,7 +4,7 @@ import { screen } from '@testing-library/react';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import { GalleryClientProvider } from '@/modules/catalog/gallery/client/gallery-client-context';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
-import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
+import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import type { Locale } from '@daoyuan/i18n/core';

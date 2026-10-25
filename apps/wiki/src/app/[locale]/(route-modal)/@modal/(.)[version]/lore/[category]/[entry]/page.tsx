@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
-import { getAllLoreEntryRouteParams } from '@/modules/catalog/lore/query';
 import { ModalLoreRouteView } from '@/modules/catalog/modal/lore/ModalLoreRouteView';
 import { resolveModalLorePage } from '@/modules/catalog/modal/server';
+import { wikiCatalog } from '@/platform/catalog';
 
 type ModalLorePageParams = {
   version: string;
@@ -14,7 +14,7 @@ type ModalLorePageProps = {
 };
 
 export async function generateStaticParams() {
-  return getAllLoreEntryRouteParams();
+  return wikiCatalog.getAllLoreEntryRouteParams();
 }
 
 export default async function ModalLorePage({ params }: ModalLorePageProps) {

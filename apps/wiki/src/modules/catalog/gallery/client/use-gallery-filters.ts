@@ -33,7 +33,7 @@ import {
 import type { ModalInteractionVariant } from '@/modules/catalog/modal/client/ModalInteractionProvider';
 import { isRootModalSlotPath } from '@/modules/catalog/modal/routes';
 import { useGallerySearchIndex } from './use-gallery-search-index';
-import { rankCatalogSearchItems } from '@/modules/catalog/search/core/ranking';
+import { rankCatalogSearchItems } from '@daoyuan/catalog-data/search/ranking';
 
 type UseGalleryFiltersInput = {
   characters: GalleryCharacter[];

@@ -18,15 +18,14 @@ import { loreEntryPath } from '@daoyuan/content/lore/routes';
 import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import type { SearchHit } from '@daoyuan/search/ranking';
 
-import { getVersionDataset } from '@/modules/catalog/character/query';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
-import { getLoreIndexData } from '@/modules/catalog/lore/query';
 import {
   getServerWikiCatalogSearchProvider,
-} from '@/modules/catalog/search/server/provider';
+} from '@daoyuan/catalog-data/server/search';
 import {
   rankCatalogSearchItems,
-} from '@/modules/catalog/search/core/ranking';
+} from '@daoyuan/catalog-data/search/ranking';
+import { wikiCatalog, wikiCatalogSearchAssets } from '@/platform/catalog';
 
 type SearchCandidate = Readonly<{
   key: string;
@@ -109,11 +108,11 @@ async function searchCharacters(
   // This uses the pure character dataset owner and projects the same public
   // summary fields as Gallery. It deliberately does not import gallery-data,
   // whose optional featured row owns Applause/Redis composition.
-  const dataset = await getVersionDataset(input.version);
+  const dataset = await wikiCatalog.getVersionDataset(input.version);
   const candidates = dataset.characters.map((character) => (
     projectCharacterCandidate(input.version, character)
   ));
-  const provider = getServerWikiCatalogSearchProvider({
+  const provider = getServerWikiCatalogSearchProvider(wikiCatalogSearchAssets, {
     sourceVersion: input.version,
     generatedAt: dataset.generatedAt,
     scope: 'characters',
@@ -132,7 +131,7 @@ async function searchLore(
   input: AgentKnowledgeSearchInput,
   request?: Request,
 ): Promise<ScopeSearchResult> {
-  const index = await getLoreIndexData(input.version);
+  const index = await wikiCatalog.getLoreIndexData(input.version);
   const candidates: SearchCandidate[] = index.entries.map((entry) => ({
     key: `lore:${entry.id}`,
     result: {
@@ -144,7 +143,7 @@ async function searchLore(
       keys: [...entry.keys],
     },
   }));
-  const provider = getServerWikiCatalogSearchProvider({
+  const provider = getServerWikiCatalogSearchProvider(wikiCatalogSearchAssets, {
     sourceVersion: input.version,
     generatedAt: index.generatedAt,
     scope: 'lore',

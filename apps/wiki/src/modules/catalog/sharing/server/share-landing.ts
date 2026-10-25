@@ -14,15 +14,12 @@ import {
   type ShareLandingPayload,
 } from '@daoyuan/sharing/domain';
 import {
-  findDatasetCharacterByName,
-  getCharacterTermSummary,
-} from '@/modules/catalog/character/query';
-import {
   formatWikiTitle,
   WIKI_SITE_NAME,
 } from '@/modules/catalog/publishing/metadata';
 import type { ShareStore } from '@daoyuan/sharing/server';
 import { defaultShareStore } from './share-store';
+import { wikiCatalog } from '@/platform/catalog';
 
 export const SHARE_LANDING_EXPIRED_TOAST = "This share link has expired";
 const SHARE_EXPIRED_DESCRIPTION = `This share link has expired. Visit the ${WIKI_SITE_NAME} home page.`;
@@ -99,7 +96,7 @@ async function buildReadyResult({
     backgroundVersion: BACKGROUND_VERSION,
     modalClosePath: MODAL_CLOSE_PATH,
     title: titleForShare(character, shareLanding),
-    description: await getCharacterTermSummary(version, character),
+    description: await wikiCatalog.getCharacterTermSummary(version, character),
     ogImagePath: source === 'short' && shareId
       ? buildShortShareOgImagePath(shareId)
       : buildDirectShareOgImagePath(character.name, version, shareLanding),
@@ -155,7 +152,7 @@ export async function resolveShortShareLanding(
   const version = normalizeVersionKey(storedPayload.version ?? LEGACY_SHARE_VERSION_KEY);
   if (!version) return { kind: 'invalid', reason: 'invalid-payload' };
 
-  const character = await findDatasetCharacterByName(version, storedPayload.name);
+  const character = await wikiCatalog.findDatasetCharacterByName(version, storedPayload.name);
   if (!character) return { kind: 'invalid', reason: 'character-not-found' };
 
   const shareLanding = normalizeShareLandingPayload({
@@ -188,7 +185,7 @@ export async function resolveDirectShareLanding(searchParams: URLSearchParams): 
   const fragment = normalizeShareFragment(normalizeDirectShareText(searchParams.get('fragment')));
   const rev = fragment ? 2 : normalizeShareRev(searchParams.get('rev'));
   const portrait = searchParams.get('portrait');
-  const character = await findDatasetCharacterByName(version, name);
+  const character = await wikiCatalog.findDatasetCharacterByName(version, name);
   if (!character) return { kind: 'invalid', reason: 'character-not-found' };
 
   const shareLanding = normalizeShareLandingPayload({

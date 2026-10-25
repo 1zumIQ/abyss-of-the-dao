@@ -4,7 +4,7 @@ import type {
 } from '@daoyuan/content/character/domain';
 import type { ApplauseFeaturedTop } from '@daoyuan/applause/protocol';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
+import type { WikiPortraitSource } from '@daoyuan/catalog-data/domain/character';
 import {
   resolvePreferredPortraitVariant,
   type PortraitPreferences,
