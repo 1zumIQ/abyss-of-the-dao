@@ -10,7 +10,7 @@ import type { WorkshopActor } from '@/modules/identity/domain';
 import { submissionContentDataSchemaV2 } from '@daoyuan/domain/submission/content';
 
 import type { ContentDiffBaselinePort } from '@/modules/content-diff/server';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import type { CurrentDraftSource } from './current-draft-source';
 import { readDraftDiff } from './draft-diff';

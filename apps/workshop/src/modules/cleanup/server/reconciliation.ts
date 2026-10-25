@@ -6,7 +6,7 @@ import {
   projectWorkshopCleanupQueueFailure,
 } from '#workshop/provider/cleanup-queues';
 import { WORKSHOP_CLEANUP_TOPIC_OWNERS } from '@/modules/cleanup/domain';
-import { withWorkshopDb } from '@/platform/database/server/client';
+import { withWorkshopDb } from '@/platform/database';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {

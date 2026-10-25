@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { publicationFailureDataSchemaV1 } from '@daoyuan/publication/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   createWorkshopPGliteTestDatabase,
   withReplicaFixtureWrites,
   type WorkshopPGliteTestDatabase,
-} from '#test/pglite-database';
+} from '@daoyuan/database/testing/workshop/pglite';
 import {
   completeCleanupItemRowsRead,
   inRowCountedTransaction,

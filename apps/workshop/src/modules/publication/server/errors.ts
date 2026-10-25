@@ -10,7 +10,7 @@ import {
   WorkshopBlobProviderConfigurationError,
   WorkshopBlobRateLimitedError,
 } from '@/platform/blob/server';
-import { WorkshopDatabaseConfigurationError } from '@/platform/database/server';
+import { WorkshopDatabaseConfigurationError } from '@daoyuan/database/workshop/contract';
 
 import {
   PUBLICATION_WORKFLOW_RETRY_AFTER_MAX_MILLISECONDS,

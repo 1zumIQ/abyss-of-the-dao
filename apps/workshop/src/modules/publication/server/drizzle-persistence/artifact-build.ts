@@ -15,7 +15,7 @@ import {
   workshopReleasePublicationObjectLineage,
   workshopReleasePublicationObjects,
   workshopReleasePublications,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 
 import { decodePersistedPublicationBuild } from '../canonical';
 import type {

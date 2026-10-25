@@ -271,7 +271,7 @@ remain authoritative until code and tooling move together.
 | Workshop `modules/access`, `identity`, `moderation`, `administration` | Workshop Governance, consuming other capabilities' operations for management actions. |
 | Workshop `modules/client-data`, feature `shell` | Generic scoped cache/transport/auth integration and feature-independent shell views to Workshop Client; capability query keys, invalidations, clients and hooks to their feature owners. Neutral controls to UI, Auth mechanisms to Auth, notification UI to Notifications. App layouts supply feature children/actions/accessories. |
 | Workshop `modules/cleanup` | Asset and Publication cleanup owners; genuinely shared outbox/transaction mechanisms in Database. App Cron/Queue entrypoints connect the operations. |
-| Workshop `platform/database` | Database. Credential lookup and selected runtime connection binding remain App delivery. |
+| Workshop `platform/database` | Database. Complete: schema, migration history, contract, executor/transaction mechanisms and lineage tooling are in `@daoyuan/database`; credential lookup, the selected runtime connection binding and credentialed operator commands remain App delivery. |
 | Wiki `modules/catalog` | Catalog Browser for browsing/preferences/client data; Applause, Sharing and Publishing for those complete features; Content/Data for models and generation. |
 | Wiki `modules/auth`; Wiki/Workshop `modules/notifications` | Auth and Notifications respectively, including server implementation and persistence. |
 | Wiki `community-monitoring`; Workshop `modules/monitoring` | Capability-owned readiness queries and telemetry mechanisms in Monitoring; App endpoint binds configured probes without business classification. |

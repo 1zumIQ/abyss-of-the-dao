@@ -18,8 +18,8 @@ import {
   type ParsedAuthoringDraftSliceV1,
 } from '@daoyuan/domain/mod-content/draft-slices';
 import { entryIdSchema, sha256Schema } from '@daoyuan/domain/mod-content/primitives';
-import { workshopAuthoringDrafts as drafts, workshopAuthoringDraftSlices as slices } from '@/platform/database/schema/authoring';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
+import { workshopAuthoringDrafts as drafts, workshopAuthoringDraftSlices as slices } from '@daoyuan/database/workshop/schema';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { AuthoringDraftSliceIntegrityError, decodeAuthoringDraftSliceFromStorage } from './draft-slice-storage';
 

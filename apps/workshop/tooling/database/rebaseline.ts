@@ -15,24 +15,24 @@ import { prepareWorkshopRegistryDeploymentHook } from '../deployment/registry-me
 import {
   createWorkshopCatalogManifest,
   normalizeWorkshopCatalogRuntimeOwnership,
-} from '../testing/database-catalog';
+} from '@daoyuan/database/tooling/workshop/database-catalog';
 import {
   workshopDatabaseCatalogManifestSha256,
   workshopDatabaseRuntimeCatalogManifestSha256,
-} from './deployment-compatibility';
+} from '@daoyuan/database/tooling/workshop/deployment-compatibility';
 import {
   freezeWorkshopMigrationLineage,
   verifyPGliteCurrentLineage,
-} from './current-lineage-verifier';
+} from '@daoyuan/database/tooling/workshop/current-lineage-verifier';
 import { loadWorkshopMigrationConnection } from './drizzle-config';
-import { readWorkshopMigrationPlan } from './migration-contract';
+import { readWorkshopMigrationPlan } from '@daoyuan/database/tooling/workshop/migration-contract';
 import {
   fingerprintRecordedMigrationJournal,
   workshopTargetIdentitySchema,
   workshopTargetIdentitySql,
   type FullRecordedMigrationJournalRow,
-} from './migration-plumbing';
-import { withPostgresPoolClient } from './postgres-pool-session';
+} from '@daoyuan/database/tooling/workshop/migration-plumbing';
+import { withPostgresPoolClient } from '@daoyuan/database/tooling/workshop/postgres-pool-session';
 import {
   readWorkshopRebaselineCloudflareContract,
   readWorkshopRebaselineCloudflareEvidence,

@@ -36,7 +36,7 @@ import {
   WORKSHOP_VALIDATION_RETENTION_DAYS,
   WORKSHOP_VALIDATION_RETENTION_TARGET_BYTES_PER_PROFILE,
   WORKSHOP_VALIDATION_RETENTION_TARGET_SNAPSHOTS_PER_PROFILE,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import {
   and,
   asc,

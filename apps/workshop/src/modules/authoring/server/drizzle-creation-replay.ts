@@ -2,14 +2,14 @@ import 'server-only';
 
 import { and, eq, sql } from 'drizzle-orm';
 
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopAuthoringDrafts,
   workshopPackageCreationIntents,
   workshopPackageReleases,
   workshopPackages,
   workshopPackageVersionWorkflows,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 
 type WorkshopCreationReplay =
   | Readonly<{

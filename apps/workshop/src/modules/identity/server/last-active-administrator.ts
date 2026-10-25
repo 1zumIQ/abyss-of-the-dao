@@ -3,7 +3,7 @@ import 'server-only';
 import {
   workshopPublisherProfiles,
   workshopRoleGrants,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import type { WorkshopDatabaseTransaction } from './drizzle-profile-persistence';

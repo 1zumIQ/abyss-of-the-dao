@@ -13,14 +13,14 @@ import {
 import {
   workshopAuthoringDrafts,
   workshopPackageVersionWorkflows,
-} from '@/platform/database/schema/authoring';
+} from '@daoyuan/database/workshop/schema';
 import {
   workshopPackages,
-} from '@/platform/database/schema/packages';
+} from '@daoyuan/database/workshop/schema';
 import {
   workshopValidationRuns,
   workshopValidationSnapshots,
-} from '@/platform/database/schema/validation';
+} from '@daoyuan/database/workshop/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 
 import {

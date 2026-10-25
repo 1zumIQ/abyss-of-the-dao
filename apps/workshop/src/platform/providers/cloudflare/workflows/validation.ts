@@ -21,7 +21,7 @@ import {
 } from '@/modules/validation/workflow/operations';
 import {
   WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import {
   registerWorkshopObservability,
   workshopCloudflareWorkflowSentryOptions,

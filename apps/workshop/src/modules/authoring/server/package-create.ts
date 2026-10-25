@@ -15,7 +15,7 @@ import {
   requireWorkshopCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { v7 as uuidV7 } from 'uuid';
 
 import { persistWorkshopPackageDraft } from './drizzle-package-create';

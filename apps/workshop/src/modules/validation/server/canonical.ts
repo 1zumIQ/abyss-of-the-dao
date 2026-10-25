@@ -28,7 +28,7 @@ import {
   type ValidationSnapshotRelationalLineage,
 } from '@/modules/validation/domain';
 import { canonicalJsonIdentity } from '@/platform/canonical-hash';
-import { workshopValidationSnapshots } from '@/platform/database/schema/validation';
+import { workshopValidationSnapshots } from '@daoyuan/database/workshop/schema';
 
 import { deepFreeze } from './deep-freeze';
 

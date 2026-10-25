@@ -6,8 +6,8 @@ import {
   publicationCleanupMessageCodec,
   type WorkshopCleanupOutboxTopic,
 } from '@/modules/cleanup/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
-import { workshopCleanupOutbox } from '@/platform/database/schema';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { workshopCleanupOutbox } from '@daoyuan/database/workshop/schema';
 import { and, asc, eq } from 'drizzle-orm';
 
 export type { WorkshopCleanupOutboxTopic };

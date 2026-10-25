@@ -10,12 +10,12 @@ import {
   workshopPackages,
   workshopPackageVersionWorkflows,
   workshopUnpublishedQuotaAllocations,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
-} from '#test/pglite-database';
-import { readWorkshopMigrationPlan } from '../../../../tooling/database/migration-contract';
+} from '@daoyuan/database/testing/workshop/pglite';
+import { readWorkshopMigrationPlan } from '@daoyuan/database/tooling/workshop/migration-contract';
 import { createStaticWorkshopValidationCatalogPort } from '#test/validation-catalog';
 
 import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';

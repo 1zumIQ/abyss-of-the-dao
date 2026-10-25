@@ -6,13 +6,13 @@ import { Pool, type PoolConfig } from 'pg';
 import { z } from 'zod';
 
 import { resolveWorkshopDeploymentEnvironment } from '#workshop/provider/runtime-environment';
-import * as schema from '@/platform/database/schema';
+import * as schema from '@daoyuan/database/workshop/schema';
 import {
   WorkshopDatabaseConfigurationError,
   type WorkshopDatabaseEnvironment,
   type WorkshopDatabaseSession,
   type WorkshopDatabaseSessionFactory,
-} from '@/platform/database/contract';
+} from '@daoyuan/database/workshop/contract';
 
 /**
  * Node-hosted Workshop tooling (operator CLIs and profilers) cannot use the

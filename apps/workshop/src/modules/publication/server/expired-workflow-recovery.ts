@@ -2,18 +2,15 @@ import 'server-only';
 
 import { and, asc, eq, exists, lte, sql } from 'drizzle-orm';
 
-import {
-  withWorkshopDb,
-  type WorkshopDatabaseExecutor,
-  type WorkshopDatabaseTransaction,
-} from '@/platform/database/server/client';
-import { runWorkshopTransaction } from '@/platform/database/server/transaction';
+import { withWorkshopDb } from '@/platform/database';
+import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { runWorkshopTransaction } from '@daoyuan/database/workshop/server';
 import {
   WORKSHOP_PUBLICATION_MAX_RECOVERY_RESTARTS,
   workshopPublicationAttempts,
   workshopRegistryPublicationRequests,
   workshopReleasePublications,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 
 const RECOVERY_COOLDOWN_MINUTES = 5;
 

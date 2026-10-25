@@ -4,13 +4,13 @@ import {
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WorkshopImageError,
 } from '@daoyuan/domain/assets';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { scheduleAssetGcCleanup } from '@/modules/cleanup/server/outbox';
 import {
   workshopDraftPrivateImageReferences,
   workshopImageUploadIntents,
   workshopPrivateImageObjects,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import { and, eq, sql } from 'drizzle-orm';
 
 import type { WorkshopImageDraftUpdatePort } from './draft-update-port';

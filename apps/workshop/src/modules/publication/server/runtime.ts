@@ -3,10 +3,8 @@ import 'server-only';
 import {
   createWorkshopBlobPlatform,
 } from '#workshop/provider/blob';
-import {
-  withWorkshopDb,
-  type WorkshopDatabaseTransaction,
-} from '@/platform/database/server/client';
+import { withWorkshopDb } from '@/platform/database';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type {
   WorkshopPublicationWorkflowStepService,
 } from '@daoyuan/publication/domain';

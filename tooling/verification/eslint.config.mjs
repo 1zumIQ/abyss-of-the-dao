@@ -15,6 +15,10 @@ const boundaryScope = await loadScopedModuleBoundaryConfig(process.cwd(), projec
 const typeCheckedFiles = [
   'apps/*/src/**/*.{ts,tsx,mts,cts}',
   'apps/*/tooling/**/*.{ts,tsx,mts,cts}',
+
+  'packages/*/tooling/**/*.{ts,tsx,mts,cts}',
+
+  'packages/*/testing/**/*.{ts,tsx,mts,cts}',
   'packages/*/src/**/*.{ts,tsx,mts,cts}',
   'packages/data/generated/**/*.{ts,mts,cts}',
   'tooling/verification/**/*.{ts,mts,cts}',
@@ -46,6 +50,10 @@ export default [
     files: [
       'apps/*/src/**/*.{js,jsx,mjs,ts,tsx,mts,cts}',
       'apps/*/tooling/**/*.{js,jsx,mjs,ts,tsx,mts,cts}',
+
+      'packages/*/tooling/**/*.{js,jsx,mjs,ts,tsx,mts,cts}',
+
+      'packages/*/testing/**/*.{js,jsx,mjs,ts,tsx,mts,cts}',
       'packages/*/src/**/*.{js,jsx,mjs,ts,tsx,mts,cts}',
       'packages/*/generated/**/*.{js,mjs,ts,mts,cts}',
       'tooling/*/**/*.{js,mjs,ts,mts,cts}',

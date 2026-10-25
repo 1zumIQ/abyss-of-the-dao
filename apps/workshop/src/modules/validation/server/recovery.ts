@@ -7,12 +7,9 @@ import {
   WORKSHOP_VALIDATION_MAX_RECOVERY_RESTARTS,
   WORKSHOP_VALIDATION_RECOVERY_BATCH_SIZE,
   WORKSHOP_VALIDATION_RECOVERY_COOLDOWN_SECONDS,
-} from '@/platform/database/schema';
-import {
-  withWorkshopDb,
-  type WorkshopDatabaseExecutor,
-  type WorkshopDatabaseTransaction,
-} from '@/platform/database/server/client';
+} from '@daoyuan/database/workshop/schema';
+import { withWorkshopDb } from '@/platform/database';
+import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { createWorkshopValidationExecutionService } from './execution-runtime';
 import type {

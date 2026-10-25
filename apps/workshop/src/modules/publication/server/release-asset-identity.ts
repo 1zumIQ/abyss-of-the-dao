@@ -13,12 +13,12 @@ import {
   publicationPublicStoreIdentitySchema,
   publicStoreIdentityForEnvironment,
 } from '@daoyuan/publication/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPackageReleaseAssetLineage,
   workshopPackageReleases,
   workshopReleasePublications,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import { buildReleaseImageBlobPathname } from '@/platform/blob';
 import { and, eq } from 'drizzle-orm';
 

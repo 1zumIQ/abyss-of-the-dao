@@ -7,7 +7,7 @@ import {
   type TrustedCatalogSnapshotDataV1,
 } from '@daoyuan/domain/resolution';
 
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import type { CurrentDraftSource } from './current-draft-source';
 import {

@@ -34,8 +34,8 @@ import {
 import {
   workshopDatabaseCatalogManifestSha256,
   workshopDatabaseRuntimeCatalogManifestSha256,
-} from './deployment-compatibility';
-import { withPostgresPoolClient } from './postgres-pool-session';
+} from '@daoyuan/database/tooling/workshop/deployment-compatibility';
+import { withPostgresPoolClient } from '@daoyuan/database/tooling/workshop/postgres-pool-session';
 import {
   projectWorkshopRebaselineError,
   throwWorkshopRebaselineOperationError,
@@ -45,15 +45,15 @@ import {
 } from './rebaseline-errors';
 import {
   readWorkshopMigrationPlan,
-} from './migration-contract';
+} from '@daoyuan/database/tooling/workshop/migration-contract';
 import {
   workshopMigrationJournalSql,
   type FullRecordedMigrationJournalRow,
-} from './migration-plumbing';
+} from '@daoyuan/database/tooling/workshop/migration-plumbing';
 import {
   runWorkshopMigrations,
   type WorkshopMigrationSession,
-} from './safe-migration-runner';
+} from '@daoyuan/database/tooling/workshop/safe-migration-runner';
 import { runWorkshopRegistryPublicationWindow } from './rebaseline-registry-publication';
 import {
   withWorkshopRebaselineRollback,

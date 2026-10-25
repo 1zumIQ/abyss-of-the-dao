@@ -2,14 +2,14 @@ import 'server-only';
 
 import { hasWorkshopCapability } from '@/modules/identity/domain/authorization';
 import type { WorkshopActor } from '@/modules/identity/domain/contracts';
-import { workshopPackageVersionWorkflows } from '@/platform/database/schema/authoring';
-import { workshopPackages } from '@/platform/database/schema/packages';
+import { workshopPackageVersionWorkflows } from '@daoyuan/database/workshop/schema';
+import { workshopPackages } from '@daoyuan/database/workshop/schema';
 import {
   workshopPackageReleaseAuthoringSnapshots,
   workshopPackageReleases,
-} from '@/platform/database/schema/publication';
-import { workshopSubmissions } from '@/platform/database/schema/validation';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+} from '@daoyuan/database/workshop/schema';
+import { workshopSubmissions } from '@daoyuan/database/workshop/schema';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { eq, sql, type SQL } from 'drizzle-orm';
 
 export function authoringPackageAccessCondition(actor: WorkshopActor): SQL {

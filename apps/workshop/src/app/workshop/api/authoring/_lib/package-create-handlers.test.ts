@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';

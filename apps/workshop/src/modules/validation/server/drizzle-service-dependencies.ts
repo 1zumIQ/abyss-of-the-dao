@@ -3,14 +3,9 @@ import 'server-only';
 import {
   packageReleaseAuthoringSnapshotCodec,
 } from '@daoyuan/domain/submission/published-authoring-snapshot';
-import {
-  resolveWorkshopRuntimeDatabaseConfig,
-} from '@/platform/database/server/runtime-config';
-import {
-  withWorkshopDb,
-  type WorkshopDatabaseExecutor,
-  type WorkshopDatabaseTransaction,
-} from '@/platform/database/server/client';
+import { resolveWorkshopRuntimeDatabaseConfig } from '@/platform/database';
+import { withWorkshopDb } from '@/platform/database';
+import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { createDrizzleWorkshopValidationCatalogPort } from './drizzle-catalog';
 import { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';

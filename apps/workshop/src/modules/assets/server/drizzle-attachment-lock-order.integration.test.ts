@@ -10,13 +10,13 @@ import {
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
 } from '@daoyuan/domain/assets';
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
-import * as workshopSchema from '@/platform/database/schema';
-import type { WorkshopDatabase } from '@/platform/database/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import * as workshopSchema from '@daoyuan/database/workshop/schema';
+import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
-} from '#test/pglite-database';
+} from '@daoyuan/database/testing/workshop/pglite';
 
 import {
   createDrizzleWorkshopImageAttachmentPersistence,

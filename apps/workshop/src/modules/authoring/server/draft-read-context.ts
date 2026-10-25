@@ -12,11 +12,11 @@ import type { WorkshopActor } from '@/modules/identity/domain/contracts';
 import {
   workshopAuthoringDrafts,
   workshopPackageVersionWorkflows,
-} from '@/platform/database/schema/authoring';
-import { workshopPackages } from '@/platform/database/schema/packages';
-import { workshopPackageReleases } from '@/platform/database/schema/publication';
-import { workshopSubmissionLineage } from '@/platform/database/schema/projections';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+} from '@daoyuan/database/workshop/schema';
+import { workshopPackages } from '@daoyuan/database/workshop/schema';
+import { workshopPackageReleases } from '@daoyuan/database/workshop/schema';
+import { workshopSubmissionLineage } from '@daoyuan/database/workshop/schema';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import {
   assertWorkshopBrowserJsonSize,

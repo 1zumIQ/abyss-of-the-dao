@@ -47,7 +47,7 @@ import {
   workshopSubmissions,
   workshopUnpublishedPrivateImageAllocations,
   workshopUnpublishedQuotaAllocations,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   and,

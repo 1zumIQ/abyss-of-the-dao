@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { withWorkshopDb } from '@/platform/database/server';
+import { withWorkshopDb } from '@/platform/database';
 
 import {
   createDrizzleProfilePersistence,

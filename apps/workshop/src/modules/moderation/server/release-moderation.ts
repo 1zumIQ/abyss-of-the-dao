@@ -11,9 +11,7 @@ import {
 import {
   createWorkshopRegistryAvailabilityGovernanceProducer,
 } from '@/modules/registry/server/governance';
-import type {
-  WorkshopDatabaseTransaction,
-} from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {
   createDrizzleWorkshopPackageReleaseModerationPersistence,

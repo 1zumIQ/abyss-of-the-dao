@@ -28,15 +28,13 @@ import {
   type WorkshopBlobRead,
   type WorkshopRegistryReadinessBlobPort,
 } from '@/platform/blob';
-import type {
-  WorkshopDatabaseTransaction,
-} from '@/platform/database/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   readWorkshopTestExpectedMigrationJournal,
   type WorkshopPGliteTestDatabase,
-} from '#test/pglite-database';
+} from '@daoyuan/database/testing/workshop/pglite';
 
 import {
   createDrizzleRegistryPublicationPersistence,

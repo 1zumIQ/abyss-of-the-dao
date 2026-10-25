@@ -3,9 +3,9 @@ import { drizzle } from 'drizzle-orm/pglite';
 import { expect } from 'vitest';
 
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
-import type { WorkshopDatabase } from '@/platform/database/server';
-import * as workshopSchema from '@/platform/database/schema';
-import type { WorkshopPGliteTestDatabase } from '../database/local-pglite';
+import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
+import * as workshopSchema from '@daoyuan/database/workshop/schema';
+import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 export type QueryLogEntry = Readonly<{ query: string; params: readonly unknown[] }>;
 

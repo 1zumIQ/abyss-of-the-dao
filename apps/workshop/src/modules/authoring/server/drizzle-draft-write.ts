@@ -38,22 +38,22 @@ import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
 } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopAuthoringDrafts,
   workshopPackageVersionWorkflows,
-} from '@/platform/database/schema/authoring';
+} from '@daoyuan/database/workshop/schema';
 import {
   workshopPackageAssetIdentities,
   workshopPackageEntryIdentities,
   workshopPackages,
-} from '@/platform/database/schema/packages';
+} from '@daoyuan/database/workshop/schema';
 import {
   workshopProfileUsage,
-} from '@/platform/database/schema/profiles';
+} from '@daoyuan/database/workshop/schema';
 import {
   workshopUnpublishedQuotaAllocations,
-} from '@/platform/database/schema/quota';
+} from '@daoyuan/database/workshop/schema';
 import {
   and,
   asc,

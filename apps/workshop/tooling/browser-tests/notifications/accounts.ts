@@ -11,7 +11,7 @@ import { v7 as uuidv7 } from 'uuid';
 
 import { readWorkshopIdentityKeyConfig, deriveDiscordSubjectKeyCandidates, derivePublisherId } from '@/modules/identity/server';
 import { WORKSHOP_PUBLISHER_STATUS_AUDIT_EVENT_TYPE, workshopPublisherAdministrationAuditCodec } from '@/modules/identity/domain';
-import { workshopProfileUsage, workshopPublisherProfiles, workshopRoleGrants, workshopSecurityAuditEvents } from '@/platform/database/schema/profiles';
+import { workshopProfileUsage, workshopPublisherProfiles, workshopRoleGrants, workshopSecurityAuditEvents } from '@daoyuan/database/workshop/schema';
 
 export type NotificationTestAccount = Readonly<{
   subject: string;

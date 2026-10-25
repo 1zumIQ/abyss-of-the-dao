@@ -1,11 +1,7 @@
 import 'server-only';
 
-import {
-  createWorkshopDatabaseExecutor,
-  withWorkshopDb,
-  type WorkshopDatabaseExecutor,
-  type WorkshopDatabaseTransaction,
-} from '@/platform/database/server/client';
+import { createWorkshopRuntimeDatabaseExecutor, withWorkshopDb } from '@/platform/database';
+import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
@@ -34,6 +30,6 @@ export function createWorkshopValidationWorkflowExecutionService(
 ): WorkshopValidationService<WorkshopDatabaseTransaction> {
   return createWorkshopValidationExecutionService(
     environment,
-    createWorkshopDatabaseExecutor(),
+    createWorkshopRuntimeDatabaseExecutor(),
   );
 }

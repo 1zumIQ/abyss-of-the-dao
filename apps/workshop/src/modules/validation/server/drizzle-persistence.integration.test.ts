@@ -35,11 +35,11 @@ import {
   workshopSubmissions,
   workshopUnpublishedQuotaAllocations,
   workshopValidationRuns,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
-} from '#test/pglite-database';
+} from '@daoyuan/database/testing/workshop/pglite';
 import {
   expectValidationSnapshotEnvelopesAreProjected,
   inLoggedTransaction,

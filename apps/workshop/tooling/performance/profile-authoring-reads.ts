@@ -28,17 +28,17 @@ import type { AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
 import { readMaterializedAuthoringDraft } from '@/modules/content/server/drizzle-draft-slices';
 import { encodeAuthoringDraftForStorage } from '@/modules/content/server/draft-storage';
 import type { WorkshopActor } from '@/modules/identity/domain/contracts';
-import * as workshopSchema from '@/platform/database/schema';
+import * as workshopSchema from '@daoyuan/database/workshop/schema';
 import type {
   WorkshopDatabase,
   WorkshopDatabaseTransaction,
-} from '@/platform/database/contract';
+} from '@daoyuan/database/workshop/contract';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { PGlite } from '@electric-sql/pglite';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';
 
-import { createWorkshopPGliteTestDatabase } from '../database/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 // Synthetic local data only. Run separately from builds, tests, and other
 // benchmarks. The optional data-dir file lets baseline/current processes reuse

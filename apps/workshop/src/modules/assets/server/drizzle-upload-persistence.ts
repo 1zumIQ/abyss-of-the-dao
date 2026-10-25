@@ -3,12 +3,12 @@ import 'server-only';
 import {
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
 } from '@daoyuan/domain/assets';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { scheduleAssetExpiryCleanup } from '@/modules/cleanup/server/outbox';
 import {
   workshopImageUploadIntents,
   workshopProfileUsage,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import { and, eq } from 'drizzle-orm';
 
 import {

@@ -3,8 +3,8 @@ import 'server-only';
 import { asc } from 'drizzle-orm';
 
 import type { PublishedSigningKeyIdReader } from '@/modules/registry/server/published-key-preflight';
-import { workshopPackageReleases } from '@/platform/database/schema';
-import { withWorkshopDb } from '@/platform/database/server';
+import { workshopPackageReleases } from '@daoyuan/database/workshop/schema';
+import { withWorkshopDb } from '@/platform/database';
 
 /**
  * Creates a public-only, request-scoped Registry reader. Constructing the

@@ -81,7 +81,7 @@ import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
-} from '#test/pglite-database';
+} from '@daoyuan/database/testing/workshop/pglite';
 import {
   completeCleanupItemRowsRead,
   inLoggedTransaction,
@@ -118,8 +118,8 @@ import {
 } from './expired-workflow-recovery';
 import { createWorkshopPublicationStepService } from './service';
 import { classifyPublicationFailure } from './errors';
-import type { WorkshopDatabase } from '@/platform/database/contract';
-import * as databaseSchema from '@/platform/database/schema';
+import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
+import * as databaseSchema from '@daoyuan/database/workshop/schema';
 
 const ids = {
   profile: '019b1022-8a8e-7a86-96e8-3d458ac38101',

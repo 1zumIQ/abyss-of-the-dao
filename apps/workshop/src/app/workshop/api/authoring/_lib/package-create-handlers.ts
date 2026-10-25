@@ -12,9 +12,9 @@ import {
   runCommittedWorkshopMutation,
   type WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { findPostgresError } from '@/platform/database/server/postgres-errors';
+import { findPostgresError } from '@daoyuan/database/workshop/server';
 import { transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 

@@ -8,7 +8,7 @@ import {
   createWorkshopReadOnlyRequestIdentity,
   type WorkshopReadOnlyRequestIdentity,
 } from './read-only-identity';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 /**
  * Read-only App Router identity. It resolves an existing actor in a read-only

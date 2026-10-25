@@ -1,11 +1,11 @@
 import 'server-only';
 
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopImageUploadIntents,
   workshopPrivateImageObjects,
   workshopProfileUsage,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import {
   and,
   eq,

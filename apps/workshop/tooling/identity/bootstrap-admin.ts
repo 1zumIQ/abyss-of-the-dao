@@ -13,10 +13,8 @@ import {
   createDrizzleAdminBootstrapPersistence,
   createWorkshopAdminBootstrapService,
 } from '@/modules/identity/server';
-import {
-  withWorkshopDb,
-  type WorkshopDatabaseExecutor,
-} from '@/platform/database/server';
+import { withWorkshopDb } from '@/platform/database';
+import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 import { z } from 'zod';
 
 const { loadEnvConfig } = createRequire(import.meta.url)('@next/env') as typeof NextEnv;

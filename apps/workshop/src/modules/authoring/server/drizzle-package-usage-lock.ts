@@ -4,7 +4,7 @@ import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   workshopPrivateImageObjects,
   workshopProfileUsage,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import { asc, eq, inArray } from 'drizzle-orm';
 
 type LockedWorkshopPackageUsage = Readonly<{

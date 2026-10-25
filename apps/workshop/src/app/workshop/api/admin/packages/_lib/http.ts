@@ -32,7 +32,7 @@ import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 const workshopModerationPublicHttpErrorCodeSchema = z.union([
   workshopApiTransportErrorCodeSchema,

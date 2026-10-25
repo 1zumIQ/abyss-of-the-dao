@@ -37,6 +37,7 @@ const rootPackage = readJson<PackageJson>('package.json');
 const dataPackage = readJson<PackageJson>('packages/data/package.json');
 const cardDataPackage = readJson<PackageJson>('packages/card-data/package.json');
 const workshopPackage = readJson<PackageJson>('apps/workshop/package.json');
+const databasePackage = readJson<PackageJson>('packages/database/package.json');
 const previewerPackage = readJson<PackageJson>('packages/previewer/package.json');
 const scriptsPackage = readJson<PackageJson>('apps/scripts/package.json');
 const e2ePackage = readJson<PackageJson>('e2e/package.json');
@@ -261,10 +262,10 @@ describe('monorepo operational safety', () => {
   });
 
   it('keeps database migration commands explicit and forward-only', () => {
-    const commands = scriptValues(workshopPackage).join('\n');
+    const commands = [workshopPackage, databasePackage].flatMap(scriptValues).join('\n');
 
     expect(commands).not.toMatch(/drizzle-kit (?:migrate|push)/u);
-    expect(workshopPackage.scripts).toHaveProperty('db:check');
+    expect(databasePackage.scripts).toHaveProperty('db:check');
     expect(workshopPackage.scripts?.['db:migrate:preview']).toMatch(
       /\bpreview$/u,
     );

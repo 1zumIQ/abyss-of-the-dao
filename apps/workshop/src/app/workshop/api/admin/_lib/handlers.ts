@@ -28,7 +28,7 @@ import {
   createWorkshopPublisherAdministrationService,
   type WorkshopPublisherAdministrationService,
 } from '@/modules/identity/server/publisher-administration/service';
-import { withWorkshopDb } from '@/platform/database/server/client';
+import { withWorkshopDb } from '@/platform/database';
 import { publisherIdSchema } from '@daoyuan/domain/mod-content';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import {

@@ -22,7 +22,7 @@ import {
   workshopPublisherProfiles,
   workshopRoleGrants,
   workshopSecurityAuditEvents,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import {
   and,
   asc,

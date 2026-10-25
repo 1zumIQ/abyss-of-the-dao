@@ -9,9 +9,7 @@ import {
   workshopPackageGovernanceReadModelSchemaV1,
   type WorkshopPackageGovernanceReadModelV1,
 } from '@/modules/moderation/domain';
-import type {
-  WorkshopDatabaseTransaction,
-} from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { createDrizzleWorkshopPackageGovernancePersistence } from './drizzle-governance-persistence';
 import type { WorkshopPackageGovernancePersistence } from './persistence';

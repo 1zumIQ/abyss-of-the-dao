@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createWorkshopPGliteTestDatabase, withReplicaFixtureWrites, type WorkshopPGliteTestDatabase } from '#test/pglite-database';
+import { createWorkshopPGliteTestDatabase, withReplicaFixtureWrites, type WorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 import { inLoggedTransaction, type QueryLogEntry } from '#test/query-log';
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
 import type { AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
-import { workshopAuthoringDrafts } from '@/platform/database/schema/authoring';
+import { workshopAuthoringDrafts } from '@daoyuan/database/workshop/schema';
 import { eq } from 'drizzle-orm';
 import { createHash } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';

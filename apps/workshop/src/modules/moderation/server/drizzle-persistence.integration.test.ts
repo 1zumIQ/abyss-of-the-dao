@@ -20,7 +20,7 @@ import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
-} from '#test/pglite-database';
+} from '@daoyuan/database/testing/workshop/pglite';
 
 import { createDrizzleWorkshopModerationPersistence } from './drizzle-persistence';
 import { listWorkshopPublishedPackages } from './package-governance';

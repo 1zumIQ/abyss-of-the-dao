@@ -3,9 +3,7 @@ import 'server-only';
 import type {
   WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
-import type {
-  WorkshopDatabaseTransaction,
-} from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   getWorkshopWorkflowDispatchService,
 } from '@/platform/workflow-dispatch/runtime';

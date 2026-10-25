@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  WorkshopDatabaseConfigurationError,
-} from '@/platform/database/server';
+import { WorkshopDatabaseConfigurationError } from '@daoyuan/database/workshop/contract';
 
 import {
   createWorkshopRegistryAvailabilityGovernanceProducer,

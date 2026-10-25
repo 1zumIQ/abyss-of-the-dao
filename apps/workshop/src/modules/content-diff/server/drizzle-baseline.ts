@@ -8,7 +8,7 @@ import { canonicalJsonSha256 } from '@/platform/canonical-hash';
 import {
   workshopPackageReleaseAuthoringSnapshots,
   workshopPackageReleaseLineage,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import { and, eq } from 'drizzle-orm';
 
 import type { ContentDiffBaselinePort } from './persistence';
