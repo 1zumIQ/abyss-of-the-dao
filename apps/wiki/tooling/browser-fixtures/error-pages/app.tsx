@@ -20,7 +20,7 @@ import { LoreSearchResultsPage } from '@/app/composition/lore/LoreDirectoryPages
 import { GalleryResultsState } from '@/modules/catalog/gallery/ui/StateViews';
 import { ModalCharacterRouteView } from '@/modules/catalog/modal/character/ModalCharacterRouteView';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client/ModalInteractionProvider';
-import { WikiCatalogDataError } from '@/modules/catalog/client-data/client';
+import { WikiCatalogDataError } from '@daoyuan/catalog-data/client';
 import { publicWikiRoute } from '@/platform/navigation/public-route';
 import { cases, type WikiErrorCaseId } from './cases';
 

@@ -1,13 +1,12 @@
 import 'server-only';
 
 import type { CharacterLinkEntry } from '@daoyuan/content/character/domain';
-import { getAllKnownCharacterLinks } from '@/modules/catalog/character/query';
 import type {
   LoreIndexEntry,
   LoreRecord,
 } from '@daoyuan/content/lore/domain';
-import { getLoreEntryData } from '@/modules/catalog/lore/query';
 import type { VersionKey } from '@daoyuan/content/versioning';
+import { wikiCatalog } from '@/platform/catalog';
 
 export type ModalLoreRouteData = {
   version: VersionKey;
@@ -21,9 +20,9 @@ export async function getModalLoreRouteData(
   rawCategory: string,
   rawEntry: string,
 ): Promise<ModalLoreRouteData | null> {
-  const loreData = await getLoreEntryData(versionValue, rawCategory, rawEntry);
+  const loreData = await wikiCatalog.getLoreEntryData(versionValue, rawCategory, rawEntry);
   if (!loreData) return null;
-  const characterLinks = await getAllKnownCharacterLinks();
+  const characterLinks = await wikiCatalog.getAllKnownCharacterLinks();
 
   return {
     version: loreData.version,

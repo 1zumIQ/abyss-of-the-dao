@@ -27,8 +27,8 @@ import { SearchHighlightedText } from '@daoyuan/wiki-ui/search/SearchHighlight';
 import { useFortunePage } from './FortunePageProvider';
 import { FortuneDirectoryList } from './FortuneDirectory';
 import { VirtualizedFortuneGrid } from './VirtualizedFortuneGrid';
-import { getCatalogSearchProgress } from '@/modules/catalog/search/client/use-catalog-search';
-import { rankCatalogSearchItems } from '@/modules/catalog/search/core/ranking';
+import { getCatalogSearchProgress } from '@daoyuan/catalog-data/client/use-catalog-search';
+import { rankCatalogSearchItems } from '@daoyuan/catalog-data/search/ranking';
 
 export function FortuneGallery() {
   const t = useTranslations(messages);

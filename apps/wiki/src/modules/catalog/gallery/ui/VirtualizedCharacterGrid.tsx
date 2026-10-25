@@ -38,7 +38,7 @@ import type {
   GalleryCharacter,
   GalleryFeaturedRow,
 } from '@/modules/catalog/gallery/contracts';
-import type { DecodedImageHandoff } from '@/modules/catalog/character/contracts';
+import type { DecodedImageHandoff } from '@daoyuan/catalog-data/domain/character';
 
 interface VirtualizedCharacterGridProps {
   characters: GalleryCharacter[];

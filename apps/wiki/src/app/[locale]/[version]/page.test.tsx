@@ -5,7 +5,7 @@ import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import { GalleryClientProvider } from '@/modules/catalog/gallery/client/gallery-client-context';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { VersionGallery } from '@/app/composition/VersionGallery';
-import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
+import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
 import { TestNotificationProvider } from '@/tooling/testing/notification-provider';

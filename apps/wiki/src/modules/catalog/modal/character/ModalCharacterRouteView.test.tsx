@@ -3,15 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ModalCharacterRouteView } from './ModalCharacterRouteView';
 import { ModalInteractionProvider } from '../client/ModalInteractionProvider';
-import type { WikiCatalogDataError } from '@/modules/catalog/client-data/client';
+import type { WikiCatalogDataError } from '@daoyuan/catalog-data/client';
 
 const useWikiCatalogAssetDataMock = vi.hoisted(() => vi.fn());
 const characterMutate = vi.hoisted(() => vi.fn());
 const linksMutate = vi.hoisted(() => vi.fn());
 const refreshMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@/modules/catalog/client-data/client', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/catalog/client-data/client')>(),
+vi.mock('@daoyuan/catalog-data/client', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/catalog-data/client')>(),
   useWikiCatalogAssetData: useWikiCatalogAssetDataMock,
 }));
 vi.mock('next/navigation', async () => {

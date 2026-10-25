@@ -1,22 +1,22 @@
 import 'server-only';
 
-import { findDatasetCharacterByName } from '@/modules/catalog/character/query';
 import type {
   CreateSharePayload,
   CreateShareResult,
 } from '@daoyuan/sharing/domain';
-import { requireWikiCatalogVersion } from '@/modules/catalog/version/server';
+import { requireWikiCatalogVersion } from '@daoyuan/catalog-data/server/version';
 import {
   getRequestHeadersOrigin,
   type HttpHeaderReader,
 } from '@/platform/http/server';
 import { createShareLink, type ShareSubjectResolver } from '@daoyuan/sharing/server';
 import { defaultShareStore } from './share-store';
+import { wikiCatalog } from '@/platform/catalog';
 
 /** Wiki shares catalog characters of a published Wiki version. */
 export const resolveWikiShareSubject: ShareSubjectResolver = async ({ name, version }) => {
   const catalogVersion = requireWikiCatalogVersion(version);
-  const character = await findDatasetCharacterByName(catalogVersion, name);
+  const character = await wikiCatalog.findDatasetCharacterByName(catalogVersion, name);
   return character ? { name: character.name, version: catalogVersion } : null;
 };
 

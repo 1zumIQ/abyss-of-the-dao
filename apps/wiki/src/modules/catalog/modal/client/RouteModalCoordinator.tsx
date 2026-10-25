@@ -10,8 +10,8 @@ import { cleanModalRoutePath } from '@/modules/catalog/modal/routes';
 import type { RouteModalTarget, ScopedModalRouteTarget } from '@/modules/catalog/modal/contracts';
 import { primeModalPageScrollLock } from './modal-page-scroll-lock';
 import { afterNextPaint } from './after-next-paint';
-import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
-import type { DecodedImageHandoff } from '@/modules/catalog/character/contracts';
+import type { WikiPortraitSource } from '@daoyuan/catalog-data/domain/character';
+import type { DecodedImageHandoff } from '@daoyuan/catalog-data/domain/character';
 import { prefetchFullModalRoute } from './prefetch';
 
 type RouteModalSource = 'gallery' | 'changelog' | 'share';

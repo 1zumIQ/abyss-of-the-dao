@@ -24,8 +24,8 @@ import { LoreDirectory, LoreMobileControls } from './LoreDirectory';
 import { LoreSearchResultsPage } from './LoreDirectoryPages';
 import { useLoreSearchIndex } from '@/modules/catalog/lore/client';
 import { LoreSearchNavigationProvider } from '@/modules/catalog/lore/ui/LoreSearchNavigation';
-import { getCatalogSearchProgress } from '@/modules/catalog/search/client/use-catalog-search';
-import { rankCatalogSearchItems } from '@/modules/catalog/search/core/ranking';
+import { getCatalogSearchProgress } from '@daoyuan/catalog-data/client/use-catalog-search';
+import { rankCatalogSearchItems } from '@daoyuan/catalog-data/search/ranking';
 import { CatalogSearchProgressStatus } from '@daoyuan/wiki-ui/search/CatalogSearchControls';
 import {
   replaceCatalogSearchQuery,

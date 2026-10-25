@@ -2,12 +2,9 @@ import 'server-only';
 
 import type { LoreIndexEntry } from '@daoyuan/content/lore/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
+import type { CharacterRouteContext } from '@daoyuan/catalog-data/server/catalog';
+import { wikiCatalog } from '@/platform/catalog';
 
-import {
-  getCharacterRouteContext,
-  type CharacterRouteContext,
-} from '@/modules/catalog/character/query';
-import { getLoreIndexData } from '@/modules/catalog/lore/query';
 
 type CharacterLoreLinkEntry = Pick<
   LoreIndexEntry,
@@ -24,8 +21,8 @@ export async function getCharacterDetailRouteData(
   rawName: string,
 ): Promise<CharacterDetailRouteData | null> {
   const [context, loreData] = await Promise.all([
-    getCharacterRouteContext(versionValue, rawName),
-    getLoreIndexData(versionValue),
+    wikiCatalog.getCharacterRouteContext(versionValue, rawName),
+    wikiCatalog.getLoreIndexData(versionValue),
   ]);
   if (!context) return null;
 

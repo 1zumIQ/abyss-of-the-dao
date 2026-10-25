@@ -7,8 +7,8 @@ import {
   getAllModalCharacterAssetRouteParams,
   resolveModalCharacterAssetData,
   type ResolvedModalCharacterAssetData,
-} from '@/modules/catalog/client-data/server/modal-assets-manifest';
-import { requireWikiCatalogVersion } from '@/modules/catalog/version/server';
+} from '@daoyuan/catalog-data/server/modal-assets';
+import { requireWikiCatalogVersion } from '@daoyuan/catalog-data/server/version';
 
 export type ModalCharacterAssetRouteData = ResolvedModalCharacterAssetData;
 

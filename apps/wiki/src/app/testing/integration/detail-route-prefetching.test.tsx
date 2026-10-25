@@ -54,10 +54,10 @@ const loreSearchFixtures = vi.hoisted(() => {
   };
 });
 
-vi.mock('@/modules/catalog/search/client/provider', async () => {
+vi.mock('@daoyuan/catalog-data/client/search-provider', async () => {
   const actual = await vi.importActual<
-    typeof import('@/modules/catalog/search/client/provider')
-  >('@/modules/catalog/search/client/provider');
+    typeof import('@daoyuan/catalog-data/client/search-provider')
+  >('@daoyuan/catalog-data/client/search-provider');
   const { matchCatalogSearchDocumentsSubstring } =
     await import('@daoyuan/content/search/substring');
   const { createSubstringSearchProvider } = await import('@daoyuan/search/substring');

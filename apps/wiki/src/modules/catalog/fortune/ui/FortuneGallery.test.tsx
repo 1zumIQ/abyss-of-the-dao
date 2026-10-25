@@ -6,11 +6,11 @@ import {
   fortuneDescriptionsCodec,
   WIKI_CATALOG_PROJECTION_REVISION_HEADER,
   type FortuneDescriptionsData,
-} from '@/modules/catalog/client-data/domain';
-import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
+} from '@daoyuan/catalog-data/domain';
+import { WikiCatalogDataProvider } from '@daoyuan/catalog-data/client';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { installSynchronousAnimationFrame } from '@daoyuan/config/testing/install-synchronous-animation-frame';
-import type { FortuneSummaryData } from '@/modules/catalog/fortune/contracts';
+import type { FortuneSummaryData } from '@daoyuan/catalog-data/domain/fortune';
 import { FortuneDirectory } from './FortuneDirectory';
 import { FortuneGallery } from './FortuneGallery';
 import { FortunePageProvider } from './FortunePageProvider';
@@ -31,9 +31,9 @@ const catalogSearchStateOverride = vi.hoisted(() => ({
       },
 }));
 
-vi.mock('@/modules/catalog/search/client/use-catalog-search', async (importOriginal) => {
+vi.mock('@daoyuan/catalog-data/client/use-catalog-search', async (importOriginal) => {
   const actual = await importOriginal<
-    typeof import('@/modules/catalog/search/client/use-catalog-search')
+    typeof import('@daoyuan/catalog-data/client/use-catalog-search')
   >();
   return {
     ...actual,

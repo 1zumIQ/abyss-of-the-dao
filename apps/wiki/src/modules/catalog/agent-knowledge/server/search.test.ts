@@ -8,10 +8,10 @@ import {
 } from '@daoyuan/content/agent-knowledge';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { getVersionDataset } from '@/modules/catalog/character/query';
-import { getServerWikiCatalogSearchProvider } from '@/modules/catalog/search/server/provider';
+import { getServerWikiCatalogSearchProvider } from '@daoyuan/catalog-data/server/search';
 
 import { searchWikiAgentCatalogKnowledge, searchWikiAgentCatalogKnowledgePage } from './search';
+import { wikiCatalog, wikiCatalogSearchAssets } from '@/platform/catalog';
 
 describe('Wiki Agent Catalog knowledge search', () => {
   afterEach(() => {
@@ -105,8 +105,8 @@ describe('Wiki Agent Catalog knowledge search', () => {
     const input = agentKnowledgeSearchPageInputSchema.parse({
       query: '宗门', scope: 'characters', limit: 10,
     });
-    const dataset = await getVersionDataset(input.version);
-    const provider = getServerWikiCatalogSearchProvider({
+    const dataset = await wikiCatalog.getVersionDataset(input.version);
+    const provider = getServerWikiCatalogSearchProvider(wikiCatalogSearchAssets, {
       sourceVersion: input.version,
       generatedAt: dataset.generatedAt,
       scope: 'characters',

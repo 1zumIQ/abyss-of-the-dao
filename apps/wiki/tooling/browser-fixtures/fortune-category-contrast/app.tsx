@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { FORTUNE_CATEGORIES } from '@daoyuan/content/fortune/domain';
-import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
+import { WikiCatalogDataProvider } from '@daoyuan/catalog-data/client';
 import { FortunePageProvider } from '@/modules/catalog/fortune/ui';
 // This isolated fixture renders the owning leaf without adding a public runtime entry.
 // oxlint-disable-next-line daoyuan-boundaries/path-imports
 import { VirtualizedFortuneGrid } from '@/modules/catalog/fortune/ui/VirtualizedFortuneGrid';
-import type { FortuneSummaryData } from '@/modules/catalog/fortune/contracts';
+import type { FortuneSummaryData } from '@daoyuan/catalog-data/domain/fortune';
 import '@daoyuan/ui/tokens.css';
 // oxlint-disable-next-line daoyuan-boundaries/path-imports
 import '@/modules/catalog/fortune/ui/fortune.css';

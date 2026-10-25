@@ -5,11 +5,11 @@ import type { VersionKey } from '@daoyuan/content/versioning';
 import {
   fortuneDescriptionsCodec,
   fortuneDescriptionsPath,
-} from '@/modules/catalog/client-data/domain';
+} from '@daoyuan/catalog-data/domain';
 import {
   isRetryableWikiCatalogDataError,
   useWikiCatalogData,
-} from '@/modules/catalog/client-data/client';
+} from '@daoyuan/catalog-data/client';
 
 export type FortuneDescriptionsState =
   | { status: 'idle' }

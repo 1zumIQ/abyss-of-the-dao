@@ -1,11 +1,11 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fortuneDescriptionsPath } from '@/modules/catalog/client-data/domain';
+import { fortuneDescriptionsPath } from '@daoyuan/catalog-data/domain';
 import { useFortuneDescriptions } from './use-fortune-descriptions';
 
 const useWikiCatalogDataMock = vi.hoisted(() => vi.fn());
 
-vi.mock('@/modules/catalog/client-data/client', () => ({
+vi.mock('@daoyuan/catalog-data/client', () => ({
   isRetryableWikiCatalogDataError: (error: { kind?: string } | undefined) => (
     error?.kind === 'network' || error?.kind === 'http'
   ),

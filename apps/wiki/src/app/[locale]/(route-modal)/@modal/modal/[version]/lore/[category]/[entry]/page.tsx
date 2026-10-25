@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
-import { getAllLoreEntryRouteParams } from '@/modules/catalog/lore/query';
 import { ModalLoreRouteView } from '@/modules/catalog/modal/lore/ModalLoreRouteView';
 import { resolveModalLorePage } from '@/modules/catalog/modal/server';
+import { wikiCatalog } from '@/platform/catalog';
 
 type GalleryModalLorePageProps = {
   params: Promise<{
@@ -12,7 +12,7 @@ type GalleryModalLorePageProps = {
 };
 
 export async function generateStaticParams() {
-  return getAllLoreEntryRouteParams();
+  return wikiCatalog.getAllLoreEntryRouteParams();
 }
 
 export default async function GalleryModalLorePage({ params }: GalleryModalLorePageProps) {
