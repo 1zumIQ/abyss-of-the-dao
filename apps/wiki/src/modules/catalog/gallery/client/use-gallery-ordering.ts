@@ -14,7 +14,7 @@ import {
 
 type UseGalleryOrderingInput = {
   candidates: readonly GalleryCharacter[];
-  query: string;
+  searchActive: boolean;
   mode: GalleryOrderMode;
   weeklyRanking: ApplauseWeeklyRankingSnapshot;
   featuredTop?: ApplauseFeaturedTop;
@@ -52,7 +52,7 @@ function toGalleryFeaturedTop(
 
 export function useGalleryOrdering({
   candidates,
-  query,
+  searchActive,
   mode,
   weeklyRanking,
   featuredTop,
@@ -71,7 +71,7 @@ export function useGalleryOrdering({
 
     return orderGalleryCharacters(candidates, {
       mode,
-      query,
+      searchActive,
       // The random tail is a skeleton until the seed hydrates (see
       // docs/architecture/gallery-ordering-architecture.md §8.1), so this
       // placeholder seed never reaches the viewport.
@@ -87,7 +87,7 @@ export function useGalleryOrdering({
     featuredColumnCount,
     featuredTop,
     mode,
-    query,
+    searchActive,
     shuffleSeed,
     orderingWeeklyRanking,
   ]);

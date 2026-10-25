@@ -162,8 +162,7 @@ function Diffs() {
 
 function Ledger() {
   const t = (key: keyof typeof localPreviewMessages.en) => translate(localPreviewMessages, locale, key);
-  const card = parameters.get('card') === 'loaded' ? { status: 'exact', coreVersion: '5.2.0' } : null;
-  const state = { projection: { packages: [] }, card } as unknown as Parameters<typeof workshopPreviewHeaderStats>[0];
+  const card = parameters.get('card') === 'loaded' ? { status: 'exact' as const, coreVersion: '5.2.0' } : null;
   return (
     <Shell workspace>
       <div className="l-container">
@@ -180,7 +179,7 @@ function Ledger() {
               rolePoolSwitches: 0, packagesToInstall: 0, componentsToDeactivate: 0, packagesToUninstall: 0,
             },
           }}
-          headerStats={workshopPreviewHeaderStats(state, t)}
+          headerStats={workshopPreviewHeaderStats(card, [], t)}
           overlay={{
             state: 'checking', ariaLive: 'polite', items: [], minimumConflict: null,
             highlightedNodeIds: [], highlightedEdgeIds: [], highlightedUnresolvedRelationIds: [],

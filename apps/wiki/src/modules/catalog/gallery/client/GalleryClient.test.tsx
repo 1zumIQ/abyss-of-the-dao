@@ -105,6 +105,8 @@ vi.mock('../ui/FilterPanel', () => ({
     onResetFilters,
     isCollapsed,
     onCollapsedChange,
+    favoritesOnly,
+    onFavoritesOnlyChange,
   }: {
     query: string;
     onQueryChange: (value: string) => void;
@@ -117,6 +119,8 @@ vi.mock('../ui/FilterPanel', () => ({
     onResetFilters: () => void;
     isCollapsed: boolean;
     onCollapsedChange: (value: boolean) => void;
+    favoritesOnly: boolean;
+    onFavoritesOnlyChange: (value: boolean) => void;
   }) => (
     <div role="group" aria-label="Character filters">
       <input
@@ -168,7 +172,12 @@ vi.mock('../ui/FilterPanel', () => ({
           Weekly rankings
         </button>
       </div>
-      <button id="toolbar-favorites-only" type="button">Favorites</button>
+      <button
+        id="toolbar-favorites-only"
+        type="button"
+        aria-pressed={favoritesOnly}
+        onClick={() => onFavoritesOnlyChange(!favoritesOnly)}
+      >Favorites</button>
       <button type="button" onClick={onResetFilters}>reset filters</button>
       <button
         type="button"
@@ -189,10 +198,14 @@ vi.mock('../ui/VirtualizedCharacterGrid', () => ({
     characters,
     onColumnCountChange,
     onOpen,
+    favoriteNames,
+    onToggleFavorite,
   }: {
     characters: GalleryCharacter[];
     onColumnCountChange?: (columns: number) => void;
     onOpen: (character: GalleryCharacter) => void;
+    favoriteNames: Set<string>;
+    onToggleFavorite: (name: string) => void;
   }) => (
     <section aria-label="Character results">
         <button type="button" onClick={() => onColumnCountChange?.(2)}>
@@ -207,6 +220,12 @@ vi.mock('../ui/VirtualizedCharacterGrid', () => ({
           >
             {character.name}
           </button>
+          <button
+            type="button"
+            aria-label={`Favorite ${character.name}`}
+            aria-pressed={favoriteNames.has(character.name)}
+            onClick={() => onToggleFavorite(character.name)}
+          />
         </li>
       ))}
       </ul>
@@ -454,6 +473,27 @@ describe('GalleryClient', () => {
       vi.useRealTimers();
     }
     vi.unstubAllGlobals();
+  });
+
+  it('applies current favorites when entering and leaving the favorites filter', async () => {
+    const user = userEvent.setup();
+    renderGallery();
+
+    await user.click(await screen.findByRole('button', { name: 'Favorite 林若悠' }));
+    expect(characterNames()).toHaveLength(3);
+    await user.click(screen.getByRole('button', { name: 'Favorites' }));
+    await waitFor(() => expect(characterNames()).toEqual(['林若悠']));
+
+    await user.click(screen.getByRole('button', { name: 'Favorite 林若悠' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('region', { name: 'Character results' })).not.toBeInTheDocument();
+    });
+    await user.click(screen.getByRole('button', { name: 'Favorites' }));
+    await waitFor(() => expect(characterNames()).toHaveLength(3));
+
+    await user.click(screen.getByRole('button', { name: 'Favorite 韩立' }));
+    await user.click(screen.getByRole('button', { name: 'Favorites' }));
+    await waitFor(() => expect(characterNames()).toEqual(['韩立']));
   });
 
   it('keeps the current search while hiding and restoring the desktop filters', async () => {

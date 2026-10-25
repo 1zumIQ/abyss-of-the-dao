@@ -2,7 +2,7 @@
 import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
 import { displayFortuneName } from '@daoyuan/catalog/fortune/domain';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
@@ -50,11 +50,10 @@ function measureGrid(element: HTMLElement): GridMetrics {
   return { columns, gapPx, rowHeightPx, scrollMargin };
 }
 
-function FortuneListItem({ fortune, selected, onSelect, onHover }: {
+const FortuneListItem = memo(function FortuneListItem({ fortune, selected, onSelect }: {
   fortune: FortuneSummaryRecord;
   selected: boolean;
   onSelect: (id: number) => void;
-  onHover: (id: number) => void;
 }) {
   return (
     <button
@@ -62,7 +61,7 @@ function FortuneListItem({ fortune, selected, onSelect, onHover }: {
       className={`c-fortune-list__item c-fortune-list__item--${fortune.category}`}
       aria-current={selected ? 'true' : undefined}
       onClick={() => onSelect(fortune.id)}
-      onMouseEnter={() => onHover(fortune.id)}
+      onMouseEnter={() => { if (!selected) onSelect(fortune.id); }}
       onFocus={() => onSelect(fortune.id)}
     >
       <span className="c-fortune-list__name">
@@ -70,7 +69,7 @@ function FortuneListItem({ fortune, selected, onSelect, onHover }: {
       </span>
     </button>
   );
-}
+});
 
 export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryRecord[] }) {
   const t = useTranslations(messages);
@@ -127,14 +126,6 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryR
     rowVirtualizer,
   ]);
 
-  function handleSelect(id: number) {
-    selectFortune(id);
-  }
-  function handleHover(id: number) {
-    if (id === selectedFortuneId) return;
-    selectFortune(id);
-  }
-
   const gridStyle: VirtualGridStyle = { '--virtual-grid-columns': String(metrics.columns) };
 
   if (!isVirtualizing) {
@@ -154,8 +145,7 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryR
             key={fortune.id}
             fortune={fortune}
             selected={selectedFortuneId === fortune.id}
-            onSelect={handleSelect}
-            onHover={handleHover}
+            onSelect={selectFortune}
           />
         ))}
       </section>
@@ -186,8 +176,7 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryR
                     key={fortune.id}
                     fortune={fortune}
                     selected={selectedFortuneId === fortune.id}
-                    onSelect={handleSelect}
-                    onHover={handleHover}
+                    onSelect={selectFortune}
                   />
                 ))}
               </div>
