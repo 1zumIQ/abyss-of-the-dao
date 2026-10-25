@@ -23,8 +23,10 @@ import {
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
   DYMOD_MAX_MANIFEST_BYTES,
   createDymodZipEpochLocalDate,
+} from '@daoyuan/domain/dymod/build-profile';
+import {
   type DymodManifestWire,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/manifest-wire';
 
 import {
   buildDymodArchive,

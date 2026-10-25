@@ -3,7 +3,7 @@ import 'server-only';
 import {
   dymodTrustDomainSchema,
   type DymodTrustDomain,
-} from '@/modules/dymod/domain/key-registry';
+} from '@daoyuan/domain/dymod/key-registry';
 import {
   WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
   resolveWorkshopDeploymentEnvironment,

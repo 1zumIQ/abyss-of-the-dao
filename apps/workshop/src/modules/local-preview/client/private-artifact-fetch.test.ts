@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/media-types';
 import {
   artifactDownloadCapabilityResponseCodec,
 } from '@daoyuan/domain/registry/artifact-download';

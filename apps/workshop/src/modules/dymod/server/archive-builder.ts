@@ -12,18 +12,22 @@ import {
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   createDymodZipEpochLocalDate,
+  getDymodEntryByteLimit,
+} from '@daoyuan/domain/dymod/build-profile';
+import {
   dymodKeyIdSchema,
-  dymodManifestCodec,
   dymodManifestPayloadSchemaV1,
   dymodManifestPayloadSchemaV2,
   dymodManifestPayloadSourceSchemaV1,
   dymodManifestPayloadSourceSchemaV2,
-  getDymodEntryByteLimit,
   type DymodManifestWire,
   type DymodManifestV2,
   type DymodManifestPayloadSourceV1,
   type DymodManifestPayloadSourceV2,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/manifest-wire';
+import {
+  dymodManifestCodec,
+} from '@daoyuan/domain/dymod/manifest-codec';
 import type { ManifestPayloadV1, ManifestPayloadV2 } from '@daoyuan/domain/mod-content';
 
 import {

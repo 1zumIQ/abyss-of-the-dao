@@ -28,6 +28,8 @@ import {
 } from '@daoyuan/domain/registry/release-document';
 import {
   isCanonicalWorkshopPublicUrlPair,
+} from '@daoyuan/domain/assets/object-url';
+import {
   readWorkshopBlobWithinLimit,
   type ServerOwnedBlobPathname,
   type WorkshopBlobMetadata,

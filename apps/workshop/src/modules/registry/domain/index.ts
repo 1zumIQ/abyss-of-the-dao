@@ -1,7 +1,7 @@
 export {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/media-types';
 
 export * from './bounded-release-relations';
 export * from './contracts';

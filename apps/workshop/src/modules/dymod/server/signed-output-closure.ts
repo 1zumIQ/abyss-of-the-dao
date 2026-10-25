@@ -6,9 +6,11 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
   dymodManifestWireSchema,
-  type DymodContentCompilerProfile,
   type DymodManifestWire,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/manifest-wire';
+import {
+  type DymodContentCompilerProfile,
+} from '@daoyuan/domain/dymod/content-compiler-profile';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
 
 import {

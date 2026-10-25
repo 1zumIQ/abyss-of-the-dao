@@ -7,7 +7,7 @@ import {
   dymodManifestWireSchema,
   type DymodManifestV2,
   type DymodManifestWire,
-} from './contracts';
+} from './manifest-wire';
 
 function invalidJsonError(error: unknown): z.ZodError {
   return new z.ZodError([{

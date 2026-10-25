@@ -10,8 +10,8 @@ import {
   dymodSignatureValueSchema,
   type DymodManifestV1,
   type DymodManifestV2,
-} from './contracts';
-import { dymodManifestCodec, migrateVerifiedDymodManifest } from './codec';
+} from './manifest-wire';
+import { dymodManifestCodec, migrateVerifiedDymodManifest } from './manifest-codec';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 

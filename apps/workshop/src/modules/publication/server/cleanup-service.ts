@@ -4,7 +4,7 @@ import pMapImport from 'p-map';
 import { z } from 'zod';
 import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
 
-import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
+import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
   REGISTRY_RELEASE_DOCUMENT_CONTENT_TYPE,
@@ -20,10 +20,12 @@ import {
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
   buildRegistryReleaseDocumentBlobPathname,
-  workshopPublicDownloadUrl,
   type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
 } from '@/platform/blob';
+import {
+  workshopPublicDownloadUrl,
+} from '@daoyuan/domain/assets/object-url';
 
 import { classifyPublicationFailure } from './errors';
 import {

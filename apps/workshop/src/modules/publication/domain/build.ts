@@ -12,10 +12,14 @@ import {
 import {
   DYMOD_MAX_ARTIFACT_BYTES,
   DYMOD_MAX_MANIFEST_BYTES,
+} from '@daoyuan/domain/dymod/build-profile';
+import {
   dymodManifestSchemaV1,
   dymodManifestWireSchema,
+} from '@daoyuan/domain/dymod/manifest-wire';
+import {
   dymodTrustDomainSchema,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/key-registry';
 import { publicationBuildPlanEnvelopeSchemaV1, publicationBuildPlanWireSchema } from './build-plan';
 import { releasePublicationIdSchema } from './release-publication';
 import {

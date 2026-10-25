@@ -11,8 +11,8 @@ import {
   type DymodManifestSignatureVerifier,
   type DymodManifestSigner,
 } from '@/modules/dymod/server';
-import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
-import { workshopPublicDownloadUrl } from '@/platform/blob';
+import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
+import { workshopPublicDownloadUrl } from '@daoyuan/domain/assets/object-url';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
   publicationBuildCodec,
