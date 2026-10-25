@@ -57,7 +57,6 @@ import {
   preflightWorkshopTavernApplySourceV1,
   WorkshopTavernApplyPlanFailure,
 } from '@daoyuan/previewer/worker/tavern-apply-plan';
-import { formatWorkshopLocalPreviewFailureDetails } from '@/modules/local-preview/client/tavern-diagnostics';
 
 import { workshopTavernApplyPlanErrorResponse } from '@daoyuan/previewer/worker/runtime-tavern-apply';
 import { workshopTavernApplyWorkerResponseCodec } from '@daoyuan/previewer/worker/tavern-apply-protocol';
@@ -3687,9 +3686,5 @@ describe('Workshop Tavern apply plan failure evidence', () => {
     });
     // Schema paths only: no rejected value travels.
     expect(JSON.stringify(data.type === 'error' && data.evidenceOmission)).not.toContain('entry_0');
-    expect(formatWorkshopLocalPreviewFailureDetails([{
-      code: 'WORKSHOP_TAVERN_APPLY_PLAN_INSTALLED_INVENTORY_MISMATCH',
-      ...(data.type === 'error' && data.evidenceOmission ? { evidenceOmission: data.evidenceOmission } : {}),
-    }])).toContain('Evidence: entry-inventory omitted (schema-invalid, 1 issue at unexpectedEntryIds)');
   });
 });

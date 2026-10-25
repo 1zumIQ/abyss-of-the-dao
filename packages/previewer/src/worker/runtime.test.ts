@@ -5,7 +5,6 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import semver from 'semver';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { WorkshopRegistrySnapshotUnavailableError } from '@/modules/registry/client';
 
 import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
@@ -72,7 +71,7 @@ import {
   type WorkshopPreviewWorkerRegistryAcceptancePort,
   type WorkshopPreviewWorkerTimer,
 } from '@daoyuan/previewer/worker/runtime';
-import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
+import type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
 
 const contentBaseUrl = 'https://workshop-content.example/';
 const packageId = 'dlc:daoyuan.worker_fixture';
@@ -107,9 +106,36 @@ const incompleteResolverKernel: LocalPreviewSolverKernelV1 = Object.freeze({
   memoryByteLength: () => null,
 });
 
+type ReportedFailure = Readonly<{
+  error: unknown;
+  context: Readonly<{ subsystem: string; operation: string }>;
+  failureId: string;
+}>;
+
+let reportedFailures: ReportedFailure[] = [];
+let reportedFailureIds = new WeakMap<object, string>();
+
+/** Records each failure once, as the Workshop reporter logs a repeated error once. */
+const recordFailure: WorkshopPreviewWorkerFailureReporter = (error, context) => {
+  const previous = typeof error === 'object' && error !== null ? reportedFailureIds.get(error) : undefined;
+  if (previous !== undefined) return previous;
+  const failureId = crypto.randomUUID();
+  if (typeof error === 'object' && error !== null) reportedFailureIds.set(error, failureId);
+  reportedFailures.push({ error, context, failureId });
+  return failureId;
+};
+
+/** A consumer acceptance failure with its own name and cause chain. */
+class RegistrySnapshotUnavailableError extends Error {
+  constructor(readonly code: string, options?: ErrorOptions) {
+    super(`Registry snapshot is unavailable: ${code}`, options);
+    this.name = 'RegistrySnapshotUnavailableError';
+  }
+}
+
 beforeAll(() => {
   const wasmBytes = readFileSync(fileURLToPath(new URL(
-    '../../../../../../packages/previewer/generated/resolver/workshop_resolver_bg.wasm',
+    '../../generated/resolver/workshop_resolver_bg.wasm',
     import.meta.url,
   )));
   const memory = initSync({ module: wasmBytes }).memory;
@@ -1010,7 +1036,7 @@ function createHarness(options: Readonly<{
   const detailResponses: WorkshopLocalPreviewDetailResponse[] = [];
   const tavernApplyResponses: WorkshopTavernApplyWorkerResponseV3[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
-    reportFailure: reportCaughtWorkshopBrowserFailure,
+    reportFailure: recordFailure,
     postMessage(message, transfer = []) {
       const delivered = structuredClone(message, { transfer: [...transfer] });
       try {
@@ -1347,10 +1373,10 @@ describe('Workshop preview Worker runtime', () => {
     }
     const terminal = responses.at(-1);
     if (terminal?.kind !== 'error') throw new Error('Expected input rejection');
-    expect(console.error).toHaveBeenCalledWith(
-      expect.stringContaining(terminal.failure.failureId!),
-      expect.objectContaining({ code: reason }),
-    );
+    expect(reportedFailures).toContainEqual(expect.objectContaining({
+      failureId: terminal.failure.failureId,
+      error: expect.objectContaining({ code: reason }),
+    }));
     expect(terminal.failure.exception).toMatchObject({ name: 'LocalSnapshotDecodeError' });
     expect(JSON.stringify(withoutExceptions(responses))).not.toMatch(/private-content|cause|stack/u);
   });
@@ -2001,8 +2027,6 @@ describe('Workshop preview Worker runtime', () => {
     const resolverError = new LocalPreviewSolverFailureError(
       'wasm-initialization',
     );
-    const consoleError = vi.spyOn(console, 'error')
-      .mockImplementation(() => undefined);
     const harness = createHarness({
       fixture,
       resolverKernel: {
@@ -2028,11 +2052,10 @@ describe('Workshop preview Worker runtime', () => {
         stage: 'wasm-initialization',
       }),
     }));
-    expect(consoleError).toHaveBeenCalledOnce();
-    expect(consoleError).toHaveBeenCalledWith(
-      expect.stringContaining('worker action'),
-      resolverError,
-    );
+    expect(reportedFailures).toEqual([expect.objectContaining({
+      error: resolverError,
+      context: { subsystem: 'local-preview', operation: 'worker action' },
+    })]);
   });
 
   it('keeps direct removal package-level until ReleaseDocument verification', async () => {
@@ -2636,13 +2659,13 @@ describe('Workshop preview Worker runtime', () => {
     expect(responses.at(-1)?.kind).toBe('state');
     expect(finalState(responses).projection.graph.verdict.diagnosticCodes)
       .toContain('RESOLUTION_RESULT_INVALID');
-    expect(console.error).toHaveBeenCalledWith(
-      expect.stringMatching(/^\[DaoYuan Workshop\] local-preview\.resolver input rejected failed \([0-9a-f-]{36}\)$/u),
-      expect.objectContaining({
+    expect(reportedFailures).toContainEqual(expect.objectContaining({
+      context: { subsystem: 'local-preview', operation: 'resolver input rejected' },
+      error: expect.objectContaining({
         name: 'LocalPreviewSolverRejectionError',
         reason: 'unsupported-schema',
       }),
-    );
+    }));
     harness.runtime.dispose();
   });
 
@@ -2652,7 +2675,7 @@ describe('Workshop preview Worker runtime', () => {
     const harness = createHarness({
       fixture,
       acceptance: async () => {
-        throw new WorkshopRegistrySnapshotUnavailableError('DESCRIPTOR_RESPONSE_INVALID', { cause: original });
+        throw new RegistrySnapshotUnavailableError('DESCRIPTOR_RESPONSE_INVALID', { cause: original });
       },
     });
     const bootstrap = await harness.bootstrap();
@@ -2664,7 +2687,7 @@ describe('Workshop preview Worker runtime', () => {
           name: 'RegistryAcceptanceError',
           causes: [
             expect.objectContaining({
-              name: 'WorkshopRegistrySnapshotUnavailableError',
+              name: 'RegistrySnapshotUnavailableError',
               message: expect.stringContaining('DESCRIPTOR_RESPONSE_INVALID'),
             }),
             expect.objectContaining({ name: 'SyntaxError', message: original.message }),
@@ -4299,5 +4322,7 @@ describe('Workshop preview Worker runtime', () => {
 });
 
 beforeEach(() => {
+  reportedFailures = [];
+  reportedFailureIds = new WeakMap();
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });

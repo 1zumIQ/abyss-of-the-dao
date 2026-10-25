@@ -113,8 +113,10 @@ The current capability extraction is partial:
 
 - Previewer contains preview models, view model, Worker runtime/protocols,
   graph/inspector/diff UI and Rust/WASM at `packages/previewer/solver` and
-  `packages/previewer/generated/resolver`. Session/client state and panel integration
-  remain in Workshop today. The target moves the entire preview session/Worker
+  `packages/previewer/generated/resolver`, with the Worker runtime and apply-plan
+  behavior suites. Session/client state and panel integration remain in Workshop
+  today, as does the character-creator install integration test that composes
+  Workshop's trusted catalog. The target moves the entire preview session/Worker
   lifecycle and feature UI to Previewer, complete Registry access to Registry, and
   shared auth/embed/control integration to Workshop Client. App keeps configured
   Worker entrypoints. Domain owns TS solving semantics and shared semantic vectors.
