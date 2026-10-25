@@ -46,12 +46,12 @@ import {
 import {
   TextCodeEditor,
   type TextCodeEditorHandle,
-} from '@daoyuan/editor/ui/components/text-code-editor';
-import { MarkdownCodeEditor } from '@daoyuan/editor/ui/components/text-code-editor/markdown';
+} from '@daoyuan/ui/text-code-editor';
+import { MarkdownCodeEditor } from '@daoyuan/ui/text-code-editor/markdown';
 import {
   MarkdownViewTabs,
   type MarkdownView,
-} from '@daoyuan/workshop-client/shell/MarkdownViewTabs';
+} from '@daoyuan/ui/markdown-view-tabs';
 import {
   getWorldbookAdvancedFieldMetadata,
   worldbookAdvancedControlId,

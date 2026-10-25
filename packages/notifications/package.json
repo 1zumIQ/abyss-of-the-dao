@@ -6,7 +6,9 @@
   "exports": {
     "./contracts": "./src/contracts.ts",
     "./ui/notification-center": "./src/ui/index.tsx",
-    "./notification-center.css": "./src/ui/notification-center.css"
+    "./notification-center.css": "./src/ui/notification-center.css",
+    "./administration/server": "./src/administration/server/handlers.ts",
+    "./administration/ui": "./src/administration/ui/index.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
@@ -16,16 +18,20 @@
   "dependencies": {
     "@base-ui/react": "catalog:",
     "@daoyuan/i18n": "workspace:*",
-    "@daoyuan/ui": "workspace:*",
     "@daoyuan/schema": "workspace:*",
+    "@daoyuan/ui": "workspace:*",
     "lucide-react": "catalog:",
+    "next": "catalog:",
     "react": "catalog:",
+    "server-only": "catalog:",
     "swr": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
+    "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",

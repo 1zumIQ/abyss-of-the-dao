@@ -53,10 +53,10 @@ import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { PromptDialog } from '../../components/PromptDialog';
 import {
   CssCodeEditor,
-} from '@daoyuan/editor/ui/components/text-code-editor/css';
+} from '@daoyuan/ui/text-code-editor/css';
 import type {
   TextCodeEditorHandle,
-} from '@daoyuan/editor/ui/components/text-code-editor';
+} from '@daoyuan/ui/text-code-editor';
 import {
   AccessibleSortableItem,
   AccessibleSortableList,

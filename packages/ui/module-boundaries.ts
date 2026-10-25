@@ -33,10 +33,17 @@ export default {
     grouping: 'file',
   },
   privateAreas: [
+    { id: 'ui.text-code-editor-messages', sourceRoot: 'packages/ui/src/components/text-code-editor/messages.ts', runtimeKind: 'browser-safe' },
+    { id: 'ui.text-code-editor-styles', sourceRoot: 'packages/ui/src/components/text-code-editor/text-code-editor.module.css', runtimeKind: 'browser-safe' },
     { id: 'ui.help-hint-styles', sourceRoot: 'packages/ui/src/components/help-hint.module.css', runtimeKind: 'browser-safe' },
     { id: 'ui.select-control-styles', sourceRoot: 'packages/ui/src/lib/select-control-styles.ts', runtimeKind: 'browser-safe' },
   ],
   allowedEdges: {
+    'ui.markdown-view-tabs': ['i18n.core', 'i18n.react'],
+    'ui.text-code-editor': ['i18n.react', 'ui.text-code-editor-messages', 'ui.text-code-editor-styles'],
+    'ui.text-code-editor-css': ['ui.text-code-editor'],
+    'ui.text-code-editor-markdown': ['ui.text-code-editor'],
+    'ui.text-code-editor-messages': ['i18n.core'],
     'ui.help-hint': ['i18n.react', 'ui.help-hint-styles', 'ui.messages', 'ui.tooltip'],
     'ui.loading-icon': ['ui.cn'],
     'ui.notice': ['i18n.react', 'ui.button', 'ui.cn', 'ui.messages'],

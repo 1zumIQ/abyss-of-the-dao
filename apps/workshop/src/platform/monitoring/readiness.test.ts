@@ -4,24 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const dependencies = vi.hoisted(() => {
   const databaseExecute = vi.fn(async () => undefined);
-  const transaction = Object.freeze({ kind: 'transaction' });
-  const databaseTransaction = vi.fn(async (
-    operation: (value: typeof transaction) => Promise<unknown>,
-  ) => operation(transaction));
   const privateBlobHead = vi.fn<
     () => Promise<Readonly<{ pathname: string }> | null>
   >(async () => ({ pathname: 'current.json' }));
   const loadSnapshot = vi.fn(async (): Promise<unknown> => downloadableSnapshot);
-  const privateFact = vi.fn(async () => ({
-    environment: 'production',
-    packageId,
-    version,
-    artifact,
-  }));
   return {
     databaseExecute,
-    databaseTransaction,
-    transaction,
     privateBlobHead,
     createArtifactConsumerDpopVerifier: vi.fn(() => vi.fn()),
     createArtifactDpopReplayPort: vi.fn(() => ({ claimProof: vi.fn() })),
@@ -41,7 +29,12 @@ const dependencies = vi.hoisted(() => {
     parseConsumerSubjectRuntimeConfigSchema: vi.fn(() => ({
       config: { environment: 'production' },
     })),
-    privateFact,
+    probeRepresentativePrivateArtifact: vi.fn(async (
+      _snapshot: unknown,
+      execute: (operation: (database: unknown) => Promise<unknown>) => Promise<unknown>,
+    ) => {
+      await execute(async () => undefined);
+    }),
     probeArtifactRedis: vi.fn(async () => undefined),
     readArtifactRedisConfig: vi.fn(() => ({
       url: 'https://redis.example',
@@ -55,11 +48,9 @@ const dependencies = vi.hoisted(() => {
     withWorkshopDb: vi.fn(async (
       operation: (database: Readonly<{
         execute: typeof databaseExecute;
-        transaction: typeof databaseTransaction;
       }>) => Promise<unknown>,
     ) => operation({
       execute: databaseExecute,
-      transaction: databaseTransaction,
     })),
   };
 });
@@ -83,9 +74,6 @@ const downloadableSnapshot = Object.freeze({
       })]),
     })]),
   }),
-});
-const emptySnapshot = Object.freeze({
-  index: Object.freeze({ packages: Object.freeze([]) }),
 });
 
 vi.mock('@daoyuan/auth/session/config', () => ({
@@ -111,7 +99,11 @@ vi.mock('@daoyuan/registry/server/artifact-download-runtime', () => ({
   createArtifactDpopReplayPort: dependencies.createArtifactDpopReplayPort,
   createUpstashArtifactDpopReplayStore:
     dependencies.createUpstashArtifactDpopReplayStore,
-  readDrizzlePrivateArtifactFact: dependencies.privateFact,
+}));
+
+vi.mock('@daoyuan/registry/server/readiness/downloads', () => ({
+  probeRepresentativePrivateArtifact:
+    dependencies.probeRepresentativePrivateArtifact,
 }));
 
 vi.mock('@/platform/registry/materialized-runtime', () => ({
@@ -145,17 +137,8 @@ const environment = Object.freeze({
 beforeEach(() => {
   vi.clearAllMocks();
   dependencies.databaseExecute.mockResolvedValue(undefined);
-  dependencies.databaseTransaction.mockImplementation(async (operation) => (
-    operation(dependencies.transaction)
-  ));
   dependencies.privateBlobHead.mockResolvedValue({ pathname: 'current.json' });
   dependencies.loadSnapshot.mockResolvedValue(downloadableSnapshot);
-  dependencies.privateFact.mockResolvedValue({
-    environment: 'production',
-    packageId,
-    version,
-    artifact,
-  });
   dependencies.parseAuthOriginRuntimeConfigSchema.mockReturnValue({
     config: { authOrigin: 'https://daoyuan.example' },
   });
@@ -226,11 +209,10 @@ describe('Workshop downloads readiness composition', () => {
     expect(dependencies.createPrivateArtifactSigner)
       .toHaveBeenCalledExactlyOnceWith(environment);
     expect(dependencies.loadSnapshot).toHaveBeenCalledOnce();
-    expect(dependencies.privateFact).toHaveBeenCalledExactlyOnceWith(
-      dependencies.transaction,
-      { packageId, version, environment: 'production' },
-    );
-    expect(dependencies.databaseExecute).not.toHaveBeenCalled();
+    expect(dependencies.probeRepresentativePrivateArtifact)
+      .toHaveBeenCalledExactlyOnceWith(downloadableSnapshot, expect.any(Function));
+    expect(dependencies.withWorkshopDb)
+      .toHaveBeenCalledExactlyOnceWith(expect.any(Function), environment);
     expect(dependencies.probeArtifactRedis)
       .toHaveBeenCalledExactlyOnceWith({
         url: 'https://redis.example',
@@ -238,24 +220,10 @@ describe('Workshop downloads readiness composition', () => {
       });
   });
 
-  it('treats an empty download catalog as healthy after a minimal Neon query', async () => {
-    dependencies.loadSnapshot.mockResolvedValueOnce(emptySnapshot);
-
-    await expect(probeWorkshopDownloadsReadiness(environment))
-      .resolves.toBeUndefined();
-
-    expect(dependencies.privateFact).not.toHaveBeenCalled();
-    expect(dependencies.databaseTransaction).not.toHaveBeenCalled();
-    expect(dependencies.databaseExecute).toHaveBeenCalledOnce();
-  });
-
   it('fails when the representative private artifact does not match the Registry', async () => {
-    dependencies.privateFact.mockResolvedValueOnce({
-      environment: 'production',
-      packageId,
-      version,
-      artifact: { ...artifact, sha256: 'b'.repeat(64) },
-    });
+    dependencies.probeRepresentativePrivateArtifact.mockRejectedValueOnce(
+      new Error('Workshop private artifact fact is unavailable'),
+    );
 
     await expect(probeWorkshopDownloadsReadiness(environment))
       .rejects.toThrow('Workshop private artifact fact is unavailable');

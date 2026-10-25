@@ -2,8 +2,6 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 
 export default {
   entries: [
-    { id: 'workshop.notifications.server', entryFile: 'apps/workshop/src/modules/notifications/server/handlers.ts', runtimeKind: 'server' },
-    { id: 'workshop.notifications.ui', entryFile: 'apps/workshop/src/modules/notifications/ui/administration-page.tsx', runtimeKind: 'client' },
     {
       id: 'workshop.notifications.provider',
       entryFile: 'apps/workshop/src/platform/providers/cloudflare/notifications.ts',
@@ -11,12 +9,12 @@ export default {
       singleFile: true,
     },
     {
-      id: 'workshop.monitoring.server',
-      entryFile: 'apps/workshop/src/modules/monitoring/server/enablement.ts',
+      id: 'workshop.monitoring',
+      entryFile: 'apps/workshop/src/platform/monitoring/enablement.ts',
       runtimeKind: 'server',
       additionalEntryFiles: [
-        'apps/workshop/src/modules/monitoring/server/registry-readiness.ts',
-        'apps/workshop/src/modules/monitoring/server/readiness.ts',
+        'apps/workshop/src/platform/monitoring/registry-readiness.ts',
+        'apps/workshop/src/platform/monitoring/readiness.ts',
       ],
     },
     {
@@ -154,24 +152,13 @@ export default {
     { id: 'workshop.test.workflow-dispatch-persistence', entryFile: 'apps/workshop/src/platform/workflow-dispatch/persistence.ts' },
   ],
   allowedEdges: {
-    'workshop.notifications.ui': [
-      'editor.ui.components.text-code-editor',
-      'workshop-observability.failure',
-      'notifications.contracts',
-      'workshop-governance.administration.ui',
-      'workshop-client.shell',
-    ],
-    'workshop.monitoring.server': [
-      'domain.assets',
-      'domain.registry',
+    'workshop.monitoring': [
       'shared-auth.consumer-subject-config',
       'shared-auth.session-config',
       'blob.workshop',
       'workshop.dymod-keys.server',
-      'publication.domain',
       'registry.server',
       'workshop.providers.server',
-      'database.workshop.contract',
       'workshop.database',
       'workshop.publication',
       'workshop.registry',
@@ -209,13 +196,6 @@ export default {
       'workshop.database',
       'workshop.publication',
     ],
-    'workshop.notifications.server': [
-      'workshop-observability.failure',
-      'workshop-observability.server',
-      'notifications.contracts',
-      'workshop-governance.identity.domain',
-      'workshop-client.server.browser-json',
-    ],
     'workshop.observability.client': [
       'monitoring.sentry',
       'monitoring.browser-sentry',
@@ -224,7 +204,7 @@ export default {
     ],
     'workshop.cloudflare-queue-api': ['workshop-observability.failure'],
     'workshop.image.client': ['workshop.providers.client'],
-    'workshop.notifications.provider': ['workshop.notifications.server', 'notifications.contracts'],
+    'workshop.notifications.provider': ['notifications.administration-server', 'notifications.contracts'],
     'workshop.database': [
       'database.workshop.contract',
       'database.workshop.server',
@@ -311,7 +291,6 @@ export default {
       'workshop.maintenance',
     ],
   },
-  srcTopLevelRoots: ['apps/workshop/src/app', 'apps/workshop/src/modules', 'apps/workshop/src/platform'],
-  strictSourceRoots: ['apps/workshop/src/modules', 'apps/workshop/src/platform'],
-  acyclicModuleRoots: ['apps/workshop/src/modules'],
+  srcTopLevelRoots: ['apps/workshop/src/app', 'apps/workshop/src/platform'],
+  strictSourceRoots: ['apps/workshop/src/platform'],
 } satisfies WorkspaceBoundaries;

@@ -13,15 +13,6 @@ import {
   notificationListQuerySchema,
   type NotificationErrorCode,
 } from '@daoyuan/notifications/contracts';
-import { isAuthenticWorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain/contracts';
-import { workshopBrowserJsonResponse, WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@daoyuan/workshop-client/server/browser-json';
-import {
-  reportWorkshopHttpFailure,
-  type SanitizedWorkshopError,
-  type WorkshopFailureOutcome,
-} from '@daoyuan/workshop-observability/failure';
-import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
-import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import type { z } from 'zod';
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -38,15 +29,48 @@ export type NotificationAdministrationBackend = Readonly<{
   remove(id: string, command: unknown): Promise<unknown>;
 }>;
 
-type Dependencies = Readonly<{
-  environment: Environment;
-  requireAccess(request: Request, environment: Environment): Promise<void>;
-  evaluateMutation(request: Request, environment: Environment): Readonly<{ ok: true }> | Readonly<{ ok: false; reason: string }>;
-  parseJson<Value>(request: Request, schema: z.ZodType<Value>, options: Readonly<{ maxBytes: number }>): Promise<Readonly<{ ok: true; value: Value }> | Readonly<{ ok: false }>>;
-  backend: NotificationAdministrationBackend;
+export type NotificationAdministrationOperation = 'list' | 'get' | 'create' | 'edit' | 'remove';
+
+/** Safe classification facts the configured delivery reads from a failure. */
+export type NotificationFailureMetadata = Readonly<{
+  classification?: string;
+  code?: string;
+  retryable?: boolean;
+  phase?: string;
+  durationMs?: number;
 }>;
 
-const noStoreHeaders = { 'Cache-Control': 'private, no-store', ...WORKSHOP_API_RESPONSE_SECURITY_HEADERS };
+/** A storage failure with its classification and, as the cause, the original failure. */
+export type NotificationAdministrationFailureReport = Readonly<{
+  error: Error;
+  operation: `notifications_${NotificationAdministrationOperation}`;
+  response: Response;
+  code: NotificationErrorCode;
+  notificationId?: string;
+  /** Only mutations carry one: a failed or unreadable RPC may still have written. */
+  outcome?: 'unknown' | 'not_submitted';
+  errorProjection: NotificationFailureMetadata & Readonly<{ kind: string }>;
+}>;
+
+/** The configured delivery's HTTP, access and observability mechanisms. */
+export type NotificationAdministrationDependencies = Readonly<{
+  environment: Environment;
+  /** Disabled deliveries fail closed before reading anything else. */
+  isEnabled(environment: Environment): boolean;
+  requireAccess(request: Request, environment: Environment): Promise<void>;
+  /** The delivery's verdict on an access rejection; anything else is a storage failure. */
+  classifyAccessFailure(error: unknown): 'UNAUTHENTICATED' | 'FORBIDDEN' | null;
+  evaluateMutation(request: Request, environment: Environment): Readonly<{ ok: true }> | Readonly<{ ok: false; reason: string }>;
+  parseJson<Value>(request: Request, schema: z.ZodType<Value>, options: Readonly<{ maxBytes: number }>): Promise<Readonly<{ ok: true; value: Value }> | Readonly<{ ok: false }>>;
+  /** Encodes a validated JSON body with the given status and headers. */
+  json<Value>(schema: z.ZodType<Value>, value: Value, init: Readonly<{ status?: number; headers: Readonly<Record<string, string>> }>): Response;
+  /** Security headers every administration response carries. */
+  securityHeaders: Readonly<Record<string, string>>;
+  readFailureMetadata(error: unknown): NotificationFailureMetadata;
+  /** Records the failure and returns the response to send. */
+  reportFailure(request: Request, report: NotificationAdministrationFailureReport): Response;
+  backend: NotificationAdministrationBackend;
+}>;
 
 function hasNoQueryParameters(request: Request): boolean {
   return [...new URL(request.url).searchParams].length === 0;
@@ -56,12 +80,6 @@ function hasNoRequestBody(request: Request): boolean {
   return request.body === null && !request.headers.has('transfer-encoding') && (length === null || /^\s*0\s*$/u.test(length));
 }
 
-function notificationAdministrationError(code: NotificationErrorCode): Response {
-  return workshopBrowserJsonResponse(notificationErrorCodec.currentSchema,
-    notificationErrorCodec.encode({ code }), { status: NOTIFICATION_ERROR_HTTP_STATUS[code], headers: noStoreHeaders });
-}
-
-type NotificationAdministrationOperation = 'list' | 'get' | 'create' | 'edit' | 'remove';
 type StoredResultCodec = Readonly<{ currentSchema: z.ZodType; decode(value: unknown): unknown }>;
 
 /** The administration step that was running; native RPC spans time the call itself. */
@@ -71,81 +89,78 @@ type NotificationFailureStage = 'notification_access' | 'notification_rpc' | 'no
 type NotificationFailureSubject = Readonly<{
   stage?: NotificationFailureStage;
   notificationId?: string;
-  /** Only mutations carry one: a failed or unreadable RPC may still have written. */
-  outcome?: WorkshopFailureOutcome;
+  outcome?: NotificationAdministrationFailureReport['outcome'];
 }>;
 
-const invalidRequest = () => notificationAdministrationError('INVALID_REQUEST');
+/** One owning HTTP adapter for notification administration; no domain service chain. */
+export function createNotificationAdministrationHandlers(dependencies: NotificationAdministrationDependencies) {
+  const { environment, backend } = dependencies;
+  const noStoreHeaders = { 'Cache-Control': 'private, no-store', ...dependencies.securityHeaders };
 
-/** Reports a storage failure with its classification and, as the cause, the original failure. */
-function reportStorageFailure(
-  request: Request,
-  operation: NotificationAdministrationOperation,
-  code: NotificationErrorCode,
-  errorProjection: SanitizedWorkshopError,
-  subject: NotificationFailureSubject,
-  cause?: unknown,
-): Response {
-  const response = notificationAdministrationError(code);
-  return reportWorkshopHttpFailure(
-    reportWorkshopFailure,
-    new Error('Notification administration storage failed', cause === undefined ? undefined : { cause }),
-    'administration',
-    `notifications_${operation}`,
-    {
-      response,
-      status: response.status,
+  function notificationAdministrationError(code: NotificationErrorCode): Response {
+    return dependencies.json(notificationErrorCodec.currentSchema,
+      notificationErrorCodec.encode({ code }), { status: NOTIFICATION_ERROR_HTTP_STATUS[code], headers: noStoreHeaders });
+  }
+
+  const invalidRequest = () => notificationAdministrationError('INVALID_REQUEST');
+
+  /** Reports a storage failure with its classification and, as the cause, the original failure. */
+  function reportStorageFailure(
+    request: Request,
+    operation: NotificationAdministrationOperation,
+    code: NotificationErrorCode,
+    errorProjection: NotificationAdministrationFailureReport['errorProjection'],
+    subject: NotificationFailureSubject,
+    cause?: unknown,
+  ): Response {
+    return dependencies.reportFailure(request, {
+      error: new Error('Notification administration storage failed', cause === undefined ? undefined : { cause }),
+      operation: `notifications_${operation}`,
+      response: notificationAdministrationError(code),
       code,
-      ...(subject.notificationId === undefined ? {} : { workItemId: subject.notificationId }),
+      ...(subject.notificationId === undefined ? {} : { notificationId: subject.notificationId }),
       ...(subject.outcome === undefined ? {} : { outcome: subject.outcome }),
       errorProjection,
-    },
-    request,
-  );
-}
-
-function projectFailure(
-  error: unknown,
-  request: Request,
-  operation: NotificationAdministrationOperation,
-  subject: NotificationFailureSubject,
-): Response {
-  if (isAuthenticWorkshopIdentityError(error)) {
-    return notificationAdministrationError(error.code === 'AUTHENTICATION_REQUIRED' ? 'UNAUTHENTICATED' : 'FORBIDDEN');
+    });
   }
-  return reportStorageFailure(request, operation, 'UNAVAILABLE', {
-    kind: 'NotificationStorageError',
-    ...(subject.stage === undefined ? {} : { phase: subject.stage }),
-    // A deeper phase recorded by the failing owner takes precedence.
-    ...readWorkshopFailurePhase(error),
-  }, subject, error);
-}
 
-function storedResponse(
-  raw: unknown,
-  codec: StoredResultCodec,
-  request: Request,
-  operation: NotificationAdministrationOperation,
-  subject: NotificationFailureSubject,
-): Response {
-  const error = notificationErrorCodec.safeDecode(raw);
-  if (!error.success) {
-    // An incompatible peer result throws here, after the RPC returned.
-    return workshopBrowserJsonResponse(codec.currentSchema, codec.decode(raw), { headers: noStoreHeaders });
+  function projectFailure(
+    error: unknown,
+    request: Request,
+    operation: NotificationAdministrationOperation,
+    subject: NotificationFailureSubject,
+  ): Response {
+    const accessFailure = dependencies.classifyAccessFailure(error);
+    if (accessFailure !== null) return notificationAdministrationError(accessFailure);
+    return reportStorageFailure(request, operation, 'UNAVAILABLE', {
+      kind: 'NotificationStorageError',
+      ...(subject.stage === undefined ? {} : { phase: subject.stage }),
+      // A deeper phase recorded by the failing owner takes precedence.
+      ...dependencies.readFailureMetadata(error),
+    }, subject, error);
   }
-  const code = error.data.data.code;
-  // Domain rejections are expected; storage-reported 5xx outcomes are failures.
-  // The peer's result carries only its code; its own diagnostics stay in Wiki records.
-  return NOTIFICATION_ERROR_HTTP_STATUS[code] < 500
-    ? notificationAdministrationError(code)
-    : reportStorageFailure(
-        request, operation, code, { kind: 'NotificationStorageResult', code }, subject,
-      );
-}
 
-/** One owning HTTP adapter for notification administration; no domain service chain. */
-export function createNotificationAdministrationHandlers(dependencies: Dependencies) {
-  const { environment, backend } = dependencies;
+  function storedResponse(
+    raw: unknown,
+    codec: StoredResultCodec,
+    request: Request,
+    operation: NotificationAdministrationOperation,
+    subject: NotificationFailureSubject,
+  ): Response {
+    const error = notificationErrorCodec.safeDecode(raw);
+    if (!error.success) {
+      // An incompatible peer result throws here, after the RPC returned.
+      return dependencies.json(codec.currentSchema, codec.decode(raw), { headers: noStoreHeaders });
+    }
+    const code = error.data.data.code;
+    // Domain rejections are expected; storage-reported 5xx outcomes are failures.
+    // The peer's result carries only its code; its own diagnostics stay in Wiki records.
+    return NOTIFICATION_ERROR_HTTP_STATUS[code] < 500
+      ? notificationAdministrationError(code)
+      : reportStorageFailure(
+          request, operation, code, { kind: 'NotificationStorageResult', code }, subject,
+        );
+  }
 
   /** Zone flag, mutation Origin, then administrator access, before any input is read. */
   async function execute(
@@ -167,7 +182,7 @@ export function createNotificationAdministrationHandlers(dependencies: Dependenc
         : {}),
     });
     try {
-      if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') return notificationAdministrationError('NOT_FOUND');
+      if (!dependencies.isEnabled(environment)) return notificationAdministrationError('NOT_FOUND');
       if (mutation) {
         const boundary = dependencies.evaluateMutation(request, environment);
         if (!boundary.ok) return notificationAdministrationError(boundary.reason === 'CONFIGURATION_INVALID' ? 'UNAVAILABLE' : 'NOT_FOUND');

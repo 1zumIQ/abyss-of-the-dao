@@ -7,14 +7,11 @@ import { Bell, ChevronLeft, ChevronRight, CircleAlert, Globe, Pencil, Plus, Refr
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@daoyuan/ui/dialog';
-import { deleteNotificationCommandCodec, type AdminNotification } from '@daoyuan/notifications/contracts';
-import { AdministrationPage, AdministrationReturnActions } from '@daoyuan/workshop-governance/administration/ui/admin-page';
 import { StatePanel } from '@daoyuan/ui/state-panel';
-import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
-import { LoginAction } from '@daoyuan/workshop-client/shell/LoginAction';
-import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
+import { deleteNotificationCommandCodec, type AdminNotification } from '@daoyuan/notifications/contracts';
 import { messages } from './messages';
-import { deleteNotification, loadNotification, loadNotifications, NotificationAdministrationClientError, notificationFailureDetails } from './client';
+import { NotificationAdministrationClientError } from './client';
+import { useNotificationAdministration } from './host';
 import './notification-management.css';
 
 const NotificationForm = dynamic(
@@ -36,26 +33,31 @@ function accessFailure(error: unknown): AccessFailure | null {
 
 function NotificationAccessState({ failure }: Readonly<{ failure: AccessFailure }>) {
   const copy = useTranslations(messages);
+  const { host: { FailureDetails, LoginAction, ReturnActions } } = useNotificationAdministration();
   return <StatePanel
     icon={<ShieldCheck strokeWidth={1.5} />}
     eyebrow={copy('title')}
     title={copy('accessHeading')}
     description={<span role="alert">{copy(failure)}</span>}
     action={<div className="c-workshop-access-actions">
-      {failure === 'loginRequired' ? <LoginAction returnTo="/workshop/admin/notifications" variant="outline" /> : null}
-      <AdministrationReturnActions />
+      {failure === 'loginRequired' ? <LoginAction /> : null}
+      <ReturnActions />
     </div>}
     details={<FailureDetails code={failure === 'loginRequired' ? 'UNAUTHENTICATED' : 'FORBIDDEN'} />}
   />;
 }
 
+/** Server-confirmed access failures render without loading or offering management. */
 export function NotificationAdministrationPage({ accessFailure: failure }: Readonly<{ accessFailure?: AccessFailure }>) {
-  const { snapshot } = useWorkshopBrowserAuth();
-  return failure ? <NotificationAccessState failure={failure} /> : <NotificationManagement key={snapshot.session?.sessionKey ?? 'anonymous'} />;
+  const { host } = useNotificationAdministration();
+  const sessionKey = host.useSessionKey();
+  return failure ? <NotificationAccessState failure={failure} /> : <NotificationManagement key={sessionKey ?? 'anonymous'} />;
 }
 
 function NotificationManagement() {
   const copy = useTranslations(messages);
+  const { client, host: { Frame, FailureDetails, ReturnActions } } = useNotificationAdministration();
+  const { deleteNotification, loadNotification, loadNotifications, failureDetails: notificationFailureDetails } = client;
   const [page, setPage] = useState(0);
   const [editor, setEditor] = useState<AdminNotification | 'new' | null>(null);
   const [notice, setNotice] = useState<'saved' | 'deleted' | null>(null);
@@ -115,7 +117,7 @@ function NotificationManagement() {
     icon={state.error ? <CircleAlert strokeWidth={1.5} /> : undefined}
     title={copy('title')}
     description={state.error ? <span role="alert">{copy('unavailable')}</span> : <span role="status">{copy('loading')}</span>}
-    action={state.error ? <><Button variant="outline" onClick={() => { void state.mutate(); }}>{copy('refresh')}</Button><AdministrationReturnActions /></> : undefined}
+    action={state.error ? <><Button variant="outline" onClick={() => { void state.mutate(); }}>{copy('refresh')}</Button><ReturnActions /></> : undefined}
     details={(() => {
       const details = notificationFailureDetails(state.error, 'list_notifications');
       return details ? <FailureDetails {...details} /> : undefined;
@@ -131,7 +133,7 @@ function NotificationManagement() {
   // The notice names the open failure first, then a failed list refresh over loaded data.
   const noticeDetails = notificationFailureDetails(openingError, 'read_notification')
     ?? notificationFailureDetails(state.error, 'list_notifications');
-  return <AdministrationPage title={copy('title')} lead={copy('lead')} section="notifications">
+  return <Frame title={copy('title')} lead={copy('lead')}>
     {editor ? <NotificationForm
       key={editor === 'new' ? 'new' : editor.id}
       notification={editor === 'new' ? undefined : editor}
@@ -189,5 +191,5 @@ function NotificationManagement() {
         </div>
       </DialogContent>
     </Dialog>
-  </AdministrationPage>;
+  </Frame>;
 }

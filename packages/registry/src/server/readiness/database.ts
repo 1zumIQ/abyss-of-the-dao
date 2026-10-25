@@ -2,11 +2,10 @@ import 'server-only';
 
 import { sql } from 'drizzle-orm';
 
-import { resolveWorkshopRuntimeDatabaseConfig } from '@/platform/database';
-import { withWorkshopDb } from '@/platform/database';
-import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
-
-import type { WorkshopMonitoringEnvironment } from './enablement';
+import type {
+  WorkshopDatabaseEnvironment,
+  WorkshopDatabaseExecutor,
+} from '@daoyuan/database/workshop/contract';
 
 type RegistryReadinessDatabaseRow = Readonly<{
   headSnapshotId: string;
@@ -89,12 +88,11 @@ export type WorkshopRegistryReadinessDatabasePort = Readonly<{
  * are held to the same fail-closed contract.
  */
 export function createDrizzleRegistryReadinessDatabasePort(
-  runtimeEnvironment: WorkshopMonitoringEnvironment,
-  execute: WorkshopDatabaseExecutor = withWorkshopDb,
+  environment: WorkshopDatabaseEnvironment,
+  execute: WorkshopDatabaseExecutor,
 ): WorkshopRegistryReadinessDatabasePort {
-  const config = resolveWorkshopRuntimeDatabaseConfig(runtimeEnvironment);
   return Object.freeze({
-    environment: config.environment,
+    environment,
     readCurrentState: async () => execute(async (database) => {
       const result = await database.execute<RegistryReadinessDatabaseRow>(sql`
         select
@@ -127,7 +125,7 @@ export function createDrizzleRegistryReadinessDatabasePort(
           on snapshot.snapshot_id = head.snapshot_id
         inner join public.workshop_registry_objects as index_object
           on index_object.object_id = snapshot.index_object_id
-        where head.trust_domain = ${config.environment}
+        where head.trust_domain = ${environment}
         limit 2
       `);
 
@@ -169,6 +167,6 @@ export function createDrizzleRegistryReadinessDatabasePort(
           etag: row.indexObjectEtag,
         }),
       });
-    }, runtimeEnvironment),
+    }),
   });
 }

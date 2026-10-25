@@ -2,10 +2,33 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 
 export default {
   packageEntries: {
-    runtimeKind: (key) => key.startsWith('./ui/') ? 'client' : 'browser-safe',
+    // Notification center and management views are client code; the
+    // management HTTP adapter runs on the server.
+    runtimeKind: (key) => key.startsWith('./ui/') || key === './administration/ui' ? 'client'
+      : key === './administration/server' ? 'server'
+        : 'browser-safe',
     grouping: 'directory',
+    // Management has its own areas, so the contracts directory does not absorb them.
+    areaRoots: [
+      'packages/notifications/src/administration/server',
+      'packages/notifications/src/administration/ui',
+    ],
   },
   allowedEdges: {
+    'notifications.administration-server': ['notifications.contracts'],
+    'notifications.administration-ui': [
+      'i18n.core',
+      'i18n.react',
+      'notifications.contracts',
+      'ui.button',
+      'ui.dialog',
+      'ui.input',
+      'ui.markdown',
+      'ui.markdown-view-tabs',
+      'ui.state-panel',
+      'ui.text-code-editor-markdown',
+      'ui.textarea',
+    ],
     'notifications.contracts': ['schema.text', 'schema.versioned-envelope'],
     'notifications.ui-notification-center': [
       'notifications.contracts',
