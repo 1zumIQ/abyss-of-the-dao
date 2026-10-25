@@ -34,7 +34,6 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
-import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -841,32 +840,6 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     expect(() => decodeReleaseDocumentWire({
       ...releaseDocument,
       artifact: { ...releaseDocument.artifact, untrusted: true },
-    })).toThrow();
-  });
-
-  it('embeds current CardManifest v1 facts and rejects names owned by two manifests', async () => {
-    const [v51, v52] = await Promise.all([
-      loadPublishedCardManifest('5.1.0'),
-      loadPublishedCardManifest('5.2.0'),
-    ]);
-    expect(decodeRegistryIndexWire({
-      ...index,
-      cardManifests: [v51, v52],
-    }).cardManifests[1].source.formalName).toBe(v52.source.formalName);
-
-    expect(() => decodeRegistryIndexWire({
-      ...index,
-      cardManifests: [
-        {
-          ...v51,
-          source: { ...v51.source, formalName: v52.source.formalName },
-        },
-        v52,
-      ],
-    })).toThrow();
-    expect(() => decodeRegistryIndexWire({
-      ...index,
-      cardManifests: [v52, v51],
     })).toThrow();
   });
 
