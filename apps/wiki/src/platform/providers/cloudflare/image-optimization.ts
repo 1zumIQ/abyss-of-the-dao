@@ -7,8 +7,8 @@ import {
 } from '@daoyuan/monitoring/failure-phase';
 
 import { parseAssetOriginConfig } from '@/platform/assets/config';
-import { contentLengthExceedsLimit, readBoundedRequestBody } from '@/platform/http';
-import { logWikiServerFailure, WIKI_FAILURE_ID_HEADER } from '@/platform/observability/server-failure';
+import { contentLengthExceedsLimit, readBoundedRequestBody } from '@daoyuan/http/request-body';
+import { logWikiServerFailure, WIKI_FAILURE_ID_HEADER } from '@daoyuan/wiki-observability/server';
 import {
   buildCloudflareWikiImageUrl,
   catalogImagePathFromCloudflareSource,

@@ -34,7 +34,7 @@ async function compileApp(app: 'wiki' | 'workshop') {
           // Route error screens report through one module per app; its typed stub sends nothing.
           const reporting = app === 'workshop'
             ? /^@daoyuan\/workshop-observability\/route-failure-reporting$/
-            : /^@\/platform\/observability\/route-failure$/;
+            : /^@daoyuan\/wiki-observability\/client\/route-failure$/;
           builder.onResolve({ filter: reporting }, () => ({
             path: fileURLToPath(new URL('route-failure-stub.ts', fixture)),
           }));

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { readJsonRequestBody } from '@/platform/http';
+import { readJsonRequestBody } from '@daoyuan/http/request-body';
 import { decodeEmbedBootstrapRequest } from '@daoyuan/auth/contracts';
 
 const MAX_EMBED_BOOTSTRAP_BODY_BYTES = 1024;

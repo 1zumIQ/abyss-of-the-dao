@@ -7,12 +7,7 @@ import {
   isExternalAuthEmbedReturnTo,
   type DiscordAuthStartRequest,
 } from '@daoyuan/auth/contracts';
-import {
-  contentLengthExceedsLimit,
-  hasIdentityContentEncoding,
-  parseUtf8Json,
-  readBoundedRequestBody,
-} from '@/platform/http';
+import { contentLengthExceedsLimit, hasIdentityContentEncoding, parseUtf8Json, readBoundedRequestBody } from '@daoyuan/http/request-body';
 import { normalizeAuthReturnTo } from './oauth-state';
 
 const MAX_DISCORD_AUTH_START_BODY_BYTES = 4_096;

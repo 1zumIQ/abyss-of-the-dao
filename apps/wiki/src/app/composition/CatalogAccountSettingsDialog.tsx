@@ -24,7 +24,7 @@ import {
   ImageSettingsSection,
   useImageSettingsSectionMetadata,
 } from '@/modules/catalog/preferences/ui/ImageSettingsSection';
-import { isWikiBrowserReportingAvailable } from '@/platform/observability/browser-reporting';
+import { isWikiBrowserReportingAvailable } from '@daoyuan/wiki-observability/client/browser-reporting';
 
 function ApplauseSettingsQuota({ enabled }: { enabled: boolean }) {
   const t = useTranslations(chromeMessages);
