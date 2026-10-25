@@ -6,7 +6,7 @@ import {
 import {
   createDraftEntry,
 } from '@daoyuan/editor/domain/entry-mutations';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { submissionContentDataSchemaV2 } from '@daoyuan/domain/submission/content';
 
 import type { ContentDiffBaselinePort } from '@/modules/content-diff/server';

@@ -20,17 +20,14 @@ import {
   type ReadonlyAuthoringDraftDataV2,
 } from '@daoyuan/domain/mod-content';
 import { encodeAuthoringDraftForStorage } from '@/modules/content/server/draft-storage';
-import {
-  scheduleAssetGcCleanup,
-  schedulePublicationCleanup,
-} from '@/modules/cleanup/server';
+import { scheduleAssetGcCleanup, schedulePublicationCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import {
   readMaterializedAuthoringDraft,
 } from '@/modules/content/server/drizzle-draft-slices';
 import {
   hasWorkshopPackageMutationCapability,
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 import type {
   CreateNextVersionDraftRecord,
   DeleteUnpublishedPackageRecord,
@@ -53,7 +50,7 @@ import {
   workshopPrivateImageObjects,
   workshopUnpublishedQuotaAllocations,
 } from '@daoyuan/database/workshop/schema';
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {
   and,
   asc,

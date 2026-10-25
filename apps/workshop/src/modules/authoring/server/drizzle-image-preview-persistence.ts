@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { hasWorkshopPackageMutationCapability } from '@/modules/identity/domain';
+import { hasWorkshopPackageMutationCapability } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { readMaterializedAuthoringDraft } from '@/modules/content/server/drizzle-draft-slices';
 import { publicationCanonicalIdentity } from '@/modules/publication/server/canonical';

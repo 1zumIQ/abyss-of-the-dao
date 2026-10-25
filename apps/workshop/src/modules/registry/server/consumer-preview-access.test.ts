@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createConsumerPreviewAuthorizer } from './consumer-preview-access';
 import type { ArtifactConsumerAuthenticationResult } from './artifact-consumer-auth';
-import type { WorkshopAccessResult } from '@/modules/access/server/policy';
+import type { WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
 
 const resource = { method: 'GET', canonicalPath: '/workshop/api/registry/opening-directory' } as const;
 const request = new Request(`https://daoyuan.example${resource.canonicalPath}`);

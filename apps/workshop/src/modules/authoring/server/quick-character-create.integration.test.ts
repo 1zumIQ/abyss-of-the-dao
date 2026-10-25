@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { loadPublishedWorkshopRegistryCardCatalog, type WorkshopRegistryCardCatalogLoader } from '@/modules/registry/server/card-catalog';
 import { workshopPackages, workshopPackageEntryIdentities } from '@daoyuan/database/workshop/schema';

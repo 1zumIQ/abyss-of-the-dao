@@ -4,7 +4,7 @@ import {
   WorkshopAuthoringError,
   type WorkshopAuthoringErrorCode,
 } from '@daoyuan/editor/domain/contracts';
-import { WorkshopIdentityError } from '@/modules/identity/domain';
+import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import {
   WORKSHOP_API_TRANSPORT_ERROR_STATUSES,
   workshopApiIdentityErrorCode,

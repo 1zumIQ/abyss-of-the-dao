@@ -4,8 +4,8 @@ import { workshopImageNormalizerVersionSchema } from '@daoyuan/domain/assets';
 import {
   readMaterializedAuthoringDraft,
 } from '@/modules/content/server/drizzle-draft-slices';
-import { hasWorkshopPackageMutationCapability } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import { hasWorkshopPackageMutationCapability } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {
   validationExecutionReportMatchesLineage,
 } from '@/modules/validation/domain';

@@ -9,10 +9,10 @@ import {
   getDraftAssetPreviewCommandSchemaV1,
   getPrivateImagePreviewCommandSchemaV1,
 } from '@daoyuan/domain/assets';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type {
   WorkshopReadOnlyRequestIdentity,
-} from '@/modules/identity/server/request-actor';
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   readWorkshopBlobWithinLimit,
   sameWorkshopBlobEtag,

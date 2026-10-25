@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type {
   WorkshopActor,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 
 import {
   requirePublicationReviewAccess,

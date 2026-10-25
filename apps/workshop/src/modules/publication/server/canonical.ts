@@ -7,12 +7,12 @@ import {
   publicationBuildPlanCodec,
   publicationFailureCodec,
 } from '@daoyuan/publication/domain';
-import { canonicalJsonIdentity } from '@/platform/canonical-hash';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
 export {
   canonicalJsonIdentity as publicationCanonicalIdentity,
   canonicalJsonSha256 as publicationCanonicalHash,
-} from '@/platform/canonical-hash';
+} from '@daoyuan/schema/canonical-json-identity';
 
 const publicationBuildPlanIdentityWireSchema = z.object({
   schemaVersion: z.union([z.literal(1), z.literal(2)]),

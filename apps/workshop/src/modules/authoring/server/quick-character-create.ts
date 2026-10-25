@@ -15,7 +15,7 @@ import {
   type CreatedPackageDraft,
 } from '@/modules/authoring/domain/contracts';
 import { encodeAuthoringDraftForStorage } from '@/modules/content/server/draft-storage';
-import { requireWorkshopCapability, type WorkshopActor } from '@/modules/identity/domain';
+import { requireWorkshopCapability, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   loadPublishedWorkshopRegistryCardCatalog,
   type WorkshopRegistryCardCatalogLoader,

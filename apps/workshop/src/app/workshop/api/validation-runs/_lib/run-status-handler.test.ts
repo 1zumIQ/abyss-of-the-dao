@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   WorkshopValidationError,
   type ValidationRunReadModelV1,
@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   withReadOnlyActor: vi.fn(),
 }));
 
-vi.mock('@/modules/identity/server/read-only-request-identity', () => ({
+vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
   workshopReadOnlyRequestIdentity: {
     readActor: vi.fn(),
     withReadOnlyActor: mocks.withReadOnlyActor,

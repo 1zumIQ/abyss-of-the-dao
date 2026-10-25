@@ -10,15 +10,15 @@ import {
   workshopPackageReleaseModerationHttpResponseCodec,
   yankWorkshopPackageReleaseCommandSchemaV1,
   type WorkshopPackageReleaseModerationMutationV1,
-} from '@/modules/moderation/domain';
+} from '@daoyuan/workshop-governance/moderation/domain';
 import {
   restoreWorkshopPackageRelease,
   yankWorkshopPackageRelease,
-} from '@/modules/moderation/server/release-moderation';
+} from './moderation-commands';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
   requirePrimaryAdministrationSession,
-} from '@/modules/administration/server/access-policy';
+} from '@daoyuan/workshop-governance/administration/server/access-policy';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';

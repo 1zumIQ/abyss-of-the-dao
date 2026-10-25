@@ -37,7 +37,7 @@ import {
   RegistryCardManifestDriftError,
   recomputeRegistryCardManifestDriftV1,
 } from './card-manifest-drift';
-import { canonicalJsonSha256 } from '@/platform/canonical-hash';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 
 export const WORKSHOP_REGISTRY_MAINTENANCE_MAX_INITIAL_DRAINS = 4;
 const WORKSHOP_REGISTRY_RENEWAL_WINDOW_MILLISECONDS = 24 * 60 * 60 * 1_000;

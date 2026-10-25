@@ -22,7 +22,7 @@ import type {
   RegistryPublicationPersistence,
   RegistryPublicationRequestRead,
 } from './persistence';
-import { canonicalJsonSha256 } from '@/platform/canonical-hash';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 
 export type RegistryPackageAvailabilityTarget = Readonly<{
   sourceChangedAt: string;

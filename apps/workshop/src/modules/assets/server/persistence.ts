@@ -5,7 +5,7 @@ import type {
   WorkshopImageErrorCode,
   WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 
 export type WorkshopImagePersistenceFailure = Readonly<{

@@ -3,7 +3,7 @@ import 'server-only';
 import {
   hasWorkshopReviewCapability,
   type WorkshopActor,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 
 import {
   publicationError,

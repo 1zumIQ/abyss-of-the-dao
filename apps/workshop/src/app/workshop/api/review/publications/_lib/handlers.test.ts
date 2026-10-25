@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   retry: vi.fn(),
 }));
 
-vi.mock('@/modules/identity/server/read-only-request-identity', () => ({
+vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
   workshopReadOnlyRequestIdentity: {
     readActor: mocks.readActor,
     withReadOnlyActor: vi.fn(),

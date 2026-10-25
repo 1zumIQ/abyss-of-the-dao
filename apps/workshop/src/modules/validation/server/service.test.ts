@@ -7,7 +7,7 @@ import type {
 } from '@daoyuan/domain/submission/validation-snapshot';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { WorkshopValidationError } from '@/modules/validation/domain';
 
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';

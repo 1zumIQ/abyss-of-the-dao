@@ -1012,6 +1012,9 @@ importers:
       '@daoyuan/workshop-client':
         specifier: workspace:*
         version: link:../../packages/workshop-client
+      '@daoyuan/workshop-governance':
+        specifier: workspace:*
+        version: link:../../packages/workshop-governance
       '@daoyuan/workshop-observability':
         specifier: workspace:*
         version: link:../../packages/workshop-observability
@@ -1208,9 +1211,6 @@ importers:
       eslint-config-next:
         specifier: 'catalog:'
         version: 16.4.2(eslint@9.39.5(jiti@2.7.0))(typescript@5.9.3)
-      jose:
-        specifier: 'catalog:'
-        version: 6.2.3
       jsdom:
         specifier: 'catalog:'
         version: 29.1.1(@noble/hashes@2.4.0)
@@ -1801,12 +1801,18 @@ importers:
       '@daoyuan/monitoring':
         specifier: workspace:*
         version: link:../monitoring
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../schema
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0)
       server-only:
         specifier: 'catalog:'
         version: 0.0.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
       '@daoyuan/auth':
         specifier: workspace:*
@@ -1847,9 +1853,6 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
-      zod:
-        specifier: 'catalog:'
-        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
 
   packages/domain:
     dependencies:
@@ -2507,6 +2510,9 @@ importers:
       canonicalize:
         specifier: 'catalog:'
         version: 2.1.0
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
@@ -2514,6 +2520,9 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -2929,6 +2938,115 @@ importers:
       jsdom:
         specifier: 'catalog:'
         version: 29.1.1(@noble/hashes@2.4.0)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/workshop-governance:
+    dependencies:
+      '@daoyuan/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@daoyuan/card-data':
+        specifier: workspace:*
+        version: link:../card-data
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
+      '@daoyuan/database':
+        specifier: workspace:*
+        version: link:../database
+      '@daoyuan/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@daoyuan/i18n':
+        specifier: workspace:*
+        version: link:../i18n
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../monitoring
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@daoyuan/ui':
+        specifier: workspace:*
+        version: link:../ui
+      '@daoyuan/workshop-client':
+        specifier: workspace:*
+        version: link:../workshop-client
+      '@daoyuan/workshop-observability':
+        specifier: workspace:*
+        version: link:../workshop-observability
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0)
+      lucide-react:
+        specifier: 'catalog:'
+        version: 0.492.0(react@19.3.1)
+      next:
+        specifier: 'catalog:'
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
+      swr:
+        specifier: 'catalog:'
+        version: 2.4.2(react@19.3.1)
+      uuid:
+        specifier: 'catalog:'
+        version: 14.0.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@electric-sql/pglite':
+        specifier: 'catalog:'
+        version: 0.5.4
+      '@testing-library/jest-dom':
+        specifier: 'catalog:'
+        version: 6.9.1
+      '@testing-library/react':
+        specifier: 'catalog:'
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
+      '@types/pg':
+        specifier: 'catalog:'
+        version: 8.21.0
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.2.17
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.2.3(@types/react@19.2.17)
+      '@vitejs/plugin-react':
+        specifier: 'catalog:'
+        version: 6.0.3(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      jsdom:
+        specifier: 'catalog:'
+        version: 29.1.1(@noble/hashes@2.4.0)
+      pg:
+        specifier: 'catalog:'
+        version: 8.22.0
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929

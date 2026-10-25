@@ -63,7 +63,8 @@ import worker, {
 } from '@/app/cloudflare-worker';
 import { registryMetadataQueueMessageCodec } from '@/modules/registry/domain';
 import { revalidateWorkshopConsumerCache } from '@/modules/registry/server/consumer-cache';
-import { createWorkshopAccessPolicy, createWorkshopAccessProxy } from '@/modules/access/server';
+import { createWorkshopAccessPolicy } from '@daoyuan/workshop-governance/access/server';
+import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import { workshopAccessFlagProvider } from '#workshop/provider/production-access';
 import { publicRegistryReadHeaders } from '@/modules/registry/server/public-cache-policy';
 import { createWorkshopConsumerCacheRefreshHandler } from '@/app/workshop/api/internal/maintenance/consumer-cache/_lib/handler';

@@ -8,7 +8,7 @@ import type {
   WorkshopActor,
   WorkshopProfileStatus,
   WorkshopRole,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 import type {
   ListReviewQueueQueryV1,
   ReviewDecisionDetailsDataV1,

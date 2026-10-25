@@ -2,7 +2,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';
 import type { DpopConsumerReplayPort } from '@daoyuan/auth/server/dpop-consumer';
-import { createWorkshopAccessPolicy } from '@/modules/access/server/policy';
+import { createWorkshopAccessPolicy } from '@daoyuan/workshop-governance/access/server';
 import { createArtifactConsumerAuthenticator } from '@/modules/registry/server/artifact-consumer-auth';
 import { createArtifactConsumerDpopVerifier } from '@/modules/registry/server/artifact-consumer-dpop';
 import { createConsumerPreviewAuthorizer } from '@/modules/registry/server/consumer-preview-access';

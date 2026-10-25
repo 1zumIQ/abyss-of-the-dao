@@ -11,11 +11,12 @@
     "./server/dpop-consumer": "./src/server/dpop-consumer/index.ts",
     "./server/principal": "./src/server/principal.ts",
     "./session/config": "./src/session/config.ts",
-    "./session/server": "./src/session/server/index.ts"
+    "./session/server": "./src/session/server/index.ts",
+    "./testing/dpop-consumer-request": "./testing/dpop-consumer-request.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "lint": "node ../../tooling/verification/lint.mjs src testing vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run"
   },
   "dependencies": {

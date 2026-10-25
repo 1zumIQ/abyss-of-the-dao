@@ -4,7 +4,7 @@ import type { CreatedPackageDraft } from '@/modules/authoring/domain/contracts';
 import {
   hasWorkshopPackageMutationCapability,
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopAuthoringDrafts,

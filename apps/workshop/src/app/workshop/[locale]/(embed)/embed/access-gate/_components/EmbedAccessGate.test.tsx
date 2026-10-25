@@ -18,8 +18,8 @@ vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', async (importOr
   WorkshopBrowserAuthProvider: ({ children }: { children: ReactNode }) => children,
 }));
 
-vi.mock('@/modules/access/ui', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/access/ui')>(),
+vi.mock('@daoyuan/workshop-governance/access/ui', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/workshop-governance/access/ui')>(),
   AccessGateRefreshBridge: () => null,
 }));
 

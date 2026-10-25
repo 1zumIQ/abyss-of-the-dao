@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type {
   WorkshopExistingActorOutcome,
   WorkshopExistingProfileCallback,
   WorkshopRequestIdentity,
-} from '@/modules/identity/server';
+} from '@daoyuan/workshop-governance/identity/server';
 
 import type {
   WorkshopPackageReleaseGovernanceReadModelV1,
-} from '@/modules/moderation/domain';
-import { readWorkshopPackageReleases } from '@/modules/moderation/server/release-governance';
+} from '@daoyuan/workshop-governance/moderation/domain';
+import { readWorkshopPackageReleases } from '@daoyuan/workshop-governance/moderation/server/release-governance';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { createWorkshopModerationReader } from './reader';

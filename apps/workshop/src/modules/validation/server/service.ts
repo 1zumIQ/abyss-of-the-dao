@@ -4,7 +4,7 @@ import type { Ruleset } from '@daoyuan/rule-engine/engine';
 import {
   requireWorkshopCapability,
   type WorkshopActor,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 import {
   submitDraftOutcomeSchemaV1,
   validationExecutionReportDataSchemaV1,

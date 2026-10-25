@@ -10,7 +10,7 @@ import {
   workshopApiTransportErrorCodeSchema,
   workshopApiTransportErrors,
 } from '@/app/workshop/api/_lib/http';
-import { WorkshopIdentityError } from '@/modules/identity/domain';
+import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import { WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION } from '@daoyuan/publication/domain/browser-transport';
 import { projectWorkshopPublicationError } from '@/modules/publication/server/publication-error';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';

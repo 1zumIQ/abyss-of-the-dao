@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   trustedCatalogSnapshotDataSchemaV1,
   type TrustedCatalogSnapshotDataV1,

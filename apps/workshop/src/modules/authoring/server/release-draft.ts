@@ -3,7 +3,7 @@ import 'server-only';
 import { projectSubmissionContentToAuthoringDraft } from '@/modules/authoring/domain';
 import type { AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content';
 import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/publication/domain';
-import { canonicalJsonSha256 } from '@/platform/canonical-hash';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 
 type AuthoringPackageReleaseRow = Readonly<{
   releaseId: string;

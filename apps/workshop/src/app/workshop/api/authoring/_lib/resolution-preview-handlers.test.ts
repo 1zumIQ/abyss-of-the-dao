@@ -4,8 +4,8 @@ import {
   WorkshopDraftResolutionPreviewError,
   type readDraftResolutionPreview,
 } from '@/modules/authoring/server/draft-resolution-preview';
-import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-identity';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopReadOnlyRequestIdentity } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {

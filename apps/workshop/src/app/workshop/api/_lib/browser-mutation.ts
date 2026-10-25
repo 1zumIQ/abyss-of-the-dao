@@ -8,7 +8,7 @@ import {
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   resolveWorkshopPublicSiteOrigin,
-} from '@/platform/runtime-environment';
+} from '@daoyuan/schema/workshop-runtime-environment';
 
 export type WorkshopBrowserMutationGuardResult =
   | Readonly<{ ok: true }>

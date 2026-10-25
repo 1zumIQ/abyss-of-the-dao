@@ -27,7 +27,7 @@ import {
   registrySnapshotPublicationSourceCodec,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain/snapshot-publication';
-import { canonicalJsonSha256 } from '@/platform/canonical-hash';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
   workshopPackageReleases,
   workshopPackages,

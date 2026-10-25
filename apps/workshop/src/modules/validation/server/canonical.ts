@@ -27,7 +27,7 @@ import {
   type ValidationExecutionReportDataV1,
   type ValidationSnapshotRelationalLineage,
 } from '@/modules/validation/domain';
-import { canonicalJsonIdentity } from '@/platform/canonical-hash';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import { workshopValidationSnapshots } from '@daoyuan/database/workshop/schema';
 
 import { deepFreeze } from './deep-freeze';

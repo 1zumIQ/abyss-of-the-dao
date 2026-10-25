@@ -9,7 +9,7 @@ import {
   begunImageUploadSchemaV1,
   type BegunImageUploadV1,
 } from '@daoyuan/domain/assets';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { v7 as uuidV7 } from 'uuid';
 
 import {

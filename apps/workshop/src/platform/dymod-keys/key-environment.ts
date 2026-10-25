@@ -10,7 +10,7 @@ import {
 } from '#workshop/provider/runtime-environment';
 import type {
   WorkshopRuntimeEnvironmentVariable,
-} from '@/platform/runtime-environment';
+} from '@daoyuan/schema/workshop-runtime-environment';
 
 export const WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES = Object.freeze({
   signingKeyring: 'DAOYUAN_WORKSHOP_DYMOD_SIGNING_KEYRING',

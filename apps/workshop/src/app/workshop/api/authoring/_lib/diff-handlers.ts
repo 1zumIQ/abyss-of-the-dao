@@ -8,7 +8,7 @@ import {
   readDraftDiff,
   WorkshopAuthoringDraftDiffError,
 } from '@/modules/authoring/server/draft-diff';
-import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
+import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 
 import {
   workshopAuthoringDataResponse,

@@ -21,7 +21,7 @@ import {
 } from '@/modules/registry/domain/snapshot-publication';
 import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
-import { canonicalJsonSha256 } from '@/platform/canonical-hash';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
   workshopRegistryHeads,
   workshopRegistryHeadProjection,

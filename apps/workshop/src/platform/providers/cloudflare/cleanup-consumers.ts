@@ -9,7 +9,7 @@ import {
   publicationCleanupMessageCodec,
   WORKSHOP_CLEANUP_TOPIC_OWNERS,
   type WorkshopCleanupOutboxTopic,
-} from '@/modules/cleanup/domain';
+} from '@daoyuan/database/workshop/cleanup-outbox/messages';
 import type {
   WorkshopImageAssetMaintenanceOperations,
   WorkshopImageCleanupResult,

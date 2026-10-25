@@ -8,7 +8,7 @@ import {
 import {
   WorkshopAuthoringError,
 } from '@daoyuan/editor/domain/contracts';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   packageReleaseAuthoringSnapshotCodec,

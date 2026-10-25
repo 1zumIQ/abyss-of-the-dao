@@ -11,7 +11,7 @@ import { ResolverVersion } from '@daoyuan/domain/resolution';
 import {
   hasWorkshopReviewCapability,
   type WorkshopActor,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 import {
   reviewDecisionReadModelSchemaV1,
   reviewDecisionTransportSchemaV2,

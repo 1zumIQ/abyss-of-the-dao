@@ -6,7 +6,7 @@ import {
   hasWorkshopReviewCapability,
   requireWorkshopCapability,
   type WorkshopActor,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 import {
   WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS,
   packageReleaseIdSchema,

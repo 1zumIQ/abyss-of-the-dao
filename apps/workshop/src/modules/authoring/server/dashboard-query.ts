@@ -13,11 +13,11 @@ import {
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
 } from '@daoyuan/domain/assets/contracts';
 import type { BlobId } from '@daoyuan/domain/mod-content/primitives';
-import { hasWorkshopCapability } from '@/modules/identity/domain/authorization';
+import { hasWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain/authorization';
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
-} from '@/modules/identity/domain/contracts';
+} from '@daoyuan/workshop-governance/identity/domain/contracts';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   submissionContentDataSchemaV1,

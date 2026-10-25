@@ -11,7 +11,7 @@ import { createWorkshopPackageDraft } from '@/modules/authoring/server/package-c
 import {
   runCommittedWorkshopMutation,
   type WorkshopRequestIdentity,
-} from '@/modules/identity/server/request-actor';
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { findPostgresError } from '@daoyuan/database/workshop/server';

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { canonicalJsonSha256 } from '@/platform/canonical-hash';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 
 type WorkshopCreationCommandIdentity =
   | Readonly<{

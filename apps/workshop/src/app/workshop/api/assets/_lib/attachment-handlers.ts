@@ -10,7 +10,7 @@ import {
 import {
   createDrizzleWorkshopImageAttachmentPersistence,
 } from '@/modules/assets/server/drizzle-attachment-persistence';
-import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
+import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import {
   resolveWorkshopBlobProviderConfig,
 } from '#workshop/provider/blob-config';

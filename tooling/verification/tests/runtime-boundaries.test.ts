@@ -169,7 +169,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     ],
     forbiddenFiles: [
       'apps/workshop/src/app/workshop/_lib/request-identity-runtime.ts',
-      'apps/workshop/src/modules/identity/server/drizzle-profile-persistence.ts',
+      'packages/workshop-governance/src/identity/server/drizzle-profile-persistence.ts',
       'apps/workshop/src/modules/registry/server/governance/',
       'apps/workshop/src/modules/registry/server/metadata-queue-publisher.ts',
       'apps/workshop/src/modules/registry/server/publication/',
@@ -411,7 +411,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/assets/server/image-normalizer.ts',
       ...assetMaintenanceFiles,
       'apps/workshop/src/modules/assets/server/normalization-operations.ts',
-      'apps/workshop/src/modules/cleanup/server/reconciliation.ts',
+      'apps/workshop/src/platform/cleanup/reconciliation.ts',
       'apps/workshop/src/platform/maintenance/',
       'apps/workshop/src/platform/providers/cloudflare/image-normalizer.ts',
     ],
