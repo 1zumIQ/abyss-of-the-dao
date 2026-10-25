@@ -12,7 +12,7 @@ import {
   encodeFavoriteListPreference,
   encodeVersionPreference,
 } from '@/modules/catalog/preferences/domain';
-import type { ShareLandingPayload } from '@/modules/catalog/sharing/domain';
+import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { CharacterModalShell, MissingCharacterModalShell, cleanModalRoutePath } from './CharacterModalShell';
 import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';

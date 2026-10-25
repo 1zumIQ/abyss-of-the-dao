@@ -20,29 +20,30 @@ import {
   type PortraitAsset,
   type PortraitVariant,
 } from '@daoyuan/content/character/domain';
-import { characterPath } from '@daoyuan/content/character/routes';
 import {
+  characterPath,
   characterPathWithPortrait,
   replacePortraitSearchParam,
   resolvePortraitRouteStateFromLocation,
   type PortraitRouteState,
 } from '@daoyuan/content/character/routes';
-import { CharacterApplausePill } from '@/modules/catalog/applause/ui';
+import { CharacterApplausePill } from '@daoyuan/applause/ui';
 import { CharacterDetailContent } from './CharacterDetailContent';
 import { EmbedWikiLink } from '../ui/EmbedWikiLink';
 import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
 import {
   useModalInteraction,
   useRouteModalOpeningState,
+  useModalRouteSession,
+  prefetchFullModalRoute,
 } from '@/modules/catalog/modal/client';
 import { ModalVersionSelect } from './ModalVersionSelect';
-import { ShareButton } from '@/modules/catalog/sharing/ui';
+import { ShareButton } from '@daoyuan/sharing/ui';
 import { useUserPreferences } from '@/modules/catalog/preferences/client';
 import {
   excludedImageThemesFor,
   resolvePreferredPortraitVariant,
 } from '@/modules/catalog/preferences/domain';
-import { useModalRouteSession } from '@/modules/catalog/modal/client';
 import { getModalMediaStyle } from '@daoyuan/content/modal/layout';
 import {
   cleanModalRoutePath,
@@ -52,12 +53,11 @@ import {
   DAO_TERM_POPOVER_OPEN_EVENT,
   removeMountedTermPopovers,
 } from '@daoyuan/content/terms/popover';
-import { prefetchFullModalRoute } from '@/modules/catalog/modal/client';
 import { resolveModalCharacterSequence } from '@/modules/catalog/modal/contracts';
 import type { ModalSurfaceRouteAdapter } from '@/modules/catalog/modal/contracts';
 import { resolveModalSurface, type ModalSurfaceName } from '../ui/modal-surface';
-import { useApplauseCharacterConsumer } from '@/modules/catalog/applause/client/ApplauseProvider';
-import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client/ApplauseCoreBoundary';
+import { useApplauseCharacterConsumer } from '@daoyuan/applause/client/provider';
+import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
 import {
   MODAL_FRAME_ACTION_CLASS_NAME,
   ModalFrame,

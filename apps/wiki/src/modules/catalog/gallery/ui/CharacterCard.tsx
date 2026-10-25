@@ -14,7 +14,7 @@ import {
   CharacterGenderSymbol,
   TextAvatar,
 } from '@/modules/catalog/character/ui';
-import { CharacterCardApplausePill } from '@/modules/catalog/applause/ui';
+import { CharacterCardApplausePill } from '@daoyuan/applause/ui';
 import { ThumbnailImage } from '@/platform/image/client';
 import {
   decodedImageHandoffFrom,

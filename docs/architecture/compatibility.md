@@ -73,7 +73,7 @@ Runtime pins and exact historical-reader ranges remain with their owners:
 [ui-styles]: ../../packages/ui/src/styles
 [auth-adapters]: ../../packages/auth/src/browser/default-adapters.ts
 [grid-reflow]: ../../packages/ui/src/lib/grid-reflow.ts
-[share-button]: ../../apps/wiki/src/modules/catalog/sharing/ui/ShareButton.tsx
+[share-button]: ../../packages/sharing/src/ui/ShareButton.tsx
 [lkg-cache]: ../../apps/workshop/src/modules/registry/client/lkg-cache.ts
 [entrance-styles]: ../../packages/ui/src/styles/app-entrance.css
 [modal-styles]: ../../packages/content/src/modal/styles.css

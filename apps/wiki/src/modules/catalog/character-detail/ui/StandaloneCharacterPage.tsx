@@ -17,8 +17,8 @@ import {
   type CharacterRecord,
   type PortraitVariant,
 } from '@daoyuan/content/character/domain';
-import { characterPath } from '@daoyuan/content/character/routes';
 import {
+  characterPath,
   replacePortraitSearchParam,
   resolvePortraitRouteStateFromLocation,
 } from '@daoyuan/content/character/routes';
@@ -30,15 +30,15 @@ import {
   TextAvatar,
 } from '@/modules/catalog/character/ui';
 import { MarkdownSection } from '@/modules/catalog/terms/ui';
-import { ShareButton } from '@/modules/catalog/sharing/ui';
+import { ShareButton } from '@daoyuan/sharing/ui';
 import { useUserPreferencesContext } from '@/modules/catalog/preferences/client';
 import {
   DEFAULT_PORTRAIT_PREFERENCES,
   resolvePreferredPortraitVariant,
 } from '@/modules/catalog/preferences/domain';
-import { ApplauseButton, ApplauseStatsPopover } from '@/modules/catalog/applause/ui';
-import { useApplauseCharacterConsumer } from '@/modules/catalog/applause/client/ApplauseProvider';
-import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client/ApplauseCoreBoundary';
+import { ApplauseButton, ApplauseStatsPopover } from '@daoyuan/applause/ui';
+import { useApplauseCharacterConsumer } from '@daoyuan/applause/client/provider';
+import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
 import { ProgressiveImage } from '@/platform/image/client';
 
 type StandaloneCharacterPageProps = {

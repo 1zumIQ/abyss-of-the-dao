@@ -8,12 +8,9 @@ import {
   assertRedisKeysCleaned,
   createRedisProviderClient,
   describeRedisProvider,
-} from '@/tooling/testing/redis-provider-harness';
+} from '@daoyuan/redis/testing';
 import { randomUUID } from 'node:crypto';
-import {
-  createUpstashRedisStoreFromClient,
-  readRedisRestConfig,
-} from '@/platform/redis/server';
+import { createWikiRedisStoreFromClient, readRedisRestConfig } from '@/platform/redis/server';
 import { EMBED_GRANT_TTL_SECONDS, redeemEmbedGrant } from '../embed-grant';
 import { RedisEmbedGrantRepository } from './grant-repository';
 
@@ -34,7 +31,7 @@ describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash Auth embed grant
   beforeAll(() => {
     redis = createRedisProviderClient(readRedisRestConfig(process.env));
     repository = new RedisEmbedGrantRepository(
-      createUpstashRedisStoreFromClient(redis),
+      createWikiRedisStoreFromClient(redis),
       { environment },
     );
   });

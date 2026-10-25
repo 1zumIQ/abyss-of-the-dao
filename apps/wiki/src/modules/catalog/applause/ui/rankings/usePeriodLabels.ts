@@ -1,11 +1,11 @@
 'use client';
 
-import { messages } from '../messages';
+import { messages } from './messages';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import type { Locale } from '@daoyuan/i18n/core';
 import { useMemo } from 'react';
 
-import type { ApplauseBoardPeriodKind } from '@/modules/catalog/applause/application';
+import type { ApplauseBoardPeriodKind } from '@daoyuan/applause/application';
 
 const INTL_LOCALES: Record<Locale, string> = { en: 'en-US', zh: 'zh-CN' };
 

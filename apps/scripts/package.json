@@ -25,6 +25,7 @@
     "build:character-creator": "tsx tooling/build-character-creator.ts"
   },
   "dependencies": {
+    "@daoyuan/applause": "workspace:*",
     "@daoyuan/auth": "workspace:*",
     "@daoyuan/card-data": "workspace:*",
     "@daoyuan/character-creator": "workspace:*",
@@ -32,7 +33,6 @@
     "@daoyuan/content": "workspace:*",
     "@daoyuan/data": "workspace:*",
     "@daoyuan/domain": "workspace:*",
-    "@daoyuan/i18n": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/tavern-runtime": "workspace:*",

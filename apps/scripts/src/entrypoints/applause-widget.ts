@@ -2,7 +2,7 @@ import {
   DEFAULT_VERSION_KEY,
   normalizeVersionKey,
 } from '@daoyuan/content/versioning';
-import { initializeDaoyuanApplauseWidget } from '@/modules/catalog/applause/widget';
+import { initializeDaoyuanApplauseWidget } from '@daoyuan/applause/widget';
 
 void initializeDaoyuanApplauseWidget({
   versionPolicy: {
@@ -13,4 +13,4 @@ void initializeDaoyuanApplauseWidget({
   console.error('[daoyuan-applause] Failed to initialize.', error);
 });
 
-export * from '@/modules/catalog/applause/widget';
+export * from '@daoyuan/applause/widget';

@@ -1,6 +1,6 @@
 'use client';
 
-import { messages } from '../messages';
+import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 import type { Route } from 'next';
 import Link from 'next/link';
@@ -11,7 +11,7 @@ import type {
   ApplauseBoardLatestPeriods,
   ApplauseBoardPeriodArchive,
   ApplauseBoardPeriodKind,
-} from '@/modules/catalog/applause/application';
+} from '@daoyuan/applause/application';
 
 import { RankingsPeriodPicker } from './RankingsPeriodPicker';
 

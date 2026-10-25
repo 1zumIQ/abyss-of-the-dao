@@ -174,7 +174,7 @@ describe('compiler, native and residual lint ownership', () => {
       'production.ts': droppedCauses,
       'fixture.spec.ts': droppedCauses,
       'fixture.test.ts': droppedCauses,
-      'boundary.test.ts': 'import registry from "@daoyuan/content/applause/domain/character-registry.json";\nvoid registry;\n',
+      'boundary.test.ts': 'import registry from "@daoyuan/content/character/registry/character-registry.json";\nvoid registry;\n',
     }, (directory) => {
       const result = nativeLint(directory);
       expect(result.status, result.stdout + result.stderr).toBe(1);

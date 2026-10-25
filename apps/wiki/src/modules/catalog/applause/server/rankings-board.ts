@@ -2,10 +2,12 @@ import 'server-only';
 
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
+} from '@daoyuan/content/character/registry';
+import {
   getBeijingPeriods,
   getPreviousBeijingWeekId,
   type ApplausePeriods,
-} from '@daoyuan/content/applause/domain';
+} from '@daoyuan/applause/domain';
 import { getApplauseRuntimeServices } from '@/modules/catalog/applause/server/runtime';
 import { applauseCatalogRuntime } from '@/modules/catalog/applause/server/catalog-runtime';
 import type {
@@ -13,12 +15,12 @@ import type {
   ApplauseRepository,
   ApplauseRankingsBoardEntry,
   ApplauseRankingsBoardData,
-} from '@/modules/catalog/applause/application';
+} from '@daoyuan/applause/application';
 
 export type {
   ApplauseBoardPeriodKind,
   ApplauseRankingsBoardData,
-} from '@/modules/catalog/applause/application';
+} from '@daoyuan/applause/application';
 
 /**
  * Fixed first historical period. Weeks/months begin at 2026-07; the yearly

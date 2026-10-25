@@ -1,5 +1,5 @@
 import { digestWorkshopSha256 } from '@daoyuan/domain/crypto';
-import { getApplauseCharacterById } from '@daoyuan/content/applause/domain/registry';
+import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
 import {
   getWorkshopLegacyCharacterPools,
   type WorkshopLegacyCharacterPools,

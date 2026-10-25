@@ -16,7 +16,6 @@ const browserTests = [
   'src/app/api/auth/discord/callback/route.test.ts',
   'src/app/api/auth/discord/start/route.test.ts',
   'src/modules/auth/discord-oauth/server/callback-response.test.ts',
-  'src/modules/catalog/applause/client/client-store.test.ts',
   'src/modules/catalog/modal/client/modal-history.test.ts',
   'src/modules/catalog/modal/routes/index.test.ts',
   'src/modules/catalog/sharing/modal-opening/share-modal-handoff.test.ts',

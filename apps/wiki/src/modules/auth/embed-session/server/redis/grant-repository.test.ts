@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, type Mocked } from 'vitest';
-import type { RedisStringStore } from '@/platform/redis/server';
+import type { RedisStringStore } from '@daoyuan/redis/server';
 import { RedisEmbedGrantRepository } from './grant-repository';
 
 function stringStore(): Mocked<RedisStringStore> {

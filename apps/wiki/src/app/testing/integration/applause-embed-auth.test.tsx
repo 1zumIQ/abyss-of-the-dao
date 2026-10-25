@@ -8,15 +8,15 @@ import {
   encodeApplauseHostMessage,
   type ApplauseEmbedMessage,
   type ApplauseHostMessage,
-} from '@daoyuan/content/applause/protocol';
+} from '@daoyuan/applause/protocol';
 import {
   APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_QUOTA_POLICY,
   getApplausePeriodEndMs,
-} from '@daoyuan/content/applause/domain';
-import { ApplauseProvider } from '@/modules/catalog/applause/client/ApplauseProvider';
-import { ApplauseStore } from '@/modules/catalog/applause/client/client-store';
+} from '@daoyuan/applause/domain';
+import { ApplauseProvider } from '@daoyuan/applause/client/provider';
+import { ApplauseStore } from '@daoyuan/applause/client/store';
 import { AuthClientComposition } from '@/app/composition/AuthClientComposition';
 import { ApplauseEmbedClient } from '@/modules/catalog/applause/embed';
 import { ToastProvider } from '@daoyuan/ui/toast';

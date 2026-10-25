@@ -9,12 +9,9 @@ import {
   assertRedisKeysCleaned,
   createRedisProviderClient,
   describeRedisProvider,
-} from '@/tooling/testing/redis-provider-harness';
+} from '@daoyuan/redis/testing';
 import { randomBytes, randomUUID } from 'node:crypto';
-import {
-  createUpstashRedisStoreFromClient,
-  readRedisRestConfig,
-} from '@/platform/redis/server';
+import { createWikiRedisStoreFromClient, readRedisRestConfig } from '@/platform/redis/server';
 import { RedisExternalEmbedAttemptRepository } from './attempt-repository';
 
 describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash external embed Auth attempt provider contract', () => {
@@ -29,7 +26,7 @@ describeRedisProvider('DAOYUAN_TEST_AUTH_EMBED_REDIS', 'Upstash external embed A
   beforeAll(() => {
     redis = createRedisProviderClient(readRedisRestConfig(process.env));
     repository = new RedisExternalEmbedAttemptRepository(
-      createUpstashRedisStoreFromClient(redis),
+      createWikiRedisStoreFromClient(redis),
       { environment },
     );
   });

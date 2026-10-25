@@ -9,11 +9,8 @@ import {
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import type { AuthEnvironment } from '@/modules/auth/session/server';
-import {
-  createWikiRedisStore,
-  readRedisRestConfig,
-  type RedisStore,
-} from '@/platform/redis/server';
+import { createWikiRedisStore, readRedisRestConfig } from '@/platform/redis/server';
+import type { RedisStore } from '@daoyuan/redis/server';
 import type {
   DpopAttemptCompletion,
   DpopAttemptRepository,

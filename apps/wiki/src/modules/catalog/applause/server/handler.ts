@@ -19,15 +19,15 @@ import {
   type ApplauseWeeklySnapshot,
   type EncodedApplauseRankingResponse,
   type EncodedApplauseWeeklyResponse,
-} from '@daoyuan/content/applause/protocol';
-import { parseCanonicalIsoTimestamp } from '@daoyuan/content/applause/protocol';
-import { getBeijingPeriods } from '@daoyuan/content/applause/domain';
+  parseCanonicalIsoTimestamp,
+} from '@daoyuan/applause/protocol';
+import { getBeijingPeriods } from '@daoyuan/applause/domain';
 import type { ApplauseEnvironment } from './config';
-import { BoundedExpiryCache } from './expiry-cache';
+import { BoundedExpiryCache } from '@daoyuan/applause/server/expiry-cache';
 import {
   getApplauseRankingCacheTag,
   getApplauseRankingSnapshotFreshUntilMs,
-} from './ranking-cache';
+} from '@daoyuan/applause/server/ranking-cache';
 import { evaluateBrowserWriteAttestation } from '@/platform/http/server';
 import { logWikiServerFailure } from '@/platform/observability/server-failure';
 import { parseApplausePostRequest, parseApplauseQuotaRequest } from './request';

@@ -2,13 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import type { ShareLandingPayload } from '@/modules/catalog/sharing/domain';
-import { MODAL_ROUTE_NAVIGATION_OPTIONS } from '@/modules/catalog/modal/client';
+import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
+import { MODAL_ROUTE_NAVIGATION_OPTIONS, ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
 import {
   consumeShareModalPendingTarget,
   ShareLandingInteractionInitializer,
 } from '@/modules/catalog/sharing/modal-opening';
-import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
 import { resolveChangelogModalRoute } from '@/modules/catalog/changelog/modal-opening';
 import { resolveGalleryModalRoute } from '@/modules/catalog/gallery/modal-opening';
 import type { ModalSurfaceRouteAdapter } from '@/modules/catalog/modal/contracts';

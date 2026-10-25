@@ -2,7 +2,7 @@ import type {
   CharacterRecord,
   PortraitVariant,
 } from '@daoyuan/content/character/domain';
-import type { ApplauseFeaturedTop } from '@daoyuan/content/applause/protocol';
+import type { ApplauseFeaturedTop } from '@daoyuan/applause/protocol';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
 import {

@@ -12,11 +12,13 @@
     "lint": "node ../tooling/verification/lint.mjs . ../playwright.config.ts --max-warnings=0"
   },
   "devDependencies": {
+    "@daoyuan/applause": "workspace:*",
     "@daoyuan/auth": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/sharing": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@daoyuan/verification": "workspace:*",
     "@playwright/test": "catalog:",

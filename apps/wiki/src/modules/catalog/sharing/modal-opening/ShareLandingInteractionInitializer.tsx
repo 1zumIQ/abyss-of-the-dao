@@ -15,7 +15,7 @@ import {
   resolveModalRoute,
   type ModalCharacterSequenceEntry,
 } from '@/modules/catalog/modal/contracts';
-import type { ShareLandingPayload } from '@/modules/catalog/sharing/domain';
+import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
 import {
   isShareEntryPath,
   writeShareModalPendingTarget,

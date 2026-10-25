@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, type Mocked } from 'vitest';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
-import type { RedisStore } from '@/platform/redis/server';
+import type { RedisStore } from '@daoyuan/redis/server';
 import {
   CLAIM_EXTERNAL_EMBED_ATTEMPT_SCRIPT,
   RedisExternalEmbedAttemptRepository,

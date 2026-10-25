@@ -1,5 +1,7 @@
 @source "../../";
+@source "../../../../../packages/applause/src";
 @source "../../../../../packages/content/src";
+@source "../../../../../packages/sharing/src";
 @source "../../../../../packages/ui/src";
 
 /* @daoyuan/ui/tailwind-theme.css supplies the shared color, font and dark-variant bridge; this file adds Wiki-only variants and stacking layers. */

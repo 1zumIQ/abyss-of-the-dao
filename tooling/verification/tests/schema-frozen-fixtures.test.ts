@@ -88,12 +88,6 @@ const FIXTURE_FILES: Record<string, string> = {
     'embed grant legacy scalar + v1',
   'apps/wiki/src/modules/auth/external-embed/server/redis/attempt-repository.ts':
     'external embed attempt state v2 (created/completed variants)',
-  'apps/wiki/src/modules/catalog/applause/client/quota.ts':
-    'quota session v2-v4 and broadcast v2-v4',
-  'apps/wiki/tooling/testing/applause-account-day-state.ts':
-    'account-day legacy tuple + v2',
-  'apps/wiki/src/modules/catalog/applause/server/redis/scripts/state-codecs.ts':
-    'global/source limiter legacy tuple + v2',
   'apps/wiki/src/modules/catalog/client-data/domain/contracts.ts':
     'fortune v1 + modal links v2',
   'apps/wiki/src/modules/catalog/modal/client/modal-history.ts':
@@ -106,7 +100,19 @@ const FIXTURE_FILES: Record<string, string> = {
     'migration payload v1 (frozen base64url bytes)',
   'apps/wiki/src/modules/catalog/preferences/migration/storage-codecs.ts':
     'migration timestamp/dismissed legacy + v1',
-  'apps/wiki/src/modules/catalog/sharing/server/share-repository.ts':
+  // packages/applause
+  'packages/applause/src/protocol/applause-embed-messages.ts':
+    'applause host/embed flat v2 + v3',
+  'packages/applause/src/protocol/wire-codecs.ts':
+    'applause weekly/ranking/postResponse/error flat legacy and v2 lineage',
+  'packages/applause/src/client/quota.ts':
+    'quota session v2-v4 and broadcast v2-v4',
+  'packages/applause/src/server/redis/scripts/state-codecs.ts':
+    'global/source limiter legacy tuple + v2',
+  'packages/applause/src/server/redis/testing/account-day-state.ts':
+    'account-day legacy tuple + v2',
+  // packages/sharing
+  'packages/sharing/src/server/share-repository.ts':
     'share legacy + v2',
   // packages/auth + apps/scripts
   'packages/auth/src/contracts/browser-flow.ts':
@@ -123,11 +129,7 @@ const FIXTURE_FILES: Record<string, string> = {
     'Tavern ledger v1/v2 and component selection v1',
   // packages/content, domain, data and card-data
   'packages/content/src/agent-knowledge/contracts.ts': 'agent knowledge search/read/error v1',
-  'packages/content/src/applause/domain/registry.ts': 'applause registry flat v1 + v2',
-  'packages/content/src/applause/protocol/applause-embed-messages.ts':
-    'applause host/embed flat v2 + v3',
-  'packages/content/src/applause/protocol/wire-codecs.ts':
-    'applause weekly/ranking/postResponse/error flat legacy and v2 lineage',
+  'packages/content/src/character/registry/registry.ts': 'applause registry flat v1 + v2',
   'packages/content/src/embed/protocol/embed-messages.ts': 'embed message flat v1 + v2',
   'packages/domain/src/tavern/contracts.ts':
     'Tavern raw snapshot v1 and envelope v2/v3/v4, host message v1 failure diagnostic',

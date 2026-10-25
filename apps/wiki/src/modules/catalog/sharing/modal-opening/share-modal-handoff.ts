@@ -2,9 +2,9 @@ import {
   decodeInternalRoutePath,
   internalRoutePathStorageCodec,
 } from '@/modules/catalog/modal/contracts';
-import { SHARE_MODAL_PENDING_TARGET_STORAGE_KEY } from '@/modules/catalog/sharing/domain';
+import { SHARE_MODAL_PENDING_TARGET_STORAGE_KEY } from '@daoyuan/sharing/domain';
 
-export { SHARE_MODAL_PENDING_TARGET_STORAGE_KEY } from '@/modules/catalog/sharing/domain';
+export { SHARE_MODAL_PENDING_TARGET_STORAGE_KEY } from '@daoyuan/sharing/domain';
 
 export function isShareEntryPath(pathname: string): boolean {
   return pathname === '/share' || pathname.startsWith('/share/');
