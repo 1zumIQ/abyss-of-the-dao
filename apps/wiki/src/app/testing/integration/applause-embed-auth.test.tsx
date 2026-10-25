@@ -25,7 +25,7 @@ import {
 } from '@daoyuan/auth/contracts';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 
-vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   __esModule: true,
   usePathname: () => '/embed/applause',
 }); });

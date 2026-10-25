@@ -1,6 +1,8 @@
+// @vitest-environment jsdom
+
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
+import { PageScrollProgress } from './page-scroll-progress';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
 afterEach(async () => {

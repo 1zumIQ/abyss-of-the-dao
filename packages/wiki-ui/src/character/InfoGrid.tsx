@@ -8,7 +8,7 @@ import {
   type CharacterRecord,
 } from '@daoyuan/content/character/domain';
 import { CollapsibleText } from './CollapsibleText';
-import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
+import { SearchHighlightedText } from '@daoyuan/wiki-ui/search/SearchHighlight';
 
 export const InfoGrid = memo(function InfoGrid({ character }: { character: CharacterRecord }) {
   const t = useTranslations(messages);

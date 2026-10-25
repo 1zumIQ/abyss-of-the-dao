@@ -11,7 +11,7 @@ import { getApplauseBadgeTier } from '@daoyuan/applause/domain/ranking';
 
 import type { RankingsBoardPresentationEntry } from '@/modules/catalog/applause/rankings-presentation';
 import { ApplauseRankBadge } from '@daoyuan/applause/rank-badge';
-import { TextAvatar } from '@/modules/catalog/character/ui/TextAvatar';
+import { TextAvatar } from '@daoyuan/wiki-ui/character';
 import { ThumbnailImage } from '@/platform/image/client';
 
 const ROW_PORTRAIT_ASPECT_RATIO = 2 / 3;

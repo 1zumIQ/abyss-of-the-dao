@@ -19,7 +19,7 @@ import {
   hasWikiPortraitDimensions,
 } from '@/modules/catalog/character/contracts';
 import { ProgressiveImage } from '@/platform/image/client';
-import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
+import { LoadingSkeleton } from '@daoyuan/wiki-ui/shell/LoadingSkeleton';
 
 const modalLoadingInfoCards = Array.from({ length: 5 }, (_, index) => index);
 const modalLoadingSections = Array.from({ length: 3 }, (_, index) => index);

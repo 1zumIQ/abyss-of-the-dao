@@ -28,8 +28,8 @@ import {
   InfoGrid,
   PortraitVariantToggle,
   TextAvatar,
-} from '@/modules/catalog/character/ui';
-import { MarkdownSection } from '@/modules/catalog/terms/ui';
+} from '@daoyuan/wiki-ui/character';
+import { MarkdownSection } from '@daoyuan/wiki-ui/terms';
 import { ShareButton } from '@daoyuan/sharing/ui';
 import { useUserPreferencesContext } from '@/modules/catalog/preferences/client';
 import {

@@ -4,7 +4,7 @@ import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { CircleAlert, RotateCcw, SearchX } from 'lucide-react';
-import { CatalogResultsState } from '@/shared/ui/CatalogResultsState';
+import { CatalogResultsState } from '@daoyuan/wiki-ui/shell/CatalogResultsState';
 
 type GalleryResultsStateProps =
   | {

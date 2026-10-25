@@ -28,10 +28,10 @@ import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
 import { REVEAL_STATE_CLASS, REVEAL_TIMINGS, useRevealPhase } from '@daoyuan/ui/reveal';
 import { Topbar, TopbarMenu } from '@daoyuan/ui/topbar';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
-import { CatalogSearchProgressStatus } from '@/shared/ui/CatalogSearchControls';
-import { useHydrated } from '@/shared/ui/useHydrated';
+import { CatalogSearchProgressStatus } from '@daoyuan/wiki-ui/search/CatalogSearchControls';
+import { useHydrated } from '@daoyuan/wiki-ui/shell/useHydrated';
 import { useToast } from '@daoyuan/ui/toast';
-import { WikiMainNavigationLink } from '@/shared/ui/WikiMainNavigationLink';
+import { WikiMainNavigationLink } from '@daoyuan/wiki-ui/shell/WikiMainNavigationLink';
 import {
   MobileShellChrome,
   MobileShellFilterMenuActions,

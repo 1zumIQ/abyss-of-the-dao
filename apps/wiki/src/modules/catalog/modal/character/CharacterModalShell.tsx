@@ -6,7 +6,7 @@ import { Button } from '@daoyuan/ui/button';
 import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ChevronLeft, ChevronRight, ChevronUp, EllipsisVertical, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { ActionDrawer } from '@/shared/ui/ActionDrawer';
+import { ActionDrawer } from '@daoyuan/wiki-ui/shell/ActionDrawer';
 import {
   VERSION_LABELS,
   type VersionKey,

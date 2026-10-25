@@ -114,6 +114,7 @@
     "@daoyuan/ui": "workspace:*",
     "@daoyuan/webmcp": "workspace:*",
     "@daoyuan/wiki-observability": "workspace:*",
+    "@daoyuan/wiki-ui": "workspace:*",
     "@sentry/cloudflare": "catalog:",
     "@sentry/core": "catalog:",
     "@sentry/nextjs": "catalog:",

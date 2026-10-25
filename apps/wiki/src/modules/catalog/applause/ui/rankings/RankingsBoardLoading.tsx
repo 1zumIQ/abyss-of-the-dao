@@ -2,7 +2,7 @@
 
 import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
+import { LoadingSkeleton } from '@daoyuan/wiki-ui/shell/LoadingSkeleton';
 
 const PODIUM_RANKS = [1, 2, 3] as const;
 const SKELETON_ROW_KEYS = [

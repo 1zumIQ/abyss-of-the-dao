@@ -22,7 +22,7 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from '@daoyuan/ui/drawer';
-import { CatalogSearchField } from '@/shared/ui/CatalogSearchControls';
+import { CatalogSearchField } from '@daoyuan/wiki-ui/search/CatalogSearchControls';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 
 /** The catalog shell owns the query and provider-ranked results for both layouts. */
