@@ -1,8 +1,8 @@
 import { notFound, redirect } from 'next/navigation';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
-import { WorkshopAuthoringReadModelError } from '@/modules/authoring/server/read-model';
+import type { WorkshopAuthoringMode } from '@daoyuan/editor/authoring/domain';
+import { WorkshopAuthoringReadModelError } from '@daoyuan/editor/authoring/server/read-model';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
@@ -13,11 +13,11 @@ import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/
 import { loadEditorPageBundle } from './authoring-editor-page';
 
 const operations = vi.hoisted(() => ({
-  read: vi.fn<typeof import('@/modules/authoring/server/editor-query').readAuthoringEditorPageBundle>(),
+  read: vi.fn<typeof import('@daoyuan/editor/authoring/server/editor-query').readAuthoringEditorPageBundle>(),
   identity: vi.fn<typeof import('@/app/workshop/_lib/read-only-request-identity').workshopReadOnlyRequestIdentity.withReadOnlyActor>(),
 }));
 
-vi.mock('@/modules/authoring/server/editor-query', () => ({
+vi.mock('@daoyuan/editor/authoring/server/editor-query', () => ({
   readAuthoringEditorPageBundle: operations.read,
 }));
 vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({

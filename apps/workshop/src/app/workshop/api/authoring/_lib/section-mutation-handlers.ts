@@ -52,7 +52,7 @@ import {
   updateWorkshopDraftReadme,
   updateWorkshopDraftOpeningPresets,
   updateWorkshopDraftStyle,
-} from '@/modules/authoring/server/section-mutations';
+} from '@daoyuan/editor/authoring/server/section-mutations';
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';

@@ -1,0 +1,29 @@
+import { messages } from './messages';
+import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+const WEEK_MS = 7 * DAY_MS;
+
+/**
+ * Relative time for dashboard rows, with an absolute date after one week.
+ * Future timestamps caused by clock skew appear as just now.
+ */
+export function formatRelativeTime(value: string, now: Date = new Date(), locale: Locale = DEFAULT_LOCALE): string {
+  const then = new Date(value).getTime();
+  const diff = now.getTime() - then;
+  if (diff < MINUTE_MS) return translate(messages, locale, "formatrelativetime.justNow");
+  if (diff < HOUR_MS) return new Intl.RelativeTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US').format(-Math.floor(diff / MINUTE_MS), 'minute');
+  if (diff < DAY_MS) return new Intl.RelativeTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US').format(-Math.floor(diff / HOUR_MS), 'hour');
+  if (diff < WEEK_MS) return new Intl.RelativeTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US').format(-Math.floor(diff / DAY_MS), 'day');
+  const date = new Date(then);
+  return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', { month: 'short', day: 'numeric' }).format(date);
+}
+
+/** Absolute timestamp for `title` tooltips, in the reader's locale. */
+export function formatAbsoluteTime(value: string, locale: Locale = DEFAULT_LOCALE): string {
+  return new Intl.DateTimeFormat(locale === 'zh' ? 'zh-CN' : 'en-US', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(new Date(value));
+}

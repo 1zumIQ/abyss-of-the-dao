@@ -7,12 +7,12 @@ import { notFound } from 'next/navigation';
 
 import {
   decodeEditorNavigationSearchParams,
-} from '@/modules/authoring/domain/editor-navigation';
+} from '@daoyuan/editor/authoring/domain/editor-navigation';
 import {
   ReadmeEditor,
-} from '@/modules/authoring/ui/editor/readme/ReadmeEditor';
+} from '@daoyuan/editor/authoring/ui/editor/readme/ReadmeEditor';
 
-import '@/modules/authoring/ui/editor/readme/readme.css';
+import '@daoyuan/editor/authoring/ui/editor/readme/readme.css';
 
 import { assertWorkshopBrowserJsonSize } from '@daoyuan/workshop-client/server/browser-json';
 import {

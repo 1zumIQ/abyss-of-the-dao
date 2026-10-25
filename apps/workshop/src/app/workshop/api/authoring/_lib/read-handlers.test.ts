@@ -18,15 +18,15 @@ vi.mock('@daoyuan/workshop-governance/identity/server/request-actor', () => ({
   hasWorkshopSession: mocks.hasSession,
 }));
 
-vi.mock('@/modules/authoring/server/dashboard-query', () => ({
+vi.mock('@daoyuan/editor/authoring/server/dashboard-query', () => ({
   readAuthoringDashboard: mocks.readDashboard,
 }));
 
-vi.mock('@/modules/authoring/server/editor-query', () => ({
+vi.mock('@daoyuan/editor/authoring/server/editor-query', () => ({
   readAuthoringValidationFindings: mocks.readValidationFindings,
 }));
 
-vi.mock('@/modules/authoring/server/section-read-query', () => ({
+vi.mock('@daoyuan/editor/authoring/server/section-read-query', () => ({
   readAuthoringAssets: vi.fn(),
   readAuthoringEditorBasic: mocks.readBasic,
   readAuthoringEditorRelations: vi.fn(),

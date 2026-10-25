@@ -4,6 +4,6 @@
     "types": ["node", "@testing-library/jest-dom/vitest"],
     "tsBuildInfoFile": "../../node_modules/.tmp/editor-tsconfig.test.tsbuildinfo"
   },
-  "include": ["src/css-modules.d.ts", "src/**/*.test.ts", "src/**/*.test.tsx", "vitest.config.ts"],
+  "include": ["src/css-modules.d.ts", "src/**/*.test.ts", "src/**/*.test.tsx", "vitest.config.ts", "vitest.setup.ts"],
   "exclude": []
 }

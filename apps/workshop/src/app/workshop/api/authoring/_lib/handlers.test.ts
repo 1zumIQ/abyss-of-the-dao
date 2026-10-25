@@ -15,7 +15,7 @@ const operations = vi.hoisted(() => ({
   deleteWorkshopUnpublishedPackage: vi.fn(),
 }));
 
-vi.mock('@/modules/authoring/server/package-mutations', () => operations);
+vi.mock('@daoyuan/editor/authoring/server/package-mutations', () => operations);
 
 const origin = 'https://daoyuan.example';
 const environment = Object.freeze({

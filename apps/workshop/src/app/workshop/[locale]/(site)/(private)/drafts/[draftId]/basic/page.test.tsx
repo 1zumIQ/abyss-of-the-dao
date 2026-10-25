@@ -3,12 +3,12 @@
 import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
+import type { WorkshopAuthoringMode } from '@daoyuan/editor/authoring/domain';
 
 const loader = vi.hoisted(() => ({ loadEditorPageBundle: vi.fn() }));
 vi.mock('../../../../../../_lib/authoring-editor-page', () => loader);
-vi.mock('@/modules/authoring/ui/editor/basic/BasicInformationForm', () => ({ BasicInformationForm: () => <section aria-label="基本信息" /> }));
-vi.mock('@/modules/authoring/ui/editor/QuickCharacterWorkspace', () => ({ QuickCharacterWorkspace: ({ editable }: { editable: boolean }) => <input aria-label="角色内容" disabled={!editable} /> }));
+vi.mock('@daoyuan/editor/authoring/ui/editor/basic/BasicInformationForm', () => ({ BasicInformationForm: () => <section aria-label="基本信息" /> }));
+vi.mock('@daoyuan/editor/authoring/ui/editor/QuickCharacterWorkspace', () => ({ QuickCharacterWorkspace: ({ editable }: { editable: boolean }) => <input aria-label="角色内容" disabled={!editable} /> }));
 
 import DraftBasicPage from './page';
 

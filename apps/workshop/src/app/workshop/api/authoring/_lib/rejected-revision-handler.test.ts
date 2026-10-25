@@ -14,7 +14,7 @@ vi.mock('@/app/workshop/_lib/request-identity-runtime', () => ({
   }),
 }));
 
-vi.mock('@/modules/authoring/server/rejected-revision', () => ({
+vi.mock('@daoyuan/editor/authoring/server/rejected-revision', () => ({
   createAuthorRejectedRevision: mocks.createAuthorRejectedRevision,
 }));
 

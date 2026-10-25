@@ -5,7 +5,7 @@ import { messages } from '@/app/workshop/_lib/application-messages';
 
 import {
   AuthoringDashboardData,
-} from '@/modules/authoring/ui/dashboard/AuthoringDashboardData';
+} from '@daoyuan/editor/authoring/ui/dashboard/AuthoringDashboardData';
 
 import { assertWorkshopBrowserJsonSize } from '@daoyuan/workshop-client/server/browser-json';
 import {

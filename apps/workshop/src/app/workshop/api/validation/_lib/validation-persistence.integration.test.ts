@@ -6,7 +6,7 @@ import {
 } from '@daoyuan/domain/mod-content';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
-} from '@/modules/authoring/server/drizzle-image-preview-persistence';
+} from '@daoyuan/editor/authoring/server/drizzle-image-preview-persistence';
 import { DYMOD_MAX_CSS_FILE_BYTES } from '@daoyuan/domain/dymod/build-profile';
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
@@ -69,7 +69,7 @@ import {
 import { runValidationRuleset } from '@daoyuan/validation/server/runner';
 import { packageLocator } from '@daoyuan/rules/submission/findings';
 import { unwrapValidationPersistenceResult } from '@daoyuan/validation/server/persistence-result';
-import { readMaterializedAuthoringDraft } from '@/modules/content/server/drizzle-draft-slices';
+import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789aa0';
 const publisherId = `pub_v1_${'a'.repeat(32)}`;

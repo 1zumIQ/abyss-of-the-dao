@@ -22,7 +22,7 @@ import {
 import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
-} from '@/modules/authoring/server/drizzle-image-preview-persistence';
+} from '@daoyuan/editor/authoring/server/drizzle-image-preview-persistence';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
@@ -89,7 +89,7 @@ import {
   type QueryLogEntry,
   type ReturnedRowsEntry,
 } from '@daoyuan/database/testing/workshop/query-log';
-import { deleteWorkshopUnpublishedPackage } from '@/modules/authoring/server/package-mutations';
+import { deleteWorkshopUnpublishedPackage } from '@daoyuan/editor/authoring/server/package-mutations';
 import { createWorkshopWorkflowDispatchService, type WorkshopWorkflowDispatchService, type WorkshopWorkflowDispatchWork } from '@daoyuan/workflow-dispatch/server';
 import { createDrizzleWorkshopWorkflowDispatchPersistence } from '@/platform/workflow-dispatch/persistence';
 

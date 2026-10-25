@@ -5,9 +5,9 @@ import { cache } from 'react';
 import {
   createUnprovisionedAuthoringDashboard,
   workshopAuthoringDashboardSchemaV1,
-} from '@/modules/authoring/domain/dashboard';
-import type { AuthoringDashboardInitialState } from '@/modules/authoring/domain/dashboard-initial-state';
-import { readAuthoringDashboard } from '@/modules/authoring/server/dashboard-query';
+} from '@daoyuan/editor/authoring/domain/dashboard';
+import type { AuthoringDashboardInitialState } from '@daoyuan/editor/authoring/domain/dashboard-initial-state';
+import { readAuthoringDashboard } from '@daoyuan/editor/authoring/server/dashboard-query';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 import { readWorkshopSessionKey } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { parseWorkshopBrowserJsonForRsc } from '@daoyuan/workshop-client/server/browser-json';

@@ -5,11 +5,11 @@ import {
   projectWorkshopAuthoringDraftDiffTransport,
   workshopAuthoringDraftDiffTransportSchemaV1,
   workshopAuthoringDraftDiffTransportResponseSchemaV1,
-} from '@/modules/authoring/domain/draft-diff';
+} from '@daoyuan/editor/authoring/domain/draft-diff';
 import {
   WorkshopAuthoringDraftDiffError,
   type readDraftDiff,
-} from '@/modules/authoring/server/draft-diff';
+} from '@daoyuan/editor/authoring/server/draft-diff';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopReadOnlyRequestIdentity } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -26,8 +26,8 @@ const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
 
 const mocks = vi.hoisted(() => ({ read: vi.fn() }));
 
-vi.mock('@/modules/authoring/server/draft-diff', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/authoring/server/draft-diff')>(),
+vi.mock('@daoyuan/editor/authoring/server/draft-diff', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/editor/authoring/server/draft-diff')>(),
   readDraftDiff: mocks.read,
 }));
 

@@ -7,11 +7,11 @@ import {
   deleteUnpublishedPackageBodySchemaV1,
   deleteUnpublishedPackageCommandSchemaV1,
   workshopPackageRecordIdSchema,
-} from '@/modules/authoring/domain/contracts';
+} from '@daoyuan/editor/authoring/domain/contracts';
 import {
   createWorkshopNextVersionDraft,
   deleteWorkshopUnpublishedPackage,
-} from '@/modules/authoring/server/package-mutations';
+} from '@daoyuan/editor/authoring/server/package-mutations';
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { z } from 'zod';

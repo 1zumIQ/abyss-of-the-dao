@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { WorkshopAuthoringReadModelError, projectWorkshopAuthoringReadModelError } from '@/modules/authoring/server/read-model';
+import { WorkshopAuthoringReadModelError, projectWorkshopAuthoringReadModelError } from '@daoyuan/editor/authoring/server/read-model';
 import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
 import { WorkshopIdentityError, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
 import type { WorkshopReadOnlyRequestIdentity } from '@daoyuan/workshop-governance/identity/server/read-only-identity';

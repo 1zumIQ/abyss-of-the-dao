@@ -11,7 +11,7 @@ import {
   workshopAuthoringOpeningPresetsReadModelSchemaV1,
   workshopAuthoringStyleListSchemaV1,
   workshopAuthoringStyleReadModelSchemaV1,
-} from '@/modules/authoring/domain/editor-read-model';
+} from '@daoyuan/editor/authoring/domain/editor-read-model';
 import {
   readAuthoringAssets,
   readAuthoringEditorBasic,
@@ -22,7 +22,7 @@ import {
   readAuthoringOpeningPresets,
   readAuthoringStyle,
   readAuthoringStyleList,
-} from '@/modules/authoring/server/section-read-query';
+} from '@daoyuan/editor/authoring/server/section-read-query';
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';

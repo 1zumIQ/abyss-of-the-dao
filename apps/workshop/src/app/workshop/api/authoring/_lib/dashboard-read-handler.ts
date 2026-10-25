@@ -3,8 +3,8 @@ import 'server-only';
 import {
   createUnprovisionedAuthoringDashboard,
   workshopAuthoringDashboardSchemaV1,
-} from '@/modules/authoring/domain/dashboard';
-import { readAuthoringDashboard } from '@/modules/authoring/server/dashboard-query';
+} from '@daoyuan/editor/authoring/domain/dashboard';
+import { readAuthoringDashboard } from '@daoyuan/editor/authoring/server/dashboard-query';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 import { hasWorkshopSession } from '@daoyuan/workshop-governance/identity/server/request-actor';
 

@@ -1,10 +1,10 @@
 import 'server-only';
 
-import { workshopDraftResolutionPreviewSchemaV1 } from '@/modules/authoring/domain';
+import { workshopDraftResolutionPreviewSchemaV1 } from '@daoyuan/editor/authoring/domain';
 import {
   readDraftResolutionPreview,
   WorkshopDraftResolutionPreviewError,
-} from '@/modules/authoring/server/draft-resolution-preview';
+} from '@daoyuan/editor/authoring/server/draft-resolution-preview';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 
 import {

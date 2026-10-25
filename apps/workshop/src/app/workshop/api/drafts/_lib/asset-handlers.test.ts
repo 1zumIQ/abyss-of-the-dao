@@ -24,7 +24,7 @@ const operations = vi.hoisted(() => ({
   deleteWorkshopDraftCover: vi.fn(),
 }));
 
-vi.mock('@/modules/authoring/server/asset-mutations', () => operations);
+vi.mock('@daoyuan/editor/authoring/server/asset-mutations', () => operations);
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const assetId = 'asset_01890d57-02d8-7cc1-98a1-123456789abe';

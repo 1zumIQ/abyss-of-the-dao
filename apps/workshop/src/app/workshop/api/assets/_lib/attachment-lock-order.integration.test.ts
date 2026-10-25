@@ -3,8 +3,8 @@ import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { drizzle } from 'drizzle-orm/pglite';
 
-import { applyDraftUpdate } from '@/modules/authoring/server/drizzle-draft-write';
-import { createWorkshopPackageDraft } from '@/modules/authoring/server/package-create';
+import { applyDraftUpdate } from '@daoyuan/editor/authoring/server/drizzle-draft-write';
+import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/package-create';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,

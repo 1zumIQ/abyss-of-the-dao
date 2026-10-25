@@ -1,8 +1,9 @@
 import 'server-only';
 
-import { workshopAuthoringEditorReadModelSchemaV1 } from '@/modules/authoring/domain/editor-read-model';
+import { workshopAuthoringEditorReadModelSchemaV1 } from '@daoyuan/editor/authoring/domain/editor-read-model';
 import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
-import { readAuthoringEditorShell } from '@/modules/authoring/server/editor-query';
+import { readAuthoringEditorShell } from '@daoyuan/editor/authoring/server/editor-query';
+import { workshopValidationCatalog } from '@/platform/validation/catalog';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 import { z } from 'zod';
 import { readWorkshopRouteParameters } from '../../_lib/http';
@@ -34,6 +35,7 @@ export async function getWorkshopAuthoringEditor(
         transaction,
         actor,
         parameters.draftId,
+        { validationCatalog: workshopValidationCatalog },
       ),
       process.env,
     );
