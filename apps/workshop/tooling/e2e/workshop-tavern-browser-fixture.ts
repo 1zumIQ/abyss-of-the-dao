@@ -6,12 +6,12 @@ import type {
 
 import {
   createWorkshopPrivateArtifactClient,
-} from '@/modules/local-preview/client/private-artifact-fetch';
+} from '@daoyuan/previewer/workshop/client/private-artifact-fetch';
 import {
   createWorkshopTavernBridgeClient,
   type WorkshopTavernBridgeClient,
   type WorkshopTavernBridgeState,
-} from '@/modules/local-preview/client/tavern-bridge';
+} from '@daoyuan/previewer/workshop/client/tavern-bridge';
 
 export { createWorkshopPrivateArtifactClient };
 

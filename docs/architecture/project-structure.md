@@ -111,25 +111,18 @@ Consumer configuration preview is browser-owned and anonymous. Cards, LocalSnaps
 
 Private `.dymod` delivery belongs to Registry: current authority, capability Envelope, subject limiter, counts, private-object facts, and signer. The canonical first hop returns a short-lived capability with 200; the browser independently reads Blob without Cookie/Auth/DPoP headers. Exact method rules, `50/10s` edge cost limits, environment-isolated emergency controls, dry-run/sync/readback tooling belong to Workshop.
 
-The current capability extraction is partial:
+Capability extraction status:
 
-- Previewer contains preview models, view model, Worker runtime/protocols,
-  graph/inspector/diff UI and Rust/WASM at `packages/previewer/solver` and
-  `packages/previewer/generated/resolver`, with the Worker runtime and apply-plan
-  behavior suites. Session/client state and panel integration remain in Workshop
-  today, as does the character-creator install integration test that composes
-  Workshop's trusted catalog. The target moves the entire preview session/Worker
-  lifecycle and feature UI to Previewer, complete Registry access to Registry, and
-  shared auth/embed/control integration to Workshop Client. App keeps configured
-  Worker entrypoints. Domain owns TS solving semantics and shared semantic vectors.
-- Editor contains draft mutations/imports/contracts/local checks and reusable
-  controls. The target also moves authoring state, forms, save coordination, queries,
-  mutations, repositories, dashboard and Submission admission into Editor. Review
-  owns human decisions, Validation owns report execution and Rules owns judgments.
-- Publication currently contains lifecycle models. Its execution, planning,
-  repositories, fenced operations and recovery/cleanup are still App implementations
-  and must migrate with their tests. Configured Workflow and HTTP entrypoints
-  remain App.
+- Previewer is complete. `@daoyuan/previewer` contains the preview models, view
+  model, Worker runtime/protocols, graph/inspector/diff UI and Rust/WASM at
+  `packages/previewer/solver` and `packages/previewer/generated/resolver`, and the
+  Workshop preview session, panel, Tavern client and Worker entry seam
+  (`/workshop/*`) with their behavior suites. Workshop keeps the
+  `WorkshopPreviewProvider` composition of browser auth, pinned Registry bytes and
+  the configured preview Worker, the configured Worker entrypoints, the browser
+  observability reporting suites and the character-creator install integration test
+  that composes Scripts' CLI. Domain owns TS solving semantics and shared semantic
+  vectors.
 - Database is complete for the Workshop PostgreSQL lineage. `@daoyuan/database`
   owns the schema and constraints (`/workshop/schema`), the immutable migration
   history in `packages/database/migrations/workshop`, the contract and configuration
@@ -315,7 +308,7 @@ Packages may serve a single app under the capability rule above. This table reco
 | publication | release publication lifecycle models and policies: publication input, attempts and leases, build plans and builds, execution, object ledger, cleanup runs, releases, failures, visible state and the browser transport; server publication and cleanup repositories, fenced asset and artifact execution, administration reads, manual retry, expired-run recovery, the committed Workflow starter, the Registry publication business port and the Workflow step operations, with artifact test fixtures | `/domain`, `/domain/*`, `/server`, `/server/*`, `/workflow/operations`, `/workflow/orchestration`, `/workflow/terminal-error`, `/testing/artifact-fixtures` |
 | registry | Registry contracts, presentation and package-tag/opening-field labels; the verified consumer client, session and trust root; server materialized reads, private-download policy, download rankings, history adoption, snapshot publication, signing coordination, metadata reconciliation and the governance producer; directory, package, publisher and release views with their messages and action slots, and modal asset test fixtures | `/domain`, `/domain/*`, `/client`, `/client/*`, `/server`, `/server/*`, `/messages`, `/action-slots`, `/ui/*`, `/ui/client/*`, `/testing/modal-asset-fixture` |
 | review | review contracts and feedback, the review diff and content-diff baseline reads; server queue and submission reads, asset previews, the atomic decision and publication admission and reviewer publication reads; queue, submission, decision and publication views with their route builders | `/domain`, `/domain/*`, `/content-diff`, `/content-diff/*`, `/server/*`, `/ui/*`, `/ui/client/*`, `/ui/data/*`, `/ui/routes` |
-| previewer | local configuration preview: snapshot, proposal and closure models, view model, Worker runtime and protocols, graph/inspector/diff UI and the Rust/WASM resolver with its committed artifacts | `/domain/*`, `/view-model/*`, `/worker/*`, `/ui/*`, `/resolver-wasm`, `/resolver-wasm-url` |
+| previewer | local configuration preview: snapshot, proposal and closure models, view model, Worker runtime and protocols, graph/inspector/diff UI and the Rust/WASM resolver with its committed artifacts; the Workshop preview session, panel, Tavern client and Worker entry seam, with the preview context test fixture | `/domain/*`, `/view-model/*`, `/worker/*`, `/ui/*`, `/resolver-wasm`, `/resolver-wasm-url`, `/workshop/client/*`, `/workshop/panel/*`, `/workshop/session/*`, `/workshop/worker/*`, `/testing/workshop-preview-context` |
 | tavern-runtime | Tavern host/controller, installation, persistence, recovery, bootstrap coordination, entry-index state and the public Host API | `/entrypoint`, `/runtime`, `/shared/persistence-http`, `/sentry` |
 | terms-widget | Term Widget installation, scanning, streaming highlights, popover/embed lifecycle and installed Workshop-entry overlays | `/widget`, `/loader`, `/loader/*`, `/scan-rules` |
 | character-creator | Vue character creator: preset selection, Draft state/persistence, draws and creation-specific Host orchestration | `/app` |

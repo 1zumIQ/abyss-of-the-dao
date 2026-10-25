@@ -6,7 +6,7 @@ import {
   MobileShellTopBarActions,
   type MobileShellLinkComponentProps,
 } from '@daoyuan/ui/mobile-shell';
-import { createWorkshopTavernBridgeClient } from '@/modules/local-preview/client/tavern-bridge';
+import { createWorkshopTavernBridgeClient } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 import { useSafeAreaOwner } from '@daoyuan/workshop-client/shell/use-embed-mode';
 import {
   WorkshopBottomDrawer, WorkshopDrawerTrigger, WorkshopBottomDrawerContent,

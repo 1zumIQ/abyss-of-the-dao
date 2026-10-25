@@ -18,8 +18,8 @@ import {
   registryIndexWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
 } from '@daoyuan/domain/registry/snapshot';
-import { createPreviewContextFixture } from '#test/local-preview-context';
-import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
+import { createPreviewContextFixture } from '@daoyuan/previewer/testing/workshop-preview-context';
+import type { WorkshopPreviewContextValue } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewProjectionV1,

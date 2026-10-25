@@ -5,7 +5,7 @@ import {
 } from '@daoyuan/editor/authoring/ui/state/workshop-history-tracker';
 import {
   WorkshopTavernConnectionBadgeSlot,
-} from '@/modules/local-preview/ui/session/WorkshopTavernConnectionBadgeSlot';
+} from '@daoyuan/previewer/workshop/session/WorkshopTavernConnectionBadgeSlot';
 import {
   WorkshopBrowserAuthProvider,
 } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';

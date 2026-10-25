@@ -39,7 +39,7 @@ vi.mock('@daoyuan/editor/authoring/ui/state/workshop-history-tracker', () => ({
 }));
 
 vi.mock(
-  '@/modules/local-preview/ui/session/WorkshopPreviewProvider',
+  '@/app/workshop/[locale]/(site)/(consumer)/_components/WorkshopPreviewProvider',
   async () => {
     const {
       useEffect: useReactEffect,
@@ -71,11 +71,11 @@ vi.mock(
   },
 );
 
-vi.mock('@/modules/local-preview/ui/panel/PreviewPanel', () => ({
+vi.mock('@daoyuan/previewer/workshop/panel/PreviewPanel', () => ({
   PreviewPanel: () => null,
 }));
 
-vi.mock('@/modules/local-preview/ui/session/RegistryActionsProvider', () => ({
+vi.mock('@daoyuan/previewer/workshop/session/RegistryActionsProvider', () => ({
   RegistryActionsProvider: ({ children }: Readonly<{ children: ReactNode }>) => children,
 }));
 

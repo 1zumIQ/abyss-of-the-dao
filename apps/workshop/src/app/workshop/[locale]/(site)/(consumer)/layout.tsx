@@ -2,13 +2,11 @@ import type { ReactNode } from 'react';
 
 import {
   PreviewPanel,
-} from '@/modules/local-preview/ui/panel/PreviewPanel';
+} from '@daoyuan/previewer/workshop/panel/PreviewPanel';
 import {
   RegistryActionsProvider,
-} from '@/modules/local-preview/ui/session/RegistryActionsProvider';
-import {
-  WorkshopPreviewProvider,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
+} from '@daoyuan/previewer/workshop/session/RegistryActionsProvider';
+import { WorkshopPreviewProvider } from './_components/WorkshopPreviewProvider';
 import {
   WorkshopConsumerRegistryProvider,
 } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryProvider';

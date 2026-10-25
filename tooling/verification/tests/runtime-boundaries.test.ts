@@ -32,9 +32,8 @@ const configurationEntryFiles = [
 ] as const;
 
 const forbiddenRuntimeBarrels = new Set([
-  '@/modules/local-preview/ui/components',
-  '@/modules/local-preview/ui/panel',
-  '@/modules/local-preview/ui/session',
+  '@daoyuan/previewer/workshop/panel',
+  '@daoyuan/previewer/workshop/session',
   '@daoyuan/workshop-client/shell',
 ]);
 
@@ -46,14 +45,14 @@ const forbiddenRuntimePackages = new Set([
 
 const forbiddenRuntimeFiles = [
   'packages/previewer/generated/resolver/',
-  'apps/workshop/src/modules/local-preview/client/private-artifact-fetch.ts',
-  'apps/workshop/src/modules/local-preview/client/tavern-apply-client.ts',
-  'apps/workshop/src/modules/local-preview/client/tavern-bridge.ts',
-  'apps/workshop/src/modules/local-preview/client/session.ts',
+  'packages/previewer/src/workshop/client/private-artifact-fetch.ts',
+  'packages/previewer/src/workshop/client/tavern-apply-client.ts',
+  'packages/previewer/src/workshop/client/tavern-bridge.ts',
+  'packages/previewer/src/workshop/client/session.ts',
   'packages/previewer/src/ui/components/',
-  'apps/workshop/src/modules/local-preview/ui/panel/TavernSnapshotPicker.tsx',
-  'apps/workshop/src/modules/local-preview/ui/session/create-session.ts',
-  'apps/workshop/src/modules/local-preview/worker/',
+  'packages/previewer/src/workshop/panel/TavernSnapshotPicker.tsx',
+  'packages/previewer/src/workshop/session/create-session.ts',
+  'packages/previewer/src/workshop/worker/',
   'packages/previewer/src/worker/',
 ] as const;
 
@@ -192,7 +191,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     ],
     forbiddenFiles: [
       'packages/previewer/generated/resolver/',
-      'apps/workshop/src/modules/local-preview/worker/',
+      'packages/previewer/src/workshop/worker/',
       'packages/previewer/src/worker/',
       ...publicationExecutionFiles,
       ...validationExecutionFiles,
@@ -388,7 +387,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     ],
     forbiddenFiles: [
       'packages/editor/src/authoring/ui/editor/',
-      'apps/workshop/src/modules/local-preview/ui/',
+      'packages/previewer/src/workshop/',
       'packages/review/src/ui/client/index.ts',
       'packages/review/src/ui/data/index.ts',
       'packages/review/src/ui/index.ts',
@@ -458,7 +457,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/assets/src/server/',
       'packages/editor/src/authoring/',
       'packages/editor/src/drafts/',
-      'apps/workshop/src/modules/local-preview/',
+      'packages/previewer/src/workshop/',
       'apps/workshop/src/platform/publication/',
       'packages/registry/src/server/publication/',
       'packages/review/src/',
@@ -506,7 +505,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/editor/src/drafts/',
       'apps/workshop/src/platform/publication/',
       'packages/publication/',
-      'apps/workshop/src/modules/local-preview/worker/',
+      'packages/previewer/src/workshop/worker/',
       'packages/previewer/src/worker/',
       'packages/domain/src/resource-references/',
       'packages/rules/src/submission/',
@@ -534,7 +533,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/registry/src/server/publication/',
       'packages/assets/src/server/image-normalizer.ts',
       'packages/editor/src/authoring/ui/',
-      'apps/workshop/src/modules/local-preview/',
+      'packages/previewer/src/workshop/',
       'apps/workshop/src/platform/maintenance/',
       'apps/wiki/src/platform/providers/cloudflare/notifications/',
     ],
@@ -590,7 +589,7 @@ describe('Workshop public initial runtime graph', () => {
 
   it('keeps the main-thread Preview transport isolated from Worker runtime and WASM', () => {
     const closure = collectStaticRuntimeClosure(graph, [
-      'apps/workshop/src/modules/local-preview/ui/session/create-session.ts',
+      'packages/previewer/src/workshop/session/create-session.ts',
     ]);
     const forbiddenImports = new Set([
       '@daoyuan/previewer/resolver-wasm',
@@ -623,7 +622,7 @@ describe('Workshop public initial runtime graph', () => {
     ]);
     const forbiddenFiles = [
       'packages/previewer/generated/resolver/',
-      'apps/workshop/src/modules/local-preview/worker/',
+      'packages/previewer/src/workshop/worker/',
       'packages/previewer/src/worker/',
       'packages/domain/src/resource-references/css.ts',
       'packages/rules/src/dymod-archive/',
