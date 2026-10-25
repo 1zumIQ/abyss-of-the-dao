@@ -143,22 +143,26 @@ refuses the whole message when any cause cannot be cloned (verified in
 Chromium and WebKit). A failure reply therefore carries its `exception` as
 bounded text (`worker/worker-exception.ts`): the name, message and stack of the
 error and of up to five causes, each truncated at 16 KiB with its original
-length stated, plus `omittedCauseCount`. A non-Error object cause keeps only the
-fact that it was an object, never its content. The receiving realm rebuilds the
-chain as `Error` objects, so LinkedErrors and the Console show the Worker's own
-names, messages and stacks. Own properties are not carried: facts a reader needs
-travel as explicit reply fields. These exceptions never enter the Tavern wire
+length stated, plus `omittedCauseCount`. Forwarding a restored exception keeps
+the earlier omission count and adds any newly omitted causes, up to the existing
+counting limit. Known Worker error source locations travel in the exception's
+stack instead of the owner's error-handler frames. A non-Error object
+cause keeps only the fact that it was an object, never its content. The receiving
+realm rebuilds the chain as `Error` objects, so LinkedErrors and the Console show
+the Worker's own names, messages and stacks. Own properties are not carried:
+other facts a reader needs travel as explicit reply fields. These exceptions never enter the Tavern wire
 protocol or exported configurations.
 
-A Worker's uncaught exception reaches its owner as an `ErrorEvent` whose `error`
-is null in both engines: only its message and source location cross. The session
-and the resolver parent therefore read an `ErrorEvent` as `worker-runtime`, with a
-`WorkshopWorkerUncaughtError` cause holding the message, file, line and column,
-and a plain `error` Event as `worker-load` (the script could not be fetched or
-parsed; nothing further is known). A dedicated Worker hears only its owner, so a message it cannot
-decode is part of a request the owner is waiting for. The resolver answers such a
-request, when its ID is readable, with a `worker-communication` failure whose
-cause holds the decoder issues. Otherwise it raises the failure with
+A Worker script error reaches its owner as an `ErrorEvent` whose `error`
+is null in both engines: only its message and source location cross. This includes
+syntax errors during parsing, errors during evaluation and later runtime errors;
+an `ErrorEvent` does not prove the script ran. The session and the resolver parent
+read it as `worker-runtime`, with a `WorkshopWorkerUncaughtError` cause holding the
+message, file, line and column. A plain `error` Event remains `worker-load`, with
+no detailed script error available. A dedicated Worker hears only its owner, so a
+message it cannot decode is part of a request the owner is waiting for. The
+resolver answers such a request, when its ID is readable, with a
+`worker-communication` failure whose cause holds the decoder issues. Otherwise it raises the failure with
 `reportError`. The preview Worker does the same for a message that matches none of
 its three protocols, and both Workers do so for a reply they cannot send. The owner's
 `error` listener then ends the session explicitly instead of leaving the request

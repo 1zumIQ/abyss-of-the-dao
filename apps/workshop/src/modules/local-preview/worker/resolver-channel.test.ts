@@ -16,7 +16,15 @@ import {
   createTerminableLocalPreviewSolverKernelV1,
   type WorkshopResolverWorkerLike,
 } from './wasm-resolver-kernel';
-import { WorkshopWorkerUncaughtError } from './worker-exception';
+import {
+  decodeWorkshopPreviewWorkerResponse,
+  encodeWorkshopPreviewWorkerResponse,
+} from './protocol';
+import {
+  projectWorkshopWorkerException,
+  restoreWorkshopWorkerException,
+  WorkshopWorkerUncaughtError,
+} from './worker-exception';
 
 const solverInput: LocalPreviewSolverInputV1 = {
   schemaVersion: 1,
@@ -140,7 +148,7 @@ describe('Local Preview nested resolver channel', () => {
     });
   });
 
-  it('ends the channel when an undecodable request cannot be addressed', async () => {
+  it('ends an unaddressable request and keeps its crash location through the page reply', async () => {
     const subject = createResolverChannel(resolvedKernel, {
       alterRequest: () => ({ schemaVersion: 2 }),
     });
@@ -151,6 +159,31 @@ describe('Local Preview nested resolver channel', () => {
     expect(error.cause).toMatchObject({
       message: expect.stringContaining('LocalPreviewSolverFailureError'),
       filename: 'https://daoyuan.example/workshop/assets/resolver-worker-abc.js',
+    });
+
+    // The Preview Worker forwards this failure through its own response
+    // codec before the page restores the exception for reporting.
+    const response = decodeWorkshopPreviewWorkerResponse(structuredClone(
+      encodeWorkshopPreviewWorkerResponse({
+        kind: 'error',
+        actionId: 'resolver_failure',
+        sessionRevision: 1,
+        failure: {
+          category: 'resolver',
+          code: 'RESOLVER_FAILED',
+          stage: error.stage,
+          exception: projectWorkshopWorkerException(error),
+        },
+      }),
+    ));
+    if (response.kind !== 'error' || response.failure.exception === undefined) {
+      throw new Error('Expected a Preview Worker failure with its exception');
+    }
+    const pageError = restoreWorkshopWorkerException(response.failure.exception);
+    expect(pageError.cause).toMatchObject({
+      name: 'WorkshopWorkerUncaughtError',
+      message: expect.stringContaining('LocalPreviewSolverFailureError'),
+      stack: expect.stringContaining('https://daoyuan.example/workshop/assets/resolver-worker-abc.js:1:2'),
     });
   });
 
