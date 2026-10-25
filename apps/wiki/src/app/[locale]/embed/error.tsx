@@ -10,7 +10,7 @@ import { DiagnosticsDisclosure } from '@daoyuan/ui/diagnostics';
 import { useRouteFailureDiagnostics } from '@daoyuan/ui/route-error';
 import { CircleAlert } from 'lucide-react';
 
-import { useWikiRouteFailureReporting } from '@/platform/observability/route-failure';
+import { useWikiRouteFailureReporting } from '@daoyuan/wiki-observability/client/route-failure';
 
 export default function EmbedError({
   error,

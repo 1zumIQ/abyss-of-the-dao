@@ -33,8 +33,8 @@ import {
 } from '@/modules/notifications/server/contracts';
 import { hasNotificationOrigin, readNotificationSession } from '@/modules/notifications/server/security';
 import { logNotificationFailure } from './diagnostics';
-import { WIKI_FAILURE_ID_HEADER } from '@/platform/observability/server-failure';
-import { contentLengthExceedsLimit, hasIdentityContentEncoding, parseUtf8Json, readBoundedRequestBody } from '@/platform/http';
+import { WIKI_FAILURE_ID_HEADER } from '@daoyuan/wiki-observability/server';
+import { contentLengthExceedsLimit, hasIdentityContentEncoding, parseUtf8Json, readBoundedRequestBody } from '@daoyuan/http/request-body';
 
 const privateHeaders = { 'Cache-Control': 'private, no-store', Vary: 'Cookie' };
 

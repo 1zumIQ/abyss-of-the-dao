@@ -6,7 +6,7 @@ import {
   type ExternalAuthAttemptCreateRequest,
   type ExternalAuthAttemptResultRequest,
 } from '@daoyuan/auth/contracts';
-import { readJsonRequestBody } from '@/platform/http';
+import { readJsonRequestBody } from '@daoyuan/http/request-body';
 
 const MAX_EXTERNAL_AUTH_BODY_BYTES = 4_096;
 

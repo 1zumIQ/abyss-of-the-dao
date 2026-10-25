@@ -1,6 +1,10 @@
 import 'server-only';
 
-import { normalizeOrigin, parseOriginList } from '@/platform/http';
+import {
+  evaluateBrowserWriteOrigin,
+  type BrowserWriteAttestationResult,
+} from '@daoyuan/http/browser-write';
+import { normalizeOrigin, parseOriginList } from '@daoyuan/http/origins';
 import {
   readProviderDeploymentOrigins,
   resolveProviderRequestOrigin,
@@ -13,21 +17,6 @@ export function getRequestUrl(request: Request): URL {
 export type HttpHeaderReader = {
   get(name: string): string | null;
 };
-
-/**
- * Soft browser attestation for state-changing requests.
- *
- * This blocks requests that omit normal browser headers and cross-origin
- * browser fetches while keeping same-origin pages and sandboxed embeds with
- * `allow-same-origin` working. It is not cryptographic proof: endpoint auth,
- * one-time capabilities, and rate limits remain the security boundaries.
- */
-export type BrowserWriteAttestationResult =
-  | { ok: true }
-  | {
-      ok: false;
-      reason: 'missing-origin' | 'invalid-origin' | 'origin-not-allowed' | 'sec-fetch-site';
-    };
 
 export type BrowserWriteAttestationOptions = {
   env?: Record<string, string | undefined>;
@@ -63,21 +52,6 @@ export function getRequestHeadersOrigin(
   const protocol = firstHeaderValue(headers.get('x-forwarded-proto'))
     ?? fallback.protocol.replace(/:$/u, '');
   return `${protocol}://${host}`;
-}
-
-/** Parse a browser Origin header; requires an exact origin form (no path/query). */
-export function parseBrowserOriginHeader(value: string | null): string | null {
-  if (value == null) return null;
-  const trimmed = value.trim();
-  if (!trimmed || trimmed === 'null') return null;
-  try {
-    const url = new URL(trimmed);
-    if (url.username || url.password) return null;
-    if (url.origin !== trimmed) return null;
-    return url.origin;
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -120,38 +94,16 @@ export function getBrowserWriteAllowedOrigins(
   return origins;
 }
 
-/**
- * Evaluate Origin + Sec-Fetch-Site for a state-changing browser request.
- * Referer is intentionally ignored because embedded surfaces use no-referrer.
- */
+/** Origin + Sec-Fetch-Site attestation under the shared Wiki write policy. */
 export function evaluateBrowserWriteAttestation(
   request: Request,
   options: BrowserWriteAttestationOptions = {},
 ): BrowserWriteAttestationResult {
-  const originHeader = readHeader(request.headers, 'origin');
-  if (originHeader == null) return { ok: false, reason: 'missing-origin' };
-
-  const origin = parseBrowserOriginHeader(originHeader);
-  if (!origin) return { ok: false, reason: 'invalid-origin' };
-
-  const allowed = getBrowserWriteAllowedOrigins(request, options);
-  if (!allowed.has(origin)) return { ok: false, reason: 'origin-not-allowed' };
-
-  const secFetchSite = readHeader(request.headers, 'sec-fetch-site');
-  if (secFetchSite != null && secFetchSite !== 'same-origin') {
-    return { ok: false, reason: 'sec-fetch-site' };
-  }
-
-  return { ok: true };
+  return evaluateBrowserWriteOrigin(request, () => getBrowserWriteAllowedOrigins(request, options));
 }
+
+export type { BrowserWriteAttestationResult };
 
 function firstHeaderValue(value: string | null): string | null {
   return value?.split(',')[0]?.trim() || null;
-}
-
-function readHeader(headers: Headers, name: string): string | null {
-  const value = headers.get(name);
-  if (value == null) return null;
-  const trimmed = value.trim();
-  return trimmed === '' ? null : trimmed;
 }

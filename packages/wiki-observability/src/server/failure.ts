@@ -4,7 +4,7 @@ import { captureException, withScope } from '@sentry/core';
 import type { Instrumentation } from 'next';
 import { readFailurePhase, readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
 
-import { isDownstreamRenderCancellation, readWikiResponseLifecycle } from '@/platform/observability/request-lifecycle';
+import { isDownstreamRenderCancellation, readWikiResponseLifecycle } from './request-lifecycle';
 
 /**
  * Response header carrying `failureId` on a Wiki 5xx. It is the header Auth

@@ -10,7 +10,6 @@ import {
   encodeMigrationPayload,
   isConfiguredLegacyOrigin,
   mergeImportedFavoriteLists,
-  parseOriginList,
   sanitizeReturnToPath,
   validateMigrationFavorites,
   type MigrationPayload,
@@ -192,8 +191,7 @@ describe('preference migration helpers', () => {
     });
   });
 
-  it('parses configured origins and builds import URLs', () => {
-    expect(parseOriginList('https://old.example/path, bad, https://old.example')).toEqual(['https://old.example']);
+  it('matches configured legacy origins and builds import URLs', () => {
     expect(isConfiguredLegacyOrigin('https://old.example/anything', 'https://old.example')).toBe(true);
     expect(isConfiguredLegacyOrigin('https://new.example', 'https://old.example')).toBe(false);
     expect(expectOk(buildMigrationImportUrl('https://new.example/base', 'abc'))).toBe('https://new.example/migrate#import=abc');

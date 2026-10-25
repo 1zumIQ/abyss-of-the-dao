@@ -1,3 +1,7 @@
+/**
+ * Bounded request body reading: declared and streamed sizes, identity
+ * encoding and strict UTF-8 JSON. Each endpoint chooses its own byte limit.
+ */
 export type BoundedRequestBody = Uint8Array<ArrayBuffer> | null | 'too-large';
 
 export function contentLengthExceedsLimit(value: string | null, maxBytes: number): boolean {
@@ -68,25 +72,4 @@ export async function readJsonRequestBody(request: Request, maxBytes: number): P
   } catch {
     return undefined;
   }
-}
-
-export function normalizeOrigin(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-
-  try {
-    return new URL(value.trim()).origin;
-  } catch {
-    return undefined;
-  }
-}
-
-export function parseOriginList(value: string | undefined): string[] {
-  const origins = new Set<string>();
-
-  for (const item of value?.split(',') ?? []) {
-    const origin = normalizeOrigin(item);
-    if (origin) origins.add(origin);
-  }
-
-  return [...origins];
 }

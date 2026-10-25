@@ -63,6 +63,14 @@ execution mechanisms, capability repositories own keys/retry/decoding policy, an
 Wiki selects credentials/instances. Provider contract suites still run through
 Wiki's current `pnpm test:redis:provider` command until tooling moves coherently.
 
+Wiki request mechanisms (bounded and strict JSON bodies, origin parsing and
+browser-write attestation) are in `@daoyuan/http`; `platform/http/server` keeps
+only Wiki's configured request-origin and trusted-origin policy. Wiki failure
+logging, request-error records, the consented browser failure channel, route
+failure reporting and the Sentry event sanitizer are in
+`@daoyuan/wiki-observability`; `platform/observability/browser-sentry` binds the
+Sentry SDK.
+
 Wiki exposes authenticated `/api/notifications/**` and configured SQLite Actors.
 The Notifications target includes server rules, projections, voting, persistence,
 Actor core and management UI; these are currently split between App and package.

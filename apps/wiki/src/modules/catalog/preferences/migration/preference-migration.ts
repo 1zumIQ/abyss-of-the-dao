@@ -9,9 +9,7 @@ import {
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
-import { normalizeOrigin, parseOriginList } from '@/platform/http';
-
-export { normalizeOrigin, parseOriginList } from '@/platform/http';
+import { normalizeOrigin, parseOriginList } from '@daoyuan/http/origins';
 
 const MIGRATION_SCHEMA_VERSION = 2;
 export const MIGRATION_DISMISS_SESSION_KEY = 'daoyuan_domain_migration_dismissed';

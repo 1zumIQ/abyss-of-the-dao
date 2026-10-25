@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/cloudflare';
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import handler from 'vinext/server/fetch-handler';
-import { runObservedWikiRequest } from '@/platform/observability/request-lifecycle';
+import { runObservedWikiRequest } from '@daoyuan/wiki-observability/server/request-lifecycle';
 import { handleNotificationSocket } from '@/platform/providers/cloudflare/notifications/socket';
 
 export {

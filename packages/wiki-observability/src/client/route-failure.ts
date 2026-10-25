@@ -12,7 +12,7 @@ import { isWikiBrowserReportingAvailable } from './browser-reporting';
 export function useWikiRouteFailureReporting(operation: string): RouteFailureReporting {
   return useMemo(() => {
     // Keep the reporter out of the error screen's initial render path.
-    const loadReporter = () => import('./client-failure');
+    const loadReporter = () => import('./failure');
     return {
       report: (error) => loadReporter().then(({ reportWikiClientFailure }) => {
         const failure = reportWikiClientFailure(error, operation);

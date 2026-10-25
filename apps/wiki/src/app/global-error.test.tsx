@@ -6,8 +6,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import WikiGlobalError from './global-error';
 
 const reporter = vi.hoisted(() => ({ sendWikiClientFailure: vi.fn(async () => 'sent' as const) }));
-vi.mock('@/platform/observability/client-failure', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/platform/observability/client-failure')>(),
+vi.mock('@daoyuan/wiki-observability/client', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/wiki-observability/client')>(),
   sendWikiClientFailure: reporter.sendWikiClientFailure,
 }));
 

@@ -29,7 +29,7 @@ import {
   getApplauseRankingSnapshotFreshUntilMs,
 } from '@daoyuan/applause/server/ranking-cache';
 import { evaluateBrowserWriteAttestation } from '@/platform/http/server';
-import { logWikiServerFailure } from '@/platform/observability/server-failure';
+import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 import { parseApplausePostRequest, parseApplauseQuotaRequest } from './request';
 import {
   applauseErrorResponse,

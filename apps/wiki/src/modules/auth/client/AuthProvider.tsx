@@ -1,6 +1,6 @@
 'use client';
 
-import { reportWikiClientFailure } from '@/platform/observability/client-failure';
+import { reportWikiClientFailure } from '@daoyuan/wiki-observability/client';
 
 import { useLocale } from '@daoyuan/i18n/react';
 import {

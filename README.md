@@ -21,7 +21,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | Workspace | Ownership |
 | --- | --- |
 | `apps/wiki` | Wiki page/API delivery and configured Auth issuer/runtime bindings |
-| `apps/workshop` | Workshop page/API/runtime delivery at `/workshop/**`; currently still contains incomplete capability migrations |
+| `apps/workshop` | Workshop page/API/runtime delivery at `/workshop/**` and configured runtime/provider bindings |
 | `apps/scripts` | Configured Widget entrypoints, artifact assembly and explicit CDN release tooling |
 | `apps/check-ip` | Configured badge route and Worker deployment of the independent IP/country badge service; no Multi-Zone rewrite |
 | `packages/content` | Game versions, characters, lore, terms, applause identity and Wiki-facing presentation contracts |
@@ -39,6 +39,9 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/i18n` | Shared English/Chinese locale and message primitives |
 | `packages/ip-badge` | IP badge request interpretation, address normalization, SVG construction and failure diagnostics; Check IP binds its route |
 | `packages/workshop-observability` | Workshop failure contract, sanitization, consented browser failure channel, route failure reporting and server failure logging; Workshop binds the Sentry SDK |
+| `packages/wiki-observability` | Wiki server failure logging and request-error records, consented browser failure channel, route failure reporting and Sentry event sanitizer; Wiki binds the Sentry SDK |
+| `packages/http` | Delivery-neutral request mechanisms: bounded bodies, strict JSON bodies, origin parsing and browser-write attestation over the origins a delivery trusts |
+| `packages/notifications` | Notification contracts, notification center UI and notification management (HTTP adapter, page, form and client); Wiki and Workshop bind their deliveries |
 | `packages/database` | Workshop PostgreSQL schema, migration history, executor/transaction mechanisms, cleanup outbox, lineage tooling and the PGlite test harness; Workshop binds the connection and operator commands |
 | `packages/workshop-client` | Workshop scoped data plane, browser JSON contract, auth/embed coordination and shell views receiving App navigation, search and notification slots |
 | `packages/workshop-governance` | Workshop identity/RBAC, access policy and gate views, moderation and administration; Workshop composes Registry, Assets and Publication operations |
