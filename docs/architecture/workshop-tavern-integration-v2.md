@@ -1,6 +1,6 @@
 # Tavern Integration and Local Installation
 
-Scripts host/controller alone owns Tavern API/capture/mutation; Workshop iframe owns UI/preview/declared intent, with no arbitrary host API. Wiki owns Auth issuance. One parent runtime survives script iframe restarts and uses frozen live lifecycle ABI; compatibility and actual writer/reader versions are [registered separately](./schema-evolution.md).
+`@daoyuan/tavern-runtime` alone owns Tavern Host/controller API, capture, mutation and lifecycle; Scripts supplies configured delivery entrypoints. In the Workshop iframe, Previewer owns preview/intent/UI and Workshop Client owns shared Auth/embed/Tavern integration, with no arbitrary host API. These [package boundaries](./capability-package-boundaries.md) are target ownership, not a claim that all current App modules have moved. Wiki remains Auth issuance authority. One parent runtime survives script iframe restarts and uses frozen live lifecycle ABI; compatibility and actual writer/reader versions are [registered separately](./schema-evolution.md).
 
 ## Ownership and capture
 

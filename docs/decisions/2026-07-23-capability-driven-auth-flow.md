@@ -7,6 +7,8 @@
 > Authority: [Discord Auth specification](../architecture/discord-auth-spec.md)
 >
 > Scope: Wiki, Workshop, Scripts/TauriTavern host adapters, `@daoyuan/auth`
+>
+> Ownership amendment, 2026-10-25: the [capability-package specification](../architecture/capability-package-boundaries.md) assigns complete Auth implementation and repositories to explicit package entries. Wiki remains the exclusive deployed issuer; changing source ownership does not grant issuer authority to Workshop or claim that extraction is complete.
 
 ## Context
 
@@ -42,7 +44,7 @@ Accepted: probe unprivileged capabilities, choose transport before authorization
 
 `AuthPlanPolicy` is pure over surface/risk/capabilities. `AuthFlowCoordinator` owns stages/cancellation/deadlines/stale results. Narrow adapters own probing/navigation/credential installation, never global UI. The Auth specification alone owns executable types/failures/exact route matrices.
 
-Two real same-origin clients justify `@daoyuan/auth/browser`: app wrappers -> one public facade -> coordinator/pure policy -> narrow browser/Wiki-HTTP/host ports -> contracts. The facade exports immutable state/results and minimal ports; internal policy/coordinator/presenter/default adapters/transitions stay cohesive. Core reads no React/Next/UA/Cookie/Redis/Workshop database. Wrappers do not reimplement lifecycle, errors/copy/recovery, bootstrap, or confirmation.
+The original two same-origin clients established real reuse for `@daoyuan/auth/browser`; consumer count is not the current admission rule. Its direction remains configured client integration -> one public facade -> coordinator/pure policy -> narrow browser/Wiki-HTTP/host ports -> contracts. The facade exports immutable state/results and minimal ports; internal policy/coordinator/presenter/default adapters/transitions stay cohesive. Core reads no React/Next/UA/Cookie/Redis/Workshop database. Wrappers do not reimplement lifecycle, errors/copy/recovery, bootstrap, or confirmation.
 
 Cookie plans have no consumer policy; DPoP plans require a server-registry-derived `ConsumerPolicyId`, never an arbitrary string. Planning precedes key creation, so `jkt` belongs to runtime adapter/attempt binding. Redirect/opener/BroadcastChannel/external polling are result-delivery mechanisms owned by navigation adapters, not fallback policies.
 
@@ -67,11 +69,11 @@ The original in-memory DPoP plan disallowed same-page redirect because it destro
 
 ### 4. Keep authority and extraction ownership explicit
 
-The coordinator uses ports only; it neither builds OAuth URLs nor writes Cookies/Redis/RBAC. Shared browser Auth owns planning, lifecycle, failure types, and adapter contracts. Wiki alone owns Discord provider/start/callback/PKCE/attempt-grant storage/Auth HTTP/Cookie writing/token routes. Workshop owns readers/profile/RBAC/route policy. Scripts owns constrained host navigation, never credentials.
+The coordinator uses ports only; it neither builds OAuth URLs nor writes Cookies/Redis/RBAC. Auth owns browser planning/lifecycle/failures/adapters and, through separate server entries, OAuth/PKCE, session/grant/exchange/signing operations and repositories. Wiki alone exposes issuer routes and binds Cookie/origin/secret/provider configuration. Workshop binds verification; Workshop Governance owns profile/RBAC/access policy and its persistence, while routes invoke the owning operation. Host capability adapters own constrained navigation and Scripts binds their delivery entrypoints; hosts never receive credentials.
 
 `@daoyuan/ui/account-settings-dialog` is pure presentation over DTO/copy/actions and independent of non-React Auth. Lightweight wrappers call the facade. Same-origin `/workshop/**` login preserves the current document/iframe/memory/partition; bootstrap and confirmation occur there. Workshop then authoritatively rereads session and constructs its own actor/RBAC. Direct upstreams are outside this user-entry contract.
 
-Shared Auth owns no shell/dialog/toast/return-route/profile/RBAC. A pure exhaustive presenter returns severity, localized English-first copy with Chinese translations, and semantic recovery actions. Wrappers choose placement only and execute restricted facade commands; they do not override classification/copy or navigate arbitrary URLs. Inputs are constrained surfaces/return paths/host ports/typed state, never OAuth URLs/scopes/Cookie values/custom transitions. No second implementation, locator, plugin registry, or DI container.
+Auth owns no application shell or Workshop profile/RBAC. Auth-specific presentation stays with Auth; neutral dialog primitives stay with UI, while Workshop Client and Catalog Browser own their application integration and Apps bind route destinations. A pure exhaustive presenter returns severity, localized English-first copy with Chinese translations, and semantic recovery actions. Wrappers choose placement only and execute restricted facade commands; they do not override classification/copy or navigate arbitrary URLs. Inputs are constrained surfaces/return paths/host ports/typed state, never OAuth URLs/scopes/Cookie values/custom transitions. No second implementation, locator, plugin registry, or DI container.
 
 ### 5. Accept cross-partition logout limits
 

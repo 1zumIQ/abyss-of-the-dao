@@ -91,8 +91,11 @@ migration policy.
    [schema evolution](../architecture/schema-evolution.md). Script-bearing
    publication and installation require supporting readers; older peers must
    reject unsupported operations before mutation rather than silently drop scripts.
-9. Script Review owns advisory analysis of each frozen script-bearing submission.
-   Workshop owns concrete dispatch, storage and human decisions. Packages without
+9. Script Review owns advisory analysis, repositories and reports for each frozen
+   script-bearing submission. Editor atomically admits the frozen Submission and
+   analysis attempt, then invokes dispatch/recovery after commit. Review owns human
+   decisions and their audit/publication-admission transaction. Workshop supplies
+   configured runtime resources and routes. Packages without
    script entries skip analysis. `ThinkWorkflow` owns prechecks, deterministic stage
    dependencies and final analysis settlement, with a `Think` Agent in a
    Cloudflare Durable Object. Run original-source JS-X-Ray scanning
@@ -116,11 +119,13 @@ migration policy.
     The [security review spec](../compose/spec/workshop-script-security-review.md)
     owns the detailed processing, threshold and failure rules.
 11. The Think Agent and review workspace are scoped to one analysis attempt.
-    Workshop dispatch starts analysis through the Agent's `runWorkflow()` so the SDK
-    supplies its context. Use `step.prompt()` and the report's Zod schema for
+    Editor's post-commit dispatch invokes Script Review through the configured
+    Agent's `runWorkflow()` so the SDK supplies its context. Use `step.prompt()`
+    and the report's Zod schema for
     durable Agent submission, result delivery and validation. Workflow code
-    retains Sandbox analysis stages and analysis settlement through App-supplied
-    storage. SDK turn completion is not the analysis business status.
+    retains Sandbox analysis stages and analysis settlement through Script Review's
+    repositories using the configured database and storage clients. SDK turn
+    completion is not the analysis business status.
 
 ## Package boundaries
 
@@ -128,21 +133,26 @@ migration policy.
 | --- | --- |
 | `@daoyuan/domain` | Script entry and frozen-content models, versioned signed/host contracts, deterministic transformations and compilation/archive primitives. |
 | `@daoyuan/rules` | Deterministic content, self-contained-code, compatibility and artifact-verification policies. |
-| `@daoyuan/editor` | Script editing/import and localized content/diff presentation. |
+| `@daoyuan/editor` | Complete authoring UI/state, editing/import, queries/mutations/repositories, frozen Submission and analysis-attempt admission, and post-commit dispatch/recovery invocation. |
 | `@daoyuan/previewer` | Configuration selection, source comparison and preview state without executing submitted scripts. |
 | `@daoyuan/tavern-runtime` | Character targeting, managed identity, installation, persistence confirmation and recovery; native Tavern Helper owns script execution. |
-| `@daoyuan/script-review` | Analysis attempt lifecycle, tool/model/Workflow execution core, evidence, bypass policy, reports and independent browser-safe report presentation. No human approval or publication authority. |
+| `@daoyuan/script-review` | Complete analysis attempt lifecycle, tool/model/Workflow execution core, repositories, evidence, bypass policy, reports and browser-safe report presentation. No human approval or publication authority. |
 | `@daoyuan/publication` | Release lifecycle and execution for human-approved frozen content, using Domain construction and Rules verification. |
-| Workshop App | Submission/analysis atomic recording, concrete database/R2/Cloudflare bindings, credentials and dispatch; review page/action composition, human decision timing, permission checks and atomic approval/publication creation. |
+| `@daoyuan/review` | Human review UI/state, reads and repositories, decision timing, and atomic decision/audit/Publication admission using the exact frozen submission and analysis evidence. |
+| `@daoyuan/validation` | Validation runtime admission, runner and report lifecycle, composing deterministic Rules rather than owning script analysis. |
+| `@daoyuan/database` | One shared schema/migration lineage and transaction primitives; capability repositories participate in the same required transaction. |
+| Workshop App | Pages/routes, configured database/R2/Cloudflare entrypoints and credentials, provider binding and final delivery composition. |
 
 Script Review and Publication are sibling capabilities with no dependency on
 each other. Script Review uses Domain's content models and Rules where a precheck
-needs deterministic content policy. Workshop composes analysis before the human
-decision and Publication after approval. Script Review's `pending` record and
-submission promotion share one transaction; dispatch follows commit. The human
-decision, its specific analysis evidence and any approved Publication are recorded
-atomically. Analysis completion or later retries cannot create Publication or
-rewrite an earlier decision.
+needs deterministic content policy. Editor admits analysis before human review;
+Review admits Publication after approval. Editor records Script Review's `pending`
+attempt and the frozen Submission in one transaction through their owning
+operations; dispatch follows commit. Review records the human decision, its
+specific analysis evidence and any approved Publication atomically. Shared
+database primitives preserve these transactions; package extraction never splits
+a commit into independent operations. Analysis completion or later retries cannot
+create Publication or rewrite an earlier decision.
 
 The [capability-package specification](../architecture/capability-package-boundaries.md)
 owns the complete target dependency constraints. App source and configured

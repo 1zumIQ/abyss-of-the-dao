@@ -7,6 +7,8 @@ branch: codex/workshop-hot-path-performance
 
 # Workshop Editing, Read, and Workflow Hot-Path Consolidation
 
+This delivered record preserves dated paths, measurements, migration and verification evidence; it does not define permanent App source ownership. The [capability-package specification](../../architecture/capability-package-boundaries.md) now assigns complete authoring, validation, review, publication, Registry, preview and Host behaviors plus their repositories/UI/tests to their capability packages. Database owns the single schema/migration/transaction mechanisms. App pages/routes/configured entrypoints bind those operations. These target source moves do not rerun or extend the historical acceptance evidence below.
+
 ## Problem and scope
 
 Prioritize removing repeated full-content work that can take hundreds of milliseconds or seconds

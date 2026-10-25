@@ -35,17 +35,24 @@ loading Data, Card Data or application repositories.
 Checked projection and complete content/artifact verification belong to Rules.
 Publication owns release lifecycle and execution: frozen plans, attempts, object
 inventories, fenced operation coordination, retry, recovery and cleanup. It
-depends on Domain and Rules; neither depends on Publication. Workshop
-owns concrete persistence and atomic database fencing, provider/signing/Workflow
-bindings, Review transactions and Registry write authority. Acquisition and actual
-Tavern writes remain with their runtime owners.
+depends on Domain and Rules; neither depends on Publication. Publication owns its
+complete execution, repositories, presentation and tests. Registry owns its complete
+read/write and consumer-session capability, including repositories. Database
+owns the single schema, migration lineage and transaction/fencing mechanisms; each
+capability repository participates in that same transaction through explicit operations.
+App entrypoints bind provider/signing/Workflow configuration, without retaining
+business orchestration. Acquisition and actual Tavern writes remain with their
+capability owners.
 
 The target `@daoyuan/script-review` owns advisory analysis attempts, tool/model
 coordination, evidence, bypass/completeness policies and reports. It uses Domain's
 frozen script content and necessary deterministic Rules entries, independently of
-Publication. Neither package depends on the other. Workshop owns analysis admission,
-human decision timing/audit and approved Publication creation; publication retries
-do not rerun analysis. The [Script Review specification](./workshop-script-security-review.md)
+Publication. Neither package depends on the other. Editor owns atomic frozen
+Submission and analysis-attempt admission plus post-commit dispatch. Review owns
+human decision timing/audit and approved Publication creation, using explicit
+participant operations in one Database transaction; publication retries
+do not rerun analysis. Script Review owns its attempt/report repositories and
+recovery lifecycle, not just a detached analysis core. The [Script Review specification](./workshop-script-security-review.md)
 defines these unimplemented behavior contracts.
 
 Rules owns Script syntax, self-contained-code and installability judgments;
@@ -54,9 +61,12 @@ Long-running scanning, deobfuscation and model analysis remain outside the
 deterministic Validation runner and its five-second per-binding budget. An advisory
 report does not replace deterministic content or artifact verification.
 
-Workshop owns the Registry consumption session and its pinned identity, caches,
-expiry and acquisition lifecycle. Previewer accesses it through its explicit
-snapshot/release port; neither Rules nor Previewer owns a second Registry client.
+The target `@daoyuan/registry` package owns the Registry consumption session and
+its pinned identity, caches, expiry and acquisition lifecycle alongside the complete
+Registry server/storage/presentation capability. Previewer accesses it through its
+explicit snapshot/release port; neither Rules nor Previewer owns a second Registry
+client. Workshop Client binds shared browser integration; App pages/routes bind
+configured entries. These target packages are not claims of completed extraction.
 
 Domain owns shared dependency-solving semantics; Rules owns scenario admission
 judgments. Equivalent normalized requests, catalog facts and declared constraints
@@ -108,9 +118,13 @@ publication eligibility. Naming runs independently so another incomplete field
 cannot hide an invalid name. Strict-content failure leaves field diagnostics
 responsible instead of running unsafe Tavern projection.
 
-Import adapters preserve source JSON paths. Workshop's author runner owns detached
-frozen snapshots, five-second per-binding budget, aggregate deadline, lease
-notifications, failure mapping and the existing V1 report adapter. Ruleset version
+Import adapters preserve source JSON paths. The target `@daoyuan/validation`
+capability owns the complete author-validation runner, detached frozen snapshots,
+five-second per-binding budget, aggregate deadline, lease notifications, failure
+mapping, V1 report adapter, repositories, report presentation and lifecycle tests.
+Rules remains the deterministic judgment owner. Configured Workflow entrypoints
+invoke Validation operations; no runner, report repository or recovery orchestrator
+remains in the App. Ruleset version
 changes only for semantic changes; preserve Snapshot/ExecutionReport/HTTP/Workflow/
 database history. Rules owns semantic/scenario test coverage, Rule Engine owns
 generic execution coverage, and consumers own their integration behavior.
