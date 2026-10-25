@@ -26,7 +26,7 @@ import {
   createWorkshopRequestIdentity,
   runCommittedWorkshopMutation,
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
-} from '@/modules/identity/server';
+} from '@daoyuan/workshop-governance/identity/server';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';

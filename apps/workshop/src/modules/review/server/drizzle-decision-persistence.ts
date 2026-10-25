@@ -6,7 +6,7 @@ import {
   type WorkshopActor,
   type WorkshopProfileStatus,
   type WorkshopRole,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
 import { publicationBuildPlanCodec } from '@daoyuan/publication/domain';
 import {

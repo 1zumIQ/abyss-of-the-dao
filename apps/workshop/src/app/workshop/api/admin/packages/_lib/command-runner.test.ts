@@ -1,10 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server';
-import { yankWorkshopPackageReleaseCommandCodec } from '@/modules/moderation/domain';
-import { softDeleteWorkshopPackage } from '@/modules/moderation/server/package-moderation';
-import { yankWorkshopPackageRelease } from '@/modules/moderation/server/release-moderation';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server';
+import { yankWorkshopPackageReleaseCommandCodec } from '@daoyuan/workshop-governance/moderation/domain';
+import { softDeleteWorkshopPackage, yankWorkshopPackageRelease } from './moderation-commands';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { createWorkshopModerationCommandRunner } from './command-runner';

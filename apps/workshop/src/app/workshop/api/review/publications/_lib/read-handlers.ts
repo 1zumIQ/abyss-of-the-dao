@@ -1,10 +1,10 @@
 import 'server-only';
 
 import { z } from 'zod';
-import { WorkshopIdentityError } from '@/modules/identity/domain';
+import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import {
   workshopReadOnlyRequestIdentity,
-} from '@/modules/identity/server/read-only-request-identity';
+} from '@/app/workshop/_lib/read-only-request-identity';
 import {
   getWorkshopPublicationStatusCommandSchemaV1,
   workshopPublicationOperationsResponseSchema,

@@ -9,14 +9,14 @@ import {
   type AuthoringDraftDataV2,
 } from '@daoyuan/domain/mod-content';
 import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
   createDrizzleProfilePersistence,
   createWorkshopIdentityService,
   createWorkshopRequestIdentity,
   type WorkshopDatabaseTransaction,
-} from '@/modules/identity/server';
+} from '@daoyuan/workshop-governance/identity/server';
 import {
   projectAuthoringDraftToSubmissionContent,
 } from '@daoyuan/domain/submission/content';

@@ -10,11 +10,11 @@ import {
   type NormalizedPrivateImageMetadataV1,
   type WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type {
   WorkshopReadOnlyRequestIdentity,
   WorkshopRequestIdentity,
-} from '@/modules/identity/server/request-actor';
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   buildPrivateImageBlobPathname,
   type ServerOwnedBlobPathname,

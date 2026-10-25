@@ -9,12 +9,12 @@ import {
 } from '@daoyuan/cli/parse';
 import type * as NextEnv from '@next/env';
 import { publisherIdSchema } from '@daoyuan/domain/mod-content';
-import { workshopRoleSchema, type WorkshopRole } from '@/modules/identity/domain';
+import { workshopRoleSchema, type WorkshopRole } from '@daoyuan/workshop-governance/identity/domain';
 import {
   createDrizzleOperatorRoleGrantPersistence,
   createWorkshopOperatorRoleGrantService,
   type WorkshopOperatorRoleGrantOutcome,
-} from '@/modules/identity/server';
+} from '@daoyuan/workshop-governance/identity/server';
 import { withWorkshopDb } from '@/platform/database';
 
 const { loadEnvConfig } = createRequire(import.meta.url)('@next/env') as typeof NextEnv;

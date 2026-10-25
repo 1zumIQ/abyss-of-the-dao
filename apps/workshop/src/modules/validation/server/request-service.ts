@@ -8,11 +8,11 @@ import {
   type ValidateDraftCommandV1,
   type ValidationRunReadModelV1,
 } from '@/modules/validation/domain';
-import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
+import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import {
   runCommittedWorkshopMutation,
   type WorkshopRequestIdentity,
-} from '@/modules/identity/server/request-actor';
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 

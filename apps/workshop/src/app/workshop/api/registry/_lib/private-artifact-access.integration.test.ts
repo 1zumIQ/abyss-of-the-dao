@@ -12,13 +12,14 @@ import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { runCdnRoute } from '#test/vinext-cdn-admission';
-import { createWorkshopAccessPolicy, createWorkshopAccessProxy } from '@/modules/access/server';
+import { createWorkshopAccessPolicy } from '@daoyuan/workshop-governance/access/server';
+import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import { artifactDownloadCapabilityResponseCodec } from '@daoyuan/domain/registry/artifact-download';
 import { registryArtifactDownloadApiPath } from '@/modules/registry/domain';
 import {
   createArtifactConsumerAuthenticator, createArtifactConsumerDpopVerifier, type ArtifactDownloadService,
 } from '@/modules/registry/server/artifact-download-runtime';
-import { ENVIRONMENT, MemoryReplayPort, NOW, createRequest } from '../../../../../../tooling/testing/artifact-dpop-fixture';
+import { ENVIRONMENT, MemoryReplayPort, NOW, createRequest } from '@daoyuan/auth/testing/dpop-consumer-request';
 
 import { createWorkshopPrivateArtifactHttpHandlers } from './private-artifact-handler';
 

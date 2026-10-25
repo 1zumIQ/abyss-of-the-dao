@@ -32,7 +32,7 @@ import type {
   AuthoringDraftReadProjection,
   AuthoringDraftReadSelection,
 } from '@/modules/content/server/draft-read-projection';
-import type { WorkshopActor } from '@/modules/identity/domain/contracts';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
 import { workshopDraftPrivateImageReferences, workshopPrivateImageObjects } from '@daoyuan/database/workshop/schema';
 import { workshopPackageReleaseAssetLineage } from '@daoyuan/database/workshop/schema';
 import { workshopSubmissionPrivateImageReferences } from '@daoyuan/database/workshop/schema';

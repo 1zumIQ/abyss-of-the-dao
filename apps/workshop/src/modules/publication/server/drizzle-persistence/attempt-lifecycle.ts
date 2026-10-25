@@ -19,7 +19,7 @@ import {
   projectVisiblePublicationState,
   workshopPublicationOperationSchema,
 } from '@daoyuan/publication/domain';
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {
   workshopPackageReleases,
   workshopPackages,

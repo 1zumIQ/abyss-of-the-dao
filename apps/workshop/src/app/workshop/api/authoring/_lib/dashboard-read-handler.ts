@@ -5,8 +5,8 @@ import {
   workshopAuthoringDashboardSchemaV1,
 } from '@/modules/authoring/domain/dashboard';
 import { readAuthoringDashboard } from '@/modules/authoring/server/dashboard-query';
-import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
-import { hasWorkshopSession } from '@/modules/identity/server/request-actor';
+import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
+import { hasWorkshopSession } from '@daoyuan/workshop-governance/identity/server/request-actor';
 
 import {
   workshopAuthoringDashboardResponse,

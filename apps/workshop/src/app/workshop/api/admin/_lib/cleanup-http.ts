@@ -8,10 +8,10 @@ import {
   WorkshopCleanupAdministrationSchemaVersion,
   workshopCleanupAdministrationErrorCodeSchema,
   type WorkshopCleanupAdministrationErrorCode,
-} from '@/modules/administration/domain';
+} from '@daoyuan/workshop-governance/administration/domain';
 import {
   workshopAdministrationAccessHttpErrorCode,
-} from '@/modules/administration/server/http-access-error';
+} from '@daoyuan/workshop-governance/administration/server/http-access-error';
 import {
   WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
   workshopApiErrorMapping,

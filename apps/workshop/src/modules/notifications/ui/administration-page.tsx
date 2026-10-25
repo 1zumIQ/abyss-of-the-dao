@@ -8,7 +8,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@daoyuan/ui/dialog';
 import { deleteNotificationCommandCodec, type AdminNotification } from '@daoyuan/notifications/contracts';
-import { AdministrationPage, AdministrationReturnActions } from '@/modules/administration/ui/admin-page';
+import { AdministrationPage, AdministrationReturnActions } from '@daoyuan/workshop-governance/administration/ui/admin-page';
 import { StatePanel } from '@daoyuan/ui/state-panel';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { LoginAction } from '@daoyuan/workshop-client/shell/LoginAction';

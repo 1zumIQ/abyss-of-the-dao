@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { readWorkshopAccess } from '@/modules/access/server/policy';
+import { readWorkshopAccess } from '@/platform/access/policy';
 import type { ArtifactConsumerAuthenticator, ArtifactConsumerResource } from './artifact-consumer-auth';
 import type { ArtifactConsumerLimiter } from './artifact-download-metrics';
 import { createArtifactConsumerRuntime } from './artifact-consumer-runtime';

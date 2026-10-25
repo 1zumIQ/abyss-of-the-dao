@@ -23,9 +23,9 @@ import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier } 
 import {
   createDrizzleWorkshopImagePreviewPersistence,
 } from '@/modules/authoring/server/drizzle-image-preview-persistence';
-import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 import {
   PUBLICATION_BUILD_PROFILE_V1,

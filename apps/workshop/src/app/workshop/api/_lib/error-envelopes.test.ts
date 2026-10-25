@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { WorkshopCleanupAdministrationError } from '@/modules/administration/domain';
+import { WorkshopCleanupAdministrationError } from '@daoyuan/workshop-governance/administration/domain';
 import { WorkshopImageError } from '@daoyuan/domain/assets';
 import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import {
   WorkshopIdentityError,
   WorkshopPublisherAdministrationError,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 import {
   WorkshopModerationError,
   WorkshopReleaseModerationError,
-} from '@/modules/moderation/domain';
+} from '@daoyuan/workshop-governance/moderation/domain';
 import { WorkshopReviewError } from '@/modules/review/domain';
 import { WorkshopValidationError } from '@/modules/validation/domain';
 import { WorkshopValidationAdmissionError } from '@/modules/validation/server/admission-error';

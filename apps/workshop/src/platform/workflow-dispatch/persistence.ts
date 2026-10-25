@@ -27,7 +27,7 @@ import {
 import {
   canonicalJsonIdentity,
   canonicalJsonSha256,
-} from '@/platform/canonical-hash';
+} from '@daoyuan/schema/canonical-json-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,

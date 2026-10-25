@@ -8,13 +8,13 @@ const mocks = vi.hoisted(() => ({
   readValidationFindings: vi.fn(),
 }));
 
-vi.mock('@/modules/identity/server/read-only-request-identity', () => ({
+vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
   workshopReadOnlyRequestIdentity: {
     withReadOnlyActor: mocks.withReadOnlyActor,
   },
 }));
 
-vi.mock('@/modules/identity/server/request-actor', () => ({
+vi.mock('@daoyuan/workshop-governance/identity/server/request-actor', () => ({
   hasWorkshopSession: mocks.hasSession,
 }));
 

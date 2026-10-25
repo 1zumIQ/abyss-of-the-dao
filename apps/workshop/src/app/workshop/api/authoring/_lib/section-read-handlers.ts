@@ -25,9 +25,9 @@ import {
 } from '@/modules/authoring/server/section-read-query';
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
-import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
+import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import type { WorkshopActor } from '@/modules/identity/domain/contracts';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
 import { z } from 'zod';
 import { readWorkshopRouteParameters } from '../../_lib/http';
 

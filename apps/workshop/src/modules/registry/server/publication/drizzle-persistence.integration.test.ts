@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
 import {
   withReplicaFixtureWrites,

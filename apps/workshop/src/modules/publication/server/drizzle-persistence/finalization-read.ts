@@ -15,7 +15,7 @@ import {
 } from '@daoyuan/domain/resolution';
 import type { PublicationBuildData } from '@daoyuan/publication/domain';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {
   workshopPackageReleaseLineage,
   workshopPackageReleases,

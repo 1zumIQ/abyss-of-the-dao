@@ -135,7 +135,10 @@ The current capability extraction is partial:
   error, the operation-scoped executor, transaction and PostgreSQL error mechanisms
   (`/workshop/contract`, `/workshop/server`), drizzle-kit generation and
   `db:check`, the migration contract, safe runner, local PGlite/PG17 lineage
-  verification and the PGlite test harness. Workshop keeps only the selected
+  verification and the PGlite test harness. It also owns the shared cleanup
+  outbox (`/workshop/cleanup-outbox`): topic messages and in-transaction
+  scheduling; queue publishing and reconciliation are App bindings in
+  `platform/cleanup`. Workshop keeps only the selected
   connection binding (`platform/database` over the Hyperdrive or Node session
   factory) and the credentialed operator commands in `tooling/database`
   (`db:migrate:*`, `db:preflight:*`, `db:verify-remote:*`, `db:rebaseline:*`).
@@ -156,7 +159,18 @@ The current capability extraction is partial:
   App's `(site)/_components` composition derives the navigation from Workshop's
   routes and binds Registry's directory search and the Notifications center. Feature
   query keys and invalidations live with their features.
-- Registry, Assets, Governance, Review and Validation are complete
+- Governance is complete. `@daoyuan/workshop-governance` owns identity and
+  profiles, RBAC and request identity (`/identity/*`), the production access policy
+  and gate views (`/access/*`), package and release moderation (`/moderation/*`)
+  and administration views, routes, card-manifest and cleanup administration
+  (`/administration/*`). Moderation writes through its own Registry availability
+  port and cleanup administration receives the Assets private-image transition and
+  Publication failure decoder, so Governance stays below the capabilities it
+  manages. Workshop composes those operations (`api/admin/**/_lib`), binds the
+  access flag provider and keeps the proxy route classification in
+  `platform/access`. Integration suites that need Registry, Assets or Publication
+  run in the App until those capabilities are packages.
+- Registry, Assets, Review and Validation are complete
   target capabilities, not created workspaces. Existing `modules/*` directories are
   unfinished migrations. No App-local exception is inferred from their presence.
 

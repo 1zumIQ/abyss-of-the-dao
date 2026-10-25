@@ -4,11 +4,11 @@ import { z } from 'zod';
 import {
   requireWorkshopCapability,
   type WorkshopActor,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 import {
   runCommittedWorkshopMutation,
   type WorkshopRequestIdentity,
-} from '@/modules/identity/server/request-actor';
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   publicationAttemptIdSchema,
   releasePublicationIdSchema,

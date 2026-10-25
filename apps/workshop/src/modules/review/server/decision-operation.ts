@@ -2,11 +2,11 @@ import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { reviewFeedbackSchemaV1 } from '@/modules/content/domain/validation';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   runCommittedWorkshopMutation,
   type WorkshopRequestIdentity,
-} from '@/modules/identity/server/request-actor';
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   type ReviewDecisionCommandV1,
   type ReviewDecisionReadModelV1,

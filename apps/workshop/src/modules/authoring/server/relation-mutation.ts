@@ -12,7 +12,7 @@ import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/d
 import {
   requireWorkshopCapability,
   type WorkshopActor,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 import { loadPublishedWorkshopRegistryCardCatalog } from '@/modules/registry/server/card-catalog';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 

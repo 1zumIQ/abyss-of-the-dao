@@ -18,7 +18,7 @@ import {
 import {
   transitionDisposablePrivateImageToPendingDelete,
 } from '@/modules/assets/server/private-image-gc-transition';
-import { scheduleAssetGcCleanup } from '@/modules/cleanup/server/outbox';
+import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
 import {
@@ -27,7 +27,7 @@ import {
   type PublicationBuildData,
 } from '@daoyuan/publication/domain';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {
   workshopPackageReleaseAssets,
   workshopPackageReleaseAssetLineage,

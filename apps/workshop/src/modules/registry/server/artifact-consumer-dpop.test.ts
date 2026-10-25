@@ -11,7 +11,7 @@ import {
 } from './artifact-consumer-dpop';
 import {
   ARTIFACT_PATH, ENVIRONMENT, MemoryReplayPort, NOW, SUBJECT, createRequest,
-} from '../../../../tooling/testing/artifact-dpop-fixture';
+} from '@daoyuan/auth/testing/dpop-consumer-request';
 
 describe('Workshop artifact DPoP composition', () => {
   const publishedReadPaths = [

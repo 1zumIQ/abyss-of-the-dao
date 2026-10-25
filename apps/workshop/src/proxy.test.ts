@@ -11,23 +11,8 @@ import { NextRequest } from 'next/server';
 import { matchesMiddleware } from '../node_modules/vinext/dist/server/middleware-matcher.js';
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  classifyWorkshopAccessRequest,
-  createWorkshopAccessProxy,
-  createWorkshopAccessPolicy,
-  WORKSHOP_AUTH_SESSION_PATH,
-  WORKSHOP_ACCESS_GATE_DENIED_PATH,
-  WORKSHOP_ACCESS_GATE_PREPARING_PATH,
-  WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH,
-  WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH,
-  WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH,
-  WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH,
-  WORKSHOP_HEALTHZ_PATH,
-  WORKSHOP_READINESS_ROOT_PATH,
-  WORKSHOP_REGISTRY_DISCOVERY_PATH,
-  WORKSHOP_REGISTRY_PACKAGE_LIST_PATH,
-  type WorkshopAccessResult,
-} from '@/modules/access/server';
+import { classifyWorkshopAccessRequest, createWorkshopAccessProxy, WORKSHOP_AUTH_SESSION_PATH, WORKSHOP_ACCESS_GATE_DENIED_PATH, WORKSHOP_ACCESS_GATE_PREPARING_PATH, WORKSHOP_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_EMBED_ACCESS_GATE_DENIED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAUTHENTICATED_PATH, WORKSHOP_EMBED_ACCESS_GATE_UNAVAILABLE_PATH, WORKSHOP_HEALTHZ_PATH, WORKSHOP_READINESS_ROOT_PATH, WORKSHOP_REGISTRY_DISCOVERY_PATH, WORKSHOP_REGISTRY_PACKAGE_LIST_PATH } from '@/platform/access/proxy';
+import { createWorkshopAccessPolicy, type WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
 
 const { config: PROXY_CONFIG, createWorkshopLocaleProxy } = await vi.importActual<{
   config: { matcher: readonly string[] };

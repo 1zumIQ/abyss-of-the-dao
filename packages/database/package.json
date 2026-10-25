@@ -18,6 +18,8 @@
     "./tooling/workshop/migration-plumbing": "./tooling/workshop/migration-plumbing.ts",
     "./tooling/workshop/postgres-pool-session": "./tooling/workshop/postgres-pool-session.ts",
     "./tooling/workshop/safe-migration-runner": "./tooling/workshop/safe-migration-runner.ts",
+    "./workshop/cleanup-outbox": "./src/workshop/cleanup-outbox/outbox.ts",
+    "./workshop/cleanup-outbox/messages": "./src/workshop/cleanup-outbox/messages.ts",
     "./workshop/contract": "./src/workshop/contract/index.ts",
     "./workshop/schema": "./src/workshop/schema/index.ts",
     "./workshop/server": "./src/workshop/server/index.ts"
@@ -34,8 +36,10 @@
   },
   "dependencies": {
     "@daoyuan/monitoring": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
     "drizzle-orm": "catalog:",
-    "server-only": "catalog:"
+    "server-only": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/auth": "workspace:*",
@@ -50,7 +54,6 @@
     "tsrs": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
-    "vitest": "catalog:",
-    "zod": "catalog:"
+    "vitest": "catalog:"
   }
 }

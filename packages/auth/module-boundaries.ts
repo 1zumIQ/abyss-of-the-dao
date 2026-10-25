@@ -11,8 +11,17 @@ export default {
       './server/dpop-consumer': 'shared-auth.dpop-consumer-server',
       './server/principal': 'shared-auth.principal-server',
     },
+    // The DPoP consumer request fixture is test support, which only unit tests may import.
+    skip: (key) => key.startsWith('./testing/'),
     grouping: 'file',
   },
+  testSupportEntries: [
+    {
+      id: 'shared-auth.test.dpop-consumer-request',
+      entryFile: 'packages/auth/testing/dpop-consumer-request.ts',
+      importPath: '@daoyuan/auth/testing/dpop-consumer-request',
+    },
+  ],
   allowedEdges: {
     'shared-auth.contracts': ['schema.discord-avatar'],
     'shared-auth.consumer-subject-config': ['schema.runtime-environment', 'shared-auth.session-config'],

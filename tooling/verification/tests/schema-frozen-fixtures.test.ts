@@ -144,22 +144,22 @@ const FIXTURE_FILES: Record<string, string> = {
     'card manifest v1 envelope',
   // apps/workshop
   'apps/workshop/src/app/workshop/api/configurations/_lib/retirement.ts': 'retirement response v1',
-  'apps/workshop/src/modules/administration/domain/cleanup.ts':
+  'packages/workshop-governance/src/administration/domain/cleanup.ts':
     'cleanup list/retry/audit 10 codec v1',
-  'apps/workshop/src/modules/administration/domain/contracts.ts': 'card manifest administration response v1',
-  'apps/workshop/src/modules/cleanup/domain/messages.ts': 'asset expiry/GC/publication cleanup messages v1',
+  'packages/workshop-governance/src/administration/domain/contracts.ts': 'card manifest administration response v1',
+  'packages/database/src/workshop/cleanup-outbox/messages.ts': 'asset expiry/GC/publication cleanup messages v1',
   'packages/domain/src/mod-content/draft-slices.ts':
     'draft slice v1/v2 envelope and basic/ordering slice value',
   'packages/domain/src/mod-content/draft.ts': 'authoring draft v1 to v2 migration + v2',
   'apps/workshop/src/modules/content/domain/validation.ts': 'validation report v1 variants',
   'apps/workshop/src/platform/dymod-keys/signing-config.ts': 'signing keyring config v1',
-  'apps/workshop/src/modules/identity/domain/administration.ts':
+  'packages/workshop-governance/src/identity/domain/administration.ts':
     'publisher administration audit v1',
-  'apps/workshop/src/modules/identity/domain/audit.ts': 'security audit v1 variants',
-  'apps/workshop/src/modules/identity/server/config.ts': 'identity keyring/publisher key v1 (through public readers)',
-  'apps/workshop/src/modules/moderation/domain/release-contracts.ts':
+  'packages/workshop-governance/src/identity/domain/audit.ts': 'security audit v1 variants',
+  'packages/workshop-governance/src/identity/server/config.ts': 'identity keyring/publisher key v1 (through public readers)',
+  'packages/workshop-governance/src/moderation/domain/release-contracts.ts':
     'yank/restore commands, HTTP responses and audit v1',
-  'apps/workshop/src/modules/moderation/domain/release-governance.ts': 'governance response v1',
+  'packages/workshop-governance/src/moderation/domain/release-governance.ts': 'governance response v1',
   'packages/publication/src/domain/attempt.ts': 'attempt/lease v1',
   'packages/publication/src/domain/build-plan.ts': 'build plan v1/v2',
   'packages/publication/src/domain/build.ts':

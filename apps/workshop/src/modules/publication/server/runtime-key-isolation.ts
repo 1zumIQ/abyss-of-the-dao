@@ -6,7 +6,7 @@ import { assertDymodSigningKeysAreIndependent } from '@/platform/dymod-keys/key-
 import type { DymodSigningKeyring } from '@/platform/dymod-keys/signing-config';
 import {
   readWorkshopIdentityKeyConfig,
-} from '@/modules/identity/server/config';
+} from '@daoyuan/workshop-governance/identity/server/config';
 
 function secretBytes(key: { secretKey: { export(): string | Buffer } }): Uint8Array {
   const exported = key.secretKey.export();

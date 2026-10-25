@@ -8,8 +8,8 @@ import {
 } from '@/modules/authoring/domain/dashboard';
 import type { AuthoringDashboardInitialState } from '@/modules/authoring/domain/dashboard-initial-state';
 import { readAuthoringDashboard } from '@/modules/authoring/server/dashboard-query';
-import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
-import { readWorkshopSessionKey } from '@/modules/identity/server/request-actor';
+import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
+import { readWorkshopSessionKey } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { parseWorkshopBrowserJsonForRsc } from '@daoyuan/workshop-client/server/browser-json';
 
 import { privateWorkshopPageLoader } from './private-page-loader';

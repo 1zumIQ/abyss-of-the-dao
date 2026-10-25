@@ -5,7 +5,7 @@ const operations = vi.hoisted(() => ({
 }));
 
 vi.mock('@/modules/authoring/server/editor-query', () => ({ readAuthoringEditorPageBundle: operations.read }));
-vi.mock('@/modules/identity/server/read-only-request-identity', () => ({
+vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
   workshopReadOnlyRequestIdentity: {
     withReadOnlyActor: async (_request: unknown, callback: (actor: unknown, transaction: unknown) => unknown) => ({
       result: await callback({}, {}),

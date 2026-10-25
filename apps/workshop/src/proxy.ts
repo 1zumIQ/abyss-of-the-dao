@@ -2,7 +2,7 @@ import { localeMiddleware } from '@daoyuan/i18n/middleware';
 import { publicPathname } from '@daoyuan/i18n/routing';
 import { NextRequest, NextResponse } from 'next/server';
 
-import { createWorkshopAccessProxy } from '@/modules/access/server';
+import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 
 function isWorkshopPage(pathname: string): boolean {
   return (pathname === '/workshop' || pathname.startsWith('/workshop/'))

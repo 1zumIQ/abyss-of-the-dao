@@ -14,7 +14,7 @@ import { WorkshopRegistryError } from '@/modules/registry/domain/errors';
 import { workshopEntryPreviewApiPath } from '@/modules/registry/domain/preview-route';
 import { createWorkshopEntryPreviewHttpHandler } from '@/modules/registry/server/entry-preview-http';
 import { createWorkshopOpeningDirectoryHttpHandler } from '@/modules/registry/server/opening-directory-http';
-import { createWorkshopAccessProxy } from '@/modules/access/server';
+import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 import { createWorkshopModalTestDocument, workshopModalTestIds } from '#test/workshop-modal-asset-fixture';
 import { createDownloadRankingHttpHandlers } from './download-ranking-handler';

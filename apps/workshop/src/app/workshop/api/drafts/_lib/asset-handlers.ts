@@ -18,10 +18,10 @@ import {
   renameWorkshopDraftAsset,
   type DeletedDraftAssetMutation,
 } from '@/modules/authoring/server/asset-mutations';
-import type { WorkshopActor } from '@/modules/identity/domain';
-import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import { assetIdSchema } from '@daoyuan/domain/mod-content';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';

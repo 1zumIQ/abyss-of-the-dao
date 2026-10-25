@@ -23,21 +23,23 @@ import {
   workshopPublicationCleanupReprocessResponseCodec,
   workshopUploadCleanupListResponseCodec,
   workshopUploadCleanupReprocessResponseCodec,
-} from '@/modules/administration/domain';
+} from '@daoyuan/workshop-governance/administration/domain';
 import {
   createWorkshopCleanupAdministration,
   type WorkshopCleanupAdministration,
-} from '@/modules/administration/server/cleanup/operations';
+} from '@daoyuan/workshop-governance/administration/server/cleanup/operations';
 import {
   createDrizzleCleanupAdministrationPersistence,
-} from '@/modules/administration/server/cleanup/drizzle-persistence';
+} from '@daoyuan/workshop-governance/administration/server/cleanup/drizzle-persistence';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
+import { workshopCleanupAdministrationCollaborators } from '@/app/workshop/_lib/cleanup-administration-runtime';
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
+import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
   requirePrimaryAdministrationSession,
-} from '@/modules/administration/server/access-policy';
+} from '@daoyuan/workshop-governance/administration/server/access-policy';
 
 import {
   projectWorkshopCleanupAdministrationHttpError,
@@ -332,7 +334,10 @@ export const workshopCleanupAdministrationHttpHandlers =
   createWorkshopCleanupAdministrationHttpHandlers({
     administration: createWorkshopCleanupAdministration({
       identity: createWorkshopRegistryBackedRequestIdentity(),
-      persistence: createDrizzleCleanupAdministrationPersistence(),
+      persistence: createDrizzleCleanupAdministrationPersistence(
+        workshopCleanupAdministrationCollaborators,
+      ),
+      deferOutbox: deferWorkshopCleanupOutbox,
     }),
     requirePrimarySession: requirePrimaryAdministrationSession,
     evaluateMutationRequest: evaluateWorkshopBrowserMutation,

@@ -14,7 +14,7 @@ import {
 import {
   WorkshopValidationAdmissionError,
 } from '@/modules/validation/server/admission-error';
-import { WorkshopIdentityError } from '@/modules/identity/domain';
+import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,

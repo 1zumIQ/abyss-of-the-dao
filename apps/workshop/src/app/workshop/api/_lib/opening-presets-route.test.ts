@@ -7,7 +7,7 @@ const dependencies = vi.hoisted(() => ({
   update: vi.fn(),
 }));
 
-vi.mock('@/modules/identity/server/read-only-request-identity', () => ({
+vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
   workshopReadOnlyRequestIdentity: { withReadOnlyActor: dependencies.withReadOnlyActor },
 }));
 vi.mock('@/app/workshop/_lib/request-identity-runtime', () => ({

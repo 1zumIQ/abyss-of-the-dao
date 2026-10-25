@@ -9,11 +9,11 @@ const mocks = vi.hoisted(() => ({
   overduePublication: vi.fn(),
 }));
 
-vi.mock('@/modules/cleanup/server/reconciliation', () => ({
+vi.mock('@/platform/cleanup/reconciliation', () => ({
   reconcileWorkshopCleanupOutbox: mocks.reconcile,
 }));
 
-vi.mock('@/modules/administration/server/cleanup/drizzle-persistence', () => ({
+vi.mock('@daoyuan/workshop-governance/administration/server/cleanup/drizzle-persistence', () => ({
   readOldestOverdueUploadCleanupIssue: mocks.overdueUpload,
   readOldestOverduePrivateObjectCleanupIssue: mocks.overduePrivateObject,
   readOldestOverduePublicationCleanupIssue: mocks.overduePublication,

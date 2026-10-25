@@ -26,6 +26,11 @@ export default {
     'database.workshop.contract': ['database.workshop.schema'],
     'database.workshop.server': ['database.workshop.contract', 'monitoring.failure-phase'],
     'database.tooling.workshop': ['database.workshop.contract', 'database.workshop.schema'],
+    'database.workshop.cleanup-outbox': [
+      'database.workshop.contract',
+      'database.workshop.schema',
+      'schema.versioned-envelope',
+    ],
   },
   srcTopLevelRoots: ['packages/database/src'],
   strictSourceRoots: ['packages/database/src'],

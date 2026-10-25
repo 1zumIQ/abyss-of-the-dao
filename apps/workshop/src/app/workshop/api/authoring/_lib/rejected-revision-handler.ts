@@ -20,7 +20,7 @@ import {
   createAuthorRejectedRevisionRequestCommandSchemaV1,
   getReviewSubmissionCommandSchemaV1,
 } from '@/modules/review/domain';
-import { runCommittedWorkshopMutation } from '@/modules/identity/server/request-actor';
+import { runCommittedWorkshopMutation } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 

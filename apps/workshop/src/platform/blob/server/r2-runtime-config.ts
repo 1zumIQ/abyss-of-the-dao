@@ -6,7 +6,7 @@ import {
   WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
   requireWorkshopDeploymentEnvironment,
   type WorkshopRuntimeEnvironmentVariable,
-} from '@/platform/runtime-environment';
+} from '@daoyuan/schema/workshop-runtime-environment';
 import {
   WorkshopBlobProviderConfigurationError,
 } from './errors';

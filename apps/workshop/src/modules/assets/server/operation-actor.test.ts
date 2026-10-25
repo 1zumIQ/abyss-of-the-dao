@@ -13,11 +13,11 @@ import {
 import {
   createWorkshopImageUploadOperations,
 } from '@/modules/assets/server/upload-operations';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type {
   WorkshopReadOnlyRequestIdentity,
   WorkshopRequestIdentity,
-} from '@/modules/identity/server/request-actor';
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type {
   WorkshopBlobReadPlatformPort,
 } from '@/platform/blob';

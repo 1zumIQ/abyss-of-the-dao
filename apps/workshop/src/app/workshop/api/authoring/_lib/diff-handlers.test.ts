@@ -10,8 +10,8 @@ import {
   WorkshopAuthoringDraftDiffError,
   type readDraftDiff,
 } from '@/modules/authoring/server/draft-diff';
-import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-identity';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopReadOnlyRequestIdentity } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES,

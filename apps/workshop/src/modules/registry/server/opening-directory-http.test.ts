@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.runtime';
-import type { WorkshopAccessResult } from '@/modules/access/server/policy';
+import type { WorkshopAccessResult } from '@daoyuan/workshop-governance/access/server';
 import { createWorkshopOpeningDirectoryHttpHandler } from './opening-directory-http';
 import { MaterializedOpeningDirectoryReadError } from './materialized/opening-directory';
 import { createSanitizedWorkshopFailure, type SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
