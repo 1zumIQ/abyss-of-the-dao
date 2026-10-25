@@ -8,9 +8,9 @@ import {
   notificationDiscoveryMetadataCodec,
   acknowledgeCodec,
   inboxListViewCodec,
-  inboxUnreadStateCodec,
   unreadCountCodec,
-  unreadCountQueryCodec,
+  unreadTargetsCodec,
+  referenceLookupCodec,
   type NotificationDiscoveryMetadata,
 } from '@/modules/notifications/server/contracts';
 import { SharedFeedActor, InboxActor } from './discovery-actors';
@@ -154,11 +154,7 @@ it.each(['global', 'personal'] as const)('keeps dismissed %s notices read after 
     }));
   }
   async function count() {
-    const { reads, unreadCount } = inboxUnreadStateCodec.decode(await inbox.unreadState(10_000)).data;
-    const globalCount = unreadCountCodec.decode(await feed.unreadCount(unreadCountQueryCodec.encode({
-      now: 10_000, reads,
-    }))).data;
-    return unreadCount + globalCount;
+    return unreadCountCodec.decode(await inbox.countUnread(await feed.unreadTargets(10_000))).data;
   }
 
   expect(await count()).toBe(2);
@@ -166,4 +162,63 @@ it.each(['global', 'personal'] as const)('keeps dismissed %s notices read after 
   expect(await count()).toBe(1);
   await inbox.clearDismissed(openVote);
   expect(await count()).toBe(1);
+});
+
+it('counts only current feed and personal references despite a large account read history', async () => {
+  using inboxDatabase = new DatabaseSync(':memory:');
+  using feedDatabase = new DatabaseSync(':memory:');
+  const inbox = new InboxActor(state(inboxDatabase), environment);
+  const feed = new SharedFeedActor(state(feedDatabase), environment);
+  await feed.upsert(reference(openVote, { publishedAt: 1_000, closesAt: 10_000, pollCount: 1 }));
+  await feed.upsert(reference(freshNotice, { publishedAt: 2_000, closesAt: null, pollCount: 0 }));
+  await inbox.upsert(notificationDiscoveryMetadataCodec.encode({
+    id: resultReminder, title: 'Personal poll', audience: 'personal', contentRevision: 1,
+    publishedAt: 1_000, closesAt: 10_000, pollCount: 1,
+  }));
+  await inbox.acknowledge(acknowledgeCodec.encode({ notificationId: openVote, stage: 1 }));
+  await inbox.acknowledge(acknowledgeCodec.encode({ notificationId: resultReminder, stage: 1 }));
+  const before = await feed.unreadTargets(9_999);
+  expect(unreadTargetsCodec.decode(before).data.notifications).toEqual([
+    { notificationId: openVote, stage: 1 }, { notificationId: freshNotice, stage: 1 },
+  ]);
+  const insert = inboxDatabase.prepare('INSERT INTO notification_reads (notification_id, stage) VALUES (?, ?)');
+  inboxDatabase.exec('BEGIN');
+  for (let index = 0; index < 20_000; index += 1) {
+    insert.run(`00000000-0000-4000-8000-${index.toString(16).padStart(12, '0')}`, index % 2 + 1);
+  }
+  inboxDatabase.exec('COMMIT');
+  const after = await feed.unreadTargets(9_999);
+  expect(after).toEqual(before);
+  expect(unreadCountCodec.decode(await inbox.countUnread(after)).data).toBe(1);
+  const closed = await feed.unreadTargets(10_000);
+  expect(unreadCountCodec.decode(await inbox.countUnread(closed)).data).toBe(3);
+  await inbox.acknowledge(acknowledgeCodec.encode({ notificationId: openVote, stage: 2 }));
+  expect(unreadCountCodec.decode(await inbox.countUnread(closed)).data).toBe(2);
+  await feed.remove(referenceLookupCodec.encode({ id: freshNotice }));
+  await inbox.remove(referenceLookupCodec.encode({ id: resultReminder }));
+  expect(unreadCountCodec.decode(await inbox.countUnread(await feed.unreadTargets(10_000))).data).toBe(0);
+});
+
+it('validates the feed snapshot at the receiving Inbox boundary', async () => {
+  using database = new DatabaseSync(':memory:');
+  const inbox = new InboxActor(state(database), environment);
+  await expect(inbox.countUnread({ schemaVersion: 1, data: {
+    now: 10_000, notifications: [{ notificationId: openVote, stage: 0 }],
+  } })).rejects.toThrow();
+});
+
+it('retains the shipped v1 unread snapshot and shared-count RPCs', async () => {
+  using inboxDatabase = new DatabaseSync(':memory:');
+  using feedDatabase = new DatabaseSync(':memory:');
+  const inbox = new InboxActor(state(inboxDatabase), environment);
+  const feed = new SharedFeedActor(state(feedDatabase), environment);
+  await feed.upsert(reference(openVote, { publishedAt: 1_000, closesAt: 10_000, pollCount: 1 }));
+  await inbox.acknowledge({ schemaVersion: 1, data: { notificationId: openVote, stage: 1 } });
+  const snapshot = await inbox.unreadState(10_000);
+  expect(snapshot).toEqual({ schemaVersion: 1, data: {
+    reads: [{ notificationId: openVote, stage: 1 }], unreadCount: 0,
+  } });
+  expect(await feed.unreadCount({ schemaVersion: 1, data: {
+    now: 10_000, reads: [{ notificationId: openVote, stage: 1 }],
+  } })).toEqual({ schemaVersion: 1, data: 1 });
 });
