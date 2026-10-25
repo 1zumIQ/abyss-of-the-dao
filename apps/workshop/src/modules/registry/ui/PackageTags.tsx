@@ -8,7 +8,7 @@ import {
   type WorkshopPackageTagId,
 } from '@/modules/content/domain/package-tags';
 
-import { RegistryBadge } from './RegistryBadge';
+import { Badge } from '@daoyuan/ui/badge';
 
 export function PackageTags({
   tags,
@@ -22,7 +22,7 @@ export function PackageTags({
     <ul aria-label={t("theme_tags")} className="c-pub-tags">
       {tags.map((tag) => (
         <li key={tag}>
-          <RegistryBadge tone="outline">{workshopPackageTagLabel(tag, locale)}</RegistryBadge>
+          <Badge variant="outline">{workshopPackageTagLabel(tag, locale)}</Badge>
         </li>
       ))}
     </ul>

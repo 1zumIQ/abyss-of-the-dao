@@ -15,7 +15,7 @@ import type {
 } from '@/modules/review/domain';
 
 import { formatStructuredValue } from './format';
-import { ReviewBadge as Badge } from './ReviewBadge';
+import { Badge } from '@daoyuan/ui/badge';
 
 export interface EntryViewProps {
   submissionId: string;

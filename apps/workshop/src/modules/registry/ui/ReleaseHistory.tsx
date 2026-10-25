@@ -11,7 +11,7 @@ import {
   packagePageRoute,
 } from '@/modules/registry/domain/presentation';
 
-import { RegistryBadge } from './RegistryBadge';
+import { Badge } from '@daoyuan/ui/badge';
 
 interface ReleaseHistoryProps {
   history: Readonly<{
@@ -62,9 +62,9 @@ export function ReleaseHistory({
                 <span className="c-pub-history__version">
                   <strong>v{release.version}</strong>
                   {release.availability === 'yanked' ? (
-                    <RegistryBadge tone="secondary">{t("withdrawn")}</RegistryBadge>
+                    <Badge variant="secondary">{t("withdrawn")}</Badge>
                   ) : latestAvailable ? (
-                    <RegistryBadge tone="outline">{t("currently_installable")}</RegistryBadge>
+                    <Badge variant="outline">{t("currently_installable")}</Badge>
                   ) : null}
                 </span>
                 <span className="c-pub-history__name c-truncate">

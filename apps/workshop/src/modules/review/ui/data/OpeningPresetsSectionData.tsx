@@ -12,7 +12,7 @@ import {
   ShowcaseSection,
   ShowcaseSkeleton,
 } from '@/modules/review/ui/display/ShowcaseSection';
-import { ReviewBadge as Badge } from '@/modules/review/ui/display/ReviewBadge';
+import { Badge } from '@daoyuan/ui/badge';
 
 import { useReviewSectionPage } from './use-review-section-page';
 
