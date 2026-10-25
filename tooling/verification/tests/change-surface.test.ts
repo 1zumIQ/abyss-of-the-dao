@@ -42,6 +42,9 @@ describe('change surface classification', () => {
     ['apps/workshop/wrangler.jsonc', 'configuration', undefined],
     ['.github/workflows/check.yml', 'configuration', undefined],
     ['tooling/verification/module-boundaries/config.ts', 'registration', undefined],
+    ['apps/workshop/module-boundaries.ts', 'registration', undefined],
+    ['packages/ui/module-boundaries.ts', 'registration', undefined],
+    ['tooling/verification/module-boundaries/workspaces.ts', 'tooling', undefined],
     ['pnpm-lock.yaml', 'lockfile', undefined],
     ['packages/data/data/catalog/character-overrides.json', 'data', undefined],
   ])('classifies %s as %s', (file, category, area) => {

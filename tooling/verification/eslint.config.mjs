@@ -3,12 +3,15 @@ import vue from 'eslint-plugin-vue';
 import tseslint from 'typescript-eslint';
 
 import { errorCausePlugin } from '@daoyuan/verification/error-causes/eslint-plugin';
-import { moduleBoundaryConfig } from '@daoyuan/verification/module-boundaries/config';
 import { createModuleBoundaryPlugin } from '@daoyuan/verification/module-boundaries/eslint-plugin';
 import { createProjectModuleResolver } from '@daoyuan/verification/module-boundaries/resolver';
+import { loadScopedModuleBoundaryConfig } from '@daoyuan/verification/module-boundaries/workspaces';
 import { errorCauseParser } from './error-causes/parser.mjs';
 
 const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
+// A workspace lint sees its own registrations and those of its direct
+// workspace dependencies, the same closure as its Turbo `^boundaries` inputs.
+const boundaryScope = await loadScopedModuleBoundaryConfig(process.cwd(), projectRoot);
 const typeCheckedFiles = [
   'apps/*/src/**/*.{ts,tsx,mts,cts}',
   'apps/*/tooling/**/*.{ts,tsx,mts,cts}',
@@ -106,8 +109,8 @@ export default [
       '@typescript-eslint': tseslint.plugin,
       'daoyuan-boundaries': createModuleBoundaryPlugin({
         projectRoot,
-        config: moduleBoundaryConfig,
-        resolver: createProjectModuleResolver(projectRoot, 'tsconfig.json'),
+        config: boundaryScope.config,
+        resolver: createProjectModuleResolver(projectRoot, 'tsconfig.json', boundaryScope.workspaceDirs),
       }),
     },
     rules: {

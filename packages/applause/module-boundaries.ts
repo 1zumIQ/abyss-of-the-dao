@@ -1,0 +1,98 @@
+import type { WorkspaceBoundaries } from '../../tooling/verification/module-boundaries/workspaces.ts';
+
+/** Client-store implementations that App tests drive directly; they are test-support entries. */
+const testSupportKeys = new Set(['./client/inert-store', './client/store']);
+
+export default {
+  packageEntries: {
+    runtimeKind: (key) => {
+      // Redis script constants feed the Lua source generator.
+      if (key === './build') return 'build';
+      if (key.startsWith('./server/')) return 'server';
+      if (key === './widget') return 'widget';
+      return key.startsWith('./client/') || key.startsWith('./ui') ? 'client' : 'browser-safe';
+    },
+    toId: 'capability-directory',
+    skip: (key) => testSupportKeys.has(key),
+    grouping: 'directory',
+  },
+  privateAreas: [
+    { id: 'applause.server.redis.scripts', sourceRoot: 'packages/applause/src/server/redis/scripts', runtimeKind: 'browser-safe' },
+  ],
+  testSupportEntries: [
+    {
+      id: 'applause.test.client-store',
+      entryFile: 'packages/applause/src/client/client-store.ts',
+      importPath: '@daoyuan/applause/client/store',
+    },
+    {
+      id: 'applause.test.inert-client-store',
+      entryFile: 'packages/applause/src/client/inert-client-store.ts',
+      importPath: '@daoyuan/applause/client/inert-store',
+    },
+  ],
+  allowedEdges: {
+    'applause.build': ['applause.domain', 'applause.server.redis.scripts'],
+    'applause.client': [
+      'content.character.registry',
+      'i18n.core',
+      'i18n.react',
+      'applause.domain',
+      'applause.protocol',
+      'shared-auth.contracts',
+    ],
+    'applause.protocol': ['content.character.registry', 'applause.domain'],
+    'applause.rank-badge': ['applause.domain', 'i18n.core'],
+    'applause.server': [
+      'applause.application',
+      'applause.domain',
+      'applause.protocol',
+      'content.character.domain',
+      'content.character.registry',
+    ],
+    'applause.server.redis': [
+      'applause.application',
+      'applause.domain',
+      'applause.server',
+      'applause.server.redis.scripts',
+      'redis.server',
+      'schema.versioned-envelope',
+    ],
+    'applause.ui': [
+      'applause.rank-badge',
+      'i18n.core',
+      'i18n.react',
+      'applause.domain',
+      'content.character.domain',
+      'applause.client',
+      'shared-auth.contracts',
+    ],
+    'applause.widget': [
+      'i18n.browser',
+      'i18n.core',
+      'shared-auth.external-auth-host',
+      'ui.embed-parent-window',
+      'ui.embed-random-id',
+      'ui.embed-window-module',
+      'applause.domain',
+      'applause.protocol',
+      'content.embed.protocol',
+    ],
+    'applause.application': ['applause.domain'],
+    'applause.server.redis.scripts': ['applause.domain'],
+  },
+  entryFamilies: {
+    'ui-entry-family': ['applause.application', 'applause.domain', 'applause.protocol', 'applause.widget'],
+    'schema-entry-family': [
+      'applause.application',
+      'applause.domain',
+      'applause.protocol',
+      'applause.widget',
+      'applause.client',
+      'applause.ui',
+      'applause.server.redis.scripts',
+    ],
+  },
+  srcTopLevelRoots: ['packages/applause/src'],
+  strictSourceRoots: ['packages/applause/src'],
+} satisfies WorkspaceBoundaries;
