@@ -8,7 +8,7 @@ import {
   type DpopAttemptResultRequest,
   type DpopTokenExchangeRequest,
 } from '@daoyuan/auth/contracts';
-import { readJsonRequestBody } from '@/platform/http';
+import { readJsonRequestBody } from '@daoyuan/http/request-body';
 import { z } from 'zod';
 
 const MAX_DPOP_ATTEMPT_BODY_BYTES = 8_192;

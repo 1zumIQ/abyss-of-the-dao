@@ -8,7 +8,7 @@ import {
   probeWikiCommunityReadiness,
   projectWikiReadinessFailure,
 } from '@/modules/community-monitoring/server';
-import { logWikiServerFailure } from '@/platform/observability/server-failure';
+import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

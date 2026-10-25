@@ -8,9 +8,9 @@ import {
 } from '@daoyuan/monitoring/failure-phase';
 import type { NotificationErrorCode } from '@daoyuan/notifications/contracts';
 
-import { logWikiServerFailure } from '@/platform/observability/server-failure';
+import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 
-export { WIKI_FAILURE_ID_HEADER } from '@/platform/observability/server-failure';
+export { WIKI_FAILURE_ID_HEADER } from '@daoyuan/wiki-observability/server';
 
 export type NotificationFailureSurface = 'api' | 'socket' | 'actor';
 

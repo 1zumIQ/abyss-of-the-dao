@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/cloudflare';
 import { parseEnvelope, type ErrorEvent } from '@sentry/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { logWikiServerFailure, onWikiRequestError } from '@/platform/observability/server-failure';
+import { logWikiServerFailure, onWikiRequestError } from '@daoyuan/wiki-observability/server';
 
 import { wikiCloudflareSentryOptions } from './observability';
 

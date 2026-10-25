@@ -8,12 +8,7 @@ import {
   type ApplausePostRequest,
 } from '@daoyuan/applause/protocol';
 import { getActiveApplauseCharacterById } from '@daoyuan/content/character/registry';
-import {
-  contentLengthExceedsLimit,
-  hasIdentityContentEncoding,
-  parseUtf8Json,
-  readBoundedRequestBody,
-} from '@/platform/http';
+import { contentLengthExceedsLimit, hasIdentityContentEncoding, parseUtf8Json, readBoundedRequestBody } from '@daoyuan/http/request-body';
 
 const MAX_BODY_BYTES = 4096;
 const MAX_CHARACTERS_PER_BATCH = 50;

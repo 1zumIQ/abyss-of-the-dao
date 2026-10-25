@@ -1,5 +1,5 @@
 'use client';
-import { reportWikiClientFailure } from '@/platform/observability/client-failure';
+import { reportWikiClientFailure } from '@daoyuan/wiki-observability/client';
 
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';

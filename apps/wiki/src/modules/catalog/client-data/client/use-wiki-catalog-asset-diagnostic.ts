@@ -3,7 +3,7 @@
 import { useEffect } from 'react';
 import type { VersionKey } from '@daoyuan/content/versioning';
 
-import { reportWikiClientFailure, wikiClientFailureIdFor } from '@/platform/observability/client-failure';
+import { reportWikiClientFailure, wikiClientFailureIdFor } from '@daoyuan/wiki-observability/client';
 
 import type { WikiCatalogDataError } from './http';
 

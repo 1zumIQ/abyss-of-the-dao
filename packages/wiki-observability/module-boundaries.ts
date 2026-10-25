@@ -1,0 +1,25 @@
+import type { WorkspaceBoundaries } from '../../tooling/verification/module-boundaries/workspaces.ts';
+
+export default {
+  packageEntries: {
+    // Failure logging and the request observer run on the server; the
+    // consented browser channel and route reporting are client code; the
+    // Sentry event sanitizer serves both. Wiki binds the Sentry SDK.
+    runtimeKind: (key) => key === './server' ? 'server'
+      : key.startsWith('./client') ? 'client'
+        : 'browser-safe',
+    toId: 'capability-directory',
+    grouping: 'directory',
+  },
+  allowedEdges: {
+    'wiki-observability.client': [
+      'monitoring.browser-failure-channel',
+      'monitoring.sentry',
+      'ui.route-error',
+    ],
+    'wiki-observability.sentry': ['monitoring.sentry'],
+    'wiki-observability.server': ['monitoring.failure-phase', 'monitoring.response-lifecycle'],
+  },
+  srcTopLevelRoots: ['packages/wiki-observability/src'],
+  strictSourceRoots: ['packages/wiki-observability/src'],
+} satisfies WorkspaceBoundaries;

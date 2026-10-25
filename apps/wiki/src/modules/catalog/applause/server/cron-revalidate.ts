@@ -3,7 +3,7 @@ import 'server-only';
 import { revalidatePath } from 'next/cache';
 import { readRuntimeFailureFacts } from '@daoyuan/monitoring/failure-phase';
 
-import { logWikiServerFailure } from '@/platform/observability/server-failure';
+import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
 
 export const APPLAUSE_CRON_TOKEN_ENV = 'APPLAUSE_CRON_TOKEN';
 export const APPLAUSE_CRON_TOKEN_HEADER = 'x-applause-cron-token';

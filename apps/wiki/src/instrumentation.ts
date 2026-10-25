@@ -1,1 +1,1 @@
-export { onWikiRequestError as onRequestError } from '@/platform/observability/server-failure';
+export { onWikiRequestError as onRequestError } from '@daoyuan/wiki-observability/server';

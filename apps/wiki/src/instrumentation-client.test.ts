@@ -31,7 +31,7 @@ async function startWiki(enabled: string) {
   vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WIKI_ENVIRONMENT', 'preview');
   vi.stubEnv('__VINEXT_BUILD_ID', browserBuildId);
   const preference = await import('@daoyuan/monitoring/error-reporting-preference');
-  const reporter = await import('@/platform/observability/client-failure');
+  const reporter = await import('@daoyuan/wiki-observability/client');
   // oxlint-disable-next-line daoyuan-boundaries/path-imports -- Loads the framework's browser entry exactly as it runs.
   await import('./instrumentation-client');
   await vi.dynamicImportSettled();
