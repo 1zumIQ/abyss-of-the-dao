@@ -43,6 +43,9 @@ import {
   type WorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerViewState,
   type WorkshopTavernApplyPlanWorkerResponseV1,
+  readWorkshopWorkerErrorEvent,
+  restoreWorkshopWorkerException,
+  type WorkshopWorkerExceptionV1,
 } from '@/modules/local-preview/worker/protocol';
 import {
   WorkshopLocalPreviewDetailCancelledError,
@@ -390,6 +393,13 @@ function cardReadFailure(
   return failure;
 }
 
+/** The Worker's exception chain, rebuilt in this realm as the error's cause. */
+function workerExceptionCause(
+  exception: WorkshopWorkerExceptionV1 | undefined,
+): ErrorOptions {
+  return exception === undefined ? {} : { cause: restoreWorkshopWorkerException(exception) };
+}
+
 function incompleteState(
   current: WorkshopPreviewWorkerViewState,
   failure: WorkshopPreviewWorkerFailure,
@@ -487,11 +497,10 @@ export class WorkshopPreviewSession {
   };
 
   readonly #onWorkerError = (event: Event): void => {
-    const errorEvent = typeof ErrorEvent !== 'undefined' && event instanceof ErrorEvent
-      ? event : undefined;
+    const { stage, cause } = readWorkshopWorkerErrorEvent(event);
     this.#endFromWorkerFailure(new WorkshopPreviewWorkerRuntimeError(
-      errorEvent?.error != null ? 'worker-runtime' : 'worker-load',
-      errorEvent === undefined ? undefined : { cause: errorEvent.error ?? errorEvent.message },
+      stage,
+      cause === undefined ? undefined : { cause },
       this.#pending?.workload,
     ));
   };
@@ -753,10 +762,10 @@ export class WorkshopPreviewSession {
         snapshotId,
         sessionRevision,
       }));
-    } catch {
+    } catch (error) {
       const pending = this.#pendingTavernApplyPlans.get(requestId);
       this.#pendingTavernApplyPlans.delete(requestId);
-      pending?.reject(new WorkshopPreviewWorkerProtocolError());
+      pending?.reject(new WorkshopPreviewWorkerProtocolError({ cause: error }));
     }
     const workerResponse = await completion;
     const registrySnapshot = this.#registrySnapshot;
@@ -997,13 +1006,13 @@ export class WorkshopPreviewSession {
     }
     try {
       this.#worker.postMessage(request);
-    } catch {
+    } catch (error) {
       const pending = this.#pendingLocalPreviewDetails.get(requestId);
       if (pending) {
         this.#finishLocalPreviewDetail(
           requestId,
           pending,
-          new WorkshopPreviewWorkerProtocolError(),
+          new WorkshopPreviewWorkerProtocolError({ cause: error }),
         );
       }
     }
@@ -1265,6 +1274,8 @@ export class WorkshopPreviewSession {
 
   #handleWorkerMessage(input: unknown): void {
     if (this.#terminated) return;
+    let tavernDecodeError: unknown;
+    let detailDecodeError: unknown;
     try {
       const tavernResponse =
         workshopTavernApplyWorkerResponseCodec.decode(input).data;
@@ -1283,7 +1294,8 @@ export class WorkshopPreviewSession {
           tavernResponse.code,
           tavernResponse.reason,
           {
-            cause: tavernResponse.exception,
+            ...workerExceptionCause(tavernResponse.exception),
+            failureId: tavernResponse.failureId,
             subject: tavernResponse.subject,
             evidence: tavernResponse.evidence,
             evidenceOmission: tavernResponse.evidenceOmission,
@@ -1293,8 +1305,9 @@ export class WorkshopPreviewSession {
         pending.resolve(tavernResponse);
       }
       return;
-    } catch {
+    } catch (error) {
       // Tavern application planning has an independent protocol lineage.
+      tavernDecodeError = error;
     }
 
     try {
@@ -1318,9 +1331,17 @@ export class WorkshopPreviewSession {
         return;
       }
       if (detailResponse.status === 'error') {
-        const error = new WorkshopLocalPreviewDetailError(detailResponse.code, { cause: detailResponse.exception });
+        const error = new WorkshopLocalPreviewDetailError(detailResponse.code, {
+          ...workerExceptionCause(detailResponse.exception),
+          failureId: detailResponse.failureId,
+        });
         if (detailResponse.code === 'INTERNAL') {
-          reportWorkshopClientFailure(error, { subsystem: 'session', operation: 'preview_detail' });
+          // The Worker already recorded this failure; one ID names both records.
+          error.failureId = reportWorkshopClientFailure(error, {
+            subsystem: 'session',
+            operation: 'preview_detail',
+            ...(error.failureId === null ? {} : { failureId: error.failureId }),
+          });
         }
         this.#finishLocalPreviewDetail(detailResponse.requestId, pending, error);
         return;
@@ -1338,15 +1359,21 @@ export class WorkshopPreviewSession {
       pending.detachExternalAbort();
       pending.resolve(freezeTree(detailResponse.result));
       return;
-    } catch {
+    } catch (error) {
       // Preview details and actions use separate protocol lineages.
+      detailDecodeError = error;
     }
 
     let response;
     try {
       response = decodeWorkshopPreviewWorkerResponse(input);
-    } catch {
-      const error = new WorkshopPreviewWorkerProtocolError();
+    } catch (decodeError) {
+      const error = new WorkshopPreviewWorkerProtocolError({
+        cause: new AggregateError(
+          [tavernDecodeError, detailDecodeError, decodeError],
+          'Tavern apply, selected-detail and Preview response decoding failed',
+        ),
+      });
       this.#pending?.reject(error);
       this.#pending = null;
       this.#endFromWorkerFailure(error);
@@ -1403,9 +1430,9 @@ export class WorkshopPreviewSession {
     if (response.kind === 'error') {
       this.#setState(incompleteState(this.#state, response.failure));
       const projection = this.#state.projection;
-      pending.reject(new WorkshopPreviewWorkerActionError(response.failure, {
-        cause: response.failure.exception,
-      }, {
+      pending.reject(new WorkshopPreviewWorkerActionError(response.failure, workerExceptionCause(
+        response.failure.exception,
+      ), {
         ...pending.workload,
         projectionAtFailure: {
           kind: projection.kind,

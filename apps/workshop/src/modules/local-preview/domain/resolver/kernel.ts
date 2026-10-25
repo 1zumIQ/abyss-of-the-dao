@@ -15,8 +15,8 @@ type LocalPreviewSolverFailureStage =
 
 /**
  * Stable infrastructure failure identity for every solver implementation.
- * Preserve original browser, Worker and WASM exceptions in `cause`. The local
- * structured-clone channel carries them to the consented browser reporter.
+ * Preserve original browser, Worker and WASM exceptions in `cause`. The Worker
+ * channels carry the chain as text to the consented browser reporter.
  */
 export class LocalPreviewSolverFailureError extends Error {
   readonly code = 'LOCAL_PREVIEW_SOLVER_FAILED' as const;
@@ -27,6 +27,23 @@ export class LocalPreviewSolverFailureError extends Error {
   ) {
     super('Local preview solver infrastructure failed', options);
     this.name = 'LocalPreviewSolverFailureError';
+  }
+}
+
+/**
+ * The solver refused input that the adapter's own schema accepted, so the two
+ * runtimes' validators disagree. The check remains incomplete; this error
+ * keeps the solver's reason for the Worker's diagnostic record.
+ */
+export class LocalPreviewSolverRejectionError extends Error {
+  readonly code = 'LOCAL_PREVIEW_SOLVER_REJECTED' as const;
+
+  constructor(
+    readonly reason: 'invalid-input' | 'unsupported-schema',
+    options?: ErrorOptions,
+  ) {
+    super(`Local preview solver rejected its input: ${reason}`, options);
+    this.name = 'LocalPreviewSolverRejectionError';
   }
 }
 

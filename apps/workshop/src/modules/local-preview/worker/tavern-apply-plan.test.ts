@@ -3633,7 +3633,10 @@ describe('Workshop Tavern apply plan failure evidence', () => {
       subject: { packageId: BODY_PACKAGE_ID, entryId: BODY_REGEX_ENTRY_ID },
       evidence: failure.evidence,
     });
-    // The clone keeps the Error itself but not its own diagnostic fields.
+    // The exception crosses as its name and text, never its own fields.
+    expect(data.type === 'error' && data.exception).toMatchObject({
+      name: 'WorkshopTavernApplyPlanFailure',
+    });
     expect(data.type === 'error' && Reflect.get(data.exception!, 'subject')).toBeUndefined();
   });
 

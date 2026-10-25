@@ -71,8 +71,10 @@ first subcommand.
 ## Browser and Tavern
 
 Workshop browser and Tavern Sentry clients (consented) report exceptions with
-client context; the Local Preview Worker preserves Worker stacks via structured
-clone. Browser errors correlate to the server only through a copied
+client context; Local Preview Worker replies carry the Worker's exception chain
+as bounded text that the page rebuilds (see
+[cross-boundary continuity](#cross-boundary-diagnostic-continuity)). Browser
+errors correlate to the server only through a copied
 `X-Workshop-Failure-Id` diagnostic report; no trace propagation is enabled.
 Worker runtime failures reject all pending main/detail/Tavern requests with the
 same original error; deliberate session disposal remains a normal termination.
@@ -159,6 +161,30 @@ tell a network or CSP failure from a page that never answered; the Creator build
 ID identifies the Regex artifact, not the package release; a v7 Scripts host
 reports newer Tavern evidence as unavailable; and a host opener that returns
 normally is not proof that the system browser opened.
+
+## Cross-boundary diagnostic continuity
+
+What a failure carries across each runtime boundary, how the records on either
+side correlate, and what verified it. Compatibility follows each boundary's own
+lifecycle in [schema evolution](../architecture/schema-evolution.md).
+
+| Boundary | Lifecycle | Carried across | Correlation | Verification | Remaining limits |
+| --- | --- | --- | --- | --- | --- |
+| Local Preview main, selected-detail and apply-plan Worker channels | Current-only, one build and session: v4, v3, apply reply v3 | Failure code, stage, reason, subject, bounded evidence or `evidenceOmission`, and the exception as bounded name/message/stack text with up to five causes | An unexpected failure's reply carries the `failureId` of the Worker's Console record, which the page reuses | `worker-failure-report.test.ts` (real Worker responders and codecs, structured clone, session, serialized Sentry envelope, copied report); built-dist Chromium and WebKit test of the emitted Worker | Error own properties are not carried; the selected-detail failure panel shows no copyable ID |
+| Nested resolver Worker | Current-only, same build: v2 | Solver failure stage and exception text | The preview Worker wraps the resolver failure as the cause of its own; the page reports it once | `resolver-channel.test.ts` (both realms, structured clone, browser-shaped `ErrorEvent`) | A solver rejection is recorded only in the Worker Console; the check stays incomplete |
+| Worker `error` events | Browser platform | Message, file, line and column; `error` is always null | — | Chromium and WebKit probe; `worker-exception.test.ts`, `worker-channel.test.ts` | A throw during top-level evaluation is read as `worker-runtime`; a script that could not be fetched or parsed arrives as a plain Event and stays `worker-load` |
+| Workshop page and Tavern host MessagePort | Independent Scripts release; host messages v1–v8 | v8 failure `evidence`: Ledger, writes, completion, verification, failed host read | `workshop.action_id` in both runtimes' events | Host message codec fixtures and bridge tests | A v7 host or a lost terminal leaves the evidence unavailable |
+| Creator and Workshop opening-directory iframe | Independent bridge v1 | `reason`, `httpStatus`, `failureId`, `retryAfterSeconds` | The forwarded `X-Workshop-Failure-Id` | Bridge and route tests | Older bridges send only the code |
+| Workshop and Wiki HTTP responses | Additive headers; historical responses may omit them | `X-Workshop-Failure-Id` or `X-DaoYuan-Failure-Id`; public bodies keep their code-only envelopes | The browser event reuses the server record's ID | Route and client tests | Applause 503 responses carry no ID |
+| Workshop to Wiki NotificationActor RPC | Private RPC | Result codes; an RPC exception as the Workshop record's `cause` | Notification ID (`workItemId`), Actor ID and time | Handler tests with Cloudflare stubs | The Actor's own record ID does not cross the RPC |
+| Queue deliveries and Workflow steps | Durable messages and payloads | Failed stage, `attempt`, `workItemId`, `executionId`, classified step failure | `workItemId` across deliveries and dispatches, `executionId` across step attempts | Consumer and Workflow tests with Cloudflare stubs | Workflows hands `run()` a serialized copy of a step error |
+| Cron and Durable Object Alarms | Platform | Phase, retry count and outcome | The record's `failureId` | Wiki and Workshop scheduled-handler tests | — |
+
+Local tests use Node structured clone, jsdom, Cloudflare runtime stubs and the
+installed Sentry SDK's serialized envelope. They do not prove native Workers RPC,
+Queue or Workflow serialization, remote Workers Logs collection or Sentry
+ingestion; those need a new event after an authorized release, read back as
+described in [diagnostic acceptance](./observability.md#diagnostic-acceptance).
 
 ## Investigation queries
 
