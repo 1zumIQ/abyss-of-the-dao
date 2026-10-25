@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   compactRegistryCardManifest,
+  decodeRegistryIndexWire,
   expandRegistryCardManifest,
   registryCardManifestSchemaV4,
 } from '@daoyuan/domain/registry/snapshot';
@@ -95,5 +96,32 @@ describe('Registry Index V4 CardManifest projection', () => {
       ...wire,
       components: [{ ...wire.components[0], required: true }],
     }).success).toBe(false);
+  });
+
+  it('embeds current CardManifest v1 facts and rejects names owned by two manifests', async () => {
+    const [v51, v52] = await Promise.all([
+      loadPublishedCardManifest('5.1.0'),
+      loadPublishedCardManifest('5.2.0'),
+    ]);
+    const index = { schemaVersion: 1, cardManifests: [], packages: [] };
+    expect(decodeRegistryIndexWire({
+      ...index,
+      cardManifests: [v51, v52],
+    }).cardManifests[1].source.formalName).toBe(v52.source.formalName);
+
+    expect(() => decodeRegistryIndexWire({
+      ...index,
+      cardManifests: [
+        {
+          ...v51,
+          source: { ...v51.source, formalName: v52.source.formalName },
+        },
+        v52,
+      ],
+    })).toThrow();
+    expect(() => decodeRegistryIndexWire({
+      ...index,
+      cardManifests: [v52, v51],
+    })).toThrow();
   });
 });
