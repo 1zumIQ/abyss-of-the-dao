@@ -28,7 +28,7 @@ vi.mock('@/modules/auth/client/AuthProvider', () => ({
   useAuth: () => ({ openSettings: mockOpenSettings }),
 }));
 
-vi.mock('@/modules/catalog/preferences/client/UserPreferencesProvider', () => ({
+vi.mock('@daoyuan/catalog-preferences/client/UserPreferencesProvider', () => ({
   useUserPreferences: () => ({ defaultVersion: mockDefaultVersion() }),
 }));
 

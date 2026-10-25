@@ -4,7 +4,7 @@ import { useCallback, type ReactNode } from 'react';
 import { ApplauseProvider } from '@daoyuan/applause/client/provider';
 import type { ApplauseActionButtonComponent } from '@daoyuan/applause/client/ui-dependencies';
 import { WikiCatalogDataProvider } from '@daoyuan/catalog-data/client/provider';
-import { CharacterActionButton } from '@/modules/catalog/preferences/ui/CharacterActionButton';
+import { CharacterActionButton } from '@daoyuan/catalog-preferences/ui/CharacterActionButton';
 import { useToast } from '@daoyuan/ui/toast';
 import { AuthClientComposition } from './AuthClientComposition';
 import { GalleryClientComposition } from './GalleryClientComposition';

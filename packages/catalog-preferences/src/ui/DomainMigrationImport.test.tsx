@@ -3,18 +3,18 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { setClientLocale } from '@daoyuan/i18n/browser';
-import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client';
 import { DomainMigrationImport } from './DomainMigrationImport';
 import {
   MIGRATION_IMPORTED_STORAGE_KEY,
   buildMigrationCode,
-} from '@/modules/catalog/preferences/migration';
+} from '@daoyuan/catalog-preferences/migration';
 import {
   FAVORITES_STORAGE_KEY,
   VERSION_STORAGE_KEY,
   favoriteListStorageCodec,
   versionStorageCodec,
-} from '@/modules/catalog/preferences/domain';
+} from '@daoyuan/catalog-preferences/domain';
 
 const replaceMock = vi.hoisted(() => vi.fn());
 

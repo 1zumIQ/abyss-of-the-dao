@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
-import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client';
 import ModalCharacterPage from './page';
 
 const redirectMock = vi.hoisted(() => vi.fn((path: string) => {

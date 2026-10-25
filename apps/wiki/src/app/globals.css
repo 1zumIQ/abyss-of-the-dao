@@ -21,13 +21,13 @@
 @import "@daoyuan/ui/scrollbars.css";
 @import "@daoyuan/ui/drawer.css";
 @import "@daoyuan/ui/toast.css";
-@import "../modules/catalog/preferences/ui/migration.css";
+@import "@daoyuan/catalog-preferences/ui/migration.css";
 @import "../modules/catalog/gallery/ui/gallery.css";
 @import "@daoyuan/wiki-ui/character/character.css";
 @import "../modules/catalog/gallery/ui/character-card.css";
 @import "@daoyuan/applause/ui/styles.css";
 @import "../modules/catalog/applause/ui/rankings/rankings-board.css";
-@import "../modules/catalog/preferences/ui/favorites.css";
+@import "@daoyuan/catalog-preferences/ui/favorites.css";
 @import "../modules/catalog/gallery/ui/loading.css";
 @import "../modules/catalog/gallery/ui/loading-context.css";
 @import "../modules/catalog/modal/loading/modal-loading.css";

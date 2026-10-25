@@ -20,11 +20,11 @@ const temporaryRoots: string[] = [];
 const markdownClientModule = '[project]/apps/wiki/src/Markdown.tsx';
 const sharedClientModule = '[project]/apps/wiki/src/Shared.tsx';
 const preferencesUiBarrel =
-  '[project]/apps/wiki/src/modules/catalog/preferences/ui/index.ts';
+  '[project]/packages/catalog-preferences/src/ui/index.ts';
 const runtimeChrome =
-  '[project]/apps/wiki/src/modules/catalog/preferences/ui/RuntimeChrome.tsx';
+  '[project]/packages/catalog-preferences/src/ui/RuntimeChrome.tsx';
 const domainMigrationImport =
-  '[project]/apps/wiki/src/modules/catalog/preferences/ui/DomainMigrationImport.tsx';
+  '[project]/packages/catalog-preferences/src/ui/DomainMigrationImport.tsx';
 
 afterEach(() => {
   for (const root of temporaryRoots.splice(0)) {

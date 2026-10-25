@@ -8,7 +8,7 @@ import type { WikiPortraitSource } from '@daoyuan/catalog-data/domain/character'
 import {
   resolvePreferredPortraitVariant,
   type PortraitPreferences,
-} from '@/modules/catalog/preferences/domain';
+} from '@daoyuan/catalog-preferences/domain';
 
 export type GalleryCharacter = Pick<
   CharacterRecord,

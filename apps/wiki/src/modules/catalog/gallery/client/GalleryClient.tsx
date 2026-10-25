@@ -69,7 +69,7 @@ import type {
   GalleryData,
   GalleryOrderMode,
 } from '@/modules/catalog/gallery/contracts';
-import { useUserPreferences } from '@/modules/catalog/preferences/client/UserPreferencesProvider';
+import { useUserPreferences } from '@daoyuan/catalog-preferences/client/UserPreferencesProvider';
 import { useModalInteraction } from '@/modules/catalog/modal/client/ModalInteractionProvider';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client/RouteModalCoordinator';
 import { isRootModalSlotPath } from '@/modules/catalog/modal/routes';

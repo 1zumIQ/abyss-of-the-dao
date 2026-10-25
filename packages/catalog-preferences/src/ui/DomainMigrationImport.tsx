@@ -8,9 +8,9 @@ import type { Route } from 'next';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  MIGRATION_IMPORTED_STORAGE_KEY, decodeMigrationCode, encodeMigrationTimestampMarker, sanitizeReturnToPath, } from '@/modules/catalog/preferences/migration';
+  MIGRATION_IMPORTED_STORAGE_KEY, decodeMigrationCode, encodeMigrationTimestampMarker, sanitizeReturnToPath, } from '@daoyuan/catalog-preferences/migration';
 import { Button } from '@daoyuan/ui/button';
-import { useUserPreferences } from '@/modules/catalog/preferences/client';
+import { useUserPreferences } from '@daoyuan/catalog-preferences/client';
 
 type ImportSuccess = {
   favoriteCount: number;

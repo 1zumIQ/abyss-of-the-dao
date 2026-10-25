@@ -30,7 +30,7 @@ import {
 import { CharacterApplausePill } from '@daoyuan/applause/ui';
 import { CharacterDetailContent } from './CharacterDetailContent';
 import { EmbedWikiLink } from '../ui/EmbedWikiLink';
-import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
+import { FavoriteButton } from '@daoyuan/catalog-preferences/ui/FavoriteButton';
 import {
   useModalInteraction,
   useRouteModalOpeningState,
@@ -39,11 +39,11 @@ import {
 } from '@/modules/catalog/modal/client';
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { ShareButton } from '@daoyuan/sharing/ui';
-import { useUserPreferences } from '@/modules/catalog/preferences/client';
+import { useUserPreferences } from '@daoyuan/catalog-preferences/client';
 import {
   excludedImageThemesFor,
   resolvePreferredPortraitVariant,
-} from '@/modules/catalog/preferences/domain';
+} from '@daoyuan/catalog-preferences/domain';
 import { getModalMediaStyle } from '@daoyuan/content/modal/layout';
 import {
   cleanModalRoutePath,

@@ -823,15 +823,15 @@ const markdownRuntimePackages = new Set([
 ]);
 
 const rootRouteOwnedRuntimeFiles = [
-  'apps/wiki/src/modules/catalog/preferences/ui/DomainMigrationImport.tsx',
+  'packages/catalog-preferences/src/ui/DomainMigrationImport.tsx',
   'apps/wiki/src/modules/catalog/modal/character/CharacterModalShell.tsx',
   'apps/wiki/src/modules/catalog/modal/lore/LoreModalShell.tsx',
-  'apps/wiki/src/modules/catalog/terms/ui/MarkdownSection.tsx',
+  'packages/wiki-ui/src/terms/MarkdownSection.tsx',
 ] as const;
 
 const loreIndexRouteOwnedRuntimeFiles = [
   'apps/wiki/src/app/composition/lore/LoreEntryPage.tsx',
-  'apps/wiki/src/modules/catalog/terms/ui/MarkdownSection.tsx',
+  'packages/wiki-ui/src/terms/MarkdownSection.tsx',
 ] as const;
 
 describe('Wiki route runtime boundaries', () => {

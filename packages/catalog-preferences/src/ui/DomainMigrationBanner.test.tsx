@@ -6,9 +6,9 @@ import {
   MIGRATION_DISMISS_SESSION_KEY,
   MIGRATION_STARTED_STORAGE_KEY,
   decodeMigrationCode,
-} from '@/modules/catalog/preferences/migration';
-import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@/modules/catalog/preferences/domain';
-import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+} from '@daoyuan/catalog-preferences/migration';
+import { FAVORITES_STORAGE_KEY, VERSION_STORAGE_KEY } from '@daoyuan/catalog-preferences/domain';
+import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client';
 import { DomainMigrationBannerContent } from './DomainMigrationBanner';
 
 function renderBanner(options: {
