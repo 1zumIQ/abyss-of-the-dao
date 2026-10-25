@@ -8,11 +8,11 @@ import {
 } from 'react';
 import { ApplauseStore, type ApplauseClientEnvironment } from './client-store';
 import type { ApplauseStorePort, ApplauseWeeklyRankingSnapshot } from './client-store-contract';
-import { APPLAUSE_FULL_CHAIN_FRESH_MS } from '@daoyuan/catalog/applause/protocol';
+import { APPLAUSE_FULL_CHAIN_FRESH_MS } from '@daoyuan/content/applause/protocol';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getBeijingPeriods,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/domain';
 import { InertApplauseStore } from './inert-client-store';
 import { ApplauseButton } from '../ui/ApplauseButton';
 import {

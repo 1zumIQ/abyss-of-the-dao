@@ -9,8 +9,8 @@ import { useMemo } from 'react';
 
 import {
   type WorkshopModalAssetDataV4,
-} from '@daoyuan/catalog/modal/asset';
-import { ModalEntryLayout } from '@daoyuan/catalog/modal/entry';
+} from '@daoyuan/domain/modal-asset';
+import { ModalEntryLayout } from '@daoyuan/content/modal/entry';
 
 import { regexEntrySchemaV1 } from '@/modules/content/domain';
 import type {

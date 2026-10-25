@@ -2,7 +2,7 @@
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/authoring/ui/editor/opening-presets/messages';
-import { openingPresetContentSchema, type Mode, type OpeningPresetContent } from '@daoyuan/catalog/opening/contracts';
+import { openingPresetContentSchema, type Mode, type OpeningPresetContent } from '@daoyuan/domain/opening/contracts';
 import {
   getOpeningAtomicValue,
   getOpeningDirectoryPreset,
@@ -10,9 +10,10 @@ import {
   OPENING_ITEM_FIELDS,
   type AtomicField,
   type DirectorySource,
-} from '@daoyuan/catalog/opening/directory';
-import { openingSchemaIssueCode, type OpeningIssueCode } from '@daoyuan/catalog/opening/messages';
-import { applyOpeningPreset, createOpeningDraft } from '@daoyuan/catalog/opening/rules';
+} from '@daoyuan/domain/opening/directory';
+import { openingSchemaIssueCode, type OpeningIssueCode } from '@daoyuan/domain/opening/messages';
+import { applyOpeningPreset } from '@daoyuan/rules/opening';
+import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { useMemo, useState } from 'react';

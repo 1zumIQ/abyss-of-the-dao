@@ -5,7 +5,7 @@ import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPa
 } from './WorkshopPreviewContexts';
 export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, WorkshopPreviewActions, WorkshopPreviewContextValue, WorkshopPreviewClient } from './WorkshopPreviewContexts';
 
-import { isWorkshopTavernApplyPhaseDismissible } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import { isWorkshopTavernApplyPhaseDismissible } from '@daoyuan/domain/tavern';
 import {
   WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID,
   type ConsumerPolicyId,

@@ -1,4 +1,4 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -95,7 +95,7 @@ vi.mock('@daoyuan/auth/session/config', () => ({
     dependencies.parseAuthSessionRuntimeConfigSchema,
 }));
 
-vi.mock('@daoyuan/catalog/applause/protocol', () => ({
+vi.mock('@daoyuan/content/applause/protocol', () => ({
   parseApplauseRuntimeConfigSchema:
     dependencies.parseApplauseRuntimeConfigSchema,
 }));

@@ -3,9 +3,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
-import type { WeeklySortableCharacter } from '@daoyuan/catalog/character/domain';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/applause/domain';
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
+import type { WeeklySortableCharacter } from '@daoyuan/content/character/domain';
 import { resolveGalleryFeaturedTop } from './featured-top';
 
 const candidateIds = ACTIVE_APPLAUSE_CHARACTERS.slice(0, 12).map(({ characterId }) => characterId);

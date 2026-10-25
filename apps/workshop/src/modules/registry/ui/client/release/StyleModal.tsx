@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
-import { ModalEntryLayout } from '@daoyuan/catalog/modal/entry';
+import { ModalEntryLayout } from '@daoyuan/content/modal/entry';
 
 import type {
   ConsumerReleaseStyleDetailPageV1,

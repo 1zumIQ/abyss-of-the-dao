@@ -15,7 +15,7 @@ import {
   getApplauseLegacyGlobalLimiterKey,
   retireApplauseLegacyGlobalLimiter,
 } from '@/modules/catalog/applause/application';
-import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain';
+import { getBeijingPeriods } from '@daoyuan/content/applause/domain';
 import {
   createUpstashRedisStoreFromClient,
   readRedisRestConfig,

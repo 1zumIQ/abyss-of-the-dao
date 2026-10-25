@@ -1,7 +1,7 @@
 import {
   workshopTavernFailureDiagnosticSchemaV3,
   type WorkshopTavernFailureDiagnostic,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import { z } from 'zod';
 
 type FailureReason = NonNullable<WorkshopTavernFailureDiagnostic['reason']>;

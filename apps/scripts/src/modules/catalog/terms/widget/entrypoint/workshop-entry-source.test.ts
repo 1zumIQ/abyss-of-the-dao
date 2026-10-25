@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createWorkshopEntryIndexV1 } from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
+import { createWorkshopEntryIndexV1 } from '@daoyuan/domain/entry-index';
 
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@/modules/workshop/tavern/runtime/entry-index-state';
 import { attachWorkshopEntrySource } from './workshop-entry-source';

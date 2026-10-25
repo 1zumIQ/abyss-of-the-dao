@@ -3,7 +3,7 @@ import {
   normalizeVersionKey,
   versionPath,
   type VersionKey,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,

@@ -5,7 +5,7 @@ import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import { GalleryClientProvider } from '@/modules/catalog/gallery/client/gallery-client-context';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
-import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
+import { loreIndexPath } from '@daoyuan/content/lore/routes';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import type { Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';

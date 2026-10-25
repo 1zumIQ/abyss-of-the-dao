@@ -1,12 +1,12 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PortraitAsset } from '@daoyuan/catalog/character/domain';
-import { ModalFrame } from '@daoyuan/catalog/modal/frame';
+import type { PortraitAsset } from '@daoyuan/content/character/domain';
+import { ModalFrame } from '@daoyuan/content/modal/frame';
 import {
   ModalMedia,
   type ModalMediaGroup,
   type ModalMediaRenderRequest,
-} from '@daoyuan/catalog/modal/media';
+} from '@daoyuan/content/modal/media';
 
 import { ProgressiveImage } from '@/platform/image/client';
 

@@ -1,4 +1,4 @@
-import { digestWorkshopSha256 } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
+import { digestWorkshopSha256 } from '@daoyuan/domain/crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { visit, type JSONVisitor } from 'jsonc-parser';
 import { z } from 'zod';

@@ -5,7 +5,7 @@ import {
   getBeijingPeriods,
   getPreviousBeijingWeekId,
   type ApplausePeriods,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/domain';
 import { getApplauseRuntimeServices } from '@/modules/catalog/applause/server/runtime';
 import { applauseCatalogRuntime } from '@/modules/catalog/applause/server/catalog-runtime';
 import type {

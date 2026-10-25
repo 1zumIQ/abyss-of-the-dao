@@ -1,6 +1,6 @@
 import {
   loadPublishedCardManifestSnapshot,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/card-data/manifests';
 import { describe, expect, it, vi } from 'vitest';
 
 import {

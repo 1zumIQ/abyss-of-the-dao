@@ -3,11 +3,11 @@ import {
   IMAGE_NAME_MAX_LENGTH,
   imageCommentSchema,
   imageNameSchema,
-} from '@daoyuan/catalog/images';
-import { worldbookEntrySchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/content-schemas';
+} from '@daoyuan/content/images';
+import { worldbookEntrySchemaV1 } from '@daoyuan/domain/dymod/content-schemas';
 import { z } from 'zod';
 import { assetIdSchema } from './primitives';
-import { workshopDymodEntityDisplayNameSchemaV1 as worldbookEntityDisplayNameSchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/identity-contracts';
+import { workshopDymodEntityDisplayNameSchemaV1 as worldbookEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 
 export {
   worldbookExtensionsSchemaV1,
@@ -17,7 +17,7 @@ export {
   type WorldbookTriggerV1,
   type WorldbookEntryV1,
   type RegexEntryV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/content-schemas';
+} from '@daoyuan/domain/dymod/content-schemas';
 
 const addDuplicateIssues = <Item extends string | number>(
   items: readonly Item[],

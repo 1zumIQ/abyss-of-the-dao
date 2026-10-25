@@ -472,8 +472,8 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     entryFiles: ['packages/rule-engine/src/engine.ts'],
     forbiddenFiles: [
       'apps/',
-      'packages/catalog/',
-      'packages/catalog-data/',
+      'packages/content/',
+      'packages/data/',
       'packages/ui/',
     ],
     forbiddenImports: ['server-only', 'react', 'next', '@zip.js/zip.js'],
@@ -492,10 +492,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/content/server/',
       'apps/workshop/src/modules/publication/',
       'apps/workshop/src/modules/local-preview/worker/',
-      'packages/catalog/src/embed/protocol/workshop-dymod/transport-verifier.ts',
-      'packages/catalog/src/embed/protocol/workshop-dymod/transport-rules.ts',
-      'packages/catalog/src/embed/protocol/workshop-dymod/transport-rules-support.ts',
-      'packages/catalog/src/embed/protocol/workshop-dymod/zip-profile.ts',
+      'packages/rules/src/transport/',
     ],
     forbiddenImports: ['server-only', '#resolver-wasm', '@zip.js/zip.js', 'sharp'],
     forbiddenImportPrefixes: ['node:'],
@@ -600,8 +597,7 @@ describe('Workshop public initial runtime graph', () => {
   it('keeps configuration initial code out of Worker and artifact verification runtimes', () => {
     const closure = collectStaticRuntimeClosure(graph, configurationEntryFiles);
     const forbiddenImports = new Set([
-      '@daoyuan/catalog/embed/protocol',
-      '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier',
+      '@daoyuan/rules/transport/verifier',
       '@zip.js/zip.js',
       'postcss',
       'postcss-value-parser',
@@ -612,10 +608,7 @@ describe('Workshop public initial runtime graph', () => {
       'apps/workshop/src/modules/local-preview/worker/',
       'apps/workshop/src/modules/content/server/resource-references/css.ts',
       'apps/workshop/src/modules/dymod/server/archive-reader.ts',
-      'packages/catalog/src/embed/protocol/index.ts',
-      'packages/catalog/src/embed/protocol/workshop-dymod/index.ts',
-      'packages/catalog/src/embed/protocol/workshop-dymod/transport-verifier.ts',
-      'packages/catalog/src/embed/protocol/workshop-dymod/zip-profile.ts',
+      'packages/rules/src/transport/',
     ] as const;
 
     expect(closure.edges
@@ -803,7 +796,7 @@ const loreIndexRouteEntries = [
 ] as const;
 
 const markdownRuntimePackages = new Set([
-  '@daoyuan/catalog/terms/popover/markdown',
+  '@daoyuan/content/terms/popover/markdown',
   'react-markdown',
 ]);
 
@@ -902,10 +895,10 @@ function runtimeFiles(graph: ImportGraph, entry: string): string[] {
 
 describe('game version metadata boundary', () => {
   it('keeps the shared character Regex protocol independent of codecs and data loaders', () => {
-    const entry = 'packages/catalog/src/embed/protocol/workshop-character-regex-contract.ts';
+    const entry = 'packages/domain/src/tavern/character-regex-contract.ts';
     const files = runtimeFiles(graph, entry);
     expect(files.every((file) => file === path.join(repositoryRoot, entry)
-      || file.startsWith(path.join(repositoryRoot, 'packages/catalog/src/versioning/')))).toBe(true);
+      || file.startsWith(path.join(repositoryRoot, 'packages/content/src/versioning/')))).toBe(true);
     const externalImports = files.flatMap((file) => graph.nodes.get(file)!.imports)
       .filter((edge) => !edge.typeOnly && !edge.to)
       .map((edge) => edge.specifier);

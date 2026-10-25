@@ -1,9 +1,9 @@
 import type {
   CharacterRecord,
   PortraitVariant,
-} from '@daoyuan/catalog/character/domain';
-import type { ApplauseFeaturedTop } from '@daoyuan/catalog/applause/protocol';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/character/domain';
+import type { ApplauseFeaturedTop } from '@daoyuan/content/applause/protocol';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import type { WikiPortraitSource } from '@/modules/catalog/character/contracts';
 import {
   resolvePreferredPortraitVariant,

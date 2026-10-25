@@ -4,7 +4,7 @@ import sharp, { type Sharp } from 'sharp';
 import {
   inspectStaticImage,
   normalizeStaticWebp,
-} from '@daoyuan/catalog-data/image-normalizer';
+} from '@daoyuan/data/image-normalizer';
 
 import {
   normalizedPrivateImageMetadataSchemaV1,

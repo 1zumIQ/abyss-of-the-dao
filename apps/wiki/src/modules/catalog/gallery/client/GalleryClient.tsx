@@ -59,12 +59,12 @@ import {
 import { ThemeToggle } from '@daoyuan/ui/theme';
 import {
   VERSION_LABELS,
-} from '@daoyuan/catalog/versioning/registry';
+} from '@daoyuan/content/versioning/registry';
 import {
   VERSION_SELECTOR_ORDER,
   type VersionKey,
-} from '@daoyuan/catalog/versioning/policy';
-import { versionPath } from '@daoyuan/catalog/versioning/normalization';
+} from '@daoyuan/content/versioning/policy';
+import { versionPath } from '@daoyuan/content/versioning/normalization';
 import type {
   GalleryData,
   GalleryOrderMode,

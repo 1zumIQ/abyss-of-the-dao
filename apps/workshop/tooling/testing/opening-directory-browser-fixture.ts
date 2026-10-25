@@ -12,7 +12,7 @@ import { DAOYUAN_WIKI_LEGAL_VERSION, AUTH_SESSION_CHANNEL_NAME, encodeAuthSessio
 import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken, inspectRequestSession, AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK } from '@daoyuan/auth/session/server';
-import type { OpeningPresetContent } from '@daoyuan/catalog/opening/contracts';
+import type { OpeningPresetContent } from '@daoyuan/domain/opening/contracts';
 import { createWorkshopAccessPolicy, type WorkshopAccessResult } from '@/modules/access/server/policy';
 import { createWorkshopAccessProxy } from '@/modules/access/server';
 import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';

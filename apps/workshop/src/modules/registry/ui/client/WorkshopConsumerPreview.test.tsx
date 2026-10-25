@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BrowserConsumerAuthorization } from '@daoyuan/auth/browser';
 import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
-import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
+import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 import { createWorkshopModalTestDocument, workshopModalTestIds } from '#test/workshop-modal-asset-fixture';
 import { WorkshopConsumerPreview } from './WorkshopConsumerPreview';
 
@@ -20,9 +20,9 @@ const facade = {
   fetchConsumer: auth.fetchConsumer,
 };
 vi.mock('@/modules/shell/ui/LoginAction', () => ({ LoginAction: ({ children }: { children: ReactNode }) => <button>{children}</button> }));
-vi.mock('@daoyuan/catalog/embed/ui/modal-bridge', () => ({ EmbedModalBridge: ({ children }: { children: ReactNode }) => children }));
+vi.mock('@daoyuan/content/embed/ui/modal-bridge', () => ({ EmbedModalBridge: ({ children }: { children: ReactNode }) => children }));
 vi.mock('./WorkshopModalContent', () => ({ WorkshopModalContent: ({ asset }: { asset: { data: { document: { displayName: string } } } }) => <h1>{asset.data.document.displayName}</h1> }));
-vi.mock('@daoyuan/catalog/embed/ui/status', () => ({ EmbedStatus: ({ title, action }: { title: string; action?: ReactNode }) => <><h1>{title}</h1>{action}</> }));
+vi.mock('@daoyuan/content/embed/ui/status', () => ({ EmbedStatus: ({ title, action }: { title: string; action?: ReactNode }) => <><h1>{title}</h1>{action}</> }));
 const entry = { packageId: 'dlc:daoyuan.cloud_guest', version: '1.2.0', entryId: workshopModalTestIds.entryId };
 function asset(packageId = entry.packageId) {
   return workshopModalAssetCodecV4.encode({ type: 'workshop', ...entry, packageId, entryType: 'character', document: createWorkshopModalTestDocument() });

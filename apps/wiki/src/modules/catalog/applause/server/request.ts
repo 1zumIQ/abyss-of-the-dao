@@ -6,8 +6,8 @@ import {
   applausePostRequestCodec,
   type ApplauseErrorCode,
   type ApplausePostRequest,
-} from '@daoyuan/catalog/applause/protocol';
-import { getActiveApplauseCharacterById } from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/protocol';
+import { getActiveApplauseCharacterById } from '@daoyuan/content/applause/domain';
 import {
   contentLengthExceedsLimit,
   hasIdentityContentEncoding,

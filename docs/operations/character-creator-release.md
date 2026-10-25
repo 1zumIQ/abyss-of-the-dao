@@ -12,7 +12,7 @@ Updated: 2026-10-13.
   [project structure](../architecture/project-structure.md). Historical Workshop
   subdomains are unsuitable creator origins.
 - Supported versions come from each `opening` flag in
-  [version definitions](../../packages/catalog/src/versioning/definitions.ts).
+  [version definitions](../../packages/content/src/versioning/definitions.ts).
   After changing them, run `pnpm generate:versions` before building. The current
   set is 5.2.0, 5.3.0, 5.4.0 and 5.4.2, with the original supported starting world.
   Widening a dependency range does not add card support.

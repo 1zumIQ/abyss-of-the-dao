@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   loadPublishedCardManifestSnapshot,
   publishedCardCoreVersions,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/card-data/manifests';
 
 import type { TrustedPackageV1 } from '@/modules/resolution/domain';
 

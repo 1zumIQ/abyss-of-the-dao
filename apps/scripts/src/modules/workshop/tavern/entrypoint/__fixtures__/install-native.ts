@@ -4,8 +4,8 @@ import {
   decodeWorkshopTavernSnapshotBytes, projectWorkshopTavernRegexObservableV1,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, workshopTavernApplyPlanSchemaV1, workshopTavernFrameMessageDataSchemaV1,
   workshopTavernReleaseIdentitySchemaV1, type WorkshopTavernHostMessage,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
-import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+} from '@daoyuan/domain/tavern';
+import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/domain/dymod/contracts';
 import { createSillyTavernWorkshopAdapter } from '../../adapters';
 import { WorkshopTavernController } from '../../controller';
 import { workshopTavernWorldbookName } from '../../domain';

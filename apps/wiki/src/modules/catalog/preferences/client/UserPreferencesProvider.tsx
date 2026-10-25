@@ -3,7 +3,7 @@ import { messages } from './messages';
 
 import { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
-import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
+import type { VersionKey } from '@daoyuan/content/versioning/policy';
 import { mergeImportedFavoriteLists } from '@/modules/catalog/preferences/migration';
 import {
   DEFAULT_IMAGE_PREFERENCES,

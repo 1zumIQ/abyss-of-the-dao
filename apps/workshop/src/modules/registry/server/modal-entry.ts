@@ -6,7 +6,7 @@ import { assertRegistrySnapshotDescriptorFreshAtV1 } from '@/modules/registry/do
 import { decodeWorkshopPreviewRouteParams, type WorkshopModalEntryRouteParams } from '@/modules/registry/domain/preview-route';
 import {
   type WorkshopModalAssetEnvelopeV4,
-} from '@daoyuan/catalog/modal/asset';
+} from '@daoyuan/domain/modal-asset';
 
 import { WorkshopRegistryError } from '@/modules/registry/domain/errors';
 import {

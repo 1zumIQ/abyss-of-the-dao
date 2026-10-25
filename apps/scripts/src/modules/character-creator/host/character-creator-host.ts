@@ -1,9 +1,11 @@
 import { v4 as uuidv4 } from 'uuid';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { OpeningRuleError } from '@daoyuan/catalog/opening/messages';
-import { openingDraftSchema, validateOpeningFirstText, validateOpeningStart, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
+import { OpeningRuleError } from '@daoyuan/domain/opening/messages';
+import { openingDraftSchema, type OpeningDraft } from '@daoyuan/domain/opening/draft';
+import { validateOpeningFirstText } from '@daoyuan/domain/opening/contracts';
+import { validateOpeningStart } from '@daoyuan/rules/opening';
 import { z } from 'zod';
-import { validateOpeningRandomState } from '@daoyuan/catalog-data/opening';
+import { validateOpeningRandomState } from '@daoyuan/card-data/opening';
 import {
   OPENING_OWNERSHIP_KEY, jsonObjectSchema, openingCompletionCodec, openingMessageSchema, openingOwnershipCodec, openingWorldbookReceiptCodec,
   openingPendingSchema, type OpeningChatDraft, type OpeningPending, type OpeningTarget,

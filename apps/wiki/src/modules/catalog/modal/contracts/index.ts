@@ -1,5 +1,5 @@
-import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { LoreRecord } from '@daoyuan/content/lore/domain';
+import type { VersionKey } from '@daoyuan/content/versioning';
 
 export {
   resolveModalCharacterSequence,

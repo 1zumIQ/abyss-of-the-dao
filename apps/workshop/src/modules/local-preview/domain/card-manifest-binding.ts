@@ -5,23 +5,27 @@ import {
   workshopTavernObservableHashPayloadV1,
   type WorkshopTavernObservableEntryV2,
   type WorkshopTavernSnapshotCoverageV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import {
   projectWorkshopDymodRegexObservableV2,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
+} from '@daoyuan/rules/tavern-projection';
 import {
   cardManifestCodec,
-  canonicalizeJson,
   computeCardManifestHash,
-  createCardManifestExactNameIndex,
   sourceContentHashSchema,
   type BuiltinEntryId,
   type CardCoreVersion,
   type CardManifestDataV1,
-  type CardManifestExactNameMatch,
   type ManagedEntryDefinitionV1,
   type SourceContentHash,
-} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
+} from '@daoyuan/domain/card-manifest';
+import {
+  canonicalizeJson,
+} from '@daoyuan/schema/canonical-json';
+import {
+  createCardManifestExactNameIndex,
+  type CardManifestExactNameMatch,
+} from '@daoyuan/rules/card-manifest-integrity';
 
 import {
   localRegexSourceLocatorSchema,

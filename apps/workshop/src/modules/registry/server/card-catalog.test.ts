@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type {
   PublishedCardManifestReviewedSnapshot,
   PublishedCardManifestSnapshot,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/card-data/manifests';
 
 import { createPublishedWorkshopRegistryCardCatalogLoaders } from './card-catalog';
 

@@ -9,17 +9,17 @@ import { type ReactNode, useCallback, useMemo } from 'react';
 import {
   ModalEntryLayout,
   type ModalEntryMedia,
-} from '@daoyuan/catalog/modal/entry';
-import { MODAL_FRAME_ACTION_CLASS_NAME } from '@daoyuan/catalog/modal/frame';
+} from '@daoyuan/content/modal/entry';
+import { MODAL_FRAME_ACTION_CLASS_NAME } from '@daoyuan/content/modal/frame';
 import {
   ModalPortraitControls,
   projectDefaultModalImageGroups,
-} from '@daoyuan/catalog/modal/portrait-controls';
-import type { ManagedImage } from '@daoyuan/catalog/images';
-import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
-import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
-import { loreEntryPath } from '@daoyuan/catalog/lore/routes';
-import { buildCharacterTermLinks, buildLoreTermLinks, type CatalogTermLink, type CharacterTermLinkSource, type LoreTermLinkSource } from '@daoyuan/catalog/terms/domain';
+} from '@daoyuan/content/modal/portrait-controls';
+import type { ManagedImage } from '@daoyuan/content/images';
+import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
+import type { LoreRecord } from '@daoyuan/content/lore/domain';
+import { loreEntryPath } from '@daoyuan/content/lore/routes';
+import { buildCharacterTermLinks, buildLoreTermLinks, type CatalogTermLink, type CharacterTermLinkSource, type LoreTermLinkSource } from '@daoyuan/content/terms/domain';
 import { useModalRouteSession } from '@/modules/catalog/modal/client';
 import { MarkdownSection } from '@/modules/catalog/terms/ui';
 import { EmbedWikiLink } from '../ui/EmbedWikiLink';

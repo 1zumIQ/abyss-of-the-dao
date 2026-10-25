@@ -3,8 +3,8 @@ import {
   workshopExactReleasePagePath,
   workshopModalEntryEmbedPath,
   type WorkshopEntryIndexEnvelopeV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
-import type { TermRecord } from '@daoyuan/catalog/terms/index';
+} from '@daoyuan/domain/entry-index';
+import type { TermRecord } from '@daoyuan/content/terms/index';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@/modules/workshop/tavern/runtime/entry-index-state';
 
 import { isAdmissibleDeclaredOrigin } from './embed-origin-policy';

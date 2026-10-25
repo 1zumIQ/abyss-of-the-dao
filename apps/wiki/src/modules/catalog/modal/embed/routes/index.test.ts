@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { characterPath } from '@daoyuan/catalog/character/routes';
-import { loreEntryPath } from '@daoyuan/catalog/lore/routes';
+import { characterPath } from '@daoyuan/content/character/routes';
+import { loreEntryPath } from '@daoyuan/content/lore/routes';
 import {
   embedCharacterPath,
   embedLoreEntryPath,

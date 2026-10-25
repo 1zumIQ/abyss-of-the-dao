@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { ccText } from '../i18n';
 import { ref } from 'vue';
-import type { OpeningCoreVersion } from '@daoyuan/catalog/versioning/cards';
-import type { Companion, Fortune, Technique } from '@daoyuan/catalog/opening/contracts';
-import type { OpeningDraft } from '@daoyuan/catalog/opening/rules';
+import type { OpeningCoreVersion } from '@daoyuan/content/versioning/cards';
+import type { Companion, Fortune, Technique } from '@daoyuan/domain/opening/contracts';
+import type { OpeningDraft } from '@daoyuan/domain/opening/draft';
 import CcIcon from './CcIcon.vue';
 import PresetButton from './PresetButton.vue';
 import HelpHint from './HelpHint.vue';

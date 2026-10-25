@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
-import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
+import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 // This isolated browser fixture exercises the owning adapter without a production route or API.
 // oxlint-disable-next-line daoyuan-boundaries/path-imports
 import { WorkshopEntryModalContent } from '../../apps/workshop/src/modules/registry/ui/client/WorkshopEntryModalContent';

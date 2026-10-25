@@ -2,12 +2,12 @@ import 'server-only';
 
 import {
   PUBLISHED_VERSION_KEYS,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 import {
   findLoreTermSummary,
   loadLoreEntry,
   loadLoreIndex,
-} from '@daoyuan/catalog-data/server';
+} from '@daoyuan/data/server';
 import {
   LORE_CATEGORIES,
   type LoreCategory,
@@ -17,7 +17,7 @@ import {
   type LoreIndexData,
   type LoreIndexEntry,
   type LoreRecord,
-} from '@daoyuan/catalog/lore/domain';
+} from '@daoyuan/content/lore/domain';
 import {
   decodeLoreRouteSegment,
   loreEntrySlug,
@@ -25,7 +25,7 @@ import {
   parseLoreEntrySlug,
   type LoreCategoryRouteParams,
   type LoreEntryRouteParams,
-} from '@daoyuan/catalog/lore/routes';
+} from '@daoyuan/content/lore/routes';
 import { projectManagedImagesToAssetOrigin } from '@/modules/catalog/images/server/managed-image-origin';
 import { requireWikiCatalogVersion } from '@/modules/catalog/version/server';
 export type WikiLoreIndexData = LoreIndexData;

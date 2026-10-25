@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
-import { createOpeningDraft } from '@daoyuan/catalog/opening/rules';
-import { getOpeningCardIdentity, validateOpeningRandomState } from '@daoyuan/catalog-data/opening';
+import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
+import { getOpeningCardIdentity, validateOpeningRandomState } from '@daoyuan/card-data/opening';
 import { decodeFrozenBytes, safeDecodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { OpeningStorageError, createOpeningDraftStore, openingDraftKey } from './chat-draft';
 import { decodeOpeningPresetImport, readLegacyOpeningPresets } from './legacy-presets';

@@ -1,4 +1,4 @@
-import { decodeTermIndexJson } from '@daoyuan/catalog/terms/index';
+import { decodeTermIndexJson } from '@daoyuan/content/terms/index';
 import type { TermWidgetLoaderEvent, TermWidgetLoaderObserver } from '../loader-core';
 import { isAdmissibleDeclaredOrigin } from '../embed-origin-policy';
 import {

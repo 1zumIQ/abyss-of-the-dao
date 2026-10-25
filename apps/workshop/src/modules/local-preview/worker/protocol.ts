@@ -3,7 +3,7 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import {
   WORKSHOP_TAVERN_READ_LIMITS,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import { z } from 'zod';
 import {
   localSnapshotDecodeErrorCodes,

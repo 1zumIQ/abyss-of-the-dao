@@ -1,8 +1,8 @@
-import type { CatalogChangelogArtifactEntry } from '@daoyuan/catalog-data/artifacts';
+import type { CatalogChangelogArtifactEntry } from '@daoyuan/data/artifacts';
 import {
   PUBLISHED_VERSION_KEYS,
   type VersionKey,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 
 export type ChangelogItem = Omit<CatalogChangelogArtifactEntry, 'version'> & {
   version: VersionKey;

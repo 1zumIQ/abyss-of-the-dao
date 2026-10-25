@@ -2,7 +2,7 @@
 import {
   readWikiAgentKnowledge,
   searchWikiAgentKnowledge,
-} from '@daoyuan/catalog/agent-knowledge';
+} from '@daoyuan/content/agent-knowledge';
 import type { WebMcpTool } from '@daoyuan/webmcp/registration';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/domain/editor-read-model';

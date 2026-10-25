@@ -6,19 +6,19 @@ import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import type { Route } from 'next';
 
-import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
+import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
 import type {
   LoreCategory,
   LoreCategoryGroup,
   LoreIndexEntry,
   LoreRecord,
-} from '@daoyuan/catalog/lore/domain';
-import { markdownPlainTextSummary } from '@daoyuan/catalog/terms/index';
+} from '@daoyuan/content/lore/domain';
+import { markdownPlainTextSummary } from '@daoyuan/content/terms/index';
 import {
   loreCategoryPath,
   loreEntryPath,
   withLoreSearchQuery,
-} from '@daoyuan/catalog/lore/routes';
+} from '@daoyuan/content/lore/routes';
 import { CatalogResultsState } from '@/shared/ui/CatalogResultsState';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { LorePageSeparator } from './LorePageSeparator';

@@ -1,4 +1,4 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 
 /** @vitest-environment jsdom */

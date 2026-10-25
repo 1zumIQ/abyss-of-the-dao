@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useContext, type ReactNode } from 'react';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 
 type GalleryIndexPathResolver = (version: VersionKey) => import('next').Route;
 

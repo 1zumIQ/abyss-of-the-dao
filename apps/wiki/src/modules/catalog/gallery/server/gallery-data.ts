@@ -8,11 +8,11 @@ import {
   hasSpecialPortraitVariant,
   type CharacterData,
   type CharacterRecord,
-} from '@daoyuan/catalog/character/domain';
+} from '@daoyuan/content/character/domain';
 import {
   type VersionKey,
-} from '@daoyuan/catalog/versioning';
-import type { ApplauseFeaturedTop } from '@daoyuan/catalog/applause/protocol';
+} from '@daoyuan/content/versioning';
+import type { ApplauseFeaturedTop } from '@daoyuan/content/applause/protocol';
 import {
   applauseCatalogRuntime,
   getApplauseRuntimeServices,

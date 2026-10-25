@@ -5,10 +5,11 @@ import {
   OPENING_NAME_MAX_LENGTH,
   OPENING_PARAGRAPH_MAX_LENGTH,
   type Mode,
-} from '@daoyuan/catalog/opening/contracts';
-import type { OpeningCoreVersion } from '@daoyuan/catalog/versioning/cards';
-import type { AtomicField } from '@daoyuan/catalog/opening/directory';
-import { OPENING_NORMAL_REALMS, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
+} from '@daoyuan/domain/opening/contracts';
+import type { OpeningCoreVersion } from '@daoyuan/content/versioning/cards';
+import type { AtomicField } from '@daoyuan/domain/opening/directory';
+import { OPENING_NORMAL_REALMS } from '@daoyuan/rules/opening';
+import { type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import PresetButton from './PresetButton.vue';
 import HelpHint from './HelpHint.vue';
 import RandomTools from './RandomTools.vue';

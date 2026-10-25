@@ -4,7 +4,7 @@ import { LoreModalShell } from './LoreModalShell';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import { SearchHighlightProvider } from '@/shared/ui/SearchHighlight';
-import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
+import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import {
   encodeFavoriteListPreference,
   encodeVersionPreference,

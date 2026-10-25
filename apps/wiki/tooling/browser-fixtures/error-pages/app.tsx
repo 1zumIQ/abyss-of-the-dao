@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { SWRConfig } from 'swr';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 /* oxlint-disable daoyuan-boundaries/path-imports -- This isolated fixture renders actual route boundaries without adding production exports. */
 import GlobalError from '@/app/global-error';
 import ShareError from '@/app/[locale]/(route-modal)/share/error';

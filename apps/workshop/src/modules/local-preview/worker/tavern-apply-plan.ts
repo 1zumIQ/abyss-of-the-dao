@@ -12,16 +12,16 @@ import {
   type WorkshopTavernPlanSourcePackageV1,
   type WorkshopTavernPlanTargetPackageV1,
   type WorkshopTavernReleaseIdentityV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import {
   workshopReleaseDocumentPersistedSchema,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+} from '@daoyuan/domain/dymod/contracts';
 import {
   matchesWorkshopTavernRegistryReleaseV1,
   preservesWorkshopTavernLedgerRegexV1,
   resolveWorkshopTavernMarkerSourceEntryV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules';
+} from '@daoyuan/rules/tavern-apply';
 
 import type {
   HydratedReleaseDocumentClosureV1,

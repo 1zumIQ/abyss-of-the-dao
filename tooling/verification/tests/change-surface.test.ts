@@ -43,7 +43,7 @@ describe('change surface classification', () => {
     ['.github/workflows/check.yml', 'configuration', undefined],
     ['tooling/verification/module-boundaries/config.ts', 'registration', undefined],
     ['pnpm-lock.yaml', 'lockfile', undefined],
-    ['packages/catalog-data/data/catalog/character-overrides.json', 'data', undefined],
+    ['packages/data/data/catalog/character-overrides.json', 'data', undefined],
   ])('classifies %s as %s', (file, category, area) => {
     const classified = classifyFile({ path: file }, areas);
     expect([classified.category, classified.area]).toEqual([category, area]);

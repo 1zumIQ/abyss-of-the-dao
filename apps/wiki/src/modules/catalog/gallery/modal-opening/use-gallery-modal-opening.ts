@@ -1,13 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { type VersionKey } from '@daoyuan/catalog/versioning';
+import { type VersionKey } from '@daoyuan/content/versioning';
 import {
   normalizePortraitVariant,
   type PortraitVariant,
-} from '@daoyuan/catalog/character/domain';
-import { characterPath } from '@daoyuan/catalog/character/routes';
-import { versionPath } from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/character/domain';
+import { characterPath } from '@daoyuan/content/character/routes';
+import { versionPath } from '@daoyuan/content/versioning';
 import { useModalInteraction } from '@/modules/catalog/modal/client';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';
 import {

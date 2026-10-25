@@ -8,12 +8,12 @@ import {
 import {
   parseApplauseRuntimeConfigSchema,
   type ApplauseEnvironment,
-} from '@daoyuan/catalog/applause/protocol';
+} from '@daoyuan/content/applause/protocol';
 import {
   WIKI_TRUSTED_CLIENT_IP_HEADER,
 } from '#wiki/provider/request-identity';
 
-export type { ApplauseEnvironment } from '@daoyuan/catalog/applause/protocol';
+export type { ApplauseEnvironment } from '@daoyuan/content/applause/protocol';
 
 export type ApplauseRuntimeConfig = {
   environment: ApplauseEnvironment;

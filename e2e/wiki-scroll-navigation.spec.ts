@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 
 const defaultGalleryPath = `/${DEFAULT_VERSION_KEY}`;
 

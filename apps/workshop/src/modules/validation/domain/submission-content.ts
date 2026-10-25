@@ -4,7 +4,7 @@ import {
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
-import { openingPresetContentMapSchema } from '@daoyuan/catalog/opening/contracts';
+import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 
 import {
   assetIdSchema,

@@ -1,6 +1,6 @@
 'use client';
 
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import { useMemo } from 'react';
 import {
   useCatalogSearch,

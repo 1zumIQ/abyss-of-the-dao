@@ -1,5 +1,5 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { OPENING_PRESET_MAX_BYTES } from '@daoyuan/catalog/opening/contracts';
+import { OPENING_PRESET_MAX_BYTES } from '@daoyuan/domain/opening/contracts';
 
 import type {
   AuthoringDraftSliceAddressV2,

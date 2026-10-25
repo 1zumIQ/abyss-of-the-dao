@@ -1,6 +1,6 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
-import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
+import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { describe, expect, it } from 'vitest';
 
 import type { WorkshopPackageTagId } from '@/modules/content/domain/package-tags';

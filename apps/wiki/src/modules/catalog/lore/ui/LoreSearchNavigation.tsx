@@ -3,9 +3,9 @@ import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import type { LoreIndexEntry, LoreRecord } from '@daoyuan/catalog/lore/domain';
-import { loreEntryPath, withLoreSearchQuery } from '@daoyuan/catalog/lore/routes';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
+import { loreEntryPath, withLoreSearchQuery } from '@daoyuan/content/lore/routes';
+import type { VersionKey } from '@daoyuan/content/versioning';
 
 type LoreSearchNavigationValue = {
   isActive: boolean;

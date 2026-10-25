@@ -1,7 +1,7 @@
 import {
   createWorkshopDymodTransportVerifier,
   type WorkshopDymodVerifiedTransport,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
+} from '@daoyuan/rules/transport/verifier';
 
 import type { WorkshopTavernArtifactVerifier } from '../controller';
 

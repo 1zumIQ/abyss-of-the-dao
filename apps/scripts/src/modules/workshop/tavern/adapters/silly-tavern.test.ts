@@ -7,7 +7,7 @@ import { ZodError } from 'zod';
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WORKSHOP_TAVERN_READ_LIMITS,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 
 import {
   WORKSHOP_TAVERN_BINDING_ENTRY_NAME,

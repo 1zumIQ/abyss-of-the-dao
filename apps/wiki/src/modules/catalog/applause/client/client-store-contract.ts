@@ -4,11 +4,11 @@ import type {
   ApplauseCounts,
   ApplausePeriodKey,
   ApplausePeriods,
-} from '@daoyuan/catalog/applause/domain/contracts';
+} from '@daoyuan/content/applause/domain/contracts';
 import type {
   ApplauseRankedCount,
   ApplauseRankings,
-} from '@daoyuan/catalog/applause/domain/ranking';
+} from '@daoyuan/content/applause/domain/ranking';
 import type { ApplauseQuotaSnapshot } from './quota';
 
 export type ApplauseReadState = 'idle' | 'loading' | 'ready' | 'failed';

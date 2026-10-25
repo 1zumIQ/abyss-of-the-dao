@@ -20,7 +20,7 @@ import {
   type EncodedApplauseRankingResponse,
   type EncodedApplauseWeeklyResponse,
   type EncodedApplauseErrorResponse,
-} from '@daoyuan/catalog/applause/protocol';
+} from '@daoyuan/content/applause/protocol';
 import type { ApplauseQuotaSnapshot } from '@/modules/catalog/applause/application';
 import {
   createWikiProviderCacheHeaders,

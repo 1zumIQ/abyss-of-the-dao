@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/catalog/applause/protocol';
-import type { RealmTier } from '@daoyuan/catalog/character/domain';
+import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/content/applause/protocol';
+import type { RealmTier } from '@daoyuan/content/character/domain';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import {
   orderGalleryCharacters,

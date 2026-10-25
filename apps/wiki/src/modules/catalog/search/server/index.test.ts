@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { catalogSearchRevisions } from '@daoyuan/catalog-data/search-metadata';
+import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import { loadCatalogSearchManifest } from '#wiki/provider/catalog-search';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 

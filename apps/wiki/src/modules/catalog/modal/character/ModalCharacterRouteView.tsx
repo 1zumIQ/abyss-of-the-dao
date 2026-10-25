@@ -2,13 +2,13 @@
 import { messages } from '../messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { ModalFrame } from '@daoyuan/catalog/modal/frame';
+import { ModalFrame } from '@daoyuan/content/modal/frame';
 import { Button } from '@daoyuan/ui/button';
 import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
 import { StatePanel } from '@daoyuan/ui/state-panel';
 import { CircleAlert } from 'lucide-react';
-import { characterPath } from '@daoyuan/catalog/character/routes';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import { characterPath } from '@daoyuan/content/character/routes';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import { useRouter } from 'next/navigation';
 
 import {

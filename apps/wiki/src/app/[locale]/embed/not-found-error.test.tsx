@@ -6,9 +6,9 @@ import EmbedNotFound from './not-found';
 import {
   postEmbedClose,
   postEmbedError,
-} from '@daoyuan/catalog/embed/ui/modal-bridge';
+} from '@daoyuan/content/embed/ui/modal-bridge';
 
-vi.mock('@daoyuan/catalog/embed/ui/modal-bridge', () => {
+vi.mock('@daoyuan/content/embed/ui/modal-bridge', () => {
   const postEmbedClose = vi.fn();
   const postEmbedError = vi.fn();
   return {

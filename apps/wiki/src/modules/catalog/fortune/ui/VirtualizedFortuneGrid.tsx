@@ -4,7 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 
-import { displayFortuneName } from '@daoyuan/catalog/fortune/domain';
+import { displayFortuneName } from '@daoyuan/content/fortune/domain';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import type { FortuneSummaryRecord } from '@/modules/catalog/fortune/contracts';
 import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';

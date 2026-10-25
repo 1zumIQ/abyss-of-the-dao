@@ -1,0 +1,42 @@
+{
+  "name": "@daoyuan/card-data",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./manifests": "./src/manifests/index.ts",
+    "./character-pools": "./src/manifests/character-pools.ts",
+    "./opening": "./src/opening/index.ts",
+    "./opening/build": "./src/opening/build/index.ts",
+    "./opening/contracts": "./src/opening/source-contract.ts"
+  },
+  "scripts": {
+    "build": "pnpm validate:version-artifacts",
+    "generate:workshop-card-manifests": "tsx src/manifests/build/generate-published-manifests.ts",
+    "validate:workshop-card-manifests": "tsx src/manifests/build/generate-published-manifests.ts --check",
+    "generate:versions": "tsx src/versions/generate-version-data.ts",
+    "validate:version-artifacts": "tsx src/versions/generate-version-data.ts --check",
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@daoyuan/content": "workspace:*",
+    "@daoyuan/data": "workspace:*",
+    "@daoyuan/domain": "workspace:*",
+    "@daoyuan/rules": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
+    "semver": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/semver": "catalog:",
+    "eslint": "catalog:",
+    "tsx": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

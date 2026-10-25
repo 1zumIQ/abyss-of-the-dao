@@ -2,15 +2,15 @@ import { discordPublicAvatarUrlSchema } from '@daoyuan/auth/contracts';
 import {
   parseWorkshopDymodReleaseAssetPathnameV1,
   workshopDymodReleaseAssetPathnameSchemaV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-asset-pathname';
+} from '@daoyuan/domain/dymod/release-asset-pathname';
 import {
   registryByteLengthSchema,
   registrySha256Schema,
   registryTrustDomainSchema,
-} from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
+} from '@daoyuan/domain/registry/authority';
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import { z } from 'zod';
 
 import {
@@ -41,7 +41,7 @@ export {
   registrySha256Schema,
   registrySignatureSchemaV1,
   registryTrustDomainSchema,
-} from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
+} from '@daoyuan/domain/registry/authority';
 
 export const RegistryIndexSchemaVersion = 4 as const;
 export const ReleaseDocumentSchemaVersion = 2 as const;

@@ -1,4 +1,4 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { describe, expect, it } from 'vitest';
 
@@ -20,7 +20,7 @@ import {
 } from '@/modules/registry/domain';
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 
 import {
   LOCAL_PREVIEW_CLOSURE_BUDGET_V1,

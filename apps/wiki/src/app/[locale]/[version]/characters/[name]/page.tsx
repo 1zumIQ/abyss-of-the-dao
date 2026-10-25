@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
-import { VERSION_LABELS, normalizeVersionKey } from '@daoyuan/catalog/versioning';
+import { VERSION_LABELS, normalizeVersionKey } from '@daoyuan/content/versioning';
 import { StandaloneCharacterPage } from '@/modules/catalog/character-detail/ui';
-import { characterPath, isCanonicalRouteName } from '@daoyuan/catalog/character/routes';
+import { characterPath, isCanonicalRouteName } from '@daoyuan/content/character/routes';
 import {
   getAllCharacterRouteParams,
   getCharacterTermSummary,

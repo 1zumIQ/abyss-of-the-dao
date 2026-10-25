@@ -7,7 +7,7 @@ import type { Plugin } from 'unified';
 import { unified } from 'unified';
 import { SKIP, visit } from 'unist-util-visit';
 import { stringify as stringifyYaml } from 'yaml';
-import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/catalog/versioning';
+import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/content/versioning';
 import {
   characterAffiliations,
   characterPrimaryPortraitFor,
@@ -15,24 +15,24 @@ import {
   type CharacterLinkEntry,
   type CharacterNavigationEntry,
   type CharacterRecord,
-} from '@daoyuan/catalog/character/domain';
-import { characterPath } from '@daoyuan/catalog/character/routes';
+} from '@daoyuan/content/character/domain';
+import { characterPath } from '@daoyuan/content/character/routes';
 import {
   LORE_CATEGORIES,
   type LoreCategory,
   type LoreIndexEntry,
   type LoreRecord,
-} from '@daoyuan/catalog/lore/domain';
-import { loreEntryPath } from '@daoyuan/catalog/lore/routes';
+} from '@daoyuan/content/lore/domain';
+import { loreEntryPath } from '@daoyuan/content/lore/routes';
 import {
   createResolvedTermMatcher,
   type ResolvedTermMatcher,
   type TermResolutionCandidate,
-} from '@daoyuan/catalog/terms/domain';
+} from '@daoyuan/content/terms/domain';
 import {
   loadDatasetIndex,
   loadLoreIndex,
-} from '@daoyuan/catalog-data/server';
+} from '@daoyuan/data/server';
 import {
   PUBLIC_DISCOVERY_BROWSER_CACHE_CONTROL,
   PUBLIC_DISCOVERY_CDN_CACHE_CONTROL,

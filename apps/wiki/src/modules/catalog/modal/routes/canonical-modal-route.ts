@@ -1,4 +1,4 @@
-import { normalizePortraitVariant } from '@daoyuan/catalog/character/domain';
+import { normalizePortraitVariant } from '@daoyuan/content/character/domain';
 import { parseModalRoutePath } from '@/modules/catalog/modal/contracts';
 
 type CanonicalCharacterModalRoute = {

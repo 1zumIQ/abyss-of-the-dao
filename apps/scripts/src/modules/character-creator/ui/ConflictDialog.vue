@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ccText } from '../i18n';
 import { reactive } from 'vue';
-import type { OpeningConflict } from '@daoyuan/catalog/opening/rules';
+import type { OpeningConflict } from '@daoyuan/rules/opening';
 import CreatorDialog from './CreatorDialog.vue';
 import { summarizeValue } from './fields';
 const props = defineProps<{ conflicts: readonly OpeningConflict[] }>();

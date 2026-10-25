@@ -4,7 +4,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
-import type { OpeningPresetContent } from '@daoyuan/catalog/opening/contracts';
+import type { OpeningPresetContent } from '@daoyuan/domain/opening/contracts';
 
 import { OpeningPresetPreview } from './OpeningPresetPreview';
 

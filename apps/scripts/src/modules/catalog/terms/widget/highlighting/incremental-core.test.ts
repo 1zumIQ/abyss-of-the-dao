@@ -7,7 +7,7 @@ import {
 } from './incremental-core';
 import type { NormalizedTextSnapshot } from './normalized-text-snapshot';
 import { createTermMatcher } from './term-matcher';
-import type { TermIndex } from '@daoyuan/catalog/terms/index';
+import type { TermIndex } from '@daoyuan/content/terms/index';
 
 const termIndex: TermIndex = {
   sourceVersion: 'v52',

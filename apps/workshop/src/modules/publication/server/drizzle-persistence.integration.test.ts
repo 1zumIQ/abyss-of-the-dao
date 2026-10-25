@@ -3,7 +3,7 @@ import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+} from '@daoyuan/domain/dymod/media-types';
 
 import { createHash, generateKeyPairSync } from 'node:crypto';
 

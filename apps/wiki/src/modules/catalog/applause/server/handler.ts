@@ -19,9 +19,9 @@ import {
   type ApplauseWeeklySnapshot,
   type EncodedApplauseRankingResponse,
   type EncodedApplauseWeeklyResponse,
-} from '@daoyuan/catalog/applause/protocol';
-import { parseCanonicalIsoTimestamp } from '@daoyuan/catalog/applause/protocol';
-import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/protocol';
+import { parseCanonicalIsoTimestamp } from '@daoyuan/content/applause/protocol';
+import { getBeijingPeriods } from '@daoyuan/content/applause/domain';
 import type { ApplauseEnvironment } from './config';
 import { BoundedExpiryCache } from './expiry-cache';
 import {

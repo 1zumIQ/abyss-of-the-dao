@@ -10,7 +10,7 @@ import {
   OPENING_PARAGRAPH_MAX_LENGTH,
   type CompanionFields,
   type ProtagonistFields,
-} from '@daoyuan/catalog/opening/contracts';
+} from '@daoyuan/domain/opening/contracts';
 import type { ChangeEvent } from 'react';
 import { getCompanionFields, getProtagonistFields } from '@/modules/content/domain/opening-preset-fields';
 

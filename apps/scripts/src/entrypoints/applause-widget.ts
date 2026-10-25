@@ -1,7 +1,7 @@
 import {
   DEFAULT_VERSION_KEY,
   normalizeVersionKey,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 import { initializeDaoyuanApplauseWidget } from '@/modules/catalog/applause/widget';
 
 void initializeDaoyuanApplauseWidget({

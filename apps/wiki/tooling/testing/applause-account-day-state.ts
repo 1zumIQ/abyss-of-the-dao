@@ -10,11 +10,11 @@ import {
   APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
   APPLAUSE_CHARACTER_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/domain';
 
 export {
   APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/domain';
 
 const safeNonNegativeIntegerSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const accountAppliedDeltaSchema = safeNonNegativeIntegerSchema.max(

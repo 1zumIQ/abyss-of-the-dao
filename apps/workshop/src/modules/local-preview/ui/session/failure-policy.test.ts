@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
+import { WorkshopCryptoError } from '@daoyuan/domain/crypto';
 import { boundedWorkshopTavernEvidenceId } from '@/modules/local-preview/domain/tavern-apply-rejection';
 import { formatWorkshopLocalPreviewFailureDetails } from '@/modules/local-preview/client/tavern-diagnostics';
 import { workshopPreviewUiFailureDetails } from './failure-details';

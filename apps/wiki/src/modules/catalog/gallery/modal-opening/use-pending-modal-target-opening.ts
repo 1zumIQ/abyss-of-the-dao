@@ -1,8 +1,8 @@
 'use client';
 
 import { useCallback, useEffect } from 'react';
-import { type VersionKey } from '@daoyuan/catalog/versioning';
-import { versionPath } from '@daoyuan/catalog/versioning';
+import { type VersionKey } from '@daoyuan/content/versioning';
+import { versionPath } from '@daoyuan/content/versioning';
 import type { ModalCharacterSequenceEntry } from '@/modules/catalog/modal/contracts';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import { useRouteModalCoordinator } from '@/modules/catalog/modal/client';

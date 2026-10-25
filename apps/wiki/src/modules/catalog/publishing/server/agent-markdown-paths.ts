@@ -1,9 +1,9 @@
 import 'server-only';
 
 import { resolveMetadataBaseUrl } from './site-url';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
-import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
-import { loreEntryPath } from '@daoyuan/catalog/lore/routes';
+import type { VersionKey } from '@daoyuan/content/versioning';
+import type { LoreRecord } from '@daoyuan/content/lore/domain';
+import { loreEntryPath } from '@daoyuan/content/lore/routes';
 
 export function characterMarkdownPath(version: VersionKey, name: string): `/md/${VersionKey}/characters/${string}` {
   return `/md/${version}/characters/${encodeURIComponent(name)}`;

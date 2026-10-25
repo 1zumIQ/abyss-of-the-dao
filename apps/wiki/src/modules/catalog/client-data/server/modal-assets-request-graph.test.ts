@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@daoyuan/catalog-data/server', () => {
+vi.mock('@daoyuan/data/server', () => {
   throw new Error('Modal request graph imported Catalog Data loaders');
 });
 vi.mock('@/modules/catalog/character/query', () => {

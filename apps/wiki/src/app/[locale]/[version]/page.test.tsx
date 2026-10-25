@@ -6,13 +6,13 @@ import { GalleryClientProvider } from '@/modules/catalog/gallery/client/gallery-
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { VersionGallery } from '@/app/composition/VersionGallery';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
-import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
+import { loreIndexPath } from '@daoyuan/content/lore/routes';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
 import { TestNotificationProvider } from '@/tooling/testing/notification-provider';
 import {
   DEFAULT_VERSION_KEY,
   PUBLISHED_VERSION_KEYS,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 import RootPage from '../page';
 import VersionPage, {
   dynamicParams,

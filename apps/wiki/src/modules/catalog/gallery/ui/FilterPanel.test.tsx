@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { useState, type ComponentProps } from 'react';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/catalog/character/domain';
+import { AFFILIATIONS, GENDERS, REALM_TIERS, WORLDS } from '@daoyuan/content/character/domain';
 import { FilterPanel } from './FilterPanel';
 import { VersionControl } from './VersionControl';
 

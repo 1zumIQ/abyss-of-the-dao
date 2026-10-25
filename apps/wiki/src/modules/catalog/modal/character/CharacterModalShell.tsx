@@ -10,7 +10,7 @@ import { ActionDrawer } from '@/shared/ui/ActionDrawer';
 import {
   VERSION_LABELS,
   type VersionKey,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 import {
   characterPrimaryPortraitFor,
   hasFemalePortraitVariant,
@@ -19,14 +19,14 @@ import {
   type CharacterRecord,
   type PortraitAsset,
   type PortraitVariant,
-} from '@daoyuan/catalog/character/domain';
-import { characterPath } from '@daoyuan/catalog/character/routes';
+} from '@daoyuan/content/character/domain';
+import { characterPath } from '@daoyuan/content/character/routes';
 import {
   characterPathWithPortrait,
   replacePortraitSearchParam,
   resolvePortraitRouteStateFromLocation,
   type PortraitRouteState,
-} from '@daoyuan/catalog/character/routes';
+} from '@daoyuan/content/character/routes';
 import { CharacterApplausePill } from '@/modules/catalog/applause/ui';
 import { CharacterDetailContent } from './CharacterDetailContent';
 import { EmbedWikiLink } from '../ui/EmbedWikiLink';
@@ -43,15 +43,15 @@ import {
   resolvePreferredPortraitVariant,
 } from '@/modules/catalog/preferences/domain';
 import { useModalRouteSession } from '@/modules/catalog/modal/client';
-import { getModalMediaStyle } from '@daoyuan/catalog/modal/layout';
+import { getModalMediaStyle } from '@daoyuan/content/modal/layout';
 import {
   cleanModalRoutePath,
 } from '@/modules/catalog/modal/routes';
-import { buildLoreTermLinks, type CatalogTermLink, type LoreTermLinkSource } from '@daoyuan/catalog/terms/domain';
+import { buildLoreTermLinks, type CatalogTermLink, type LoreTermLinkSource } from '@daoyuan/content/terms/domain';
 import {
   DAO_TERM_POPOVER_OPEN_EVENT,
   removeMountedTermPopovers,
-} from '@daoyuan/catalog/terms/popover';
+} from '@daoyuan/content/terms/popover';
 import { prefetchFullModalRoute } from '@/modules/catalog/modal/client';
 import { resolveModalCharacterSequence } from '@/modules/catalog/modal/contracts';
 import type { ModalSurfaceRouteAdapter } from '@/modules/catalog/modal/contracts';
@@ -61,9 +61,9 @@ import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client/Applause
 import {
   MODAL_FRAME_ACTION_CLASS_NAME,
   ModalFrame,
-} from '@daoyuan/catalog/modal/frame';
-import { isModalMediaTouchGestureClaimed } from '@daoyuan/catalog/modal/media';
-import { useModalVerticalCover } from '@daoyuan/catalog/modal/vertical-cover';
+} from '@daoyuan/content/modal/frame';
+import { isModalMediaTouchGestureClaimed } from '@daoyuan/content/modal/media';
+import { useModalVerticalCover } from '@daoyuan/content/modal/vertical-cover';
 
 const MODAL_ROUTE_SLIDE_TRANSITION_MS = 240;
 

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
-import { workshopTavernCapturedInstallationSummarySchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import { workshopTavernCapturedInstallationSummarySchemaV1 } from '@daoyuan/domain/tavern';
 import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
 import { encodeRegistryCanonicalJson, releaseDocumentWireSchemaV2 } from '@/modules/registry/domain';
 

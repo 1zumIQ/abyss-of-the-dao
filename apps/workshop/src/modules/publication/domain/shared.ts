@@ -2,7 +2,7 @@ import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-enve
 import {
   buildWorkshopDymodReleaseAssetPathnameV1,
   workshopDymodReleaseAssetPathnameSchemaV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-asset-pathname';
+} from '@daoyuan/domain/dymod/release-asset-pathname';
 import { z } from 'zod';
 
 import { WORKSHOP_RELEASE_MAX_IMAGE_COUNT } from '@/modules/assets/domain';

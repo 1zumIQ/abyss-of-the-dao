@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
+import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot } from '@daoyuan/rules/opening';
+import { type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import { jsonObjectSchema, openingMvuResultSchema } from '../persistence/contracts';
 import { CreatorError } from '../i18n';
 

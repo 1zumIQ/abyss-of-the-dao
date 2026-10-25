@@ -1,6 +1,6 @@
 'use client';
 import { LockKeyhole } from 'lucide-react';
-import { EmbedStatus } from '@daoyuan/catalog/embed/ui/status';
+import { EmbedStatus } from '@daoyuan/content/embed/ui/status';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { OpeningDirectoryBridge } from '@/modules/registry/ui/client/OpeningDirectoryBridge';

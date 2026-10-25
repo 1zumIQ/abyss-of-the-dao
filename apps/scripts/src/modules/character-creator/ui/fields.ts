@@ -3,8 +3,8 @@ import {
   OPENING_LINE_MAX_LENGTH,
   OPENING_NAME_MAX_LENGTH,
   OPENING_PARAGRAPH_MAX_LENGTH,
-} from '@daoyuan/catalog/opening/contracts';
-import type { AtomicField } from '@daoyuan/catalog/opening/directory';
+} from '@daoyuan/domain/opening/contracts';
+import type { AtomicField } from '@daoyuan/domain/opening/directory';
 
 export const steps = [
   { get title() { return ccText('Character and mode'); }, get shortTitle() { return ccText('Profile'); } },

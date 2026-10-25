@@ -1,4 +1,4 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { createHash } from 'node:crypto';
 
@@ -6,17 +6,17 @@ import {
   workshopTavernApplyPlanSchemaV1,
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import {
   createWorkshopDymodTransportVerifier,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
-import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-root-policy';
+} from '@daoyuan/rules/transport/verifier';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
   workshopReleaseDocumentPersistedSchema,
   normalizeWorkshopReleaseDocument,
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
   type WorkshopReleaseDocument,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+} from '@daoyuan/domain/dymod/contracts';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 

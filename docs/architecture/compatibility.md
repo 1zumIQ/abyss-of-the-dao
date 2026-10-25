@@ -64,7 +64,7 @@ Runtime pins and exact historical-reader ranges remain with their owners:
 [toolchain][root-package] · [platform runtime][structure] · [schema evolution][schema].
 
 [bcd-release]: https://github.com/mdn/browser-compat-data/releases/tag/v8.1.6
-[workshop-crypto]: ../../packages/catalog/src/embed/protocol/workshop-crypto.ts
+[workshop-crypto]: ../../packages/domain/src/crypto/index.ts
 [dependency-graph]: ../../apps/workshop/src/modules/local-preview/ui/components/dependency-graph/DependencyGraph.tsx
 [consumer-preview]: ../../apps/workshop/src/modules/registry/ui/client/WorkshopConsumerPreview.tsx
 [authoring-api]: ../../apps/workshop/src/modules/authoring/ui/api
@@ -76,8 +76,8 @@ Runtime pins and exact historical-reader ranges remain with their owners:
 [share-button]: ../../apps/wiki/src/modules/catalog/sharing/ui/ShareButton.tsx
 [lkg-cache]: ../../apps/workshop/src/modules/registry/client/lkg-cache.ts
 [entrance-styles]: ../../packages/ui/src/styles/app-entrance.css
-[modal-styles]: ../../packages/catalog/src/modal/styles.css
-[portrait-styles]: ../../packages/catalog/src/modal/portrait-controls/styles.css
+[modal-styles]: ../../packages/content/src/modal/styles.css
+[portrait-styles]: ../../packages/content/src/modal/portrait-controls/styles.css
 [scroll-progress]: ../../packages/ui/src/components/page-scroll-progress.tsx
 [highlight-painter]: ../../apps/scripts/src/modules/catalog/terms/widget/highlighting/streaming-painter.ts
 [tailwind-compat]: https://tailwindcss.com/docs/compatibility#browser-support

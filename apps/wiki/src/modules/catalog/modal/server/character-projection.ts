@@ -7,7 +7,7 @@ import {
 import {
   PUBLISHED_VERSION_KEYS,
   type VersionKey,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 import {
   getCharacterDetailRouteData,
   type CharacterDetailRouteData,

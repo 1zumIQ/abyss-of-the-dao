@@ -5,7 +5,7 @@ import {
   agentKnowledgeSearchPageInputSchema,
   decodeAgentKnowledgeSearchCursor,
   encodeAgentKnowledgeSearchCursor,
-} from '@daoyuan/catalog/agent-knowledge';
+} from '@daoyuan/content/agent-knowledge';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { getVersionDataset } from '@/modules/catalog/character/query';

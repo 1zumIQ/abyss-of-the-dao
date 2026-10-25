@@ -5,8 +5,8 @@ import { messages } from './messages';
 import { useId } from 'react';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@daoyuan/ui/select';
 import { ImageIcon } from 'lucide-react';
-import { VERSION_LABELS } from '@daoyuan/catalog/versioning/registry';
-import { VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/catalog/versioning/policy';
+import { VERSION_LABELS } from '@daoyuan/content/versioning/registry';
+import { VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/content/versioning/policy';
 
 export function VersionControl({
   version,

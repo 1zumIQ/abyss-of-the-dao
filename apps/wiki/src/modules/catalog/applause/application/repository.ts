@@ -2,7 +2,7 @@ import type {
   ApplauseCounts,
   ApplauseIncrement,
   ApplausePeriods,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/domain';
 
 type AppliedCounts = ApplauseIncrement & { counts: ApplauseCounts };
 

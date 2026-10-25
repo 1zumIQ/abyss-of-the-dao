@@ -7,7 +7,7 @@ import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import { getChangelogNavigationItems, getPublishedChangelog } from '@/modules/catalog/changelog/server';
 import { ChangelogTimeline } from '@/modules/catalog/changelog/ui';
 import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 
 const changelogNavigationItems = getChangelogNavigationItems();
 

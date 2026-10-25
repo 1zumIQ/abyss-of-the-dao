@@ -5,4 +5,4 @@ export {
   lockModalPageScrollWithReplayGuard,
   primeModalPageScrollLock,
   type DeferredModalCleanup,
-} from '@daoyuan/catalog/modal/frame';
+} from '@daoyuan/content/modal/frame';

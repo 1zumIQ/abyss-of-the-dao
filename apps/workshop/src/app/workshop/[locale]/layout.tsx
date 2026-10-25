@@ -9,7 +9,7 @@ import { AppEntranceBootstrap, AppEntranceOverlay, AppEntranceStylesBootstrap } 
 import { ScrollToTopOnNavigation } from '@daoyuan/ui/scroll-to-top-on-navigation';
 import { THEME_STORAGE_KEY, ThemeProvider } from '@daoyuan/ui/theme';
 import { ToastProvider } from '@daoyuan/ui/toast';
-import { EmbedThemeBootstrap } from '@daoyuan/catalog/embed/ui/theme-bootstrap';
+import { EmbedThemeBootstrap } from '@daoyuan/content/embed/ui/theme-bootstrap';
 
 import { createWorkshopRootMetadata } from '@/app/workshop/_lib/workshop-metadata';
 import { WorkshopLocaleProvider } from '@/app/workshop/_components/WorkshopLocaleProvider';

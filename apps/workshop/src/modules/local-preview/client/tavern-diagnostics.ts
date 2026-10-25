@@ -4,7 +4,7 @@ import {
   workshopTavernFailureDiagnosticSchemaV3,
   workshopTavernFailureEvidenceSchemaV1,
   type WorkshopTavernFailureEvidenceV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 
 import {
   workshopTavernApplyEvidenceOmissionSchemaV1,

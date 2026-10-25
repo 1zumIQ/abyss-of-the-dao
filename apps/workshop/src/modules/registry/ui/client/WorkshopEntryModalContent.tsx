@@ -10,16 +10,16 @@ import { useMemo, type ReactNode } from 'react';
 import {
   workshopModalAssetCodecV4,
   type WorkshopModalAssetDataV4,
-} from '@daoyuan/catalog/modal/asset';
-import { ModalEntryLayout } from '@daoyuan/catalog/modal/entry';
+} from '@daoyuan/domain/modal-asset';
+import { ModalEntryLayout } from '@daoyuan/content/modal/entry';
 import {
   MODAL_FRAME_ACTION_CLASS_NAME,
-} from '@daoyuan/catalog/modal/frame';
+} from '@daoyuan/content/modal/frame';
 import {
   ModalPortraitControls,
   projectCharacterModalImageGroups,
   projectDefaultModalImageGroups,
-} from '@daoyuan/catalog/modal/portrait-controls';
+} from '@daoyuan/content/modal/portrait-controls';
 
 import {
   renderWorkshopModalImage,

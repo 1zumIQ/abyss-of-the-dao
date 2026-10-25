@@ -31,19 +31,19 @@ import {
   mountTermPopover,
   removeMountedTermPopovers,
   type TermPopoverRecord,
-} from '@daoyuan/catalog/terms/popover';
+} from '@daoyuan/content/terms/popover';
 import {
   decodeTermIndex,
   type TermIndex,
   type TermRecord,
-} from '@daoyuan/catalog/terms/index';
+} from '@daoyuan/content/terms/index';
 import {
   createEmbedCloseRequestMessage,
   createEmbedFocusRequestMessage,
   decodeIframeToParentEmbedMessage,
   encodeDaoyuanEmbedMessage,
-} from '@daoyuan/catalog/embed/protocol/messages';
-import { withEmbedThemeQuery, type EmbedTheme } from '@daoyuan/catalog/embed/protocol/theme';
+} from '@daoyuan/content/embed/protocol/messages';
+import { withEmbedThemeQuery, type EmbedTheme } from '@daoyuan/content/embed/protocol/theme';
 import {
   attachWorkshopEntrySource,
   type WorkshopTermOverlay,

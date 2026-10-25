@@ -1,9 +1,11 @@
 import {
   cardManifestDataSchemaV1,
   computeCardManifestHash,
+} from '@daoyuan/domain/card-manifest';
+import {
   loadPublishedCardManifest,
   publishedCardCoreVersions,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/card-data/manifests';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
 

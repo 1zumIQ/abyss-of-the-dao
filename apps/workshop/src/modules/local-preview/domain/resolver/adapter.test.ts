@@ -5,8 +5,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { initSync, solve_json as solveJson } from '#resolver-wasm';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
-import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/domain/tavern';
+import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 
 import { deepFreezeLocalPreviewValue } from '../actual-state';
 import type { VerifiedPinnedRegistryIndexV1 } from '../pinned-registry';

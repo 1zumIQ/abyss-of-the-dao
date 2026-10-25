@@ -6,7 +6,7 @@ import {
   publishedCardCoreVersions,
   type PublishedCardManifestReviewedSnapshot,
   type PublishedCardManifestSnapshot,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/card-data/manifests';
 
 export type WorkshopRegistryCardCatalogLoader = () => Promise<
   readonly PublishedCardManifestSnapshot[]

@@ -1,9 +1,9 @@
 'use client';
-import { WikiAgentKnowledgeClientError } from '@daoyuan/catalog/agent-knowledge';
+import { WikiAgentKnowledgeClientError } from '@daoyuan/content/agent-knowledge';
 import type { WebMcpExecutionOptions } from '@daoyuan/webmcp/registration';
 import { z } from 'zod';
 
-import type { AgentKnowledgeSearchPageInput } from '@daoyuan/catalog/agent-knowledge';
+import type { AgentKnowledgeSearchPageInput } from '@daoyuan/content/agent-knowledge';
 import {
   workshopAuthoringEntrySummarySchemaV1,
   type WorkshopAuthoringEditorReadModelV1,

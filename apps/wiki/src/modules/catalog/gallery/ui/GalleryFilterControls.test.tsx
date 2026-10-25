@@ -7,7 +7,7 @@ import {
   GENDERS,
   REALM_TIERS,
   WORLDS,
-} from '@daoyuan/catalog/character/domain';
+} from '@daoyuan/content/character/domain';
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@daoyuan/ui/drawer';
 
 import {

@@ -2,7 +2,7 @@ import {
   decodeWorkshopTavernSnapshotBytes,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   type WorkshopTavernHostMessage,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {

@@ -3,8 +3,8 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/authoring/ui/editor/opening-presets/messages';
 
 
-import { OPENING_PRESETS_PER_PACKAGE, type OpeningPresetContent } from '@daoyuan/catalog/opening/contracts';
-import type { DirectorySource } from '@daoyuan/catalog/opening/directory';
+import { OPENING_PRESETS_PER_PACKAGE, type OpeningPresetContent } from '@daoyuan/domain/opening/contracts';
+import type { DirectorySource } from '@daoyuan/domain/opening/directory';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { FeedbackStatus } from '@daoyuan/ui/feedback';

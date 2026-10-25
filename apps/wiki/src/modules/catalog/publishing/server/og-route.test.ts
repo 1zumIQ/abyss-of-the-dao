@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { wikiAvatarUrl } from './og-assets';
 import { createOgHandler } from './og-render';
-import { characterPrimaryPortraitFor } from '@daoyuan/catalog/character/domain';
+import { characterPrimaryPortraitFor } from '@daoyuan/content/character/domain';
 import { findDatasetCharacterByName } from '@/modules/catalog/character/query';
 import type { ShareReader } from '@/modules/catalog/sharing/server';
 

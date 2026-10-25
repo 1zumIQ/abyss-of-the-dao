@@ -3,7 +3,7 @@ import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
 import { createHash } from 'node:crypto';
 
 import { describe, expect, it } from 'vitest';
-import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/catalog/images/limits';
+import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 
 import {
   WORKSHOP_COVER_ASSET_PATH,

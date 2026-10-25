@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
-import { createOpeningDraft } from '@daoyuan/catalog/opening/rules';
+import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
 import { createOpeningStatData, createUnstartedStatData, isUnstartedMvu } from './initial-state';
 
 describe('unstarted MVU and literal-name initialization', () => {

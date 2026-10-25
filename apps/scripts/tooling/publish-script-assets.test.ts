@@ -7,7 +7,7 @@ import path from 'node:path';
 import {
   TERM_INDEX_SCHEMA_VERSION,
   decodeTermIndexJson,
-} from '@daoyuan/catalog/terms/index';
+} from '@daoyuan/content/terms/index';
 import {
   LATEST_CACHE_CONTROL,
   RELEASE_CACHE_CONTROL,

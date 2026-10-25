@@ -1,4 +1,4 @@
-import { openingDirectorySchemaV1, type OpeningDirectoryV1 } from '@daoyuan/catalog/opening/directory';
+import { openingDirectorySchemaV1, type OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
 
 import type { RegistryIndex } from './snapshot-index';
 

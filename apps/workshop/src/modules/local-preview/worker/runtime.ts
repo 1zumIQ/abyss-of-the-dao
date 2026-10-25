@@ -1,4 +1,4 @@
-import { decodeWorkshopTavernSnapshotBytes } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import { decodeWorkshopTavernSnapshotBytes } from '@daoyuan/domain/tavern';
 
 import type { LocalPreviewActualStateV1 } from '@/modules/local-preview/domain/actual-state';
 import type { LocalCardManifestBindingV1 } from '@/modules/local-preview/domain/card-manifest-binding';

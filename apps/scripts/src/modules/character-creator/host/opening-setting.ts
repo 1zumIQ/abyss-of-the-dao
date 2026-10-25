@@ -2,8 +2,10 @@ import type { OpeningSettingEntry } from '../persistence/contracts';
 import {
   getOpeningEffectiveFortunes,
   getOpeningEffectiveSpiritRoot,
+} from '@daoyuan/rules/opening';
+import {
   type OpeningDraft,
-} from '@daoyuan/catalog/opening/rules';
+} from '@daoyuan/domain/opening/draft';
 
 function fields(entries: readonly (readonly [string, string | number | undefined])[]): string {
   return entries.filter(([, value]) => value !== undefined && String(value).trim() !== '')

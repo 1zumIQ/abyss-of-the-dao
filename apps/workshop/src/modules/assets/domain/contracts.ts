@@ -2,8 +2,8 @@ import {
   WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_DYMOD_LIMITS,
   workshopDymodImageNormalizerVersionSchemaV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
-import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-root-policy';
+} from '@daoyuan/domain/dymod/contracts';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,

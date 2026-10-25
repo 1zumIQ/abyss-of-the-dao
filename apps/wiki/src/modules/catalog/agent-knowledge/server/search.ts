@@ -12,10 +12,10 @@ import {
   type AgentKnowledgeSearchPageInput,
   type AgentKnowledgeSearchPageResponse,
   type AgentKnowledgeSearchResponse,
-} from '@daoyuan/catalog/agent-knowledge';
-import { characterPath } from '@daoyuan/catalog/character/routes';
-import { loreEntryPath } from '@daoyuan/catalog/lore/routes';
-import { catalogSearchRevisions } from '@daoyuan/catalog-data/search-metadata';
+} from '@daoyuan/content/agent-knowledge';
+import { characterPath } from '@daoyuan/content/character/routes';
+import { loreEntryPath } from '@daoyuan/content/lore/routes';
+import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import type { SearchHit } from '@daoyuan/search/ranking';
 
 import { getVersionDataset } from '@/modules/catalog/character/query';

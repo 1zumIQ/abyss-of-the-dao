@@ -1,4 +1,4 @@
-import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
+import { WorkshopCryptoError } from '@daoyuan/domain/crypto';
 import {
   decodeWorkshopTavernSnapshotBytes,
   projectWorkshopTavernRegexObservableV1,
@@ -19,19 +19,19 @@ import {
   type WorkshopTavernHostMessage,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import {
   WorkshopDymodVerificationError,
   WorkshopDymodCryptoError,
   type WorkshopDymodVerifiedReleaseEntry,
   type WorkshopDymodVerifiedRegistryRelease,
   type WorkshopDymodVerifiedTransport,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
+} from '@daoyuan/rules/transport/verifier';
 import {
   workshopTavernMarkerSourceVectorsV1,
   workshopTavernPreservedLedgerRegexVectorsV1,
   workshopTavernUnrecordedLedgerRegexVectorsV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules/vectors';
+} from '@daoyuan/rules/tavern-apply/vectors';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type {

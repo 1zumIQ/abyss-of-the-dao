@@ -6,14 +6,14 @@ import {
   DEFAULT_AUTO_INSTALL_SCAN_RULES,
   type ScanRules,
 } from '../highlighting/scan-rules';
-import type { TermIndex, TermRecord } from '@daoyuan/catalog/terms/index';
+import type { TermIndex, TermRecord } from '@daoyuan/content/terms/index';
 import {
   createEmbedCloseRequestMessage,
   createEmbedErrorMessage,
   createEmbedFocusRequestMessage,
   encodeDaoyuanEmbedMessage,
-} from '@daoyuan/catalog/embed/protocol/messages';
-import { createWorkshopEntryIndexV1 } from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
+} from '@daoyuan/content/embed/protocol/messages';
+import { createWorkshopEntryIndexV1 } from '@daoyuan/domain/entry-index';
 import { decodeExternalAuthHostCapability } from '@daoyuan/auth/contracts';
 import { WORKSHOP_ENTRY_INDEX_STATE_EVENT } from '@/modules/workshop/tavern/runtime/entry-index-state';
 

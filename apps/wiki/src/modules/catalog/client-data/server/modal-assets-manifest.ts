@@ -1,7 +1,7 @@
 import 'server-only';
 
-import { decodeCharacterRouteName } from '@daoyuan/catalog/character/routes';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import { decodeCharacterRouteName } from '@daoyuan/content/character/routes';
+import type { VersionKey } from '@daoyuan/content/versioning';
 
 import type {
   ModalAssetsManifest,

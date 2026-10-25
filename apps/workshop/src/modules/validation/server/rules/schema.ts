@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { defineRule } from '@daoyuan/rule-engine/engine';
-import { openingPresetDataSchema } from '@daoyuan/catalog/opening/contracts';
+import { openingPresetDataSchema } from '@daoyuan/domain/opening/contracts';
 import {
   locatorForSubmissionPath,
   projectValidationSnapshotToSubmissionContent,

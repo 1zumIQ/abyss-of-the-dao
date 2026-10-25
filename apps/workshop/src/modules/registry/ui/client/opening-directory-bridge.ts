@@ -4,8 +4,8 @@ import {
   openingDirectoryHttpErrorCodec,
   type OpeningDirectoryErrorCode,
   type OpeningDirectoryErrorEvidence,
-} from '@daoyuan/catalog/opening/bridge';
-import { OPENING_DIRECTORY_MAX_BYTES } from '@daoyuan/catalog/opening/directory';
+} from '@daoyuan/domain/opening/bridge';
+import { OPENING_DIRECTORY_MAX_BYTES } from '@daoyuan/domain/opening/directory';
 import { z } from 'zod';
 
 export class OpeningDirectoryBridgeError extends Error {

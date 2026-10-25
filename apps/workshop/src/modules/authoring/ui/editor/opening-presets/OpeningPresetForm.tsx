@@ -6,7 +6,7 @@ import {
   type Opening,
   type OpeningPresetContent,
   type ProtagonistFields,
-} from '@daoyuan/catalog/opening/contracts';
+} from '@daoyuan/domain/opening/contracts';
 import { Badge } from '@daoyuan/ui/badge';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';

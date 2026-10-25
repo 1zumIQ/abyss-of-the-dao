@@ -1,4 +1,4 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import {
   encodeWorkshopTavernSnapshotBytesV1,
@@ -11,11 +11,11 @@ import {
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import {
   WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
   workshopTavernReportingMessageCodec,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern-reporting';
+} from '@daoyuan/domain/tavern/reporting';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {

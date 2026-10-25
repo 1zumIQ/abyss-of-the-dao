@@ -2,7 +2,7 @@
 
 import {
   postEmbedClose,
-} from '@daoyuan/catalog/embed/ui/modal-bridge';
+} from '@daoyuan/content/embed/ui/modal-bridge';
 import { WorkshopEntryModalContent } from './WorkshopEntryModalContent';
 
 type WorkshopModalContentProps = Readonly<{

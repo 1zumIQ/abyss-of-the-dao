@@ -3,7 +3,7 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
-import type { OpeningPresetContent } from '@daoyuan/catalog/opening/contracts';
+import type { OpeningPresetContent } from '@daoyuan/domain/opening/contracts';
 import { openingValueLabel } from '@/modules/content/domain/opening-preset-fields';
 
 import './opening-preset-values.css';

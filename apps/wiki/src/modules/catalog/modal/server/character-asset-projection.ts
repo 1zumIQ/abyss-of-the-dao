@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   type VersionKey,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 import {
   getAllModalCharacterAssetRouteParams,
   resolveModalCharacterAssetData,

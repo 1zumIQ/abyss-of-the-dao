@@ -8,7 +8,7 @@ import {
   TERM_INDEX_LATEST_VERSION_KEY,
   isRegisteredVersionKey,
   type VersionKey,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 import { z } from 'zod';
 
 export const SCRIPT_RELEASE_MANIFEST_SCHEMA_VERSION = 6 as const;

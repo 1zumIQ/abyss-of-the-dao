@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { ManagedImageAsset } from '@daoyuan/catalog/images';
+import type { ManagedImageAsset } from '@daoyuan/content/images';
 
 import { projectAssetUrl } from '@/platform/assets/config';
 import { parseWikiProviderAssetOriginConfig } from '#wiki/provider/assets';

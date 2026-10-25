@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { buildWorkshopDymodReleaseAssetPathnameV1 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-asset-pathname';
+import { buildWorkshopDymodReleaseAssetPathnameV1 } from '@daoyuan/domain/dymod/release-asset-pathname';
 import { valid as validSemver } from 'semver';
 import { z } from 'zod';
 

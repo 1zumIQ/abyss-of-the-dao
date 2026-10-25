@@ -1,7 +1,8 @@
 import { z } from 'zod';
-import { OPENING_TEXT_MAX_LENGTH } from '@daoyuan/catalog/opening/contracts';
-import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot, openingDraftSchema } from '@daoyuan/catalog/opening/rules';
-import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
+import { OPENING_TEXT_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';
+import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot } from '@daoyuan/rules/opening';
+import { openingDraftSchema } from '@daoyuan/domain/opening/draft';
+import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { createCurrentVersionedEnvelopeCodec, createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 

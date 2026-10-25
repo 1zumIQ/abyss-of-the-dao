@@ -4,7 +4,7 @@ import { ApplauseStore, type ApplauseClientEnvironment } from '../client/client-
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getBeijingPeriods,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/domain';
 import { ApplauseProvider } from '../client/ApplauseProvider';
 import { CharacterCardApplausePill } from './CharacterCardApplausePill';
 

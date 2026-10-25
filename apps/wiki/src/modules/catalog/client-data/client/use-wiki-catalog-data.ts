@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useRef } from 'react';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';
 import { preload } from 'swr';
 import useSWRImmutable from 'swr/immutable';

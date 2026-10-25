@@ -1,7 +1,7 @@
 import 'server-only';
 
-import { characterPath, isCanonicalRouteName } from '@daoyuan/catalog/character/routes';
-import { normalizeVersionKey, type VersionKey } from '@daoyuan/catalog/versioning';
+import { characterPath, isCanonicalRouteName } from '@daoyuan/content/character/routes';
+import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
 import {
   getAllModalCharacterAssetParams,
   getModalCharacterAssetRouteData,

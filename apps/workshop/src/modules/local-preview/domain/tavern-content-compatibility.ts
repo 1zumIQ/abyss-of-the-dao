@@ -1,6 +1,6 @@
 import type {
   WorkshopTavernObservableEntryV2,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 
 import type { LocalJsonObject } from './bounded-json';
 

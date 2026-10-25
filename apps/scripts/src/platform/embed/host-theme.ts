@@ -1,7 +1,7 @@
 import {
   parseEmbedTheme,
   type EmbedTheme,
-} from '@daoyuan/catalog/embed/protocol/theme';
+} from '@daoyuan/content/embed/protocol/theme';
 
 /** A relative luminance of at least 0.5 is light (paper white ≈0.86; dark panels ≈0.01). */
 const LIGHT_BACKGROUND_LUMINANCE = 0.5;

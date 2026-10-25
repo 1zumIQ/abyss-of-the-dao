@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { openingDirectoryHttpErrorCodec, type OpeningDirectoryErrorCode } from '@daoyuan/catalog/opening/bridge';
+import { openingDirectoryHttpErrorCodec, type OpeningDirectoryErrorCode } from '@daoyuan/domain/opening/bridge';
 
 import { authorizeConsumerPreview, type ConsumerPreviewAuthorizer } from './consumer-preview-access';
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
