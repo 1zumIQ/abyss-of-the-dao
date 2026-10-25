@@ -5,7 +5,7 @@ import {
   resolveShortShareLanding,
   SHARE_LANDING_EXPIRED_TOAST,
 } from './share-landing';
-import type { SharePayload, ShareStore } from './share-repository';
+import type { SharePayload, ShareStore } from '@daoyuan/sharing/server';
 
 function createMemoryStore(records: Record<string, SharePayload | null>): ShareStore {
   return {

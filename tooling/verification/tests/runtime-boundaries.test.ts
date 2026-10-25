@@ -796,7 +796,10 @@ function collectRuntimeFileTargets(
 
 const rootLayout = 'apps/wiki/src/app/[locale]/layout.tsx';
 const discordStartRoute = 'apps/wiki/src/app/api/auth/discord/start/route.ts';
-const applauseServerRoot = 'apps/wiki/src/modules/catalog/applause/server/';
+const applauseServerRoots = [
+  'apps/wiki/src/modules/catalog/applause/server/',
+  'packages/applause/src/server/',
+] as const;
 const loreIndexRouteEntries = [
   'apps/wiki/src/app/[locale]/[version]/lore/layout.tsx',
   'apps/wiki/src/app/[locale]/[version]/lore/page.tsx',
@@ -840,7 +843,7 @@ describe('Wiki route runtime boundaries', () => {
     const closure = collectStaticRuntimeClosure(graph, [discordStartRoute]);
     const violations = [...closure.files]
       .map((file) => projectRelativePath(graph, file))
-      .filter((file) => file.startsWith(applauseServerRoot))
+      .filter((file) => applauseServerRoots.some((root) => file.startsWith(root)))
       .sort();
 
     expect(violations).toEqual([]);

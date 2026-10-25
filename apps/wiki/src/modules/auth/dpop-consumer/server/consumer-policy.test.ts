@@ -4,7 +4,7 @@ import {
   APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_MAX_BATCH_DELTA,
-} from '@daoyuan/content/applause/domain';
+} from '@daoyuan/applause/domain';
 import { WIKI_APPLAUSE_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
 import {
   WIKI_APPLAUSE_CONSUMER_POLICY,

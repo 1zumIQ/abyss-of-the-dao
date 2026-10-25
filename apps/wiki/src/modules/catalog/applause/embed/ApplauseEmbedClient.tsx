@@ -10,17 +10,17 @@ import {
 } from 'react';
 import {
   APPLAUSE_SURFACE_DISMISS_EVENT,
-} from '@/modules/catalog/applause/client/auth-events';
+} from '@daoyuan/applause/client/auth-events';
 import {
   useApplauseCharacterConsumer,
   useApplauseStore,
-} from '@/modules/catalog/applause/client/ApplauseProvider';
+} from '@daoyuan/applause/client/provider';
 import type {
   ApplauseActionFailure,
   ApplauseActionFailureKey,
   ApplauseWriteRef,
-} from '@/modules/catalog/applause/client/client-store-contract';
-import type { ApplauseFeedbackPresentation } from '@/modules/catalog/applause/client/feedback-presentation';
+} from '@daoyuan/applause/client/store-contract';
+import type { ApplauseFeedbackPresentation } from '@daoyuan/applause/client/feedback-presentation';
 import {
   createApplauseEmbedMessage,
   createApplauseEmbedReadyMessage,
@@ -31,13 +31,13 @@ import {
   type ApplauseEmbedMessage,
   type ApplauseEmbedSurface,
   type ApplauseEmbedTarget,
-} from '@daoyuan/content/applause/protocol';
+} from '@daoyuan/applause/protocol';
 import {
   ApplauseControl,
   type ApplauseControlState,
   type ApplauseTriggerRenderState,
   type ApplauseGestureController,
-} from '@/modules/catalog/applause/ui';
+} from '@daoyuan/applause/ui';
 import { useAuth } from '@/modules/auth/client';
 
 type ActiveOwner = {

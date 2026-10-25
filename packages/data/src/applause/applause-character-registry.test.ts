@@ -34,7 +34,7 @@ function currentDatasets(): Record<ConcreteVersionKey, CharacterIdentityDataset>
 
 describe('applause character registry', () => {
   const registryValue = JSON.parse(fs.readFileSync(
-    path.join(monorepoRoot, 'packages/content/src/applause/domain/character-registry.json'),
+    path.join(monorepoRoot, 'packages/content/src/character/registry/character-registry.json'),
     'utf8',
   )) as unknown;
 

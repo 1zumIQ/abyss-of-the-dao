@@ -2,11 +2,8 @@ import 'server-only';
 
 import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
-import {
-  createWikiRedisStore,
-  readRedisRestConfig,
-  type RedisStringStore,
-} from '@/platform/redis/server';
+import { createWikiRedisStore, readRedisRestConfig } from '@/platform/redis/server';
+import type { RedisStringStore } from '@daoyuan/redis/server';
 import type { AuthEnvironment } from '@/modules/auth/session/server';
 import type { EmbedGrantRepository } from '../embed-grant-repository';
 

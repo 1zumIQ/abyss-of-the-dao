@@ -15,7 +15,7 @@ import {
   type PortraitVariant,
 } from '@daoyuan/content/character/domain';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
-import { getShareMessageDisplayText, type ShareLandingPayload } from '@/modules/catalog/sharing/domain';
+import { getShareMessageDisplayText, type ShareLandingPayload } from '@daoyuan/sharing/domain';
 import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
 import {
   CharacterGenderSymbol,
@@ -24,7 +24,7 @@ import {
 } from '@/modules/catalog/character/ui';
 import { MarkdownSection, type MarkdownTermLink } from '@/modules/catalog/terms/ui';
 import { ModalVersionSelect } from './ModalVersionSelect';
-import { ShareButton, SharedFragmentHighlight } from '@/modules/catalog/sharing/ui';
+import { ShareButton, SharedFragmentHighlight } from '@daoyuan/sharing/ui';
 import { buildCharacterTermLinks } from '@daoyuan/content/terms/domain';
 import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
 import type { ModalOpeningImage } from '@/modules/catalog/modal/client';

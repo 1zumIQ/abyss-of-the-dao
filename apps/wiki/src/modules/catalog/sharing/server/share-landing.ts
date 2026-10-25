@@ -12,7 +12,7 @@ import {
   normalizeShareMessage,
   normalizeShareRev,
   type ShareLandingPayload,
-} from '@/modules/catalog/sharing/domain';
+} from '@daoyuan/sharing/domain';
 import {
   findDatasetCharacterByName,
   getCharacterTermSummary,
@@ -21,7 +21,8 @@ import {
   formatWikiTitle,
   WIKI_SITE_NAME,
 } from '@/modules/catalog/publishing/metadata';
-import { defaultShareStore, type ShareStore } from './share-repository';
+import type { ShareStore } from '@daoyuan/sharing/server';
+import { defaultShareStore } from './share-store';
 
 export const SHARE_LANDING_EXPIRED_TOAST = "This share link has expired";
 const SHARE_EXPIRED_DESCRIPTION = `This share link has expired. Visit the ${WIKI_SITE_NAME} home page.`;

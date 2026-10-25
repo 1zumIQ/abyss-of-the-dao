@@ -65,10 +65,6 @@ export function getRequestHeadersOrigin(
   return `${protocol}://${host}`;
 }
 
-export function getQueryParam(request: Request, name: string): string | undefined {
-  return getRequestUrl(request).searchParams.get(name) || undefined;
-}
-
 /** Parse a browser Origin header; requires an exact origin form (no path/query). */
 export function parseBrowserOriginHeader(value: string | null): string | null {
   if (value == null) return null;

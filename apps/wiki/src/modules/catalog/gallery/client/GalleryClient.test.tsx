@@ -16,10 +16,10 @@ import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
 import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
-import { ApplauseStore } from '@/modules/catalog/applause/client/client-store';
-import { ApplauseProvider } from '@/modules/catalog/applause/client/ApplauseProvider';
-import { getBeijingPeriods } from '@daoyuan/content/applause/domain/periods';
-import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/applause/domain/registry';
+import { ApplauseStore } from '@daoyuan/applause/client/store';
+import { ApplauseProvider } from '@daoyuan/applause/client/provider';
+import { getBeijingPeriods } from '@daoyuan/applause/domain/periods';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 import { AppEntranceBootstrap, AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
 import { renderToStaticMarkup } from 'react-dom/server';

@@ -11,8 +11,10 @@ import {
 } from '@/modules/catalog/character/query';
 import {
   absoluteAgentUrl,
-  characterMarkdownPath,
 } from '@/modules/catalog/publishing/server/agent-markdown-paths';
+import {
+  characterMarkdownPath,
+} from '@daoyuan/publishing/paths';
 import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
 import { getCharacterDetailRouteData } from '@/modules/catalog/character-detail/server';
 

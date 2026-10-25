@@ -2,7 +2,7 @@ import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/sch
 import {
   applauseCharacterRegistryCodec,
   type ApplauseCharacterIdentity,
-} from '@daoyuan/content/applause/domain';
+} from '@daoyuan/content/character/registry';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 import type { CharacterRecord } from '@daoyuan/content/character/domain';
 import { z } from 'zod';

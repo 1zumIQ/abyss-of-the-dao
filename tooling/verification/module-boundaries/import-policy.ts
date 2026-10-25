@@ -157,6 +157,14 @@ export function checkImportPolicy(
     const sourceScope = logicalModuleScope(sourcePath);
     const targetScope = logicalModuleScope(targetPath);
     if (!sourceIsE2e && sourceArea && sourceArea.id === targetArea?.id) return { allowed: true };
+    // An area's tests may exercise the private implementation areas it contains.
+    if (
+      !sourceIsE2e
+      && sourceArea
+      && targetArea
+      && !targetArea.publicEntries
+      && targetArea.sourceRoot.startsWith(`${sourceArea.sourceRoot}/`)
+    ) return { allowed: true };
     if (!sourceIsE2e && sourceScope && sourceScope === targetScope) return { allowed: true };
     return validateExternalConsumer(targetPath, specifier, targetArea);
   }

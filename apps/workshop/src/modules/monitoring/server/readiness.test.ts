@@ -38,7 +38,7 @@ const dependencies = vi.hoisted(() => {
     parseAuthSessionRuntimeConfigSchema: vi.fn(() => ({
       config: { environment: 'production' },
     })),
-    parseApplauseRuntimeConfigSchema: vi.fn(() => ({
+    parseConsumerSubjectRuntimeConfigSchema: vi.fn(() => ({
       config: { environment: 'production' },
     })),
     privateFact,
@@ -95,9 +95,9 @@ vi.mock('@daoyuan/auth/session/config', () => ({
     dependencies.parseAuthSessionRuntimeConfigSchema,
 }));
 
-vi.mock('@daoyuan/content/applause/protocol', () => ({
-  parseApplauseRuntimeConfigSchema:
-    dependencies.parseApplauseRuntimeConfigSchema,
+vi.mock('@daoyuan/auth/consumer-subject/config', () => ({
+  parseConsumerSubjectRuntimeConfigSchema:
+    dependencies.parseConsumerSubjectRuntimeConfigSchema,
 }));
 
 vi.mock('@/modules/registry/server/artifact-download-metrics', () => ({
@@ -159,7 +159,7 @@ beforeEach(() => {
   dependencies.parseAuthSessionRuntimeConfigSchema.mockReturnValue({
     config: { environment: 'production' },
   });
-  dependencies.parseApplauseRuntimeConfigSchema.mockReturnValue({
+  dependencies.parseConsumerSubjectRuntimeConfigSchema.mockReturnValue({
     config: { environment: 'production' },
   });
   dependencies.readArtifactRedisConfig.mockReturnValue({
@@ -212,7 +212,7 @@ describe('Workshop downloads readiness composition', () => {
       .toHaveBeenCalledWith(environment);
     expect(dependencies.parseAuthOriginRuntimeConfigSchema)
       .toHaveBeenCalledWith(environment);
-    expect(dependencies.parseApplauseRuntimeConfigSchema)
+    expect(dependencies.parseConsumerSubjectRuntimeConfigSchema)
       .toHaveBeenCalledExactlyOnceWith(environment);
     expect(dependencies.resolveBlobConfig)
       .toHaveBeenCalledExactlyOnceWith(environment);

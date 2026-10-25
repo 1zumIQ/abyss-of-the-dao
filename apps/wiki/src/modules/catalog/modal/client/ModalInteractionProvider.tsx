@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import type { ShareLandingPayload } from '@/modules/catalog/sharing/ui';
+import type { ShareLandingPayload } from '@daoyuan/sharing/ui';
 import type {
   ModalCharacterSequenceEntry,
   ModalRouteResolver,

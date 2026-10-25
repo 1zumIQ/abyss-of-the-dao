@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./browser": "./src/browser/index.ts",
+    "./consumer-subject/config": "./src/consumer-subject/config.ts",
     "./contracts": "./src/contracts/index.ts",
     "./external-auth-host": "./src/external-auth-host/index.ts",
     "./server/dpop-consumer": "./src/server/dpop-consumer/index.ts",

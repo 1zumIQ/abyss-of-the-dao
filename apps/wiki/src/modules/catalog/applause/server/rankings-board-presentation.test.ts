@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ApplauseRankingsBoardData } from '@/modules/catalog/applause/application';
+import type { ApplauseRankingsBoardData } from '@daoyuan/applause/application';
 
 const getVersionDatasetMock = vi.hoisted(() => vi.fn());
 

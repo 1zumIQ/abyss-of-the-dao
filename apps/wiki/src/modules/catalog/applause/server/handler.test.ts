@@ -1,16 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createUpstashRedisStoreFromClient } from '@/platform/redis/server';
-import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/applause/domain';
+import { createWikiRedisStoreFromClient } from '@/platform/redis/server';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_ORIGIN_AGE_HEADER,
   APPLAUSE_SCHEMA_VERSION,
-} from '@daoyuan/content/applause/protocol';
-import type { ApplauseRankingSnapshotCache } from './ranking-cache';
-import { createApplauseRankingSnapshotService, type ApplauseRankingSnapshots } from './ranking-snapshots';
+} from '@daoyuan/applause/protocol';
+import type { ApplauseRankingSnapshotCache } from '@daoyuan/applause/server/ranking-cache';
+import { createApplauseRankingSnapshotService, type ApplauseRankingSnapshots } from '@daoyuan/applause/server/ranking-snapshots';
 import type { ApplauseRuntimeServices } from './runtime';
-import type { ApplauseRepository } from '../application/repository';
+import type { ApplauseRepository } from '@daoyuan/applause/application';
 import { applauseMethodNotAllowed, createApplauseHandlers, type ApplauseFailureLog } from './handler';
 
 const NOW = new Date('2026-07-10T12:00:00.000Z');
@@ -640,7 +640,7 @@ describe('applause API handlers', () => {
   it('deduplicates repeated service failures without suppressing responses', async () => {
     const logs: ApplauseFailureLog[] = [];
     let nowMono = 0;
-    const redis = createUpstashRedisStoreFromClient({
+    const redis = createWikiRedisStoreFromClient({
       hmget: async () => { throw new Error('Upstash HMGET failed'); },
     } as never);
     const handlers = createApplauseHandlers({

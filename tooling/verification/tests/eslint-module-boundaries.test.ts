@@ -23,7 +23,7 @@ const vitestModuleLoaderMethods = [
 const vitestDeepImportFixtures = vitestModuleLoaderMethods.map((method) => ({
   name: `Vitest ${method} loader deep import`,
   file: `tooling/verification/tests/fixtures/deep-${method}.test.ts`,
-  code: `import { vi } from 'vitest';\nvi.${method}('@daoyuan/content/applause/domain/character-registry.json');\n`,
+  code: `import { vi } from 'vitest';\nvi.${method}('@daoyuan/content/character/registry/character-registry.json');\n`,
 }));
 
 const fixtures: LintFixture[] = [
@@ -39,18 +39,23 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'production Proxy import',
-    file: 'apps/wiki/src/modules/catalog/applause/client/display.ts',
+    file: 'apps/wiki/src/modules/catalog/applause/server/handler.ts',
     code: "import { proxy } from '@/proxy';\nvoid proxy;\n",
   },
   {
     name: 'external test deep import',
     file: 'tooling/verification/tests/fixtures/external-consumer.test.ts',
-    code: "import registry from '@daoyuan/content/applause/domain/character-registry.json';\nvoid registry;\n",
+    code: "import registry from '@daoyuan/content/character/registry/character-registry.json';\nvoid registry;\n",
   },
   {
     name: 'external test private import',
-    file: 'tooling/verification/tests/fixtures/external-private.test.ts',
-    code: "import { quotaScript } from '@/modules/catalog/applause/server/redis/scripts/quota';\nvoid quotaScript;\n",
+    file: 'packages/applause/src/client/fixture.test.ts',
+    code: "import { APPLAUSE_QUOTA_SCRIPT } from '../server/redis/scripts/quota';\nvoid APPLAUSE_QUOTA_SCRIPT;\n",
+  },
+  {
+    name: 'contained private area from the owning area test',
+    file: 'packages/applause/src/server/redis/fixture.test.ts',
+    code: "import { APPLAUSE_QUOTA_SCRIPT } from './scripts/quota';\nvoid APPLAUSE_QUOTA_SCRIPT;\n",
   },
   {
     name: 'external test app import',
@@ -59,14 +64,14 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'production deep import',
-    file: 'apps/wiki/src/modules/catalog/applause/client/display.ts',
-    code: "import registry from '@daoyuan/content/applause/domain/character-registry.json';\nvoid registry;\n",
+    file: 'apps/wiki/src/modules/catalog/applause/server/handler.ts',
+    code: "import registry from '@daoyuan/content/character/registry/character-registry.json';\nvoid registry;\n",
   },
   ...vitestDeepImportFixtures,
   ...[
-    ['require', "require('@daoyuan/content/applause/domain/character-registry.json');"],
-    ['require.resolve', "require.resolve('@daoyuan/content/applause/domain/character-registry.json');"],
-    ['dynamic import', "import('@daoyuan/content/applause/domain/character-registry.json');"],
+    ['require', "require('@daoyuan/content/character/registry/character-registry.json');"],
+    ['require.resolve', "require.resolve('@daoyuan/content/character/registry/character-registry.json');"],
+    ['dynamic import', "import('@daoyuan/content/character/registry/character-registry.json');"],
   ].map(([name, code]) => ({
     name: `${name} deep import`,
     file: 'tooling/verification/tests/fixtures/deep-loader.test.ts',
@@ -75,17 +80,17 @@ const fixtures: LintFixture[] = [
   {
     name: 'exact public entry from an external test',
     file: 'tooling/verification/tests/fixtures/public-consumer.test.ts',
-    code: "import { getBeijingPeriods } from '@daoyuan/content/applause/domain';\nvoid getBeijingPeriods;\n",
+    code: "import { getBeijingPeriods } from '@daoyuan/applause/domain';\nvoid getBeijingPeriods;\n",
   },
   {
     name: 'same-module implementation from a colocated test',
-    file: 'packages/content/src/applause/domain/fixture.test.ts',
+    file: 'packages/applause/src/domain/fixture.test.ts',
     code: "import { getBeijingPeriods } from './periods';\nvoid getBeijingPeriods;\n",
   },
   {
     name: 'app composition from an app integration test',
     file: 'apps/wiki/src/app/testing/integration/fixture.test.ts',
-    code: "import { AuthClientComposition } from '@/app/composition/AuthClientComposition';\nimport { getBeijingPeriods } from '@daoyuan/content/applause/domain';\nvoid AuthClientComposition;\nvoid getBeijingPeriods;\n",
+    code: "import { AuthClientComposition } from '@/app/composition/AuthClientComposition';\nimport { getBeijingPeriods } from '@daoyuan/applause/domain';\nvoid AuthClientComposition;\nvoid getBeijingPeriods;\n",
   },
   {
     name: 'same-package unregistered build internals',
@@ -105,17 +110,17 @@ const fixtures: LintFixture[] = [
   {
     name: 'exact public entry from e2e',
     file: 'e2e/applause-quota.spec.ts',
-    code: "import { getBeijingPeriods } from '@daoyuan/content/applause/domain';\nvoid getBeijingPeriods;\n",
+    code: "import { getBeijingPeriods } from '@daoyuan/applause/domain';\nvoid getBeijingPeriods;\n",
   },
   {
     name: 'exact public entry from app-owned e2e',
     file: 'apps/wiki/e2e/public-consumer.spec.ts',
-    code: "import { getBeijingPeriods } from '@daoyuan/content/applause/domain';\nvoid getBeijingPeriods;\n",
+    code: "import { getBeijingPeriods } from '@daoyuan/applause/domain';\nvoid getBeijingPeriods;\n",
   },
   {
     name: 'exact public entry from a Vitest loader',
     file: 'tooling/verification/tests/fixtures/public-mock.test.ts',
-    code: "import { vi } from 'vitest';\nvi.mock('@daoyuan/content/applause/domain');\n",
+    code: "import { vi } from 'vitest';\nvi.mock('@daoyuan/applause/domain');\n",
   },
   {
     name: 'design-system entry new to a Workshop UI module',

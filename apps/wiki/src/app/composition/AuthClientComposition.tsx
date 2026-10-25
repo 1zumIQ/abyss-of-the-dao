@@ -5,7 +5,7 @@ import { publicPathname } from '@daoyuan/i18n/routing';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { chromeMessages } from './chrome-messages';
 
-import { DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
+import { DialogContent, DialogTitle, Dialog } from '@daoyuan/ui/dialog';
 import dynamic from 'next/dynamic';
 import {
   useCallback,
@@ -32,10 +32,10 @@ import {
   APPLAUSE_AUTH_REQUIRED_EVENT,
   APPLAUSE_SURFACE_DISMISS_EVENT,
   type ApplauseAuthRequiredDetail,
-} from '@/modules/catalog/applause/client/auth-events';
-import { useApplauseStore } from '@/modules/catalog/applause/client/ApplauseProvider';
-import type { ApplauseAuthorizationBinding } from '@/modules/catalog/applause/client/client-store-contract';
-import { Dialog } from '@daoyuan/ui/dialog';
+} from '@daoyuan/applause/client/auth-events';
+import { useApplauseStore } from '@daoyuan/applause/client/provider';
+import { ApplauseAuthorizationProvider } from '@daoyuan/applause/client/ui-dependencies';
+import type { ApplauseAuthorizationBinding } from '@daoyuan/applause/client/store-contract';
 import { useToast } from '@daoyuan/ui/toast';
 import { WikiNotificationProvider } from './WikiNotificationProvider';
 
@@ -114,6 +114,14 @@ function ApplauseSessionBridge() {
   return null;
 }
 
+function ApplauseAuthorizationBridge({ children }: { children: ReactNode }) {
+  return (
+    <ApplauseAuthorizationProvider value={useAuth()}>
+      {children}
+    </ApplauseAuthorizationProvider>
+  );
+}
+
 function CatalogAuthDialogs({ isEmbed, settings, prompt }: AuthDialogsRenderProps) {
   const t = useTranslations(chromeMessages);
   const [settingsActivated, setSettingsActivated] = useState(false);
@@ -162,7 +170,9 @@ export function AuthClientComposition({ children }: { children: ReactNode }) {
     >
       <ApplauseSessionBridge />
       <ApplauseAuthRequiredBridge />
-      <WikiNotificationProvider>{children}</WikiNotificationProvider>
+      <ApplauseAuthorizationBridge>
+        <WikiNotificationProvider>{children}</WikiNotificationProvider>
+      </ApplauseAuthorizationBridge>
     </AuthProvider>
   );
 }

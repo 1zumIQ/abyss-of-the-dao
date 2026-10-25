@@ -15,11 +15,11 @@ import { Image as ImageIcon } from 'lucide-react';
 import { useEffect } from 'react';
 
 import type { AuthSettingsDialogRenderProps } from '@/modules/auth/client/AuthProvider';
-import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client/ApplauseCoreBoundary';
+import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
 import {
   useApplauseQuota,
   useApplauseStore,
-} from '@/modules/catalog/applause/client/ApplauseProvider';
+} from '@daoyuan/applause/client/provider';
 import {
   ImageSettingsSection,
   useImageSettingsSectionMetadata,

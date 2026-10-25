@@ -1,5 +1,5 @@
 'use client';
-import { messages } from '../messages';
+import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import type { Route } from 'next';

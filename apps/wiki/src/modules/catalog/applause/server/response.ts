@@ -20,8 +20,8 @@ import {
   type EncodedApplauseRankingResponse,
   type EncodedApplauseWeeklyResponse,
   type EncodedApplauseErrorResponse,
-} from '@daoyuan/content/applause/protocol';
-import type { ApplauseQuotaSnapshot } from '@/modules/catalog/applause/application';
+} from '@daoyuan/applause/protocol';
+import type { ApplauseQuotaSnapshot } from '@daoyuan/applause/application';
 import {
   createWikiProviderCacheHeaders,
 } from '#wiki/provider/cache-headers';

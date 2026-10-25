@@ -3,7 +3,7 @@
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ApplauseRankingsBoardData } from '@/modules/catalog/applause/application';
+import type { ApplauseRankingsBoardData } from '@daoyuan/applause/application';
 
 const tryResolveRankingsBoardMock = vi.hoisted(() => vi.fn());
 const tryResolveBoardPresentationMock = vi.hoisted(() => vi.fn());

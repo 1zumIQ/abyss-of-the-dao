@@ -18,8 +18,10 @@ import {
   createMarkdownDetailResponse,
   renderCharacterMarkdown,
   renderLoreMarkdown,
-} from './agent-markdown';
-import { absoluteAgentUrl, characterMarkdownPath, loreMarkdownPath } from './agent-markdown-paths';
+} from '@daoyuan/publishing/markdown';
+import { absoluteAgentUrl } from './agent-markdown-paths';
+import { characterMarkdownPath, loreMarkdownPath } from '@daoyuan/publishing/paths';
+import { resolveMetadataBaseUrl } from './site-url';
 
 export type CharacterMarkdownParams = {
   version: string;
@@ -70,6 +72,7 @@ export async function handleCharacterMarkdownRoute(
   ]);
   const markdown = await renderCharacterMarkdown({
     ...resolution,
+    siteUrl: resolveMetadataBaseUrl(),
     version,
     charactersForNavigation,
     loreEntriesForLinks: loreData.entries,
@@ -102,6 +105,7 @@ export async function handleLoreMarkdownRoute(
   }
 
   const markdown = await renderLoreMarkdown({
+    siteUrl: resolveMetadataBaseUrl(),
     version,
     entry: loreData.entry,
     characterLinks: characterNavigation.map(({ name, aliases }) => ({ name, aliases })),

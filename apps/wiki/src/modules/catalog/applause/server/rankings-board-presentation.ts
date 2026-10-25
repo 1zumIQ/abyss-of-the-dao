@@ -9,8 +9,10 @@ import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning/policy';
 
 import type {
   ApplauseRankingsBoardData,
+} from '@daoyuan/applause/application';
+import type {
   RankingsBoardPresentation,
-} from '@/modules/catalog/applause/application';
+} from '@/modules/catalog/applause/rankings-presentation';
 import {
   toWikiPortraitSource,
 } from '@/modules/catalog/character/contracts';

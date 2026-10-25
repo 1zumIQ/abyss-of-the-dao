@@ -20,7 +20,7 @@ import type { ManagedImage } from '@daoyuan/content/images';
 import {
   APPLAUSE_CHARACTERS,
   applauseCharacterRegistryCodec,
-} from '@daoyuan/content/applause/domain';
+} from '@daoyuan/content/character/registry';
 import type { FortuneData } from '@daoyuan/content/fortune/domain';
 import type { LoreData } from '@daoyuan/content/lore/domain';
 import { buildSearchText } from '@daoyuan/content/search';

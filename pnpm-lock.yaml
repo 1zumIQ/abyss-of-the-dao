@@ -614,6 +614,9 @@ importers:
 
   apps/scripts:
     dependencies:
+      '@daoyuan/applause':
+        specifier: workspace:*
+        version: link:../../packages/applause
       '@daoyuan/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -635,9 +638,6 @@ importers:
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../../packages/domain
-      '@daoyuan/i18n':
-        specifier: workspace:*
-        version: link:../../packages/i18n
       '@daoyuan/monitoring':
         specifier: workspace:*
         version: link:../../packages/monitoring
@@ -747,6 +747,9 @@ importers:
       '@cloudflare/actors':
         specifier: 'catalog:'
         version: 0.0.1-beta.6
+      '@daoyuan/applause':
+        specifier: workspace:*
+        version: link:../../packages/applause
       '@daoyuan/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -768,12 +771,21 @@ importers:
       '@daoyuan/notifications':
         specifier: workspace:*
         version: link:../../packages/notifications
+      '@daoyuan/publishing':
+        specifier: workspace:*
+        version: link:../../packages/publishing
+      '@daoyuan/redis':
+        specifier: workspace:*
+        version: link:../../packages/redis
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../../packages/schema
       '@daoyuan/search':
         specifier: workspace:*
         version: link:../../packages/search
+      '@daoyuan/sharing':
+        specifier: workspace:*
+        version: link:../../packages/sharing
       '@daoyuan/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -834,12 +846,6 @@ importers:
       react-server-dom-webpack:
         specifier: 'catalog:'
         version: 19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23))
-      remark-parse:
-        specifier: 'catalog:'
-        version: 11.0.0
-      remark-stringify:
-        specifier: 'catalog:'
-        version: 11.0.0
       server-only:
         specifier: 'catalog:'
         version: 0.0.1
@@ -852,12 +858,6 @@ importers:
       tw-animate-css:
         specifier: 'catalog:'
         version: 1.4.0
-      unified:
-        specifier: 'catalog:'
-        version: 11.0.5
-      unist-util-visit:
-        specifier: 'catalog:'
-        version: 5.1.0
       yaml:
         specifier: 'catalog:'
         version: 2.9.1
@@ -895,9 +895,6 @@ importers:
       '@testing-library/user-event':
         specifier: 'catalog:'
         version: 14.6.1(@testing-library/dom@10.4.1)
-      '@types/mdast':
-        specifier: 'catalog:'
-        version: 4.0.4
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.20
@@ -1289,6 +1286,9 @@ importers:
 
   e2e:
     devDependencies:
+      '@daoyuan/applause':
+        specifier: workspace:*
+        version: link:../packages/applause
       '@daoyuan/auth':
         specifier: workspace:*
         version: link:../packages/auth
@@ -1304,6 +1304,9 @@ importers:
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../packages/i18n
+      '@daoyuan/sharing':
+        specifier: workspace:*
+        version: link:../packages/sharing
       '@daoyuan/ui':
         specifier: workspace:*
         version: link:../packages/ui
@@ -1355,6 +1358,88 @@ importers:
       vinext:
         specifier: 'catalog:'
         version: 1.3.0(patch_hash=2dc1783b8a35058ed9cc59e148773f29d79e8d3c7dfc2a3391c87b0ea273aea8)(@types/node@22.19.20)(@vitejs/plugin-react@6.0.3(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)(postcss@8.5.23)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/applause:
+    dependencies:
+      '@daoyuan/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
+      '@daoyuan/i18n':
+        specifier: workspace:*
+        version: link:../i18n
+      '@daoyuan/redis':
+        specifier: workspace:*
+        version: link:../redis
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@daoyuan/ui':
+        specifier: workspace:*
+        version: link:../ui
+      lucide-react:
+        specifier: 'catalog:'
+        version: 0.492.0(react@19.3.1)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+    devDependencies:
+      '@daoyuan/cli':
+        specifier: workspace:*
+        version: link:../../tooling/cli
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@testing-library/jest-dom':
+        specifier: 'catalog:'
+        version: 6.9.1
+      '@testing-library/react':
+        specifier: 'catalog:'
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.2.17
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.2.3(@types/react@19.2.17)
+      '@upstash/redis':
+        specifier: 'catalog:'
+        version: 1.38.0
+      '@vitejs/plugin-react':
+        specifier: 'catalog:'
+        version: 6.0.3(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      jsdom:
+        specifier: 'catalog:'
+        version: 29.1.1(@noble/hashes@2.4.0)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      tsx:
+        specifier: 'catalog:'
+        version: 4.22.4
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
   packages/auth:
     dependencies:
@@ -1988,6 +2073,86 @@ importers:
         specifier: 'catalog:'
         version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
+  packages/publishing:
+    dependencies:
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
+      '@daoyuan/data':
+        specifier: workspace:*
+        version: link:../data
+      remark-parse:
+        specifier: 'catalog:'
+        version: 11.0.0
+      remark-stringify:
+        specifier: 'catalog:'
+        version: 11.0.0
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
+      unified:
+        specifier: 'catalog:'
+        version: 11.0.5
+      unist-util-visit:
+        specifier: 'catalog:'
+        version: 5.1.0
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/mdast':
+        specifier: 'catalog:'
+        version: 4.0.4
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/redis:
+    dependencies:
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../monitoring
+      '@upstash/redis':
+        specifier: 'catalog:'
+        version: 1.38.0
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+
   packages/rule-engine:
     dependencies:
       zod:
@@ -2102,6 +2267,82 @@ importers:
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/sharing:
+    dependencies:
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
+      '@daoyuan/i18n':
+        specifier: workspace:*
+        version: link:../i18n
+      '@daoyuan/redis':
+        specifier: workspace:*
+        version: link:../redis
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../schema
+      lucide-react:
+        specifier: 'catalog:'
+        version: 0.492.0(react@19.3.1)
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@daoyuan/ui':
+        specifier: workspace:*
+        version: link:../ui
+      '@testing-library/jest-dom':
+        specifier: 'catalog:'
+        version: 6.9.1
+      '@testing-library/react':
+        specifier: 'catalog:'
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@testing-library/user-event':
+        specifier: 'catalog:'
+        version: 14.6.1(@testing-library/dom@10.4.1)
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.2.17
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.2.3(@types/react@19.2.17)
+      '@upstash/redis':
+        specifier: 'catalog:'
+        version: 1.38.0
+      '@vitejs/plugin-react':
+        specifier: 'catalog:'
+        version: 6.0.3(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      jsdom:
+        specifier: 'catalog:'
+        version: 29.1.1(@noble/hashes@2.4.0)
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929

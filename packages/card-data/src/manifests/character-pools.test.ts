@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { WORKSHOP_CHARACTER_POOL_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import fs from 'node:fs';
-import { APPLAUSE_CHARACTERS } from '@daoyuan/content/applause/domain/registry';
+import { APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import { decodeSourceBookEntries } from '@daoyuan/data/source-json';
 

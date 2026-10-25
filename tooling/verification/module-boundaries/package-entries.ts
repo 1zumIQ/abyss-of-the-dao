@@ -56,6 +56,23 @@ const dataKinds: Record<string, ModuleRuntimeKind> = {
   './version-definitions': 'build',
 };
 
+const applauseKind = (key: string): ModuleRuntimeKind => {
+  // Redis script constants feed the Lua source generator.
+  if (key === './build') return 'build';
+  if (key.startsWith('./server/')) return 'server';
+  if (key === './widget') return 'widget';
+  return key.startsWith('./client/') || key.startsWith('./ui') ? 'client' : 'browser-safe';
+};
+
+/** Client-store implementations that App tests drive directly; they are test-support entries. */
+const applauseTestSupportKeys = new Set(['./client/inert-store', './client/store']);
+
+// Share storage, link creation and OG rendering are server capabilities.
+const sharingKind = (key: string): ModuleRuntimeKind => {
+  if (key === './server' || key === './og') return 'server';
+  return key.startsWith('./client') || key.startsWith('./ui') ? 'client' : 'browser-safe';
+};
+
 const cardDataKinds: Record<string, ModuleRuntimeKind> = {
   './opening/build': 'build',
 };
@@ -117,6 +134,46 @@ const sources: ExportSource[] = [
     idPrefix: 'card-data',
     importPrefix: '@daoyuan/card-data',
     runtimeKind: (key) => cardDataKinds[key] ?? 'browser-safe',
+    grouping: 'file',
+  },
+  {
+    name: 'applause',
+    packageJsonPath: 'packages/applause/package.json',
+    idPrefix: 'applause',
+    importPrefix: '@daoyuan/applause',
+    runtimeKind: applauseKind,
+    toId: capabilityDirectoryId('applause'),
+    skip: (key) => applauseTestSupportKeys.has(key),
+    grouping: 'directory',
+  },
+  {
+    name: 'redis',
+    packageJsonPath: 'packages/redis/package.json',
+    idPrefix: 'redis',
+    importPrefix: '@daoyuan/redis',
+    // Provider clients are server capabilities; configuration parsing and Lua rendering are pure.
+    runtimeKind: (key) => key === './server' ? 'server' : 'browser-safe',
+    // The provider contract harness is a test-support entry.
+    skip: (key) => key === './testing',
+    grouping: 'file',
+  },
+  {
+    name: 'sharing',
+    packageJsonPath: 'packages/sharing/package.json',
+    idPrefix: 'sharing',
+    importPrefix: '@daoyuan/sharing',
+    runtimeKind: sharingKind,
+    toId: capabilityDirectoryId('sharing'),
+    grouping: 'directory',
+  },
+  {
+    name: 'publishing',
+    packageJsonPath: 'packages/publishing/package.json',
+    idPrefix: 'publishing',
+    importPrefix: '@daoyuan/publishing',
+    // Markdown representations read Data indexes on the server; paths and
+    // content negotiation also run in the request proxy.
+    runtimeKind: (key) => key === './markdown' ? 'server' : 'browser-safe',
     grouping: 'file',
   },
   ...['tavern-runtime', 'terms-widget', 'character-creator'].map((name): ExportSource => ({

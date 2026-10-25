@@ -5,7 +5,7 @@ import {
   createVercelRuntimeRankingCache,
   type ApplauseEnvironment,
   type ApplauseRankingSnapshotCache,
-} from '@/modules/catalog/applause/server/ranking-cache';
+} from '@daoyuan/applause/server/ranking-cache';
 
 export function createWikiProviderRankingCache(options: {
   environment: ApplauseEnvironment;

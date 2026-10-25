@@ -4,7 +4,7 @@ import {
   parseAuthOriginRuntimeConfigSchema,
   parseAuthSessionRuntimeConfigSchema,
 } from '@daoyuan/auth/session/config';
-import { parseApplauseRuntimeConfigSchema } from '@daoyuan/content/applause/protocol';
+import { parseConsumerSubjectRuntimeConfigSchema } from '@daoyuan/auth/consumer-subject/config';
 import { sql } from 'drizzle-orm';
 
 import {
@@ -75,7 +75,7 @@ function resolveWorkshopDownloadReadinessConfiguration(
 ): WorkshopDownloadReadinessConfiguration {
   const session = parseAuthSessionRuntimeConfigSchema(environment).config;
   const origin = parseAuthOriginRuntimeConfigSchema(environment).config;
-  const subject = parseApplauseRuntimeConfigSchema(environment).config;
+  const subject = parseConsumerSubjectRuntimeConfigSchema(environment).config;
   const blob = resolveWorkshopBlobProviderConfig(environment);
   const redis = readArtifactRedisConfig(environment);
   if (

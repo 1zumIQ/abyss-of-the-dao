@@ -30,6 +30,8 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/data` | Game inputs, base-card source exports, content generators, committed generated data and server loaders |
 | `packages/card-data` | CardManifest data, character pools and opening data derived from the base-card exports |
 | `packages/tavern-runtime`, `packages/terms-widget`, `packages/character-creator` | Tavern host runtime, Term Widget and Vue character creator; Scripts binds and delivers them |
+| `packages/applause`, `packages/sharing`, `packages/publishing` | Applause, share links and OG images, and Markdown/agent publishing; Wiki composes them |
+| `packages/redis` | Redis REST configuration, Upstash clients, command contracts, Lua rendering and deadlines |
 | `packages/ui`, `packages/config` | Shared design tokens, UI primitives and engineering configuration; see the [design system](./docs/architecture/design-system.md) |
 | `packages/i18n` | Shared English/Chinese locale and message primitives |
 | `tooling/*` | Non-deployed verification, local development and operator tools |
@@ -40,7 +42,7 @@ Important data paths:
   [card provenance and maintenance](./packages/data/data/cards/README.md).
 - Wiki series: `packages/data/data/catalog/versions/<version>/{term-summaries.json,images.json,cover.png}`.
 - Shared catalog inputs: `packages/data/data/catalog/{character-overrides.json,extraction-settings.json,image-assets.json}`.
-- Permanent applause identity: `packages/content/src/applause/domain/character-registry.json`.
+- Permanent applause identity: `packages/content/src/character/registry/character-registry.json`.
 - Runtime generated catalog: `packages/data/generated/catalog/<version>`.
 - Public registry: `packages/data/generated/public/applause-character-registry.json`.
 - Ignored Scripts assets: `apps/scripts/public/scripts/<channel>/latest`.

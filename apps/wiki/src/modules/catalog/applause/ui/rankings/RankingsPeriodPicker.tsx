@@ -1,6 +1,6 @@
 'use client';
 
-import { messages } from '../messages';
+import { messages } from './messages';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import type { Locale } from '@daoyuan/i18n/core';
 
@@ -9,13 +9,13 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 
-import { getApplausePeriodEndMs, getBeijingPeriods } from '@daoyuan/content/applause/domain/periods';
+import { getApplausePeriodEndMs, getBeijingPeriods } from '@daoyuan/applause/domain/periods';
 import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
 
 import type {
   ApplauseBoardPeriodArchive,
   ApplauseBoardPeriodKind,
-} from '@/modules/catalog/applause/application';
+} from '@daoyuan/applause/application';
 
 import { usePeriodLabels } from './usePeriodLabels';
 

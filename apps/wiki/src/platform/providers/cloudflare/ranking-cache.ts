@@ -3,7 +3,7 @@ import 'server-only';
 import type {
   ApplauseEnvironment,
   ApplauseRankingSnapshotCache,
-} from '@/modules/catalog/applause/server/ranking-cache';
+} from '@daoyuan/applause/server/ranking-cache';
 
 // Redis is the applause data source, not a cache layer, and Cloudflare has no
 // Runtime Cache equivalent: caching is intentionally disabled on this provider

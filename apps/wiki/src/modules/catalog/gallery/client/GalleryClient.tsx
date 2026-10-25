@@ -83,8 +83,8 @@ import {
 import {
   useApplauseStore,
   useApplauseWeeklyConsumer,
-} from '@/modules/catalog/applause/client/ApplauseProvider';
-import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client/ApplauseCoreBoundary';
+} from '@daoyuan/applause/client/provider';
+import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
 import { useGalleryClient } from './gallery-client-context';
 import { getCatalogSearchProgress } from '@/modules/catalog/search/client/use-catalog-search';
 
