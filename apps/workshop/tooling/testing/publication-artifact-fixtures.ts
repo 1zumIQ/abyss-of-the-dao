@@ -7,8 +7,10 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+} from '@daoyuan/domain/dymod/build-profile';
+import {
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/content-compiler-profile';
 import {
   createDymodTestBuild,
   dymodTestEntryId,

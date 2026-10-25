@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { dymodPublicKeyRegistryCodec } from '@/modules/dymod/domain';
+import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
 
 import {
   assertDymodPublicKeyRegistryCoversPublishedKeys,

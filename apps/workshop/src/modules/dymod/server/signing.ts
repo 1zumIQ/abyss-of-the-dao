@@ -23,7 +23,7 @@ import {
   type DymodManifestWire,
   type DymodManifestV1,
   type DymodManifestV2,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/manifest-wire';
 
 import type {
   DymodActiveSigningKey,

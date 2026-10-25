@@ -24,12 +24,14 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 import {
   buildRegistryCurrentBlobPathname,
-  isCanonicalWorkshopPrivateObjectUrl,
   readWorkshopBlobWithinLimit,
   type ServerOwnedBlobPathname,
   type WorkshopBlobRead,
   type WorkshopRegistryReadinessBlobPort,
 } from '@/platform/blob';
+import {
+  isCanonicalWorkshopPrivateObjectUrl,
+} from '@daoyuan/domain/assets/object-url';
 import {
   createWorkshopRegistryReadinessBlobPort,
   resolveWorkshopBlobProviderConfig,

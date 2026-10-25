@@ -23,8 +23,10 @@ import {
 } from '@/modules/dymod/server';
 import {
   dymodManifestCodec,
+} from '@daoyuan/domain/dymod/manifest-codec';
+import {
   type DymodManifestWire,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/manifest-wire';
 import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV1,

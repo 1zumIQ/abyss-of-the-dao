@@ -14,7 +14,7 @@ import {
 } from '@daoyuan/domain/dymod/package-tags';
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-} from '@/modules/dymod/domain/artifact-media';
+} from '@daoyuan/domain/dymod/media-types';
 import {
   projectRegistryWithdrawnPackageV1,
   registryAvailablePackageReleaseSchemaV2,

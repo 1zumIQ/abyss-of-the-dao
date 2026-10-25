@@ -30,10 +30,12 @@ import {
 } from '@daoyuan/domain/dymod/package-tags';
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+} from '@daoyuan/domain/dymod/media-types';
+import {
   DYMOD_MAX_ARTIFACT_BYTES,
   DYMOD_MAX_ARCHIVE_ENTRIES,
   DYMOD_MAX_README_BYTES,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/build-profile';
 import {
   cardComponentIdSchemaV1,
   dependencyDeclarationSchemaV1,

@@ -9,7 +9,7 @@ import {
   refineNormalizedImageBlobId,
 } from '@daoyuan/domain/assets';
 import { assetIdSchema, sha256Schema } from '@daoyuan/domain/mod-content';
-import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
+import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,

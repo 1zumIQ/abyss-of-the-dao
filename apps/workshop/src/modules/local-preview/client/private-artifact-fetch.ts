@@ -17,8 +17,10 @@ import {
 
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+} from '@daoyuan/domain/dymod/media-types';
+import {
   DYMOD_MAX_ARTIFACT_BYTES,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/build-profile';
 import {
   artifactDownloadCapabilityResponseCodec,
 } from '@daoyuan/domain/registry/artifact-download';

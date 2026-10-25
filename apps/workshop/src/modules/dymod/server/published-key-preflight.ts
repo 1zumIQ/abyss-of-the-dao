@@ -4,8 +4,10 @@ import { z } from 'zod';
 
 import {
   dymodKeyIdSchema,
+} from '@daoyuan/domain/dymod/manifest-wire';
+import {
   type DymodTrustDomain,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/key-registry';
 
 import type { DymodPublicKeyRegistryEnvelope } from './public-key-registry';
 

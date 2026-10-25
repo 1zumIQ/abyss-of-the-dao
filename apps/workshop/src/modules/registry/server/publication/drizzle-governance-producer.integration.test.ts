@@ -7,7 +7,7 @@ import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/media-types';
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
 import {
   withReplicaFixtureWrites,

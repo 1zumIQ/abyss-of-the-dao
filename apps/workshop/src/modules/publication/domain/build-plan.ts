@@ -10,13 +10,17 @@ import {
 } from '@daoyuan/domain/mod-content';
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+  dymodArchiveBuildProfileSchemaV1,
+} from '@daoyuan/domain/dymod/build-profile';
+import {
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
   DYMOD_CONTENT_COMPILER_PROFILE_V2,
   dymodContentCompilerProfileSchema,
-  dymodArchiveBuildProfileSchemaV1,
   dymodContentCompilerProfileSchemaV1,
+} from '@daoyuan/domain/dymod/content-compiler-profile';
+import {
   dymodTrustDomainSchema,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/key-registry';
 import {
   trustedCatalogSnapshotEnvelopeSchemaV1,
 } from '@daoyuan/domain/resolution/contracts';

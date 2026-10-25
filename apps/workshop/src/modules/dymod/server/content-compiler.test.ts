@@ -14,7 +14,7 @@ import {
 import {
   DYMOD_CONTENT_COMPILER_PROFILE_V2,
   type DymodContentCompilerProfileV1,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/content-compiler-profile';
 import {
   submissionContentDataSchemaV1,
   type SubmissionContentDataV1,

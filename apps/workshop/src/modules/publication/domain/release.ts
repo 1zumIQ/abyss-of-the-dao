@@ -22,10 +22,12 @@ import {
 } from '@daoyuan/domain/mod-content';
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+} from '@daoyuan/domain/dymod/media-types';
+import {
   DYMOD_MAX_ARTIFACT_BYTES,
   DYMOD_MAX_ARCHIVE_ENTRIES,
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/build-profile';
 import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 import {
   packageReleaseAuthoringSnapshotEnvelopeSchemaV1,

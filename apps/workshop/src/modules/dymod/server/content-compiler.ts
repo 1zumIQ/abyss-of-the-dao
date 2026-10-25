@@ -26,20 +26,24 @@ import {
 } from '@daoyuan/domain/resource-references';
 import {
   DYMOD_CONTENT_COMPILER_PROFILE_V2,
+  dymodContentCompilerProfileSchema,
+  type DymodContentCompilerProfile,
+  type DymodContentCompilerProfileV2,
+} from '@daoyuan/domain/dymod/content-compiler-profile';
+import {
   DYMOD_MAX_ARCHIVE_ENTRIES,
   DYMOD_MAX_CSS_FILE_BYTES,
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
   DYMOD_MAX_PAYLOAD_FILE_BYTES,
   DYMOD_MAX_README_BYTES,
-  dymodContentCompilerProfileSchema,
+} from '@daoyuan/domain/dymod/build-profile';
+import {
   dymodManifestPayloadSourceSchemaV1,
   dymodManifestPayloadSourceSchemaV2,
   manifestPayloadSchemaV1,
   manifestPayloadSchemaV2,
-  type DymodContentCompilerProfile,
-  type DymodContentCompilerProfileV2,
   type DymodEntryDocumentV1,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/manifest-wire';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
 import {
   submissionContentDataSchemaV1,

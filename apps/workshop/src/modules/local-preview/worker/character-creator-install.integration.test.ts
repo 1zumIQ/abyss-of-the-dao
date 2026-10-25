@@ -11,7 +11,7 @@ import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-w
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { regexEntrySchemaV1 } from '@daoyuan/domain/mod-content';
-import { DYMOD_MAX_ARTIFACT_BYTES, DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@/modules/dymod/domain';
+import { DYMOD_MAX_ARTIFACT_BYTES, DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@daoyuan/domain/dymod/build-profile';
 import { buildDymodArchive, compileDymodContent, readDymodArchive } from '@/modules/dymod/server';
 import { createLocalPreviewResolverV1 } from '@daoyuan/previewer/domain/resolver/adapter';
 import { createJsonLocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resolver/kernel';

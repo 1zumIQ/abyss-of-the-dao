@@ -2,6 +2,8 @@ import 'server-only';
 
 import {
   workshopPublicDownloadUrl,
+} from '@daoyuan/domain/assets/object-url';
+import {
   type ServerOwnedBlobPathname,
   type WorkshopBlobAccess,
   type WorkshopBlobMetadata,
