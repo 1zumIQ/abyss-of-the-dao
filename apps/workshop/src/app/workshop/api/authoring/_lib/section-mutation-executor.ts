@@ -12,7 +12,7 @@ import {
 } from '@/modules/identity/server/request-actor';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { z } from 'zod';
 
 import {

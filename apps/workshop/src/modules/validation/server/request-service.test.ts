@@ -7,11 +7,11 @@ import {
   type SubmitDraftOutcomeV1,
   type ValidationRunReadModelV1,
 } from '@/modules/validation/domain';
-import type { SanitizedWorkshopFailure } from '@/platform/observability';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
-import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
-import { reportWorkshopServerFailure } from '@/platform/observability/server';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
+import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import { createWorkshopValidationRequestService } from './request-service';
 import type { WorkshopValidationRequestOperations } from './service';

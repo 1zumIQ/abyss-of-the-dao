@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { SanitizedWorkshopError } from '@/platform/observability';
+import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure';
 
 import type {
   WorkshopAuthoringAssetsReadModelV1,

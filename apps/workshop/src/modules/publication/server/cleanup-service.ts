@@ -2,7 +2,7 @@ import 'server-only';
 
 import pMapImport from 'p-map';
 import { z } from 'zod';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {

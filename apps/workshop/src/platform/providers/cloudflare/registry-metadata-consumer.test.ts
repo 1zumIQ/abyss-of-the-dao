@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   report: vi.fn(),
 }));
 
-vi.mock('@/platform/observability/server/reporter', () => ({
+vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
   reportWorkshopFailure: mocks.report,
 }));
 

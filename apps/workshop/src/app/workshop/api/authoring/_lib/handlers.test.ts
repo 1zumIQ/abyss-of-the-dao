@@ -4,9 +4,9 @@ import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopProfileMutation } from '@/modules/identity/server';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
-import type { SanitizedWorkshopFailure } from '@/platform/observability';
-import { reportWorkshopServerFailure } from '@/platform/observability/server';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import { createWorkshopAuthoringHttpHandlers } from './handlers';
 

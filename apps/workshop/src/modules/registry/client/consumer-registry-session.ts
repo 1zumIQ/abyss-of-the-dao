@@ -1,4 +1,4 @@
-import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
+import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
 import {
   consumerDirectoryPageCodec,

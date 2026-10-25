@@ -3,7 +3,7 @@ import type {
   WorkshopDatabaseExecutor,
 } from '@/platform/database/server';
 import * as workshopSchema from '@/platform/database/schema';
-import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
+import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import {
   workshopPackages,
   workshopProfileUsage,

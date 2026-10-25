@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { resolveWorkshopPublicSiteOrigin } from '@/platform/runtime-environment';
 import {
   evaluateWorkshopBrowserMutation,

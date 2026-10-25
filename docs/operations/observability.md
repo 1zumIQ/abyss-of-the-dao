@@ -258,9 +258,9 @@ dispatch acknowledgement, Queue ACK/retry or settlement behavior.
 Caught browser network and response-decoding errors use the existing consented
 reporters, including their transport Error or Zod validation issues. Expected
 HTTP access and domain rejections keep their response behavior. The lightweight
-Workshop emitter is `platform/observability/browser-reporter`; it imports no SDK
-and can be used by browser-safe Registry code. The client loader still owns lazy
-SDK initialization. HTTP adapters forward diagnostics without adding console
+Workshop emitter is `@daoyuan/workshop-observability/browser-reporter`; it imports
+no SDK and can be used by browser-safe Registry code. Workshop's
+`platform/observability/client` loader still owns lazy SDK initialization. HTTP adapters forward diagnostics without adding console
 output. A rejected Workshop data fetch keeps its original error and records the
 path without its query, milliseconds until rejection and whether `pagehide`
 fired while it was pending. Production download-count rejections matched

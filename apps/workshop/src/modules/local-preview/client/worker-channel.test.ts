@@ -3,8 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 
-import type { SanitizedWorkshopFailure } from '@/platform/observability';
-import { setWorkshopClientRemoteReporter } from '@/platform/observability/browser-reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 import {
   attachWorkshopPreviewWorker,
   type WorkshopPreviewWorkerHost,
@@ -19,7 +19,7 @@ import {
   WorkshopPreviewSession,
   type WorkshopPreviewWorkerLike,
 } from './session';
-import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
+import { reportCaughtWorkshopBrowserFailure } from '@daoyuan/workshop-observability/failure';
 
 type Listener = (event: Event) => void;
 

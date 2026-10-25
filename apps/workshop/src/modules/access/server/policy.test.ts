@@ -4,8 +4,8 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 
 import { createWorkshopAccessPolicy } from './policy';
-import { createSanitizedWorkshopFailure } from '@/platform/observability';
-import { installWorkshopFailureReporter } from '@/platform/observability/server';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server';
 
 const request = new Request('https://workshop.example/workshop', {
   headers: {

@@ -9,7 +9,7 @@ import {
 import {
   probeWorkshopRegistryReadiness,
 } from '@/modules/monitoring/server/registry-readiness';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

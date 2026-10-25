@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { formatWorkshopFailureDetails } from '@/platform/observability/support';
+import { formatWorkshopFailureDetails } from '@daoyuan/workshop-observability/support';
 import { getWorkshopAuthoringFailureDetails } from '../failures';
 
 import {

@@ -1,7 +1,7 @@
 'use client';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
-import { readWorkshopFailureId, WORKSHOP_FAILURE_ID_HEADER } from '@/platform/observability/support';
+import { readWorkshopFailureId, WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/workshop-observability/support';
 
 import {
   attachedNormalizedImageSchemaV1,

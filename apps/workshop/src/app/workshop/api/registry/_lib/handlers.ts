@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { z } from 'zod';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   hasNoQueryParameters,

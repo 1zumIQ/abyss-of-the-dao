@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
-import type { SanitizedWorkshopFailure } from '@/platform/observability';
-import { setWorkshopClientRemoteReporter } from '@/platform/observability/browser-reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import { setWorkshopClientRemoteReporter } from '@daoyuan/workshop-observability/browser-reporter';
 
 import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,

@@ -10,8 +10,8 @@ import {
 import {
   createSanitizedWorkshopFailure,
   type SanitizedWorkshopFailure,
-} from '@/platform/observability';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+} from '@daoyuan/workshop-observability/failure';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import { normalizeWorkshopImage } from './image-normalizer';
 import { verifyNormalizedPublicationImage } from './publication-image-verifier';

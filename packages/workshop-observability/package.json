@@ -1,0 +1,40 @@
+{
+  "name": "@daoyuan/workshop-observability",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./browser-reporter": "./src/failure/browser-reporter.ts",
+    "./failure": "./src/failure/index.ts",
+    "./route-failure-reporting": "./src/route-failure-reporting/index.ts",
+    "./server": "./src/server/index.ts",
+    "./server/failure-phase": "./src/server/failure-phase.ts",
+    "./server/reporter": "./src/server/reporter.ts",
+    "./support": "./src/failure/support.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@daoyuan/monitoring": "workspace:*",
+    "@daoyuan/ui": "workspace:*",
+    "@logtape/logtape": "catalog:",
+    "@logtape/sentry": "catalog:",
+    "@sentry/core": "catalog:",
+    "react": "catalog:",
+    "server-only": "catalog:",
+    "uuid": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "eslint": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

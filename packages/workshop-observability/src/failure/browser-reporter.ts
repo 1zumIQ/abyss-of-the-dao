@@ -12,7 +12,7 @@ import {
   WORKSHOP_FAILURE_SCHEMA_VERSION,
   type SanitizedWorkshopFailure,
   type WorkshopFailureContext,
-} from '@/platform/observability';
+} from './index';
 
 /**
  * Remote destinations installed only by the optional browser SDK bootstrap

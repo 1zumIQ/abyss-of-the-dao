@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopDatabase } from './client';
-import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
+import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import {
   createWorkshopDatabaseExecutor,
 } from './client';

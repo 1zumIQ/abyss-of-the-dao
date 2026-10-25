@@ -5,7 +5,7 @@ import { ZodError } from 'zod';
 import type {
   SanitizedWorkshopError,
   WorkshopFailureContext,
-} from '@/platform/observability';
+} from '@daoyuan/workshop-observability/failure';
 import {
   readFailureErrorChain,
   readFailurePhase,

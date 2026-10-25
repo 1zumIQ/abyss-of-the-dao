@@ -15,7 +15,7 @@ import { WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION } from '@daoyuan/publication/d
 import { projectWorkshopPublicationError } from '@/modules/publication/server/publication-error';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
-import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
+import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 
 const workshopPublicationTransportErrorCodeSchema = z.union([
   workshopApiTransportErrorCodeSchema,

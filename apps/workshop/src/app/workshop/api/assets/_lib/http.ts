@@ -42,7 +42,7 @@ import {
   sanitizedWorkshopErrorSchema,
   type SanitizedWorkshopError,
   type WorkshopHttpFailureOutcome,
-} from '@/platform/observability';
+} from '@daoyuan/workshop-observability/failure';
 
 const WORKSHOP_ASSET_HTTP_SCHEMA_VERSION = 1 as const;
 

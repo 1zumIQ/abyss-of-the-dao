@@ -27,7 +27,7 @@ import {
   registerWorkshopObservability,
   workshopCloudflareSentryOptions,
 } from '@/platform/providers/cloudflare/observability';
-import { reportWorkshopFailure } from '@/platform/observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 
 export type PublicationOperationResult =
   | Awaited<ReturnType<typeof buildPublicationArtifactOperation>>

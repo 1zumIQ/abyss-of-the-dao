@@ -36,7 +36,7 @@ vi.mock('@/platform/database/server/client', () => ({
   }),
 }));
 
-vi.mock('@/platform/observability/server/reporter', () => ({
+vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
   reportWorkshopFailure: mocks.report,
 }));
 

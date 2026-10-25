@@ -4,7 +4,7 @@ import { z } from 'zod';
 import {
   createSanitizedWorkshopFailure,
   type WorkshopFailureContext,
-} from '@/platform/observability';
+} from '@daoyuan/workshop-observability/failure';
 import { recordFailurePhase, runFailurePhase, runFailurePhaseSync, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { enrichWorkshopFailureContext, readWorkshopFailurePhase } from './failure-phase';
 

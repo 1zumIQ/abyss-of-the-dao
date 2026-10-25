@@ -9,7 +9,7 @@ import {
   workshopRegistryErrorCodeSchema,
 } from '@/modules/registry/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
+import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 
 const workshopRegistryTransportErrorCodeSchema = z.enum([
   'INVALID_REQUEST',

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { AuthoringDraftSliceIntegrityError } from '@/modules/content/server/draft-slice-storage';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
-import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
+import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 
 import { loadAuthoringDraftProjection, type LoadedAuthoringDraftContext } from './draft-read-context';
 

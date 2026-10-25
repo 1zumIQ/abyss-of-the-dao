@@ -12,7 +12,7 @@ import {
 import {
   sanitizedWorkshopErrorSchema,
   type SanitizedWorkshopError,
-} from '@/platform/observability';
+} from '@daoyuan/workshop-observability/failure';
 
 const terminalProjections = new WeakMap<object, SanitizedWorkshopError>();
 const runtimeProjection = Object.freeze({

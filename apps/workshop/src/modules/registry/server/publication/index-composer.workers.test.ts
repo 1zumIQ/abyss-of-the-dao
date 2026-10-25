@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/cloudflare';
 import { env } from 'cloudflare:workers';
 import { expect, it, vi } from 'vitest';
 
-import { reportWorkshopServerFailure } from '@/platform/observability/server';
+import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import { registerWorkshopObservability, workshopCloudflareSentryOptions } from '@/platform/providers/cloudflare/observability';
 import { recordWorkflowSentryEvents } from '../../../../../tooling/testing/workflow-sentry-transport';
 import { identifyRegistryCanonicalJson, registryIndexWireSchemaV1, verifyRegistryIndexCanonicalBytes } from '@daoyuan/domain/registry/snapshot';

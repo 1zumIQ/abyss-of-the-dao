@@ -6,7 +6,7 @@ import { registryPackageDownloadCountApiPath } from '@/modules/registry/domain';
 import { createRedisArtifactDownloadAuthority } from '@/modules/registry/server/artifact-download-metrics';
 import { createDownloadRankingService } from '@/modules/registry/server/download-rankings';
 import { createWorkshopMaterializedRegistryRuntime } from '@/modules/registry/server/materialized/runtime';
-import { readWorkshopFailureId } from '@/platform/observability/support';
+import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 import {
   registerWorkshopObservability,
   workshopCloudflareSentryOptions,

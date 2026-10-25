@@ -77,7 +77,7 @@ const tavernBridge = vi.hoisted(() => {
   };
 });
 
-vi.mock('@/platform/observability/browser-reporter', () => observability);
+vi.mock('@daoyuan/workshop-observability/browser-reporter', () => observability);
 vi.mock(
   '@/modules/local-preview/client/private-artifact-fetch',
   async (importOriginal) => ({

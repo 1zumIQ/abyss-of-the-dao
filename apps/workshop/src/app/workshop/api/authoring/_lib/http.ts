@@ -25,7 +25,7 @@ import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import type {
   SanitizedWorkshopError,
   WorkshopHttpFailureOutcome,
-} from '@/platform/observability';
+} from '@daoyuan/workshop-observability/failure';
 
 import {
   WORKSHOP_API_NO_STORE_HEADERS,

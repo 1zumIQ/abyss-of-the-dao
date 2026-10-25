@@ -26,8 +26,9 @@ the launcher compiles its production styles separately. Views show isolated
 error content without mounting unrelated application headers or live providers.
 Fixture state supplies errors and inert authentication. Retry and navigation
 actions stay local, diagnostic copying works, and reporting uses a sample ID.
-Route errors report through one module in each app's
-`@/platform/observability`, which the fixture replaces with a typed stub that
+Route errors report through one module per app (Wiki's
+`@/platform/observability/route-failure` and Workshop's
+`@daoyuan/workshop-observability/route-failure-reporting`), which the fixture replaces with a typed stub that
 emulates a reporting deployment: diagnostics show the upload switch, and turning it on sends nothing
 and reports a simulated outcome. Add
 `upload=failed` (or, for Workshop, `upload=recorded`) to a case URL to preview

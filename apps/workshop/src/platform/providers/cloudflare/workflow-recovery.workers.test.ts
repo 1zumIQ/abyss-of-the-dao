@@ -24,7 +24,7 @@ vi.mock('@/modules/validation/server/recovery', () => ({
     settleExhaustedValidationWorkflowRun: mocks.settleValidation,
   }),
 }));
-vi.mock('@/platform/observability/server', () => ({
+vi.mock('@daoyuan/workshop-observability/server', () => ({
   reportWorkshopFailure: mocks.report,
 }));
 

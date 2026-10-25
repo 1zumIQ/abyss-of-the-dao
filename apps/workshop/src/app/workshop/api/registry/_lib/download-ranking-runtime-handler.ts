@@ -17,7 +17,7 @@ import {
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 import { createDownloadRankingHttpHandlers } from './download-ranking-handler';
