@@ -18,7 +18,7 @@ import {
   publicationFailureCodec,
   projectVisiblePublicationState,
   workshopPublicationOperationSchema,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   workshopPackageReleases,

@@ -10,7 +10,7 @@ import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import {
   packageReleaseAuthoringSnapshotCodec,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   submissionContentCodec,
   type SubmissionContentDataV1,

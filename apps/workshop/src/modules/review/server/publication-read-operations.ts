@@ -19,7 +19,7 @@ import {
   type WorkshopPublicationOperationsData,
   type WorkshopPublicationOperationsQuery,
   type WorkshopPublicationStatusDataV1,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   listPublicationOperations,
   readPublicationStatus,

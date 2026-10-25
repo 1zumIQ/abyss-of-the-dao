@@ -3,7 +3,7 @@ import 'server-only';
 import type {
   DymodSigningKey,
 } from '@/modules/dymod/server';
-import type { PublicationExecutionFenceV1 } from '@/modules/publication/domain';
+import type { PublicationExecutionFenceV1 } from '@daoyuan/publication/domain';
 import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,

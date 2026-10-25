@@ -177,6 +177,16 @@ const sources: ExportSource[] = [
     grouping: 'directory',
   },
   {
+    name: 'publication',
+    packageJsonPath: 'packages/publication/package.json',
+    idPrefix: 'publication',
+    importPrefix: '@daoyuan/publication',
+    // The release lifecycle model is one browser-safe capability with several entry files.
+    runtimeKind: 'browser-safe',
+    toId: capabilityDirectoryId('publication'),
+    grouping: 'directory',
+  },
+  {
     name: 'sharing',
     packageJsonPath: 'packages/sharing/package.json',
     idPrefix: 'sharing',

@@ -22,8 +22,8 @@ import {
 import {
   validationFindingSchemaV1,
 } from '@daoyuan/rules/findings';
-import { publicationFailureDataSchemaV1 } from '@/modules/publication/domain/shared';
-import { releasePublicationIdSchema } from '@/modules/publication/domain/release-publication';
+import { publicationFailureDataSchemaV1 } from '@daoyuan/publication/domain/shared';
+import { releasePublicationIdSchema } from '@daoyuan/publication/domain/release-publication';
 import {
   validationInfrastructureFailureSchemaV1,
   validationRunStaleReasonSchemaV1,

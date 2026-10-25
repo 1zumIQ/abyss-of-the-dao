@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { privateStoreIdentityForEnvironment } from '@/modules/publication/domain';
+import { privateStoreIdentityForEnvironment } from '@daoyuan/publication/domain';
 import {
   decodePersistedPublicationBuildPlan,
   publicationCanonicalHash,

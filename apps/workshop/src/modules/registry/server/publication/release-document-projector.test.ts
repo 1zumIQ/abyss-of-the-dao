@@ -42,7 +42,7 @@ import {
   releaseArtifactPathname,
   releaseAssetPathname,
   type FrozenPublicationPlanV1,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   workshopRegistryPublicationBusinessPort,
   type PublicationFinalizationRead,

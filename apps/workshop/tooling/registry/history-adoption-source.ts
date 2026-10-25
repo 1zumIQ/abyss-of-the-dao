@@ -14,7 +14,7 @@ import {
   publicationEtagSchema,
   publicationObjectUrlSchema,
   publicationPublicOriginSchema,
-} from '@/modules/publication/domain/shared';
+} from '@daoyuan/publication/domain/shared';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   OPENING_DIRECTORY_MAX_CANONICAL_BYTES,

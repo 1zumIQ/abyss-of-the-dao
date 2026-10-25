@@ -9,7 +9,7 @@ import {
 } from '@/platform/database/server/client';
 import type {
   WorkshopPublicationWorkflowStepService,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 
 import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
 import {

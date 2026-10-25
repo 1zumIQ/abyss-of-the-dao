@@ -42,7 +42,7 @@ import {
   publicationObjectUrl,
   privateStoreIdentityForEnvironment,
   type PublicationObjectDescriptor,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
 import {
   createDrizzleRegistryPublicationPersistence,

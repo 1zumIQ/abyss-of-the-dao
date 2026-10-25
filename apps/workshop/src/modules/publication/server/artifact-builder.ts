@@ -43,7 +43,7 @@ import {
   releaseAssetPathname,
   type FrozenPublicationPlan,
   type PublicationBuildData,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   decodePersistedPublicationBuildPlan,
   decodePersistedPublicationBuild,

@@ -5,7 +5,7 @@ import type {
   ClassifiedPublicationWorkflowFailure,
   PublicationFailureV1,
   PublicationWorkflowOperationPhase,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 
 import type { SanitizedWorkshopFailure } from '@/platform/observability';
 import { reportWorkshopServerFailure } from '@/platform/observability/server';

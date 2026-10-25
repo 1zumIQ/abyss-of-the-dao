@@ -32,7 +32,7 @@ import {
 import {
   publicationBuildPlanCodec,
   type FrozenPublicationPlan,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 
 export const publicationArtifactTestCoverAssetId =
   'asset_01890d57-02d8-7cc1-98a1-123456789ab8';

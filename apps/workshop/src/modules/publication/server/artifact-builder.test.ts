@@ -13,7 +13,7 @@ import {
   publicationBuildPlanEnvelopeSchemaV1,
   publicationBuildCodec,
   PUBLICATION_BUILD_PROFILE_V2,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import type {
   WorkshopBlobPlatformPort,
   WorkshopBlobStorePort,

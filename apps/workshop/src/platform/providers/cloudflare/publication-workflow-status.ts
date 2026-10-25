@@ -4,7 +4,7 @@ import { env } from 'cloudflare:workers';
 
 import {
   publicationWorkflowRunIdSchema,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import type {
   PublicationCleanupWorkflowStatusPort,
 } from '@/modules/publication/server/cleanup-service';

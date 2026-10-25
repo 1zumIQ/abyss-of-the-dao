@@ -5,7 +5,7 @@ import { env } from 'cloudflare:workers';
 import {
   publicationWorkflowInputCodec,
   publicationWorkflowInputDataSchemaV1,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   validationExecutionWorkflowInputCodec,
   validationRunIdSchema,

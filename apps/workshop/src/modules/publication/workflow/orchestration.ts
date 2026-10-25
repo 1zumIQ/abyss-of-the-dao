@@ -22,7 +22,7 @@ import {
   type PublicationWorkflowRegistryWaitResult,
   type PublicationWorkflowResultEnvelopeV1,
   type PublicationWorkflowStepOutcome,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import { PublicationWorkflowTerminalError } from './terminal-error';
 
 type DurableWorkflowBoundaryCodec<Data> = Readonly<{

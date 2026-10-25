@@ -9,7 +9,7 @@ import type {
 } from '@/platform/database/server/client';
 import type {
   WorkshopRegistryPublicationWorkflowStepService,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import type {
   WorkshopPublicationPersistence,
 } from '@/modules/publication/server/persistence';

@@ -15,7 +15,7 @@ import {
   publicationWorkflowPublishRegistryStepOutputCodec,
   publicationWorkflowResultCodec,
   PUBLICATION_ASSET_WORK_CONCURRENCY,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 
 import {
   runReleasePublicationWorkflow,

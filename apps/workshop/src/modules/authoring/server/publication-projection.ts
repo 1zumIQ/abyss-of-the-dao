@@ -3,8 +3,8 @@ import 'server-only';
 import {
   projectVisiblePublicationState,
   type VisiblePublicationStateFacts,
-} from '@/modules/publication/domain/visible-state';
-import type { ReleasePublicationStatus } from '@/modules/publication/domain/release-publication';
+} from '@daoyuan/publication/domain/visible-state';
+import type { ReleasePublicationStatus } from '@daoyuan/publication/domain/release-publication';
 import { decodePersistedPublicationFailure } from '@/modules/publication/server/canonical';
 
 type AuthorPublicationProjectionInput = Readonly<{

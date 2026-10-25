@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 
 import { Badge } from '@daoyuan/ui/badge';
 
-import type { WorkshopPublicationStatusDataV1 } from '@/modules/publication/domain/browser-transport';
+import type { WorkshopPublicationStatusDataV1 } from '@daoyuan/publication/domain/browser-transport';
 import {
   getPublicationExecutionAttention,
   getPublicationStatusPresentation,
