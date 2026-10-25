@@ -14,7 +14,7 @@ import {
 import {
   isAuthenticWorkshopBlobProviderConfigurationError,
   isAuthenticWorkshopBlobProtocolError,
-} from '@/platform/blob/server/errors';
+} from '@daoyuan/blob/workshop/server/errors';
 import {
   isAuthenticWorkshopBlobProviderRuntimeConfigurationError,
 } from '#workshop/provider/blob-config';

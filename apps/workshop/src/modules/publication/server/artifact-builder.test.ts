@@ -17,8 +17,8 @@ import {
 import type {
   WorkshopBlobPlatformPort,
   WorkshopBlobStorePort,
-} from '@/platform/blob';
-import { buildPrivateImageBlobPathname } from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
+import { buildPrivateImageBlobPathname } from '@daoyuan/blob/workshop';
 import {
   buildPublicationArtifact,
   PublicationArtifactInputError,

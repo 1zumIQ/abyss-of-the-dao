@@ -2,7 +2,7 @@ import 'server-only';
 
 import { AwsClient } from 'aws4fetch';
 
-import type { ServerOwnedBlobPathname } from '@/platform/blob';
+import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 import type { WorkshopR2RuntimeConfig } from './r2-runtime-config';
 
 function s3ObjectUrl(

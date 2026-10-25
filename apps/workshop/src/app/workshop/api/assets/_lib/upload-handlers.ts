@@ -6,8 +6,8 @@ import {
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import {
   createDrizzleWorkshopImageUploadPersistence,
-} from '@/modules/assets/server/drizzle-upload-persistence';
-import { createWorkshopImageUploadOperations } from '@/modules/assets/server/upload-operations';
+} from '@daoyuan/assets/server/drizzle-upload-persistence';
+import { createWorkshopImageUploadOperations } from '@daoyuan/assets/server/upload-operations';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { resolveWorkshopDeploymentEnvironment } from '#workshop/provider/runtime-environment';
 

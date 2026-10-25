@@ -24,17 +24,17 @@ import {
 } from '@daoyuan/domain/assets';
 import type {
   WorkshopImageAttachmentOperations,
-} from '@/modules/assets/server/attachment-operations';
+} from '@daoyuan/assets/server/attachment-operations';
 import type {
   WorkshopImageNormalizationOperations,
   WorkshopImageSourceUpload,
-} from '@/modules/assets/server/normalization-operations';
+} from '@daoyuan/assets/server/normalization-operations';
 import type {
   WorkshopImagePreviewOperations,
-} from '@/modules/assets/server/preview-operations';
+} from '@daoyuan/assets/server/preview-operations';
 import type {
   WorkshopImageUploadOperations,
-} from '@/modules/assets/server/upload-operations';
+} from '@daoyuan/assets/server/upload-operations';
 import { assetIdSchema } from '@daoyuan/domain/mod-content';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {

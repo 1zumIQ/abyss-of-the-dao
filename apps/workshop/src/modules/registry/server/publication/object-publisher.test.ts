@@ -27,7 +27,7 @@ import type {
   ServerOwnedBlobPathname,
   WorkshopBlobMetadata,
   WorkshopBlobStorePort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 import {
   REGISTRY_CANONICAL_JSON_CONTENT_TYPE,

@@ -20,7 +20,7 @@ import {
   type WorkshopBlobOperationOptions,
   type WorkshopBlobReadPlatformPort,
   type WorkshopBlobReadStorePort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 import { unwrapImagePersistenceResult } from './operation-primitives';
 import type {

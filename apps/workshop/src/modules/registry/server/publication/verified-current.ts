@@ -18,7 +18,7 @@ import {
 import {
   readWorkshopBlobWithinLimit,
   type ServerOwnedBlobPathname,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 import type {
   RegistryPublicationHeadRead,

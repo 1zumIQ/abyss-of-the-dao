@@ -39,6 +39,10 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/i18n` | Shared English/Chinese locale and message primitives |
 | `packages/ip-badge` | IP badge request interpretation, address normalization, SVG construction and failure diagnostics; Check IP binds its route |
 | `packages/workshop-observability` | Workshop failure contract, sanitization, consented browser failure channel, route failure reporting and server failure logging; Workshop binds the Sentry SDK |
+| `packages/database` | Workshop PostgreSQL schema, migration history, executor/transaction mechanisms, cleanup outbox, lineage tooling and the PGlite test harness; Workshop binds the connection and operator commands |
+| `packages/workshop-client` | Workshop scoped data plane, browser JSON contract, auth/embed coordination and shell views receiving App navigation, search and notification slots |
+| `packages/workshop-governance` | Workshop identity/RBAC, access policy and gate views, moderation and administration; Workshop composes Registry, Assets and Publication operations |
+| `packages/assets`, `packages/blob` | Workshop upload/attachment/normalization/maintenance operations, and the object-storage layout, ports and R2 configuration; Workshop binds the R2 buckets |
 | `tooling/*` | Non-deployed verification, local development and operator tools |
 
 Important data paths:

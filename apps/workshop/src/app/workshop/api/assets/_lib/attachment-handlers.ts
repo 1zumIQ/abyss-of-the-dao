@@ -6,10 +6,10 @@ import {
 import { applyDraftUpdate } from '@/modules/authoring/server/drizzle-draft-write';
 import {
   createWorkshopImageAttachmentOperations,
-} from '@/modules/assets/server/attachment-operations';
+} from '@daoyuan/assets/server/attachment-operations';
 import {
   createDrizzleWorkshopImageAttachmentPersistence,
-} from '@/modules/assets/server/drizzle-attachment-persistence';
+} from '@daoyuan/assets/server/drizzle-attachment-persistence';
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import {
   resolveWorkshopBlobProviderConfig,

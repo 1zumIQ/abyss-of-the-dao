@@ -9,7 +9,7 @@ import {
   type ServerOwnedBlobPathname,
   type WorkshopBlobMetadata,
   type WorkshopBlobStorePort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopCleanupOutbox,
@@ -25,12 +25,12 @@ import {
   type WorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
 
-import { createDrizzleWorkshopImageAttachmentPersistence } from './drizzle-attachment-persistence';
-import { createDrizzleWorkshopImageMaintenancePersistence } from './drizzle-maintenance-persistence';
-import { createDrizzleWorkshopImageNormalizationPersistence } from './drizzle-normalization-persistence';
-import { createWorkshopImageAssetMaintenanceOperations } from './maintenance-operations';
-import { unwrapImagePersistenceResult } from './operation-primitives';
-import { transitionDisposablePrivateImageToPendingDelete } from './private-image-gc-transition';
+import { createDrizzleWorkshopImageAttachmentPersistence } from '@daoyuan/assets/server/drizzle-attachment-persistence';
+import { createDrizzleWorkshopImageMaintenancePersistence } from '@daoyuan/assets/server/drizzle-maintenance-persistence';
+import { createDrizzleWorkshopImageNormalizationPersistence } from '@daoyuan/assets/server/drizzle-normalization-persistence';
+import { createWorkshopImageAssetMaintenanceOperations } from '@daoyuan/assets/server/maintenance-operations';
+import { unwrapImagePersistenceResult } from '@daoyuan/assets/server/operation-primitives';
+import { transitionDisposablePrivateImageToPendingDelete } from '@daoyuan/assets/server/private-image-gc-transition';
 
 const profileId = '019b1022-8a8e-7a86-96e8-3d458ac37301';
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac37302';

@@ -18,7 +18,7 @@ import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/ident
 import {
   buildPrivateImageBlobPathname,
   type WorkshopBlobStorePort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 import { v7 as uuidV7 } from 'uuid';
 
 import { WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS } from './image-normalization-policy';

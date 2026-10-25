@@ -1,0 +1,53 @@
+{
+  "name": "@daoyuan/assets",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./server/attachment-operations": "./src/server/attachment-operations.ts",
+    "./server/drizzle-attachment-persistence": "./src/server/drizzle-attachment-persistence.ts",
+    "./server/drizzle-maintenance-persistence": "./src/server/drizzle-maintenance-persistence.ts",
+    "./server/drizzle-normalization-persistence": "./src/server/drizzle-normalization-persistence.ts",
+    "./server/drizzle-persistence-primitives": "./src/server/drizzle-persistence-primitives.ts",
+    "./server/drizzle-upload-persistence": "./src/server/drizzle-upload-persistence.ts",
+    "./server/image-normalization-policy": "./src/server/image-normalization-policy.ts",
+    "./server/image-normalizer": "./src/server/image-normalizer.ts",
+    "./server/image-normalizer-contract": "./src/server/image-normalizer-contract.ts",
+    "./server/maintenance-operations": "./src/server/maintenance-operations.ts",
+    "./server/normalization-operations": "./src/server/normalization-operations.ts",
+    "./server/operation-primitives": "./src/server/operation-primitives.ts",
+    "./server/persistence": "./src/server/persistence.ts",
+    "./server/preview-operations": "./src/server/preview-operations.ts",
+    "./server/private-image-gc-transition": "./src/server/private-image-gc-transition.ts",
+    "./server/upload-operations": "./src/server/upload-operations.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts",
+    "verify:image-normalizer-resources": "node --conditions=react-server --expose-gc --import tsx src/server/image-normalizer-resource-harness.ts"
+  },
+  "dependencies": {
+    "@daoyuan/blob": "workspace:*",
+    "@daoyuan/data": "workspace:*",
+    "@daoyuan/database": "workspace:*",
+    "@daoyuan/domain": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
+    "@daoyuan/workshop-governance": "workspace:*",
+    "drizzle-orm": "catalog:",
+    "server-only": "catalog:",
+    "sharp": "catalog:",
+    "uuid": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@electric-sql/pglite": "catalog:",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "tsrs": "catalog:",
+    "tsx": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

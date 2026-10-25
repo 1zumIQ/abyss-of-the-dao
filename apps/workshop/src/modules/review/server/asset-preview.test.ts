@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildReleaseImageBlobPathname,
   type WorkshopBlobPlatformPort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 import { createWorkshopReviewAssetPreviewPort } from './asset-preview';
 import type { ReviewAssetStorageSource } from './persistence';

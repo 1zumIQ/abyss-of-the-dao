@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   buildRegistryCurrentBlobPathname,
   type ServerOwnedBlobPathname,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 import {
   createWorkshopR2BlobPlatform,
@@ -12,8 +12,8 @@ import {
 import {
   WorkshopBlobPreconditionFailedError,
   WorkshopBlobProtocolError,
-} from './errors';
-import type { WorkshopR2RuntimeConfig } from './r2-runtime-config';
+} from '@daoyuan/blob/workshop/server/errors';
+import type { WorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
 
 const config = Object.freeze({
   environment: 'preview',

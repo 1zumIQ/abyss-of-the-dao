@@ -21,7 +21,7 @@ import {
   buildRegistryCurrentBlobPathname,
   readWorkshopBlobWithinLimit,
   type WorkshopBlobReadStorePort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 import type { WorkshopRegistryFetch } from '@/platform/providers';
 import {
   createWorkshopBlobReadPlatform,

@@ -12,10 +12,10 @@ import {
 } from '@/modules/registry/server/private-artifact-signer-port';
 import {
   createWorkshopR2Presigner,
-} from '@/platform/blob/server/r2-presigner';
+} from '@daoyuan/blob/workshop/server/r2-presigner';
 import {
   resolveWorkshopR2RuntimeConfig,
-} from '@/platform/blob/server/r2-runtime-config';
+} from '@daoyuan/blob/workshop/server/r2-runtime-config';
 
 export function createWorkshopPrivateArtifactSigner(
   environment: Readonly<Record<string, string | undefined>> = process.env,

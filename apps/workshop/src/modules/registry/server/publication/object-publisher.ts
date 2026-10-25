@@ -31,7 +31,7 @@ import {
   type WorkshopBlobMetadata,
   type WorkshopBlobStorePort,
   type WorkshopPublicBlobWrite,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 export const REGISTRY_IMMUTABLE_OBJECT_CACHE_MAX_AGE_SECONDS = 31_536_000;
 export const REGISTRY_CANONICAL_JSON_CONTENT_TYPE = 'application/json' as const;

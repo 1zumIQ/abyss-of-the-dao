@@ -14,7 +14,7 @@ import { openingDirectoryLocator, verifyOpeningDirectoryCanonicalBytes, type Ver
 import {
   readWorkshopBlobWithinLimit,
   type ServerOwnedBlobPathname,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 import {
   composeRegistryBootstrapBaseV1,

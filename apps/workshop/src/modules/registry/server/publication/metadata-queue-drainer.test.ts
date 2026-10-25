@@ -24,7 +24,7 @@ import type {
   WorkshopBlobRead,
   WorkshopBlobStorePort,
   WorkshopRegistryCurrentPointerStorePort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 import { composeRegistryBootstrapBaseV1 } from './index-composer';
 import type {

@@ -6,13 +6,13 @@ import {
 } from '@daoyuan/domain/assets';
 import {
   createWorkshopImageAttachmentOperations,
-} from '@/modules/assets/server/attachment-operations';
+} from './attachment-operations';
 import {
   createWorkshopImagePreviewOperations,
-} from '@/modules/assets/server/preview-operations';
+} from './preview-operations';
 import {
   createWorkshopImageUploadOperations,
-} from '@/modules/assets/server/upload-operations';
+} from './upload-operations';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type {
   WorkshopReadOnlyRequestIdentity,
@@ -20,7 +20,7 @@ import type {
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type {
   WorkshopBlobReadPlatformPort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 const actor: WorkshopActor = {
   profileId: '01890d57-02d8-7cc1-98a1-123456789abc',
