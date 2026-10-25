@@ -14,7 +14,7 @@ import {
 } from '@/modules/review/domain';
 import type {
   WorkshopPublicationOperationsQuery,
-} from '@/modules/publication/domain/browser-transport';
+} from '@daoyuan/publication/domain/browser-transport';
 
 import {
   getReviewPublication,

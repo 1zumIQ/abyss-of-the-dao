@@ -8,7 +8,7 @@ import {
   publicationObjectPathnameSchema,
   type PublicationBuildData,
   type PublicationObjectLedger,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   workshopPublicationBuilds,

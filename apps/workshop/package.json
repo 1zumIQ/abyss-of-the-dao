@@ -130,6 +130,7 @@
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/notifications": "workspace:*",
     "@daoyuan/previewer": "workspace:*",
+    "@daoyuan/publication": "workspace:*",
     "@daoyuan/rule-engine": "workspace:*",
     "@daoyuan/rules": "workspace:*",
     "@daoyuan/schema": "workspace:*",

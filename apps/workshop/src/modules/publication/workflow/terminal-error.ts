@@ -3,12 +3,12 @@ import 'server-only';
 import type {
   PublicationFailureV1,
   PublicationWorkflowFailurePhaseContextV1,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   publicationFailureClassificationSchema,
   publicationFailureCodeSchema,
   publicationWorkflowOperationPhaseSchema,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   sanitizedWorkshopErrorSchema,
   type SanitizedWorkshopError,

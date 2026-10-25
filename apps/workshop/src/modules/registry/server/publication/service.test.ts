@@ -23,7 +23,7 @@ import {
   publicationBuildCodec,
   publicationBuildPlanCodec,
   publicationObjectLedgerSchema,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import type {
   PublicationFinalizationRead,
   WorkshopPublicationPersistence,

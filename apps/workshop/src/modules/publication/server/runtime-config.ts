@@ -3,7 +3,7 @@ import 'server-only';
 import {
   publicationPublicOriginSchema,
   type PublicationEnvironment,
-} from '@/modules/publication/domain/shared';
+} from '@daoyuan/publication/domain/shared';
 import {
   WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
   requireWorkshopDeploymentEnvironment,

@@ -32,7 +32,7 @@ import {
   PUBLICATION_BUILD_PROFILE_V1,
   publicationBuildCodec,
   publicationBuildPlanCodec,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
 import { createDrizzleWorkshopPublicationCleanupPersistence } from '@/modules/publication/server';
 import * as workshopSchema from '@/platform/database/schema';

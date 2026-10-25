@@ -18,7 +18,7 @@ import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
 import {
   publicationObjectUrl,
   type PublicationObjectLedger,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   submissionContentCodec,
   type SubmissionContentDataV2,

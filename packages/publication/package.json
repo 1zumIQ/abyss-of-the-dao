@@ -1,0 +1,34 @@
+{
+  "name": "@daoyuan/publication",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./domain": "./src/domain/index.ts",
+    "./domain/attempt": "./src/domain/attempt.ts",
+    "./domain/browser-transport": "./src/domain/browser-transport.ts",
+    "./domain/build-plan": "./src/domain/build-plan.ts",
+    "./domain/release-publication": "./src/domain/release-publication.ts",
+    "./domain/shared": "./src/domain/shared.ts",
+    "./domain/visible-state": "./src/domain/visible-state.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@daoyuan/domain": "workspace:*",
+    "@daoyuan/rule-engine": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

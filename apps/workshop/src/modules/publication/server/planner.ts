@@ -9,7 +9,7 @@ import {
 import {
   type PublicationArtifactIdentityV1,
   type PublicationObjectDescriptor,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   decodePersistedPublicationBuildPlan,
   publicationCanonicalHash,

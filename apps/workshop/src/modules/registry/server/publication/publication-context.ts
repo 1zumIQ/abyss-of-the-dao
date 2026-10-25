@@ -11,7 +11,7 @@ import type {
   PublicationFailureV1,
   PublicationWorkflowFailureRecordV1,
   PublicationWorkflowPublishRegistryResult,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import type {
   PublicationFinalizationRead,
   WorkshopPublicationPersistence,

@@ -7,12 +7,12 @@ import {
 import {
   PUBLICATION_BUILD_PROFILE_V2,
   type PublicationBuildProfile,
-} from '@/modules/publication/domain/build-plan';
+} from '@daoyuan/publication/domain/build-plan';
 import {
   publicStoreIdentityForEnvironment,
   type PublicationEnvironment,
   type PublicationPublicStoreIdentity,
-} from '@/modules/publication/domain/shared';
+} from '@daoyuan/publication/domain/shared';
 import {
   resolveWorkshopBlobProviderConfig,
 } from '#workshop/provider/blob-config';

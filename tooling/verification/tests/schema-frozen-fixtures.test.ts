@@ -160,14 +160,14 @@ const FIXTURE_FILES: Record<string, string> = {
   'apps/workshop/src/modules/moderation/domain/release-contracts.ts':
     'yank/restore commands, HTTP responses and audit v1',
   'apps/workshop/src/modules/moderation/domain/release-governance.ts': 'governance response v1',
-  'apps/workshop/src/modules/publication/domain/attempt.ts': 'attempt/lease v1',
-  'apps/workshop/src/modules/publication/domain/build-plan.ts': 'build plan v1/v2',
-  'apps/workshop/src/modules/publication/domain/build.ts':
+  'packages/publication/src/domain/attempt.ts': 'attempt/lease v1',
+  'packages/publication/src/domain/build-plan.ts': 'build plan v1/v2',
+  'packages/publication/src/domain/build.ts':
     'build v1-v3 (retains historical nested plan/manifest shapes)',
-  'apps/workshop/src/modules/publication/domain/cleanup.ts': 'blob cleanup run/batch/item v1',
-  'apps/workshop/src/modules/publication/domain/execution.ts': 'execution 12 codec v1/v2',
-  'apps/workshop/src/modules/publication/domain/release.ts': 'package release v1-v3',
-  'apps/workshop/src/modules/publication/domain/shared.ts': 'publication failure v1',
+  'packages/publication/src/domain/cleanup.ts': 'blob cleanup run/batch/item v1',
+  'packages/publication/src/domain/execution.ts': 'execution 12 codec v1/v2',
+  'packages/publication/src/domain/release.ts': 'package release v1-v3',
+  'packages/publication/src/domain/shared.ts': 'publication failure v1',
   'apps/workshop/src/platform/workflow-dispatch/contract.ts': 'workflow dispatch failure v1',
   'apps/workshop/src/modules/registry/client/lkg-cache.ts': 'LKG pointer v1',
   'apps/workshop/src/modules/registry/domain/contracts.ts':

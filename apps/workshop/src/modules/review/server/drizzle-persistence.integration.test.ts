@@ -14,7 +14,7 @@ import {
 import { reviewFeedbackSchemaV1 } from '@/modules/content/domain/validation';
 import { reviewDecisionReadModelSchemaV1 } from '@/modules/review/domain';
 import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
-import { PUBLICATION_BUILD_PROFILE_V2 } from '@/modules/publication/domain';
+import { PUBLICATION_BUILD_PROFILE_V2 } from '@daoyuan/publication/domain';
 import {
   projectValidationSnapshotToSubmissionContent,
 } from '@daoyuan/domain/submission/content';

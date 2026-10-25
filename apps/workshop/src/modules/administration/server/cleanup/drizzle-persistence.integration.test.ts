@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 
 import { WorkshopCleanupAdministrationError } from '@/modules/administration/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
-import { publicationFailureCodec } from '@/modules/publication/domain';
+import { publicationFailureCodec } from '@daoyuan/publication/domain';
 import type {
   WorkshopDatabase,
   WorkshopDatabaseTransaction,

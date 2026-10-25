@@ -4,9 +4,7 @@ import {
   packageVersionSchema,
   sha256Schema,
 } from '@daoyuan/domain/mod-content';
-import {
-  validationRulesetVersionSchema,
-} from '@/modules/validation/domain';
+import { ruleVersionSchema } from '@daoyuan/rule-engine/engine';
 
 import {
   publicationPackageIdSchema,
@@ -28,7 +26,7 @@ export const releasePublicationInputDataSchemaV1 = z.object({
   snapshotId: z.uuidv7(),
   snapshotHash: sha256Schema,
   validationRunId: z.uuidv7(),
-  rulesetVersion: validationRulesetVersionSchema,
+  rulesetVersion: ruleVersionSchema,
   reportHash: sha256Schema,
   contentHash: sha256Schema,
   packageId: publicationPackageIdSchema,

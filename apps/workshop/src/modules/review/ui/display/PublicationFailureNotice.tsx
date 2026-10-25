@@ -4,10 +4,10 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/review/ui/display/messages';
 import {
   publicationAttemptLeaseExpiredFailureV1,
-} from '@/modules/publication/domain/attempt';
+} from '@daoyuan/publication/domain/attempt';
 import type {
   PublicationFailureV1,
-} from '@/modules/publication/domain/shared';
+} from '@daoyuan/publication/domain/shared';
 
 function getStatusPresentationLabels(locale: Locale = DEFAULT_LOCALE) {
   return Object.freeze({

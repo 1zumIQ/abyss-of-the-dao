@@ -4,7 +4,7 @@ import { v7 as uuidV7 } from 'uuid';
 
 import type {
   WorkshopRegistryPublicationWorkflowStepService,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/snapshot';
 
 import type { WorkshopRegistryMaintenancePublicationPort } from './maintenance';

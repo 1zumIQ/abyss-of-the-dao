@@ -13,7 +13,7 @@ import { v7 as uuidV7 } from 'uuid';
 import {
   retryWorkshopPublicationCommandSchemaV1,
   workshopPublicationRetryResponseSchemaV1,
-} from '@/modules/publication/domain/browser-transport';
+} from '@daoyuan/publication/domain/browser-transport';
 import { workshopDataInvalidations } from '@/modules/client-data';
 
 import {

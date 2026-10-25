@@ -9,7 +9,7 @@ import {
   type PackageReleasePrivateData,
   type PackageReleaseEntryV1,
   type PackageReleaseRelationV1,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 
 import { createPackageReleaseAuthoringSnapshot } from './authoring-snapshot';
 import { publicationCanonicalHash } from './canonical';

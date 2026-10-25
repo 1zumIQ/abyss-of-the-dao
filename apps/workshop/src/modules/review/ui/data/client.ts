@@ -25,7 +25,7 @@ import {
   type WorkshopPublicationOperationsData,
   type WorkshopPublicationOperationsQuery,
   type WorkshopPublicationStatusDataV1,
-} from '@/modules/publication/domain/browser-transport';
+} from '@daoyuan/publication/domain/browser-transport';
 import {
   reviewPublicationApiPath,
   reviewPublicationOperationsApiPath,

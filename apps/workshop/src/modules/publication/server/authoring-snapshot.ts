@@ -15,7 +15,7 @@ import {
   packageReleaseAuthoringSnapshotDataSchemaV2,
   type PackageReleaseAuthoringSnapshotDataV2,
   type PublicationSourceLineageV1,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 
 export class PublicationAuthoringSnapshotError extends Error {
   readonly code = 'PUBLICATION_AUTHORING_SNAPSHOT_INVALID';

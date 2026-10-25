@@ -26,7 +26,7 @@ import type {
 import type {
   ValidationSnapshotDataV2,
 } from '@daoyuan/domain/submission/validation-snapshot';
-import type { FrozenPublicationPlan } from '@/modules/publication/domain';
+import type { FrozenPublicationPlan } from '@daoyuan/publication/domain';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 
 type ReviewPersistenceFailure = Readonly<{

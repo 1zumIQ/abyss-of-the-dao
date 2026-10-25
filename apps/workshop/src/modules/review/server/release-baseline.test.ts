@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   packageReleaseAuthoringSnapshotCodec,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,

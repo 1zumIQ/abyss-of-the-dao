@@ -21,7 +21,7 @@ import {
   publicationWorkflowSealRegistryStepOutputCodec,
   type WorkshopRegistryPublicationWorkflowStepService,
   type WorkshopPublicationWorkflowStepService,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 
 const input = Object.freeze({
   releasePublicationId: '019b1022-8a8e-7a86-96e8-3d458ac37101',

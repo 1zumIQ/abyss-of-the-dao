@@ -15,7 +15,7 @@ import {
   type BlobCleanupItemDataV1,
   type BlobCleanupObjectDestinationV1,
   type PublicationFailureV1,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,

@@ -2,7 +2,7 @@ import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@daoyuan/domain/assets/contra
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { packageTitleInputSchema } from '@daoyuan/domain/mod-content/primitives';
 import { WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES } from '@/modules/identity/domain/contracts';
-import { releasePublicationIdSchema } from '@/modules/publication/domain/release-publication';
+import { releasePublicationIdSchema } from '@daoyuan/publication/domain/release-publication';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 

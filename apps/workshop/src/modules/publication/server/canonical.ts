@@ -6,7 +6,7 @@ import {
   publicationBuildCodec,
   publicationBuildPlanCodec,
   publicationFailureCodec,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import { canonicalJsonIdentity } from '@/platform/canonical-hash';
 
 export {

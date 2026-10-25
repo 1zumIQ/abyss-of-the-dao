@@ -15,6 +15,7 @@ export const moduleBoundaryProductionSourceRoots = [
   'packages/redis/src',
   'packages/previewer/generated',
   'packages/previewer/src',
+  'packages/publication/src',
   'packages/publishing/src',
   'packages/sharing/src',
   'packages/content/src',

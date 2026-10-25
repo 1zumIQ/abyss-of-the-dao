@@ -7,7 +7,7 @@ import {
   type ClassifiedPublicationWorkflowFailure,
   type PublicationWorkflowOperationPhase,
   type PublicationWorkflowStepExecution,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import { reportWorkshopFailure } from '@/platform/observability/server';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 

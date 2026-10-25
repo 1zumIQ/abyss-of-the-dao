@@ -12,11 +12,11 @@ import {
 } from '@/modules/review/domain';
 import {
   releasePublicationIdSchema,
-} from '@/modules/publication/domain/release-publication';
+} from '@daoyuan/publication/domain/release-publication';
 import {
   workshopPublicationOperationsQuerySchema,
   type WorkshopPublicationOperationsQuery,
-} from '@/modules/publication/domain/browser-transport';
+} from '@daoyuan/publication/domain/browser-transport';
 
 function base64UrlUtf8(value: string): string {
   const bytes = new TextEncoder().encode(value);

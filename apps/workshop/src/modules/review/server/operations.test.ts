@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   reviewDecisionReadModelSchemaV1,
   type ReviewDecisionReadModelV1,

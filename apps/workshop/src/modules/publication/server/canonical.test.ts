@@ -10,7 +10,7 @@ import {
   frozenPublicationPlanDataSchemaV1,
   publicationBuildPlanCodec,
   publicationFailureCodec,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
 
 import {

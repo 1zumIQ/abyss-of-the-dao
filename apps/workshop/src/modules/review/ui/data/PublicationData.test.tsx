@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopPublicationStatusDataV1 } from '@/modules/publication/domain/browser-transport';
+import type { WorkshopPublicationStatusDataV1 } from '@daoyuan/publication/domain/browser-transport';
 import { PublicationData } from './PublicationData';
 
 const mocks = vi.hoisted(() => ({
