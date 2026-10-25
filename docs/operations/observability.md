@@ -274,9 +274,16 @@ and popup responses do not gain a synthetic cross-window correlation channel.
 Workshop HTTP failures can produce both server and browser events. The browser
 reuses the response's `X-Workshop-Failure-Id` as `workshop.failure_id`; the
 `daoyuan.runtime` tag distinguishes the two contexts. Notification requests use
-the same correlation path. Generic browser errors without an owner classification
-retain Sentry's default exception grouping through `{{ default }}`, scoped by
-subsystem and operation, instead of grouping every adapter failure as one issue.
+the same correlation path. Generic `UnknownFailure` projections and the fallback
+`PUBLICATION_WORKFLOW_RUNTIME_FAILED` code retain Sentry's default exception
+grouping through `{{ default }}` in every runtime. App, runtime, subsystem,
+operation and available phase/code scope that grouping; a fallback label must not
+merge different underlying exceptions. The two evidenced runtime messages
+`Network connection lost.` and `The render was aborted by the server without a reason.`
+receive fixed, distinct categories because they can share a renderer stack;
+arbitrary exception text never becomes a fingerprint component.
+Specific domain reasons retain their
+existing reason/phase/field/provider-status grouping.
 An existing server failure ID never suppresses a Registry browser report. Private
 Artifact authorization, permission, missing-release and rate-limit outcomes remain
 UI-only before they reach the SDK; actual service/transport/verification failures
@@ -285,8 +292,9 @@ batch workload through the Session and UI owner into the error event, while prof
 limits, cancellation and superseded actions keep their existing handling.
 `daoyuan.app` and `daoyuan.runtime` distinguish Workshop, Wiki, and Tavern events,
 including unhandled exceptions. Workshop also indexes boundary, HTTP status/code,
-request ID, action ID and work item ID as tags when present. These identities are
-correlation filters, not fingerprint components. Publication status failures reuse
+request ID, action ID and work item ID as tags when present. Request, action,
+failure, release and resource identities are never fingerprint components.
+Publication status failures reuse
 the release publication ID as `workshop.work_item_id`, matching Workflow reports.
 
 Artifact download failures retain package/version and phase; limiter failures
@@ -762,6 +770,17 @@ the consumer's 503 reporter. Concurrent participation failures retain the failin
 notification ID in the consumer cause so both records can be correlated. Recovery
 records remain warnings, and uncaught exceptions also appear in Workers Issues.
 On Vercel no server Sentry client is initialized, so capture is a no-op there.
+
+Wiki owner reports preserve default exception grouping and add app/runtime,
+event, operation and stage. Identical transport messages from rendering,
+notification sockets and Auth therefore retain their separate owners. The
+October 25 dashboard fingerprint rule for the exact `Network connection lost.`
+message predates this code-owned policy. When deploying it, read back and remove
+that redundant rule if it overrides the SDK fingerprint, preserving unrelated
+rules; this is a separate authorized settings change. Historical mixed groups
+remain historical evidence, and a group created by the new fingerprint is not
+by itself a new regression. Attribute each retained event by its owner and
+producer release before resolving it.
 
 See the [workflow coverage matrix](./observability-coverage.md) for per-workflow
 stages, remaining gaps and query examples.

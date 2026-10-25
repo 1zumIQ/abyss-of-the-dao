@@ -219,12 +219,13 @@ async function verifySharedResponses(
   cacheHeader: CacheHeader,
 ): Promise<void> {
   for (const pathname of pathnames) {
-    // Wait for the provider cache to finish populating after the first request.
+    // No cookie jar: a crawler must reuse the default locale without first
+    // retaining a preference cookie. Wait for deferred storage admission.
     const deadline = Date.now() + REQUEST_DEADLINE_MILLISECONDS;
     let cacheStatus: string | null = null;
     do {
       const response = await fetch(new URL(pathname, origin), {
-        headers: { 'accept-language': 'en' },
+        headers: { 'accept-language': '' },
         signal: AbortSignal.timeout(REQUEST_DEADLINE_MILLISECONDS),
       });
       assertHttp(response.status === 200, `Cannot read ${pathname}: ${response.status}`);
