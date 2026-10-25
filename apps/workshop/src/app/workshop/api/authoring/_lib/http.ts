@@ -14,7 +14,7 @@ import {
   deletedUnpublishedPackageSchemaV1,
   workshopAuthoringDashboardSchemaV1,
   type WorkshopAuthoringDashboardV1,
-} from '@/modules/authoring/domain';
+} from '@daoyuan/editor/authoring/domain';
 import {
   savedAuthoringDraftSchemaV1,
   workshopAuthoringErrorCodeSchema,

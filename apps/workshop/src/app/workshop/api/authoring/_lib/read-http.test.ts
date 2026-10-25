@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { WorkshopAuthoringReadModelError } from '@/modules/authoring/server/read-model';
+import { WorkshopAuthoringReadModelError } from '@daoyuan/editor/authoring/server/read-model';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { reportAuthoringReadError } from './read-http';
 

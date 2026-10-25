@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { authoringDraftCodec } from '@daoyuan/domain/mod-content';
-import { createDraftFromRejectedSubmission } from '@/modules/authoring/server/rejected-revision';
+import { createDraftFromRejectedSubmission } from '@daoyuan/editor/authoring/server/rejected-revision';
 import { createDrizzleWorkshopReviewReadPersistence } from '@daoyuan/review/server/drizzle-read-persistence';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
@@ -30,7 +30,7 @@ import {
   createValidValidationSnapshot,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
-import { readMaterializedAuthoringDraft } from '@/modules/content/server/drizzle-draft-slices';
+import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
 
 const actor: WorkshopActor = {
   profileId: '01890d57-02d8-7cc1-98a1-123456789aa0',

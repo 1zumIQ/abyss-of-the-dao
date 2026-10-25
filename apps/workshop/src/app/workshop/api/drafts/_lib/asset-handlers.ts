@@ -17,7 +17,7 @@ import {
   mutateWorkshopDraftAsset,
   renameWorkshopDraftAsset,
   type DeletedDraftAssetMutation,
-} from '@/modules/authoring/server/asset-mutations';
+} from '@daoyuan/editor/authoring/server/asset-mutations';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import { assetIdSchema } from '@daoyuan/domain/mod-content';

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 
-import { createWorkshopPackageDraft } from '@/modules/authoring/server/package-create';
+import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/package-create';
 import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/assets';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {

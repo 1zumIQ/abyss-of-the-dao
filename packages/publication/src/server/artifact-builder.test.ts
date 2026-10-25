@@ -1,10 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
-import {
-  requireWorkshopAuthoringReadmeSize,
-  WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
-} from '@daoyuan/editor/domain/section-size';
+import { DYMOD_MAX_README_BYTES } from '@daoyuan/domain/dymod/build-profile';
 import { dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import { trustedCatalogSnapshotDataSchemaV1 } from '@daoyuan/domain/resolution';
 import { submissionContentCodec, submissionContentDataSchemaV1 } from '@daoyuan/domain/submission/content';
@@ -47,7 +44,7 @@ function compiledOverBudgetFixture() {
   const reference = '[cover](./assets/cover.webp)';
   const sourceHeadroomBytes = 64;
   const readme = `${'x'.repeat(
-    WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES
+    DYMOD_MAX_README_BYTES
       - sourceHeadroomBytes
       - reference.length,
   )}${reference}`;
@@ -230,8 +227,8 @@ describe('publication artifact builder', () => {
 
   it('rejects source-budget content when canonical URL expansion exceeds compiled limits', async () => {
     const input = compiledOverBudgetFixture();
-    expect(requireWorkshopAuthoringReadmeSize(input.submissionContent.data.readme))
-      .toBeLessThan(WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES);
+    expect(new TextEncoder().encode(input.submissionContent.data.readme ?? '').byteLength)
+      .toBeLessThan(DYMOD_MAX_README_BYTES);
 
     await expect(buildPublicationArtifact(input)).rejects.toEqual(expect.objectContaining({
       name: 'DymodContentCompilerError',

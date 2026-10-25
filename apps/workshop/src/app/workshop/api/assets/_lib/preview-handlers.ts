@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   createDrizzleWorkshopImagePreviewPersistence,
-} from '@/modules/authoring/server/drizzle-image-preview-persistence';
+} from '@daoyuan/editor/authoring/server/drizzle-image-preview-persistence';
 import { createWorkshopImagePreviewOperations } from '@daoyuan/assets/server/preview-operations';
 import {
   workshopReadOnlyRequestIdentity,

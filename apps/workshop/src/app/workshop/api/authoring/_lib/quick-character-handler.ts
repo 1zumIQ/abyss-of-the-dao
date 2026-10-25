@@ -2,7 +2,7 @@ import 'server-only';
 
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import { createQuickCharacterCommandSchemaV1 } from '@daoyuan/editor/domain/quick-character-contracts';
-import { createWorkshopQuickCharacterDraft } from '@/modules/authoring/server/quick-character-create';
+import { createWorkshopQuickCharacterDraft } from '@daoyuan/editor/authoring/server/quick-character-create';
 import {
   runCommittedWorkshopMutation,
   type WorkshopRequestIdentity,

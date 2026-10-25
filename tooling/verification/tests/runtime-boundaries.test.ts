@@ -95,15 +95,15 @@ const validationExecutionFiles = [
 ] as const;
 
 const oldAuthoringAggregateFiles = [
-  'apps/workshop/src/modules/authoring/server/request-service.ts',
-  'apps/workshop/src/modules/authoring/server/runtime.ts',
-  'apps/workshop/src/modules/authoring/server/service.ts',
+  'packages/editor/src/authoring/server/request-service.ts',
+  'packages/editor/src/authoring/server/runtime.ts',
+  'packages/editor/src/authoring/server/service.ts',
 ] as const;
 
 const authoringPackageAndAssetFiles = [
-  'apps/workshop/src/modules/authoring/server/asset-mutations.ts',
-  'apps/workshop/src/modules/authoring/server/drizzle-persistence.ts',
-  'apps/workshop/src/modules/authoring/server/package-mutations.ts',
+  'packages/editor/src/authoring/server/asset-mutations.ts',
+  'packages/editor/src/authoring/server/drizzle-persistence.ts',
+  'packages/editor/src/authoring/server/package-mutations.ts',
 ] as const;
 
 const oldReviewOperationalFiles = [
@@ -179,8 +179,8 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/registry/src/server/publication/',
       ...validationExecutionFiles,
       ...authoringPackageAndAssetFiles,
-      'apps/workshop/src/modules/authoring/server/drizzle-draft-write.ts',
-      'apps/workshop/src/modules/authoring/server/section-mutations.ts',
+      'packages/editor/src/authoring/server/drizzle-draft-write.ts',
+      'packages/editor/src/authoring/server/section-mutations.ts',
       'packages/domain/src/resource-references/',
     ],
   },
@@ -233,13 +233,13 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/workshop/api/authoring/characters/route.ts',
     ],
     forbiddenFiles: [
-      'apps/workshop/src/modules/authoring/server/drizzle-publication-cleanup.ts',
-      'apps/workshop/src/modules/authoring/server/drizzle-registry-cleanup.ts',
-      'apps/workshop/src/modules/authoring/server/drizzle-registry-relation-catalog.ts',
-      'apps/workshop/src/modules/authoring/server/registry-relation-catalog.ts',
+      'packages/editor/src/authoring/server/drizzle-publication-cleanup.ts',
+      'packages/editor/src/authoring/server/drizzle-registry-cleanup.ts',
+      'packages/editor/src/authoring/server/drizzle-registry-relation-catalog.ts',
+      'packages/editor/src/authoring/server/registry-relation-catalog.ts',
       ...oldAuthoringAggregateFiles,
       ...authoringPackageAndAssetFiles,
-      'apps/workshop/src/modules/authoring/ui/editor/',
+      'packages/editor/src/authoring/ui/editor/',
       'packages/domain/src/resource-references/',
       'apps/workshop/src/platform/maintenance/',
       'packages/review/src/server/',
@@ -256,9 +256,9 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/workshop/api/drafts/[draftId]/editor/route.ts',
     ],
     forbiddenFiles: [
-      'apps/workshop/src/modules/authoring/server/dashboard-query.ts',
-      'apps/workshop/src/modules/authoring/ui/create/',
-      'apps/workshop/src/modules/authoring/ui/dashboard/',
+      'packages/editor/src/authoring/server/dashboard-query.ts',
+      'packages/editor/src/authoring/ui/create/',
+      'packages/editor/src/authoring/ui/dashboard/',
       'packages/review/src/server/',
       'packages/review/src/ui/',
     ],
@@ -274,10 +274,10 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/workshop/api/drafts/[draftId]/entries/[entryId]/route.ts',
     ],
     forbiddenFiles: [
-      'apps/workshop/src/modules/authoring/server/drizzle-publication-cleanup.ts',
-      'apps/workshop/src/modules/authoring/server/drizzle-registry-cleanup.ts',
-      'apps/workshop/src/modules/authoring/server/drizzle-registry-relation-catalog.ts',
-      'apps/workshop/src/modules/authoring/server/registry-relation-catalog.ts',
+      'packages/editor/src/authoring/server/drizzle-publication-cleanup.ts',
+      'packages/editor/src/authoring/server/drizzle-registry-cleanup.ts',
+      'packages/editor/src/authoring/server/drizzle-registry-relation-catalog.ts',
+      'packages/editor/src/authoring/server/registry-relation-catalog.ts',
       ...oldAuthoringAggregateFiles,
       ...authoringPackageAndAssetFiles,
       'packages/domain/src/resource-references/',
@@ -292,8 +292,8 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/workshop/api/drafts/[draftId]/relations/route.ts',
     ],
     forbiddenFiles: [
-      'apps/workshop/src/modules/authoring/server/drizzle-publication-cleanup.ts',
-      'apps/workshop/src/modules/authoring/server/drizzle-registry-cleanup.ts',
+      'packages/editor/src/authoring/server/drizzle-publication-cleanup.ts',
+      'packages/editor/src/authoring/server/drizzle-registry-cleanup.ts',
       ...oldAuthoringAggregateFiles,
       ...authoringPackageAndAssetFiles,
       'packages/domain/src/resource-references/',
@@ -309,7 +309,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/workshop/api/authoring/packages/[packageRecordId]/next-version/route.ts',
     ],
     forbiddenFiles: [
-      'apps/workshop/src/modules/authoring/server/asset-mutations.ts',
+      'packages/editor/src/authoring/server/asset-mutations.ts',
       'packages/domain/src/resource-references/',
     ],
     forbiddenImports: ['postcss', 'postcss-value-parser'],
@@ -387,7 +387,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/workshop/[locale]/(site)/(private)/review/error.tsx',
     ],
     forbiddenFiles: [
-      'apps/workshop/src/modules/authoring/ui/editor/',
+      'packages/editor/src/authoring/ui/editor/',
       'apps/workshop/src/modules/local-preview/ui/',
       'packages/review/src/ui/client/index.ts',
       'packages/review/src/ui/data/index.ts',
@@ -456,8 +456,8 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/editor/',
       'packages/publication/',
       'packages/assets/src/server/',
-      'apps/workshop/src/modules/authoring/',
-      'apps/workshop/src/modules/content/server/',
+      'packages/editor/src/authoring/',
+      'packages/editor/src/drafts/',
       'apps/workshop/src/modules/local-preview/',
       'apps/workshop/src/platform/publication/',
       'packages/registry/src/server/publication/',
@@ -503,7 +503,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     ],
     forbiddenFiles: [
       'packages/validation/src/server/',
-      'apps/workshop/src/modules/content/server/',
+      'packages/editor/src/drafts/',
       'apps/workshop/src/platform/publication/',
       'packages/publication/',
       'apps/workshop/src/modules/local-preview/worker/',
@@ -533,7 +533,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       ...validationExecutionFiles,
       'packages/registry/src/server/publication/',
       'packages/assets/src/server/image-normalizer.ts',
-      'apps/workshop/src/modules/authoring/ui/',
+      'packages/editor/src/authoring/ui/',
       'apps/workshop/src/modules/local-preview/',
       'apps/workshop/src/platform/maintenance/',
       'apps/wiki/src/platform/providers/cloudflare/notifications/',

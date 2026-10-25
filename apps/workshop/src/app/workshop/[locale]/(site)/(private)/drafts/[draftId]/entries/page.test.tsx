@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const operations = vi.hoisted(() => ({
-  read: vi.fn<typeof import('@/modules/authoring/server/editor-query').readAuthoringEditorPageBundle>(),
+  read: vi.fn<typeof import('@daoyuan/editor/authoring/server/editor-query').readAuthoringEditorPageBundle>(),
 }));
 
-vi.mock('@/modules/authoring/server/editor-query', () => ({ readAuthoringEditorPageBundle: operations.read }));
+vi.mock('@daoyuan/editor/authoring/server/editor-query', () => ({ readAuthoringEditorPageBundle: operations.read }));
 vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
   workshopReadOnlyRequestIdentity: {
     withReadOnlyActor: async (_request: unknown, callback: (actor: unknown, transaction: unknown) => unknown) => ({

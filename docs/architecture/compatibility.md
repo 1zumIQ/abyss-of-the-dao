@@ -67,7 +67,7 @@ Runtime pins and exact historical-reader ranges remain with their owners:
 [workshop-crypto]: ../../packages/domain/src/crypto/index.ts
 [dependency-graph]: ../../packages/previewer/src/ui/components/dependency-graph/DependencyGraph.tsx
 [consumer-preview]: ../../packages/registry/src/ui/client/WorkshopConsumerPreview.tsx
-[authoring-api]: ../../apps/workshop/src/modules/authoring/ui/api
+[authoring-api]: ../../packages/editor/src/authoring/ui/api
 [term-runtime]: ../../packages/terms-widget/src/entrypoint/runtime.ts
 [directory-styles]: ../../packages/registry/src/ui/directory.css
 [ui-styles]: ../../packages/ui/src/styles

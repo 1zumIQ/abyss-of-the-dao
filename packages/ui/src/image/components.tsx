@@ -4,6 +4,7 @@ import {
   forwardRef,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -22,6 +23,7 @@ import {
   decodedImageHandoffFor,
   recordDecodedImageHandoff,
 } from '@daoyuan/ui/image/handoff';
+import { useImageAdapter } from '@daoyuan/ui/image/client';
 
 export type ImageSource = Readonly<{
   url: string;
@@ -361,4 +363,13 @@ export function createImageComponents(
   ProgressiveImage.displayName = 'ProgressiveImage';
 
   return Object.freeze({ ThumbnailImage, ProgressiveImage });
+}
+
+/** Image components over the adapter the App bound for this tree. */
+export function useImageComponents() {
+  const { Image, getImageRequest } = useImageAdapter();
+  return useMemo(
+    () => createImageComponents(Image, getImageRequest),
+    [Image, getImageRequest],
+  );
 }

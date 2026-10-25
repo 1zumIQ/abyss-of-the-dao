@@ -2,7 +2,7 @@
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/app/workshop/_lib/application-messages';
-import '@/modules/authoring/ui/editor/editor.css';
+import '@daoyuan/editor/authoring/ui/editor/editor.css';
 import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
 
 export default function DraftEditorLoading() {

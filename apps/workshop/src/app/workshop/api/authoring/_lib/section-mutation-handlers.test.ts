@@ -20,15 +20,15 @@ import {
 import { createWorkshopSectionMutationHttpHandlers } from './section-mutation-handlers';
 
 const operations = vi.hoisted(() => ({
-  updateBasic: vi.fn<typeof import('@/modules/authoring/server/section-mutations').updateWorkshopDraftBasic>(),
-  createEntry: vi.fn<typeof import('@/modules/authoring/server/section-mutations').createWorkshopDraftEntry>(),
-  importEntries: vi.fn<typeof import('@/modules/authoring/server/section-mutations').importWorkshopDraftEntries>(),
-  deleteEntries: vi.fn<typeof import('@/modules/authoring/server/section-mutations').deleteWorkshopDraftEntries>(),
-  disableEntryRecursion: vi.fn<typeof import('@/modules/authoring/server/section-mutations').disableWorkshopDraftEntryRecursion>(),
+  updateBasic: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').updateWorkshopDraftBasic>(),
+  createEntry: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').createWorkshopDraftEntry>(),
+  importEntries: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').importWorkshopDraftEntries>(),
+  deleteEntries: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').deleteWorkshopDraftEntries>(),
+  disableEntryRecursion: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').disableWorkshopDraftEntryRecursion>(),
 }));
 
-vi.mock('@/modules/authoring/server/section-mutations', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/authoring/server/section-mutations')>(),
+vi.mock('@daoyuan/editor/authoring/server/section-mutations', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/editor/authoring/server/section-mutations')>(),
   updateWorkshopDraftBasic: operations.updateBasic,
   createWorkshopDraftEntry: operations.createEntry,
   importWorkshopDraftEntries: operations.importEntries,

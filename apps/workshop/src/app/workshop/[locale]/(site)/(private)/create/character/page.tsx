@@ -7,7 +7,7 @@ import { notFound } from 'next/navigation';
 
 import { PageIntro } from '@daoyuan/workshop-client/static-ui';
 
-import { CharacterCreateForm } from '@/modules/authoring/ui/create/CharacterCreateForm';
+import { CharacterCreateForm } from '@daoyuan/editor/authoring/ui/create/CharacterCreateForm';
 
 import { loadAuthoringCreatePermissions } from '../../../../../_lib/authoring-create-page';
 

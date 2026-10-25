@@ -3,15 +3,15 @@ import { SWRConfig } from 'swr';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 
-import { DraftEditorShell } from '@/modules/authoring/ui/editor/DraftEditorShell';
-import { EntryWorkspace } from '@/modules/authoring/ui/editor/entries/EntryWorkspace';
+import { DraftEditorShell } from '@daoyuan/editor/authoring/ui/editor/DraftEditorShell';
+import { EntryWorkspace } from '@daoyuan/editor/authoring/ui/editor/entries/EntryWorkspace';
 
 import { createFixtureAppRouter } from '../fixture-app-router';
 
 import { createEntryLayoutReadModels } from './read-models';
 
-import '@/modules/authoring/ui/editor/editor.css';
-import '@/modules/authoring/ui/editor/entries/entries.css';
+import '@daoyuan/editor/authoring/ui/editor/editor.css';
+import '@daoyuan/editor/authoring/ui/editor/entries/entries.css';
 import './fixture.css';
 
 declare const __ENTRY_LAYOUT_FIXTURE_MODE__: 'worldbook' | 'long-regex';

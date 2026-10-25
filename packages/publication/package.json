@@ -61,7 +61,6 @@
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
-    "@daoyuan/editor": "workspace:*",
     "@electric-sql/pglite": "catalog:",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",

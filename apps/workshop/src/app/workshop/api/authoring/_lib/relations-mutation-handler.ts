@@ -5,7 +5,7 @@ import {
   updateDraftRelationsBodySchemaV1,
   updateDraftRelationsCommandSchemaV1,
 } from '@daoyuan/editor/domain/section-mutations';
-import { updateWorkshopDraftRelations } from '@/modules/authoring/server/relation-mutation';
+import { updateWorkshopDraftRelations } from '@daoyuan/editor/authoring/server/relation-mutation';
 
 import type { DynamicParameters } from './mutation-http';
 import {
