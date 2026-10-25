@@ -34,7 +34,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
-vi.mock('@/modules/authoring/ui/state/workshop-history-tracker', () => ({
+vi.mock('@daoyuan/editor/authoring/ui/state/workshop-history-tracker', () => ({
   WorkshopHistoryTracker: () => null,
 }));
 

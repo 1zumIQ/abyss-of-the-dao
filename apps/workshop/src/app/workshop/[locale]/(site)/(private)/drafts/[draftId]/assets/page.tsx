@@ -7,12 +7,12 @@ import { notFound } from 'next/navigation';
 
 import {
   decodeEditorNavigationSearchParams,
-} from '@/modules/authoring/domain/editor-navigation';
+} from '@daoyuan/editor/authoring/domain/editor-navigation';
 import {
   AssetStylesWorkspace,
-} from '@/modules/authoring/ui/editor/assets/AssetStylesWorkspace';
+} from '@daoyuan/editor/authoring/ui/editor/assets/AssetStylesWorkspace';
 
-import '@/modules/authoring/ui/editor/assets/assets.css';
+import '@daoyuan/editor/authoring/ui/editor/assets/assets.css';
 
 import { assertWorkshopBrowserJsonSize } from '@daoyuan/workshop-client/server/browser-json';
 import {

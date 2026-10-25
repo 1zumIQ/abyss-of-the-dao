@@ -12,7 +12,7 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import {
   createAuthorRejectedRevision,
-} from '@/modules/authoring/server/rejected-revision';
+} from '@daoyuan/editor/authoring/server/rejected-revision';
 import {
   WorkshopReviewProtocolSchemaVersion,
   authorRejectedRevisionTransportResponseSchemaV1,

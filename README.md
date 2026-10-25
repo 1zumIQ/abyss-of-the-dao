@@ -34,7 +34,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/redis` | Redis REST configuration, Upstash clients, command contracts, Lua rendering and deadlines |
 | `packages/previewer` | Workshop local configuration preview: models, Worker runtime, graph UI and the Rust/WASM resolver |
 | `packages/publication` | Workshop release publication lifecycle: models, publication repositories, fenced artifact and asset execution, manual retry, recovery, cleanup and Workflow steps; Workshop binds the signing keys, Blob and image verification |
-| `packages/editor` | Content editor draft change model, authoring command contracts, local entry checks and reusable editor components |
+| `packages/editor` | Workshop content authoring: the draft change model and contracts, authoring read models, queries, commands and Draft repositories, the dashboard, create and editor workbench, local entry checks and reusable editor components; Workshop binds the validation catalog |
 | `packages/ui`, `packages/config` | Shared design tokens, UI primitives and engineering configuration; see the [design system](./docs/architecture/design-system.md) |
 | `packages/i18n` | Shared English/Chinese locale and message primitives |
 | `packages/ip-badge` | IP badge request interpretation, address normalization, SVG construction and failure diagnostics; Check IP binds its route |

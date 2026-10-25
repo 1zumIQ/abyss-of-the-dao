@@ -9,10 +9,10 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { createWorkshopRelationsMutationHttpHandlers } from './relations-mutation-handler';
 
 const updateRelations = vi.hoisted(() => vi.fn<
-  typeof import('@/modules/authoring/server/relation-mutation').updateWorkshopDraftRelations
+  typeof import('@daoyuan/editor/authoring/server/relation-mutation').updateWorkshopDraftRelations
 >());
 
-vi.mock('@/modules/authoring/server/relation-mutation', () => ({
+vi.mock('@daoyuan/editor/authoring/server/relation-mutation', () => ({
   updateWorkshopDraftRelations: updateRelations,
 }));
 

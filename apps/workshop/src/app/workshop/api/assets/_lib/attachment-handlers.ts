@@ -3,7 +3,7 @@ import 'server-only';
 import {
   createWorkshopRegistryBackedRequestIdentity,
 } from '@/app/workshop/_lib/request-identity-runtime';
-import { applyDraftUpdate } from '@/modules/authoring/server/drizzle-draft-write';
+import { applyDraftUpdate } from '@daoyuan/editor/authoring/server/drizzle-draft-write';
 import {
   createWorkshopImageAttachmentOperations,
 } from '@daoyuan/assets/server/attachment-operations';

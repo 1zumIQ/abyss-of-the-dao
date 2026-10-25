@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type { WorkshopValidationBindings } from '@daoyuan/validation/server/drizzle-service-dependencies';
-import { readMaterializedAuthoringDraft } from '@/modules/content/server/drizzle-draft-slices';
+import { readMaterializedAuthoringDraft } from '@daoyuan/editor/drafts/drizzle-draft-slices';
 import { resolveWorkshopDatabaseCacheNamespace } from '#workshop/provider/database';
 import { withWorkshopDb } from '@/platform/database';
 

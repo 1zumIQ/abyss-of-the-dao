@@ -3,8 +3,8 @@ import { strict as assert } from 'node:assert';
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
 import { applyAuthoringDraftSlice, applyAuthoringDraftSlices, type AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
-import { materializeAuthoringDraftFromStorage, encodeAuthoringDraftSliceForStorage } from '@/modules/content/server/draft-slice-storage';
-import { encodeValidatedAuthoringDraftForStorage } from '@/modules/content/server/draft-storage';
+import { materializeAuthoringDraftFromStorage, encodeAuthoringDraftSliceForStorage } from '@daoyuan/editor/drafts/draft-slice-storage';
+import { encodeValidatedAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 
 // Synthetic local data only. Run separately from builds/tests; timings are not
 // production SLOs. Keep the sequential single-slice API as the old algorithm's

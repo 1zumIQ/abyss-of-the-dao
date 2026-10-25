@@ -9,7 +9,7 @@ import { PageIntro } from '@daoyuan/workshop-client/static-ui';
 
 import {
   PackageCreateForm,
-} from '@/modules/authoring/ui/create/PackageCreateForm';
+} from '@daoyuan/editor/authoring/ui/create/PackageCreateForm';
 
 import {
   loadAuthoringCreatePermissions,

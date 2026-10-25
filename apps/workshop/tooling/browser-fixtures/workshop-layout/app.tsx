@@ -17,7 +17,7 @@ import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
 
 import { createFixtureAppRouter } from '../fixture-app-router';
 
-import '@/modules/authoring/ui/editor/release/release.css';
+import '@daoyuan/editor/authoring/ui/editor/release/release.css';
 import './fixture.css';
 
 const parameters = new URLSearchParams(window.location.search);

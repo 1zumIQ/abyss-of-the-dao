@@ -108,7 +108,7 @@ the owning mapping instead of choosing a variant independently.
 
 The draft editor is a workspace: a sticky sidebar for the draft and its sections beside
 one section at a time. Editor owns this feature UI, state, styles and tests together.
-The current `apps/workshop/src/modules/authoring/ui/editor/editor.css` is its migration
+The current `packages/editor/src/authoring/ui/editor/editor.css` is its migration
 source; each section's stylesheet keeps only its own layout. Workshop composes the
 configured editor page and supplies its route/Auth/operation bindings.
 
