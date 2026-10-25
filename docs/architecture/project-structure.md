@@ -16,7 +16,7 @@ Workshop shipped on 2026-08-30. Production migrations, Registry/R2 artifacts, pu
 - Wiki alone issues authentication sessions. Shared Auth primitives verify principals and registered DPoP consumer policies; Workshop alone owns its profiles, RBAC, penalties, Registry, download capabilities, and resource limits.
 - Configuration and graph validation enforce route, task, environment, runtime, and publication ownership.
 
-The [capability-package decision](../decisions/2026-10-24-capability-packages-and-domain-consolidation.md) replaces the former two-app admission requirement. The [capability-package specification](./capability-package-boundaries.md) owns the accepted target responsibilities and dependency constraints, with `@daoyuan/content` and `@daoyuan/data` as the target names for the current `@daoyuan/catalog` and `@daoyuan/catalog-data` packages. The inventories below describe the current checkout, not the target architecture.
+The [capability-package decision](../decisions/2026-10-24-capability-packages-and-domain-consolidation.md) replaces the former two-app admission requirement. The [capability-package specification](./capability-package-boundaries.md) owns the accepted target responsibilities and dependency constraints, with `@daoyuan/content` as the target name for the current `@daoyuan/catalog` package and `@daoyuan/data` plus `@daoyuan/card-data` as the target split of the current `@daoyuan/catalog-data` package. The inventories below describe the current checkout, not the target architecture.
 
 ## 2. Behavioral contracts
 

@@ -12,19 +12,39 @@ rulesets and complete verification operations for base-card components, Mod/DLC
 and Tavern interoperability. This includes author naming/submission/version rules,
 component membership, dependencies/conflicts, resource and artifact closure,
 Registry/signature verification, Tavern installability and opening/apply policies.
-Unrelated applause, authentication and notification policies retain their owners.
+Unrelated applause, sharing, authentication, notification and release-lifecycle
+policies retain their owners.
 
 `@daoyuan/domain` owns the models, protocols and foundational operations used by
 Rules: CardManifest/Draft/Entry/Manifest definitions, contract decoding,
-canonicalization, transformations, dependency solving, resource analysis and
-compilation/archive operations. Schema-owned validity constraints and historical
-readers remain authoritative; Rules reuses them without duplicating their judgments.
+canonicalization, transformations, content-diff computation, dependency solving,
+resource analysis and compilation/archive operations. Schema-owned validity
+constraints and historical readers remain authoritative; Rules reuses them without
+duplicating their judgments.
 
 Rules depends on Domain and Rule Engine. Domain and Rule Engine do not depend on
-Rules or each other. Data owns actual inputs, generators, artifacts and loaders;
-Rules receives explicit facts rather than loading Data or application repositories.
-Checked projection and complete verification belong to Rules; configured signing,
-publication, acquisition and actual Tavern writes remain with their runtime owners.
+Rules or each other. Data owns the base-card source exports; Card Data owns the
+CardManifest, character-pool and opening data derived from them, with their
+generators, artifacts and loaders. Rules receives explicit facts rather than
+loading Data, Card Data or application repositories.
+
+Checked projection and complete content/artifact verification belong to Rules.
+Publication owns release lifecycle and execution: frozen plans, attempts, object
+inventories, fenced operation coordination, retry, recovery and cleanup. It
+depends on Domain and Rules; neither depends on Publication. Workshop
+owns concrete persistence and atomic database fencing, provider/signing/Workflow
+bindings, Review transactions and Registry write authority. Acquisition and actual
+Tavern writes remain with their runtime owners.
+
+Workshop owns the Registry consumption session and its pinned identity, caches,
+expiry and acquisition lifecycle. Previewer accesses it through its explicit
+snapshot/release port; neither Rules nor Previewer owns a second Registry client.
+
+Domain owns shared dependency-solving semantics; Rules owns scenario admission
+judgments. Equivalent normalized requests, catalog facts and declared constraints
+have consistent satisfiability across server and Worker implementations, verified
+by one semantic vector corpus owned by Domain. Previewer owns Worker/WASM lifecycle; execution failure or missing facts cannot become a
+successful or unsatisfiable business verdict.
 
 ## Execution core
 

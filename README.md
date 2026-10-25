@@ -47,8 +47,10 @@ without importing generated files directly or another app's source.
 Packages may own a cohesive capability used by a single app. The
 [capability-package specification](./docs/architecture/capability-package-boundaries.md)
 defines the target responsibilities and dependencies; the inventory above
-describes the current implementation. The target names for `@daoyuan/catalog`
-and `@daoyuan/catalog-data` are `@daoyuan/content` and `@daoyuan/data`.
+describes the current implementation. The target name for `@daoyuan/catalog` is
+`@daoyuan/content`; `@daoyuan/catalog-data` splits into `@daoyuan/data` (source
+exports and content data) and `@daoyuan/card-data` (manifest, character-pool and
+opening data).
 
 ## Local development
 
