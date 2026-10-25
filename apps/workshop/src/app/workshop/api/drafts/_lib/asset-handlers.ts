@@ -7,8 +7,10 @@ import {
   deleteDraftCoverCommandSchemaV1,
   renameDraftAssetBodySchemaV1,
   renameDraftAssetCommandSchemaV1,
+} from '@daoyuan/editor/domain/asset-mutations';
+import {
   workshopDraftIdSchema,
-} from '@/modules/authoring/domain';
+} from '@daoyuan/editor/domain/contracts';
 import {
   deleteWorkshopDraftAsset,
   deleteWorkshopDraftCover,

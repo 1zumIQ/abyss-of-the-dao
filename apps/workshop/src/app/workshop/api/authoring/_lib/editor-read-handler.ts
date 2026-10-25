@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { workshopAuthoringEditorReadModelSchemaV1 } from '@/modules/authoring/domain/editor-read-model';
-import { workshopDraftIdSchema } from '@/modules/authoring/domain/contracts';
+import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
 import { readAuthoringEditorShell } from '@/modules/authoring/server/editor-query';
 import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
 import { z } from 'zod';

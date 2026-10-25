@@ -7,14 +7,18 @@ import {
 
 import {
   createdDraftEntrySchemaV1,
+} from '@daoyuan/editor/domain/entry-mutations';
+import {
   createdNextVersionDraftSchemaV1,
   createdPackageDraftSchemaV1,
   deletedUnpublishedPackageSchemaV1,
-  savedAuthoringDraftSchemaV1,
   workshopAuthoringDashboardSchemaV1,
-  workshopAuthoringErrorCodeSchema,
   type WorkshopAuthoringDashboardV1,
 } from '@/modules/authoring/domain';
+import {
+  savedAuthoringDraftSchemaV1,
+  workshopAuthoringErrorCodeSchema,
+} from '@daoyuan/editor/domain/contracts';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';

@@ -18,7 +18,7 @@ import {
   type TavernJsonImportExistingEntry,
   type TavernJsonImportModeV1,
   type TavernJsonImportPreview,
-} from '@/modules/authoring/domain';
+} from '@daoyuan/editor/domain/tavern-json-import';
 import {
   WorkshopModal,
   WorkshopModalClose,

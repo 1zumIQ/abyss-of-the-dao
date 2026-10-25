@@ -448,7 +448,9 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/workshop/[locale]/(embed)/embed/packages/[packageId]/releases/[version]/entries/[entryId]/page.tsx',
     ],
     forbiddenFiles: [
-      'packages/previewer/generated/resolver/',
+      'packages/previewer/',
+      'packages/editor/',
+      'packages/publication/',
       'apps/workshop/src/modules/assets/server/',
       'apps/workshop/src/modules/authoring/',
       'apps/workshop/src/modules/content/server/',
@@ -492,12 +494,13 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     entryFiles: [
       'packages/rules/src/entry/index.ts',
       'apps/workshop/src/modules/authoring/ui/editor/local-validation.ts',
-      'apps/workshop/src/modules/authoring/domain/tavern-json-import.ts',
+      'packages/editor/src/domain/tavern-json-import.ts',
     ],
     forbiddenFiles: [
       'apps/workshop/src/modules/validation/server/',
       'apps/workshop/src/modules/content/server/',
       'apps/workshop/src/modules/publication/',
+      'packages/publication/',
       'apps/workshop/src/modules/local-preview/worker/',
       'packages/previewer/src/worker/',
       'packages/domain/src/resource-references/',

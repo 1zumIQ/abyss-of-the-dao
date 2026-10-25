@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   createBlankAuthoringDraft,
+} from '@daoyuan/editor/domain/blank-draft';
+import {
   createDraftEntry,
-} from '@/modules/authoring/domain';
+} from '@daoyuan/editor/domain/entry-mutations';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import { submissionContentDataSchemaV2 } from '@daoyuan/domain/submission/content';
 

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import {
   parseTavernJsonImport,
   tavernJsonImportModeSchemaV1,
-} from '@/modules/authoring/domain/tavern-json-import';
+} from '@daoyuan/editor/domain/tavern-json-import';
 import {
   entryLabelSchema,
   entryIdSchema,

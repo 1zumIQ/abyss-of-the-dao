@@ -3,7 +3,7 @@ import 'server-only';
 import {
   WorkshopAuthoringError,
   type WorkshopAuthoringErrorCode,
-} from '@/modules/authoring/domain';
+} from '@daoyuan/editor/domain/contracts';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 import {
   WORKSHOP_API_TRANSPORT_ERROR_STATUSES,

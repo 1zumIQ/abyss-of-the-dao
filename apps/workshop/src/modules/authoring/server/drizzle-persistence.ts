@@ -4,7 +4,11 @@ import {
   deleteDraftAsset,
   deleteDraftCover,
   renameDraftAsset,
+} from '@daoyuan/editor/domain/asset-mutations';
+import {
   requireWorkshopAuthoringDraftSectionSizes,
+} from '@daoyuan/editor/domain/section-size';
+import {
   workshopPackageRecordIdSchema,
   type CreatedNextVersionDraft,
   type DeletedUnpublishedPackage,

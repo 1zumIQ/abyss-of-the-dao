@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createQuickCharacterDraft } from '@/modules/authoring/domain/quick-character';
+import { createQuickCharacterDraft } from '@daoyuan/editor/domain/quick-character';
 import type { AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
 
 import { permitsQuickCharacterUpdate } from './quick-character-policy';

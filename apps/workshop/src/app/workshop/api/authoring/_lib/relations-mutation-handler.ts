@@ -4,7 +4,7 @@ import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib
 import {
   updateDraftRelationsBodySchemaV1,
   updateDraftRelationsCommandSchemaV1,
-} from '@/modules/authoring/domain/section-mutations';
+} from '@daoyuan/editor/domain/section-mutations';
 import { updateWorkshopDraftRelations } from '@/modules/authoring/server/relation-mutation';
 
 import type { DynamicParameters } from './mutation-http';

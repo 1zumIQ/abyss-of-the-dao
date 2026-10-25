@@ -3,8 +3,10 @@ import 'server-only';
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import {
   createPackageDraftCommandSchemaV1,
-  WorkshopAuthoringError,
 } from '@/modules/authoring/domain/contracts';
+import {
+  WorkshopAuthoringError,
+} from '@daoyuan/editor/domain/contracts';
 import { createWorkshopPackageDraft } from '@/modules/authoring/server/package-create';
 import {
   runCommittedWorkshopMutation,

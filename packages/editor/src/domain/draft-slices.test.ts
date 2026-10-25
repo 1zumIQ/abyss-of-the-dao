@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
-import { createBlankAuthoringDraft } from '@/modules/authoring/domain/blank-draft';
-import { createDraftEntry } from '@/modules/authoring/domain/entry-mutations';
+import { createBlankAuthoringDraft } from './blank-draft';
+import { createDraftEntry } from './entry-mutations';
 
 import { authoringDraftDataSchemaV2, type AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
 import { applyAuthoringDraftSlices, authoringDraftSliceCodec, parseAuthoringDraftSlice } from '@daoyuan/domain/mod-content/draft-slices';

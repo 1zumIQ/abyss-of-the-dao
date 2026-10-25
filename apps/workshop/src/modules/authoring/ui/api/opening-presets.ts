@@ -1,5 +1,5 @@
 'use client';
-import { savedAuthoringDraftSchemaV1 } from '@/modules/authoring/domain/contracts';
+import { savedAuthoringDraftSchemaV1 } from '@daoyuan/editor/domain/contracts';
 import {
   workshopAuthoringOpeningPresetsReadModelSchemaV1,
   type WorkshopAuthoringOpeningPresetsReadModelV1,

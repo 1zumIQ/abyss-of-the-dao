@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { workshopDraftIdSchema } from '@/modules/authoring/domain/contracts';
+import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
 import {
   workshopAuthoringAssetsReadModelSchemaV1,
   workshopAuthoringEditorBasicSchemaV1,

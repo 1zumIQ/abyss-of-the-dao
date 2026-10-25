@@ -9,13 +9,21 @@ import { readFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   WorkshopAuthoringError,
+} from '@daoyuan/editor/domain/contracts';
+import {
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
   WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
   WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
-  createBlankAuthoringDraft,
-  parseTavernJsonImport,
   workshopAuthoringCanonicalDocumentByteLength,
   workshopAuthoringTextByteLength,
+} from '@daoyuan/editor/domain/section-size';
+import {
+  createBlankAuthoringDraft,
+} from '@daoyuan/editor/domain/blank-draft';
+import {
+  parseTavernJsonImport,
+} from '@daoyuan/editor/domain/tavern-json-import';
+import {
   type CreatedPackageDraft,
 } from '@/modules/authoring/domain';
 import {

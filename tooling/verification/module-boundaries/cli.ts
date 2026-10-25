@@ -16,6 +16,7 @@ export const moduleBoundaryProductionSourceRoots = [
   'packages/previewer/generated',
   'packages/previewer/src',
   'packages/publication/src',
+  'packages/editor/src',
   'packages/publishing/src',
   'packages/sharing/src',
   'packages/content/src',

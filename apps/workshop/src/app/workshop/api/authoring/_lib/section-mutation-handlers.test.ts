@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopAuthoringError } from '@/modules/authoring/domain/contracts';
+import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import {
   parseTavernJsonImport,
   WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES,
-} from '@/modules/authoring/domain/tavern-json-import';
+} from '@daoyuan/editor/domain/tavern-json-import';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopProfileMutation } from '@/modules/identity/server';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
