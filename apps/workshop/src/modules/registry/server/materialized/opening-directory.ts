@@ -10,7 +10,7 @@ import {
   verifyOpeningDirectoryCanonicalBytes,
   selectOpeningDirectoryReleases,
   type VerifiedOpeningDirectoryV1,
-} from '@/modules/registry/domain/opening-directory';
+} from '@daoyuan/domain/registry/opening-directory';
 import type {
   MaterializedRegistryReader,
   MaterializedRegistrySnapshot,

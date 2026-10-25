@@ -1,8 +1,8 @@
 import 'server-only';
 
 
-import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
-import { identifyOpeningDirectory, selectOpeningDirectoryReleases, type VerifiedOpeningDirectoryV1 } from '@/modules/registry/domain/opening-directory';
+import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
+import { identifyOpeningDirectory, selectOpeningDirectoryReleases, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
 import type { RegistryIndex } from '@daoyuan/domain/registry/snapshot';
 import { verifyReleaseDocumentBytesAgainstIndexReleaseV1, RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot';
 

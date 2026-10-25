@@ -1,9 +1,7 @@
 import 'server-only';
 
 import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
-import type {
-  WorkshopDymodSigningConfiguration,
-} from '@/modules/dymod/server/signing-config';
+import type { WorkshopDymodSigningConfiguration } from '@/platform/dymod-keys/signing-config';
 import type {
   WorkshopDatabaseTransaction,
 } from '@/platform/database/server/client';

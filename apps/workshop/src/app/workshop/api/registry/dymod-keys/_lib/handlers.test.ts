@@ -6,10 +6,7 @@ import {
 } from '@/platform/observability';
 import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
 
-import {
-  readDymodPublicKeyRegistryDocument,
-  WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES,
-} from '@/modules/dymod/server';
+import { readDymodPublicKeyRegistryDocument, WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES } from '@/platform/dymod-keys';
 import { MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES } from '@/platform/browser-json';
 
 import { createWorkshopDymodKeyRegistryHttpHandlers } from './handlers';

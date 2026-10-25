@@ -6,9 +6,7 @@ import { createHash, type KeyObject } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
-import type {
-  DymodTrustedPublicKeyRegistry,
-} from '@/modules/dymod/server/signing-config';
+import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
 import {
   publicationDownloadUrlMatchesObjectUrl,
   publicationEtagSchema,
@@ -23,10 +21,8 @@ import {
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
 } from '@daoyuan/domain/registry/snapshot';
-import {
-  verifyOpeningDirectoryCanonicalBytes,
-  registrySnapshotPublicationSourceCodec,
-} from '@/modules/registry/domain';
+import { verifyOpeningDirectoryCanonicalBytes } from '@daoyuan/domain/registry/opening-directory';
+import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
 import {
   buildRegistryCurrentBlobPathname,
   readWorkshopBlobWithinLimit,

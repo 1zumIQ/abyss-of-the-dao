@@ -152,7 +152,7 @@ const FIXTURE_FILES: Record<string, string> = {
     'draft slice v1/v2 envelope and basic/ordering slice value',
   'packages/domain/src/mod-content/draft.ts': 'authoring draft v1 to v2 migration + v2',
   'apps/workshop/src/modules/content/domain/validation.ts': 'validation report v1 variants',
-  'apps/workshop/src/modules/dymod/server/signing-config.ts': 'signing keyring config v1',
+  'apps/workshop/src/platform/dymod-keys/signing-config.ts': 'signing keyring config v1',
   'apps/workshop/src/modules/identity/domain/administration.ts':
     'publisher administration audit v1',
   'apps/workshop/src/modules/identity/domain/audit.ts': 'security audit v1 variants',

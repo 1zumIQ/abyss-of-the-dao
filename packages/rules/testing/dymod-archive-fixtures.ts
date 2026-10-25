@@ -17,10 +17,13 @@ import {
 import {
   createEd25519DymodManifestSigner,
   createEd25519DymodManifestVerifier,
-  type BuildDymodArchiveInput,
-  type BuildDymodArchiveOptions,
-  type DymodArchiveVerificationContextV1,
-} from '@/modules/dymod/server';
+} from '@daoyuan/domain/dymod/signing';
+
+import type {
+  BuildDymodArchiveInput,
+  BuildDymodArchiveOptions,
+  DymodArchiveVerificationContextV1,
+} from '@daoyuan/rules/dymod-archive';
 
 export const dymodTestEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 export const dymodTestPackageRecordId = '01890d57-02d8-7cc1-98a1-123456789abc';

@@ -2,12 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 
 import type { TrustedCatalogSnapshotDataV1 } from '@daoyuan/domain/resolution';
 
-import { buildDymodArchive } from './archive-builder';
-import { decodeDymodArchiveVerificationContext } from './archive-closure';
+import { buildDymodArchive } from './builder';
+import { decodeDymodArchiveVerificationContext } from './closure';
 import {
   createDymodTestBuild,
   dymodTestSigningKeyId,
-} from '#test/dymod-archive-fixtures';
+} from '@daoyuan/rules/testing/dymod-archive-fixtures';
 
 const unknownPackageId = `mod:pub_v1_${'f'.repeat(32)}.missing` as const;
 const knownPackageId = 'dlc:daoyuan.foundation' as const;

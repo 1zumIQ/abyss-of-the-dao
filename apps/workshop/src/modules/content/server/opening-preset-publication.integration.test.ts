@@ -5,14 +5,12 @@ import { workshopDymodManifestSchemaV1, workshopDymodManifestSchemaV2, workshopR
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import { updateDraftBasic } from '@daoyuan/editor/domain/section-mutations';
 import { authoringDraftCodec, authoringDraftEnvelopeSchemaV1 } from '@daoyuan/domain/mod-content/draft';
-import { encodeAuthoringDraftForStorage, decodeAuthoringDraftFromStorage } from '@/modules/content/server/draft-storage';
+import { encodeAuthoringDraftForStorage, decodeAuthoringDraftFromStorage } from './draft-storage';
 import { projectAuthoringDraftToSubmissionContent, submissionContentCodec } from '@daoyuan/domain/submission/content';
-import { createDymodTestBuild } from '../../../../tooling/testing/dymod-archive-fixtures';
-import { compileDymodContent, type CompileDymodContentInput } from './content-compiler';
-import { buildDymodArchive } from './archive-builder';
-import { readDymodArchive } from './archive-reader';
-import { createDymodProtectedSignatureBytesV1, createEd25519DymodManifestVerifier } from './signing';
-import { requireSignedCompiledDymodContent } from './signed-output-closure';
+import { createDymodTestBuild } from '@daoyuan/rules/testing/dymod-archive-fixtures';
+import { compileDymodContent, requireSignedCompiledDymodContent, type CompileDymodContentInput } from '@daoyuan/domain/dymod/compiler';
+import { buildDymodArchive, readDymodArchive } from '@daoyuan/rules/dymod-archive';
+import { createDymodProtectedSignatureBytesV1, createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 import { DYMOD_CONTENT_COMPILER_PROFILE_V1, DYMOD_CONTENT_COMPILER_PROFILE_V2 } from '@daoyuan/domain/dymod/content-compiler-profile';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab4';

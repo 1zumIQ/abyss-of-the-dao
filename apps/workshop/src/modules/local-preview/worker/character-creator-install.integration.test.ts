@@ -12,15 +12,16 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { regexEntrySchemaV1 } from '@daoyuan/domain/mod-content';
 import { DYMOD_MAX_ARTIFACT_BYTES, DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@daoyuan/domain/dymod/build-profile';
-import { buildDymodArchive, compileDymodContent, readDymodArchive } from '@/modules/dymod/server';
+import { buildDymodArchive, readDymodArchive } from '@daoyuan/rules/dymod-archive';
+import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
 import { createLocalPreviewResolverV1 } from '@daoyuan/previewer/domain/resolver/adapter';
 import { createJsonLocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resolver/kernel';
 import { encodeRegistryCanonicalJson, registryIndexWireSchemaV2, verifyRegistryIndexCanonicalBytes } from '@daoyuan/domain/registry/snapshot';
-import { identifyOpeningDirectory, openingDirectoryLocator } from '@/modules/registry/domain';
+import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import { identifyReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { createPublishedWorkshopTrustedCatalogLoader } from '@/modules/resolution/server';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
-import { createDymodTestBuild, dymodTestEntryId, dymodTestPackageRecordId } from '#test/dymod-archive-fixtures';
+import { createDymodTestBuild, dymodTestEntryId, dymodTestPackageRecordId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 
 const execFileAsync = promisify(execFile);
 const workshopRoot = fileURLToPath(new URL('../../../../', import.meta.url));

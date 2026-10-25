@@ -2,8 +2,13 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 
 export default {
   packageEntries: {
-    // Resource-reference parsing runs only in server validation and authoring mutations.
-    runtimeKind: (key) => key.startsWith('./resource-references') ? 'server' : 'browser-safe',
+    // Resource-reference parsing runs only in server validation and authoring
+    // mutations; .dymod compilation, archive containers and Ed25519 signing
+    // are server operations.
+    runtimeKind: (key) => key.startsWith('./resource-references')
+      || key === './dymod/archive' || key === './dymod/compiler' || key === './dymod/signing'
+      ? 'server'
+      : 'browser-safe',
     toId: 'capability-directory',
     // Test fixtures are test-support entries, which only unit tests may import.
     skip: (key) => key.includes('/testing/'),
@@ -78,6 +83,17 @@ export default {
       'schema.canonical-json',
       'schema.versioned-envelope',
     ],
+    'domain.dymod.archive': ['domain.dymod'],
+    'domain.dymod.compiler': [
+      'domain.assets',
+      'domain.dymod',
+      'domain.mod-content',
+      'domain.resolution',
+      'domain.resource-references',
+      'domain.submission',
+      'schema.canonical-json',
+    ],
+    'domain.dymod.signing': ['domain.dymod', 'schema.canonical-json'],
   },
   entryFamilies: {
     'i18n-core-entry-family': ['domain.opening'],

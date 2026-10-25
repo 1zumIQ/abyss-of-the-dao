@@ -16,7 +16,7 @@ import {
   dymodTestEntryId,
   dymodTestPackageRecordId,
   dymodTestSigningKeyId,
-} from './dymod-archive-fixtures';
+} from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import {
   createDymodTestWorldbook,
 } from '@daoyuan/domain/mod-content/testing/fixtures';

@@ -8,7 +8,7 @@ import {
 
 import { z } from 'zod';
 
-import type { DymodSigningKey } from '@/modules/dymod/server';
+import type { DymodSigningKey } from '@daoyuan/domain/dymod/signing';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,

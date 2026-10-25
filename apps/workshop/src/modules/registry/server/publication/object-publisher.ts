@@ -16,11 +16,7 @@ import {
   type VerifiedRegistryCanonicalWireBytes,
   type RegistryAvailablePackageV3,
 } from '@daoyuan/domain/registry/snapshot';
-import {
-  verifyOpeningDirectoryCanonicalBytes,
-  openingDirectoryLocator,
-  type VerifiedOpeningDirectoryV1,
-} from '@/modules/registry/domain';
+import { verifyOpeningDirectoryCanonicalBytes, openingDirectoryLocator, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
 import {
   releaseDocumentPersistedWireSchema,
   type ReleaseDocument,

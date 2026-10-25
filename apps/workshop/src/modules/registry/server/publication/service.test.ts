@@ -4,11 +4,8 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { describe, expect, it, vi } from 'vitest';
 
-import type {
-  DymodSigningKey,
-  DymodSigningKeyring,
-  DymodTrustedPublicKeyRegistry,
-} from '@/modules/dymod/server';
+import type { DymodSigningKey, DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
+import type { DymodSigningKeyring } from '@/platform/dymod-keys';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,

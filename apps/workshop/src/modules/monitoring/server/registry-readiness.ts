@@ -2,9 +2,7 @@ import 'server-only';
 
 import { Buffer } from 'node:buffer';
 
-import {
-  readDymodPublicKeyRegistry,
-} from '@/modules/dymod/server/public-key-registry';
+import { readDymodPublicKeyRegistry } from '@/platform/dymod-keys/public-key-registry';
 import {
   publicationDownloadUrlMatchesObjectUrl,
   publicationObjectUrlSchema,

@@ -1,8 +1,6 @@
 import 'server-only';
 
-import type {
-  DymodSigningKey,
-} from '@/modules/dymod/server';
+import type { DymodSigningKey } from '@daoyuan/domain/dymod/signing';
 import type { PublicationExecutionFenceV1 } from '@daoyuan/publication/domain';
 import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
@@ -12,11 +10,7 @@ import {
   type RegistrySnapshotDescriptorWireV1,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
-import {
-  openingDirectoryLocator,
-  verifyOpeningDirectoryCanonicalBytes,
-  type VerifiedOpeningDirectoryV1,
-} from '@/modules/registry/domain';
+import { openingDirectoryLocator, verifyOpeningDirectoryCanonicalBytes, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
 import {
   readWorkshopBlobWithinLimit,
   type ServerOwnedBlobPathname,

@@ -16,14 +16,10 @@ import {
   verifyRegistryIndexBytesAgainstDescriptorV1,
   encodeRegistryCanonicalJson,
 } from '@daoyuan/domain/registry/snapshot';
-import {
-  downloadRankingSnapshotCodec,
-  identifyOpeningDirectory,
-  openingDirectoryLocator,
-  type DownloadRankingSnapshotDataV1,
-} from '@/modules/registry/domain';
+import { downloadRankingSnapshotCodec, type DownloadRankingSnapshotDataV1 } from '@/modules/registry/domain';
+import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import { createArtifactDownloadService } from '@/modules/registry/server/artifact-download-service';
-import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
+import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
 import { createDownloadRankingService } from '@/modules/registry/server/download-rankings';
 import { createMaterializedArtifactAdmissionLoader } from '@/modules/registry/server/materialized/artifact';
 import { createMaterializedRegistryReader } from '@/modules/registry/server/materialized/registry-reader';

@@ -3,15 +3,14 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import {
-  Uint8ArrayReader,
-  Uint8ArrayWriter,
-  ZipWriter,
-} from '@zip.js/zip.js';
 
 import {
+  compareDymodUtf8Paths,
+  DymodArchiveError,
+  writeDymodArchiveContainer,
+} from '@daoyuan/domain/dymod/archive';
+import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
-  createDymodZipEpochLocalDate,
   getDymodEntryByteLimit,
 } from '@daoyuan/domain/dymod/build-profile';
 import {
@@ -28,39 +27,21 @@ import {
 import {
   dymodManifestCodec,
 } from '@daoyuan/domain/dymod/manifest-codec';
+import type { DymodManifestSigner } from '@daoyuan/domain/dymod/signing';
 import type { ManifestPayloadV1, ManifestPayloadV2 } from '@daoyuan/domain/mod-content';
 
 import {
   assertDymodArchiveClosure,
   type DymodArchiveContentFile,
   type DymodArchiveVerificationContextV1,
-} from './archive-closure';
-import { DymodArchiveError } from './archive-errors';
-import { compareDymodUtf8Paths } from './archive-profile';
+} from './closure';
 import {
   readDymodArchive,
   type DymodManifestSignatureVerifier,
   type VerifiedDymodArchive,
-} from './archive-reader';
-import type { DymodManifestSigner } from './signing';
+} from './reader';
 
 const utf8Encoder = new TextEncoder();
-
-function createDymodBufferedEntryStream(): TransformStream<Uint8Array, Uint8Array> {
-  // zip.js defaults to an infinite readable queue for buffered entries. Node
-  // accepts that value, while workerd correctly rejects it at the Web Streams
-  // boundary. Publication inputs already have a stricter byte limit, so a
-  // finite queue can preserve the same non-blocking buffering semantics in
-  // both runtimes without changing the deterministic archive bytes.
-  return new TransformStream<Uint8Array, Uint8Array>(
-    undefined,
-    undefined,
-    {
-      highWaterMark: DYMOD_ARCHIVE_BUILD_PROFILE_V1.limits.maxArtifactBytes,
-      size: (chunk) => chunk.byteLength,
-    },
-  );
-}
 
 export type BuildDymodArchiveInput = Readonly<{
   manifestVersion?: 1 | 2;
@@ -192,54 +173,7 @@ async function assembleSignedDymodArchive(
     orderedFiles.push(file);
   }
 
-  const output = new Uint8ArrayWriter();
-  const profile = DYMOD_ARCHIVE_BUILD_PROFILE_V1;
-  const zipWriter = new ZipWriter(output, {
-    bufferedWrite: true,
-    compressionMethod: profile.compressionMethod,
-    createTempStream: createDymodBufferedEntryStream,
-    dataDescriptor: profile.dataDescriptor,
-    extendedTimestamp: false,
-    internalFileAttributes: profile.internalFileAttributes,
-    keepOrder: true,
-    lastModDate: createDymodZipEpochLocalDate(),
-    level: 0,
-    msDosCompatible: false,
-    signal: options.signal,
-    unixMode: profile.unixMode,
-    useUnicodeFileNames: profile.utf8Flag,
-    useWebWorkers: false,
-    version: profile.versionNeededToExtract,
-    versionMadeBy: profile.versionMadeBy,
-    zip64: profile.zip64,
-  });
-  let writerClosed = false;
-  let artifactBytes: Uint8Array;
-  try {
-    for (const file of orderedFiles) {
-      options.signal?.throwIfAborted();
-      await zipWriter.add(file.path, new Uint8ArrayReader(file.bytes), {
-        comment: profile.entryComment,
-        directory: false,
-        extraField: new Map(),
-      });
-    }
-    artifactBytes = Uint8Array.from(await zipWriter.close(
-      new Uint8Array(0),
-      { zip64: false },
-    ));
-    writerClosed = true;
-  } catch (error) {
-    if (!writerClosed) {
-      await zipWriter.close(new Uint8Array(0), { zip64: false }).catch(() => undefined);
-    }
-    if (error instanceof DymodArchiveError || options.signal?.aborted) throw error;
-    throw new DymodArchiveError(
-      'ARCHIVE_STRUCTURE_INVALID',
-      'Archive writer could not assemble the deterministic container',
-      { cause: error },
-    );
-  }
+  const artifactBytes = await writeDymodArchiveContainer(orderedFiles, options.signal);
   const verified = await readDymodArchive(artifactBytes, {
     expectedSigningKeyId: options.expectedSigningKeyId,
     signatureVerifier: options.signatureVerifier,

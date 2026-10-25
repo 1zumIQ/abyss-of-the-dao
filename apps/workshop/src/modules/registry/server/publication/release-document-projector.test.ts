@@ -25,14 +25,12 @@ import {
 import {
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
 } from '@daoyuan/domain/dymod/content-compiler-profile';
-import {
-  buildDymodArchive,
-  compileDymodContent,
-} from '@/modules/dymod/server';
+import { buildDymodArchive } from '@daoyuan/rules/dymod-archive';
+import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
 import {
   createDymodTestArchiveOptions,
   dymodTestPublicKeyValue,
-} from '#test/dymod-archive-fixtures';
+} from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
   publicationBuildCodec,
@@ -53,10 +51,7 @@ import {
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV2,
 } from '@daoyuan/domain/registry/snapshot';
-import {
-  identifyOpeningDirectory,
-  openingDirectoryLocator,
-} from '@/modules/registry/domain';
+import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import {
   releaseDocumentWireSchemaV2,
   releaseDocumentWireSchemaV1,

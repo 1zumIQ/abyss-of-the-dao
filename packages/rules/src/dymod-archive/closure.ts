@@ -46,8 +46,10 @@ import {
   trustedCatalogSnapshotDataSchemaV1,
 } from '@daoyuan/domain/resolution';
 
-import { DymodArchiveError } from './archive-errors';
-import { compareDymodUtf8Paths } from './archive-profile';
+import {
+  compareDymodUtf8Paths,
+  DymodArchiveError,
+} from '@daoyuan/domain/dymod/archive';
 
 const allowedPayloadPath = /^(?:(?:worldbooks|characters|regex)\/entry_[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.json|README\.md|assets\/[a-z][a-z0-9_-]*\.css)$/;
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });

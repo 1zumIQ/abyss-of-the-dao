@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
-import { identifyOpeningDirectory, openingDirectoryLocator } from '@/modules/registry/domain/opening-directory';
+import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
+import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import {
   registryIndexWireSchemaV1,
   registryIndexWireSchemaV3,

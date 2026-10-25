@@ -1045,9 +1045,6 @@ importers:
       '@vinext/cloudflare':
         specifier: 'catalog:'
         version: 1.2.0(patch_hash=07a0961fba0a314dbec306bdc28aa73e2c8a3fa93ab335223b05214ffe2dbceb)(7fef04001f31f70ec059037fb005e218)
-      '@zip.js/zip.js':
-        specifier: 'catalog:'
-        version: 2.8.31
       aws4fetch:
         specifier: 'catalog:'
         version: 1.0.20
@@ -1810,6 +1807,9 @@ importers:
       '@noble/hashes':
         specifier: 'catalog:'
         version: 2.4.0
+      '@zip.js/zip.js':
+        specifier: 'catalog:'
+        version: 2.8.31
       jsonc-parser:
         specifier: 'catalog:'
         version: 3.3.1
