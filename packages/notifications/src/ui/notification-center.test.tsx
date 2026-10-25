@@ -310,13 +310,15 @@ describe('Notification center', () => {
     vi.stubGlobal('fetch', fetcher);
     render(<Center double />);
     expect(TestSocket.connections).toHaveLength(2);
-    expect(fetcher).not.toHaveBeenCalled();
-    await act(() => TestSocket.connections[0].open());
-    expect(fetcher).not.toHaveBeenCalled();
-    await act(() => TestSocket.connections[1].open());
+    // The count is read while both subscriptions are still pending.
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Notifications, 1 unread' })).toHaveLength(2));
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(fetcher).toHaveBeenCalledWith('/api/notifications/unread-count', expect.objectContaining({ credentials: 'same-origin', cache: 'no-store' }));
+    await act(() => TestSocket.connections[0].open());
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    await act(() => TestSocket.connections[1].open());
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+    expect(fetcher.mock.calls.every(([url]) => url === '/api/notifications/unread-count')).toBe(true);
   });
 
   it('refreshes advisory signals without marking unseen details read, then acknowledges only the displayed stage', async () => {
