@@ -4,7 +4,7 @@ import {
   normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
   type NormalizedPrivateImageMetadataV1,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   readVerifiedPackageReleaseAssetIdentity,
 } from '@/modules/publication/server/release-asset-identity';

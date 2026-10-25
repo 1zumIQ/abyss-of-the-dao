@@ -7,7 +7,7 @@ import {
   labelSchema,
   normalizedTextSchema,
   type ReadonlyAuthoringDraftDataV2,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
 import {
   WorkshopAuthoringCommandSchemaVersion,

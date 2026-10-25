@@ -2,7 +2,7 @@ import type { z } from 'zod';
 
 import {
   packageTypeSchemaV1,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   requireWorkshopReviewCapability,
   type WorkshopActor,

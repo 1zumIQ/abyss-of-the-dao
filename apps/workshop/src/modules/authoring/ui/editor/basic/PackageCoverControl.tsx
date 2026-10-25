@@ -7,7 +7,7 @@ import { Button } from '@daoyuan/ui/button';
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { useState } from 'react';
 
-import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
+import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@/modules/authoring/domain';
 import { ThumbnailImage } from '#workshop/image-components';
 import { HelpHint } from '@/modules/shell/ui/HelpHint';

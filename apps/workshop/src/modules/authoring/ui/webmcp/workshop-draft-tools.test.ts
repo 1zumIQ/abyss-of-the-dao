@@ -5,7 +5,7 @@ import {
   type WorkshopAuthoringBasicValueV1,
   type WorkshopAuthoringEditorReadModelV1,
 } from '@/modules/authoring/domain';
-import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
+import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
 
 import { WorkshopAuthoringApiError } from '../api/request';
 import {

@@ -1,6 +1,6 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
-import { packageNameFromId } from '@/modules/content/domain';
+import { packageNameFromId } from '@daoyuan/domain/mod-content';
 
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,

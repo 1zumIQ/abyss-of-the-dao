@@ -8,7 +8,7 @@ import {
   dlcPackageSchemaV1,
   modPackageSchemaV1,
   normalizedTextSchema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import { workshopProfileIdSchema } from '@/modules/identity/domain';
 
 export const WorkshopModerationHttpErrorSchemaVersion = 1 as const;

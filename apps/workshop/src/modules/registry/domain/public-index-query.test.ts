@@ -3,7 +3,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { describe, expect, it } from 'vitest';
 
-import type { WorkshopPackageTagId } from '@/modules/content/domain/package-tags';
+import type { WorkshopPackageTagId } from '@daoyuan/domain/dymod/package-tags';
 
 import {
   consumerDirectoryPageCodec,

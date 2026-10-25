@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@/modules/content/domain';
+import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@daoyuan/domain/mod-content';
 
 import {
   createNextVersionDraftCommandSchemaV1,

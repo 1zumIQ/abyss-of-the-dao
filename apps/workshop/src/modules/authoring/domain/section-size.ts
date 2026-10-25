@@ -5,7 +5,7 @@ import type {
   AuthoringDraftSliceAddressV2,
   DraftEntryV1,
   ReadonlyAuthoringDraftDataV2,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
 import { WorkshopAuthoringError } from './contracts';
 

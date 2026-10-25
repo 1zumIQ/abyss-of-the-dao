@@ -1,4 +1,4 @@
-import { publisherIdSchema } from '@/modules/content/domain';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content';
 import { discordPublicDisplayNameSchema } from '@daoyuan/auth/contracts';
 import { z } from 'zod';
 

@@ -5,7 +5,7 @@ import {
   WORKSHOP_ENTRY_TEXT_MAX_LENGTH,
   WORKSHOP_IMAGE_NAME_MAX_LENGTH,
   worldbookEntityDisplayNameSchemaV1,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
 import {
   deriveTavernWorldbookImportDisplayName,

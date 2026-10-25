@@ -10,7 +10,7 @@ import {
   WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
   normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   assetIdSchema,
   assetPathSchemaV1,
@@ -19,23 +19,23 @@ import {
   labelSchema,
   semverRangeSchema,
   sha256Schema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   DYMOD_MAX_ARTIFACT_BYTES,
   DYMOD_MAX_ARCHIVE_ENTRIES,
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
 } from '@/modules/dymod/domain';
-import { cardComponentIdSchemaV1 } from '@/modules/resolution/domain/contracts';
+import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 import {
   packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
   packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
-} from '@/modules/validation/domain/published-authoring-snapshot';
+} from '@daoyuan/domain/submission/published-authoring-snapshot';
 export {
   packageReleaseAuthoringSnapshotCodec,
   type PackageReleaseAuthoringSnapshotDataV2,
   packageReleaseAuthoringSnapshotDataSchemaV2,
-} from '@/modules/validation/domain/published-authoring-snapshot';
+} from '@daoyuan/domain/submission/published-authoring-snapshot';
 
 import { publicationSourceLineageSchemaV1 } from './build-plan';
 import { publicationBuildEnvelopeSchemaV1, publicationBuildEnvelopeSchemaV2, publicationBuildWireSchema } from './build';

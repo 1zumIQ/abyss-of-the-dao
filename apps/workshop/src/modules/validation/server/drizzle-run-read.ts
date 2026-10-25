@@ -4,7 +4,7 @@ import {
   hasWorkshopPackageMutationCapability,
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
-import { sha256Schema } from '@/modules/content/domain';
+import { sha256Schema } from '@daoyuan/domain/mod-content';
 import {
   validationExecutionReportMatchesLineage,
   type ValidationExecutionReportDataV1,

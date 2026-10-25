@@ -16,13 +16,15 @@ import {
   modPackageSchemaV1,
   packageVersionSchema,
   publisherIdFromModPackageId,
+} from '@daoyuan/domain/mod-content';
+import {
   workshopPackageTagsSchema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/dymod/package-tags';
 import {
   packageSummarySchema,
   packageTitleSchema,
-} from '@/modules/content/domain';
-import { compareBinaryText } from '@/modules/resolution/domain/graph';
+} from '@daoyuan/domain/mod-content';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,

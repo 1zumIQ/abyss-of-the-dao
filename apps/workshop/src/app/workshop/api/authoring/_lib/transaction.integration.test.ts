@@ -7,7 +7,7 @@ import {
   workshopCreatedDraftEntryHttpResponseSchemaV1,
   workshopCreatedPackageDraftHttpResponseSchemaV1,
 } from '@/app/workshop/api/authoring/_lib/http';
-import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@/modules/content/domain';
+import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@daoyuan/domain/mod-content';
 import {
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
   createDrizzleProfilePersistence,

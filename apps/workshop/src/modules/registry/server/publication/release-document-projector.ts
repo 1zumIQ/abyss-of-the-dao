@@ -19,8 +19,8 @@ import {
   releaseDocumentWireSchemaV1,
   type ReleaseDocumentPersistedWire,
 } from '@/modules/registry/domain';
-import { cardComponentIdSchemaV1 } from '@/modules/resolution/domain';
-import type { SubmissionContentDataV2 } from '@/modules/validation/domain';
+import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution';
+import type { SubmissionContentDataV2 } from '@daoyuan/domain/submission/content';
 
 export type RegistryReleaseDocumentPublicationPort = Readonly<{
   decodeBuild(input: unknown, expectedHash: string): PublicationBuildData;

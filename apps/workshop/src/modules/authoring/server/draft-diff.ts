@@ -7,7 +7,7 @@ import {
 import {
   packageNameFromId,
   publisherIdFromModPackageId,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   createReviewDiffFromProjections,
   projectContentForReviewDiff,

@@ -1,7 +1,7 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import type { ReviewDiffDataV1 } from '@/modules/content-diff/domain';
+import type { ReviewDiffDataV1 } from '@daoyuan/domain/content-diff';
 import {
   WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS,
   projectReviewDiffDataTransport,

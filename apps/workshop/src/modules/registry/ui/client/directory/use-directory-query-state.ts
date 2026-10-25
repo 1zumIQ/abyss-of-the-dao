@@ -15,7 +15,7 @@ import {
 import {
   workshopPackageTagIdSchema,
   type WorkshopPackageTagId,
-} from '@/modules/content/domain/package-tags';
+} from '@daoyuan/domain/dymod/package-tags';
 import {
   DEFAULT_PUBLIC_DIRECTORY_SORT,
   publicDirectorySorts,

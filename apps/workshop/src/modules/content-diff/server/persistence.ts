@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { SubmissionContentDataV2 } from '@/modules/validation/domain';
+import type { SubmissionContentDataV2 } from '@daoyuan/domain/submission/content';
 
 type ContentDiffBaselineAddress = Readonly<{
   packageRecordId: string;

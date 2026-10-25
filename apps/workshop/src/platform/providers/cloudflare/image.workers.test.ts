@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   createSanitizedWorkshopFailure,
   type SanitizedWorkshopFailure,

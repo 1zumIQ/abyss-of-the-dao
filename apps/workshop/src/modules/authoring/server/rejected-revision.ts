@@ -30,7 +30,7 @@ import {
 import {
   submissionContentCodec,
   type SubmissionContentDataV2,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/content';
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,

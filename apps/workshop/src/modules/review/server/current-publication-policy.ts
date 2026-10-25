@@ -4,8 +4,8 @@ import {
   prePublicationPackageCandidateSchemaV1,
   resolvePrePublicationCandidate,
   type TrustedCatalogSnapshotDataV1,
-} from '@/modules/resolution/domain';
-import type { SubmissionContentDataV1 } from '@/modules/validation/domain';
+} from '@daoyuan/domain/resolution';
+import type { SubmissionContentDataV1 } from '@daoyuan/domain/submission/content';
 
 import type {
   FrozenWorkshopValidationCatalog,

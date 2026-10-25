@@ -13,8 +13,8 @@ import {
   type TrustedCardManifestV1,
   type TrustedCatalogSnapshotDataV1,
   type TrustedPackageV1,
-} from '@/modules/resolution/domain/contracts';
-import { compareBinaryText } from '@/modules/resolution/domain/graph';
+} from '@daoyuan/domain/resolution/contracts';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
 import type { WorkshopTrustedPackageCatalogReadPort } from './trusted-package-catalog';
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   authoringDraftDataSchemaV2,
   type AuthoringDraftDataV2,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   reviewSubmissionDetailReadModelSchemaV2,
   projectReviewDiffDataTransport,
@@ -13,7 +13,7 @@ import {
   submissionContentCodec,
   submissionContentDataSchemaV2,
   type SubmissionContentDataV2,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/content';
 import {
   createReviewTestDraft,
   createReviewTestSnapshot,

@@ -3,7 +3,7 @@ import 'server-only';
 import {
   WorkshopImageError,
   type WorkshopImageErrorCode,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   requireWorkshopCapability,
   type WorkshopActor,

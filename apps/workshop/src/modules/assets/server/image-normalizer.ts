@@ -20,7 +20,7 @@ import {
   WorkshopImageError,
   workshopSourceImageMediaTypeSchema,
   type WorkshopSourceImageMediaType,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import type {
   NormalizedWorkshopImage,
   NormalizeWorkshopImageInput,

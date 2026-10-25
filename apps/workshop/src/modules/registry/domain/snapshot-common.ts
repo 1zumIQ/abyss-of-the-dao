@@ -17,16 +17,16 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   workshopImageBlurDataUrlSchema,
-} from '@/modules/assets/domain/contracts';
+} from '@daoyuan/domain/assets/contracts';
 import {
   normalizedTextSchema,
   publisherIdSchema,
   semverRangeSchema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@/modules/dymod/domain/artifact-media';
 import {
   resolutionNodeIdSchemaV1,
-} from '@/modules/resolution/domain/contracts';
+} from '@daoyuan/domain/resolution/contracts';
 
 export {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,

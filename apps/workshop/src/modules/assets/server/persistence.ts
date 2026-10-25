@@ -4,7 +4,7 @@ import type {
   NormalizedPrivateImageMetadataV1,
   WorkshopImageErrorCode,
   WorkshopSourceImageMediaType,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 

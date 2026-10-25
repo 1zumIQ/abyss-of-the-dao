@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
-import { packageVersionSchema, semverRangeSchema } from '@/modules/content/domain';
-import { resolutionNodeIdSchemaV1 } from '@/modules/resolution/domain/contracts';
+import { packageVersionSchema, semverRangeSchema } from '@daoyuan/domain/mod-content';
+import { resolutionNodeIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 
 export const LocalPreviewResolutionReasonSchemaVersion = 1 as const;
 export const LOCAL_PREVIEW_RESOLUTION_REASON_LIMIT_V1 = 4_096;

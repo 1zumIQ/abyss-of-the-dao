@@ -6,7 +6,7 @@ import {
   packageIdSchemaV1,
   packageVersionSchema,
   sha256Schema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
 import {
   deepFreezeLocalPreviewValue,

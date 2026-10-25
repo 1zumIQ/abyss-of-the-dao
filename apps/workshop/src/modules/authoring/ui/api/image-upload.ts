@@ -15,7 +15,7 @@ import {
   workshopSourceImageMetadataSchema,
   type AttachedNormalizedImageV1,
   type NormalizedImageUploadV1,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 
 import {
   encoded,

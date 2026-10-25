@@ -10,7 +10,7 @@ import {
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
   type WorkshopSourceImageMediaType,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   normalizeWorkshopImage,
   WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS,

@@ -3,7 +3,7 @@ import 'server-only';
 import {
   packageIdSchemaV1,
   packageVersionSchema,
-} from '@/modules/content/domain/manifest';
+} from '@daoyuan/domain/mod-content/manifest';
 import {
   WorkshopRegistryError,
 } from '@/modules/registry/domain/errors';

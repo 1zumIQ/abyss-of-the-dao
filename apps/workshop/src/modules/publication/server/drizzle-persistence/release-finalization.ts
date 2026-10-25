@@ -14,19 +14,19 @@ import { z } from 'zod';
 import {
   normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   transitionDisposablePrivateImageToPendingDelete,
 } from '@/modules/assets/server/private-image-gc-transition';
 import { scheduleAssetGcCleanup } from '@/modules/cleanup/server/outbox';
-import { workshopPackageTagsSchema } from '@/modules/content/domain';
-import { compareBinaryText } from '@/modules/resolution/domain';
+import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
+import { compareBinaryText } from '@daoyuan/domain/resolution';
 import {
   packageReleasePrivateDataSchemaV3,
   type PackageReleasePrivateData,
   type PublicationBuildData,
 } from '@/modules/publication/domain';
-import { submissionContentCodec } from '@/modules/validation/domain';
+import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   workshopPackageReleaseAssets,

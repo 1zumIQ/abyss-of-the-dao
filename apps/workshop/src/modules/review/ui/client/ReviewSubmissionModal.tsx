@@ -20,7 +20,7 @@ import {
   worldbookEntitySchemaV1,
   type RegexEntryV1,
   type WorldbookEntityV1,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import { OPENING_MODE_LABELS } from '@/modules/content/domain/opening-preset-fields';
 import type {
   ReviewSubmissionEntryRawTransportV1,

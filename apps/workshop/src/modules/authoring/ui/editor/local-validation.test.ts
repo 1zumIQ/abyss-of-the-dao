@@ -1,7 +1,7 @@
 import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 import { describe, expect, it } from 'vitest';
 
-import type { DraftEntryV1 } from '@/modules/content/domain';
+import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
 
 import { localEntryIssues } from './local-validation';
 

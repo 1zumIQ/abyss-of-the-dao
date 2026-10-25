@@ -5,7 +5,7 @@ import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
 import { workshopAuthoringOpeningPresetsReadModelSchemaV1 } from '@/modules/authoring/domain/editor-read-model';
-import { entryIdSchema } from '@/modules/content/domain/primitives';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 
 import {
   abortableRead, editorPath, expectedDraftRevisionSchema, executeSignal,

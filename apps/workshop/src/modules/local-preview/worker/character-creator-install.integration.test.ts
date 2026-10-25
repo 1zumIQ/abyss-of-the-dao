@@ -10,14 +10,14 @@ import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { initSync, solve_json as solveJson } from '#resolver-wasm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { regexEntrySchemaV1 } from '@/modules/content/domain';
+import { regexEntrySchemaV1 } from '@daoyuan/domain/mod-content';
 import { DYMOD_MAX_ARTIFACT_BYTES, DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@/modules/dymod/domain';
 import { buildDymodArchive, compileDymodContent, readDymodArchive } from '@/modules/dymod/server';
 import { createLocalPreviewResolverV1 } from '@/modules/local-preview/domain/resolver/adapter';
 import { createJsonLocalPreviewSolverKernelV1 } from '@/modules/local-preview/domain/resolver/kernel';
 import { encodeRegistryCanonicalJson, identifyOpeningDirectory, identifyReleaseDocument, openingDirectoryLocator, registryIndexWireSchemaV2, verifyRegistryIndexCanonicalBytes } from '@/modules/registry/domain';
 import { createPublishedWorkshopTrustedCatalogLoader } from '@/modules/resolution/server';
-import { submissionContentCodec } from '@/modules/validation/domain';
+import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild, dymodTestEntryId, dymodTestPackageRecordId } from '#test/dymod-archive-fixtures';
 
 const execFileAsync = promisify(execFile);

@@ -1,4 +1,4 @@
-import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { describe, expect, it } from 'vitest';
 

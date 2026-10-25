@@ -1,7 +1,7 @@
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
-import { authoringDraftDataSchemaV2, type AuthoringDraftDataV2 } from '@/modules/content/domain/draft';
-import { packageVersionSchema } from '@/modules/content/domain/manifest';
+import { authoringDraftDataSchemaV2, type AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 
 import { createBlankAuthoringDraft } from './blank-draft';
 import { createDraftEntry, type DraftEntryIdentityFactory } from './entry-mutations';

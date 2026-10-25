@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import {
-  authoringTavernInstallabilityBinding,
-  characterNameRule,
-} from '@/modules/content/domain/entry-rules';
-
-import { activeWorkshopValidationRuleset } from './active-ruleset';
+import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
   ValidationCanonicalError,
   decodeValidationExecutionReport,
@@ -18,11 +13,10 @@ import {
 } from './canonical';
 import { projectValidatedSnapshotToSubmissionContent } from './submission-projection';
 import { runValidationRuleset } from './runner';
-import { characterInjectionDependencyRule } from './rules/character-injection-dependency';
 import {
   createValidValidationSnapshot,
   validationTestIds,
-} from './test-fixtures';
+} from '@daoyuan/domain/submission/testing/validation-fixtures';
 
 describe('validation canonical identities and code registry', () => {
   it('hashes current snapshot envelopes with deterministic JCS', () => {
@@ -210,44 +204,6 @@ describe('validation canonical identities and code registry', () => {
       encodedContent.envelope.data.package.displayName = 'Cannot change signed content';
     }).toThrow(TypeError);
   });
-
-  it('preserves the active author selection and shares entry rule definitions', () => {
-    expect(activeWorkshopValidationRuleset.rulesetVersion).toBe('2026-09-07.v1');
-    expect(activeWorkshopValidationRuleset.rules.map(({ definition, severity }) => (
-      `${definition.ruleId}@${definition.ruleVersion}:${severity}`
-    ))).toEqual([
-      'submission.schema@3:error',
-      'character.name@1:error',
-      'character.injection-dependency@1:error',
-      'tavern.installability@1:error',
-      'package.identity-semver@1:error',
-      'relations.graph@3:error',
-      'resources.references@1:error',
-      'archive.submission-closure@2:error',
-      'resources.unused-assets@1:warning',
-    ]);
-    expect(activeWorkshopValidationRuleset.rules[1].definition).toBe(characterNameRule);
-    expect(activeWorkshopValidationRuleset.rules[2].definition)
-      .toBe(characterInjectionDependencyRule);
-    expect(activeWorkshopValidationRuleset.rules[3].definition)
-      .toBe(authoringTavernInstallabilityBinding.rule);
-  });
 });
 
 
-describe('historical validation snapshot bytes', () => {
-  it('checks V1 wire hashes before normalizing the nested draft', () => {
-    const snapshot = createValidValidationSnapshot();
-    const { openingPresets: ignored, ordering, ...oldDraft } = snapshot.draft.data;
-    const { openingPresetOrder: ignoredOrder, ...oldOrdering } = ordering;
-    void ignored; void ignoredOrder;
-    const oldEnvelope = { schemaVersion: 1, data: { ...snapshot, draft: { schemaVersion: 1, data: { ...oldDraft, ordering: oldOrdering } } } };
-    const identity = sha256CanonicalJson(oldEnvelope);
-    const expected = { snapshotHash: identity.sha256, payloadBytes: Buffer.byteLength(identity.canonicalJson) };
-    const decoded = decodeValidationSnapshot(oldEnvelope, expected);
-    expect(decoded.snapshotHash).toBe(identity.sha256);
-    expect(decoded.envelope.schemaVersion).toBe(2);
-    expect(decoded.envelope.data.draft.data.openingPresets).toEqual({});
-    expect(() => decodeValidationSnapshot({ ...oldEnvelope, data: { ...oldEnvelope.data, revision: 42 } }, expected)).toThrow();
-  });
-});

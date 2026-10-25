@@ -17,7 +17,7 @@ import {
   type PrePublicationPackageCandidateV1,
   type TrustedCardManifestV1,
   type TrustedPackageV1,
-} from '@/modules/resolution/domain';
+} from '@daoyuan/domain/resolution';
 
 type RegistryCardManifestDriftFailureReason =
   | 'catalog_invalid'

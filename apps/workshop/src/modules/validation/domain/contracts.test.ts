@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
-import { validationExecutionReportCodec, validationSnapshotCodec } from './contracts';
+import { validationExecutionReportCodec } from './contracts';
+import { validationSnapshotCodec } from '@daoyuan/domain/submission/validation-snapshot';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a0b';
 const regexId = '3fa85f64-5717-4562-b3fc-2c963f66afa6';

@@ -6,7 +6,7 @@ import {
   packageTitleSchema,
   packageTypeSchemaV1,
   packageVersionSchema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
 const packageReleaseMarkerNamespaceSchema = z.enum(['DLC', 'MOD']);
 

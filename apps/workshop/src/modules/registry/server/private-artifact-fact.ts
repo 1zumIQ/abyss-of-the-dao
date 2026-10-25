@@ -3,14 +3,14 @@ import 'server-only';
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
+import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 import {
   workshopPackageReleases,
   workshopPackages,
   workshopReleasePublicationObjects,
 } from '@/platform/database/schema';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
-import { dymodKeyIdSchema, packageVersionSchema } from '@/modules/content/domain';
+import { dymodKeyIdSchema, packageVersionSchema } from '@daoyuan/domain/mod-content';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,

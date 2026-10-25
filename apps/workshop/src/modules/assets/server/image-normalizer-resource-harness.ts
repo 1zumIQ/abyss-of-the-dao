@@ -14,7 +14,7 @@ import { z } from 'zod';
 import {
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   normalizeWorkshopImage,
 } from './image-normalizer';

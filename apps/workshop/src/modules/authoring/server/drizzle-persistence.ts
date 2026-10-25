@@ -14,7 +14,7 @@ import {
   packageVersionSchema,
   type AuthoringDraftSliceAddressV2,
   type ReadonlyAuthoringDraftDataV2,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import { encodeAuthoringDraftForStorage } from '@/modules/content/server/draft-storage';
 import {
   scheduleAssetGcCleanup,

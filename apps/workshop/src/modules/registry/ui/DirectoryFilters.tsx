@@ -7,7 +7,8 @@ import type { ReactNode } from 'react';
 import { Boxes, SlidersHorizontal } from 'lucide-react';
 import type { PublicDirectoryQuery } from '@/modules/registry/domain/presentation';
 import type { PackageListQueryScopeV1 } from '@/modules/registry/domain/contracts';
-import { getWorkshopPackageTagDefinitions, type WorkshopPackageTagId } from '@/modules/content/domain/package-tags';
+import { getWorkshopPackageTagDefinitions } from '@/modules/content/domain/package-tags';
+import { type WorkshopPackageTagId } from '@daoyuan/domain/dymod/package-tags';
 
 const DIRECTORY_TYPE_OPTIONS = [
   { value: 'all', label: "all_types" },

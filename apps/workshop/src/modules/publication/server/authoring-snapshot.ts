@@ -3,13 +3,13 @@ import 'server-only';
 import {
   authoringDraftCodec,
   authoringDraftDataSchemaV2,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   projectAuthoringDraftToSubmissionContent,
   submissionContentCodec,
   type SubmissionContentDataV2,
-} from '@/modules/validation/domain';
-import type { NormalizedPrivateImageMetadataV1 } from '@/modules/assets/domain';
+} from '@daoyuan/domain/submission/content';
+import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 
 import {
   packageReleaseAuthoringSnapshotDataSchemaV2,

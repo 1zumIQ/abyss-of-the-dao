@@ -143,9 +143,9 @@ const FIXTURE_FILES: Record<string, string> = {
     'cleanup list/retry/audit 10 codec v1',
   'apps/workshop/src/modules/administration/domain/contracts.ts': 'card manifest administration response v1',
   'apps/workshop/src/modules/cleanup/domain/messages.ts': 'asset expiry/GC/publication cleanup messages v1',
-  'apps/workshop/src/modules/content/domain/draft-slices.ts':
+  'packages/domain/src/mod-content/draft-slices.ts':
     'draft slice v1/v2 envelope and basic/ordering slice value',
-  'apps/workshop/src/modules/content/domain/draft.ts': 'authoring draft v1 to v2 migration + v2',
+  'packages/domain/src/mod-content/draft.ts': 'authoring draft v1 to v2 migration + v2',
   'apps/workshop/src/modules/content/domain/validation.ts': 'validation report v1 variants',
   'apps/workshop/src/modules/dymod/domain/key-registry.ts': 'dymod public key registry v1',
   'apps/workshop/src/modules/dymod/server/signing-config.ts': 'signing keyring config v1',
@@ -179,10 +179,12 @@ const FIXTURE_FILES: Record<string, string> = {
   'apps/workshop/src/modules/review/domain/contracts.ts': 'review feedback/decision v1',
   'apps/workshop/src/modules/review/domain/transport.ts': 'review decision v1 to v2 English labels; detail v1/v2 to v3',
   'apps/workshop/src/modules/validation/domain/contracts.ts':
-    'validation snapshot v1→v2 + report v1 variants',
-  'apps/workshop/src/modules/validation/domain/published-authoring-snapshot.ts':
+    'validation report v1 variants',
+  'packages/domain/src/submission/validation-snapshot.ts':
+    'validation snapshot v1→v2',
+  'packages/domain/src/submission/published-authoring-snapshot.ts':
     'authoring snapshot v1→v2',
-  'apps/workshop/src/modules/validation/domain/submission-content.ts':
+  'packages/domain/src/submission/content.ts':
     'submission content v1→v2 + queue summary v1',
   'apps/workshop/src/modules/validation/domain/workflow.ts': 'workflow input/result v1',
   'apps/workshop/tooling/http/public-route-registry-fixture-file.ts':

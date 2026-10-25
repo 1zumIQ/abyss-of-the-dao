@@ -3,20 +3,26 @@ import 'server-only';
 import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentDataSchemaV2,
-  validationExecutionReportMatchesLineage,
-  validationExecutionReportDataSchemaV1,
   type SubmissionContentDataV2,
   type SubmissionProjectionIssue,
+} from '@daoyuan/domain/submission/content';
+import {
+  validationExecutionReportMatchesLineage,
+  validationExecutionReportDataSchemaV1,
   type ValidationExecutionReportDataV1,
-  type ValidationRuleFindingV1,
-  type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
-import { compareBinaryText } from '@/modules/resolution/domain';
+import {
+  type ValidationRuleFindingV1,
+} from '@daoyuan/rules/findings';
+import {
+  type ValidationSnapshotDataV2,
+} from '@daoyuan/domain/submission/validation-snapshot';
+import { compareBinaryText } from '@daoyuan/domain/resolution';
 
 import {
   encodeSubmissionContent,
 } from './canonical';
-import { analyzeSnapshotResourceReferences } from './resource-analysis';
+import { analyzeSnapshotResourceReferences } from '@daoyuan/rules/submission/resource-analysis';
 
 type ValidatedSubmissionContentProjection =
   | Readonly<{ success: true; data: SubmissionContentDataV2 }>

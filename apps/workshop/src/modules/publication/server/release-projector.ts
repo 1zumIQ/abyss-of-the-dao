@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   cardComponentIdSchemaV1,
-} from '@/modules/resolution/domain';
+} from '@daoyuan/domain/resolution';
 import {
   packageReleaseAuthoringSnapshotCodec,
   packageReleasePrivateDataSchemaV3,

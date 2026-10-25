@@ -6,15 +6,17 @@ import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentEnvelopeSchemaV2,
   submissionReviewQueueSummaryCodec,
+} from '@daoyuan/domain/submission/content';
+import {
   validationExecutionReportDataSchemaV1,
 } from '@/modules/validation/domain';
 import {
   WORKSHOP_DISPLAY_LABEL_MAX_LENGTH,
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
-import { activeWorkshopValidationRuleset } from './active-ruleset';
+import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
   encodeSubmissionContent,
   encodeSubmissionReviewQueueSummary,
@@ -27,7 +29,7 @@ import {
   createValidValidationSnapshot,
   privateAssetSource,
   validationTestIds,
-} from './test-fixtures';
+} from '@daoyuan/domain/submission/testing/validation-fixtures';
 
 describe('validation snapshot submission normalization', () => {
   it('freezes blur metadata into the canonical Submission identity', () => {

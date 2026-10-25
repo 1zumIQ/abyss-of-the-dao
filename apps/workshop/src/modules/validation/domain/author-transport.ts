@@ -1,7 +1,7 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { packageVersionSchema } from '@/modules/content/domain';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content';
 
 import {
   WorkshopValidationProtocolSchemaVersion,

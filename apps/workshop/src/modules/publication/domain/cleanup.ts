@@ -7,8 +7,8 @@ import { z } from 'zod';
 import {
   normalizedPrivateImageMetadataSchemaV1,
   refineNormalizedImageBlobId,
-} from '@/modules/assets/domain';
-import { assetIdSchema, sha256Schema } from '@/modules/content/domain';
+} from '@daoyuan/domain/assets';
+import { assetIdSchema, sha256Schema } from '@daoyuan/domain/mod-content';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
 
 import {

@@ -9,7 +9,7 @@ import {
   type WorkshopAuthoringMode,
   type WorkshopDraftEditorSection,
 } from '@/modules/authoring/domain';
-import type { ValidationLocatorV1 } from '@/modules/content/domain';
+import type { ValidationLocatorV1 } from '@daoyuan/rules/findings';
 
 export const authoringDashboardPath = '/workshop/dashboard' as Route;
 export const createModPath = '/workshop/create' as Route;

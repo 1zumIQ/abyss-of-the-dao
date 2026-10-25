@@ -18,7 +18,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import {
   packageTitleSchema,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
-} from '@/modules/content/domain/primitives';
+} from '@daoyuan/domain/mod-content/primitives';
 import {
   WORKSHOP_PACKAGE_SLUG_MAX_LENGTH,
   workshopPackageSlugSchema,

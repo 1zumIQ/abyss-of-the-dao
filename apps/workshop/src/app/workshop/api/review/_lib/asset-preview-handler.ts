@@ -3,8 +3,8 @@ import 'server-only';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
-} from '@/modules/assets/domain';
-import { assetIdSchema } from '@/modules/content/domain';
+} from '@daoyuan/domain/assets';
+import { assetIdSchema } from '@daoyuan/domain/mod-content';
 import { rejectMissingWorkshopActor } from '@/modules/identity/server/request-actor';
 import {
   workshopReadOnlyRequestIdentity,

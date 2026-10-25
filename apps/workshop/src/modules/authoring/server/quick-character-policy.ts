@@ -1,8 +1,8 @@
 import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain/contracts';
-import type { ReadonlyAuthoringDraftDataV2 } from '@/modules/content/domain/draft';
+import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets/contracts';
+import type { ReadonlyAuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
 
 function fixedCharacterFields(draft: ReadonlyAuthoringDraftDataV2) {
   const [entryId, entry] = Object.entries(draft.entries)[0]!;

@@ -8,7 +8,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkshopRegistrySnapshotUnavailableError } from '@/modules/registry/client';
 
 import { initSync, solve_json as solveJson } from '#resolver-wasm';
-import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   encodeWorkshopTavernSnapshotBytesV1,

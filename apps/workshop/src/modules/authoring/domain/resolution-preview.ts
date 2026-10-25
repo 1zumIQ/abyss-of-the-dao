@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
-import { packageVersionSchema } from '@/modules/content/domain';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content';
 import {
   prePublicationCandidateResolutionAttemptSchemaV1,
-} from '@/modules/resolution/domain';
+} from '@daoyuan/domain/resolution';
 
 import { workshopDraftIdSchema } from './contracts';
 

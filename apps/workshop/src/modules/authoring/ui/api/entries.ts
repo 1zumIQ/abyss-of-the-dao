@@ -13,7 +13,7 @@ import {
   type WorkshopAuthoringEntryListV1,
   type WorkshopAuthoringEntryReadModelV1,
 } from '@/modules/authoring/domain/editor-read-model';
-import type { DraftEntryV1 } from '@/modules/content/domain';
+import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
 
 import type { DraftSectionSaveResult } from '../state/draft-mutation-coordinator';
 import {

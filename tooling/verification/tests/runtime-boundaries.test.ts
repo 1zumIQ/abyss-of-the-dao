@@ -83,9 +83,9 @@ const publicationExecutionFiles = [
 ] as const;
 
 const validationExecutionFiles = [
-  'apps/workshop/src/modules/validation/server/active-ruleset.ts',
+  'packages/rules/src/submission/index.ts',
   'apps/workshop/src/modules/validation/server/execution-runtime.ts',
-  'apps/workshop/src/modules/validation/server/rules/',
+  'packages/rules/src/submission/rules/',
   'apps/workshop/src/modules/validation/server/runner.ts',
 ] as const;
 
@@ -176,7 +176,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       ...authoringPackageAndAssetFiles,
       'apps/workshop/src/modules/authoring/server/drizzle-draft-write.ts',
       'apps/workshop/src/modules/authoring/server/section-mutations.ts',
-      'apps/workshop/src/modules/content/server/resource-references/',
+      'packages/domain/src/resource-references/',
     ],
   },
   {
@@ -205,9 +205,9 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/workshop/api/drafts/[draftId]/submissions/route.ts',
     ],
     forbiddenFiles: [
-      'apps/workshop/src/modules/validation/server/active-ruleset.ts',
+      'packages/rules/src/submission/index.ts',
       'apps/workshop/src/modules/validation/server/execution-runtime.ts',
-      'apps/workshop/src/modules/validation/server/rules/',
+      'packages/rules/src/submission/rules/',
       'apps/workshop/src/modules/validation/workflow/',
     ],
   },
@@ -234,7 +234,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       ...oldAuthoringAggregateFiles,
       ...authoringPackageAndAssetFiles,
       'apps/workshop/src/modules/authoring/ui/editor/',
-      'apps/workshop/src/modules/content/server/resource-references/',
+      'packages/domain/src/resource-references/',
       'apps/workshop/src/platform/maintenance/',
       'apps/workshop/src/modules/review/server/',
       'apps/workshop/src/modules/review/ui/',
@@ -274,7 +274,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/authoring/server/registry-relation-catalog.ts',
       ...oldAuthoringAggregateFiles,
       ...authoringPackageAndAssetFiles,
-      'apps/workshop/src/modules/content/server/resource-references/',
+      'packages/domain/src/resource-references/',
       'apps/workshop/src/platform/maintenance/',
     ],
     forbiddenImports: ['postcss', 'postcss-value-parser'],
@@ -290,7 +290,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/authoring/server/drizzle-registry-cleanup.ts',
       ...oldAuthoringAggregateFiles,
       ...authoringPackageAndAssetFiles,
-      'apps/workshop/src/modules/content/server/resource-references/',
+      'packages/domain/src/resource-references/',
       'apps/workshop/src/platform/maintenance/',
     ],
     forbiddenImports: ['postcss', 'postcss-value-parser'],
@@ -304,7 +304,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     ],
     forbiddenFiles: [
       'apps/workshop/src/modules/authoring/server/asset-mutations.ts',
-      'apps/workshop/src/modules/content/server/resource-references/',
+      'packages/domain/src/resource-references/',
     ],
     forbiddenImports: ['postcss', 'postcss-value-parser'],
   },
@@ -458,6 +458,11 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/platform/blob/server/r2-blob-adapter.ts',
       'apps/workshop/src/platform/database/',
       'apps/workshop/src/platform/providers/cloudflare/blob.ts',
+      // Former Workshop validation and content-server code now owned by Domain and Rules.
+      'packages/domain/src/resource-references/',
+      'packages/domain/src/submission/',
+      'packages/rules/src/findings/locators.ts',
+      'packages/rules/src/submission/',
     ],
     forbiddenImports: [
       '#resolver-wasm',
@@ -483,7 +488,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     group: 'G10',
     boundary: 'editor and import rules stay outside server execution and artifact verification',
     entryFiles: [
-      'apps/workshop/src/modules/content/domain/entry-rules.ts',
+      'packages/rules/src/entry/index.ts',
       'apps/workshop/src/modules/authoring/ui/editor/local-validation.ts',
       'apps/workshop/src/modules/authoring/domain/tavern-json-import.ts',
     ],
@@ -492,6 +497,8 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/content/server/',
       'apps/workshop/src/modules/publication/',
       'apps/workshop/src/modules/local-preview/worker/',
+      'packages/domain/src/resource-references/',
+      'packages/rules/src/submission/',
       'packages/rules/src/transport/',
     ],
     forbiddenImports: ['server-only', '#resolver-wasm', '@zip.js/zip.js', 'sharp'],
@@ -606,7 +613,7 @@ describe('Workshop public initial runtime graph', () => {
     const forbiddenFiles = [
       'apps/workshop/generated/resolver/',
       'apps/workshop/src/modules/local-preview/worker/',
-      'apps/workshop/src/modules/content/server/resource-references/css.ts',
+      'packages/domain/src/resource-references/css.ts',
       'apps/workshop/src/modules/dymod/server/archive-reader.ts',
       'packages/rules/src/transport/',
     ] as const;

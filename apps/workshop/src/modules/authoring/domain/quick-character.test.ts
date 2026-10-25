@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
-import { authoringDraftDataSchemaV2 } from '@/modules/content/domain/draft';
+import { authoringDraftDataSchemaV2 } from '@daoyuan/domain/mod-content/draft';
 
 import {
   QUICK_CHARACTER_NAME_MAX_LENGTH,

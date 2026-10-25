@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { WorkshopImageProviderFailureReason } from '@/modules/assets/domain';
+import type { WorkshopImageProviderFailureReason } from '@daoyuan/domain/assets';
 
 export type PublicationImageVerificationSite = 'source' | 'readback';
 export type PublicationImageProviderPhase =

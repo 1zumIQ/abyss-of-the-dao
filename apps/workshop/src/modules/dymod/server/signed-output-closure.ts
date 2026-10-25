@@ -9,7 +9,7 @@ import {
   type DymodContentCompilerProfile,
   type DymodManifestWire,
 } from '@/modules/dymod/domain';
-import { compareBinaryText } from '@/modules/resolution/domain';
+import { compareBinaryText } from '@daoyuan/domain/resolution';
 
 import {
   compileDymodContent,

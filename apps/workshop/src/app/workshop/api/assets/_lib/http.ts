@@ -6,7 +6,7 @@ import {
   workshopImageFailurePhaseSchema,
   workshopImageProviderFailureReasonSchema,
   type WorkshopImageErrorCode,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   isAuthenticWorkshopIdentityError,
   workshopIdentityErrorCodeSchema,

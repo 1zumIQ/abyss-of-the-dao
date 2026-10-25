@@ -7,7 +7,7 @@ import { notFound } from 'next/navigation';
 
 import { decodeEditorNavigationSearchParams } from '@/modules/authoring/domain/editor-navigation';
 import { OpeningPresetsWorkspace } from '@/modules/authoring/ui/editor/opening-presets/OpeningPresetsWorkspace';
-import { entryIdSchema } from '@/modules/content/domain/primitives';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { assertWorkshopBrowserJsonSize } from '@/platform/browser-json';
 
 import { loadEditorPageBundle } from '../../../../../../_lib/authoring-editor-page';

@@ -8,7 +8,7 @@ import {
   authoringDraftEnvelopeSchemaV2,
   authoringDraftCodec,
   type AuthoringDraftDataV2,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 export type EncodedAuthoringDraft = Readonly<{

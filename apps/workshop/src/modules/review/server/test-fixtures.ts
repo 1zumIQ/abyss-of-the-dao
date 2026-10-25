@@ -4,17 +4,17 @@ import {
   authoringDraftCodec,
   authoringDraftDataSchemaV2,
   type AuthoringDraftDataV2,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV1,
   type TrustedCatalogSnapshotDataV1,
-} from '@/modules/resolution/domain';
+} from '@daoyuan/domain/resolution';
 import {
   validationSnapshotDataSchemaV2,
   type ValidationAssetSourceV1,
   type ValidationSnapshotDataV2,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/validation-snapshot';
 import { sha256CanonicalJson } from '@/modules/validation/server';
 
 export const reviewTestIds = Object.freeze({

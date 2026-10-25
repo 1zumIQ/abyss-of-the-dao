@@ -7,7 +7,7 @@ import {
   workshopAuthoringStyleListSchemaV1,
   type WorkshopAuthoringEditorReadModelV1,
 } from '@/modules/authoring/domain/editor-read-model';
-import { entryIdSchema } from '@/modules/content/domain/primitives';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { validationRunIdSchema } from '@/modules/validation/domain';
 
 import {

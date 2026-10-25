@@ -9,7 +9,7 @@ import {
   submissionContentCodec,
   submissionContentDataSchemaV2,
   submissionContentDataSchemaV1,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/content';
 
 import {
   createDrizzleWorkshopContentDiffBaselinePort,

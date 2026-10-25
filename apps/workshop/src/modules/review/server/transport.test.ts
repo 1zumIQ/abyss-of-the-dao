@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { authoringDraftDataSchemaV2 } from '@/modules/content/domain';
+import { authoringDraftDataSchemaV2 } from '@daoyuan/domain/mod-content';
 import {
   reviewSubmissionDetailReadModelSchemaV2,
   reviewSubmissionDetailTransportCodec,
@@ -14,7 +14,7 @@ import {
 import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/content';
 
 import {
   createReviewTestDraft,

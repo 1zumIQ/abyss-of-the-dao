@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { normalizedPrivateImageMetadataSchemaV1 } from '@/modules/assets/domain';
+import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import {
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,

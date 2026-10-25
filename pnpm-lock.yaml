@@ -1117,9 +1117,6 @@ importers:
       lucide-react:
         specifier: 'catalog:'
         version: 0.492.0(react@19.3.1)
-      mdast-util-definitions:
-        specifier: 'catalog:'
-        version: 6.0.0
       next:
         specifier: 'catalog:'
         version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1135,9 +1132,6 @@ importers:
       postcss:
         specifier: 'catalog:'
         version: 8.5.23
-      postcss-value-parser:
-        specifier: 'catalog:'
-        version: 4.2.0
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -1151,9 +1145,6 @@ importers:
         specifier: 'catalog:'
         version: 4.0.1
       remark-parse:
-        specifier: 'catalog:'
-        version: 11.0.0
-      remark-stringify:
         specifier: 'catalog:'
         version: 11.0.0
       semver:
@@ -1703,6 +1694,9 @@ importers:
       '@noble/hashes':
         specifier: 'catalog:'
         version: 2.4.0
+      jsonc-parser:
+        specifier: 'catalog:'
+        version: 3.3.1
       mdast-util-definitions:
         specifier: 'catalog:'
         version: 6.0.0
@@ -1718,9 +1712,15 @@ importers:
       remark-parse:
         specifier: 'catalog:'
         version: 11.0.0
+      remark-stringify:
+        specifier: 'catalog:'
+        version: 11.0.0
       semver:
         specifier: 'catalog:'
         version: 7.8.5
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
       unified:
         specifier: 'catalog:'
         version: 11.0.5
@@ -1954,6 +1954,12 @@ importers:
       '@zip.js/zip.js':
         specifier: 'catalog:'
         version: 2.8.31
+      semver:
+        specifier: 'catalog:'
+        version: 7.8.5
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
@@ -1964,6 +1970,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.20
+      '@types/semver':
+        specifier: 'catalog:'
+        version: 7.7.1
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)

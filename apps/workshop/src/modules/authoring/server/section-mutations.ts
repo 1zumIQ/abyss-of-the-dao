@@ -45,8 +45,8 @@ import {
   requireWorkshopAuthoringReadmeSize,
   requireWorkshopAuthoringStyleSize,
 } from '@/modules/authoring/domain/section-size';
-import type { ReadonlyAuthoringDraftDataV2 } from '@/modules/content/domain';
-import type { AuthoringDraftSliceAddressV2 } from '@/modules/content/domain/draft-slices';
+import type { ReadonlyAuthoringDraftDataV2 } from '@daoyuan/domain/mod-content';
+import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 import {
   requireWorkshopCapability,
   type WorkshopActor,

@@ -9,16 +9,16 @@ import { requireWorkshopAuthoringChangedSliceSizes } from '@/modules/authoring/d
 import {
   assetIdSchema,
   entryIdSchema,
-} from '@/modules/content/domain/primitives';
+} from '@daoyuan/domain/mod-content/primitives';
 import {
   authoringDraftSliceAddressSchemaV2,
   readAuthoringDraftSlice,
   type AuthoringDraftSliceAddressV2,
-} from '@/modules/content/domain/draft-slices';
+} from '@daoyuan/domain/mod-content/draft-slices';
 import type {
   AuthoringDraftDataV2,
   ReadonlyAuthoringDraftDataV2,
-} from '@/modules/content/domain/draft';
+} from '@daoyuan/domain/mod-content/draft';
 import {
   encodeAuthoringDraftSliceForStorage,
   type AuthoringDraftSliceWrite,

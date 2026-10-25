@@ -1,4 +1,4 @@
-import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
@@ -18,7 +18,7 @@ import { eq, sql } from 'drizzle-orm';
 import {
   authoringDraftCodec,
   authoringDraftDataSchemaV2,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   createEd25519DymodManifestSigner,
   createEd25519DymodManifestVerifier,
@@ -50,7 +50,7 @@ import {
 } from '@/modules/registry/server';
 import {
   trustedCatalogSnapshotDataSchemaV1,
-} from '@/modules/resolution/domain';
+} from '@daoyuan/domain/resolution';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
 import {
   createDrizzleWorkshopReviewAssetPersistence,
@@ -62,10 +62,14 @@ import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,
   submissionContentEnvelopeSchemaV1,
+} from '@daoyuan/domain/submission/content';
+import {
   validationExecutionReportCodec,
+} from '@/modules/validation/domain';
+import {
   validationSnapshotCodec,
   validationSnapshotDataSchemaV2,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/validation-snapshot';
 import {
   buildPrivateImageBlobPathname,
   buildReleaseArtifactBlobPathname,

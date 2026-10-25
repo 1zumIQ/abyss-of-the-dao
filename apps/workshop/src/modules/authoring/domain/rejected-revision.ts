@@ -2,12 +2,14 @@ import {
   authoringDraftDataSchemaV2,
   type AuthoringDraftDataV2,
   type DraftAssetSourceV1,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   submissionContentCodec,
   type SubmissionContentDataV2,
+} from '@daoyuan/domain/submission/content';
+import {
   type ValidationAssetSourceV1,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/validation-snapshot';
 
 function projectAssetSource(
   source: ValidationAssetSourceV1,

@@ -22,7 +22,7 @@ import {
 
 import {
   WORKSHOP_COVER_ASSET_PATH,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   WORKSHOP_EDITOR_STYLE_MAX_BYTES,
   type EditorTextPosition,
@@ -31,7 +31,7 @@ import {
   type WorkshopAuthoringStyleListV1,
   type WorkshopAuthoringStyleReadModelV1,
 } from '@/modules/authoring/domain';
-import { WORKSHOP_ASSET_LABEL_MAX_LENGTH } from '@/modules/content/domain';
+import { WORKSHOP_ASSET_LABEL_MAX_LENGTH } from '@daoyuan/domain/mod-content';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
 import { HelpHint } from '@/modules/shell/ui/HelpHint';
 import { SectionHead } from '@/modules/shell/ui/SectionHead';

@@ -9,8 +9,8 @@ import {
 import {
   entryLabelSchema,
   entryIdSchema,
-} from '@/modules/content/domain/primitives';
-import { worldbookEntityDisplayNameSchemaV1 } from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content/primitives';
+import { worldbookEntityDisplayNameSchemaV1 } from '@daoyuan/domain/mod-content';
 
 import {
   currentBindingFor,

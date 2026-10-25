@@ -7,7 +7,7 @@ import {
   type WorkshopProfileStatus,
   type WorkshopRole,
 } from '@/modules/identity/domain';
-import { compareBinaryText } from '@/modules/resolution/domain';
+import { compareBinaryText } from '@daoyuan/domain/resolution';
 import { publicationBuildPlanCodec } from '@/modules/publication/domain';
 import {
   reviewDecisionDetailsCodec,

@@ -10,14 +10,14 @@ import {
   draftWorldbookEntitySchemaV1,
   type AuthoringDraftDataV2,
   type DraftEntryV1,
-} from '@/modules/content/domain/draft';
+} from '@daoyuan/domain/mod-content/draft';
 import {
   authoringDraftSliceAddressSchemaV2,
   parseAuthoringDraftSlice,
   type AuthoringDraftSliceAddressV2,
   type ParsedAuthoringDraftSliceV1,
-} from '@/modules/content/domain/draft-slices';
-import { entryIdSchema, sha256Schema } from '@/modules/content/domain/primitives';
+} from '@daoyuan/domain/mod-content/draft-slices';
+import { entryIdSchema, sha256Schema } from '@daoyuan/domain/mod-content/primitives';
 import { workshopAuthoringDrafts as drafts, workshopAuthoringDraftSlices as slices } from '@/platform/database/schema/authoring';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 

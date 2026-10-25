@@ -19,7 +19,7 @@ import {
 import {
   submissionContentCodec,
   submissionReviewQueueSummaryCodec,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/content';
 import {
   decodeValidationExecutionReport,
   decodeValidationSnapshotWithLineage,

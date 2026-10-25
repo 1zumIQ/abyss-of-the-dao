@@ -11,18 +11,18 @@ import {
 import {
   WORKSHOP_COVER_ASSET_PATH,
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
-} from '@/modules/assets/domain/contracts';
-import type { BlobId } from '@/modules/content/domain/primitives';
+} from '@daoyuan/domain/assets/contracts';
+import type { BlobId } from '@daoyuan/domain/mod-content/primitives';
 import { hasWorkshopCapability } from '@/modules/identity/domain/authorization';
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
 } from '@/modules/identity/domain/contracts';
-import { compareBinaryText } from '@/modules/resolution/domain/graph';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   submissionContentDataSchemaV1,
   submissionContentDataSchemaV2,
-} from '@/modules/validation/domain/submission-content';
+} from '@daoyuan/domain/submission/content';
 import {
   readAuthoringDraftProjections,
   type AuthoringDraftReadProjection,

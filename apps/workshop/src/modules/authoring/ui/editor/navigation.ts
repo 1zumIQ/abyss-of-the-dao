@@ -1,7 +1,7 @@
 import {
   type EditorTextPosition,
 } from '@/modules/authoring/domain';
-import type { DraftEntryV1 } from '@/modules/content/domain';
+import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
 
 function decodePointer(pointer: string): readonly string[] {
   if (pointer === '') return [];

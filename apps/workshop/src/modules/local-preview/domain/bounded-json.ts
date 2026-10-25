@@ -2,7 +2,7 @@ import {
   WorkshopBoundedJsonError,
   decodeWorkshopBoundedJsonText,
   type WorkshopBoundedJsonUsage,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
 import {
   LocalSnapshotDecodeError,
