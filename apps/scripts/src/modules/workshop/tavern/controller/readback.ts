@@ -4,9 +4,9 @@ import {
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernCardRegexStateV1,
   type WorkshopTavernObservedRegexV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import type { WorkshopDymodVerifiedTransport } from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
+import type { WorkshopDymodVerifiedTransport } from '@daoyuan/rules/transport/verifier';
 
 import type {
   CapturedWorkshopTavernState,

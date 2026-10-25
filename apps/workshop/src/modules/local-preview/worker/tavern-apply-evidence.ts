@@ -1,8 +1,8 @@
-import { projectWorkshopDymodRegexToTavernV2 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
+import { projectWorkshopDymodRegexToTavernV2 } from '@daoyuan/rules/tavern-projection';
 import {
   workshopTavernObservedRegexSchemaV1,
   type WorkshopTavernObservedRegexV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import type { InstalledPackageRecognitionV1 } from '@/modules/local-preview/domain/installed-package-recognition';

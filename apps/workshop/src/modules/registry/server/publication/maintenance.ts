@@ -3,12 +3,14 @@ import 'server-only';
 import {
   cardManifestCodec,
   cardManifestDataSchemaV1,
+  type CardManifestDataV1,
+} from '@daoyuan/domain/card-manifest';
+import {
   createCardManifestExactNameIndex,
   validateCardManifestCatalogIntegrity,
   validateCardManifestCatalogTargetIntegrity,
-  type CardManifestDataV1,
   type CardManifestExternalNodeV1,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/rules/card-manifest-integrity';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import semver from 'semver';
 

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import {
   MIGRATION_DISMISS_SESSION_KEY,
   MIGRATION_STARTED_STORAGE_KEY,

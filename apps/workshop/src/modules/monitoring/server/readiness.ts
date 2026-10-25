@@ -4,7 +4,7 @@ import {
   parseAuthOriginRuntimeConfigSchema,
   parseAuthSessionRuntimeConfigSchema,
 } from '@daoyuan/auth/session/config';
-import { parseApplauseRuntimeConfigSchema } from '@daoyuan/catalog/applause/protocol';
+import { parseApplauseRuntimeConfigSchema } from '@daoyuan/content/applause/protocol';
 import { sql } from 'drizzle-orm';
 
 import {

@@ -1,8 +1,8 @@
 import 'server-only';
 
 import { cache } from 'react';
-import { DEFAULT_VERSION_KEY, normalizeVersionKey, type VersionKey } from '@daoyuan/catalog/versioning';
-import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
+import { DEFAULT_VERSION_KEY, normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
+import type { CharacterRecord } from '@daoyuan/content/character/domain';
 import {
   LEGACY_SHARE_VERSION_KEY,
   normalizeDirectShareText,

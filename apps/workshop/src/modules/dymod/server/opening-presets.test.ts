@@ -1,7 +1,7 @@
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { workshopDymodManifestSchemaV1, workshopDymodManifestSchemaV2, workshopReleaseDocumentSchemaV2 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+import { workshopDymodManifestSchemaV1, workshopDymodManifestSchemaV2, workshopReleaseDocumentSchemaV2 } from '@daoyuan/domain/dymod/contracts';
 import { createBlankAuthoringDraft } from '@/modules/authoring/domain/blank-draft';
 import { updateDraftBasic } from '@/modules/authoring/domain/section-mutations';
 import { authoringDraftCodec, authoringDraftEnvelopeSchemaV1 } from '@/modules/content/domain/draft';

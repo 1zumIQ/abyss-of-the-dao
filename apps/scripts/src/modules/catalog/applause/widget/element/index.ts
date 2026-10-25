@@ -2,7 +2,7 @@ import { scriptText } from '@/platform/embed/locale';
 import {
   type ApplauseEmbedAnchor,
   type ApplauseEmbedMessage,
-} from '@daoyuan/catalog/applause/protocol';
+} from '@daoyuan/content/applause/protocol';
 import { createEmbedRandomId } from '@/platform/embed';
 import { normalizeHttpOrigin } from '@/platform/embedded';
 import {

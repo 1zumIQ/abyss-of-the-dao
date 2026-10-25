@@ -3,11 +3,11 @@
 import { messages } from '@/app/composition/lore/messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
-import type { CharacterLinkEntry } from '@daoyuan/catalog/character/domain';
-import type { LoreIndexEntry, LoreRecord } from '@daoyuan/catalog/lore/domain';
-import { buildCharacterTermLinks, buildLoreTermLinks } from '@daoyuan/catalog/terms/domain';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
-import { VERSION_LABELS } from '@daoyuan/catalog/versioning';
+import type { CharacterLinkEntry } from '@daoyuan/content/character/domain';
+import type { LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
+import { buildCharacterTermLinks, buildLoreTermLinks } from '@daoyuan/content/terms/domain';
+import type { VersionKey } from '@daoyuan/content/versioning';
+import { VERSION_LABELS } from '@daoyuan/content/versioning';
 import { LoreEntryBottomNavigation } from '@/modules/catalog/lore/ui/LoreSearchNavigation';
 import { MarkdownSection } from '@/modules/catalog/terms/ui';
 import { LorePageSeparator } from './LorePageSeparator';

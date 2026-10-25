@@ -1,6 +1,6 @@
 # Shared Catalog Search Providers and Artifacts
 
-packages/search owns generic provider/fallback/ranking/query/substring/Orama runtime with real Wiki/Workshop consumers; packages/catalog owns Catalog document/manifest/byte-verifier contracts; Catalog Data owns deterministic build projection/pinyin/Orama persistence. App owns HTTP/cache/navigation/filter/paging/UI. Workshop Registry uses only existing pinned-Index substring search, with no Catalog artifact/Orama/revision lineage.
+packages/search owns generic provider/fallback/ranking/query/substring/Orama runtime with real Wiki/Workshop consumers; packages/content owns Catalog document/manifest/byte-verifier contracts; packages/data owns deterministic build projection/pinyin/Orama persistence. App owns HTTP/cache/navigation/filter/paging/UI. Workshop Registry uses only existing pinned-Index substring search, with no Catalog artifact/Orama/revision lineage.
 
 ## Documents and ranking
 

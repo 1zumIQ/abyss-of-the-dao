@@ -3,11 +3,11 @@ import 'server-only';
 import {
   CATALOG_DATASET_FINGERPRINT,
   loadDatasetIndex,
-} from '@daoyuan/catalog-data/server';
+} from '@daoyuan/data/server';
 import {
   PUBLISHED_VERSION_KEYS,
   type PublishedVersionKey,
-} from '@daoyuan/catalog/versioning/policy';
+} from '@daoyuan/content/versioning/policy';
 import type { ApplauseCatalogRuntime } from './runtime';
 
 /**

@@ -1,21 +1,21 @@
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
-import { workshopContentNameSchema } from '@daoyuan/catalog/embed/protocol/workshop-content-text';
+import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
 import {
   projectWorkshopDymodRegexObservableV2,
   projectWorkshopDymodWorldbookObservableV2,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
+} from '@daoyuan/rules/tavern-projection';
 import type {
   WorkshopTavernObservableEntryV2,
   WorkshopTavernObservedRegexV1,
   WorkshopTavernObservedWorldbookEntryV2,
   WorkshopTavernPlanReleaseV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import {
   resolveWorkshopTavernUnrecordedLedgerRegexV1,
   type WorkshopTavernSignedRegexEvidenceV1,
   type WorkshopTavernUnrecordedLedgerRegexResultV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules';
+} from '@daoyuan/rules/tavern-apply';
 import { z } from 'zod';
 
 import {

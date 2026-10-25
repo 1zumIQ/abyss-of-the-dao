@@ -39,7 +39,7 @@ import {
   type Gender,
   type RealmTier,
   type World,
-} from '@daoyuan/catalog/character/domain';
+} from '@daoyuan/content/character/domain';
 import type {
   AlternatePortraitVariant,
   PortraitPreferences,

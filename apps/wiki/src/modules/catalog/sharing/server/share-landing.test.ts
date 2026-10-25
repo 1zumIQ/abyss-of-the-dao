@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import {
   resolveDirectShareLanding,
   resolveShortShareLanding,

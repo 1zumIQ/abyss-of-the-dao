@@ -1,4 +1,4 @@
-import type { LoreCategory } from '@daoyuan/catalog/lore/domain';
+import type { LoreCategory } from '@daoyuan/content/lore/domain';
 
 export type SearchableLoreEntry = {
   id: number;

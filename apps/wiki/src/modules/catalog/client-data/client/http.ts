@@ -1,7 +1,7 @@
 'use client';
 import { reportWikiClientFailure } from '@/platform/observability/client-failure';
 
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import type { VersionedEnvelopeDecoder } from '@daoyuan/schema/versioned-envelope';
 import {
   WIKI_CATALOG_PROJECTION_REVISION_HEADER,

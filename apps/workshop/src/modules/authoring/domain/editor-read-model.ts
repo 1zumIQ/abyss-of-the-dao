@@ -1,5 +1,5 @@
-import { workshopContentNameSchema } from '@daoyuan/catalog/embed/protocol/workshop-content-text';
-import { openingPresetContentMapSchema } from '@daoyuan/catalog/opening/contracts';
+import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
+import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 import {
   assetIdSchema,
   displayTextSchema,

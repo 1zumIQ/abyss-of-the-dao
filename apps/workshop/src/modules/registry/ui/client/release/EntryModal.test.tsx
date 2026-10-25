@@ -6,10 +6,10 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 
-import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
+import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 import {
   workshopDymodWorldbookEntitySchemaV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+} from '@daoyuan/domain/dymod/contracts';
 
 import type {
   ConsumerReleaseEntryDetailPageV1,

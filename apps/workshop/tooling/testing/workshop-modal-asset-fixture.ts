@@ -1,6 +1,6 @@
 import type {
   WorkshopDymodWorldbookEntityV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+} from '@daoyuan/domain/dymod/contracts';
 
 /** Shared valid v4 entity fixture for projector and client-renderer tests. */
 export const workshopModalTestIds = Object.freeze({

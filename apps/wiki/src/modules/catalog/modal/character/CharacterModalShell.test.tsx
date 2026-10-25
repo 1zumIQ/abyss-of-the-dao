@@ -3,8 +3,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { StrictMode, type ReactNode } from 'react';
 import { renderToString } from 'react-dom/server';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
-import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
+import type { VersionKey } from '@daoyuan/content/versioning';
+import type { CharacterRecord } from '@daoyuan/content/character/domain';
 import {
   FAVORITES_STORAGE_KEY,
   PORTRAIT_STORAGE_KEY,
@@ -24,9 +24,9 @@ import {
 import {
   createEmbedCloseMessage,
   encodeDaoyuanEmbedMessage,
-} from '@daoyuan/catalog/embed/protocol/messages';
+} from '@daoyuan/content/embed/protocol/messages';
 import { EMBED_MODAL_ROUTE_ADAPTER } from '../ui/modal-surface';
-import type { LoreTermLinkSource } from '@daoyuan/catalog/terms/domain';
+import type { LoreTermLinkSource } from '@daoyuan/content/terms/domain';
 import { resolveChangelogModalRoute } from '@/modules/catalog/changelog/modal-opening';
 import { resolveGalleryModalRoute } from '@/modules/catalog/gallery/modal-opening';
 

@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createUpstashRedisStoreFromClient } from '@/platform/redis/server';
-import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/applause/domain';
 import {
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_ORIGIN_AGE_HEADER,
   APPLAUSE_SCHEMA_VERSION,
-} from '@daoyuan/catalog/applause/protocol';
+} from '@daoyuan/content/applause/protocol';
 import type { ApplauseRankingSnapshotCache } from './ranking-cache';
 import { createApplauseRankingSnapshotService, type ApplauseRankingSnapshots } from './ranking-snapshots';
 import type { ApplauseRuntimeServices } from './runtime';

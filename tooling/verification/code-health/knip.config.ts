@@ -83,7 +83,7 @@ const config: KnipConfig = {
       ],
     },
     'packages/*': {},
-    'packages/catalog-data': {
+    'packages/data': {
       // Image maintenance tooling runs `pnpm exec wrangler` as a subprocess.
       ignoreDependencies: ['wrangler'],
     },

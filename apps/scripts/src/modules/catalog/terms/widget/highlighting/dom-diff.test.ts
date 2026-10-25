@@ -9,7 +9,7 @@ import { extractNormalizedTextSnapshot } from './normalized-text-snapshot';
 import { compileScanRules, DEFAULT_AUTO_INSTALL_SCAN_RULES } from './scan-rules';
 import { advanceHighlightState } from './incremental-core';
 import { createTermMatcher } from './term-matcher';
-import type { TermIndex } from '@daoyuan/catalog/terms/index';
+import type { TermIndex } from '@daoyuan/content/terms/index';
 
 const scanRules = compileScanRules({
   roots: [],

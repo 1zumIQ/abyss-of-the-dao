@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { characterPrimaryPortraitFor } from '@daoyuan/catalog/character/domain';
+import { characterPrimaryPortraitFor } from '@daoyuan/content/character/domain';
 
 import { getVersionDataset } from '@/modules/catalog/character/query';
 import { RankingsPodium } from '@/modules/catalog/applause/ui/rankings/RankingsPodium';

@@ -7,7 +7,7 @@ import {
   type ApplauseCounts,
   type ApplauseIncrement,
   type ApplausePeriods,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/domain';
 import type {
   RedisHashStore,
   RedisScriptExecutor,

@@ -2,7 +2,7 @@ import type {
   WorkshopTavernApplyPlanV1,
   WorkshopTavernArtifactTransferV1,
   WorkshopTavernRegistrySnapshotTransferV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 
 import {
   createWorkshopPrivateArtifactClient,

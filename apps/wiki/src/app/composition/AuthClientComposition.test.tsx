@@ -15,7 +15,7 @@ import { InertApplauseStore } from '@/modules/catalog/applause/client/inert-clie
 import { claimApplauseLongPress } from '@/modules/catalog/applause/client/long-press-events';
 import {
   APPLAUSE_QUOTA_POLICY, getApplausePeriodEndMs, getBeijingPeriods,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/domain';
 import { ApplauseButton } from '@/modules/catalog/applause/ui';
 import { useAuth } from '@/modules/auth/client';
 import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';

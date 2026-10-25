@@ -1,12 +1,12 @@
 import 'server-only';
 
-import { normalizeRegisteredVersionKey } from '@daoyuan/catalog/versioning';
+import { normalizeRegisteredVersionKey } from '@daoyuan/content/versioning';
 import {
   loadCatalogSearchArtifact,
   loadCatalogSearchManifest,
 } from '#wiki/provider/catalog-search';
-import { catalogSearchRevisions } from '@daoyuan/catalog-data/search-metadata';
-import type { CatalogSearchScope } from '@daoyuan/catalog/search';
+import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
+import type { CatalogSearchScope } from '@daoyuan/content/search';
 
 const IMMUTABLE_CACHE_CONTROL =
   'public, max-age=31536000, immutable, no-transform';

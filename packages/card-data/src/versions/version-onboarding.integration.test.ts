@@ -1,0 +1,131 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
+
+import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/data/paths';
+import { renderStagedDefinitions, stagedDefinitions } from '@daoyuan/data/testing/staged-definitions';
+import { CARD_MANIFEST_CORE_VERSIONS, loadPublishedCardManifestSnapshot } from '@daoyuan/card-data/manifests';
+
+// Generation reads registration through Content and Domain, so every workspace
+// on that path is copied and linked to the other copies.
+const COPIED_WORKSPACES = ['content', 'domain', 'rules', 'data', 'card-data'] as const;
+
+function copyWorkspace(root: string, name: typeof COPIED_WORKSPACES[number]): void {
+  const original = path.join(monorepoRoot, 'packages', name);
+  const copied = path.join(root, 'packages', name);
+  fs.mkdirSync(copied, { recursive: true });
+  fs.copyFileSync(path.join(original, 'package.json'), path.join(copied, 'package.json'));
+  fs.cpSync(path.join(original, 'src'), path.join(copied, 'src'), { recursive: true });
+  const modules = path.join(copied, 'node_modules');
+  fs.mkdirSync(path.join(modules, '@daoyuan'), { recursive: true });
+  for (const dependency of fs.readdirSync(path.join(original, 'node_modules'))) {
+    if (dependency === '@daoyuan') {
+      for (const workspace of fs.readdirSync(path.join(original, 'node_modules', dependency))) {
+        const target = (COPIED_WORKSPACES as readonly string[]).includes(workspace)
+          ? path.join(root, 'packages', workspace)
+          : fs.realpathSync(path.join(original, 'node_modules', dependency, workspace));
+        fs.symlinkSync(target, path.join(modules, dependency, workspace));
+      }
+    } else {
+      fs.symlinkSync(fs.realpathSync(path.join(original, 'node_modules', dependency)), path.join(modules, dependency));
+    }
+  }
+}
+
+describe('new game version onboarding', () => {
+  it('generates patch and staged-series support by changing only registration and raw inputs', async () => {
+    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'daoyuan-version-onboarding-')));
+    try {
+      for (const workspace of COPIED_WORKSPACES) copyWorkspace(root, workspace);
+      const dataRoot = path.join(root, 'packages/data');
+      const cardDataRoot = path.join(root, 'packages/card-data');
+      fs.cpSync(path.join(catalogDataPackageRoot, 'data/cards'), path.join(dataRoot, 'data/cards'), { recursive: true });
+      const definitionsPath = path.join(root, 'packages/content/src/versioning/definitions.ts');
+      const definitionSource = fs.readFileSync(definitionsPath, 'utf8');
+      const definitions = stagedDefinitions();
+      definitions.catalog.push({ key: 'v55', label: '5.5', coreVersion: '5.5.0' });
+      for (const [coreVersion, catalogVersion, sourceCore, opening] of [
+        ['5.4.3', 'v54', '5.4.2', false],
+        ['5.5.0', 'v55', '5.3.0', true],
+      ] as const) {
+        const formalName = `《道渊》v${coreVersion}`;
+        definitions.cards.push({
+          coreVersion, catalogVersion, formalName, aliases: [],
+          manifest: { componentProfile: 'expanded', inheritsFrom: sourceCore },
+          characterPools: true, opening,
+        });
+        const source = z.looseObject({ name: z.string(), data: z.looseObject({ name: z.string() }) }).parse(JSON.parse(fs.readFileSync(
+          path.join(dataRoot, 'data/cards', sourceCore, 'source.json'), 'utf8',
+        )));
+        source.data.name = formalName;
+        source.name = formalName;
+        const target = path.join(dataRoot, 'data/cards', coreVersion, 'source.json');
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, JSON.stringify(source));
+      }
+      fs.writeFileSync(definitionsPath, renderStagedDefinitions(definitionSource, definitions));
+
+      // A clean generation must bootstrap without loading any of its own output.
+      for (const target of [
+        'src/manifests/published-manifests',
+        'src/manifests/published-loaders.ts',
+        'src/manifests/character-pools.ts',
+        'src/opening/builtin-data.json',
+        'src/opening/card-identities.json',
+      ]) fs.rmSync(path.join(cardDataRoot, target), { recursive: true, force: true });
+
+      const run = (script: string, args: string[] = []) => execFileSync(
+        process.execPath,
+        [fileURLToPath(import.meta.resolve('tsx/cli')), path.join(cardDataRoot, script), ...args],
+        { cwd: cardDataRoot, encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'] },
+      );
+      const generator = 'src/versions/generate-version-data.ts';
+      expect(run(generator)).toContain('generated');
+      expect(run(generator, ['--check'])).toContain('current');
+
+      const inspectScript = 'inspect-staged-versions.ts';
+      fs.writeFileSync(path.join(cardDataRoot, inspectScript), `
+import assert from 'node:assert/strict';
+import { getCatalogVersionRegistration, PUBLISHED_VERSION_KEYS, DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
+import { loadPublishedCardManifestSnapshot, publishedCardCoreVersions } from '@daoyuan/card-data/manifests';
+import { getWorkshopLegacyCharacterPools } from '@daoyuan/card-data/character-pools';
+import { getOpeningBuiltinData, getOpeningCardIdentity } from '@daoyuan/card-data/opening';
+for (const core of ['5.4.3', '5.5.0']) {
+  const { manifest } = await loadPublishedCardManifestSnapshot(core);
+  assert.equal(manifest.coreVersion, core);
+  assert.equal(manifest.source.formalName, '《道渊》v' + core);
+  assert.equal(getWorkshopLegacyCharacterPools(core)?.length, 8);
+}
+await assert.rejects(loadPublishedCardManifestSnapshot('5.4.4'));
+assert.deepEqual(getOpeningBuiltinData('5.5.0'), getOpeningBuiltinData('5.3.0'));
+assert.equal(getOpeningCardIdentity('《道渊》v5.5.0')?.coreVersion, '5.5.0');
+assert.equal(PUBLISHED_VERSION_KEYS.includes('v55'), false);
+assert.equal(DEFAULT_VERSION_KEY, 'v54');
+const hashes = Object.fromEntries(await Promise.all(publishedCardCoreVersions.map(async core => [core, (await loadPublishedCardManifestSnapshot(core)).cardManifestHash])));
+console.log(JSON.stringify({ hashes, wikiCore: getCatalogVersionRegistration('v54').coreVersion }));
+`);
+      const reportSchema = z.object({ hashes: z.record(z.string(), z.string()), wikiCore: z.string() });
+      const report = reportSchema.parse(JSON.parse(run(inspectScript)));
+      expect(report.wikiCore).toBe('5.4.2');
+      for (const core of CARD_MANIFEST_CORE_VERSIONS) {
+        expect(report.hashes[core]).toBe((await loadPublishedCardManifestSnapshot(core)).cardManifestHash);
+      }
+
+      // Advancing Wiki's explicit selection changes no consumer or loader code.
+      definitions.catalog.find(({ key }) => key === 'v54')!.coreVersion = '5.4.3';
+      fs.writeFileSync(definitionsPath, renderStagedDefinitions(definitionSource, definitions));
+      expect(reportSchema.parse(JSON.parse(run(inspectScript))).wikiCore).toBe('5.4.3');
+
+      fs.rmSync(path.join(cardDataRoot, 'src/manifests/published-manifests/5.4.3.ts'));
+      expect(() => run(generator, ['--check'])).toThrow(/stale/u);
+      expect(run(generator)).toContain('generated');
+      expect(run(generator, ['--check'])).toContain('current');
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 120_000);
+});

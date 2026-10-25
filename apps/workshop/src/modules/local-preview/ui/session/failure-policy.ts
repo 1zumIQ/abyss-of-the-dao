@@ -12,7 +12,7 @@ import {
   type WorkshopTavernApplyPlanFailureEvidenceV1,
 } from '@/modules/local-preview/domain/tavern-apply-rejection';
 
-import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
+import { WorkshopCryptoError } from '@daoyuan/domain/crypto';
 
 import type {
   WorkshopPreviewWorkerFailure,

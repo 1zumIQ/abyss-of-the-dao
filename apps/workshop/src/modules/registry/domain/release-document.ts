@@ -1,11 +1,11 @@
-import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/catalog/opening/contracts';
+import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
 import {
   workshopDymodCharacterEntrySchemaV1,
   workshopDymodWorldbookEntitySchemaV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+} from '@daoyuan/domain/dymod/contracts';
 import {
   createRegistryLosslessCanonicalWireSchema,
-} from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
+} from '@daoyuan/domain/registry/authority';
 import { z } from 'zod';
 
 import {

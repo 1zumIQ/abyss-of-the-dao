@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain';
 import {
   projectGalleryCharacter,
   loadVersionGalleryData,

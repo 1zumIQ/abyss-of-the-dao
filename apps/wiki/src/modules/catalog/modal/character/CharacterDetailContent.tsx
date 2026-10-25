@@ -13,8 +13,8 @@ import {
   type CharacterRecord,
   type PortraitAsset,
   type PortraitVariant,
-} from '@daoyuan/catalog/character/domain';
-import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/character/domain';
+import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
 import { getShareMessageDisplayText, type ShareLandingPayload } from '@/modules/catalog/sharing/domain';
 import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
 import {
@@ -25,17 +25,17 @@ import {
 import { MarkdownSection, type MarkdownTermLink } from '@/modules/catalog/terms/ui';
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { ShareButton, SharedFragmentHighlight } from '@/modules/catalog/sharing/ui';
-import { buildCharacterTermLinks } from '@daoyuan/catalog/terms/domain';
+import { buildCharacterTermLinks } from '@daoyuan/content/terms/domain';
 import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
 import type { ModalOpeningImage } from '@/modules/catalog/modal/client';
 import {
   ModalMedia,
   type ModalMediaRenderRequest,
-} from '@daoyuan/catalog/modal/media';
+} from '@daoyuan/content/modal/media';
 import {
   ModalPortraitControls,
   projectCharacterModalImageGroups,
-} from '@daoyuan/catalog/modal/portrait-controls';
+} from '@daoyuan/content/modal/portrait-controls';
 import {
   prefetchWikiModalImageThumbnails,
   WikiModalMediaImage,

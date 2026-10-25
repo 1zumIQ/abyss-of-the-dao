@@ -8,7 +8,7 @@ import {
   createEmbedReadyMessage,
   createEmbedRouteChangeMessage,
   encodeDaoyuanEmbedMessage,
-} from '@daoyuan/catalog/embed/protocol/messages';
+} from '@daoyuan/content/embed/protocol/messages';
 
 import { EmbedAccessGate } from './EmbedAccessGate';
 import WorkshopEmbedAccessGatePage from '../[state]/page';

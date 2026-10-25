@@ -27,7 +27,7 @@ A strong simplification removes, folds, or demotes something real and has clear 
 
 - A public `@daoyuan/*` export, route, API, config key, CLI flag, catalog field, Redis key, generated registry/manifest entry, or wire field has no production consumer.
 - Tests or docs are the only consumers, and the behavior they pin is not load-bearing.
-- Two representations mirror the same fact, especially across `packages/schema` envelopes, `packages/catalog-data` generated files, runtime config, Redis values, or database columns — doubly so when read-time cross-validation or triggers exist only to prove the copies equal.
+- Two representations mirror the same fact, especially across `packages/schema` envelopes, `packages/data` generated files, runtime config, Redis values, or database columns — doubly so when read-time cross-validation or triggers exist only to prove the copies equal.
 - A seam has methods every implementation must support but no consumer uses.
 - A package adds dependency or task overhead without a cohesive responsibility or a useful dependency, verification, or development-ownership boundary. A single consumer is not evidence of redundancy; inspect the production and tooling callers before proposing removal or consolidation.
 - A feature implements speculative product generality: unused generalized hooks or config knobs, duplicated lifecycle/defensive machinery, state machines with unreachable states, or rollback paths for APIs nobody calls.
@@ -45,7 +45,7 @@ Use parallel subagents when the user asks for breadth or many candidates. Give e
 - `apps/workshop`: authoring, content and content-diff, client data plane, registry/resolution, review/publication, validation, moderation, identity, administration, workflows and cleanup queues, local preview/resolver, production access gate, database schema and migrations.
 - `apps/scripts`: widget runtime, CDN tooling, release metadata, workshop registry wire.
 - `apps/check-ip`: ip-badge module and WAF sync surfaces.
-- `packages/*`: `auth`, `catalog`, `catalog-data`, `cloudflare-waf`, `config`, `monitoring`, `schema`, `search`, `ui` — exported seams, decoders, generators, and registries.
+- `packages/*`: `auth`, `card-data`, `cloudflare-waf`, `config`, `content`, `data`, `domain`, `monitoring`, `rules`, `schema`, `search`, `ui` — exported seams, decoders, generators, and registries.
 - `tooling/*`: non-deployed CLIs, dev scripts, verification (including `module-boundaries`) — anything duplicated with app/package code or an existing shared helper.
 - Test and harness surface: vitest setups, provider harnesses, workflow step doubles, e2e fixtures, snapshots and generated expected outputs, duplicated helpers across `apps/wiki`, `apps/workshop`, and `packages/*`.
 

@@ -1,8 +1,8 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   projectWorkshopDymodRegexToTavernV1,
   projectWorkshopDymodWorldbookToTavernV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
+} from '@daoyuan/rules/tavern-projection';
 
 import { describe, expect, it } from 'vitest';
 
@@ -13,16 +13,16 @@ import {
   type WorkshopTavernCapturedInstallationSummaryV1,
   type WorkshopTavernInstallationSummaryV1,
   type WorkshopTavernRegexV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import {
   workshopTavernMarkerSourceVectorsV1,
   workshopTavernPreservedLedgerRegexVectorsV1,
   workshopTavernRegistryReleaseVectorsV1,
   workshopTavernUnrecordedLedgerRegexVectorsV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules/vectors';
+} from '@daoyuan/rules/tavern-apply/vectors';
 import type {
   CardManifestDataV1,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/domain/card-manifest';
 
 import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
 

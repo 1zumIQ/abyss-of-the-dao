@@ -1,8 +1,10 @@
 import {
   DAOYUAN_CORE_COMPONENT_ID,
   cardComponentIdSchema,
+} from '@daoyuan/domain/card-manifest';
+import {
   cardCoreVersionSchema,
-} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
+} from '@daoyuan/content/versioning/card-identity';
 import {
   createEnvelopeSchema,
   createCurrentVersionedEnvelopeCodec,

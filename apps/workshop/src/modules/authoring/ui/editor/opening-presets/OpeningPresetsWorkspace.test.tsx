@@ -2,7 +2,7 @@
 
 import { LocaleProvider, useLocale } from '@daoyuan/i18n/react';
 
-import { openingPresetContentSchema, type OpeningPresetContent } from '@daoyuan/catalog/opening/contracts';
+import { openingPresetContentSchema, type OpeningPresetContent } from '@daoyuan/domain/opening/contracts';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 

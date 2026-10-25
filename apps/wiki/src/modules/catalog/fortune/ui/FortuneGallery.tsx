@@ -4,7 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 
 import { Button } from '@daoyuan/ui/button';
 import { useMemo, useState } from 'react';
-import { displayFortuneName } from '@daoyuan/catalog/fortune/domain';
+import { displayFortuneName } from '@daoyuan/content/fortune/domain';
 import { Badge } from '@daoyuan/ui/badge';
 import {
   MobileShellChrome,

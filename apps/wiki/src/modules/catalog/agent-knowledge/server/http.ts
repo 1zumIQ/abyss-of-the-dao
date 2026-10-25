@@ -9,11 +9,11 @@ import {
   type AgentKnowledgeSearchPageInput,
   type AgentKnowledgeSearchPageResponse,
   type AgentKnowledgeSearchResponse,
-} from '@daoyuan/catalog/agent-knowledge';
+} from '@daoyuan/content/agent-knowledge';
 import {
   DEFAULT_VERSION_KEY,
   PUBLISHED_VERSION_KEYS,
-} from '@daoyuan/catalog/versioning/policy';
+} from '@daoyuan/content/versioning/policy';
 import { isAgentFriendlyEnabled } from '#publishing/agent-friendly';
 
 import {

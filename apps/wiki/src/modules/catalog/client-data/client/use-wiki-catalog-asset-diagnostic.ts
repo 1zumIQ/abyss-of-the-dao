@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 
 import { reportWikiClientFailure, wikiClientFailureIdFor } from '@/platform/observability/client-failure';
 

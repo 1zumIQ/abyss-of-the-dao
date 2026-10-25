@@ -12,11 +12,11 @@ import {
   type ApplausePeriods,
   type ApplauseRankingResponse,
   type ApplauseWeeklySnapshot,
-} from '@daoyuan/catalog/applause/protocol';
+} from '@daoyuan/content/applause/protocol';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getBeijingPeriods,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/domain';
 import {
   createVercelRuntimeRankingCache,
   getApplauseFullRankingCacheKey,

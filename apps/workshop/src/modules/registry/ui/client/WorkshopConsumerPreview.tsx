@@ -5,12 +5,12 @@ import { registryMessages } from '@/modules/registry/ui/messages';
 
 import { useCallback, useEffect, useState } from 'react';
 import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
-import { workshopModalAssetCodecV4, type WorkshopModalAssetEnvelopeV4 } from '@daoyuan/catalog/modal/asset';
-import { EmbedModalBridge } from '@daoyuan/catalog/embed/ui/modal-bridge';
-import { EmbedStatus } from '@daoyuan/catalog/embed/ui/status';
+import { workshopModalAssetCodecV4, type WorkshopModalAssetEnvelopeV4 } from '@daoyuan/domain/modal-asset';
+import { EmbedModalBridge } from '@daoyuan/content/embed/ui/modal-bridge';
+import { EmbedStatus } from '@daoyuan/content/embed/ui/status';
 import { Button } from '@daoyuan/ui/button';
 import { CircleAlert, FileQuestion, LockKeyhole } from 'lucide-react';
-import { workshopExactReleasePagePath, workshopModalEntryEmbedPath } from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
+import { workshopExactReleasePagePath, workshopModalEntryEmbedPath } from '@daoyuan/domain/entry-index';
 import { WorkshopBrowserAuthProvider, useWorkshopBrowserAuth } from '@/modules/shell/ui/useWorkshopBrowserAuth';
 import { LoginAction } from '@/modules/shell/ui/LoginAction';
 import { workshopEntryPreviewApiPath, type WorkshopModalEntryRouteParams } from '@/modules/registry/domain/preview-route';

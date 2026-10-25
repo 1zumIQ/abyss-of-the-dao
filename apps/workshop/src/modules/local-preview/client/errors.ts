@@ -4,7 +4,7 @@ import type {
   WorkshopTavernFailureDiagnostic,
   WorkshopTavernFailureEvidenceV1,
   WorkshopTavernHostMessage,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 
 import type { WorkshopPreviewImportStage } from '@/modules/local-preview/domain/errors';
 

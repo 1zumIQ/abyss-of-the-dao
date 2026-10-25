@@ -1,4 +1,4 @@
-import { WorkshopCryptoError, type WorkshopCryptoFailureReason } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
+import { WorkshopCryptoError, type WorkshopCryptoFailureReason } from '@daoyuan/domain/crypto';
 
 export type WorkshopRegistrySnapshotFailureReason =
   | WorkshopCryptoFailureReason

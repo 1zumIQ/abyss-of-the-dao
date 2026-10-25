@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import {
   getModalCharacterAssetRouteData,
   getAllModalCharacterRouteParams,

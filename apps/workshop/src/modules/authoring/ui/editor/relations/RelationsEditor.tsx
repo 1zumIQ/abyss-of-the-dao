@@ -13,7 +13,7 @@ import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import {
   workshopPackagePagePath,
-} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
+} from '@daoyuan/domain/entry-index';
 import type { Route } from 'next';
 import Link from 'next/link';
 import semver from 'semver';

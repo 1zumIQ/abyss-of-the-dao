@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import type { OpeningDirectoryErrorCode } from '@daoyuan/catalog/opening/bridge';
+import type { OpeningDirectoryErrorCode } from '@daoyuan/domain/opening/bridge';
 
 import { installOpeningDirectoryBridge } from './opening-directory-bridge';
 

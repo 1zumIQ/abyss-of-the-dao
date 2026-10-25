@@ -9,7 +9,7 @@ import {
   useRouteModalOpeningState,
   type ModalOpeningImage,
 } from '@/modules/catalog/modal/client/RouteModalCoordinator';
-import { getModalMediaStyle, syncModalSummaryHeight } from '@daoyuan/catalog/modal/layout';
+import { getModalMediaStyle, syncModalSummaryHeight } from '@daoyuan/content/modal/layout';
 import {
   deferModalCleanup,
   lockModalPageScrollWithReplayGuard,

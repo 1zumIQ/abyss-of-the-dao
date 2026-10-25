@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
-import { versionPath } from '@daoyuan/catalog/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
+import { versionPath } from '@daoyuan/content/versioning';
 import {
   buildActiveModalRoutePathSet,
   buildNextModalNavigationSession,

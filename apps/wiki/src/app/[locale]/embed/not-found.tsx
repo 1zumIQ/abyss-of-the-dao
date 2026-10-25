@@ -2,7 +2,7 @@
 
 import { messages } from '@/app/composition/route-messages';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { EmbedStatus } from '@daoyuan/catalog/embed/ui/status';
+import { EmbedStatus } from '@daoyuan/content/embed/ui/status';
 import { FileQuestion } from 'lucide-react';
 
 export default function EmbedNotFound() {

@@ -1,5 +1,5 @@
-import { normalizeVersionKey, type VersionKey } from '@daoyuan/catalog/versioning';
-import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/catalog/character/domain';
+import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
+import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/content/character/domain';
 
 export const SHARE_MESSAGE_MAX_LENGTH = 100;
 export const SHARE_FRAGMENT_MAX_LENGTH = 800;

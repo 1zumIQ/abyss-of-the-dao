@@ -4,8 +4,9 @@ import { creatorFailureOf, isCreatorFailure, type CreatorFeedback } from '../dia
 import FailureDetails from './FailureDetails.vue';
 import { ref } from 'vue';
 import { v7 as uuidv7 } from 'uuid';
-import { OPENING_PRESET_DISPLAY_NAME_MAX_LENGTH, encodeOpeningPreset, encodeOpeningPresetCollection, type OpeningPresetData } from '@daoyuan/catalog/opening/contracts';
-import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
+import { OPENING_PRESET_DISPLAY_NAME_MAX_LENGTH, encodeOpeningPreset, encodeOpeningPresetCollection, type OpeningPresetData } from '@daoyuan/domain/opening/contracts';
+import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot } from '@daoyuan/rules/opening';
+import { type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import type { CharacterCreatorHost } from '../host/character-creator-host';
 import { decodeOpeningPresetImport } from '../persistence/legacy-presets';
 import CreatorDialog from './CreatorDialog.vue';

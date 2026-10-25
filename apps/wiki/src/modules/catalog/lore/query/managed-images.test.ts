@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
+import type { LoreRecord } from '@daoyuan/content/lore/domain';
 
 const loadLoreEntry = vi.hoisted(() => vi.fn());
 const loadLoreIndex = vi.hoisted(() => vi.fn());
 
-vi.mock('@daoyuan/catalog-data/server', () => ({
+vi.mock('@daoyuan/data/server', () => ({
   findLoreTermSummary: vi.fn(),
   loadLoreEntry,
   loadLoreIndex,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AFFILIATIONS, normalizeRealmTier } from '@daoyuan/catalog/character/domain';
+import { AFFILIATIONS, normalizeRealmTier } from '@daoyuan/content/character/domain';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import { filterCharacters, type CharacterFilters } from './filter-characters';
 

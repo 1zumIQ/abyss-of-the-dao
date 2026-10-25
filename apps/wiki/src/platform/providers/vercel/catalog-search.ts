@@ -3,13 +3,13 @@ import 'server-only';
 import {
   loadCatalogSearchArtifact as loadNodeCatalogSearchArtifact,
   loadCatalogSearchManifest as loadNodeCatalogSearchManifest,
-} from '@daoyuan/catalog-data/server';
+} from '@daoyuan/data/server';
 import type {
   CatalogSearchArtifactKind,
   CatalogSearchManifest,
   CatalogSearchScope,
-} from '@daoyuan/catalog/search';
-import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/search';
+import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 
 export {
   rejectDirectCatalogSearchAssetRequest,

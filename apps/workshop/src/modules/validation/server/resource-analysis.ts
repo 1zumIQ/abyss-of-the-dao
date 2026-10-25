@@ -1,7 +1,7 @@
 import 'server-only';
 
-import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy';
-import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-root-policy';
+import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
+import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/release-root-policy';
 
 import {
   ResourcePathError,

@@ -12,12 +12,12 @@ import {
   type WorkshopTavernApplyPhaseV1,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import {
   WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
   workshopTavernReportingMessageCodec,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern-reporting';
-import type { EmbedTheme } from '@daoyuan/catalog/embed/protocol/theme';
+} from '@daoyuan/domain/tavern/reporting';
+import type { EmbedTheme } from '@daoyuan/content/embed/protocol/theme';
 
 import {
   cancelGlobalTimeout,

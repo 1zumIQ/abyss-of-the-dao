@@ -3,7 +3,7 @@ import 'server-only';
 import {
   normalizeVersionKey,
   type VersionKey,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 
 export function requireWikiCatalogVersion(value: unknown): VersionKey {
   const version = normalizeVersionKey(value);

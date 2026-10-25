@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import type { ShareLandingPayload } from '@/modules/catalog/sharing/domain';
 import { MODAL_ROUTE_NAVIGATION_OPTIONS } from '@/modules/catalog/modal/client';
 import {

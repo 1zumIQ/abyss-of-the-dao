@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { ccText } from '../i18n';
 import { computed, useId } from 'vue';
-import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot, type OpeningDraft, type OpeningIssue } from '@daoyuan/catalog/opening/rules';
+import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot, type OpeningIssue } from '@daoyuan/rules/opening';
+import { type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import CcIcon from './CcIcon.vue';
 import { fieldStep, modeLabels, steps } from './fields';
 import PresetValueDetails from './PresetValueDetails.vue';

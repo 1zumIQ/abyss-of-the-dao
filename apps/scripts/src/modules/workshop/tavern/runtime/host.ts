@@ -8,14 +8,14 @@ import {
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
   type WorkshopTavernHostMessage,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import {
   workshopTavernReportingMessageCodec,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern-reporting';
+} from '@daoyuan/domain/tavern/reporting';
 import {
   withEmbedThemeQuery,
   type EmbedTheme,
-} from '@daoyuan/catalog/embed/protocol/theme';
+} from '@daoyuan/content/embed/protocol/theme';
 import { createSillyTavernWorkshopAdapter } from '../adapters';
 import {
   WorkshopTavernController,

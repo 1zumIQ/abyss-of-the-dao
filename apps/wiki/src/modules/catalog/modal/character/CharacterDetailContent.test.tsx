@@ -6,7 +6,7 @@ import type {
   CharacterRecord,
   PortraitAsset,
   PortraitVariant,
-} from '@daoyuan/catalog/character/domain';
+} from '@daoyuan/content/character/domain';
 import { SearchHighlightProvider } from '@/shared/ui/SearchHighlight';
 import { CharacterDetailContent } from './CharacterDetailContent';
 

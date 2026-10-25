@@ -1,4 +1,4 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,

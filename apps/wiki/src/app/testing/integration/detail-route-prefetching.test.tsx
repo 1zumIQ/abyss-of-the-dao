@@ -14,11 +14,11 @@ import {
 import { LoreEntryPage } from '@/app/composition/lore/LoreEntryPage';
 import { StandaloneCharacterPage } from '@/modules/catalog/character-detail/ui';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
-import { navigateDocumentHref } from '@daoyuan/catalog/terms/popover';
+import { navigateDocumentHref } from '@daoyuan/content/terms/popover';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
-import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
-import type { LoreCategoryGroup, LoreIndexEntry, LoreRecord } from '@daoyuan/catalog/lore/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { LoreCategoryGroup, LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
 
 const mockUsePathname = vi.hoisted(() => vi.fn(() => '/v51/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB/10-%E5%A2%83%E7%95%8C'));
 const mockUseSearchParams = vi.hoisted(() => vi.fn(() => new URLSearchParams(window.location.search)));
@@ -59,7 +59,7 @@ vi.mock('@/modules/catalog/search/client/provider', async () => {
     typeof import('@/modules/catalog/search/client/provider')
   >('@/modules/catalog/search/client/provider');
   const { matchCatalogSearchDocumentsSubstring } =
-    await import('@daoyuan/catalog/search/substring');
+    await import('@daoyuan/content/search/substring');
   const { createSubstringSearchProvider } = await import('@daoyuan/search/substring');
   return {
     ...actual,
@@ -96,9 +96,9 @@ vi.mock('next/navigation', async () => { const { createNextNavigationMock } = aw
   useSearchParams: () => mockUseSearchParams(),
 }); });
 
-vi.mock('@daoyuan/catalog/terms/popover', async () => {
-  const actual = await vi.importActual<typeof import('@daoyuan/catalog/terms/popover')>(
-    '@daoyuan/catalog/terms/popover',
+vi.mock('@daoyuan/content/terms/popover', async () => {
+  const actual = await vi.importActual<typeof import('@daoyuan/content/terms/popover')>(
+    '@daoyuan/content/terms/popover',
   );
   return {
     ...actual,

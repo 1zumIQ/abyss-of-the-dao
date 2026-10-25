@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   IMAGE_COMMENT_MAX_LENGTH,
   IMAGE_NAME_MAX_LENGTH,
-} from '@daoyuan/catalog/images';
+} from '@daoyuan/content/images';
 
 import {
   authoringDraftCodec,

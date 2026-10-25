@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 
-import { catalogDataPath } from '@daoyuan/catalog-data/paths';
-import { normalizeRegisteredVersionKey } from '@daoyuan/catalog/versioning';
+import { catalogDataPath } from '@daoyuan/data/paths';
+import { normalizeRegisteredVersionKey } from '@daoyuan/content/versioning';
 
 const CATALOG_SEARCH_ASSET = /^\/_daoyuan\/catalog-search\/(v[0-9]+)\/(manifest|(?:characters|lore|fortunes)\.(?:orama|legacy))\.json$/u;
 

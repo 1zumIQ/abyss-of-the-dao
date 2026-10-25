@@ -1,5 +1,5 @@
-import type { WorkshopEntryIndexEnvelopeV1 } from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
-import type { ImageIndexV2 } from '@daoyuan/catalog/images';
+import type { WorkshopEntryIndexEnvelopeV1 } from '@daoyuan/domain/entry-index';
+import type { ImageIndexV2 } from '@daoyuan/content/images';
 
 export const DAOYUAN_WORKSHOP_API_ERROR_CODES = Object.freeze([
   'WORKSHOP_ENTRIES_INVALID',

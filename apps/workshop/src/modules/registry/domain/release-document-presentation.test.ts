@@ -1,9 +1,9 @@
 import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
 
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
-import { WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH } from '@daoyuan/catalog/embed/protocol/workshop-dymod/identity-contracts';
-import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/catalog/embed/protocol/workshop-content-text';
-import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import { WORKSHOP_DYMOD_ENTITY_DISPLAY_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/identity-contracts';
+import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-text';
+import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 
 import { describe, expect, it } from 'vitest';
 

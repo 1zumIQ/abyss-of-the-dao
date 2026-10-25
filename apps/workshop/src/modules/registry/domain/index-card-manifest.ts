@@ -1,15 +1,17 @@
-import { workshopTavernRegexSchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import { workshopTavernRegexSchemaV1 } from '@daoyuan/domain/tavern';
 import {
   DAOYUAN_CORE_COMPONENT_ID,
   builtinEntryIdSchema,
   cardComponentSchemaV1,
-  cardCoreVersionSchema,
   cardSourceDescriptorSchemaV1,
   regexSourceBindingSchemaV1,
   worldbookSourceBindingSchemaV1,
   type CardManifestDataV1,
   type ManagedEntryDefinitionV1,
-} from '@daoyuan/catalog-data/workshop-card-manifests/definition';
+} from '@daoyuan/domain/card-manifest';
+import {
+  cardCoreVersionSchema,
+} from '@daoyuan/content/versioning/card-identity';
 import { z } from 'zod';
 
 const regexEntryIdSchema = builtinEntryIdSchema.refine(

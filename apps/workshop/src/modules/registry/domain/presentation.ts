@@ -5,7 +5,7 @@ import { registryPresentationMessages } from './translations';
 import {
   workshopExactReleasePagePath,
   workshopPackagePagePath,
-} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
+} from '@daoyuan/domain/entry-index';
 
 import {
   packageListQueryCodec,

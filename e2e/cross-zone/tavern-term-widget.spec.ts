@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { decodeTermIndex } from '@daoyuan/catalog/terms/index';
+import { decodeTermIndex } from '@daoyuan/content/terms/index';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import sharp from 'sharp';

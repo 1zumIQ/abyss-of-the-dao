@@ -5,9 +5,9 @@ import {
 import {
   imageCommentSchema,
   imageNameSchema,
-} from '@daoyuan/catalog/images';
+} from '@daoyuan/content/images';
 import { z } from 'zod';
-import { openingPresetContentMapSchema } from '@daoyuan/catalog/opening/contracts';
+import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 
 import {
   regexEntrySchemaV1,

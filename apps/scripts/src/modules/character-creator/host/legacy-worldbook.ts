@@ -1,4 +1,4 @@
-import { openingDraftSchema, createOpeningDraft } from '@daoyuan/catalog/opening/rules';
+import { openingDraftSchema, createOpeningDraft } from '@daoyuan/domain/opening/draft';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { jsonObjectSchema, OPENING_OWNERSHIP_KEY, openingOwnershipCodec } from '../persistence/contracts';
 import { createOpeningSettingEntries } from './opening-setting';

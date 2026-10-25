@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { workshopContentNameSchema } from '@daoyuan/catalog/embed/protocol/workshop-content-text';
+import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
 
 import {
   localPreviewPackageContentEntryDetailSchemaV1,

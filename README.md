@@ -24,33 +24,34 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `apps/workshop` | Content authoring, publication, package browsing and local configuration preview at `/workshop/**` |
 | `apps/scripts` | Tavern integration, Widgets, character creator and explicit CDN release tooling |
 | `apps/check-ip` | Independent IP/country badge service; no Multi-Zone rewrite |
-| `packages/catalog` | Shared catalog domain, routes and protocols |
-| `packages/catalog-data` | Inputs, generators, committed generated data and server loaders |
+| `packages/content` | Game versions, characters, lore, terms, applause identity and Wiki-facing presentation contracts |
+| `packages/domain` | Mod/DLC, CardManifest, Registry, Tavern and opening-preset models, protocols and foundational operations |
+| `packages/rules` | Shared judgments, checked Tavern projection, transport verification, card-manifest integrity and opening policies |
+| `packages/data` | Game inputs, base-card source exports, content generators, committed generated data and server loaders |
+| `packages/card-data` | CardManifest data, character pools and opening data derived from the base-card exports |
 | `packages/ui`, `packages/config` | Shared design tokens, UI primitives and engineering configuration; see the [design system](./docs/architecture/design-system.md) |
 | `packages/i18n` | Shared English/Chinese locale and message primitives |
 | `tooling/*` | Non-deployed verification, local development and operator tools |
 
 Important data paths:
 
-- Exact cards: `packages/catalog-data/data/cards/<coreVersion>/source.json`; see
-  [card provenance and maintenance](./packages/catalog-data/data/cards/README.md).
-- Wiki series: `packages/catalog-data/data/catalog/versions/<version>/{term-summaries.json,images.json,cover.png}`.
-- Shared catalog inputs: `packages/catalog-data/data/catalog/{character-overrides.json,extraction-settings.json,image-assets.json}`.
-- Permanent applause identity: `packages/catalog/src/applause/domain/character-registry.json`.
-- Runtime generated catalog: `packages/catalog-data/generated/catalog/<version>`.
-- Public registry: `packages/catalog-data/generated/public/applause-character-registry.json`.
+- Exact cards: `packages/data/data/cards/<coreVersion>/source.json`; see
+  [card provenance and maintenance](./packages/data/data/cards/README.md).
+- Wiki series: `packages/data/data/catalog/versions/<version>/{term-summaries.json,images.json,cover.png}`.
+- Shared catalog inputs: `packages/data/data/catalog/{character-overrides.json,extraction-settings.json,image-assets.json}`.
+- Permanent applause identity: `packages/content/src/applause/domain/character-registry.json`.
+- Runtime generated catalog: `packages/data/generated/catalog/<version>`.
+- Public registry: `packages/data/generated/public/applause-character-registry.json`.
 - Ignored Scripts assets: `apps/scripts/public/scripts/<channel>/latest`.
 
-Apps consume data through `@daoyuan/catalog-data/server` or other explicit exports,
+Apps consume data through `@daoyuan/data/server` or other explicit exports,
 without importing generated files directly or another app's source.
 
 Packages may own a cohesive capability used by a single app. The
 [capability-package specification](./docs/architecture/capability-package-boundaries.md)
 defines the target responsibilities and dependencies; the inventory above
-describes the current implementation. The target name for `@daoyuan/catalog` is
-`@daoyuan/content`; `@daoyuan/catalog-data` splits into `@daoyuan/data` (source
-exports and content data) and `@daoyuan/card-data` (manifest, character-pool and
-opening data).
+describes the current implementation. Wiki depends on Content and Data only, so
+changes to Domain, Rules or Card Data do not invalidate its tasks.
 
 ## Local development
 

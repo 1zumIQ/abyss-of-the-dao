@@ -1,8 +1,8 @@
 'use client';
 
-import type { ManagedImageAsset } from '@daoyuan/catalog/images';
-import type { ModalMediaRenderRequest } from '@daoyuan/catalog/modal/media';
-import type { ModalPortraitPreviewRenderRequest } from '@daoyuan/catalog/modal/portrait-controls';
+import type { ManagedImageAsset } from '@daoyuan/content/images';
+import type { ModalMediaRenderRequest } from '@daoyuan/content/modal/media';
+import type { ModalPortraitPreviewRenderRequest } from '@daoyuan/content/modal/portrait-controls';
 import type { DecodedImageHandoff } from '@daoyuan/ui/image';
 import {
   decodedImageHandoffFor,

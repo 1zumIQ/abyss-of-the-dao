@@ -6,7 +6,7 @@ import type { ApplauseReadState } from '@/modules/catalog/applause/client/client
 import type {
   ApplauseBadgeTier,
   ApplauseRankedCount,
-} from '@daoyuan/catalog/applause/domain/ranking';
+} from '@daoyuan/content/applause/domain/ranking';
 
 export type ApplauseRankBadgeVisual =
   | { state: 'ranked'; tier: ApplauseBadgeTier; rank: number }

@@ -1,5 +1,5 @@
-import type { DatasetFortuneIndex } from '@daoyuan/catalog-data/artifacts';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { DatasetFortuneIndex } from '@daoyuan/data/artifacts';
+import type { VersionKey } from '@daoyuan/content/versioning';
 
 type DatasetFortuneRecord = DatasetFortuneIndex['fortunes'][number];
 

@@ -8,13 +8,13 @@ import {
   encodeApplauseHostMessage,
   type ApplauseEmbedMessage,
   type ApplauseHostMessage,
-} from '@daoyuan/catalog/applause/protocol';
+} from '@daoyuan/content/applause/protocol';
 import {
   APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_QUOTA_POLICY,
   getApplausePeriodEndMs,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/domain';
 import { ApplauseProvider } from '@/modules/catalog/applause/client/ApplauseProvider';
 import { ApplauseStore } from '@/modules/catalog/applause/client/client-store';
 import { AuthClientComposition } from '@/app/composition/AuthClientComposition';
@@ -23,7 +23,7 @@ import { ToastProvider } from '@daoyuan/ui/toast';
 import {
   encodeAuthSessionResponse,
 } from '@daoyuan/auth/contracts';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 
 vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
   __esModule: true,

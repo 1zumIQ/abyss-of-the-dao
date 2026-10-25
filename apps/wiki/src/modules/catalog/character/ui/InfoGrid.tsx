@@ -6,7 +6,7 @@ import { memo } from 'react';
 import {
   displayRealmLabel,
   type CharacterRecord,
-} from '@daoyuan/catalog/character/domain';
+} from '@daoyuan/content/character/domain';
 import { CollapsibleText } from './CollapsibleText';
 import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
 

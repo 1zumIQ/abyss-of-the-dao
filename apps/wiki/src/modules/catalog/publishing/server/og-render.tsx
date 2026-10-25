@@ -2,9 +2,9 @@
 import 'server-only';
 
 import React from 'react';
-import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
-import { characterPrimaryPortraitFor, displayRealmLabel, normalizePortraitVariant } from '@daoyuan/catalog/character/domain';
-import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
+import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import { characterPrimaryPortraitFor, displayRealmLabel, normalizePortraitVariant } from '@daoyuan/content/character/domain';
+import { normalizeVersionKey } from '@daoyuan/content/versioning';
 import { findDatasetCharacterByName } from '@/modules/catalog/character/query';
 import { WIKI_SITE_NAME } from '@/modules/catalog/publishing/metadata';
 import { getQueryParam, getRequestOrigin } from '@/platform/http/server';

@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h } from 'vue';
-import { createOpeningDraft, type OpeningDraft } from '@daoyuan/catalog/opening/rules';
-import type { OpeningDirectoryV1 } from '@daoyuan/catalog/opening/directory';
-import type { OpeningPresetData } from '@daoyuan/catalog/opening/contracts';
+import { createOpeningDraft, type OpeningDraft } from '@daoyuan/domain/opening/draft';
+import type { OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
+import type { OpeningPresetData } from '@daoyuan/domain/opening/contracts';
 import type { CharacterCreatorHost } from '../host/character-creator-host';
 import type { OpeningChatDraft } from '../persistence/contracts';
 import { OpeningStorageError } from '../persistence/chat-draft';
 import { CreatorError, type CreatorMessage } from '../i18n';
-import { OpeningRuleError } from '@daoyuan/catalog/opening/messages';
+import { OpeningRuleError } from '@daoyuan/domain/opening/messages';
 import { useCharacterCreator, type CharacterCreatorOptions } from './use-character-creator';
 
 const mounted: (() => void)[] = [];

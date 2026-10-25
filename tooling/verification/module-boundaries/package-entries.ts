@@ -33,7 +33,7 @@ type ExportSource = {
 const defaultToId = (prefix: string) => (key: string) =>
   `${prefix}.${key.slice(2).replace(/\.[^./]*$/, '').replaceAll('/', '-')}`;
 
-const catalogKinds: Record<string, ModuleRuntimeKind> = {
+const contentKinds: Record<string, ModuleRuntimeKind> = {
   './embed/ui/modal-bridge': 'client',
   './embed/ui/status': 'client',
   './modal/layout': 'browser-safe',
@@ -45,39 +45,75 @@ const catalogKinds: Record<string, ModuleRuntimeKind> = {
   './terms/popover/markdown': 'client',
 };
 
-const catalogDataKinds: Record<string, ModuleRuntimeKind> = {
+const dataKinds: Record<string, ModuleRuntimeKind> = {
   './server': 'server',
   './image-normalizer': 'server',
   './paths': 'build',
   './term-summaries': 'build',
   './term-summaries/generate': 'build',
+  './version-definitions': 'build',
+};
+
+const cardDataKinds: Record<string, ModuleRuntimeKind> = {
   './opening/build': 'build',
+};
+
+/** One entry per capability directory: `./dymod/contracts` and `./dymod/media-types` form `domain.dymod`. */
+const capabilityDirectoryId = (prefix: string) => (key: string) => {
+  const segments = key.slice(2).split('/');
+  return `${prefix}.${(segments.length === 1 ? segments : segments.slice(0, -1)).join('.')}`;
 };
 
 const sources: ExportSource[] = [
   {
-    name: 'catalog',
-    packageJsonPath: 'packages/catalog/package.json',
-    idPrefix: 'catalog',
-    importPrefix: '@daoyuan/catalog',
-    runtimeKind: (key) => catalogKinds[key] ?? 'browser-safe',
-    toId: (key) => `catalog.${key.slice(2).replaceAll('/', '.')}`,
+    name: 'content',
+    packageJsonPath: 'packages/content/package.json',
+    idPrefix: 'content',
+    importPrefix: '@daoyuan/content',
+    runtimeKind: (key) => contentKinds[key] ?? 'browser-safe',
+    toId: (key) => `content.${key.slice(2).replaceAll('/', '.')}`,
     idMap: {
-      './embed/protocol/messages': 'catalog.modal.embed.protocol',
+      './embed/protocol/messages': 'content.embed.protocol',
     },
     skip: (key) => key === './terms/popover/markdown.css',
     grouping: 'directory',
   },
   {
-    name: 'catalog-data',
-    packageJsonPath: 'packages/catalog-data/package.json',
-    idPrefix: 'catalog-data',
-    importPrefix: '@daoyuan/catalog-data',
-    runtimeKind: (key) => catalogDataKinds[key] ?? 'browser-safe',
-    idMap: {
-      './server': 'catalog.data.server',
-    },
-    skip: (key) => key === './build',
+    name: 'domain',
+    packageJsonPath: 'packages/domain/package.json',
+    idPrefix: 'domain',
+    importPrefix: '@daoyuan/domain',
+    runtimeKind: 'browser-safe',
+    toId: capabilityDirectoryId('domain'),
+    // Test fixtures are test-support entries, which only unit tests may import.
+    skip: (key) => key.includes('/testing/'),
+    grouping: 'directory',
+  },
+  {
+    name: 'rules',
+    packageJsonPath: 'packages/rules/package.json',
+    idPrefix: 'rules',
+    importPrefix: '@daoyuan/rules',
+    runtimeKind: 'browser-safe',
+    toId: capabilityDirectoryId('rules'),
+    grouping: 'directory',
+  },
+  {
+    name: 'data',
+    packageJsonPath: 'packages/data/package.json',
+    idPrefix: 'data',
+    importPrefix: '@daoyuan/data',
+    runtimeKind: (key) => dataKinds[key] ?? 'browser-safe',
+    // Test helpers are test-support entries, which only unit tests may import.
+    skip: (key) => key.startsWith('./testing/'),
+    grouping: 'file',
+  },
+  {
+    name: 'card-data',
+    packageJsonPath: 'packages/card-data/package.json',
+    idPrefix: 'card-data',
+    importPrefix: '@daoyuan/card-data',
+    runtimeKind: (key) => cardDataKinds[key] ?? 'browser-safe',
     grouping: 'file',
   },
   {

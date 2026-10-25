@@ -5,7 +5,7 @@ import {
   APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
   APPLAUSE_MAX_BATCH_DELTA,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/domain';
 import {
   APPLAUSE_QUOTA_READ_FAILURE,
   APPLAUSE_QUOTA_READ_OK,

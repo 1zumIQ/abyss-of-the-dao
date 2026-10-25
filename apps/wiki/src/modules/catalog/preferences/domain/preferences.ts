@@ -1,10 +1,10 @@
-import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
+import type { VersionKey } from '@daoyuan/content/versioning/policy';
 import {
   OPT_IN_CHARACTER_IMAGE_THEMES,
   normalizePortraitVariant,
   type OptInCharacterImageTheme,
   type PortraitVariant,
-} from '@daoyuan/catalog/character/domain';
+} from '@daoyuan/content/character/domain';
 
 export const FAVORITES_STORAGE_KEY = 'daoyuan_character_gallery_favorites';
 export const VERSION_STORAGE_KEY = 'daoyuan_character_gallery_version';

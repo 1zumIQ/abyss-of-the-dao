@@ -8,11 +8,11 @@ import {
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   type ApplauseCounts,
   type ApplausePeriods,
-} from '@daoyuan/catalog/applause/protocol';
+} from '@daoyuan/content/applause/protocol';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getBeijingPeriods,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/domain';
 import {
   type ApplauseRankingSnapshotCache,
   createVercelRuntimeRankingCache,

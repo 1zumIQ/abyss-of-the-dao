@@ -3,7 +3,7 @@ import {
   openingPresetContentSchema,
   openingPresetDataSchema,
   type OpeningPresetContent,
-} from '@daoyuan/catalog/opening/contracts';
+} from '@daoyuan/domain/opening/contracts';
 import {
   OPENING_DIRECT_FIELDS,
   OPENING_ITEM_FIELDS,
@@ -15,7 +15,7 @@ import {
   openingDirectoryCodec,
   type AtomicOptions,
   type OpeningDirectoryV1,
-} from '@daoyuan/catalog/opening/directory';
+} from '@daoyuan/domain/opening/directory';
 
 /** Trusted release selection belongs to Registry; this function only projects its frozen input. */
 export type OpeningDirectoryRelease = {

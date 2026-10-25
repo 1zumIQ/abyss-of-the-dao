@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createShareLink,
 } from './create-share';
-import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain';
 
 const findLin = async () => ({ name: '林若悠' }) as CharacterRecord;
 

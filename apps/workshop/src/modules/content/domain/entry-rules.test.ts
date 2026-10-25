@@ -1,6 +1,6 @@
 import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
 
-import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 import { describe, expect, it } from 'vitest';
 

@@ -34,7 +34,8 @@ function readJson<T>(pathname: string): T {
 }
 
 const rootPackage = readJson<PackageJson>('package.json');
-const catalogDataPackage = readJson<PackageJson>('packages/catalog-data/package.json');
+const dataPackage = readJson<PackageJson>('packages/data/package.json');
+const cardDataPackage = readJson<PackageJson>('packages/card-data/package.json');
 const workshopPackage = readJson<PackageJson>('apps/workshop/package.json');
 const scriptsPackage = readJson<PackageJson>('apps/scripts/package.json');
 const e2ePackage = readJson<PackageJson>('e2e/package.json');
@@ -45,18 +46,22 @@ const unitTestPackages = [
   'apps/scripts/package.json',
   'apps/wiki/package.json',
   'packages/auth/package.json',
-  'packages/catalog/package.json',
-  'packages/catalog-data/package.json',
+  'packages/card-data/package.json',
+  'packages/content/package.json',
+  'packages/data/package.json',
+  'packages/domain/package.json',
   'packages/cloudflare-waf/package.json',
   'packages/monitoring/package.json',
   'packages/notifications/package.json',
+  'packages/rules/package.json',
   'packages/schema/package.json',
   'packages/search/package.json',
   'tooling/verification/package.json',
 ].map((pathname) => readJson<PackageJson>(pathname));
 const turbo = readJson<TurboConfig>('turbo.json');
 const appTurbo = {
-  catalogData: readJson<TurboConfig>('packages/catalog-data/turbo.json'),
+  data: readJson<TurboConfig>('packages/data/turbo.json'),
+  cardData: readJson<TurboConfig>('packages/card-data/turbo.json'),
   wiki: readJson<TurboConfig>('apps/wiki/turbo.json'),
   workshop: readJson<TurboConfig>('apps/workshop/turbo.json'),
   scripts: readJson<TurboConfig>('apps/scripts/turbo.json'),
@@ -75,24 +80,30 @@ function scriptValues(pkg: PackageJson): string[] {
 
 describe('monorepo operational safety', () => {
   it('validates generated versions before building Catalog data', () => {
-    expect(catalogDataPackage.scripts?.['build:data']).toMatch(/^pnpm\s+validate:version-artifacts\s*&&/u);
-    expect(catalogDataPackage.scripts?.['validate:version-artifacts']).toContain('--check');
-    expect(catalogDataPackage.scripts?.['validate:workshop-card-manifests']).toContain('--check');
+    expect(rootPackage.scripts?.['build:data'])
+      .toMatch(/^pnpm\s+--filter\s+@daoyuan\/card-data\s+validate:version-artifacts\s*&&/u);
+    expect(cardDataPackage.scripts?.['validate:version-artifacts']).toContain('--check');
+    expect(cardDataPackage.scripts?.['validate:workshop-card-manifests']).toContain('--check');
   });
 
   it('shares non-mutating Catalog freshness validation with builds and checks', () => {
-    expect(catalogDataPackage.scripts?.build).toMatch(/^pnpm\s+validate:version-artifacts\s*&&/u);
-    expect(catalogDataPackage.scripts?.build).toContain('build-data.integration.test.ts');
-    expect(catalogDataPackage.scripts?.['test:unit'])
+    expect(cardDataPackage.scripts?.build).toMatch(/^pnpm\s+validate:version-artifacts$/u);
+    expect(dataPackage.scripts?.build).toContain('build-data.integration.test.ts');
+    expect(dataPackage.scripts?.['test:unit'])
       .toContain('--exclude src/build/build-data.integration.test.ts');
-    expect(appTurbo.catalogData.tasks?.build).toMatchObject({
-      dependsOn: [],
-      outputs: [],
-      passThroughEnv: [],
-      inputs: expect.arrayContaining(['$TURBO_DEFAULT$']),
-    });
-    expect(appTurbo.catalogData.tasks?.['test:unit']?.dependsOn)
-      .toEqual(expect.arrayContaining(['transit', 'build']));
+    for (const dataTurbo of [appTurbo.data, appTurbo.cardData]) {
+      expect(dataTurbo.tasks?.build).toMatchObject({
+        dependsOn: [],
+        outputs: [],
+        passThroughEnv: [],
+        inputs: expect.arrayContaining(['$TURBO_DEFAULT$']),
+      });
+      expect(dataTurbo.tasks?.['test:unit']?.dependsOn)
+        .toEqual(expect.arrayContaining(['transit', 'build']));
+    }
+    // Card Data generation reads the base-card source exports owned by Data.
+    expect(appTurbo.cardData.tasks?.build?.inputs)
+      .toContain('$TURBO_ROOT$/packages/data/data/cards/**');
     expect(turbo.tasks?.['build:script']?.dependsOn).toContain('^build');
     expect(turbo.tasks?.['build:script']?.dependsOn).not.toContain('build:data');
   });
@@ -427,7 +438,7 @@ describe('monorepo operational safety', () => {
         '$TURBO_ROOT$/apps/*/src/**',
         '$TURBO_ROOT$/apps/workshop/generated/**',
         '$TURBO_ROOT$/packages/*/src/**',
-        '$TURBO_ROOT$/packages/catalog-data/generated/**',
+        '$TURBO_ROOT$/packages/data/generated/**',
         '$TURBO_ROOT$/packages/config/testing/**',
         '$TURBO_ROOT$/tooling/*/src/**',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/**',

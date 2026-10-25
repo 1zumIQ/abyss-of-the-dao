@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain';
+import { getBeijingPeriods } from '@daoyuan/content/applause/domain';
 import {
   ApplauseStorageError,
   RedisApplauseRepository,

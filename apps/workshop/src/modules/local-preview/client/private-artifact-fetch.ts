@@ -6,14 +6,14 @@ import { parseRetryAfterMilliseconds } from '@/modules/client-data';
 
 import { settleBeforeAbort } from './settle-before-abort';
 
-import { WorkshopCryptoError, digestWorkshopSha256 } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
+import { WorkshopCryptoError, digestWorkshopSha256 } from '@daoyuan/domain/crypto';
 
 import {
   workshopTavernArtifactTransferSchemaV1,
   workshopTavernReleaseIdentitySchemaV1,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernReleaseIdentityV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,

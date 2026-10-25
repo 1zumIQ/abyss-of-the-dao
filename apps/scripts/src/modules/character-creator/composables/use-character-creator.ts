@@ -1,13 +1,22 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
-import { validateOpeningRandomState } from '@daoyuan/catalog-data/opening';
-import { DEFAULT_OPENING_CORE_VERSION } from '@daoyuan/catalog/versioning/cards';
-import type { Mode, OpeningPresetData } from '@daoyuan/catalog/opening/contracts';
-import type { AtomicField } from '@daoyuan/catalog/opening/directory';
+import { validateOpeningRandomState } from '@daoyuan/card-data/opening';
+import { DEFAULT_OPENING_CORE_VERSION } from '@daoyuan/content/versioning/cards';
+import type { Mode, OpeningPresetData } from '@daoyuan/domain/opening/contracts';
+import type { AtomicField } from '@daoyuan/domain/opening/directory';
 import {
-  applyOpeningAtom, applyOpeningPreset, createOpeningDraft, rememberOpeningUndo,
-  switchOpeningMode, undoOpeningChange, validateOpeningStart,
-  type OpeningApplyOptions, type OpeningApplyResult, type OpeningDraft,
-} from '@daoyuan/catalog/opening/rules';
+  applyOpeningAtom,
+  applyOpeningPreset,
+  rememberOpeningUndo,
+  switchOpeningMode,
+  undoOpeningChange,
+  validateOpeningStart,
+  type OpeningApplyOptions,
+  type OpeningApplyResult,
+} from '@daoyuan/rules/opening';
+import {
+  createOpeningDraft,
+  type OpeningDraft,
+} from '@daoyuan/domain/opening/draft';
 import type { CharacterCreatorHost } from '../host/character-creator-host';
 import type { OpeningDirectoryClient } from '../directory/client';
 import { creatorFailureOf, draftSaveOutcome, type CreatorFailure, type CreatorFailureOutcome, type CreatorFeedback, type CreatorOperation } from '../diagnostics';

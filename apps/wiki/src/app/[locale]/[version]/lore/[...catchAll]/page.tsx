@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
-import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
-import { loreEntryPath } from '@daoyuan/catalog/lore/routes';
+import { normalizeVersionKey } from '@daoyuan/content/versioning';
+import { loreEntryPath } from '@daoyuan/content/lore/routes';
 import { getLoreEntryData } from '@/modules/catalog/lore/query';
 
 type VersionLoreCatchAllPageParams = {

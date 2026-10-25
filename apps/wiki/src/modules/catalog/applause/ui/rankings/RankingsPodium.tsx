@@ -5,7 +5,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import type { Route } from 'next';
 import Link from 'next/link';
 
-import { getApplauseBadgeTier } from '@daoyuan/catalog/applause/domain/ranking';
+import { getApplauseBadgeTier } from '@daoyuan/content/applause/domain/ranking';
 
 import type { RankingsBoardPresentationEntry } from '@/modules/catalog/applause/application';
 import { ApplauseRankBadge } from '@/modules/catalog/applause/ui/ApplauseRankBadge';

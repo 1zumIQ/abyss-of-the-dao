@@ -5,7 +5,7 @@ import {
   loadPublishedCardManifestSnapshot,
   publishedCardCoreVersions,
   type PublishedCardManifestSnapshot,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/card-data/manifests';
 
 import {
   WorkshopCardManifestAdministrationSchemaVersion,

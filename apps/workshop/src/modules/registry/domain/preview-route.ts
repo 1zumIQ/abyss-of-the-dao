@@ -2,11 +2,11 @@ import {
   workshopDymodEntryIdSchemaV1,
   workshopDymodPackageIdSchemaV1,
   workshopDymodVersionSchemaV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/identity-contracts';
+} from '@daoyuan/domain/dymod/identity-contracts';
 import {
   decodeCanonicalWorkshopRouteSegment,
   workshopModalEntryEmbedPath,
-} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
+} from '@daoyuan/domain/entry-index';
 
 export type WorkshopModalEntryRouteParams = Readonly<{ packageId: string; version: string; entryId: string }>;
 

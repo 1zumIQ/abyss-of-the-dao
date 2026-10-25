@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import PageNotFound from './not-found';
 

@@ -3,7 +3,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 
 
-import { EmbedStatus } from '@daoyuan/catalog/embed/ui/status';
+import { EmbedStatus } from '@daoyuan/content/embed/ui/status';
 import { FileQuestion } from 'lucide-react';
 
 export default function WorkshopModalEntryEmbedNotFound() {

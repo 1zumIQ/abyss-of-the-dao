@@ -4,7 +4,7 @@ import { DEFAULT_LOCALE, defineMessages, translate, type Locale } from '@daoyuan
 import {
   WORKSHOP_TAVERN_READ_LIMITS,
   type WorkshopTavernFailureDiagnostic,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 
 import {
   WorkshopTavernBridgeActionError,

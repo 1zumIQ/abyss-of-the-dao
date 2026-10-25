@@ -1,4 +1,4 @@
-import { workshopTavernSnapshotWorldbookEntrySchemaV2 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import { workshopTavernSnapshotWorldbookEntrySchemaV2 } from '@daoyuan/domain/tavern';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 

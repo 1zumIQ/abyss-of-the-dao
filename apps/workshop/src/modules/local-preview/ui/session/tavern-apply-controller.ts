@@ -1,7 +1,7 @@
 import {
   isWorkshopTavernApplyPhaseDismissible,
   type WorkshopTavernArtifactTransferV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import pMap from 'p-map';
 
 import type {

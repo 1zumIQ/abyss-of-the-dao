@@ -1,4 +1,4 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { consumerDirectoryPageCodec, consumerExactReleasePageCodec, type ConsumerExactReleaseV1, type ConsumerPackagePageV1 } from '@/modules/registry/domain/public-index-query';
 import {

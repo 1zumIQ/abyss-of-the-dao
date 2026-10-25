@@ -1,5 +1,5 @@
 'use client';
-import { openingPresetContentSchema, OPENING_PRESETS_PER_PACKAGE } from '@daoyuan/catalog/opening/contracts';
+import { openingPresetContentSchema, OPENING_PRESETS_PER_PACKAGE } from '@daoyuan/domain/opening/contracts';
 import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';

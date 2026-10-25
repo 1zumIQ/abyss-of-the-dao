@@ -6,9 +6,9 @@ import { memo, type CSSProperties, type MouseEvent } from 'react';
 import { Badge } from '@daoyuan/ui/badge';
 import {
   displayRealmLabel,
-} from '@daoyuan/catalog/character/domain';
-import { characterPath } from '@daoyuan/catalog/character/routes';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/character/domain';
+import { characterPath } from '@daoyuan/content/character/routes';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
 import {
   CharacterGenderSymbol,

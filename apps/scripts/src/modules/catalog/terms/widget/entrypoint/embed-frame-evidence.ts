@@ -1,4 +1,4 @@
-import { DAOYUAN_EMBED_MESSAGE_SOURCE } from '@daoyuan/catalog/embed/protocol/messages';
+import { DAOYUAN_EMBED_MESSAGE_SOURCE } from '@daoyuan/content/embed/protocol/messages';
 import type { EmbedFrameFallbackReason } from '@/platform/embed';
 import { z } from 'zod';
 import type { EmbedFrameFailureReason } from './embed-frame-state';

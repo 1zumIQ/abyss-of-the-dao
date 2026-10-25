@@ -6,7 +6,7 @@ import {
   encodeApplauseEmbedMessage,
   type ApplauseEmbedMessage,
   type ApplauseHostMessage,
-} from '@daoyuan/catalog/applause/protocol';
+} from '@daoyuan/content/applause/protocol';
 import {
   configureDaoyuanApplauseVersionPolicy,
   DAOYUAN_APPLAUSE_READY_TIMEOUT_MS,
@@ -18,7 +18,7 @@ import {
 import {
   DEFAULT_VERSION_KEY,
   normalizeVersionKey,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 import { decodeExternalAuthHostCapability } from '@daoyuan/auth/contracts';
 import {
   getApplauseSurfaceRuntime,

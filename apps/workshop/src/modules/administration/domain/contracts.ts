@@ -1,7 +1,9 @@
 import {
   cardCoreVersionSchema,
+} from '@daoyuan/content/versioning/card-identity';
+import {
   sourceContentHashSchema,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/domain/card-manifest';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 

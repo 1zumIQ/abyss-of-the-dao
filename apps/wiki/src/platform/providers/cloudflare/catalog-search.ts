@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { catalogSearchRevisions } from '@daoyuan/catalog-data/search-metadata';
+import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
 import {
   decodeCatalogSearchArtifactResource,
   decodeCatalogSearchManifestResource,
@@ -8,8 +8,8 @@ import {
   type CatalogSearchManifest,
   type CatalogSearchResource,
   type CatalogSearchScope,
-} from '@daoyuan/catalog/search';
-import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/search';
+import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 
 import { catalogSearchAssetPath } from '../catalog-search-assets';
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { encodeOpeningPreset, OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/catalog/opening/contracts';
-import { getOpeningDirectoryPreset } from '@daoyuan/catalog/opening/directory';
+import { encodeOpeningPreset, OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
+import { getOpeningDirectoryPreset } from '@daoyuan/domain/opening/directory';
 import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
 
 import { createBlankAuthoringDraft } from './blank-draft';

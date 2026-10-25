@@ -1,11 +1,11 @@
 import {
   APPLAUSE_FEATURED_TOP_LIMIT,
   type ApplauseFeaturedTopSource,
-} from '@daoyuan/catalog/applause/domain/contracts';
+} from '@daoyuan/content/applause/domain/contracts';
 import {
   compareWeeklyCharacters,
   realmSortWeight,
-} from '@daoyuan/catalog/character/domain';
+} from '@daoyuan/content/character/domain';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { mixUint32 } from '@daoyuan/ui/stable-random';
 import type {

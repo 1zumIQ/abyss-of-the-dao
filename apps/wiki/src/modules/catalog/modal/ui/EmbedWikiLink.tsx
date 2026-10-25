@@ -4,7 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 
 import type { Route } from 'next';
 import { ExternalLink } from 'lucide-react';
-import { MODAL_FRAME_ACTION_CLASS_NAME } from '@daoyuan/catalog/modal/frame';
+import { MODAL_FRAME_ACTION_CLASS_NAME } from '@daoyuan/content/modal/frame';
 
 type EmbedWikiLinkProps = {
   href: Route;

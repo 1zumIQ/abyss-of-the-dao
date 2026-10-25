@@ -3,7 +3,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { ACTIVE_APPLAUSE_CHARACTERS, getBeijingPeriods } from '@daoyuan/catalog/applause/domain';
+import { ACTIVE_APPLAUSE_CHARACTERS, getBeijingPeriods } from '@daoyuan/content/applause/domain';
 import type { ApplauseRepository } from '@/modules/catalog/applause/application';
 import {
   enumerateMonthlyBoardParams,

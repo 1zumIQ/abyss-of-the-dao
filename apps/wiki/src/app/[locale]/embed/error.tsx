@@ -3,8 +3,8 @@ import { messages } from '@/app/composition/route-messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useEffect } from 'react';
-import { postEmbedError } from '@daoyuan/catalog/embed/ui/modal-bridge';
-import { EmbedStatus } from '@daoyuan/catalog/embed/ui/status';
+import { postEmbedError } from '@daoyuan/content/embed/ui/modal-bridge';
+import { EmbedStatus } from '@daoyuan/content/embed/ui/status';
 import { Button } from '@daoyuan/ui/button';
 import { DiagnosticsDisclosure } from '@daoyuan/ui/diagnostics';
 import { useRouteFailureDiagnostics } from '@daoyuan/ui/route-error';

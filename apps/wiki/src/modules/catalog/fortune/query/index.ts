@@ -2,10 +2,10 @@ import 'server-only';
 
 import {
   loadFortuneIndex,
-} from '@daoyuan/catalog-data/server';
+} from '@daoyuan/data/server';
 import {
   type VersionKey,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 import {
   fortuneDescriptionsCodec,
   type FortuneDescriptionsData,

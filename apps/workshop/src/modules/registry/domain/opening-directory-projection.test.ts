@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { getOpeningAtomicValue, openingDirectorySchemaV1 } from '@daoyuan/catalog/opening/directory';
+import { getOpeningAtomicValue, openingDirectorySchemaV1 } from '@daoyuan/domain/opening/directory';
 import { buildOpeningDirectory, type OpeningDirectoryRelease } from './opening-directory-projection';
 
 const completeId = 'entry_00000000-0000-7000-8000-000000000001';

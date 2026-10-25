@@ -6,7 +6,7 @@ import { parseAuthSessionRuntimeConfigSchema } from '@daoyuan/auth/session/confi
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { readVerifiedAuthSession } from '@daoyuan/auth/server/principal';
 import { WIKI_APPLAUSE_CONSUMER_POLICY } from '@daoyuan/auth/server/dpop-consumer';
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import createResponseStoreCdnCacheAdapter from '@vinext/cloudflare/cache/response-store-cdn.runtime';
 import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

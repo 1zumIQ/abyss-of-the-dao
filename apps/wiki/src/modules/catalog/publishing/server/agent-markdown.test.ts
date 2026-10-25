@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
-import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
+import type { CharacterRecord } from '@daoyuan/content/character/domain';
+import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import {
   renderCharacterMarkdown,
   renderLoreMarkdown,

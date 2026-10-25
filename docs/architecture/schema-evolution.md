@@ -86,7 +86,7 @@ I18N has not shipped to Production. Its locale preference is a current-only `en`
 | Quota/preferences/modal/markers | quota v4; portrait v3; image v1; other preference v1; history v2/scalar v1 | Quota v2/v3; portrait scalar/v1/v2; history raw path/flat/v1; other scalar/array lazy rewrite. Image v1 has no old reader. Owning colocated codecs |
 | Share/migration payload | v2 | Read flat v1, preserve browser keys. sharing/preferences codecs |
 | Applause/modal iframe messages | v3/v2 | Read flat v2/flat v1. Shared protocol entries |
-| Dataset index | v3 | Current-only fully rebuilt generated tree. catalog-data/artifacts |
+| Dataset index | v3 | Current-only fully rebuilt generated tree. data/artifacts |
 | Character artifact | v5 ordered images | Current-only; reject v1–v4. No temporary source locators enter artifact |
 | Lore detail/index | v3/v2 | Current-only; detail owns full managed ordered images, index does not duplicate them |
 | Fortune/Changelog | v2/v3 | Current-only rebuilt tree. Changelog canonical portrait/oldPortrait/newPortrait includes URL/dimensions/LQIP |
@@ -195,7 +195,7 @@ The new, unshipped decision v2/detail v3 responses carry only reviewer role; dis
 
 Frozen execution survives deployments. New approvals use Plan/profile v2 and Manifest v2. Historical profile v1 produced Manifest v1 and v2. A sealed Build's original signed Manifest alone chooses version/signature: rebuild with the shared compiler/ZIP owner, verify original Manifest/artifact hash and length, continue original object confirmation, and never re-sign, replace envelope, or parse retired private key merely to reuse a signature. Unsealed old profile selects historical output from hash-verified SubmissionContent version; unknown/inconsistent nonempty presets reject. Keep these readers until incomplete/retry/sealed/Registry-reference/rollback inventories prove retirement. Current evidence does not establish retirement. See [sealed replay](../compose/spec/workshop-sealed-artifact-replay.md).
 
-Opening content is owned by `catalog/opening/contracts`. Draft/Manifest/Submission/RD embed entry-ID keyed maps; shared exports/directories use bodies with IDs. Selected directory content is copied configuration, never durable chat identity. Build-local card pool/identity uses exact version registration and full source inputs in the same Regex artifact, with no independent remote JSON lifecycle. Presets do not become Tavern inventory/apply/snapshot/ledger members.
+Opening content is owned by `@daoyuan/domain/opening/contracts`. Draft/Manifest/Submission/RD embed entry-ID keyed maps; shared exports/directories use bodies with IDs. Selected directory content is copied configuration, never durable chat identity. Build-local card pool/identity uses exact version registration and full source inputs in the same Regex artifact, with no independent remote JSON lifecycle. Presets do not become Tavern inventory/apply/snapshot/ledger members.
 
 Registry writes immutable directory and verifies hash/length before Index/descriptor/fence/CAS advancement; empty directory is valid. Renewal reuses original Index/directory. Protected API returns original private/no-store bytes and checks descriptor freshness even on cache hits. Creator trusts exact HTTPS/bridge origin and validates Envelope/reference closure, without claiming independent signature verification.
 

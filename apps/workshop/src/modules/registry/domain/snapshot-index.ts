@@ -1,12 +1,12 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
-import { workshopDymodReleaseAssetIdentitySchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/release-asset-pathname';
-import { OPENING_PRESETS_PER_PACKAGE } from '@daoyuan/catalog/opening/contracts';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import { workshopDymodReleaseAssetIdentitySchemaV1 } from '@daoyuan/domain/dymod/release-asset-pathname';
+import { OPENING_PRESETS_PER_PACKAGE } from '@daoyuan/domain/opening/contracts';
 import {
   createRegistryLosslessCanonicalWireSchema,
-} from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
+} from '@daoyuan/domain/registry/authority';
 import {
   cardManifestDataSchemaV1,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/domain/card-manifest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import semver from 'semver';
 import { z } from 'zod';

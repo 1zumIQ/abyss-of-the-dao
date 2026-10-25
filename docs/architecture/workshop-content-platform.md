@@ -22,7 +22,7 @@ Registry publication materializes one signed descriptor + canonical Index + hash
 
 ## Storage, safety, and evolution
 
-Git/Catalog Data owns source/generated manifests; Neon owns relational identities/roles/workflow/history plus versioned canonical JSONB; R2 owns environment-separated public/private objects with ledger; Upstash owns existing rate/atomic state. Image normalization/quotas/CAS/resource cleanup follow owning adapters, never speculative provider abstraction. Ordinary builds/deploys do not run migrations or publish CDN.
+Git/Card Data owns source-derived generated manifests; Neon owns relational identities/roles/workflow/history plus versioned canonical JSONB; R2 owns environment-separated public/private objects with ledger; Upstash owns existing rate/atomic state. Image normalization/quotas/CAS/resource cleanup follow owning adapters, never speculative provider abstraction. Ordinary builds/deploys do not run migrations or publish CDN.
 
 Never-released package may hard-delete under finalization mutex with independent cleanup inventory; released package withdraw/yank preserves immutable releases/artifacts/history and does not cascade visibility to dependents. Current public projection reflects own availability, not recursively hidden dependents. Unsafe raw HTML/Markdown/CSS/URLs/scripts never gain execution beyond explicitly owned parser/security policy. Consumer private capability excludes all unpublished material; admin document is top-level anti-framed.
 

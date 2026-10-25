@@ -20,14 +20,14 @@ import {
   FAVORITES_STORAGE_KEY,
   VERSION_STORAGE_KEY,
 } from '@/modules/catalog/preferences/domain';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import {
   consumeShareModalPendingTarget,
   writeShareModalPendingTarget,
 } from '@/modules/catalog/sharing/modal-opening';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
-import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
+import { loreIndexPath } from '@daoyuan/content/lore/routes';
 import type { LocalizedText } from '@daoyuan/i18n/core';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';

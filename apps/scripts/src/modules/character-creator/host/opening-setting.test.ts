@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
-import { createOpeningDraft } from '@daoyuan/catalog/opening/rules';
+import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
 import { createOpeningSettingEntries } from './opening-setting';
 
 describe('opening setting prose', () => {

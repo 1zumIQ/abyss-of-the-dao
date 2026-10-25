@@ -1,8 +1,8 @@
-import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/catalog/opening/contracts';
-import { workshopEntryLabelSchema } from '@daoyuan/catalog/embed/protocol/workshop-content-text';
+import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
+import { workshopEntryLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import {
   workshopModalAssetCodecV4,
-} from '@daoyuan/catalog/modal/asset';
+} from '@daoyuan/domain/modal-asset';
 import { z } from 'zod';
 
 import {
