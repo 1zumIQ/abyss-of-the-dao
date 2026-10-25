@@ -1075,13 +1075,20 @@ export class WorkshopPreviewSession {
   }
 
   async #startInternal(): Promise<WorkshopPreviewWorkerViewState> {
-    const worker = this.#ensureWorker();
+    this.#ensureWorker();
     let loaded: WorkshopPreviewRegistryBytesV1;
     try {
       loaded = workshopPreviewRegistryBytesSchemaV1.parse(
         await this.#registryBytes.loadForWorker(),
       );
     } catch (error) {
+      if (
+        this.#terminated
+        || (error instanceof WorkshopRegistrySnapshotUnavailableError
+          && error.reason === 'SNAPSHOT_ABORTED')
+      ) {
+        throw new WorkshopPreviewSessionTerminatedError({ cause: error });
+      }
       throw new WorkshopPreviewBootstrapError(
         'registry-load',
         {
@@ -1098,7 +1105,7 @@ export class WorkshopPreviewSession {
         },
       );
     }
-    if (this.#terminated || worker !== this.#worker) {
+    if (this.#terminated) {
       throw new WorkshopPreviewSessionTerminatedError();
     }
     const registrySnapshot = Object.freeze({
@@ -1138,7 +1145,7 @@ export class WorkshopPreviewSession {
         ),
       });
     }
-    if (this.#terminated || worker !== this.#worker) {
+    if (this.#terminated) {
       throw new WorkshopPreviewSessionTerminatedError();
     }
     this.#registrySnapshot = registrySnapshot;

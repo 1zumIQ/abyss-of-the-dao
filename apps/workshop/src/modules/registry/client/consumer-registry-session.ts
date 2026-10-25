@@ -109,6 +109,7 @@ implements WorkshopConsumerRegistrySessionPort {
   #acceptance: WorkshopRegistrySnapshotAcceptance | null = null;
   #query: PublicIndexQuery | null = null;
   #loadPromise: Promise<WorkshopRegistrySnapshotAcceptance> | null = null;
+  #previewReaders = 0;
   #releaseContentPromise:
     Promise<WorkshopConsumerReleaseContentSessionPort> | null = null;
   #snapshot: WorkshopConsumerRegistrySessionSnapshot = INITIAL_SNAPSHOT;
@@ -200,13 +201,18 @@ implements WorkshopConsumerRegistrySessionPort {
 
   readonly copyPinnedBytesForPreview = async ():
     Promise<WorkshopConsumerRegistryPinnedBytesV1> => {
-    const acceptance = await this.#ensureLoaded();
-    acceptance.handle.assertFreshAt(this.#now());
-    return Object.freeze({
-      source: acceptance.source,
-      descriptorBytes: acceptance.handle.copyDescriptorBytes(),
-      indexBytes: acceptance.handle.copyIndexBytes(),
-    });
+    this.#previewReaders += 1;
+    try {
+      const acceptance = await this.#ensureLoaded();
+      acceptance.handle.assertFreshAt(this.#now());
+      return Object.freeze({
+        source: acceptance.source,
+        descriptorBytes: acceptance.handle.copyDescriptorBytes(),
+        indexBytes: acceptance.handle.copyIndexBytes(),
+      });
+    } finally {
+      this.#previewReaders -= 1;
+    }
   };
 
   async #queryConsumerRegistry(
@@ -415,6 +421,9 @@ implements WorkshopConsumerRegistrySessionPort {
   #recordSnapshotFailure(error: unknown): WorkshopRegistrySnapshotUnavailableError {
     const failure = asWorkshopRegistrySnapshotUnavailableError(error, 'UNKNOWN');
     if (this.#disposed || failure.reason === 'SNAPSHOT_ABORTED') return failure;
+    if (this.#previewReaders > 0) {
+      failure.previewConsumer = { operation: 'local_preview_start', stage: 'registry-load' };
+    }
     const failureId = reportWorkshopClientFailure(failure, {
       subsystem: 'registry',
       operation: 'load_consumer_snapshot',

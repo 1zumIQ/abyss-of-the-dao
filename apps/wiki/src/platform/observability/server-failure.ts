@@ -41,6 +41,12 @@ export function logWikiServerFailure(record: WikiServerFailureRecord, error?: un
       scope.setTag('wiki.failure_id', failure.failureId);
       if (record.stage !== undefined) scope.setTag('wiki.stage', record.stage);
       if (record.operation !== undefined) scope.setTag('wiki.operation', record.operation);
+      // Shared transport messages must not merge render, notification and Auth failures.
+      scope.setFingerprint([
+        '{{ default }}', 'wiki', 'cloudflare-worker', record.event,
+        ...(record.operation === undefined ? [] : [record.operation]),
+        ...(record.stage === undefined ? [] : [record.stage]),
+      ]);
       // The event's exception already holds the serialized `exception`.
       const context: Record<string, unknown> = { ...failure };
       delete context.exception;
