@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewWorkspaceMessages } from '@/modules/local-preview/ui/components/workspace-messages';
+import { localPreviewWorkspaceMessages } from '@daoyuan/previewer/ui/workspace-messages';
 
 import { Button } from '@daoyuan/ui/button';
 import { FolderOpen } from 'lucide-react';

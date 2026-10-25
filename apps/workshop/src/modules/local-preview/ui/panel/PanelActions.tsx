@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 
 import { Button } from '@daoyuan/ui/button';
 import type { ReactNode } from 'react';

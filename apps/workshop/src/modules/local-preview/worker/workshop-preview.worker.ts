@@ -1,15 +1,16 @@
 import {
   acceptWorkshopRegistrySnapshotBytesValue,
 } from '@/modules/registry/client';
+import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
 
 import {
   attachWorkshopPreviewWorker,
   type WorkshopPreviewWorkerHost,
-} from './runtime';
+} from '@daoyuan/previewer/worker/runtime';
 import {
   createTerminableLocalPreviewSolverKernelV1,
   type WorkshopResolverWorkerLike,
-} from './wasm-resolver-kernel';
+} from '@daoyuan/previewer/worker/wasm-resolver-kernel';
 
 /** Testable entry seam; production uses the build-root-only Registry acceptor. */
 export function startWorkshopPreviewWorker(
@@ -28,6 +29,7 @@ export function startWorkshopPreviewWorker(
       resolverKernel: createTerminableLocalPreviewSolverKernelV1({
         workerFactory: resolverWorkerFactory,
       }),
+      reportFailure: reportCaughtWorkshopBrowserFailure,
     },
   );
 }

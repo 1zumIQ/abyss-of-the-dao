@@ -1,8 +1,8 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
-import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
-import { getLocalPreviewDiagnosticOverlayCopy } from '@/modules/local-preview/ui/components/LocalPreviewDiagnosticOverlay';
+import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
+import { getLocalPreviewDiagnosticOverlayCopy } from '@daoyuan/previewer/ui/components/LocalPreviewDiagnosticOverlay';
 
 
 import { Waypoints } from 'lucide-react';
@@ -11,7 +11,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
 import {
   LocalPreviewSelectedNodeInspector,
-} from '@/modules/local-preview/ui/components/LocalPreviewSelectedNodeInspector';
+} from '@daoyuan/previewer/ui/components/LocalPreviewSelectedNodeInspector';
 import { PanelActions } from '@/modules/local-preview/ui/panel/PanelActions';
 import { LocalFilePicker } from '@/modules/local-preview/ui/panel/LocalFilePicker';
 import { GraphSurface } from '@/modules/local-preview/ui/panel/GraphSurface';

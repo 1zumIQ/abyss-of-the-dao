@@ -39,21 +39,22 @@ const forbiddenRuntimeBarrels = new Set([
 ]);
 
 const forbiddenRuntimePackages = new Set([
-  '#resolver-wasm',
+  '@daoyuan/previewer/resolver-wasm',
   '@xyflow/react',
   'elkjs',
 ]);
 
 const forbiddenRuntimeFiles = [
-  'apps/workshop/generated/resolver/',
+  'packages/previewer/generated/resolver/',
   'apps/workshop/src/modules/local-preview/client/private-artifact-fetch.ts',
   'apps/workshop/src/modules/local-preview/client/tavern-apply-client.ts',
   'apps/workshop/src/modules/local-preview/client/tavern-bridge.ts',
   'apps/workshop/src/modules/local-preview/client/session.ts',
-  'apps/workshop/src/modules/local-preview/ui/components/',
+  'packages/previewer/src/ui/components/',
   'apps/workshop/src/modules/local-preview/ui/panel/TavernSnapshotPicker.tsx',
   'apps/workshop/src/modules/local-preview/ui/session/create-session.ts',
   'apps/workshop/src/modules/local-preview/worker/',
+  'packages/previewer/src/worker/',
 ] as const;
 
 type CapabilityBoundaryCase = Readonly<{
@@ -186,8 +187,9 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/workshop/api/validation-runs/[runId]/route.ts',
     ],
     forbiddenFiles: [
-      'apps/workshop/generated/resolver/',
+      'packages/previewer/generated/resolver/',
       'apps/workshop/src/modules/local-preview/worker/',
+      'packages/previewer/src/worker/',
       ...publicationExecutionFiles,
       ...validationExecutionFiles,
       'apps/workshop/src/modules/validation/server/drizzle-persistence.ts',
@@ -195,7 +197,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/validation/server/runtime.ts',
       'apps/workshop/src/modules/validation/workflow/',
     ],
-    forbiddenImports: ['#resolver-wasm'],
+    forbiddenImports: ['@daoyuan/previewer/resolver-wasm'],
   },
   {
     group: 'G2',
@@ -334,7 +336,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/platform/blob/server/',
       'apps/workshop/src/platform/providers/cloudflare/blob-read.ts',
     ],
-    forbiddenImports: ['#resolver-wasm'],
+    forbiddenImports: ['@daoyuan/previewer/resolver-wasm'],
   },
   {
     group: 'G5',
@@ -369,7 +371,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       ...oldReviewOperationalFiles,
       ...validationExecutionFiles,
     ],
-    forbiddenImports: ['#resolver-wasm', 'sharp'],
+    forbiddenImports: ['@daoyuan/previewer/resolver-wasm', 'sharp'],
   },
   {
     group: 'G6',
@@ -446,7 +448,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/workshop/[locale]/(embed)/embed/packages/[packageId]/releases/[version]/entries/[entryId]/page.tsx',
     ],
     forbiddenFiles: [
-      'apps/workshop/generated/resolver/',
+      'packages/previewer/generated/resolver/',
       'apps/workshop/src/modules/assets/server/',
       'apps/workshop/src/modules/authoring/',
       'apps/workshop/src/modules/content/server/',
@@ -465,7 +467,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/rules/src/submission/',
     ],
     forbiddenImports: [
-      '#resolver-wasm',
+      '@daoyuan/previewer/resolver-wasm',
       '#workshop/provider/blob',
       'drizzle-orm',
       'sharp',
@@ -497,11 +499,12 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/content/server/',
       'apps/workshop/src/modules/publication/',
       'apps/workshop/src/modules/local-preview/worker/',
+      'packages/previewer/src/worker/',
       'packages/domain/src/resource-references/',
       'packages/rules/src/submission/',
       'packages/rules/src/transport/',
     ],
-    forbiddenImports: ['server-only', '#resolver-wasm', '@zip.js/zip.js', 'sharp'],
+    forbiddenImports: ['server-only', '@daoyuan/previewer/resolver-wasm', '@zip.js/zip.js', 'sharp'],
     forbiddenImportPrefixes: ['node:'],
   },
   {
@@ -527,7 +530,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/platform/maintenance/',
       'apps/wiki/src/platform/providers/cloudflare/notifications/',
     ],
-    forbiddenImports: ['@cloudflare/actors', '#resolver-wasm', 'sharp'],
+    forbiddenImports: ['@cloudflare/actors', '@daoyuan/previewer/resolver-wasm', 'sharp'],
   },
   {
     group: 'G11',
@@ -582,12 +585,12 @@ describe('Workshop public initial runtime graph', () => {
       'apps/workshop/src/modules/local-preview/ui/session/create-session.ts',
     ]);
     const forbiddenImports = new Set([
-      '#resolver-wasm',
+      '@daoyuan/previewer/resolver-wasm',
     ]);
     const forbiddenFiles = [
-      'apps/workshop/generated/resolver/',
-      'apps/workshop/src/modules/local-preview/worker/runtime.ts',
-      'apps/workshop/src/modules/local-preview/worker/wasm-resolver-kernel.ts',
+      'packages/previewer/generated/resolver/',
+      'packages/previewer/src/worker/runtime.ts',
+      'packages/previewer/src/worker/wasm-resolver-kernel.ts',
     ] as const;
 
     expect(closure.edges
@@ -608,11 +611,12 @@ describe('Workshop public initial runtime graph', () => {
       '@zip.js/zip.js',
       'postcss',
       'postcss-value-parser',
-      '#resolver-wasm',
+      '@daoyuan/previewer/resolver-wasm',
     ]);
     const forbiddenFiles = [
-      'apps/workshop/generated/resolver/',
+      'packages/previewer/generated/resolver/',
       'apps/workshop/src/modules/local-preview/worker/',
+      'packages/previewer/src/worker/',
       'packages/domain/src/resource-references/css.ts',
       'apps/workshop/src/modules/dymod/server/archive-reader.ts',
       'packages/rules/src/transport/',

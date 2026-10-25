@@ -72,7 +72,7 @@
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-modal/**",
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-search/**",
         "!$TURBO_ROOT$/apps/workshop/.tmp/**",
-        "!$TURBO_ROOT$/apps/workshop/solver/target/**",
+        "!$TURBO_ROOT$/packages/previewer/solver/target/**",
         "!$TURBO_ROOT$/apps/workshop/src/app/.well-known/workflow/**",
         "!$TURBO_ROOT$/tooling/codex/**"
       ]
@@ -116,7 +116,7 @@
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-modal/**",
         "!$TURBO_ROOT$/apps/wiki/public/_daoyuan/catalog-search/**",
         "!$TURBO_ROOT$/apps/workshop/.tmp/**",
-        "!$TURBO_ROOT$/apps/workshop/solver/target/**",
+        "!$TURBO_ROOT$/packages/previewer/solver/target/**",
         "!$TURBO_ROOT$/apps/workshop/src/app/.well-known/workflow/**",
         "!$TURBO_ROOT$/tooling/codex/**"
       ],
@@ -131,7 +131,7 @@
         "$TURBO_ROOT$/packages/*/package.json",
         "$TURBO_ROOT$/tooling/*/package.json",
         "$TURBO_ROOT$/apps/*/src/**",
-        "$TURBO_ROOT$/apps/workshop/generated/**",
+        "$TURBO_ROOT$/packages/previewer/generated/**",
         "$TURBO_ROOT$/packages/*/src/**",
         "$TURBO_ROOT$/packages/data/generated/**",
         "$TURBO_ROOT$/packages/config/testing/**",

@@ -6,11 +6,11 @@ import type {
   WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/domain/tavern';
 
-import { assertLocalJsonInputBytes, readLocalJsonFileBytes } from '@/modules/local-preview/domain/bounded-json';
-import { isLocalSnapshotDecodeError } from '@/modules/local-preview/domain/errors';
+import { assertLocalJsonInputBytes, readLocalJsonFileBytes } from '@daoyuan/previewer/domain/bounded-json';
+import { isLocalSnapshotDecodeError } from '@daoyuan/previewer/domain/errors';
 import type {
   LocalPreviewClosureBudgetNameV1,
-} from '@/modules/local-preview/domain';
+} from '@daoyuan/previewer/domain';
 import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
 import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
 import {
@@ -46,7 +46,7 @@ import {
   readWorkshopWorkerErrorEvent,
   restoreWorkshopWorkerException,
   type WorkshopWorkerExceptionV1,
-} from '@/modules/local-preview/worker/protocol';
+} from '@daoyuan/previewer/worker/protocol';
 import {
   WorkshopLocalPreviewDetailCancelledError,
   WorkshopLocalPreviewDetailError,

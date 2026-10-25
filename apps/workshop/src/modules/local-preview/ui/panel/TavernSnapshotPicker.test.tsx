@@ -11,7 +11,7 @@ import { StrictMode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
-import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/view-model';
+import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 
 import { createPreviewContextFixture } from '#test/local-preview-context';
 

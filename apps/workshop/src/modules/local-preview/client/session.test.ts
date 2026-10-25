@@ -8,20 +8,20 @@ import {
   LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
   createLocalPreviewProposalStateV1,
   type LocalPreviewActualStateV1,
-} from '@/modules/local-preview/domain';
+} from '@daoyuan/previewer/domain';
 import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
-import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@/modules/local-preview/domain/tavern-apply-rejection';
+import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import { WorkshopRegistrySnapshotUnavailableError } from '@/modules/registry/client';
 import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewProjectionV1,
-} from '@/modules/local-preview/view-model';
+} from '@daoyuan/previewer/view-model';
 import {
   decodeWorkshopLocalPreviewDetailRequest,
   encodeWorkshopLocalPreviewDetailResponse,
   type WorkshopLocalPreviewDetailRequest,
   type WorkshopLocalPreviewDetailResponse,
-} from '@/modules/local-preview/worker/detail-protocol';
+} from '@daoyuan/previewer/worker/detail-protocol';
 import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
@@ -30,13 +30,13 @@ import {
   type WorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerViewState,
-} from '@/modules/local-preview/worker/protocol';
+} from '@daoyuan/previewer/worker/protocol';
 import {
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
   type WorkshopTavernApplyWorkerRequestV1,
   type WorkshopTavernApplyWorkerResponseV3,
-} from '@/modules/local-preview/worker/tavern-apply-protocol';
+} from '@daoyuan/previewer/worker/tavern-apply-protocol';
 
 import {
   WorkshopPreviewActionSupersededError,

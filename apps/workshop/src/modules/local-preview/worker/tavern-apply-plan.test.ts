@@ -44,7 +44,7 @@ import {
   type LocalRegexImplementationGroupBindingV1,
   type InstalledPackageRecognitionV1,
   type LocalSnapshotV1,
-} from '@/modules/local-preview/domain';
+} from '@daoyuan/previewer/domain';
 import {
   encodeRegistryCanonicalJson,
   type RegistryIndex,
@@ -56,11 +56,11 @@ import {
   createWorkshopTavernApplyPlanDraft,
   preflightWorkshopTavernApplySourceV1,
   WorkshopTavernApplyPlanFailure,
-} from './tavern-apply-plan';
+} from '@daoyuan/previewer/worker/tavern-apply-plan';
 import { formatWorkshopLocalPreviewFailureDetails } from '@/modules/local-preview/client/tavern-diagnostics';
 
-import { workshopTavernApplyPlanErrorResponse } from './runtime-tavern-apply';
-import { workshopTavernApplyWorkerResponseCodec } from './tavern-apply-protocol';
+import { workshopTavernApplyPlanErrorResponse } from '@daoyuan/previewer/worker/runtime-tavern-apply';
+import { workshopTavernApplyWorkerResponseCodec } from '@daoyuan/previewer/worker/tavern-apply-protocol';
 
 const SOURCE_COMPONENT_ID =
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy;

@@ -10,10 +10,10 @@ import {
 import type {
   LocalSnapshotDecodeErrorCode,
   LocalSnapshotResourceViolation,
-} from '@/modules/local-preview/domain/errors';
-import type { WorkshopTavernApplyPlanFailureReasonV1 } from '@/modules/local-preview/domain/tavern-apply-rejection';
-import type { LocalPreviewProfileViolationV1 } from '@/modules/local-preview/view-model';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+} from '@daoyuan/previewer/domain/errors';
+import type { WorkshopTavernApplyPlanFailureReasonV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
+import type { LocalPreviewProfileViolationV1 } from '@daoyuan/previewer/view-model';
+import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 import type { WorkshopRegistrySnapshotFailureReason } from '@/modules/registry/client';
 import { presentWorkshopRegistryFailure } from '@/modules/registry/ui/client/registry-failure-presentation';
 

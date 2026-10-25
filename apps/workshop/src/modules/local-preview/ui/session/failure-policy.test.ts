@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { WorkshopCryptoError } from '@daoyuan/domain/crypto';
-import { boundedWorkshopTavernEvidenceId } from '@/modules/local-preview/domain/tavern-apply-rejection';
+import { boundedWorkshopTavernEvidenceId } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import { formatWorkshopLocalPreviewFailureDetails } from '@/modules/local-preview/client/tavern-diagnostics';
 import { workshopPreviewUiFailureDetails } from './failure-details';
 
@@ -17,7 +17,7 @@ import {
 } from '@/modules/local-preview/client/private-artifact-fetch';
 
 import { translate, type Locale } from '@daoyuan/i18n/core';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 
 import { classifyWorkshopPreviewFailure } from './failure-policy';
 import { presentWorkshopPreviewUiMessage } from './failure-messages';

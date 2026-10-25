@@ -13,7 +13,7 @@ import type {
 } from './package-selection';
 import {
   availablePackageUpdateVersion,
-} from '@/modules/local-preview/view-model/package-update';
+} from '@daoyuan/previewer/view-model/package-update';
 
 export type ConsumerPackageSelection = Omit<
   WorkshopPreviewPackageSelection,
