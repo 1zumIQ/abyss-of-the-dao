@@ -13,7 +13,7 @@ import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton'
 import {
   CharacterGenderSymbol,
   TextAvatar,
-} from '@/modules/catalog/character/ui';
+} from '@daoyuan/wiki-ui/character';
 import { CharacterCardApplausePill } from '@daoyuan/applause/ui';
 import { ThumbnailImage } from '@/platform/image/client';
 import {

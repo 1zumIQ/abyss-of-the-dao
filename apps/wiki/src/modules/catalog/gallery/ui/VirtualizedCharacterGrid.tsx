@@ -23,13 +23,13 @@ import { CharacterCardSkeleton } from './CharacterCardSkeleton';
 import { INITIAL_STATIC_CARD_COUNT } from './grid-window';
 import { revealDelayMs } from '@daoyuan/ui/reveal';
 import { resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
-import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
+import { LoadingSkeleton } from '@daoyuan/wiki-ui/shell/LoadingSkeleton';
 import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/applause/domain/contracts';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
-import { useHydrated } from '@/shared/ui/useHydrated';
-import { chunkRows, readCssLength } from '@/shared/ui/grid-metrics';
+import { useHydrated } from '@daoyuan/wiki-ui/shell/useHydrated';
+import { chunkRows, readCssLength } from '@daoyuan/wiki-ui/shell/grid-metrics';
 import {
   DEFAULT_PORTRAIT_PREFERENCES,
   type PortraitPreferences,

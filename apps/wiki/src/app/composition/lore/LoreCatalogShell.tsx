@@ -26,12 +26,12 @@ import { useLoreSearchIndex } from '@/modules/catalog/lore/client';
 import { LoreSearchNavigationProvider } from '@/modules/catalog/lore/ui/LoreSearchNavigation';
 import { getCatalogSearchProgress } from '@/modules/catalog/search/client/use-catalog-search';
 import { rankCatalogSearchItems } from '@/modules/catalog/search/core/ranking';
-import { CatalogSearchProgressStatus } from '@/shared/ui/CatalogSearchControls';
+import { CatalogSearchProgressStatus } from '@daoyuan/wiki-ui/search/CatalogSearchControls';
 import {
   replaceCatalogSearchQuery,
   SearchHighlightProvider,
   useCatalogLocationSearch,
-} from '@/shared/ui/SearchHighlight';
+} from '@daoyuan/wiki-ui/search/SearchHighlight';
 
 type LoreCatalogShellProps = {
   version: VersionKey;

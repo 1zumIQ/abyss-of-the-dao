@@ -21,11 +21,11 @@ import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
 import { buildCharacterTermLinks, buildLoreTermLinks, type CatalogTermLink, type CharacterTermLinkSource, type LoreTermLinkSource } from '@daoyuan/content/terms/domain';
 import { useModalRouteSession } from '@/modules/catalog/modal/client';
-import { MarkdownSection } from '@/modules/catalog/terms/ui';
+import { MarkdownSection } from '@daoyuan/wiki-ui/terms';
 import { EmbedWikiLink } from '../ui/EmbedWikiLink';
 import { resolveModalSurface, type ModalSurfaceName } from '../ui/modal-surface';
 import type { ModalSurfaceRouteAdapter } from '@/modules/catalog/modal/contracts';
-import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
+import { SearchHighlightedText } from '@daoyuan/wiki-ui/search/SearchHighlight';
 import {
   prefetchWikiModalImageThumbnails,
   WikiModalMediaImage,

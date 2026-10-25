@@ -28,7 +28,7 @@ import {
 import { useAuth } from '@/modules/auth/client/AuthProvider';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
 import { useUserPreferences } from '@/modules/catalog/preferences/client/UserPreferencesProvider';
-import { WikiMainNavigationLink } from '@/shared/ui/WikiMainNavigationLink';
+import { WikiMainNavigationLink } from '@daoyuan/wiki-ui/shell/WikiMainNavigationLink';
 
 function WikiMobileShellLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <WikiMainNavigationLink href={href as Route} {...props} />;

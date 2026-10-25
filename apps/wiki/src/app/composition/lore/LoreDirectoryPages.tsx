@@ -19,7 +19,7 @@ import {
   loreEntryPath,
   withLoreSearchQuery,
 } from '@daoyuan/content/lore/routes';
-import { CatalogResultsState } from '@/shared/ui/CatalogResultsState';
+import { CatalogResultsState } from '@daoyuan/wiki-ui/shell/CatalogResultsState';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { LorePageSeparator } from './LorePageSeparator';
 

@@ -15,7 +15,7 @@ vi.mock('@/modules/catalog/client-data/client', async (importOriginal) => ({
   useWikiCatalogAssetData: useWikiCatalogAssetDataMock,
 }));
 vi.mock('next/navigation', async () => {
-  const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation');
+  const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation');
   return createNextNavigationMock({
     useRouter: () => ({ refresh: refreshMock }),
   });
@@ -32,7 +32,7 @@ vi.mock('@/modules/catalog/modal/loading', () => ({
   ),
 }));
 vi.mock('./CharacterModalShell', async () => {
-  const { SearchHighlightedText } = await import('@/shared/ui/SearchHighlight');
+  const { SearchHighlightedText } = await import('@daoyuan/wiki-ui/search/SearchHighlight');
   return {
     CharacterModalShell: ({ character }: { character: { name: string } }) => (
       <div role="dialog" aria-label={character.name}>

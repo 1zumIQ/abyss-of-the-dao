@@ -24,7 +24,7 @@ import {
   replaceCatalogSearchQuery,
   SearchHighlightProvider,
   useCatalogLocationSearch,
-} from '@/shared/ui/SearchHighlight';
+} from '@daoyuan/wiki-ui/search/SearchHighlight';
 
 type FortunePageContextValue = {
   version: VersionKey;

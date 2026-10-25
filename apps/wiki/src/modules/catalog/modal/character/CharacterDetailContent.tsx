@@ -21,12 +21,12 @@ import {
   CharacterGenderSymbol,
   InfoGrid,
   TextAvatar,
-} from '@/modules/catalog/character/ui';
-import { MarkdownSection, type MarkdownTermLink } from '@/modules/catalog/terms/ui';
+} from '@daoyuan/wiki-ui/character';
+import { MarkdownSection, type MarkdownTermLink } from '@daoyuan/wiki-ui/terms';
 import { ModalVersionSelect } from './ModalVersionSelect';
 import { ShareButton, SharedFragmentHighlight } from '@daoyuan/sharing/ui';
 import { buildCharacterTermLinks } from '@daoyuan/content/terms/domain';
-import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
+import { SearchHighlightedText } from '@daoyuan/wiki-ui/search/SearchHighlight';
 import type { ModalOpeningImage } from '@/modules/catalog/modal/client';
 import {
   ModalMedia,

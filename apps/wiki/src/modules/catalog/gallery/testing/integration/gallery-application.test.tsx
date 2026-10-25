@@ -45,7 +45,7 @@ vi.mock('@/modules/catalog/search/client/provider', () => ({
   resetWikiCatalogSearchProvider: searchMocks.reset,
 }));
 
-vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ push: pushMock, replace: replaceMock, prefetch: prefetchMock }),
   usePathname: () => window.location.pathname,
   useSearchParams: () => new URLSearchParams(window.location.search),

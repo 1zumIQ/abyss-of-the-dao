@@ -3,7 +3,7 @@ import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
-import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
+import { LoadingSkeleton } from '@daoyuan/wiki-ui/shell/LoadingSkeleton';
 import { CharacterCardSkeleton } from './CharacterCardSkeleton';
 import { INITIAL_STATIC_CARD_COUNT } from './grid-window';
 

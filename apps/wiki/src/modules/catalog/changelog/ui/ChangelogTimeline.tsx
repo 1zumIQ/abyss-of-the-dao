@@ -18,14 +18,14 @@ import {
   resolveChangelogModalRoute,
 } from '@/modules/catalog/changelog/modal-opening';
 import { ChangelogModalNavigationState } from '@/modules/catalog/changelog/client';
-import { useHydrated } from '@/shared/ui/useHydrated';
-import { chunkRows, getRootFontSize, readCssLength } from '@/shared/ui/grid-metrics';
+import { useHydrated } from '@daoyuan/wiki-ui/shell/useHydrated';
+import { chunkRows, getRootFontSize, readCssLength } from '@daoyuan/wiki-ui/shell/grid-metrics';
 import {
   VERSION_LABELS,
   type VersionKey,
 } from '@daoyuan/content/versioning';
 import { characterPath } from '@daoyuan/content/character/routes';
-import { TextAvatar } from '@/modules/catalog/character/ui';
+import { TextAvatar } from '@daoyuan/wiki-ui/character';
 import { ThumbnailImage } from '@/platform/image/client';
 import {
   getPreviousChangelogVersion,

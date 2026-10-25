@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { LocaleProvider, useLocale } from '@daoyuan/i18n/react';
 import { setClientLocale } from '@daoyuan/i18n/browser';
-import { CharacterGenderSymbol } from './index';
+import { CharacterGenderSymbol } from '.';
 
 function SelectChinese() {
   const { setLocale } = useLocale();
