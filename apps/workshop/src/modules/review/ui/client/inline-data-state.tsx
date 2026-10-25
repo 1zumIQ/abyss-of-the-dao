@@ -6,21 +6,16 @@ import { messages } from '@/modules/review/ui/client/messages';
 import {
   RefreshActionButton,
 } from '@/modules/shell/ui/RefreshActionButton';
-import {
-  ReviewSection,
-  type ReviewSectionVariant,
-} from '@/modules/review/ui/display/ReviewSection';
+import { ReviewSection } from '@/modules/review/ui/display/ReviewSection';
 
 export function ReviewInlineDataState({
   error,
   kind,
   onRetry,
-  variant = 'panel',
 }: Readonly<{
   error: unknown;
   kind: 'publication' | 'section';
   onRetry: () => void;
-  variant?: ReviewSectionVariant;
 }>) {
   const translateCopy = useTranslations(messages);
   const failed = error !== undefined;
@@ -31,7 +26,6 @@ export function ReviewInlineDataState({
       busy={failed ? undefined : true}
       live="polite"
       title={failed ? translateCopy("reviewinlinedatastate.isTemporarilyUnavailable", { value1: String(label) }) : translateCopy("reviewinlinedatastate.loading", { value1: String(label) })}
-      variant={variant}
     >
       <p className="c-feedback-text">
         {failed

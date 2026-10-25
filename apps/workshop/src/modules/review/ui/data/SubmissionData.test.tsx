@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -294,29 +294,27 @@ describe('SubmissionData', () => {
       attempts: [],
     };
 
-    const { container } = render(
+    render(
       <SubmissionData
         initialSectionQuery={null}
         submissionId={submissionId}
       />,
     );
 
-    const aside = container.querySelector('aside.c-review-aside');
-    expect(aside).not.toBeNull();
-    expect([...aside!.children].map((child) => child.textContent)).toEqual([
-      'validation',
-      'diff',
-      expect.stringContaining('publication'),
-    ]);
-    expect(container.querySelector('.c-review-main')?.textContent)
-      .toBe('assetsreadmeentriesstylespresets');
-    expect(screen.getByText('View publication record').closest('aside')).toBe(aside);
+    const aside = screen.getByRole('complementary');
+    expect(aside).toHaveTextContent(/validation.*diff.*publication/u);
+    expect(within(aside).getByRole('link', { name: 'View publication record' }))
+      .toBeInTheDocument();
+    for (const content of ['assets', 'readme', 'entries', 'styles', 'presets']) {
+      expect(screen.getByText(content)).toBeInTheDocument();
+      expect(within(aside).queryByText(content)).not.toBeInTheDocument();
+    }
 
     fireEvent.click(screen.getByRole('button', { name: 'Review workspace' }));
     const drawer = screen.getByRole('dialog', { name: 'Review workspace' });
-    expect(drawer.textContent).toContain('relations');
-    expect(drawer.textContent).toContain('resolution');
-    expect(drawer.textContent).not.toContain('publication');
+    expect(within(drawer).getByText('relations')).toBeInTheDocument();
+    expect(within(drawer).getByText('resolution')).toBeInTheDocument();
+    expect(within(drawer).queryByText('publication')).not.toBeInTheDocument();
   });
 
   it('opens the workspace for relations and feedback deep links', async () => {

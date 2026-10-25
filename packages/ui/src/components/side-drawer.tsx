@@ -9,13 +9,8 @@ import { Button } from '@daoyuan/ui/button';
 import { cn } from '@daoyuan/ui/cn';
 import { uiMessages } from '@daoyuan/ui/messages';
 
-function SideDrawer({ ...props }: React.ComponentProps<typeof Drawer.Root>) {
-  return <Drawer.Root {...props} />;
-}
-
-function SideDrawerTrigger({ ...props }: React.ComponentProps<typeof Drawer.Trigger>) {
-  return <Drawer.Trigger {...props} />;
-}
+const SideDrawer = Drawer.Root;
+const SideDrawerTrigger = Drawer.Trigger;
 
 export type SideDrawerContentProps = React.ComponentProps<typeof Drawer.Popup> & {
   closeButtonClassName?: string;

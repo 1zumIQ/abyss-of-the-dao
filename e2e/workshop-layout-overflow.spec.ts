@@ -193,6 +193,11 @@ test('review submission aligns badges and keeps summary cards in the desktop asi
   expect(new Set(badgeMetrics.map((metric) => metric.fontSize))).toEqual(new Set(['12px']));
   expect(badgeMetrics.every((metric) => metric.textTrim === 'trim-both')).toBe(true);
   expect(badgeMetrics.every((metric) => metric.fits), JSON.stringify(badgeMetrics)).toBe(true);
+  const validationBadge = page.getByRole('region', { name: 'Validation report', exact: true })
+    .getByText('Passed', { exact: true });
+  const compactBadgeBox = await box(validationBadge);
+  expect(compactBadgeBox.height).toBeGreaterThan(0);
+  expect(compactBadgeBox.height).toBeLessThan(badgeMetrics[0]!.height);
 
   const identifiers = page.locator('.c-review-hero__identifiers > p');
   const identifierLabels = page.locator('.c-review-hero__identifier-label');
@@ -212,21 +217,26 @@ test('review submission aligns badges and keeps summary cards in the desktop asi
   const metadata = await box(page.locator('.c-pub-hero__meta'));
   expect(metadata.y).toBeGreaterThanOrEqual(submissionRow.y + submissionRow.height);
 
-  const main = page.locator('.c-review-main');
-  const aside = page.locator('.c-review-aside');
+  const content = page.getByRole('region', { name: 'Image asset', exact: true });
+  const aside = page.getByRole('complementary');
   for (const title of ['Validation report', 'Change summary']) {
     await expect(aside.getByRole('region', { name: title, exact: true })).toBeVisible();
-    await expect(main.getByRole('region', { name: title, exact: true })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: title, exact: true })).toHaveCount(1);
   }
   for (const title of ['Image asset', 'Release description (README)']) {
-    await expect(main.getByRole('region', { name: title, exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: title, exact: true })).toBeVisible();
+    await expect(aside.getByRole('region', { name: title, exact: true })).toHaveCount(0);
   }
   await expect(aside.getByRole('region', { name: 'Publication status', exact: true })).toHaveCount(0);
   const validationStats = aside.getByRole('region', { name: 'Validation report', exact: true })
     .locator('.c-stat');
-  const countBox = await box(validationStats.nth(0));
-  const informationBox = await box(validationStats.nth(2));
-  const rulesetBox = await box(validationStats.nth(3));
+  const statBoxes = await validationStats.evaluateAll((elements) => elements.map((element) => {
+    const { y, width, height } = element.getBoundingClientRect();
+    return { y, width, height };
+  }));
+  const countBox = statBoxes[0]!;
+  const informationBox = statBoxes[2]!;
+  const rulesetBox = statBoxes[3]!;
   expect(informationBox.y).toBe(countBox.y);
   expect(rulesetBox.y).toBeGreaterThan(countBox.y + countBox.height);
   expect(rulesetBox.width).toBeGreaterThan(2 * countBox.width);
@@ -235,9 +245,9 @@ test('review submission aligns badges and keeps summary cards in the desktop asi
     parseFloat(getComputedStyle(element).lineHeight)
   ));
   expect((await box(rulesetVersion)).height).toBeLessThanOrEqual(rulesetLineHeight + 1);
-  const mainBox = await box(main);
+  const contentBox = await box(content);
   const asideBox = await box(aside);
-  expect(asideBox.x).toBeGreaterThanOrEqual(mainBox.x + mainBox.width);
+  expect(asideBox.x).toBeGreaterThanOrEqual(contentBox.x + contentBox.width);
   await expectNoPageScroll(page);
 
   await page.getByRole('region', { name: 'Release description (README)', exact: true })
@@ -275,14 +285,12 @@ test('review submission aligns badges and keeps summary cards in the desktop asi
 
 test('approved review keeps exactly three ordered cards in the aside', async ({ page }) => {
   await open(page, 1280, '/review-submission?state=approved');
-  const aside = page.locator('.c-review-aside');
-  await expect(aside.locator(':scope > .c-review-section')).toHaveCount(3);
-  expect(await aside.locator(':scope > .c-review-section').evaluateAll((sections) => (
-    sections.map((section) => section.id)
-  ))).toEqual([
-    'review-section-validation',
-    'review-section-diff',
-    'review-section-publication',
+  const aside = page.getByRole('complementary');
+  await expect(aside.getByRole('region')).toHaveCount(3);
+  await expect(aside.getByRole('heading', { level: 2 })).toHaveText([
+    'Validation report',
+    'Change summary',
+    'Publication status',
   ]);
   await expect(aside.getByRole('region', { name: 'Publication status', exact: true })).toBeVisible();
   await expect(aside.getByRole('link', { name: 'View publication record', exact: true })).toBeVisible();
@@ -294,9 +302,9 @@ for (const width of [320, 390]) {
   test(`review workspace and content stay within a ${width}px mobile viewport`, async ({ page }) => {
     await open(page, width, '/review-submission');
     await expectNoPageScroll(page);
-    const aside = page.locator('.c-review-aside');
+    const aside = page.getByRole('complementary');
     await expectNoOverflow(aside);
-    for (const card of await aside.locator('.c-review-section').all()) {
+    for (const card of await aside.getByRole('region').all()) {
       await expectNoOverflow(card);
     }
     const trigger = page.getByRole('button', { name: 'Review workspace', exact: true });

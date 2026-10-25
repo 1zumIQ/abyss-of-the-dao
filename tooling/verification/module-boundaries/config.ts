@@ -1055,7 +1055,6 @@ const workshopEntries = deriveAppEntries([
       'apps/workshop/src/modules/review/ui/display/ResolutionEvidence.tsx',
       'apps/workshop/src/modules/review/ui/display/DecisionResult.tsx',
       'apps/workshop/src/modules/review/ui/display/ReviewSection.tsx',
-      'apps/workshop/src/modules/review/ui/display/ReviewWorkspaceTrigger.tsx',
       'apps/workshop/src/modules/review/ui/display/LocatorLink.tsx',
       'apps/workshop/src/modules/review/ui/display/SeverityBadge.tsx',
       'apps/workshop/src/modules/review/ui/display/RelationsPanel.tsx',

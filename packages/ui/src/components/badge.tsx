@@ -40,7 +40,7 @@ const badgeVariants = cva(
 function Badge({
   className,
   variant = "default",
-  size = "sm",
+  size,
   asChild = false,
   ...props
 }: React.ComponentProps<"span"> &
