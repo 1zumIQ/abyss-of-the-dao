@@ -90,6 +90,18 @@ describe('Local Preview Worker exception text', () => {
       omittedCauseCount: 0,
     });
   });
+
+  it('keeps previously omitted causes when a restored exception crosses another Worker boundary', () => {
+    let error = new Error('cause 8');
+    for (let depth = 7; depth >= 0; depth -= 1) error = new Error(`cause ${depth}`, { cause: error });
+    const firstReply = delivered(error);
+    expect(firstReply.omittedCauseCount).toBe(3);
+
+    const restored = restoreWorkshopWorkerException(firstReply);
+    expect(delivered(restored).omittedCauseCount).toBe(3);
+    const forwarded = delivered(new Error('Preview Worker wrapper', { cause: restored }));
+    expect(forwarded.omittedCauseCount).toBe(4);
+  });
 });
 
 describe('Worker error events', () => {

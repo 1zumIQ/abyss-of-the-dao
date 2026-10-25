@@ -95,14 +95,21 @@ function errorText(value: unknown): WorkerErrorTextV1 {
   };
 }
 
+function previousOmittedCauseCount(value: unknown): number {
+  return isObject(value) && isError(value) && value instanceof RestoredWorkerError
+    ? value.omittedCauseCount ?? 0
+    : 0;
+}
+
 /** Projects an error and its cause chain for a Worker reply. */
 export function projectWorkshopWorkerException(error: Error): WorkshopWorkerExceptionV1 {
   const visited = new Set<unknown>([error]);
   const causes: WorkerErrorTextV1[] = [];
-  let omittedCauseCount = 0;
+  let omittedCauseCount = previousOmittedCauseCount(error);
   let current = readCause(error);
   while (current !== undefined && !visited.has(current)) {
     visited.add(current);
+    omittedCauseCount = Math.min(MAX_COUNTED_CAUSES, omittedCauseCount + previousOmittedCauseCount(current));
     if (causes.length < MAX_CAUSES) causes.push(errorText(current));
     else if (omittedCauseCount < MAX_COUNTED_CAUSES) omittedCauseCount += 1;
     else break;
@@ -111,13 +118,18 @@ export function projectWorkshopWorkerException(error: Error): WorkshopWorkerExce
   return { ...errorText(error), causes, omittedCauseCount };
 }
 
-function restoredError(text: WorkerErrorTextV1, cause: Error | undefined): Error {
-  const error = new Error(text.message, cause === undefined ? undefined : { cause });
-  Object.defineProperty(error, 'name', { value: text.name, configurable: true, writable: true });
-  // The receiving realm's own stack would misplace the failure; a missing
-  // stack stays missing.
-  Object.defineProperty(error, 'stack', { value: text.stack, configurable: true, writable: true });
-  return error;
+/** Keeps already omitted causes available when the parent Worker forwards this error. */
+class RestoredWorkerError extends Error {
+  declare readonly omittedCauseCount?: number;
+
+  constructor(text: WorkerErrorTextV1, cause: Error | undefined, omittedCauseCount = 0) {
+    super(text.message, cause === undefined ? undefined : { cause });
+    Object.defineProperty(this, 'name', { value: text.name, configurable: true, writable: true });
+    // The receiving realm's own stack would misplace the failure; a missing
+    // stack stays missing.
+    Object.defineProperty(this, 'stack', { value: text.stack, configurable: true, writable: true });
+    if (omittedCauseCount > 0) this.omittedCauseCount = omittedCauseCount;
+  }
 }
 
 /**
@@ -126,17 +138,8 @@ function restoredError(text: WorkerErrorTextV1, cause: Error | undefined): Error
  */
 export function restoreWorkshopWorkerException(exception: WorkshopWorkerExceptionV1): Error {
   let cause: Error | undefined;
-  for (const text of [...exception.causes].reverse()) cause = restoredError(text, cause);
-  const error = restoredError(exception, cause);
-  if (exception.omittedCauseCount > 0) {
-    Object.defineProperty(error, 'omittedCauseCount', {
-      value: exception.omittedCauseCount,
-      configurable: true,
-      enumerable: true,
-      writable: true,
-    });
-  }
-  return error;
+  for (const text of [...exception.causes].reverse()) cause = new RestoredWorkerError(text, cause);
+  return new RestoredWorkerError(exception, cause, exception.omittedCauseCount);
 }
 
 /**
@@ -154,6 +157,13 @@ export class WorkshopWorkerUncaughtError extends Error {
   ) {
     super(message, options);
     this.name = 'WorkshopWorkerUncaughtError';
+    // Use the reported script location, not the owner's error-handler stack.
+    this.stack = `${this.name}: ${message}`;
+    if (filename !== null) {
+      const position = lineno === null ? filename
+        : `${filename}:${lineno}${colno === null ? '' : `:${colno}`}`;
+      this.stack += `\n    at ${position}`;
+    }
   }
 }
 
@@ -162,9 +172,9 @@ function sourcePosition(value: unknown): number | null {
 }
 
 /**
- * Classifies an `error` event on a Worker object. An `ErrorEvent` means the
- * Worker's code ran and threw; a plain `Event` means its script could not be
- * loaded, and nothing further is known.
+ * Classifies an `error` event on a Worker object. An `ErrorEvent` reports a
+ * script failure during parsing, evaluation or execution. A plain `Event`
+ * reports a load failure without further script diagnostics.
  */
 export function readWorkshopWorkerErrorEvent(event: Event): Readonly<{
   stage: 'worker-runtime' | 'worker-load';

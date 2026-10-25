@@ -36,11 +36,14 @@ import {
   decodeWorkshopLocalPreviewDetailRequest,
   encodeWorkshopLocalPreviewDetailResponse,
   encodeWorkshopPreviewWorkerResponse,
+  projectWorkshopWorkerException,
+  readWorkshopWorkerErrorEvent,
   workshopPreviewWorkerCurrentViewStateSchema,
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
   type WorkshopLocalPreviewDetailRequest,
   type WorkshopLocalPreviewDetailResponse,
+  type WorkshopPreviewWorkerFailure,
   type WorkshopTavernApplyWorkerRequestV1,
   type WorkshopTavernApplyWorkerResponseV3,
 } from '@/modules/local-preview/worker/protocol';
@@ -93,6 +96,7 @@ const emptyState = workshopPreviewWorkerCurrentViewStateSchema.parse({
 type WorkerAnswers = Readonly<{
   detail?: (request: WorkshopLocalPreviewDetailRequest) => WorkshopLocalPreviewDetailResponse;
   apply?: (request: WorkshopTavernApplyWorkerRequestV1) => WorkshopTavernApplyWorkerResponseV3;
+  failure?: WorkshopPreviewWorkerFailure;
 }>;
 
 /**
@@ -136,10 +140,11 @@ function createWorker(answers: WorkerAnswers): WorkshopPreviewWorkerLike {
       // identity is read from the Preview request.
       const { data: action } = received as { data: { sessionRevision: number; actionId: string } };
       reply(encodeWorkshopPreviewWorkerResponse({
-        kind: 'state',
         sessionRevision: action.sessionRevision,
         actionId: action.actionId,
-        state: emptyState,
+        ...(answers.failure === undefined
+          ? { kind: 'state', state: emptyState }
+          : { kind: 'error', failure: answers.failure }),
       }));
     },
     terminate() {
@@ -222,6 +227,37 @@ afterAll(async () => {
 });
 
 describe('Local Preview Worker failures through the real Worker replies and Sentry transport', () => {
+  it('reports the nested resolver crash location after the main Worker forwards it', async () => {
+    const filename = 'https://daoyuan.example/workshop/assets/resolver-worker-abc.js';
+    const { cause } = readWorkshopWorkerErrorEvent(new globalThis.ErrorEvent('error', {
+      message: 'Uncaught TypeError: resolver failed',
+      filename,
+      lineno: 12,
+      colno: 7,
+    }));
+    const session = createSession({
+      failure: {
+        category: 'resolver',
+        code: 'RESOLVER_FAILED',
+        stage: 'worker-runtime',
+        exception: projectWorkshopWorkerException(new Error('Local preview solver infrastructure failed', { cause })),
+      },
+    });
+    try {
+      const error = await session.start().catch((reason: unknown) => reason);
+      await reportAndCopy(error, 'start');
+      expect(outgoingEvents()).toHaveLength(1);
+      const crash = outgoingEvents()[0]?.exception?.values?.find(
+        exception => exception.type === 'WorkshopWorkerUncaughtError',
+      );
+      expect(crash?.stacktrace?.frames).toEqual([
+        expect.objectContaining({ filename, lineno: 12, colno: 7 }),
+      ]);
+    } finally {
+      session.dispose();
+    }
+  });
+
   it('delivers the apply-plan rejection reason, subject and evidence from the Worker reply', async () => {
     const rejection = new WorkshopTavernApplyPlanFailure('preserved-regex-id-mismatch', {
       cause: new TypeError('Workshop Tavern preserved Regex ID does not match the Installation Ledger'),
