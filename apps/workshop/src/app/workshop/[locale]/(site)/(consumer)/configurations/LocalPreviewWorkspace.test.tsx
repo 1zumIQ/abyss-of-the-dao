@@ -184,11 +184,19 @@ describe('LocalPreviewWorkspace', () => {
     expect(preview.actions.start).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText("Select JSON file")).toBeEnabled();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: "View help for Configuration" }));
-    expect(await screen.findByRole('dialog', { name: 'Help for Configuration' })).toBeVisible();
-    fireEvent.click(screen.getByRole('button', { name: "View help for Configuration" }));
-    fireEvent.click(screen.getByRole('button', { name: 'View help for JSON file' }));
-    expect(await screen.findByRole('dialog', { name: 'Help for JSON file' })).toBeVisible();
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    const configurationHelp = screen.getByRole('button', { name: "View help for Configuration" });
+    act(() => {
+      configurationHelp.focus();
+    });
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/installed content/);
+    const fileHelp = screen.getByRole('button', { name: 'View help for JSON file' });
+    act(() => {
+      fileHelp.focus();
+    });
+    await waitFor(() => {
+      expect(screen.getByRole('tooltip')).toHaveTextContent(/16 MiB/);
+    });
     expect(await screen.findByRole('heading', { name: /active dependencies/i }))
       .toBeInTheDocument();
     // Diagnostics and adjustments live in the bottom drawer; opening it reveals the empty state.
