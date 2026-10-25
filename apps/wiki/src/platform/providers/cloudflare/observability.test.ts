@@ -82,6 +82,42 @@ describe('wiki Cloudflare Sentry gating', () => {
 });
 
 describe('wiki Cloudflare Sentry events', () => {
+  it('separates owners of the same transport error without grouping by request identity', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const events = recordSentryEvents();
+    const attempts = [
+      { event: 'wiki_request_failure', operation: 'handle_next_request', message: 'Network connection lost.' },
+      { event: 'notification_failure', operation: 'socket_account', message: 'Network connection lost.' },
+      { event: 'notification_failure', operation: 'socket_account', message: 'Network connection lost.' },
+      { event: 'wiki_request_failure', operation: 'handle_next_request', message: 'The render was aborted by the server without a reason.' },
+    ];
+
+    for (const { message, ...owner } of attempts) {
+      await invoke(ENABLED, async () => {
+        logWikiServerFailure(owner, new Error(message));
+        return new Response(null, { status: 503 });
+      });
+    }
+
+    await vi.waitFor(() => expect(events).toHaveLength(4));
+    expect(events[0]?.fingerprint).toEqual([
+      '{{ default }}', 'wiki', 'cloudflare-worker', 'wiki_request_failure', 'handle_next_request',
+      'network-connection-lost',
+    ]);
+    expect(events[1]?.fingerprint).toEqual([
+      '{{ default }}', 'wiki', 'cloudflare-worker', 'notification_failure', 'socket_account',
+      'network-connection-lost',
+    ]);
+    expect(events[2]?.fingerprint).toEqual(events[1]?.fingerprint);
+    expect(events[2]?.tags?.['wiki.failure_id']).not.toBe(events[1]?.tags?.['wiki.failure_id']);
+    expect(events[3]?.fingerprint).toEqual([
+      '{{ default }}', 'wiki', 'cloudflare-worker', 'wiki_request_failure', 'handle_next_request',
+      'render-aborted',
+    ]);
+    expect(events.map(event => event.exception?.values?.at(-1)?.value))
+      .toEqual(attempts.map(({ message }) => message));
+  });
+
   it('sends a failure record with its original error, labels and redacted signed URLs', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const events = recordSentryEvents();
@@ -115,6 +151,9 @@ describe('wiki Cloudflare Sentry events', () => {
       stage: 'source_response',
       assetPath: '/images/a.png',
     });
+    expect(event?.fingerprint).toEqual([
+      '{{ default }}', 'wiki', 'cloudflare-worker', 'wiki_image_failure', 'source_response',
+    ]);
     expect(event?.exception?.values?.map(({ value }) => value)).toEqual([
       'Network connection lost.',
       'GET https://assets.example/images/a.png?[Redacted] returned 503',

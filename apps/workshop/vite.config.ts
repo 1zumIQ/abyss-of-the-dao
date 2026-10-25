@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 
 import { cloudflare } from '@cloudflare/vite-plugin';
 import { developmentInspectorPort } from '@daoyuan/config/development-ports';
+import { vinextBrowserSentryRelease } from '@daoyuan/cli/sentry';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 import { responseStoreAdapter } from '@vinext/cloudflare/cache/response-store-adapter';
 import { imagesOptimizer } from '@vinext/cloudflare/images/images-optimizer';
@@ -263,6 +264,7 @@ export default defineConfig(({ command }) => ({
     },
   },
   plugins: [
+    vinextBrowserSentryRelease(),
     workshopDevelopmentBase(),
     inlineRegistryBuildTrustRoot(),
     workshopCloudflareClientBoundaries(),

@@ -35,8 +35,9 @@ import {
 } from '@/modules/local-preview/client/errors';
 import type { LocalPreviewProfileViolationV1 } from '@/modules/local-preview/view-model';
 import type { WorkshopFailureOutcome } from '@/platform/observability';
-import type {
-  WorkshopRegistrySnapshotFailureReason,
+import {
+  WorkshopRegistrySnapshotUnavailableError,
+  type WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';
 
 import {
@@ -474,7 +475,10 @@ export function classifyWorkshopPreviewFailure(
       return uiOnlyDisposition(presentation, registryFailure ? 'registry' : 'action');
     }
     return reportableDisposition(
-      error,
+      // The Registry owner may already have captured this exact failure.
+      // Keep its delivery identity while retaining the bootstrap projection.
+      error.stage === 'registry-load' && error.cause instanceof WorkshopRegistrySnapshotUnavailableError
+        ? error.cause : error,
       presentation,
       registryFailure
         ? error.workerFailure?.code ?? error.code

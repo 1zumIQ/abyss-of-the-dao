@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -9,13 +8,13 @@ import { z } from 'zod';
 
 const monorepoRoot = resolve(import.meta.dirname, '../../../..');
 const USAGE = 'Usage: pnpm --filter @daoyuan/wiki sentry:release:reconcile --target <preview|production> '
-  + '--version <worker-version-id> --commit <deployed-commit-sha> [--deployed-at <ISO time>] [--dry-run]';
+  + '--version <worker-or-browser-UUID|script-release-id> --commit <deployed-commit-sha> --deployed-at <ISO time> [--dry-run]';
 
 const reconciliationSchema = z.strictObject({
   target: z.enum(['preview', 'production']),
-  version: z.uuid(),
+  version: z.union([z.uuid(), z.string().regex(/^\d{14}-[0-9a-f]{7,40}$/u)]),
   commit: z.string().regex(/^[0-9a-f]{40}$/u),
-  deployedAt: z.iso.datetime({ offset: true }).transform((value) => new Date(value)).optional(),
+  deployedAt: z.iso.datetime({ offset: true }).transform((value) => new Date(value)),
   dryRun: z.literal(true).optional(),
 });
 
@@ -37,36 +36,12 @@ export function parseWikiSentryReleaseReconciliation(
   return parsed.data;
 }
 
-type Repository = Readonly<{
-  head(): string;
-  shallow(): boolean;
-}>;
-
-const gitRepository: Repository = {
-  head: () => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: monorepoRoot, encoding: 'utf8' }).trim(),
-  shallow: () => execFileSync('git', ['rev-parse', '--is-shallow-repository'], {
-    cwd: monorepoRoot,
-    encoding: 'utf8',
-  }).trim() === 'true',
-};
-
-/**
- * Registers commits and a deploy for a Wiki Worker version that is already
- * live, without publishing another Worker. `set-commits --auto` reads the local
- * checkout, so it must be the deployed commit with its full history.
- */
+/** Reconcile one already-published Worker, browser build or Scripts release from deployment evidence. */
 export async function reconcileWikiSentryRelease(
   request: WikiSentryReleaseReconciliation,
-  repository: Repository = gitRepository,
   record: typeof recordSentryRelease = recordSentryRelease,
 ): Promise<void> {
-  if (repository.head() !== request.commit) {
-    throw new Error(`Check out the deployed commit ${request.commit} before reconciling its Sentry release`);
-  }
-  if (repository.shallow()) {
-    throw new Error('Fetch the full Git history before reconciling a Sentry release');
-  }
-  const deployedAt = request.deployedAt?.toISOString() ?? 'the current time';
+  const deployedAt = request.deployedAt.toISOString();
   if (request.dryRun) {
     console.info(`Would register ${request.target} Sentry release ${request.version} at ${request.commit}, deployed at ${deployedAt}`);
     return;
@@ -75,7 +50,7 @@ export async function reconcileWikiSentryRelease(
     await readSentryUploadConfiguration(monorepoRoot, request.target),
     request.version,
     request.target,
-    request.deployedAt === undefined ? {} : { deployedAt: request.deployedAt },
+    { commit: request.commit, deployedAt: request.deployedAt },
   );
   console.info(`Registered ${request.target} Sentry release ${request.version} at ${request.commit}, deployed at ${deployedAt}`);
 }

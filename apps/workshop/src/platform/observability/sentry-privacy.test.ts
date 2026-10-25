@@ -21,6 +21,54 @@ const watermarkFailure = {
 };
 
 describe('Workshop Sentry privacy gate', () => {
+  it('distinguishes the known network-loss and render-abort messages on the same server owner', () => {
+    const failure = {
+      ...watermarkFailure,
+      level: 'error' as const, runtime: 'cloudflare-worker' as const,
+      subsystem: 'observability' as const, operation: 'handle_next_request',
+      error: { kind: 'UnknownFailure' },
+    };
+    const messages = [
+      'Network connection lost.',
+      'The render was aborted by the server without a reason.',
+      'An arbitrary failure message',
+    ];
+    const fingerprints = messages.map(value => sanitizeWorkshopSentryEvent({
+      type: undefined, contexts: { workshop: failure },
+      exception: { values: [{ type: 'Error', value }] },
+    }, {})?.fingerprint);
+    const base = ['{{ default }}', 'workshop', 'cloudflare-worker', 'observability', 'handle_next_request'];
+    expect(fingerprints).toEqual([
+      [...base, 'network-connection-lost'], [...base, 'render-aborted'], base,
+    ]);
+  });
+
+  it('retains underlying exception grouping for generic Workflow failures', () => {
+    const failure = {
+      ...watermarkFailure,
+      level: 'error' as const,
+      runtime: 'cloudflare-worker' as const,
+      boundary: 'workflow' as const,
+      subsystem: 'publication' as const,
+      operation: 'recover_expired_workflow',
+      error: {
+        kind: 'PublicationWorkflowRuntimeError',
+        code: 'PUBLICATION_WORKFLOW_RUNTIME_FAILED',
+        phase: 'recovery_read',
+      },
+    };
+    const exception = { type: 'TypeError', value: 'Transport rejected the recovery read' };
+    const event = sanitizeWorkshopSentryEvent({
+      type: undefined,
+      contexts: { workshop: failure }, exception: { values: [exception] },
+    }, {});
+    expect(event?.fingerprint).toEqual([
+      '{{ default }}', 'workshop', 'cloudflare-worker', 'publication',
+      'recover_expired_workflow', 'recovery_read', 'PUBLICATION_WORKFLOW_RUNTIME_FAILED',
+    ]);
+    expect(event?.exception?.values).toEqual([exception]);
+  });
+
   it('keeps the owner warning and counters ahead of a large LogTape error context', () => {
     const event = sanitizeWorkshopSentryEvent({
       contexts: { Error: { input: Array.from({ length: 50 }, () => Array(50).fill('value')) } },
