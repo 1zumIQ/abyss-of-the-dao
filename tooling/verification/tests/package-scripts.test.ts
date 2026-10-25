@@ -52,6 +52,7 @@ const unitTestPackages = [
   'packages/data/package.json',
   'packages/domain/package.json',
   'packages/cloudflare-waf/package.json',
+  'packages/ip-badge/package.json',
   'packages/monitoring/package.json',
   'packages/notifications/package.json',
   'packages/rules/package.json',

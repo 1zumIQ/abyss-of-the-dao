@@ -23,7 +23,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `apps/wiki` | Wiki page/API delivery and configured Auth issuer/runtime bindings |
 | `apps/workshop` | Workshop page/API/runtime delivery at `/workshop/**`; currently still contains incomplete capability migrations |
 | `apps/scripts` | Configured Widget entrypoints, artifact assembly and explicit CDN release tooling |
-| `apps/check-ip` | Independent IP/country badge service; no Multi-Zone rewrite |
+| `apps/check-ip` | Configured badge route and Worker deployment of the independent IP/country badge service; no Multi-Zone rewrite |
 | `packages/content` | Game versions, characters, lore, terms, applause identity and Wiki-facing presentation contracts |
 | `packages/domain` | Mod/DLC, CardManifest, Registry, Tavern and opening-preset models, protocols and foundational operations |
 | `packages/rules` | Shared judgments, checked Tavern projection, transport verification, card-manifest integrity and opening policies |
@@ -37,6 +37,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/editor` | Content editor draft change model, authoring command contracts, local entry checks and reusable editor components |
 | `packages/ui`, `packages/config` | Shared design tokens, UI primitives and engineering configuration; see the [design system](./docs/architecture/design-system.md) |
 | `packages/i18n` | Shared English/Chinese locale and message primitives |
+| `packages/ip-badge` | IP badge request interpretation, address normalization, SVG construction and failure diagnostics; Check IP binds its route |
 | `tooling/*` | Non-deployed verification, local development and operator tools |
 
 Important data paths:

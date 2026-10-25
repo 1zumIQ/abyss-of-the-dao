@@ -74,7 +74,7 @@ adapters and tests have moved; package creation alone is not completion.
 | `@daoyuan/workshop-governance` (target workspace) | Workshop identity/profile, access and RBAC, moderation/administration operations, audit, repositories and management views. | Shared Auth issuance/verification mechanisms, other capabilities' resource rules, schema ownership and configured entrypoints. |
 | `@daoyuan/workshop-client` (target workspace) | Feature-independent Workshop browser integration: scoped cache/transport, auth/embed coordination, shell/account/error views and Tavern controls receiving explicit state/actions. Features consume narrow entries; configured App layouts supply feature children/accessories without Client importing their implementations. | Feature query keys/invalidation/queries/mutations, Registry/Previewer authoritative sessions, feature implementations, generic UI/Auth mechanisms and concrete router/provider configuration. |
 | `@daoyuan/catalog-browser` (target workspace) | Wiki Gallery/detail/Lore/Fortune/Changelog/Modal browsing, content queries and client data, search interaction, favorites/preferences/storage recovery and feature views. | Content models/version semantics, Data generation, Applause/Sharing/Publishing implementations and configured routing/origins. |
-| `@daoyuan/ip-badge` (target workspace) | IP badge request interpretation, address normalization, badge construction and behavior tests. | Configured endpoint/provider selection, deployment and WAF operator tooling. |
+| `@daoyuan/ip-badge` | IP badge request interpretation, address normalization, badge construction and behavior tests. | Configured endpoint/provider selection, deployment and WAF operator tooling. |
 
 “Target workspace” means an accepted destination, not an existing workspace.
 Existing packages can also be partial. These destinations do not create new product
@@ -274,7 +274,7 @@ remain authoritative until code and tooling move together.
 | Wiki `modules/catalog` | Catalog Browser for browsing/preferences/client data; Applause, Sharing and Publishing for those complete features; Content/Data for models and generation. |
 | Wiki `modules/auth`; Wiki/Workshop `modules/notifications` | Auth and Notifications respectively, including server implementation and persistence. |
 | Wiki `community-monitoring`; Workshop `modules/monitoring` | Capability-owned readiness queries and telemetry mechanisms in Monitoring; App endpoint binds configured probes without business classification. |
-| Scripts Widget entrypoint lifecycle; Check IP `modules/ip-badge` | Owning Widget packages and IP Badge respectively. |
+| Scripts Widget entrypoint lifecycle | Owning Widget packages. Check IP's former `modules/ip-badge` is complete in IP Badge. |
 | App `platform` / `shared` helpers | Mechanisms and tests to their capability/foundation owner; only framework registration, environment selection and thin runtime wiring remain. A directory name grants no exception. |
 
 A capability is complete only when its business implementation and behavior tests
