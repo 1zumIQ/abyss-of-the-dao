@@ -29,7 +29,7 @@ Internal workspace locations, import paths, module/chunk identities, build hashe
 ```text
 apps/        wiki, workshop, scripts, check-ip
 packages/    applause, auth, card-data, character-creator, cloudflare-waf, config,
-             content, data, domain, editor, i18n, monitoring, notifications, previewer,
+             content, data, domain, editor, i18n, ip-badge, monitoring, notifications, previewer,
              publication, publishing, redis, rule-engine, rules, schema, search,
              sharing, tavern-runtime, terms-widget, ui, webmcp
 tooling/     cli, dev, response-store, verification; codex contains non-workspace worktree setup scripts (Codex and Claude)
@@ -152,7 +152,7 @@ Fixture deployments materialize prod and preview assets, but only the channel ma
 
 ### 4.4 Check IP
 
-`apps/check-ip` is independent and outside Multi-Zone rewrites. Its badge implementation currently remains in `modules/ip-badge`; the complete target is `@daoyuan/ip-badge`, with only the configured endpoint/provider binding and deployment in App. That workspace is not yet created. `https://check-ip.mayuworld.com/` renders a request-specific Shields SVG for observed exit IP/country. `ipaddr.js` validates IPs and `badge-maker` generates SVG. Platform adapters trust Vercel geolocation headers or marked Cloudflare requests (`CF-Connecting-IP`, `CF-Connecting-IPv6`, `CF-IPCountry`). This self-diagnostic result is never an authorization/rate-limit/audit fact; no Cookie, persistence, external IP database, or app-source imports are involved. Success/failure are displayable SVG with no-store, noindex, cross-origin image embedding, and nosniff.
+`apps/check-ip` is independent and outside Multi-Zone rewrites. `@daoyuan/ip-badge/server` owns the complete badge capability: request interpretation, address normalization, SVG construction, failure diagnostics and their behavior tests. The App keeps only the root route that delivers it, the Worker entry and deployment configuration, with a route delivery test. `https://check-ip.mayuworld.com/` renders a request-specific Shields SVG for observed exit IP/country. `ipaddr.js` validates IPs and `badge-maker` generates SVG. Platform adapters trust Vercel geolocation headers or marked Cloudflare requests (`CF-Connecting-IP`, `CF-Connecting-IPv6`, `CF-IPCountry`). This self-diagnostic result is never an authorization/rate-limit/audit fact; no Cookie, persistence, external IP database, or app-source imports are involved. Success/failure are displayable SVG with no-store, noindex, cross-origin image embedding, and nosniff.
 
 Production is Cloudflare Worker `daoyuan-check-ip`; the historical Vercel project holds no production domain. There is no Preview Worker. Root `deploy:check-ip:check` is dry-run; write deployment needs explicit authorization.
 
@@ -215,6 +215,7 @@ Packages may serve a single app under the capability rule above. This table reco
 | webmcp | progressive browser tool registration/cleanup and owning Zod input decoding | `/registration` |
 | rule-engine | code-owned ordered rulesets, scoped bindings, sync/async execution, severity counts | `/engine` |
 | cloudflare-waf | shared fingerprint/rule planning/client/phase synchronization | exact planning/client/sync paths |
+| ip-badge | Check IP request interpretation, address normalization, badge SVG construction and failure diagnostics | `/server` |
 
 This table records implemented exports, not a completion checklist. `packages/*/package.json` and boundary policy own the complete current export lists. No root barrel substitutes for those explicit entries.
 
