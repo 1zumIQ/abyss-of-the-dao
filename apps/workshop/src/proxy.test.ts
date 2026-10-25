@@ -101,6 +101,27 @@ describe('Workshop hidden locale routing', () => {
     expect(gate.readAccess).not.toHaveBeenCalled();
   });
 
+  it('does not save an anonymous default without a language header', async () => {
+    const gate = localizedProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest('/workshop'));
+
+    expect(getRewrittenUrl(response)).toBe('https://daoyuan.example/workshop/en');
+    expect(response.headers.get('set-cookie')).toBeNull();
+    expect(response.headers.get('x-middleware-set-cookie')).toBeNull();
+    expect(response.headers.get('location')).toBeNull();
+  });
+
+  it('persists an explicit locale URL before canonicalizing it', async () => {
+    const gate = localizedProxy({ kind: 'unauthenticated' });
+    const response = await gate.proxy(workshopRequest('/workshop/zh', {
+      headers: { 'Accept-Language': 'en' },
+    }));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('https://daoyuan.example/workshop');
+    expect(response.headers.get('set-cookie')).toContain('daoyuan.locale=zh');
+  });
+
   it('keeps the public auth boundary and every credential before localizing a rejected page', async () => {
     const gate = localizedProxy({ kind: 'denied' });
     const headers = {

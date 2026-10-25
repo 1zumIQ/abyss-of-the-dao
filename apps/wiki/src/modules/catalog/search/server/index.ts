@@ -6,10 +6,7 @@ import {
   loadCatalogSearchManifest,
 } from '#wiki/provider/catalog-search';
 import { catalogSearchRevisions } from '@daoyuan/catalog-data/search-metadata';
-import type {
-  CatalogSearchResource,
-  CatalogSearchScope,
-} from '@daoyuan/catalog/search';
+import type { CatalogSearchScope } from '@daoyuan/catalog/search';
 
 const IMMUTABLE_CACHE_CONTROL =
   'public, max-age=31536000, immutable, no-transform';
@@ -26,6 +23,8 @@ const ARTIFACT_RESOURCE = new RegExp(
   `^(characters|lore|fortunes)\\.(orama|legacy)\\.(${REVISION_PATTERN})\\.json$`,
   'u',
 );
+const ENTITY_TAG = '(?:W/)?"[\\x21\\x23-\\x7e\\x80-\\xff]*"';
+const ENTITY_TAG_LIST = new RegExp(`^${ENTITY_TAG}(?:[ \\t]*,[ \\t]*${ENTITY_TAG})*$`, 'u');
 
 type SearchResourceTarget =
   | Readonly<{ revision: string; kind: 'manifest' }>
@@ -57,15 +56,22 @@ function unavailable(status: 404 | 410): Response {
   return new Response(null, { status, headers: NO_STORE_HEADERS });
 }
 
-function resourceResponse(resource: CatalogSearchResource): Response {
-  return new Response(resource.bytes, {
-    headers: {
-      'Cache-Control': IMMUTABLE_CACHE_CONTROL,
-      'CDN-Cache-Control': IMMUTABLE_CACHE_CONTROL,
-      'Content-Type': 'application/json; charset=utf-8',
-      ETag: `"${resource.sha256}"`,
-    },
-  });
+function resourceHeaders(sha256: string): HeadersInit {
+  return {
+    'Cache-Control': IMMUTABLE_CACHE_CONTROL,
+    'CDN-Cache-Control': IMMUTABLE_CACHE_CONTROL,
+    'Content-Type': 'application/json; charset=utf-8',
+    ETag: `"${sha256}"`,
+  };
+}
+
+function matchesResourceEtag(value: string, sha256: string, comparison: 'strong' | 'weak'): boolean {
+  const header = value.trim();
+  if (header === '*') return true;
+  if (!ENTITY_TAG_LIST.test(header)) return false;
+  const etag = `"${sha256}"`;
+  return [...header.matchAll(new RegExp(ENTITY_TAG, 'gu'))]
+    .some(([tag]) => (comparison === 'weak' ? tag.replace(/^W\//u, '') : tag) === etag);
 }
 
 export async function getCatalogSearchResourceResponse(
@@ -83,13 +89,35 @@ export async function getCatalogSearchResourceResponse(
     return unavailable(410);
   }
 
+  const ifMatch = request?.headers.get('If-Match') ?? null;
+  const ifNoneMatch = request?.headers.get('If-None-Match') ?? null;
+  // The deployment-local manifest binds each artifact's exact bytes. A matching
+  // validator needs this verified identity, without downloading the artifact.
+  const loadedManifest = target.kind === 'manifest' || ifMatch !== null || ifNoneMatch !== null
+    ? await loadCatalogSearchManifest(version, request)
+    : undefined;
+  if (loadedManifest) {
+    const sha256 = target.kind === 'manifest'
+      ? loadedManifest.resource.sha256
+      : loadedManifest.manifest.data.scopes[target.scope].artifacts[target.artifact].sha256;
+    if (ifMatch !== null && !matchesResourceEtag(ifMatch, sha256, 'strong')) {
+      return new Response(null, { status: 412, headers: NO_STORE_HEADERS });
+    }
+    if (ifNoneMatch !== null && matchesResourceEtag(ifNoneMatch, sha256, 'weak')) {
+      return new Response(null, { status: 304, headers: resourceHeaders(sha256) });
+    }
+  }
+
   const resource = target.kind === 'manifest'
-    ? (await loadCatalogSearchManifest(version, request)).resource
+    ? loadedManifest!.resource
     : await loadCatalogSearchArtifact(
       version,
       target.scope,
       target.artifact,
       request,
+      loadedManifest?.manifest,
     );
-  return resourceResponse(resource);
+  return new Response(request?.method === 'HEAD' ? null : resource.bytes, {
+    headers: resourceHeaders(resource.sha256),
+  });
 }

@@ -6,6 +6,7 @@ import {
 } from '@daoyuan/catalog-data/server';
 import type {
   CatalogSearchArtifactKind,
+  CatalogSearchManifest,
   CatalogSearchScope,
 } from '@daoyuan/catalog/search';
 import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
@@ -26,6 +27,7 @@ export async function loadCatalogSearchArtifact(
   scope: CatalogSearchScope,
   kind: CatalogSearchArtifactKind,
   _request?: Request,
+  _manifest?: CatalogSearchManifest,
 ) {
   return loadNodeCatalogSearchArtifact(version, scope, kind);
 }
