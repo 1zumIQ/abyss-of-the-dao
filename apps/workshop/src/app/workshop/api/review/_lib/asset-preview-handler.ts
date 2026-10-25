@@ -5,10 +5,10 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/assets';
 import { assetIdSchema } from '@daoyuan/domain/mod-content';
-import { rejectMissingWorkshopActor } from '@/modules/identity/server/request-actor';
+import { rejectMissingWorkshopActor } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   workshopReadOnlyRequestIdentity,
-} from '@/modules/identity/server/read-only-request-identity';
+} from '@/app/workshop/_lib/read-only-request-identity';
 import {
   WorkshopReviewProtocolSchemaVersion,
   getReviewAssetPreviewCommandSchemaV1,

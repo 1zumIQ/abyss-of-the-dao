@@ -10,7 +10,7 @@ import {
 } from '#workshop/provider/runtime-environment';
 import type {
   WorkshopRuntimeEnvironmentVariable,
-} from '@/platform/runtime-environment';
+} from '@daoyuan/schema/workshop-runtime-environment';
 
 const WORKSHOP_PUBLICATION_RUNTIME_ENVIRONMENT_VARIABLES = Object.freeze({
   publicBlobOrigin: 'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',

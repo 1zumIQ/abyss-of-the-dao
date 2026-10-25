@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {
@@ -10,10 +10,10 @@ import {
 } from './release-governance-handlers';
 
 const readPackageReleases = vi.hoisted(() => vi.fn<
-  typeof import('@/modules/moderation/server/release-governance').readWorkshopPackageReleases
+  typeof import('@daoyuan/workshop-governance/moderation/server/release-governance').readWorkshopPackageReleases
 >());
 
-vi.mock('@/modules/moderation/server/release-governance', () => ({
+vi.mock('@daoyuan/workshop-governance/moderation/server/release-governance', () => ({
   readWorkshopPackageReleases: readPackageReleases,
 }));
 

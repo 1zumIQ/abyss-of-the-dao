@@ -4,7 +4,7 @@ import {
   assetExpiryMessageCodec,
   assetGcMessageCodec,
   publicationCleanupMessageCodec,
-} from '@/modules/cleanup/domain';
+} from '@daoyuan/database/workshop/cleanup-outbox/messages';
 import type {
   WorkshopImageAssetMaintenanceOperations,
 } from '@/modules/assets/server/maintenance-operations';

@@ -21,8 +21,8 @@ import {
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
-} from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
+} from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {
   submissionContentEnvelopeSchemaV1,
 } from '@daoyuan/domain/submission/content';

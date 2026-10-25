@@ -25,7 +25,7 @@ import {
 import { createMaterializedRegistryPublicReader } from '@/modules/registry/server/materialized/public-reader';
 import type { MaterializedRegistrySnapshot } from '@/modules/registry/server/materialized/registry-reader';
 import { revalidateWorkshopConsumerCache } from '@/modules/registry/server/consumer-cache';
-import { createWorkshopAccessProxy } from '@/modules/access/server';
+import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import { routeWorkshopRegistryMetadataQueueBatch } from '@/platform/providers/cloudflare/registry-metadata-consumer';
 import { refreshWorkshopConsumerPages } from '@/platform/providers/cloudflare/maintenance-request';
 import { createWorkshopConsumerCacheRefreshHandler } from '@/app/workshop/api/internal/maintenance/consumer-cache/_lib/handler';

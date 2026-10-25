@@ -6,7 +6,7 @@ import { createWorkshopQuickCharacterDraft } from '@/modules/authoring/server/qu
 import {
   runCommittedWorkshopMutation,
   type WorkshopRequestIdentity,
-} from '@/modules/identity/server/request-actor';
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';

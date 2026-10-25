@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { WorkshopReviewError, type ReviewQueueTransportV1 } from '@/modules/review/domain';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 
@@ -20,12 +20,12 @@ const mocks = vi.hoisted(() => ({
   openPreview: vi.fn(),
 }));
 
-vi.mock('@/modules/identity/server/read-only-identity', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/identity/server/read-only-identity')>(),
+vi.mock('@daoyuan/workshop-governance/identity/server/read-only-identity', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/workshop-governance/identity/server/read-only-identity')>(),
   hasWorkshopSession: mocks.hasWorkshopSession,
 }));
 
-vi.mock('@/modules/identity/server/read-only-request-identity', () => ({
+vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
   workshopReadOnlyRequestIdentity: {
     readActor: vi.fn(),
     withReadOnlyActor: mocks.withReadOnlyActor,

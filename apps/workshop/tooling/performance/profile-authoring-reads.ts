@@ -27,7 +27,7 @@ import {
 import type { AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
 import { readMaterializedAuthoringDraft } from '@/modules/content/server/drizzle-draft-slices';
 import { encodeAuthoringDraftForStorage } from '@/modules/content/server/draft-storage';
-import type { WorkshopActor } from '@/modules/identity/domain/contracts';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
 import * as workshopSchema from '@daoyuan/database/workshop/schema';
 import type {
   WorkshopDatabase,

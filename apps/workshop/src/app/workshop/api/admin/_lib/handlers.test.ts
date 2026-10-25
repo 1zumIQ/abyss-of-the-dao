@@ -2,10 +2,10 @@ import {
   WorkshopIdentityError,
   WorkshopPublisherAdministrationError,
   type WorkshopActor,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 import type {
   WorkshopPublisherAdministrationService,
-} from '@/modules/identity/server/publisher-administration/service';
+} from '@daoyuan/workshop-governance/identity/server/publisher-administration/service';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createWorkshopPublisherAdminHttpHandlers } from './handlers';

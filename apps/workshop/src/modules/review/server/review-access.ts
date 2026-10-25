@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   requirePublicationRetryCapability,
   reviewSubmissionIdSchema,

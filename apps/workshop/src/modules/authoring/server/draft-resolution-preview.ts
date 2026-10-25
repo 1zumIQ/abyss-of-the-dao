@@ -12,7 +12,7 @@ import {
   type WorkshopDraftResolutionPreviewVersionV1,
 } from '@/modules/authoring/domain';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   prePublicationPackageCandidateSchemaV1,
   resolvePrePublicationCandidate,

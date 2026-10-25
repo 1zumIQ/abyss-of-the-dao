@@ -6,7 +6,7 @@ import {
 import { createWorkshopImagePreviewOperations } from '@/modules/assets/server/preview-operations';
 import {
   workshopReadOnlyRequestIdentity,
-} from '@/modules/identity/server/read-only-request-identity';
+} from '@/app/workshop/_lib/read-only-request-identity';
 import {
   createWorkshopBlobReadPlatform,
 } from '#workshop/provider/blob-read';

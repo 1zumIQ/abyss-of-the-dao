@@ -17,7 +17,7 @@ import type { ReadonlyAuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/d
 import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 import type { EncodedAuthoringDraft } from '@/modules/content/server/draft-storage';
 import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 
 export type PersistenceFailure = Readonly<{
   ok: false;

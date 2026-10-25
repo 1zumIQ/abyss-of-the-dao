@@ -30,6 +30,12 @@ export type PackageEntryDerivation = {
    * area whose exports are its public entries.
    */
   grouping: 'file' | 'directory' | 'package';
+  /**
+   * Directory grouping only: project-relative source directories that each form
+   * one area with every export below them, including nested directories. The
+   * directory's index export, else its first export, is the main entry.
+   */
+  areaRoots?: readonly string[];
 };
 
 type ExportSource = PackageEntryDerivation & {
@@ -113,14 +119,45 @@ function deriveFromSource(source: ExportSource, exportsMap: unknown): PublicEntr
     }));
   }
 
+  const consumed = new Set<string>();
+  const entries: PublicEntryDefinition[] = [];
+  const areaRoots = [...(source.areaRoots ?? [])].sort((left, right) => right.length - left.length);
+  for (const root of areaRoots) {
+    const members = exports.filter((entry) => (
+      !consumed.has(entry.key) && entry.target.startsWith(`${root}/`)
+    ));
+    if (members.length === 0) {
+      throw new Error(`Area root ${root} of ${source.packageDir} has no export.`);
+    }
+    const main = members.find((member) => path.posix.dirname(member.target) === root && isIndexTarget(member.target))
+      ?? members[0];
+    const additional = members
+      .filter((member) => member !== main)
+      .map(({ key, target }) => ({
+        entryFile: target,
+        importPath: `${source.importPrefix}/${key.slice(2)}`,
+      }));
+    for (const member of members) consumed.add(member.key);
+    entries.push({
+      id: source.idMap?.[main.key] ?? (source.toId === 'capability-directory'
+        ? `${source.idPrefix}.${root.replace(/^packages\/[^/]+\/src\/?/u, '').replaceAll('/', '.')}`
+        : entryId(source, main.key, main.target)),
+      sourceRoot: root,
+      entryFile: main.target,
+      importPath: `${source.importPrefix}/${main.key.slice(2)}`,
+      ...(additional.length > 0 ? { additionalEntries: additional } : {}),
+      runtimeKind: typeof source.runtimeKind === 'function'
+        ? source.runtimeKind(main.key, main.target)
+        : source.runtimeKind,
+    });
+  }
+
   const byDir = new Map<string, ExportKey[]>();
-  for (const entry of exports) {
+  for (const entry of exports.filter((entry) => !consumed.has(entry.key))) {
     const dir = path.posix.dirname(entry.target);
     byDir.set(dir, [...(byDir.get(dir) ?? []), entry]);
   }
 
-  const consumed = new Set<string>();
-  const entries: PublicEntryDefinition[] = [];
   for (const [dir, members] of byDir) {
     const indexMain = members.find((member) => isIndexTarget(member.target));
     if (!indexMain) continue;

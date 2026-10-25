@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
 import { WorkshopAuthoringReadModelError } from '@/modules/authoring/server/read-model';
-import type { WorkshopActor } from '@/modules/identity/domain/contracts';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
@@ -14,13 +14,13 @@ import { loadEditorPageBundle } from './authoring-editor-page';
 
 const operations = vi.hoisted(() => ({
   read: vi.fn<typeof import('@/modules/authoring/server/editor-query').readAuthoringEditorPageBundle>(),
-  identity: vi.fn<typeof import('@/modules/identity/server/read-only-request-identity').workshopReadOnlyRequestIdentity.withReadOnlyActor>(),
+  identity: vi.fn<typeof import('@/app/workshop/_lib/read-only-request-identity').workshopReadOnlyRequestIdentity.withReadOnlyActor>(),
 }));
 
 vi.mock('@/modules/authoring/server/editor-query', () => ({
   readAuthoringEditorPageBundle: operations.read,
 }));
-vi.mock('@/modules/identity/server/read-only-request-identity', () => ({
+vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
   workshopReadOnlyRequestIdentity: { withReadOnlyActor: operations.identity },
 }));
 vi.mock('next/headers', () => ({ headers: async () => new Headers() }));

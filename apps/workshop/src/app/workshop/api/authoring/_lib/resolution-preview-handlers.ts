@@ -5,7 +5,7 @@ import {
   readDraftResolutionPreview,
   WorkshopDraftResolutionPreviewError,
 } from '@/modules/authoring/server/draft-resolution-preview';
-import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
+import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 
 import {
   workshopAuthoringDataResponse,

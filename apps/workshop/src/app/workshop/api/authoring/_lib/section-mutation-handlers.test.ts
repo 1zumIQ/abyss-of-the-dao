@@ -5,9 +5,9 @@ import {
   parseTavernJsonImport,
   WORKSHOP_TAVERN_JSON_IMPORT_MAX_ENTRIES,
 } from '@daoyuan/editor/domain/tavern-json-import';
-import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopProfileMutation } from '@/modules/identity/server';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopProfileMutation } from '@daoyuan/workshop-governance/identity/server';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';

@@ -3,16 +3,17 @@ import 'server-only';
 import {
   WORKSHOP_CLEANUP_TOPIC_OWNERS,
   type WorkshopCleanupOutboxTopic,
-} from '@/modules/cleanup/domain';
+} from '@daoyuan/database/workshop/cleanup-outbox/messages';
 import {
   reconcileWorkshopCleanupOutbox,
   type WorkshopCleanupOutboxReconciliationResult,
-} from '@/modules/cleanup/server/reconciliation';
+} from '@/platform/cleanup/reconciliation';
 import {
   readOldestOverduePrivateObjectCleanupIssue,
   readOldestOverduePublicationCleanupIssue,
   readOldestOverdueUploadCleanupIssue,
-} from '@/modules/administration/server/cleanup/drizzle-persistence';
+} from '@daoyuan/workshop-governance/administration/server/cleanup/drizzle-persistence';
+import { workshopCleanupAdministrationCollaborators } from '@/app/workshop/_lib/cleanup-administration-runtime';
 import { withWorkshopDb } from '@/platform/database';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
@@ -85,7 +86,12 @@ const OVERDUE_READERS: Readonly<Record<WorkshopCleanupOutboxTopic, OldestOverdue
     };
   },
   publication_cleanup: async (transaction, environment, now) => {
-    const item = await readOldestOverduePublicationCleanupIssue(transaction, environment, now);
+    const item = await readOldestOverduePublicationCleanupIssue(
+      workshopCleanupAdministrationCollaborators.decodePublicationFailure,
+      transaction,
+      environment,
+      now,
+    );
     return item && {
       id: item.cleanupBatchId, plannedAt: item.plannedAt, attemptCount: item.attemptCount,
     };

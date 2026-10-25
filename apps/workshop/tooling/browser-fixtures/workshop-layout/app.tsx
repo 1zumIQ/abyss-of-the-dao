@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
-import { AdministrationPage } from '@/modules/administration/ui/admin-page';
+import { AdministrationPage } from '@daoyuan/workshop-governance/administration/ui/admin-page';
 import { LocalPreviewGraph } from '@daoyuan/previewer/ui/components/LocalPreviewGraph';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 import { workshopPreviewHeaderStats } from '@/modules/local-preview/ui/panel/presentation';

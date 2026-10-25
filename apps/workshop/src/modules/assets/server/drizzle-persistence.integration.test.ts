@@ -15,8 +15,8 @@ import {
   type AttachNormalizedImageCommandV1,
   type WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
-import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopImageUploadIntents } from '@daoyuan/database/workshop/schema';
 import {

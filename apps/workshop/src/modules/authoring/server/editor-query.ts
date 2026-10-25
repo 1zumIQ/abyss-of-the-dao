@@ -10,8 +10,8 @@ import {
 import type {
   AuthoringDraftReadSelection,
 } from '@/modules/content/server/draft-read-projection';
-import { hasWorkshopCapability } from '@/modules/identity/domain/authorization';
-import type { WorkshopActor } from '@/modules/identity/domain/contracts';
+import { hasWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain/authorization';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain/contracts';
 import type {
   ValidationExecutionReportDataV1,

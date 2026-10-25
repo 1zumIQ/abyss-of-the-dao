@@ -8,7 +8,7 @@ import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
 import { runCdnRoute } from '#test/vinext-cdn-admission';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createWorkshopAccessProxy } from '@/modules/access/server';
+import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import { dynamic } from '@/app/workshop-static/registry/v1/current.json/route';
 import { createWorkshopRegistryCurrentPointerHttpHandlers } from '@/app/workshop-static/registry/v1/current.json/_lib/handlers';
 import type { WorkshopRegistryCurrentPointerStorePort } from '@/platform/blob';

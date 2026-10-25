@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
+import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import type { WorkshopDymodSigningConfiguration } from '@/platform/dymod-keys/signing-config';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type {

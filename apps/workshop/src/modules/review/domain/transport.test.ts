@@ -10,7 +10,7 @@ import {
   reviewSubmissionSectionTransportCodec,
   reviewSubmissionSectionTransportSchemaV1,
 } from './transport';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type {
   ReviewDecisionReadModelV1,
   ReviewQueueReadModelV1,

@@ -4,7 +4,7 @@ import type {
   AuthoringDraftSliceAddressV2,
   ReadonlyAuthoringDraftDataV2,
 } from '@daoyuan/domain/mod-content';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 type Awaitable<Value> = Value | Promise<Value>;

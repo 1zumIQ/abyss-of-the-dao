@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
+import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import {
   createDrizzleWorkshopImageMaintenancePersistence,
 } from '@/modules/assets/server/drizzle-maintenance-persistence';

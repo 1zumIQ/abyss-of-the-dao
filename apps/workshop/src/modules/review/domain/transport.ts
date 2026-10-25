@@ -27,7 +27,7 @@ import {
   workshopPackageTagsSchema,
 } from '@daoyuan/domain/dymod/package-tags';
 import { reviewDiffSummarySchemaV1 } from '@daoyuan/domain/content-diff';
-import { workshopRoleSchema } from '@/modules/identity/domain';
+import { workshopRoleSchema } from '@daoyuan/workshop-governance/identity/domain';
 import {
   releasePublicationIdSchema,
   releasePublicationStatusSchema,

@@ -4,7 +4,7 @@ import {
   WorkshopIdentityError,
   workshopActorSchema,
   type WorkshopActor,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 
 import { requirePublicationRetryCapability } from './publication-policy';
 

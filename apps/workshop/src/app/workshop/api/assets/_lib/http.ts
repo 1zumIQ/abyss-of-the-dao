@@ -10,7 +10,7 @@ import {
 import {
   isAuthenticWorkshopIdentityError,
   workshopIdentityErrorCodeSchema,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 import {
   isAuthenticWorkshopBlobProviderConfigurationError,
   isAuthenticWorkshopBlobProtocolError,
@@ -23,7 +23,7 @@ import {
 } from '@daoyuan/database/workshop/contract';
 import {
   isAuthenticWorkshopIdentityKeyConfigurationError,
-} from '@/modules/identity/server/config';
+} from '@daoyuan/workshop-governance/identity/server/config';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,

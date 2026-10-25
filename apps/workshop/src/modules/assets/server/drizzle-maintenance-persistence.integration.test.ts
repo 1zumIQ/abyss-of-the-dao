@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 
 import { createWorkshopPackageDraft } from '@/modules/authoring/server/package-create';
 import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/assets';
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   buildPrivateImageBlobPathname,
   type ServerOwnedBlobPathname,

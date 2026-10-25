@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { WorkshopIdentityError } from '@/modules/identity/domain';
+import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import { WorkshopReviewError } from '@/modules/review/domain';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 

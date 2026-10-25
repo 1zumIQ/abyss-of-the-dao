@@ -6,7 +6,7 @@ import {
   WorkshopImageError,
   workshopSourceImageMediaTypeSchema,
 } from '@daoyuan/domain/assets';
-import { scheduleAssetGcCleanup } from '@/modules/cleanup/server/outbox';
+import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopImageNormalizationPermits,

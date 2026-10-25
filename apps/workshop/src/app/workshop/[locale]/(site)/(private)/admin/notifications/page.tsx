@@ -1,8 +1,8 @@
 import { requireWorkshopZone } from '@/app/workshop/_lib/private-page-loader';
 import { createPrivateWorkshopPageRequest } from '@/app/workshop/_lib/private-page-request';
-import { requireNotificationAdministrationAccess } from '@/modules/administration/server/access-policy';
-import { isAuthenticWorkshopIdentityError } from '@/modules/identity/domain/contracts';
-import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
+import { requireNotificationAdministrationAccess } from '@daoyuan/workshop-governance/administration/server/access-policy';
+import { isAuthenticWorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain/contracts';
+import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 import { NotificationAdministrationPage } from '@/modules/notifications/ui/administration-page';
 
 export default async function NotificationsPage() {

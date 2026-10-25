@@ -2,7 +2,7 @@
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/app/workshop/_lib/application-messages';
-import '@/modules/administration/ui/administration.css';
+import '@daoyuan/workshop-governance/administration/ui/administration.css';
 import { AppEntranceHold } from '@daoyuan/ui/app-entrance';
 import { PageIntroSkeleton } from '@daoyuan/workshop-client/static-ui';
 

@@ -5,10 +5,10 @@ import {
   WorkshopPublisherAdministrationError,
   workshopPublisherAdministrationErrorCodeSchema,
   type WorkshopPublisherAdministrationErrorCode,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 import {
   workshopAdministrationAccessHttpErrorCode,
-} from '@/modules/administration/server/http-access-error';
+} from '@daoyuan/workshop-governance/administration/server/http-access-error';
 import {
   WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
   workshopApiErrorMapping,

@@ -34,8 +34,8 @@ import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,
-} from '@/modules/identity/domain';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+} from '@daoyuan/workshop-governance/identity/domain';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
   publicationBuildCodec,

@@ -14,7 +14,7 @@ import {
   type NormalizedPrivateImageMetadataV1,
   type WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
-import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
+import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   buildPrivateImageBlobPathname,
   type WorkshopBlobStorePort,

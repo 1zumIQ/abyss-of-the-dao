@@ -9,7 +9,7 @@ import {
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
 
-import { canonicalJsonSha256 } from '@/platform/canonical-hash';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
   workshopBlobCleanupRuns,
   workshopPublicationAttempts,

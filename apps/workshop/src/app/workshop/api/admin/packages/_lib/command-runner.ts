@@ -1,10 +1,10 @@
 import 'server-only';
 
-import type { WorkshopActor } from '@/modules/identity/domain';
+import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   runCommittedWorkshopMutation,
   type WorkshopRequestIdentity,
-} from '@/modules/identity/server/request-actor';
+} from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   deferWorkshopRegistryMetadataRequest,
 } from '@/modules/registry/server/metadata-queue-publisher';

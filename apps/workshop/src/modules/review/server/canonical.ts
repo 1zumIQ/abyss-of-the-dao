@@ -14,7 +14,7 @@ import {
   type FrozenPublicationPlan,
 } from '@daoyuan/publication/domain';
 import type { ReviewFeedbackV1 } from '@/modules/content/domain/validation';
-import { canonicalJsonSha256 } from '@/platform/canonical-hash';
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 
 function encodeCanonicalEnvelope<Envelope>(envelope: Envelope): Readonly<{
   envelope: Envelope;

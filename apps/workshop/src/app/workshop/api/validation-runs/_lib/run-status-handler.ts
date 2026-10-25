@@ -14,7 +14,7 @@ import {
 } from '@/modules/validation/server/run-read';
 import {
   workshopReadOnlyRequestIdentity,
-} from '@/modules/identity/server/read-only-request-identity';
+} from '@/app/workshop/_lib/read-only-request-identity';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,

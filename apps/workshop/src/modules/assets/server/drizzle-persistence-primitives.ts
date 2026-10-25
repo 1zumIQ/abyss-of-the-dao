@@ -12,7 +12,7 @@ import {
 import {
   hasWorkshopPackageMutationCapability,
   type WorkshopActor,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 import {

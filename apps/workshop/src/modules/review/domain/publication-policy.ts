@@ -7,7 +7,7 @@ import {
   requireWorkshopReviewCapability,
   type WorkshopActor,
   type WorkshopCapability,
-} from '@/modules/identity/domain';
+} from '@daoyuan/workshop-governance/identity/domain';
 
 const publicationRetryPackageTypeSchema = packageTypeSchemaV1;
 

@@ -12,7 +12,7 @@ import { publisherIdSchema } from '@daoyuan/domain/mod-content';
 import {
   createDrizzleAdminBootstrapPersistence,
   createWorkshopAdminBootstrapService,
-} from '@/modules/identity/server';
+} from '@daoyuan/workshop-governance/identity/server';
 import { withWorkshopDb } from '@/platform/database';
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 import { z } from 'zod';
