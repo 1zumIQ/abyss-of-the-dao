@@ -15,10 +15,8 @@ import {
   createArtifactConsumerDpopVerifier,
   createArtifactDpopReplayPort,
   createUpstashArtifactDpopReplayStore,
-  readDrizzlePrivateArtifactFact,
-  type MaterializedRegistrySnapshot,
-  type PrivateArtifactFactV1,
 } from '@daoyuan/registry/server/artifact-download-runtime';
+import { probeRepresentativePrivateArtifact } from '@daoyuan/registry/server/readiness/downloads';
 import { getWorkshopMaterializedRegistryRuntime } from '@/platform/registry/materialized-runtime';
 import {
   createWorkshopPrivateArtifactSigner,
@@ -36,16 +34,6 @@ import type { WorkshopMonitoringEnvironment } from './enablement';
 
 type WorkshopDownloadReadinessConfiguration = Readonly<{
   redis: Readonly<{ url: string; token: string }>;
-}>;
-
-type RepresentativeDownloadRelease = Readonly<{
-  packageId: string;
-  version: string;
-  artifact: Readonly<{
-    sha256: string;
-    byteLength: number;
-    mediaType: string;
-  }>;
 }>;
 
 async function probeWorkshopDatabase(
@@ -102,62 +90,6 @@ function resolveWorkshopDownloadReadinessConfiguration(
   return Object.freeze({ redis });
 }
 
-function selectRepresentativeDownloadRelease(
-  snapshot: MaterializedRegistrySnapshot,
-): RepresentativeDownloadRelease | null {
-  // Verified Index packages and releases already have canonical deterministic
-  // ordering, so the first available pair is stable without another read model.
-  for (const workshopPackage of snapshot.index.packages) {
-    if (workshopPackage.availability !== 'available') continue;
-    const release = workshopPackage.releases.find(
-      ({ availability }) => availability === 'available',
-    );
-    if (!release) continue;
-    return Object.freeze({
-      packageId: workshopPackage.packageId,
-      version: release.version,
-      artifact: release.artifact,
-    });
-  }
-  return null;
-}
-
-function privateArtifactFactMatchesRelease(
-  fact: PrivateArtifactFactV1,
-  release: RepresentativeDownloadRelease,
-): boolean {
-  return fact.environment === 'production'
-    && fact.packageId === release.packageId
-    && fact.version === release.version
-    && fact.artifact.sha256 === release.artifact.sha256
-    && fact.artifact.byteLength === release.artifact.byteLength
-    && fact.artifact.mediaType === release.artifact.mediaType;
-}
-
-async function probeRepresentativePrivateArtifact(
-  environment: WorkshopMonitoringEnvironment,
-  snapshot: MaterializedRegistrySnapshot,
-): Promise<void> {
-  const release = selectRepresentativeDownloadRelease(snapshot);
-  if (release === null) {
-    await probeWorkshopDatabase(environment);
-    return;
-  }
-
-  await withWorkshopDb(async (database) => {
-    const fact = await database.transaction(
-      (transaction) => readDrizzlePrivateArtifactFact(transaction, {
-        packageId: release.packageId,
-        version: release.version,
-        environment: 'production',
-      }),
-    );
-    if (fact === null || !privateArtifactFactMatchesRelease(fact, release)) {
-      throw new Error('Workshop private artifact fact is unavailable');
-    }
-  }, environment);
-}
-
 export async function probeWorkshopAuthoringReadiness(
   environment: WorkshopMonitoringEnvironment = process.env,
 ): Promise<void> {
@@ -178,8 +110,8 @@ export async function probeWorkshopDownloadsReadiness(
     snapshotPromise,
     snapshotPromise.then(
       (verifiedSnapshot) => probeRepresentativePrivateArtifact(
-        environment,
         verifiedSnapshot,
+        (operation) => withWorkshopDb(operation, environment),
       ),
     ),
     probeUpstashArtifactRedisReadiness(configuration.redis),

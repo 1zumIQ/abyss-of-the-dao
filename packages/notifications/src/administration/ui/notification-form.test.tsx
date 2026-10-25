@@ -4,7 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { adminNotificationCodec, createNotificationCommandCodec, editNotificationCommandCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
-import { NotificationForm } from './notification-form';
+import { ADMINISTRATION_TEST_FAILURE_ID_HEADER, AdministrationTestHost } from '../../../testing/administration-host';
+import { NotificationForm as HostlessNotificationForm } from './notification-form';
+
+function NotificationForm(props: Parameters<typeof HostlessNotificationForm>[0]) {
+  return <AdministrationTestHost><HostlessNotificationForm {...props} /></AdministrationTestHost>;
+}
 
 const id = '8ca6f7fc-fae0-4469-baf8-59b8fe076d60';
 const pollId = '3f06d237-98dc-4f5e-ae7d-df3266e4060a';
@@ -129,7 +134,7 @@ describe('notification authoring', () => {
     const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(
       notificationErrorCodec.encode({ code: 'UNAVAILABLE' }),
-      { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } },
+      { status: 503, headers: { [ADMINISTRATION_TEST_FAILURE_ID_HEADER]: failureId } },
     )));
     render(<NotificationForm onSaved={() => undefined} onCancel={() => undefined} />);
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Hello' } });

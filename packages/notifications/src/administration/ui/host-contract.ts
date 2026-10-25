@@ -1,0 +1,49 @@
+import type { ComponentType, ReactNode } from 'react';
+
+/** Where a request stopped: in transport, while reading the response, on a rejection or an unusable result. */
+export type NotificationAdministrationFailureStage = 'not-sent' | 'transport' | 'response' | 'rejected' | 'result';
+
+/** Transport facts of a failed administration request. */
+export type NotificationAdministrationFailureFacts = Readonly<{
+  status: number | null;
+  code: string | null;
+  outcomeUnknown: boolean;
+  failureId: string | null;
+  stage: NotificationAdministrationFailureStage;
+}>;
+
+/** Copyable facts of a failed request, as the delivery presents them. */
+export type NotificationAdministrationFailureDetails = Readonly<{
+  failureId?: string | null;
+  code?: string | null;
+  operation?: string | null;
+  stage?: string | null;
+  httpStatus?: number | null;
+  outcome?: string | null;
+}>;
+
+/**
+ * The configured delivery's administration surface: its API location, page
+ * frame, sign-in and failure presentation, session identity and reporting.
+ * Notifications owns the management behavior; the delivery owns these.
+ */
+export type NotificationAdministrationHost = Readonly<{
+  /** Same-origin base path of the administration API. */
+  apiPath: string;
+  /** The administration page frame with its navigation. */
+  Frame: ComponentType<Readonly<{ title: string; lead: string; children: ReactNode }>>;
+  /** Links out of administration, offered beside page-level failures. */
+  ReturnActions: ComponentType;
+  /** The sign-in entry offered when the session is missing or expired. */
+  LoginAction: ComponentType;
+  /** Copyable diagnostics of one failure. */
+  FailureDetails: ComponentType<NotificationAdministrationFailureDetails>;
+  /** Identity of the signed-in session; management state resets when it changes. */
+  useSessionKey(): string | null;
+  /** Request failure facts as copyable details, per the delivery's shared presenter. */
+  describeFailure(facts: NotificationAdministrationFailureFacts, operation: string): NotificationAdministrationFailureDetails;
+  /** The delivery's failure ID on a response, for correlation. */
+  readFailureId(headers: Headers): string | null;
+  /** Records an unavailable request; the page already shows the failure. */
+  reportFailure(error: Error, context: Readonly<{ failureId?: string }>): void;
+}>;

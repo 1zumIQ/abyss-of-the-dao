@@ -22,7 +22,6 @@
     "./shell/LandingPageIntro": "./src/shell/LandingPageIntro.tsx",
     "./shell/ListPager": "./src/shell/ListPager.tsx",
     "./shell/LoginAction": "./src/shell/LoginAction.tsx",
-    "./shell/MarkdownViewTabs": "./src/shell/MarkdownViewTabs.tsx",
     "./shell/NavigationLink": "./src/shell/NavigationLink.tsx",
     "./shell/RouteError": "./src/shell/RouteError.tsx",
     "./shell/StaleData": "./src/shell/StaleData.tsx",

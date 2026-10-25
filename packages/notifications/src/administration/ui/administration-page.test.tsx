@@ -1,19 +1,14 @@
 /** @vitest-environment jsdom */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { adminNotificationCodec, adminNotificationListCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
+import {
+  ADMINISTRATION_TEST_API_PATH,
+  ADMINISTRATION_TEST_FAILURE_ID_HEADER,
+  administrationTestSession,
+  AdministrationTestHost,
+} from '../../../testing/administration-host';
 import { NotificationAdministrationPage } from './administration-page';
-
-const auth = vi.hoisted(() => ({ sessionKey: 'admin-first-session' }));
-vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({
-  useWorkshopBrowserAuth: () => ({ snapshot: { session: { sessionKey: auth.sessionKey } } }),
-}));
-vi.mock('@daoyuan/workshop-client/shell/LoginAction', () => ({
-  LoginAction: () => <button>Sign in</button>,
-}));
-
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const id = '8ca6f7fc-fae0-4469-baf8-59b8fe076d60';
 const notification = { id, title: 'Community update', body: 'News', polls: [], closesAt: null, audience: 'global' as const, publishedAt: 1, contentRevision: 2 };
@@ -21,14 +16,14 @@ const summary = { id, title: notification.title, audience: notification.audience
 const list = (items = [summary], hasMore = false) => Response.json(adminNotificationListCodec.encode({ items, page: 0, hasMore }));
 
 function Management() {
-  return <WorkshopDataProvider scopeKey={auth.sessionKey}><NotificationAdministrationPage /></WorkshopDataProvider>;
+  return <AdministrationTestHost><NotificationAdministrationPage /></AdministrationTestHost>;
 }
 
 function mount() {
   return render(<Management />);
 }
 
-beforeEach(() => { auth.sessionKey = 'admin-first-session'; });
+beforeEach(() => { administrationTestSession.key = 'admin-first-session'; });
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -43,11 +38,9 @@ describe('notification management', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('permission');
     expect(screen.queryByRole('button', { name: 'New notification' })).not.toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Administration navigation' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Return to creation center' })).toHaveAttribute('href', '/workshop/dashboard');
-    expect(screen.getByRole('link', { name: 'Return to public directory' })).toHaveAttribute('href', '/workshop');
+    expect(screen.getByRole('link', { name: 'Return to dashboard' })).toBeVisible();
     fireEvent.click(screen.getByText('Diagnostics'));
     expect(screen.getByText(/Error code.*FORBIDDEN/u)).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Copy diagnostics' })).toBeVisible();
   });
 
   it.each([
@@ -56,7 +49,7 @@ describe('notification management', () => {
   ])('shows recovery and diagnostics for server-reported $failure access', ({ failure, code, description, login }) => {
     const fetch = vi.fn();
     vi.stubGlobal('fetch', fetch);
-    render(<NotificationAdministrationPage accessFailure={failure} />);
+    render(<AdministrationTestHost><NotificationAdministrationPage accessFailure={failure} /></AdministrationTestHost>);
 
     expect(screen.getByRole('heading', { name: 'Administrator access required' })).toBeVisible();
     expect(screen.getByRole('alert')).toHaveTextContent(description);
@@ -89,7 +82,7 @@ describe('notification management', () => {
     vi.stubGlobal('fetch', async (path: string) => { requests.push(path); return list(); });
     mount();
     await screen.findByRole('heading', { name: notification.title });
-    expect(requests).toEqual(['/workshop/api/admin/notifications?page=0']);
+    expect(requests).toEqual([`${ADMINISTRATION_TEST_API_PATH}?page=0`]);
     expect(screen.getByRole('button', { name: 'Next page' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'New notification' }));
     expect(await screen.findByRole('button', { name: 'Publish notification' })).toBeVisible();
@@ -124,7 +117,7 @@ describe('notification management', () => {
       if (path.includes('?page=')) {
         listRequests++;
         if (listRequests > 1) {
-          return Response.json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503, headers: { 'X-Workshop-Failure-Id': failureId } });
+          return Response.json(notificationErrorCodec.encode({ code: 'UNAVAILABLE' }), { status: 503, headers: { [ADMINISTRATION_TEST_FAILURE_ID_HEADER]: failureId } });
         }
         return list();
       }
@@ -180,7 +173,7 @@ describe('notification management', () => {
     expect(screen.queryByRole('button', { name: 'Publish notification' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeVisible();
 
-    auth.sessionKey = 'admin-second-session';
+    administrationTestSession.key = 'admin-second-session';
     view.rerender(<Management />);
     expect(await screen.findByRole('button', { name: 'New notification' })).toBeVisible();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();

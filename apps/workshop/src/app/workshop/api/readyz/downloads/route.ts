@@ -5,10 +5,10 @@ import {
 } from '#workshop/provider/cache-headers';
 import {
   isWorkshopMonitoringEnabled,
-} from '@/modules/monitoring/server/enablement';
+} from '@/platform/monitoring/enablement';
 import {
   probeWorkshopDownloadsReadiness,
-} from '@/modules/monitoring/server/readiness';
+} from '@/platform/monitoring/readiness';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 export const runtime = 'nodejs';

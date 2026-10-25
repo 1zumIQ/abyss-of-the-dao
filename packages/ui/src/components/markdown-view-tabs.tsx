@@ -1,6 +1,11 @@
 'use client';
+import { defineMessages } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from './markdown-view-messages';
+
+const messages = defineMessages({
+  en: { source: 'Source', preview: 'Preview', split: 'Side by side' },
+  zh: { source: '原文', preview: '预览', split: '并排' },
+});
 
 export type MarkdownView = 'source' | 'preview' | 'split';
 

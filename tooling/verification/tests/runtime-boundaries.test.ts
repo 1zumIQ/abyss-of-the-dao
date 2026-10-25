@@ -659,7 +659,8 @@ describe('Workshop public initial runtime graph', () => {
       'packages/assets/src/server/',
       'packages/rules/src/dymod-archive/',
       'packages/domain/src/dymod/compiler/',
-      'apps/workshop/src/modules/monitoring/server/readiness.ts',
+      'apps/workshop/src/platform/monitoring/readiness.ts',
+      'packages/registry/src/server/readiness/downloads.ts',
       'packages/publication/src/workflow/',
       'packages/registry/src/server/index.ts',
     ] as const;

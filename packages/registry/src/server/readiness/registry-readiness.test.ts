@@ -18,7 +18,7 @@ import {
 import type {
   WorkshopRegistryReadinessDatabasePort,
   WorkshopRegistryReadinessDurableState,
-} from './registry-readiness-database';
+} from './database';
 
 const publicOrigin = 'https://workshop-content.example';
 const contentBaseUrl = `${publicOrigin}/`;
@@ -121,27 +121,17 @@ async function signedChain(
   });
 }
 
-function environment(rawPublicKey: Uint8Array) {
+function publicKeys(rawPublicKey: Uint8Array) {
   return {
-    DAOYUAN_WORKSHOP_R2_ACCOUNT_ID: 'a'.repeat(32),
-    DAOYUAN_WORKSHOP_R2_ACCESS_KEY_ID: 'readiness-test-access-key',
-    DAOYUAN_WORKSHOP_R2_SECRET_ACCESS_KEY: 'readiness-test-secret-key',
-    DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY: JSON.stringify({
-      schemaVersion: 1,
-      data: {
-        trustDomain: 'preview',
-        keys: {
-          [keyId]: {
-            algorithm: 'Ed25519',
-            format: 'raw',
-            encoding: 'base64url',
-            value: base64Url(rawPublicKey),
-          },
-        },
+    trustDomain: 'preview',
+    keys: {
+      [keyId]: {
+        algorithm: 'Ed25519',
+        format: 'raw',
+        encoding: 'base64url',
+        value: base64Url(rawPublicKey),
       },
-    }),
-    DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: publicOrigin,
-    DAOYUAN_ENVIRONMENT: 'preview',
+    },
   } as const;
 }
 
@@ -267,12 +257,18 @@ function probe(
   database: WorkshopRegistryReadinessDatabasePort = readinessDatabase(chain),
 ) {
   return probeWorkshopRegistryReadiness(
-    environment(chain.rawPublicKey),
-    { blob, database, observedAtEpochMilliseconds },
+    () => ({
+      publication: { environment: 'preview', trustDomain: 'preview', publicOrigin },
+      blobEnvironment: 'preview',
+      blob,
+      database,
+      publicKeys: publicKeys(chain.rawPublicKey),
+    }),
+    observedAtEpochMilliseconds,
   );
 }
 
-describe('Workshop Registry production readiness composition', () => {
+describe('Workshop Registry production readiness', () => {
   it('binds one durable head to the private pointer and authenticated public Index', async () => {
     const chain = await signedChain();
     const database = readinessDatabase(chain);

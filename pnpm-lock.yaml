@@ -1139,9 +1139,6 @@ importers:
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@testing-library/user-event':
-        specifier: 'catalog:'
-        version: 14.6.1(@testing-library/dom@10.4.1)
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.20
@@ -2018,18 +2015,6 @@ importers:
 
   packages/editor:
     dependencies:
-      '@codemirror/lang-css':
-        specifier: 'catalog:'
-        version: 6.3.1
-      '@codemirror/lang-markdown':
-        specifier: 'catalog:'
-        version: 6.5.1
-      '@codemirror/state':
-        specifier: 'catalog:'
-        version: 6.7.1
-      '@codemirror/view':
-        specifier: 'catalog:'
-        version: 6.43.6
       '@daoyuan/assets':
         specifier: workspace:*
         version: link:../assets
@@ -2099,9 +2084,6 @@ importers:
       '@tanstack/react-virtual':
         specifier: 'catalog:'
         version: 3.14.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@uiw/react-codemirror':
-        specifier: 'catalog:'
-        version: 4.25.11(@babel/runtime@7.29.7)(@codemirror/autocomplete@6.20.3)(@codemirror/language@6.12.4)(@codemirror/lint@6.9.7)(@codemirror/search@6.7.1)(@codemirror/state@6.7.1)(@codemirror/theme-one-dark@6.1.3)(@codemirror/view@6.43.6)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0)
@@ -2346,9 +2328,15 @@ importers:
       lucide-react:
         specifier: 'catalog:'
         version: 0.492.0(react@19.3.1)
+      next:
+        specifier: 'catalog:'
+        version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
         specifier: 'catalog:'
         version: 19.3.1
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
       swr:
         specifier: 'catalog:'
         version: 2.4.2(react@19.3.1)
@@ -2359,9 +2347,15 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
+      '@testing-library/jest-dom':
+        specifier: 'catalog:'
+        version: 6.9.1
       '@testing-library/react':
         specifier: 'catalog:'
         version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@testing-library/user-event':
+        specifier: 'catalog:'
+        version: 14.6.1(@testing-library/dom@10.4.1)
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.20
@@ -3302,6 +3296,18 @@ importers:
       '@base-ui/react':
         specifier: 'catalog:'
         version: 1.9.0(patch_hash=9faa3a8e2dcdd79d1c887ad582fc92357bebc4e6596b319263afd0b9a96b5117)(@types/react@19.2.17)(date-fns@4.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@codemirror/lang-css':
+        specifier: 'catalog:'
+        version: 6.3.1
+      '@codemirror/lang-markdown':
+        specifier: 'catalog:'
+        version: 6.5.1
+      '@codemirror/state':
+        specifier: 'catalog:'
+        version: 6.7.1
+      '@codemirror/view':
+        specifier: 'catalog:'
+        version: 6.43.6
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../i18n
@@ -3311,6 +3317,9 @@ importers:
       '@tanstack/react-virtual':
         specifier: 'catalog:'
         version: 3.14.2(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@uiw/react-codemirror':
+        specifier: 'catalog:'
+        version: 4.25.11(@babel/runtime@7.29.7)(@codemirror/autocomplete@6.20.3)(@codemirror/language@6.12.4)(@codemirror/lint@6.9.7)(@codemirror/search@6.7.1)(@codemirror/state@6.7.1)(@codemirror/theme-one-dark@6.1.3)(@codemirror/view@6.43.6)(codemirror@6.0.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@unpic/react':
         specifier: 'catalog:'
         version: 1.0.2(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

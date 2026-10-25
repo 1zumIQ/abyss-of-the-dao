@@ -5,8 +5,8 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
-import { MarkdownCodeEditor } from '@daoyuan/editor/ui/components/text-code-editor/markdown';
-import { MarkdownViewTabs, type MarkdownView } from '@daoyuan/workshop-client/shell/MarkdownViewTabs';
+import { MarkdownCodeEditor } from '@daoyuan/ui/text-code-editor/markdown';
+import { MarkdownViewTabs, type MarkdownView } from '@daoyuan/ui/markdown-view-tabs';
 import { NotificationPreview } from './notification-preview';
 import './notification-form.css';
 import {
@@ -19,8 +19,8 @@ import {
   type NotificationPoll,
 } from '@daoyuan/notifications/contracts';
 import { messages } from './messages';
-import { editNotification, loadNotification, NotificationAdministrationClientError, notificationFailureDetails, publishNotification } from './client';
-import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
+import { NotificationAdministrationClientError, type NotificationAdministrationClient } from './client';
+import { useNotificationAdministration } from './host';
 
 function localDateTime(value: number | null): string {
   if (value === null) return '';
@@ -47,6 +47,8 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
   onAccessFailure?(failure: 'loginRequired' | 'denied'): void;
 }>) {
   const copy = useTranslations(messages);
+  const { client, host: { FailureDetails } } = useNotificationAdministration();
+  const { editNotification, loadNotification, failureDetails: notificationFailureDetails, publishNotification } = client;
   const formId = useId();
   const [view, setView] = useState<MarkdownView>('source');
   const [current, setCurrent] = useState(notification);
@@ -61,7 +63,7 @@ export function NotificationForm({ notification, onSaved, onCancel, onAccessFail
   const [failure, setFailure] = useState<'invalid' | 'unavailable' | 'loginRequired' | 'denied' | 'conflict' | 'alreadyExists' | 'retryHint' | 'saveRetryHint'
     | 'publishUnconfirmed' | 'saveUnconfirmed' | 'publishPartial' | 'savePartial' | null>(null);
   // Request failures keep their facts for the copyable details; local validation has none.
-  const [failureDetails, setFailureDetails] = useState<ReturnType<typeof notificationFailureDetails>>(null);
+  const [failureDetails, setFailureDetails] = useState<ReturnType<NotificationAdministrationClient['failureDetails']>>(null);
   const pendingCreate = useRef<ReturnType<typeof createNotificationCommandCodec.encode> | null>(null);
   const pendingEdit = useRef<ReturnType<typeof editNotificationCommandCodec.encode> | null>(null);
   const [retrying, setRetrying] = useState(false);
