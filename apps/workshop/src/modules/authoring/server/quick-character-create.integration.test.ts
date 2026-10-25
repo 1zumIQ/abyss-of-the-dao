@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { loadPublishedWorkshopRegistryCardCatalog, type WorkshopRegistryCardCatalogLoader } from '@/modules/registry/server/card-catalog';
-import { workshopPackages, workshopPackageEntryIdentities } from '@/platform/database/schema/packages';
-import { workshopProfileUsage } from '@/platform/database/schema/profiles';
-import { createWorkshopPGliteTestDatabase, type WorkshopPGliteTestDatabase } from '#test/pglite-database';
+import { workshopPackages, workshopPackageEntryIdentities } from '@daoyuan/database/workshop/schema';
+import { workshopProfileUsage } from '@daoyuan/database/workshop/schema';
+import { createWorkshopPGliteTestDatabase, type WorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
 
 import { createWorkshopQuickCharacterDraft } from './quick-character-create';
 import { createWorkshopPackageDraft } from './package-create';

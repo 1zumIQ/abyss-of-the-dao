@@ -4,7 +4,7 @@ import type { WorkshopActor } from '@/modules/identity/domain';
 import {
   yankWorkshopPackageReleaseCommandCodec,
 } from '@/modules/moderation/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import type { WorkshopPackageReleaseModerationPersistence } from './persistence';
 import { yankWorkshopPackageRelease } from './release-moderation';

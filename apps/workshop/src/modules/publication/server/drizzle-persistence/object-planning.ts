@@ -36,7 +36,7 @@ import {
   workshopReleasePublicationObjectLineage,
   workshopReleasePublicationObjects,
   workshopSubmissionLineage,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 
 import { publicationCanonicalIdentity } from '../canonical';
 import type {

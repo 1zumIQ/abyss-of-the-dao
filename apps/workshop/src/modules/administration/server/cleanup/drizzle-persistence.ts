@@ -42,7 +42,7 @@ import {
   schedulePublicationCleanup,
 } from '@/modules/cleanup/server';
 import { decodePersistedPublicationFailure } from '@/modules/publication/server/canonical';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopBlobCleanupBatches,
   workshopBlobCleanupItems,
@@ -52,7 +52,7 @@ import {
   workshopPrivateImageObjects,
   workshopPublisherProfiles,
   workshopSecurityAuditEvents,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 
 import type {
   WorkshopCleanupAdministrationEnvironment,

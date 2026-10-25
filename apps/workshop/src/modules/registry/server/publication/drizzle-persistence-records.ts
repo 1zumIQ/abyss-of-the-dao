@@ -28,11 +28,9 @@ import {
   workshopRegistryObjects,
   workshopRegistryPublicationRequests,
   workshopRegistrySnapshots,
-} from '@/platform/database/schema';
-import {
-  findPostgresError,
-  type WorkshopDatabaseTransaction,
-} from '@/platform/database/server';
+} from '@daoyuan/database/workshop/schema';
+import { findPostgresError } from '@daoyuan/database/workshop/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {
   RegistryPublicationPersistenceError,

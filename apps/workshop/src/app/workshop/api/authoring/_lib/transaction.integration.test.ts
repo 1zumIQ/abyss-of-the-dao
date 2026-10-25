@@ -20,7 +20,7 @@ import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
 import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
-} from '#test/pglite-database';
+} from '@daoyuan/database/testing/workshop/pglite';
 
 const origin = 'https://daoyuan.example';
 const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ac1';

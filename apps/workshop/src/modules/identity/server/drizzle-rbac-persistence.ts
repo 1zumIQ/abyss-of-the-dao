@@ -8,11 +8,9 @@ import {
   workshopPublisherProfiles,
   workshopRoleGrants,
   workshopSecurityAuditEvents,
-} from '@/platform/database/schema';
-import {
-  withWorkshopDb,
-  type WorkshopDatabaseExecutor,
-} from '@/platform/database/server';
+} from '@daoyuan/database/workshop/schema';
+import { withWorkshopDb } from '@/platform/database';
+import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 import { and, eq, sql } from 'drizzle-orm';
 
 import type {

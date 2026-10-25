@@ -47,7 +47,7 @@ import {
   workshopSubmissionPrivateImageReferences,
   workshopSubmissionLineage,
   workshopUnpublishedQuotaAllocations,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 
 import {
   publicationCanonicalHash,

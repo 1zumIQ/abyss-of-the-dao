@@ -14,7 +14,7 @@ import {
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import { loadPublishedWorkshopRegistryCardCatalog } from '@/modules/registry/server/card-catalog';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { persistWorkshopDraftMutation } from './drizzle-draft-write';
 import { createDrizzleWorkshopAuthoringRegistryRelationLookup } from './drizzle-registry-relation-catalog';

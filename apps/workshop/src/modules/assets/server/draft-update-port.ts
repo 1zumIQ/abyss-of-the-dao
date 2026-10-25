@@ -5,7 +5,7 @@ import type {
   ReadonlyAuthoringDraftDataV2,
 } from '@daoyuan/domain/mod-content';
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 type Awaitable<Value> = Value | Promise<Value>;
 

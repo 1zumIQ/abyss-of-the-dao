@@ -4,13 +4,13 @@ import { env } from 'cloudflare:workers';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Client, type ClientConfig } from 'pg';
 
-import * as schema from '@/platform/database/schema';
+import * as schema from '@daoyuan/database/workshop/schema';
 import {
   type WorkshopDatabaseSessionFactory,
-} from '@/platform/database/contract';
+} from '@daoyuan/database/workshop/contract';
 import {
   WorkshopDatabaseConfigurationError,
-} from '@/platform/database/contract';
+} from '@daoyuan/database/workshop/contract';
 import {
   resolveWorkshopProviderDatabaseConfig,
 } from './database-config';

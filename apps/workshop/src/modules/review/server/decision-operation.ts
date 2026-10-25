@@ -24,7 +24,7 @@ import {
 import type {
   WorkshopValidationCatalogPort,
 } from '@/modules/validation/server/catalog';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { v7 as uuidV7 } from 'uuid';
 
 import {

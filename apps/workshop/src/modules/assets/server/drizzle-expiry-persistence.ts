@@ -2,13 +2,13 @@ import 'server-only';
 
 import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/assets';
 import { scheduleAssetGcCleanup } from '@/modules/cleanup/server/outbox';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopImageNormalizationPermits,
   workshopImageUploadIntents,
   workshopPrivateImageObjects,
   workshopProfileUsage,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 
 import {

@@ -9,7 +9,7 @@ import {
   WorkshopAuthoringError,
 } from '@daoyuan/editor/domain/contracts';
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   packageReleaseAuthoringSnapshotCodec,
 } from '@daoyuan/publication/domain';
@@ -23,13 +23,13 @@ import {
   createWorkshopValidationService,
 } from '@/modules/validation/server';
 import { createStaticWorkshopValidationCatalogPort } from '#test/validation-catalog';
-import { workshopDraftPrivateImageReferences } from '@/platform/database/schema';
+import { workshopDraftPrivateImageReferences } from '@daoyuan/database/workshop/schema';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
-} from '#test/pglite-database';
+} from '@daoyuan/database/testing/workshop/pglite';
 
 import { renameWorkshopDraftAsset } from './asset-mutations';
 import { readCurrentDraftSource } from './current-draft-source';

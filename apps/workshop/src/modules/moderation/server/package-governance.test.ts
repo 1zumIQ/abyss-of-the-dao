@@ -7,7 +7,7 @@ import {
 import type {
   ListWorkshopPackageGovernanceQueryV1,
 } from '@/modules/moderation/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { listWorkshopPublishedPackages } from './package-governance';
 import type { WorkshopPackageGovernancePersistence } from './persistence';

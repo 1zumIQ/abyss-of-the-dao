@@ -9,7 +9,7 @@ import {
 import {
   workshopPackageReleases,
   workshopPackages,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import {
   and,
   desc,

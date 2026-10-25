@@ -15,7 +15,7 @@ import {
   createWorkshopOperatorRoleGrantService,
   type WorkshopOperatorRoleGrantOutcome,
 } from '@/modules/identity/server';
-import { withWorkshopDb } from '@/platform/database/server';
+import { withWorkshopDb } from '@/platform/database';
 
 const { loadEnvConfig } = createRequire(import.meta.url)('@next/env') as typeof NextEnv;
 

@@ -5,9 +5,7 @@ import {
   decodePersistedPublicationBuildPlan,
   publicationCanonicalHash,
 } from '@/modules/publication/server/canonical';
-import type {
-  WorkshopDatabaseTransaction,
-} from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopBlobCleanupBatches,
   workshopBlobCleanupItems,
@@ -17,7 +15,7 @@ import {
   workshopPackages,
   workshopReleasePublicationObjects,
   workshopReleasePublications,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import { asc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 

@@ -27,13 +27,13 @@ import {
   readAuthoringDraftProjections,
   type AuthoringDraftReadProjection,
 } from '@/modules/content/server/draft-read-projection';
-import { workshopAuthoringDrafts, workshopPackageVersionWorkflows } from '@/platform/database/schema/authoring';
-import { workshopPackages } from '@/platform/database/schema/packages';
-import { workshopProfileUsage } from '@/platform/database/schema/profiles';
-import { workshopPackageReleases, workshopPublicationAttempts, workshopReleasePublications } from '@/platform/database/schema/publication';
-import { workshopSubmissionLineage, workshopValidationRunLineage } from '@/platform/database/schema/projections';
-import { workshopReviewDecisions } from '@/platform/database/schema/review';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import { workshopAuthoringDrafts, workshopPackageVersionWorkflows } from '@daoyuan/database/workshop/schema';
+import { workshopPackages } from '@daoyuan/database/workshop/schema';
+import { workshopProfileUsage } from '@daoyuan/database/workshop/schema';
+import { workshopPackageReleases, workshopPublicationAttempts, workshopReleasePublications } from '@daoyuan/database/workshop/schema';
+import { workshopSubmissionLineage, workshopValidationRunLineage } from '@daoyuan/database/workshop/schema';
+import { workshopReviewDecisions } from '@daoyuan/database/workshop/schema';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 

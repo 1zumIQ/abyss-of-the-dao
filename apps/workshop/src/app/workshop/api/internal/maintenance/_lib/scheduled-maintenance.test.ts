@@ -19,7 +19,7 @@ vi.mock('@/modules/administration/server/cleanup/drizzle-persistence', () => ({
   readOldestOverduePublicationCleanupIssue: mocks.overduePublication,
 }));
 
-vi.mock('@/platform/database/server/client', () => ({
+vi.mock('@/platform/database', () => ({
   withWorkshopDb: async (operation: (database: Readonly<{
     transaction: (callback: (transaction: unknown) => unknown) => unknown;
   }>) => unknown) => operation({

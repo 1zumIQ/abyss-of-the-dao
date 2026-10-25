@@ -7,8 +7,8 @@ import { parse } from 'dotenv';
 import { Pool, type PoolClient } from 'pg';
 
 import { resolveWorkshopPostgresConfiguration } from '../database/drizzle-config';
-import { assertWorkshopMigrationTargetSafe, workshopTargetIdentitySchema, workshopTargetIdentitySql } from '../database/migration-plumbing';
-import { withPostgresPoolClient } from '../database/postgres-pool-session';
+import { assertWorkshopMigrationTargetSafe, workshopTargetIdentitySchema, workshopTargetIdentitySql } from '@daoyuan/database/tooling/workshop/migration-plumbing';
+import { withPostgresPoolClient } from '@daoyuan/database/tooling/workshop/postgres-pool-session';
 
 export type WorkshopEnvironmentCommand = Readonly<{
   target: 'preview' | 'production';

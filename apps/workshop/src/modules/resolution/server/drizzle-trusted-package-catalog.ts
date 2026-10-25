@@ -10,7 +10,7 @@ import {
   workshopPackageReleases,
   workshopPackages,
   workshopReleasePublicationObjects,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 
 import {
   projectTrustedPackage,

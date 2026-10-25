@@ -24,7 +24,7 @@ import {
   type ValidationSnapshotDataV2,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import { v7 as uuidV7 } from 'uuid';
-import { WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS } from '@/platform/database/schema';
+import { WORKSHOP_VALIDATION_CLAIM_LEASE_SECONDS } from '@daoyuan/database/workshop/schema';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 

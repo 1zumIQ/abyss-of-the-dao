@@ -9,12 +9,9 @@ import {
 import {
   workshopPublisherProfiles,
   workshopRoleGrants,
-} from '@/platform/database/schema/profiles';
-import {
-  withWorkshopDb,
-  type WorkshopDatabaseExecutor,
-  type WorkshopDatabaseTransaction,
-} from '@/platform/database/server';
+} from '@daoyuan/database/workshop/schema';
+import { withWorkshopDb } from '@/platform/database';
+import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import {
   authIdentitySnapshotSchema,

@@ -1,18 +1,15 @@
-import type {
-  WorkshopDatabase,
-  WorkshopDatabaseExecutor,
-} from '@/platform/database/server';
-import * as workshopSchema from '@/platform/database/schema';
+import type { WorkshopDatabase, WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
+import * as workshopSchema from '@daoyuan/database/workshop/schema';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import {
   workshopPackages,
   workshopProfileUsage,
   workshopPublisherProfiles,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
-} from '#test/pglite-database';
+} from '@daoyuan/database/testing/workshop/pglite';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/pglite';

@@ -24,7 +24,7 @@ import {
   workshopPublisherProfiles,
   workshopReleasePublicationObjectLineage,
   workshopSubmissionLineage,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 
 import {
   publicationCanonicalIdentity,

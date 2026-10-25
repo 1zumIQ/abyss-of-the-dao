@@ -7,13 +7,13 @@ import {
   workshopSourceImageMediaTypeSchema,
 } from '@daoyuan/domain/assets';
 import { scheduleAssetGcCleanup } from '@/modules/cleanup/server/outbox';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopImageNormalizationPermits,
   workshopImageUploadIntents,
   workshopPrivateImageObjects,
   workshopProfileUsage,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import {

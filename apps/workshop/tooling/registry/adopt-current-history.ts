@@ -16,12 +16,10 @@ import {
   createHistoryAdoptionService,
   WorkshopRegistryHistoryAdoptionError,
 } from '@/modules/registry/server/history-adoption';
-import {
-  withWorkshopDb,
-} from '@/platform/database/server';
+import { withWorkshopDb } from '@/platform/database';
 import {
   readWorkshopMigrationPlan,
-} from '../database/migration-contract';
+} from '@daoyuan/database/tooling/workshop/migration-contract';
 import {
   createHistoryAdoptionSource,
 } from './history-adoption-source';

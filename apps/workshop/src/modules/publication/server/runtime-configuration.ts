@@ -13,10 +13,8 @@ import {
 import {
   resolveWorkshopBlobProviderConfig,
 } from '#workshop/provider/blob-config';
-import {
-  resolveWorkshopRuntimeDatabaseConfig,
-  type WorkshopRuntimeDatabaseConfig,
-} from '@/platform/database/server/runtime-config';
+import { resolveWorkshopRuntimeDatabaseConfig } from '@/platform/database';
+import type { WorkshopRuntimeDatabaseConfig } from '@daoyuan/database/workshop/contract';
 
 import {
   resolveWorkshopPublicationRuntimeConfiguration,

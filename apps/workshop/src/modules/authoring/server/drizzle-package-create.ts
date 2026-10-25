@@ -5,19 +5,19 @@ import {
   hasWorkshopPackageMutationCapability,
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
 } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopAuthoringDrafts,
   workshopPackageCreationIntents,
   workshopPackageVersionWorkflows,
-} from '@/platform/database/schema/authoring';
-import { workshopPackageEntryIdentities, workshopPackages } from '@/platform/database/schema/packages';
+} from '@daoyuan/database/workshop/schema';
+import { workshopPackageEntryIdentities, workshopPackages } from '@daoyuan/database/workshop/schema';
 import {
   workshopProfileUsage,
-} from '@/platform/database/schema/profiles';
+} from '@daoyuan/database/workshop/schema';
 import {
   workshopUnpublishedQuotaAllocations,
-} from '@/platform/database/schema/quota';
+} from '@daoyuan/database/workshop/schema';
 import { eq } from 'drizzle-orm';
 
 import type {

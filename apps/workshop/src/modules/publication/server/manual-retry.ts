@@ -14,7 +14,7 @@ import {
   releasePublicationIdSchema,
   workshopPublicationRetryReceiptSchemaV1,
 } from '@daoyuan/publication/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
 
 import {

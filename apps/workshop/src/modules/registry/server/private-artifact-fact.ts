@@ -8,8 +8,8 @@ import {
   workshopPackageReleases,
   workshopPackages,
   workshopReleasePublicationObjects,
-} from '@/platform/database/schema';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
+} from '@daoyuan/database/workshop/schema';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { dymodKeyIdSchema, packageVersionSchema } from '@daoyuan/domain/mod-content';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,

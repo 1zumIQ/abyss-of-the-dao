@@ -17,28 +17,28 @@ import {
   postgres17RelationNotNullConstraintSql,
   readPostgres17ServerVersion,
   readPostgres17WorkshopCatalog,
-} from './migration-plumbing';
+} from '@daoyuan/database/tooling/workshop/migration-plumbing';
 import {
   compareWorkshopCatalogManifests,
   createWorkshopCatalogManifest,
   normalizeWorkshopCatalogRuntimeOwnership,
   summarizeWorkshopCatalog,
   workshopFunctionSearchPathConfiguration,
-} from '../testing/database-catalog';
+} from '@daoyuan/database/tooling/workshop/database-catalog';
 import {
   workshopDatabaseCatalogManifestSha256,
   workshopDatabaseRuntimeCatalogManifestSha256,
-} from './deployment-compatibility';
+} from '@daoyuan/database/tooling/workshop/deployment-compatibility';
 import {
   assertCatalogReaderProvenance,
   assertCatalogRuntimeProvenance,
   readCatalogRuntimeProvenance,
   type CatalogRuntimeProvenance,
-} from '../testing/catalog-runtime-provenance';
+} from '@daoyuan/database/tooling/workshop/catalog-runtime-provenance';
 import {
   readWorkshopConsolidationReference,
   type WorkshopConsolidationReference,
-} from '../testing/database-consolidation-reference';
+} from '@daoyuan/database/tooling/workshop/database-consolidation-reference';
 import {
   createPostgres17Database as createDatabase,
   executePostgres17Sql as executeSql,
@@ -47,11 +47,11 @@ import {
   runLocalProcess as runProcess,
   startLocalPostgres17,
   stopLocalPostgres17,
-} from './local-postgres17';
-import { workshopMigrationTimeouts } from './safe-migration-runner';
+} from '@daoyuan/database/tooling/workshop/local-postgres17';
+import { workshopMigrationTimeouts } from '@daoyuan/database/tooling/workshop/safe-migration-runner';
 import {
   freezeWorkshopMigrationLineage,
-} from './current-lineage-verifier';
+} from '@daoyuan/database/tooling/workshop/current-lineage-verifier';
 import {
   workshopRebaselineDatabaseResetSql,
   workshopRebaselineRejectMutationFunctionSql,

@@ -7,13 +7,9 @@ import {
 import {
   workshopPublicationWorkflowStatus,
 } from '#workshop/provider/publication-workflow-status';
-import {
-  resolveWorkshopRuntimeDatabaseConfig,
-} from '@/platform/database/server/runtime-config';
-import {
-  withWorkshopDb,
-  type WorkshopDatabaseTransaction,
-} from '@/platform/database/server/client';
+import { resolveWorkshopRuntimeDatabaseConfig } from '@/platform/database';
+import { withWorkshopDb } from '@/platform/database';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {
   createWorkshopPublicationCleanupService,

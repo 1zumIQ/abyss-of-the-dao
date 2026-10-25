@@ -13,7 +13,7 @@ import {
   hasWorkshopPackageMutationCapability,
   type WorkshopActor,
 } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 import {
   workshopAuthoringDrafts,
@@ -23,7 +23,7 @@ import {
   workshopPackages,
   workshopPrivateImageObjects,
   workshopProfileUsage,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import {
   and,
   asc,

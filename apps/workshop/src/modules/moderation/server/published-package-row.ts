@@ -4,7 +4,7 @@ import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   workshopPackages,
   workshopPublisherProfiles,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import { eq } from 'drizzle-orm';
 
 export type WorkshopPackageModerationRow = Readonly<{

@@ -9,14 +9,10 @@ import {
 import {
   workshopProfileUsage,
   workshopPublisherProfiles,
-} from '@/platform/database/schema';
-import {
-  findPostgresError,
-  withWorkshopDb,
-  type WorkshopDatabase,
-  type WorkshopDatabaseExecutor,
-  type WorkshopDatabaseTransaction,
-} from '@/platform/database/server';
+} from '@daoyuan/database/workshop/schema';
+import { findPostgresError } from '@daoyuan/database/workshop/server';
+import { withWorkshopDb } from '@/platform/database';
+import type { WorkshopDatabase, WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { runFailurePhase, runFailurePhaseSync, transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { and, eq, lte, or } from 'drizzle-orm';
 
@@ -41,7 +37,7 @@ import type {
 } from './profile-persistence';
 import { runProfileTransaction } from './profile-transaction';
 
-export type { WorkshopDatabaseTransaction } from '@/platform/database/server';
+export type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 const PROFILE_DISCORD_SUBJECT_KEY_CONSTRAINT =
   'workshop_publisher_profiles_discord_subject_key_unique';

@@ -29,7 +29,7 @@ describe('change surface classification', () => {
   it.each([
     ['apps/workshop/src/modules/shell/ui/RouteError.tsx', 'production', 'workshop.shell.ui'],
     ['apps/wiki/src/app/composition/WikiRouteError.tsx', 'production', 'apps/wiki/src/app'],
-    ['apps/workshop/drizzle/20260813170247_baseline.sql', 'production', 'apps/workshop'],
+    ['packages/database/migrations/workshop/20260813170247_baseline.sql', 'production', 'packages/database'],
     ['apps/workshop/src/app/global-error.test.tsx', 'test', undefined],
     ['packages/config/testing/vitest-setup.ts', 'test', undefined],
     ['apps/wiki/tooling/browser-fixtures/error-pages/route-failure-stub.ts', 'fixture', undefined],

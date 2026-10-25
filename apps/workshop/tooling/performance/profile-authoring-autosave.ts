@@ -30,7 +30,7 @@ import {
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
-import { createWorkshopPGliteTestDatabase } from '../database/local-pglite';
+import { createWorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 
 const profileId = '01890d57-02d8-7cc1-98a1-123456789abc';
 const packageRecordId = '01890d57-02d8-7cc1-98a1-123456789abd';

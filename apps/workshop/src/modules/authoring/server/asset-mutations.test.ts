@@ -11,7 +11,7 @@ import {
   type WorkshopActor,
 } from '@/modules/identity/domain';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {
   deleteWorkshopDraftAsset,

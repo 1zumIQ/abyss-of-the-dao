@@ -461,6 +461,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/validation/',
       'apps/workshop/src/platform/blob/server/r2-blob-adapter.ts',
       'apps/workshop/src/platform/database/',
+      'packages/database/',
       'apps/workshop/src/platform/providers/cloudflare/blob.ts',
       // Former Workshop validation and content-server code now owned by Domain and Rules.
       'packages/domain/src/resource-references/',

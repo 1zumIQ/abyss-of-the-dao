@@ -13,10 +13,8 @@ import {
   readOldestOverduePublicationCleanupIssue,
   readOldestOverdueUploadCleanupIssue,
 } from '@/modules/administration/server/cleanup/drizzle-persistence';
-import {
-  withWorkshopDb,
-  type WorkshopDatabaseTransaction,
-} from '@/platform/database/server/client';
+import { withWorkshopDb } from '@/platform/database';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 

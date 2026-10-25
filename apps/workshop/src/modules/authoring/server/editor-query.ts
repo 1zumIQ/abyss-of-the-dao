@@ -40,12 +40,12 @@ import {
 import {
   workshopAuthoringDrafts,
   workshopPackageVersionWorkflows,
-} from '@/platform/database/schema/authoring';
-import { workshopReleasePublications } from '@/platform/database/schema/publication';
-import { workshopSubmissionLineage } from '@/platform/database/schema/projections';
-import { workshopReviewDecisions } from '@/platform/database/schema/review';
-import { workshopValidationSnapshots } from '@/platform/database/schema/validation';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+} from '@daoyuan/database/workshop/schema';
+import { workshopReleasePublications } from '@daoyuan/database/workshop/schema';
+import { workshopSubmissionLineage } from '@daoyuan/database/workshop/schema';
+import { workshopReviewDecisions } from '@daoyuan/database/workshop/schema';
+import { workshopValidationSnapshots } from '@daoyuan/database/workshop/schema';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { and, eq, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 

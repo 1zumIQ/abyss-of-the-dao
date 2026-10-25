@@ -19,11 +19,8 @@ import {
   workshopRegistryPublicationRequests,
   workshopRegistrySnapshots,
   workshopReleasePublications,
-} from '@/platform/database/schema';
-import type {
-  WorkshopDatabaseExecutor,
-  WorkshopDatabaseTransaction,
-} from '@/platform/database/server';
+} from '@daoyuan/database/workshop/schema';
+import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain/snapshot-publication';
 

@@ -50,7 +50,7 @@ import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
-} from '#test/pglite-database';
+} from '@daoyuan/database/testing/workshop/pglite';
 
 import { encodeAuthoringDraftForStorage } from '@/modules/content/server';
 import { encodeAuthoringDraftSliceForStorage } from '@/modules/content/server/draft-slice-storage';

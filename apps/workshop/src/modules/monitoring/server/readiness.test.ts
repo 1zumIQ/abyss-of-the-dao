@@ -125,7 +125,7 @@ vi.mock('#workshop/provider/blob', () => ({
   resolveWorkshopBlobProviderConfig: dependencies.resolveBlobConfig,
 }));
 
-vi.mock('@/platform/database/server', () => ({
+vi.mock('@/platform/database', () => ({
   withWorkshopDb: dependencies.withWorkshopDb,
 }));
 

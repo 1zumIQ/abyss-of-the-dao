@@ -4,10 +4,7 @@ import { eq } from 'drizzle-orm';
 import { WorkshopCleanupAdministrationError } from '@/modules/administration/domain';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import { publicationFailureCodec } from '@daoyuan/publication/domain';
-import type {
-  WorkshopDatabase,
-  WorkshopDatabaseTransaction,
-} from '@/platform/database/server';
+import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopBlobCleanupBatches,
   workshopBlobCleanupItems,
@@ -17,12 +14,12 @@ import {
   workshopPrivateImageObjects,
   workshopProfileUsage,
   workshopPublisherProfiles,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
-} from '#test/pglite-database';
+} from '@daoyuan/database/testing/workshop/pglite';
 
 import { createDrizzleCleanupAdministrationPersistence } from './drizzle-persistence';
 

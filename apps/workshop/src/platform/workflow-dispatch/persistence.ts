@@ -28,15 +28,13 @@ import {
   canonicalJsonIdentity,
   canonicalJsonSha256,
 } from '@/platform/canonical-hash';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
+  WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
   workshopPublicationAttempts,
   workshopValidationRuns,
   workshopValidationSnapshots,
-} from '@/platform/database/schema';
-import {
-  WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
-} from '@/platform/workflow-dispatch/policy';
+} from '@daoyuan/database/workshop/schema';
 
 import {
   workshopWorkflowDispatchFailureCodec,

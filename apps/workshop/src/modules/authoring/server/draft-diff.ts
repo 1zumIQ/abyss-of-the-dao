@@ -19,7 +19,7 @@ import {
 } from '@/modules/content-diff/server';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import { createDrizzleWorkshopContentDiffBaselinePort } from '@/modules/content-diff/server/drizzle-baseline';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {
   canReadCurrentDraft,

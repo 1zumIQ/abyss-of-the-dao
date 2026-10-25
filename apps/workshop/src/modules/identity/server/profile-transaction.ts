@@ -1,10 +1,7 @@
 import 'server-only';
 
-import type {
-  WorkshopDatabase,
-  WorkshopDatabaseTransaction,
-} from '@/platform/database/server';
-import { runWorkshopTransaction } from '@/platform/database/server/transaction';
+import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { runWorkshopTransaction } from '@daoyuan/database/workshop/server';
 
 export function runProfileTransaction<Result>(
   database: WorkshopDatabase,

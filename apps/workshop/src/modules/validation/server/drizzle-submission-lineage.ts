@@ -2,12 +2,12 @@ import 'server-only';
 
 import { eq, getTableColumns } from 'drizzle-orm';
 
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopSubmissions,
   workshopValidationRuns,
   workshopValidationSnapshots,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 
 const submissionLineageSelection = {
   ...getTableColumns(workshopSubmissions),
