@@ -4,7 +4,7 @@ import { privateStoreIdentityForEnvironment } from '@daoyuan/publication/domain'
 import {
   decodePersistedPublicationBuildPlan,
   publicationCanonicalHash,
-} from '@/modules/publication/server/canonical';
+} from '@daoyuan/publication/server/canonical';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopBlobCleanupBatches,

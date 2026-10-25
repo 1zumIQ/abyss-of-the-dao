@@ -33,7 +33,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/applause`, `packages/sharing`, `packages/publishing` | Applause, share links and OG images, and Markdown/agent publishing; Wiki composes them |
 | `packages/redis` | Redis REST configuration, Upstash clients, command contracts, Lua rendering and deadlines |
 | `packages/previewer` | Workshop local configuration preview: models, Worker runtime, graph UI and the Rust/WASM resolver |
-| `packages/publication` | Release publication lifecycle models: attempts, build plans, execution state, object ledger, cleanup and visible state; execution remains an unfinished migration |
+| `packages/publication` | Workshop release publication lifecycle: models, publication repositories, fenced artifact and asset execution, manual retry, recovery, cleanup and Workflow steps; Workshop binds the signing keys, Blob and image verification |
 | `packages/editor` | Content editor draft change model, authoring command contracts, local entry checks and reusable editor components |
 | `packages/ui`, `packages/config` | Shared design tokens, UI primitives and engineering configuration; see the [design system](./docs/architecture/design-system.md) |
 | `packages/i18n` | Shared English/Chinese locale and message primitives |

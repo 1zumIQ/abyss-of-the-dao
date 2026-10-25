@@ -1,14 +1,14 @@
 import 'server-only';
 
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
-import type { WorkshopDymodSigningConfiguration } from '@/platform/dymod-keys/signing-config';
+import type { WorkshopDymodSigningConfiguration } from '@daoyuan/domain/dymod/signing';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type {
   WorkshopRegistryPublicationWorkflowStepService,
 } from '@daoyuan/publication/domain';
 import type {
   WorkshopPublicationPersistence,
-} from '@/modules/publication/server/persistence';
+} from '@daoyuan/publication/server/persistence';
 import {
   createWorkshopBlobPlatform,
   createWorkshopRegistryCurrentPointerStore,

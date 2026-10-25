@@ -10,7 +10,7 @@ import { instrumentWorkflowWithSentry } from '@sentry/cloudflare';
 
 import {
   runReleasePublicationWorkflow,
-} from '@/modules/publication/workflow/orchestration';
+} from '@daoyuan/publication/workflow/orchestration';
 import {
   publicationWorkflowInputCodec,
   publicationWorkflowPublishRegistryStepOutputCodec,

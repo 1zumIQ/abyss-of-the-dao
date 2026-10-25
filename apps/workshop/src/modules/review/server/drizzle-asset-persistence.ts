@@ -7,7 +7,7 @@ import {
 } from '@daoyuan/domain/assets';
 import {
   readVerifiedPackageReleaseAssetIdentity,
-} from '@/modules/publication/server/release-asset-identity';
+} from '@daoyuan/publication/server/release-asset-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPrivateImageObjects,

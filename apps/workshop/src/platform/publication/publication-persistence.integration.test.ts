@@ -26,7 +26,7 @@ import {
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
-import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
+import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import {
   PUBLICATION_BUILD_PROFILE_V1,
   publicationAttemptLeaseExpiredFailureV1,
@@ -93,27 +93,32 @@ import { deleteWorkshopUnpublishedPackage } from '@/modules/authoring/server/pac
 import { createWorkshopWorkflowDispatchService, type WorkshopWorkflowDispatchService, type WorkshopWorkflowDispatchWork } from '@daoyuan/workflow-dispatch/server';
 import { createDrizzleWorkshopWorkflowDispatchPersistence } from '@/platform/workflow-dispatch/persistence';
 
-import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
-import { createDrizzleWorkshopPublicationCleanupPersistence } from './drizzle-cleanup-persistence';
-import { PUBLICATION_CLEANUP_INCOMPLETE_FAILURE } from './cleanup-service';
-import { decodePersistedPublicationBuild, publicationCanonicalIdentity } from './canonical';
-import type { SealPublicationBuildRecord } from './persistence';
+import {
+  classifyPublicationFailure,
+  createDrizzleWorkshopPublicationCleanupPersistence,
+  createDrizzleWorkshopPublicationPersistence,
+  createWorkshopPublicationStepService,
+  decodePersistedPublicationBuild,
+  projectPackageRelease,
+  PUBLICATION_CLEANUP_INCOMPLETE_FAILURE,
+  publicationCanonicalIdentity,
+  type SealPublicationBuildRecord,
+  verifyNormalizedPublicationImage,
+} from '@daoyuan/publication/server';
 import {
   projectWorkshopPublicationError,
   unwrapPublicationPersistenceResult,
-} from './publication-error';
-import { projectPackageRelease } from './release-projector';
-import { readPublicationStatus as readAdministrationStatus } from './administration-runtime';
+} from '@daoyuan/publication/server/publication-error';
+import { createPublicationAdministrationReads } from '@daoyuan/publication/server/administration-read';
 import {
   registerWorkshopPublicationManualRetry,
   retryWorkshopPublication,
-} from './manual-retry';
+} from '@daoyuan/publication/server/manual-retry';
 import {
   claimExpiredPublicationWorkflow,
   readExpiredPublicationWorkflowHead,
-} from './expired-workflow-recovery';
-import { createWorkshopPublicationStepService } from './service';
-import { classifyPublicationFailure } from './errors';
+} from '@daoyuan/publication/server/expired-workflow-recovery';
+import { startCommittedPublicationWorkflow } from '@/platform/publication/workflow-start';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import * as databaseSchema from '@daoyuan/database/workshop/schema';
 
@@ -663,9 +668,6 @@ let testDatabase: WorkshopPGliteTestDatabase;
 const dispatchRuntime = vi.hoisted(() => ({
   current: undefined as WorkshopWorkflowDispatchService | undefined,
 }));
-// Node tests verify frozen bytes with the Sharp reference verifier; Workers
-// verify them through the Images binding.
-vi.mock('#workshop/provider/publication-image-verifier', () => import('./image-verifier'));
 vi.mock('@/platform/workflow-dispatch/runtime', () => ({
   getWorkshopWorkflowDispatchService: () => {
     if (!dispatchRuntime.current) throw new Error('Workflow dispatch is not configured');
@@ -1165,6 +1167,9 @@ function createStepService(
       onCryptoResolve?.();
       return { manifestSigner, signatureVerifier };
     } },
+    // Node tests verify frozen bytes with the Sharp reference verifier;
+    // Workers verify them through the Images binding.
+    verifyImage: verifyNormalizedPublicationImage,
     generateId: () => {
       const id = generatedIds.shift();
       if (!id) throw new Error('Publication integration ID sequence exhausted');
@@ -2453,10 +2458,9 @@ describe('Drizzle Workshop publication runtime', () => {
   });
 
   it('reads coherent publication state through pending, running and succeeded transitions', async () => {
-    const readStatusSnapshot = (releasePublicationId: string) => readAdministrationStatus(
-      releasePublicationId,
-      { environment: {}, execute: testDatabase.execute },
-    );
+    const readStatusSnapshot = (releasePublicationId: string) => createPublicationAdministrationReads(
+      testDatabase.execute,
+    ).readPublicationStatus(releasePublicationId, { environment: {} });
     const service = createStepService();
     expect(await readStatusSnapshot(ids.publication)).toMatchObject({
       status: 'pending', attempts: [{ status: 'pending' }],
@@ -2698,10 +2702,9 @@ describe('Drizzle Workshop publication runtime', () => {
       ok: false, code: 'data_integrity', cause: expect.any(TypeError),
     });
 
-    const error = await readAdministrationStatus(
-      ids.publication,
-      { environment: {}, execute: testDatabase.execute },
-    ).catch((cause: unknown) => cause);
+    const error = await createPublicationAdministrationReads(
+      testDatabase.execute,
+    ).readPublicationStatus(ids.publication, { environment: {} }).catch((cause: unknown) => cause);
     expect(error).toMatchObject({ cause: expect.any(TypeError) });
     expect(projectWorkshopPublicationError(error)).toEqual({
       kind: 'WorkshopPublicationError', code: 'PUBLICATION_INPUT_INVALID',
@@ -4943,6 +4946,7 @@ describe('Workshop publication manual retry', () => {
       ),
       { releasePublicationId: ids.publication, clientRequestId: ids.retryAttempt },
       {},
+      startCommittedPublicationWorkflow,
     );
   }
 

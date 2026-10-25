@@ -6,7 +6,8 @@ import {
 } from '@daoyuan/workshop-observability/failure';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
-import { readDymodPublicKeyRegistryDocument, WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES } from '@/platform/dymod-keys';
+import { readDymodPublicKeyRegistryDocument } from '@/platform/dymod-keys/public-key-registry';
+import { WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES } from '@/platform/dymod-keys/signing-config';
 import { MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES } from '@daoyuan/workshop-client/server/browser-json';
 
 import { createWorkshopDymodKeyRegistryHttpHandlers } from './handlers';

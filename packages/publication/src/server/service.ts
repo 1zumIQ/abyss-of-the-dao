@@ -6,6 +6,7 @@ import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier, t
 import { DymodArchiveVerificationContextSchemaVersion, readDymodArchive, type DymodArchiveVerificationContextV1, type DymodManifestSignatureVerifier } from '@daoyuan/rules/dymod-archive';
 import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { workshopPublicDownloadUrl } from '@daoyuan/domain/assets/object-url';
+import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 import {
   PUBLICATION_ASSET_CONTENT_TYPE,
   publicationBuildCodec,
@@ -38,9 +39,7 @@ import {
   type ClassifiedPublicationFailure,
   type PublicationExecutionPhase,
 } from './errors';
-import {
-  verifyNormalizedPublicationImage,
-} from '#workshop/provider/publication-image-verifier';
+import type { PublicationImageVerificationSite } from './image-verifier-error';
 import {
   putImmutablePrivatePublicationObject,
   putImmutablePublicationObject,
@@ -79,11 +78,19 @@ type PublicationCryptoPort = Readonly<{
   resolve(buildPlan: FrozenPublicationPlan): PublicationCryptoMaterial;
 }>;
 
+/** Verifies normalized image bytes against their frozen metadata; the platform binds it. */
+export type PublicationImageVerifier = (
+  bytes: Uint8Array,
+  expected: NormalizedPrivateImageMetadataV1,
+  site: PublicationImageVerificationSite,
+) => Promise<void>;
+
 type CreateWorkshopPublicationStepServiceOptions<Transaction> = Readonly<{
   persistence: WorkshopPublicationPersistence<Transaction>;
   runTransaction: WorkshopPublicationTransactionRunner<Transaction>;
   blobPlatform: WorkshopBlobPlatformPort;
   crypto: PublicationCryptoPort;
+  verifyImage: PublicationImageVerifier;
   generateId?: PublicationIdGenerator;
   now?: () => string;
 }>;
@@ -146,6 +153,7 @@ export function createWorkshopPublicationStepService<Transaction>(
     runTransaction,
     blobPlatform,
     crypto,
+    verifyImage,
     generateId = uuidV7,
     now = () => new Date().toISOString(),
   } = options;
@@ -215,7 +223,7 @@ export function createWorkshopPublicationStepService<Transaction>(
       byteLength: task.source.metadata.byteLength,
       contentType: task.source.metadata.mimeType,
     });
-    await verifyNormalizedPublicationImage(source.bytes, task.source.metadata, 'source');
+    await verifyImage(source.bytes, task.source.metadata, 'source');
     await renewFence(fence);
 
     const url = publicationObjectUrl(task.ledger.publicOrigin, task.ledger.pathname);
@@ -242,7 +250,7 @@ export function createWorkshopPublicationStepService<Transaction>(
       },
       body: source.bytes,
       cacheControlMaxAge: PUBLICATION_CACHE_CONTROL_MAX_AGE,
-      validate: (readback) => verifyNormalizedPublicationImage(
+      validate: (readback) => verifyImage(
         readback,
         publicationAssetImageMetadata(task.ledger.object),
         'readback',

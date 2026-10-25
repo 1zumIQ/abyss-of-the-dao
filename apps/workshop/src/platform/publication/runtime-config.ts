@@ -7,9 +7,7 @@ import {
 import {
   WORKSHOP_RUNTIME_ENVIRONMENT_VARIABLE,
   requireWorkshopDeploymentEnvironment,
-} from '#workshop/provider/runtime-environment';
-import type {
-  WorkshopRuntimeEnvironmentVariable,
+  type WorkshopRuntimeEnvironmentVariable,
 } from '@daoyuan/schema/workshop-runtime-environment';
 
 const WORKSHOP_PUBLICATION_RUNTIME_ENVIRONMENT_VARIABLES = Object.freeze({

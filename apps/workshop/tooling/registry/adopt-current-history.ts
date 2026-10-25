@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { readDymodTrustedPublicKeyRegistry } from '@/platform/dymod-keys/signing-config';
 import {
   resolveWorkshopPublicationRuntimeConfiguration,
-} from '@/modules/publication/server/runtime-config';
+} from '@/platform/publication/runtime-config';
 import {
   createDrizzleHistoryAdoptionPersistence,
 } from '@/modules/registry/server/drizzle-history-adoption';

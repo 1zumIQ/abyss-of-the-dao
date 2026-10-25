@@ -20,9 +20,10 @@ import {
 import {
   retryWorkshopPublication,
   workshopPublicationRetryRequestSchema,
-} from '@/modules/publication/server/manual-retry';
+} from '@daoyuan/publication/server/manual-retry';
+import { startCommittedPublicationWorkflow } from '@/platform/publication/workflow-start';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
+import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
@@ -66,6 +67,7 @@ export async function workshopPublicationRetryHttpHandler(
       request,
       command,
       process.env,
+      startCommittedPublicationWorkflow,
     );
     try {
       return workshopBrowserJsonResponse(workshopPublicationRetryResponseSchemaV1, {

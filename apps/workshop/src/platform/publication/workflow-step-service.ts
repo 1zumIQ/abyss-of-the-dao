@@ -2,7 +2,7 @@ import 'server-only';
 
 export {
   getWorkshopPublicationWorkflowStepService,
-} from '@/modules/publication/server/runtime';
+} from '@/platform/publication/runtime';
 export {
   getWorkshopRegistryPublicationWorkflowStepService,
-} from '@/modules/publication/server/registry-publication-runtime';
+} from '@/platform/publication/registry-publication-runtime';

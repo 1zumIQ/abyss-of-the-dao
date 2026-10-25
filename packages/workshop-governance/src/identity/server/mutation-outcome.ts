@@ -1,3 +1,5 @@
+import 'server-only';
+
 /**
  * Marks a command whose durable mutation committed before a later operation
  * failed. Callers must preserve the command identity until they can reconcile

@@ -17,7 +17,7 @@ import {
   type PublicationImageProviderPhase,
   type PublicationImageProviderReason,
   type PublicationImageVerificationSite,
-} from '@/modules/publication/server/image-verifier-error';
+} from '@daoyuan/publication/server/image-verifier-error';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {

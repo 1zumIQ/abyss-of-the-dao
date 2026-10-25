@@ -18,10 +18,6 @@ import type {
 } from './persistence';
 import { createWorkshopPublicationStepService } from './service';
 
-vi.mock('#workshop/provider/publication-image-verifier', () => ({
-  verifyNormalizedPublicationImage: vi.fn(async () => undefined),
-}));
-
 const transaction = Object.freeze({ kind: 'publication-assets-test' });
 const releasePublicationId = '019b1022-8a8e-7a86-96e8-3d458ac37101';
 const attemptId = '019b1022-8a8e-7a86-96e8-3d458ac37102';
@@ -256,6 +252,7 @@ describe('publication asset work', () => {
       runTransaction: async (operation) => operation(transaction),
       blobPlatform: blobs.platform,
       crypto: { resolve: () => { throw new Error('Unexpected crypto'); } },
+      verifyImage: async () => undefined,
     });
 
     await expect(service.publishAsset(fence, objectId)).resolves.toEqual({

@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   createWorkshopPublicationRecoveryService,
-} from '@/modules/publication/server/expired-workflow-recovery';
+} from '@daoyuan/publication/server/expired-workflow-recovery';
 import {
   createWorkshopValidationRecoveryService,
 } from '@daoyuan/validation/server/recovery';
@@ -13,6 +13,7 @@ import {
   cloudflareWorkflowInstanceId,
   isCloudflareValidationWorkflowInstanceOf,
 } from './workflow-instance-id';
+import { withWorkshopDb } from '@/platform/database';
 import { workshopValidationBindings } from '@/platform/validation/bindings';
 
 type DeployedEnvironment = 'preview' | 'production';
@@ -53,7 +54,7 @@ async function recoverPublication(
   environment: DeployedEnvironment,
   binding: Workflow,
 ): Promise<void> {
-  const recovery = createWorkshopPublicationRecoveryService(environment);
+  const recovery = createWorkshopPublicationRecoveryService(environment, withWorkshopDb);
   const head = await recovery.readExpiredHead();
   if (head === null) return;
   if (head.kind === 'inconsistent') {

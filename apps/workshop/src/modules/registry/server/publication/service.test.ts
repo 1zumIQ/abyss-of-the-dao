@@ -5,7 +5,7 @@ import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { DymodSigningKey, DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
-import type { DymodSigningKeyring } from '@/platform/dymod-keys';
+import type { DymodSigningKeyring } from '@daoyuan/domain/dymod/signing';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
@@ -24,10 +24,10 @@ import {
 import type {
   PublicationFinalizationRead,
   WorkshopPublicationPersistence,
-} from '@/modules/publication/server';
+} from '@daoyuan/publication/server';
 import {
   workshopRegistryPublicationBusinessPort,
-} from '@/modules/publication/server';
+} from '@daoyuan/publication/server';
 import {
   submissionContentCodec,
 } from '@daoyuan/domain/submission/content';

@@ -4,7 +4,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   decodePersistedPublicationBuildPlan,
-} from '@/modules/publication/server/canonical';
+} from '@daoyuan/publication/server/canonical';
 import {
   reviewDecisionDetailsCodec,
   reviewDecisionReadModelSchemaV1,

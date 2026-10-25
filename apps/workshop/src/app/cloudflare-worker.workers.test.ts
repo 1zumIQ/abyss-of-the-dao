@@ -29,7 +29,7 @@ vi.mock('@/app/workshop/api/internal/maintenance/_lib/scheduled-maintenance', ()
   runWorkshopScheduledMaintenance: mocks.scheduledMaintenance,
 }));
 
-vi.mock('@/modules/publication/server/registry-publication-runtime', () => ({
+vi.mock('@/platform/publication/registry-publication-runtime', () => ({
   getWorkshopPublicationRegistryRuntime: () => ({
     metadataQueueDrainer: { drainNextMetadataRequest: mocks.drainRegistryMetadata },
     maintenanceService: {
