@@ -3,7 +3,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { HelpHint } from './HelpHint';
+import { HelpHint } from './help-hint';
 
 const HELP_TEXT = 'Use a three-part version number without a prefix.';
 

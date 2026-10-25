@@ -10,9 +10,9 @@ import useSWR from 'swr';
 
 import type { WorkshopAuthoringEditorRelationsV1 } from '@/modules/authoring/domain/editor-read-model';
 import { workshopDataKeys, WorkshopDataError } from '@/modules/client-data';
-import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
+import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
-import { Notice } from '@/modules/shell/ui/Notice';
+import { Notice } from '@daoyuan/ui/notice';
 
 import { getRelationsSection } from '../../api/relations';
 import { draftEditorPath } from '../../routes';

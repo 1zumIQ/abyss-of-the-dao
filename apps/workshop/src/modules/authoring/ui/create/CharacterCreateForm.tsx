@@ -7,7 +7,7 @@ import { Button } from '@daoyuan/ui/button';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@daoyuan/ui/field';
 import { FeedbackHint, InputFeedback } from '@daoyuan/ui/feedback';
 import { InputGroupInput } from '@daoyuan/ui/input-group';
-import { HelpHint } from '@/modules/shell/ui/HelpHint';
+import { HelpHint } from '@daoyuan/ui/help-hint';
 import { useState, type FormEvent } from 'react';
 
 import { QUICK_CHARACTER_NAME_MAX_LENGTH, quickCharacterNameSchema, quickCharacterTitle } from '@/modules/authoring/domain/quick-character-contracts';

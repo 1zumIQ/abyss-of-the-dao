@@ -26,8 +26,8 @@ import {
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
 } from '@daoyuan/domain/mod-content';
-import { HelpHint } from '@/modules/shell/ui/HelpHint';
-import { SectionHead } from '@/modules/shell/ui/SectionHead';
+import { HelpHint } from '@daoyuan/ui/help-hint';
+import { SectionHead } from '@daoyuan/ui/section-head';
 
 import { getBasicSection, saveBasicSection } from '../../api/basic';
 import { presentDraftSaveMessage } from '../../failures';

@@ -4,7 +4,7 @@ import { messages } from '@/modules/review/ui/client/messages';
 
 
 import { Button } from '@daoyuan/ui/button';
-import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { RotateCcw } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
@@ -28,7 +28,7 @@ import {
 } from '@/modules/shell/ui/HighRiskConfirmDialog';
 import {
   RefreshActionButton,
-} from '@/modules/shell/ui/RefreshActionButton';
+} from '@daoyuan/ui/refresh-action-button';
 import { publicationRetryConfirmationPolicy } from './high-risk-policy';
 import { useReviewCommand } from './use-review-command';
 

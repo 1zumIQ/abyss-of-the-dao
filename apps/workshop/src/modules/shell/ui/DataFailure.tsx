@@ -15,7 +15,7 @@ import {
 } from '@/modules/client-data';
 import { StatePanel } from '@daoyuan/ui/state-panel';
 
-import { RefreshActionButton } from './RefreshActionButton';
+import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 import { LoginAction } from './LoginAction';
 import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
 import { FailureDetails } from './FailureDetails';

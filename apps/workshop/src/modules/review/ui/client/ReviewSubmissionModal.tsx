@@ -37,7 +37,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import { EntryView } from '@/modules/review/ui/display/EntryView';
 import {
   RefreshActionButton,
-} from '@/modules/shell/ui/RefreshActionButton';
+} from '@daoyuan/ui/refresh-action-button';
 
 import '@/modules/registry/ui/workshop-modal.css';
 

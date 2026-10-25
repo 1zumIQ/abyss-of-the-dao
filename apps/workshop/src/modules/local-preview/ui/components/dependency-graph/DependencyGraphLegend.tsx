@@ -3,7 +3,7 @@ import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components
 
 import { cn } from '@daoyuan/ui/cn';
 
-import { HelpHint } from '@/modules/shell/ui/HelpHint';
+import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import disclosureStyles from './dependency-graph-disclosure.module.css';
 import styles from './dependency-graph.module.css';

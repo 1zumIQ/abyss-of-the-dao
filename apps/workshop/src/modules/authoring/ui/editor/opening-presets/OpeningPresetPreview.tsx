@@ -22,7 +22,7 @@ import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directo
 
 import { OPENING_MODE_LABELS, openingModeLabel, openingValueLabel } from '@/modules/content/domain/opening-preset-fields';
 import { OpeningValuePreview } from '@/modules/registry/ui/OpeningPresetValues';
-import { HelpHint } from '@/modules/shell/ui/HelpHint';
+import { HelpHint } from '@daoyuan/ui/help-hint';
 
 const PREVIEW_ISSUE_MESSAGE_KEYS: Partial<Record<OpeningIssueCode, keyof typeof messages.en>> = {
   spiritRootRollRequired: 'openingpresetpreview.spiritRootRollRequired',

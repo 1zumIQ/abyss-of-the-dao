@@ -3,7 +3,7 @@ import { Button } from '@daoyuan/ui/button';
 import { RefreshCw } from 'lucide-react';
 import type { ComponentProps } from 'react';
 
-import { LoadingIcon } from './LoadingIcon';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 
 type RefreshActionButtonProps = Readonly<{
   disabled?: boolean;

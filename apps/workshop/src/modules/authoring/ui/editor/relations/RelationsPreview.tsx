@@ -7,7 +7,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 
 import type { WorkshopDraftResolutionPreviewAttemptV1 } from '@/modules/authoring/domain';
-import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { WorkshopDataError } from '@/modules/client-data';
 
 import { presentWorkshopAuthoringFailure } from '../../api/request';

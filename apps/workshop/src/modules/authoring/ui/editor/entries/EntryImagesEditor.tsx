@@ -17,7 +17,7 @@ import {
   WORKSHOP_IMAGE_NAME_MAX_LENGTH,
   type DraftEntryV1,
 } from '@daoyuan/domain/mod-content';
-import { HelpHint } from '@/modules/shell/ui/HelpHint';
+import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { EntryImagePicker } from './EntryImagePicker';

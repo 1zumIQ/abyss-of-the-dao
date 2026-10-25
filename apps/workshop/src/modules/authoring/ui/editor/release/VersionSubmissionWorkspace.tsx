@@ -10,7 +10,7 @@ import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 import { getWorkshopAuthoringFailureDetails, type WorkshopAuthoringFailureDetails } from '../../failures';
 import { Badge } from '@daoyuan/ui/badge';
 import { severityBadgeVariant, workflowStageBadgeVariant } from '@/modules/shell/static-ui';
-import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Button } from '@daoyuan/ui/button';
 import { Trash2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
@@ -24,8 +24,8 @@ import type {
 import {
   NavigationLink,
 } from '@/modules/shell/ui/NavigationLink';
-import { HelpHint } from '@/modules/shell/ui/HelpHint';
-import { SectionHead } from '@/modules/shell/ui/SectionHead';
+import { HelpHint } from '@daoyuan/ui/help-hint';
+import { SectionHead } from '@daoyuan/ui/section-head';
 import {
   workshopDataInvalidations,
   WorkshopDataError,
