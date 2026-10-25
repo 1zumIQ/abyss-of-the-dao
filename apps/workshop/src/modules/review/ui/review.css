@@ -175,7 +175,6 @@
   display: grid;
   margin: 0;
   padding: 0;
-  gap: var(--space-3);
   list-style: none;
 }
 
@@ -183,10 +182,12 @@
   display: grid;
   min-width: 0;
   gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--panel-soft);
+  padding-block: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.c-review-finding + .c-review-finding {
+  border-block-start: 0.0625rem solid var(--line);
 }
 
 .c-review-finding__head {
@@ -484,7 +485,6 @@
   display: grid;
   margin: 0;
   padding: 0;
-  gap: var(--space-3);
   list-style: none;
 }
 
@@ -492,10 +492,11 @@
   display: grid;
   min-width: 0;
   gap: var(--space-3);
-  padding: var(--space-4);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--panel);
+  padding-block: var(--space-4);
+}
+
+.c-review-feedback + .c-review-feedback {
+  border-block-start: 0.0625rem solid var(--line);
 }
 
 .c-review-feedback__head {
@@ -536,6 +537,22 @@
   display: grid;
   gap: var(--space-3);
   padding: 0 var(--space-3) var(--space-3);
+}
+
+.c-review-details--plain {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.c-review-details--plain > summary {
+  display: list-item;
+  align-content: center;
+  padding-inline: 0;
+}
+
+.c-review-details--plain > .c-review-details__body {
+  padding-inline: 0;
 }
 
 .c-review-details__body fieldset {

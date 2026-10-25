@@ -101,7 +101,7 @@ export function LocalPreviewInspectionDrawer({
           </WorkshopDrawerDescription>
         </WorkshopOverlayHeader>
         <WorkshopOverlayBody>
-          <LocalPreviewDiagnosticOverlay nodes={nodes} overlay={overlay} verdict={verdict} />
+          <LocalPreviewDiagnosticOverlay nodes={nodes} overlay={overlay} variant="inline" verdict={verdict} />
           <LocalPreviewUnifiedDiff diff={diff} />
         </WorkshopOverlayBody>
       </WorkshopBottomDrawerContent>
