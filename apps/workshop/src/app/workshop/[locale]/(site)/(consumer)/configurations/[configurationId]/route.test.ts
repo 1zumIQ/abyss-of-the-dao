@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isWorkshopConfigurationPath } from '@/modules/local-preview/ui/panel/presentation';
+import { isWorkshopConfigurationPath } from '@daoyuan/previewer/workshop/panel/presentation';
 
 describe('Workshop configuration route identity', () => {
   it('recognizes only the current local-preview route', () => {

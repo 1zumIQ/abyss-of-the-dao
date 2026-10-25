@@ -12,21 +12,21 @@ import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
 import {
   LocalPreviewSelectedNodeInspector,
 } from '@daoyuan/previewer/ui/components/LocalPreviewSelectedNodeInspector';
-import { PanelActions } from '@/modules/local-preview/ui/panel/PanelActions';
-import { LocalFilePicker } from '@/modules/local-preview/ui/panel/LocalFilePicker';
-import { GraphSurface } from '@/modules/local-preview/ui/panel/GraphSurface';
-import { TavernSnapshotPicker } from '@/modules/local-preview/ui/panel/TavernSnapshotPicker';
-import { useRepairFeedback } from '@/modules/local-preview/ui/panel/useRepairFeedback';
-import { workshopPreviewHeaderStats } from '@/modules/local-preview/ui/panel/presentation';
+import { PanelActions } from '@daoyuan/previewer/workshop/panel/PanelActions';
+import { LocalFilePicker } from '@daoyuan/previewer/workshop/panel/LocalFilePicker';
+import { GraphSurface } from '@daoyuan/previewer/workshop/panel/GraphSurface';
+import { TavernSnapshotPicker } from '@daoyuan/previewer/workshop/panel/TavernSnapshotPicker';
+import { useRepairFeedback } from '@daoyuan/previewer/workshop/panel/useRepairFeedback';
+import { workshopPreviewHeaderStats } from '@daoyuan/previewer/workshop/panel/presentation';
 import {
   useEphemeralFileSelection,
   type EphemeralFileSelection,
-} from '@/modules/local-preview/ui/panel/useEphemeralFileSelection';
+} from '@daoyuan/previewer/workshop/panel/useEphemeralFileSelection';
 import {
   useWorkshopPreview,
   type WorkshopPreviewContextValue,
-} from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
-import { WorkshopPreviewFailureNotices } from '@/modules/local-preview/ui/session/WorkshopPreviewFailureNotices';
+} from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
+import { WorkshopPreviewFailureNotices } from '@daoyuan/previewer/workshop/session/WorkshopPreviewFailureNotices';
 import {
   useEmbedMode,
 } from '@daoyuan/workshop-client/shell/use-embed-mode';

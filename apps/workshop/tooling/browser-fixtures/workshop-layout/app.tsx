@@ -8,7 +8,7 @@ import { LocaleProvider } from '@daoyuan/i18n/react';
 import { AdministrationPage } from '@daoyuan/workshop-governance/administration/ui/admin-page';
 import { LocalPreviewGraph } from '@daoyuan/previewer/ui/components/LocalPreviewGraph';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
-import { workshopPreviewHeaderStats } from '@/modules/local-preview/ui/panel/presentation';
+import { workshopPreviewHeaderStats } from '@daoyuan/previewer/workshop/panel/presentation';
 import { ReviewDiffCompact, type ReviewDiffCompactProps } from '@daoyuan/review/ui/client/ReviewDiffCompact';
 import { ReviewStaleData } from '@daoyuan/review/ui/client/review-data-failure';
 import { PublicationOperations } from '@daoyuan/review/ui/publication-operations';

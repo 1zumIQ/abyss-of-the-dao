@@ -39,8 +39,7 @@
     "#workshop/provider/registry-fetch": "./src/platform/providers/cloudflare/registry-fetch.ts",
     "#workshop/provider/workflow-dispatch-provider": "./src/platform/providers/cloudflare/workflow-dispatch-provider.ts",
     "#test/vinext-cdn-admission": "./tooling/testing/vinext-cdn-admission.ts",
-    "#test/response-store": "./tooling/testing/response-store.ts",
-    "#test/local-preview-context": "./tooling/testing/local-preview-context.ts"
+    "#test/response-store": "./tooling/testing/response-store.ts"
   },
   "scripts": {
     "dev:cloudflare": "node --import tsx tooling/environment/run-cloudflare-development.ts",
@@ -128,7 +127,6 @@
     "@daoyuan/workshop-observability": "workspace:*",
     "@logtape/logtape": "catalog:",
     "@neondatabase/serverless": "catalog:",
-    "@radix-ui/react-dismissable-layer": "catalog:",
     "@sentry/browser": "catalog:",
     "@sentry/cloudflare": "catalog:",
     "@sentry/core": "catalog:",

@@ -59,7 +59,7 @@ const workshopObservabilityLoader = fileURLToPath(new URL(
   import.meta.url,
 ));
 const localPreviewGraphModule = fileURLToPath(new URL(
-  './src/modules/local-preview/ui/components/LocalPreviewGraph.tsx',
+  '../../packages/previewer/src/ui/components/LocalPreviewGraph.tsx',
   import.meta.url,
 ));
 

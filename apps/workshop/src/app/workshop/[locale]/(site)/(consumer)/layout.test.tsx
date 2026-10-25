@@ -32,7 +32,7 @@ vi.mock(
 );
 
 vi.mock(
-  '@/modules/local-preview/ui/session/WorkshopPreviewProvider',
+  '@/app/workshop/[locale]/(site)/(consumer)/_components/WorkshopPreviewProvider',
   async () => {
     const { useEffect } = await import('react');
     return {
@@ -50,7 +50,7 @@ vi.mock(
 );
 
 vi.mock(
-  '@/modules/local-preview/ui/session/RegistryActionsProvider',
+  '@daoyuan/previewer/workshop/session/RegistryActionsProvider',
   () => ({
     RegistryActionsProvider: ({
       children,
@@ -59,7 +59,7 @@ vi.mock(
 );
 
 vi.mock(
-  '@/modules/local-preview/ui/panel/PreviewPanel',
+  '@daoyuan/previewer/workshop/panel/PreviewPanel',
   () => ({
     PreviewPanel: () => <aside aria-label="共享预览面板" />,
   }),
