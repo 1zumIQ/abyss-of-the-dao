@@ -13,7 +13,7 @@ import {
   requireWorkshopCapability,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
-import { loadPublishedWorkshopRegistryCardCatalog } from '@/modules/registry/server/card-catalog';
+import { loadPublishedWorkshopRegistryCardCatalog } from '@daoyuan/registry/server/card-catalog';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { persistWorkshopDraftMutation } from './drizzle-draft-write';

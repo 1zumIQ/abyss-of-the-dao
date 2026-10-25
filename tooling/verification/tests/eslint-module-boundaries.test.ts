@@ -118,18 +118,23 @@ const fixtures: LintFixture[] = [
     code: "import { getBeijingPeriods } from '@daoyuan/applause/domain';\nvoid getBeijingPeriods;\n",
   },
   {
+    name: 'package test support from an App browser fixture harness',
+    file: 'apps/workshop/tooling/browser-fixtures/auth/app.tsx',
+    code: "import { workshopModalTestIds } from '@daoyuan/registry/testing/modal-asset-fixture';\nvoid workshopModalTestIds;\n",
+  },
+  {
     name: 'exact public entry from a Vitest loader',
     file: 'tooling/verification/tests/fixtures/public-mock.test.ts',
     code: "import { vi } from 'vitest';\nvi.mock('@daoyuan/applause/domain');\n",
   },
   {
     name: 'design-system entry new to a Workshop UI module',
-    file: 'apps/workshop/src/modules/registry/ui/PackageTags.tsx',
+    file: 'apps/workshop/src/modules/review/ui/display/Hero.tsx',
     code: "import { DiagnosticsDisclosure } from '@daoyuan/ui/diagnostics';\nvoid DiagnosticsDisclosure;\n",
   },
   {
     name: 'i18n entry new to a Workshop UI module',
-    file: 'apps/workshop/src/modules/registry/ui/PackageTags.tsx',
+    file: 'apps/workshop/src/modules/review/ui/display/Hero.tsx',
     code: "import { localizedPathname } from '@daoyuan/i18n/routing';\nvoid localizedPathname;\n",
   },
   {
@@ -144,13 +149,13 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'unregistered cross-module import inside an app',
-    file: 'apps/workshop/src/modules/registry/ui/PackageTags.tsx',
+    file: 'apps/workshop/src/modules/local-preview/ui/session/RegistryActionsProvider.tsx',
     code: "import { ReviewPage } from '@/modules/review/ui/review-page';\nvoid ReviewPage;\n",
   },
   {
     name: 'additional Workshop Registry public entry',
     file: 'apps/workshop/src/app/workshop/_lib/request-identity-runtime.ts',
-    code: "import { createWorkshopRegistryAvailabilityGovernanceProducer } from '@/modules/registry/server/governance';\nvoid createWorkshopRegistryAvailabilityGovernanceProducer;\n",
+    code: "import { createWorkshopRegistryAvailabilityGovernanceProducer } from '@daoyuan/registry/server/governance';\nvoid createWorkshopRegistryAvailabilityGovernanceProducer;\n",
   },
 ];
 

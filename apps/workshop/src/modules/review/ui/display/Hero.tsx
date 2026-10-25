@@ -3,8 +3,8 @@ import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/review/ui/display/messages';
 
 
-import { PackageTypeBadge } from '@/modules/registry/ui/PackageTypeBadge';
-import { PackageTags } from '@/modules/registry/ui/PackageTags';
+import { PackageTypeBadge } from '@daoyuan/registry/ui/PackageTypeBadge';
+import { PackageTags } from '@daoyuan/registry/ui/PackageTags';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import type { ReviewSubmissionDetailTransportV3 } from '@/modules/review/domain';

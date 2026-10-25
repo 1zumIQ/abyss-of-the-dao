@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { registryMetadataQueueMessageCodec } from '@/modules/registry/domain';
+import { registryMetadataQueueMessageCodec } from '@daoyuan/registry/domain';
 
 import { sendWorkshopRegistryMetadataQueueMessage } from './registry-metadata-queue';
 

@@ -133,7 +133,7 @@ import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewProjectionV1,
 } from '@daoyuan/previewer/view-model';
-import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain';
+import type { ConsumerDirectoryItemV1 } from '@daoyuan/registry/domain';
 import {
   DirectoryPackageIntentAction,
   DirectoryPackageIntentStatus,

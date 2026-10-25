@@ -1,6 +1,6 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
-import { consumerDirectoryPageCodec, consumerExactReleasePageCodec, type ConsumerExactReleaseV1, type ConsumerPackagePageV1 } from '@/modules/registry/domain/public-index-query';
+import { consumerDirectoryPageCodec, consumerExactReleasePageCodec, type ConsumerExactReleaseV1, type ConsumerPackagePageV1 } from '@daoyuan/registry/domain/public-index-query';
 import {
   localPreviewProjectionSchemaV1,
   type LocalPreviewGraphEdgeViewModelV1,
@@ -12,8 +12,8 @@ import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/ses
 import {
   CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
   type ConsumerReleaseContentV1,
-} from '@/modules/registry/domain/release-document-presentation';
-import type { WorkshopConsumerRegistryContextValue } from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext';
+} from '@daoyuan/registry/domain/release-document-presentation';
+import type { WorkshopConsumerRegistryContextValue } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
 const packageId = 'dlc:daoyuan.preview_fixture';
 const version = '1.0.0';

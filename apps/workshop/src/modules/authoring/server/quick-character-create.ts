@@ -19,7 +19,7 @@ import { requireWorkshopCapability, type WorkshopActor } from '@daoyuan/workshop
 import {
   loadPublishedWorkshopRegistryCardCatalog,
   type WorkshopRegistryCardCatalogLoader,
-} from '@/modules/registry/server/card-catalog';
+} from '@daoyuan/registry/server/card-catalog';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { workshopCreationCommandHash } from './creation-command';

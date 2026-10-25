@@ -57,8 +57,8 @@ async function compileApp(app: 'wiki' | 'workshop') {
     Promise.all([
       new URL('src/app/globals.css', directory),
       ...(app === 'workshop' ? [
-        new URL('src/modules/registry/ui/registry.css', directory),
-        new URL('src/modules/registry/ui/workshop-modal.css', directory),
+        new URL('../../packages/registry/src/ui/registry.css', directory),
+        new URL('../../packages/registry/src/ui/workshop-modal.css', directory),
         new URL('src/modules/review/ui/review.css', directory),
         new URL('fixture.css', fixture),
       ] : []),

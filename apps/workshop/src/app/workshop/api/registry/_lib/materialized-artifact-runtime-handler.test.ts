@@ -11,11 +11,11 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 import {
   registryArtifactDownloadApiPath,
-} from '@/modules/registry/domain';
+} from '@daoyuan/registry/domain';
 import {
   MaterializedRegistryReadError,
   type MaterializedRegistrySnapshot,
-} from '@/modules/registry/server';
+} from '@daoyuan/registry/server';
 
 import {
   createArtifactHttpHandlers,

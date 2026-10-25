@@ -38,7 +38,7 @@ import type { WorkshopFailureOutcome } from '@daoyuan/workshop-observability/fai
 import {
   WorkshopRegistrySnapshotUnavailableError,
   type WorkshopRegistrySnapshotFailureReason,
-} from '@/modules/registry/client';
+} from '@daoyuan/registry/client';
 
 import {
   workshopPreviewTextMessage as text,

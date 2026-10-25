@@ -31,7 +31,7 @@ apps/        wiki, workshop, scripts, check-ip
 packages/    applause, assets, auth, blob, card-data, character-creator,
              cloudflare-waf, config, content, data, database, domain, editor, i18n,
              ip-badge, monitoring, notifications, previewer, publication, publishing,
-             redis, rule-engine, rules, schema, search, sharing, tavern-runtime,
+             redis, registry, rule-engine, rules, schema, search, sharing, tavern-runtime,
              terms-widget, ui, validation, webmcp, workflow-dispatch,
              workshop-client, workshop-governance, workshop-observability
 tooling/     cli, dev, response-store, verification; codex contains non-workspace worktree setup scripts (Codex and Claude)
@@ -203,9 +203,23 @@ The current capability extraction is partial:
   Registry publication runtime, and reads the public Blob origin and the signing-key
   isolation from the environment. Integration suites that need Authoring, Registry
   or Review run in `platform/publication` until those capabilities are packages.
-- Registry and Review are complete
-  target capabilities, not created workspaces. Existing `modules/*` directories are
-  unfinished migrations. No App-local exception is inferred from their presence.
+- Registry is complete. `@daoyuan/registry` owns its wire-adjacent contracts and
+  browsing/release presentation, including package-tag and opening-field labels
+  (`/domain/*`), the verified consumer client and session (`/client/*`), the
+  materialized reads, private-download policy, download rankings, history adoption,
+  snapshot publication, signing coordination, metadata reconciliation and the
+  governance producer (`/server/*`), and the directory, package, publisher and
+  release views (`/ui/*`, `/messages`, `/action-slots`). Its materialized runtime
+  receives the resolved trust root, content origin, fetch and current-pointer
+  store; its key-id reader receives the database executor. Workshop resolves the
+  configured origin and keys and holds the runtime singletons and request caches in
+  `platform/registry`, which also binds the metadata Queue, CDN purge, publication
+  runtime, preview access and the entry-preview, opening-directory and public-cache
+  HTTP adapters. Package views render images through the
+  `@daoyuan/ui/image/client` adapter context that the Workshop root layout binds.
+- Review is a complete target capability, not a created workspace. Existing
+  `modules/*` directories are unfinished migrations. No App-local exception is
+  inferred from their presence.
 
 Normal builds consume committed WASM without installing Rust. Package migration
 preserves SQL fencing, atomic admission, public Registry authority, database lineage,
@@ -282,6 +296,7 @@ Packages may serve a single app under the capability rule above. This table reco
 | card-data | CardManifest data, character pools and opening data derived from Data's base-card exports, with their generators and loaders | `/manifests`, `/character-pools`, `/opening`, `/opening/build` |
 | editor | content editor draft change model: entry, section and asset changes, section size limits, Tavern JSON import, blank and quick-character drafts, basic package metadata and the shared authoring command and error contracts; localized local entry checks and reusable editor components (CodeMirror text, Markdown and CSS editors, the accessible sortable list and keyword chips) with their messages | `/domain/*`, `/ui/local-validation`, `/ui/messages`, `/ui/components/text-code-editor`, `/ui/components/text-code-editor/markdown`, `/ui/components/text-code-editor/css`, `/ui/components/sortable-list`, `/ui/components/keyword-chips` |
 | publication | release publication lifecycle models and policies: publication input, attempts and leases, build plans and builds, execution, object ledger, cleanup runs, releases, failures, visible state and the browser transport; server publication and cleanup repositories, fenced asset and artifact execution, administration reads, manual retry, expired-run recovery, the committed Workflow starter, the Registry publication business port and the Workflow step operations, with artifact test fixtures | `/domain`, `/domain/*`, `/server`, `/server/*`, `/workflow/operations`, `/workflow/orchestration`, `/workflow/terminal-error`, `/testing/artifact-fixtures` |
+| registry | Registry contracts, presentation and package-tag/opening-field labels; the verified consumer client, session and trust root; server materialized reads, private-download policy, download rankings, history adoption, snapshot publication, signing coordination, metadata reconciliation and the governance producer; directory, package, publisher and release views with their messages and action slots, and modal asset test fixtures | `/domain`, `/domain/*`, `/client`, `/client/*`, `/server`, `/server/*`, `/messages`, `/action-slots`, `/ui/*`, `/ui/client/*`, `/testing/modal-asset-fixture` |
 | previewer | local configuration preview: snapshot, proposal and closure models, view model, Worker runtime and protocols, graph/inspector/diff UI and the Rust/WASM resolver with its committed artifacts | `/domain/*`, `/view-model/*`, `/worker/*`, `/ui/*`, `/resolver-wasm`, `/resolver-wasm-url` |
 | tavern-runtime | Tavern host/controller, installation, persistence, recovery, bootstrap coordination, entry-index state and the public Host API | `/entrypoint`, `/runtime`, `/shared/persistence-http`, `/sentry` |
 | terms-widget | Term Widget installation, scanning, streaming highlights, popover/embed lifecycle and installed Workshop-entry overlays | `/widget`, `/loader`, `/loader/*`, `/scan-rules` |

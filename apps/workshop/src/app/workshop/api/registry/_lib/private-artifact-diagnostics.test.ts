@@ -3,12 +3,12 @@ import { z } from 'zod';
 import { serializeFailure } from '@daoyuan/monitoring/failure-phase';
 
 import { createWorkshopPrivateArtifactHttpHandlers } from './private-artifact-handler';
-import { registryArtifactDownloadApiPath, WorkshopRegistryError } from '@/modules/registry/domain';
+import { registryArtifactDownloadApiPath, WorkshopRegistryError } from '@daoyuan/registry/domain';
 import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { sanitizeWorkshopSentryEvent } from '@daoyuan/workshop-observability/failure';
 
-import { createArtifactDownloadService, createRedisArtifactDownloadAuthority } from '@/modules/registry/server/artifact-download-runtime';
+import { createArtifactDownloadService, createRedisArtifactDownloadAuthority } from '@daoyuan/registry/server/artifact-download-runtime';
 
 const input = { packageId: `mod:pub_v1_${'a'.repeat(32)}.download`, version: '1.0.0' };
 const fact = {

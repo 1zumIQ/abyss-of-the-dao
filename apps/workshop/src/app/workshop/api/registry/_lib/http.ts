@@ -7,7 +7,7 @@ import { WORKSHOP_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
 import {
   WorkshopRegistryProtocolSchemaVersion,
   workshopRegistryErrorCodeSchema,
-} from '@/modules/registry/domain';
+} from '@daoyuan/registry/domain';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 

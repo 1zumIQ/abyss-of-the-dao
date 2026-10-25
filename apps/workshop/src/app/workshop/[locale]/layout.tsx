@@ -13,6 +13,7 @@ import { EmbedThemeBootstrap } from '@daoyuan/content/embed/ui/theme-bootstrap';
 
 import { createWorkshopRootMetadata } from '@/app/workshop/_lib/workshop-metadata';
 import { WorkshopLocaleProvider } from '@/app/workshop/_components/WorkshopLocaleProvider';
+import { WorkshopImageAdapterProvider } from '@/platform/image/client/provider';
 import { messages } from '@/app/workshop/_lib/application-messages';
 import {
   readWorkshopRuntimeEnvironment,
@@ -77,7 +78,9 @@ export default async function WorkshopRootLayout({ children, params }: Readonly<
           <ThemeProvider>
             <ToastProvider limit={5}>
               <NuqsAdapter>
-                {children}
+                <WorkshopImageAdapterProvider>
+                  {children}
+                </WorkshopImageAdapterProvider>
                 <ScrollToTopOnNavigation />
               </NuqsAdapter>
             </ToastProvider>

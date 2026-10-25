@@ -43,7 +43,7 @@ import {
 } from '@daoyuan/previewer/view-model/empty-projection';
 import {
   useWorkshopConsumerRegistry,
-} from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext';
+} from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 import {
   useWorkshopBrowserAuth,
 } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';

@@ -2,7 +2,7 @@
 import { createWebMcpTool } from '@daoyuan/webmcp/registration';
 import { z } from 'zod';
 
-import { publicReleaseRelationItemSchemaV1 } from '@/modules/registry/domain/contracts';
+import { publicReleaseRelationItemSchemaV1 } from '@daoyuan/registry/domain/contracts';
 
 import {
   abortableRead, editorPath, expectedDraftRevisionSchema, executeSignal,

@@ -6,10 +6,10 @@ import { Suspense } from 'react';
 import {
   ConsumerPublisherPage,
   ConsumerPublisherPageFallback,
-} from '@/modules/registry/ui/client/ConsumerPublisherPage';
+} from '@daoyuan/registry/ui/client/ConsumerPublisherPage';
 
-import { consumerPublisherPageCodec } from '@/modules/registry/domain/public-index-query';
-import { workshopPublisherPagePath } from '@/modules/registry/domain/routes';
+import { consumerPublisherPageCodec } from '@daoyuan/registry/domain/public-index-query';
+import { workshopPublisherPagePath } from '@daoyuan/registry/domain/routes';
 import { messages } from '@/app/workshop/_lib/application-messages';
 import {
   readWorkshopRuntimeEnvironment,

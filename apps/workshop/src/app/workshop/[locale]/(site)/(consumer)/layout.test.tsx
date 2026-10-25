@@ -14,7 +14,7 @@ const lifecycle = vi.hoisted(() => ({
 }));
 
 vi.mock(
-  '@/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider',
+  '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryProvider',
   async () => {
     const { useEffect } = await import('react');
     return {

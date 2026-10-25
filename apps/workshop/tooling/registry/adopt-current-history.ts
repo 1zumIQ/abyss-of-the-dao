@@ -11,11 +11,11 @@ import {
 } from '@/platform/publication/runtime-config';
 import {
   createDrizzleHistoryAdoptionPersistence,
-} from '@/modules/registry/server/drizzle-history-adoption';
+} from '@daoyuan/registry/server/drizzle-history-adoption';
 import {
   createHistoryAdoptionService,
   WorkshopRegistryHistoryAdoptionError,
-} from '@/modules/registry/server/history-adoption';
+} from '@daoyuan/registry/server/history-adoption';
 import { withWorkshopDb } from '@/platform/database';
 import {
   readWorkshopMigrationPlan,

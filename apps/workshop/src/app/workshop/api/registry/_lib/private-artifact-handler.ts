@@ -7,14 +7,14 @@ import {
 } from '@daoyuan/domain/registry/artifact-download';
 import {
   registryArtifactDownloadApiPath,
-} from '@/modules/registry/domain';
+} from '@daoyuan/registry/domain';
 import {
   ArtifactDownloadStepError,
   runArtifactDownloadStep,
   type ArtifactConsumerAuthenticator,
   type ArtifactConsumerLimiter,
   type ArtifactDownloadService,
-} from '@/modules/registry/server/artifact-download-runtime';
+} from '@daoyuan/registry/server/artifact-download-runtime';
 import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
