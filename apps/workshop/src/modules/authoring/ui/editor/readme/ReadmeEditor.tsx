@@ -26,14 +26,14 @@ import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { presentDraftSaveMessage } from '../../failures';
 import {
   MarkdownCodeEditor,
-} from '@/modules/shell/ui/text-code-editor/MarkdownCodeEditor';
+} from '@daoyuan/editor/ui/components/text-code-editor/markdown';
 import {
   MarkdownViewTabs,
   type MarkdownView,
 } from '@/modules/shell/ui/MarkdownViewTabs';
 import type {
   TextCodeEditorHandle,
-} from '@/modules/shell/ui/text-code-editor/TextCodeEditor';
+} from '@daoyuan/editor/ui/components/text-code-editor';
 import { useAutosave, useDraftSection } from '../../state';
 import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
 import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';

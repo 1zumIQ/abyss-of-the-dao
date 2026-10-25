@@ -1,0 +1,51 @@
+import { defineMessages } from '@daoyuan/i18n/core';
+
+/** Messages for the editor's reusable components and local entry checks. */
+export const messages = defineMessages({
+  "en": {
+    "accessiblesortablelist.pickedUp": "Picked up {value1}.",
+    "accessiblesortablelist.movedToThePositionOf": "{value1} moved to the position of {value2}.",
+    "accessiblesortablelist.leftTheSortableArea": "{value1} left the sortable area.",
+    "accessiblesortablelist.droppedAtThePositionOf": "{value1} dropped at the position of {value2}.",
+    "accessiblesortablelist.theOrderOfHasNotChanged": "The order of {value1} has not changed.",
+    "accessiblesortablelist.cancelledMoving": "Cancelled moving {value1}.",
+    "screenReaderInstructions.pressSpaceToPickUpAnItemUseThe": "Press Space to pick up an item, use the arrow keys to move it, and press Space again to drop it. Press Escape to cancel.",
+    "stringchips.delete": "Delete {value1} {value2}",
+    "stringchips.addAnother": "Add another {value1}",
+    "keywordchips.keywords": "keywords",
+    "keywordchips.keyword": "Keyword",
+    "keywordchips.pressEnterToAddAKeyword": "Press Enter to add a keyword",
+    "humanentryissue.theScriptNameMustNotBeEmptyOrHave": "The script name must not be empty or have leading or trailing spaces.",
+    "humanentryissue.theMatchExpressionMustNotBeEmpty": "The match expression must not be empty.",
+    "humanentryissue.theEntityNameMustNotBeEmptyOrHave": "The entity name must not be empty or have leading or trailing spaces.",
+    "humanentryissue.theImageDescriptionMustBeValidTextWithoutLeading": "The image description must be valid text without leading or trailing spaces.",
+    "humanentryissue.theEntryNameMustBeValidText": "The entry name must be valid text.",
+    "humanentryissue.maximumDepthMustExceedMinimumDepthAndStayWithin": "Maximum depth must exceed minimum depth and stay within the valid range.",
+    "humanentryissue.enterAValidValueForThisField": "Enter a valid value for this field.",
+    "humanentryissue.theValueIsOutsideThisFieldSValidRange": "The value is outside this field's valid range.",
+    "humanentryissue.theInputDoesNotMeetThisFieldSPublication": "The input does not meet this field's publication format."
+  },
+  "zh": {
+    "accessiblesortablelist.pickedUp": "已拾取 {value1}。",
+    "accessiblesortablelist.movedToThePositionOf": "{value1} 已移动到 {value2} 的位置。",
+    "accessiblesortablelist.leftTheSortableArea": "{value1} 已离开可排序区域。",
+    "accessiblesortablelist.droppedAtThePositionOf": "{value1} 已放置到 {value2} 的位置。",
+    "accessiblesortablelist.theOrderOfHasNotChanged": "{value1} 的排序未改变。",
+    "accessiblesortablelist.cancelledMoving": "已取消移动 {value1}。",
+    "screenReaderInstructions.pressSpaceToPickUpAnItemUseThe": "按空格键拾取项目，使用方向键移动，再按空格键放置；按 Escape 取消。",
+    "stringchips.delete": "删除{value1} {value2}",
+    "stringchips.addAnother": "继续添加{value1}",
+    "keywordchips.keywords": "个关键词",
+    "keywordchips.keyword": "关键词",
+    "keywordchips.pressEnterToAddAKeyword": "回车添加关键词",
+    "humanentryissue.theScriptNameMustNotBeEmptyOrHave": "脚本名称不能为空，首尾不能包含空格。",
+    "humanentryissue.theMatchExpressionMustNotBeEmpty": "匹配表达式不能为空。",
+    "humanentryissue.theEntityNameMustNotBeEmptyOrHave": "实体名称不能为空，首尾不能包含空格。",
+    "humanentryissue.theImageDescriptionMustBeValidTextWithoutLeading": "图片说明需要使用有效文本，首尾不能包含空格。",
+    "humanentryissue.theEntryNameMustBeValidText": "条目名称需要使用有效文本。",
+    "humanentryissue.maximumDepthMustExceedMinimumDepthAndStayWithin": "最大深度必须大于最小深度，并处于有效范围。",
+    "humanentryissue.enterAValidValueForThisField": "请输入此字段要求的有效值。",
+    "humanentryissue.theValueIsOutsideThisFieldSValidRange": "输入值超出此字段的有效范围。",
+    "humanentryissue.theInputDoesNotMeetThisFieldSPublication": "当前输入不符合此字段的发布格式。"
+  },
+});

@@ -33,7 +33,7 @@ import { SectionHead } from '@daoyuan/ui/section-head';
 import {
   moveByOffset,
   reorderByIdentity,
-} from '../../components/sortable-list';
+} from '@daoyuan/editor/ui/components/sortable-list';
 import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
 import {
   createEntry,

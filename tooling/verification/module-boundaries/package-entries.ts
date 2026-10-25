@@ -191,8 +191,9 @@ const sources: ExportSource[] = [
     packageJsonPath: 'packages/editor/package.json',
     idPrefix: 'editor',
     importPrefix: '@daoyuan/editor',
-    // The draft change model and its command contracts are one browser-safe capability.
-    runtimeKind: 'browser-safe',
+    // Reusable editor components are client code; the draft change model,
+    // command contracts and localized local entry checks are browser-safe.
+    runtimeKind: (key) => key.startsWith('./ui/components/') ? 'client' : 'browser-safe',
     toId: capabilityDirectoryId('editor'),
     grouping: 'directory',
   },

@@ -53,16 +53,16 @@ import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
 import { PromptDialog } from '../../components/PromptDialog';
 import {
   CssCodeEditor,
-} from '@/modules/shell/ui/text-code-editor/CssCodeEditor';
+} from '@daoyuan/editor/ui/components/text-code-editor/css';
 import type {
   TextCodeEditorHandle,
-} from '@/modules/shell/ui/text-code-editor/TextCodeEditor';
+} from '@daoyuan/editor/ui/components/text-code-editor';
 import {
   AccessibleSortableItem,
   AccessibleSortableList,
   moveByOffset,
   reorderByIdentity,
-} from '../../components/sortable-list';
+} from '@daoyuan/editor/ui/components/sortable-list';
 import {
   useAutosave,
   useDraftCoordinator,
