@@ -86,6 +86,12 @@ export function createProjectModuleResolver(
       ).resolvedModule?.resolvedFileName;
 
       const localResolved = resolved && normalizeLocalPath(absoluteRoot, resolved);
+      // A workspace export of generated JavaScript resolves to its runtime file,
+      // not the declaration TypeScript reads beside it.
+      if (localResolved?.endsWith('.d.ts')) {
+        const runtime = resolveWorkspacePackage(absoluteRoot, workspacePackages, specifier);
+        if (runtime && !runtime.endsWith('.d.ts')) return runtime;
+      }
       if (localResolved) {
         if (localResolved.endsWith('.d.vue.ts') || localResolved.endsWith('.vue.d.ts')) {
           const component = resolveWorkspacePackage(absoluteRoot, workspacePackages, specifier);

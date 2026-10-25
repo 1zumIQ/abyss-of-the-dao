@@ -4,7 +4,7 @@ import { publicPageRoute } from '@/platform/navigation/public-page-route';
 
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 
 import { Workflow } from 'lucide-react';
 

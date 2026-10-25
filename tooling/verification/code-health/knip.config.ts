@@ -64,7 +64,6 @@ const config: KnipConfig = {
         // Type declaration for the build-time MJS helper imported by Vite.
         'registry-build-trust-root.d.mts',
       ],
-      ignore: ['generated/**'],
       // Typecheck passes these through run-parallel, which Knip cannot read.
       ignoreDependencies: ['tsrs'],
       typescript: { config: ['tsconfig*.json'] },

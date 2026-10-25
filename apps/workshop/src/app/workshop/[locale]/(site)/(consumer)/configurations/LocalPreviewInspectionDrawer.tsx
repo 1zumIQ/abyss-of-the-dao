@@ -3,23 +3,23 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/application-messages';
 
 
-import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
+import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
 import { ChevronUp } from 'lucide-react';
 
 import {
   getLocalPreviewDiagnosticOverlayCopy,
   LocalPreviewDiagnosticOverlay,
-} from '@/modules/local-preview/ui/components/LocalPreviewDiagnosticOverlay';
+} from '@daoyuan/previewer/ui/components/LocalPreviewDiagnosticOverlay';
 import {
   LocalPreviewUnifiedDiff,
-} from '@/modules/local-preview/ui/components/LocalPreviewUnifiedDiff';
+} from '@daoyuan/previewer/ui/components/LocalPreviewUnifiedDiff';
 import {
   localPreviewOverlayToneV1,
   type LocalPreviewDiagnosticOverlayViewModelV1,
   type LocalPreviewGraphNodeViewModelV1,
   type LocalPreviewGraphViewModelV1,
   type LocalPreviewUnifiedDiffViewModelV1,
-} from '@/modules/local-preview/view-model';
+} from '@daoyuan/previewer/view-model';
 import {
   WorkshopBottomDrawer,
   WorkshopBottomDrawerContent,

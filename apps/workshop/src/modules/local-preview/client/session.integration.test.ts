@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { dymodPublicKeyRegistryCodec } from '@/modules/dymod/domain';
-import type { LocalPreviewSolverKernelV1 } from '@/modules/local-preview/domain';
+import type { LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain';
 import {
   WorkshopPreviewWorkerRuntime,
   type WorkshopPreviewWorkerTimer,
-} from '@/modules/local-preview/worker/runtime';
+} from '@daoyuan/previewer/worker/runtime';
 import {
   WORKSHOP_REGISTRY_BUILD_TRUST_ENVIRONMENT_VARIABLES,
   acceptWorkshopRegistrySnapshotBytes,
@@ -26,6 +26,7 @@ import {
   WorkshopPreviewSession,
   type WorkshopPreviewWorkerLike,
 } from './session';
+import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
 
 const contentBaseUrl = 'https://workshop-content.example/';
 const keyId = 'workshop-preview-session-integration-v1';
@@ -137,6 +138,7 @@ function createInProcessWorker(now: () => number): WorkshopPreviewWorkerLike {
   const messageErrors = new Set<WorkerMessageListener>();
   const errors = new Set<WorkerErrorListener>();
   const runtime = new WorkshopPreviewWorkerRuntime({
+    reportFailure: reportCaughtWorkshopBrowserFailure,
     postMessage(message) {
       const event = new MessageEvent('message', {
         data: structuredClone(message),

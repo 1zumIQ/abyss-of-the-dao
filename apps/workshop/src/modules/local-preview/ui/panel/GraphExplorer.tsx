@@ -1,13 +1,13 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewExplorerMessages } from '@/modules/local-preview/ui/components/explorer-messages';
+import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-messages';
 
 import { useState } from 'react';
 
 import {
   LocalPreviewSelectedNodeInspector,
-} from '@/modules/local-preview/ui/components/LocalPreviewSelectedNodeInspector';
+} from '@daoyuan/previewer/ui/components/LocalPreviewSelectedNodeInspector';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 
 import { workshopPreviewHeaderStats } from './presentation';

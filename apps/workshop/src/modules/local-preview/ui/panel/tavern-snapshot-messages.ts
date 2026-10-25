@@ -1,5 +1,5 @@
 import { defineMessages } from '@daoyuan/i18n/core';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 
 /** Messages for the lazily loaded Tavern snapshot picker. */
 export const tavernSnapshotMessages = defineMessages({

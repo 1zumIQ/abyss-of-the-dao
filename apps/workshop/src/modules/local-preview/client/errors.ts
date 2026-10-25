@@ -6,13 +6,13 @@ import type {
   WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
 
-import type { WorkshopPreviewImportStage } from '@/modules/local-preview/domain/errors';
+import type { WorkshopPreviewImportStage } from '@daoyuan/previewer/domain/errors';
 
 import type {
   WorkshopLocalPreviewDetailErrorCodeV1,
   WorkshopPreviewWorkerFailure,
   WorkshopTavernApplyWorkerResponseV3,
-} from '@/modules/local-preview/worker/protocol';
+} from '@daoyuan/previewer/worker/protocol';
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';

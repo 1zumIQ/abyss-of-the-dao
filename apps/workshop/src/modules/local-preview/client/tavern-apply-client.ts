@@ -11,7 +11,7 @@ import {
 
 import {
   workshopTavernApplyWorkerResponseDataSchemaV3,
-} from '@/modules/local-preview/worker/protocol';
+} from '@daoyuan/previewer/worker/protocol';
 import type {
   WorkshopTavernApplyPlanDraftV1,
 } from './session';

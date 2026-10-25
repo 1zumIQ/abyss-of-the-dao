@@ -1,0 +1,10 @@
+{
+  "extends": "@daoyuan/config/tsconfig/base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "tsBuildInfoFile": "../../node_modules/.tmp/previewer-tsconfig.tsbuildinfo"
+  },
+  "include": ["src", "generated/resolver"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test.tsx"]
+}

@@ -23,27 +23,6 @@
         "SOURCE_DATE_EPOCH"
       ]
     },
-    "build:resolver-wasm": {
-      "passThroughEnv": ["CARGO_TARGET_DIR"],
-      "inputs": [
-        "package.json",
-        "solver/**",
-        "!**/README.md",
-        "!solver/target/**",
-        "$TURBO_ROOT$/pnpm-lock.yaml"
-      ],
-      "outputs": ["generated/resolver/**"]
-    },
-    "test:resolver-wasm": {
-      "passThroughEnv": ["CARGO_TARGET_DIR"],
-      "inputs": [
-        "package.json",
-        "solver/**",
-        "!**/README.md",
-        "!solver/target/**",
-        "$TURBO_ROOT$/pnpm-lock.yaml"
-      ]
-    },
     "db:check": {
       "env": ["CI", "NODE_ENV"],
       "inputs": [

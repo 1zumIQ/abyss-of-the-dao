@@ -1,6 +1,6 @@
 import type {
   LocalPreviewPackageSelectionViewModelV1,
-} from '@/modules/local-preview/view-model';
+} from '@daoyuan/previewer/view-model';
 
 export type WorkshopPreviewPackageSelection = Readonly<{
   actualVersion: string | null;

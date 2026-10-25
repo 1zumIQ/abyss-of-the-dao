@@ -12,7 +12,7 @@ import {
   PreviewPanelContent,
   type PreviewPanelContentProps,
 } from '@/modules/local-preview/ui/panel/PreviewPanelContent';
-import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/view-model/empty-projection';
+import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
 import { ConsumerExactReleasePage } from '@/modules/registry/ui/client/ConsumerExactReleasePage';
 import { ConsumerRegistryActionsContext } from '@/modules/registry/ui/client/ConsumerRegistryActionsContext';
 import { WorkshopConsumerRegistryContext } from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext';

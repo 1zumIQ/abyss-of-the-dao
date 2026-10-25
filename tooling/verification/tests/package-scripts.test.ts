@@ -37,6 +37,7 @@ const rootPackage = readJson<PackageJson>('package.json');
 const dataPackage = readJson<PackageJson>('packages/data/package.json');
 const cardDataPackage = readJson<PackageJson>('packages/card-data/package.json');
 const workshopPackage = readJson<PackageJson>('apps/workshop/package.json');
+const previewerPackage = readJson<PackageJson>('packages/previewer/package.json');
 const scriptsPackage = readJson<PackageJson>('apps/scripts/package.json');
 const e2ePackage = readJson<PackageJson>('e2e/package.json');
 const devToolingPackage = readJson<PackageJson>('tooling/dev/package.json');
@@ -64,6 +65,7 @@ const appTurbo = {
   cardData: readJson<TurboConfig>('packages/card-data/turbo.json'),
   wiki: readJson<TurboConfig>('apps/wiki/turbo.json'),
   workshop: readJson<TurboConfig>('apps/workshop/turbo.json'),
+  previewer: readJson<TurboConfig>('packages/previewer/turbo.json'),
   scripts: readJson<TurboConfig>('apps/scripts/turbo.json'),
   verification: readJson<TurboConfig>('tooling/verification/turbo.json'),
   e2e: readJson<TurboConfig>('e2e/turbo.json'),
@@ -436,7 +438,7 @@ describe('monorepo operational safety', () => {
         '$TURBO_ROOT$/packages/*/package.json',
         '$TURBO_ROOT$/tooling/*/package.json',
         '$TURBO_ROOT$/apps/*/src/**',
-        '$TURBO_ROOT$/apps/workshop/generated/**',
+        '$TURBO_ROOT$/packages/previewer/generated/**',
         '$TURBO_ROOT$/packages/*/src/**',
         '$TURBO_ROOT$/packages/data/generated/**',
         '$TURBO_ROOT$/packages/config/testing/**',
@@ -477,7 +479,7 @@ describe('monorepo operational safety', () => {
     for (const unitTestPackage of unitTestPackages) {
       expect(unitTestPackage.scripts?.['test:unit']).toBeTruthy();
     }
-    expect(appTurbo.workshop.tasks?.['test:resolver-wasm']?.inputs).toContain(
+    expect(appTurbo.previewer.tasks?.['test:resolver-wasm']?.inputs).toContain(
       '!solver/target/**',
     );
     expect(appTurbo.workshop.tasks?.['test:workflow:cloudflare']).toMatchObject({
@@ -508,13 +510,13 @@ describe('monorepo operational safety', () => {
   });
 
   it('keeps resolver verification sensitive to generated artifact drift', () => {
-    const verify = workshopPackage.scripts?.['verify:resolver-wasm'] ?? '';
+    const verify = previewerPackage.scripts?.['verify:resolver-wasm'] ?? '';
 
-    expect(workshopPackage.scripts?.['build:resolver-wasm']).toContain('workshop-resolver-bindgen');
+    expect(previewerPackage.scripts?.['build:resolver-wasm']).toContain('workshop-resolver-bindgen');
     // A cache hit restores the generated outputs, so the drift check below
     // still compares them with the committed tree on every run.
     expect(verify).toMatch(/^turbo run build:resolver-wasm\b/u);
-    expect(appTurbo.workshop.tasks?.['build:resolver-wasm']).toMatchObject({
+    expect(appTurbo.previewer.tasks?.['build:resolver-wasm']).toMatchObject({
       inputs: expect.arrayContaining(['solver/**', '!solver/target/**']),
       outputs: ['generated/resolver/**'],
     });
@@ -524,8 +526,8 @@ describe('monorepo operational safety', () => {
 
   it('passes the Cargo cache directory through without hashing it', () => {
     for (const task of ['build:resolver-wasm', 'test:resolver-wasm']) {
-      expect(appTurbo.workshop.tasks?.[task]?.passThroughEnv).toContain('CARGO_TARGET_DIR');
-      expect(appTurbo.workshop.tasks?.[task]?.env ?? []).not.toContain('CARGO_TARGET_DIR');
+      expect(appTurbo.previewer.tasks?.[task]?.passThroughEnv).toContain('CARGO_TARGET_DIR');
+      expect(appTurbo.previewer.tasks?.[task]?.env ?? []).not.toContain('CARGO_TARGET_DIR');
     }
     expect(turbo.globalEnv ?? []).not.toContain('CARGO_TARGET_DIR');
   });

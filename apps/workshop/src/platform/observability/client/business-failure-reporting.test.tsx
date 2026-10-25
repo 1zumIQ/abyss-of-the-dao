@@ -40,7 +40,7 @@ import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerResponse,
-} from '@/modules/local-preview/worker/protocol';
+} from '@daoyuan/previewer/worker/protocol';
 import { WorkshopPreviewSessionBoundary, useWorkshopPreview } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 
 const serverFailureId = 'f127cdbc-8304-48da-b42c-56a5a83b051f';

@@ -34,13 +34,13 @@ import {
 } from '@/modules/local-preview/client/errors';
 import {
   localPreviewClosureWatermarksV1,
-} from '@/modules/local-preview/domain';
+} from '@daoyuan/previewer/domain';
 import type {
   WorkshopPreviewWorkerViewState,
-} from '@/modules/local-preview/worker/protocol';
+} from '@daoyuan/previewer/worker/protocol';
 import {
   createEmptyLocalPreviewProjectionV1,
-} from '@/modules/local-preview/view-model/empty-projection';
+} from '@daoyuan/previewer/view-model/empty-projection';
 import {
   useWorkshopConsumerRegistry,
 } from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext';

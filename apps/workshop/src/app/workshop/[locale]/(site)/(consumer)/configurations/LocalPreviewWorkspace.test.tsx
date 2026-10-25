@@ -23,11 +23,11 @@ import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/ses
 import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewProjectionV1,
-} from '@/modules/local-preview/view-model';
+} from '@daoyuan/previewer/view-model';
 import {
   workshopPreviewWorkerCurrentViewStateSchema,
   type WorkshopPreviewWorkerViewState,
-} from '@/modules/local-preview/worker/protocol';
+} from '@daoyuan/previewer/worker/protocol';
 
 import { WorkshopBrowserAuthProvider } from '@/modules/shell/ui/useWorkshopBrowserAuth';
 import { WorkshopMobileShell } from '@/modules/shell/ui/WorkshopMobileShell';

@@ -7,14 +7,14 @@ import { promisify } from 'node:util';
 
 import { projectWorkshopDymodRegexToTavernV2 } from '@daoyuan/rules/tavern-projection';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
-import { initSync, solve_json as solveJson } from '#resolver-wasm';
+import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { regexEntrySchemaV1 } from '@daoyuan/domain/mod-content';
 import { DYMOD_MAX_ARTIFACT_BYTES, DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@/modules/dymod/domain';
 import { buildDymodArchive, compileDymodContent, readDymodArchive } from '@/modules/dymod/server';
-import { createLocalPreviewResolverV1 } from '@/modules/local-preview/domain/resolver/adapter';
-import { createJsonLocalPreviewSolverKernelV1 } from '@/modules/local-preview/domain/resolver/kernel';
+import { createLocalPreviewResolverV1 } from '@daoyuan/previewer/domain/resolver/adapter';
+import { createJsonLocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resolver/kernel';
 import { encodeRegistryCanonicalJson, registryIndexWireSchemaV2, verifyRegistryIndexCanonicalBytes } from '@daoyuan/domain/registry/snapshot';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@/modules/registry/domain';
 import { identifyReleaseDocument } from '@daoyuan/domain/registry/release-document';
@@ -64,7 +64,7 @@ async function createCompiledFixture() {
 }
 
 beforeAll(async () => {
-  const bytes = await readFile(path.join(workshopRoot, 'generated/resolver/workshop_resolver_bg.wasm'));
+  const bytes = await readFile(path.resolve(workshopRoot, '../../packages/previewer/generated/resolver/workshop_resolver_bg.wasm'));
   initSync({module: bytes});
   compiledFixture = await createCompiledFixture();
 }, 90_000);
