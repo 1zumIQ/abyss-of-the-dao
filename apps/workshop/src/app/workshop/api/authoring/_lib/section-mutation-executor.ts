@@ -5,7 +5,7 @@ import {
   type SavedAuthoringDraft,
 } from '@daoyuan/editor/domain/contracts';
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   runCommittedWorkshopMutation,
   type WorkshopRequestIdentity,

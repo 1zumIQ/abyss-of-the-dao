@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {
   claimNextRequest,

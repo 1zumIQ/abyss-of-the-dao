@@ -4,7 +4,7 @@ import { WorkshopAuthoringReadModelError, projectWorkshopAuthoringReadModelError
 import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
 import { WorkshopIdentityError, type WorkshopActor } from '@/modules/identity/domain/contracts';
 import type { WorkshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-identity';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { z } from 'zod';

@@ -7,9 +7,7 @@ import { blobCleanupObjectUrlV1 } from '@daoyuan/publication/domain';
 import {
   decodePersistedPublicationBuildPlan,
 } from '@/modules/publication/server/canonical';
-import type {
-  WorkshopDatabaseTransaction,
-} from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopPublicDownloadUrl } from '@daoyuan/domain/assets/object-url';
 import {
   workshopBlobCleanupBatches,
@@ -20,7 +18,7 @@ import {
   workshopRegistryObjects,
   workshopRegistryPublicationRequests,
   workshopRegistrySnapshots,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 
 const cleanupRecordIdSchema = z.uuidv7();
 

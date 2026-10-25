@@ -7,10 +7,8 @@ import { resolveWorkshopDatabaseCacheNamespace } from '#workshop/provider/databa
 import {
   createDrizzleWorkshopTrustedPackageCatalogReadPort,
 } from '@/modules/resolution/server/drizzle-trusted-package-catalog';
-import type {
-  WorkshopDatabaseTransaction,
-} from '@/platform/database/server/client';
-import { workshopTrustedCatalogIdentity } from '@/platform/database/schema/catalog';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { workshopTrustedCatalogIdentity } from '@daoyuan/database/workshop/schema';
 import { WorkshopValidationError } from '@/modules/validation/domain';
 
 import type { FrozenWorkshopValidationCatalog, WorkshopValidationCatalogPort } from './catalog';

@@ -6,7 +6,7 @@ import {
   fingerprintRecordedMigrationJournal,
   workshopMigrationJournalSql,
   type FullRecordedMigrationJournalRow,
-} from './migration-plumbing';
+} from '@daoyuan/database/tooling/workshop/migration-plumbing';
 import {
   counterpartEnvironment,
   type WorkshopRebaselineEnvironment,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { FullRecordedMigrationJournalRow } from './migration-plumbing';
+import type { FullRecordedMigrationJournalRow } from '@daoyuan/database/tooling/workshop/migration-plumbing';
 import {
   createWorkshopRebaselineApplySequence,
   evaluateWorkshopRebaselineGates,

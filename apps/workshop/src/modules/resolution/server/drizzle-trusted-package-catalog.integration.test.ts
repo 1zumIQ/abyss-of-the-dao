@@ -35,15 +35,15 @@ import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { createDrizzleWorkshopValidationCatalogPort } from '@/modules/validation/server/drizzle-catalog';
 import { createPublishedWorkshopValidationCatalogPort } from '@/modules/validation/server/published-catalog';
 import { inLoggedTransaction, type QueryLogEntry } from '#test/query-log';
-import { freezeWorkshopMigrationLineage } from '../../../../tooling/database/current-lineage-verifier';
-import { workshopMigrationsFolder } from '../../../../tooling/database/migration-contract';
-import { createWorkshopCatalogManifest, readWorkshopCatalog } from '../../../../tooling/testing/database-catalog';
-import { workshopDatabaseCatalogManifestSha256 } from '../../../../tooling/database/deployment-compatibility';
+import { freezeWorkshopMigrationLineage } from '@daoyuan/database/tooling/workshop/current-lineage-verifier';
+import { workshopMigrationsFolder } from '@daoyuan/database/tooling/workshop/migration-contract';
+import { createWorkshopCatalogManifest, readWorkshopCatalog } from '@daoyuan/database/tooling/workshop/database-catalog';
+import { workshopDatabaseCatalogManifestSha256 } from '@daoyuan/database/tooling/workshop/deployment-compatibility';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
-} from '#test/pglite-database';
+} from '@daoyuan/database/testing/workshop/pglite';
 
 import { createDrizzleWorkshopTrustedPackageCatalogReadPort } from './drizzle-trusted-package-catalog';
 import { WorkshopTrustedPackageCatalogIntegrityError } from './trusted-package-catalog';

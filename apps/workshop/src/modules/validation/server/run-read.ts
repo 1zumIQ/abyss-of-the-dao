@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { ValidationRunReadModelV1 } from '@/modules/validation/domain';
 
 import { createDrizzleWorkshopValidationCatalogPort } from './drizzle-catalog';

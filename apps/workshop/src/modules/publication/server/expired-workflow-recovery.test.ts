@@ -2,7 +2,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Client } from 'pg';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import * as schema from '@/platform/database/schema';
+import * as schema from '@daoyuan/database/workshop/schema';
 import {
   configureWorkshopServerObservability,
   reportWorkshopServerFailure,

@@ -11,7 +11,7 @@ import type {
   WorkshopPackageReleaseGovernanceReadModelV1,
 } from '@/modules/moderation/domain';
 import { readWorkshopPackageReleases } from '@/modules/moderation/server/release-governance';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { createWorkshopModerationReader } from './reader';
 

@@ -1,10 +1,7 @@
 import 'server-only';
 
-import {
-  withWorkshopDb,
-  type WorkshopDatabaseExecutor,
-  type WorkshopDatabaseTransaction,
-} from '@/platform/database/server/client';
+import { withWorkshopDb } from '@/platform/database';
+import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {
   listOperations,

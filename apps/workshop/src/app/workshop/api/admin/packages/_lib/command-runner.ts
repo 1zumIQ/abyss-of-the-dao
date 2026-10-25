@@ -8,7 +8,7 @@ import {
 import {
   deferWorkshopRegistryMetadataRequest,
 } from '@/modules/registry/server/metadata-queue-publisher';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 

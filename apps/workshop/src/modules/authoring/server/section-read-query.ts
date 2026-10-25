@@ -33,10 +33,10 @@ import type {
   AuthoringDraftReadSelection,
 } from '@/modules/content/server/draft-read-projection';
 import type { WorkshopActor } from '@/modules/identity/domain/contracts';
-import { workshopDraftPrivateImageReferences, workshopPrivateImageObjects } from '@/platform/database/schema/blobs';
-import { workshopPackageReleaseAssetLineage } from '@/platform/database/schema/projections';
-import { workshopSubmissionPrivateImageReferences } from '@/platform/database/schema/validation';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import { workshopDraftPrivateImageReferences, workshopPrivateImageObjects } from '@daoyuan/database/workshop/schema';
+import { workshopPackageReleaseAssetLineage } from '@daoyuan/database/workshop/schema';
+import { workshopSubmissionPrivateImageReferences } from '@daoyuan/database/workshop/schema';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 
 import {

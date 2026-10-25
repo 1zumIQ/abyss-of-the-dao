@@ -3,13 +3,11 @@ import 'server-only';
 import { sql } from 'drizzle-orm';
 
 import {
+  WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
   workshopPublicationAttempts,
   workshopRegistryPublicationRequests,
   workshopReleasePublications,
-} from '@/platform/database/schema';
-import {
-  WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS,
-} from '@/platform/workflow-dispatch/policy';
+} from '@daoyuan/database/workshop/schema';
 
 const acknowledgedHandoffInterval = sql.raw(
   `interval '${WORKSHOP_WORKFLOW_DISPATCH_LEASE_SECONDS} seconds'`,

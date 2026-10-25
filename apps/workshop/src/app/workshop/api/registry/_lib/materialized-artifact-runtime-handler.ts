@@ -21,9 +21,7 @@ import {
   createWorkshopBlobPlatform,
   resolveWorkshopBlobProviderConfig,
 } from '#workshop/provider/blob';
-import {
-  withWorkshopDb,
-} from '@/platform/database/server/client';
+import { withWorkshopDb } from '@/platform/database';
 import {
   resolveWorkshopDeploymentEnvironment,
 } from '#workshop/provider/runtime-environment';

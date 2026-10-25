@@ -6,7 +6,7 @@ import {
 import {
   WorkshopDatabaseConfigurationError,
   type WorkshopRuntimeDatabaseConfig,
-} from '@/platform/database/contract';
+} from '@daoyuan/database/workshop/contract';
 
 export function resolveWorkshopProviderDatabaseConfig(
   environment: Readonly<Record<string, string | undefined>> = process.env,

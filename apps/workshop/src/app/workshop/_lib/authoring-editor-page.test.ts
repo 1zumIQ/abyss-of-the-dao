@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
 import { WorkshopAuthoringReadModelError } from '@/modules/authoring/server/read-model';
 import type { WorkshopActor } from '@/modules/identity/domain/contracts';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';

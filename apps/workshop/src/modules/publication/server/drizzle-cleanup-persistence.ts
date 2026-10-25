@@ -18,7 +18,7 @@ import {
   type BlobCleanupItemDataV1,
   type PublicationFailureV1,
 } from '@daoyuan/publication/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopBlobCleanupBatches,
   workshopBlobCleanupItems,
@@ -26,7 +26,7 @@ import {
   workshopPackageReleaseAssets,
   workshopPackageReleases,
   workshopPackages,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 
 import {
   PUBLICATION_CLEANUP_INCOMPLETE_FAILURE,

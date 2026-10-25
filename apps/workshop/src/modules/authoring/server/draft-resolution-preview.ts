@@ -26,7 +26,7 @@ import {
 import {
   createPublishedWorkshopTrustedCatalogLoader,
 } from '@/modules/resolution/server/published-catalog';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {
   canReadCurrentDraft,

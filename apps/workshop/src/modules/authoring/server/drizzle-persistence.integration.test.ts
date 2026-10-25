@@ -43,16 +43,16 @@ import {
 } from '@daoyuan/publication/domain';
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
 import { createDrizzleWorkshopPublicationCleanupPersistence } from '@/modules/publication/server';
-import * as workshopSchema from '@/platform/database/schema';
-import type { WorkshopDatabase } from '@/platform/database/server';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import * as workshopSchema from '@daoyuan/database/workshop/schema';
+import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { drizzle } from 'drizzle-orm/pglite';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
-} from '#test/pglite-database';
+} from '@daoyuan/database/testing/workshop/pglite';
 
 import {
   deleteWorkshopDraftAsset,

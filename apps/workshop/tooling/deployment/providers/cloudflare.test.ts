@@ -33,7 +33,7 @@ import {
 } from './cloudflare';
 import {
   workshopCloudflareDatabaseCompatibilityTag,
-} from '../../database/deployment-compatibility';
+} from '@daoyuan/database/tooling/workshop/deployment-compatibility';
 import { writeWorkshopDeploymentManifest, type WorkshopDeploymentContext } from '../contracts';
 
 vi.mock('@daoyuan/cli/sentry', async (importOriginal) => ({

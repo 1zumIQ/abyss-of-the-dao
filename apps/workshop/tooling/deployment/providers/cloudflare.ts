@@ -49,7 +49,7 @@ import {
 } from '../contracts';
 import {
   workshopCloudflareDatabaseCompatibilityTag,
-} from '../../database/deployment-compatibility';
+} from '@daoyuan/database/tooling/workshop/deployment-compatibility';
 import {
   prepareWorkshopRegistryDeploymentHook,
   type WorkshopRegistryDeploymentHook,

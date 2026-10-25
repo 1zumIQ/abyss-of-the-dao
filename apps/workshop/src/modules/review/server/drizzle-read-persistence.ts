@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   decodePersistedPublicationBuildPlan,
 } from '@/modules/publication/server/canonical';
@@ -38,7 +38,7 @@ import {
   workshopSubmissions,
   workshopValidationRuns,
   workshopValidationSnapshots,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import {
   and,
   desc,

@@ -20,7 +20,7 @@ import {
 } from '#workshop/provider/blob-config';
 import {
   isAuthenticWorkshopDatabaseConfigurationError,
-} from '@/platform/database/contract';
+} from '@daoyuan/database/workshop/contract';
 import {
   isAuthenticWorkshopIdentityKeyConfigurationError,
 } from '@/modules/identity/server/config';

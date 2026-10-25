@@ -27,7 +27,7 @@ import {
   workshopRegistryPublicationRequests,
   workshopReleasePublicationLineage,
   workshopReleasePublications,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 
 import type {
   ClaimPublicationAttemptResult,

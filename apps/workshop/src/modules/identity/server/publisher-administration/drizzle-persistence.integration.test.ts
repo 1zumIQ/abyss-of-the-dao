@@ -12,7 +12,7 @@ import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
-} from '#test/pglite-database';
+} from '@daoyuan/database/testing/workshop/pglite';
 
 import { createDrizzlePublisherAdministrationPersistence } from './drizzle-persistence';
 import { createDrizzleAdminBootstrapPersistence } from '../drizzle-rbac-persistence';

@@ -2,13 +2,9 @@ import 'server-only';
 
 import { sql } from 'drizzle-orm';
 
-import {
-  resolveWorkshopRuntimeDatabaseConfig,
-} from '@/platform/database/server/runtime-config';
-import {
-  withWorkshopDb,
-  type WorkshopDatabaseExecutor,
-} from '@/platform/database/server/client';
+import { resolveWorkshopRuntimeDatabaseConfig } from '@/platform/database';
+import { withWorkshopDb } from '@/platform/database';
+import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 
 import type { WorkshopMonitoringEnvironment } from './enablement';
 

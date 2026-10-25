@@ -9,7 +9,7 @@ import {
   type WorkshopImageAssetMaintenanceOperations,
 } from '@/modules/assets/server/maintenance-operations';
 import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
-import { withWorkshopDb } from '@/platform/database/server/client';
+import { withWorkshopDb } from '@/platform/database';
 
 let operations: WorkshopImageAssetMaintenanceOperations | undefined;
 

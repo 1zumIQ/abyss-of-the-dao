@@ -26,7 +26,7 @@ vi.mock('#workshop/provider/request-lifecycle', () => ({
   deferWorkshopTask: mocks.defer,
 }));
 
-vi.mock('@/platform/database/server/client', () => ({
+vi.mock('@/platform/database', () => ({
   withWorkshopDb: async (operation: (database: {
     transaction: <Result>(
       callback: (transaction: object) => Promise<Result>,

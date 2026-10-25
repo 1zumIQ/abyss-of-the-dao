@@ -6,7 +6,7 @@ import {
   WorkshopReleaseModerationError,
   yankWorkshopPackageReleaseCommandCodec,
 } from '@/modules/moderation/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { createReleaseModerationHandlers } from './release-handlers';
 

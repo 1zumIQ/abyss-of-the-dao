@@ -1,7 +1,7 @@
 import 'server-only';
 
-import { workshopPackages } from '@/platform/database/schema';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
+import { workshopPackages } from '@daoyuan/database/workshop/schema';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   and,
   asc,

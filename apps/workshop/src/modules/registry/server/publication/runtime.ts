@@ -2,9 +2,7 @@ import 'server-only';
 
 import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
 import type { WorkshopDymodSigningConfiguration } from '@/platform/dymod-keys/signing-config';
-import type {
-  WorkshopDatabaseTransaction,
-} from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type {
   WorkshopRegistryPublicationWorkflowStepService,
 } from '@daoyuan/publication/domain';
@@ -16,7 +14,7 @@ import {
   createWorkshopRegistryCurrentPointerStore,
   type resolveWorkshopBlobProviderConfig,
 } from '#workshop/provider/blob';
-import { withWorkshopDb } from '@/platform/database/server/client';
+import { withWorkshopDb } from '@/platform/database';
 
 import {
   loadPublishedWorkshopRegistryCardCatalog,

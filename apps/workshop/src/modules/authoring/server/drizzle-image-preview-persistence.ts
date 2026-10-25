@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { hasWorkshopPackageMutationCapability } from '@/modules/identity/domain';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { readMaterializedAuthoringDraft } from '@/modules/content/server/drizzle-draft-slices';
 import { publicationCanonicalIdentity } from '@/modules/publication/server/canonical';
 import {
@@ -22,7 +22,7 @@ import {
   workshopSubmissionLineage,
   workshopSubmissionPrivateImageReferences,
   workshopSubmissions,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 
 import {

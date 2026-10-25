@@ -2,8 +2,8 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { Client } from 'pg';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
-import * as schema from '@/platform/database/schema';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import * as schema from '@daoyuan/database/workshop/schema';
 
 import { readStatementTimestamp } from './shared';
 

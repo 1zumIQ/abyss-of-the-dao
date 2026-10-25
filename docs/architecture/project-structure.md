@@ -29,7 +29,7 @@ Internal workspace locations, import paths, module/chunk identities, build hashe
 ```text
 apps/        wiki, workshop, scripts, check-ip
 packages/    applause, auth, card-data, character-creator, cloudflare-waf, config,
-             content, data, domain, editor, i18n, ip-badge, monitoring, notifications, previewer,
+             content, data, database, domain, editor, i18n, ip-badge, monitoring, notifications, previewer,
              publication, publishing, redis, rule-engine, rules, schema, search,
              sharing, tavern-runtime, terms-widget, ui, webmcp, workshop-observability
 tooling/     cli, dev, response-store, verification; codex contains non-workspace worktree setup scripts (Codex and Claude)
@@ -126,8 +126,18 @@ The current capability extraction is partial:
   owns human decisions, Validation owns report execution and Rules owns judgments.
 - Publication currently contains lifecycle models. Its execution, planning,
   repositories, fenced operations and recovery/cleanup are still App implementations
-  and must migrate with their tests. Shared schema/migrations/transaction mechanisms
-  move to Database; configured Workflow and HTTP entrypoints remain App.
+  and must migrate with their tests. Configured Workflow and HTTP entrypoints
+  remain App.
+- Database is complete for the Workshop PostgreSQL lineage. `@daoyuan/database`
+  owns the schema and constraints (`/workshop/schema`), the immutable migration
+  history in `packages/database/migrations/workshop`, the contract and configuration
+  error, the operation-scoped executor, transaction and PostgreSQL error mechanisms
+  (`/workshop/contract`, `/workshop/server`), drizzle-kit generation and
+  `db:check`, the migration contract, safe runner, local PGlite/PG17 lineage
+  verification and the PGlite test harness. Workshop keeps only the selected
+  connection binding (`platform/database` over the Hyperdrive or Node session
+  factory) and the credentialed operator commands in `tooling/database`
+  (`db:migrate:*`, `db:preflight:*`, `db:verify-remote:*`, `db:rebaseline:*`).
 - `.dymod` artifact operations are complete outside the App: Domain's server
   `/dymod/compiler`, `/dymod/archive` and `/dymod/signing` entries own compilation,
   signed-output closure, the deterministic container and Ed25519 signing over

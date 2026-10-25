@@ -8,12 +8,12 @@ import {
 import {
   readVerifiedPackageReleaseAssetIdentity,
 } from '@/modules/publication/server/release-asset-identity';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPrivateImageObjects,
   workshopReleasePublications,
   workshopSubmissionPrivateImageReferences,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import {
   asServerOwnedPathname,
   isAuthenticPrivateImageBlobPathname,

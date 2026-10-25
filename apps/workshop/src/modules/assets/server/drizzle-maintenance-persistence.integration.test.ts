@@ -10,10 +10,7 @@ import {
   type WorkshopBlobMetadata,
   type WorkshopBlobStorePort,
 } from '@/platform/blob';
-import type {
-  WorkshopDatabase,
-  WorkshopDatabaseTransaction,
-} from '@/platform/database/server';
+import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopCleanupOutbox,
   workshopImageNormalizationPermits,
@@ -21,12 +18,12 @@ import {
   workshopPrivateImageObjects,
   workshopProfileUsage,
   workshopPublisherProfiles,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
-} from '#test/pglite-database';
+} from '@daoyuan/database/testing/workshop/pglite';
 
 import { createDrizzleWorkshopImageAttachmentPersistence } from './drizzle-attachment-persistence';
 import { createDrizzleWorkshopImageMaintenancePersistence } from './drizzle-maintenance-persistence';

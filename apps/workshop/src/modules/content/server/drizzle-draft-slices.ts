@@ -6,8 +6,8 @@ import {
   type MaterializedAuthoringDraft,
   type MaterializedAuthoringDraftStorage,
 } from './draft-slice-storage';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
-import { workshopAuthoringDraftSlices } from '@/platform/database/schema';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { workshopAuthoringDraftSlices } from '@daoyuan/database/workshop/schema';
 import {
   eq,
   sql,

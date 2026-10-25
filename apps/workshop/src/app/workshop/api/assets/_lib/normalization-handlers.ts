@@ -14,7 +14,7 @@ import { normalizeWorkshopImage } from '#workshop/provider/image-normalizer';
 import {
   createWorkshopBlobPlatform,
 } from '#workshop/provider/blob';
-import { withWorkshopDb } from '@/platform/database/server/client';
+import { withWorkshopDb } from '@/platform/database';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 

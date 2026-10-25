@@ -1,5 +1,5 @@
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
-import * as schema from '@/platform/database/schema';
+import * as schema from '@daoyuan/database/workshop/schema';
 import { runFailurePhase, serializeFailure } from '@daoyuan/monitoring/failure-phase';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';

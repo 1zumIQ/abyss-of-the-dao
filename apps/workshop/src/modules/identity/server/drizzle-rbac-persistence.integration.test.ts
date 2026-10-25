@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
-} from '#test/pglite-database';
+} from '@daoyuan/database/testing/workshop/pglite';
 
 import { createDrizzleAdminBootstrapPersistence } from './drizzle-rbac-persistence';
 import { createWorkshopAdminBootstrapService } from './rbac-service';

@@ -30,7 +30,7 @@ import {
   createWorkshopBlobPlatform,
   resolveWorkshopBlobProviderConfig,
 } from '#workshop/provider/blob';
-import { withWorkshopDb } from '@/platform/database/server';
+import { withWorkshopDb } from '@/platform/database';
 
 import type { WorkshopMonitoringEnvironment } from './enablement';
 

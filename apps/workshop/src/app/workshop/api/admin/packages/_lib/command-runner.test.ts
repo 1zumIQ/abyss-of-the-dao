@@ -5,7 +5,7 @@ import type { WorkshopRequestIdentity } from '@/modules/identity/server';
 import { yankWorkshopPackageReleaseCommandCodec } from '@/modules/moderation/domain';
 import { softDeleteWorkshopPackage } from '@/modules/moderation/server/package-moderation';
 import { yankWorkshopPackageRelease } from '@/modules/moderation/server/release-moderation';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { createWorkshopModerationCommandRunner } from './command-runner';
 

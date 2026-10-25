@@ -52,7 +52,7 @@ import {
   workshopPackageVersionWorkflows,
   workshopPrivateImageObjects,
   workshopUnpublishedQuotaAllocations,
-} from '@/platform/database/schema';
+} from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   and,

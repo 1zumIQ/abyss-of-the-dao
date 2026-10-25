@@ -24,8 +24,8 @@ import {
   workshopRegistryObjects,
   workshopRegistryPublicationRequests,
   workshopRegistrySnapshots,
-} from '@/platform/database/schema';
-import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
+} from '@daoyuan/database/workshop/schema';
+import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import { createDrizzleRegistryAvailabilityAuthorityPersistence } from './drizzle-governance-producer';
 import { readReleasePackageProjection } from './drizzle-persistence-metadata';

@@ -32,7 +32,7 @@ import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
-} from '#test/pglite-database';
+} from '@daoyuan/database/testing/workshop/pglite';
 
 import { decodeAuthoringDraftFromStorage } from '@/modules/content/server';
 import { createDraftFromRejectedSubmission } from './rejected-revision';
