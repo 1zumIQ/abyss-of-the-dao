@@ -1,4 +1,4 @@
-/* oxlint-disable nextjs/no-img-element -- The img is a low-level Image test double. */
+// @vitest-environment jsdom
 
 import { forwardRef } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
