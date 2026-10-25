@@ -1,0 +1,40 @@
+import type { WorkspaceBoundaries } from '../../tooling/verification/module-boundaries/workspaces.ts';
+
+export default {
+  packageEntries: {
+    // Share storage, link creation and OG rendering are server capabilities.
+    runtimeKind: (key) => {
+      if (key === './server' || key === './og') return 'server';
+      return key.startsWith('./client') || key.startsWith('./ui') ? 'client' : 'browser-safe';
+    },
+    toId: 'capability-directory',
+    grouping: 'directory',
+  },
+  allowedEdges: {
+    'sharing.og': ['content.character.domain', 'content.versioning', 'sharing.domain', 'sharing.server'],
+    'sharing.server': [
+      'content.character.domain',
+      'content.versioning',
+      'redis.server',
+      'schema.versioned-envelope',
+      'sharing.domain',
+    ],
+    'sharing.ui': [
+      'i18n.core',
+      'i18n.react',
+      'content.versioning',
+      'content.character.domain',
+      'sharing.domain',
+      'sharing.client',
+      'content.modal.frame',
+    ],
+    'sharing.domain': ['content.versioning', 'content.character.domain'],
+    'sharing.client': ['sharing.domain'],
+  },
+  entryFamilies: {
+    'ui-entry-family': ['sharing.domain'],
+    'schema-entry-family': ['sharing.domain', 'sharing.client', 'sharing.ui'],
+  },
+  srcTopLevelRoots: ['packages/sharing/src'],
+  strictSourceRoots: ['packages/sharing/src'],
+} satisfies WorkspaceBoundaries;

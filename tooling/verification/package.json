@@ -11,6 +11,7 @@
     "./module-boundaries/graph": "./module-boundaries/graph.ts",
     "./module-boundaries/rules": "./module-boundaries/rules.ts",
     "./module-boundaries/resolver": "./module-boundaries/resolver.ts",
+    "./module-boundaries/workspaces": "./module-boundaries/workspaces.ts",
     "./module-boundaries/eslint-plugin": "./module-boundaries/eslint-plugin.mjs",
     "./error-causes/eslint-plugin": "./error-causes/eslint-plugin.mjs"
   },

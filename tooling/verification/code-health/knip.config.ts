@@ -5,8 +5,10 @@ import type { KnipConfig } from 'knip';
  *
  * Plugins discover framework, test and config entries. The entries below are
  * the ones only reachable through esbuild `entryPoints`, Vitest aliases, Node
- * `--import` hooks, fixture servers or documented manual runbooks. Run from
- * the repository root via `pnpm validate:unused`.
+ * `--import` hooks, fixture servers or documented manual runbooks. Each
+ * workspace's `module-boundaries.ts` is loaded by the boundary registry
+ * rather than imported. Run from the repository root via
+ * `pnpm validate:unused`.
  */
 const config: KnipConfig = {
   ignoreDependencies: [
@@ -26,9 +28,12 @@ const config: KnipConfig = {
       // prebuilt binary matches; ESLint serves the root flat config to editors.
       ignoreDependencies: ['eslint', 'node-addon-api', 'node-gyp', 'sharp'],
     },
-    'apps/check-ip': {},
+    'apps/check-ip': {
+      entry: ['module-boundaries.ts'],
+    },
     'apps/scripts': {
       entry: [
+        'module-boundaries.ts',
         'src/entrypoints/*.ts',
         'tooling/zod-global-shim.ts',
         'e2e/**/*.{config,spec}.ts',
@@ -39,6 +44,7 @@ const config: KnipConfig = {
     },
     'apps/wiki': {
       entry: [
+        'module-boundaries.ts',
         'tooling/browser-fixtures/**/*.{ts,tsx}',
         'tooling/platform/wiki-image-worker-fixture.ts',
         // Vitest `resolve.alias` replacements.
@@ -54,6 +60,7 @@ const config: KnipConfig = {
     },
     'apps/workshop': {
       entry: [
+        'module-boundaries.ts',
         'tooling/browser-fixtures/**/*.{ts,tsx,css}',
         'tooling/browser-tests/**/*.ts',
         'tooling/e2e/*.{ts,tsx}',
@@ -70,20 +77,27 @@ const config: KnipConfig = {
     },
     'e2e': {
       entry: [
+        'module-boundaries.ts',
         'fixtures/*-client.tsx',
         'fixtures/modal-layout-ssr.tsx',
         'fixtures/cookie-auth-browser.ts',
         'fixtures/dpop-auth-repositories.ts',
       ],
     },
-    'packages/*': {},
+    'packages/*': {
+      entry: ['module-boundaries.ts'],
+    },
     'packages/tavern-runtime': {
       // Scripts' native-install browser spec bundles this fixture with esbuild.
-      entry: ['src/entrypoint/__fixtures__/*.ts'],
+      entry: ['module-boundaries.ts', 'src/entrypoint/__fixtures__/*.ts'],
     },
     'packages/data': {
+      entry: ['module-boundaries.ts'],
       // Image maintenance tooling runs `pnpm exec wrangler` as a subprocess.
       ignoreDependencies: ['wrangler'],
+    },
+    'tooling/cli': {
+      entry: ['module-boundaries.ts'],
     },
     'tooling/dev': {
       entry: ['error-pages/next-stubs.tsx'],

@@ -406,27 +406,46 @@ describe('monorepo operational safety', () => {
       ]));
     }
     expect(turbo.globalEnv).toBeUndefined();
+    // Each workspace registers its boundaries in module-boundaries.ts. Lint
+    // reads its own registry and, through ^boundaries, those of its direct
+    // workspace dependencies; other tasks never hash a registry.
+    expect(turbo.tasks?.boundaries).toEqual({ inputs: ['module-boundaries.ts', 'package.json'] });
+    for (const task of ['build', 'build:data', 'build:script', 'transit', 'typecheck', 'test:unit']) {
+      expect(turbo.tasks?.[task]?.inputs, task).toContain('!module-boundaries.ts');
+    }
+    expect(turbo.tasks?.lint?.inputs).not.toContain('!module-boundaries.ts');
     expect(turbo.tasks?.lint).toMatchObject({
-      dependsOn: ['transit'],
+      dependsOn: ['transit', '^boundaries'],
       inputs: expect.arrayContaining([
         '$TURBO_ROOT$/.oxlintrc.json',
         '$TURBO_ROOT$/tooling/verification/lint.mjs',
         '$TURBO_ROOT$/tooling/verification/oxlint-boundaries.mjs',
         '$TURBO_ROOT$/tooling/verification/oxlint-compat.mjs',
         '$TURBO_ROOT$/tooling/verification/error-causes/parser.mjs',
-        '$TURBO_ROOT$/tooling/verification/module-boundaries/config.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/app-entries.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/entry-selection.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/package-entries.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/resolver.ts',
+        '$TURBO_ROOT$/tooling/verification/module-boundaries/workspaces.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/eslint-plugin.mjs',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/import-policy.ts',
         '$TURBO_ROOT$/tsconfig.json',
-        '$TURBO_ROOT$/apps/*/package.json',
-        '$TURBO_ROOT$/packages/*/package.json',
-        '$TURBO_ROOT$/tooling/*/package.json',
       ]),
     });
+    for (const unscoped of [
+      '$TURBO_ROOT$/tooling/verification/module-boundaries/config.ts',
+      '$TURBO_ROOT$/apps/*/package.json',
+      '$TURBO_ROOT$/packages/*/package.json',
+      '$TURBO_ROOT$/tooling/*/package.json',
+    ]) {
+      expect(turbo.tasks?.lint?.inputs).not.toContain(unscoped);
+    }
+    expect(appTurbo.verification.tasks?.typecheck?.inputs).toEqual(expect.arrayContaining([
+      '$TURBO_EXTENDS$',
+      '$TURBO_ROOT$/apps/*/module-boundaries.ts',
+      '$TURBO_ROOT$/packages/*/module-boundaries.ts',
+      '$TURBO_ROOT$/tooling/*/module-boundaries.ts',
+    ]));
     expect(turbo.tasks?.['validate:module-boundaries']).toBeUndefined();
     expect(appTurbo.verification.tasks?.['validate:module-boundaries'])
       .toMatchObject({
@@ -443,6 +462,9 @@ describe('monorepo operational safety', () => {
         '$TURBO_ROOT$/packages/data/generated/**',
         '$TURBO_ROOT$/packages/config/testing/**',
         '$TURBO_ROOT$/tooling/*/src/**',
+        '$TURBO_ROOT$/pnpm-workspace.yaml',
+        '$TURBO_ROOT$/*/module-boundaries.ts',
+        '$TURBO_ROOT$/*/*/module-boundaries.ts',
         '$TURBO_ROOT$/tooling/verification/module-boundaries/**',
         '!$TURBO_ROOT$/**/__fixtures__/**',
         '!$TURBO_ROOT$/**/__tests__/**',

@@ -9,5 +9,5 @@
     }
   },
   "include": ["**/*.ts", "**/*.tsx", "../playwright.config.ts"],
-  "exclude": ["fixtures/modal-layout-client.tsx", "fixtures/stable-feedback-client.tsx"]
+  "exclude": ["module-boundaries.ts", "fixtures/modal-layout-client.tsx", "fixtures/stable-feedback-client.tsx"]
 }
