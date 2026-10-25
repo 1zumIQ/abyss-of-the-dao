@@ -1,16 +1,16 @@
 'use client';
 
-import { messages } from '../messages';
+import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 import type { Route } from 'next';
 import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import type { CSSProperties } from 'react';
 
-import { getApplauseBadgeTier } from '@daoyuan/content/applause/domain/ranking';
+import { getApplauseBadgeTier } from '@daoyuan/applause/domain/ranking';
 
-import type { RankingsBoardPresentationEntry } from '@/modules/catalog/applause/application';
-import { ApplauseRankBadge } from '@/modules/catalog/applause/ui/ApplauseRankBadge';
+import type { RankingsBoardPresentationEntry } from '@/modules/catalog/applause/rankings-presentation';
+import { ApplauseRankBadge } from '@daoyuan/applause/rank-badge';
 import { TextAvatar } from '@/modules/catalog/character/ui/TextAvatar';
 import { ThumbnailImage } from '@/platform/image/client';
 

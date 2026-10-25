@@ -14,8 +14,10 @@ import {
 } from '@/modules/catalog/lore/query';
 import {
   absoluteAgentUrl,
-  loreMarkdownPath,
 } from '@/modules/catalog/publishing/server/agent-markdown-paths';
+import {
+  loreMarkdownPath,
+} from '@daoyuan/publishing/paths';
 import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
 
 type LoreEntryPageParams = {

@@ -1,4 +1,4 @@
-import { ApplauseCoreBoundary } from '@/modules/catalog/applause/client/ApplauseCoreBoundary';
+import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';
 import { ApplauseEmbedClient } from '@/modules/catalog/applause/embed';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 

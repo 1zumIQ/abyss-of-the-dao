@@ -5,7 +5,7 @@
 import { describe, expect, it, vi, type Mock } from 'vitest';
 import {
   APPLAUSE_LEGACY_GLOBAL_LIMITER_RETIREMENT_SENTINEL,
-} from '@/modules/catalog/applause/application';
+} from '@daoyuan/applause/application';
 import {
   parseApplauseGlobalLimiterMigrationArgs,
   runApplauseGlobalLimiterMigration,

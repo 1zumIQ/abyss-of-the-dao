@@ -2,10 +2,7 @@ import 'server-only';
 import { transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
 import { readApplauseRuntimeConfig } from '@/modules/catalog/applause/server';
-import {
-  probeUpstashRedisReadiness,
-  readRedisRestConfig,
-} from '@/platform/redis/server';
+import { probeWikiRedisReadiness, readRedisRestConfig } from '@/platform/redis/server';
 
 const REDIS_READINESS_DEADLINE_MS = 2_000;
 
@@ -43,8 +40,7 @@ export async function probeWikiCommunityReadiness(
   }
 
   try {
-    await probeUpstashRedisReadiness({
-      ...redisConfig,
+    await probeWikiRedisReadiness(redisConfig, {
       operationDeadlineMs: REDIS_READINESS_DEADLINE_MS,
       retry: { retries: 0 },
       enableAutoPipelining: false,

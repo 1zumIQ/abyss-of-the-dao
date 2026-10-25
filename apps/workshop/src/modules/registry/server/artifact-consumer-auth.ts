@@ -10,8 +10,8 @@ import {
   AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
 } from '@daoyuan/auth/session/server';
 import {
-  parseApplauseRuntimeConfigSchema,
-} from '@daoyuan/content/applause/protocol';
+  parseConsumerSubjectRuntimeConfigSchema,
+} from '@daoyuan/auth/consumer-subject/config';
 import {
   resolveWorkshopDeploymentEnvironment,
 } from '#workshop/provider/runtime-environment';
@@ -67,7 +67,7 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
   dpopVerifier?: ArtifactConsumerDpopVerifier;
 }> = {}): ArtifactConsumerAuthenticator {
   return async (request, resource, environment = process.env) => {
-    const subjectConfig = parseApplauseRuntimeConfigSchema(environment).config;
+    const subjectConfig = parseConsumerSubjectRuntimeConfigSchema(environment).config;
     if (!subjectConfig) {
       return Object.freeze({ kind: 'unavailable' });
     }
@@ -91,11 +91,11 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
                 session.principal.subject,
                 {
                   environment: subjectConfig.environment,
-                  hmacSecret: subjectConfig.ipHmacSecret,
+                  hmacSecret: subjectConfig.hmacSecret,
                 },
               ),
               target,
-              subjectConfig.ipHmacSecret,
+              subjectConfig.hmacSecret,
             ),
             transport: 'cookie',
           }),
@@ -119,7 +119,7 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
           identifier: identifier(
             result.subject,
             target,
-            subjectConfig.ipHmacSecret,
+            subjectConfig.hmacSecret,
           ),
           transport: 'dpop',
         }),

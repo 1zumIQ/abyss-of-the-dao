@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og';
-import { wikiAvatarUrl } from '@/modules/catalog/publishing/server/og-assets';
-import { createOgHandler } from '@/modules/catalog/publishing/server/og-render';
+import { wikiAvatarUrl } from '@/modules/catalog/sharing/server/og-assets';
+import { createOgHandler } from '@/modules/catalog/sharing/server/og';
 
 export const runtime = 'nodejs';
 

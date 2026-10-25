@@ -4,7 +4,7 @@ import {
   configureDaoyuanApplauseVersionPolicy,
   DAOYUAN_APPLAUSE_TAG,
   registerDaoyuanApplauseElement,
-} from '@/modules/catalog/applause/widget';
+} from '@daoyuan/applause/widget';
 import {
   DEFAULT_VERSION_KEY,
   normalizeVersionKey,

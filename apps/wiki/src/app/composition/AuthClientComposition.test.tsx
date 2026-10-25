@@ -7,16 +7,18 @@ import userEvent from '@testing-library/user-event';
 import {
   ApplauseProvider,
   useApplauseStore,
-} from '@/modules/catalog/applause/client/ApplauseProvider';
-import { APPLAUSE_AUTH_REQUIRED_EVENT } from '@/modules/catalog/applause/client/auth-events';
-import { ApplauseStore } from '@/modules/catalog/applause/client/client-store';
-import type { ApplauseStorePort } from '@/modules/catalog/applause/client/client-store-contract';
-import { InertApplauseStore } from '@/modules/catalog/applause/client/inert-client-store';
-import { claimApplauseLongPress } from '@/modules/catalog/applause/client/long-press-events';
+} from '@daoyuan/applause/client/provider';
+import { APPLAUSE_AUTH_REQUIRED_EVENT } from '@daoyuan/applause/client/auth-events';
+import { ApplauseStore } from '@daoyuan/applause/client/store';
+import type { ApplauseStorePort } from '@daoyuan/applause/client/store-contract';
+import { InertApplauseStore } from '@daoyuan/applause/client/inert-store';
+import { claimApplauseLongPress } from '@daoyuan/applause/client/long-press-events';
 import {
-  APPLAUSE_QUOTA_POLICY, getApplausePeriodEndMs, getBeijingPeriods,
-} from '@daoyuan/content/applause/domain';
-import { ApplauseButton } from '@/modules/catalog/applause/ui';
+  APPLAUSE_QUOTA_POLICY,
+  getApplausePeriodEndMs,
+  getBeijingPeriods,
+} from '@daoyuan/applause/domain';
+import { ApplauseButton } from '@daoyuan/applause/ui';
 import { useAuth } from '@/modules/auth/client';
 import { NotificationBell } from '@daoyuan/notifications/ui/notification-center';
 import {
@@ -48,8 +50,6 @@ import {
   encodeEmbedBootstrapRequest,
   encodeEmbedCookieProbeResponse,
   type BoundDpopAttemptEnvelope,
-} from '@daoyuan/auth/contracts';
-import {
   EXTERNAL_AUTH_HOST_SOURCE,
   decodeExternalAuthOpenRequest,
   encodeExternalAuthAttemptCreateResponse,

@@ -5,10 +5,9 @@ import { ModalFrame } from '@daoyuan/content/modal/frame';
 import { MarkdownSection } from '@daoyuan/content/terms/popover/markdown';
 import { Button } from '@daoyuan/ui/button';
 import { ToastProvider, useToast } from '@daoyuan/ui/toast';
-// Real Wiki Share surface; share creation is local and makes no network request.
-/* oxlint-disable daoyuan-boundaries/path-imports */
-import { SharingClientProvider } from '../../apps/wiki/src/modules/catalog/sharing/client';
-import { ShareButton } from '../../apps/wiki/src/modules/catalog/sharing/ui';
+// Real Share surface; share creation is local and makes no network request.
+import { SharingClientProvider } from '@daoyuan/sharing/client';
+import { ShareButton } from '@daoyuan/sharing/ui';
 
 // Current v54 ambiguity: Lore 175 mentions 东极青木域, which is both Lore 89 and a 苏琉璃 term.
 const characterLink = {
@@ -64,6 +63,7 @@ function SharingFixture() {
   return <SharingClientProvider dependencies={{
     ButtonComponent: Button,
     createShare: async () => ({ id: 'fixture', url: 'https://wiki.example/share/fixture', expiresInSeconds: 60 }),
+    formatLinkTitle: (title) => `${title} - Daoyuan WIKI`,
     showToast,
   }}>
     <Fixture />

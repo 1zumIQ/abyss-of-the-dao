@@ -19,7 +19,7 @@ import {
 import {
   AFFILIATIONS,
 } from '@daoyuan/content/character/domain';
-import { applauseCharacterRegistryCodec } from '@daoyuan/content/applause/domain';
+import { applauseCharacterRegistryCodec } from '@daoyuan/content/character/registry';
 import { catalogSearchManifestCodec } from '@daoyuan/content/search';
 import {
   catalogChangelogCodec,
@@ -370,7 +370,7 @@ describe('real data build', () => {
 
       expect(fs.existsSync(publicDataPath)).toBe(false);
       const sourceRegistry = applauseCharacterRegistryCodec.decode(readUnknownJson(
-        path.join(monorepoRoot, 'packages/content/src/applause/domain/character-registry.json'),
+        path.join(monorepoRoot, 'packages/content/src/character/registry/character-registry.json'),
       )).data;
       const publishedCharacterIds = new Set(PUBLISHED_VERSION_KEYS.flatMap((version) => (
         datasetIndexCodec.currentSchema.parse(readUnknownJson(

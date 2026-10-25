@@ -1,10 +1,10 @@
 'use client';
 
-import { messages } from '../messages';
+import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Trophy } from 'lucide-react';
 
-import type { RankingsBoardPresentationEntry } from '@/modules/catalog/applause/application';
+import type { RankingsBoardPresentationEntry } from '@/modules/catalog/applause/rankings-presentation';
 import { CatalogResultsState } from '@/shared/ui/CatalogResultsState';
 
 import { RankingsBoardList } from './RankingsBoardList';

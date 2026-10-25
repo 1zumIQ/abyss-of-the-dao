@@ -2,7 +2,7 @@ import { describe, expect, it, vi, type Mocked } from 'vitest';
 
 import { WIKI_APPLAUSE_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
 import { z } from 'zod';
-import type { RedisStore } from '@/platform/redis/server';
+import type { RedisStore } from '@daoyuan/redis/server';
 import {
   DPOP_RATE_LIMIT_SCRIPT,
   RedisDpopSecurityRepository,

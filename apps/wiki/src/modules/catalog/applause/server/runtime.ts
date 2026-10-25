@@ -8,11 +8,8 @@ import {
   authenticateDpopConsumerRequest,
   type DpopSecurityFailure,
 } from '@/modules/auth/dpop-consumer/server';
-import type { ApplauseRepository } from '@/modules/catalog/applause/application';
-import {
-  createWikiRedisStore,
-  readRedisRestConfig,
-} from '@/platform/redis/server';
+import type { ApplauseRepository } from '@daoyuan/applause/application';
+import { createWikiRedisStore, readRedisRestConfig } from '@/platform/redis/server';
 import {
   createWikiProviderRankingCache,
 } from '#wiki/provider/ranking-cache';
@@ -26,10 +23,9 @@ import {
 import {
   createApplauseRankingSnapshotService,
   type ApplauseRankingSnapshots,
-} from './ranking-snapshots';
-import { RedisApplauseRepository } from './redis/repository';
-import { createApplauseStorageKeyspace } from './redis/storage-keys';
-import type { FeaturedTopDatasetLoader } from './featured-top';
+} from '@daoyuan/applause/server/ranking-snapshots';
+import { createApplauseStorageKeyspace, RedisApplauseRepository } from '@daoyuan/applause/server/redis';
+import type { FeaturedTopDatasetLoader } from '@daoyuan/applause/server/featured-top';
 
 export type ApplauseCatalogRuntime = {
   publishedVersionKeys: readonly string[];

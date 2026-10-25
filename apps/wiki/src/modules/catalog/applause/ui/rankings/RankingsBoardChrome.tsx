@@ -6,7 +6,7 @@ import { useSelectedLayoutSegments } from 'next/navigation';
 import type {
   ApplauseBoardPeriodArchive,
   ApplauseBoardPeriodKind,
-} from '@/modules/catalog/applause/application';
+} from '@daoyuan/applause/application';
 
 import { RankingsBoardMasthead } from './RankingsBoardMasthead';
 import { RankingsMobileChrome } from './RankingsMobileChrome';

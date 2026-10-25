@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { RankingsBoardPresentationEntry } from '@/modules/catalog/applause/application';
+import type { RankingsBoardPresentationEntry } from '@/modules/catalog/applause/rankings-presentation';
 
 import { RankingsBoard } from './RankingsBoard';
 import { RankingsBoardChrome } from './RankingsBoardChrome';

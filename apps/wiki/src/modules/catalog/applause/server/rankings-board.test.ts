@@ -3,8 +3,9 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { ACTIVE_APPLAUSE_CHARACTERS, getBeijingPeriods } from '@daoyuan/content/applause/domain';
-import type { ApplauseRepository } from '@/modules/catalog/applause/application';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
+import { getBeijingPeriods } from '@daoyuan/applause/domain';
+import type { ApplauseRepository } from '@daoyuan/applause/application';
 import {
   enumerateMonthlyBoardParams,
   enumerateWeeklyBoardParams,

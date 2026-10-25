@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/applause-tsconfig.test.tsbuildinfo",
+    "types": [
+      "node",
+      "@testing-library/jest-dom/vitest"
+    ]
+  },
+  "include": [
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "tooling/**/*.test.ts",
+    "vitest.config.ts",
+    "vitest-setup.ts"
+  ],
+  "exclude": []
+}

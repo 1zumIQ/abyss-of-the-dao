@@ -7,7 +7,7 @@ import {
   WIKI_APPLAUSE_CONSUMER_POLICY_ID,
   encodeBoundDpopAttempt,
 } from '@daoyuan/auth/contracts';
-import type { RedisStore } from '@/platform/redis/server';
+import type { RedisStore } from '@daoyuan/redis/server';
 import {
   RedisDpopAttemptRepository,
 } from './attempt-repository';

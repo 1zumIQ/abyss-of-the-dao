@@ -12,12 +12,14 @@ import {
 import {
   type VersionKey,
 } from '@daoyuan/content/versioning';
-import type { ApplauseFeaturedTop } from '@daoyuan/content/applause/protocol';
+import type { ApplauseFeaturedTop } from '@daoyuan/applause/protocol';
+import {
+  resolveGalleryFeaturedTop,
+  unavailableFeaturedTop,
+} from '@daoyuan/applause/server/featured-top';
 import {
   applauseCatalogRuntime,
   getApplauseRuntimeServices,
-  resolveGalleryFeaturedTop,
-  unavailableFeaturedTop,
 } from '@/modules/catalog/applause/server';
 import type {
   GalleryCharacter,

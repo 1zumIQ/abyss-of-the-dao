@@ -12,6 +12,7 @@ import type { Plugin } from 'vite';
 const appRoot = fileURLToPath(new URL('../..', import.meta.url));
 const source = (relative: string) => path.join(appRoot, 'src', relative);
 const layout = source('app/[locale]/layout.tsx');
+const applauseClientStore = path.join(appRoot, '../../packages/applause/src/client/client-store.ts');
 
 export function wikiCloudflareBuildBoundaries(): Plugin {
   return {
@@ -45,7 +46,7 @@ export function wikiCloudflareBuildBoundaries(): Plugin {
       const forbiddenRoot = findStaticClosureModule(rootEntries, resolveChunk, id => (
         isBundledPackage(id, '@orama/orama')
         || isBundledPackage(id, 'semver')
-        || id.split('?', 1)[0] === source('modules/catalog/applause/client/client-store.ts')
+        || id.split('?', 1)[0] === applauseClientStore
         || id.split('?', 1)[0] === source('modules/catalog/preferences/ui/DomainMigrationImport.tsx')
       ));
       if (forbiddenRoot) throw new Error(`Wiki root initial JS contains deferred code: ${forbiddenRoot}`);

@@ -5,7 +5,7 @@ import { PRODUCTION_READINESS_SECRET_VARIABLE } from '@daoyuan/monitoring/server
 const redisProbe = vi.hoisted(() => vi.fn());
 vi.mock('@/platform/redis/server', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/platform/redis/server')>(),
-  probeUpstashRedisReadiness: redisProbe,
+  probeWikiRedisReadiness: redisProbe,
 }));
 import { GET } from './route';
 

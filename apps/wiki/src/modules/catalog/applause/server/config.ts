@@ -5,15 +5,13 @@ import ipaddr from 'ipaddr.js';
 import {
   derivePseudonymousConsumerSubject,
 } from '@daoyuan/auth/server/dpop-consumer';
-import {
-  parseApplauseRuntimeConfigSchema,
-  type ApplauseEnvironment,
-} from '@daoyuan/content/applause/protocol';
+import { parseConsumerSubjectRuntimeConfigSchema } from '@daoyuan/auth/consumer-subject/config';
+import type { ApplauseEnvironment } from '@daoyuan/applause/application';
 import {
   WIKI_TRUSTED_CLIENT_IP_HEADER,
 } from '#wiki/provider/request-identity';
 
-export type { ApplauseEnvironment } from '@daoyuan/content/applause/protocol';
+export type { ApplauseEnvironment } from '@daoyuan/applause/application';
 
 export type ApplauseRuntimeConfig = {
   environment: ApplauseEnvironment;
@@ -31,11 +29,11 @@ export class ApplauseConfigError extends Error {
 export function readApplauseRuntimeConfig(
   env: Record<string, string | undefined> = process.env,
 ): ApplauseRuntimeConfig {
-  const { config: owned, invalidVariables } = parseApplauseRuntimeConfigSchema(env);
+  const { config: owned, invalidVariables } = parseConsumerSubjectRuntimeConfigSchema(env);
   if (!owned) throw new ApplauseConfigError(invalidVariables);
   return {
     environment: owned.environment,
-    ipHmacSecret: owned.ipHmacSecret,
+    ipHmacSecret: owned.hmacSecret,
   };
 }
 
