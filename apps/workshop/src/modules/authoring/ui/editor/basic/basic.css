@@ -136,10 +136,6 @@
   grid-template-columns: clamp(9rem, 26vw, 12.5rem) minmax(0, 1fr);
   align-items: center;
   gap: var(--space-3) var(--space-4);
-  padding: var(--space-4);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--panel-raised);
 }
 
 .c-basic-cover__body--empty {
@@ -215,7 +211,6 @@
   .c-basic-cover__body {
     grid-template-columns: minmax(6rem, 7rem) minmax(0, 1fr);
     gap: var(--space-3);
-    padding: var(--space-3);
   }
 
   .c-basic-cover__body--empty {
