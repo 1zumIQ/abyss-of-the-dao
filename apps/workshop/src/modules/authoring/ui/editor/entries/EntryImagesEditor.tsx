@@ -21,7 +21,7 @@ import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { EntryImagePicker } from './EntryImagePicker';
-import { StringChips } from './KeywordChips';
+import { StringChips } from '@daoyuan/editor/ui/components/keyword-chips';
 
 type EntityContent = Extract<
   DraftEntryV1,

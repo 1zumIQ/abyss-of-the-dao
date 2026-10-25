@@ -493,7 +493,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     boundary: 'editor and import rules stay outside server execution and artifact verification',
     entryFiles: [
       'packages/rules/src/entry/index.ts',
-      'apps/workshop/src/modules/authoring/ui/editor/local-validation.ts',
+      'packages/editor/src/ui/local-validation.ts',
       'packages/editor/src/domain/tavern-json-import.ts',
     ],
     forbiddenFiles: [

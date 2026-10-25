@@ -32,7 +32,7 @@ import { useAutosave, useDraftCoordinator, useDraftSection } from '../../state';
 import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
 import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
-import { localEntryIssues } from '../local-validation';
+import { localEntryIssues } from '@daoyuan/editor/ui/local-validation';
 import { entryFieldIdForPointer, focusEditorElement, focusTextPosition } from '../navigation';
 import { CharacterDependencyNotice } from './CharacterDependencyNotice';
 import { RegexFields, WorldbookFields, type WorldbookFieldsHandle } from './EntryFields';

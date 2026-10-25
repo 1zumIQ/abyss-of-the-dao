@@ -13,7 +13,14 @@
     "./domain/quick-character-contracts": "./src/domain/quick-character-contracts.ts",
     "./domain/section-mutations": "./src/domain/section-mutations.ts",
     "./domain/section-size": "./src/domain/section-size.ts",
-    "./domain/tavern-json-import": "./src/domain/tavern-json-import.ts"
+    "./domain/tavern-json-import": "./src/domain/tavern-json-import.ts",
+    "./ui/components/keyword-chips": "./src/ui/components/keyword-chips/KeywordChips.tsx",
+    "./ui/components/sortable-list": "./src/ui/components/sortable-list/index.ts",
+    "./ui/components/text-code-editor": "./src/ui/components/text-code-editor/TextCodeEditor.tsx",
+    "./ui/components/text-code-editor/css": "./src/ui/components/text-code-editor/CssCodeEditor.tsx",
+    "./ui/components/text-code-editor/markdown": "./src/ui/components/text-code-editor/MarkdownCodeEditor.tsx",
+    "./ui/local-validation": "./src/ui/local-validation.ts",
+    "./ui/messages": "./src/ui/messages.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
@@ -21,17 +28,34 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@codemirror/lang-css": "catalog:",
+    "@codemirror/lang-markdown": "catalog:",
+    "@codemirror/state": "catalog:",
+    "@codemirror/view": "catalog:",
     "@daoyuan/domain": "workspace:*",
+    "@daoyuan/i18n": "workspace:*",
     "@daoyuan/rule-engine": "workspace:*",
     "@daoyuan/rules": "workspace:*",
     "@daoyuan/schema": "workspace:*",
+    "@dnd-kit/core": "catalog:",
+    "@dnd-kit/sortable": "catalog:",
+    "@dnd-kit/utilities": "catalog:",
+    "@uiw/react-codemirror": "catalog:",
+    "react": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@daoyuan/config": "workspace:*",
     "@daoyuan/content": "workspace:*",
+    "@testing-library/jest-dom": "catalog:",
+    "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
     "eslint": "catalog:",
+    "jsdom": "catalog:",
+    "react-dom": "catalog:",
     "tsrs": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

@@ -116,10 +116,6 @@
     "set:artifact:waf-emergency": "tsx tooling/firewall/set-artifact-emergency.ts"
   },
   "dependencies": {
-    "@codemirror/lang-css": "catalog:",
-    "@codemirror/lang-markdown": "catalog:",
-    "@codemirror/state": "catalog:",
-    "@codemirror/view": "catalog:",
     "@daoyuan/auth": "workspace:*",
     "@daoyuan/card-data": "workspace:*",
     "@daoyuan/cloudflare-waf": "workspace:*",
@@ -138,9 +134,6 @@
     "@daoyuan/search": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@daoyuan/webmcp": "workspace:*",
-    "@dnd-kit/core": "catalog:",
-    "@dnd-kit/sortable": "catalog:",
-    "@dnd-kit/utilities": "catalog:",
     "@logtape/logtape": "catalog:",
     "@logtape/sentry": "catalog:",
     "@neondatabase/serverless": "catalog:",
@@ -151,7 +144,6 @@
     "@sentry/core": "catalog:",
     "@sentry/nextjs": "catalog:",
     "@tanstack/react-virtual": "catalog:",
-    "@uiw/react-codemirror": "catalog:",
     "@upstash/redis": "catalog:",
     "@vercel/blob": "catalog:",
     "@vinext/cloudflare": "catalog:",
