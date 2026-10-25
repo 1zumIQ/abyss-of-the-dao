@@ -117,6 +117,84 @@ test('fresh Cloudflare dist lays out dependency geometry in the emitted ELK Work
   expect(positions.every(({ x, y }: { x: number; y: number }) => Number.isFinite(x) && Number.isFinite(y))).toBe(true);
 });
 
+type PreviewWorkerEvent =
+  | Readonly<{ type: 'message'; data: unknown }>
+  | Readonly<{ type: 'error'; errorEvent: boolean; error: string; message: string; filename: string }>;
+
+test('fresh Cloudflare dist Preview Worker replies keep their exception chain and settle protocol violations', async ({ page }) => {
+  await routeMissingPrimarySession(page);
+  await page.goto('/workshop/configurations');
+  const workerUrl = `${CLOUDFLARE_PREVIEW_ORIGIN}${await previewWorkerPath()}`;
+
+  const { reply, violation } = await page.evaluate(async (url) => {
+    const worker = new window.Worker(url, { name: 'daoyuan-workshop-preview' });
+    const nextEvent = () => new Promise<PreviewWorkerEvent>((resolve) => {
+      const settle = (event: PreviewWorkerEvent) => {
+        worker.removeEventListener('message', onMessage);
+        worker.removeEventListener('error', onError);
+        resolve(event);
+      };
+      const onMessage = (event: MessageEvent<unknown>) => settle({ type: 'message', data: event.data });
+      const onError = (event: Event) => {
+        event.preventDefault();
+        settle({
+          type: 'error',
+          errorEvent: event instanceof ErrorEvent,
+          error: event instanceof ErrorEvent && event.error === null ? 'null' : 'present',
+          message: event instanceof ErrorEvent ? event.message : '',
+          filename: event instanceof ErrorEvent ? event.filename : '',
+        });
+      };
+      worker.addEventListener('message', onMessage);
+      worker.addEventListener('error', onError);
+    });
+    try {
+      // The current Preview request Envelope, carrying Registry bytes the
+      // Worker cannot accept, so its reply carries the acceptance exception.
+      worker.postMessage({ schemaVersion: 4, data: {
+        kind: 'bootstrap-registry',
+        sessionRevision: 1,
+        actionId: 'browser_exception_chain',
+        descriptorBytes: new TextEncoder().encode('{'),
+        indexBytes: new TextEncoder().encode('{'),
+      } });
+      let replyEvent = await nextEvent();
+      while (replyEvent.type === 'message'
+        && (replyEvent.data as { data?: { kind?: string } }).data?.kind === 'progress') {
+        replyEvent = await nextEvent();
+      }
+      // A message that matches none of the Worker's protocols.
+      worker.postMessage({ schemaVersion: 3, data: { kind: 'bootstrap-registry' } });
+      return { reply: replyEvent, violation: await nextEvent() };
+    } finally {
+      worker.terminate();
+    }
+  }, workerUrl);
+
+  expect(reply).toMatchObject({
+    type: 'message',
+    data: { schemaVersion: 4, data: { kind: 'error', failure: {
+      category: 'registry',
+      code: 'REGISTRY_INVALID',
+      exception: { name: 'RegistryAcceptanceError', omittedCauseCount: 0 },
+    } } },
+  });
+  // Native Error cloning drops the cause chain in WebKit; the reply keeps it.
+  const exception = (reply as { data: { data: { failure: { exception: {
+    causes: readonly { name: string; message: string }[];
+  } } } } }).data.data.failure.exception;
+  expect(exception.causes.length).toBeGreaterThan(0);
+  expect(exception.causes.every(({ name, message }) => name.length > 0 && message.length > 0)).toBe(true);
+  // The Worker settles the page's pending request instead of dropping it.
+  expect(violation).toEqual({
+    type: 'error',
+    errorEvent: true,
+    error: 'null',
+    message: expect.stringContaining('WorkshopPreviewWorkerMessageError'),
+    filename: expect.stringContaining('/_next/static/workers/'),
+  });
+});
+
 test('fresh Cloudflare dist keeps the preloader visible until scripts and styles load', async ({ page }) => {
   const browserErrors = captureBrowserErrors(page);
   await routeMissingPrimarySession(page);

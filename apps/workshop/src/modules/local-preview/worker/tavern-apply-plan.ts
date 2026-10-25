@@ -144,8 +144,8 @@ type PrimaryWorldbookChange = Readonly<{
 }>;
 
 /**
- * Structured clone keeps only an Error's name, message, stack and cause, so
- * the Worker reply carries `subject` and `evidence` as explicit fields.
+ * An Error's own fields do not cross the Worker boundary, so the Worker reply
+ * carries `subject` and `evidence` as explicit fields.
  */
 export class WorkshopTavernApplyPlanFailure extends Error {
   readonly subject: WorkshopTavernApplyPlanFailureSubjectV1 | null;
