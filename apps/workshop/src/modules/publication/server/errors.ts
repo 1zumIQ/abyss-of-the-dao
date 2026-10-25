@@ -19,7 +19,7 @@ import {
   PUBLICATION_WORKFLOW_RETRY_AFTER_MAX_MILLISECONDS,
   publicationFailureDataSchemaV1,
   type PublicationFailureV1,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import { PublicationAuthoringSnapshotError } from './authoring-snapshot';
 import { PublicationArtifactInputError } from './artifact-input-error';
 import {

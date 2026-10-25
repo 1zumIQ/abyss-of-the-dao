@@ -8,7 +8,7 @@ import type {
   PublicationBuildData,
   PublicationObjectLedger,
   VerifiedPublicationObjectLedger,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import type {
   PublicationFinalizationRead,
 } from '@/modules/publication/server/persistence';

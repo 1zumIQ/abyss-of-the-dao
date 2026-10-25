@@ -13,7 +13,7 @@ import {
   cardComponentIdSchemaV1,
   compareBinaryText,
 } from '@daoyuan/domain/resolution';
-import type { PublicationBuildData } from '@/modules/publication/domain';
+import type { PublicationBuildData } from '@daoyuan/publication/domain';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {

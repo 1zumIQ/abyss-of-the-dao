@@ -25,7 +25,7 @@ import {
   packageReleasePrivateDataSchemaV3,
   type PackageReleasePrivateData,
   type PublicationBuildData,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {

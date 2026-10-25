@@ -17,7 +17,7 @@ import {
   publicationFailureDataSchemaV1,
   type BlobCleanupItemDataV1,
   type PublicationFailureV1,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
   workshopBlobCleanupBatches,

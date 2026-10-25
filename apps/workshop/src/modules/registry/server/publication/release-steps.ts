@@ -6,7 +6,7 @@ import type {
   PublicationWorkflowPublishRegistryResult,
   PublicationWorkflowRegistryWaitResult,
   WorkshopRegistryPublicationWorkflowStepService,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import type {
   RegistryAvailablePackageV3,
   VerifiedRegistryIndex,

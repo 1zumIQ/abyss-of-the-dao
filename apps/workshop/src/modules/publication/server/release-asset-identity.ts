@@ -12,7 +12,7 @@ import {
   publicationObjectUrlSchema,
   publicationPublicStoreIdentitySchema,
   publicStoreIdentityForEnvironment,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
 import {
   workshopPackageReleaseAssetLineage,

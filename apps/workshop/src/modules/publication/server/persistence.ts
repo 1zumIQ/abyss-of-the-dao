@@ -20,7 +20,7 @@ import type {
   VerifiedPublicationObjectLedger,
   WorkshopPublicationOperationsData,
   WorkshopPublicationOperationsQuery,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 
 export type PublicationFence = PublicationExecutionFenceV1;
 type PublicationLease = PublicationExecutionLeaseDataV1;

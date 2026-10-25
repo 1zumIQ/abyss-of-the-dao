@@ -3,7 +3,7 @@ import 'server-only';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
-import { blobCleanupObjectUrlV1 } from '@/modules/publication/domain';
+import { blobCleanupObjectUrlV1 } from '@daoyuan/publication/domain';
 import {
   decodePersistedPublicationBuildPlan,
 } from '@/modules/publication/server/canonical';

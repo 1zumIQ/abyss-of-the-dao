@@ -3,7 +3,7 @@ import 'server-only';
 import type {
   ClassifiedPublicationWorkflowFailure,
   PublicationFailureV1,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import type { PublicationPersistenceResult } from '@/modules/publication/server/persistence';
 
 import { RegistryIndexCompositionError } from './index-composer';

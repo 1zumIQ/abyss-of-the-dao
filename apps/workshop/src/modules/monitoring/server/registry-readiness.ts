@@ -8,7 +8,7 @@ import {
 import {
   publicationDownloadUrlMatchesObjectUrl,
   publicationObjectUrlSchema,
-} from '@/modules/publication/domain/shared';
+} from '@daoyuan/publication/domain/shared';
 import {
   resolveWorkshopPublicationRuntimeConfiguration,
 } from '@/modules/publication/server/runtime-config';

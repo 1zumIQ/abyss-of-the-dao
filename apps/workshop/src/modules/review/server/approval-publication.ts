@@ -7,7 +7,7 @@ import {
   type PublicationEnvironment,
   type PublicationPublicStoreIdentity,
   type PublicationSourceLineageV1,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import type {
   FrozenWorkshopValidationCatalog,
 } from '@/modules/validation/server';

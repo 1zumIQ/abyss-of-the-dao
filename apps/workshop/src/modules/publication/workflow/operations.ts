@@ -32,7 +32,7 @@ import {
   type PublicationWorkflowOperationPhase,
   type PublicationWorkflowRegistryWaitResult,
   type PublicationWorkflowStepOutcome,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   WorkshopPublicationError,
 } from '@/modules/publication/server/publication-error';

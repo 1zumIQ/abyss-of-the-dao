@@ -16,7 +16,7 @@ import {
   retryWorkshopPublicationCommandSchemaV1,
   workshopPublicationRetryResponseSchemaV1,
   WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
-} from '@/modules/publication/domain/browser-transport';
+} from '@daoyuan/publication/domain/browser-transport';
 import {
   retryWorkshopPublication,
   workshopPublicationRetryRequestSchema,

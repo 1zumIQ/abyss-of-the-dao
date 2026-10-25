@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { publicationFailureDataSchemaV1 } from '@/modules/publication/domain';
+import { publicationFailureDataSchemaV1 } from '@daoyuan/publication/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server';
 import {
   createWorkshopPGliteTestDatabase,

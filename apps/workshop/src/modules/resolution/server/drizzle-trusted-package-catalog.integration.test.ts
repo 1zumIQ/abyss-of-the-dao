@@ -30,7 +30,7 @@ import {
   releaseArtifactPathname,
   type FrozenPublicationPlanV1,
   type PackageReleasePrivateData,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { createDrizzleWorkshopValidationCatalogPort } from '@/modules/validation/server/drizzle-catalog';
 import { createPublishedWorkshopValidationCatalogPort } from '@/modules/validation/server/published-catalog';

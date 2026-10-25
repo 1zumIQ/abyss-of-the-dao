@@ -15,7 +15,7 @@ import {
   publicationWorkflowInputCodec,
   publicationWorkflowPublishRegistryStepOutputCodec,
   publicationWorkflowSealRegistryStepOutputCodec,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   refreshWorkshopConsumerPages,
 } from '@/platform/providers/cloudflare/maintenance-request';

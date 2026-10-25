@@ -31,7 +31,7 @@ import {
   type PublicationBuildData,
   type PublicationWorkflowFailurePhase,
   type WorkshopPublicationWorkflowStepService,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,

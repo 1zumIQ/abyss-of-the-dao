@@ -3,7 +3,7 @@ import 'server-only';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { publicationWorkflowRunIdSchema } from '@/modules/publication/domain';
+import { publicationWorkflowRunIdSchema } from '@daoyuan/publication/domain';
 
 const WorkshopWorkflowDispatchFailureSchemaVersion = 1 as const;
 

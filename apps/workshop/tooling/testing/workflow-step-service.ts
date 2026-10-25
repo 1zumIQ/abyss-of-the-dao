@@ -1,7 +1,7 @@
 import type {
   WorkshopRegistryPublicationWorkflowStepService,
   WorkshopPublicationWorkflowStepService,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import type { WorkshopValidationService } from '@/modules/validation/server';
 
 export type WorkshopValidationWorkflowStepService = Pick<

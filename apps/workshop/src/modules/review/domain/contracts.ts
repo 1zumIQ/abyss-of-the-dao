@@ -24,7 +24,7 @@ import { workshopRoleSchema } from '@/modules/identity/domain';
 import {
   releasePublicationIdSchema,
   releasePublicationStatusSchema,
-} from '@/modules/publication/domain/release-publication';
+} from '@daoyuan/publication/domain/release-publication';
 import { prePublicationCandidateResolutionSchemaV1 } from '@daoyuan/domain/resolution';
 import {
   passingValidationExecutionReportSchemaV1,

@@ -15,7 +15,7 @@ import { v7 as uuidV7 } from 'uuid';
 import {
   publicationFailureCodec,
   publicationFailureDataSchemaV1,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   validationExecutionReportCodec,
   validationExecutionReportDataSchemaV1,

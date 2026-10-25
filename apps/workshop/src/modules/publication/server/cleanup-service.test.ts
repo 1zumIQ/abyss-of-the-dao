@@ -11,7 +11,7 @@ import {
   blobCleanupObjectUrlV1,
   publicationObjectUrl,
   type BlobCleanupItemDataV1,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 import {
   buildRegistryReleaseDocumentBlobPathname,
   buildReleaseArtifactBlobPathname,

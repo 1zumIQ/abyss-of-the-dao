@@ -8,7 +8,7 @@ import {
   publicationWorkflowRecoveredRegistryResultSchema,
   publicationWorkflowFailureRecordSchemaV1,
   publicationWorkflowPublishRegistryResultSchema,
-} from '@/modules/publication/domain';
+} from '@daoyuan/publication/domain';
 
 import {
   decodePersistedPublicationBuild,
