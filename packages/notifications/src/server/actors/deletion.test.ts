@@ -23,16 +23,23 @@ import {
   participatedPollsCodec,
   referenceExistsCodec,
   referenceLookupCodec,
-} from '@/modules/notifications/server/contracts';
+} from '../contracts';
 import { SharedFeedActor, InboxActor } from './discovery-actors';
-import { NotificationActor } from './notification-actor';
+import type { NotificationActorEnvironment } from './environment';
+import { testNotificationFailures } from '../../../testing/failure-recorder';
+import { NotificationActor as NotificationOwnerActor } from './notification-actor';
+
+/** The owner Actor as a deployment registers it, with the test failure recorder. */
+class NotificationActor extends NotificationOwnerActor {
+  protected override readonly failures = testNotificationFailures;
+}
 
 // Keep SQL, owner, discovery and socket authorization real; only the Actors
 // transport needs a workerd process.
 vi.mock('@cloudflare/actors', () => ({
   Actor: class {
     sockets = { connections: new Map<string, WebSocket>() };
-    constructor(protected ctx: DurableObjectState, protected env: CloudflareEnv) {}
+    constructor(protected ctx: DurableObjectState, protected env: NotificationActorEnvironment) {}
   },
 }));
 
@@ -116,7 +123,7 @@ const account = accountRequestCodec.encode({ accountKey });
 const lookup = referenceLookupCodec.encode({ id });
 
 function setup(audience: 'global' | 'personal' = 'global', content: Partial<NotificationContent> = {}) {
-  const environment = {} as CloudflareEnv;
+  const environment = {} as NotificationActorEnvironment;
   const ownerState = state(id);
   const inboxState = state(accountKey);
   const feed = new SharedFeedActor(state('site'), environment);

@@ -24,9 +24,10 @@ import {
   unreadTargetsCodec,
   type NotificationDiscoveryMetadata,
   type NotificationLastReadStage,
-} from '@/modules/notifications/server/contracts';
-import { getNotificationStage } from '@/modules/notifications/server/rules';
+} from '../contracts';
+import { getNotificationStage } from '../rules';
 import { NotificationSocketActor } from './socket-actor';
+import type { NotificationActorEnvironment } from './environment';
 
 function initializeReferences(storage: DurableObjectStorage) {
   storage.sql.exec(`CREATE TABLE IF NOT EXISTS notification_references (
@@ -143,8 +144,10 @@ function dismissalRecords(storage: DurableObjectStorage) {
   ).toArray().map((row) => row.notification_id);
 }
 
-export class SharedFeedActor extends NotificationSocketActor {
-  constructor(ctx: DurableObjectState, env: CloudflareEnv) {
+export class SharedFeedActor<
+  Env extends NotificationActorEnvironment = NotificationActorEnvironment,
+> extends NotificationSocketActor<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     initializeReferences(ctx.storage);
   }
@@ -201,8 +204,10 @@ export class SharedFeedActor extends NotificationSocketActor {
   }
 }
 
-export class InboxActor extends NotificationSocketActor {
-  constructor(ctx: DurableObjectState, env: CloudflareEnv) {
+export class InboxActor<
+  Env extends NotificationActorEnvironment = NotificationActorEnvironment,
+> extends NotificationSocketActor<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     initializeReferences(ctx.storage);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS notification_reads (

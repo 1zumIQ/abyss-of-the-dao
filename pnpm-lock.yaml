@@ -729,9 +729,6 @@ importers:
 
   apps/wiki:
     dependencies:
-      '@cloudflare/actors':
-        specifier: 'catalog:'
-        version: 0.0.1-beta.6
       '@daoyuan/applause':
         specifier: workspace:*
         version: link:../../packages/applause
@@ -2343,9 +2340,21 @@ importers:
       '@base-ui/react':
         specifier: 'catalog:'
         version: 1.9.0(patch_hash=9faa3a8e2dcdd79d1c887ad582fc92357bebc4e6596b319263afd0b9a96b5117)(@types/react@19.2.17)(date-fns@4.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@cloudflare/actors':
+        specifier: 'catalog:'
+        version: 0.0.1-beta.6
+      '@daoyuan/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@daoyuan/http':
+        specifier: workspace:*
+        version: link:../http
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../i18n
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../monitoring
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
@@ -2371,6 +2380,9 @@ importers:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
     devDependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261019.1
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config

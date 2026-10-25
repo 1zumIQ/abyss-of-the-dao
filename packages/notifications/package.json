@@ -8,16 +8,22 @@
     "./ui/notification-center": "./src/ui/index.tsx",
     "./notification-center.css": "./src/ui/notification-center.css",
     "./administration/server": "./src/administration/server/handlers.ts",
-    "./administration/ui": "./src/administration/ui/index.ts"
+    "./administration/ui": "./src/administration/ui/index.ts",
+    "./server": "./src/server/index.ts",
+    "./server/actors": "./src/server/actors/index.ts"
   },
   "scripts": {
-    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.cloudflare.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
     "lint": "node ../../tooling/verification/lint.mjs src testing vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run"
   },
   "dependencies": {
     "@base-ui/react": "catalog:",
+    "@cloudflare/actors": "catalog:",
+    "@daoyuan/auth": "workspace:*",
+    "@daoyuan/http": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "lucide-react": "catalog:",
@@ -28,6 +34,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
     "@daoyuan/config": "workspace:*",
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",

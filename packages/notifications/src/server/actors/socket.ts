@@ -1,13 +1,19 @@
 import 'server-only';
 
 import { NOTIFICATION_SHARED_FEED_NAME, notificationIdSchema } from '@daoyuan/notifications/contracts';
-import { hasVisibleNotificationReference, notificationInboxName } from '@/modules/notifications/server/contracts';
-import { logNotificationFailure, WIKI_FAILURE_ID_HEADER } from '@/modules/notifications/server/diagnostics';
-import { hasNotificationOrigin, readNotificationSession } from '@/modules/notifications/server/security';
+import { hasVisibleNotificationReference, notificationInboxName } from '../contracts';
+import { logNotificationFailure, type NotificationFailureRecorder } from '../diagnostics';
+import { hasNotificationOrigin, readNotificationSession } from '../security';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 
+import type { NotificationActorEnvironment } from './environment';
+
 /** Runs in the native Worker; vinext and cross-zone HTTP do not relay 101. */
-export async function handleNotificationSocket(request: Request, environment: CloudflareEnv): Promise<Response | null> {
+export async function handleNotificationSocket(
+  request: Request,
+  environment: NotificationActorEnvironment,
+  failures: NotificationFailureRecorder,
+): Promise<Response | null> {
   const url = new URL(request.url);
   const global = url.pathname === '/api/notifications/socket/global';
   const account = url.pathname === '/api/notifications/socket/account';
@@ -41,9 +47,9 @@ export async function handleNotificationSocket(request: Request, environment: Cl
       environment.NotificationActor.getByName(id.data).fetch(request)
     ));
   } catch (error) {
-    const failureId = logNotificationFailure({ surface: 'socket', operation, status: 503, accountKey, notificationId }, error);
+    const failureId = logNotificationFailure(failures, { surface: 'socket', operation, status: 503, accountKey, notificationId }, error);
     const headers = new Headers({ 'Cache-Control': 'private, no-store' });
-    if (failureId !== undefined) headers.set(WIKI_FAILURE_ID_HEADER, failureId);
+    if (failureId !== undefined) headers.set(failures.failureIdHeader, failureId);
     return new Response(null, { status: 503, headers });
   }
 }

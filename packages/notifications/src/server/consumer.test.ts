@@ -27,11 +27,14 @@ import {
   type NotificationBindings,
   type NotificationRpc,
   type StoredNotification,
-} from '@/modules/notifications/server/contracts';
-import { dismissNotification, getNotification, getNotifications, getNotificationUnreadCount, readNotification, voteNotification } from './consumer';
+} from './contracts';
+import { testNotificationFailures } from '../../testing/failure-recorder';
+import { createNotificationConsumer } from './consumer';
 
-const bindingLoader = vi.hoisted(() => vi.fn());
-vi.mock('#wiki/provider/notifications', () => ({ getNotificationBindings: bindingLoader }));
+const bindingLoader = vi.fn();
+const {
+  dismissNotification, getNotification, getNotifications, getNotificationUnreadCount, readNotification, voteNotification,
+} = createNotificationConsumer({ readBindings: () => bindingLoader(), failures: testNotificationFailures });
 
 const origin = 'http://127.0.0.1:3000';
 const environment = {

@@ -3,15 +3,17 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 export default {
   packageEntries: {
     // Notification center and management views are client code; the
-    // management HTTP adapter runs on the server.
+    // management HTTP adapter, consumer API and Actors run on the server.
     runtimeKind: (key) => key.startsWith('./ui/') || key === './administration/ui' ? 'client'
-      : key === './administration/server' ? 'server'
+      : key === './administration/server' || key.startsWith('./server') ? 'server'
         : 'browser-safe',
     grouping: 'directory',
-    // Management has its own areas, so the contracts directory does not absorb them.
+    // Management and the server backend have their own areas, so the
+    // contracts directory does not absorb them.
     areaRoots: [
       'packages/notifications/src/administration/server',
       'packages/notifications/src/administration/ui',
+      'packages/notifications/src/server',
     ],
   },
   allowedEdges: {
@@ -42,6 +44,15 @@ export default {
       'ui.markdown',
       'ui.mobile-shell',
       'ui.toast',
+    ],
+    'notifications.server': [
+      'http.request-body',
+      'monitoring.failure-phase',
+      'notifications.contracts',
+      'schema.canonical-json',
+      'schema.versioned-envelope',
+      'shared-auth.session-config',
+      'shared-auth.session-server',
     ],
   },
   srcTopLevelRoots: ['packages/notifications/src'],

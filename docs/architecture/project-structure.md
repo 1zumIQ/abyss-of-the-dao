@@ -72,8 +72,11 @@ failure reporting and the Sentry event sanitizer are in
 Sentry SDK.
 
 Wiki exposes authenticated `/api/notifications/**` and configured SQLite Actors.
-The Notifications target includes server rules, projections, voting, persistence,
-Actor core and management UI; these are currently split between App and package.
+Notifications owns the server rules, projections, voting, persistence, consumer API,
+socket upgrade, Actor core and management UI (`@daoyuan/notifications/server`,
+`/server/actors`). Wiki binds the Actor namespaces and its failure records in
+`platform/notifications`, and registers the Actors in its Worker entry, where the
+owner Actor subclass supplies the failure recorder.
 Wiki/Workshop topbars and external DO bindings continue to use the same deployed
 API and scoped WebSocket signals. See [site notifications and polls](./site-notifications-and-polls.md).
 A source migration does not establish deployment status.
