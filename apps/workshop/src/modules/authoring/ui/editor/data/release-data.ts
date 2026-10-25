@@ -8,7 +8,7 @@ import { messages } from '@/modules/authoring/ui/editor/messages';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import useSWR from 'swr';
 
-import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
+import type { WorkshopAuthorValidationRunTransportV1 } from '@daoyuan/validation/domain';
 
 import {
   isRetryableWorkshopDataError,

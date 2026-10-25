@@ -10,7 +10,7 @@ import {
 } from '@daoyuan/publication/domain';
 import type {
   FrozenWorkshopValidationCatalog,
-} from '@/modules/validation/server';
+} from '@daoyuan/validation/server';
 
 type WorkshopApprovalPublicationPlanSelection = Readonly<{
   environment: PublicationEnvironment;

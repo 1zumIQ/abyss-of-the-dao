@@ -6,7 +6,7 @@ import {
 } from '@daoyuan/publication/domain';
 import {
   validationExecutionWorkflowInputCodec,
-} from '@/modules/validation/domain';
+} from '@daoyuan/validation/domain';
 
 import { workshopWorkflowDispatchProvider } from './workflow-dispatch-provider';
 

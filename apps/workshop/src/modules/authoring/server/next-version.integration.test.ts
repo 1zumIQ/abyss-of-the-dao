@@ -21,8 +21,8 @@ import {
   activeWorkshopValidationRuleset,
   createDrizzleWorkshopValidationPersistence,
   createWorkshopValidationService,
-} from '@/modules/validation/server';
-import { createStaticWorkshopValidationCatalogPort } from '#test/validation-catalog';
+} from '@daoyuan/validation/server';
+import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
 import { workshopDraftPrivateImageReferences } from '@daoyuan/database/workshop/schema';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
@@ -39,6 +39,7 @@ import { decodeAuthoringDraftFromStorage } from '@/modules/content/server';
 import { updateWorkshopDraftBasic } from './section-mutations';
 import { createWorkshopNextVersionDraft } from './package-mutations';
 import { workshopCreationCommandHash } from './creation-command';
+import { readMaterializedAuthoringDraft } from '@/modules/content/server/drizzle-draft-slices';
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac38001',
@@ -469,6 +470,7 @@ function createTestValidationService(
     persistence: createDrizzleWorkshopValidationPersistence({
       blobEnvironment,
       releaseAuthoringSnapshotDecoder,
+      readMaterializedDraft: readMaterializedAuthoringDraft,
     }),
     catalog,
     registry: activeWorkshopValidationRuleset,

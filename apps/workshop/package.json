@@ -44,9 +44,7 @@
     "#test/response-store": "./tooling/testing/response-store.ts",
     "#test/local-preview-context": "./tooling/testing/local-preview-context.ts",
     "#test/publication-artifact-fixtures": "./tooling/testing/publication-artifact-fixtures.ts",
-    "#test/workshop-modal-asset-fixture": "./tooling/testing/workshop-modal-asset-fixture.ts",
-    "#test/validation-catalog": "./tooling/testing/validation-catalog.ts",
-    "#test/query-log": "./tooling/testing/query-log.ts"
+    "#test/workshop-modal-asset-fixture": "./tooling/testing/workshop-modal-asset-fixture.ts"
   },
   "scripts": {
     "dev:cloudflare": "node --import tsx tooling/environment/run-cloudflare-development.ts",
@@ -122,12 +120,13 @@
     "@daoyuan/notifications": "workspace:*",
     "@daoyuan/previewer": "workspace:*",
     "@daoyuan/publication": "workspace:*",
-    "@daoyuan/rule-engine": "workspace:*",
     "@daoyuan/rules": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/search": "workspace:*",
     "@daoyuan/ui": "workspace:*",
+    "@daoyuan/validation": "workspace:*",
     "@daoyuan/webmcp": "workspace:*",
+    "@daoyuan/workflow-dispatch": "workspace:*",
     "@daoyuan/workshop-client": "workspace:*",
     "@daoyuan/workshop-governance": "workspace:*",
     "@daoyuan/workshop-observability": "workspace:*",

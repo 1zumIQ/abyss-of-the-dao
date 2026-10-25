@@ -1,7 +1,7 @@
 import type {
   WorkshopAuthorSubmitDraftOutcomeTransportV1,
   WorkshopAuthorValidationRunTransportV1,
-} from '@/modules/validation/domain';
+} from '@daoyuan/validation/domain';
 
 /**
  * A committed validate or submit command, from the release workspace or an

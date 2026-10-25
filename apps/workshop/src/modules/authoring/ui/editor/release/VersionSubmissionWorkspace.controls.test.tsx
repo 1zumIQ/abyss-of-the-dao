@@ -17,7 +17,7 @@ import type {
 } from '@/modules/authoring/domain';
 import { WorkshopDataError, WorkshopDataProvider } from '@daoyuan/workshop-client/data';
 import type { ValidationFindingV1 } from '@daoyuan/rules/findings';
-import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
+import type { WorkshopAuthorValidationRunTransportV1 } from '@daoyuan/validation/domain';
 
 import { WorkshopAuthoringApiError } from '../../api/request';
 import { DraftMutationRequestError } from '../../failures';

@@ -40,7 +40,7 @@ import {
 } from '@daoyuan/domain/submission/content';
 import {
   validationFindingSummarySchemaV1,
-} from '@/modules/validation/domain';
+} from '@daoyuan/validation/domain';
 
 import { reviewDiffDataTransportSchemaV1 } from './bounded-diff';
 import {

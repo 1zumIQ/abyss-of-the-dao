@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain/contracts';
-import { sha256CanonicalJson } from '@/modules/validation/server/canonical';
+import { sha256CanonicalJson } from '@daoyuan/validation/server/canonical';
 
 import { authoringReadIntegrityFailure } from './draft-read-context';
 import { WorkshopAuthoringReadModelError } from './read-model';

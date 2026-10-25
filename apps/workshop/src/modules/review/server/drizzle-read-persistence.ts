@@ -24,11 +24,11 @@ import {
   decodeValidationExecutionReport,
   decodeValidationSnapshotWithLineage,
   sha256CanonicalJson,
-} from '@/modules/validation/server/canonical';
+} from '@daoyuan/validation/server/canonical';
 import {
   loadWorkshopSubmissionLineage,
   type WorkshopSubmissionLineage,
-} from '@/modules/validation/server/drizzle-submission-lineage';
+} from '@daoyuan/validation/server/drizzle-submission-lineage';
 import {
   workshopPackageAuditEvents,
   workshopPackageVersionWorkflows,

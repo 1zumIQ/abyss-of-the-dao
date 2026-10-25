@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./testing/workshop/pglite": "./testing/workshop/pglite.ts",
+    "./testing/workshop/query-log": "./testing/workshop/query-log.ts",
     "./tooling/workshop/catalog-runtime-provenance": "./tooling/workshop/catalog-runtime-provenance.ts",
     "./tooling/workshop/current-lineage-verifier": "./tooling/workshop/current-lineage-verifier.ts",
     "./tooling/workshop/database-catalog": "./tooling/workshop/database-catalog.ts",

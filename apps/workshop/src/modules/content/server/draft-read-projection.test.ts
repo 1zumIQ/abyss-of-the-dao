@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createWorkshopPGliteTestDatabase, withReplicaFixtureWrites, type WorkshopPGliteTestDatabase } from '@daoyuan/database/testing/workshop/pglite';
-import { inLoggedTransaction, type QueryLogEntry } from '#test/query-log';
+import { inLoggedTransaction, type QueryLogEntry } from '@daoyuan/database/testing/workshop/query-log';
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
 import type { AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';

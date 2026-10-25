@@ -20,10 +20,10 @@ import {
 } from '@/modules/publication/server/workflow-start';
 import {
   createDrizzleWorkshopValidationCatalogPort,
-} from '@/modules/validation/server/drizzle-catalog';
+} from '@daoyuan/validation/server/drizzle-catalog';
 import type {
   WorkshopValidationCatalogPort,
-} from '@/modules/validation/server/catalog';
+} from '@daoyuan/validation/server/catalog';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { v7 as uuidV7 } from 'uuid';
 
@@ -54,6 +54,7 @@ import {
   projectReviewDecisionTransport,
   reviewMutationTokenMatches,
 } from './transport';
+import { resolveWorkshopDatabaseCacheNamespace } from '#workshop/provider/database';
 
 type ReviewDecisionMutation = Readonly<{
   value: ReturnType<typeof projectReviewDecisionTransport>;
@@ -272,7 +273,7 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
 
 const readPersistence = createDrizzleWorkshopReviewReadPersistence();
 const decisionPersistence = createDrizzleWorkshopReviewDecisionPersistence();
-const catalog = createDrizzleWorkshopValidationCatalogPort();
+const catalog = createDrizzleWorkshopValidationCatalogPort(resolveWorkshopDatabaseCacheNamespace);
 
 function decideWorkshopReviewSubmission(
   actor: WorkshopActor,

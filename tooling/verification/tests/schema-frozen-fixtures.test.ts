@@ -168,7 +168,7 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/publication/src/domain/execution.ts': 'execution 12 codec v1/v2',
   'packages/publication/src/domain/release.ts': 'package release v1-v3',
   'packages/publication/src/domain/shared.ts': 'publication failure v1',
-  'apps/workshop/src/platform/workflow-dispatch/contract.ts': 'workflow dispatch failure v1',
+  'packages/workflow-dispatch/src/contract.ts': 'workflow dispatch failure v1',
   'apps/workshop/src/modules/registry/client/lkg-cache.ts': 'LKG pointer v1',
   'apps/workshop/src/modules/registry/domain/contracts.ts':
     'registry HTTP query and detail/entries v1 to v2 (zero preset count)',
@@ -180,7 +180,7 @@ const FIXTURE_FILES: Record<string, string> = {
   'apps/workshop/src/modules/registry/server/publication/persistence.ts': 'publication failure v1',
   'apps/workshop/src/modules/review/domain/contracts.ts': 'review feedback/decision v1',
   'apps/workshop/src/modules/review/domain/transport.ts': 'review decision v1 to v2 English labels; detail v1/v2 to v3',
-  'apps/workshop/src/modules/validation/domain/contracts.ts':
+  'packages/validation/src/domain/contracts.ts':
     'validation report v1 variants',
   'packages/domain/src/submission/validation-snapshot.ts':
     'validation snapshot v1→v2',
@@ -188,7 +188,7 @@ const FIXTURE_FILES: Record<string, string> = {
     'authoring snapshot v1→v2',
   'packages/domain/src/submission/content.ts':
     'submission content v1→v2 + queue summary v1',
-  'apps/workshop/src/modules/validation/domain/workflow.ts': 'workflow input/result v1',
+  'packages/validation/src/domain/workflow.ts': 'workflow input/result v1',
   'apps/workshop/tooling/http/public-route-registry-fixture-file.ts':
     'route registry fixture v1 (through public readers)',
   'packages/character-creator/src/persistence/contracts.ts':

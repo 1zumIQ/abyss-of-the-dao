@@ -22,7 +22,7 @@ import type {
 } from '@daoyuan/domain/submission/content';
 import type {
   ValidationExecutionReportDataV1,
-} from '@/modules/validation/domain';
+} from '@daoyuan/validation/domain';
 import type {
   ValidationSnapshotDataV2,
 } from '@daoyuan/domain/submission/validation-snapshot';

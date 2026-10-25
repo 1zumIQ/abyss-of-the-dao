@@ -4,10 +4,10 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import {
   WorkshopValidationError,
   type ValidationRunReadModelV1,
-} from '@/modules/validation/domain';
+} from '@daoyuan/validation/domain';
 import {
   projectWorkshopAuthorValidationRunTransport,
-} from '@/modules/validation/server/author-transport';
+} from '@daoyuan/validation/server/author-transport';
 
 const mocks = vi.hoisted(() => ({
   readValidationRun: vi.fn(),
@@ -21,7 +21,7 @@ vi.mock('@/app/workshop/_lib/read-only-request-identity', () => ({
   },
 }));
 
-vi.mock('@/modules/validation/server/run-read', () => ({
+vi.mock('@/platform/validation/run-read', () => ({
   readCurrentWorkshopValidationRun: mocks.readValidationRun,
 }));
 

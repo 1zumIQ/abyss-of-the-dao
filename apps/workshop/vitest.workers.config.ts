@@ -22,7 +22,8 @@ const cloudflareWorkflowsStub = fileURLToPath(
 const workshopSource = fileURLToPath(new URL('./src', import.meta.url));
 
 // The Workflow entrypoints reach their step services through relative
-// `./step-service` imports (operations.ts), which Vite aliases cannot match.
+// `./step-service` imports (operations.ts) or their App composition, which
+// Vite aliases cannot match.
 // Intercept the resolved module paths instead so the real database-backed
 // services never enter the Workers test bundle.
 const stepServiceDoubles: readonly (readonly [string, string])[] = [
@@ -31,7 +32,7 @@ const stepServiceDoubles: readonly (readonly [string, string])[] = [
     workflowStepServiceDouble,
   ],
   [
-    join(workshopSource, 'modules/validation/workflow/step-service.ts'),
+    join(workshopSource, 'platform/validation/workflow-step-service.ts'),
     workflowStepServiceDouble,
   ],
 ];
@@ -42,8 +43,10 @@ function workflowStepServiceDoublesPlugin(): Plugin {
     enforce: 'pre',
     resolveId(source, importer) {
       for (const [realModule, double] of stepServiceDoubles) {
-        if (source === realModule) return double;
-        const aliased = source.replace(/^@\/(?=modules\/)/u, '');
+        // The `@` alias has already expanded App specifiers to extensionless
+        // absolute paths when this hook runs.
+        if (source === realModule || `${source}.ts` === realModule) return double;
+        const aliased = source.replace(/^@\/(?=(?:modules|platform)\/)/u, '');
         if (
           aliased.length !== source.length
           && join(workshopSource, `${aliased}.ts`) === realModule
@@ -80,10 +83,6 @@ export default defineDaoyuanVitestConfig({
       },
       {
         find: /^@\/modules\/publication\/workflow\/step-service$/u,
-        replacement: workflowStepServiceDouble,
-      },
-      {
-        find: /^@\/modules\/validation\/workflow\/step-service$/u,
         replacement: workflowStepServiceDouble,
       },
       {
