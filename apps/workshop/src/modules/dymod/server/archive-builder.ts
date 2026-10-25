@@ -24,7 +24,7 @@ import {
   type DymodManifestPayloadSourceV1,
   type DymodManifestPayloadSourceV2,
 } from '@/modules/dymod/domain';
-import type { ManifestPayloadV1, ManifestPayloadV2 } from '@/modules/content/domain';
+import type { ManifestPayloadV1, ManifestPayloadV2 } from '@daoyuan/domain/mod-content';
 
 import {
   assertDymodArchiveClosure,

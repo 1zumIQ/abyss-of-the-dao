@@ -2,9 +2,9 @@
 import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration';
 import { z } from 'zod';
 
-import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain/contracts';
-import { assetPathSchemaV1 } from '@/modules/content/domain/manifest';
-import { assetIdSchema } from '@/modules/content/domain/primitives';
+import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets/contracts';
+import { assetPathSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
+import { assetIdSchema } from '@daoyuan/domain/mod-content/primitives';
 
 import {
   editorPath,

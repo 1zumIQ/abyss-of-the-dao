@@ -1,32 +1,17 @@
 import {
   createEnvelopeSchema,
   createSingleVersionEnvelopeCodec,
-  createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import {
-  normalizedPrivateImageMetadataSchemaV1,
-} from '@/modules/assets/domain';
-import {
-  assetIdSchema,
-  authoringDraftEnvelopeSchemaV1,
-  authoringDraftEnvelopeSchemaV2,
-  authoringDraftCodec,
-  dlcPackageSchemaV1,
   labelSchema,
-  modPackageSchemaV1,
-  normalizedTextSchema,
+  packageIdSchemaV1,
   packageVersionSchema,
   sha256Schema,
-  validationFindingSchemaV1,
-  validationLocatorSchemaV1,
-} from '@/modules/content/domain';
-import {
-  trustedCatalogSnapshotEnvelopeSchemaV1,
-} from '@/modules/resolution/domain/contracts';
+} from '@daoyuan/domain/mod-content';
+import { validationFindingSchemaV1 } from '@daoyuan/rules/findings';
 
-export const ValidationSnapshotSchemaVersion = 2 as const;
 export const ValidationExecutionReportSchemaVersion = 1 as const;
 export const MAX_VALIDATION_REPORT_FINDINGS = 4_096;
 export const validationRunIdSchema = z.uuidv7();
@@ -42,156 +27,6 @@ const validationRuleVersionSchema = z.string()
   .regex(/^[a-z0-9][a-z0-9._-]*$/u);
 
 export const validationRulesetVersionSchema = validationRuleVersionSchema;
-
-const blobEnvironmentSchema = z.enum(['preview', 'production']);
-const normalizedImageMetadataShape = normalizedPrivateImageMetadataSchemaV1.shape;
-
-const privateAssetSourceSchemaV1 = z.strictObject({
-  kind: z.literal('draft_private'),
-  environment: blobEnvironmentSchema,
-  privateObjectId: z.uuidv7(),
-  ...normalizedImageMetadataShape,
-});
-
-const inheritedAssetSourceSchemaV1 = z.strictObject({
-  kind: z.literal('inherited_release'),
-  environment: blobEnvironmentSchema,
-  releaseId: z.uuidv7(),
-  assetId: assetIdSchema,
-  ...normalizedImageMetadataShape,
-});
-
-export const validationAssetSourceSchemaV1 = z.discriminatedUnion('kind', [
-  privateAssetSourceSchemaV1,
-  inheritedAssetSourceSchemaV1,
-]).superRefine((source, context) => {
-  if (source.blobId !== `sha256:${source.sha256}`) {
-    context.addIssue({
-      code: 'custom',
-      path: ['blobId'],
-      message: 'Frozen asset blobId must be derived from its SHA-256',
-    });
-  }
-});
-
-const packageIdSchemaV1 = z.union([
-  dlcPackageSchemaV1.shape.id,
-  modPackageSchemaV1.shape.id,
-]);
-
-/**
- * The unrefined envelope body, exported so callers that read a subset of the
- * snapshot can select those fields from the same schema instead of restating
- * their shapes.
- */
-export const validationSnapshotDataSchemaV1Base = z.object({
-  packageRecordId: z.uuidv7(),
-  packageId: packageIdSchemaV1,
-  packageType: z.enum(['dlc', 'mod']),
-  workItemId: z.uuidv7(),
-  draftId: z.uuidv7(),
-  revision: z.number().int().nonnegative().safe(),
-  sourceDraftHash: sha256Schema,
-  baseRelease: z.strictObject({
-    releaseId: z.uuidv7(),
-    version: packageVersionSchema,
-  }).nullable(),
-  draft: authoringDraftEnvelopeSchemaV1,
-  assetSources: z.record(assetIdSchema, validationAssetSourceSchemaV1),
-  catalogHash: sha256Schema,
-  trustedCatalog: trustedCatalogSnapshotEnvelopeSchemaV1,
-});
-const validationSnapshotDataSchemaV2Base = z.object({ ...validationSnapshotDataSchemaV1Base.shape, draft: authoringDraftEnvelopeSchemaV2 });
-function refineValidationSnapshotDataSchemaV1(snapshot: z.infer<typeof validationSnapshotDataSchemaV1Base> | z.infer<typeof validationSnapshotDataSchemaV2Base>, context: z.RefinementCtx): void {
-  if (!snapshot.packageId.startsWith(`${snapshot.packageType}:`)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['packageType'],
-      message: 'Package type must match the frozen package ID namespace',
-    });
-  }
-
-  const draftAssetIds = Object.keys(snapshot.draft.data.assets);
-  const sourceAssetIds = Object.keys(snapshot.assetSources);
-  const draftAssetIdSet = new Set(draftAssetIds);
-  if (
-    draftAssetIds.length !== sourceAssetIds.length
-    || sourceAssetIds.some((assetId) => !draftAssetIdSet.has(assetId))
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['assetSources'],
-      message: 'Frozen asset sources must exactly cover the Draft asset mapping',
-    });
-  }
-
-  for (const [assetId, asset] of Object.entries(snapshot.draft.data.assets)) {
-    const source = snapshot.assetSources[assetId];
-    if (!source) continue;
-    if (source.blobId !== asset.blobId || source.kind !== asset.source.kind) {
-      context.addIssue({
-        code: 'custom',
-        path: ['assetSources', assetId],
-        message: 'Frozen asset source must match the Draft source binding',
-      });
-    }
-    if (
-      source.kind === 'draft_private'
-      && asset.source.kind === 'draft_private'
-      && source.privateObjectId !== asset.source.privateObjectId
-    ) {
-      context.addIssue({
-        code: 'custom',
-        path: ['assetSources', assetId, 'privateObjectId'],
-        message: 'Frozen private object must match the Draft source binding',
-      });
-    }
-    if (
-      source.kind === 'inherited_release'
-      && asset.source.kind === 'inherited_release'
-      && (
-        source.releaseId !== asset.source.releaseId
-        || source.assetId !== asset.source.assetId
-        || source.assetId !== assetId
-      )
-    ) {
-      context.addIssue({
-        code: 'custom',
-        path: ['assetSources', assetId],
-        message: 'Frozen inherited release evidence must match the Draft source binding',
-      });
-    }
-    if (
-      source.kind === 'inherited_release'
-      && (
-        snapshot.baseRelease === null
-        || source.releaseId !== snapshot.baseRelease.releaseId
-      )
-    ) {
-      context.addIssue({
-        code: 'custom',
-        path: ['assetSources', assetId, 'releaseId'],
-        message: 'Inherited asset evidence must come from the Draft base release',
-      });
-    }
-  }
-}
-const validationSnapshotDataSchemaV1 = validationSnapshotDataSchemaV1Base.superRefine(refineValidationSnapshotDataSchemaV1);
-export const validationSnapshotDataSchemaV2 = validationSnapshotDataSchemaV2Base.superRefine(refineValidationSnapshotDataSchemaV1);
-
-const validationSnapshotEnvelopeSchemaV1 = createEnvelopeSchema(
-  1,
-  validationSnapshotDataSchemaV1,
-);
-
-export const validationSnapshotEnvelopeSchemaV2 = createEnvelopeSchema(2, validationSnapshotDataSchemaV2);
-
-export const validationSnapshotCodec = createVersionedEnvelopeCodec({
-  schemaVersion: ValidationSnapshotSchemaVersion,
-  dataSchema: validationSnapshotDataSchemaV2,
-  persistedSchema: z.union([validationSnapshotEnvelopeSchemaV1, validationSnapshotEnvelopeSchemaV2]),
-  migrate: (persisted) => ({ ...persisted.data, draft: authoringDraftCodec.decode(persisted.data.draft) }),
-});
 
 /** The snapshot row's own lineage columns, of which the envelope carries a copy. */
 export type ValidationSnapshotRelationalLineage = Readonly<{
@@ -213,13 +48,6 @@ export function validationSnapshotMatchesRowLineage(
     && identity.revision === lineage.revision
     && identity.sourceDraftHash === lineage.sourceDraftHash;
 }
-
-export const validationRuleFindingSchemaV1 = z.strictObject({
-  code: z.string().regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/u),
-  message: normalizedTextSchema.min(1).max(1_000),
-  locator: validationLocatorSchemaV1,
-  relatedLocators: z.array(validationLocatorSchemaV1).max(32).default([]),
-});
 
 export const WorkshopValidationProtocolSchemaVersion = 1 as const;
 
@@ -544,10 +372,8 @@ export class WorkshopValidationError extends Error {
   }
 }
 
-export type ValidationAssetSourceV1 = z.infer<typeof validationAssetSourceSchemaV1>;
 export type ValidateDraftCommandV1 = z.infer<typeof validateDraftCommandSchemaV1>;
 export type SubmitDraftCommandV1 = z.infer<typeof submitDraftCommandSchemaV1>;
-export type ValidationRuleFindingV1 = z.infer<typeof validationRuleFindingSchemaV1>;
 export type ValidationInfrastructureFailureV1 = z.infer<
   typeof validationInfrastructureFailureSchemaV1
 >;
@@ -585,4 +411,3 @@ export type WorkshopValidationErrorCode = z.infer<
   typeof workshopValidationErrorCodeSchema
 >;
 
-export type ValidationSnapshotDataV2 = z.infer<typeof validationSnapshotDataSchemaV2>;

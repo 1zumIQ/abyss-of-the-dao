@@ -4,15 +4,19 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   MAX_VALIDATION_REPORT_FINDINGS,
-  type ValidationRuleFindingV1,
-  type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
+import {
+  type ValidationRuleFindingV1,
+} from '@daoyuan/rules/findings';
+import {
+  type ValidationSnapshotDataV2,
+} from '@daoyuan/domain/submission/validation-snapshot';
 import type {
   DraftEntryV1,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
-import { assetLocator, packageLocator } from './rule-findings';
-import { activeWorkshopValidationRuleset } from './active-ruleset';
+import { assetLocator, packageLocator } from '@daoyuan/rules/submission/findings';
+import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import { encodeValidationSnapshot } from './canonical';
 import { runValidationRuleset } from './runner';
 import { encodeValidatedSnapshotSubmissionCandidate } from './submission-projection';
@@ -20,7 +24,7 @@ import {
   createValidValidationDraft,
   createValidValidationSnapshot,
   validationTestIds,
-} from './test-fixtures';
+} from '@daoyuan/domain/submission/testing/validation-fixtures';
 
 function runInput(
   registry = activeWorkshopValidationRuleset,

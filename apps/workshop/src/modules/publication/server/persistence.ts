@@ -1,8 +1,8 @@
 import 'server-only';
 
-import type { NormalizedPrivateImageMetadataV1 } from '@/modules/assets/domain';
-import type { TrustedCatalogSnapshotDataV1 } from '@/modules/resolution/domain';
-import type { SubmissionContentDataV2 } from '@/modules/validation/domain';
+import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
+import type { TrustedCatalogSnapshotDataV1 } from '@daoyuan/domain/resolution';
+import type { SubmissionContentDataV2 } from '@daoyuan/domain/submission/content';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 
 import type {

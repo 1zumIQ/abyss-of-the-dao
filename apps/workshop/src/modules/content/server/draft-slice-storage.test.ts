@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import {
   authoringDraftSliceCodec,
   type AuthoringDraftDataV2,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
 

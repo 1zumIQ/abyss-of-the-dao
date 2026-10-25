@@ -7,8 +7,10 @@ import { jsonb, pgTable, text } from 'drizzle-orm/pg-core';
 import {
   MAX_VALIDATION_REPORT_FINDINGS,
   validationExecutionReportEnvelopeSchemaV1,
-  validationRuleFindingSchemaV1,
 } from '@/modules/validation/domain/contracts';
+import {
+  validationRuleFindingSchemaV1,
+} from '@daoyuan/rules/findings';
 import {
   decodeValidationExecutionReport,
   decodeValidationExecutionReportMetadata,

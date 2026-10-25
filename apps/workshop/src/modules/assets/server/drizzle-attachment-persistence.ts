@@ -3,7 +3,7 @@ import 'server-only';
 import {
   WORKSHOP_IMAGE_NORMALIZER_VERSION,
   WorkshopImageError,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
 import { scheduleAssetGcCleanup } from '@/modules/cleanup/server/outbox';
 import {

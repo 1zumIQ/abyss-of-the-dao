@@ -7,15 +7,17 @@ import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
 } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
-import { compareBinaryText } from '@/modules/resolution/domain';
+import { compareBinaryText } from '@daoyuan/domain/resolution';
 import {
   submittedVersionSchemaV1,
   validationExecutionReportMatchesLineage,
   type SubmittedVersionV1,
-  type ValidationAssetSourceV1,
   type ValidationExecutionReportDataV1,
-  type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
+import {
+  type ValidationAssetSourceV1,
+  type ValidationSnapshotDataV2,
+} from '@daoyuan/domain/submission/validation-snapshot';
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,

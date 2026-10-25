@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 
 import { createWorkshopPackageDraft } from '@/modules/authoring/server/package-create';
-import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@/modules/assets/domain';
+import { WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES } from '@daoyuan/domain/assets';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import {
   buildPrivateImageBlobPathname,

@@ -9,7 +9,7 @@ import {
   WorkshopImageError,
   type NormalizedPrivateImageMetadataV1,
   type WorkshopSourceImageMediaType,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type {
   WorkshopReadOnlyRequestIdentity,

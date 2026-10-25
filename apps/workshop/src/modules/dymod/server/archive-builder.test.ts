@@ -4,10 +4,10 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
-} from '@/modules/assets/domain';
-import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@/modules/content/domain';
+} from '@daoyuan/domain/assets';
+import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@daoyuan/domain/mod-content';
 import { DYMOD_MAX_ENTRY_DOCUMENT_BYTES, dymodManifestPayloadSourceSchemaV2 } from '@/modules/dymod/domain';
-import type { TrustedCatalogSnapshotDataV1 } from '@/modules/resolution/domain';
+import type { TrustedCatalogSnapshotDataV1 } from '@daoyuan/domain/resolution';
 
 import { buildDymodArchive, rebuildSignedDymodArchive } from './archive-builder';
 import { DymodArchiveError } from './archive-errors';
@@ -15,9 +15,11 @@ import { inspectDymodRawZipProfile } from './archive-profile';
 import { readDymodArchive } from './archive-reader';
 import {
   createDymodTestBuild,
-  createDymodTestWorldbook,
   dymodTestEntryId,
 } from '#test/dymod-archive-fixtures';
+import {
+  createDymodTestWorldbook,
+} from '@daoyuan/domain/mod-content/testing/fixtures';
 
 describe('deterministic Dymod archive builder', () => {
   it('reconstructs a sealed archive with its original signature and exact bytes', async () => {

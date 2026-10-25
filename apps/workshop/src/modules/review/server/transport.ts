@@ -5,9 +5,9 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   publisherIdFromModPackageId,
   publisherIdSchema,
-} from '@/modules/content/domain';
-import type { ReviewDiffDataV1 } from '@/modules/content-diff/domain';
-import { ResolverVersion } from '@/modules/resolution/domain';
+} from '@daoyuan/domain/mod-content';
+import type { ReviewDiffDataV1 } from '@daoyuan/domain/content-diff';
+import { ResolverVersion } from '@daoyuan/domain/resolution';
 import {
   hasWorkshopReviewCapability,
   type WorkshopActor,

@@ -13,8 +13,8 @@ import {
   type ReviewJsonValueChangeV1,
   type ReviewRelationDiffV1,
   type ReviewTextFileDiffV1,
-} from '@/modules/content-diff/domain';
-import type { SubmissionContentDataV2 } from '@/modules/validation/domain';
+} from '@daoyuan/domain/content-diff';
+import type { SubmissionContentDataV2 } from '@daoyuan/domain/submission/content';
 
 import {
   projectSubmissionForReviewDiff,

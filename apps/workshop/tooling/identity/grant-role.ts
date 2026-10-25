@@ -8,7 +8,7 @@ import {
   parseCliOptions,
 } from '@daoyuan/cli/parse';
 import type * as NextEnv from '@next/env';
-import { publisherIdSchema } from '@/modules/content/domain';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content';
 import { workshopRoleSchema, type WorkshopRole } from '@/modules/identity/domain';
 import {
   createDrizzleOperatorRoleGrantPersistence,

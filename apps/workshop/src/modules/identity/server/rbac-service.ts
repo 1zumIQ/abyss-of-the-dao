@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { publisherIdSchema } from '@/modules/content/domain';
+import { publisherIdSchema } from '@daoyuan/domain/mod-content';
 import {
   workshopRoleGrantIdSchema,
   workshopSecurityAuditEventIdSchema,

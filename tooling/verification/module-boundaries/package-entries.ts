@@ -18,7 +18,7 @@ type ExportSource = {
   idPrefix: string;
   importPrefix: string;
   runtimeKind: ModuleRuntimeKind | ((key: string, target: string) => ModuleRuntimeKind);
-  toId?: (key: string) => string;
+  toId?: (key: string, target: string) => string;
   idMap?: Record<string, string>;
   skip?: (key: string, target: string) => boolean;
   /**
@@ -58,11 +58,10 @@ const cardDataKinds: Record<string, ModuleRuntimeKind> = {
   './opening/build': 'build',
 };
 
-/** One entry per capability directory: `./dymod/contracts` and `./dymod/media-types` form `domain.dymod`. */
-const capabilityDirectoryId = (prefix: string) => (key: string) => {
-  const segments = key.slice(2).split('/');
-  return `${prefix}.${(segments.length === 1 ? segments : segments.slice(0, -1)).join('.')}`;
-};
+/** One entry per capability directory: `src/dymod/contracts.ts` and `src/dymod/media-types.ts` form `domain.dymod`. */
+const capabilityDirectoryId = (prefix: string) => (_key: string, target: string) => (
+  `${prefix}.${path.posix.dirname(target).replace(/^packages\/[^/]+\/src\/?/u, '').replaceAll('/', '.')}`
+);
 
 const sources: ExportSource[] = [
   {
@@ -83,7 +82,8 @@ const sources: ExportSource[] = [
     packageJsonPath: 'packages/domain/package.json',
     idPrefix: 'domain',
     importPrefix: '@daoyuan/domain',
-    runtimeKind: 'browser-safe',
+    // Resource-reference parsing runs only in server validation and authoring mutations.
+    runtimeKind: (key) => key.startsWith('./resource-references') ? 'server' : 'browser-safe',
     toId: capabilityDirectoryId('domain'),
     // Test fixtures are test-support entries, which only unit tests may import.
     skip: (key) => key.includes('/testing/'),
@@ -94,7 +94,8 @@ const sources: ExportSource[] = [
     packageJsonPath: 'packages/rules/package.json',
     idPrefix: 'rules',
     importPrefix: '@daoyuan/rules',
-    runtimeKind: 'browser-safe',
+    // Submission rulesets analyze frozen snapshots on the server only.
+    runtimeKind: (key) => key === './submission' || key.startsWith('./submission/') ? 'server' : 'browser-safe',
     toId: capabilityDirectoryId('rules'),
     grouping: 'directory',
   },
@@ -267,8 +268,8 @@ function loadExports(source: ExportSource): ExportKey[] {
     });
 }
 
-function entryId(source: ExportSource, key: string): string {
-  return source.idMap?.[key] ?? source.toId?.(key) ?? defaultToId(source.idPrefix)(key);
+function entryId(source: ExportSource, key: string, target: string): string {
+  return source.idMap?.[key] ?? source.toId?.(key, target) ?? defaultToId(source.idPrefix)(key);
 }
 
 function isIndexTarget(target: string): boolean {
@@ -281,7 +282,7 @@ function deriveFromSource(source: ExportSource): PublicEntryDefinition[] {
 
   if (source.grouping === 'file') {
     return exports.map(({ key, target }) => ({
-      id: entryId(source, key),
+      id: entryId(source, key, target),
       sourceRoot: isIndexTarget(target) ? path.posix.dirname(target) : target,
       entryFile: target,
       importPath: `${source.importPrefix}/${key.slice(2)}`,
@@ -308,7 +309,7 @@ function deriveFromSource(source: ExportSource): PublicEntryDefinition[] {
       }));
     for (const member of members) consumed.add(member.key);
     entries.push({
-      id: entryId(source, indexMain.key),
+      id: entryId(source, indexMain.key, indexMain.target),
       sourceRoot: dir,
       entryFile: indexMain.target,
       importPath: `${source.importPrefix}/${indexMain.key.slice(2)}`,
@@ -336,7 +337,7 @@ function deriveFromSource(source: ExportSource): PublicEntryDefinition[] {
     }));
     for (const member of [...open, ...nested]) consumed.add(member.key);
     entries.push({
-      id: entryId(source, main.key),
+      id: entryId(source, main.key, main.target),
       sourceRoot: dir,
       entryFile: main.target,
       importPath: `${source.importPrefix}/${main.key.slice(2)}`,

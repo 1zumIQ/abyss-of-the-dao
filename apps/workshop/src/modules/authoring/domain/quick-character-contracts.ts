@@ -1,9 +1,9 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@/modules/content/domain';
-import { characterAuthoringNameSchema } from '@/modules/content/domain/character-name';
-import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@/modules/content/domain/primitives';
+import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@daoyuan/domain/mod-content';
+import { characterAuthoringNameSchema } from '@daoyuan/domain/mod-content/character-name';
+import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@daoyuan/domain/mod-content/primitives';
 
 const QUICK_CHARACTER_TITLE_PREFIX = 'MOD: ';
 

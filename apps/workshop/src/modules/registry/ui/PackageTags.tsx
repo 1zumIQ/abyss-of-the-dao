@@ -5,8 +5,10 @@ import { registryMessages } from '@/modules/registry/ui/messages';
 
 import {
   workshopPackageTagLabel,
-  type WorkshopPackageTagId,
 } from '@/modules/content/domain/package-tags';
+import {
+  type WorkshopPackageTagId,
+} from '@daoyuan/domain/dymod/package-tags';
 
 import { Badge } from '@daoyuan/ui/badge';
 

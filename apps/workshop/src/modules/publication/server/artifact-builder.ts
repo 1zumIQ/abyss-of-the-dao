@@ -9,8 +9,8 @@ import {
   normalizedPrivateImageMetadataSchemaV1,
   sameNormalizedPrivateImageMetadata,
   type NormalizedPrivateImageMetadataV1,
-} from '@/modules/assets/domain';
-import { assetIdSchema } from '@/modules/content/domain';
+} from '@daoyuan/domain/assets';
+import { assetIdSchema } from '@daoyuan/domain/mod-content';
 import {
   buildDymodArchive,
   rebuildSignedDymodArchive,
@@ -29,11 +29,11 @@ import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV1,
   type TrustedCatalogSnapshotDataV1,
-} from '@/modules/resolution/domain';
+} from '@daoyuan/domain/resolution';
 import {
   submissionContentCodec,
   type SubmissionContentDataV2,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/content';
 
 import {
   publicationObjectPathnameSchema,

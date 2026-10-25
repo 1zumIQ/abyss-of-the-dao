@@ -3,7 +3,7 @@ import 'server-only';
 import type {
   AuthoringDraftSliceAddressV2,
   ReadonlyAuthoringDraftDataV2,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
 

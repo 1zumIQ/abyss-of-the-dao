@@ -16,7 +16,7 @@ import {
   type ReleaseDocument,
 } from '@/modules/registry/domain';
 
-import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
   createLocalPreviewGraphViewModelV1,
   createLocalPreviewInteractionProjectionV1,

@@ -11,14 +11,16 @@ import {
   type WorkshopWorkflowDispatchService,
   type WorkshopWorkflowDispatchWork,
 } from '@/platform/workflow-dispatch';
-import { reviewFeedbackSchemaV1 } from '@/modules/content/domain';
+import { reviewFeedbackSchemaV1 } from '@/modules/content/domain/validation';
 import { reviewDecisionReadModelSchemaV1 } from '@/modules/review/domain';
-import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain';
+import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
 import { PUBLICATION_BUILD_PROFILE_V2 } from '@/modules/publication/domain';
 import {
   projectValidationSnapshotToSubmissionContent,
+} from '@daoyuan/domain/submission/content';
+import {
   validationSnapshotDataSchemaV2,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/validation-snapshot';
 import {
   encodeSubmissionContent,
   encodeSubmissionReviewQueueSummary,

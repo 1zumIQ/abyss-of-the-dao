@@ -9,7 +9,7 @@ import {
 } from '@/modules/publication/server/release-asset-identity';
 import {
   submissionContentCodec,
-} from '@/modules/validation/domain/submission-content';
+} from '@daoyuan/domain/submission/content';
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,

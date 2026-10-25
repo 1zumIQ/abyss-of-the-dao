@@ -14,7 +14,7 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   workshopImageBlurDataUrlSchema,
   workshopImageNormalizerVersionSchema,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   assetIdSchema,
   blobIdSchema,
@@ -22,16 +22,18 @@ import {
   normalizedTextSchema,
   packageSummarySchema,
   sha256Schema,
+} from '@daoyuan/domain/mod-content';
+import {
   workshopPackageTagsSchema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/dymod/package-tags';
 import {
   assetPathSchemaV1,
   packageIdentitySchemaV1,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   regexEntrySchemaV1,
-} from '@/modules/content/domain';
-import { draftStylePathSchemaV1 } from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
+import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content';
 
 import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,

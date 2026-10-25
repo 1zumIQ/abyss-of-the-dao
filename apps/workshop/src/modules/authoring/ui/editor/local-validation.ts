@@ -3,9 +3,9 @@ import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 import type { z } from 'zod';
 
-import type { DraftEntryV1 } from '@/modules/content/domain';
-import { editorEntryRuleset } from '@/modules/content/domain/entry-rules';
-import { jsonPointerFromPath } from '@/modules/validation/domain';
+import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
+import { editorEntryRuleset } from '@daoyuan/rules/entry';
+import { jsonPointerFromPath } from '@daoyuan/rules/findings/locators';
 
 export type LocalEntryIssue = Readonly<{
   pointer: string;

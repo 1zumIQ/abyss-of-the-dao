@@ -4,7 +4,7 @@ import { createWorkshopPGliteTestDatabase, withReplicaFixtureWrites, type Worksh
 import { inLoggedTransaction, type QueryLogEntry } from '#test/query-log';
 import { createBlankAuthoringDraft } from '@/modules/authoring/domain/blank-draft';
 import { createDraftEntry } from '@/modules/authoring/domain/entry-mutations';
-import type { AuthoringDraftDataV2 } from '@/modules/content/domain/draft';
+import type { AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
 import { workshopAuthoringDrafts } from '@/platform/database/schema/authoring';
 import { eq } from 'drizzle-orm';
 import { createHash } from 'node:crypto';

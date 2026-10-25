@@ -7,7 +7,7 @@ import {
   type BegunImageUploadV1,
   type CancelledImageUploadV1,
   type NormalizedImageUploadV1,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import type {
   WorkshopImageAttachmentOperations,
 } from '@/modules/assets/server/attachment-operations';

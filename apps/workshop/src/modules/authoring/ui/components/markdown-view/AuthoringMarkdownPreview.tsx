@@ -17,7 +17,7 @@ import type {
 import {
   tryResolvePackageResourceReference,
   WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { prepareTemplateMarkdown, TemplateCodeBlock } from '@/modules/registry/ui/template-markdown';

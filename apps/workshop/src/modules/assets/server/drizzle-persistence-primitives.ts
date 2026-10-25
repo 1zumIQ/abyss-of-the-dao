@@ -8,7 +8,7 @@ import {
   WorkshopImageError,
   workshopSourceImageMediaTypeSchema,
   type WorkshopImageErrorCode,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   hasWorkshopPackageMutationCapability,
   type WorkshopActor,

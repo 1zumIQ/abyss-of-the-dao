@@ -10,7 +10,7 @@ import {
   worldbookEntityDisplayNameSchemaV1,
   type DraftEntryV1,
   type ReadonlyAuthoringDraftDataV2,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
 import {
   WorkshopAuthoringCommandSchemaVersion,

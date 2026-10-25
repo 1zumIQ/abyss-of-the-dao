@@ -8,7 +8,7 @@ import {
   updateDraftRelations,
   type UpdateDraftRelationsCommandV1,
 } from '@/modules/authoring/domain/section-mutations';
-import type { AuthoringDraftSliceAddressV2 } from '@/modules/content/domain/draft-slices';
+import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 import {
   requireWorkshopCapability,
   type WorkshopActor,

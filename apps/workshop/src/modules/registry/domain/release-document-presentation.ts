@@ -11,9 +11,9 @@ import {
   labelSchema,
   normalizedTextSchema,
   packageVersionSchema,
-} from '@/modules/content/domain';
-import { packageIdSchemaV1 } from '@/modules/resolution/domain/contracts';
-import { compareBinaryText } from '@/modules/resolution/domain/graph';
+} from '@daoyuan/domain/mod-content';
+import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import {
   boundedReleaseRelationsSchemaV1,
   projectBoundedReleaseRelations,

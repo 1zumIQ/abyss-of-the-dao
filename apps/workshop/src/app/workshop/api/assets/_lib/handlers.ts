@@ -21,7 +21,7 @@ import {
   workshopImageUploadIntentIdSchema,
   workshopPrivateImageObjectIdSchema,
   workshopSourceImageMediaTypeSchema,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import type {
   WorkshopImageAttachmentOperations,
 } from '@/modules/assets/server/attachment-operations';
@@ -35,7 +35,7 @@ import type {
 import type {
   WorkshopImageUploadOperations,
 } from '@/modules/assets/server/upload-operations';
-import { assetIdSchema } from '@/modules/content/domain';
+import { assetIdSchema } from '@daoyuan/domain/mod-content';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,

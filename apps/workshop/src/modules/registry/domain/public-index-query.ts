@@ -10,17 +10,17 @@ import { createSubstringSearchProvider } from '@daoyuan/search/substring';
 import {
   packageVersionSchema,
   publisherIdSchema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   cardComponentIdSchemaV1,
   packageIdSchemaV1,
   packageTypeSchemaV1,
-} from '@/modules/resolution/domain/contracts';
+} from '@daoyuan/domain/resolution/contracts';
 import {
   compareBinaryText,
   findSelectedDependencyPathToCore,
   type SelectedResolutionNode,
-} from '@/modules/resolution/domain/graph';
+} from '@daoyuan/domain/resolution/graph';
 
 import {
   boundedReleaseRelationsSchemaV1,

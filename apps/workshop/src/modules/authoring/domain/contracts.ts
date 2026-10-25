@@ -3,7 +3,7 @@ import {
   blobIdSchema,
   packageTitleSchema,
   packageVersionSchema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 

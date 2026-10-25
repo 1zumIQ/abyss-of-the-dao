@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { draftStylePathSchemaV1, entryIdSchema } from '@/modules/content/domain';
+import { draftStylePathSchemaV1, entryIdSchema } from '@daoyuan/domain/mod-content';
 import { rejectMissingWorkshopActor } from '@/modules/identity/server/request-actor';
 import {
   workshopReadOnlyRequestIdentity,

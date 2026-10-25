@@ -14,7 +14,7 @@ import {
   isAuthenticWorkshopImageError,
   type AttachNormalizedImageCommandV1,
   type WorkshopSourceImageMediaType,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';

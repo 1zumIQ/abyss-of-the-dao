@@ -15,7 +15,7 @@ import {
   updateWorkshopDraftEntry,
   updateWorkshopDraftReadme,
 } from '@/modules/authoring/server/section-mutations';
-import type { DraftEntryV1 } from '@/modules/content/domain';
+import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
 import {
   createDrizzleProfilePersistence,
   createWorkshopIdentityService,

@@ -3,7 +3,7 @@ import 'server-only';
 import type {
   ContentDiffBaselinePort,
 } from '@/modules/content-diff/server';
-import type { ReviewFeedbackV1 } from '@/modules/content/domain';
+import type { ReviewFeedbackV1 } from '@/modules/content/domain/validation';
 import type {
   WorkshopActor,
   WorkshopProfileStatus,
@@ -19,9 +19,13 @@ import type {
 } from '@/modules/review/domain';
 import type {
   SubmissionContentDataV2,
+} from '@daoyuan/domain/submission/content';
+import type {
   ValidationExecutionReportDataV1,
-  ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
+import type {
+  ValidationSnapshotDataV2,
+} from '@daoyuan/domain/submission/validation-snapshot';
 import type { FrozenPublicationPlan } from '@/modules/publication/domain';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 

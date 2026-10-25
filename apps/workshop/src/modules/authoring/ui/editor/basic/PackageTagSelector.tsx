@@ -9,10 +9,12 @@ import { Checkbox } from '@daoyuan/ui/checkbox';
 
 import {
   getWorkshopPackageTagDefinitions,
-  WORKSHOP_PACKAGE_TAG_MAX_COUNT,
   orderWorkshopPackageTags,
-  type WorkshopPackageTagId,
 } from '@/modules/content/domain/package-tags';
+import {
+  WORKSHOP_PACKAGE_TAG_MAX_COUNT,
+  type WorkshopPackageTagId,
+} from '@daoyuan/domain/dymod/package-tags';
 
 export function PackageTagSelector({
   disabled,

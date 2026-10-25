@@ -19,9 +19,11 @@ import {
 import {
   validationExecutionReportCodec,
   validationExecutionReportDataSchemaV1,
-  validationSnapshotCodec,
   validationSnapshotMatchesRowLineage,
 } from '@/modules/validation/domain';
+import {
+  validationSnapshotCodec,
+} from '@daoyuan/domain/submission/validation-snapshot';
 import {
   canonicalJsonIdentity,
   canonicalJsonSha256,

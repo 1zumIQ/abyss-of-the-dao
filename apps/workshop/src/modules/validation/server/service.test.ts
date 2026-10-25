@@ -1,14 +1,16 @@
 import { defineRule, defineRuleset } from '@daoyuan/rule-engine/engine';
 import type {
   ValidationRuleFindingV1,
+} from '@daoyuan/rules/findings';
+import type {
   ValidationSnapshotDataV2,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/validation-snapshot';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import { WorkshopValidationError } from '@/modules/validation/domain';
 
-import { activeWorkshopValidationRuleset } from './active-ruleset';
+import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
@@ -27,8 +29,8 @@ import {
   createValidTrustedCatalog,
   createValidValidationSnapshot,
   validationTestIds,
-} from './test-fixtures';
-import { trustedCatalogSnapshotCodec } from '@/modules/resolution/domain';
+} from '@daoyuan/domain/submission/testing/validation-fixtures';
+import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
 import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
 import type { SanitizedWorkshopFailure } from '@/platform/observability';
 import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';

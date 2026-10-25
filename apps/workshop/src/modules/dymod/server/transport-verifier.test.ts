@@ -23,11 +23,13 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { buildDymodArchive } from './archive-builder';
 import {
   createDymodTestBuild,
-  createDymodTestWorldbook,
   dymodTestEntryId,
   dymodTestPackageRecordId,
   dymodTestSigningKeyId,
 } from '#test/dymod-archive-fixtures';
+import {
+  createDymodTestWorldbook,
+} from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
   encodeRegistryCanonicalJson,

@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopPackageTagId } from '@/modules/content/domain';
+import type { WorkshopPackageTagId } from '@daoyuan/domain/dymod/package-tags';
 
 import { PackageTagSelector } from './PackageTagSelector';
 

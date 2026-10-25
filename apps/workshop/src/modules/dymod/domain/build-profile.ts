@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import {
   entryDocumentPathSchemaV1,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
 const DymodArchiveBuildProfileSchemaVersion = 1 as const;
 

@@ -10,7 +10,7 @@ import {
   modPackageSchemaV1,
   packageVersionSchema,
   publisherIdSchema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_INDEX_MAX_CARD_MANIFESTS,

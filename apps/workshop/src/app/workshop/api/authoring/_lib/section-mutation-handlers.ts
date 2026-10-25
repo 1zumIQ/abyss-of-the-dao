@@ -53,8 +53,8 @@ import {
   updateWorkshopDraftOpeningPresets,
   updateWorkshopDraftStyle,
 } from '@/modules/authoring/server/section-mutations';
-import { draftStylePathSchemaV1 } from '@/modules/content/domain/draft';
-import { entryIdSchema } from '@/modules/content/domain/primitives';
+import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { z } from 'zod';
 

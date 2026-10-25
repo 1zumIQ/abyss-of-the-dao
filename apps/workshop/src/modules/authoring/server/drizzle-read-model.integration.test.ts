@@ -1,4 +1,4 @@
-import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { createHash } from 'node:crypto';
 
@@ -7,8 +7,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   authoringDraftDataSchemaV2,
   type AuthoringDraftDataV2,
-} from '@/modules/content/domain';
-import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
+} from '@daoyuan/domain/mod-content';
+import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import {
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
@@ -19,8 +19,10 @@ import {
 } from '@/modules/identity/server';
 import {
   projectAuthoringDraftToSubmissionContent,
+} from '@daoyuan/domain/submission/content';
+import {
   validationSnapshotDataSchemaV2,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/validation-snapshot';
 import {
   encodeSubmissionContent,
   encodeValidatedSnapshotSubmissionCandidate,
@@ -38,7 +40,7 @@ import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
 import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV1,
-} from '@/modules/resolution/domain';
+} from '@daoyuan/domain/resolution';
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { DAOYUAN_WIKI_LEGAL_VERSION } from '@daoyuan/auth/contracts';
@@ -54,7 +56,7 @@ import { encodeAuthoringDraftForStorage } from '@/modules/content/server';
 import { encodeAuthoringDraftSliceForStorage } from '@/modules/content/server/draft-slice-storage';
 import type {
   AuthoringDraftSliceAddressV2,
-} from '@/modules/content/domain/draft-slices';
+} from '@daoyuan/domain/mod-content/draft-slices';
 import { readAuthoringDashboard } from './dashboard-query';
 import {
   readAuthoringEditorPageBundle,

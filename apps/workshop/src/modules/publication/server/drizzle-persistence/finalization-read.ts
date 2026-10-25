@@ -12,9 +12,9 @@ import semver from 'semver';
 import {
   cardComponentIdSchemaV1,
   compareBinaryText,
-} from '@/modules/resolution/domain';
+} from '@daoyuan/domain/resolution';
 import type { PublicationBuildData } from '@/modules/publication/domain';
-import { submissionContentCodec } from '@/modules/validation/domain';
+import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   workshopPackageReleaseLineage,

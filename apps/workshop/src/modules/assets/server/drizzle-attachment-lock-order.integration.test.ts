@@ -8,7 +8,7 @@ import { createWorkshopPackageDraft } from '@/modules/authoring/server/package-c
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_IMAGE_UPLOAD_DEADLINE_MS,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import * as workshopSchema from '@/platform/database/schema';

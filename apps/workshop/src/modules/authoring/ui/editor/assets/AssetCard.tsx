@@ -8,7 +8,7 @@ import { memo } from 'react';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 
-import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
+import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
 import type { WorkshopAuthoringAssetDescriptorV1 } from '@/modules/authoring/domain';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';

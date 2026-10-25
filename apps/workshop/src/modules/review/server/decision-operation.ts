@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { reviewFeedbackSchemaV1 } from '@/modules/content/domain';
+import { reviewFeedbackSchemaV1 } from '@/modules/content/domain/validation';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import {
   runCommittedWorkshopMutation,

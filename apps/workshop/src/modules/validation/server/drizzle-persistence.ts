@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { workshopImageNormalizerVersionSchema } from '@/modules/assets/domain';
+import { workshopImageNormalizerVersionSchema } from '@daoyuan/domain/assets';
 import {
   readMaterializedAuthoringDraft,
 } from '@/modules/content/server/drizzle-draft-slices';
@@ -8,9 +8,11 @@ import { hasWorkshopPackageMutationCapability } from '@/modules/identity/domain'
 import type { WorkshopDatabaseTransaction } from '@/modules/identity/server';
 import {
   validationExecutionReportMatchesLineage,
+} from '@/modules/validation/domain';
+import {
   type ValidationAssetSourceV1,
   type ValidationSnapshotDataV2,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/validation-snapshot';
 import {
   workshopAuthoringDrafts,
   workshopDraftPrivateImageReferences,

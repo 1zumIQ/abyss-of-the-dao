@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import {
   WORKSHOP_PACKAGE_TAG_DEFINITIONS,
-  WORKSHOP_PACKAGE_TAG_MAX_COUNT,
   orderWorkshopPackageTags,
-  workshopPackageTagsSchema,
 } from './package-tags';
+import {
+  WORKSHOP_PACKAGE_TAG_MAX_COUNT,
+  workshopPackageTagsSchema,
+} from '@daoyuan/domain/dymod/package-tags';
 
 describe('Workshop package tags', () => {
   it('keeps stable ordered tag identifiers and the selection cap', () => {

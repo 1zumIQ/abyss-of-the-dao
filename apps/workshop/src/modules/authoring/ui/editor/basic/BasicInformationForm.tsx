@@ -17,13 +17,15 @@ import {
 } from '@/modules/authoring/domain';
 import {
   WORKSHOP_PACKAGE_TAG_MAX_COUNT,
+  workshopPackageTagsSchema,
+} from '@daoyuan/domain/dymod/package-tags';
+import {
   packageSummarySchema,
   packageTitleSchema,
   packageVersionSchema,
-  workshopPackageTagsSchema,
   WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH,
   WORKSHOP_PACKAGE_TITLE_MAX_LENGTH,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import { HelpHint } from '@/modules/shell/ui/HelpHint';
 import { SectionHead } from '@/modules/shell/ui/SectionHead';
 

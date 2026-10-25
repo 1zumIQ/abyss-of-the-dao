@@ -1,6 +1,6 @@
 import { messages } from '@/modules/review/ui/display/messages';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
-import type { ValidationLocatorV1 } from '@/modules/content/domain';
+import type { ValidationLocatorV1 } from '@daoyuan/rules/findings';
 
 export function reviewLocatorTargetId(locator: ValidationLocatorV1): string {
   switch (locator.area) {

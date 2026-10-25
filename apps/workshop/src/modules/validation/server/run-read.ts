@@ -7,7 +7,7 @@ import type { ValidationRunReadModelV1 } from '@/modules/validation/domain';
 import { createDrizzleWorkshopValidationCatalogPort } from './drizzle-catalog';
 import { readDrizzleValidationRun } from './drizzle-run-read';
 import { unwrapValidationPersistenceResult } from './persistence-result';
-import { ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION } from './ruleset-version';
+import { ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION } from '@daoyuan/rules/submission/ruleset-version';
 import { projectPersistedValidationRun } from './run-read-model';
 
 const validationCatalog = createDrizzleWorkshopValidationCatalogPort();

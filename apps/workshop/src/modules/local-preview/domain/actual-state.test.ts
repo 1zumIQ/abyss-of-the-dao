@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { workshopTavernCapturedInstallationSummarySchemaV1 } from '@daoyuan/domain/tavern';
-import { createDymodTestWorldbook } from '#test/dymod-archive-fixtures';
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { encodeRegistryCanonicalJson, releaseDocumentWireSchemaV2 } from '@/modules/registry/domain';
 
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';

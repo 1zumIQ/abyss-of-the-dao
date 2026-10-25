@@ -25,7 +25,7 @@ import {
   analyzeSelectedDependencyGraph,
   compareBinaryText,
   type SelectedResolutionNode,
-} from '@/modules/resolution/domain/graph';
+} from '@daoyuan/domain/resolution/graph';
 import type {
   RegistryAvailablePackageReleaseV2,
   RegistryAvailablePackageV3,

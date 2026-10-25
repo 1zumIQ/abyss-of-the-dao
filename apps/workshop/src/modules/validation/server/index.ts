@@ -1,6 +1,6 @@
 import 'server-only';
 
-export * from './active-ruleset';
+export * from '@daoyuan/rules/submission';
 export * from './canonical';
 export type {
   FrozenWorkshopValidationCatalog,

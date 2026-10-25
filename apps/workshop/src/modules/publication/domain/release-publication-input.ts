@@ -3,7 +3,7 @@ import { z } from 'zod';
 import {
   packageVersionSchema,
   sha256Schema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   validationRulesetVersionSchema,
 } from '@/modules/validation/domain';

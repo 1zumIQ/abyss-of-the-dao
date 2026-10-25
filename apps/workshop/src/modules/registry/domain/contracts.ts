@@ -7,7 +7,7 @@ import {
 import semver from 'semver';
 import { z } from 'zod';
 
-import { workshopImageBlurDataUrlSchema } from '@/modules/assets/domain';
+import { workshopImageBlurDataUrlSchema } from '@daoyuan/domain/assets';
 import {
   assetIdSchema,
   blobIdSchema,
@@ -17,9 +17,11 @@ import {
   packageSummarySchema,
   packageTitleSchema,
   sha256Schema,
+} from '@daoyuan/domain/mod-content';
+import {
   workshopPackageTagIdSchema,
   workshopPackageTagsSchema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/dymod/package-tags';
 import {
   assetPathSchemaV1,
   dlcPackageSchemaV1,
@@ -27,7 +29,7 @@ import {
   packageVersionSchema,
   publisherIdSchema,
   semverRangeSchema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   DYMOD_MAX_ARTIFACT_BYTES,
@@ -40,8 +42,8 @@ import {
   packageIdSchemaV1,
   packageTypeSchemaV1,
   resolutionNodeIdSchemaV1,
-} from '@/modules/resolution/domain/contracts';
-import { compareBinaryText } from '@/modules/resolution/domain/graph';
+} from '@daoyuan/domain/resolution/contracts';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
 import {
   registryArtifactDownloadPathSchemaV1,

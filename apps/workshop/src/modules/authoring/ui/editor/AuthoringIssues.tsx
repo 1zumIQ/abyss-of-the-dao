@@ -19,7 +19,7 @@ import type {
   WorkshopAuthoringEditorReadModelV1,
   WorkshopAuthoringValidationFindingsPageV1,
 } from '@/modules/authoring/domain';
-import type { ValidationFindingV1, ValidationLocatorV1 } from '@/modules/content/domain';
+import type { ValidationFindingV1, ValidationLocatorV1 } from '@daoyuan/rules/findings';
 import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
 import {
   shouldWithdrawWorkshopData,

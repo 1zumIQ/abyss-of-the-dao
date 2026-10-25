@@ -1,12 +1,12 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
+import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
 import {
   assetIdSchema,
   assetPathSchemaV1,
   type ReadonlyAuthoringDraftDataV2,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 
 import {
   WorkshopAuthoringCommandSchemaVersion,

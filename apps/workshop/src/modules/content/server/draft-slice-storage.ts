@@ -11,7 +11,7 @@ import {
   type AuthoringDraftSliceAddressV2,
   type AuthoringDraftSliceDataV1,
   type ParsedAuthoringDraftSliceV1,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {

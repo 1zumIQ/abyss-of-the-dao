@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { authoringDraftDataSchemaV2 } from '@/modules/content/domain';
+import { authoringDraftDataSchemaV2 } from '@daoyuan/domain/mod-content';
 
 import { createBlankAuthoringDraft } from './blank-draft';
 import {

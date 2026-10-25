@@ -11,19 +11,23 @@ import {
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
-import { compareBinaryText } from '@/modules/resolution/domain';
+import { compareBinaryText } from '@daoyuan/domain/resolution';
 import {
   validationFindingSchemaV1,
   type ValidationFindingV1,
-} from '@/modules/content/domain';
+} from '@daoyuan/rules/findings';
 import {
   MAX_VALIDATION_REPORT_FINDINGS,
   validationExecutionReportDataSchemaV1,
-  validationRuleFindingSchemaV1,
   type ValidationExecutionReportDataV1,
-  type ValidationRuleFindingV1,
-  type ValidationSnapshotDataV2,
 } from '@/modules/validation/domain';
+import {
+  validationRuleFindingSchemaV1,
+  type ValidationRuleFindingV1,
+} from '@daoyuan/rules/findings';
+import {
+  type ValidationSnapshotDataV2,
+} from '@daoyuan/domain/submission/validation-snapshot';
 
 import { deepFreeze } from './deep-freeze';
 

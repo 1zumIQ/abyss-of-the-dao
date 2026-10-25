@@ -18,7 +18,7 @@ import {
 } from '@/modules/authoring/server/asset-mutations';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
-import { assetIdSchema } from '@/modules/content/domain';
+import { assetIdSchema } from '@daoyuan/domain/mod-content';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';

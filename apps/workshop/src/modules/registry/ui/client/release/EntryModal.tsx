@@ -12,7 +12,7 @@ import {
 } from '@daoyuan/domain/modal-asset';
 import { ModalEntryLayout } from '@daoyuan/content/modal/entry';
 
-import { regexEntrySchemaV1 } from '@/modules/content/domain';
+import { regexEntrySchemaV1 } from '@daoyuan/domain/mod-content';
 import type {
   ConsumerReleaseEntryDetailPageV1,
 } from '@/modules/registry/domain/release-document-presentation';

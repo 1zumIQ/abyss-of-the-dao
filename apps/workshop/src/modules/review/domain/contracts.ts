@@ -11,24 +11,30 @@ import {
   modPackageSchemaV1,
   normalizedTextSchema,
   packageVersionSchema,
-  reviewFeedbackSchemaV1,
   sha256Schema,
+} from '@daoyuan/domain/mod-content';
+import {
+  reviewFeedbackSchemaV1,
+} from '@/modules/content/domain/validation';
+import {
   validationLocatorSchemaV1,
-} from '@/modules/content/domain';
-import { reviewDiffDataSchemaV1 } from '@/modules/content-diff/domain';
+} from '@daoyuan/rules/findings';
+import { reviewDiffDataSchemaV1 } from '@daoyuan/domain/content-diff';
 import { workshopRoleSchema } from '@/modules/identity/domain';
 import {
   releasePublicationIdSchema,
   releasePublicationStatusSchema,
 } from '@/modules/publication/domain/release-publication';
-import { prePublicationCandidateResolutionSchemaV1 } from '@/modules/resolution/domain';
+import { prePublicationCandidateResolutionSchemaV1 } from '@daoyuan/domain/resolution';
 import {
   passingValidationExecutionReportSchemaV1,
-  submissionContentEnvelopeSchemaV1,
-  submissionContentCodec,
   ValidationExecutionReportSchemaVersion,
   validationRulesetVersionSchema,
 } from '@/modules/validation/domain';
+import {
+  submissionContentEnvelopeSchemaV1,
+  submissionContentCodec,
+} from '@daoyuan/domain/submission/content';
 
 export const WorkshopReviewProtocolSchemaVersion = 1 as const;
 const ReviewDecisionSchemaVersion = 1 as const;

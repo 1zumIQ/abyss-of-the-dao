@@ -6,7 +6,7 @@ import {
 import {
   validationLocatorSchemaV1,
   type ValidationLocatorV1,
-} from '@/modules/content/domain';
+} from '@daoyuan/rules/findings';
 
 export type FeedbackLocatorArea = ValidationLocatorV1['area'];
 

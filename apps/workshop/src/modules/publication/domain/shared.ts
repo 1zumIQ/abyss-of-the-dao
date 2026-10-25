@@ -5,21 +5,21 @@ import {
 } from '@daoyuan/domain/dymod/release-asset-pathname';
 import { z } from 'zod';
 
-import { WORKSHOP_RELEASE_MAX_IMAGE_COUNT } from '@/modules/assets/domain';
+import { WORKSHOP_RELEASE_MAX_IMAGE_COUNT } from '@daoyuan/domain/assets';
 import {
   dlcPackageSchemaV1,
   modPackageSchemaV1,
   normalizedTextSchema,
   packageVersionSchema,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   packageReleaseEnvironmentSchema,
-} from '@/modules/content/domain/release-identity';
+} from '@daoyuan/domain/mod-content/release-identity';
 
 
 export {
   packageReleaseIdSchema,
-} from '@/modules/content/domain/release-identity';
+} from '@daoyuan/domain/mod-content/release-identity';
 
 const PublicationFailureSchemaVersion = 1 as const;
 

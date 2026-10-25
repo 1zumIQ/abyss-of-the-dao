@@ -18,7 +18,7 @@ import {
 } from '@/modules/validation/server/drizzle-catalog';
 import {
   ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
-} from '@/modules/validation/server/ruleset-version';
+} from '@daoyuan/rules/submission/ruleset-version';
 import type {
   WorkshopValidationCatalogPort,
 } from '@/modules/validation/server/catalog';

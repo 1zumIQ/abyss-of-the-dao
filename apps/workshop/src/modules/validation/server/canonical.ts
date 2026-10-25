@@ -8,19 +8,23 @@ import { z } from 'zod';
 
 import {
   MAX_SUBMISSION_REVIEW_QUEUE_SUMMARY_BYTES,
+  submissionContentCodec,
+  submissionReviewQueueSummaryCodec,
+  type SubmissionContentDataV2,
+} from '@daoyuan/domain/submission/content';
+import {
   ValidationSnapshotSchemaVersion,
   validationSnapshotCodec,
   validationSnapshotDataSchemaV1Base,
-  submissionContentCodec,
-  submissionReviewQueueSummaryCodec,
+  validationSnapshotEnvelopeSchemaV2,
+  type ValidationSnapshotDataV2,
+} from '@daoyuan/domain/submission/validation-snapshot';
+import {
   validationExecutionReportCodec,
   completedValidationExecutionReportSchemaV1,
   failedValidationExecutionReportSchemaV1,
-  validationSnapshotEnvelopeSchemaV2,
   validationSnapshotMatchesRowLineage,
-  type SubmissionContentDataV2,
   type ValidationExecutionReportDataV1,
-  type ValidationSnapshotDataV2,
   type ValidationSnapshotRelationalLineage,
 } from '@/modules/validation/domain';
 import { canonicalJsonIdentity } from '@/platform/canonical-hash';

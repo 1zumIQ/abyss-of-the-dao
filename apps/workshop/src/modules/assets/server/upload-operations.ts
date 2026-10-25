@@ -8,7 +8,7 @@ import {
   beginImageUploadCommandCodec,
   begunImageUploadSchemaV1,
   type BegunImageUploadV1,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import { v7 as uuidV7 } from 'uuid';
 

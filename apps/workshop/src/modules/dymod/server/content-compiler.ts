@@ -10,20 +10,20 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
   WORKSHOP_RELEASE_MAX_IMAGE_BYTES,
   WORKSHOP_RELEASE_MAX_IMAGE_COUNT,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   normalizedTextSchema,
   projectPublishedWorldbookEntityV1,
   resolvePackageResourceReference,
   WORKSHOP_PACKAGE_MARKDOWN_VIRTUAL_PATH,
-} from '@/modules/content/domain';
+} from '@daoyuan/domain/mod-content';
 import {
   inspectCssResourceReferences,
   inspectMarkdownResourceReferences,
   ResourceReferenceRewriteError,
   transformCssResourceReferences,
   transformMarkdownResourceReferences,
-} from '@/modules/content/server';
+} from '@daoyuan/domain/resource-references';
 import {
   DYMOD_CONTENT_COMPILER_PROFILE_V2,
   DYMOD_MAX_ARCHIVE_ENTRIES,
@@ -40,13 +40,13 @@ import {
   type DymodContentCompilerProfileV2,
   type DymodEntryDocumentV1,
 } from '@/modules/dymod/domain';
-import { compareBinaryText } from '@/modules/resolution/domain';
+import { compareBinaryText } from '@daoyuan/domain/resolution';
 import {
   submissionContentDataSchemaV1,
   submissionContentDataSchemaV2,
   submissionContentCodec,
   type SubmissionContentDataV2,
-} from '@/modules/validation/domain';
+} from '@daoyuan/domain/submission/content';
 
 const README_PATH = 'README.md';
 const UTF8_ENCODER = new TextEncoder();

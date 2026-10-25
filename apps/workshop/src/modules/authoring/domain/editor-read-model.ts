@@ -7,19 +7,21 @@ import {
   normalizedTextSchema,
   packageSummaryInputSchema,
   packageTitleInputSchema,
-} from '@/modules/content/domain/primitives';
+} from '@daoyuan/domain/mod-content/primitives';
 import {
   draftEntrySchemaV1,
   draftRegexEntrySchemaV1,
   draftStylePathSchemaV1,
   draftWorldbookEntrySchemaV1,
-} from '@/modules/content/domain/draft';
-import { packageVersionSchema } from '@/modules/content/domain/manifest';
-import { workshopPackageTagsSchema } from '@/modules/content/domain/package-tags';
+} from '@daoyuan/domain/mod-content/draft';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
+import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
 import {
   reviewFeedbackSchemaV1,
-  validationFindingSchemaV1,
 } from '@/modules/content/domain/validation';
+import {
+  validationFindingSchemaV1,
+} from '@daoyuan/rules/findings';
 import { publicationFailureDataSchemaV1 } from '@/modules/publication/domain/shared';
 import { releasePublicationIdSchema } from '@/modules/publication/domain/release-publication';
 import {

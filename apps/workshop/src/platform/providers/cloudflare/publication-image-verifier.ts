@@ -10,7 +10,7 @@ import {
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
   WorkshopImageError,
   type NormalizedPrivateImageMetadataV1,
-} from '@/modules/assets/domain';
+} from '@daoyuan/domain/assets';
 import {
   PublicationImageProviderError,
   PublicationImageVerificationError,

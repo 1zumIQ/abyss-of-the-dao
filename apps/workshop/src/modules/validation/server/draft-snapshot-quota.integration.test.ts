@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { authoringDraftCodec } from '@/modules/content/domain';
+import { authoringDraftCodec } from '@daoyuan/domain/mod-content';
 import { createDraftFromRejectedSubmission } from '@/modules/authoring/server/rejected-revision';
 import { createDrizzleWorkshopReviewReadPersistence } from '@/modules/review/server/drizzle-read-persistence';
 import type { WorkshopActor } from '@/modules/identity/domain';
@@ -18,10 +18,10 @@ import {
 import { readWorkshopMigrationPlan } from '../../../../tooling/database/migration-contract';
 import { createStaticWorkshopValidationCatalogPort } from '#test/validation-catalog';
 
-import { packageReleaseAuthoringSnapshotCodec } from '@/modules/validation/domain/published-authoring-snapshot';
+import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
 import { runValidationRuleset } from './runner';
 import { encodeValidatedSnapshotSubmissionCandidate } from './submission-projection';
-import { activeWorkshopValidationRuleset } from './active-ruleset';
+import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import { encodeValidationSnapshot, sha256CanonicalJson } from './canonical';
 import { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';
 import {
@@ -29,7 +29,7 @@ import {
   createValidValidationDraft,
   createValidValidationSnapshot,
   validationTestIds,
-} from './test-fixtures';
+} from '@daoyuan/domain/submission/testing/validation-fixtures';
 
 const actor: WorkshopActor = {
   profileId: '01890d57-02d8-7cc1-98a1-123456789aa0',

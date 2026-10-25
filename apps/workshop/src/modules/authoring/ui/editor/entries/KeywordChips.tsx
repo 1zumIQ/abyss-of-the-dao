@@ -5,7 +5,7 @@ import { messages } from '@/modules/authoring/ui/editor/entries/messages';
 
 import { useState } from 'react';
 
-import { WORKSHOP_CONTENT_LIMITS } from '@/modules/content/domain';
+import { WORKSHOP_CONTENT_LIMITS } from '@daoyuan/domain/mod-content';
 
 export interface KeywordChipsProps {
   disabled: boolean;

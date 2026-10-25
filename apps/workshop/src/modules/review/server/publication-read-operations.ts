@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { z } from 'zod';
-import { packageVersionSchema } from '@/modules/content/domain';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content';
 import {
   hasWorkshopReviewCapability,
   requireWorkshopCapability,
