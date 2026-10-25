@@ -1,7 +1,7 @@
 import {
   workshopModalAssetCodecV4,
   type WorkshopModalAssetEnvelopeV4,
-} from '@daoyuan/catalog/modal/asset';
+} from '@daoyuan/domain/modal-asset';
 
 import {
   releaseDocumentAssetEntries,

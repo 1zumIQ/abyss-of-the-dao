@@ -3,13 +3,13 @@ import 'server-only';
 import {
   APPLAUSE_FEATURED_TOP_LIMIT,
   type ApplauseFeaturedTop,
-} from '@daoyuan/catalog/applause/protocol';
-import { getPreviousBeijingWeekId } from '@daoyuan/catalog/applause/domain';
-import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/protocol';
+import { getPreviousBeijingWeekId } from '@daoyuan/content/applause/domain';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/applause/domain';
 import {
   selectTopWeeklyCharacters,
   type WeeklySortableCharacter,
-} from '@daoyuan/catalog/character/domain';
+} from '@daoyuan/content/character/domain';
 import type { ApplauseRepository } from '@/modules/catalog/applause/application';
 
 type FeaturedTopDataset = {

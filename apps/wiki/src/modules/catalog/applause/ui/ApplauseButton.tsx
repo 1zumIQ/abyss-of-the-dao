@@ -14,8 +14,8 @@ import {
   type RefObject,
 } from 'react';
 import { Heart } from 'lucide-react';
-import { APPLAUSE_DAILY_QUOTA_THRESHOLD } from '@daoyuan/catalog/applause/domain/contracts';
-import type { CharacterRecord } from '@daoyuan/catalog/character/domain';
+import { APPLAUSE_DAILY_QUOTA_THRESHOLD } from '@daoyuan/content/applause/domain/contracts';
+import type { CharacterRecord } from '@daoyuan/content/character/domain';
 import {
   applauseDisplayEquals,
   formatApplauseAnnouncement,

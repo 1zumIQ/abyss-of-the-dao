@@ -2,8 +2,8 @@ import 'server-only';
 
 import type { Route } from 'next';
 import type { LocalizedText } from '@daoyuan/i18n/core';
-import { getPreviousBeijingWeekId } from '@daoyuan/catalog/applause/domain/periods';
-import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
+import { getPreviousBeijingWeekId } from '@daoyuan/content/applause/domain/periods';
+import type { VersionKey } from '@daoyuan/content/versioning/policy';
 import { GalleryClient } from '@/modules/catalog/gallery/client/GalleryClient';
 import { loadVersionGalleryData } from '@/modules/catalog/gallery/server';
 

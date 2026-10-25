@@ -133,7 +133,7 @@
         "$TURBO_ROOT$/apps/*/src/**",
         "$TURBO_ROOT$/apps/workshop/generated/**",
         "$TURBO_ROOT$/packages/*/src/**",
-        "$TURBO_ROOT$/packages/catalog-data/generated/**",
+        "$TURBO_ROOT$/packages/data/generated/**",
         "$TURBO_ROOT$/packages/config/testing/**",
         "$TURBO_ROOT$/tooling/*/src/**",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/**",

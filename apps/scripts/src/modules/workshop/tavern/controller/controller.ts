@@ -13,13 +13,13 @@ import {
   type WorkshopTavernHostMessage,
   type WorkshopTavernRegistrySnapshotTransferV1,
   type WorkshopTavernSnapshotV3,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import {
   WorkshopDymodVerificationError,
   WorkshopDymodCryptoError,
   type WorkshopDymodVerifiedRegistryAuthority,
   type WorkshopDymodVerifiedTransport,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
+} from '@daoyuan/rules/transport/verifier';
 
 import type {
   CapturedWorkshopTavernState,

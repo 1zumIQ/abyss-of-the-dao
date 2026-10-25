@@ -2,11 +2,11 @@
 import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import type { PortraitVariant } from '@daoyuan/catalog/character/domain';
+import type { PortraitVariant } from '@daoyuan/content/character/domain';
 import {
   portraitSwitchThumbTransform,
   usePortraitSwitchDrag,
-} from '@daoyuan/catalog/modal/portrait-controls/drag';
+} from '@daoyuan/content/modal/portrait-controls/drag';
 
 type PortraitVariantToggleProps = {
   activeVariant: PortraitVariant;

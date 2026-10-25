@@ -19,8 +19,8 @@ vi.mock('@/modules/catalog/modal/lore/LoreModalShell', () => ({
   ),
 }));
 
-vi.mock('@daoyuan/catalog/embed/ui/modal-bridge', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@daoyuan/catalog/embed/ui/modal-bridge')>(),
+vi.mock('@daoyuan/content/embed/ui/modal-bridge', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/content/embed/ui/modal-bridge')>(),
   EmbedModalBridge: ({ children, canonicalPath }: { children: ReactNode; canonicalPath: string }) => (
     <div data-testid="embed-bridge" data-canonical-path={canonicalPath}>
       {children}

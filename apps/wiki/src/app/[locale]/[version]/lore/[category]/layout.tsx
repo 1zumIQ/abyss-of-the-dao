@@ -1,6 +1,6 @@
 import { Suspense, type ReactNode } from 'react';
 import { notFound } from 'next/navigation';
-import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
+import { normalizeVersionKey } from '@daoyuan/content/versioning';
 import { CatalogShellLoadingState } from '@/app/composition/CatalogRouteLoading';
 import { LoreCatalogContent } from '@/app/composition/lore/LoreCatalogContent';
 

@@ -1,7 +1,7 @@
 import {
   prepareWorkshopDymodTavernProjection,
   tavernInstallabilityRule,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
+} from '@daoyuan/rules/tavern-projection';
 import {
   defineRule,
   defineRuleset,

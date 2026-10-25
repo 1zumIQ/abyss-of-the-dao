@@ -7,7 +7,7 @@ import {
   type WorkshopTavernCapturedInstallationSummaryV1,
   type WorkshopTavernCapturedComponentSelectionV1,
   type WorkshopTavernObservedWorldbookEntryV2,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,

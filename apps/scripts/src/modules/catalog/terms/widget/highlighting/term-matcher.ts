@@ -1,8 +1,8 @@
 import {
   createResolvedTermMatcher,
   type ResolvedTermMatch,
-} from '@daoyuan/catalog/terms/domain';
-import type { TermIndex, TermRecord } from '@daoyuan/catalog/terms/index';
+} from '@daoyuan/content/terms/domain';
+import type { TermIndex, TermRecord } from '@daoyuan/content/terms/index';
 
 export type TermMatch = {
   start: number;

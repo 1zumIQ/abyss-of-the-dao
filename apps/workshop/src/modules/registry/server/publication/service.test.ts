@@ -1,7 +1,7 @@
 import { createHash, generateKeyPairSync } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
+import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {

@@ -1,4 +1,4 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';

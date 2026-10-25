@@ -1,14 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain/registry';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/applause/domain/registry';
 import {
   applausePostRequestCodec,
   applausePostResponseCodec,
   applauseWeeklyResponseCodec,
-} from '@daoyuan/catalog/applause/protocol';
+} from '@daoyuan/content/applause/protocol';
 import {
   getApplausePeriodEndMs,
   getBeijingPeriods,
-} from '@daoyuan/catalog/applause/domain/periods';
+} from '@daoyuan/content/applause/domain/periods';
 
 function quotaHeaders(remaining: number, characterRemaining: number, characterId: number): Record<string, string> {
   const date = new Date().toUTCString();

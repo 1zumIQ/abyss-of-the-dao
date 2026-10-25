@@ -8,12 +8,12 @@ import {
   APPLAUSE_SCHEMA_VERSION,
   applausePostRequestCodec,
   applausePostResponseCodec,
-} from '@daoyuan/catalog/applause/protocol';
+} from '@daoyuan/content/applause/protocol';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getApplausePeriodEndMs,
   getBeijingPeriods,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/domain';
 import { APPLAUSE_QUOTA_STORAGE_KEY } from './quota';
 import { APPLAUSE_AUTH_REQUIRED_EVENT } from './auth-events';
 

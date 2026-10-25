@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning/policy';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning/policy';
 
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
 import {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import {
   findDatasetCharacterByName,
   getAllCharacterRouteParams,

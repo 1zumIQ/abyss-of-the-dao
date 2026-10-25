@@ -1,7 +1,7 @@
 import { planHighlightSpans, resolveHighlightSpanRange } from './span-plan';
 import type { CommittedTermSpan } from './incremental-core';
 import type { NormalizedTextSnapshot } from './normalized-text-snapshot';
-import type { TermRecord } from '@daoyuan/catalog/terms/index';
+import type { TermRecord } from '@daoyuan/content/terms/index';
 
 type HighlightLike = {
   add(range: Range): unknown;

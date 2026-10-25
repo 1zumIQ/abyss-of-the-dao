@@ -2,8 +2,8 @@ import {
   type WorkshopTavernRegexExecutionV1,
   type WorkshopTavernOwnershipEvidence,
   type WorkshopTavernSnapshotCoverageV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
-import type { ManagedEntryDefinitionV1 } from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/domain/tavern';
+import type { ManagedEntryDefinitionV1 } from '@daoyuan/domain/card-manifest';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import type { ReleaseDocumentEntryV1 } from '@/modules/registry/domain';

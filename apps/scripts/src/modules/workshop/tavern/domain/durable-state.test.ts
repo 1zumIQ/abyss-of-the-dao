@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
-import { workshopTavernCapturedComponentSelectionSchemaV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import { workshopTavernCapturedComponentSelectionSchemaV1 } from '@daoyuan/domain/tavern';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 
 import {

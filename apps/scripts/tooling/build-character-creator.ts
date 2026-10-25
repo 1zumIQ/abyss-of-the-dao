@@ -7,10 +7,10 @@ import { parseArgs } from 'node:util';
 import vue from '@vitejs/plugin-vue';
 import { build, type Plugin } from 'vite';
 import { z } from 'zod';
-import { createOpeningDraft } from '@daoyuan/catalog/opening/rules';
-import { openingDirectorySchemaV1 } from '@daoyuan/catalog/opening/directory';
-import { OPENING_CORE_VERSIONS } from '@daoyuan/catalog/versioning/cards';
-import { openingBuiltinSnapshotSchema } from '@daoyuan/catalog-data/opening/contracts';
+import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
+import { openingDirectorySchemaV1 } from '@daoyuan/domain/opening/directory';
+import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
+import { openingBuiltinSnapshotSchema } from '@daoyuan/card-data/opening/contracts';
 
 const scriptsRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const require = createRequire(import.meta.url);
@@ -145,7 +145,7 @@ export function createOpeningDataModule(snapshots: Record<string, unknown>): str
 }
 
 function openingDataPlugin(): Plugin {
-  const entryPath = require.resolve('@daoyuan/catalog-data/opening');
+  const entryPath = require.resolve('@daoyuan/card-data/opening');
   const moduleId = '\0character-creator-opening-data';
   return {
     name: 'character-creator-opening-data',

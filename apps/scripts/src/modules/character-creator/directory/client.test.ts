@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { encodeOpeningDirectoryBridgeMessage, type OpeningDirectoryBridgeMessageV1 } from '@daoyuan/catalog/opening/bridge';
+import { encodeOpeningDirectoryBridgeMessage, type OpeningDirectoryBridgeMessageV1 } from '@daoyuan/domain/opening/bridge';
 import { decodeExternalAuthHostCapability, encodeExternalAuthOpenRequest, EXTERNAL_AUTH_FRAME_SOURCE } from '@daoyuan/auth/contracts';
-import type { OpeningDirectoryV1 } from '@daoyuan/catalog/opening/directory';
+import type { OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
 
 import { createOpeningDirectoryClient, type OpeningDirectoryClient } from './client';
 

@@ -1,7 +1,7 @@
 import {
   workshopDymodWorldbookEntitySchemaV1,
   type WorkshopDymodWorldbookEntityV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+} from '@daoyuan/domain/dymod/contracts';
 
 import type { WorldbookEntityV1 } from './entries';
 

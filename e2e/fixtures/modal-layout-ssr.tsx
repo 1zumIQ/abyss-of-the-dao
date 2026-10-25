@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server.browser';
-import { ModalEntryLayout } from '@daoyuan/catalog/modal/entry';
+import { ModalEntryLayout } from '@daoyuan/content/modal/entry';
 
 /** No hydration: known asset dimensions must already reserve the cover on first paint. */
 export function renderPendingPortrait(width: number, height: number) {

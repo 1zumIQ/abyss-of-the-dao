@@ -1,0 +1,543 @@
+import {
+  createVersionedEnvelopeCodec,
+  type SchemaEnvelope,
+} from '@daoyuan/schema/versioned-envelope';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
+import {
+  REGISTERED_VERSION_KEYS,
+} from '@daoyuan/content/versioning';
+import {
+  cardCoreVersionSchema,
+  cardSourceNameSchema,
+} from '@daoyuan/content/versioning/card-identity';
+import { workshopTavernRegexSchemaV1 } from '@daoyuan/domain/tavern';
+import semver from 'semver';
+import { z } from 'zod';
+
+import {
+  createKnownDependencyGraph,
+  findDependencyCycle,
+} from './dependency-graph';
+import { compareCardSourceNamesBinary } from './binary-text';
+import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
+
+export const CARD_MANIFEST_SCHEMA_VERSION = 1 as const;
+export const DAOYUAN_CORE_COMPONENT_ID = 'daoyuan.core' as const;
+export const CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH = 256;
+export const CARD_COMPONENT_DESCRIPTION_MAX_LENGTH = 1_024;
+
+const labelSchema = normalizedTextSchema
+  .min(1)
+  .refine((value) => value === value.trim(), {
+    message: 'Label must not have surrounding whitespace',
+  });
+
+const cardComponentDisplayNameSchema = labelSchema
+  .max(CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH);
+
+const cardComponentDescriptionSchema = normalizedTextSchema
+  .max(CARD_COMPONENT_DESCRIPTION_MAX_LENGTH);
+
+export const cardComponentIdSchema = z.string().regex(
+  /^daoyuan\.[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u,
+  'Expected a stable DaoYuan CardComponent ID',
+).refine((value) => value.normalize('NFC') === value, {
+  message: 'CardComponent ID must use NFC normalization',
+});
+
+const dlcPackageIdSchema = z.string().regex(
+  /^dlc:daoyuan\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/,
+);
+
+const modPackageIdSchema = z.string().regex(
+  /^mod:pub_v[1-9]\d*_[0-9a-f]{32}\.[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/,
+);
+
+export const externalResolverNodeIdSchema = z.union([
+  dlcPackageIdSchema,
+  modPackageIdSchema,
+]);
+
+export const resolverNodeIdSchema = z.union([
+  cardComponentIdSchema,
+  externalResolverNodeIdSchema,
+]);
+
+export const builtinEntryIdSchema = z.string().regex(
+  /^daoyuan\.(?:worldbook|character|regex)\.[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u,
+  'Expected a stable DaoYuan built-in entry ID',
+).refine((value) => value.normalize('NFC') === value, {
+  message: 'Built-in entry ID must use NFC normalization',
+});
+
+const worldbookEntryIdSchema = z.string().regex(
+  /^daoyuan\.worldbook\.[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u,
+).refine((value) => value.normalize('NFC') === value);
+
+const characterEntryIdSchema = z.string().regex(
+  /^daoyuan\.character\.[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u,
+).refine((value) => value.normalize('NFC') === value);
+
+const regexEntryIdSchema = z.string().regex(
+  /^daoyuan\.regex\.[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u,
+).refine((value) => value.normalize('NFC') === value);
+
+export const sourceContentHashSchema = z.string().regex(/^sha256:[0-9a-f]{64}$/);
+
+const cardSourceAliasSchemaV1 = z.array(cardSourceNameSchema)
+  .superRefine((aliases, context) => {
+    const seen = new Set<string>();
+    aliases.forEach((alias, index) => {
+      if (seen.has(alias)) {
+        context.addIssue({
+          code: 'custom',
+          path: [index],
+          message: `Duplicate card source alias: ${alias}`,
+        });
+      }
+      if (
+        index > 0
+        && compareCardSourceNamesBinary(aliases[index - 1]!, alias) >= 0
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: [index],
+          message: 'Card source aliases must use unique binary sort order',
+        });
+      }
+      seen.add(alias);
+    });
+  });
+
+export const cardSourceDescriptorSchemaV1 = z.strictObject({
+  catalogVersion: z.enum(REGISTERED_VERSION_KEYS),
+  formalName: cardSourceNameSchema,
+  aliases: cardSourceAliasSchemaV1,
+  contentHash: sourceContentHashSchema,
+}).superRefine((source, context) => {
+  source.aliases.forEach((alias, index) => {
+    if (alias === source.formalName) {
+      context.addIssue({
+        code: 'custom',
+        path: ['aliases', index],
+        message: 'A card source alias must differ from the formal name',
+      });
+    }
+  });
+});
+
+const lowercaseUuidV4Schema = z.uuidv4().refine(
+  (value) => value === value.toLowerCase(),
+  { message: 'Source Regex ID must be a lowercase UUIDv4' },
+);
+
+export const worldbookSourceBindingSchemaV1 = z.strictObject({
+  sourceType: z.literal('worldbook'),
+  sourceId: z.number().int().nonnegative(),
+  sourceName: cardSourceNameSchema,
+  contentHash: sourceContentHashSchema,
+  tavernObservableHash: sourceContentHashSchema.optional(),
+});
+
+export const regexSourceBindingSchemaV1 = z.strictObject({
+  sourceType: z.literal('regex'),
+  sourceId: lowercaseUuidV4Schema,
+  sourceName: cardSourceNameSchema,
+  contentHash: sourceContentHashSchema,
+  tavernObservableHash: sourceContentHashSchema.optional(),
+});
+
+export const sourceBindingSchemaV1 = z.discriminatedUnion('sourceType', [
+  worldbookSourceBindingSchemaV1,
+  regexSourceBindingSchemaV1,
+]);
+
+const sourceBackedManagedEntryDefinitionSchemaV1 = z.discriminatedUnion('kind', [
+  z.strictObject({
+    entryId: worldbookEntryIdSchema,
+    kind: z.literal('worldbook'),
+    provenance: z.literal('source-backed'),
+    defaultEnabled: z.boolean(),
+    sourceBinding: worldbookSourceBindingSchemaV1,
+  }),
+  z.strictObject({
+    entryId: characterEntryIdSchema,
+    kind: z.literal('character'),
+    provenance: z.literal('source-backed'),
+    defaultEnabled: z.boolean(),
+    sourceBinding: worldbookSourceBindingSchemaV1,
+  }),
+  z.strictObject({
+    entryId: regexEntryIdSchema,
+    kind: z.literal('regex'),
+    provenance: z.literal('source-backed'),
+    defaultEnabled: z.boolean(),
+    sourceBinding: regexSourceBindingSchemaV1,
+    tavernRegex: workshopTavernRegexSchemaV1.optional(),
+  }),
+]);
+
+export const managedEntryDefinitionSchemaV1 = z.union([
+  sourceBackedManagedEntryDefinitionSchemaV1,
+  z.strictObject({
+    entryId: regexEntryIdSchema,
+    kind: z.literal('regex'),
+    provenance: z.literal('build-generated'),
+    defaultEnabled: z.boolean(),
+    derivedFromEntryId: regexEntryIdSchema,
+    tavernRegex: workshopTavernRegexSchemaV1,
+  }),
+]).superRefine((entry, context) => {
+  if (entry.kind !== 'regex') return;
+  if (entry.tavernRegex && entry.defaultEnabled !== entry.tavernRegex.enabled) {
+    context.addIssue({
+      code: 'custom',
+      path: ['defaultEnabled'],
+      message: 'Regex default state must match its normalized Tavern target',
+    });
+  }
+  if (
+    entry.provenance === 'source-backed'
+    && entry.tavernRegex
+    && (
+      entry.tavernRegex.id !== entry.sourceBinding.sourceId
+      || entry.tavernRegex.scriptName !== entry.sourceBinding.sourceName
+    )
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['tavernRegex'],
+      message: 'Source-backed Regex target must preserve its exact source locator',
+    });
+  }
+});
+
+const semverRangeSchema = z.string().min(1).refine(
+  (value) => semver.validRange(value) !== null,
+  'Expected a valid SemVer range',
+);
+
+export const resolverRelationMapSchemaV1 = z.record(
+  resolverNodeIdSchema,
+  semverRangeSchema,
+);
+
+function addDuplicateIssues(
+  values: readonly string[],
+  context: z.RefinementCtx,
+): void {
+  const seen = new Set<string>();
+  values.forEach((value, index) => {
+    if (seen.has(value)) {
+      context.addIssue({
+        code: 'custom',
+        path: [index],
+        message: `Duplicate value: ${value}`,
+      });
+      return;
+    }
+    seen.add(value);
+  });
+}
+
+export const cardComponentSchemaV1 = z.strictObject({
+  id: cardComponentIdSchema,
+  displayName: cardComponentDisplayNameSchema,
+  description: cardComponentDescriptionSchema,
+  required: z.boolean(),
+  memberEntryIds: z.array(builtinEntryIdSchema)
+    .superRefine(addDuplicateIssues),
+  dependencies: resolverRelationMapSchemaV1,
+  conflicts: resolverRelationMapSchemaV1,
+}).superRefine((component, context) => {
+  for (const dependencyId of Object.keys(component.dependencies)) {
+    if (dependencyId === component.id) {
+      context.addIssue({
+        code: 'custom',
+        path: ['dependencies', dependencyId],
+        message: 'A CardComponent cannot depend on itself',
+      });
+    }
+    if (Object.hasOwn(component.conflicts, dependencyId)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['conflicts', dependencyId],
+        message: 'A node cannot be both a dependency and a conflict',
+      });
+    }
+  }
+
+  if (Object.hasOwn(component.conflicts, component.id)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['conflicts', component.id],
+      message: 'A CardComponent cannot conflict with itself',
+    });
+  }
+});
+
+type CardManifestDataForValidation = Readonly<{
+  coreVersion: z.infer<typeof cardCoreVersionSchema>;
+  source: Readonly<{ catalogVersion: (typeof REGISTERED_VERSION_KEYS)[number] }>;
+  components: readonly z.infer<typeof cardComponentSchemaV1>[];
+  entries: readonly z.infer<typeof managedEntryDefinitionSchemaV1>[];
+}>;
+
+function addCardManifestDataIssues(
+  manifest: CardManifestDataForValidation,
+  context: z.RefinementCtx,
+): void {
+    const registration = getCardManifestRegistration(manifest.coreVersion);
+    if (registration?.catalogVersion !== manifest.source.catalogVersion) {
+      context.addIssue({
+        code: 'custom',
+        path: ['source', 'catalogVersion'],
+        message: `CardManifest series does not register core ${manifest.coreVersion}`,
+      });
+    }
+
+    const componentsById = new Map<string, z.infer<typeof cardComponentSchemaV1>>();
+    manifest.components.forEach((component, index) => {
+      if (componentsById.has(component.id)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['components', index, 'id'],
+          message: `Duplicate CardComponent ID: ${component.id}`,
+        });
+        return;
+      }
+      componentsById.set(component.id, component);
+    });
+
+    const dependencyCycle = findDependencyCycle(
+      createKnownDependencyGraph([...componentsById.values()]),
+    );
+    if (dependencyCycle) {
+      context.addIssue({
+        code: 'custom',
+        path: ['components'],
+        message: `CardComponent dependency cycle: ${dependencyCycle.join(' -> ')}`,
+      });
+    }
+
+    const core = componentsById.get(DAOYUAN_CORE_COMPONENT_ID);
+    if (!core) {
+      context.addIssue({
+        code: 'custom',
+        path: ['components'],
+        message: 'CardManifest must contain daoyuan.core',
+      });
+    } else if (!core.required) {
+      context.addIssue({
+        code: 'custom',
+        path: ['components', manifest.components.indexOf(core), 'required'],
+        message: 'daoyuan.core must be required',
+      });
+    }
+    if (core && Object.keys(core.dependencies).length > 0) {
+      context.addIssue({
+        code: 'custom',
+        path: ['components', manifest.components.indexOf(core), 'dependencies'],
+        message: 'daoyuan.core cannot depend on another resolver node',
+      });
+    }
+
+    manifest.components.forEach((component, index) => {
+      if (component.id !== DAOYUAN_CORE_COMPONENT_ID && component.required) {
+        context.addIssue({
+          code: 'custom',
+          path: ['components', index, 'required'],
+          message: 'daoyuan.core is the only required CardComponent',
+        });
+      }
+
+      for (const [dependencyId, range] of Object.entries(component.dependencies)) {
+        if (!dependencyId.startsWith('daoyuan.')) continue;
+        if (!componentsById.has(dependencyId)) {
+          context.addIssue({
+            code: 'custom',
+            path: ['components', index, 'dependencies', dependencyId],
+            message: `Unknown CardComponent dependency: ${dependencyId}`,
+          });
+          continue;
+        }
+        if (!semver.satisfies(manifest.coreVersion, range)) {
+          context.addIssue({
+            code: 'custom',
+            path: ['components', index, 'dependencies', dependencyId],
+            message: `Dependency range does not include core ${manifest.coreVersion}`,
+          });
+        }
+      }
+
+      for (const conflictId of Object.keys(component.conflicts)) {
+        if (conflictId.startsWith('daoyuan.') && !componentsById.has(conflictId)) {
+          context.addIssue({
+            code: 'custom',
+            path: ['components', index, 'conflicts', conflictId],
+            message: `Unknown CardComponent conflict: ${conflictId}`,
+          });
+        }
+      }
+    });
+
+    const entriesById = new Map<string, number>();
+    const sourceOwners = new Map<string, string>();
+    manifest.entries.forEach((entry, index) => {
+      if (entriesById.has(entry.entryId)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['entries', index, 'entryId'],
+          message: `Duplicate managed entry ID: ${entry.entryId}`,
+        });
+        return;
+      }
+      entriesById.set(entry.entryId, index);
+
+      if (entry.provenance !== 'source-backed') return;
+      const sourceKey = `${entry.sourceBinding.sourceType}:${entry.sourceBinding.sourceId}`;
+      const existingSourceOwner = sourceOwners.get(sourceKey);
+      if (existingSourceOwner) {
+        context.addIssue({
+          code: 'custom',
+          path: ['entries', index, 'sourceBinding', 'sourceId'],
+          message: `Source entry already has stable identity ${existingSourceOwner}`,
+        });
+        return;
+      }
+      sourceOwners.set(sourceKey, entry.entryId);
+    });
+
+    const entriesByStableId = new Map(
+      manifest.entries.map((entry) => [entry.entryId, entry] as const),
+    );
+    const generatedOwners = new Map<string, string>();
+    manifest.entries.forEach((entry, index) => {
+      if (entry.provenance !== 'build-generated') return;
+      const sourceEntry = entriesByStableId.get(entry.derivedFromEntryId);
+      if (
+        !sourceEntry
+        || sourceEntry.kind !== 'regex'
+        || sourceEntry.provenance !== 'source-backed'
+        || !sourceEntry.tavernRegex
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['entries', index, 'derivedFromEntryId'],
+          message: 'Generated Regex must derive from a source-backed Regex in the same manifest',
+        });
+        return;
+      }
+      const existingGeneratedOwner = generatedOwners.get(entry.derivedFromEntryId);
+      if (existingGeneratedOwner) {
+        context.addIssue({
+          code: 'custom',
+          path: ['entries', index, 'derivedFromEntryId'],
+          message: `Source Regex already has generated implementation ${existingGeneratedOwner}`,
+        });
+      }
+      generatedOwners.set(entry.derivedFromEntryId, entry.entryId);
+
+      if (
+        entry.tavernRegex.id !== sourceEntry.tavernRegex.id
+        || entry.tavernRegex.scriptName !== sourceEntry.tavernRegex.scriptName
+      ) {
+        context.addIssue({
+          code: 'custom',
+          path: ['entries', index, 'tavernRegex'],
+          message: 'Generated Regex must preserve its source UUID and script name',
+        });
+      }
+      const sourceComparable = {
+        ...sourceEntry.tavernRegex,
+        replaceString: entry.tavernRegex.replaceString,
+      };
+      if (JSON.stringify(sourceComparable) !== JSON.stringify(entry.tavernRegex)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['entries', index, 'tavernRegex'],
+          message: 'Generated Regex may differ from its source only by replacement content',
+        });
+      }
+    });
+
+    const entryOwners = new Map<string, string>();
+    manifest.components.forEach((component, componentIndex) => {
+      component.memberEntryIds.forEach((entryId, memberIndex) => {
+        if (!entriesById.has(entryId)) {
+          context.addIssue({
+            code: 'custom',
+            path: ['components', componentIndex, 'memberEntryIds', memberIndex],
+            message: `Unknown managed entry: ${entryId}`,
+          });
+          return;
+        }
+
+        const existingOwner = entryOwners.get(entryId);
+        if (existingOwner) {
+          context.addIssue({
+            code: 'custom',
+            path: ['components', componentIndex, 'memberEntryIds', memberIndex],
+            message: `Managed entry already belongs to ${existingOwner}`,
+          });
+          return;
+        }
+        entryOwners.set(entryId, component.id);
+      });
+    });
+
+    manifest.entries.forEach((entry, index) => {
+      if (!entryOwners.has(entry.entryId)) {
+        context.addIssue({
+          code: 'custom',
+          path: ['entries', index, 'entryId'],
+          message: 'Every managed entry must belong to exactly one CardComponent',
+        });
+      }
+    });
+}
+
+const cardManifestDataBaseSchemaV1 = z.strictObject({
+  coreVersion: cardCoreVersionSchema,
+  source: cardSourceDescriptorSchemaV1,
+  components: z.array(cardComponentSchemaV1),
+  entries: z.array(managedEntryDefinitionSchemaV1),
+});
+
+export const cardManifestDataSchemaV1 = cardManifestDataBaseSchemaV1
+  .superRefine(addCardManifestDataIssues);
+
+export const cardManifestEnvelopeSchemaV1 = z.strictObject({
+  schemaVersion: z.literal(CARD_MANIFEST_SCHEMA_VERSION),
+  data: cardManifestDataSchemaV1,
+});
+
+export const cardManifestCodec = createVersionedEnvelopeCodec({
+  schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
+  dataSchema: cardManifestDataSchemaV1,
+  persistedSchema: cardManifestEnvelopeSchemaV1,
+  migrate: (persisted) => persisted.data,
+});
+
+export type CardCoreVersion = z.infer<typeof cardCoreVersionSchema>;
+export type CardComponentId = z.infer<typeof cardComponentIdSchema>;
+export type BuiltinEntryId = z.infer<typeof builtinEntryIdSchema>;
+export type SourceContentHash = z.infer<typeof sourceContentHashSchema>;
+export type CardSourceDescriptorV1 = z.infer<typeof cardSourceDescriptorSchemaV1>;
+export type WorldbookSourceBindingV1 = z.infer<typeof worldbookSourceBindingSchemaV1>;
+export type RegexSourceBindingV1 = z.infer<typeof regexSourceBindingSchemaV1>;
+export type SourceBindingV1 = z.infer<typeof sourceBindingSchemaV1>;
+export type ManagedEntryDefinitionV1 = z.infer<typeof managedEntryDefinitionSchemaV1>;
+export type SourceBackedManagedEntryDefinitionV1 = z.infer<
+  typeof sourceBackedManagedEntryDefinitionSchemaV1
+>;
+export type BuildGeneratedManagedEntryDefinitionV1 = Extract<
+  ManagedEntryDefinitionV1,
+  { provenance: 'build-generated' }
+>;
+export type CardComponentV1 = z.infer<typeof cardComponentSchemaV1>;
+export type CardManifestDataV1 = z.infer<typeof cardManifestDataSchemaV1>;
+export type CardManifestEnvelopeV1 = SchemaEnvelope<
+  typeof CARD_MANIFEST_SCHEMA_VERSION,
+  CardManifestDataV1
+>;

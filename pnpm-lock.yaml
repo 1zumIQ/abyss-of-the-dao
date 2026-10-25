@@ -617,21 +617,30 @@ importers:
       '@daoyuan/auth':
         specifier: workspace:*
         version: link:../../packages/auth
-      '@daoyuan/catalog':
+      '@daoyuan/card-data':
         specifier: workspace:*
-        version: link:../../packages/catalog
-      '@daoyuan/catalog-data':
-        specifier: workspace:*
-        version: link:../../packages/catalog-data
+        version: link:../../packages/card-data
       '@daoyuan/cloudflare-waf':
         specifier: workspace:*
         version: link:../../packages/cloudflare-waf
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../../packages/content
+      '@daoyuan/data':
+        specifier: workspace:*
+        version: link:../../packages/data
+      '@daoyuan/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
       '@daoyuan/monitoring':
         specifier: workspace:*
         version: link:../../packages/monitoring
+      '@daoyuan/rules':
+        specifier: workspace:*
+        version: link:../../packages/rules
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -747,15 +756,15 @@ importers:
       '@daoyuan/auth':
         specifier: workspace:*
         version: link:../../packages/auth
-      '@daoyuan/catalog':
-        specifier: workspace:*
-        version: link:../../packages/catalog
-      '@daoyuan/catalog-data':
-        specifier: workspace:*
-        version: link:../../packages/catalog-data
       '@daoyuan/cloudflare-waf':
         specifier: workspace:*
         version: link:../../packages/cloudflare-waf
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../../packages/content
+      '@daoyuan/data':
+        specifier: workspace:*
+        version: link:../../packages/data
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
@@ -985,15 +994,21 @@ importers:
       '@daoyuan/auth':
         specifier: workspace:*
         version: link:../../packages/auth
-      '@daoyuan/catalog':
+      '@daoyuan/card-data':
         specifier: workspace:*
-        version: link:../../packages/catalog
-      '@daoyuan/catalog-data':
-        specifier: workspace:*
-        version: link:../../packages/catalog-data
+        version: link:../../packages/card-data
       '@daoyuan/cloudflare-waf':
         specifier: workspace:*
         version: link:../../packages/cloudflare-waf
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../../packages/content
+      '@daoyuan/data':
+        specifier: workspace:*
+        version: link:../../packages/data
+      '@daoyuan/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
@@ -1006,6 +1021,9 @@ importers:
       '@daoyuan/rule-engine':
         specifier: workspace:*
         version: link:../../packages/rule-engine
+      '@daoyuan/rules':
+        specifier: workspace:*
+        version: link:../../packages/rules
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -1289,12 +1307,15 @@ importers:
       '@daoyuan/auth':
         specifier: workspace:*
         version: link:../packages/auth
-      '@daoyuan/catalog':
-        specifier: workspace:*
-        version: link:../packages/catalog
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../packages/config
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../packages/content
+      '@daoyuan/domain':
+        specifier: workspace:*
+        version: link:../packages/domain
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../packages/i18n
@@ -1396,14 +1417,116 @@ importers:
         specifier: 'catalog:'
         version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
-  packages/catalog:
+  packages/card-data:
+    dependencies:
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
+      '@daoyuan/data':
+        specifier: workspace:*
+        version: link:../data
+      '@daoyuan/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@daoyuan/rules':
+        specifier: workspace:*
+        version: link:../rules
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../schema
+      semver:
+        specifier: 'catalog:'
+        version: 7.8.5
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
+      '@types/semver':
+        specifier: 'catalog:'
+        version: 7.7.1
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      tsx:
+        specifier: 'catalog:'
+        version: 4.22.4
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/cloudflare-waf:
+    dependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/config:
+    dependencies:
+      '@testing-library/jest-dom':
+        specifier: 'catalog:'
+        version: 6.9.1
+      '@testing-library/react':
+        specifier: 'catalog:'
+        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      undici:
+        specifier: 'catalog:'
+        version: 8.12.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+    devDependencies:
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.2.17
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.2.3(@types/react@19.2.17)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+
+  packages/content:
     dependencies:
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../i18n
-      '@daoyuan/rule-engine':
-        specifier: workspace:*
-        version: link:../rule-engine
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
@@ -1413,24 +1536,6 @@ importers:
       '@daoyuan/ui':
         specifier: workspace:*
         version: link:../ui
-      '@noble/curves':
-        specifier: 'catalog:'
-        version: 2.4.0
-      '@noble/hashes':
-        specifier: 'catalog:'
-        version: 2.4.0
-      '@zip.js/zip.js':
-        specifier: 'catalog:'
-        version: 2.8.31
-      mdast-util-definitions:
-        specifier: 'catalog:'
-        version: 6.0.0
-      postcss:
-        specifier: 'catalog:'
-        version: 8.5.23
-      postcss-value-parser:
-        specifier: 'catalog:'
-        version: 4.2.0
       react:
         specifier: 'catalog:'
         version: 19.3.1
@@ -1440,12 +1545,6 @@ importers:
       remark-breaks:
         specifier: 'catalog:'
         version: 4.0.0
-      remark-gfm:
-        specifier: 'catalog:'
-        version: 4.0.1
-      remark-parse:
-        specifier: 'catalog:'
-        version: 11.0.0
       semver:
         specifier: 'catalog:'
         version: 7.8.5
@@ -1485,7 +1584,7 @@ importers:
         version: 7.7.1
       '@vitejs/plugin-react':
         specifier: 'catalog:'
-        version: 6.0.3(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))
+        version: 6.0.3(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -1503,19 +1602,16 @@ importers:
         version: 5.9.3
       vite:
         specifier: 'catalog:'
-        version: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0)
+        version: 8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)
       vitest:
         specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.0))
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
-  packages/catalog-data:
+  packages/data:
     dependencies:
-      '@dagrejs/graphlib':
-        specifier: 'catalog:'
-        version: 4.0.1
-      '@daoyuan/catalog':
+      '@daoyuan/content':
         specifier: workspace:*
-        version: link:../catalog
+        version: link:../content
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../i18n
@@ -1587,8 +1683,50 @@ importers:
         specifier: 'catalog:'
         version: 4.149.0(@cloudflare/workers-types@5.20261019.1)(@types/node@22.19.20)
 
-  packages/cloudflare-waf:
+  packages/domain:
     dependencies:
+      '@dagrejs/graphlib':
+        specifier: 'catalog:'
+        version: 4.0.1
+      '@daoyuan/content':
+        specifier: workspace:*
+        version: link:../content
+      '@daoyuan/i18n':
+        specifier: workspace:*
+        version: link:../i18n
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@noble/curves':
+        specifier: 'catalog:'
+        version: 2.4.0
+      '@noble/hashes':
+        specifier: 'catalog:'
+        version: 2.4.0
+      mdast-util-definitions:
+        specifier: 'catalog:'
+        version: 6.0.0
+      postcss:
+        specifier: 'catalog:'
+        version: 8.5.23
+      postcss-value-parser:
+        specifier: 'catalog:'
+        version: 4.2.0
+      remark-gfm:
+        specifier: 'catalog:'
+        version: 4.0.1
+      remark-parse:
+        specifier: 'catalog:'
+        version: 11.0.0
+      semver:
+        specifier: 'catalog:'
+        version: 7.8.5
+      unified:
+        specifier: 'catalog:'
+        version: 11.0.5
+      unist-util-visit:
+        specifier: 'catalog:'
+        version: 5.1.0
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
@@ -1596,9 +1734,15 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
+      '@types/mdast':
+        specifier: 'catalog:'
+        version: 4.0.4
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.20
+      '@types/semver':
+        specifier: 'catalog:'
+        version: 7.7.1
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -1611,37 +1755,6 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
-
-  packages/config:
-    dependencies:
-      '@testing-library/jest-dom':
-        specifier: 'catalog:'
-        version: 6.9.1
-      '@testing-library/react':
-        specifier: 'catalog:'
-        version: 16.3.2(@testing-library/dom@10.4.1)(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      undici:
-        specifier: 'catalog:'
-        version: 8.12.3
-      vitest:
-        specifier: 'catalog:'
-        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
-    devDependencies:
-      '@types/node':
-        specifier: 'catalog:'
-        version: 22.19.20
-      '@types/react':
-        specifier: 'catalog:'
-        version: 19.2.17
-      '@types/react-dom':
-        specifier: 'catalog:'
-        version: 19.2.3(@types/react@19.2.17)
-      tsrs:
-        specifier: 'catalog:'
-        version: 0.18.0-ts7.1.0-dev.20260929
-      typescript:
-        specifier: 'catalog:'
-        version: 5.9.3
 
   packages/i18n:
     dependencies:
@@ -1814,6 +1927,43 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/rules:
+    dependencies:
+      '@daoyuan/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@daoyuan/rule-engine':
+        specifier: workspace:*
+        version: link:../rule-engine
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@zip.js/zip.js':
+        specifier: 'catalog:'
+        version: 2.8.31
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
@@ -9446,10 +9596,6 @@ packages:
     resolution: {integrity: sha512-V7+vQEJ06Z+c5tSye8S+nHUfI51xoXIXjHQ99cQtKUkQqqO1kO/KCJUfZXuB47h/YBlDhah2H3hdUGXn8ie0oA==}
     engines: {node: '>=8.6'}
 
-  picomatch@4.0.4:
-    resolution: {integrity: sha512-QP88BAKvMam/3NxH6vj2o21R6MjxZUAd6nlwAS/pnGvN9IVLocLHxGYIzFhg6fUQ+5th6P4dv4eW9jX3DSIj7A==}
-    engines: {node: '>=12'}
-
   picomatch@4.0.7:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
@@ -14712,7 +14858,7 @@ snapshots:
       '@vue/shared': 3.5.42
       estree-walker: 2.0.2
       magic-string: 0.30.21
-      postcss: 8.5.23
+      postcss: 8.5.31
       source-map-js: 1.2.2
 
   '@vue/compiler-ssr@3.5.42':
@@ -16064,10 +16210,6 @@ snapshots:
   fd-slicer@1.1.0:
     dependencies:
       pend: 1.2.0
-
-  fdir@6.5.0(picomatch@4.0.4):
-    optionalDependencies:
-      picomatch: 4.0.4
 
   fdir@6.5.0(picomatch@4.0.7):
     optionalDependencies:
@@ -17791,8 +17933,6 @@ snapshots:
 
   picomatch@2.3.2: {}
 
-  picomatch@4.0.4: {}
-
   picomatch@4.0.7: {}
 
   pinyin-pro@3.28.2: {}
@@ -18643,8 +18783,8 @@ snapshots:
 
   tinyglobby@0.2.17:
     dependencies:
-      fdir: 6.5.0(picomatch@4.0.4)
-      picomatch: 4.0.4
+      fdir: 6.5.0(picomatch@4.0.7)
+      picomatch: 4.0.7
 
   tldts-core@7.4.9: {}
 

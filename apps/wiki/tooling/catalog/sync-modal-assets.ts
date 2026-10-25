@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { monorepoRoot } from '@daoyuan/catalog-data/paths';
+import { monorepoRoot } from '@daoyuan/data/paths';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import {

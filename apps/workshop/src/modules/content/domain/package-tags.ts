@@ -7,7 +7,7 @@ import {
   workshopPackageTagIdSchema,
   workshopPackageTagsSchema,
   type WorkshopPackageTagId,
-} from '@daoyuan/catalog/embed/protocol/workshop-package-tags';
+} from '@daoyuan/domain/dymod/package-tags';
 
 export {
   WORKSHOP_PACKAGE_TAG_MAX_COUNT,

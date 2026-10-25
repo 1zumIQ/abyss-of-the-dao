@@ -1,13 +1,13 @@
 import 'server-only';
 
-import type { CharacterLinkEntry } from '@daoyuan/catalog/character/domain';
+import type { CharacterLinkEntry } from '@daoyuan/content/character/domain';
 import { getAllKnownCharacterLinks } from '@/modules/catalog/character/query';
 import type {
   LoreIndexEntry,
   LoreRecord,
-} from '@daoyuan/catalog/lore/domain';
+} from '@daoyuan/content/lore/domain';
 import { getLoreEntryData } from '@/modules/catalog/lore/query';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 
 export type ModalLoreRouteData = {
   version: VersionKey;

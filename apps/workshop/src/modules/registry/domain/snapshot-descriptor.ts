@@ -1,4 +1,4 @@
-import { verifyWorkshopEd25519Signature } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
+import { verifyWorkshopEd25519Signature } from '@daoyuan/domain/crypto';
 import {
   RegistrySnapshotDescriptorSchemaVersion,
   createRegistrySnapshotProtectedMessageFromUnsignedPayloadV1,
@@ -6,7 +6,7 @@ import {
   registrySnapshotDescriptorWireSchemaV1,
   registrySnapshotProtectedMessageSchemaV1,
   type RegistrySnapshotDescriptorWireV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
+} from '@daoyuan/domain/registry/authority';
 import {
   decodeCurrentRegistryWire,
   encodeRegistryCanonicalJson,
@@ -20,10 +20,10 @@ import {
  */
 export {
   registrySnapshotDescriptorWireSchemaV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
+} from '@daoyuan/domain/registry/authority';
 export type {
   RegistrySnapshotDescriptorWireV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-registry-authority';
+} from '@daoyuan/domain/registry/authority';
 
 export type RegistrySnapshotDescriptor = RegistrySnapshotDescriptorWireV1;
 

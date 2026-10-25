@@ -4,7 +4,7 @@ import {
   openingPresetSchemaV1,
   openingPresetCollectionSchemaV1,
   type OpeningPresetData,
-} from '@daoyuan/catalog/opening/contracts';
+} from '@daoyuan/domain/opening/contracts';
 import { v7 as uuidv7 } from 'uuid';
 import { CreatorError, type CreatorMessageKey } from '../i18n';
 

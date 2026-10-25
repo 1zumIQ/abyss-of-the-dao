@@ -11,9 +11,9 @@ import {
   validateCatalogSearchDocumentClosure,
   type CatalogSearchManifest,
   type CatalogSearchScope,
-} from '@daoyuan/catalog/search/contracts';
-import { matchCatalogSearchDocumentsSubstring } from '@daoyuan/catalog/search/substring';
-import type { ConcreteVersionKey } from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/search/contracts';
+import { matchCatalogSearchDocumentsSubstring } from '@daoyuan/content/search/substring';
+import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import {
   createFallbackSearchProvider,

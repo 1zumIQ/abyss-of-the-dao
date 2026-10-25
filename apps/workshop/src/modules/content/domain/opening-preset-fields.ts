@@ -5,7 +5,7 @@ import {
   OPENING_NAME_MAX_LENGTH,
   type CompanionFields,
   type ProtagonistFields,
-} from '@daoyuan/catalog/opening/contracts';
+} from '@daoyuan/domain/opening/contracts';
 
 export const OPENING_MODE_LABELS = { simple: 'Simple', normal: 'Normal', hard: 'Hard' } as const;
 

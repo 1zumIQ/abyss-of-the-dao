@@ -6,12 +6,12 @@ import {
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   applausePostRequestCodec,
   applausePostResponseCodec,
-} from '@daoyuan/catalog/applause/protocol';
+} from '@daoyuan/content/applause/protocol';
 import { formatFullApplauseCount } from '../client/display';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getBeijingPeriods,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/domain';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import {
   ApplauseButton, ApplauseControl, type ApplauseTriggerRenderState, } from './ApplauseButton';

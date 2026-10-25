@@ -1,6 +1,6 @@
-import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 import { describe, expect, it } from 'vitest';
-import { OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/catalog/opening/contracts';
+import { OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_BYTES, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
 
 import { WORKSHOP_COVER_ASSET_PATH } from '@/modules/assets/domain';
 import { authoringDraftDataSchemaV2 } from '@/modules/content/domain';

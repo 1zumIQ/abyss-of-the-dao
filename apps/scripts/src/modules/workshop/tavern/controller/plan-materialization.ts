@@ -11,24 +11,24 @@ import {
   type WorkshopTavernApplyPlanV1,
   type WorkshopTavernPlanReleaseV1,
   type WorkshopTavernObservedRegexV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import type { ImageV2 } from '@daoyuan/catalog/images';
+import type { ImageV2 } from '@daoyuan/content/images';
 import {
   projectWorkshopDymodRegexToTavernV2,
   projectWorkshopDymodWorldbookToTavernV2,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
+} from '@daoyuan/rules/tavern-projection';
 import type {
   WorkshopDymodVerifiedRegistryRelease,
   WorkshopDymodVerifiedReleaseMaterial,
   WorkshopDymodVerifiedTransport,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/transport-verifier';
+} from '@daoyuan/rules/transport/verifier';
 import {
   matchesWorkshopTavernRegistryReleaseV1,
   preservesWorkshopTavernLedgerRegexV1,
   resolveWorkshopTavernMarkerSourceEntryV1,
   resolveWorkshopTavernUnrecordedLedgerRegexV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern-apply-rules';
+} from '@daoyuan/rules/tavern-apply';
 
 import {
   WORKSHOP_TAVERN_ENTRY_EXTRA_KEY,

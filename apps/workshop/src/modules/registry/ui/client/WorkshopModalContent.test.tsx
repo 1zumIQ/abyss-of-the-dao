@@ -3,8 +3,8 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
-import { postEmbedClose } from '@daoyuan/catalog/embed/ui/modal-bridge';
+import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
+import { postEmbedClose } from '@daoyuan/content/embed/ui/modal-bridge';
 
 import {
   createWorkshopModalTestDocument,
@@ -18,8 +18,8 @@ beforeAll(async () => {
   await import('@/modules/registry/ui/SafeMarkdown');
 });
 
-vi.mock('@daoyuan/catalog/embed/ui/modal-bridge', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@daoyuan/catalog/embed/ui/modal-bridge')>(),
+vi.mock('@daoyuan/content/embed/ui/modal-bridge', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/content/embed/ui/modal-bridge')>(),
   postEmbedClose: vi.fn(),
 }));
 

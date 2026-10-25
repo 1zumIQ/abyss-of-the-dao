@@ -5,8 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { projectWorkshopDymodRegexToTavernV2 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
-import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
+import { projectWorkshopDymodRegexToTavernV2 } from '@daoyuan/rules/tavern-projection';
+import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { initSync, solve_json as solveJson } from '#resolver-wasm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 

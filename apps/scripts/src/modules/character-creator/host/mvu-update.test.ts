@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { createOpeningDraft, openingDraftSchema } from '@daoyuan/catalog/opening/rules';
+import { createOpeningDraft, openingDraftSchema } from '@daoyuan/domain/opening/draft';
 import { prepareOpeningMvu } from './mvu-update';
 import { createMvuValidator } from './fixtures/mvu-validator';
 

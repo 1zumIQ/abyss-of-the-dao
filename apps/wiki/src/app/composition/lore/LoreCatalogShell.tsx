@@ -12,14 +12,14 @@ import {
   type ReactNode,
 } from 'react';
 import { usePathname } from 'next/navigation';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import { Button } from '@daoyuan/ui/button';
 import {
   groupRankedLoreEntries,
 } from './lore-filtering';
-import { LORE_SEARCH_QUERY_PARAM, readLoreSearchQuery, withLoreSearchQuery } from '@daoyuan/catalog/lore/routes';
+import { LORE_SEARCH_QUERY_PARAM, readLoreSearchQuery, withLoreSearchQuery } from '@daoyuan/content/lore/routes';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
-import type { LoreCategoryGroup } from '@daoyuan/catalog/lore/domain';
+import type { LoreCategoryGroup } from '@daoyuan/content/lore/domain';
 import { LoreDirectory, LoreMobileControls } from './LoreDirectory';
 import { LoreSearchResultsPage } from './LoreDirectoryPages';
 import { useLoreSearchIndex } from '@/modules/catalog/lore/client';

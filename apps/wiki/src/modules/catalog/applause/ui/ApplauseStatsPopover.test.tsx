@@ -5,11 +5,11 @@ import { ApplauseStore, type ApplauseClientEnvironment } from '../client/client-
 import {
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   type ApplauseCounts,
-} from '@daoyuan/catalog/applause/protocol';
+} from '@daoyuan/content/applause/protocol';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getBeijingPeriods,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/domain';
 import { ApplauseButton } from './ApplauseButton';
 import { ApplauseProvider, useApplauseCharacterConsumer } from '../client/ApplauseProvider';
 import { ApplauseStatsPopover } from './ApplauseStatsPopover';

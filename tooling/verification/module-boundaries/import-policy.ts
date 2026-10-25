@@ -299,6 +299,8 @@ export function isTestPath(file: string): boolean {
     || file.startsWith('tests/')
     || file.startsWith('tooling/verification/tests/')
     || file.includes('/__tests__/')
+    // The production import graph skips fixtures like tests, so they follow test rules.
+    || file.includes('/__fixtures__/')
     || /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file);
 }
 

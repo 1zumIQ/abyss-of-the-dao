@@ -1,7 +1,7 @@
 import {
   workshopNormalizedTextSchema as normalizedTextSchema,
   workshopNormalizedLabelSchema as labelSchema,
-} from '@daoyuan/catalog/embed/protocol/workshop-content-text';
+} from '@daoyuan/domain/dymod/content-text';
 import { z } from 'zod';
 
 export {
@@ -11,7 +11,7 @@ export {
   workshopNormalizedLabelSchema as labelSchema,
   workshopEntryTextSchema as entryTextSchema,
   workshopEntryLabelSchema as entryLabelSchema,
-} from '@daoyuan/catalog/embed/protocol/workshop-content-text';
+} from '@daoyuan/domain/dymod/content-text';
 
 /**
  * Display text crosses authoring, release, Registry, and configuration

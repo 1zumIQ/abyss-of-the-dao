@@ -3,7 +3,7 @@ import {
   decodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytesV3,
   encodeWorkshopTavernSnapshotBytesV5,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 
 import {
   createLocalSnapshotFromVerifiedWorkshopTavern,

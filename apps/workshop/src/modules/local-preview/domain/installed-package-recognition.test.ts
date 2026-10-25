@@ -1,5 +1,5 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
-import type { WorkshopTavernSnapshotV1 } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import type { WorkshopTavernSnapshotV1 } from '@daoyuan/domain/tavern';
 
 import {
   encodeRegistryCanonicalJson,

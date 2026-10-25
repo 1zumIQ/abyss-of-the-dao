@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import {
   decodeCanonicalWorkshopRouteSegment,
   workshopPackagePagePath,
-} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
+} from '@daoyuan/domain/entry-index';
 
 import { consumerPackagePageCodec } from '@/modules/registry/domain/public-index-query';
 import { messages } from '@/modules/shell/application-messages';

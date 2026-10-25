@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { FORTUNE_CATEGORIES } from '@daoyuan/catalog/fortune/domain';
+import { FORTUNE_CATEGORIES } from '@daoyuan/content/fortune/domain';
 import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
 import { FortunePageProvider } from '@/modules/catalog/fortune/ui';
 // This isolated fixture renders the owning leaf without adding a public runtime entry.

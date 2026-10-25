@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { workshopModalAssetCodecV4 } from '@daoyuan/catalog/modal/asset';
+import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 
 import {
   createWorkshopModalTestDocument,

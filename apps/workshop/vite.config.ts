@@ -45,7 +45,7 @@ const cloudflareLocalPreviewWorkerEntries = new Set([
   )),
 ]);
 const publishedCardManifestPayloadRoot = fileURLToPath(new URL(
-  '../../packages/catalog-data/src/workshop/card-manifests/published-manifests',
+  '../../packages/card-data/src/manifests/published-manifests',
   import.meta.url,
 ));
 const workshopObservabilityRoot = fileURLToPath(new URL(

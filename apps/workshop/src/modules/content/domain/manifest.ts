@@ -1,6 +1,6 @@
 import semver from 'semver';
 import { z } from 'zod';
-import { workshopDymodManifestPayloadSchemaV2 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+import { workshopDymodManifestPayloadSchemaV2 } from '@daoyuan/domain/dymod/contracts';
 
 import {
   assetIdSchema,

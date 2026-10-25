@@ -1,4 +1,4 @@
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import { getLoreIndexData } from '@/modules/catalog/lore/query';
 import { LoreCatalogShell } from './LoreCatalogShell';
 import { LoreIndexPage } from './LoreDirectoryPages';

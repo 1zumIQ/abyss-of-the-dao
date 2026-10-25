@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { normalizeVersionKey, type VersionKey } from '@daoyuan/catalog/versioning';
+import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
 import {
   getModalLoreRouteData,
   type ModalLoreRouteData,

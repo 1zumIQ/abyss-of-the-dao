@@ -1,7 +1,7 @@
 import {
   workshopDymodCharacterEntrySchemaV1,
   workshopDymodWorldbookEntitySchemaV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+} from '@daoyuan/domain/dymod/contracts';
 
 import {
   regexEntrySchemaV1,

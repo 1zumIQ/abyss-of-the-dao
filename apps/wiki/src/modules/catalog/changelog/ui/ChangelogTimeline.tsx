@@ -23,8 +23,8 @@ import { chunkRows, getRootFontSize, readCssLength } from '@/shared/ui/grid-metr
 import {
   VERSION_LABELS,
   type VersionKey,
-} from '@daoyuan/catalog/versioning';
-import { characterPath } from '@daoyuan/catalog/character/routes';
+} from '@daoyuan/content/versioning';
+import { characterPath } from '@daoyuan/content/character/routes';
 import { TextAvatar } from '@/modules/catalog/character/ui';
 import { ThumbnailImage } from '@/platform/image/client';
 import {

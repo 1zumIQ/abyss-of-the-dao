@@ -2,8 +2,10 @@ import { z } from 'zod';
 import {
   getOpeningEffectiveFortunes,
   getOpeningEffectiveSpiritRoot,
+} from '@daoyuan/rules/opening';
+import {
   type OpeningDraft,
-} from '@daoyuan/catalog/opening/rules';
+} from '@daoyuan/domain/opening/draft';
 
 // Supported core versions share this verified ZOD initialization. Only absent default fields normalize;
 // coercions, unknown fields and progressed values are never accepted as a new chat.

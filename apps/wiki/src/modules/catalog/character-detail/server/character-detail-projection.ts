@@ -1,7 +1,7 @@
 import 'server-only';
 
-import type { LoreIndexEntry } from '@daoyuan/catalog/lore/domain';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { LoreIndexEntry } from '@daoyuan/content/lore/domain';
+import type { VersionKey } from '@daoyuan/content/versioning';
 
 import {
   getCharacterRouteContext,

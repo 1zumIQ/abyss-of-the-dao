@@ -3,7 +3,7 @@ import {
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernSnapshotV3,
   type WorkshopTavernOwnershipEvidence,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 
 import type {
   CapturedWorkshopTavernState,

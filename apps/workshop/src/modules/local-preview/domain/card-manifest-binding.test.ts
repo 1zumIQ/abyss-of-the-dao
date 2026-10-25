@@ -5,11 +5,13 @@ import {
   projectWorkshopTavernRegexObservableV1,
   projectWorkshopTavernWorldbookObservableV1,
   workshopTavernObservableHashPayloadV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import {
   canonicalizeJson,
+} from '@daoyuan/schema/canonical-json';
+import {
   type CardManifestDataV1,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/domain/card-manifest';
 import {
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,

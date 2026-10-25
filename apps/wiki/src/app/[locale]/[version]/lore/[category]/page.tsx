@@ -2,9 +2,9 @@ import { messages } from '@/app/composition/route-messages';
 import { parseLocale, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
-import { normalizeVersionKey, VERSION_LABELS } from '@daoyuan/catalog/versioning';
+import { normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
 import { LoreCategoryPage } from '@/app/composition/lore/LoreDirectoryPages';
-import { isCanonicalLoreCategory, loreCategoryPath } from '@daoyuan/catalog/lore/routes';
+import { isCanonicalLoreCategory, loreCategoryPath } from '@daoyuan/content/lore/routes';
 import {
   getAllLoreCategoryRouteParams,
   getLoreCategoryData,

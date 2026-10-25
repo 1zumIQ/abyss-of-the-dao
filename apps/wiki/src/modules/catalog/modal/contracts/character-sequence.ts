@@ -1,4 +1,4 @@
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { VersionKey } from '@daoyuan/content/versioning';
 
 export type ModalCharacterSequenceEntry = {
   version: VersionKey;

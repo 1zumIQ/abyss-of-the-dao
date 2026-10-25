@@ -16,12 +16,12 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { Share2, X } from 'lucide-react';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
-import type { PortraitVariant } from '@daoyuan/catalog/character/domain';
+import type { VersionKey } from '@daoyuan/content/versioning';
+import type { PortraitVariant } from '@daoyuan/content/character/domain';
 import {
   useOptionalModalFrameOverlay,
   type ModalFrameOverlayRegistration,
-} from '@daoyuan/catalog/modal/frame/overlay';
+} from '@daoyuan/content/modal/frame/overlay';
 import { useSharingClient } from '@/modules/catalog/sharing/client';
 import { SHARE_MESSAGE_MAX_LENGTH } from '@/modules/catalog/sharing/domain';
 import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';

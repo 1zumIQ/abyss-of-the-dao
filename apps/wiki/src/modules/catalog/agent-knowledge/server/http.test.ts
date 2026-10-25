@@ -7,9 +7,9 @@ import {
   decodeAgentKnowledgeSearchCursor,
   encodeAgentKnowledgeSearchCursor,
   type AgentKnowledgeSearchInput,
-} from '@daoyuan/catalog/agent-knowledge';
+} from '@daoyuan/content/agent-knowledge';
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 
 import {
   getWikiAgentKnowledgeSearchResponse,

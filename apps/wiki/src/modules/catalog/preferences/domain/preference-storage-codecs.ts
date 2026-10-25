@@ -6,8 +6,8 @@ import {
   type VersionedEnvelopeStorageCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
-import { normalizeVersionKey } from '@daoyuan/catalog/versioning/normalization';
-import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
+import { normalizeVersionKey } from '@daoyuan/content/versioning/normalization';
+import type { VersionKey } from '@daoyuan/content/versioning/policy';
 import {
   portraitPreferencesFromVariant,
   portraitPreferencesForVariant,

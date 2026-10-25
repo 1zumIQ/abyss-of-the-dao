@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/catalog/embed/protocol/workshop-character-regex-contract';
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { authoringDraftDataSchemaV2 } from '@/modules/content/domain/draft';
 
 import {

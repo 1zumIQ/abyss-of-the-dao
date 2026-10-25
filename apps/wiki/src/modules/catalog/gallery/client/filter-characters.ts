@@ -1,4 +1,4 @@
-import { characterAffiliations, type Affiliation, type Gender, type RealmTier, type World } from '@daoyuan/catalog/character/domain';
+import { characterAffiliations, type Affiliation, type Gender, type RealmTier, type World } from '@daoyuan/content/character/domain';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 
 export interface CharacterFilters {

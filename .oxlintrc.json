@@ -149,7 +149,7 @@
         "apps/*/src/**/*.{ts,tsx,mts,cts}",
         "apps/*/tooling/**/*.{ts,tsx,mts,cts}",
         "packages/*/src/**/*.{ts,tsx,mts,cts}",
-        "packages/catalog-data/generated/**/*.{ts,mts,cts}",
+        "packages/data/generated/**/*.{ts,mts,cts}",
         "tooling/verification/**/*.{ts,mts,cts}",
         "tooling/dev/**/*.{ts,mts,cts}",
         "e2e/**/*.{ts,mts,cts}",

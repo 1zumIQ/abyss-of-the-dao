@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/catalog/images';
+import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images';
 import { WORKSHOP_ENTRY_TEXT_MAX_LENGTH } from '@/modules/content/domain';
 
 import { createBlankAuthoringDraft } from './blank-draft';

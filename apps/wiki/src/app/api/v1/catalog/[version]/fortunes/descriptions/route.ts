@@ -1,4 +1,4 @@
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 
 import { createWikiCatalogProjectionResponse } from '@/modules/catalog/client-data/server';
 import { getFortuneDescriptionsResource } from '@/modules/catalog/fortune/query';

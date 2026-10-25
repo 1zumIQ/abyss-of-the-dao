@@ -1,9 +1,9 @@
-import { digestWorkshopSha256 } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
+import { digestWorkshopSha256 } from '@daoyuan/domain/crypto';
 import type {
   WorkshopTavernApplyPlanV1,
   WorkshopTavernFailureDiagnostic,
   WorkshopTavernObservedRegexV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {

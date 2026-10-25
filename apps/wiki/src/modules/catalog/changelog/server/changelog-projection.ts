@@ -1,7 +1,7 @@
 import 'server-only';
 
-import { loadCatalogChangelog } from '@daoyuan/catalog-data/server';
-import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
+import { loadCatalogChangelog } from '@daoyuan/data/server';
+import { normalizeVersionKey } from '@daoyuan/content/versioning';
 import type { ChangelogItem } from '../internal/changelog-item';
 
 export type PublishedChangelogItem = ChangelogItem;

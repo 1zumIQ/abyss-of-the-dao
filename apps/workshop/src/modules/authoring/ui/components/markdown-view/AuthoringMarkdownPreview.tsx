@@ -9,7 +9,7 @@ import {
 } from '@daoyuan/ui/markdown';
 import type { ComponentProps } from 'react';
 import { memo, useDeferredValue, useMemo } from 'react';
-import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/catalog/embed/protocol/workshop-dymod/markdown-link-policy';
+import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
 
 import type {
   WorkshopAuthoringAssetDescriptorV1,

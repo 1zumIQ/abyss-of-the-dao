@@ -1,4 +1,4 @@
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {

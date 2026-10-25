@@ -18,8 +18,8 @@ import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { ApplauseStore } from '@/modules/catalog/applause/client/client-store';
 import { ApplauseProvider } from '@/modules/catalog/applause/client/ApplauseProvider';
-import { getBeijingPeriods } from '@daoyuan/catalog/applause/domain/periods';
-import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain/registry';
+import { getBeijingPeriods } from '@daoyuan/content/applause/domain/periods';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/applause/domain/registry';
 import { ToastProvider, useToast } from '@daoyuan/ui/toast';
 import { AppEntranceBootstrap, AppEntranceOverlay } from '@daoyuan/ui/app-entrance';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -33,7 +33,7 @@ import type {
   PortraitPreferences,
 } from '@/modules/catalog/preferences/domain';
 import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
-import { loreIndexPath } from '@daoyuan/catalog/lore/routes';
+import { loreIndexPath } from '@daoyuan/content/lore/routes';
 
 const STAGES = { resources: 'Loading resources', startup: 'Starting up', content: 'Preparing content' } as const;
 

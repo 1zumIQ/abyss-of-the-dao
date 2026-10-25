@@ -3,7 +3,7 @@ import 'server-only';
 import {
   cardManifestCodec,
   computeCardManifestHash,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/domain/card-manifest';
 import semver from 'semver';
 
 import type {

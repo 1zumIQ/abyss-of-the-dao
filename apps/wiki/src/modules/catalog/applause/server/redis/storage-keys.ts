@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { ApplausePeriods } from '@daoyuan/catalog/applause/domain';
+import type { ApplausePeriods } from '@daoyuan/content/applause/domain';
 import type { ApplauseEnvironment } from '../config';
 
 export { APPLAUSE_GLOBAL_LIMIT_FIELDS } from './scripts/contracts';

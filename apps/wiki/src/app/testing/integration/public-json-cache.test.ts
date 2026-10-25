@@ -1,9 +1,9 @@
 // @vitest-environment node
 
-import { ACTIVE_APPLAUSE_CHARACTERS, getBeijingPeriods } from '@daoyuan/catalog/applause/domain';
-import { APPLAUSE_ORIGIN_AGE_HEADER, APPLAUSE_SCHEMA_VERSION } from '@daoyuan/catalog/applause/protocol';
-import { catalogSearchRevisions } from '@daoyuan/catalog-data/search-metadata';
-import { loadDatasetIndex } from '@daoyuan/catalog-data/server';
+import { ACTIVE_APPLAUSE_CHARACTERS, getBeijingPeriods } from '@daoyuan/content/applause/domain';
+import { APPLAUSE_ORIGIN_AGE_HEADER, APPLAUSE_SCHEMA_VERSION } from '@daoyuan/content/applause/protocol';
+import { catalogSearchRevisions } from '@daoyuan/data/search-metadata';
+import { loadDatasetIndex } from '@daoyuan/data/server';
 import { createVinextResponseStoreHandler } from '@vinext/cloudflare/cache/response-store-adapter.worker';
 import createResponseStoreCdnCacheAdapter from '@vinext/cloudflare/cache/response-store-cdn.runtime';
 import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';

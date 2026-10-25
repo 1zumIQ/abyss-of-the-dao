@@ -8,12 +8,12 @@ import {
   APPLAUSE_DAILY_QUOTA_MAX_RESET_SECONDS,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_QUOTA_POLICY,
-} from '@daoyuan/catalog/applause/domain/contracts';
+} from '@daoyuan/content/applause/domain/contracts';
 import {
   getApplausePeriodEndMs,
   getBeijingPeriods,
-} from '@daoyuan/catalog/applause/domain/periods';
-import { getActiveApplauseCharacterById } from '@daoyuan/catalog/applause/domain/registry';
+} from '@daoyuan/content/applause/domain/periods';
+import { getActiveApplauseCharacterById } from '@daoyuan/content/applause/domain/registry';
 
 export const APPLAUSE_QUOTA_CLIENT_SCHEMA_VERSION = 4 as const;
 export const APPLAUSE_QUOTA_STORAGE_KEY = 'daoyuan:applause-quota';

@@ -16,22 +16,22 @@ import {
   type ApplauseIncrement,
   type ApplausePeriodKey,
   type ApplausePeriods,
-} from '@daoyuan/catalog/applause/protocol';
+} from '@daoyuan/content/applause/protocol';
 import {
   parseApplausePostResponse,
   parseApplauseRankingResponse,
   parseApplauseWeeklyResponse,
   parseCanonicalIsoTimestamp,
-} from '@daoyuan/catalog/applause/protocol';
-import { getApplausePeriodEndMs } from '@daoyuan/catalog/applause/domain/periods';
+} from '@daoyuan/content/applause/protocol';
+import { getApplausePeriodEndMs } from '@daoyuan/content/applause/domain/periods';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getActiveApplauseCharacterById,
-} from '@daoyuan/catalog/applause/domain/registry';
+} from '@daoyuan/content/applause/domain/registry';
 import {
   rankApplauseCounts,
   rankApplauseDimension,
-} from '@daoyuan/catalog/applause/domain/ranking';
+} from '@daoyuan/content/applause/domain/ranking';
 import {
   APPLAUSE_QUOTA_CHANNEL_NAME,
   APPLAUSE_QUOTA_LEGACY_STORAGE_KEYS,

@@ -5,7 +5,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/authoring/ui/editor/entries/messages';
 
 
-import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/catalog/embed/protocol/workshop-character-regex-contract';
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import useSWR from 'swr';
 
 import type { WorkshopAuthoringEditorRelationsV1 } from '@/modules/authoring/domain/editor-read-model';

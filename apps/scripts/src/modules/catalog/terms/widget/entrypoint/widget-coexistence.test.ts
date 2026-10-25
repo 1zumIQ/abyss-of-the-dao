@@ -8,7 +8,7 @@ import {
 import {
   DEFAULT_VERSION_KEY,
   normalizeVersionKey,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 import {
   compileScanRules,
   DEFAULT_AUTO_INSTALL_SCAN_RULES,

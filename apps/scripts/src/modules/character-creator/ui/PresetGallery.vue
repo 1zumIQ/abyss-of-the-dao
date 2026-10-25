@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ccText } from '../i18n';
 import { computed, ref } from 'vue';
-import type { OpeningPresetData } from '@daoyuan/catalog/opening/contracts';
-import { getOpeningDirectoryPreset } from '@daoyuan/catalog/opening/directory';
+import type { OpeningPresetData } from '@daoyuan/domain/opening/contracts';
+import { getOpeningDirectoryPreset } from '@daoyuan/domain/opening/directory';
 import type { OpeningDirectoryClientState } from '../directory/client';
 import { modeLabels, summarizeValue } from './fields';
 import CcIcon from './CcIcon.vue';

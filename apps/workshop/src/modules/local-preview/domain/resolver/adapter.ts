@@ -2,7 +2,7 @@ import semver from 'semver';
 
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 
 import { deepFreezeLocalPreviewValue } from '../actual-state';
 import {

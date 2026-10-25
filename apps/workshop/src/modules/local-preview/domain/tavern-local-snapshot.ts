@@ -6,7 +6,7 @@ import {
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernObservedWorldbookEntryV2,
   type WorkshopTavernSnapshotV2,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 
 import type { LocalJsonObject } from './bounded-json';
 import type {

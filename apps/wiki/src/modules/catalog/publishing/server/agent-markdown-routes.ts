@@ -1,19 +1,19 @@
 import 'server-only';
 
 import { notFound, redirect } from 'next/navigation';
-import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
+import { normalizeVersionKey } from '@daoyuan/content/versioning';
 import {
   getAllCharacterRouteParams,
   getCharacterNavigationEntries,
   resolveCharacterRouteName,
 } from '@/modules/catalog/character/query';
-import { characterPath, isCanonicalRouteName } from '@daoyuan/catalog/character/routes';
+import { characterPath, isCanonicalRouteName } from '@daoyuan/content/character/routes';
 import {
   getAllLoreEntryRouteParams,
   getLoreEntryData,
   getLoreIndexData,
 } from '@/modules/catalog/lore/query';
-import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/catalog/lore/routes';
+import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/content/lore/routes';
 import {
   createMarkdownDetailResponse,
   renderCharacterMarkdown,

@@ -9,7 +9,7 @@ import {
   type WorkshopTavernSnapshotV1,
   type WorkshopTavernSnapshotV3,
   type WorkshopTavernSnapshotCoverageV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import { z } from 'zod';
 
 import {

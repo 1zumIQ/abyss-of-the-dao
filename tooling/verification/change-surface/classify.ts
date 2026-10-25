@@ -102,7 +102,7 @@ function categoryOf(filePath: string, entryMapChanged: boolean): FileCategory {
     || filePath.startsWith('.github/')
     || filePath.startsWith('.husky/')
   ) return 'configuration';
-  if (filePath.startsWith('packages/catalog-data/data/')) return 'data';
+  if (filePath.startsWith('packages/data/data/')) return 'data';
   if (toolingPathPattern.test(filePath)) return 'tooling';
   return 'production';
 }

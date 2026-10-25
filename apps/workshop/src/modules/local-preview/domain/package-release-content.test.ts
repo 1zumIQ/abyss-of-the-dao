@@ -1,15 +1,15 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
-import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/catalog/embed/protocol/workshop-content-text';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import { WORKSHOP_CONTENT_NAME_MAX_LENGTH } from '@daoyuan/domain/dymod/content-text';
 
 import { describe, expect, it } from 'vitest';
 import {
   projectWorkshopDymodRegexToTavernV2,
   projectWorkshopDymodWorldbookToTavernV2,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
+} from '@daoyuan/rules/tavern-projection';
 import {
   workshopDymodRegexEntrySchemaV1,
   workshopDymodWorldbookEntrySchemaV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+} from '@daoyuan/domain/dymod/contracts';
 
 import {
   decodeReleaseDocumentWire,

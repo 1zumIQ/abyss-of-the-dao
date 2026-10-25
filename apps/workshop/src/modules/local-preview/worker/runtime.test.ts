@@ -1,5 +1,5 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
-import { projectWorkshopDymodRegexToTavernV1 } from '@daoyuan/catalog/embed/protocol/workshop-dymod/tavern-projector';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import { projectWorkshopDymodRegexToTavernV1 } from '@daoyuan/rules/tavern-projection';
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -16,11 +16,13 @@ import {
   projectWorkshopTavernRegexObservableV1,
   workshopTavernObservableHashPayloadV1,
   type WorkshopTavernRegexV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import {
   canonicalizeJson,
+} from '@daoyuan/schema/canonical-json';
+import {
   type CardManifestDataV1,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/domain/card-manifest';
 
 import {
   createJsonLocalPreviewSolverKernelV1,

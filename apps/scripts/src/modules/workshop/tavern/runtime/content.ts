@@ -1,21 +1,21 @@
-import { digestWorkshopSha256 } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
-import { getApplauseCharacterById } from '@daoyuan/catalog/applause/domain/registry';
+import { digestWorkshopSha256 } from '@daoyuan/domain/crypto';
+import { getApplauseCharacterById } from '@daoyuan/content/applause/domain/registry';
 import {
   getWorkshopLegacyCharacterPools,
   type WorkshopLegacyCharacterPools,
-} from '@daoyuan/catalog-data/workshop-character-pools';
+} from '@daoyuan/card-data/character-pools';
 import {
   IMAGE_INDEX_SCHEMA_VERSION,
   imageIndexSchemaV2,
   imageNameSchema,
   type ImageIndexV2,
   type ImageV2,
-} from '@daoyuan/catalog/images';
+} from '@daoyuan/content/images';
 import {
   createWorkshopEntryIndexV1,
   type WorkshopEntryIndexEntryV1,
   type WorkshopEntryIndexEnvelopeV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-entry-index';
+} from '@daoyuan/domain/entry-index';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 const RUNTIME_CACHE_LIMIT = 128;

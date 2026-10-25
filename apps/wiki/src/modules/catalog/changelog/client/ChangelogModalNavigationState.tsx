@@ -8,7 +8,7 @@ import type { ModalCharacterSequenceEntry } from '@/modules/catalog/modal/contra
 import {
   PUBLISHED_VERSION_KEYS,
   type VersionKey,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 import {
   getPreviousChangelogVersion,
   type ChangelogItem,

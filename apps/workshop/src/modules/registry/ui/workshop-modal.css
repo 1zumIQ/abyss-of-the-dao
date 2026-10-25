@@ -1,7 +1,7 @@
 /*
  * Workshop skin over the shared ModalEntryLayout (`c-modal-entry*`).
  * Layout, media geometry, controls, and mobile cover choreography live in
- * `@daoyuan/catalog/modal/styles.css`; this file only owns Workshop's compact
+ * `@daoyuan/content/modal/styles.css`; this file only owns Workshop's compact
  * content rhythm and warm-gold visual character.
  */
 

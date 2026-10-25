@@ -15,7 +15,7 @@ import {
   GENDERS,
   REALM_TIERS,
   WORLDS,
-} from '@daoyuan/catalog/character/domain';
+} from '@daoyuan/content/character/domain';
 import { GALLERY_ORDER_MODES } from '@/modules/catalog/gallery/contracts';
 
 export const GALLERY_SEARCH_MODE_VALUES = ['keywords', 'fulltext'] as const;

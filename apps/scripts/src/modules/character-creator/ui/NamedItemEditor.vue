@@ -6,7 +6,7 @@ import {
   OPENING_NAME_MAX_LENGTH,
   OPENING_PARAGRAPH_MAX_LENGTH,
   companionSchema, fortuneSchema, techniqueSchema, type Companion, type Fortune, type Technique,
-} from '@daoyuan/catalog/opening/contracts';
+} from '@daoyuan/domain/opening/contracts';
 import PresetField from './PresetField.vue';
 import { companionFields } from './fields';
 type Item = Companion | Technique | Fortune;

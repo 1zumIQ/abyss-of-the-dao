@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   encodeWorkshopTavernSnapshotBytesV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {

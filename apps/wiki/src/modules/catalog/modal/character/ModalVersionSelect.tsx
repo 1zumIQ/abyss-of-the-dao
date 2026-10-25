@@ -1,7 +1,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '../messages';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@daoyuan/ui/select';
-import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/catalog/versioning';
+import { VERSION_LABELS, VERSION_SELECTOR_ORDER, type VersionKey } from '@daoyuan/content/versioning';
 
 interface ModalVersionSelectProps {
   version: VersionKey;

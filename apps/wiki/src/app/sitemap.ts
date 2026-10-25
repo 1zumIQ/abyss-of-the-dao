@@ -3,14 +3,14 @@ import {
   DAOYUAN_WIKI_LEGAL_DOCUMENT,
   DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE,
 } from '@daoyuan/auth/contracts';
-import { PUBLISHED_VERSION_KEYS } from '@daoyuan/catalog/versioning';
+import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { getAllCharacterRouteParams } from '@/modules/catalog/character/query';
-import { LORE_CATEGORIES } from '@daoyuan/catalog/lore/domain';
-import { loreCategoryPath, loreEntryPath, loreIndexPath } from '@daoyuan/catalog/lore/routes';
+import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
+import { loreCategoryPath, loreEntryPath, loreIndexPath } from '@daoyuan/content/lore/routes';
 import {
   loadDatasetIndex,
   loadLoreIndex,
-} from '@daoyuan/catalog-data/server';
+} from '@daoyuan/data/server';
 import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
 
 const LEGAL_DOCUMENT_LAST_MODIFIED = new Date(

@@ -8,7 +8,7 @@ import { Badge } from '@daoyuan/ui/badge';
 import {
   VERSION_LABELS,
   type VersionKey,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 import {
   characterPrimaryPortraitFor,
   hasFemalePortraitVariant,
@@ -16,13 +16,13 @@ import {
   type CharacterNavigationEntry,
   type CharacterRecord,
   type PortraitVariant,
-} from '@daoyuan/catalog/character/domain';
-import { characterPath } from '@daoyuan/catalog/character/routes';
+} from '@daoyuan/content/character/domain';
+import { characterPath } from '@daoyuan/content/character/routes';
 import {
   replacePortraitSearchParam,
   resolvePortraitRouteStateFromLocation,
-} from '@daoyuan/catalog/character/routes';
-import { buildLoreTermLinks, type LoreTermLinkSource } from '@daoyuan/catalog/terms/domain';
+} from '@daoyuan/content/character/routes';
+import { buildLoreTermLinks, type LoreTermLinkSource } from '@daoyuan/content/terms/domain';
 import {
   CharacterGenderSymbol,
   InfoGrid,

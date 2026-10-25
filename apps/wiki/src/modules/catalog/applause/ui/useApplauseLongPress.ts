@@ -23,7 +23,7 @@ import type {
   ApplauseQuotaPrefetchResult,
   ApplauseStorePort,
 } from '@/modules/catalog/applause/client/client-store-contract';
-import { APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD } from '@daoyuan/catalog/applause/domain/contracts';
+import { APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD } from '@daoyuan/content/applause/domain/contracts';
 
 const LONG_PRESS_DELAY_MS = 400;
 const LONG_PRESS_INTERVAL_MS = 40;

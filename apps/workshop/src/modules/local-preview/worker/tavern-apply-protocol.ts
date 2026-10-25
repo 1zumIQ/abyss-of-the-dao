@@ -1,7 +1,7 @@
 import {
   workshopTavernApplyPlanSchemaV1,
   workshopTavernReleaseIdentitySchemaV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import {
   createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';

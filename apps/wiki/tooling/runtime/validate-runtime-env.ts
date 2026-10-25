@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { parseApplauseRuntimeConfigSchema } from '@daoyuan/catalog/applause/protocol';
+import { parseApplauseRuntimeConfigSchema } from '@daoyuan/content/applause/protocol';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 import {
   parseDiscordOAuthRuntimeConfigSchema,

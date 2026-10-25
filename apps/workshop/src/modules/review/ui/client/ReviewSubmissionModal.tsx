@@ -3,15 +3,15 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/review/ui/client/messages';
 
 
-import { ModalEntryLayout } from '@daoyuan/catalog/modal/entry';
+import { ModalEntryLayout } from '@daoyuan/content/modal/entry';
 import {
   MODAL_FRAME_ACTION_CLASS_NAME,
-} from '@daoyuan/catalog/modal/frame';
+} from '@daoyuan/content/modal/frame';
 import {
   ModalPortraitControls,
   projectCharacterModalImageGroups,
   projectDefaultModalImageGroups,
-} from '@daoyuan/catalog/modal/portrait-controls';
+} from '@daoyuan/content/modal/portrait-controls';
 import { ArrowRight } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 

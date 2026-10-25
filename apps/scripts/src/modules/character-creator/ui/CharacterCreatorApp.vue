@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ccText, creatorLocale, changeCreatorLocale, connectCreatorLocale } from '../i18n';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue';
-import type { AtomicField } from '@daoyuan/catalog/opening/directory';
-import { OPENING_TEXT_MAX_LENGTH, type Fortune, type Technique } from '@daoyuan/catalog/opening/contracts';
-import type { OpeningDraft } from '@daoyuan/catalog/opening/rules';
-import { DEFAULT_OPENING_CORE_VERSION, formatCardCoreVersionLabel } from '@daoyuan/catalog/versioning/cards';
+import type { AtomicField } from '@daoyuan/domain/opening/directory';
+import { OPENING_TEXT_MAX_LENGTH, type Fortune, type Technique } from '@daoyuan/domain/opening/contracts';
+import type { OpeningDraft } from '@daoyuan/domain/opening/draft';
+import { DEFAULT_OPENING_CORE_VERSION, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { useCharacterCreator, type CharacterCreatorOptions } from '../composables/use-character-creator';
 import AtomicPicker from './AtomicPicker.vue';
 import CcIcon from './CcIcon.vue';

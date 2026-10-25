@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ccText } from '../i18n';
 import { computed, ref } from 'vue';
-import { getOpeningAtomicValue, type AtomicField } from '@daoyuan/catalog/opening/directory';
-import type { Mode } from '@daoyuan/catalog/opening/contracts';
+import { getOpeningAtomicValue, type AtomicField } from '@daoyuan/domain/opening/directory';
+import type { Mode } from '@daoyuan/domain/opening/contracts';
 import type { OpeningDirectoryClientState } from '../directory/client';
 import CcIcon from './CcIcon.vue';
 import DirectoryStatus from './DirectoryStatus.vue';

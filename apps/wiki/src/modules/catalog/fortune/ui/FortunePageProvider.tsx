@@ -8,8 +8,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import type { FortuneCategoryId } from '@daoyuan/catalog/fortune/domain';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
+import type { FortuneCategoryId } from '@daoyuan/content/fortune/domain';
+import type { VersionKey } from '@daoyuan/content/versioning';
 import type { FortuneSummaryData } from '@/modules/catalog/fortune/contracts';
 import {
   useFortuneDescriptions,

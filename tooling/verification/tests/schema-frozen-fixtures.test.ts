@@ -121,21 +121,21 @@ const FIXTURE_FILES: Record<string, string> = {
   'apps/scripts/tooling/script-release-manifest.ts': 'manifest flat v1 and envelope v2-v5 all variants',
   'apps/scripts/src/modules/workshop/tavern/domain/durable-state.ts':
     'Tavern ledger v1/v2 and component selection v1',
-  // packages/catalog + catalog-data
-  'packages/catalog/src/agent-knowledge/contracts.ts': 'agent knowledge search/read/error v1',
-  'packages/catalog/src/applause/domain/registry.ts': 'applause registry flat v1 + v2',
-  'packages/catalog/src/applause/protocol/applause-embed-messages.ts':
+  // packages/content, domain, data and card-data
+  'packages/content/src/agent-knowledge/contracts.ts': 'agent knowledge search/read/error v1',
+  'packages/content/src/applause/domain/registry.ts': 'applause registry flat v1 + v2',
+  'packages/content/src/applause/protocol/applause-embed-messages.ts':
     'applause host/embed flat v2 + v3',
-  'packages/catalog/src/applause/protocol/wire-codecs.ts':
+  'packages/content/src/applause/protocol/wire-codecs.ts':
     'applause weekly/ranking/postResponse/error flat legacy and v2 lineage',
-  'packages/catalog/src/embed/protocol/embed-messages.ts': 'embed message flat v1 + v2',
-  'packages/catalog/src/embed/protocol/workshop-tavern/contracts.ts':
+  'packages/content/src/embed/protocol/embed-messages.ts': 'embed message flat v1 + v2',
+  'packages/domain/src/tavern/contracts.ts':
     'Tavern raw snapshot v1 and envelope v2/v3/v4, host message v1 failure diagnostic',
-  'packages/catalog/src/terms/index/term-index-codec.ts': 'term index flat v1/v2 + envelope v3',
-  'packages/catalog-data/src/applause/applause-character-registry.ts':
+  'packages/content/src/terms/index/term-index-codec.ts': 'term index flat v1/v2 + envelope v3',
+  'packages/data/src/applause/applause-character-registry.ts':
     'public registry flat v1 + v2',
-  'packages/catalog-data/src/term-summaries/contracts.ts': 'term summary flat v1 + v2',
-  'packages/catalog-data/src/workshop/card-manifests/definition/contracts.ts':
+  'packages/data/src/term-summaries/contracts.ts': 'term summary flat v1 + v2',
+  'packages/domain/src/card-manifest/contracts.ts':
     'card manifest v1 envelope',
   // apps/workshop
   'apps/workshop/src/app/workshop/api/configurations/_lib/retirement.ts': 'retirement response v1',

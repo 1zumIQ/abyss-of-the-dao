@@ -14,9 +14,9 @@ import {
   type ApplausePeriods,
   type ApplauseRankingResponse,
   type ApplauseWeeklySnapshot,
-} from '@daoyuan/catalog/applause/protocol';
-import { getApplausePeriodEndMs } from '@daoyuan/catalog/applause/domain';
-import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/protocol';
+import { getApplausePeriodEndMs } from '@daoyuan/content/applause/domain';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/applause/domain';
 import type { ApplauseEnvironment } from './config';
 
 export type { ApplauseEnvironment } from './config';

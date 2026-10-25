@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ccText } from '../i18n';
 import { computed, ref, useId } from 'vue';
-import type { OpeningFortuneCandidate } from '@daoyuan/catalog/opening/rules';
+import type { OpeningFortuneCandidate } from '@daoyuan/domain/opening/draft';
 
 const props = defineProps<{ candidate: OpeningFortuneCandidate; selected: boolean; disabled: boolean }>();
 const emit = defineEmits<{ select: [] }>();

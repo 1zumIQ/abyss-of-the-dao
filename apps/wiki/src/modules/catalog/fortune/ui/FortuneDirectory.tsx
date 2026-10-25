@@ -3,7 +3,7 @@ import { FORTUNE_CATEGORY_LABEL_KEYS, messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
 import { useFortunePage } from './FortunePageProvider';
-import type { FortuneCategorySummary } from '@daoyuan/catalog/fortune/domain';
+import type { FortuneCategorySummary } from '@daoyuan/content/fortune/domain';
 import type { FortuneSummaryData } from '@/modules/catalog/fortune/contracts';
 import { CatalogSearchField } from '@/shared/ui/CatalogSearchControls';
 import { getCatalogSearchProgress } from '@/modules/catalog/search/client/use-catalog-search';

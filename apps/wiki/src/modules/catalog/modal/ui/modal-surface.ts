@@ -1,5 +1,5 @@
 import type { ModalSurfaceRouteAdapter } from '@/modules/catalog/modal/contracts';
-import { postEmbedClose } from '@daoyuan/catalog/embed/ui/modal-bridge';
+import { postEmbedClose } from '@daoyuan/content/embed/ui/modal-bridge';
 import { resolveEmbedModalRoute } from '@/modules/catalog/modal/embed/routes';
 
 export type ModalSurfaceName = 'default' | 'embed';

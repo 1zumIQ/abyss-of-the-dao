@@ -11,7 +11,7 @@ import {
 } from '@daoyuan/auth/session/server';
 import {
   parseApplauseRuntimeConfigSchema,
-} from '@daoyuan/catalog/applause/protocol';
+} from '@daoyuan/content/applause/protocol';
 import {
   resolveWorkshopDeploymentEnvironment,
 } from '#workshop/provider/runtime-environment';

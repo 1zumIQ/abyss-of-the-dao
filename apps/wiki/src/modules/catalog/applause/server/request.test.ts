@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/catalog/applause/domain';
-import { APPLAUSE_SCHEMA_VERSION } from '@daoyuan/catalog/applause/protocol';
+import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/applause/domain';
+import { APPLAUSE_SCHEMA_VERSION } from '@daoyuan/content/applause/protocol';
 import { parseApplausePostRequest, parseApplauseQuotaRequest } from './request';
 
 const characterId = ACTIVE_APPLAUSE_CHARACTERS[0].characterId;

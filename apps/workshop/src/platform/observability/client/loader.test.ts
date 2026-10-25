@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getClient, getCurrentScope } from '@sentry/browser';
 import type { Envelope, ErrorEvent } from '@sentry/core';
 import * as Sentry from '@sentry/nextjs';
-import { WorkshopCryptoError } from '@daoyuan/catalog/embed/protocol/workshop-crypto';
+import { WorkshopCryptoError } from '@daoyuan/domain/crypto';
 
 const delivered = vi.hoisted(() => [] as Envelope[]);
 const destination = vi.hoisted(() => ({ statusCode: 200 }));

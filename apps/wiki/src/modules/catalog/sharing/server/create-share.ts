@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { normalizePortraitVariant } from '@daoyuan/catalog/character/domain';
+import { normalizePortraitVariant } from '@daoyuan/content/character/domain';
 import { findDatasetCharacterByName } from '@/modules/catalog/character/query';
 import {
   DEFAULT_SHARE_REV,

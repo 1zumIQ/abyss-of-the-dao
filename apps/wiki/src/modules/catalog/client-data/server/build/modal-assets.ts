@@ -1,16 +1,16 @@
 import 'server-only';
 
-import type { CharacterNavigationEntry } from '@daoyuan/catalog/character/domain';
+import type { CharacterNavigationEntry } from '@daoyuan/content/character/domain';
 import {
   loadDatasetCharacter,
   loadDatasetIndex,
   loadLoreIndex,
   type DatasetIndex,
-} from '@daoyuan/catalog-data/server';
+} from '@daoyuan/data/server';
 import {
   PUBLISHED_VERSION_KEYS,
   type VersionKey,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 
 import { projectManagedImagesToAssetOrigin } from '@/modules/catalog/images/server/managed-image-origin';

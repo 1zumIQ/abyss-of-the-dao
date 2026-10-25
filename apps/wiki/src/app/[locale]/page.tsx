@@ -1,10 +1,10 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning/policy';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning/policy';
 import {
   normalizeVersionKey,
   versionPath,
-} from '@daoyuan/catalog/versioning/normalization';
+} from '@daoyuan/content/versioning/normalization';
 
 type RootSearchParams = Record<string, string | string[] | undefined>;
 

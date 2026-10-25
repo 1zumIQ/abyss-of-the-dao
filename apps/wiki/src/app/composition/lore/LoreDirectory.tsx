@@ -7,10 +7,10 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { VERSION_LABELS, type VersionKey } from '@daoyuan/catalog/versioning';
-import type { LoreCategory, LoreCategoryGroup } from '@daoyuan/catalog/lore/domain';
+import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
+import type { LoreCategory, LoreCategoryGroup } from '@daoyuan/content/lore/domain';
 import {
-  decodeLorePathSegment, loreCategoryPath, loreEntryPath, loreIndexPath, parseLoreEntrySlug, withLoreSearchQuery, } from '@daoyuan/catalog/lore/routes';
+  decodeLorePathSegment, loreCategoryPath, loreEntryPath, loreIndexPath, parseLoreEntrySlug, withLoreSearchQuery, } from '@daoyuan/content/lore/routes';
 import {
   MobileShellChrome,
   MobileShellFilterMenuActions,

@@ -1,7 +1,7 @@
 import { scriptText } from '@/platform/embed/locale';
 import type {
   ApplauseVersionKey as VersionKey,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/domain';
 import {
   createApplauseHostMessage,
   decodeApplauseEmbedMessage,
@@ -14,13 +14,13 @@ import {
   type ApplauseEmbedTarget,
   type ApplauseHostMessage,
   type ApplauseMessageOwner,
-} from '@daoyuan/catalog/applause/protocol';
+} from '@daoyuan/content/applause/protocol';
 import {
   createExternalAuthHostBridge,
   normalizeHttpOrigin,
   type ExternalAuthHostBridge,
 } from '@/platform/embedded';
-import { withEmbedThemeQuery } from '@daoyuan/catalog/embed/protocol/theme';
+import { withEmbedThemeQuery } from '@daoyuan/content/embed/protocol/theme';
 import { createEmbedRandomId, getHostThemeObserver } from '@/platform/embed';
 
 export const DAOYUAN_APPLAUSE_READY_TIMEOUT_MS = 12_000;

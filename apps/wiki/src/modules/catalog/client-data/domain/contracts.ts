@@ -2,12 +2,12 @@ import {
   MODAL_ASSET_SCHEMA_VERSION,
   wikiModalAssetCodecV4,
   type WikiModalAssetDataV4,
-} from '@daoyuan/catalog/modal/asset';
-import { LORE_CATEGORIES } from '@daoyuan/catalog/lore/domain';
+} from '@daoyuan/content/modal/asset';
+import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
 import {
   PUBLISHED_VERSION_KEYS,
   type VersionKey,
-} from '@daoyuan/catalog/versioning';
+} from '@daoyuan/content/versioning';
 import {
   createCurrentVersionedEnvelopeCodec,
   createSingleVersionEnvelopeCodec,

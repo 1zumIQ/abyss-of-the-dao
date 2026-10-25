@@ -1,7 +1,7 @@
 import {
   loadPublishedCardManifestSnapshot,
   publishedCardCoreVersions,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/card-data/manifests';
 import { describe, expect, it } from 'vitest';
 
 import { projectCardManifestAdministrationView } from './card-manifest';

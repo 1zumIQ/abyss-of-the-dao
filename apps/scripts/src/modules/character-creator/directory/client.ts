@@ -7,11 +7,11 @@ import {
   openingDirectoryBridgeMessageSchemaV1,
   type OpeningDirectoryErrorCode,
   type OpeningDirectoryErrorEvidence,
-} from '@daoyuan/catalog/opening/bridge';
+} from '@daoyuan/domain/opening/bridge';
 import {
   openingDirectorySchemaV1,
   type OpeningDirectoryV1,
-} from '@daoyuan/catalog/opening/directory';
+} from '@daoyuan/domain/opening/directory';
 
 export type OpeningDirectoryClientState = Readonly<{
   status: 'idle' | 'loading' | 'ready' | 'access-required' | 'error';

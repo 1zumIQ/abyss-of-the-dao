@@ -17,11 +17,11 @@ import {
   type WorkshopTavernFailureEvidenceV1,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 import {
   WORKSHOP_TAVERN_REPORTING_MESSAGE_SOURCE,
   workshopTavernReportingMessageCodec,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern-reporting';
+} from '@daoyuan/domain/tavern/reporting';
 
 import {
   DAOYUAN_WORKSHOP_PUBLIC_API_KEY,

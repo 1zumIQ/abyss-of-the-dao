@@ -6,7 +6,7 @@ export {
   APPLAUSE_DAILY_QUOTA_MAX_APPLIED,
   APPLAUSE_DAILY_QUOTA_THRESHOLD,
   APPLAUSE_MAX_BATCH_DELTA,
-} from '@daoyuan/catalog/applause/domain';
+} from '@daoyuan/content/applause/domain';
 export {
   APPLAUSE_GLOBAL_LIMIT_FIELDS,
   APPLAUSE_QUOTA_READ_FAILURE,

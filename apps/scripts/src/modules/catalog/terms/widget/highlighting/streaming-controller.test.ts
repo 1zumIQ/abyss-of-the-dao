@@ -11,7 +11,7 @@ import {
 } from '../adapters/silly-tavern/tavern-event-bridge';
 import { compileScanRules, DEFAULT_AUTO_INSTALL_SCAN_RULES } from './scan-rules';
 import { createTermMatcher } from './term-matcher';
-import type { TermIndex } from '@daoyuan/catalog/terms/index';
+import type { TermIndex } from '@daoyuan/content/terms/index';
 import type { TavernBridge } from '../adapters/silly-tavern/scan-eligibility';
 
 const termIndex: TermIndex = {

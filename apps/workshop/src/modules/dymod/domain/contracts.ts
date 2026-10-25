@@ -2,7 +2,7 @@ import {
   workshopDymodCharacterEntrySchemaV1,
   workshopDymodRegexEntrySchemaV1,
   workshopDymodWorldbookEntitySchemaV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-dymod/contracts';
+} from '@daoyuan/domain/dymod/contracts';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 

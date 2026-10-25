@@ -1,11 +1,13 @@
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { generateKeyPairSync } from 'node:crypto';
 
 import {
   cardManifestCodec,
+} from '@daoyuan/domain/card-manifest';
+import {
   loadPublishedCardManifest,
-} from '@daoyuan/catalog-data/workshop-card-manifests';
+} from '@daoyuan/card-data/manifests';
 import { describe, expect, it, vi } from 'vitest';
 
 import {

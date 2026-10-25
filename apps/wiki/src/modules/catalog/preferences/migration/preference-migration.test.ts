@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_VERSION_KEY } from '@daoyuan/catalog/versioning';
+import { DEFAULT_VERSION_KEY } from '@daoyuan/content/versioning';
 import {
   MIGRATION_MAX_FAVORITES,
   MIGRATION_MAX_FAVORITE_NAME_LENGTH,

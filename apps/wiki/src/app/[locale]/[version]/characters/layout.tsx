@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { WikiRouteHeader } from '@/app/composition/WikiRouteHeader';
-import { normalizeVersionKey } from '@daoyuan/catalog/versioning';
+import { normalizeVersionKey } from '@daoyuan/content/versioning';
 
 export default async function CharacterRoutesLayout({
   children,

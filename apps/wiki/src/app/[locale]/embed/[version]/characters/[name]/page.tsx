@@ -1,7 +1,7 @@
 import { notFound, redirect } from 'next/navigation';
 import { ModalCharacterRouteView } from '@/modules/catalog/modal/character/ModalCharacterRouteView';
-import { EmbedModalBridge } from '@daoyuan/catalog/embed/ui/modal-bridge';
-import { characterPath } from '@daoyuan/catalog/character/routes';
+import { EmbedModalBridge } from '@daoyuan/content/embed/ui/modal-bridge';
+import { characterPath } from '@daoyuan/content/character/routes';
 import { resolveEmbedModalPath } from '@/modules/catalog/modal/embed/routes';
 import {
   getAllModalCharacterAssetParams,

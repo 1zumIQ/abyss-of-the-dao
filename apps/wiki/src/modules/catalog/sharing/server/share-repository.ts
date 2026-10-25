@@ -5,14 +5,14 @@ import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/catalog/character/domain';
+import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/content/character/domain';
 import {
   normalizeShareFragment,
   normalizeShareMessage,
   normalizeShareRev,
   type ShareRev,
 } from '@/modules/catalog/sharing/domain';
-import { normalizeVersionKey, type VersionKey } from '@daoyuan/catalog/versioning';
+import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
 import {
   createUpstashRedisStore,
   readRedisRestConfig,

@@ -1,8 +1,8 @@
 import type { Route } from 'next';
-import type { VersionKey } from '@daoyuan/catalog/versioning';
-import { characterPath } from '@daoyuan/catalog/character/routes';
-import type { LoreRecord } from '@daoyuan/catalog/lore/domain';
-import { loreEntryPath } from '@daoyuan/catalog/lore/routes';
+import type { VersionKey } from '@daoyuan/content/versioning';
+import { characterPath } from '@daoyuan/content/character/routes';
+import type { LoreRecord } from '@daoyuan/content/lore/domain';
+import { loreEntryPath } from '@daoyuan/content/lore/routes';
 import type { ScopedModalRouteTarget } from '@/modules/catalog/modal/contracts';
 
 export function embedCharacterPath(version: VersionKey, name: string): `/embed/${VersionKey}/characters/${string}` {

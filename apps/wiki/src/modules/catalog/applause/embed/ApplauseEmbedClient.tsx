@@ -31,7 +31,7 @@ import {
   type ApplauseEmbedMessage,
   type ApplauseEmbedSurface,
   type ApplauseEmbedTarget,
-} from '@daoyuan/catalog/applause/protocol';
+} from '@daoyuan/content/applause/protocol';
 import {
   ApplauseControl,
   type ApplauseControlState,

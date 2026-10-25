@@ -1,5 +1,5 @@
 import { parseSentryDsn, readBrowserDiagnosticContext, redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
-import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
 import { readEmbedCapabilities } from '@/platform/embed';
 import type * as SentryBrowser from '@sentry/browser';
 

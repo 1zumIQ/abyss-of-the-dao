@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { z } from 'zod';
-import { openingPresetContentMapSchema } from '@daoyuan/catalog/opening/contracts';
+import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {

@@ -4,7 +4,7 @@ import { v4 as uuidV4 } from 'uuid';
 import { z } from 'zod';
 import type {
   WorkshopTavernRegistrySnapshotTransferV1,
-} from '@daoyuan/catalog/embed/protocol/workshop-tavern';
+} from '@daoyuan/domain/tavern';
 
 import { assertLocalJsonInputBytes, readLocalJsonFileBytes } from '@/modules/local-preview/domain/bounded-json';
 import { isLocalSnapshotDecodeError } from '@/modules/local-preview/domain/errors';

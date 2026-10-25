@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { loadPublishedCardManifest } from '@daoyuan/catalog-data/workshop-card-manifests';
+import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import createResponseStoreCdnCacheAdapter from '@vinext/cloudflare/cache/response-store-cdn.runtime';
@@ -9,7 +9,7 @@ import { getCdnCacheAdapter, setCdnCacheAdapter } from 'vinext/shims/cdn-cache';
 import { afterEach, expect, it, vi } from 'vitest';
 import { runCdnRoute } from '#test/vinext-cdn-admission';
 import { installResponseStorePurge } from '#test/response-store';
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/catalog/embed/protocol/workshop-dymod/media-types';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   decodeRegistryIndexWire, identifyRegistryIndex, identifyReleaseDocument,
   registrySnapshotDescriptorWireSchemaV1, releaseDocumentWireSchemaV1,

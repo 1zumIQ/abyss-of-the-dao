@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo } from 'react';
 import { throttle, useQueryStates } from 'nuqs';
-import type { VersionKey } from '@daoyuan/catalog/versioning/policy';
+import type { VersionKey } from '@daoyuan/content/versioning/policy';
 import {
   AFFILIATIONS,
   GENDERS,
@@ -12,14 +12,14 @@ import {
   type Gender,
   type RealmTier,
   type World,
-} from '@daoyuan/catalog/character/domain';
+} from '@daoyuan/content/character/domain';
 import {
   galleryHasFemalePortrait,
   galleryHasSpecialPortrait,
   type GalleryCharacter,
   type GalleryOrderMode,
 } from '@/modules/catalog/gallery/contracts';
-import { versionPath } from '@daoyuan/catalog/versioning/normalization';
+import { versionPath } from '@daoyuan/content/versioning/normalization';
 import { filterCharacters } from './filter-characters';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import {
