@@ -8,9 +8,13 @@ import type {
 } from '@/modules/local-preview/domain/resolver/wire';
 
 import {
-  decodeWorkshopResolverWorkerResponseV1,
-  encodeWorkshopResolverWorkerRequestV1,
+  decodeWorkshopResolverWorkerResponseV2,
+  encodeWorkshopResolverWorkerRequestV2,
 } from './resolver-worker-protocol';
+import {
+  readWorkshopWorkerErrorEvent,
+  restoreWorkshopWorkerException,
+} from './worker-exception';
 
 type ResolverWorkerMessageListener = (event: MessageEvent<unknown>) => void;
 type ResolverWorkerErrorListener = (event: Event) => void;
@@ -78,31 +82,31 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
     stage: ConstructorParameters<typeof LocalPreviewSolverFailureError>[0],
     cause?: unknown,
   ): void => {
-    rejectPending(new LocalPreviewSolverFailureError(stage, { cause }));
+    rejectPending(new LocalPreviewSolverFailureError(stage, cause === undefined ? undefined : { cause }));
     detachAndTerminateWorker();
   };
 
   const onWorkerError = (event: Event): void => {
-    const errorEvent = typeof ErrorEvent !== 'undefined' && event instanceof ErrorEvent
-      ? event : undefined;
-    failWorker(errorEvent?.error != null ? 'worker-runtime' : 'worker-load',
-      errorEvent?.error ?? errorEvent?.message);
+    const { stage, cause } = readWorkshopWorkerErrorEvent(event);
+    failWorker(stage, cause);
   };
   const onWorkerMessageError = (): void => failWorker('worker-communication');
 
   const onMessage = (event: MessageEvent<unknown>): void => {
     let response;
     try {
-      response = decodeWorkshopResolverWorkerResponseV1(event.data);
-    } catch {
-      failWorker('worker-communication');
+      response = decodeWorkshopResolverWorkerResponseV2(event.data);
+    } catch (error) {
+      failWorker('worker-communication', error);
       return;
     }
     if (!pending || response.requestId !== pending.requestId) return;
     const active = pending;
     pending = null;
     if (response.kind === 'error') {
-      active.reject(new LocalPreviewSolverFailureError(response.stage, { cause: response.exception }));
+      active.reject(new LocalPreviewSolverFailureError(response.stage, response.exception === undefined
+        ? undefined
+        : { cause: restoreWorkshopWorkerException(response.exception) }));
       detachAndTerminateWorker();
       return;
     }
@@ -149,7 +153,7 @@ export function createTerminableLocalPreviewSolverKernelV1(options: Readonly<{
       return new Promise((resolve, reject) => {
         pending = Object.freeze({ requestId: nextRequestId, resolve, reject });
         try {
-          activeWorker.postMessage(encodeWorkshopResolverWorkerRequestV1({
+          activeWorker.postMessage(encodeWorkshopResolverWorkerRequestV2({
             kind: 'solve',
             requestId: nextRequestId,
             input,

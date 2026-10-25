@@ -11,7 +11,10 @@ import {
   localPreviewInteractionNodeSchemaV1,
 } from '@/modules/local-preview/view-model';
 
-export const WorkshopLocalPreviewDetailMessageSchemaVersion = 2 as const;
+import { workshopWorkerExceptionSchemaV1 } from './worker-exception';
+
+/** v3 adds the Worker's failure ID and carries the exception as bounded text. */
+export const WorkshopLocalPreviewDetailMessageSchemaVersion = 3 as const;
 
 const requestIdSchema = z.string()
   .min(1)
@@ -79,7 +82,12 @@ const workshopLocalPreviewDetailResponseDataSchema =
        * treats it exactly like every other unbuildable detail.
        */
       code: workshopLocalPreviewDetailErrorCodeSchemaV1,
-      exception: z.instanceof(Error).optional(),
+      /**
+       * The ID of the Worker's own Console record of an unexpected failure,
+       * which the page reuses for its report so both records correlate.
+       */
+      failureId: z.uuid().optional(),
+      exception: workshopWorkerExceptionSchemaV1.optional(),
     }),
     z.object({
       channel: z.literal('local-preview-detail'),

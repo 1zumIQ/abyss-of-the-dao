@@ -10,18 +10,21 @@ import {
   localPreviewSolverInputSchemaV1,
 } from '@/modules/local-preview/domain/resolver/wire';
 
-export const WorkshopResolverWorkerProtocolSchemaVersion = 1 as const;
+import { workshopWorkerExceptionSchemaV1 } from './worker-exception';
+
+/** v2 carries a solver failure's exception as bounded text instead of a cloned Error. */
+export const WorkshopResolverWorkerProtocolSchemaVersion = 2 as const;
 
 const requestIdSchema = z.number().int().positive().safe();
 const solverFailureStageSchema = z.enum(localPreviewSolverFailureStages);
 
-const resolverWorkerRequestDataSchemaV1 = z.strictObject({
+const resolverWorkerRequestDataSchemaV2 = z.strictObject({
   kind: z.literal('solve'),
   requestId: requestIdSchema,
   input: localPreviewSolverInputSchemaV1,
 });
 
-const resolverWorkerResponseDataSchemaV1 = z.discriminatedUnion('kind', [
+const resolverWorkerResponseDataSchemaV2 = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('result'),
     requestId: requestIdSchema,
@@ -32,47 +35,60 @@ const resolverWorkerResponseDataSchemaV1 = z.discriminatedUnion('kind', [
     kind: z.literal('error'),
     requestId: requestIdSchema,
     stage: solverFailureStageSchema,
-    exception: z.instanceof(Error).optional(),
+    exception: workshopWorkerExceptionSchemaV1.optional(),
   }),
 ]);
 
 const requestCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopResolverWorkerProtocolSchemaVersion,
-  dataSchema: resolverWorkerRequestDataSchemaV1,
+  dataSchema: resolverWorkerRequestDataSchemaV2,
 });
 
 const responseCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopResolverWorkerProtocolSchemaVersion,
-  dataSchema: resolverWorkerResponseDataSchemaV1,
+  dataSchema: resolverWorkerResponseDataSchemaV2,
 });
 
-type WorkshopResolverWorkerRequestV1 = z.infer<
-  typeof resolverWorkerRequestDataSchemaV1
+type WorkshopResolverWorkerRequestV2 = z.infer<
+  typeof resolverWorkerRequestDataSchemaV2
 >;
-type WorkshopResolverWorkerResponseV1 = z.infer<
-  typeof resolverWorkerResponseDataSchemaV1
+type WorkshopResolverWorkerResponseV2 = z.infer<
+  typeof resolverWorkerResponseDataSchemaV2
 >;
 
-export function encodeWorkshopResolverWorkerRequestV1(
-  input: WorkshopResolverWorkerRequestV1,
+export function encodeWorkshopResolverWorkerRequestV2(
+  input: WorkshopResolverWorkerRequestV2,
 ) {
   return requestCodec.encode(input);
 }
 
-export function decodeWorkshopResolverWorkerRequestV1(
+export function decodeWorkshopResolverWorkerRequestV2(
   input: unknown,
-): WorkshopResolverWorkerRequestV1 {
+): WorkshopResolverWorkerRequestV2 {
   return requestCodec.decode(input).data;
 }
 
-export function encodeWorkshopResolverWorkerResponseV1(
-  input: WorkshopResolverWorkerResponseV1,
+export function encodeWorkshopResolverWorkerResponseV2(
+  input: WorkshopResolverWorkerResponseV2,
 ) {
   return responseCodec.encode(input);
 }
 
-export function decodeWorkshopResolverWorkerResponseV1(
+export function decodeWorkshopResolverWorkerResponseV2(
   input: unknown,
-): WorkshopResolverWorkerResponseV1 {
+): WorkshopResolverWorkerResponseV2 {
   return responseCodec.decode(input).data;
+}
+
+const addressedRequestSchema = z.object({
+  data: z.object({ requestId: requestIdSchema }),
+});
+
+/**
+ * The request ID of a message that failed to decode, when it is readable, so
+ * the resolver Worker can still answer the request its owner is awaiting.
+ */
+export function readWorkshopResolverWorkerRequestId(input: unknown): number | null {
+  const addressed = addressedRequestSchema.safeParse(input);
+  return addressed.success ? addressed.data.data.requestId : null;
 }
