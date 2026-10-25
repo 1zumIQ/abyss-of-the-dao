@@ -1,8 +1,8 @@
 import { resolve } from 'node:path';
 
+import { runCommand } from '@daoyuan/cli/command';
 import { developmentPort } from '@daoyuan/config/development-ports';
 
-import { runWorkshopCommand } from '../deployment/contracts';
 import { cloudflareDevelopmentEnvironment } from './cloudflare-environment';
 import { withCloudflareDevelopmentVariables } from './cloudflare-development-runtime';
 
@@ -16,12 +16,12 @@ async function main(): Promise<void> {
   );
   const port = String(developmentPort('workshop', process.env));
   await withCloudflareDevelopmentVariables(projectRoot, environment, async () => {
-    await runWorkshopCommand(
+    await runCommand(
       resolve(monorepoRoot, 'node_modules/.bin/tsx'),
       [resolve(projectRoot, 'tooling/environment/prepare-cloudflare-source.ts')],
       { cwd: projectRoot, environment },
     );
-    await runWorkshopCommand(
+    await runCommand(
       resolve(projectRoot, 'node_modules/.bin/vite'),
       ['dev', '--host', '127.0.0.1', '--port', port],
       { cwd: projectRoot, environment },
