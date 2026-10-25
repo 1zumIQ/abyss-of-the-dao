@@ -4,6 +4,17 @@ Status: current stable architecture. This document owns unstable JSON boundaries
 
 Version identification and historical compatibility are separate decisions. A version always identifies shape and detects stale/mismatched bytes. A historical reader exists only when an independently surviving byte/reference lifecycle can legitimately deliver old bytes to a supported new reader.
 
+## Capability ownership
+
+Contract history follows the capability that owns the bytes, regardless of its
+current directory. Auth owns issuance/grant/session stores and codecs; Notifications
+owns notification SQL/RPC/socket behavior and codecs; complete catalog browsing and
+preference persistence target `@daoyuan/catalog-browser`. The latter is a target
+workspace, not an implemented move. App names in rollout ordering identify deployed
+producers and readers, not a reason to keep business stores or readers App-local.
+[Capability boundaries](./capability-package-boundaries.md) defines implementation
+ownership; this document retains the same shipped lineages and compatibility duties.
+
 ## 1. Boundary inputs
 
 Treat HTTP requests/responses, Redis/Runtime Cache/database JSON, custom JWE/JWT claims, browser storage/BroadcastChannel/postMessage, Widget/CDN/Registry/index/manifest JSON, and third-party API JSON as `unknown`. Decode with owning Zod schemas before domain/application use; JOSE separately verifies standard issuer/audience/time claims.
@@ -73,7 +84,7 @@ I18N has not shipped to Production. Its locale preference is a current-only `en`
 | Popup result/result channel | result v2, optional verified-state requestId; existing outer channel ID | Keep unversioned popup/v1 channel and shipped v2 without ID. Unbound source requires exact origin/surface/random requestId/real other Window; legacy without ID requires already-bound source. Final grant/session verification remains. Wiki callback response |
 | Other Auth errors/messages | v2 | Read v1/legacy. `auth/contracts` |
 | Embed Cookie probe | v1 | Shipped first version. `auth/contracts` |
-| External bridge capability/open | shipped v2 unchanged | Independently released host/cached frame keeps v2 reachable; attempt TTL does not retire bridge. `auth/contracts`, Scripts embedded platform |
+| External bridge capability/open | shipped v2 unchanged | Independently released host/cached frame keeps v2 reachable; attempt TTL does not retire bridge. `auth/contracts` and Auth's host bridge, bound by the owning Widget/Tavern runtime |
 | External bridge recovery navigation | independent shipped Envelope v1 unchanged | Retain v1 historical reader for independently released host/cached frame/old-page recovery; do not infer v2 from capability/open lineage |
 | Capability request | new independent `request-external-auth-capability` v2 | Source/type only; exact source/origin validation, existing unsolicited announcement remains; old host ignores request. No ACK/retry/store. `auth/browser` |
 | Host opener failure | new independent `external-auth-open-failed` v2 | Host → frame, source/type/bridge ID only, sent only when the host opener threw; the frame accepts it from its bound parent and bridge and ends the attempt as `navigation-unavailable`. Old frames ignore it and keep their deadline; old hosts never send it. No ACK/retry/store. `auth/contracts`, Scripts embedded platform |
@@ -91,7 +102,7 @@ I18N has not shipped to Production. Its locale preference is a current-only `en`
 | Lore detail/index | v3/v2 | Current-only; detail owns full managed ordered images, index does not duplicate them |
 | Fortune/Changelog | v2/v3 | Current-only rebuilt tree. Changelog canonical portrait/oldPortrait/newPortrait includes URL/dimensions/LQIP |
 | Catalog Image Manifest | v6 | Current-only Git state regenerated/synchronized with branch-matching reader; usage is version/name/index, reject v1–v5; physical namespace remains characters/images/v1 |
-| Upstream ImageIndex | strict third-party v2, no Envelope | Validate character/sect, open themes/tags; project to owning generated artifacts. `catalog/images` |
+| Upstream ImageIndex | strict third-party v2, no Envelope | Validate character/sect, open themes/tags; project to owning generated artifacts. Content image contracts |
 | Vinext patch capability manifest | v2 | First lineage; unknown/missing capability rejects. Wiki patch verification |
 | Fortune description HTTP | v1 | Shipped first version; owning client-data codec |
 | Catalog Search manifest/documents | v1/v2 | Deployment-local current-only; complete manifest/artifact/routes/consumer atomic closure. Three scope indexes, not a fourth aggregate |

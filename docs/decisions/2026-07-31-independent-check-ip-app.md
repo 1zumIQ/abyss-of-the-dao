@@ -10,7 +10,7 @@
 
 WAF on `daoyuan.mayuworld.com` may redirect visitors to `status.mayuworld.com`. A third-party IP badge only observes proxy routing to that third-party domain, not the visitor's `mayuworld.com` rule. The status page needs a dynamic SVG served directly by a subdomain of `mayuworld.com`.
 
-This capability has no ownership relationship with Wiki/Workshop/Scripts pages, authentication, data, or Multi-Zone routes, and no second consumer to justify a shared package.
+This capability has no ownership relationship with Wiki/Workshop/Scripts pages, authentication, data or Multi-Zone routes. The original lack of a second consumer was a packaging rationale, not a delivery constraint; the [capability-package decision](./2026-10-24-capability-packages-and-domain-consolidation.md) supersedes that rationale. Target `@daoyuan/ip-badge` owns the complete diagnostic parsing/presentation capability and tests. Check IP remains an independent App owning `/`, configured visitor-header/provider binding and deployment. This package target is not implementation evidence.
 
 ## Decision
 

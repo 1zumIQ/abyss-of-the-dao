@@ -2,6 +2,14 @@
 
 Updated: 2026-10-13.
 
+Character Creator owns the Vue interface, draft persistence, creation-specific Host
+orchestration, diagnostics and behavior tests. Domain/Rules/Card Data and Tavern
+Runtime retain their own shared contracts, policies, data and installation behavior.
+Scripts owns configured startup values, final Regex/IIFE/CSS assembly and explicit
+release tooling. Any remaining feature lifecycle in an App entrypoint is migration
+work under the [capability target](../architecture/capability-package-boundaries.md);
+this runbook retains the current build/release commands and compatibility evidence.
+
 ## Host and release requirements
 
 - Tavern Helper supplies Zod v4 through the `z` global and Vue 3.5+ in the message

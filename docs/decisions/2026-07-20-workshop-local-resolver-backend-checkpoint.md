@@ -48,13 +48,18 @@ Z3/MiniZinc/CP-SAT would make Workshop own full constraint encoding, stable firs
 
 ## Decision
 
-Route A preserves all V1 semantics:
+Route A preserves all V1 semantics. The [capability-package amendment](./2026-10-24-capability-packages-and-domain-consolidation.md)
+assigns the complete local-preview implementation to Previewer and shared solver
+semantics to Domain. The backend acceptance evidence below remains historical;
+it does not establish completion of the target package migration or the shared
+Domain semantic-vector corpus required by the current specification:
 
-- `apps/workshop/solver` exclusively owns minimal Rust source pinned to Rust `1.92.0`, `pubgrub = 0.4.0`, `wasm-bindgen = 0.2.126`, and a complete checksum-locked Cargo graph.
+
+- The accepted minimal Rust source was originally `apps/workshop/solver`; its owner is now Previewer at `packages/previewer/solver`. The audited baseline pinned Rust `1.92.0`, `pubgrub = 0.4.0` and `wasm-bindgen = 0.2.126` with a complete checksum-locked Cargo graph; checked-in toolchain/lockfiles own current versions.
 - TS validates pinned Index with strict Zod/semver and compiles bounded discrete candidates/dependencies/conflicts/preferences. WASM parses neither SemVer nor Registry/user bodies.
 - Rust calls upstream PubGrub with bounded watchdog/cancellation and versioned JSON results. Adapter-internal conflict encodings, synthetic nodes, panics, and derivation internals never escape domain boundaries.
 - Initialize WASM lazily at first real Worker solve. Main-thread duties are constrained public I/O and React projection; no server resolver/Neon fallback/private-body uploads.
-- Commit `apps/workshop/generated/resolver`. Ordinary Next/Vercel builds need no Rust. Explicit `build:resolver-wasm` regenerates; `verify:resolver-wasm` runs format/Clippy/tests/locked release rebuild/generated diff.
+- Commit the Previewer-owned browser artifacts at `packages/previewer/generated/resolver` (originally `apps/workshop/generated/resolver`). Ordinary App builds need no Rust. Preserve the public `build:resolver-wasm` and `verify:resolver-wasm` entrypoints; the owner runs format/Clippy/tests/locked release rebuild/generated diff.
 - Do not vendor/patch upstream PubGrub. Record MPL-2.0 provenance/distribution in the solver README. Upgrades repeat license/dependency audit, differential/property tests, reproducibility, real Worker, and production build verification.
 
 Reject Route B's first-party generic JS fork/local solvent patch. Reject Route C's reduced search; adding/upgrading/latest preference/repair/cross-candidate resolution remain supported.
@@ -67,4 +72,4 @@ Strict input/output codecs reject invalid Registry/SemVer rather than treating i
 
 ## Consequences
 
-Workshop gains one Rust/WASM source boundary, no second service/database/user-state protocol. Existing semver/graphlib/codecs/keyrings/artifact validation/layout keep their owners. Server resolvers/configuration stores/private-body upload remain retired; this ADR authorizes neither revival nor old-data deletion. Backend/toolchain/conflict-semantic changes require this audit's full evidence, not silent routine dependency updates.
+Previewer retains one Rust/WASM source boundary, with no second service/database/user-state protocol. Existing semver/graphlib/codecs/keyrings/artifact validation/layout keep their owners. The retired server-owned consumer-configuration service/storage/private-body upload remain retired; Domain's explicit pre-publication candidate solver is a separate supported operation; this ADR authorizes neither revival nor old-data deletion. Backend/toolchain/conflict-semantic changes require this audit's full evidence, not silent routine dependency updates.

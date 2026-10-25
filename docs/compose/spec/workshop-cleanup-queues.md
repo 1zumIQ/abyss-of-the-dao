@@ -1,5 +1,7 @@
 # Workshop cleanup Queues
 
+Target source ownership follows the [capability-package specification](../../architecture/capability-package-boundaries.md). Assets owns complete upload expiry/private-object GC operations, repositories and tests; Publication owns its complete cleanup lifecycle and repositories. Workshop Governance owns administrator recovery UI/access/audit orchestration and invokes the owning capability operations. Database supplies the one schema and shared transaction mechanisms, preserving authority/outbox/audit atomicity. App Queue/Cron endpoints bind configured sources and invoke these package operations; no business scanner, recovery orchestrator or repository remains App-local. This target does not claim completed source moves.
+
 ## Topology and ownership
 
 Asset expiry, Asset GC and Publication cleanup have independent environment-specific main Queues and DLQs, narrow codecs/handlers, consumer capacity, retries, leases and business state. Production names are `daoyuan-workshop-asset-expiry`, `daoyuan-workshop-asset-gc`, `daoyuan-workshop-publication-cleanup` with `-dlq`; Preview inserts `preview` after `workshop`. Database stores logical topics only. Registry metadata has its [separate Queue](./workshop-registry-metadata-queue.md).
@@ -48,7 +50,7 @@ Use dedicated POST routes:
 - `/workshop/api/admin/private-objects/{privateObjectId}/reprocess`
 - `/workshop/api/admin/publication-cleanups/{cleanupBatchId}/reprocess`
 
-Each owns parameters/persistence; common Envelope v1 body contains UUIDv7 `clientRequestId`, reused for network retries. Apply browser mutation guard, verified primary session, current mutation actor and `manage_cleanup`. Active admin may act; moderator/publisher/banned/embed session may not.
+Each route decodes its parameters and calls the owning package operation; common Envelope v1 body contains UUIDv7 `clientRequestId`, reused for network retries. Apply browser mutation guard, verified primary session, current mutation actor and `manage_cleanup`. Active admin may act; moderator/publisher/banned/embed session may not.
 
 Within transaction, verify immutable audit replay matches actor/event/resource/command, lock authority, recheck replay and pending Outbox. Completed yields `completed`; pending yields `already_scheduled`; otherwise create recovery Outbox plus audit atomically and return `reprocessing_scheduled`. Only the latter returns 201 and defers exact handoff; no-ops return 200 without new audit. Stable audit eventId is clientRequestId, closing response-loss after sent-row deletion. Use existing security audit event types `workshop.upload_expiry_reprocess_requested`, `workshop.private_object_gc_reprocess_requested`, `workshop.publication_cleanup_reprocess_requested`, with domain ID/outbox ID in current details. Preserve nullable subject when ownership cannot be proven. Recovery never edits domain attempts/failure/due/lease/completion or directly calls R2.
 

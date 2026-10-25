@@ -44,7 +44,7 @@ Keep App Router files/public APIs, Server Components/Actions, routes, modal/hist
 
 ### 3. Confine platform dependencies to Wiki composition
 
-Business modules consume neutral ports. Bindings/context/Cache API/state/analytics/vars live only in Wiki adapters/composition. Shared packages depend on no Cloudflare/vinext/Wrangler runtime.
+Business entries remain separate from platform initialization. Under the [capability-package target](../architecture/capability-package-boundaries.md), complete capability implementations, repositories and relevant provider adapters live behind explicit runtime entries; pure/browser entries do not inherit their server closure. Wiki supplies configured bindings/context, origins, credentials, platform response/cache wiring and final composition. The original blanket package ban on provider-specific implementation no longer determines ownership; no package imports App source or discovers App environment implicitly.
 
 ### 4. Retain Upstash in v1 and defer native state
 

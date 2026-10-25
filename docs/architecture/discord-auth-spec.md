@@ -1,6 +1,8 @@
 # Discord Authentication
 
-Wiki alone owns Discord OAuth, PKCE, callback, primary/embed Cookie lifecycle, popup/grant/external/DPoP attempts and consumer token mint. Wiki/Workshop share @daoyuan/auth/contracts, browser coordinator and server verification; shared UI only renders decoded presentation/actions. Scripts owns constrained host navigation, never OAuth secrets/Cookies/token mint. Workshop owns identity/RBAC and verifies shared principals locally without HTTP callback to Wiki.
+`@daoyuan/auth` is the complete authentication capability owner: Discord OAuth/PKCE, callback and grant operations, primary/embed session lifecycle, popup/external/DPoP attempts, consumer token issuance, repositories, browser coordination, feature UI and their tests. This is the accepted package boundary; implementation still located in Wiki is migration work, not a permanent second Auth implementation. Runtime-specific server and browser entries keep issuance and persistence out of verification-only consumers.
+
+Wiki remains the sole configured public issuer: it hosts the existing Auth routes and supplies Discord credentials, origins, Cookie/deployment settings and provider instances. Workshop verifies shared principals locally without an HTTP callback to Wiki and applies its own identity/RBAC capability. Apps compose login controls into their pages; neutral controls belong to UI. The Auth host bridge owns constrained navigation validation and lifecycle, while Tavern Runtime, Terms Widget and Character Creator supply their concrete host adapters. Scripts binds configured entrypoints and delivery values, never OAuth secrets/Cookies/token mint. See the [capability boundaries](./capability-package-boundaries.md) for target ownership and [project structure](./project-structure.md) for the current checkout.
 
 ## Shared browser orchestration
 

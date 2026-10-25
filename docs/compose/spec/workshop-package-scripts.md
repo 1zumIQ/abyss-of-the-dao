@@ -170,18 +170,27 @@ external services or other resources outside its managed entry.
 | --- | --- |
 | Domain | Authored script/frozen-content models, signed and host contracts, import/content transformations and compilation/archive primitives. |
 | Rules | Deterministic field, syntax/module, publication and installation policies and complete artifact verification. |
-| Editor | Entry editing/import integration, incomplete Draft state, existing WebMCP operations and localized diff/presentation. |
+| Editor | Complete authoring: entry forms/import and WebMCP, Draft state, commands/queries/repositories, localized diff/issue presentation, and atomic frozen Submission plus analysis admission/post-commit dispatch. |
+| Validation | Complete deterministic validation run/report lifecycle, runner, repositories and UI; consumes Rules judgments without redefining them. |
 | Previewer | Script inventory, configuration, source comparison and local preview state; no author-code execution. |
 | Tavern Runtime | Native capture, targeting, managed identity, apply/ledger, durable readback and recovery. Native Tavern Helper retains script execution. |
-| Script Review | Independent analysis attempt, stage/evidence/report models, tool/model/Workflow core, advisory findings and independent browser-safe report presentation before human review. |
-| Publication | Human-approved release lifecycle, frozen plan and execution; uses Domain construction and Rules verification without owning AI analysis. |
-| Apps | Workshop owns routes, database/R2/platform bindings, concrete dispatch, review page/action composition and human decision/approval transactions. Scripts owns configured runtime entrypoints and final artifact/CDN delivery. |
+| Script Review | Complete independent analysis attempt, stage/evidence/report models, tool/model/Workflow execution, report/source repositories, recovery, advisory findings and browser-safe report presentation before human review. |
+| Review | Human decision/access orchestration, review queries and UI, decision/audit repositories and the atomic approval/Publication-start transaction. |
+| Publication | Complete human-approved release lifecycle, frozen plan, execution, repositories and status UI; uses Domain construction and Rules verification without owning AI analysis. |
+| Registry / Assets | Complete Registry acquisition/publication/storage/presentation and upload/asset/quota/cleanup capabilities respectively. |
+| Workshop Governance / Workshop Client | Identity/access/moderation/administration and shared client-data/Auth/embed/shell integration respectively. |
+| Database | One schema, append-only migration lineage and shared transaction/fencing mechanisms for capability repositories. |
+| Apps | Page/route adapters, configured Worker/Workflow/Queue entrypoints, environment/provider binding and deployment. Scripts also owns final artifact/CDN delivery. No business orchestrator or repository remains in App glue. |
 
 These owners follow the [capability-package specification](../../architecture/capability-package-boundaries.md).
 Script Review depends on Domain and necessary deterministic Rules entries, never
-Publication; Publication does not depend on Script Review. Workshop composes the
-frozen Submission, analysis, human decision and approved publication boundaries.
-Publication is not an analysis attempt, and analysis cannot authorize publication.
+Publication; Publication does not depend on Script Review. Editor owns frozen
+Submission/analysis admission, and Review owns the human decision and approved
+Publication-start transaction. Explicit participant operations preserve one Workshop
+Database transaction without cyclic package imports or App orchestration. Each
+capability owns its implementation and tests; the expanded package inventory is
+target-only. Publication is not an analysis attempt, and analysis cannot authorize
+publication.
 
 ## Native evidence
 

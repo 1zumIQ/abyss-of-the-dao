@@ -40,7 +40,8 @@ requirements.
 
 `@daoyuan/script-review` owns an analysis attempt's identity/state, stage policy,
 tool/model/Workflow execution core, source and evidence views, bypass decision,
-structured report, independent report presentation and analysis settlement. Its
+structured report, source/report/attempt repositories, independent report
+presentation, dispatch/recovery policy and analysis settlement. Its
 subject is frozen submitted content. An analysis attempt is separate from a release Publication attempt and
 has no human approval, source mutation, installation or publication authority.
 
@@ -49,14 +50,20 @@ where analysis prechecks need deterministic content policy. Domain and Rules do
 not depend on Script Review. Rules retains publishing validation authority;
 Rule Engine does not run the long analysis or determine model-based approval.
 Script Review does not depend on Publication, and Publication does not depend on
-Script Review. Workshop composes both around the human decision.
+Script Review. Editor owns frozen Submission/analysis admission; Review composes
+the human decision and approved Publication start. Explicit participant operations
+share one Database transaction without cyclic imports. App configured
+entrypoints bind these operations and do not retain an analysis orchestrator.
 
 | Owner | Responsibility |
 | --- | --- |
-| Script Review | Analysis contracts, stage dependencies, evidence coverage, failure/bypass semantics, runtime core, report and independent browser-safe report presentation. |
+| Script Review | Complete analysis contracts, stage dependencies, evidence coverage, failure/bypass semantics, runtime, source/report/attempt repositories, recovery and browser-safe report presentation/tests. |
 | Domain / Rules | Content and protocol definitions / deterministic content and artifact judgments. |
-| Workshop App | Frozen-submission acquisition; atomic submission/analysis records; concrete PostgreSQL/private-R2 adapters, provider credentials, Cloudflare bindings and dispatch; review page/action composition, access, decision timing and atomic decision/publication creation. |
-| Publication | Release lifecycle and execution for approved frozen content; no analysis lifecycle or human decision. |
+| Editor | Frozen-submission acquisition and atomic submission/analysis admission, followed by recoverable post-commit dispatch through Script Review operations. |
+| Review | Review queries/UI/repositories, access orchestration, decision timing/audit and atomic decision/Publication creation. |
+| Workshop Governance / Database | Shared identity/access policy / one schema, append-only migrations and transaction mechanisms used by the capability repositories. |
+| Workshop App | Page/route adapters, configured Workflow/Agent/Sandbox entrypoints, provider credentials/binding and deployment; no business repository or orchestrator. |
+| Publication | Complete release lifecycle, execution, repositories and status presentation for approved frozen content; no analysis lifecycle or human decision. |
 | Tavern Runtime / native Helper | Managed installation and persistence / native script execution, independent of analysis runtimes. |
 
 ## Agreed decisions
@@ -64,7 +71,7 @@ Script Review. Workshop composes both around the human decision.
 | Concern | Behavior |
 | --- | --- |
 | Trigger | A frozen Submission containing script entries, after existing Validation and before normal human review. Draft autosave and packages without script entries do not trigger analysis or model calls. |
-| Orchestration | Script Review owns one `ThinkWorkflow` analysis core for prechecks, deterministic stage dependencies, failure handling and final settlement. Workshop supplies concrete runtime and storage bindings. The Agent does not choose which required stages to attempt. |
+| Orchestration | Script Review owns one `ThinkWorkflow` analysis core for prechecks, deterministic stage dependencies, failure handling and final settlement. The App supplies configured runtime/provider bindings; Script Review owns storage operations and repositories. The Agent does not choose which required stages to attempt. |
 | Tool execution | Original-source JS-X-Ray scanning and optional webcrack run in parallel in a Cloudflare Sandbox. JS-X-Ray scanning of derived code waits for webcrack output. |
 | Classification | The Workflow calls Clef directly through its Workers AI binding inside a `step.do()`. It supplies categories, review priorities and scores for the Agent bypass decision. |
 | Agent | Use `Think` in a Cloudflare Durable Object with an API supplied by the operator. The Workflow invokes `step.prompt()` for a structured report unless the bypass condition below is met; unavailable source or runtime is reported as incomplete analysis. |
@@ -115,7 +122,7 @@ subject, and analysis does not replace existing publishing Validation.
 | Derived-source scan | JS-X-Ray examines available webcrack output and unpacked modules after that output exists. Original and derived views retain distinct locations. Both branches settle independently before classification. |
 | Classification | The Workflow calls `@cf/cloudflare/clef` directly through its Workers AI binding in a separate `step.do()`, using code and collected evidence for the fixed risk questions. There is no Worker proxy or Sandbox model call. |
 | Agent report | Unless the recorded bypass condition holds, `step.prompt()` uses the report's Zod object schema. Context includes original source, useful derived views, findings, author intent and trusted Tavern Helper API context. Findings distinguish demonstrated behavior from hypotheses and identify script, view/location, evidence and reason. |
-| Settlement | The analysis Workflow saves the report through App storage and settles the attempt from all applicable stage outcomes. A bypass records that Agent review did not run. Failed/incomplete checks remain visible and are never presented as a clean scan. |
+| Settlement | The analysis Workflow saves the report through Script Review repositories and settles the attempt from all applicable stage outcomes. A bypass records that Agent review did not run. Failed/incomplete checks remain visible and are never presented as a clean scan. |
 
 An individual tool failure does not short-circuit the remaining analysis.
 If JS-X-Ray or webcrack fails, continue with the original source and available
@@ -184,14 +191,17 @@ Each analysis attempt has its own Agent instance and review workspace. Script
 Review owns the runtime core. Its analysis Workflow owns prechecks,
 deterministic stage dependencies, bypass, remaining-stage attempts after failures
 and final settlement. Think owns the model/tool loop and execution context; the
-Sandbox runs the analysis tools. Workshop owns concrete dispatch, storage,
-environment/credential configuration and Cloudflare bindings. Its existing
-dispatch/recovery infrastructure serves the analysis without becoming a second
-job framework or a Publication attempt.
+Sandbox runs the analysis tools. Script Review owns dispatch/recovery policy and
+PostgreSQL/private-R2 repositories, receiving configured clients and credentials
+through App bindings. The existing dispatch/recovery behavior moves with this
+complete capability instead of remaining App orchestration; it does not become a
+second job framework or a Publication attempt.
 
 For a script-bearing submission, its `pending` analysis record and submission
-promotion are committed atomically by Workshop. Dispatch occurs only after that
-commit; interrupted dispatch remains recoverable from the committed identity.
+promotion are committed atomically by Editor through explicit Script Review
+admission operations in the same Database transaction. Editor requests
+dispatch only after that commit; Script Review recovery retains the committed
+identity when dispatch is interrupted.
 The analysis dispatch branch calls the attempt's Agent to start the Workflow with
 `runWorkflow()`, preserving stable attempt/workflow identities for redelivery.
 This SDK entry point supplies the Agent context required by `ThinkWorkflow`;
@@ -242,9 +252,11 @@ Keep the report small and directly useful:
 Bind the report to the existing `submissionId` and `snapshotHash`, and retain
 the tool versions and model/review configuration identifiers used. A report for
 different submitted bytes cannot stand in for the current submission's review.
-Workshop's PostgreSQL storage owns durable status and report references; its
-private R2 stores larger reports and analysis files under existing review access
-controls. Script Review owns their analysis meaning, not database/platform binding.
+Script Review's PostgreSQL repositories own durable attempt/status and report
+references; its private-R2 repositories store larger reports and analysis files
+under existing review access controls. Database owns schema/migrations
+and transaction mechanisms; App configuration supplies the database/R2 bindings.
+Analysis meaning, persistence and lifecycle tests remain one complete capability.
 Durable Object execution context is not the authority for review decisions.
 
 Reuse the existing WorkItem states and approve/reject actions. A small associated
@@ -263,9 +275,10 @@ self-review and review by another authorized person. No early-decision bypass is
 submissions without scripts keep their existing review behavior.
 
 High-risk model findings and failed analysis do not remove the reviewer's
-approval authority. Workshop records the report reference and available analysis
-state in the decision's audit context in the same transaction as the decision
-and any approved Publication creation. Retain the specific attempt and report
+approval authority. Review records the report reference and available analysis
+state in the decision's audit context in the same Database transaction
+as the decision and any approved Publication creation, using explicit participant
+operations. Retain the specific attempt and report
 shown for that decision, rather than a mutable
 latest-report reference. Later analysis or retries must not rewrite what the
 reviewer saw or automatically reverse a decision or start publication.
@@ -274,8 +287,9 @@ Existing deterministic validation and publication requirements still apply.
 Script Review owns independently usable report presentation with English/Chinese
 typed messages in a browser-safe entry. It distinguishes no reported findings
 from incomplete checks and excludes Sandbox, Agent and Workflow execution SDKs
-and credentials. Workshop owns the review page and approval/rejection action
-composition around that presentation.
+and credentials. Review owns its complete human-review UI, queries, decision
+operations and repositories around that presentation. App pages/routes invoke
+those entries and bind navigation/runtime configuration.
 Persisted reports and changed review boundaries follow
 [schema evolution](../../architecture/schema-evolution.md); preserve existing
 submissions and decisions rather than rewriting their history.

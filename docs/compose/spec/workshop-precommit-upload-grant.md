@@ -1,5 +1,7 @@
 # Upload reservation presentation
 
+Under the [target package boundaries](../../architecture/capability-package-boundaries.md), Assets owns quota/read-model and upload lifecycle implementation and repositories; Editor composes author-facing quota presentation, and Workshop Governance owns administrative views. The App binds pages/routes and configured providers. These source moves are not claimed as implemented.
+
 The supported upload flow is the [server-owned bounded upload](./workshop-immediate-cleanup-rebaseline.md). Browser presigned grants, provider callbacks, Raw reconciliation and their former endpoints are retired; they are not current compatibility or recovery paths.
 
 Dashboard quota pressure remains `privateBlobBytes + privateBlobReservedBytes`. Show actual storage and temporary upload reservation as separate accessible labeled values in compact desktop and mobile views, retaining the total 128 MiB meter. Do not equate a reservation with persisted image data. Owning read models and quota enforcement retain their contracts.

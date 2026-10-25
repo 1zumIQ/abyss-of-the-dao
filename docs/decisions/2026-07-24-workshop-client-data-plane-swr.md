@@ -7,6 +7,8 @@
 > Specification: [Workshop client data plane](../architecture/workshop-client-data-plane.md)
 >
 > Auth authority: [Capability-driven Auth](./2026-07-23-capability-driven-auth-flow.md)
+>
+> Ownership amendment, 2026-10-25: the [capability-package specification](../architecture/capability-package-boundaries.md) assigns shared browser integration to target `@daoyuan/workshop-client` and feature reads/commands to their complete capability owners. The SWR migration evidence remains valid; this target amendment does not claim those package extractions are implemented.
 
 ## Context
 
@@ -36,7 +38,7 @@ Rejected. Registry trust/generation, previews, binary transfer, autosave/conflic
 
 ## Decision
 
-1. `apps/workshop` directly depends on stable SWR v2. Provider/fetcher/keys/errors stay app-local and do not depend on Auth, sessions, credentials, or policy.
+1. Stable SWR v2 remains the read-cache mechanism. The target Workshop Client package owns feature-independent provider/transport/error and scope integration; feature packages own read keys, clients, hooks and invalidation and may consume its narrow entries. Workshop Client does not import feature implementations; App layouts supply feature children/actions/accessories and configuration. The neutral SWR mechanism does not select Auth, sessions, credentials or policy; the explicit scope bridge supplies lifecycle changes.
 2. One migration covers authoring Dashboard, review queue, submission detail/sections, publication status, and all Administration reads.
 3. Registered pages use static/light RSC shells for zone gates, metadata, routes, and layout; shells neither read private projections nor provide private `fallbackData`.
 4. Hooks directly use typed API clients without per-resource port layers. Keys identify resources only. Auth changes must not require key/hook/cache/invalidation changes.

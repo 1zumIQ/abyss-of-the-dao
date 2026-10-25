@@ -5,6 +5,8 @@
 > Date: 2026-07-29.
 >
 > Specification: [Catalog search provider](../architecture/catalog-search-provider-spec.md).
+>
+> Ownership amendment, 2026-10-25: [capability boundaries](../architecture/capability-package-boundaries.md) replace the original App-local browsing/cache/UI allocation. Search remains neutral; target Catalog Browser and Registry own their complete feature lifecycles. Historical integration evidence below does not claim the remaining extractions are implemented.
 
 ## Context
 
@@ -14,7 +16,7 @@ Wiki should prefer prebuilt Orama and fall back to existing substring behavior w
 
 ## Decision drivers
 
-Share provider/result/ranking/cancellation contracts across Wiki and Workshop without forcing one engine/chain. Keep Orama internals private and substring independently usable. Unify Gallery/Lore/Fortune document schemas and artifacts while retaining app-owned filters, URLs, navigation, and UI. Generate pinyin deterministically at build time; bound/version artifacts and fail closed. Search/Catalog packages must not depend on Next or import app source; Workshop must not consume Wiki/Catalog domain infrastructure.
+Share provider/result/ranking/cancellation contracts across Wiki and Workshop without forcing one engine/chain. Keep Orama internals private and substring independently usable. Unify Gallery/Lore/Fortune document schemas and artifacts while retaining capability-owned filters, navigation state and UI, with URL delivery and configured routing in Apps. Generate pinyin deterministically at build time; bound/version artifacts and fail closed. Search/Catalog packages must not depend on Next or import app source; Workshop must not consume Wiki/Catalog domain infrastructure.
 
 ## Options
 
@@ -28,7 +30,7 @@ Rejected: retains nearly identical app-local projection contracts and does not a
 
 ### C. Introduce a Catalog Search Index contract and shared provider pipeline
 
-Accepted: generic contracts/adapters live in Search, Catalog owns domain codecs, Catalog Data owns generation, and apps own acquisition/composition/filtering.
+Accepted mechanism: generic contracts/adapters live in Search, Content owns content codecs and Data owns generation. Under the ownership amendment, Catalog Browser and Registry own their respective acquisition/cache/filtering/UI lifecycles; Apps configure and compose them.
 
 ## Decision
 
@@ -36,9 +38,9 @@ Accepted: generic contracts/adapters live in Search, Catalog owns domain codecs,
 
 Use explicit `@daoyuan/search/{provider,ranking,query,query/pinyin,orama,substring}` subpaths and no root barrel. Provider owns requests/outcomes/fallback/cancellation; ranking owns ordinal tiers and comparator; query shares raw normalization; browser-safe pinyin query never imports `pinyin-pro`; Orama restores caller-validated artifacts; substring mechanically adapts the existing implementation without new relevance rules. The package reads no environment and depends on no Next/React/SWR/app source.
 
-`@daoyuan/catalog/search` owns Catalog documents, three scopes, Manifest/artifact Zod codecs, and depends on Search. Catalog Data follows the existing Catalog dependency direction and owns projection, build-only `pinyin-pro`, prebuilt Orama, and committed artifacts. Workshop must be a real production consumer on delivery; unused imports/fixtures/placeholders do not count as the second delivery unit.
+The original `@daoyuan/catalog/search` contracts now have Content as their target owner: documents, three scopes and Manifest/artifact codecs, depending on Search. Data owns projection, build-only `pinyin-pro`, prebuilt Orama and committed artifacts. The original delivery demonstrated real Wiki and Workshop consumers; that evidence is not a two-consumer admission requirement for current capability packages.
 
-Apps own provider instances/cache. Catalog identity is `sourceVersion + searchRevision + scope`; reuse one in-flight/ready provider per identity. Identity changes release references naturally. Do not permanently cache rejected loads globally; degraded state belongs to the instance and explicit surface retry replaces it. Workshop identity is `registryGeneration + pinnedIndexIdentity`, constructed directly from the pinned in-memory Index without artifact-load cache.
+The consuming capability owns provider instances/cache: Catalog Browser for Wiki browsing, Registry for Workshop discovery. Catalog identity is `sourceVersion + searchRevision + scope`; reuse one in-flight/ready provider per identity. Identity changes release references naturally. Do not permanently cache rejected loads globally; degraded state belongs to the instance and explicit surface retry replaces it. Workshop identity is `registryGeneration + pinnedIndexIdentity`, constructed directly from the pinned in-memory Index without artifact-load cache.
 
 Separate resource and query lifecycles. Shared bounded loading has no individual query signal; each signal cancels only its wait/result publication. Check signal/stale generation around each synchronous tier query. Cancellation/unmount/stale queries never trigger fallback. Identity change drops old references but lets bounded downloads finish; no reference counting or last-consumer cancellation in v1. Only whole-app resource teardown may abort loading. Workshop `preload()` is a no-op and has no second resource lifecycle/sticky state.
 
@@ -72,9 +74,9 @@ Catalog uses Orama primary and substring fallback with these invariants:
 - Aborted queries reject with the unchanged `signal.reason`; no cancelled outcome. Generation changes abort previous calls, tiers check signals, and composition rechecks generation before publishing. Cancellation is not an error/fallback/degradation and cannot poison/cancel shared loading.
 - `stale-resource` means the current deployment no longer serves the identity, forbids fallback, and offers manual hard reload. `provider-failed` means both paths unavailable and uses existing surface retry. Adapter logs own detailed diagnostics.
 - Providers return complete recall and tier/score relevance. Surfaces apply same-version `sourceOrder`, then canonical key tie-break, domain/user filters, and pagination. Do not apply domain order or top-k prematurely.
-- Apps keep their loading/error/retry UI, character filters, Lore grouping, Fortune categories, and favorites. Shared packages render no UI.
+- Catalog Browser owns loading/error/retry UI, character filters, Lore grouping, Fortune categories and favorites; Registry owns its equivalent discovery surface. Search itself renders no UI. Apps supply route and provider configuration.
 
-Identity, locators, fetch, and caching remain app-owned/injected. No public loader, reference counter, or `dispose()` contract is added.
+Identity, resource acquisition and caching remain with each consuming capability, outside the neutral Search provider; configured origins and delivery are supplied by its App. No generic Search loader, reference counter or `dispose()` contract is added.
 
 ### 4. Prebuilt Orama and pinyin
 
@@ -185,7 +187,7 @@ Gallery/Lore old search APIs and new resources switched atomically in the same d
 | D-038 | Accepted | Tier queries merged by key, score/boost within tier |
 | D-039 | Accepted | Initial boosts 3/2/1; public ordered relationship only |
 | D-040 | Accepted | Mechanical existing substring adapter |
-| D-041 | Accepted | App-owned exact-identity cache, no global singleton |
+| D-041 | Amended | Consuming-capability exact-identity cache, no global singleton; App supplies configuration |
 | D-042 | Accepted | Separate shared load/query cancellation |
 | D-043 | Accepted | Sticky degradation; explicit retry replaces instance |
 | D-044 | Accepted | Only stale-resource/provider-failed unavailable reasons |

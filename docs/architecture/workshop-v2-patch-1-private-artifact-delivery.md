@@ -1,6 +1,6 @@
 # Private Published Artifact Delivery
 
-Workshop owns private .dymod storage/current Registry/resource authority/capability signer/limits/counts/WAF. Wiki owns OAuth/grant/access mint; shared Auth owns registered consumer policy/verifiers. Public Registry preserves artifact identity/hash/length/MIME but never private pathname/Store/bucket credential or short URL. Private draft/submission/quarantine/authoring objects are outside consumer permission.
+The target `@daoyuan/registry` capability owns private artifact resource authorization, storage repositories, capability issuance, subject limits and counts; its complete client/server implementation and tests stay together. Workshop binds provider credentials, configured HTTP routes and WAF deployment. Workshop Governance owns admission, Wiki remains OAuth/grant/access issuance authority, and shared Auth owns registered consumer policy/verifiers. These source boundaries follow the [capability-package specification](./capability-package-boundaries.md) without claiming the current implementation has moved. Public Registry preserves artifact identity/hash/length/MIME but never private pathname/Store/bucket credential or short URL. Private draft/submission/quarantine/authoring objects are outside consumer permission.
 
 ## Exact flow
 

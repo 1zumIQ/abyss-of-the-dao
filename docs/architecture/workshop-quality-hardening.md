@@ -1,5 +1,7 @@
 # Workshop Quality and Release Gates
 
+Package extraction acceptance follows the [capability-package specification](./capability-package-boundaries.md): a capability includes its state, UI, services, repositories and tests, with explicit runtime entries and independent verification. App pages/routes/configured entrypoints bind package operations. A necessary App-local exception must retain the complete cohesive capability with a documented reason; a permanent split business implementation is not acceptance. Database retains one schema/migration/transaction owner, and cross-capability atomicity must survive extraction. This target does not claim the current package inventory already meets it.
+
 Current stable contracts live in [project structure](./project-structure.md), [schema evolution](./schema-evolution.md), [runtime](./workshop-cloudflare-runtime.md), and the owning content/Registry/preview/Auth specifications. The completed review/remediation journey is retired; its surviving safeguards remain normative here.
 
 ## Delivery safety
