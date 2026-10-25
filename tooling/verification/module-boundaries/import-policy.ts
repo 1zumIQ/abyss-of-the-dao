@@ -311,6 +311,8 @@ export function isTestPath(file: string): boolean {
     || file.includes('/__fixtures__/')
     // App and package test harnesses and fixtures shared by unit tests.
     || /^apps\/[^/]+\/tooling\/testing\//u.test(file)
+    // Browser fixture harnesses render production views with those fixtures.
+    || /^apps\/[^/]+\/tooling\/browser-fixtures\//u.test(file)
     || /^packages\/[^/]+\/testing\//u.test(file)
     || /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file);
 }

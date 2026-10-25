@@ -11,10 +11,10 @@ import {
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import {
   WorkshopConsumerRegistryProvider,
-} from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider';
+} from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryProvider';
 
-import '@/modules/registry/ui/registry.css';
-import '@/modules/registry/ui/workshop-modal.css';
+import '@daoyuan/registry/ui/registry.css';
+import '@daoyuan/registry/ui/workshop-modal.css';
 
 export default function WorkshopConsumerLayout({ children }: Readonly<{
   children: ReactNode;

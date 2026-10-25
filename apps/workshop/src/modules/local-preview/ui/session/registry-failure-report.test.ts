@@ -23,12 +23,12 @@ vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 async function createFixture(startPreview = true) {
   vi.resetModules();
   const [registry, preview, errors, policy, reporting, failures] = await Promise.all([
-    import('@/modules/registry/client/consumer-session'),
+    import('@daoyuan/registry/client/consumer-session'),
     import('@/modules/local-preview/client/session'),
     import('@/modules/local-preview/client/errors'),
     import('./failure-policy'),
     import('@daoyuan/workshop-observability/browser-reporter'),
-    import('@/modules/registry/client'),
+    import('@daoyuan/registry/client'),
   ]);
   let rejectLoad!: (error: unknown) => void;
   const load = new Promise<never>((_resolve, reject) => { rejectLoad = reject; });

@@ -10,7 +10,7 @@ export const cases = [
   { id: 'embed-error', label: 'Embedded entry error', group: 'Embedded content', source: 'apps/workshop/src/app/workshop/[locale]/(embed)/embed/packages/[packageId]/releases/[version]/entries/[entryId]/error.tsx' },
   { id: 'embed-not-found', label: 'Embedded entry missing', group: 'Embedded content', source: 'apps/workshop/src/app/workshop/[locale]/(embed)/embed/packages/[packageId]/releases/[version]/entries/[entryId]/not-found.tsx' },
   { id: 'not-found', label: 'Workshop not found', group: 'Missing content', source: 'apps/workshop/src/app/workshop/_components/WorkshopNotFound.tsx' },
-  { id: 'consumer-not-found', label: 'Public content missing', group: 'Missing content', source: 'apps/workshop/src/modules/registry/ui/client/ConsumerMissingContent.tsx' },
+  { id: 'consumer-not-found', label: 'Public content missing', group: 'Missing content', source: 'packages/registry/src/ui/client/ConsumerMissingContent.tsx' },
   ...[
     ['network', 'Network connection failed'],
     ['rate-limited', 'Too many requests'],
@@ -34,7 +34,7 @@ export const cases = [
     ['compatibility', 'Verification unsupported'],
     ['runtime', 'Verification operation failed'],
     ['unknown', 'Directory unavailable'],
-  ].map(([id, label]) => ({ id: `registry-${id}`, label, group: 'Public directory failures', source: 'apps/workshop/src/modules/registry/ui/client/ConsumerMissingContent.tsx' })),
+  ].map(([id, label]) => ({ id: `registry-${id}`, label, group: 'Public directory failures', source: 'packages/registry/src/ui/client/ConsumerMissingContent.tsx' })),
   { id: 'review-inline-section', label: 'Review section failure', group: 'Partial failures', source: 'apps/workshop/src/modules/review/ui/client/inline-data-state.tsx' },
   { id: 'review-inline-publication', label: 'Publication status failure', group: 'Partial failures', source: 'apps/workshop/src/modules/review/ui/client/inline-data-state.tsx' },
   { id: 'stale-data', label: 'Failed refresh with retained content', group: 'Partial failures', source: 'packages/workshop-client/src/shell/StaleData.tsx', description: 'Sample form content demonstrates the actual disabled fieldset and warning.' },

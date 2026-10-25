@@ -1,8 +1,9 @@
 import 'server-only';
 
+import { withWorkshopDb } from '@/platform/database';
 import { matchesIfNoneMatch } from '@/platform/http/if-none-match';
 
-import { assertDymodPublicKeyRegistryCoversPublishedKeys, type PublishedSigningKeyIdReader } from '@/modules/registry/server/published-key-preflight';
+import { assertDymodPublicKeyRegistryCoversPublishedKeys, type PublishedSigningKeyIdReader } from '@daoyuan/registry/server/published-key-preflight';
 import { readDymodPublicKeyRegistryDocument, type DymodPublicKeyRegistryDocument } from '@/platform/dymod-keys/public-key-registry';
 import { assertWorkshopBrowserJsonByteLength } from '@daoyuan/workshop-client/server/browser-json';
 import {
@@ -12,7 +13,7 @@ import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability
 import { hasNoQueryParameters } from '@/app/workshop/api/_lib/http';
 import {
   createDrizzlePublishedSigningKeyIdReader,
-} from '@/modules/registry/server/drizzle-published-signing-key-id-reader';
+} from '@daoyuan/registry/server/drizzle-published-signing-key-id-reader';
 
 const PUBLIC_CORS_HEADERS = Object.freeze({
   'Access-Control-Allow-Origin': '*',
@@ -141,6 +142,7 @@ export const workshopDymodKeyRegistryHttpHandlers =
   createWorkshopDymodKeyRegistryHttpHandlers({
     environment: process.env,
     publishedSigningKeyIdReader: createDrizzlePublishedSigningKeyIdReader(
+      withWorkshopDb,
       process.env,
     ),
   });

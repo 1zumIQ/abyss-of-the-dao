@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { registryMetadataQueueMessageCodec } from '@/modules/registry/domain';
+import { registryMetadataQueueMessageCodec } from '@daoyuan/registry/domain';
 import {
   pushWorkshopCloudflareQueueMessage,
   resolveWorkshopCloudflareQueueId,

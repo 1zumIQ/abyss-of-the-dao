@@ -3,7 +3,7 @@ import type { Metadata } from 'next';
 
 import { messages } from '@/app/workshop/_lib/application-messages';
 
-import { WorkshopConsumerPreview } from '@/modules/registry/ui/client/WorkshopConsumerPreview';
+import { WorkshopConsumerPreview } from '@daoyuan/registry/ui/client/WorkshopConsumerPreview';
 import { readWorkshopRuntimeEnvironment } from '#workshop/provider/runtime-environment';
 
 export const revalidate = 31_536_000;

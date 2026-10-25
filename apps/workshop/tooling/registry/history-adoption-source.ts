@@ -22,7 +22,7 @@ import {
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
 } from '@daoyuan/domain/registry/snapshot';
 import { verifyOpeningDirectoryCanonicalBytes } from '@daoyuan/domain/registry/opening-directory';
-import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
+import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain';
 import {
   buildRegistryCurrentBlobPathname,
   readWorkshopBlobWithinLimit,
@@ -38,7 +38,7 @@ import {
   type HistoryAdoptionEnvironment,
   type HistoryAdoptionOperatorStage,
   type HistoryAdoptionSource,
-} from '@/modules/registry/server/history-adoption';
+} from '@daoyuan/registry/server/history-adoption';
 
 const pointerEtagSchema = publicationEtagSchema.max(512);
 const immutableCacheControl = 'public, max-age=31536000';

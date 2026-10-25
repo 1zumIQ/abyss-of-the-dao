@@ -10,7 +10,7 @@ import {
 import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration';
 import { z } from 'zod';
 
-import { registryTargetSearchQuerySchemaV1 } from '@/modules/registry/domain/contracts';
+import { registryTargetSearchQuerySchemaV1 } from '@daoyuan/registry/domain/contracts';
 
 import {
   abortableRead,

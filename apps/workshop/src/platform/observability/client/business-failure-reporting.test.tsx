@@ -23,11 +23,11 @@ vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 import { initializeWorkshopBrowserObservability } from './bootstrap';
 import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
-import { createWorkshopConsumerRegistrySession } from '@/modules/registry/client/consumer-session';
+import { createWorkshopConsumerRegistrySession } from '@daoyuan/registry/client/consumer-session';
 import {
   createWorkshopRegistrySnapshotClient,
   WORKSHOP_REGISTRY_BUILD_TRUST_ENVIRONMENT_VARIABLES,
-} from '@/modules/registry/client';
+} from '@daoyuan/registry/client';
 import { createWorkshopPrivateArtifactClient, WorkshopPrivateArtifactReadError } from '@/modules/local-preview/client/private-artifact-fetch';
 import { createWorkshopPreviewRegistryResourceBytesPort } from '@/modules/local-preview/client/session-runtime';
 import {

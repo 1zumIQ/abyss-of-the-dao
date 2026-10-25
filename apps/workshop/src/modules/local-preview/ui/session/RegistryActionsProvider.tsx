@@ -5,10 +5,10 @@ import { useMemo, type ReactNode } from 'react';
 import { availablePackageUpdateVersion } from '@daoyuan/previewer/view-model/package-update';
 import type {
   ConsumerRegistryActions,
-} from '@/modules/registry/ui/ConsumerRegistryActionSlots';
+} from '@daoyuan/registry/action-slots';
 import {
   ConsumerRegistryActionsContext,
-} from '@/modules/registry/ui/client/ConsumerRegistryActionsContext';
+} from '@daoyuan/registry/ui/client/ConsumerRegistryActionsContext';
 
 import { useWorkshopPreview } from './WorkshopPreviewProvider';
 import {

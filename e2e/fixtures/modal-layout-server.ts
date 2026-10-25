@@ -34,7 +34,7 @@ export async function startModalLayoutServer() {
   );
   const assets = new Map(client.outputFiles.map((file) => [`/${file.path.split('/').at(-1)}`, file.text]));
   assets.set('/modal-layout-client.css', `${styles.css}\n${await readFile(
-    `${root}apps/workshop/src/modules/registry/ui/workshop-modal.css`, 'utf8',
+    `${root}packages/registry/src/ui/workshop-modal.css`, 'utf8',
   )}`);
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://fixture.invalid');

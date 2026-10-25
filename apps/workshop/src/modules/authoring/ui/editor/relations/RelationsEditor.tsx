@@ -30,7 +30,7 @@ import type {
 } from '@/modules/authoring/domain';
 import {
   type RegistryTargetV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/registry/domain';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { SectionHead } from '@daoyuan/ui/section-head';
 

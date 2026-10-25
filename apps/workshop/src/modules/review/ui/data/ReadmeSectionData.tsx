@@ -3,7 +3,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/review/ui/data/messages';
 
 
-import { SafeReadme } from '@/modules/registry/ui/SafeReadme';
+import { SafeReadme } from '@daoyuan/registry/ui/SafeReadme';
 
 import {
   ShowcaseErrorNote,

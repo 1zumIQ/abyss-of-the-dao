@@ -100,20 +100,23 @@ vi.mock('@daoyuan/auth/consumer-subject/config', () => ({
     dependencies.parseConsumerSubjectRuntimeConfigSchema,
 }));
 
-vi.mock('@/modules/registry/server/artifact-download-metrics', () => ({
+vi.mock('@daoyuan/registry/server/artifact-download-metrics', () => ({
   probeUpstashArtifactRedisReadiness: dependencies.probeArtifactRedis,
   readArtifactRedisConfig: dependencies.readArtifactRedisConfig,
 }));
 
-vi.mock('@/modules/registry/server/artifact-download-runtime', () => ({
+vi.mock('@daoyuan/registry/server/artifact-download-runtime', () => ({
   createArtifactConsumerDpopVerifier:
     dependencies.createArtifactConsumerDpopVerifier,
   createArtifactDpopReplayPort: dependencies.createArtifactDpopReplayPort,
   createUpstashArtifactDpopReplayStore:
     dependencies.createUpstashArtifactDpopReplayStore,
+  readDrizzlePrivateArtifactFact: dependencies.privateFact,
+}));
+
+vi.mock('@/platform/registry/materialized-runtime', () => ({
   getWorkshopMaterializedRegistryRuntime:
     dependencies.getMaterializedRegistryRuntime,
-  readDrizzlePrivateArtifactFact: dependencies.privateFact,
 }));
 
 vi.mock('#workshop/provider/artifact-signer', () => ({

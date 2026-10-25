@@ -1,6 +1,6 @@
 'use client';
 import './review.css';
-import '@/modules/registry/ui/registry.css';
+import '@daoyuan/registry/ui/registry.css';
 
 import type { ReactNode } from 'react';
 

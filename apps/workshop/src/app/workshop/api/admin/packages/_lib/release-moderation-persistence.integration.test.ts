@@ -8,10 +8,10 @@ import {
 } from '@daoyuan/workshop-governance/moderation/domain';
 import type {
   RegistryAvailabilityGovernanceProducer,
-} from '@/modules/registry/server';
+} from '@daoyuan/registry/server';
 import {
   RegistryAvailabilityGovernanceError,
-} from '@/modules/registry/server';
+} from '@daoyuan/registry/server';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,

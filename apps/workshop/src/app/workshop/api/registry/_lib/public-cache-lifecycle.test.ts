@@ -21,10 +21,10 @@ import {
 } from '@daoyuan/domain/registry/release-document';
 import {
   registryMetadataQueueMessageCodec,
-} from '@/modules/registry/domain';
-import { createMaterializedRegistryPublicReader } from '@/modules/registry/server/materialized/public-reader';
-import type { MaterializedRegistrySnapshot } from '@/modules/registry/server/materialized/registry-reader';
-import { revalidateWorkshopConsumerCache } from '@/modules/registry/server/consumer-cache';
+} from '@daoyuan/registry/domain';
+import { createMaterializedRegistryPublicReader } from '@daoyuan/registry/server/materialized/public-reader';
+import type { MaterializedRegistrySnapshot } from '@daoyuan/registry/server/materialized/registry-reader';
+import { revalidateWorkshopConsumerCache } from '@/platform/registry/consumer-cache';
 import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import { routeWorkshopRegistryMetadataQueueBatch } from '@/platform/providers/cloudflare/registry-metadata-consumer';
 import { refreshWorkshopConsumerPages } from '@/platform/providers/cloudflare/maintenance-request';

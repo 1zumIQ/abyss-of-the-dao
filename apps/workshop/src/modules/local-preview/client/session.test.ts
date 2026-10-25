@@ -11,7 +11,7 @@ import {
 } from '@daoyuan/previewer/domain';
 import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
 import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
-import { WorkshopRegistrySnapshotUnavailableError } from '@/modules/registry/client';
+import { WorkshopRegistrySnapshotUnavailableError } from '@daoyuan/registry/client';
 import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewProjectionV1,

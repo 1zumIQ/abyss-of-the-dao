@@ -18,6 +18,7 @@
     "@daoyuan/content": "workspace:*",
     "@daoyuan/domain": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/registry": "workspace:*",
     "@daoyuan/sharing": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@daoyuan/verification": "workspace:*",

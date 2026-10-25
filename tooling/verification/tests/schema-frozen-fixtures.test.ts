@@ -169,15 +169,15 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/publication/src/domain/release.ts': 'package release v1-v3',
   'packages/publication/src/domain/shared.ts': 'publication failure v1',
   'packages/workflow-dispatch/src/contract.ts': 'workflow dispatch failure v1',
-  'apps/workshop/src/modules/registry/client/lkg-cache.ts': 'LKG pointer v1',
-  'apps/workshop/src/modules/registry/domain/contracts.ts':
+  'packages/registry/src/client/lkg-cache.ts': 'LKG pointer v1',
+  'packages/registry/src/domain/contracts.ts':
     'registry HTTP query and detail/entries v1 to v2 (zero preset count)',
-  'apps/workshop/src/modules/registry/domain/cursor.ts': 'list/targets cursor v1 (bound fingerprint)',
-  'apps/workshop/src/modules/registry/domain/download-rankings.ts': 'download rankings 4 codec v1',
-  'apps/workshop/src/modules/registry/domain/metadata-queue-message.ts': 'metadata queue v1',
-  'apps/workshop/src/modules/registry/domain/snapshot-publication.ts':
+  'packages/registry/src/domain/cursor.ts': 'list/targets cursor v1 (bound fingerprint)',
+  'packages/registry/src/domain/download-rankings.ts': 'download rankings 4 codec v1',
+  'packages/registry/src/domain/metadata-queue-message.ts': 'metadata queue v1',
+  'packages/registry/src/domain/snapshot-publication.ts':
     'publication source v1/v2→v3 (zero preset count)',
-  'apps/workshop/src/modules/registry/server/publication/persistence.ts': 'publication failure v1',
+  'packages/registry/src/server/publication/persistence.ts': 'publication failure v1',
   'apps/workshop/src/modules/review/domain/contracts.ts': 'review feedback/decision v1',
   'apps/workshop/src/modules/review/domain/transport.ts': 'review decision v1 to v2 English labels; detail v1/v2 to v3',
   'packages/validation/src/domain/contracts.ts':

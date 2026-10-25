@@ -37,7 +37,7 @@ import {
   type PublicReleaseRelationsV1,
   type RegistryTargetsQueryV1,
   type RegistryTargetsResponseDataV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/registry/domain';
 import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 import {
   encodeWorkshopBrowserJson,
@@ -45,7 +45,7 @@ import {
   type EncodedWorkshopBrowserJson,
 } from '@daoyuan/workshop-client/server/browser-json';
 
-import { publicRegistryReadHeaders } from '@/modules/registry/server/public-cache-policy';
+import { publicRegistryReadHeaders } from '@/platform/registry/public-cache-policy';
 
 import {
   projectWorkshopRegistryHttpError,

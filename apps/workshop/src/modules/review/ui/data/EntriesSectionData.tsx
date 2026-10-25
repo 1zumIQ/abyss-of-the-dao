@@ -3,8 +3,8 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/review/ui/data/messages';
 
 
-import { ConsumerReleaseEntryButton } from '@/modules/registry/ui/client/release/ConsumerReleaseEntryButton';
-import { ConsumerReleaseInventoryPager } from '@/modules/registry/ui/client/release/ConsumerReleaseInventoryPager';
+import { ConsumerReleaseEntryButton } from '@daoyuan/registry/ui/client/release/ConsumerReleaseEntryButton';
+import { ConsumerReleaseInventoryPager } from '@daoyuan/registry/ui/client/release/ConsumerReleaseInventoryPager';
 
 import type { ReviewEntrySummaryTransportV1 } from '@/modules/review/domain';
 import { Badge } from '@daoyuan/ui/badge';

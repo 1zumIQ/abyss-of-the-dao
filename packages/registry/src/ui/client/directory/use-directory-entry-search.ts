@@ -1,0 +1,90 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
+import { publicPackageMatchesQuery } from '@daoyuan/registry/domain/public-index-query';
+import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
+
+// Leave capacity for foreground content reads in the six-document session limit.
+const SEARCH_CONCURRENCY = 4;
+
+export function useDirectoryEntrySearch<Item extends PublicPackageListItemV1>(items: readonly Item[], text: string | null, includeEntries = true) {
+  const { releaseContent } = useWorkshopConsumerRegistry();
+  const query = text?.trim() ?? '';
+  const candidates = useMemo(() => includeEntries && query ? items.filter((item) => !publicPackageMatchesQuery(item, query)) : [], [includeEntries, items, query]);
+  const [state, setState] = useState<{
+    source: readonly Item[];
+    client: typeof releaseContent;
+    query: string;
+    checked: number;
+    matches: Set<string>;
+    failures: Set<number>;
+    retrying: boolean;
+  } | null>(null);
+  const [retryRequest, setRetryRequest] = useState<{
+    source: readonly Item[];
+    client: typeof releaseContent;
+    indexes: readonly number[];
+  } | null>(null);
+  const current = includeEntries && state?.source === candidates && state.query === query && state.client === releaseContent ? state : null;
+  const checked = current?.checked ?? 0;
+  const retrying = current?.retrying ?? false;
+  const loading = retrying || checked < candidates.length;
+
+  useEffect(() => {
+    if (!candidates.length) return;
+    const controller = new AbortController();
+    const isRetry = retryRequest?.source === candidates && retryRequest.client === releaseContent;
+    const indexes = isRetry ? retryRequest.indexes : candidates.map((_, index) => index);
+    let next = 0;
+    let completed = 0;
+
+    const read = async () => {
+      while (!controller.signal.aborted && next < indexes.length) {
+        const index = indexes[next++];
+        const item = candidates[index];
+        let matched = false;
+        let failed = false;
+        try {
+          matched = await releaseContent.matchesEntries(item.packageId, item.latestRelease.version, query, controller.signal);
+        } catch {
+          failed = true;
+        }
+        if (controller.signal.aborted) return;
+        completed++;
+        const finished = completed === indexes.length;
+        setState((previous) => {
+          const progress = previous?.source === candidates && previous.client === releaseContent && previous.query === query
+            ? previous
+            : { source: candidates, client: releaseContent, query, checked: 0, matches: new Set<string>(), failures: new Set<number>(), retrying: false };
+          const matches = new Set(progress.matches);
+          const failures = new Set(progress.failures);
+          if (failed) failures.add(index);
+          else {
+            failures.delete(index);
+            if (matched) matches.add(item.packageId);
+          }
+          return { ...progress, checked: progress.checked + (isRetry ? 0 : 1), matches, failures, retrying: isRetry && !finished };
+        });
+      }
+    };
+    for (let worker = 0; worker < Math.min(SEARCH_CONCURRENCY, indexes.length); worker++) void read();
+    return () => controller.abort();
+  }, [candidates, items, query, releaseContent, retryRequest]);
+
+  return {
+    items: query ? items.filter((item) => publicPackageMatchesQuery(item, query) || current?.matches.has(item.packageId)) : items,
+    loading,
+    retrying,
+    checked,
+    total: candidates.length,
+    failed: current?.failures.size ?? 0,
+    remaining: candidates.length - checked,
+    retry: () => {
+      if (current && !loading && current.failures.size) {
+        setState({ ...current, retrying: true });
+        setRetryRequest({ source: candidates, client: releaseContent, indexes: [...current.failures] });
+      }
+    },
+  };
+}

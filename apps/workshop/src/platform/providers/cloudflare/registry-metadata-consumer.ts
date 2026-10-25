@@ -4,14 +4,14 @@ import {
   registryMetadataQueueMessageCodec,
   type RegistryMetadataQueueMessageDataV1,
   type RegistryMetadataQueueMessageV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/registry/domain';
 import type {
   WorkshopRegistryMaintenanceService,
-} from '@/modules/registry/server/publication/maintenance';
+} from '@daoyuan/registry/server/publication/maintenance';
 import type {
   RegistryMetadataQueueDrainResult,
   WorkshopRegistryMetadataQueueDrainer,
-} from '@/modules/registry/server/publication/metadata-queue';
+} from '@daoyuan/registry/server/publication/metadata-queue';
 import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';

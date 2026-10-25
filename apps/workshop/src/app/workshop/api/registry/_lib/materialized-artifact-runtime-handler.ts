@@ -1,11 +1,10 @@
 import 'server-only';
 
-import { createArtifactConsumerRuntime } from '@/modules/registry/server/artifact-consumer-runtime';
+import { createArtifactConsumerRuntime } from '@daoyuan/registry/server/artifact-consumer-runtime';
 
 import {
   createArtifactDownloadService,
   createMaterializedArtifactAdmissionLoader,
-  getWorkshopMaterializedRegistryRuntime,
   readDrizzlePrivateArtifactFact,
   type ArtifactConsumerAuthenticator,
   type ArtifactConsumerLimiter,
@@ -13,7 +12,8 @@ import {
   type MaterializedRegistryReader,
   type PrivateArtifactFactV1,
   type PrivateArtifactSigner,
-} from '@/modules/registry/server/artifact-download-runtime';
+} from '@daoyuan/registry/server/artifact-download-runtime';
+import { getWorkshopMaterializedRegistryRuntime } from '@/platform/registry/materialized-runtime';
 import {
   createWorkshopPrivateArtifactSigner,
 } from '#workshop/provider/artifact-signer';

@@ -13,13 +13,13 @@ import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
 import {
   useWorkshopPreviewPackage,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
-import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain/public-index-query';
+import type { ConsumerDirectoryItemV1 } from '@daoyuan/registry/domain/public-index-query';
 import type {
   ConsumerRegistryStatusProps,
-} from '@/modules/registry/ui/ConsumerRegistryActionSlots';
+} from '@daoyuan/registry/action-slots';
 import {
   presentWorkshopRegistryFailureCategory,
-} from '@/modules/registry/ui/client/registry-failure-presentation';
+} from '@daoyuan/registry/ui/client/registry-failure-presentation';
 import { useToast } from '@daoyuan/ui/toast';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Notice } from '@daoyuan/ui/notice';

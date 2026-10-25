@@ -11,7 +11,7 @@ import {
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain';
+import type { ConsumerDirectoryItemV1 } from '@daoyuan/registry/domain';
 
 import type {
   WorkshopPreviewPackageSelection,

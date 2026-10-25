@@ -9,7 +9,7 @@ import {
 import {
   ARTIFACT_DOWNLOAD_CAPABILITY_TTL_MS,
   type PrivateArtifactSigner,
-} from '@/modules/registry/server/private-artifact-signer-port';
+} from '@daoyuan/registry/server/private-artifact-signer-port';
 import {
   createWorkshopR2Presigner,
 } from '@daoyuan/blob/workshop/server/r2-presigner';

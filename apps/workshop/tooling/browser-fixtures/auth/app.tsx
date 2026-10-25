@@ -1,8 +1,8 @@
 import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
 import { WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
-import { WorkshopConsumerPreview } from '@/modules/registry/ui/client/WorkshopConsumerPreview';
-import { workshopModalTestIds } from '../../testing/workshop-modal-asset-fixture';
+import { WorkshopConsumerPreview } from '@daoyuan/registry/ui/client/WorkshopConsumerPreview';
+import { workshopModalTestIds } from '@daoyuan/registry/testing/modal-asset-fixture';
 import { WorkshopAccountSettingsDialog } from '@daoyuan/workshop-client/shell/WorkshopAccountSettingsDialog';
 import { LoginAction } from '@daoyuan/workshop-client/shell/LoginAction';
 import {

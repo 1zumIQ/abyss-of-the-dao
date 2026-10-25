@@ -1,4 +1,4 @@
-import { readWorkshopEntryPreviewHttp } from '@/modules/registry/server/entry-preview-http';
+import { readWorkshopEntryPreviewHttp } from '@/platform/registry/entry-preview-http';
 
 export const runtime = 'nodejs';
 export const dynamic = 'auto';

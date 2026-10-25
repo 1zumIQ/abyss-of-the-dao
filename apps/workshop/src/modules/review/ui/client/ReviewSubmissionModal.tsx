@@ -21,25 +21,25 @@ import {
   type RegexEntryV1,
   type WorldbookEntityV1,
 } from '@daoyuan/domain/mod-content';
-import { OPENING_MODE_LABELS } from '@/modules/content/domain/opening-preset-fields';
+import { OPENING_MODE_LABELS } from '@daoyuan/registry/domain/opening-preset-fields';
 import type {
   ReviewSubmissionEntryRawTransportV1,
   ReviewSubmissionSectionTransportV2,
 } from '@/modules/review/domain';
-import { OpeningPresetDetails } from '@/modules/registry/ui/OpeningPresetValues';
-import { SafeMarkdown } from '@/modules/registry/ui/SafeMarkdown';
-import { ConsumerReleaseTextFragment } from '@/modules/registry/ui/client/release/ConsumerReleaseTextFragment';
+import { OpeningPresetDetails } from '@daoyuan/registry/ui/OpeningPresetValues';
+import { SafeMarkdown } from '@daoyuan/registry/ui/SafeMarkdown';
+import { ConsumerReleaseTextFragment } from '@daoyuan/registry/ui/client/release/ConsumerReleaseTextFragment';
 import {
   renderWorkshopModalImage,
   renderWorkshopModalPreviewImage,
-} from '@/modules/registry/ui/client/workshop-modal-images';
+} from '@daoyuan/registry/ui/client/workshop-modal-images';
 import { Badge } from '@daoyuan/ui/badge';
 import { EntryView } from '@/modules/review/ui/display/EntryView';
 import {
   RefreshActionButton,
 } from '@daoyuan/ui/refresh-action-button';
 
-import '@/modules/registry/ui/workshop-modal.css';
+import '@daoyuan/registry/ui/workshop-modal.css';
 
 type OpeningPresetSection = Extract<
   ReviewSubmissionSectionTransportV2,

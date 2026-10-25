@@ -20,8 +20,8 @@ import EmbedNotFound from '@/app/workshop/[locale]/(embed)/embed/packages/[packa
 import WorkshopNotFound from '@/app/workshop/_components/WorkshopNotFound';
 /* oxlint-enable daoyuan-boundaries/path-imports */
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
-import { ConsumerMissingContent } from '@/modules/registry/ui/client/ConsumerMissingContent';
-import type { WorkshopRegistrySnapshotFailureReason } from '@/modules/registry/client';
+import { ConsumerMissingContent } from '@daoyuan/registry/ui/client/ConsumerMissingContent';
+import type { WorkshopRegistrySnapshotFailureReason } from '@daoyuan/registry/client';
 import { ReviewDataFailure } from '@/modules/review/ui/client/review-data-failure';
 import { ReviewInlineDataState } from '@/modules/review/ui/client/inline-data-state';
 import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';

@@ -40,11 +40,11 @@ import {
   privateStoreIdentityForEnvironment,
   type PublicationObjectDescriptor,
 } from '@daoyuan/publication/domain';
-import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
+import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain';
 import {
   createDrizzleRegistryPublicationPersistence,
   registryPublicationFailureCodec,
-} from '@/modules/registry/server';
+} from '@daoyuan/registry/server';
 import {
   trustedCatalogSnapshotDataSchemaV1,
 } from '@daoyuan/domain/resolution';

@@ -29,7 +29,7 @@ import {
 } from '@/platform/providers/cloudflare/registry-metadata-consumer';
 import {
   publishWorkshopRegistryMetadataQueueMessage,
-} from '@/modules/registry/server/metadata-queue-publisher';
+} from '@/platform/registry/metadata-queue-publisher';
 import {
   getWorkshopPublicationRegistryRuntime,
 } from '@/platform/publication/registry-publication-runtime';

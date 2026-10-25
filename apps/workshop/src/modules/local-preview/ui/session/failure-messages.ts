@@ -14,8 +14,8 @@ import type {
 import type { WorkshopTavernApplyPlanFailureReasonV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import type { LocalPreviewProfileViolationV1 } from '@daoyuan/previewer/view-model';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
-import type { WorkshopRegistrySnapshotFailureReason } from '@/modules/registry/client';
-import { presentWorkshopRegistryFailure } from '@/modules/registry/ui/client/registry-failure-presentation';
+import type { WorkshopRegistrySnapshotFailureReason } from '@daoyuan/registry/client';
+import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
 
 const workshopPreviewFailureMessages = defineMessages({
   en: {
