@@ -50,6 +50,12 @@ export const normalizedTextSchema = wellFormedUnicodeTextSchema
     message: 'Text must use LF line endings',
   });
 
+/** Canonical identity of one Workflow instance run, as its provider reports it. */
+export const workflowRunIdSchema = normalizedTextSchema
+  .min(1)
+  .max(512)
+  .refine((value) => value === value.trim(), 'Workflow run ID must be canonical');
+
 /**
  * Orders text by unsigned UTF-16 code units (JavaScript `<`). This differs
  * from UTF-8 byte order when a supplementary-plane character meets U+E000–U+FFFF.

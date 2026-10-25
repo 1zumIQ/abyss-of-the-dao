@@ -6,6 +6,7 @@ import {
 import { z } from 'zod';
 
 import { WORKSHOP_RELEASE_MAX_IMAGE_COUNT } from '@daoyuan/domain/assets';
+import { workflowRunIdSchema } from '@daoyuan/schema/text';
 import {
   dlcPackageSchemaV1,
   modPackageSchemaV1,
@@ -62,10 +63,7 @@ const PUBLICATION_PRIVATE_STORE_BY_ENVIRONMENT = Object.freeze({
 
 export const publicationStoreSchema = z.enum(['public', 'private']);
 
-export const publicationWorkflowRunIdSchema = normalizedTextSchema
-  .min(1)
-  .max(512)
-  .refine((value) => value === value.trim(), 'Workflow run ID must be canonical');
+export const publicationWorkflowRunIdSchema = workflowRunIdSchema;
 
 export const publicationEtagSchema = z.string()
   .min(1)

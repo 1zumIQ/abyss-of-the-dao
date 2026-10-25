@@ -42,6 +42,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/database` | Workshop PostgreSQL schema, migration history, executor/transaction mechanisms, cleanup outbox, lineage tooling and the PGlite test harness; Workshop binds the connection and operator commands |
 | `packages/workshop-client` | Workshop scoped data plane, browser JSON contract, auth/embed coordination and shell views receiving App navigation, search and notification slots |
 | `packages/workshop-governance` | Workshop identity/RBAC, access policy and gate views, moderation and administration; Workshop composes Registry, Assets and Publication operations |
+| `packages/validation`, `packages/workflow-dispatch` | Workshop validation snapshot admission, execution, recovery and trusted catalog acquisition, and the shared Workflow start lease shared with Publication |
 | `packages/assets`, `packages/blob` | Workshop upload/attachment/normalization/maintenance operations, and the object-storage layout, ports and R2 configuration; Workshop binds the R2 buckets |
 | `tooling/*` | Non-deployed verification, local development and operator tools |
 

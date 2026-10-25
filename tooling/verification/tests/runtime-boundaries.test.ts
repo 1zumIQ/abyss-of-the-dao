@@ -85,9 +85,9 @@ const publicationExecutionFiles = [
 
 const validationExecutionFiles = [
   'packages/rules/src/submission/index.ts',
-  'apps/workshop/src/modules/validation/server/execution-runtime.ts',
+  'packages/validation/src/server/execution-runtime.ts',
   'packages/rules/src/submission/rules/',
-  'apps/workshop/src/modules/validation/server/runner.ts',
+  'packages/validation/src/server/runner.ts',
 ] as const;
 
 const oldAuthoringAggregateFiles = [
@@ -192,9 +192,9 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'packages/previewer/src/worker/',
       ...publicationExecutionFiles,
       ...validationExecutionFiles,
-      'apps/workshop/src/modules/validation/server/drizzle-persistence.ts',
-      'apps/workshop/src/modules/validation/server/request-service.ts',
-      'apps/workshop/src/modules/validation/server/runtime.ts',
+      'packages/validation/src/server/drizzle-persistence.ts',
+      'packages/validation/src/server/request-service.ts',
+      'apps/workshop/src/platform/validation/request-runtime.ts',
       'apps/workshop/src/modules/validation/workflow/',
     ],
     forbiddenImports: ['@daoyuan/previewer/resolver-wasm'],
@@ -208,7 +208,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
     ],
     forbiddenFiles: [
       'packages/rules/src/submission/index.ts',
-      'apps/workshop/src/modules/validation/server/execution-runtime.ts',
+      'packages/validation/src/server/execution-runtime.ts',
       'packages/rules/src/submission/rules/',
       'apps/workshop/src/modules/validation/workflow/',
     ],
@@ -330,7 +330,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/review/server/drizzle-decision-persistence.ts',
       'apps/workshop/src/modules/review/server/publication-request-',
       ...validationExecutionFiles,
-      'apps/workshop/src/modules/validation/server/drizzle-persistence.ts',
+      'packages/validation/src/server/drizzle-persistence.ts',
       'apps/workshop/src/modules/validation/workflow/',
       'packages/blob/src/workshop/bounded-read.ts',
       'apps/workshop/src/platform/blob/server/',
@@ -458,7 +458,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/publication/',
       'apps/workshop/src/modules/registry/server/publication/',
       'apps/workshop/src/modules/review/',
-      'apps/workshop/src/modules/validation/',
+      'packages/validation/src/',
       'apps/workshop/src/platform/providers/cloudflare/r2-blob-adapter.ts',
       'apps/workshop/src/platform/database/',
       'packages/database/',

@@ -11,7 +11,7 @@ import {
   completeCleanupItemRowsRead,
   inRowCountedTransaction,
   type ReturnedRowsEntry,
-} from '#test/query-log';
+} from '@daoyuan/database/testing/workshop/query-log';
 
 import {
   PUBLICATION_CLEANUP_INCOMPLETE_FAILURE,

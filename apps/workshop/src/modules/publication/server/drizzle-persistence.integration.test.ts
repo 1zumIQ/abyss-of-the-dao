@@ -62,7 +62,7 @@ import {
 } from '@daoyuan/domain/submission/content';
 import {
   validationExecutionReportCodec,
-} from '@/modules/validation/domain';
+} from '@daoyuan/validation/domain';
 import {
   validationSnapshotCodec,
   validationSnapshotDataSchemaV2,
@@ -88,14 +88,10 @@ import {
   inRowCountedTransaction,
   type QueryLogEntry,
   type ReturnedRowsEntry,
-} from '#test/query-log';
+} from '@daoyuan/database/testing/workshop/query-log';
 import { deleteWorkshopUnpublishedPackage } from '@/modules/authoring/server/package-mutations';
-import {
-  createWorkshopWorkflowDispatchService,
-  createDrizzleWorkshopWorkflowDispatchPersistence,
-  type WorkshopWorkflowDispatchService,
-  type WorkshopWorkflowDispatchWork,
-} from '@/platform/workflow-dispatch';
+import { createWorkshopWorkflowDispatchService, type WorkshopWorkflowDispatchService, type WorkshopWorkflowDispatchWork } from '@daoyuan/workflow-dispatch/server';
+import { createDrizzleWorkshopWorkflowDispatchPersistence } from '@/platform/workflow-dispatch/persistence';
 
 import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
 import { createDrizzleWorkshopPublicationCleanupPersistence } from './drizzle-cleanup-persistence';
@@ -2826,7 +2822,7 @@ describe('Drizzle Workshop publication runtime', () => {
       (transaction) => dispatch.claimPublication(transaction, ids.publication),
     );
     if (!claim) throw new TypeError('Expected publication dispatch claim');
-    await expect(inTransaction((transaction) => dispatch.acknowledge(
+    await expect(inTransaction((transaction) => dispatch.acknowledgePublication(
       transaction,
       claim,
       'publication-integration-acknowledged-run',
@@ -2955,12 +2951,12 @@ describe('Drizzle Workshop publication runtime', () => {
       rows: [{ dispatch_attempt_count: 2 }],
     });
 
-    await expect(inTransaction((transaction) => dispatch.acknowledge(
+    await expect(inTransaction((transaction) => dispatch.acknowledgePublication(
       transaction,
       takeover,
       'publication-provider-run-winner',
     ))).resolves.toEqual({ status: 'acknowledged' });
-    await expect(inTransaction((transaction) => dispatch.acknowledge(
+    await expect(inTransaction((transaction) => dispatch.acknowledgePublication(
       transaction,
       firstClaim,
       'publication-provider-run-stale',

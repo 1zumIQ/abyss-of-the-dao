@@ -17,13 +17,21 @@ export default {
   },
   testSupportEntries: [
     {
+      id: 'database.test.workshop-query-log',
+      entryFile: 'packages/database/testing/workshop/query-log.ts',
+      importPath: '@daoyuan/database/testing/workshop/query-log',
+    },
+    {
       id: 'database.test.workshop-pglite',
       entryFile: 'packages/database/testing/workshop/pglite.ts',
       importPath: '@daoyuan/database/testing/workshop/pglite',
     },
   ],
   allowedEdges: {
-    'database.workshop.contract': ['database.workshop.schema'],
+    'database.workshop.contract': [
+      'database.workshop.schema',
+      'schema.workshop-runtime-environment',
+    ],
     'database.workshop.server': ['database.workshop.contract', 'monitoring.failure-phase'],
     'database.tooling.workshop': ['database.workshop.contract', 'database.workshop.schema'],
     'database.workshop.cleanup-outbox': [

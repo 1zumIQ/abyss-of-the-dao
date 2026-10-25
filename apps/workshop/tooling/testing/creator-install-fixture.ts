@@ -16,7 +16,7 @@ import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/doma
 import { identifyReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { identifyRegistryIndex, registryIndexWireSchemaV3, verifyRegistryIndexCanonicalBytes } from '@daoyuan/domain/registry/snapshot';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@/modules/registry/server/publication/signer';
-import { createPublishedWorkshopTrustedCatalogLoader } from '@/modules/resolution/server';
+import { createPublishedWorkshopTrustedCatalogLoader } from '@daoyuan/validation/resolution/server';
 import { submissionContentCodec } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild, dymodTestPackageRecordId, dymodTestPublicKeyValue, dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';

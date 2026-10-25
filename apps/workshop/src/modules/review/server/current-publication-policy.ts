@@ -9,7 +9,7 @@ import type { SubmissionContentDataV1 } from '@daoyuan/domain/submission/content
 
 import type {
   FrozenWorkshopValidationCatalog,
-} from '@/modules/validation/server';
+} from '@daoyuan/validation/server';
 
 export function resolveSubmissionPublicationCandidate(
   content: SubmissionContentDataV1,

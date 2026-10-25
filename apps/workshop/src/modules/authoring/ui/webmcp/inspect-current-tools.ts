@@ -8,7 +8,7 @@ import {
   type WorkshopAuthoringEditorReadModelV1,
 } from '@/modules/authoring/domain/editor-read-model';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
-import { validationRunIdSchema } from '@/modules/validation/domain';
+import { validationRunIdSchema } from '@daoyuan/validation/domain';
 
 import {
   DraftMutationObservationError,

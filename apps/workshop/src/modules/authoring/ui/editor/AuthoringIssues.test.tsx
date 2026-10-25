@@ -27,7 +27,7 @@ import {
 } from '@daoyuan/workshop-client/data';
 import type {
   WorkshopAuthorValidationRunTransportV1,
-} from '@/modules/validation/domain';
+} from '@daoyuan/validation/domain';
 
 import {
   AuthoringIssuesProvider,

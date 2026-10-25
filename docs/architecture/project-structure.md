@@ -32,8 +32,8 @@ packages/    applause, assets, auth, blob, card-data, character-creator,
              cloudflare-waf, config, content, data, database, domain, editor, i18n,
              ip-badge, monitoring, notifications, previewer, publication, publishing,
              redis, rule-engine, rules, schema, search, sharing, tavern-runtime,
-             terms-widget, ui, webmcp, workshop-client, workshop-governance,
-             workshop-observability
+             terms-widget, ui, validation, webmcp, workflow-dispatch,
+             workshop-client, workshop-governance, workshop-observability
 tooling/     cli, dev, response-store, verification; codex contains non-workspace worktree setup scripts (Codex and Claude)
 e2e/         non-deployed browser acceptance, android, auth, cross-zone, fixtures
 artifacts/   ignored local build artifacts
@@ -180,7 +180,19 @@ The current capability extraction is partial:
   Workshop keeps the R2 binding adapters, which use the Workers runtime types,
   with its Cloudflare providers. Integration suites that create drafts through
   Authoring run in the App until Editor is a package.
-- Registry, Review and Validation are complete
+- Validation is complete. `@daoyuan/validation` owns the run contracts and author
+  transport (`/domain`), snapshot admission, execution, recovery, run reads and
+  submission projection with their repositories (`/server/*`), trusted package
+  catalog acquisition (`/resolution/server`), the Workflow step operations
+  (`/workflow/*`) and its half of Workflow dispatch persistence. It reads Draft
+  content through an injected reader and names its catalog cache slot through the
+  database provider. `@daoyuan/workflow-dispatch` owns the shared start lease
+  mechanism: the dispatch failure contract, provider port and the claim, start
+  budget, acknowledgement and failure service, with Validation and Publication
+  implementing their persistence halves. Workshop binds them in `platform/validation`
+  and `platform/workflow-dispatch`. Integration suites that need Authoring or
+  Review run in the App until those capabilities are packages.
+- Registry and Review are complete
   target capabilities, not created workspaces. Existing `modules/*` directories are
   unfinished migrations. No App-local exception is inferred from their presence.
 

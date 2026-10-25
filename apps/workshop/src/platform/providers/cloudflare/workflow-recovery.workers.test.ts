@@ -16,7 +16,7 @@ vi.mock('@/modules/publication/server/expired-workflow-recovery', () => ({
     claimExpired: mocks.claimPublication,
   }),
 }));
-vi.mock('@/modules/validation/server/recovery', () => ({
+vi.mock('@daoyuan/validation/server/recovery', () => ({
   createWorkshopValidationRecoveryService: () => ({
     listExpiredValidationWorkflowRuns: mocks.validationRuns,
     claimExpiredValidationWorkflowRun: mocks.claimValidation,

@@ -22,10 +22,10 @@ import {
 } from '@daoyuan/domain/resolution';
 import {
   createDrizzleWorkshopTrustedPackageCatalogReadPort,
-} from '@/modules/resolution/server/drizzle-trusted-package-catalog';
+} from '@daoyuan/validation/resolution/server/drizzle-trusted-package-catalog';
 import {
   createPublishedWorkshopTrustedCatalogLoader,
-} from '@/modules/resolution/server/published-catalog';
+} from '@daoyuan/validation/resolution/server/published-catalog';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {

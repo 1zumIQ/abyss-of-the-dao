@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { WorkshopValidationError } from '@/modules/validation/domain';
-import { WorkshopValidationAdmissionError } from '@/modules/validation/server/admission-error';
+import { WorkshopValidationError } from '@daoyuan/validation/domain';
+import { WorkshopValidationAdmissionError } from '@daoyuan/validation/server/admission-error';
 import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';

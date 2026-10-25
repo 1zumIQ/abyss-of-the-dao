@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { resolveWorkshopDeploymentEnvironment } from '@daoyuan/schema/workshop-runtime-environment';
 
 import type * as schema from '@daoyuan/database/workshop/schema';
 
@@ -59,4 +60,18 @@ export function isAuthenticWorkshopDatabaseConfigurationError(
   return typeof error === 'object'
     && error !== null
     && workshopDatabaseConfigurationErrorIdentities.has(error);
+}
+
+/**
+ * The data-isolation environment of the configured database. An invalid
+ * deployment environment fails closed as a database configuration error.
+ */
+export function resolveWorkshopDatabaseEnvironment(
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): WorkshopDatabaseEnvironment {
+  try {
+    return resolveWorkshopDeploymentEnvironment(environment);
+  } catch {
+    throw new WorkshopDatabaseConfigurationError('preview', 'WORKSHOP_DATABASE');
+  }
 }

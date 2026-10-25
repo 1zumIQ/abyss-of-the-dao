@@ -9,11 +9,8 @@ import {
 import {
   validationExecutionWorkflowInputCodec,
   validationRunIdSchema,
-} from '@/modules/validation/domain';
-import type {
-  WorkshopWorkflowDispatchProvider,
-  WorkshopWorkflowDispatchWork,
-} from '@/platform/workflow-dispatch';
+} from '@daoyuan/validation/domain';
+import type { WorkshopWorkflowDispatchProvider, WorkshopWorkflowDispatchWork } from '@daoyuan/workflow-dispatch/server';
 
 import {
   cloudflareValidationWorkflowInstanceId,

@@ -16,6 +16,8 @@ export const moduleBoundaryProductionSourceRoots = [
   'packages/workshop-governance/src',
   'packages/blob/src',
   'packages/assets/src',
+  'packages/validation/src',
+  'packages/workflow-dispatch/src',
   'apps/wiki/src',
   'apps/workshop/src',
   'apps/scripts/src',
