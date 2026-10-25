@@ -27,10 +27,8 @@ import {
   feedDiscoveryQueryCodec,
   hasVisibleNotificationReference,
   inboxListViewCodec,
-  inboxUnreadStateCodec,
   participatedPollsCodec,
   unreadCountCodec,
-  unreadCountQueryCodec,
   type NotificationBindings,
 } from '@/modules/notifications/server/contracts';
 import { hasNotificationOrigin, readNotificationSession } from '@/modules/notifications/server/security';
@@ -168,14 +166,10 @@ export async function getNotificationUnreadCount(request: Request): Promise<Resp
       workload.transientRetries = (workload.transientRetries ?? 0) + 1;
       logNotificationFailure({ surface: 'api', operation: 'unread_count', recovered: true, accountKey }, error);
     };
-    const personal = inboxUnreadStateCodec.decode(
-      await retryTransientRead(() => bindings.inbox(accountKey).unreadState(now), retried),
-    ).data;
-    workload.readCount = personal.reads.length;
-    const globalCount = await retryTransientRead(() => bindings.SharedFeedActor.getByName(NOTIFICATION_SHARED_FEED_NAME).unreadCount(
-      unreadCountQueryCodec.encode({ now, reads: personal.reads }),
-    ), retried);
-    const unreadCount = personal.unreadCount + unreadCountCodec.decode(globalCount).data;
+    const targets = await retryTransientRead(() => bindings.SharedFeedActor.getByName(NOTIFICATION_SHARED_FEED_NAME).unreadTargets(now), retried);
+    // The Inbox owns validation and counting; forwarding needs no decode/re-encode.
+    const count = await retryTransientRead(() => bindings.inbox(accountKey).countUnread(targets), retried);
+    const unreadCount = unreadCountCodec.decode(count).data;
     return Response.json(notificationUnreadCountCodec.encode({ unreadCount }), { headers: privateHeaders });
   });
 }

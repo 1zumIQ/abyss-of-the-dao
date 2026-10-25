@@ -21,6 +21,7 @@ import {
   referenceLookupCodec,
   unreadCountCodec,
   unreadCountQueryCodec,
+  unreadTargetsCodec,
   type NotificationDiscoveryMetadata,
   type NotificationLastReadStage,
 } from '@/modules/notifications/server/contracts';
@@ -160,8 +161,23 @@ export class SharedFeedActor extends NotificationSocketActor {
     return discoveryPageCodec.encode({ items: referencePage(this.ctx.storage, { ...feedDiscoveryQueryCodec.decode(input).data, scope: 'global' }) });
   }
 
+  /** Retains the shipped read-snapshot query for callers from earlier Wiki deployments. */
   async unreadCount(input: unknown) {
     return unreadCountCodec.encode(countUnread(this.ctx.storage, unreadCountQueryCodec.decode(input).data, true));
+  }
+
+  async unreadTargets(now: number) {
+    notificationTimestampSchema.parse(now);
+    const rows = this.ctx.storage.sql.exec<{ id: string; closes_at: number | null }>(
+      "SELECT id, closes_at FROM notification_references WHERE audience = 'global'",
+    );
+    return unreadTargetsCodec.encode({
+      now,
+      notifications: Array.from(rows, (row) => ({
+        notificationId: row.id,
+        stage: getNotificationStage({ closesAt: row.closes_at }, now),
+      })),
+    });
   }
 
   async contains(input: unknown) {
@@ -223,7 +239,7 @@ export class InboxActor extends NotificationSocketActor {
     return referenceExistsCodec.encode(containsReference(this.ctx.storage, referenceLookupCodec.decode(input).data.id, false));
   }
 
-  /** Returns the account snapshot the shared feed count needs, plus this inbox's own unread count. */
+  /** Retains the shipped snapshot RPC for callers from earlier Wiki deployments. */
   async unreadState(now: number) {
     notificationTimestampSchema.parse(now);
     const reads = readRecords(this.ctx.storage);
@@ -231,6 +247,22 @@ export class InboxActor extends NotificationSocketActor {
       reads,
       unreadCount: countUnread(this.ctx.storage, { now, reads }, false),
     });
+  }
+
+  async countUnread(input: unknown) {
+    const { now, notifications } = unreadTargetsCodec.decode(input).data;
+    const rows = this.ctx.storage.sql.exec<{ count: number }>(`SELECT COUNT(*) AS count
+      FROM (
+        SELECT id AS notification_id,
+          CASE WHEN closes_at <= ? THEN 2 ELSE 1 END AS stage
+        FROM notification_references
+        UNION ALL
+        SELECT json_extract(value, '$.notificationId'), json_extract(value, '$.stage')
+        FROM json_each(?)
+      ) AS target
+      LEFT JOIN notification_reads AS read ON read.notification_id = target.notification_id
+      WHERE COALESCE(read.stage, 0) < target.stage`, now, JSON.stringify(notifications)).toArray();
+    return unreadCountCodec.encode(rows[0]!.count);
   }
 
   async readStage(notificationId: string) {
