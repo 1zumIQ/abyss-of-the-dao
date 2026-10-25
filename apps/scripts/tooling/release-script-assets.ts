@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 import { parseCliOptions } from '@daoyuan/cli/parse';
-import { readSentryUploadConfiguration, SENTRY_SOURCE_MAPS_ENV, uploadSentrySourceMaps } from '@daoyuan/cli/sentry';
+import { readSentryUploadConfiguration, recordSentryRelease, SENTRY_SOURCE_MAPS_ENV, uploadSentrySourceMaps } from '@daoyuan/cli/sentry';
 import { parseSentryDsn } from '@daoyuan/monitoring/sentry';
 import pc from 'picocolors';
 import {
@@ -147,7 +147,7 @@ async function main(): Promise<void> {
   await releaseScriptAssets();
 }
 
-type ReleaseStep = 'build:data' | 'build:script' | 'sentry:source-maps' | 'publish:script';
+type ReleaseStep = 'build:data' | 'build:script' | 'sentry:source-maps' | 'publish:script' | 'sentry:release';
 
 /** Remote state an operator must assume when the release stops at each step. */
 const RELEASE_STEP_STATE: Readonly<Record<ReleaseStep, string>> = {
@@ -155,6 +155,7 @@ const RELEASE_STEP_STATE: Readonly<Record<ReleaseStep, string>> = {
   'build:script': 'No remote change.',
   'sentry:source-maps': 'Sentry may hold some source maps for this release; the CDN is unchanged.',
   'publish:script': 'The publish:script cause states which CDN objects were confirmed.',
+  'sentry:release': 'The CDN release was published and verified; Sentry release tracking failed. Reconcile this release without republishing.',
 };
 
 export async function releaseScriptAssets({
@@ -168,9 +169,11 @@ export async function releaseScriptAssets({
   log = console.log,
 }: ReleaseScriptAssetsOptions = {}): Promise<void> {
   const args = parseArgs(argv);
+  let sourceDirty: boolean | undefined;
   if (args.channel === 'prod' && !args.allowDirty) {
     const gitStatus = await getGitStatus();
-    if (gitStatus.trim()) {
+    sourceDirty = gitStatus.trim() !== '';
+    if (sourceDirty) {
       throw new Error(
         'Production script release requires a clean Git worktree before building. Use --allow-dirty to bypass.',
       );
@@ -192,6 +195,7 @@ export async function releaseScriptAssets({
   const sentryUpload = sentryDsn === undefined ? undefined : await readSentryUploadConfiguration(
     root, args.channel === 'prod' ? 'production' : 'preview',
   );
+  if (sentryUpload !== undefined) sourceDirty ??= (await getGitStatus()).trim() !== '';
   const releaseId = createReleaseId(now(), gitSha);
   log(formatReleaseIntro({ channel: args.channel, releaseId }));
   log(formatReleaseTrustRoot(publicKeyRegistry.source));
@@ -243,6 +247,13 @@ export async function releaseScriptAssets({
     }
     step = 'publish:script';
     await runPnpmStep(runPnpm, publishArgs);
+    completed.push(step);
+    if (sentryUpload !== undefined) {
+      step = 'sentry:release';
+      await recordSentryRelease(sentryUpload, releaseId, args.channel === 'prod' ? 'production' : 'preview', {
+        commit: sourceDirty ? null : gitSha,
+      });
+    }
   } catch (error) {
     throw new Error(
       `Script ${args.channel} release ${releaseId} failed at ${step}. `

@@ -1297,6 +1297,7 @@ const workshopEntries = deriveAppEntries([
       'apps/workshop/src/platform/database/server/client.ts',
       'apps/workshop/src/platform/database/server/postgres-errors.ts',
       'apps/workshop/src/platform/database/server/runtime-config.ts',
+      'apps/workshop/src/platform/database/server/transaction.ts',
     ],
   },
   { id: 'workshop.runtime-environment', entryFile: 'apps/workshop/src/platform/runtime-environment/index.ts', runtimeKind: 'server' },

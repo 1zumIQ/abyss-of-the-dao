@@ -7,6 +7,7 @@ import {
   type WorkshopDatabaseExecutor,
   type WorkshopDatabaseTransaction,
 } from '@/platform/database/server/client';
+import { runWorkshopTransaction } from '@/platform/database/server/transaction';
 import {
   WORKSHOP_PUBLICATION_MAX_RECOVERY_RESTARTS,
   workshopPublicationAttempts,
@@ -191,12 +192,16 @@ export function createWorkshopPublicationRecoveryService(
 ) {
   const databaseEnvironment = { DAOYUAN_ENVIRONMENT: environment };
   return Object.freeze({
-    readExpiredHead: () => execute((database) => database.transaction(
+    readExpiredHead: () => execute((database) => runWorkshopTransaction(
+      database,
+      'publication_recovery_read',
       (transaction) => readExpiredPublicationWorkflowHead(transaction, environment),
       { isolationLevel: 'repeatable read', accessMode: 'read only' },
     ), databaseEnvironment),
     claimExpired: (candidate: ExpiredPublicationWorkflow) => execute(
-      (database) => database.transaction(
+      (database) => runWorkshopTransaction(
+        database,
+        'publication_recovery_claim',
         (transaction) => claimExpiredPublicationWorkflow(
           transaction,
           environment,

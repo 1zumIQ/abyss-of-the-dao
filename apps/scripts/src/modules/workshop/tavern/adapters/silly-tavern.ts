@@ -209,6 +209,21 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
   ): Promise<void>;
 }>;
 
+function adapterFailureMessage(reason: WorkshopTavernFailureDiagnostic['reason']): string {
+  switch (reason) {
+    case 'host-operation-timeout':
+      return 'Workshop Tavern host operation timed out';
+    case 'host-request-failed':
+      return 'Workshop Tavern host request failed';
+    case 'host-http-error':
+      return 'Workshop Tavern host request was rejected';
+    case 'unexpected-error':
+      return 'Workshop Tavern host operation failed';
+    default:
+      return 'Workshop Tavern host data is incompatible';
+  }
+}
+
 export class WorkshopTavernAdapterError extends Error {
   readonly code = 'WORKSHOP_TAVERN_ADAPTER_INCOMPATIBLE' as const;
   readonly diagnostic: WorkshopTavernFailureDiagnostic;
@@ -219,9 +234,10 @@ export class WorkshopTavernAdapterError extends Error {
     readonly submission: 'not-submitted' | 'unknown' = 'unknown',
     readonly input?: unknown,
   ) {
-    super('Workshop Tavern host data is incompatible', options);
+    const failureDiagnostic = { ...diagnoseTavernHostFailure(options?.cause), ...diagnostic };
+    super(adapterFailureMessage(failureDiagnostic.reason), options);
     this.name = 'WorkshopTavernAdapterError';
-    this.diagnostic = { ...diagnoseTavernHostFailure(options?.cause), ...diagnostic };
+    this.diagnostic = failureDiagnostic;
   }
 }
 
