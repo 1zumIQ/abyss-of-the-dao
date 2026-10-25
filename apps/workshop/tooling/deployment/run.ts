@@ -1,10 +1,10 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
 import {
   resolveWorkshopDeploymentRequest,
-  runWorkshopCommand,
   type WorkshopDeploymentContext,
 } from './contracts';
 import { cloudflareDeploymentProvider } from './providers/cloudflare';
@@ -49,7 +49,7 @@ async function main(): Promise<void> {
     environment: process.env,
     projectRoot,
     monorepoRoot,
-    runCommand: runWorkshopCommand,
+    runCommand,
   });
 }
 

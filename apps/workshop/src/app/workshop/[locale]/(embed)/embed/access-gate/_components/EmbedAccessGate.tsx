@@ -2,6 +2,7 @@
 import { LockKeyhole } from 'lucide-react';
 import { EmbedStatus } from '@daoyuan/catalog/embed/ui/status';
 import { useTranslations } from '@daoyuan/i18n/react';
+import { Button } from '@daoyuan/ui/button';
 import { OpeningDirectoryBridge } from '@/modules/registry/ui/client/OpeningDirectoryBridge';
 
 import {
@@ -67,18 +68,17 @@ export function EmbedAccessGate({
         action={(
           <div className="c-workshop-access-actions">
             {state === 'unauthenticated' || accountDenied ? (
-              <LoginAction
-                className="c-button"
-                returnTo={safeReturnTo}
-              >
+              <LoginAction returnTo={safeReturnTo}>
                 {translateCopy(accountDenied ? 'switchAccount' : 'signIn')}
               </LoginAction>
             ) : null}
-            <a className="c-button c-button--outline" href={safeReturnTo}>{translateCopy('retry')}</a>
+            <Button asChild variant="outline"><a href={safeReturnTo}>{translateCopy('retry')}</a></Button>
             {homeOrigin ? (
-              <a className="c-button c-button--ghost" href={`${homeOrigin}/`} target="_blank" rel="noopener noreferrer">
-                {translateCopy('home')}
-              </a>
+              <Button asChild variant="ghost">
+                <a href={`${homeOrigin}/`} target="_blank" rel="noopener noreferrer">
+                  {translateCopy('home')}
+                </a>
+              </Button>
             ) : null}
           </div>
         )}

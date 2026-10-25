@@ -3,7 +3,8 @@ import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/review/ui/display/messages';
 
 
-import { ReviewBadge as Badge } from './ReviewBadge';
+import { Badge } from '@daoyuan/ui/badge';
+import { Button } from '@daoyuan/ui/button';
 
 import type {
   ReviewDecisionTransportV2,
@@ -85,13 +86,14 @@ export function DecisionResult({
                 <p className="c-empty-note">{translateCopy("reviewdecision.thisRejectionHasNoPreciseLocationFeedback")}</p>
               ) : feedback === null ? (
                 <div>
-                  <ReviewSectionLink
-                    className="c-button c-button--outline"
-                    onSelectSection={onSelectSection}
-                    query={{ kind: 'feedback', offset: 0 }}
-                    submissionId={submissionId}
-                  >
-                    {translateCopy("reviewdecision.paginatePreciseFeedback")}</ReviewSectionLink>
+                  <Button asChild variant="outline">
+                    <ReviewSectionLink
+                      onSelectSection={onSelectSection}
+                      query={{ kind: 'feedback', offset: 0 }}
+                      submissionId={submissionId}
+                    >
+                      {translateCopy("reviewdecision.paginatePreciseFeedback")}</ReviewSectionLink>
+                  </Button>
                 </div>
               ) : (
                 <ol className="c-review-findings">
@@ -118,13 +120,14 @@ export function DecisionResult({
               )}
               {feedback?.nextOffset !== null && feedback?.nextOffset !== undefined ? (
                 <div className="c-list-pagination">
-                  <ReviewSectionLink
-                    className="c-button c-button--outline"
-                    onSelectSection={onSelectSection}
-                    query={{ kind: 'feedback', offset: feedback.nextOffset }}
-                    submissionId={submissionId}
-                  >
-                    {translateCopy("reviewdecision.nextPageOfPreciseFeedback")}</ReviewSectionLink>
+                  <Button asChild variant="outline">
+                    <ReviewSectionLink
+                      onSelectSection={onSelectSection}
+                      query={{ kind: 'feedback', offset: feedback.nextOffset }}
+                      submissionId={submissionId}
+                    >
+                      {translateCopy("reviewdecision.nextPageOfPreciseFeedback")}</ReviewSectionLink>
+                  </Button>
                 </div>
               ) : null}
             </div>

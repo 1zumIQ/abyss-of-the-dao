@@ -4,6 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
 
 import {
+  getViewportForBounds,
   MiniMap,
   Panel,
   ReactFlow,
@@ -88,8 +89,15 @@ const fitViewOptions = Object.freeze({
   padding: 0.14,
   minZoom: 0.3,
   maxZoom: 1,
-  duration: 0,
 });
+
+const fitSelectionOptions = Object.freeze({
+  padding: 0.8,
+  minZoom: 0.55,
+  maxZoom: 1.15,
+});
+
+type DependencyGraphFitTarget = 'all' | readonly string[];
 
 const reactFlowProOptions = Object.freeze({
   hideAttribution: true,
@@ -156,7 +164,7 @@ function DependencyGraphFlow({
   const t = useTranslations(localPreviewGraphMessages);
   const ariaLabelConfig = useMemo(() => createAriaLabelConfig(t), [t]);
   const disclosureName = useId();
-  const { fitView, viewportInitialized, zoomIn, zoomOut } = useReactFlow<
+  const { getNodesBounds, setViewport, viewportInitialized, zoomIn, zoomOut } = useReactFlow<
     DependencyGraphFlowNode,
     DependencyGraphFlowEdge
   >();
@@ -171,6 +179,8 @@ function DependencyGraphFlow({
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const [pendingConflictNodeId, setPendingConflictNodeId] = useState<string | null>(null);
   const pendingConflictNodeIdRef = useRef<string | null>(null);
+  const fitTarget = useRef<DependencyGraphFitTarget | null>('all');
+  const preserveViewport = useCallback(() => { fitTarget.current = null; }, []);
 
   const requestConflictAction = useCallback((
     nodeId: string,
@@ -261,12 +271,29 @@ function DependencyGraphFlow({
   })), [currentSelection, highlightedLayout.edges, neighborhood, t]);
 
   // Static nodes immediately supply complete geometry. After container and pan/zoom
-  // mount, fit the initial and changed topology or dimensions on the next frame. Highlight, hover, and selection do not reset the viewport.
+  // mount, fit new topology and follow resizing until the user adjusts the viewport.
+  // Highlight, hover, and selection do not reset the user's viewport.
   const structureSignature = useMemo(() => (
     `${layout.nodes.map(({ id }) => id).join(' ')}|${layout.edges.map(({ id }) => id).join(' ')}`
   ), [layout]);
   const viewportReady = viewportInitialized && viewportWidth > 0 && viewportHeight > 0;
   const fittedViewport = useRef<{ structure: string; width: number; height: number } | null>(null);
+  const fitDependencies = useCallback((target: DependencyGraphFitTarget) => {
+    const options = target === 'all' ? fitViewOptions : fitSelectionOptions;
+    const viewport = getViewportForBounds(
+      getNodesBounds(target === 'all' ? [...layout.nodes] : [...target]),
+      viewportWidth,
+      viewportHeight,
+      options.minZoom,
+      options.maxZoom,
+      options.padding,
+    );
+    // Unlike queued fitView(), this duration-zero update applies immediately. Its
+    // synchronous onMove must not turn off following subsequent size changes.
+    void setViewport(viewport, { duration: 0 });
+    fitTarget.current = target;
+    fittedViewport.current = { structure: structureSignature, width: viewportWidth, height: viewportHeight };
+  }, [getNodesBounds, layout.nodes, setViewport, structureSignature, viewportHeight, viewportWidth]);
   useEffect(() => {
     if (
       !nodesInitialized
@@ -278,11 +305,11 @@ function DependencyGraphFlow({
       )
     ) return;
     const frame = window.requestAnimationFrame(() => {
-      fittedViewport.current = { structure: structureSignature, width: viewportWidth, height: viewportHeight };
-      void fitView(fitViewOptions);
+      const target = fittedViewport.current?.structure === structureSignature ? fitTarget.current : 'all';
+      if (target !== null) fitDependencies(target);
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [fitView, nodesInitialized, structureSignature, viewportReady, viewportWidth, viewportHeight]);
+  }, [fitDependencies, nodesInitialized, structureSignature, viewportReady, viewportWidth, viewportHeight]);
 
   const handleNodesChange: OnNodesChange<DependencyGraphFlowNode> = useCallback((changes) => {
     const selected = [...changes].reverse().find((change) => (
@@ -384,19 +411,13 @@ function DependencyGraphFlow({
   const focusSelection = useCallback(() => {
     if (!currentSelection) return;
     const focusNodes = currentSelection.kind === 'node'
-      ? [{ id: currentSelection.id }]
+      ? [currentSelection.id]
       : layout.edges
           .filter(({ id }) => id === currentSelection.id)
-          .flatMap(({ source, target }) => [{ id: source }, { id: target }]);
+          .flatMap(({ source, target }) => [source, target]);
     if (focusNodes.length === 0) return;
-    void fitView({
-      nodes: focusNodes,
-      padding: 0.8,
-      minZoom: 0.55,
-      maxZoom: 1.15,
-      duration: 0,
-    });
-  }, [currentSelection, fitView, layout.edges]);
+    fitDependencies(focusNodes);
+  }, [currentSelection, fitDependencies, layout.edges]);
 
   const tooltipEdge = tooltip
     ? layout.edges.find(({ id }) => id === tooltip.edgeId) ?? null
@@ -440,6 +461,7 @@ function DependencyGraphFlow({
         onNodeMouseEnter={handleNodeEnter}
         onNodeMouseLeave={clearHover}
         onNodesChange={handleNodesChange}
+        onMove={preserveViewport}
         onPaneClick={handlePaneClick}
         panOnDrag
         panOnScroll={false}
@@ -463,7 +485,10 @@ function DependencyGraphFlow({
             aria-label={t("zoom_in_dependency_view")}
             className={styles.dependencyGraph__control}
             disabled={maxZoomReached}
-            onClick={() => void zoomIn({ duration: 120 })}
+            onClick={() => {
+              preserveViewport();
+              void zoomIn({ duration: 120 });
+            }}
             title={t("zoom_in_dependency_view")}
             type="button"
           >
@@ -473,7 +498,10 @@ function DependencyGraphFlow({
             aria-label={t("zoom_out_dependency_view")}
             className={styles.dependencyGraph__control}
             disabled={minZoomReached}
-            onClick={() => void zoomOut({ duration: 120 })}
+            onClick={() => {
+              preserveViewport();
+              void zoomOut({ duration: 120 });
+            }}
             title={t("zoom_out_dependency_view")}
             type="button"
           >
@@ -482,7 +510,7 @@ function DependencyGraphFlow({
           <button
             aria-label={t("fit_all_dependencies")}
             className={styles.dependencyGraph__control}
-            onClick={() => void fitView(fitViewOptions)}
+            onClick={() => fitDependencies('all')}
             title={t("fit_all_dependencies")}
             type="button"
           >

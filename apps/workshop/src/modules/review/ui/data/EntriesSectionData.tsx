@@ -7,7 +7,7 @@ import { ConsumerReleaseEntryButton } from '@/modules/registry/ui/client/release
 import { ConsumerReleaseInventoryPager } from '@/modules/registry/ui/client/release/ConsumerReleaseInventoryPager';
 
 import type { ReviewEntrySummaryTransportV1 } from '@/modules/review/domain';
-import { ReviewBadge as Badge } from '@/modules/review/ui/display/ReviewBadge';
+import { Badge } from '@daoyuan/ui/badge';
 import { reviewEntryTypeLabels } from '@/modules/review/ui/display/EntryView';
 import {
   ShowcaseEmptyNote,

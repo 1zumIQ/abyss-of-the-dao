@@ -307,6 +307,20 @@ export const privateImagePreviewMetadataSchemaV1 = createEnvelopeSchema(
   }),
 );
 
+/** A normalized image Blob is addressed by its content hash. */
+export function refineNormalizedImageBlobId(
+  image: Readonly<{ blobId: string; sha256: string }>,
+  context: z.RefinementCtx,
+): void {
+  if (image.blobId !== `sha256:${image.sha256}`) {
+    context.addIssue({
+      code: 'custom',
+      path: ['blobId'],
+      message: 'blobId must be derived from the normalized image SHA-256',
+    });
+  }
+}
+
 export const normalizedPrivateImageMetadataSchemaV1 = z.strictObject({
   normalizerVersion: workshopImageNormalizerVersionSchema,
   blobId: blobIdSchema,
@@ -316,15 +330,7 @@ export const normalizedPrivateImageMetadataSchemaV1 = z.strictObject({
   height: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE),
   byteLength: z.number().int().positive().max(WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES),
   blurDataURL: workshopImageBlurDataUrlSchema,
-}).superRefine((metadata, context) => {
-  if (metadata.blobId !== `sha256:${metadata.sha256}`) {
-    context.addIssue({
-      code: 'custom',
-      path: ['blobId'],
-      message: 'blobId must be derived from the normalized image SHA-256',
-    });
-  }
-});
+}).superRefine(refineNormalizedImageBlobId);
 
 export const workshopImageErrorCodeSchema = z.enum([
   'UPLOAD_INTENT_NOT_FOUND',

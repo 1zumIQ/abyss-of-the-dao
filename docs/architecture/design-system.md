@@ -91,9 +91,11 @@ choosing a variant per page.
 - **Sections:** `SectionHead` / `c-section-head` for titled sections with actions;
   `c-panel` for grouped content; `c-rowlist` with `__main`, `__title`, `__name`, `__id`,
   `__meta` and `__actions` for record lists; `ListPager` / `c-list-pagination` below lists.
-- **Controls:** `@daoyuan/ui` Button, Input, NativeSelect and Badge in client components;
-  `c-button`, `c-input` and `c-badge` are their server-safe twins with the same geometry and
-  variants.
+- **Controls:** `@daoyuan/ui` Button, Input, NativeSelect and Badge. Links that look like
+  buttons use `Button asChild`; dense card actions use the compact `sm` and `icon-sm` sizes.
+  Module stylesheets select shared controls by `data-slot`/`data-variant` only for task layout,
+  such as a card's action row or a badge over a cover image. `c-input` is the server-safe twin
+  of Input.
 
 ## Draft editor
 

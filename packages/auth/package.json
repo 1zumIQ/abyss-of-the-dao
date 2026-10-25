@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "cookie": "catalog:",
     "jose": "catalog:",
