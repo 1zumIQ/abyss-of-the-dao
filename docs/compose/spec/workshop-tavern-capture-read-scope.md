@@ -4,6 +4,8 @@ Each complete capture and runtime-entity capture creates its own optional synchr
 
 Scopes end with the invocation. New durable captures reread persistence; a failure affects only its own scope. This is not an atomic snapshot across Tavern HTTP requests. Writes keep uncached owner reads, last-moment preconditions and durable confirmation. Preserve separate complete captures before writes, final readbacks and runtime refresh after a terminal installation.
 
+The bridge factory exposes scopes from `entrypoint/capture-read-scope.ts`, which owns their request sharing, cancellation, freshness and timing. Native writers stay in `owner-bridge.ts`; both reuse the stateless host readers and projections in `owner-host.ts`, and writers never receive a scope.
+
 ## Freshness
 
 A scope is either `durable` or `session`. Durable is the default, and an older bridge that ignores the option always provides it. Apply preflight and final readback always use durable scopes. Snapshot previews and runtime content refreshes use session scopes. After an apply ends `stale`, previews use durable scopes until another apply outcome replaces it, so a stale session view cannot keep repeating.
