@@ -32,6 +32,7 @@
     "./identity/server": "./src/identity/server/index.ts",
     "./identity/server/config": "./src/identity/server/config.ts",
     "./identity/server/drizzle-read-only-profile-persistence": "./src/identity/server/drizzle-read-only-profile-persistence.ts",
+    "./identity/server/mutation-outcome": "./src/identity/server/mutation-outcome.ts",
     "./identity/server/publisher-administration/drizzle-persistence": "./src/identity/server/publisher-administration/drizzle-persistence.ts",
     "./identity/server/publisher-administration/service": "./src/identity/server/publisher-administration/service.ts",
     "./identity/server/read-only-identity": "./src/identity/server/read-only-identity.ts",

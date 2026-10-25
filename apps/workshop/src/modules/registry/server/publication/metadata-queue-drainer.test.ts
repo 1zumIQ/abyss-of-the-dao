@@ -4,12 +4,12 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { DymodSigningKeyring } from '@/platform/dymod-keys';
+import type { DymodSigningKeyring } from '@daoyuan/domain/dymod/signing';
 import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
-import type { WorkshopPublicationPersistence } from '@/modules/publication/server';
+import type { WorkshopPublicationPersistence } from '@daoyuan/publication/server';
 import {
   workshopRegistryPublicationBusinessPort,
-} from '@/modules/publication/server';
+} from '@daoyuan/publication/server';
 import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   registrySnapshotDescriptorWireSchemaV1,

@@ -1,9 +1,10 @@
 import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config';
 
-// Release lifecycle models and execution policies run on Node without a DOM.
+// Release lifecycle models, PGlite repositories and the workerd artifact
+// build are CPU-bound, so the pool shares the worker budget.
 export default defineDaoyuanVitestConfig({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
   },
-});
+}, { heavy: true });

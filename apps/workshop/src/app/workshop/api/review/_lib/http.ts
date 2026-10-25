@@ -18,7 +18,7 @@ import {
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
-import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
+import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 
 const workshopReviewHttpErrorCodeSchema = z.union([

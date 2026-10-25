@@ -23,11 +23,11 @@ import {
 import {
   listPublicationOperations,
   readPublicationStatus,
-} from '@/modules/publication/server/administration-runtime';
-import { publicationError } from '@/modules/publication/server/publication-error';
+} from '@/platform/publication/administration-runtime';
+import { publicationError } from '@daoyuan/publication/server/publication-error';
 import {
   requirePublicationReviewAccess,
-} from '@/modules/publication/server/publication-review-authorization';
+} from '@daoyuan/publication/server/publication-review-authorization';
 
 const publicationStatusReadSchema = z.object({
   releasePublicationId: releasePublicationIdSchema,

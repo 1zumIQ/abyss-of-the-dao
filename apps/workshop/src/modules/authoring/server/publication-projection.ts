@@ -5,7 +5,7 @@ import {
   type VisiblePublicationStateFacts,
 } from '@daoyuan/publication/domain/visible-state';
 import type { ReleasePublicationStatus } from '@daoyuan/publication/domain/release-publication';
-import { decodePersistedPublicationFailure } from '@/modules/publication/server/canonical';
+import { decodePersistedPublicationFailure } from '@daoyuan/publication/server/canonical';
 
 type AuthorPublicationProjectionInput = Readonly<{
   releasePublicationId: string;

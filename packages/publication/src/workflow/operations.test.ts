@@ -70,21 +70,23 @@ const {
   } as Mocked<WorkshopRegistryPublicationWorkflowStepService>,
 }));
 
-vi.mock('@/modules/publication/workflow/step-service', () => ({
-  getWorkshopPublicationWorkflowStepService: () => mockStepService,
-  getWorkshopRegistryPublicationWorkflowStepService: () => mockRegistryStepService,
-}));
-
 import {
+  createPublicationWorkflowOperations,
+  PublicationWorkflowBoundaryError,
+} from './operations';
+
+const {
   buildPublicationArtifactOperation,
   commitRegistrySnapshotOperation,
   listUnverifiedPublicationAssetsOperation,
   prepareRegistryPublicationOperation,
-  PublicationWorkflowBoundaryError,
   publishPublicationAssetOperation,
   recordPublicationExecutionFailureOperation,
   sealRegistrySnapshotOperation,
-} from './operations';
+} = createPublicationWorkflowOperations({
+  publication: () => mockStepService,
+  registryPublication: () => mockRegistryStepService,
+});
 
 const registryInput = publicationWorkflowPublishRegistryStepInputCodec.encode({
   fence: { ...input, generation, workflowRunId },

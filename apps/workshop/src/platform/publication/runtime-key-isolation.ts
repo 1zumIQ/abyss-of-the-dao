@@ -2,8 +2,8 @@ import 'server-only';
 
 import { readAuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 
+import type { DymodSigningKeyring } from '@daoyuan/domain/dymod/signing';
 import { assertDymodSigningKeysAreIndependent } from '@/platform/dymod-keys/key-invariants';
-import type { DymodSigningKeyring } from '@/platform/dymod-keys/signing-config';
 import {
   readWorkshopIdentityKeyConfig,
 } from '@daoyuan/workshop-governance/identity/server/config';

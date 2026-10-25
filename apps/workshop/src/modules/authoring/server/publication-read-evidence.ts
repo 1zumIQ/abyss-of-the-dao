@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { publicationRetryAvailableAt } from '@/modules/publication/server/retry-availability';
+import { publicationRetryAvailableAt } from '@daoyuan/publication/server/retry-availability';
 import { workshopPublicationAttempts, workshopReleasePublications } from '@daoyuan/database/workshop/schema';
 import { workshopValidationRunLineage } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';

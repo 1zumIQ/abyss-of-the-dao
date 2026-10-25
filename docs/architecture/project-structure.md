@@ -192,6 +192,17 @@ The current capability extraction is partial:
   implementing their persistence halves. Workshop binds them in `platform/validation`
   and `platform/workflow-dispatch`. Integration suites that need Authoring or
   Review run in the App until those capabilities are packages.
+- Publication is complete. `@daoyuan/publication` owns the release lifecycle
+  models (`/domain/*`), the publication and cleanup repositories, fenced asset and
+  artifact execution, administration reads, manual retry, expired-run recovery,
+  the committed Workflow starter and Registry publication business port
+  (`/server/*`), and the Workflow step operations (`/workflow/*`). Its step service
+  receives the image verifier, its reads and recovery receive the database
+  executor, and its Workflow operations receive their step services. Workshop's
+  `platform/publication` binds those to the database, Blob, Images, dymod keys and
+  Registry publication runtime, and reads the public Blob origin and the signing-key
+  isolation from the environment. Integration suites that need Authoring, Registry
+  or Review run in `platform/publication` until those capabilities are packages.
 - Registry and Review are complete
   target capabilities, not created workspaces. Existing `modules/*` directories are
   unfinished migrations. No App-local exception is inferred from their presence.
@@ -270,7 +281,7 @@ Packages may serve a single app under the capability rule above. This table reco
 | data | original inputs including base-card source exports, deterministic content generators, committed artifacts, image/version projections and read adapters | `/server`, `/artifacts`, `/paths`, `/image-normalizer`, `/source-json`, `/version-definitions` |
 | card-data | CardManifest data, character pools and opening data derived from Data's base-card exports, with their generators and loaders | `/manifests`, `/character-pools`, `/opening`, `/opening/build` |
 | editor | content editor draft change model: entry, section and asset changes, section size limits, Tavern JSON import, blank and quick-character drafts, basic package metadata and the shared authoring command and error contracts; localized local entry checks and reusable editor components (CodeMirror text, Markdown and CSS editors, the accessible sortable list and keyword chips) with their messages | `/domain/*`, `/ui/local-validation`, `/ui/messages`, `/ui/components/text-code-editor`, `/ui/components/text-code-editor/markdown`, `/ui/components/text-code-editor/css`, `/ui/components/sortable-list`, `/ui/components/keyword-chips` |
-| publication | release publication lifecycle models and policies: publication input, attempts and leases, build plans and builds, execution, object ledger, cleanup runs, releases, failures, visible state and the browser transport | `/domain`, `/domain/attempt`, `/domain/browser-transport`, `/domain/build-plan`, `/domain/release-publication`, `/domain/shared`, `/domain/visible-state` |
+| publication | release publication lifecycle models and policies: publication input, attempts and leases, build plans and builds, execution, object ledger, cleanup runs, releases, failures, visible state and the browser transport; server publication and cleanup repositories, fenced asset and artifact execution, administration reads, manual retry, expired-run recovery, the committed Workflow starter, the Registry publication business port and the Workflow step operations, with artifact test fixtures | `/domain`, `/domain/*`, `/server`, `/server/*`, `/workflow/operations`, `/workflow/orchestration`, `/workflow/terminal-error`, `/testing/artifact-fixtures` |
 | previewer | local configuration preview: snapshot, proposal and closure models, view model, Worker runtime and protocols, graph/inspector/diff UI and the Rust/WASM resolver with its committed artifacts | `/domain/*`, `/view-model/*`, `/worker/*`, `/ui/*`, `/resolver-wasm`, `/resolver-wasm-url` |
 | tavern-runtime | Tavern host/controller, installation, persistence, recovery, bootstrap coordination, entry-index state and the public Host API | `/entrypoint`, `/runtime`, `/shared/persistence-http`, `/sentry` |
 | terms-widget | Term Widget installation, scanning, streaming highlights, popover/embed lifecycle and installed Workshop-entry overlays | `/widget`, `/loader`, `/loader/*`, `/scan-rules` |

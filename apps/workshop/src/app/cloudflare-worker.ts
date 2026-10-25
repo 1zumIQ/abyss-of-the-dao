@@ -9,7 +9,7 @@ import {
 } from '@/app/workshop/api/assets/_lib/maintenance-operations';
 import {
   getWorkshopPublicationCleanupService,
-} from '@/modules/publication/server/cleanup-runtime';
+} from '@/platform/publication/cleanup-runtime';
 import {
   registerWorkshopObservability,
   runObservedWorkshopRequest,
@@ -32,7 +32,7 @@ import {
 } from '@/modules/registry/server/metadata-queue-publisher';
 import {
   getWorkshopPublicationRegistryRuntime,
-} from '@/modules/publication/server/registry-publication-runtime';
+} from '@/platform/publication/registry-publication-runtime';
 
 export {
   WorkshopPublicationStepEntrypoint,

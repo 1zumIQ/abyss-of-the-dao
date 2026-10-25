@@ -14,10 +14,10 @@ import {
 } from '@/modules/review/domain';
 import {
   getWorkshopPublicationPlanSelection,
-} from '@/modules/publication/server/runtime-configuration';
+} from '@/platform/publication/runtime-configuration';
 import {
   startCommittedPublicationWorkflow,
-} from '@/modules/publication/server/workflow-start';
+} from '@/platform/publication/workflow-start';
 import {
   createDrizzleWorkshopValidationCatalogPort,
 } from '@daoyuan/validation/server/drizzle-catalog';

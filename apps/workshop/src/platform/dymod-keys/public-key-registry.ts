@@ -6,17 +6,14 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
   dymodPublicKeyRegistryCodec,
+  type DymodPublicKeyRegistryEnvelope,
 } from '@daoyuan/domain/dymod/key-registry';
+import { WorkshopDymodKeyConfigurationError } from '@daoyuan/domain/dymod/signing';
 
 import {
   resolveDymodTrustDomain,
   WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES,
-  WorkshopDymodKeyConfigurationError,
 } from './key-environment';
-
-export type DymodPublicKeyRegistryEnvelope = ReturnType<
-  typeof dymodPublicKeyRegistryCodec.encode
->;
 
 export type DymodPublicKeyRegistryDocument = Readonly<{
   envelope: DymodPublicKeyRegistryEnvelope;

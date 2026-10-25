@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { PublicationFinalizationRead } from '@/modules/publication/server/persistence';
+import type { PublicationFinalizationRead } from '@daoyuan/publication/server/persistence';
 import {
   releaseDocumentCounts,
   WORKSHOP_COVER_ASSET_PATH,

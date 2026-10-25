@@ -15,7 +15,7 @@ import {
   workshopPublicationRetryReceiptSchemaV1,
 } from '@daoyuan/publication/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
+import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 
 import {
   readStatus,
@@ -24,7 +24,7 @@ import {
 import type { RegisterManualPublicationRetryResult } from './persistence';
 import { unwrapPublicationPersistenceResult } from './publication-error';
 import { requirePublicationReviewAccess } from './publication-review-authorization';
-import { startCommittedPublicationWorkflow } from './workflow-start';
+import type { CommittedPublicationWorkflowStarter } from './workflow-start';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -68,6 +68,7 @@ export async function retryWorkshopPublication(
   request: Request,
   input: WorkshopPublicationRetryRequest,
   environment: WorkshopEnvironment,
+  startWorkflow: CommittedPublicationWorkflowStarter,
 ): Promise<z.input<typeof workshopPublicationRetryReceiptSchemaV1>> {
   const registration = await runCommittedWorkshopMutation(
     identity,
@@ -76,7 +77,7 @@ export async function retryWorkshopPublication(
     environment,
   );
   if (registration.preparation.status === 'ready') {
-    await startCommittedPublicationWorkflow(input.releasePublicationId);
+    await startWorkflow(input.releasePublicationId);
   }
   try {
     return workshopPublicationRetryReceiptSchemaV1.parse({

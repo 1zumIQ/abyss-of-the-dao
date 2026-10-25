@@ -3,10 +3,10 @@ import 'server-only';
 import { hasWorkshopPackageMutationCapability } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { readMaterializedAuthoringDraft } from '@/modules/content/server/drizzle-draft-slices';
-import { publicationCanonicalIdentity } from '@/modules/publication/server/canonical';
+import { publicationCanonicalIdentity } from '@daoyuan/publication/server/canonical';
 import {
   readVerifiedPackageReleaseAssetIdentity,
-} from '@/modules/publication/server/release-asset-identity';
+} from '@daoyuan/publication/server/release-asset-identity';
 import {
   submissionContentCodec,
 } from '@daoyuan/domain/submission/content';

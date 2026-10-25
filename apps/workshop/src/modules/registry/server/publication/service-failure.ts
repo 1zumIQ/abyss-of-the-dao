@@ -4,7 +4,7 @@ import type {
   ClassifiedPublicationWorkflowFailure,
   PublicationFailureV1,
 } from '@daoyuan/publication/domain';
-import type { PublicationPersistenceResult } from '@/modules/publication/server/persistence';
+import type { PublicationPersistenceResult } from '@daoyuan/publication/server/persistence';
 
 import { RegistryIndexCompositionError } from './index-composer';
 import { RegistryImmutableObjectPublicationError } from './object-publisher';

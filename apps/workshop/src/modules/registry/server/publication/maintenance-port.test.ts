@@ -3,12 +3,12 @@ import { createHash, generateKeyPairSync } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { DymodSigningKeyring } from '@/platform/dymod-keys';
+import type { DymodSigningKeyring } from '@daoyuan/domain/dymod/signing';
 import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
-import type { WorkshopPublicationPersistence } from '@/modules/publication/server';
+import type { WorkshopPublicationPersistence } from '@daoyuan/publication/server';
 import {
   workshopRegistryPublicationBusinessPort,
-} from '@/modules/publication/server';
+} from '@daoyuan/publication/server';
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
 import type { WorkshopBlobPlatformPort, WorkshopRegistryCurrentPointerStorePort } from '@daoyuan/blob/workshop';
 

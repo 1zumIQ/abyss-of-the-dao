@@ -3,10 +3,9 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
-import {
-  WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES,
-  WorkshopDymodKeyConfigurationError,
-} from './key-environment';
+import { WorkshopDymodKeyConfigurationError } from '@daoyuan/domain/dymod/signing';
+
+import { WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES } from './key-environment';
 import {
   readDymodPublicKeyRegistry,
   readDymodPublicKeyRegistryDocument,

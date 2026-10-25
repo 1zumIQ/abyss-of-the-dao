@@ -8,7 +8,7 @@ import {
 import type {
   WorkshopImageAssetMaintenanceOperations,
 } from '@daoyuan/assets/server/maintenance-operations';
-import type { WorkshopPublicationCleanupService } from '@/modules/publication/server';
+import type { WorkshopPublicationCleanupService } from '@daoyuan/publication/server';
 import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 

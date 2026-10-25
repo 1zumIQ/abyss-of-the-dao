@@ -3,17 +3,18 @@ import 'server-only';
 import {
   createWorkshopBlobPlatform,
 } from '#workshop/provider/blob';
+import { verifyNormalizedPublicationImage } from '#workshop/provider/publication-image-verifier';
 import { withWorkshopDb } from '@/platform/database';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import type {
   WorkshopPublicationWorkflowStepService,
 } from '@daoyuan/publication/domain';
 
-import { createDrizzleWorkshopPublicationPersistence } from './drizzle-persistence';
+import { createDrizzleWorkshopPublicationPersistence } from '@daoyuan/publication/server/drizzle-persistence';
 import {
   createPublicationCryptoPort,
   createWorkshopPublicationStepService,
-} from './service';
+} from '@daoyuan/publication/server/service';
 import {
   resolveWorkshopPublicationRuntimeComponents,
 } from './runtime-configuration';
@@ -34,6 +35,7 @@ function createWorkshopPublicationWorkflowStepRuntime(
     ),
     blobPlatform: createWorkshopBlobPlatform(blob),
     crypto: createPublicationCryptoPort(signing),
+    verifyImage: verifyNormalizedPublicationImage,
   });
 }
 

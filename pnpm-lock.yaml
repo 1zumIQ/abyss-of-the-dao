@@ -2432,15 +2432,57 @@ importers:
 
   packages/publication:
     dependencies:
+      '@daoyuan/assets':
+        specifier: workspace:*
+        version: link:../assets
+      '@daoyuan/blob':
+        specifier: workspace:*
+        version: link:../blob
+      '@daoyuan/database':
+        specifier: workspace:*
+        version: link:../database
       '@daoyuan/domain':
         specifier: workspace:*
         version: link:../domain
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../monitoring
       '@daoyuan/rule-engine':
         specifier: workspace:*
         version: link:../rule-engine
+      '@daoyuan/rules':
+        specifier: workspace:*
+        version: link:../rules
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
+      '@daoyuan/workflow-dispatch':
+        specifier: workspace:*
+        version: link:../workflow-dispatch
+      '@daoyuan/workshop-governance':
+        specifier: workspace:*
+        version: link:../workshop-governance
+      '@daoyuan/workshop-observability':
+        specifier: workspace:*
+        version: link:../workshop-observability
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0)
+      p-map:
+        specifier: 'catalog:'
+        version: 7.0.5
+      semver:
+        specifier: 'catalog:'
+        version: 7.8.5
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
+      sharp:
+        specifier: 'catalog:'
+        version: 0.35.5(@types/node@22.19.20)
+      uuid:
+        specifier: 'catalog:'
+        version: 14.0.1
       zod:
         specifier: 'catalog:'
         version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
@@ -2448,12 +2490,36 @@ importers:
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
+      '@daoyuan/editor':
+        specifier: workspace:*
+        version: link:../editor
+      '@electric-sql/pglite':
+        specifier: 'catalog:'
+        version: 0.5.4
       '@types/node':
         specifier: 'catalog:'
         version: 22.19.20
+      '@types/pg':
+        specifier: 'catalog:'
+        version: 8.21.0
+      '@types/semver':
+        specifier: 'catalog:'
+        version: 7.7.1
+      '@vercel/blob':
+        specifier: 'catalog:'
+        version: 2.6.1
+      esbuild:
+        specifier: 'catalog:'
+        version: 0.28.2
       eslint:
         specifier: 'catalog:'
         version: 9.39.5(jiti@2.7.0)
+      miniflare:
+        specifier: 'catalog:'
+        version: 5.20261006.1-alpha(@types/node@22.19.20)
+      pg:
+        specifier: 'catalog:'
+        version: 8.22.0
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
