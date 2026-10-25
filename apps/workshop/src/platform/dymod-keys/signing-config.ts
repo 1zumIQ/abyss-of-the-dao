@@ -28,18 +28,18 @@ import {
 import {
   resolveDymodTrustDomain,
   WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES,
-  WorkshopDymodKeyConfigurationError,
 } from './key-environment';
 import { readDymodPublicKeyRegistry } from './public-key-registry';
-import type {
-  DymodSigningKey,
-  DymodTrustedPublicKeyRegistry,
+import {
+  DymodSigningKeyUnavailableError,
+  WorkshopDymodKeyConfigurationError,
+  type DymodSigningKey,
+  type DymodSigningKeyring,
+  type DymodTrustedPublicKeyRegistry,
+  type WorkshopDymodSigningConfiguration,
 } from '@daoyuan/domain/dymod/signing';
 
-export {
-  WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES,
-  WorkshopDymodKeyConfigurationError,
-} from './key-environment';
+export { WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES } from './key-environment';
 
 const DymodSigningKeyringConfigSchemaVersion = 1 as const;
 export const DYMOD_MAX_RETAINED_PRIVATE_KEYS = 7;
@@ -95,29 +95,6 @@ export const dymodSigningKeyringConfigCodec = createVersionedEnvelopeCodec({
   persistedSchema: dymodSigningKeyringConfigSchemaV1,
   migrate: (persisted) => persisted.data,
 });
-
-export type DymodSigningKeyring = Readonly<{
-  trustDomain: DymodTrustDomain;
-  activeKeyId: string;
-  keyIds: readonly string[];
-  getActiveSigningKey(): DymodSigningKey;
-  getSigningKey(keyId: string): DymodSigningKey | undefined;
-  requireSigningKey(keyId: string): DymodSigningKey;
-}>;
-
-export type WorkshopDymodSigningConfiguration = Readonly<{
-  signingKeys: DymodSigningKeyring;
-  trustedPublicKeys: DymodTrustedPublicKeyRegistry;
-}>;
-
-export class DymodSigningKeyUnavailableError extends Error {
-  readonly code = 'DYMOD_SIGNING_KEY_UNAVAILABLE';
-
-  constructor(readonly keyId: string, options?: ErrorOptions) {
-    super('Required .dymod private signing key is unavailable', options);
-    this.name = 'DymodSigningKeyUnavailableError';
-  }
-}
 
 function createEd25519PublicKey(rawPublicKey: string): KeyObject {
   const jwk: JsonWebKey = {

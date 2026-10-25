@@ -14,10 +14,10 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import {
   createWorkshopPublicationCleanupService,
   type WorkshopPublicationCleanupService,
-} from './cleanup-service';
+} from '@daoyuan/publication/server/cleanup-service';
 import {
   createDrizzleWorkshopPublicationCleanupPersistence,
-} from './drizzle-cleanup-persistence';
+} from '@daoyuan/publication/server/drizzle-cleanup-persistence';
 
 function createWorkshopPublicationCleanupRuntime(
   environment: Readonly<Record<string, string | undefined>> = process.env,

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { WorkshopReviewError, type ReviewQueueTransportV1 } from '@/modules/review/domain';
-import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
+import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 
 const mocks = vi.hoisted(() => ({
   hasWorkshopSession: vi.fn(),

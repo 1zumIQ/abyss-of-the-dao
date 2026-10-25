@@ -2,8 +2,11 @@ import 'server-only';
 
 import { DymodArchiveError } from '@daoyuan/domain/dymod/archive';
 import { DymodContentCompilerError } from '@daoyuan/domain/dymod/compiler';
-import { DymodSigningKeyUnavailableError, WorkshopDymodKeyConfigurationError } from '@/platform/dymod-keys';
-import { DymodSignatureVerificationError } from '@daoyuan/domain/dymod/signing';
+import {
+  DymodSignatureVerificationError,
+  DymodSigningKeyUnavailableError,
+  WorkshopDymodKeyConfigurationError,
+} from '@daoyuan/domain/dymod/signing';
 import {
   WorkshopBlobBodyTimeoutError,
   WorkshopBlobOperationTimeoutError,

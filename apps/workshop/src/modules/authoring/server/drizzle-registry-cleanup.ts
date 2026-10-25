@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { blobCleanupObjectUrlV1 } from '@daoyuan/publication/domain';
 import {
   decodePersistedPublicationBuildPlan,
-} from '@/modules/publication/server/canonical';
+} from '@daoyuan/publication/server/canonical';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopPublicDownloadUrl } from '@daoyuan/domain/assets/object-url';
 import {

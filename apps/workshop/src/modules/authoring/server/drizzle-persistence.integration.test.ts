@@ -42,7 +42,7 @@ import {
   publicationBuildPlanCodec,
 } from '@daoyuan/publication/domain';
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
-import { createDrizzleWorkshopPublicationCleanupPersistence } from '@/modules/publication/server';
+import { createDrizzleWorkshopPublicationCleanupPersistence } from '@daoyuan/publication/server';
 import * as workshopSchema from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';

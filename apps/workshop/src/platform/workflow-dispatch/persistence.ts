@@ -4,7 +4,7 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import type { WorkshopWorkflowDispatchPersistence } from '@daoyuan/workflow-dispatch/server';
 import {
   createDrizzlePublicationWorkflowDispatchPersistence,
-} from '@/modules/publication/server/workflow-dispatch-persistence';
+} from '@daoyuan/publication/server/workflow-dispatch-persistence';
 import {
   createDrizzleValidationWorkflowDispatchPersistence,
 } from '@daoyuan/validation/server/workflow-dispatch-persistence';

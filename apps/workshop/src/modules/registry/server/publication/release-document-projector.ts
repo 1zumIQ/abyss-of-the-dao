@@ -11,7 +11,7 @@ import type {
 } from '@daoyuan/publication/domain';
 import type {
   PublicationFinalizationRead,
-} from '@/modules/publication/server/persistence';
+} from '@daoyuan/publication/server/persistence';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
 } from '@/modules/registry/domain';

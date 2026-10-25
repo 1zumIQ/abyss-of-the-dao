@@ -6,7 +6,7 @@ import type {
 import {
   transitionDisposablePrivateImageToPendingDelete,
 } from '@daoyuan/assets/server/private-image-gc-transition';
-import { decodePersistedPublicationFailure } from '@/modules/publication/server/canonical';
+import { decodePersistedPublicationFailure } from '@daoyuan/publication/server/canonical';
 
 /** Assets and Publication operations composed into cleanup administration. */
 export const workshopCleanupAdministrationCollaborators:

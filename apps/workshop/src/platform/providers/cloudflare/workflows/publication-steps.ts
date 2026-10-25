@@ -8,26 +8,37 @@ import { z } from 'zod';
 import {
   projectPublicationWorkflowError,
   PublicationWorkflowTerminalError,
-} from '@/modules/publication/workflow/terminal-error';
+} from '@daoyuan/publication/workflow/terminal-error';
 import {
-  buildPublicationArtifactOperation,
-  commitRegistrySnapshotOperation,
-  listUnverifiedPublicationAssetsOperation,
-  prepareRegistryPublicationOperation,
+  createPublicationWorkflowOperations,
   PublicationWorkflowBoundaryError,
   PublicationWorkflowRetryError,
   PUBLICATION_WORKFLOW_STEP_MAX_RETRIES,
-  publishPublicationAssetOperation,
-  recordPublicationExecutionFailureOperation,
-  registerPublicationAttemptOperation,
-  sealRegistrySnapshotOperation,
   type PublicationWorkflowOperationContext,
-} from '@/modules/publication/workflow/operations';
+} from '@daoyuan/publication/workflow/operations';
+import {
+  getWorkshopPublicationWorkflowStepService,
+  getWorkshopRegistryPublicationWorkflowStepService,
+} from '@/platform/publication/workflow-step-service';
 import {
   registerWorkshopObservability,
   workshopCloudflareSentryOptions,
 } from '@/platform/providers/cloudflare/observability';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
+
+const {
+  buildPublicationArtifactOperation,
+  commitRegistrySnapshotOperation,
+  listUnverifiedPublicationAssetsOperation,
+  prepareRegistryPublicationOperation,
+  publishPublicationAssetOperation,
+  recordPublicationExecutionFailureOperation,
+  registerPublicationAttemptOperation,
+  sealRegistrySnapshotOperation,
+} = createPublicationWorkflowOperations({
+  publication: getWorkshopPublicationWorkflowStepService,
+  registryPublication: getWorkshopRegistryPublicationWorkflowStepService,
+});
 
 export type PublicationOperationResult =
   | Awaited<ReturnType<typeof buildPublicationArtifactOperation>>

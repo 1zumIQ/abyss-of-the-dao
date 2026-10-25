@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
   listPublicationOperations: vi.fn(),
 }));
 
-vi.mock('@/modules/publication/server/administration-runtime', () => ({
+vi.mock('@/platform/publication/administration-runtime', () => ({
   readPublicationStatus: mocks.readPublicationStatus,
   listPublicationOperations: mocks.listPublicationOperations,
 }));

@@ -2,7 +2,6 @@ import 'server-only';
 
 import { and, asc, eq, exists, lte, sql } from 'drizzle-orm';
 
-import { withWorkshopDb } from '@/platform/database';
 import type { WorkshopDatabaseExecutor, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { runWorkshopTransaction } from '@daoyuan/database/workshop/server';
 import {
@@ -185,7 +184,7 @@ export async function claimExpiredPublicationWorkflow(
 
 export function createWorkshopPublicationRecoveryService(
   environment: 'preview' | 'production',
-  execute: WorkshopDatabaseExecutor = withWorkshopDb,
+  execute: WorkshopDatabaseExecutor,
 ) {
   const databaseEnvironment = { DAOYUAN_ENVIRONMENT: environment };
   return Object.freeze({

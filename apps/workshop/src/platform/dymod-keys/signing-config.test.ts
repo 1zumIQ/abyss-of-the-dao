@@ -14,8 +14,8 @@ import {
   readDymodTrustedPublicKeyRegistry,
   readWorkshopDymodSigningConfiguration,
   WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES,
-  WorkshopDymodKeyConfigurationError,
 } from './signing-config';
+import { WorkshopDymodKeyConfigurationError } from '@daoyuan/domain/dymod/signing';
 
 const rfc8032Seed = Buffer.from(
   '9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60',

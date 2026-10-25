@@ -2,7 +2,7 @@ import 'server-only';
 
 import type {
   VerifiedPackageReleaseAssetIdentity,
-} from '@/modules/publication/server/release-asset-identity';
+} from '@daoyuan/publication/server/release-asset-identity';
 
 import type { ReviewAssetStorageSource } from './persistence';
 

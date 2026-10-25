@@ -3,7 +3,7 @@ import 'server-only';
 import { timingSafeEqual, type JsonWebKey } from 'node:crypto';
 
 import { dymodRawPrivateKeySeedSchema } from './signing-config';
-import type { DymodSigningKeyring } from './signing-config';
+import type { DymodSigningKeyring } from '@daoyuan/domain/dymod/signing';
 
 export class DymodSigningKeyIndependenceError extends Error {
   readonly code = 'DYMOD_SIGNING_KEY_INDEPENDENCE_VIOLATION';

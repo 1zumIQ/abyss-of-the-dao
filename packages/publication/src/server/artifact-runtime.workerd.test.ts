@@ -7,14 +7,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildPublicationArtifact } from './artifact-builder';
 import {
   createCoverOnlyPublicationArtifactTestFixture,
-} from '#test/publication-artifact-fixtures';
+} from '@daoyuan/publication/testing/artifact-fixtures';
 
 const compatibilityDate = '2026-07-29';
 let miniflare: Miniflare;
 
 beforeAll(async () => {
   const bundled = await build({
-    absWorkingDir: fileURLToPath(new URL('../../../../', import.meta.url)),
+    absWorkingDir: fileURLToPath(new URL('../../', import.meta.url)),
     bundle: true,
     conditions: ['cloudflare', 'react-server', 'workerd'],
     external: ['node:*'],
@@ -38,7 +38,7 @@ beforeAll(async () => {
     stdin: {
       contents: [
         "import { buildPublicationArtifact } from './artifact-builder';",
-        "import { createCoverOnlyPublicationArtifactTestFixture } from '#test/publication-artifact-fixtures';",
+        "import { createCoverOnlyPublicationArtifactTestFixture } from '@daoyuan/publication/testing/artifact-fixtures';",
         'const worker = {',
         '  async fetch() {',
         '    const fixture = createCoverOnlyPublicationArtifactTestFixture();',
@@ -56,7 +56,7 @@ beforeAll(async () => {
       sourcefile: 'publication-artifact-workerd-entry.ts',
     },
     tsconfig: fileURLToPath(
-      new URL('../../../../tsconfig.cloudflare.json', import.meta.url),
+      new URL('../../tsconfig.json', import.meta.url),
     ),
     write: false,
   });

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   projectVerifiedPackageReleaseAssetIdentity,
   type PersistedPackageReleaseAssetIdentity,
-} from '@/modules/publication/server/release-asset-identity';
+} from '@daoyuan/publication/server/release-asset-identity';
 import {
   projectValidationSnapshotToSubmissionContent,
 } from '@daoyuan/domain/submission/content';

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { DymodSigningKeyring } from '@/platform/dymod-keys';
+import type { DymodSigningKeyring } from '@daoyuan/domain/dymod/signing';
 import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
 import type {
   ClassifiedPublicationWorkflowFailure,
@@ -14,7 +14,7 @@ import type {
   PublicationFinalizationRead,
   WorkshopPublicationPersistence,
   WorkshopPublicationTransactionRunner,
-} from '@/modules/publication/server/persistence';
+} from '@daoyuan/publication/server/persistence';
 import type {
   WorkshopBlobPlatformPort,
   WorkshopRegistryCurrentPointerStorePort,

@@ -69,6 +69,9 @@ export const dymodPublicKeyRegistryCodec = createVersionedEnvelopeCodec({
 });
 
 export type DymodTrustDomain = z.infer<typeof dymodTrustDomainSchema>;
+export type DymodPublicKeyRegistryEnvelope = ReturnType<
+  typeof dymodPublicKeyRegistryCodec.encode
+>;
 export type DymodPublicKeyRegistryDataV1 = z.infer<
   typeof dymodPublicKeyRegistryDataSchemaV1
 >;

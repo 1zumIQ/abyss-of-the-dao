@@ -31,7 +31,7 @@ import {
   publicationArtifactTestCoverSha256 as coverSha256,
   publicationArtifactTestPayloadBytes as payloadBytes,
   verifiedPublicationArtifactTestBuildPlan as verifiedBuildPlan,
-} from '#test/publication-artifact-fixtures';
+} from '@daoyuan/publication/testing/artifact-fixtures';
 import type {
   PublicationFence,
   PublicationPlanningRead,
@@ -137,6 +137,10 @@ function sealedBuildFixture(input: ReturnType<typeof legacyFixture>, built: Awai
     verification: 'hostile_reader_verified', builtAt: '2026-08-20T00:00:00.000Z',
   });
   return { data: envelope.data, envelope, hash: hash(envelope) };
+}
+
+async function unexpectedImageVerification(): Promise<never> {
+  throw new Error('Unexpected image verification');
 }
 
 describe('publication artifact builder', () => {
@@ -305,6 +309,7 @@ describe('publication artifact builder', () => {
     } as unknown as WorkshopPublicationPersistence<typeof transaction>;
     const service = createWorkshopPublicationStepService({
       persistence,
+      verifyImage: unexpectedImageVerification,
       runTransaction: async (operation) => operation(transaction),
       blobPlatform: { environment: 'preview', publicStore, privateStore },
       crypto: {
@@ -354,6 +359,7 @@ describe('publication artifact builder', () => {
     } as unknown as WorkshopPublicationPersistence<Readonly<{ test: string }>>;
     const service = createWorkshopPublicationStepService({
       persistence,
+      verifyImage: unexpectedImageVerification,
       runTransaction: async (operation) => operation({ test: 'artifact-seal' }),
       blobPlatform: {
         environment: 'preview',

@@ -9,7 +9,7 @@ import {
 } from '@daoyuan/publication/domain/shared';
 import {
   resolveWorkshopPublicationRuntimeConfiguration,
-} from '@/modules/publication/server/runtime-config';
+} from '@/platform/publication/runtime-config';
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
   registrySnapshotDescriptorWireSchemaV1,

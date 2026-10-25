@@ -16,7 +16,7 @@ import type {
 } from '@daoyuan/assets/server/maintenance-operations';
 import type {
   WorkshopPublicationCleanupService,
-} from '@/modules/publication/server';
+} from '@daoyuan/publication/server';
 import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { readFailurePhase } from '@daoyuan/monitoring/failure-phase';

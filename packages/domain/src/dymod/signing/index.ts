@@ -42,6 +42,44 @@ export type DymodSigningKey = Readonly<{
 
 export type DymodActiveSigningKey = DymodSigningKey;
 
+/** Private signing keys a deployment holds, materialized by its configured key binding. */
+export type DymodSigningKeyring = Readonly<{
+  trustDomain: DymodTrustDomain;
+  activeKeyId: string;
+  keyIds: readonly string[];
+  getActiveSigningKey(): DymodSigningKey;
+  getSigningKey(keyId: string): DymodSigningKey | undefined;
+  requireSigningKey(keyId: string): DymodSigningKey;
+}>;
+
+export type WorkshopDymodSigningConfiguration = Readonly<{
+  signingKeys: DymodSigningKeyring;
+  trustedPublicKeys: DymodTrustedPublicKeyRegistry;
+}>;
+
+/** The configured key binding names the variable; publishers only classify the failure. */
+export class WorkshopDymodKeyConfigurationError extends Error {
+  readonly code = 'WORKSHOP_DYMOD_KEY_CONFIGURATION_INVALID';
+
+  constructor(
+    readonly trustDomain: DymodTrustDomain,
+    readonly variableName: string,
+    options?: ErrorOptions,
+  ) {
+    super(`Workshop ${trustDomain} .dymod key configuration is invalid`, options);
+    this.name = 'WorkshopDymodKeyConfigurationError';
+  }
+}
+
+export class DymodSigningKeyUnavailableError extends Error {
+  readonly code = 'DYMOD_SIGNING_KEY_UNAVAILABLE';
+
+  constructor(readonly keyId: string, options?: ErrorOptions) {
+    super('Required .dymod private signing key is unavailable', options);
+    this.name = 'DymodSigningKeyUnavailableError';
+  }
+}
+
 const dymodManifestSigningInputSchemaV2 = withDymodCryptographicJsonPrecondition(
   z.strictObject({
     schemaVersion: z.literal(DymodManifestSchemaVersion),

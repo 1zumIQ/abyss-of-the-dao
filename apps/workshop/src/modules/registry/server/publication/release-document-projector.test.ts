@@ -44,7 +44,7 @@ import {
 import {
   workshopRegistryPublicationBusinessPort,
   type PublicationFinalizationRead,
-} from '@/modules/publication/server';
+} from '@daoyuan/publication/server';
 import {
   createRegistrySnapshotPayloadSignatureBytesV1,
   registrySnapshotDescriptorWireSchemaV1,

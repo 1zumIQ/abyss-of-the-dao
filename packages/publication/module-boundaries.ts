@@ -1,12 +1,25 @@
 import type { WorkspaceBoundaries } from '../../tooling/verification/module-boundaries/workspaces.ts';
 
+const root = 'packages/publication/src';
+
 export default {
   packageEntries: {
-    // The release lifecycle model is one browser-safe capability with several entry files.
-    runtimeKind: 'browser-safe',
+    // The release lifecycle model is browser-safe; publication persistence,
+    // execution and Workflow steps run on the server.
+    runtimeKind: (key) => key.startsWith('./domain') ? 'browser-safe' : 'server',
     toId: 'capability-directory',
+    // Artifact fixtures are test support, which only unit tests may import.
+    skip: (key) => key.startsWith('./testing/'),
     grouping: 'directory',
+    areaRoots: [`${root}/domain`, `${root}/server`, `${root}/workflow`],
   },
+  testSupportEntries: [
+    {
+      id: 'publication.test.artifact-fixtures',
+      entryFile: 'packages/publication/testing/artifact-fixtures.ts',
+      importPath: '@daoyuan/publication/testing/artifact-fixtures',
+    },
+  ],
   allowedEdges: {
     'publication.domain': [
       'domain.mod-content',
@@ -16,10 +29,43 @@ export default {
       'domain.resolution',
       'rule-engine.engine',
     ],
+    'publication.workflow': [
+      'monitoring.tracing',
+      'publication.domain',
+      'publication.server',
+      'workshop-observability.failure',
+      'workshop-observability.server',
+    ],
+    'publication.server': [
+      'assets.server',
+      'blob.workshop',
+      'blob.workshop.server',
+      'database.workshop.cleanup-outbox',
+      'database.workshop.contract',
+      'database.workshop.schema',
+      'database.workshop.server',
+      'domain.assets',
+      'domain.dymod',
+      'domain.dymod.archive',
+      'domain.dymod.compiler',
+      'domain.dymod.signing',
+      'domain.mod-content',
+      'domain.resolution',
+      'domain.submission',
+      'publication.domain',
+      'rules.dymod-archive',
+      'schema.canonical-json',
+      'schema.canonical-json-identity',
+      'workflow-dispatch',
+      'workshop-governance.identity.domain',
+      'workshop-governance.identity.server',
+      'workshop-observability.failure',
+      'workshop-observability.server',
+    ],
   },
   entryFamilies: {
     'schema-entry-family': ['publication.domain'],
   },
-  srcTopLevelRoots: ['packages/publication/src'],
-  strictSourceRoots: ['packages/publication/src'],
+  srcTopLevelRoots: [root],
+  strictSourceRoots: [root],
 } satisfies WorkspaceBoundaries;
