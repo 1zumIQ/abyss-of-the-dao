@@ -11,19 +11,18 @@ import {
   notificationUnreadCountCodec,
   voteNotificationCommandCodec,
 } from '@daoyuan/notifications/contracts';
-import { compareNotificationReminders, createNotificationDetails, createNotificationDiscoveryMetadata } from './rules';
+import { compareNotificationReminders, createNotificationDetails, createNotificationDiscoveryMetadata, getNotificationStage } from './rules';
 import {
   accountRequestCodec,
   discoveryPageCodec,
   discoveryQueryCodec,
   feedDiscoveryQueryCodec,
   inboxListViewCodec,
-  inboxUnreadStateCodec,
   referenceExistsCodec,
   referenceLookupCodec,
   participatedPollsCodec,
   unreadCountCodec,
-  unreadCountQueryCodec,
+  unreadTargetsCodec,
   type NotificationLastReadStage,
   type NotificationBindings,
   type NotificationRpc,
@@ -95,12 +94,6 @@ function bindings({
       .sort((left, right) => compareNotificationReminders(left, right, query.now, readStages))
       .slice(query.offset, query.offset + query.limit);
   };
-  const count = (notices: StoredNotification[], input: unknown) => {
-    const query = unreadCountQueryCodec.decode(input).data;
-    const stages = new Map(query.reads.map((read) => [read.notificationId, read.stage]));
-    return unreadCountCodec.encode(notices.filter((notice) =>
-      createNotificationDetails(notice, [], accountKey, stages.get(notice.id) ?? 0, query.now).unread).length);
-  };
   return {
     accountKey() { return accountKey; },
     SharedFeedActor: { getByName() { return {
@@ -108,7 +101,12 @@ function bindings({
         calls.push('SharedFeed.discovery');
         return discoveryPageCodec.encode({ items: page(global, feedDiscoveryQueryCodec.decode(input).data) });
       },
-      async unreadCount(input) { calls.push('SharedFeed.unreadCount'); return count(global, input); },
+      async unreadTargets(now) {
+        calls.push('SharedFeed.unreadTargets');
+        return unreadTargetsCodec.encode({ now, notifications: global.map((notice) => ({
+          notificationId: notice.id, stage: getNotificationStage(notice, now),
+        })) });
+      },
       async contains(input) { return referenceExistsCodec.encode(global.some((notice) => notice.id === referenceLookupCodec.decode(input).data.id)); },
     }; } },
     inbox() { return {
@@ -116,10 +114,14 @@ function bindings({
         calls.push('Inbox.listView');
         return inboxListViewCodec.encode({ items: page(personal, { ...discoveryQueryCodec.decode(input).data, reads }), reads, dismissals });
       },
-      async unreadState(now) {
-        calls.push('Inbox.unreadState');
-        const { data } = count(personal, unreadCountQueryCodec.encode({ now, reads }));
-        return inboxUnreadStateCodec.encode({ reads, unreadCount: data });
+      async countUnread(input) {
+        calls.push('Inbox.countUnread');
+        const { now, notifications } = unreadTargetsCodec.decode(input).data;
+        const readStages = new Map(reads.map((read) => [read.notificationId, read.stage]));
+        const personalCount = personal.filter((notice) =>
+          (readStages.get(notice.id) ?? 0) < getNotificationStage(notice, now)).length;
+        return unreadCountCodec.encode(personalCount + notifications.filter((notice) =>
+          (readStages.get(notice.notificationId) ?? 0) < notice.stage).length);
       },
       async contains(input) { return referenceExistsCodec.encode(personal.some((notice) => notice.id === referenceLookupCodec.decode(input).data.id)); },
       async clearDismissed() {},
@@ -229,7 +231,7 @@ describe('notification consumer HTTP boundaries', () => {
     expect(response.headers.get('cache-control')).toBe('private, no-store');
     expect(response.headers.get('vary')).toContain('Cookie');
     expect(notificationUnreadCountCodec.decode(await response.json()).data).toEqual({ unreadCount: 2 });
-    expect(calls).toEqual(['Inbox.unreadState', 'SharedFeed.unreadCount']);
+    expect(calls).toEqual(['SharedFeed.unreadTargets', 'Inbox.countUnread']);
   });
 
   it('reads the unread count again from a fresh Inbox stub after a retryable platform failure', async () => {
@@ -244,7 +246,7 @@ describe('notification consumer HTTP boundaries', () => {
       inbox(key: string) {
         lookups += 1;
         const stub = current.inbox(key);
-        return lookups === 1 ? { ...stub, async unreadState() { throw inactive; } } : stub;
+        return lookups === 1 ? { ...stub, async countUnread() { throw inactive; } } : stub;
       },
     });
 
@@ -254,7 +256,7 @@ describe('notification consumer HTTP boundaries', () => {
     expect(response.status).toBe(200);
     expect(notificationUnreadCountCodec.decode(await response.json()).data).toEqual({ unreadCount: 2 });
     expect(lookups).toBe(2);
-    expect(calls).toEqual(['Inbox.unreadState', 'SharedFeed.unreadCount']);
+    expect(calls).toEqual(['SharedFeed.unreadTargets', 'Inbox.countUnread']);
     expect(errors).not.toHaveBeenCalled();
     expect(warnings).toHaveBeenCalledOnce();
     expect(JSON.parse(String(warnings.mock.calls[0]![0]))).toMatchObject({
@@ -271,7 +273,7 @@ describe('notification consumer HTTP boundaries', () => {
     bindingLoader.mockResolvedValue({
       ...current,
       inbox(key: string) {
-        return { ...current.inbox(key), async unreadState() {
+        return { ...current.inbox(key), async countUnread() {
           const failure = Object.assign(new Error(`Durable Object reset ${failures.length + 1}`), { retryable: true, remote: true });
           failures.push(failure);
           throw failure;
@@ -307,7 +309,7 @@ describe('notification consumer HTTP boundaries', () => {
     bindingLoader.mockResolvedValue({
       ...current,
       SharedFeedActor: { getByName(name: string) {
-        return { ...current.SharedFeedActor.getByName(name), async unreadCount() { attempts += 1; throw failure; } };
+        return { ...current.SharedFeedActor.getByName(name), async unreadTargets() { attempts += 1; throw failure; } };
       } },
     });
 
