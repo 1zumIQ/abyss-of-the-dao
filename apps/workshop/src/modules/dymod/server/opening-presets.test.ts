@@ -13,7 +13,7 @@ import { buildDymodArchive } from './archive-builder';
 import { readDymodArchive } from './archive-reader';
 import { createDymodProtectedSignatureBytesV1, createEd25519DymodManifestVerifier } from './signing';
 import { requireSignedCompiledDymodContent } from './signed-output-closure';
-import { DYMOD_CONTENT_COMPILER_PROFILE_V1, DYMOD_CONTENT_COMPILER_PROFILE_V2 } from '@/modules/dymod/domain';
+import { DYMOD_CONTENT_COMPILER_PROFILE_V1, DYMOD_CONTENT_COMPILER_PROFILE_V2 } from '@daoyuan/domain/dymod/content-compiler-profile';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab4';
 const preset = { displayName: '山中起步', scope: 'partial' as const, values: { protagonist: { fortunes: [{ name: '山中人', description: '熟悉山林' }] } } };

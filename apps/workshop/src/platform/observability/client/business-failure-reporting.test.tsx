@@ -22,7 +22,7 @@ vi.mock('@sentry/browser', async () => {
 vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 import { initializeWorkshopBrowserObservability } from './bootstrap';
-import { dymodPublicKeyRegistryCodec } from '@/modules/dymod/domain';
+import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
 import { createWorkshopConsumerRegistrySession } from '@/modules/registry/client/consumer-session';
 import {
   createWorkshopRegistrySnapshotClient,

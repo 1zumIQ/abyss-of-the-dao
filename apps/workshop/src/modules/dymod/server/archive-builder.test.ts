@@ -6,7 +6,8 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
 } from '@daoyuan/domain/assets';
 import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@daoyuan/domain/mod-content';
-import { DYMOD_MAX_ENTRY_DOCUMENT_BYTES, dymodManifestPayloadSourceSchemaV2 } from '@/modules/dymod/domain';
+import { DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@daoyuan/domain/dymod/build-profile';
+import { dymodManifestPayloadSourceSchemaV2 } from '@daoyuan/domain/dymod/manifest-wire';
 import type { TrustedCatalogSnapshotDataV1 } from '@daoyuan/domain/resolution';
 
 import { buildDymodArchive, rebuildSignedDymodArchive } from './archive-builder';

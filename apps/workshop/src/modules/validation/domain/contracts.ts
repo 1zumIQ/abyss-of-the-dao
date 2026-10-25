@@ -11,6 +11,7 @@ import {
   sha256Schema,
 } from '@daoyuan/domain/mod-content';
 import { validationFindingSchemaV1 } from '@daoyuan/rules/findings';
+import { ruleVersionSchema } from '@daoyuan/rule-engine/engine';
 
 export const ValidationExecutionReportSchemaVersion = 1 as const;
 export const MAX_VALIDATION_REPORT_FINDINGS = 4_096;
@@ -21,10 +22,7 @@ const validationRuleIdSchema = z.string()
   .max(128)
   .regex(/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/u);
 
-const validationRuleVersionSchema = z.string()
-  .min(1)
-  .max(64)
-  .regex(/^[a-z0-9][a-z0-9._-]*$/u);
+const validationRuleVersionSchema = ruleVersionSchema;
 
 export const validationRulesetVersionSchema = validationRuleVersionSchema;
 

@@ -12,7 +12,7 @@ import {
   identifyRegistryIndex,
   registryIndexWireSchemaV4,
 } from '@daoyuan/domain/registry/snapshot';
-import { dymodPublicKeyRegistryCodec } from '@/modules/dymod/domain';
+import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
 
 import {
   workshopRegistryLkgPointerCodec,

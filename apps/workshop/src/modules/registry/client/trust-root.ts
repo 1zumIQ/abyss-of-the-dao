@@ -6,7 +6,7 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 import {
   dymodPublicKeyRegistryCodec,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/key-registry';
 
 type WorkshopRegistryBuildTrustKey = Readonly<{
   keyId: string;

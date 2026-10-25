@@ -10,7 +10,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
   DYMOD_SIGNATURE_CONTEXT,
   type DymodManifestWire,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/manifest-wire';
 
 import type {
   DymodActiveSigningKey,

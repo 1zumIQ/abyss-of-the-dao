@@ -31,12 +31,16 @@ import {
 } from '@daoyuan/domain/resource-references';
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
-  dymodEntryDocumentSchemasV1,
-  dymodManifestCodec,
   getDymodEntryByteLimit,
+} from '@daoyuan/domain/dymod/build-profile';
+import {
+  dymodEntryDocumentSchemasV1,
   type DymodEntryDocumentV1,
   type DymodEntryDocumentsV1,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/manifest-wire';
+import {
+  dymodManifestCodec,
+} from '@daoyuan/domain/dymod/manifest-codec';
 import {
   resolvePrePublicationCandidate,
   trustedCatalogSnapshotDataSchemaV1,

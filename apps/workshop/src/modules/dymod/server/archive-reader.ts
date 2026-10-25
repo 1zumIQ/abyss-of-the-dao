@@ -12,11 +12,15 @@ import {
 
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+} from '@daoyuan/domain/dymod/build-profile';
+import {
   dymodKeyIdSchema,
+  type DymodManifestWire,
+} from '@daoyuan/domain/dymod/manifest-wire';
+import {
   dymodManifestCodec,
   migrateVerifiedDymodManifest,
-  type DymodManifestWire,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/manifest-codec';
 
 import {
   assertDymodArchiveClosure,

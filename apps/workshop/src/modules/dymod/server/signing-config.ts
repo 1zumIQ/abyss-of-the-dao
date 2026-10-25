@@ -15,13 +15,15 @@ import { z } from 'zod';
 
 import {
   dymodKeyIdSchema,
-  dymodRawPublicKeyValueSchema,
   dymodSignatureAlgorithmSchema,
-  dymodTrustDomainSchema,
   withDymodCryptographicJsonPrecondition,
+} from '@daoyuan/domain/dymod/manifest-wire';
+import {
+  dymodRawPublicKeyValueSchema,
+  dymodTrustDomainSchema,
   type DymodPublicKeyRegistryDataV1,
   type DymodTrustDomain,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/key-registry';
 
 import {
   resolveDymodTrustDomain,

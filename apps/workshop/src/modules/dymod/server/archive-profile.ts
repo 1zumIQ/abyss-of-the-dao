@@ -3,7 +3,7 @@ import 'server-only';
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
   getDymodEntryByteLimit,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/build-profile';
 
 import { DymodArchiveError } from './archive-errors';
 

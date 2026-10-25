@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V1,
+} from '@daoyuan/domain/dymod/build-profile';
+import {
   DYMOD_CONTENT_COMPILER_PROFILE_V1,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/content-compiler-profile';
 import {
   frozenPublicationPlanDataSchemaV1,
   publicationBuildPlanCodec,

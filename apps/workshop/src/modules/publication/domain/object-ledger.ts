@@ -10,12 +10,14 @@ import {
 } from '@daoyuan/domain/mod-content';
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+} from '@daoyuan/domain/dymod/media-types';
+import {
   DYMOD_MAX_ARTIFACT_BYTES,
-} from '@/modules/dymod/domain';
+} from '@daoyuan/domain/dymod/build-profile';
 import {
   isCanonicalWorkshopObjectUrl,
   isCanonicalWorkshopPrivateObjectUrl,
-} from '@/platform/blob/url-policy';
+} from '@daoyuan/domain/assets/object-url';
 
 import { releasePublicationIdSchema } from './release-publication';
 import {

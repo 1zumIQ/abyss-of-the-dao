@@ -26,7 +26,7 @@ import {
   writeSentryBuildMetadata,
 } from '@daoyuan/cli/sentry';
 
-import { dymodPublicKeyRegistryCodec } from '@/modules/dymod/domain';
+import { dymodPublicKeyRegistryCodec } from '@daoyuan/domain/dymod/key-registry';
 
 import {
   cloudflareRuntimeVariableNames,

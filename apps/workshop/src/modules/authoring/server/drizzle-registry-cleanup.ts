@@ -10,7 +10,7 @@ import {
 import type {
   WorkshopDatabaseTransaction,
 } from '@/platform/database/server/client';
-import { workshopPublicDownloadUrl } from '@/platform/blob';
+import { workshopPublicDownloadUrl } from '@daoyuan/domain/assets/object-url';
 import {
   workshopBlobCleanupBatches,
   workshopBlobCleanupItems,

@@ -8,7 +8,7 @@ import {
   dymodKeyIdSchema,
   dymodSignatureAlgorithmSchema,
   withDymodCryptographicJsonPrecondition,
-} from './contracts';
+} from './manifest-wire';
 
 const DymodPublicKeyRegistrySchemaVersion = 1 as const;
 export const DYMOD_MAX_TRUSTED_PUBLIC_KEYS = 32;

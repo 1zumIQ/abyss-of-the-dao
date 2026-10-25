@@ -131,6 +131,7 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/content/src/agent-knowledge/contracts.ts': 'agent knowledge search/read/error v1',
   'packages/content/src/character/registry/registry.ts': 'applause registry flat v1 + v2',
   'packages/content/src/embed/protocol/embed-messages.ts': 'embed message flat v1 + v2',
+  'packages/domain/src/dymod/key-registry.ts': 'dymod public key registry v1',
   'packages/domain/src/registry/artifact-download-capability.ts':
     'download capability v1',
   'packages/domain/src/tavern/contracts.ts':
@@ -151,7 +152,6 @@ const FIXTURE_FILES: Record<string, string> = {
     'draft slice v1/v2 envelope and basic/ordering slice value',
   'packages/domain/src/mod-content/draft.ts': 'authoring draft v1 to v2 migration + v2',
   'apps/workshop/src/modules/content/domain/validation.ts': 'validation report v1 variants',
-  'apps/workshop/src/modules/dymod/domain/key-registry.ts': 'dymod public key registry v1',
   'apps/workshop/src/modules/dymod/server/signing-config.ts': 'signing keyring config v1',
   'apps/workshop/src/modules/identity/domain/administration.ts':
     'publisher administration audit v1',

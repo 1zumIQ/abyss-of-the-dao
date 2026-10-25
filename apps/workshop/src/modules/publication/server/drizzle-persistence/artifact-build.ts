@@ -2,7 +2,7 @@ import 'server-only';
 
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 
-import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@/modules/dymod/domain';
+import { DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   privateStoreIdentityForEnvironment,
   publicationObjectPathnameSchema,

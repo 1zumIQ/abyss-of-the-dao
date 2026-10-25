@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import {
   isCanonicalWorkshopPrivateObjectUrl,
   isCanonicalWorkshopPublicUrlPair,
+} from '@daoyuan/domain/assets/object-url';
+import {
   readWorkshopBlobWithinLimit,
   type ServerOwnedBlobPathname,
   type WorkshopBlobBody,
