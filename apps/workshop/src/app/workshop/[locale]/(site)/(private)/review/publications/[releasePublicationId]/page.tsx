@@ -5,7 +5,7 @@ import {
 } from '@daoyuan/publication/domain/release-publication';
 import {
   PublicationData,
-} from '@/modules/review/ui/data/PublicationData';
+} from '@daoyuan/review/ui/data/PublicationData';
 
 interface ReviewPublicationPageProps {
   params: Promise<{ releasePublicationId: string }>;

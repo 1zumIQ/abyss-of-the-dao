@@ -36,7 +36,7 @@ import {
   inLoggedTransaction,
   type QueryLogEntry,
 } from '@daoyuan/database/testing/workshop/query-log';
-import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
+import { reviewDecisionDetailsCodec } from '@daoyuan/review/domain';
 import {
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV1,

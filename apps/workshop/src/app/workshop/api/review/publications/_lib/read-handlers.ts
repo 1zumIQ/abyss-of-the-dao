@@ -14,7 +14,7 @@ import {
 import {
   listWorkshopPublicationOperations,
   readWorkshopPublicationStatus,
-} from '@/modules/review/server/publication-read-operations';
+} from '@/platform/review/publication-reads';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,

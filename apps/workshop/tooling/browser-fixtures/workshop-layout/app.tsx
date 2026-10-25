@@ -9,10 +9,10 @@ import { AdministrationPage } from '@daoyuan/workshop-governance/administration/
 import { LocalPreviewGraph } from '@daoyuan/previewer/ui/components/LocalPreviewGraph';
 import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 import { workshopPreviewHeaderStats } from '@/modules/local-preview/ui/panel/presentation';
-import { ReviewDiffCompact, type ReviewDiffCompactProps } from '@/modules/review/ui/client/ReviewDiffCompact';
-import { ReviewStaleData } from '@/modules/review/ui/client/review-data-failure';
-import { PublicationOperations } from '@/modules/review/ui/publication-operations';
-import { ReviewPage } from '@/modules/review/ui/review-page';
+import { ReviewDiffCompact, type ReviewDiffCompactProps } from '@daoyuan/review/ui/client/ReviewDiffCompact';
+import { ReviewStaleData } from '@daoyuan/review/ui/client/review-data-failure';
+import { PublicationOperations } from '@daoyuan/review/ui/publication-operations';
+import { ReviewPage } from '@daoyuan/review/ui/review-page';
 import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
 
 import { createFixtureAppRouter } from '../fixture-app-router';

@@ -2,13 +2,13 @@ import { notFound } from 'next/navigation';
 
 import {
   reviewSubmissionIdSchema,
-} from '@/modules/review/domain';
+} from '@daoyuan/review/domain';
 import {
   SubmissionData,
-} from '@/modules/review/ui/data/SubmissionData';
+} from '@daoyuan/review/ui/data/SubmissionData';
 import {
   parseReviewSubmissionSectionSearch,
-} from '@/modules/review/ui/routes';
+} from '@daoyuan/review/ui/routes';
 
 interface ReviewSubmissionPageProps {
   params: Promise<{ submissionId: string }>;

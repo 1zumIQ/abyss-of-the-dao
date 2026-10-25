@@ -35,7 +35,7 @@ export const cases = [
     ['runtime', 'Verification operation failed'],
     ['unknown', 'Directory unavailable'],
   ].map(([id, label]) => ({ id: `registry-${id}`, label, group: 'Public directory failures', source: 'packages/registry/src/ui/client/ConsumerMissingContent.tsx' })),
-  { id: 'review-inline-section', label: 'Review section failure', group: 'Partial failures', source: 'apps/workshop/src/modules/review/ui/client/inline-data-state.tsx' },
-  { id: 'review-inline-publication', label: 'Publication status failure', group: 'Partial failures', source: 'apps/workshop/src/modules/review/ui/client/inline-data-state.tsx' },
+  { id: 'review-inline-section', label: 'Review section failure', group: 'Partial failures', source: 'packages/review/src/ui/client/inline-data-state.tsx' },
+  { id: 'review-inline-publication', label: 'Publication status failure', group: 'Partial failures', source: 'packages/review/src/ui/client/inline-data-state.tsx' },
   { id: 'stale-data', label: 'Failed refresh with retained content', group: 'Partial failures', source: 'packages/workshop-client/src/shell/StaleData.tsx', description: 'Sample form content demonstrates the actual disabled fieldset and warning.' },
 ] as const;

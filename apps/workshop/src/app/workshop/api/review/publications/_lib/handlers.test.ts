@@ -25,7 +25,7 @@ vi.mock('@/app/workshop/_lib/request-identity-runtime', () => ({
   }),
 }));
 
-vi.mock('@/modules/review/server/publication-read-operations', () => ({
+vi.mock('@/platform/review/publication-reads', () => ({
   readWorkshopPublicationStatus: mocks.readStatus,
   listWorkshopPublicationOperations: mocks.listOperations,
 }));

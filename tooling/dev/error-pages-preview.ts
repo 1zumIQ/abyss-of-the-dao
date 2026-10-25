@@ -59,7 +59,7 @@ async function compileApp(app: 'wiki' | 'workshop') {
       ...(app === 'workshop' ? [
         new URL('../../packages/registry/src/ui/registry.css', directory),
         new URL('../../packages/registry/src/ui/workshop-modal.css', directory),
-        new URL('src/modules/review/ui/review.css', directory),
+        new URL('../../packages/review/src/ui/review.css', directory),
         new URL('fixture.css', fixture),
       ] : []),
     ].map(compileWorkshopStyles)).then((styles) => styles.join('\n')),

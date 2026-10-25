@@ -18,13 +18,13 @@ import {
   reviewSubmissionSectionTransportResponseSchemaV2,
   WorkshopReviewProtocolSchemaVersion,
   type ReviewSubmissionSectionQueryV2,
-} from '@/modules/review/domain';
+} from '@daoyuan/review/domain';
 import {
   workshopReviewReadOperations,
-} from '@/modules/review/server/read-operations';
+} from '@/platform/review/read-runtime';
 import {
   projectAuthorSubmissionRejectionTransport,
-} from '@/modules/review/server/transport';
+} from '@daoyuan/review/server/transport';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,

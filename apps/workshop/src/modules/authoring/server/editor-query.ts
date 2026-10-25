@@ -12,7 +12,7 @@ import type {
 } from '@/modules/content/server/draft-read-projection';
 import { hasWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain/authorization';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain/contracts';
-import { reviewDecisionDetailsCodec } from '@/modules/review/domain/contracts';
+import { reviewDecisionDetailsCodec } from '@daoyuan/review/domain/contracts';
 import type {
   ValidationExecutionReportDataV1,
 } from '@daoyuan/validation/domain/contracts';
