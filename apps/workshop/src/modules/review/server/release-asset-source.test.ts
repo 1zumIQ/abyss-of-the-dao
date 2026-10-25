@@ -7,7 +7,7 @@ import {
 import {
   projectValidationSnapshotToSubmissionContent,
 } from '@daoyuan/domain/submission/content';
-import { buildReleaseImageBlobPathname } from '@/platform/blob';
+import { buildReleaseImageBlobPathname } from '@daoyuan/blob/workshop';
 
 import {
   projectReviewReleaseAssetStorageSource,

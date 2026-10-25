@@ -10,16 +10,16 @@ import {
 } from '@daoyuan/domain/assets';
 import type {
   WorkshopImageAttachmentOperations,
-} from '@/modules/assets/server/attachment-operations';
+} from '@daoyuan/assets/server/attachment-operations';
 import type {
   WorkshopImageNormalizationOperations,
-} from '@/modules/assets/server/normalization-operations';
+} from '@daoyuan/assets/server/normalization-operations';
 import type {
   WorkshopImagePreviewOperations,
-} from '@/modules/assets/server/preview-operations';
+} from '@daoyuan/assets/server/preview-operations';
 import type {
   WorkshopImageUploadOperations,
-} from '@/modules/assets/server/upload-operations';
+} from '@daoyuan/assets/server/upload-operations';
 import type { SanitizedWorkshopFailure, WorkshopHttpFailureReporter } from '@daoyuan/workshop-observability/failure';
 import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import {

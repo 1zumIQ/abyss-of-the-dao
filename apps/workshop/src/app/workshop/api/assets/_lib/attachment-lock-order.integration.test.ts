@@ -20,8 +20,8 @@ import {
 
 import {
   createDrizzleWorkshopImageAttachmentPersistence,
-} from './drizzle-attachment-persistence';
-import { unwrapImagePersistenceResult } from './operation-primitives';
+} from '@daoyuan/assets/server/drizzle-attachment-persistence';
+import { unwrapImagePersistenceResult } from '@daoyuan/assets/server/operation-primitives';
 
 const draftUpdates = Object.freeze({ apply: applyDraftUpdate });
 

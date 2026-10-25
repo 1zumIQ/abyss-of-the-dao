@@ -4,7 +4,7 @@ import { WorkshopImageError } from '@daoyuan/domain/assets';
 import type {
   ServerOwnedBlobPathname,
   WorkshopBlobStorePort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 import { v7 as uuidV7 } from 'uuid';
 
 import {

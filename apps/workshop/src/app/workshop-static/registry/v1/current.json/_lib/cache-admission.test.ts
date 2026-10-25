@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import { dynamic } from '@/app/workshop-static/registry/v1/current.json/route';
 import { createWorkshopRegistryCurrentPointerHttpHandlers } from '@/app/workshop-static/registry/v1/current.json/_lib/handlers';
-import type { WorkshopRegistryCurrentPointerStorePort } from '@/platform/blob';
+import type { WorkshopRegistryCurrentPointerStorePort } from '@daoyuan/blob/workshop';
 
 vi.mock('#workshop/provider/cache-headers', () => vi.importActual<Record<string, unknown>>(
   pathToFileURL(resolve(process.cwd(), 'src/platform/providers/cloudflare/cache-headers.ts')).href,

@@ -57,7 +57,7 @@ import type {
   WorkshopBlobRead,
   WorkshopBlobStorePort,
   WorkshopRegistryCurrentPointerStorePort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from './signer';
 import { projectReleaseThumbnail } from './release-projection';

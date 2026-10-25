@@ -3,7 +3,7 @@ import 'server-only';
 import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 import type { TrustedCatalogSnapshotDataV1 } from '@daoyuan/domain/resolution';
 import type { SubmissionContentDataV2 } from '@daoyuan/domain/submission/content';
-import type { ServerOwnedBlobPathname } from '@/platform/blob';
+import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 
 import type {
   FrozenPublicationPlan,

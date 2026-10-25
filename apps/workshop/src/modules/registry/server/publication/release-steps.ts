@@ -11,7 +11,7 @@ import type {
   RegistryAvailablePackageV3,
   VerifiedRegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
-import type { ServerOwnedBlobPathname } from '@/platform/blob';
+import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 
 import { composeRegistryIndexPublicationV1 } from './index-composer';
 import { publishReleaseDocumentObjectV1 } from './object-publisher';

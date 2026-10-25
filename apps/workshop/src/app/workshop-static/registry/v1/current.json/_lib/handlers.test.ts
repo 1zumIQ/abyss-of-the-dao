@@ -11,7 +11,7 @@ import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/
 import type {
   WorkshopBlobRead,
   WorkshopRegistryCurrentPointerStorePort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 import {
   createWorkshopRegistryCurrentPointerHttpHandlers,

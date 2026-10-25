@@ -23,10 +23,10 @@ import {
   type NormalizedWorkshopImage,
   type NormalizeWorkshopImageInput,
   type NormalizeWorkshopImageOptions,
-} from '@/modules/assets/server/image-normalizer-contract';
+} from '@daoyuan/assets/server/image-normalizer-contract';
 import {
   WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS,
-} from '@/modules/assets/server/image-normalization-policy';
+} from '@daoyuan/assets/server/image-normalization-policy';
 
 import {
   boundedBytes,

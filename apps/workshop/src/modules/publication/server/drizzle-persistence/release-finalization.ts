@@ -17,7 +17,7 @@ import {
 } from '@daoyuan/domain/assets';
 import {
   transitionDisposablePrivateImageToPendingDelete,
-} from '@/modules/assets/server/private-image-gc-transition';
+} from '@daoyuan/assets/server/private-image-gc-transition';
 import { scheduleAssetGcCleanup } from '@daoyuan/database/workshop/cleanup-outbox';
 import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
 import { compareBinaryText } from '@daoyuan/domain/resolution';

@@ -17,7 +17,7 @@ import {
 import {
   asServerOwnedPathname,
   isAuthenticPrivateImageBlobPathname,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 import { and, eq } from 'drizzle-orm';
 
 import {

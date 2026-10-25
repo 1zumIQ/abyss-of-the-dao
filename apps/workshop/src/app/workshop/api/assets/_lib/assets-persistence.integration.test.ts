@@ -25,7 +25,7 @@ import {
   type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
   type WorkshopBlobRead,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 import {
   createWorkshopPGliteTestDatabase,
   type WorkshopPGliteTestDatabase,
@@ -33,21 +33,21 @@ import {
 
 import {
   createDrizzleWorkshopImageAttachmentPersistence,
-} from './drizzle-attachment-persistence';
+} from '@daoyuan/assets/server/drizzle-attachment-persistence';
 import {
   createDrizzleWorkshopImageNormalizationPersistence,
-} from './drizzle-normalization-persistence';
+} from '@daoyuan/assets/server/drizzle-normalization-persistence';
 import {
   createDrizzleWorkshopImageMaintenancePersistence,
-} from './drizzle-maintenance-persistence';
+} from '@daoyuan/assets/server/drizzle-maintenance-persistence';
 import {
   createDrizzleWorkshopImageUploadPersistence,
-} from './drizzle-upload-persistence';
-import { normalizeWorkshopImage } from './image-normalizer';
-import type { WorkshopImageNormalizer } from './normalization-operations';
-import { createWorkshopImageNormalizationOperations } from './normalization-operations';
-import { unwrapImagePersistenceResult } from './operation-primitives';
-import { createWorkshopImageUploadOperations } from './upload-operations';
+} from '@daoyuan/assets/server/drizzle-upload-persistence';
+import { normalizeWorkshopImage } from '@daoyuan/assets/server/image-normalizer';
+import type { WorkshopImageNormalizer } from '@daoyuan/assets/server/normalization-operations';
+import { createWorkshopImageNormalizationOperations } from '@daoyuan/assets/server/normalization-operations';
+import { unwrapImagePersistenceResult } from '@daoyuan/assets/server/operation-primitives';
+import { createWorkshopImageUploadOperations } from '@daoyuan/assets/server/upload-operations';
 
 const draftUpdates = Object.freeze({ apply: applyDraftUpdate });
 

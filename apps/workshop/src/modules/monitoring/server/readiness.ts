@@ -25,7 +25,7 @@ import {
 } from '#workshop/provider/artifact-signer';
 import {
   buildRegistryCurrentBlobPathname,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 import {
   createWorkshopBlobPlatform,
   resolveWorkshopBlobProviderConfig,

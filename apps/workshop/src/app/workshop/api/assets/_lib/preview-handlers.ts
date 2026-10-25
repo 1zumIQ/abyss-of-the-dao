@@ -3,7 +3,7 @@ import 'server-only';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
 } from '@/modules/authoring/server/drizzle-image-preview-persistence';
-import { createWorkshopImagePreviewOperations } from '@/modules/assets/server/preview-operations';
+import { createWorkshopImagePreviewOperations } from '@daoyuan/assets/server/preview-operations';
 import {
   workshopReadOnlyRequestIdentity,
 } from '@/app/workshop/_lib/read-only-request-identity';

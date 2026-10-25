@@ -13,7 +13,7 @@ import {
   type CreatedNextVersionDraft,
   type DeletedUnpublishedPackage,
 } from '@/modules/authoring/domain';
-import { transitionDisposablePrivateImageToPendingDelete } from '@/modules/assets/server/private-image-gc-transition';
+import { transitionDisposablePrivateImageToPendingDelete } from '@daoyuan/assets/server/private-image-gc-transition';
 import {
   packageVersionSchema,
   type AuthoringDraftSliceAddressV2,

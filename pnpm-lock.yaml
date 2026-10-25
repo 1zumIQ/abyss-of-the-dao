@@ -952,9 +952,15 @@ importers:
 
   apps/workshop:
     dependencies:
+      '@daoyuan/assets':
+        specifier: workspace:*
+        version: link:../../packages/assets
       '@daoyuan/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@daoyuan/blob':
+        specifier: workspace:*
+        version: link:../../packages/blob
       '@daoyuan/card-data':
         specifier: workspace:*
         version: link:../../packages/card-data
@@ -964,9 +970,6 @@ importers:
       '@daoyuan/content':
         specifier: workspace:*
         version: link:../../packages/content
-      '@daoyuan/data':
-        specifier: workspace:*
-        version: link:../../packages/data
       '@daoyuan/database':
         specifier: workspace:*
         version: link:../../packages/database
@@ -1054,9 +1057,6 @@ importers:
       '@vinext/cloudflare':
         specifier: 'catalog:'
         version: 1.2.0(patch_hash=07a0961fba0a314dbec306bdc28aa73e2c8a3fa93ab335223b05214ffe2dbceb)(7fef04001f31f70ec059037fb005e218)
-      aws4fetch:
-        specifier: 'catalog:'
-        version: 1.0.20
       diff:
         specifier: 'catalog:'
         version: 9.0.0
@@ -1408,6 +1408,67 @@ importers:
         specifier: 'catalog:'
         version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
 
+  packages/assets:
+    dependencies:
+      '@daoyuan/blob':
+        specifier: workspace:*
+        version: link:../blob
+      '@daoyuan/data':
+        specifier: workspace:*
+        version: link:../data
+      '@daoyuan/database':
+        specifier: workspace:*
+        version: link:../database
+      '@daoyuan/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@daoyuan/workshop-governance':
+        specifier: workspace:*
+        version: link:../workshop-governance
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.2(@cloudflare/workers-types@5.20261019.1)(@electric-sql/pglite@0.5.4)(@neondatabase/serverless@1.1.0)(@opentelemetry/api@1.9.1)(@types/pg@8.21.0)(@upstash/redis@1.38.0)(pg@8.22.0)
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
+      sharp:
+        specifier: 'catalog:'
+        version: 0.35.5(@types/node@22.19.20)
+      uuid:
+        specifier: 'catalog:'
+        version: 14.0.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@electric-sql/pglite':
+        specifier: 'catalog:'
+        version: 0.5.4
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      tsx:
+        specifier: 'catalog:'
+        version: 4.22.4
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+
   packages/auth:
     dependencies:
       '@daoyuan/i18n':
@@ -1450,6 +1511,49 @@ importers:
       jsdom:
         specifier: 'catalog:'
         version: 29.1.1(@noble/hashes@2.4.0)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/blob:
+    dependencies:
+      '@daoyuan/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../schema
+      aws4fetch:
+        specifier: 'catalog:'
+        version: 1.0.20
+      semver:
+        specifier: 'catalog:'
+        version: 7.8.5
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
+      zod:
+        specifier: 'catalog:'
+        version: 4.4.3(patch_hash=bf3530189e246d29c1d0db3289d97355b894c600fef5fe18e89b666d7772b760)
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
+      '@types/semver':
+        specifier: 'catalog:'
+        version: 7.7.1
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929

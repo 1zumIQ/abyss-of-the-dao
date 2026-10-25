@@ -10,15 +10,15 @@ import {
   type WorkshopBlobRead,
   type WorkshopBlobReadPlatformPort,
   type WorkshopBlobStorePort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 import {
   WorkshopBlobBodyTimeoutError,
   WorkshopBlobOperationTimeoutError,
   WorkshopBlobProtocolError,
-} from './errors';
-import { createWorkshopR2Presigner } from './r2-presigner';
-import type { WorkshopR2RuntimeConfig } from './r2-runtime-config';
+} from '@daoyuan/blob/workshop/server/errors';
+import { createWorkshopR2Presigner } from '@daoyuan/blob/workshop/server/r2-presigner';
+import type { WorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
 
 const WORKSHOP_R2_OPERATION_TIMEOUT_MS = 30_000;
 

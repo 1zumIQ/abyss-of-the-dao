@@ -12,10 +12,10 @@ import {
   type WorkshopBlobBody,
   type WorkshopBlobMetadata,
   type WorkshopBlobStorePort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 import {
   WorkshopBlobPreconditionFailedError,
-} from '@/platform/blob/server';
+} from '@daoyuan/blob/workshop/server';
 
 type PublicationBlobIdentity = Readonly<{
   pathname: ServerOwnedBlobPathname;

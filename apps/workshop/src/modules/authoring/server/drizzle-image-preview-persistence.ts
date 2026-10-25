@@ -30,12 +30,12 @@ import {
   failure,
   projectPrivateAssetPreview,
   success,
-} from '@/modules/assets/server/drizzle-persistence-primitives';
+} from '@daoyuan/assets/server/drizzle-persistence-primitives';
 import type {
   DraftAssetPreviewDescriptor,
   PrivateImagePreviewDescriptor,
   WorkshopImagePreviewPersistence,
-} from '@/modules/assets/server/persistence';
+} from '@daoyuan/assets/server/persistence';
 
 async function readReleaseAssetPreviewDescriptor(
   transaction: WorkshopDatabaseTransaction,

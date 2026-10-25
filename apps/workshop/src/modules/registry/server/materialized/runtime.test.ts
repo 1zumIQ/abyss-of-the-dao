@@ -9,7 +9,7 @@ import {
 import {
   buildRegistryCurrentBlobPathname,
   type WorkshopBlobReadStorePort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 
 import {

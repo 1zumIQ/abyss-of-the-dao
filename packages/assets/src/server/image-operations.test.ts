@@ -20,7 +20,7 @@ import {
   type ServerOwnedBlobPathname,
   type WorkshopBlobReadPlatformPort,
   type WorkshopBlobStorePort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 import {
   createWorkshopImageAssetMaintenanceOperations,
