@@ -182,7 +182,7 @@ const sources: ExportSource[] = [
     idPrefix: 'monitoring',
     importPrefix: '@daoyuan/monitoring',
     runtimeKind: (key) => key === './sentry' || key === './sentry-error-data' || key === './redaction'
-      || key === './browser-failure-channel' ? 'browser-safe'
+      || key === './browser-failure-channel' || key === './request-lifetime' ? 'browser-safe'
       : key.startsWith('./browser-sentry') || key === './error-reporting-preference' ? 'client' : 'server',
     // Test fakes are test-support entries, which only unit tests may import.
     skip: (key) => key.startsWith('./testing/'),
