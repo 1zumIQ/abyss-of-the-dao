@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
+import { Button } from '@daoyuan/ui/button';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
 import { useCallback, useMemo } from 'react';
@@ -140,7 +141,7 @@ export function ConsumerDirectoryPage({
         emptyTitle={scopeEmpty?.title}
         emptyDescription={scopeEmpty?.description}
         loadStatus={collection.loading ? <p role="status" className="c-directory-load-status">{t("loading_more_content")}</p>
-          : collection.failed ? <div role="alert">{t("remaining_content_temporarily_unavailable")}<button type="button" className="c-button c-button--outline" onClick={collection.retry}>{t("retry_loading")}</button></div>
+          : collection.failed ? <div role="alert">{t("remaining_content_temporarily_unavailable")}<Button type="button" variant="outline" onClick={collection.retry}>{t("retry_loading")}</Button></div>
           : null}
         renderAction={renderDirectoryAction}
         renderStatus={renderDirectoryStatus}

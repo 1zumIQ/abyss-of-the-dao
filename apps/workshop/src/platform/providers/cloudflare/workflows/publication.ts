@@ -31,6 +31,7 @@ import {
   type PublicationStepRequest,
   type PublicationWorkflowFailureIdentity as WorkflowFailureIdentity,
 } from './publication-steps';
+import { createReportedStepFailures } from './step-failures';
 
 export {
   WorkshopPublicationStepEntrypoint,
@@ -43,15 +44,6 @@ type PublicationStepDispatch = (request: PublicationStepRequest) => Promise<unkn
 function releasePublicationIdOf(payload: unknown): string | undefined {
   const decoded = publicationWorkflowInputCodec.safeDecode(payload);
   return decoded.success ? decoded.data.data.releasePublicationId : undefined;
-}
-
-/**
- * Workflows serializes a step's thrown error, so the run-level catch receives a
- * different object than the step attempt reported. Name and message identify
- * that same failure without hiding a later, distinct one.
- */
-function stepFailureKey(error: unknown): string | null {
-  return error instanceof Error ? `${error.name}\u0000${error.message}` : null;
 }
 
 function runStep(
@@ -109,15 +101,7 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
       executionId: event.instanceId,
       ...(workItemId === undefined ? {} : { workItemId }),
     };
-    const reportedStepFailures = new Set<string>();
-    const onTerminalReport = (error: unknown) => {
-      const key = stepFailureKey(error);
-      if (key !== null) reportedStepFailures.add(key);
-    };
-    const wasReportedByStep = (error: unknown) => {
-      const key = stepFailureKey(error);
-      return key !== null && reportedStepFailures.has(key);
-    };
+    const reportedStepFailures = createReportedStepFailures();
     // Each step runs in its own invocation; this one only orchestrates them.
     const dispatch: PublicationStepDispatch = (request) => (
       this.ctx.exports.WorkshopPublicationStepEntrypoint.runStep(request)
@@ -126,7 +110,7 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
       name: string,
       input: unknown,
       operation: PublicationStepOperationName,
-    ) => runStep(step, name, input, identity, operation, dispatch, onTerminalReport);
+    ) => runStep(step, name, input, identity, operation, dispatch, reportedStepFailures.add);
 
     try {
       return await runReleasePublicationWorkflow(event.payload, {
@@ -204,7 +188,7 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
               } catch (error) {
                 if (context.attempt > RETRIES.limit) {
                   reportFailure(error, identity, context.attempt);
-                  onTerminalReport(error);
+                  reportedStepFailures.add(error);
                 }
                 throw error;
               }
@@ -217,7 +201,7 @@ class WorkshopReleasePublicationWorkflowBase extends WorkflowEntrypoint<
         error,
         identity,
         undefined,
-        wasReportedByStep(error),
+        reportedStepFailures.has(error),
       );
       throw error;
     }

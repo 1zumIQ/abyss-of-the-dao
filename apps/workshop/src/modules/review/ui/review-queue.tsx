@@ -8,7 +8,8 @@ import type { ReactNode } from 'react';
 import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
 import { packageTypeBadgeVariant } from '@/modules/shell/static-ui';
 
-import { ReviewBadge as Badge } from './display/ReviewBadge';
+import { Badge } from '@daoyuan/ui/badge';
+import { Button } from '@daoyuan/ui/button';
 import { formatAbsoluteTime, formatRelativeTime } from './display/format';
 import {
   reviewQueueFilterPath,
@@ -72,11 +73,10 @@ export function ReviewQueue({ queue, packageType, pager }: ReviewQueueProps) {
                 </div>
               </div>
               <div className="c-rowlist__actions">
-                <NavigationLink
-                  className="c-button c-button--outline"
-                  href={reviewSubmissionPagePath(item.submissionId, null)}
-                >
-                  {translateCopy("reviewqueue.openReview")}</NavigationLink>
+                <Button asChild variant="outline">
+                  <NavigationLink href={reviewSubmissionPagePath(item.submissionId, null)}>
+                    {translateCopy("reviewqueue.openReview")}</NavigationLink>
+                </Button>
               </div>
             </li>
           ))}

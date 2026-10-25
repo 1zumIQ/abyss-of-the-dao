@@ -228,7 +228,9 @@ boundary. A rejected fetch also records its endpoint (the fixed path without its
 `/api/auth` segment, which Sentry scrubs), milliseconds until rejection and whether
 `pagehide` fired while it was pending; it never records queries, bodies or cookies.
 Production rejections reached the Worker and got 200 while the embedding host was
-replacing the iframe, so these facts separate teardown from transport loss. A diagnostic callback cannot alter authentication state or its response.
+replacing the iframe, so these facts separate teardown from transport loss. Both
+adapters take the timing and `pagehide` facts from `@daoyuan/monitoring/request-lifetime`
+and keep their own endpoint form, cancellation and failure classification. A diagnostic callback cannot alter authentication state or its response.
 Cancellation, permission rejection and successful cookie/DPoP fallback stay silent.
 Wiki Auth 503 responses carry the server's diagnostic UUID in
 `X-DaoYuan-Failure-Id`. Fixed same-origin Auth fetch adapters validate that UUID and

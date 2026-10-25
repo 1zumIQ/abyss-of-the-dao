@@ -27,6 +27,7 @@ import {
   workshopCloudflareWorkflowSentryOptions,
 } from '@/platform/providers/cloudflare/observability';
 import { reportWorkshopFailure } from '@/platform/observability/server';
+import { createReportedStepFailures } from './step-failures';
 
 const RETRIES = Object.freeze({
   limit: VALIDATION_WORKFLOW_STEP_MAX_RETRIES,
@@ -45,15 +46,6 @@ type WorkflowFailureIdentity = Readonly<{
 function validationRunIdOf(payload: unknown): string | undefined {
   const decoded = validationExecutionWorkflowInputCodec.safeDecode(payload);
   return decoded.success ? decoded.data.data.validationRunId : undefined;
-}
-
-/**
- * Workflows serializes a step's thrown error, so the run-level catch receives a
- * different object than the step attempt reported. Name and message identify
- * that same failure without hiding a later, distinct one.
- */
-function stepFailureKey(error: unknown): string | null {
-  return error instanceof Error ? `${error.name}\u0000${error.message}` : null;
 }
 
 function reportFailure(
@@ -118,15 +110,7 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
       executionId: event.instanceId,
       ...(workItemId === undefined ? {} : { workItemId }),
     };
-    const reportedStepFailures = new Set<string>();
-    const onTerminalReport = (error: unknown) => {
-      const key = stepFailureKey(error);
-      if (key !== null) reportedStepFailures.add(key);
-    };
-    const wasReportedByStep = (error: unknown) => {
-      const key = stepFailureKey(error);
-      return key !== null && reportedStepFailures.has(key);
-    };
+    const reportedStepFailures = createReportedStepFailures();
     try {
       return await runValidationWorkflow(event.payload, {
         fatal(message, cause): never {
@@ -141,7 +125,7 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
           input,
           identity,
           executeValidationRunOperation,
-          onTerminalReport,
+          reportedStepFailures.add,
         ),
         settle: (input) => runStep(
           step,
@@ -149,7 +133,7 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
           input,
           identity,
           settleValidationRunOperation,
-          onTerminalReport,
+          reportedStepFailures.add,
         ),
       });
     } catch (error) {
@@ -157,7 +141,7 @@ class WorkshopValidationWorkflowBase extends WorkflowEntrypoint<
         error,
         identity,
         undefined,
-        wasReportedByStep(error) ? 'warning' : undefined,
+        reportedStepFailures.has(error) ? 'warning' : undefined,
       );
       throw error;
     }

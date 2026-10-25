@@ -24,7 +24,7 @@ import {
 } from '@/modules/registry/domain/presentation';
 import { openingModeLabel } from '@/modules/content/domain/opening-preset-fields';
 import { OpeningPresetDetails } from '@/modules/registry/ui/OpeningPresetValues';
-import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
+import { Badge } from '@daoyuan/ui/badge';
 
 import { ConsumerReleaseTextFragment } from './ConsumerReleaseTextFragment';
 import { WorkshopEntryModalContent } from '../WorkshopEntryModalContent';
@@ -138,19 +138,19 @@ function WorkshopEntryHeaderMeta({
     worldbook.extensions.prevent_recursion === true;
   return (
     <div className="c-pub-entry-modal__badges">
-      <RegistryBadge tone={worldbook.enabled ? 'secondary' : 'outline'}>
+      <Badge variant={worldbook.enabled ? 'secondary' : 'outline'}>
         {worldbook.enabled ? t("enable") : t("deactivate")}
-      </RegistryBadge>
+      </Badge>
       {worldbook.constant ? (
-        <RegistryBadge tone="outline">{t("constant")}</RegistryBadge>
+        <Badge variant="outline">{t("constant")}</Badge>
       ) : null}
       {worldbook.selective ? (
-        <RegistryBadge tone="outline">{t("selective")}</RegistryBadge>
+        <Badge variant="outline">{t("selective")}</Badge>
       ) : null}
       {isRecursionSafe ? (
-        <RegistryBadge tone="outline">{t("recursion_disabled")}</RegistryBadge>
+        <Badge variant="outline">{t("recursion_disabled")}</Badge>
       ) : (
-        <RegistryBadge tone="default">{t("enable_recursive_activation")}</RegistryBadge>
+        <Badge variant="default">{t("enable_recursive_activation")}</Badge>
       )}
     </div>
   );
@@ -296,9 +296,9 @@ export function EntryModal({
         summaryClassName="c-workshop-modal__summary"
         summary={(
           <EntryModalSummaryHead kindLabel={t("opening_presets")} title={preset.displayName}>
-            <RegistryBadge tone="outline">
+            <Badge variant="outline">
               {preset.scope === 'complete' ? t("full_opening_value_mode", { value1: openingModeLabel(preset.values.mode, locale) }) : t("partial_combination")}
-            </RegistryBadge>
+            </Badge>
           </EntryModalSummaryHead>
         )}
       >
@@ -372,17 +372,17 @@ export function EntryModal({
           title={regex.scriptName}
         >
           <div className="c-pub-entry-modal__badges">
-            <RegistryBadge tone={regex.disabled ? 'outline' : 'secondary'}>
+            <Badge variant={regex.disabled ? 'outline' : 'secondary'}>
               {regex.disabled ? t("deactivate") : t("enable")}
-            </RegistryBadge>
+            </Badge>
             {regex.runOnEdit ? (
-              <RegistryBadge tone="outline">{t("run_on_edit")}</RegistryBadge>
+              <Badge variant="outline">{t("run_on_edit")}</Badge>
             ) : null}
             {regex.markdownOnly ? (
-              <RegistryBadge tone="outline">{t("markdown_only")}</RegistryBadge>
+              <Badge variant="outline">{t("markdown_only")}</Badge>
             ) : null}
             {regex.promptOnly ? (
-              <RegistryBadge tone="outline">{t("prompt_only")}</RegistryBadge>
+              <Badge variant="outline">{t("prompt_only")}</Badge>
             ) : null}
           </div>
         </EntryModalSummaryHead>

@@ -33,7 +33,7 @@ import {
   renderWorkshopModalImage,
   renderWorkshopModalPreviewImage,
 } from '@/modules/registry/ui/client/workshop-modal-images';
-import { ReviewBadge as Badge } from '@/modules/review/ui/display/ReviewBadge';
+import { Badge } from '@daoyuan/ui/badge';
 import { EntryView } from '@/modules/review/ui/display/EntryView';
 import {
   RefreshActionButton,

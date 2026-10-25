@@ -52,7 +52,10 @@ These commands write to stdout/stderr and exit non-zero on failure; they have no
 Sentry client. `formatCliFailure` (`@daoyuan/cli/failure`) prints the final
 failure with every `AggregateError` member and cause, bounded to five levels and
 ten members, with URL queries, bearer tokens and `*_TOKEN=`/`*_SECRET=`-style
-assignments redacted.
+assignments redacted. Wiki, Workshop and Check IP build and deployment steps run
+through `runCommand` (`@daoyuan/cli/command`): the step's output is inherited,
+and a startup failure, nonzero exit or signal names the step only by tool and
+first subcommand.
 
 | Command | Owner | Failure report | Remaining gaps |
 | --- | --- | --- | --- |
@@ -60,7 +63,7 @@ assignments redacted.
 | `release:script:*` | `apps/scripts/tooling/release-script-assets` | Failed step, completed steps and the remote state that step implies; the child `publish:script` output is the cause | — |
 | `publish:script` | `apps/scripts/tooling/publish-script-assets` | `ScriptPublishError`: failed phase (`release_upload`, `release_verify`, `promote_read`, `latest_upload`, `cdn_purge`, `latest_verify`), confirmed release/latest object counts, the upload whose outcome is unknown, and whether `latest` is unchanged, possibly mixed, unpurged or unverified; provider error as cause | — |
 | Workshop `deploy:*`, Workers Builds | `apps/workshop/tooling/deployment` | Failed step named by tool and subcommand; "Worker was deployed, but …" for Sentry release or Registry Queue handoff failures, with each member and cause | Wrangler's own output is inherited, not summarized |
-| Wiki `cf:*`, Workers Builds, `sentry:release:reconcile` | `apps/wiki/tooling/cloudflare` | Full cause chain; "Wiki Worker version … was deployed, but Sentry release tracking failed" names the version to reconcile | — |
+| Wiki `cf:*`, Workers Builds, `sentry:release:reconcile` | `apps/wiki/tooling/cloudflare` | Failed step named by tool and subcommand; full cause chain; "Wiki Worker version … was deployed, but Sentry release tracking failed" names the version to reconcile | — |
 | `migrate:applause:global-limiter --apply` | `apps/wiki/tooling/applause` | A failed or timed-out apply states that the fence is not confirmed and may already be written, with the provider cause | — |
 | Check IP Workers Builds | `apps/check-ip/tooling/cloudflare` | Failed step named by tool and subcommand; artifact read failures keep their cause | — |
 | Database rebaseline, remote preflight/verification, identity grants; root `tooling/**` verification runners | `apps/workshop/tooling/{database,identity}`, `tooling/**` | Existing reports | Not audited against this matrix; their messages and exit codes are unchanged |

@@ -1,10 +1,10 @@
-import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
 import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { runCommand } from '@daoyuan/cli/command';
 import { formatCliFailure } from '@daoyuan/cli/failure';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import { parse as parseDotenv } from 'dotenv';
@@ -297,29 +297,6 @@ async function createTemporaryConfig(
   return { directory };
 }
 
-async function runCommand(
-  command: string,
-  args: readonly string[],
-  env: Readonly<Record<string, string>>,
-): Promise<void> {
-  await new Promise<void>((resolvePromise, reject) => {
-    const child = spawn(command, args, {
-      cwd: projectRoot,
-      env: { ...process.env, ...env },
-      stdio: 'inherit',
-    });
-    child.once('error', reject);
-    child.once('exit', (code, signal) => {
-      if (code === 0) resolvePromise();
-      else reject(new Error(
-        signal
-          ? `Command terminated by ${signal}`
-          : `Command failed with exit code ${code ?? 'unknown'}`,
-      ));
-    });
-  });
-}
-
 async function build(input: DeploymentInput): Promise<void> {
   const env = await isolatedBuildEnv(input);
   await runWikiBuild({ ...process.env, ...env });
@@ -396,9 +373,12 @@ async function wrangler(
     await runCommand(
       resolve(projectRoot, 'node_modules/.bin/wrangler'),
       wranglerArguments(action, temporary.directory, exactVersionId),
-      // The materialized config is already flattened for the target; selecting
-      // the environment again would make Wrangler append the name suffix.
-      { ...cloudflareCommandEnv(input), CLOUDFLARE_ENV: '' },
+      {
+        cwd: projectRoot,
+        // The materialized config is already flattened for the target; selecting
+        // the environment again would make Wrangler append the name suffix.
+        environment: { ...process.env, ...cloudflareCommandEnv(input), CLOUDFLARE_ENV: '' },
+      },
     );
   } finally {
     await rm(temporary.directory, { recursive: true, force: true });
