@@ -3,7 +3,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
-import { RegistryBadge } from './RegistryBadge';
+import { Badge } from '@daoyuan/ui/badge';
 
 interface PackageTypeBadgeProps {
   type: 'dlc' | 'mod';
@@ -12,8 +12,8 @@ interface PackageTypeBadgeProps {
 export function PackageTypeBadge({ type }: PackageTypeBadgeProps) {
   const t = useTranslations(registryMessages);
   return (
-    <RegistryBadge tone={type === 'dlc' ? 'default' : 'secondary'}>
+    <Badge variant={type === 'dlc' ? 'default' : 'secondary'}>
       {type === 'dlc' ? t("official_dlc") : t("community_mod")}
-    </RegistryBadge>
+    </Badge>
   );
 }

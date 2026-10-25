@@ -966,7 +966,6 @@ const workshopEntries = deriveAppEntries([
       'apps/workshop/src/modules/registry/ui/PackageDownloadCount.tsx',
       'apps/workshop/src/modules/registry/ui/PackageTypeBadge.tsx',
       'apps/workshop/src/modules/registry/ui/PublisherProfile.tsx',
-      'apps/workshop/src/modules/registry/ui/RegistryBadge.tsx',
       'apps/workshop/src/modules/registry/ui/ReleaseHistory.tsx',
       'apps/workshop/src/modules/registry/ui/SafeReadme.tsx',
       'apps/workshop/src/modules/registry/ui/SafeMarkdown.tsx',
@@ -1050,7 +1049,6 @@ const workshopEntries = deriveAppEntries([
     entryFile: 'apps/workshop/src/modules/review/ui/review-page.tsx',
     runtimeKind: 'client',
     additionalEntryFiles: [
-      'apps/workshop/src/modules/review/ui/display/ReviewBadge.tsx',
       'apps/workshop/src/modules/review/ui/display/DiffSummary.tsx',
       'apps/workshop/src/modules/review/ui/display/EntryView.tsx',
       'apps/workshop/src/modules/review/ui/display/PublicationStatus.tsx',

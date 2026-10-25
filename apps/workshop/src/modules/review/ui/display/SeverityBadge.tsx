@@ -5,7 +5,7 @@ import { messages } from '@/modules/review/ui/display/messages';
 
 import { severityBadgeVariant } from '@/modules/shell/static-ui';
 
-import { ReviewBadge as Badge } from './ReviewBadge';
+import { Badge } from '@daoyuan/ui/badge';
 
 import type { ValidationFindingV1 } from '@/modules/content/domain';
 
