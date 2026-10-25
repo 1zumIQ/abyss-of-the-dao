@@ -5,7 +5,7 @@ import { messages } from '@/modules/review/ui/display/messages';
 
 import type { ReactNode } from 'react';
 
-import { ReviewBadge as Badge } from './ReviewBadge';
+import { Badge } from '@daoyuan/ui/badge';
 
 import type { WorkshopPublicationStatusDataV1 } from '@/modules/publication/domain/browser-transport';
 import {

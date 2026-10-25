@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from '@daoyuan/i18n/react';
+import { Button } from '@daoyuan/ui/button';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
 import { useMemo, type ReactNode } from 'react';
@@ -144,7 +145,7 @@ export function ConsumerPackageDirectory<
     // regardless of ordering. Failure content appears only after ordering is ready.
     : countsAlert
       ? <div role="alert" className="c-directory-load-status">
-          {t("download_counts_failed_to_load")}<button type="button" className="c-button c-button--outline" onClick={retryCounts}>{t("retry_download_counts")}</button>
+          {t("download_counts_failed_to_load")}<Button type="button" variant="outline" onClick={retryCounts}>{t("retry_download_counts")}</Button>
         </div>
       : grid;
 

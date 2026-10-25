@@ -1,6 +1,7 @@
 'use client';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
+import { Button } from '@daoyuan/ui/button';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
 import dynamic from 'next/dynamic';
@@ -74,26 +75,20 @@ export function ReadmeSection({
             allowedImageUrls={readme.allowedImageUrls}
           />
           {readme.truncated ? (
-            <button
-              className="c-button c-button--ghost c-button--sm"
+            <Button
+              size="sm"
               type="button"
+              variant="ghost"
               disabled={pending}
               onClick={() => onContinue(preview.length)}
             >
               {pending ? (
-                <LoadingIcon
-                  className="c-button__glyph"
-                  data-icon="inline-start"
-                />
+                <LoadingIcon data-icon="inline-start" />
               ) : (
-                <ChevronDown
-                  aria-hidden="true"
-                  className="c-button__glyph"
-                  data-icon="inline-start"
-                />
+                <ChevronDown aria-hidden="true" data-icon="inline-start" />
               )}
               {pending ? t("reading") : t("continue_viewing")}
-            </button>
+            </Button>
           ) : null}
         </div>
       )}

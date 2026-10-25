@@ -6,7 +6,7 @@ import { messages } from '@/modules/review/ui/data/messages';
 import type {
   ReviewSubmissionDetailTransportV3,
 } from '@/modules/review/domain';
-import { ReviewBadge as Badge } from '@/modules/review/ui/display/ReviewBadge';
+import { Badge } from '@daoyuan/ui/badge';
 import { LocatorLink } from '@/modules/review/ui/display/LocatorLink';
 import {
   ShowcaseErrorNote,
