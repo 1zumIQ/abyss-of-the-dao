@@ -23,9 +23,9 @@ import {
 } from './wasm-resolver-kernel';
 import {
   WorkshopResolverWorkerProtocolSchemaVersion,
-  decodeWorkshopResolverWorkerRequestV1,
-  encodeWorkshopResolverWorkerRequestV1,
-  encodeWorkshopResolverWorkerResponseV1,
+  decodeWorkshopResolverWorkerRequestV2,
+  encodeWorkshopResolverWorkerRequestV2,
+  encodeWorkshopResolverWorkerResponseV2,
 } from './resolver-worker-protocol';
 
 const solverInput: LocalPreviewSolverInputV1 = {
@@ -40,20 +40,20 @@ const solverInput: LocalPreviewSolverInputV1 = {
 };
 
 describe('browser local Preview WASM resolver kernel', () => {
-  it('round-trips only the current v1 resolver Worker envelope', () => {
-    const encoded = encodeWorkshopResolverWorkerRequestV1({
+  it('round-trips only the current v2 resolver Worker envelope', () => {
+    const encoded = encodeWorkshopResolverWorkerRequestV2({
       kind: 'solve',
       requestId: 1,
       input: solverInput,
     });
 
-    expect(WorkshopResolverWorkerProtocolSchemaVersion).toBe(1);
-    expect(decodeWorkshopResolverWorkerRequestV1(encoded)).toEqual(encoded.data);
-    expect(() => decodeWorkshopResolverWorkerRequestV1({
+    expect(WorkshopResolverWorkerProtocolSchemaVersion).toBe(2);
+    expect(decodeWorkshopResolverWorkerRequestV2(structuredClone(encoded))).toEqual(encoded.data);
+    expect(() => decodeWorkshopResolverWorkerRequestV2({
       ...encoded,
-      schemaVersion: 2,
+      schemaVersion: 1,
     })).toThrow();
-    expect(() => decodeWorkshopResolverWorkerRequestV1({
+    expect(() => decodeWorkshopResolverWorkerRequestV2({
       ...encoded,
       schemaVersion: 99,
     })).toThrow();
@@ -116,7 +116,7 @@ describe('browser local Preview WASM resolver kernel', () => {
       readonly messages = new Set<(event: MessageEvent<unknown>) => void>();
       readonly errors = new Set<(event: Event) => void>();
       readonly requests: ReturnType<
-        typeof decodeWorkshopResolverWorkerRequestV1
+        typeof decodeWorkshopResolverWorkerRequestV2
       >[] = [];
       terminated = false;
 
@@ -143,7 +143,7 @@ describe('browser local Preview WASM resolver kernel', () => {
       }
 
       postMessage(message: unknown): void {
-        this.requests.push(decodeWorkshopResolverWorkerRequestV1(message));
+        this.requests.push(decodeWorkshopResolverWorkerRequestV2(message));
       }
 
       terminate(): void {
@@ -154,7 +154,7 @@ describe('browser local Preview WASM resolver kernel', () => {
         const request = this.requests.at(-1);
         if (!request) throw new TypeError('Expected resolver request');
         const event = new MessageEvent('message', {
-          data: encodeWorkshopResolverWorkerResponseV1({
+          data: encodeWorkshopResolverWorkerResponseV2({
             kind: 'result',
             requestId: request.requestId,
             output,

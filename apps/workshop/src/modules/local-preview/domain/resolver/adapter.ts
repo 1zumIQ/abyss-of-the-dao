@@ -37,6 +37,7 @@ import {
   asLocalPreviewSolverFailureError,
   LocalPreviewSolverCancelledError,
   LocalPreviewSolverFailureError,
+  LocalPreviewSolverRejectionError,
   type LocalPreviewSolverKernelV1,
 } from './kernel';
 import {
@@ -1005,6 +1006,8 @@ export function createLocalPreviewResolverV1(input: Readonly<{
   maxSolverIterations?: number;
   maxDurationMs?: number;
   isCancelled?: () => boolean;
+  /** Records a solver rejection, whose check concludes as incomplete. */
+  reportSolverRejection?: (error: LocalPreviewSolverRejectionError) => void;
 }>): LocalPreviewResolverV1 {
   const registryIndex = input.registryIndex.current;
   const catalog = compileCatalog(registryIndex);
@@ -1071,6 +1074,12 @@ export function createLocalPreviewResolverV1(input: Readonly<{
       );
       const { output, wire } = solved.attempt;
       if (output.status === 'rejected') {
+        // The outcome stays incomplete; the solver's reason is not discarded.
+        try {
+          input.reportSolverRejection?.(new LocalPreviewSolverRejectionError(output.reason));
+        } catch {
+          // A diagnostic record never replaces the resolution result.
+        }
         return Object.freeze({
           result: incompleteResult('resolution-incomplete', ['RESOLUTION_RESULT_INVALID']),
           reasons: Object.freeze([]),

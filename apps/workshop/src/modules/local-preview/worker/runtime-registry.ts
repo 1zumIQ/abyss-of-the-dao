@@ -19,6 +19,7 @@ import {
   RegistrySnapshotFreshnessError,
   type RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain';
+import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
 
 import { RegistryAcceptanceError, RegistryNotReadyError } from './runtime-errors';
 import {
@@ -101,6 +102,12 @@ export async function acceptWorkshopPreviewRegistrySnapshot(
       registryIndex: accepted.index,
       kernel: context.resolverKernel,
       isCancelled: context.isCancelled,
+      reportSolverRejection: (error) => {
+        reportCaughtWorkshopBrowserFailure(error, {
+          subsystem: 'local-preview',
+          operation: 'resolver input rejected',
+        });
+      },
     });
     cardManifestCatalog = prepareLocalCardManifestCatalogV1(accepted.index);
   } catch (error) {

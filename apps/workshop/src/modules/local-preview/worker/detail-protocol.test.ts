@@ -8,6 +8,7 @@ import {
   encodeWorkshopLocalPreviewDetailResponse,
   WorkshopLocalPreviewDetailMessageSchemaVersion,
 } from './detail-protocol';
+import { projectWorkshopWorkerException } from './worker-exception';
 
 const PACKAGE_ID = 'dlc:daoyuan.detail_protocol';
 const VERSION = '1.2.3';
@@ -92,7 +93,7 @@ function node() {
 }
 
 describe('local preview selected-detail protocol', () => {
-  it('accepts v2 and rejects frozen v1 and future responses', () => {
+  it('accepts v3 and rejects frozen v1, v2 and future responses', () => {
     const data = {
       channel: 'local-preview-detail' as const,
       requestId: 'node_request_1',
@@ -100,25 +101,50 @@ describe('local preview selected-detail protocol', () => {
       status: 'stale' as const,
     };
     const current = encodeWorkshopLocalPreviewDetailResponse(data);
-    expect(current.schemaVersion).toBe(2);
+    expect(current.schemaVersion).toBe(3);
     expect(decodeWorkshopLocalPreviewDetailResponse(current)).toEqual(data);
-    const responseV1 = `{
-      "schemaVersion": 1,
-      "data": {
-        "channel": "local-preview-detail",
-        "requestId": "node_request_1",
-        "sessionRevision": 8,
-        "status": "stale"
-      }
-    }`;
-
-    expect(() => decodeFrozenBytes(
-      { decode: decodeWorkshopLocalPreviewDetailResponse },
-      responseV1,
-    )).toThrow();
+    for (const frozenVersion of [1, 2]) {
+      expect(() => decodeFrozenBytes(
+        { decode: decodeWorkshopLocalPreviewDetailResponse },
+        `{
+          "schemaVersion": ${frozenVersion},
+          "data": {
+            "channel": "local-preview-detail",
+            "requestId": "node_request_1",
+            "sessionRevision": 8,
+            "status": "stale"
+          }
+        }`,
+      )).toThrow();
+    }
     expect(() => decodeWorkshopLocalPreviewDetailResponse({
       ...current,
-      schemaVersion: 3,
+      schemaVersion: 4,
+    })).toThrow();
+  });
+
+  it('carries the Worker failure ID and exception text on an internal error', () => {
+    const exception = new Error('Detail projection failed', { cause: new RangeError('Entry index out of range') });
+    const data = {
+      channel: 'local-preview-detail' as const,
+      requestId: 'node_request_2',
+      sessionRevision: 8,
+      status: 'error' as const,
+      code: 'INTERNAL' as const,
+      failureId: '01890d57-02d8-4cc1-98a1-1234567890ab',
+      exception: projectWorkshopWorkerException(exception),
+    };
+    const decoded = decodeWorkshopLocalPreviewDetailResponse(
+      structuredClone(encodeWorkshopLocalPreviewDetailResponse(data)),
+    );
+    expect(decoded).toEqual(data);
+    expect(decoded).toMatchObject({
+      exception: { causes: [{ name: 'RangeError', message: 'Entry index out of range' }] },
+    });
+    // A v2 reply carried the cloned Error instead.
+    expect(() => decodeWorkshopLocalPreviewDetailResponse({
+      schemaVersion: WorkshopLocalPreviewDetailMessageSchemaVersion,
+      data: { ...data, exception },
     })).toThrow();
   });
 
@@ -225,7 +251,7 @@ describe('local preview selected-detail protocol', () => {
     expect(decodeWorkshopLocalPreviewDetailRequest({
       schemaVersion: WorkshopLocalPreviewDetailMessageSchemaVersion, data,
     })).toEqual(data);
-    for (const schemaVersion of [1, 3]) {
+    for (const schemaVersion of [1, 2, 4]) {
       expect(() => decodeWorkshopLocalPreviewDetailRequest({ schemaVersion, data })).toThrow();
     }
     expect(() => decodeWorkshopLocalPreviewDetailResponse({
