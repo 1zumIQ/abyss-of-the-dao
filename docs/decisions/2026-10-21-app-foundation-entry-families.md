@@ -3,6 +3,8 @@
 > Status: Implemented. Date: 2026-10-21.
 >
 > Amends [Explicit source-target families for module entry policy](./2026-08-24-module-boundaries-entry-family-policy.md) for one class of imports. Current owner: [project structure](../architecture/project-structure.md). Issue: #66.
+>
+> Registry location amended 2026-10-25: each workspace now registers its boundaries in its own `module-boundaries.ts`, and the two predicate families live in `module-boundaries/workspaces.ts`. See [workspace-owned boundary registries](./2026-10-25-workspace-owned-boundary-registries.md).
 
 ## Context
 

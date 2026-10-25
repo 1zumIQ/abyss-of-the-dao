@@ -5,6 +5,15 @@
     "transit": {
       "inputs": ["$TURBO_EXTENDS$", "!module-boundaries/cli.ts"]
     },
+    "typecheck": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/e2e/module-boundaries.ts",
+        "$TURBO_ROOT$/apps/*/module-boundaries.ts",
+        "$TURBO_ROOT$/packages/*/module-boundaries.ts",
+        "$TURBO_ROOT$/tooling/*/module-boundaries.ts"
+      ]
+    },
     "test:smoke:native-lint": {
       "dependsOn": [
         "transit",
@@ -136,6 +145,9 @@
         "$TURBO_ROOT$/packages/data/generated/**",
         "$TURBO_ROOT$/packages/config/testing/**",
         "$TURBO_ROOT$/tooling/*/src/**",
+        "$TURBO_ROOT$/pnpm-workspace.yaml",
+        "$TURBO_ROOT$/*/module-boundaries.ts",
+        "$TURBO_ROOT$/*/*/module-boundaries.ts",
         "$TURBO_ROOT$/tooling/verification/module-boundaries/**",
         "$TURBO_ROOT$/tooling/verification/package.json",
         "$TURBO_ROOT$/tooling/verification/tsconfig.json",
