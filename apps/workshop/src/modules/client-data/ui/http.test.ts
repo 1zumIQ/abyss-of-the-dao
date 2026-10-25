@@ -129,16 +129,34 @@ describe('Workshop client data HTTP policy', () => {
     )).toBe(false);
   });
 
-  it('treats successful but invalid JSON contracts as terminal decode errors', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(
-      JSON.stringify({ value: 'wrong' }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } },
-    )));
+  it.each([JSON.stringify({ value: 'wrong' }), '{'])(
+    'treats invalid successful response data as a terminal decode error: %s', async (source) => {
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(
+        source,
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )));
 
-    await expect(requestWorkshopData(
-      '/workshop/api/test',
-      z.object({ value: z.number() }),
-    )).rejects.toMatchObject({ kind: 'decode', status: 200 });
+      const error = await requestWorkshopData(
+        '/workshop/api/test',
+        z.object({ value: z.number() }),
+      ).catch((failure: unknown) => failure);
+      expect(error).toMatchObject({ kind: 'decode', status: 200 });
+      expect(isRetryableWorkshopDataError(error)).toBe(false);
+    },
+  );
+
+  it('keeps an interrupted successful response retryable without losing its status or cause', async () => {
+    const cause = new TypeError('connection interrupted while reading');
+    const failureId = 'e34c4d4a-44fe-4396-b124-946c000d6f26';
+    vi.stubGlobal('fetch', async () => new Response(new ReadableStream({
+      start(controller) { controller.error(cause); },
+    }), { status: 200, headers: { 'X-Workshop-Failure-Id': failureId } }));
+
+    const error: unknown = await requestWorkshopData('/workshop/api/test', z.unknown())
+      .catch((failure: unknown) => failure);
+
+    expect(error).toMatchObject({ kind: 'network', status: 200, failureId, cause });
+    expect(isRetryableWorkshopDataError(error)).toBe(true);
   });
 
   it('keeps a non-JSON 503 retryable and honors Retry-After', async () => {

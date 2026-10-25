@@ -198,11 +198,17 @@ export function workshopFailureFingerprint(
   failure: SanitizedWorkshopFailure,
 ): string[] {
   const projected = failure.error;
-  // Generic browser adapters have no business grouping. Keep the SDK's
-  // exception/stack grouping instead of merging every failure of an adapter.
-  if (failure.runtime === 'browser' && projected.kind === 'UnknownFailure'
-    && projected.reason === undefined && projected.code === undefined) {
-    return ['{{ default }}', 'workshop', failure.subsystem, failure.operation];
+  // Fallback labels describe the reporting boundary, not the underlying cause.
+  // Retain SDK exception grouping for these failures in every runtime.
+  if (projected.reason === undefined && (
+    projected.kind === 'UnknownFailure'
+    || projected.code === 'PUBLICATION_WORKFLOW_RUNTIME_FAILED'
+  )) {
+    return [
+      '{{ default }}', 'workshop', failure.runtime, failure.subsystem, failure.operation,
+      ...(projected.phase === undefined ? [] : [projected.phase]),
+      ...(projected.code === undefined ? [] : [projected.code]),
+    ];
   }
   return [
     'workshop', failure.subsystem, failure.operation,
