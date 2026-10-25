@@ -5,6 +5,10 @@ follows the [capability-package specification](../../architecture/capability-pac
 and its [ADR](../../decisions/2026-10-24-capability-packages-and-domain-consolidation.md).
 These boundaries do not describe the current source layout.
 
+Script Review and Script entry support referenced below are **not implemented**.
+Their target ownership is documentation only; this change adds no implementation,
+workspace or runtime configuration.
+
 ## Package ownership
 
 `@daoyuan/rules` owns shared business judgments, structured diagnostics, scenario
@@ -12,7 +16,7 @@ rulesets and complete verification operations for base-card components, Mod/DLC
 and Tavern interoperability. This includes author naming/submission/version rules,
 component membership, dependencies/conflicts, resource and artifact closure,
 Registry/signature verification, Tavern installability and opening/apply policies.
-Unrelated applause, sharing, authentication, notification and release-lifecycle
+Unrelated applause, sharing, authentication, notification, script-analysis and release-lifecycle
 policies retain their owners.
 
 `@daoyuan/domain` owns the models, protocols and foundational operations used by
@@ -35,6 +39,20 @@ depends on Domain and Rules; neither depends on Publication. Workshop
 owns concrete persistence and atomic database fencing, provider/signing/Workflow
 bindings, Review transactions and Registry write authority. Acquisition and actual
 Tavern writes remain with their runtime owners.
+
+The target `@daoyuan/script-review` owns advisory analysis attempts, tool/model
+coordination, evidence, bypass/completeness policies and reports. It uses Domain's
+frozen script content and necessary deterministic Rules entries, independently of
+Publication. Neither package depends on the other. Workshop owns analysis admission,
+human decision timing/audit and approved Publication creation; publication retries
+do not rerun analysis. The [Script Review specification](./workshop-script-security-review.md)
+defines these unimplemented behavior contracts.
+
+Rules owns Script syntax, self-contained-code and installability judgments;
+Script Review consumes deterministic policy facts without redefining them.
+Long-running scanning, deobfuscation and model analysis remain outside the
+deterministic Validation runner and its five-second per-binding budget. An advisory
+report does not replace deterministic content or artifact verification.
 
 Workshop owns the Registry consumption session and its pinned identity, caches,
 expiry and acquisition lifecycle. Previewer accesses it through its explicit
