@@ -15,13 +15,13 @@ import {
 } from '@/modules/review/domain';
 import {
   createDrizzleWorkshopValidationCatalogPort,
-} from '@/modules/validation/server/drizzle-catalog';
+} from '@daoyuan/validation/server/drizzle-catalog';
 import {
   ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
 } from '@daoyuan/rules/submission/ruleset-version';
 import type {
   WorkshopValidationCatalogPort,
-} from '@/modules/validation/server/catalog';
+} from '@daoyuan/validation/server/catalog';
 
 import {
   createDrizzleWorkshopContentDiffBaselinePort,
@@ -53,6 +53,7 @@ import {
   projectReviewSubmissionDetailTransport,
   projectReviewSubmissionSectionTransport,
 } from './transport';
+import { resolveWorkshopDatabaseCacheNamespace } from '#workshop/provider/database';
 
 type WorkshopReviewReadOperations<Transaction> = Readonly<{
   listQueue: (
@@ -285,6 +286,6 @@ export function createWorkshopReviewReadOperations<Transaction>(
 export const workshopReviewReadOperations = createWorkshopReviewReadOperations({
   persistence: createDrizzleWorkshopReviewReadPersistence(),
   baseline: createDrizzleWorkshopContentDiffBaselinePort(),
-  catalog: createDrizzleWorkshopValidationCatalogPort(),
+  catalog: createDrizzleWorkshopValidationCatalogPort(resolveWorkshopDatabaseCacheNamespace),
   currentRulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
 });

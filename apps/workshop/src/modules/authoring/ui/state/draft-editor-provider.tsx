@@ -21,7 +21,7 @@ import { useSWRConfig } from 'swr';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/domain/editor-read-model';
 import { isWorkshopDataPaused } from '@daoyuan/workshop-client/data';
-import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
+import type { WorkshopAuthorValidationRunTransportV1 } from '@daoyuan/validation/domain';
 import {
   sessionHistoryMarker,
   sessionHistoryMarkersEqual,

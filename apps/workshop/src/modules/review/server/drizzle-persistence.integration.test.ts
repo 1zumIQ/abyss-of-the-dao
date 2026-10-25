@@ -5,12 +5,8 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
-import {
-  createDrizzleWorkshopWorkflowDispatchPersistence,
-  createWorkshopWorkflowDispatchService,
-  type WorkshopWorkflowDispatchService,
-  type WorkshopWorkflowDispatchWork,
-} from '@/platform/workflow-dispatch';
+import { createDrizzleWorkshopWorkflowDispatchPersistence } from '@/platform/workflow-dispatch/persistence';
+import { createWorkshopWorkflowDispatchService, type WorkshopWorkflowDispatchService, type WorkshopWorkflowDispatchWork } from '@daoyuan/workflow-dispatch/server';
 import { reviewFeedbackSchemaV1 } from '@/modules/content/domain/validation';
 import { reviewDecisionReadModelSchemaV1 } from '@/modules/review/domain';
 import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
@@ -27,7 +23,7 @@ import {
   encodeValidationSnapshot,
   encodeValidationExecutionReport,
   createWorkshopValidationCatalogPort,
-} from '@/modules/validation/server';
+} from '@daoyuan/validation/server';
 import {
   createReviewTestSnapshot as createValidValidationSnapshot,
 } from './test-fixtures';
@@ -39,7 +35,7 @@ import {
 import {
   inLoggedTransaction,
   type QueryLogEntry,
-} from '#test/query-log';
+} from '@daoyuan/database/testing/workshop/query-log';
 
 import {
   encodePublicationBuildPlan,

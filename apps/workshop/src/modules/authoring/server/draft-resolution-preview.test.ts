@@ -28,10 +28,10 @@ vi.mock('./current-draft-source', async (importOriginal) => ({
   ...await importOriginal<typeof import('./current-draft-source')>(),
   readCurrentDraftSource: mocks.readCurrentDraftSource,
 }));
-vi.mock('@/modules/resolution/server/drizzle-trusted-package-catalog', () => ({
+vi.mock('@daoyuan/validation/resolution/server/drizzle-trusted-package-catalog', () => ({
   createDrizzleWorkshopTrustedPackageCatalogReadPort: () => ({}),
 }));
-vi.mock('@/modules/resolution/server/published-catalog', () => ({
+vi.mock('@daoyuan/validation/resolution/server/published-catalog', () => ({
   createPublishedWorkshopTrustedCatalogLoader: () => mocks.loadTrustedCatalog,
 }));
 

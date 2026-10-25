@@ -29,13 +29,13 @@ import {
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
   sha256CanonicalJson,
-} from '@/modules/validation/server';
-import { createStaticWorkshopValidationCatalogPort } from '#test/validation-catalog';
+} from '@daoyuan/validation/server';
+import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
 import {
   expectValidationSnapshotEnvelopesAreProjected,
   inLoggedTransaction,
   type QueryLogEntry,
-} from '#test/query-log';
+} from '@daoyuan/database/testing/workshop/query-log';
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
 import {
   trustedCatalogSnapshotCodec,

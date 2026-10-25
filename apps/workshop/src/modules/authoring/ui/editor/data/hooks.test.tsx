@@ -18,7 +18,7 @@ import {
 import { WorkshopDataError, WorkshopDataProvider } from '@daoyuan/workshop-client/data';
 import type {
   WorkshopAuthorValidationRunTransportV1,
-} from '@/modules/validation/domain';
+} from '@daoyuan/validation/domain';
 import type { DraftCoordinatorSnapshot } from '../../state';
 
 import {

@@ -15,7 +15,7 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import { reviewDecisionDetailsCodec } from '@/modules/review/domain/contracts';
 import type {
   ValidationExecutionReportDataV1,
-} from '@/modules/validation/domain/contracts';
+} from '@daoyuan/validation/domain/contracts';
 import {
   assertValidationSnapshotIdentityMatchesRow,
   decodeValidationExecutionReport,
@@ -27,13 +27,13 @@ import {
   type ValidationExecutionReportMetadata,
   type ValidationSnapshotIdentity,
   type ValidationSnapshotIdentityRow,
-} from '@/modules/validation/server/canonical';
+} from '@daoyuan/validation/server/canonical';
 import type {
   WorkshopValidationCatalogPort,
-} from '@/modules/validation/server/catalog';
+} from '@daoyuan/validation/server/catalog';
 import {
   createDrizzleWorkshopValidationCatalogPort,
-} from '@/modules/validation/server/drizzle-catalog';
+} from '@daoyuan/validation/server/drizzle-catalog';
 import {
   ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
 } from '@daoyuan/rules/submission/ruleset-version';
@@ -86,6 +86,7 @@ import {
   type WorkshopAuthoringEditorPageRequest,
   type WorkshopAuthoringEditorPageSection,
 } from './read-model';
+import { resolveWorkshopDatabaseCacheNamespace } from '#workshop/provider/database';
 
 type EditorEvidenceRow = Readonly<{
   validationRunId: string | null;
@@ -678,7 +679,8 @@ export type AuthoringEditorQueryOptions = Readonly<{
 function validationCatalog(
   options: AuthoringEditorQueryOptions,
 ): WorkshopValidationCatalogPort<WorkshopDatabaseTransaction> {
-  return options.validationCatalog ?? createDrizzleWorkshopValidationCatalogPort();
+  return options.validationCatalog
+    ?? createDrizzleWorkshopValidationCatalogPort(resolveWorkshopDatabaseCacheNamespace);
 }
 
 export async function readAuthoringEditorShell(

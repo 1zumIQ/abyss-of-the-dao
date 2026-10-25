@@ -21,7 +21,7 @@ import {
   encodeSubmissionContent,
   encodeValidationExecutionReport,
   sha256CanonicalJson,
-} from '@/modules/validation/server';
+} from '@daoyuan/validation/server';
 import {
   createReviewTestCatalog as createValidTrustedCatalog,
   createReviewTestSnapshot as createValidValidationSnapshot,

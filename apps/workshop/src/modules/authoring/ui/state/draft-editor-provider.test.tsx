@@ -10,7 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/domain';
-import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@/modules/validation/domain';
+import type { WorkshopAuthorSubmitDraftOutcomeTransportV1 } from '@daoyuan/validation/domain';
 
 import { useDraftWebMcpStructuralAnchor } from '../webmcp/DraftWebMcpProvider';
 import {

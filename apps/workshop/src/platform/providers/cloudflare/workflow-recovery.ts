@@ -5,7 +5,7 @@ import {
 } from '@/modules/publication/server/expired-workflow-recovery';
 import {
   createWorkshopValidationRecoveryService,
-} from '@/modules/validation/server/recovery';
+} from '@daoyuan/validation/server/recovery';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
@@ -13,6 +13,7 @@ import {
   cloudflareWorkflowInstanceId,
   isCloudflareValidationWorkflowInstanceOf,
 } from './workflow-instance-id';
+import { workshopValidationBindings } from '@/platform/validation/bindings';
 
 type DeployedEnvironment = 'preview' | 'production';
 
@@ -97,6 +98,7 @@ async function recoverValidation(
   binding: Workflow,
 ): Promise<void> {
   const recovery = createWorkshopValidationRecoveryService({
+    bindings: workshopValidationBindings,
     environment: { DAOYUAN_ENVIRONMENT: environment },
   });
   const candidates = await recovery.listExpiredValidationWorkflowRuns();

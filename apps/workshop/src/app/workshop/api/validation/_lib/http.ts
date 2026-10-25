@@ -7,13 +7,13 @@ import {
   workshopValidationErrorCodeSchema,
   type SubmitDraftOutcomeV1,
   type WorkshopValidationErrorCode,
-} from '@/modules/validation/domain';
+} from '@daoyuan/validation/domain';
 import {
   projectWorkshopAuthorSubmitDraftOutcomeTransport,
-} from '@/modules/validation/server/author-transport';
+} from '@daoyuan/validation/server/author-transport';
 import {
   WorkshopValidationAdmissionError,
-} from '@/modules/validation/server/admission-error';
+} from '@daoyuan/validation/server/admission-error';
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,

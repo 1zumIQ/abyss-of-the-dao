@@ -4,7 +4,7 @@ import type {
 import type {
   ValidationInfrastructureFailureV1,
   WorkshopAuthorValidationRunTransportV1,
-} from '@/modules/validation/domain';
+} from '@daoyuan/validation/domain';
 
 type ValidationIdentity = Pick<
   WorkshopAuthoringValidationReadModelV1,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
+import type { WorkshopAuthorValidationRunTransportV1 } from '@daoyuan/validation/domain';
 
 import {
   authoringValidationFromRun,

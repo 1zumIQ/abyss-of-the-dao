@@ -17,7 +17,7 @@ import {
 } from '@/modules/review/domain';
 import {
   loadWorkshopSubmissionLineage,
-} from '@/modules/validation/server/drizzle-submission-lineage';
+} from '@daoyuan/validation/server/drizzle-submission-lineage';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPackageAuditEvents,

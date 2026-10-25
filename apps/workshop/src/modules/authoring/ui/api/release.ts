@@ -8,7 +8,7 @@ import {
   workshopAuthorValidationRunTransportResponseSchemaV1,
   type WorkshopAuthorSubmitDraftOutcomeTransportV1,
   type WorkshopAuthorValidationRunTransportV1,
-} from '@/modules/validation/domain';
+} from '@daoyuan/validation/domain';
 
 import {
   draftPath,

@@ -30,7 +30,7 @@ import {
   passingValidationExecutionReportSchemaV1,
   ValidationExecutionReportSchemaVersion,
   validationRulesetVersionSchema,
-} from '@/modules/validation/domain';
+} from '@daoyuan/validation/domain';
 import {
   submissionContentEnvelopeSchemaV1,
   submissionContentCodec,
