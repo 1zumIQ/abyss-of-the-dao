@@ -4,7 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { tavernSnapshotMessages } from '@/modules/local-preview/ui/panel/tavern-snapshot-messages';
 
 import { Button } from '@daoyuan/ui/button';
-import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import {
   Check,
   RefreshCw,

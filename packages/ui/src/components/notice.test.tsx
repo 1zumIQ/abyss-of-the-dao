@@ -3,7 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 
-import { Notice } from './Notice';
+import { Notice } from './notice';
 
 function InlineNotices() {
   const [open, setOpen] = useState(true);

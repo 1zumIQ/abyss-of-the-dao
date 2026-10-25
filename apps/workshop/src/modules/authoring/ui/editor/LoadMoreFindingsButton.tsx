@@ -5,7 +5,7 @@ import { ChevronDown } from 'lucide-react';
 
 import { Button } from '@daoyuan/ui/button';
 
-import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 
 export interface LoadMoreFindingsButtonProps {
   displayed: number;

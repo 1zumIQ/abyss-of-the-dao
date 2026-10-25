@@ -16,7 +16,7 @@ import type {
   LocalPreviewUnifiedEntryDiffItemV1,
   LocalPreviewUnifiedNodeDiffItemV1,
 } from '@/modules/local-preview/view-model';
-import { SectionHead } from '@/modules/shell/ui/SectionHead';
+import { SectionHead } from '@daoyuan/ui/section-head';
 
 import {
   LOCAL_PREVIEW_ENTRY_PAGE_SIZE,

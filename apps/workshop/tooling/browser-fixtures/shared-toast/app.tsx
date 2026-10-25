@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogTitle } from '@daoyuan/ui/dialog';
 import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from '@daoyuan/ui/drawer';
 import { ToastProvider, useToast, type ToastTone } from '@daoyuan/ui/toast';
 
-import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
+import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 import { CopyErrorButton } from '@/modules/shell/ui/CopyErrorButton';
 import { messages } from './messages';
 

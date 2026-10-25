@@ -28,7 +28,7 @@ import type {
   LocalPreviewInteractionPackageContentActionV1,
   LocalPreviewInteractionSwitchActionV1,
 } from '@/modules/local-preview/view-model';
-import { SectionHead } from '@/modules/shell/ui/SectionHead';
+import { SectionHead } from '@daoyuan/ui/section-head';
 
 import {
   LocalPreviewEntryCard,

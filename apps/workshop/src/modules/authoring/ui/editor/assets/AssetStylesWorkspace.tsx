@@ -32,9 +32,9 @@ import {
   type WorkshopAuthoringStyleReadModelV1,
 } from '@/modules/authoring/domain';
 import { WORKSHOP_ASSET_LABEL_MAX_LENGTH } from '@daoyuan/domain/mod-content';
-import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
-import { HelpHint } from '@/modules/shell/ui/HelpHint';
-import { SectionHead } from '@/modules/shell/ui/SectionHead';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
+import { HelpHint } from '@daoyuan/ui/help-hint';
+import { SectionHead } from '@daoyuan/ui/section-head';
 
 import {
   createStyle,

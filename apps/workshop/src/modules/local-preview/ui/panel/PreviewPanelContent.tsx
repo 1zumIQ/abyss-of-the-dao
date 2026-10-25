@@ -15,7 +15,7 @@ import dynamic from 'next/dynamic';
 
 import { WorkshopPreviewFailureNotices } from '@/modules/local-preview/ui/session/WorkshopPreviewFailureNotices';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
-import { SectionHead } from '@/modules/shell/ui/SectionHead';
+import { SectionHead } from '@daoyuan/ui/section-head';
 
 import { workshopPreviewSessionStatus } from './presentation';
 import { PanelActions } from './PanelActions';

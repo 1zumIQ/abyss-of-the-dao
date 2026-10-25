@@ -21,10 +21,10 @@ import {
   presentWorkshopRegistryFailureCategory,
 } from '@/modules/registry/ui/client/registry-failure-presentation';
 import { useToast } from '@daoyuan/ui/toast';
-import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
-import { Notice } from '@/modules/shell/ui/Notice';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
+import { Notice } from '@daoyuan/ui/notice';
 import { CopyErrorButton } from '@/modules/shell/ui/CopyErrorButton';
-import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
+import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 
 import {
   describePackageInstallState,

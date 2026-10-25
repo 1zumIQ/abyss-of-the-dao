@@ -27,8 +27,8 @@ import {
   WORKSHOP_IMAGE_NAME_MAX_LENGTH,
   type DraftEntryV1,
 } from '@daoyuan/domain/mod-content';
-import { HelpHint } from '@/modules/shell/ui/HelpHint';
-import { SectionHead } from '@/modules/shell/ui/SectionHead';
+import { HelpHint } from '@daoyuan/ui/help-hint';
+import { SectionHead } from '@daoyuan/ui/section-head';
 
 import {
   moveByOffset,

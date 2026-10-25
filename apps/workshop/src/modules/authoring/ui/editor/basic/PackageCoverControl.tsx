@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@/modules/authoring/domain';
 import { ThumbnailImage } from '#workshop/image-components';
-import { HelpHint } from '@/modules/shell/ui/HelpHint';
+import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
 import { ImageQuickUpload } from '../../components/image-quick-upload';

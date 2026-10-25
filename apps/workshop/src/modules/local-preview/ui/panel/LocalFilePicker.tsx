@@ -8,7 +8,7 @@ import { FolderOpen } from 'lucide-react';
 import { useId, type ChangeEvent, type ReactNode } from 'react';
 
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
-import { HelpHint } from '@/modules/shell/ui/HelpHint';
+import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import type { EphemeralFileSelection } from './useEphemeralFileSelection';
 import styles from './workshop-preview-panel.module.css';

@@ -5,7 +5,7 @@ import { messages } from '@/modules/review/ui/display/messages';
 
 import type { ReactNode } from 'react';
 
-import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
+import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 
 /** Submission showcase section matches the release-page c-pub-showcase__section structure: title, count, and flat body. */
 export function ShowcaseSection({

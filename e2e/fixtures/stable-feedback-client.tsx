@@ -3,7 +3,7 @@ import { useState } from 'react';
 // Real owning components, with synthetic local data and no remote writes.
 /* oxlint-disable daoyuan-boundaries/path-imports */
 import { PackageCreateForm } from '../../apps/workshop/src/modules/authoring/ui/create/PackageCreateForm';
-import { HelpHint } from '../../apps/workshop/src/modules/shell/ui/HelpHint';
+import { HelpHint } from '@daoyuan/ui/help-hint';
 import { CharacterCreateForm } from '../../apps/workshop/src/modules/authoring/ui/create/CharacterCreateForm';
 import { PromptDialog } from '../../apps/workshop/src/modules/authoring/ui/components/PromptDialog';
 import { StaleData } from '../../apps/workshop/src/modules/shell/ui/StaleData';

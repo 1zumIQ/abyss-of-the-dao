@@ -12,7 +12,7 @@ import {
 } from '@daoyuan/ui/field';
 import { FeedbackHint, InputFeedback } from '@daoyuan/ui/feedback';
 import { InputGroupInput } from '@daoyuan/ui/input-group';
-import { HelpHint } from '@/modules/shell/ui/HelpHint';
+import { HelpHint } from '@daoyuan/ui/help-hint';
 import { useRef, useState, type FormEvent } from 'react';
 
 import {

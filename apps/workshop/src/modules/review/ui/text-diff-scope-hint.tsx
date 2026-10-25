@@ -3,7 +3,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/review/ui/messages';
 
 
-import { HelpHint } from '@/modules/shell/ui/HelpHint';
+import { HelpHint } from '@daoyuan/ui/help-hint';
 
 /** Text diffs summarize line counts and byte sizes. Review bodies in the submitted content. */
 export function TextDiffScopeHint({ label }: Readonly<{ label: string }>) {

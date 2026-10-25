@@ -5,7 +5,7 @@ import { registryMessages } from '@/modules/registry/ui/messages';
 
 import { useEffect, useId, useRef } from 'react';
 
-import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
+import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 
 import { AssetsSection } from './AssetsSection';
 import {

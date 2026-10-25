@@ -16,7 +16,7 @@ import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';
 import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
-import { RefreshActionButton } from '@/modules/shell/ui/RefreshActionButton';
+import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 
 import { presentWorkshopRegistryFailure } from './registry-failure-presentation';
 import { DirectoryOrderSkeleton } from './directory/DirectoryOrderSkeleton';

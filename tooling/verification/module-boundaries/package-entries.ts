@@ -214,6 +214,8 @@ const sources: ExportSource[] = [
       './segmented.css': 'ui.segmented-styles',
       './state-panel.css': 'ui.state-panel-styles',
       './diagnostics.css': 'ui.diagnostics-styles',
+      './notice.css': 'ui.notice-styles',
+      './section-head.css': 'ui.section-head-styles',
     },
     grouping: 'file',
   },

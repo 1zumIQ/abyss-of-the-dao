@@ -30,7 +30,7 @@ import { WorkshopPreviewFailureNotices } from '@/modules/local-preview/ui/sessio
 import {
   useEmbedMode,
 } from '@/modules/shell/ui/use-embed-mode';
-import { HelpHint } from '@/modules/shell/ui/HelpHint';
+import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import { LocalPreviewInspectionDrawer } from './LocalPreviewInspectionDrawer';
 import styles from './local-preview-workspace.module.css';
