@@ -1,5 +1,7 @@
 # Registry API cache classification
 
+Target source owner: `@daoyuan/registry` owns the complete query/client-session/publication/cache-policy capability, its repositories, presentation and tests. App routes translate package results to HTTP and bind provider cache/invalidation configuration. Package operations own business invalidation decisions and retry/recovery; the App does not retain a second Registry implementation. These [target boundaries](../../architecture/capability-package-boundaries.md) preserve the public behavior below without claiming completed source moves.
+
 ## Public read policy
 
 Only exact enabled-zone GET/HEAD routes below expose published Registry data anonymously. Handlers retain `DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true'`, input decoding, statuses/envelopes/history and unsupported-method rejection.

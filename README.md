@@ -20,9 +20,9 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 
 | Workspace | Ownership |
 | --- | --- |
-| `apps/wiki` | Character/lore Wiki, search, Markdown delivery and shared authentication |
-| `apps/workshop` | Content authoring, publication, package browsing and local configuration preview at `/workshop/**` |
-| `apps/scripts` | Configured Widget entrypoints, the Applause Widget, artifact assembly and explicit CDN release tooling |
+| `apps/wiki` | Wiki page/API delivery and configured Auth issuer/runtime bindings |
+| `apps/workshop` | Workshop page/API/runtime delivery at `/workshop/**`; currently still contains incomplete capability migrations |
+| `apps/scripts` | Configured Widget entrypoints, artifact assembly and explicit CDN release tooling |
 | `apps/check-ip` | Independent IP/country badge service; no Multi-Zone rewrite |
 | `packages/content` | Game versions, characters, lore, terms, applause identity and Wiki-facing presentation contracts |
 | `packages/domain` | Mod/DLC, CardManifest, Registry, Tavern and opening-preset models, protocols and foundational operations |
@@ -33,7 +33,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/applause`, `packages/sharing`, `packages/publishing` | Applause, share links and OG images, and Markdown/agent publishing; Wiki composes them |
 | `packages/redis` | Redis REST configuration, Upstash clients, command contracts, Lua rendering and deadlines |
 | `packages/previewer` | Workshop local configuration preview: models, Worker runtime, graph UI and the Rust/WASM resolver |
-| `packages/publication` | Release publication lifecycle: attempts, build plans, executions, object ledger, cleanup and visible state |
+| `packages/publication` | Release publication lifecycle models: attempts, build plans, execution state, object ledger, cleanup and visible state; execution remains an unfinished migration |
 | `packages/editor` | Content editor draft change model, authoring command contracts, local entry checks and reusable editor components |
 | `packages/ui`, `packages/config` | Shared design tokens, UI primitives and engineering configuration; see the [design system](./docs/architecture/design-system.md) |
 | `packages/i18n` | Shared English/Chinese locale and message primitives |
@@ -53,11 +53,18 @@ Important data paths:
 Apps consume data through `@daoyuan/data/server` or other explicit exports,
 without importing generated files directly or another app's source.
 
-Packages may own a cohesive capability used by a single app. The
+The target keeps pages, routes and configured bindings in Apps and complete
+capabilities in packages: UI, state, server operations, repositories, orchestration
+and behavior tests share an owner. The inventory above describes existing
+workspaces, not completed extraction. App business directories still present are
+migration work unless an owning spec explicitly justifies keeping the entire
+capability App-local. A permanent half-App/half-package capability is not an
+accepted outcome. Packages may serve a single app. The
 [capability-package specification](./docs/architecture/capability-package-boundaries.md)
 defines the target responsibilities and dependencies; the inventory above
-describes the current implementation. Wiki depends on Content and Data only, so
-changes to Domain, Rules or Card Data do not invalidate its tasks.
+describes the current implementation. Wiki's content dependencies stay outside
+Domain, Rules and Card Data, so changes to those capabilities do not invalidate
+Wiki's tasks.
 
 ## Local development
 

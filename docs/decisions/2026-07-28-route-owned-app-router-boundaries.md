@@ -10,9 +10,9 @@
 
 ## Context
 
-Wiki and Workshop compose app-owned Providers, shells, and interactive leaves from Server layouts. Shared `@daoyuan/catalog`, `@daoyuan/ui`, and `@daoyuan/auth` entries do not imply identical Catalog/Modal/Preferences and Registry/Preview/Browser Auth lifecycles.
+At the original baseline, Wiki and Workshop composed App-local Providers, shells and interactive leaves from Server layouts. Under the [capability-package amendment](./2026-10-24-capability-packages-and-domain-consolidation.md), complete feature and client-integration implementations move to their owners while Apps mount them from route/layout adapters; the remaining migration is not claimed complete. Shared `@daoyuan/catalog`, `@daoyuan/ui`, and `@daoyuan/auth` entries do not imply identical Catalog/Modal/Preferences and Registry/Preview/Browser Auth lifecycles.
 
-The targets are provable sibling-page coupling and route-specific heavy dependencies imported through aggregated entries. Genuine cross-route Auth, Preferences, navigation history, and Modal state belong in their owning persistent layout. Shared content-hashed chunks can remain cached across navigation; root placement or warm-cache transmission alone does not justify runtime redesign. This decision defines boundaries and scope, rather than claiming every repair is complete.
+The targets are provable sibling-page coupling and route-specific heavy dependencies imported through aggregated entries. Genuine cross-route Auth, Preferences, navigation history and Modal state have a persistent layout lifetime; their implementation belongs to the owning capability package mounted by that layout. Shared content-hashed chunks can remain cached across navigation; root placement or warm-cache transmission alone does not justify runtime redesign. This decision defines boundaries and scope, rather than claiming every repair is complete.
 
 ## Decision drivers
 
@@ -22,11 +22,11 @@ Retain default Server pages, SSR/metadata/policy, URLs, Modal/history, Auth, cac
 
 ### 1. Route and data ownership
 
-`page.tsx` and `layout.tsx` remain Server Components by default. Route adapters or page-local Server sections own params, metadata, authorization/not-found branches, and reads. Lift data to layout only when all children need semantics that should persist across navigation. Pass compact serializable DTOs across client boundaries or compose Server results through `children`/named slots.
+`page.tsx` and `layout.tsx` remain Server Components by default. Route adapters or page-local Server sections parse params, call package-owned reads, metadata construction and authorization operations, and apply framework response/not-found handling. They do not implement business queries or policy. Mount those operations/providers from a layout only when all children need their navigation-persistent lifetime. Pass compact serializable DTOs across client boundaries or compose Server results through `children`/named slots.
 
 ### 2. Retain genuine global Providers
 
-Narrow persistent client dependency graphs without banning root Client Providers. Genuine global state may remain, using leaves without page implementations and Server-rendered children/slots. Global composition must not statically import editors, Markdown renderers, or other page runtimes. Keep each app's lifecycles; add no common session, Provider, locator, or route-shell package.
+Narrow persistent client dependency graphs without banning root Client Providers. Genuine global state remains in its capability package, mounted persistently through leaves and Server-rendered children/slots. App layout placement does not transfer state ownership to the App. Global composition must not statically import editors, Markdown renderers, or other page runtimes. Preserve each application's distinct lifecycles. Target Workshop Client and Catalog Browser may own their respective client integration and complete feature state; this does not authorize a universal Wiki/Workshop session, locator or route-shell runtime. Apps retain configured mounting and route composition.
 
 ### 3. Remove clear sibling-page coupling
 
@@ -40,7 +40,7 @@ Use route-owned leaves, exact wrappers, or resolvers when a static graph reaches
 | Public `@daoyuan/*` API | Explicit compatible subpath exports |
 | Old entry with real external consumers | Temporary one-to-one leaf re-export with retirement deadline |
 
-For example, import `RegistryPage` from `@/modules/registry/ui/registry-page`, rather than the aggregate `@/modules/registry/ui`. Static imports from `'use client'` enter the client graph. Tests are not compatibility consumers; migrate them with internal entry changes. Compatibility is reserved for real public contracts and cannot reaggregate sibling pages.
+The original example imported `RegistryPage` from an App-local concrete leaf instead of the aggregate Registry barrel. The target uses an explicit leaf of `@daoyuan/registry` with the same narrow closure; moving that broad barrel into a package would not satisfy this rule. Static imports from `'use client'` enter the client graph. Tests are not compatibility consumers; migrate them with internal entry changes. Compatibility is reserved for real public contracts and cannot reaggregate sibling pages.
 
 ### 4. Remove accidental Markdown dependencies
 

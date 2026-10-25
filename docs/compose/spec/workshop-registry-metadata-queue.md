@@ -1,10 +1,12 @@
 # Workshop Registry metadata Queue
 
+Target source owner: `@daoyuan/registry` owns the complete request/snapshot/head repositories, writer/CAS, metadata drain, renewal, cache-invalidation policy and lifecycle tests. Publication coordinates approved release stages through explicit Registry operations in the shared Database transaction where required. App Queue/Cron/Workflow endpoints and deployment hooks bind configuration and invoke package operations; they do not retain business orchestration. These [target boundaries](../../architecture/capability-package-boundaries.md) are not a claim that all current App modules have moved.
+
 ## Durable authority
 
 Each Preview/Production environment has one Registry metadata Queue and DLQ. The owning current envelope represents `request_committed` with request UUID, `card_manifest_reconciliation`, `scheduled_reconciliation`, or `continuation`. Message data is a wake/correlation fact, never another work state. Future versions follow shipped [schema evolution](../../architecture/schema-evolution.md).
 
-Existing Registry request/snapshot/head ledger owns strict FIFO, single writer, lease, generation, immutable source/failure lineage, R2 current-pointer CAS and final database commit. Consumer decodes then claims current FIFO head, not the message's old request. Duplicate/out-of-order wakes do not create tasks or rerun terminal requests. `release_published` remains Publication Workflow-owned for atomic publication/Registry finalization; metadata waits on that writer lease. Queue concurrency is one while database writer lock remains authoritative.
+Existing Registry request/snapshot/head ledger owns strict FIFO, single writer, lease, generation, immutable source/failure lineage, R2 current-pointer CAS and final database commit. Consumer decodes then claims current FIFO head, not the message's old request. Duplicate/out-of-order wakes do not create tasks or rerun terminal requests. `release_published` is coordinated by the Publication execution capability through Registry-owned operations for atomic publication/Registry finalization; metadata waits on that writer lease. Queue concurrency is one while database writer lock remains authoritative.
 
 ## Handoff and bounded drain
 
@@ -20,7 +22,7 @@ Both real active Cloudflare paths (local deploy publish and Workers Builds `clou
 
 `cloudflare-builds:upload` creates an inactive version and sends no shared Preview wake. Build/prepare/dry-run, Vercel historical builds and ordinary version uploads do not trigger Registry. Hook sends the owning envelope directly without public Workshop route or copied maintenance secret.
 
-The retired Registry maintenance route, summary transport, Preview relay, synthetic request, Vercel Cron and HTTP publish/rebuild commands are absent. Consumer-cache's authenticated route remains Publication-owned. Exceptional database recovery initializes empty Registry through the same Queue and signed readback, not an independent publisher.
+The retired Registry maintenance route, summary transport, Preview relay, synthetic request, Vercel Cron and HTTP publish/rebuild commands are absent. The consumer-cache HTTP route remains an App adapter to the Registry-owned invalidation operation used by Publication and metadata execution. Exceptional database recovery initializes empty Registry through the same Queue and signed readback, not an independent publisher.
 
 ## Verification boundary
 

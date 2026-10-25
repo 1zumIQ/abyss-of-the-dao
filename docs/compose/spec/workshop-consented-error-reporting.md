@@ -1,5 +1,7 @@
 # Workshop consented error reporting
 
+Source ownership follows the [capability-package specification](../../architecture/capability-package-boundaries.md): Monitoring owns shared consent/reporting infrastructure, Tavern Runtime owns the complete host reporting lifecycle, and the target Workshop Client package owns Workshop-specific browser/shell/embed integration. App configuration binds the deployment flag, DSN and configured startup. Business failure classification stays with its owning capability and tests. This ownership update does not claim completed moves or authorize remote reporting.
+
 ## Consent and storage
 
 The settings dialog exposes an accessible error-reporting switch to signed-in and anonymous users. It defaults off and explains that exception names, messages, stacks and supported Error cause chains may contain character, worldbook or Regex content. Turning it off prevents new remote reports while local console and copied diagnostics remain available.

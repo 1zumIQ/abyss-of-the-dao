@@ -29,7 +29,7 @@ Reuse `/workshop/configurations` and V1 availability/resolution. The iframe diag
 ## Decision
 
 1. Scripts controller and Workshop iframe jointly deliver V2.
-2. Workshop owns interaction/planning; Scripts alone owns local Tavern capability.
+2. The [capability-package target](../architecture/capability-package-boundaries.md) assigns complete interaction/planning UI and state to Previewer, Registry consumption to Registry, and bridge/controller/Host execution to Tavern Runtime. Workshop and Scripts retain their configured entrypoints and independent delivery; source extraction neither merges their release lifecycles nor grants the iframe Host write authority.
 3. Package Worldbook content goes into the controlled additional book.
 4. Never add/delete/rewrite main-book bodies; only safely matched enabled projections.
 5. Iframe login uses shared Auth without communicating Cookie/token/account secrets.

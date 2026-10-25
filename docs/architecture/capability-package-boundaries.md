@@ -1,6 +1,7 @@
 # Capability Package Boundaries
 
-Status: accepted target architecture. This specification defines responsibilities,
+Status: accepted target architecture, clarified 2026-10-25 for complete capability
+ownership. Implementation remains partial. This specification defines responsibilities,
 dependency constraints and ownership invariants. It does not describe the current
 source layout. [Project structure](./project-structure.md) records the current
 workspace inventory; the [capability-package ADR](../decisions/2026-10-24-capability-packages-and-domain-consolidation.md)
@@ -12,11 +13,45 @@ configuration, and this documentation change includes no implementation.
 
 ## Package boundaries
 
-A package owns a cohesive business capability or infrastructure responsibility and
-may serve a single app. Consumer count does not determine package eligibility.
-Implementation and relevant tests share the same owner. Packages declare their
-actual dependencies and runtime requirements and expose explicit capability
-entries; a package does not require a generic API or a separate service layer.
+Change surface is the primary design criterion: the implementation files and
+workspaces a feature change touches, the concurrent work it interferes with, and
+the CI/hook tasks it invalidates. Complete ownership should improve independent
+development and maintenance while shared schemas, constants and rules remain
+authoritative. Package count, moved-file count and smaller individual files are
+not success measures.
+
+A package owns a complete, cohesive business capability or infrastructure
+responsibility and may serve a single app. Consumer count does not determine
+package eligibility. Its state, business UI, queries, commands, orchestration,
+repositories, runtime adapters and behavior tests share that owner. Explicit
+browser, UI, server, persistence and execution entries preserve runtime boundaries
+within a package; runtime differences do not justify leaving half a capability
+inside an App. Packages declare actual dependencies and do not require generic
+APIs, a DI framework or a separate service layer for every operation.
+
+Apps retain pages, routes and configured bindings: framework registration,
+request/response adaptation, deployment configuration, environment/credential
+lookup, selection of concrete providers, asset materialization and final wiring.
+Page files render package-owned feature views. A binding constructs dependencies
+and connects concrete operations; it does not implement a state machine, query,
+authorization policy, retry loop, workflow, repository or business projection.
+Business orchestration and transaction admission belong to a capability even when
+they coordinate several other capabilities.
+
+An entire capability may remain App-local only when its owning architecture
+document records the concrete delivery constraint, complete source/test boundary,
+and reason a package would not provide a useful independent boundary. Such an
+exception keeps the whole capability together and may consume other complete
+packages. Single-App usage, server code, SQL, or an existing App directory is not
+sufficient justification. No capability exception is granted by this document;
+the current App implementations are migration state, not implicit exceptions.
+
+Extract a complete capability, not each existing subdirectory. Multiple cohesive
+submodules may share a package, and a mixed historical directory may separate
+into genuinely different owners such as Domain computation and Editor presentation.
+After an extraction, delete the former business implementation directory and
+forwarding barrels. A temporary split is incomplete until its remaining behavior,
+adapters and tests have moved; package creation alone is not completion.
 
 | Package | Owned responsibility | Outside its boundary |
 | --- | --- | --- |
@@ -24,14 +59,28 @@ entries; a package does not require a generic API or a separate service layer.
 | `@daoyuan/rules` | Shared business judgments, structured diagnostics, scenario rulesets and complete verification operations for base-card components, Mod/DLC and Tavern interoperability. Owns component membership/integrity, dependency/conflict policies, publication constraints, resource and artifact closure, Registry/signature verification, Tavern installability and opening/apply policies. | Duplicate domain models, unrelated applause/authentication/notification policies, data acquisition, application snapshots/repositories, environment lookup, signing configuration, leases/Workflow, persisted reports, localized UI and actual Host writes. |
 | `@daoyuan/applause` | Applause contracts and rules, counts, quota, rankings, client state, feature UI, Redis operations and persisted codecs; Widget elements, gestures and embed interaction lifecycle. | Permanent character identity authority, authentication issuance/verification composition, trusted request extraction, platform configuration, configured Widget entrypoints and page composition. |
 | `@daoyuan/previewer` | Local configuration preview: domain/session state, lifecycle, view model, feature UI, Worker execution and Rust/WASM resolver implementation and artifacts. | Registry/Auth application composition, provider bindings, configured Worker entrypoints, route/navigation and application shell. |
-| `@daoyuan/editor` | Content editor state, forms, local validation integration, entry/section changes, diff and issue presentation, and independently usable editor components. | Redefinition of shared content rules or scenario policies; server queries/mutations, authorization, Review/Publication/Registry composition, submission/page shells, application Header and routing. |
+| `@daoyuan/editor` | Complete content authoring: draft/section state, forms, local validation integration, changes/imports, save/reconcile/conflict coordination, authoring queries/commands/repositories, frozen Submission admission, and authoring/diff/issue views. | Redefinition of shared content judgments; human Review decisions, Publication execution, Registry authority, global identity policy, schema ownership, configured routes and credentials. |
 | `@daoyuan/tavern-runtime` | Tavern Host/controller, installation, persistence, recovery, lifecycle, entry-index state, public Host API and browser-host HTTP/embedding capabilities; bootstrap coordination, concurrent loading and existing-instance identity. | Character Creator behavior, deployment/release configuration, configured module URLs, final script assembly and CDN publication. |
 | `@daoyuan/character-creator` | Vue character-creation UI, preset selection, Draft state/persistence, random draw/selection behavior, MVU and creation-specific Host orchestration. | Shared opening rules, original data pools/generation, general Tavern installation/recovery, final Regex/IIFE assembly and CDN publication. |
 | `@daoyuan/terms-widget` | Terms Widget installation/uninstallation, host scan eligibility, DOM observation, streaming highlights, popover/embed lifecycle and installed Workshop-entry overlays. Reuses Content's term models, matcher and popover, and Domain's public Host contracts. | Game term authority, shared matching rules, Tavern installation/controller ownership, authentication issuance, configured entrypoints and script/CDN delivery. |
-| `@daoyuan/sharing` | Share contracts and historical codecs, content normalization, link creation/read/expiry, collision handling, business storage/retention, feature UI and OG rendering, including fragment layout and expired-share presentation. Shared by Wiki and Workshop. | Subject lookup/access decisions, Workshop content models, environment credentials, deployment origins, route/navigation and platform image/cache bindings. |
+| `@daoyuan/sharing` | Share contracts and historical codecs, content normalization, link creation/read/expiry, collision handling, business storage/retention, feature UI and OG rendering, including fragment layout and expired-share presentation. Target consumers are Wiki and Workshop. | Subject-specific lookup/access decisions owned by the subject capability, Workshop content models, environment credentials, deployment origins, configured routes and platform image/cache bindings. |
 | `@daoyuan/publishing` | Public reading representations: metadata and canonical-link construction, character/lore Markdown, sitemap/LLM discovery, content negotiation and public discovery policies. Consumes Content definitions and Data readers. | OG renderer and share storage, Mod/DLC release lifecycle, application routes, environment lookup, deployment/feature flags and platform response/cache bindings. |
-| `@daoyuan/publication` | Mod/DLC release lifecycle and execution: state/attempt models, frozen plans, object inventories/ledger, stage ordering, fenced operation coordination, retry/recovery/cleanup policies and execution core. Coordinates Domain construction and Rules verification. | Duplicate content rules/builders, concrete database schema/Drizzle, atomic SQL fencing implementation, environment/private-key lookup, platform Workflow/Cron/Queue bindings, Review approval and Registry read/write authority. |
-| `@daoyuan/script-review` (not implemented) | Advisory script-analysis inputs, attempt/status and report contracts; source/derived-view provenance; scanning, deobfuscation, classification and Agent coordination; bypass/completeness/failure policies; analysis execution core and report presentation. | Human approve/reject authority, mutable Draft ownership, source rewriting, publication/installation lifecycle, concrete DB/R2/provider bindings, environment credentials and application review routes/actions. |
+| `@daoyuan/publication` | Complete release lifecycle: models, frozen plans, inventories/ledger, stage ordering, fenced execution, publication repositories and atomic operation predicates, retry/recovery/cleanup, and runtime adapters. Coordinates Domain construction and Rules verification. | Duplicate content rules/builders, shared schema/migration ownership, environment/private-key lookup, configured Workflow/Cron/Queue registration, human Review approval and Registry authority. |
+| `@daoyuan/script-review` (not implemented) | Complete advisory script analysis: inputs, attempts/reports and their repositories, provenance, scanning/deobfuscation/classification/Agent coordination, failure policy, execution and report presentation. | Human approve/reject authority, mutable Draft ownership, source rewriting, publication/installation lifecycle, shared schema ownership, credentials and configured review routes/provider registration. |
+| `@daoyuan/registry` (target workspace) | Registry queries, browsing/release presentation, verified consumer session and caches, persistence, private-download policy, current-pointer CAS, index/snapshot/ReleaseDocument publication, signing coordination and metadata reconciliation. | Domain wire definitions, shared Rules verification, Publication lifecycle, configured origins/keys and Queue/HTTP registration. |
+| `@daoyuan/review` (target workspace) | Review reads/views, decision policy, audit evidence and the atomic human-decision/publication-admission transaction, using frozen submission and recorded analysis identity. | Mutable authoring state, advisory analysis, technical release execution, global identity policy and shared schema ownership. |
+| `@daoyuan/validation` (target workspace) | Authoritative validation execution: fact acquisition, snapshot/report persistence, budgets, run lifecycle and runtime adapters using Rules scenarios. | Deterministic rule definitions, editor state, script-analysis model calls and configured Workflow registration. |
+| `@daoyuan/assets` (target workspace) | Upload/attachment/resource lifecycle, normalization coordination, ownership/quota checks, repositories, storage adapters and asset cleanup/outboxes. | Domain reference parsing, shared image transformation mechanics, Publication object lifecycle, shared schema ownership and credential lookup. |
+| `@daoyuan/workshop-governance` (target workspace) | Workshop identity/profile, access and RBAC, moderation/administration operations, audit, repositories and management views. | Shared Auth issuance/verification mechanisms, other capabilities' resource rules, schema ownership and configured entrypoints. |
+| `@daoyuan/workshop-client` (target workspace) | Feature-independent Workshop browser integration: scoped cache/transport, auth/embed coordination, shell/account/error views and Tavern controls receiving explicit state/actions. Features consume narrow entries; configured App layouts supply feature children/accessories without Client importing their implementations. | Feature query keys/invalidation/queries/mutations, Registry/Previewer authoritative sessions, feature implementations, generic UI/Auth mechanisms and concrete router/provider configuration. |
+| `@daoyuan/catalog-browser` (target workspace) | Wiki Gallery/detail/Lore/Fortune/Changelog/Modal browsing, content queries and client data, search interaction, favorites/preferences/storage recovery and feature views. | Content models/version semantics, Data generation, Applause/Sharing/Publishing implementations and configured routing/origins. |
+| `@daoyuan/ip-badge` (target workspace) | IP badge request interpretation, address normalization, badge construction and behavior tests. | Configured endpoint/provider selection, deployment and WAF operator tooling. |
+
+“Target workspace” means an accepted destination, not an existing workspace.
+Existing packages can also be partial. These destinations do not create new product
+features: Workshop sharing, script entries and Script Review retain their separately
+documented implementation status. Foundation ownership below also introduces the
+target Database workspace.
 
 Domain includes Mod Content; there is no separate `mod-content` package.
 CardManifest remains a Domain model describing component identities, membership,
@@ -51,14 +100,15 @@ composing Domain operations without a reverse dependency.
 
 Registry wire contracts, snapshot-index and release-document models and their
 decoding belong to Domain, so Workshop, Previewer and Tavern Runtime share one
-definition. Workshop owns Registry index queries, release presentation, Registry
+definition. Registry owns index queries, release presentation, Registry
 read/write authority and persistence, together with the consumer session: pinned
 snapshot identity, network acquisition, last-known-good storage, release caches, request deduplication,
-expiry and connection lifecycle. Registry consumption remains an App capability.
+expiry and connection lifecycle. Its complete client and server capability belongs
+to Registry; Workshop binds it to the deployed service.
 
 Previewer defines the narrow snapshot/release-access port it consumes using
-Domain contracts; Workshop implements and binds that port to its Registry session.
-Freshness, availability and failure facts cross the port without application client
+Domain contracts; Registry implements that port and Workshop connects the instances.
+Freshness, availability and failure facts cross the port without Registry implementation
 types, React contexts or repositories entering Previewer. Previewer owns its Worker
 and preview-session lifecycle; it does not maintain a second Registry acquisition
 session or authoritative release cache. Cross-realm verification still follows the
@@ -74,15 +124,17 @@ semantic vector corpus that covers both. Previewer runs it against its Worker/WA
 implementation and owns that execution and its lifecycle.
 
 Content-diff models, deterministic projections and computation belong to Domain,
-over Domain's submission-content definitions. Editor owns their presentation. Workshop owns authorization and retrieval of the
-current content and historical baseline; those reads do not enter the diff engine.
+over Domain's submission-content definitions. Editor owns their presentation. Editor and Review own authorized retrieval of their
+current content and historical baseline, using Governance identity policy; those
+reads do not enter the diff engine.
 
 Sharing owns the share lifecycle and the only OG renderer. Publishing owns public
 reading representations and may supply an OG destination in metadata, but does
 not resolve share records. Apps combine resolved share state with their subject
 and page presentation.
 
-Wiki and Workshop resolve and authorize their own share subjects. Sharing receives
+Catalog Browser and the relevant Workshop capability resolve and authorize share
+subjects through their package operations. Sharing receives
 the supported subject references, public destinations and display facts required
 by its contracts; Workshop Draft/ReleaseDocument objects and repositories do not
 enter the shared package. Content-specific entries reuse Content definitions.
@@ -94,15 +146,26 @@ not require a dynamic subject registry or plugin framework.
 Publication's lifecycle policies belong to Publication, not Rules. Rules owns
 content/artifact compliance and complete verification; Domain owns construction.
 Publication coordinates these operations with frozen release facts and explicit
-persistence, transaction, Blob, signer and execution dependencies. It preserves
-fence/lease and recovery semantics without importing Workshop providers. Atomic
-database-time fencing remains part of the App persistence contract, never a
-replaceable in-memory check. Registry current-pointer CAS has one Workshop owner;
-Publication consumes its outcomes through the App's operation binding. Registry
-index composition, snapshot writing and signing, release-document object
-publication and metadata queues also remain with Workshop's Registry write
-authority, whatever their source directory is named. Publication sees them only
-as a bound stage.
+transaction, Blob, signer and execution dependencies. Its repositories and fenced
+operations live in Publication, using Database's shared schema and
+transaction mechanisms. Atomic database-time fencing must remain an atomic SQL
+operation, never a replaceable in-memory check. Registry current-pointer CAS has
+one owner in Registry; Publication consumes its outcome through a bound stage.
+Registry index composition, snapshot writing/signing, ReleaseDocument publication
+and metadata queues belong to Registry, regardless of their former directory names.
+Workshop supplies configured resources and connects these package operations.
+
+`@daoyuan/database` is the independent database infrastructure owner for database
+schemas, migration histories, connections and transaction mechanisms. Database
+schemas mean storage tables/constraints; Domain and capability owners retain their
+model, wire and persisted-JSON codecs. Infrastructure ownership does not merge
+physical databases or unrelated migration lineages. The existing Workshop schema
+and atomic transaction boundary remain single authorities. Capability repositories own their queries and atomic
+business predicates over that schema. A transaction owner invokes participating
+package operations within the same transaction; package extraction cannot replace
+one commit with independently committed service calls. Lower-level packages do not
+import consumers to orchestrate them; use concrete injected operations at genuine
+cross-capability seams to preserve an acyclic graph.
 
 Script Review and Publication are sibling capabilities composed by Workshop.
 Script Review analyzes frozen script-bearing Submissions before the human
@@ -111,9 +174,12 @@ Script Review uses Domain content models and necessary Rules policies without
 depending on Publication, and Publication does not depend on Script Review.
 Analysis attempts and publication attempts have separate identities and lifecycles.
 
-Workshop owns the transaction that admits a frozen Submission and its associated
-analysis, post-commit dispatch/recovery binding, concrete report storage and the
-human decision transaction. Pending/running analysis prevents both approve and
+Editor owns the transaction admitting a frozen Submission and its analysis attempt,
+and invokes Script Review's admission and dispatch/recovery operations. Script Review
+owns attempt/report persistence. Review owns the human decision/audit transaction
+and invokes Publication admission atomically through the shared transaction. Apps
+bind provider resources and register dispatch entrypoints; they do not implement
+these admission policies or recovery flows. Pending/running analysis prevents both approve and
 reject; completed/failed analysis restores human decision authority. Scriptless
 submissions do not start analysis or model calls. A decision records its exact
 analysis attempt/report and submission/hash identity. Later analysis retries do
@@ -137,10 +203,13 @@ package is implied.
 | `@daoyuan/content` | Game-version authority; character/lore/fortune models and routes; image contracts/limits; content search, agent knowledge and term domain/index; permanent character identities; Wiki Modal data contracts and version/alias semantics; content-aware portrait grouping and display preference policies, term popovers and term-aware Markdown; non-Workshop embed message/theme contracts and adapters. |
 | `@daoyuan/data` | Original game inputs, including the base-card source exports and their decoders, and content inputs (versions, characters, lore, terms, images and search metadata); deterministic generators, generated artifacts, projections and loaders, plus shared source/path helpers. Owns Wiki Modal asset projections and immutable manifests. Depends on Content and foundations, not Domain or Rules. |
 | `@daoyuan/card-data` | Actual CardManifest data, character pools and opening inputs derived from Data's base-card source exports, with their deterministic generators, generated artifacts and loaders, including published-manifest loading. Consumes Domain definitions, explicit Rules entries for generation and validation, and Data/Content inputs. |
-| `@daoyuan/ui` | Neutral presentation primitives, including Modal frame/media/layout/entry/vertical-cover, generic messages and CSS, plus business-free browser host-embedding mechanisms. No content identity, term resolution or Workshop policy. |
+| `@daoyuan/ui` | Neutral presentation primitives, including Modal frame/media/layout/entry/vertical-cover, neutral text/Markdown/code-input controls reused by Editor and Notifications, generic messages and CSS, plus business-free browser host-embedding mechanisms. No content identity, term resolution or Workshop policy. |
 | `@daoyuan/rule-engine` | Business-independent rule identities/bindings, ordered synchronous/asynchronous execution, exception attribution and result aggregation. No content/domain models or scenario policies. |
 | `@daoyuan/redis` | Explicit configuration validation, provider client construction, narrow command/store contracts, Lua execution mechanisms, cancellation/deadline propagation and readiness probes. No business keyspaces, retention, scripts, domain codecs or application environment lookup. |
-| Existing foundation packages | Schema owns text/canonical JSON/Envelope primitives; Search owns search infrastructure; I18N owns locale/message primitives; Auth and Monitoring retain their infrastructure responsibilities. Notifications, WebMCP, Cloudflare WAF and Config retain their established boundaries. |
+| `@daoyuan/database` (target workspace) | Database infrastructure: database schemas and constraints, immutable migration histories, connection and transaction mechanisms and shared atomic primitives. Preserves the single Workshop PostgreSQL lineage and each independently owned datastore's lifecycle. Feature repositories and business transaction policies remain with their complete capability owners. No reverse imports of feature implementations. |
+| `@daoyuan/auth` | Complete Auth mechanisms, including OAuth/session/grant/issuance, persisted stores, browser coordination and feature UI through explicit runtime entries. Wiki alone exposes configured issuer/Cookie routes; Workshop remains a verifier. |
+| `@daoyuan/notifications` | Complete notification/poll rules, projections, voting, persistence, Actor execution and feature UI, with separate read/mutation/runtime entries. Apps register configured Actors/routes. |
+| Existing foundation packages | Schema owns text/canonical JSON/Envelope primitives; Search owns search infrastructure; I18N owns locale/message primitives; Monitoring owns telemetry mechanisms. WebMCP, Cloudflare WAF and Config retain their infrastructure boundaries. Business readiness queries stay with the capability they assess. |
 
 Permanent character identity, including retired identities, has one authority in
 Content. Applause owns eligibility and other applause-specific policies. Data
@@ -150,10 +219,10 @@ Interactive creator selection/draw behavior belongs to Character Creator.
 
 Wiki Modal generators consume Content's version/alias semantics without defining
 another interpretation. Data receives generation inputs explicitly; deployment
-origin selection, output-directory materialization, HTTP delivery and application
-SWR/provider binding belong to Wiki.
+origin selection, output-directory materialization and configured HTTP/provider
+bindings belong to Wiki. Catalog Browser owns SWR/cache/lifecycle implementation.
 
-Redis provides execution mechanisms; Applause, Sharing, Auth and Workshop Registry
+Redis provides execution mechanisms; Applause, Sharing, Auth and Registry
 retain their own keys, TTLs, atomic business scripts and result codecs. Consumers
 select operation budgets, retry and decoding policies; extracting infrastructure
 does not unify distinct deadline scopes or alter shipped deserialization behavior.
@@ -165,32 +234,81 @@ business error classification remain with their callers.
 
 ## Application responsibilities
 
-Apps are independent delivery units. They own routes, configured entrypoints,
-environment/provider binding, deployment configuration and final composition.
-Feature packages do not import application source.
+Apps remain independent delivery units. Package ownership does not create a
+service, public API or separately deployed process. Apps import explicit entries
+and bind runtime instances; they never retain a second implementation of the
+capability. `pages`, `routes` and `bindings` describe responsibilities rather than
+requiring those literal directory names.
 
-| App | Principal capability composition | Owned composition and infrastructure |
+| App | Package-owned implementation | App-owned delivery |
 | --- | --- | --- |
-| Wiki | Content, Data, Applause, Sharing and Publishing, with Redis-backed capabilities. | Auth issuance/Cookies; page/API routes; Gallery/Modal navigation; share subject lookup/access and landing-page composition; favorites/preference state, storage recovery and Cookie binding; origin/font/image/cache/data bindings; notification Actors and deployment wiring. |
-| Workshop | Editor, Previewer, Rules, Domain, Publication and Sharing, plus the unimplemented Script Review target; Content/Data/Card Data providers and Redis-backed capabilities where needed. | Authorization and routes; one database schema/transaction owner, migrations and persistence adapters; atomic SQL fencing; submission/analysis admission and human decision/audit/publication-start transactions; Registry consumer sessions, browsing and write authority; provider/signer/Workflow/Cron/Queue/Agent/Sandbox bindings; share subject lookup/access and route composition. |
-| Scripts | Character Creator, Tavern Runtime and Terms Widget, with Card Data and Content/Data/Applause where needed. | Configured startup entrypoints and module/asset URLs; final script/creator artifact assembly, fixture delivery, release metadata and explicit CDN publication. |
+| Wiki | Catalog Browser, Content/Data, Auth, Applause, Sharing, Publishing, Notifications and supporting foundations. | Page/API/proxy entrypoints, registered Auth issuer and Cookie transport, router integration, environment/origin/font/image/cache configuration, Actor registration and asset materialization. |
+| Workshop | Editor, Previewer, Validation, Review, Publication, Registry, Assets, Governance, Workshop Client, Database and shared packages; future Script Review. | Page/API/embed/proxy entrypoints, environment/provider/signer instances, configured Worker/Workflow/Cron/Queue/Actor/Agent registration, router integration and deployment. |
+| Scripts | Character Creator, Tavern Runtime, Terms Widget and Applause Widget with their complete lifecycle and tests. | Configured startup/module/asset URLs, final artifact assembly, fixture delivery, release metadata and explicit CDN publication. |
+| Check IP | IP Badge. | Configured request endpoint, provider selection, deployment and WAF operator commands. |
 
-This table describes application composition, not a requirement to import every
-transitive dependency directly. Check IP retains its existing ownership.
+Only actual direct consumers declare dependencies. Wiki preference persistence
+belongs to Catalog Browser, independently of Sharing. Public Publishing and
+release Publication are distinct capabilities. Review owns its decision and
+publication-start transaction; Registry owns both consumption and write authority.
+Do not introduce a second Registry Client package or cache. An App-local exception
+must satisfy the complete-capability rule above rather than silently expanding
+this delivery table.
 
-Wiki preference persistence remains independent of Sharing. Public publishing and
-release publication are different capabilities; common naming does not establish
-a dependency between them. Review approval and publication startup retain their
-single App transaction owner, while Publication owns the release lifecycle that
-the transaction initiates. Registry consumption remains Workshop-owned as defined
-above; no separate Registry Client package is introduced.
+## Directory ownership and completion
+
+The following is a target mapping of current business directories, not a claim
+that the new workspaces exist. Existing package locations and current App paths
+remain authoritative until code and tooling move together.
+
+| Current implementation | Complete target owner |
+| --- | --- |
+| Workshop `modules/authoring` | Editor; authoritative shared models/judgments remain Domain/Rules. |
+| Workshop `modules/content`, `content-diff`, `dymod`, `resolution` | Pure models/projection/diff/compilation/archive/solver mechanisms to Domain; complete judgments and verification to Rules. Draft/slice repositories to Editor; baseline reads to the owning Editor/Review operation; trusted catalog acquisition to Registry/Validation. Editor owns diff presentation. App retains configured signing/environment bindings. Database access never moves into Domain/Rules. |
+| Workshop `modules/local-preview` | Previewer session/Worker/feature UI; Workshop Client supplies complete auth/embed/control integration. Only configured Worker entrypoints remain in App. |
+| Workshop `modules/publication`, `review`, `registry`, `validation`, `assets` | Their respective capability packages, including repositories and orchestration. |
+| Workshop `modules/access`, `identity`, `moderation`, `administration` | Workshop Governance, consuming other capabilities' operations for management actions. |
+| Workshop `modules/client-data`, feature `shell` | Generic scoped cache/transport/auth integration and feature-independent shell views to Workshop Client; capability query keys, invalidations, clients and hooks to their feature owners. Neutral controls to UI, Auth mechanisms to Auth, notification UI to Notifications. App layouts supply feature children/actions/accessories. |
+| Workshop `modules/cleanup` | Asset and Publication cleanup owners; genuinely shared outbox/transaction mechanisms in Database. App Cron/Queue entrypoints connect the operations. |
+| Workshop `platform/database` | Database. Credential lookup and selected runtime connection binding remain App delivery. |
+| Wiki `modules/catalog` | Catalog Browser for browsing/preferences/client data; Applause, Sharing and Publishing for those complete features; Content/Data for models and generation. |
+| Wiki `modules/auth`; Wiki/Workshop `modules/notifications` | Auth and Notifications respectively, including server implementation and persistence. |
+| Wiki `community-monitoring`; Workshop `modules/monitoring` | Capability-owned readiness queries and telemetry mechanisms in Monitoring; App endpoint binds configured probes without business classification. |
+| Scripts Widget entrypoint lifecycle; Check IP `modules/ip-badge` | Owning Widget packages and IP Badge respectively. |
+| App `platform` / `shared` helpers | Mechanisms and tests to their capability/foundation owner; only framework registration, environment selection and thin runtime wiring remain. A directory name grants no exception. |
+
+A capability is complete only when its business implementation and behavior tests
+have one owner, former App implementation/forwarding directories are removed,
+consumers use explicit entries, and its focused checks run independently. App tests
+cover delivery and real integration. Package checks cover core state transitions,
+persistence behavior and execution, including code previously tested from an App.
+Graph checks must cover actual runtime closures and dependency direction. The
+Domain-owned solver corpus runs against both TS and Worker/WASM implementations;
+existing property and failure-lifecycle tests retain their independent coverage.
+
+For each implemented extraction, record representative before/after change
+surface and task-dependency evidence in its review/validation record. Use the
+existing change-surface report and Turbo task graph/cache results to check which
+workspaces rerun for a feature-only edit and which correctly rerun for a shared
+contract change. Include production, test, development and tooling dependencies,
+explicit task inputs and shared registration files. A feature-only change should
+primarily stay with its owner; any remaining App business edits or unrelated
+invalidations need a concrete explanation. Cache gains must come from correct
+boundaries, not omitted inputs, disabled checks or lost integration coverage.
+
+Compatibility, database transaction/fence semantics, URLs, generated bytes,
+Widget assembly and supported historical readers must remain verified. Builds and
+browser/provider checks follow the repository's existing requirements. Passing the
+current graph registry or creating a package does not prove complete ownership.
 
 ## Dependency direction
 
 Arrows point from a consumer to its dependency, not along execution or data flow.
 The diagrams use target package names without the `@daoyuan/` prefix. They show
 the shared core and data, feature dependencies, and public presentation/storage
-dependencies separately. Application composition is recorded in the table above.
+dependencies separately. They illustrate selected constraints rather than an exhaustive
+workspace inventory; the ownership tables include the additional target packages.
+Application composition is recorded in the table above.
 
 ```mermaid
 flowchart TB
@@ -268,8 +386,8 @@ flowchart TB
   AUTH -->|Redis-backed adapters| REDIS
 ```
 
-Workshop's Registry storage adapters also use Redis, with application-selected
-configuration and business storage policy. Sharing and Publishing reuse the
+Registry's storage adapters also use Redis, with App-selected credentials and
+Registry-owned business storage policy. Sharing and Publishing reuse the
 content side of the graph; neither introduces Workshop's release dependencies
 into Wiki. Publication has no dependency on those presentation capabilities.
 
@@ -297,9 +415,11 @@ own the Workshop-entry overlay.
   or Script Review.
 - Wiki depends on neither Domain nor Rules, directly or through another package.
 - Sharing and Publishing do not depend on each other, Domain, Rules, Card Data or
-  Publication. Workshop prepares their inputs without adding those dependencies.
-- Publication depends on Domain and Rules, not application source or Registry
-  implementations. Redis depends on no business package or application source.
+  Publication. Subject capabilities prepare their inputs through configured bindings
+  without adding those dependencies to Sharing or Publishing.
+- Publication depends on Domain/Rules and Database for its persistence,
+  not App source or Registry execution. Registry is connected as a bound stage.
+  Redis depends on no business package or App source.
 - Script Review depends on Domain and necessary Rules entries, not application
   source, Publication or Tavern Runtime. Script Review and Publication do not
   depend on each other; Workshop supplies their distinct runtime bindings.
@@ -316,20 +436,49 @@ own the Workshop-entry overlay.
   belong to Data; actual CardManifest data, its generators and published-manifest
   loading belong to Card Data.
 
+Catalog Browser consumes Content/Data and complete presentation capabilities;
+Content/Data never depend on Catalog Browser. Workshop features may consume narrow
+Workshop Client infrastructure/control entries; Workshop Client never imports feature
+implementations. Configured App layouts pass feature children, navigation/actions,
+notification menu/unread facts and Tavern session facts into its shell. Shared
+Notifications stays independent of Workshop Client: its management view receives
+authorized context through configured composition and reuses Auth/UI primitives.
+Governance owns
+identity policy and accepts concrete management operations without lower-level
+capabilities importing its administrative orchestration. Review's decision and
+Editor's submission operations bind participating capabilities explicitly; neither
+creates reverse dependencies from Publication or Script Review. Database
+must remain independent of feature implementations and Domain/Rules so consumers
+do not acquire unrelated business dependencies. Datastore/runtime entries keep
+PostgreSQL connection code separate from SQLite/Actor storage mechanisms. Capability
+repositories decode stored values using their owning contracts; moving storage
+schema does not transfer those contracts into Database.
+Notifications and Auth keep server persistence outside their browser-safe closures.
+Notifications must not depend on Editor: Wiki consumes Notifications, and an Editor
+workspace dependency would pull Domain/Rules into Wiki's task graph even with a
+separate management entry. Neutral editing controls shared by the two capabilities
+belong to UI; their business forms/state/services remain with their respective owners.
+IP Badge does not depend on other application features.
+
 ## Change surface
 
 Task-cache boundaries follow workspace dependencies, even when consumers import
-narrow public entries. Wiki's dependencies through Content, Data, Applause, Sharing
-and Publishing stay outside the Domain/Rules/Card Data/Publication/Script Review dependency graph.
+narrow public entries. Wiki's dependency closure, including Catalog Browser, Auth,
+Notifications, Content, Data, Applause, Sharing and Publishing, stays outside
+Domain/Rules/Card Data/Publication/Script Review. Separate runtime entries cannot
+repair an unwanted workspace dependency.
 Package boundaries account for independent change patterns as well as capability
 ownership; runtime entry isolation alone does not provide
 independent task-cache invalidation.
 
-- Shared constants, limits, schemas, contracts and rules are centralized in
-  Domain and Rules to keep one source of truth. Their broad change surface is
-  accepted: a change there reruns every dependent. Domain and Rules do not absorb
-  feature behavior merely because several features use it; feature-specific
-  state, lifecycle and presentation stay in feature packages.
+- Shared base-card, Mod/DLC and Tavern constants, limits, schemas and contracts
+  belong to Domain; their shared business judgments belong to Rules. Their broad
+  change surface is accepted: a change there reruns every dependent. Other
+  capabilities retain their own constants, schemas, codecs and rules, including
+  Applause, Auth, Notifications, Sharing and publication lifecycle policy.
+  Business-independent text/canonical JSON/Envelope primitives belong to Schema.
+  Reuse within or across consumers does not by itself move a definition into
+  Domain/Rules. Feature state, lifecycle and presentation remain with the feature.
 - Tasks that declare explicit upstream inputs instead of following the workspace
   dependency graph, such as Card Data's build, list exactly their upstream
   closure. Stale input lists produce incorrect cache hits.
@@ -348,6 +497,10 @@ defines execution semantics and scenario-specific compatibility constraints.
 
 - Each business invariant has one judgment implementation. Independent trust
   boundaries execute the shared judgment without copying it.
+- Decode untrusted input at its owning boundary, then rely on established internal
+  invariants. Do not add consumer-specific limits, schema copies or fallback
+  validation merely because data crosses a package. A genuinely distinct trust
+  boundary or supported scenario difference remains explicit and verified.
 - Rule definitions own identity, semantic version, finding codes, parameters and
   locations. Standard scenario rulesets own rule selection, order and severity.
   Consumers select a scenario without locally redefining its policy.
@@ -390,7 +543,7 @@ explicit inputs; packages do not infer deployment origins or read App secrets.
 Script Review's future analysis execution and tool/model integrations belong to
 its explicit server/runtime entries. Models, findings and report UI do not import
 Workflow, Agent or Sandbox execution. Long analysis stays outside deterministic
-Rules checks and Workshop's Validation runner; model calls do not expand that
+Rules checks and Validation's runner; model calls do not expand that
 runner's per-binding budget. Workshop
 binds SDK resources, credentials and configured entrypoints; it does not retain
 a second analysis orchestrator. No analysis runtime is implemented by this document.
@@ -413,8 +566,10 @@ on business rules to implement its own lifecycle.
 
 Neutral Workshop shell primitives that feature packages use, such as section
 headings, notices, help hints, loading indicators and copy-error controls, belong
-to UI. Browser authentication, embed mode and Tavern session controls remain
-Workshop composition and reach Previewer and Editor as explicit inputs.
+to UI. Auth owns browser authentication mechanisms; Workshop Client owns embed/account
+and Tavern-control integration. Workshop features may consume its narrow entries;
+its controls receive feature state/actions explicitly and never own a second
+Previewer/Registry session. App layouts only configure and mount these entries.
 
 Shared external-auth message validation, capability binding and bridge lifecycle
 belong to Auth's browser entries. Concrete host discovery/navigation belongs to

@@ -1,5 +1,7 @@
 # Local Configuration Preview and Dependency Checking
 
+Target source ownership follows the [capability-package specification](./capability-package-boundaries.md): `@daoyuan/previewer` owns the complete preview session, Worker lifecycle, state, actions, panel/graph/diff/diagnostic UI and capability tests. `@daoyuan/registry` owns its complete browser acquisition/pinned-cache lifecycle and server discovery/publication capability. Previewer defines the narrow snapshot/release-access port; Registry supplies verified facts and failure/freshness outcomes without leaking its contexts or repositories. `@daoyuan/workshop-client` binds shared Auth/embed/Tavern integration. App pages and configured Worker entrypoints bind those package operations; they do not retain a second session or business orchestrator. These are target boundaries, not evidence that all current App modules have moved.
+
 Consumer preview is anonymous browser-owned capability. A selected file or trusted Scripts host supplies LocalSnapshot; card/body/actual binding/proposal remains only tab/Worker memory and never API/log/storage. One signed pinned Registry Index plus on-demand exact ReleaseDocuments/.dymod describes public facts for all users. SSR current generation is independent; no user lease/URL/Cookie/server solver binds it.
 
 ## Import and exact identity
@@ -30,7 +32,7 @@ verified-closure budgets and watermarks.
 
 ## Solve and Worker lifecycle
 
-Import inspection yields actual identity/coverage first; proposal then selects versions with WASM PubGrub/semver adapter, hydrates exact closure, and checks unified graph/content/diff. Solver failure is no verdict with finite infrastructure stage; no API/server fallback. Final graph sorts independent nodes stably and separate Worldbook/Character/Regex order. Resolver code/artifact belongs Workshop until real second-unit consumer.
+Import inspection yields actual identity/coverage first; proposal then selects versions with WASM PubGrub/semver adapter, hydrates exact closure, and checks unified graph/content/diff. Solver failure is no verdict with finite infrastructure stage; no API/server fallback. Final graph sorts independent nodes stably and separate Worldbook/Character/Regex order. Domain owns dependency-solving semantics and the common semantic vectors; Previewer owns its Worker/WASM implementation, generated artifacts and execution tests regardless of consumer count.
 
 Registry/network adapter accepts only authenticated locators, never local body. Cross-realm bytes fully revalidate at receiving boundary. Verified same-process readonly data is passed directly; obsolete WeakSet capability wrappers/repeated object defense are removed, not recreated. Hydrated closure composition/equivalence uses the pinned Index identity and exact package/version/availability facts: the Index already fixes each verified immutable ReleaseDocument's hash and length. Budget accounting reads verified byte-length metadata; only a consumer that needs wire bytes requests their defensive copy. Package content borrows the already decoded, frozen ReleaseDocument. The main Preview message channel uses current-only v4 and its selected-detail channel uses current-only v3 under the lifecycle below; apply planning keeps request v1 with reply v3, and the nested resolver uses v2.
 

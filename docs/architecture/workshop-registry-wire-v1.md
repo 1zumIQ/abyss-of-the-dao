@@ -1,5 +1,7 @@
 # Frozen Registry Wire v1
 
+Source ownership follows the [capability-package specification](./capability-package-boundaries.md): Domain owns the wire contracts, historical decoders and canonicalization; Rules owns complete trust/closure verification; the target Registry package owns acquisition, session/cache, repositories, publication and presentation. Apps bind configured endpoints and providers. This target allocation does not modify the frozen examples or claim that all current App modules have moved.
+
 This document fixes shipped historical descriptor/Index/ReleaseDocument v1 bytes. Later opening v2, public-avatar v3 and compact-Index v4 changes are registered in [schema evolution](./schema-evolution.md), [avatars](./workshop-registry-discord-avatars.md), and [Index v4](./workshop-registry-index-v4.md). These examples are historical schema facts, not claims that current writers still emit all v1 formats.
 
 ## Primitives and trust
@@ -20,7 +22,7 @@ RD package/version/display/summary/artifact/relations/counts/asset locator must 
 
 ## Verification and budgets
 
-Shared workshop-registry-authority lossless canonical wrapper owns strict JSON preflight/domain parse/member-loss/path issues/cap; no copies per document. Reject nested unknown/exotic/accessor/symbol/custom array/own __proto__/lone surrogate/duplicate key or dropped member. Verify descriptor fatal UTF-8/unique keys/JCS, original signature/freshness/build trust; Index raw cap/length/JCS/SHA then historical schema; RD raw cap/length/JCS/SHA then historical schema and complete Index crosscheck. Only verified original bytes normalize. Never migration-before-signature or rewriting immutable artifacts. Generation/schema/ETag/hash are distinct identities.
+Domain owns the shared lossless canonical Registry decoder, including strict JSON preflight/domain parse/member-loss/path issues/cap; Rules composes complete verification without per-document copies. Reject nested unknown/exotic/accessor/symbol/custom array/own __proto__/lone surrogate/duplicate key or dropped member. Verify descriptor fatal UTF-8/unique keys/JCS, original signature/freshness/build trust; Index raw cap/length/JCS/SHA then historical schema; RD raw cap/length/JCS/SHA then historical schema and complete Index crosscheck. Only verified original bytes normalize. Never migration-before-signature or rewriting immutable artifacts. Generation/schema/ETag/hash are distinct identities.
 
 | Boundary | Cap |
 | --- | ---: |

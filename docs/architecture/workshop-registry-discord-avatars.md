@@ -1,5 +1,7 @@
 # Public Discord Publisher Avatars
 
+Target source owners are Workshop Governance for profile/identity observation and its repositories, and Registry for public projections, frozen publication requests, writer/recovery and presentation. They share an explicit Database transaction for profile revision plus Registry request creation. App code binds routes and providers; it does not retain either business implementation. These [package boundaries](./capability-package-boundaries.md) are a target, not a source-move or deployment claim.
+
 Registry Index v3 and PublicationSource v3 introduced public Discord avatar URLs without reusing shipped v2 semantics. Current Index v4 compact projection preserves those avatar facts; descriptor remains v1, ReleaseDocument v2, publisher HTTP envelope unchanged because it already permitted HTTPS URLs. [Schema evolution](./schema-evolution.md) and [Index v4](./workshop-registry-index-v4.md) own current writer/ranges.
 
 v3 publisher.currentAvatarUrl is null or uniquely constructed `https://cdn.discordapp.com/avatars/{subject}/{avatarHash}.webp?size=128`, with Auth numeric subject/hash validation. Publishing this reveals Discord ID/hash and allows public account correlation; account settings disclose public use and image requests use no-referrer. Failed/no-custom avatar falls back to initial. No proxy/hosting/background sync/new provider is added.
