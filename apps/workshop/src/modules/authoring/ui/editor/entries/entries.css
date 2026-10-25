@@ -587,7 +587,7 @@
   justify-self: stretch;
 }
 
-/* Advanced setting groups use the boxed editor disclosure; nested groups sit on the panel. */
+/* Advanced settings share one frame; nested groups use plain disclosures. */
 .c-entries-advanced__summary-copy,
 .c-entries-advanced-group__copy {
   display: grid;
@@ -609,8 +609,8 @@
   padding: var(--space-3);
 }
 
-.c-entries-advanced-group {
-  background: var(--panel);
+.c-entries-advanced-group + .c-entries-advanced-group {
+  border-block-start: 0.0625rem solid var(--line);
 }
 
 .c-entries-advanced__status {
@@ -632,7 +632,7 @@
 }
 
 .c-entries-advanced-group__body {
-  padding: 0 var(--space-4);
+  padding-block-end: var(--space-2);
 }
 
 .c-entries-advanced-group__fields {
