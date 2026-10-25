@@ -29,10 +29,19 @@ import {
   type WorkshopPreviewWorkerViewState,
 } from '@daoyuan/previewer/worker/protocol';
 
-import { WorkshopBrowserAuthProvider } from '@/modules/shell/ui/useWorkshopBrowserAuth';
-import { WorkshopMobileShell } from '@/modules/shell/ui/WorkshopMobileShell';
+import { WorkshopBrowserAuthProvider } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
+import { WorkshopMobileShell } from '@daoyuan/workshop-client/shell/WorkshopMobileShell';
+import { translate } from '@daoyuan/i18n/core';
 
+import { buildWorkshopSiteNavigation } from '../../_components/site-navigation';
+import { messages as siteNavigationMessages } from '../../_components/site-navigation-messages';
 import { LocalPreviewWorkspaceView } from './LocalPreviewWorkspace';
+
+const configurationNavigation = buildWorkshopSiteNavigation(
+  '/workshop/configurations',
+  'independent',
+  (key) => translate(siteNavigationMessages, 'en', key),
+);
 
 import { ToastProvider } from '@daoyuan/ui/toast';
 
@@ -506,7 +515,7 @@ describe('LocalPreviewWorkspace', () => {
     const preview = createPreview();
     const rendered = renderWithNotices(
       <WorkshopBrowserAuthProvider>
-        <WorkshopMobileShell>
+        <WorkshopMobileShell navigation={configurationNavigation}>
           <LocalPreviewWorkspaceView preview={preview.value} />
         </WorkshopMobileShell>
       </WorkshopBrowserAuthProvider>,
@@ -536,7 +545,7 @@ describe('LocalPreviewWorkspace', () => {
     }));
     renderWithNotices(
       <WorkshopBrowserAuthProvider>
-        <WorkshopMobileShell>
+        <WorkshopMobileShell navigation={configurationNavigation}>
           <LocalPreviewWorkspaceView preview={preview.value} />
         </WorkshopMobileShell>
       </WorkshopBrowserAuthProvider>,

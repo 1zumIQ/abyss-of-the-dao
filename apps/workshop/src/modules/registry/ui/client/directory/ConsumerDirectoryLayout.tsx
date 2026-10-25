@@ -1,13 +1,13 @@
 'use client';
 
-import { publicPageRoute } from '@/platform/navigation/public-page-route';
+import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 
 
 import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
 import type { ComponentProps, ReactNode } from 'react';
-import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
+import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import { PageScrollProgress } from '@daoyuan/ui/page-scroll-progress';
 import { DirectorySortMenuProvider } from './DirectorySortMenuSlot';
 import { DirectoryFilters } from '@/modules/registry/ui/DirectoryFilters';

@@ -1,7 +1,7 @@
 'use client';
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 import { messages } from '@/modules/administration/ui/messages';
-import { WorkshopMutationError } from '@/modules/shell/ui/client-http';
+import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
 
 function getConflictmessages(locale: Locale = DEFAULT_LOCALE) {
   return Object.freeze({

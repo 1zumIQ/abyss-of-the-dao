@@ -1,4 +1,4 @@
-import { WorkshopDataError } from '@/modules/client-data';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { WorkshopAuthoringApiError } from '../api/request';
 import { presentDraftSaveMessage } from '../failures';
 import { describe, expect, it, vi } from 'vitest';

@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 
-import { useWorkshopBrowserAuth } from '@/modules/shell/ui/useWorkshopBrowserAuth';
+import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 
 export function AccessGateRefreshBridge() {
   const router = useRouter();

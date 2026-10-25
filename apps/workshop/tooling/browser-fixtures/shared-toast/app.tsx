@@ -10,7 +10,7 @@ import { Drawer, DrawerContent, DrawerTitle, DrawerTrigger } from '@daoyuan/ui/d
 import { ToastProvider, useToast, type ToastTone } from '@daoyuan/ui/toast';
 
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
-import { CopyErrorButton } from '@/modules/shell/ui/CopyErrorButton';
+import { CopyErrorButton } from '@daoyuan/workshop-client/shell/CopyErrorButton';
 import { messages } from './messages';
 
 const directoryFailure = {

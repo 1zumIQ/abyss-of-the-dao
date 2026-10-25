@@ -31,7 +31,8 @@ apps/        wiki, workshop, scripts, check-ip
 packages/    applause, auth, card-data, character-creator, cloudflare-waf, config,
              content, data, database, domain, editor, i18n, ip-badge, monitoring, notifications, previewer,
              publication, publishing, redis, rule-engine, rules, schema, search,
-             sharing, tavern-runtime, terms-widget, ui, webmcp, workshop-observability
+             sharing, tavern-runtime, terms-widget, ui, webmcp, workshop-client,
+             workshop-observability
 tooling/     cli, dev, response-store, verification; codex contains non-workspace worktree setup scripts (Codex and Claude)
 e2e/         non-deployed browser acceptance, android, auth, cross-zone, fixtures
 artifacts/   ignored local build artifacts
@@ -146,7 +147,16 @@ The current capability extraction is partial:
   configured key binding in `platform/dymod-keys` (trust domain, public key registry,
   signing keyring and key independence); the append-only published-key preflight
   moves with Registry.
-- Registry, Assets, Governance, Review, Validation and Workshop Client are complete
+- Workshop Client is complete. `@daoyuan/workshop-client` owns the scoped SWR
+  data plane (`/data`), the browser JSON response contract (`/server/browser-json`),
+  browser session history and timers, the typed public-page route builder
+  (`/navigation`), Workshop auth/embed coordination, the shell frame, header, mobile
+  shell, account/error/confirmation views and Tavern controls (`/shell/*`). The shell
+  renders an injected navigation model and search, notification and menu slots; the
+  App's `(site)/_components` composition derives the navigation from Workshop's
+  routes and binds Registry's directory search and the Notifications center. Feature
+  query keys and invalidations live with their features.
+- Registry, Assets, Governance, Review and Validation are complete
   target capabilities, not created workspaces. Existing `modules/*` directories are
   unfinished migrations. No App-local exception is inferred from their presence.
 

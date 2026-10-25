@@ -5,8 +5,8 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { ArrowLeft, Compass } from 'lucide-react';
 
-import { publicPageRoute } from '@/platform/navigation/public-page-route';
-import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
+import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
+import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import { messages as dataMessages } from './data/messages';
 
 import {

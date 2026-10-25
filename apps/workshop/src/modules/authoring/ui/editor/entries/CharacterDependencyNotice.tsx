@@ -9,14 +9,15 @@ import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern
 import useSWR from 'swr';
 
 import type { WorkshopAuthoringEditorRelationsV1 } from '@/modules/authoring/domain/editor-read-model';
-import { workshopDataKeys, WorkshopDataError } from '@/modules/client-data';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
-import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
+import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import { Notice } from '@daoyuan/ui/notice';
 
 import { getRelationsSection } from '../../api/relations';
 import { draftEditorPath } from '../../routes';
 import { useDraftCoordinatorSelector, useDraftSectionSnapshot } from '../../state';
+import { authoringDataKeys } from '../../data-keys';
 
 type RelationsValue = Pick<WorkshopAuthoringEditorRelationsV1, 'dependencies' | 'conflicts'>;
 
@@ -26,7 +27,7 @@ export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: strin
   const local = useDraftSectionSnapshot<RelationsValue>('relations');
   const revision = useDraftCoordinatorSelector((snapshot) => snapshot.revision);
   const read = useSWR(
-    local ? null : workshopDataKeys.draftRelations(draftId, revision),
+    local ? null : authoringDataKeys.draftRelations(draftId, revision),
     async () => {
       const relations = await getRelationsSection(draftId);
       if (relations.revision !== revision) {

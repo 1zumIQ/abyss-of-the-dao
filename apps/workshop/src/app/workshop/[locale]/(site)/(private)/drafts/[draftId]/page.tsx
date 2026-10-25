@@ -1,4 +1,4 @@
-import { publicPageRoute } from '@/platform/navigation/public-page-route';
+import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 
 import { redirect } from 'next/navigation';
 

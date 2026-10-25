@@ -1,9 +1,9 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 
 
-import { RouteError } from '@/modules/shell/ui/RouteError';
+import { RouteError } from '@daoyuan/workshop-client/shell/RouteError';
 
 export default function WorkshopReviewError({
   error,

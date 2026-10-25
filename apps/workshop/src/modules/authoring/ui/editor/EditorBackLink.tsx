@@ -5,7 +5,7 @@ import { Button } from '@daoyuan/ui/button';
 
 import {
   NavigationLink,
-} from '@/modules/shell/ui/NavigationLink';
+} from '@daoyuan/workshop-client/shell/NavigationLink';
 
 import { authoringDashboardPath } from '../routes';
 

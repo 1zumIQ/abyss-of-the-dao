@@ -5,7 +5,7 @@ import { useEffect } from 'react';
 import { useSWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopBrowserAuthProvider } from '@/modules/shell/ui/useWorkshopBrowserAuth';
+import { WorkshopBrowserAuthProvider } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 
 import WorkshopPrivateLayout from './layout';
 

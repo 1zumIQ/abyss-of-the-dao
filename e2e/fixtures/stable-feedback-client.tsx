@@ -6,7 +6,7 @@ import { PackageCreateForm } from '../../apps/workshop/src/modules/authoring/ui/
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { CharacterCreateForm } from '../../apps/workshop/src/modules/authoring/ui/create/CharacterCreateForm';
 import { PromptDialog } from '../../apps/workshop/src/modules/authoring/ui/components/PromptDialog';
-import { StaleData } from '../../apps/workshop/src/modules/shell/ui/StaleData';
+import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
 import { OpeningPresetsWorkspace } from '../../apps/workshop/src/modules/authoring/ui/editor/opening-presets/OpeningPresetsWorkspace';
 import { DraftEditorProvider } from '../../apps/workshop/src/modules/authoring/ui/state';
 import { Button } from '@daoyuan/ui/button';

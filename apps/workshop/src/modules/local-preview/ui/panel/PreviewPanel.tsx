@@ -11,7 +11,7 @@ import {
   useWorkshopPreview,
   type WorkshopPreviewContextValue,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
-import { useEmbedMode } from '@/modules/shell/ui/use-embed-mode';
+import { useEmbedMode } from '@daoyuan/workshop-client/shell/use-embed-mode';
 
 import { isWorkshopConfigurationPath } from './presentation';
 import { PreviewPanelContent } from './PreviewPanelContent';

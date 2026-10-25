@@ -46,7 +46,7 @@ import {
 } from '@/modules/registry/ui/client/session/WorkshopConsumerRegistryContext';
 import {
   useWorkshopBrowserAuth,
-} from '@/modules/shell/ui/useWorkshopBrowserAuth';
+} from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import {
   reportWorkshopClientFailure,
   reportWorkshopClientWatermark,

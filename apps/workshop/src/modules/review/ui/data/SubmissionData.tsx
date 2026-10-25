@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react';
 import {
   shouldWithdrawWorkshopData,
   WorkshopDataError,
-} from '@/modules/client-data';
+} from '@daoyuan/workshop-client/data';
 import type {
   ReviewSubmissionSectionQueryV2,
 } from '@/modules/review/domain';
@@ -35,7 +35,7 @@ import {
 import { StatePanel } from '@daoyuan/ui/state-panel';
 import {
   NavigationLink,
-} from '@/modules/shell/ui/NavigationLink';
+} from '@daoyuan/workshop-client/shell/NavigationLink';
 import {
   useReviewPublication,
   useReviewSubmission,

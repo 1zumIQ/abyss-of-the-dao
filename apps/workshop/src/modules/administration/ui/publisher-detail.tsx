@@ -2,7 +2,7 @@
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/administration/ui/messages';
 import { Badge } from '@daoyuan/ui/badge';
-import { availabilityBadgeVariant } from '@/modules/shell/static-ui';
+import { availabilityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import type { ReactNode } from 'react';
 
 import {

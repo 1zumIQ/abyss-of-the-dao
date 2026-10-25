@@ -2,14 +2,14 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createUnprovisionedAuthoringDashboard } from '@/modules/authoring/domain';
-import { WorkshopDataError } from '@/modules/client-data';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { AuthoringDashboardData } from './AuthoringDashboardData';
 
 const state = vi.hoisted(() => ({ error: undefined as WorkshopDataError | undefined }));
 vi.mock('swr', () => ({ default: (_key: unknown, _fetcher: unknown, options: { fallbackData: unknown }) => ({
   data: options.fallbackData, error: state.error, isLoading: false, mutate: async () => undefined,
 }) }));
-vi.mock('@/modules/shell/ui/useWorkshopBrowserAuth', () => ({ useWorkshopBrowserAuth: () => ({ snapshot: { status: 'loading' } }) }));
+vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({ useWorkshopBrowserAuth: () => ({ snapshot: { status: 'loading' } }) }));
 vi.mock('./AuthoringDashboard', () => ({
   authoringDashboardRefreshInterval: () => 0,
   AuthoringDashboard: ({ actionsDisabled }: { actionsDisabled: boolean }) => <>

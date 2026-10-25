@@ -12,14 +12,14 @@ const auth = vi.hoisted(() => ({
   snapshot: { sessionRevision: 0, consumerAuthorizations: [] as BrowserConsumerAuthorization[] },
   fetchConsumer: vi.fn(),
 }));
-vi.mock('@/modules/shell/ui/useWorkshopBrowserAuth', () => ({
+vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({
   WorkshopBrowserAuthProvider: ({ children }: { children: ReactNode }) => children,
   useWorkshopBrowserAuth: () => ({ snapshot: auth.snapshot, facade }),
 }));
 const facade = {
   fetchConsumer: auth.fetchConsumer,
 };
-vi.mock('@/modules/shell/ui/LoginAction', () => ({ LoginAction: ({ children }: { children: ReactNode }) => <button>{children}</button> }));
+vi.mock('@daoyuan/workshop-client/shell/LoginAction', () => ({ LoginAction: ({ children }: { children: ReactNode }) => <button>{children}</button> }));
 vi.mock('@daoyuan/content/embed/ui/modal-bridge', () => ({ EmbedModalBridge: ({ children }: { children: ReactNode }) => children }));
 vi.mock('./WorkshopModalContent', () => ({ WorkshopModalContent: ({ asset }: { asset: { data: { document: { displayName: string } } } }) => <h1>{asset.data.document.displayName}</h1> }));
 vi.mock('@daoyuan/content/embed/ui/status', () => ({ EmbedStatus: ({ title, action }: { title: string; action?: ReactNode }) => <><h1>{title}</h1>{action}</> }));

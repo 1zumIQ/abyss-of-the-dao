@@ -3,7 +3,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopMutationError } from '@/modules/shell/ui/client-http';
+import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
 import { ReviewDecisionForm } from './decision-form';
 
 const mocks = vi.hoisted(() => {
@@ -16,8 +16,8 @@ const mocks = vi.hoisted(() => {
 vi.mock('swr', () => ({
   useSWRConfig: () => ({ mutate: mocks.mutate }),
 }));
-vi.mock('@/modules/shell/ui/client-http', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/shell/ui/client-http')>(),
+vi.mock('@daoyuan/workshop-client/shell/client-http', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/workshop-client/shell/client-http')>(),
   sendWorkshopMutation: mocks.sendMutation,
 }));
 

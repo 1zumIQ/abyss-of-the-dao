@@ -14,7 +14,7 @@ import {
 } from '@/modules/administration/domain';
 import {
   requestWorkshopData,
-} from '@/modules/client-data';
+} from '@daoyuan/workshop-client/data';
 import {
   workshopPublisherDetailResponseSchemaV1,
   workshopPublisherListResponseSchemaV1,

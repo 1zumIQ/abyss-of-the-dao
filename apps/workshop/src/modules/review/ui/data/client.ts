@@ -16,7 +16,7 @@ import {
 import {
   requestWorkshopData,
   WorkshopDataError,
-} from '@/modules/client-data';
+} from '@daoyuan/workshop-client/data';
 import {
   workshopPublicationStatusDataSchemaV1,
   workshopPublicationStatusResponseSchemaV1,

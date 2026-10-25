@@ -4,7 +4,7 @@ import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopDataError } from '@/modules/client-data';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 
 import { CleanupData } from './CleanupData';
 
@@ -38,14 +38,14 @@ vi.mock('../cleanup-administration', () => ({
   UploadCleanupSection: () => <h2>Expired upload cleanup</h2>,
 }));
 
-vi.mock('@/modules/shell/ui/useWorkshopBrowserAuth', () => ({
+vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({
   useWorkshopBrowserAuth: () => ({
     facade: { loadSession: mocks.loadSession },
     snapshot: { status: mocks.auth.status },
   }),
 }));
 
-vi.mock('@/modules/shell/ui/LoginAction', () => ({
+vi.mock('@daoyuan/workshop-client/shell/LoginAction', () => ({
   LoginAction: () => <button type="button">Sign in</button>,
 }));
 

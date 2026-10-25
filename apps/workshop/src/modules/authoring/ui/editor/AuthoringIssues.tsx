@@ -21,11 +21,7 @@ import type {
 } from '@/modules/authoring/domain';
 import type { ValidationFindingV1, ValidationLocatorV1 } from '@daoyuan/rules/findings';
 import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
-import {
-  shouldWithdrawWorkshopData,
-  workshopDataKeys,
-  WorkshopDataError,
-} from '@/modules/client-data';
+import { shouldWithdrawWorkshopData, WorkshopDataError } from '@daoyuan/workshop-client/data';
 
 import { getValidationFindings } from '../api/validation-findings';
 import { presentWorkshopAuthoringFailure } from '../api/request';
@@ -39,6 +35,7 @@ import {
 } from './authoring-validation-state';
 import { validationFindingMessage } from './issue-presentation';
 import { useValidationRunPolling } from './data/release-data';
+import { authoringDataKeys } from '../data-keys';
 
 const SEVERITY_ORDER = { error: 0, warning: 1, info: 2 } as const;
 
@@ -115,7 +112,7 @@ export interface AuthoringIssuesProviderProps extends PropsWithChildren {
 }
 
 type ValidationFindingsKey = ReturnType<
-  typeof workshopDataKeys.validationFindings
+  typeof authoringDataKeys.validationFindings
 >;
 
 type ValidationFindingsKeyLoader = (
@@ -207,7 +204,7 @@ export function AuthoringIssuesProvider({
       ) {
         return null;
       }
-      return workshopDataKeys.validationFindings(
+      return authoringDataKeys.validationFindings(
         editor.draft.draftId,
         validationRunId,
         previous?.nextOffset ?? 0,

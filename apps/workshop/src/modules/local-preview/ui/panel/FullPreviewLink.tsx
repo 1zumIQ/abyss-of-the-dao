@@ -1,6 +1,6 @@
 'use client';
 
-import { publicPageRoute } from '@/platform/navigation/public-page-route';
+import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 
 
 import { useTranslations } from '@daoyuan/i18n/react';
@@ -12,7 +12,7 @@ import { Button } from '@daoyuan/ui/button';
 
 import {
   NavigationLink,
-} from '@/modules/shell/ui/NavigationLink';
+} from '@daoyuan/workshop-client/shell/NavigationLink';
 
 export function FullPreviewLink() {
   const t = useTranslations(localPreviewMessages);

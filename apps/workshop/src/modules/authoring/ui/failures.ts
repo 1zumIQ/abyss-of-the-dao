@@ -2,14 +2,14 @@
 import { messages } from '@/modules/authoring/ui/messages';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 
-import { WorkshopDataError } from '@/modules/client-data';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import {
   workshopMutationFailureFactsDetails,
   workshopMutationFailureMessageKey,
   type WorkshopMutationFailureFacts,
   type WorkshopMutationFailureMessageKey,
   type WorkshopMutationFailureStage,
-} from '@/modules/shell/ui/client-http';
+} from '@daoyuan/workshop-client/shell/client-http';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
 export type DraftMutationObservationErrorCode =

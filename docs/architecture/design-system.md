@@ -16,8 +16,8 @@ has not been implemented.
 | Tailwind utility names for those tokens (`bg-success`, `text-sm`, `rounded-md`, `dark:`) | `packages/ui/src/styles/tailwind-theme.css` |
 | Control geometry and variants (Button, Input, Select, Badge, Dialog) | `packages/ui/src/components/*` |
 | Segmented controls (text, icon and scope switches) | `packages/ui/src/styles/segmented.css` |
-| Neutral section headings, panels, rows, notices, feedback, drop targets and pagination | `@daoyuan/ui`; remaining neutral pieces in `apps/workshop/src/modules/shell/ui/primitives.css` and `modules/shell/{static-ui,ui}` are migration sources |
-| Application page frame, configured header/navigation and route composition | The App shell |
+| Neutral section headings, panels, rows, notices, feedback, drop targets and pagination | `@daoyuan/ui`; remaining neutral pieces in `@daoyuan/workshop-client` (`primitives.css`, `/static-ui`, `/shell/*`) are migration sources |
+| Application page frame and configured header/navigation | `@daoyuan/workshop-client` renders the frame; the App composition supplies navigation, search and notification slots |
 | Feature layout (dashboard table, review diff, editor panes) | The complete owning capability's stylesheet, colocated with its state/UI/tests |
 
 Both apps import `@daoyuan/ui/tailwind-theme.css` and `@daoyuan/ui/tokens.css`, so a
@@ -80,8 +80,8 @@ Neutral badges (`secondary`, `outline`) carry a gold hairline and status badges 
 their own tone, matching the Wiki's tag chips.
 
 Each capability owns the mapping from its business facts (package type, workflow stage,
-availability, finding severity) to neutral variants. The current Workshop
-`modules/shell/static-ui/badge-tones.ts` is a migration source for those mappings;
+availability, finding severity) to neutral variants. The current
+`@daoyuan/workshop-client/static-ui` badge tones are a migration source for those mappings;
 UI owns the variants themselves, not a shared business-policy catalog. Pages reuse
 the owning mapping instead of choosing a variant independently.
 

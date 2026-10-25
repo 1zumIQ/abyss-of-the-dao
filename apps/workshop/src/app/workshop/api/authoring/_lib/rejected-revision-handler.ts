@@ -21,7 +21,7 @@ import {
   getReviewSubmissionCommandSchemaV1,
 } from '@/modules/review/domain';
 import { runCommittedWorkshopMutation } from '@/modules/identity/server/request-actor';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {

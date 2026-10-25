@@ -20,17 +20,17 @@ import {
 import { useSWRConfig } from 'swr';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@/modules/authoring/domain/editor-read-model';
-import { isWorkshopDataPaused, workshopDataInvalidations } from '@/modules/client-data';
+import { isWorkshopDataPaused } from '@daoyuan/workshop-client/data';
 import type { WorkshopAuthorValidationRunTransportV1 } from '@/modules/validation/domain';
 import {
   sessionHistoryMarker,
   sessionHistoryMarkersEqual,
   sessionHistoryTraversalDelta,
   type SessionHistoryMarker,
-} from '@/platform/browser/session-history';
+} from '@daoyuan/workshop-client/browser/session-history';
 
 import { getEditorShell } from '../api/editor-shell';
-import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
+import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { DraftWebMcpProvider } from '../webmcp/DraftWebMcpProvider';
 import type { DraftReleaseCommandResult } from './release-command';
 import {
@@ -48,6 +48,7 @@ import {
   draftTraverseNavigationKey,
   installWorkshopHistoryTracker,
 } from './navigation-guard';
+import { authoringDataInvalidations } from '../data-keys';
 
 type BrowserNavigateEvent = Event & Readonly<{
   navigationType: string;
@@ -232,7 +233,7 @@ export function DraftEditorProvider({
     setCommittedValidationRun({
       run: result.command === 'validate_draft' ? result.run : result.outcome.validation,
     });
-    for (const key of workshopDataInvalidations.authoringPackageChanged()) {
+    for (const key of authoringDataInvalidations.packageChanged()) {
       void mutate(key);
     }
     if (result.command !== 'submit_draft' || result.outcome.outcome !== 'submitted') return;

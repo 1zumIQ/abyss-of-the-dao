@@ -2,7 +2,7 @@ import { messages } from '@/modules/review/ui/client/messages';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import type {
   HighRiskConfirmationPolicy,
-} from '@/modules/shell/ui/HighRiskConfirmDialog';
+} from '@daoyuan/workshop-client/shell/HighRiskConfirmDialog';
 
 export function reviewDecisionConfirmationPolicy(
   action: 'approve' | 'reject',

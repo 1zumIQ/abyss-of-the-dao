@@ -1,4 +1,4 @@
-import { publicPageRoute } from '@/platform/navigation/public-page-route';
+import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { Route } from 'next';

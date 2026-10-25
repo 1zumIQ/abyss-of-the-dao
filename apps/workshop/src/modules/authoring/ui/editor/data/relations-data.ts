@@ -8,16 +8,13 @@ import { messages } from '@/modules/authoring/ui/editor/relations/messages';
 import { useEffect, useMemo, useState } from 'react';
 import useSWR from 'swr';
 
-import {
-  shouldWithdrawWorkshopData,
-  workshopDataKeys,
-  WorkshopDataError,
-} from '@/modules/client-data';
+import { shouldWithdrawWorkshopData, WorkshopDataError } from '@daoyuan/workshop-client/data';
 
 import {
   getDraftResolutionPreview,
   searchRegistryTargets,
 } from '../../api/relations';
+import { authoringDataKeys } from '../../data-keys';
 
 export function useDraftResolutionPreviewProjection(
   draftId: string,
@@ -27,7 +24,7 @@ export function useDraftResolutionPreviewProjection(
   const state = useSWR(
     revision === null
       ? null
-      : workshopDataKeys.draftResolutionPreview(draftId, revision),
+      : authoringDataKeys.draftResolutionPreview(draftId, revision),
     async () => {
       const preview = await getDraftResolutionPreview(draftId);
       if (preview.revision !== revision) {
@@ -68,7 +65,7 @@ export function useRegistryTargetSearch(query: string) {
   const debounced = useDebouncedSearchQuery(query);
   const state = useSWR(
     debounced.length >= 2
-      ? workshopDataKeys.registryTargetSearch(debounced)
+      ? authoringDataKeys.registryTargetSearch(debounced)
       : null,
     () => searchRegistryTargets(debounced),
     { keepPreviousData: false },

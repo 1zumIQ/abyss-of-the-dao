@@ -15,7 +15,7 @@ import {
   vi,
 } from 'vitest';
 
-import { WorkshopDataError, WorkshopDataProvider } from '@/modules/client-data';
+import { WorkshopDataError, WorkshopDataProvider } from '@daoyuan/workshop-client/data';
 import type {
   WorkshopAuthorValidationRunTransportV1,
 } from '@/modules/validation/domain';

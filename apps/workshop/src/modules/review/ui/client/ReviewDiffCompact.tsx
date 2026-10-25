@@ -14,7 +14,7 @@ import type { PackageIdentityV1 } from '@daoyuan/domain/mod-content';
 import {
   TextDiffScopeHint,
 } from '@/modules/review/ui/text-diff-scope-hint';
-import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
+import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-focus';
 
 import './ReviewDiffCompact.css';
 

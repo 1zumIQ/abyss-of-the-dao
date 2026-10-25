@@ -15,8 +15,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('swr', () => ({ useSWRConfig: () => ({ mutate: mocks.mutate }) }));
-vi.mock('@/modules/shell/ui/client-http', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/shell/ui/client-http')>(),
+vi.mock('@daoyuan/workshop-client/shell/client-http', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/workshop-client/shell/client-http')>(),
   sendWorkshopMutation: mocks.sendMutation,
 }));
 vi.mock('@/modules/review/ui/review-page', () => ({

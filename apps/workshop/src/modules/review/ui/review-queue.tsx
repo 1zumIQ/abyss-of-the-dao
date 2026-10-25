@@ -5,8 +5,8 @@ import { messages } from '@/modules/review/ui/messages';
 
 import type { ReactNode } from 'react';
 
-import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
-import { packageTypeBadgeVariant } from '@/modules/shell/static-ui';
+import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
+import { packageTypeBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';

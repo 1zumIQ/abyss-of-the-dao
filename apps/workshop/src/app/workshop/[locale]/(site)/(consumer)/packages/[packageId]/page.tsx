@@ -7,7 +7,7 @@ import {
 } from '@daoyuan/domain/entry-index';
 
 import { consumerPackagePageCodec } from '@/modules/registry/domain/public-index-query';
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 import { ConsumerPackagePage } from '@/modules/registry/ui/client/ConsumerPackagePage';
 import {
   readWorkshopRuntimeEnvironment,

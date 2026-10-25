@@ -35,7 +35,7 @@ const forbiddenRuntimeBarrels = new Set([
   '@/modules/local-preview/ui/components',
   '@/modules/local-preview/ui/panel',
   '@/modules/local-preview/ui/session',
-  '@/modules/shell/ui',
+  '@daoyuan/workshop-client/shell',
 ]);
 
 const forbiddenRuntimePackages = new Set([
@@ -388,14 +388,14 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/review/ui/client/index.ts',
       'apps/workshop/src/modules/review/ui/data/index.ts',
       'apps/workshop/src/modules/review/ui/index.ts',
-      'apps/workshop/src/modules/shell/ui/TavernSessionControls.tsx',
-      'apps/workshop/src/modules/shell/ui/WorkshopTavernLauncher.tsx',
+      'packages/workshop-client/src/shell/TavernSessionControls.tsx',
+      'packages/workshop-client/src/shell/WorkshopTavernLauncher.tsx',
     ],
     forbiddenImports: [
       '@/modules/review/ui',
       '@/modules/review/ui/client',
       '@/modules/review/ui/data',
-      '@/modules/shell/ui',
+      '@daoyuan/workshop-client/shell',
     ],
   },
   {

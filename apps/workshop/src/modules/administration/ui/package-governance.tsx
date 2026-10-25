@@ -2,7 +2,7 @@
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/administration/ui/messages';
 import { Badge } from '@daoyuan/ui/badge';
-import { packageTypeBadgeVariant, availabilityBadgeVariant } from '@/modules/shell/static-ui';
+import { packageTypeBadgeVariant, availabilityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { Button } from '@daoyuan/ui/button';
 import {
   NativeSelect,
@@ -15,7 +15,7 @@ import type {
   WorkshopPackageGovernanceReadModelV1,
   WorkshopPackageGovernanceTypeFilter,
 } from '@/modules/moderation/domain';
-import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
+import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 
 import { PackageModerationAction } from './actions/package-moderation-action';
 import { formatAdministrationDateTime } from './format';

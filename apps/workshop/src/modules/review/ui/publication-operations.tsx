@@ -9,8 +9,8 @@ import type {
   WorkshopPublicationOperationsData,
 } from '@daoyuan/publication/domain/browser-transport';
 import { reviewPublicationPagePath } from '@/modules/review/ui/routes';
-import { ListPager } from '@/modules/shell/ui/ListPager';
-import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
+import { ListPager } from '@daoyuan/workshop-client/shell/ListPager';
+import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';

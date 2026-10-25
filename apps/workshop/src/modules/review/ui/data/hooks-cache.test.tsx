@@ -9,7 +9,7 @@ import {
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ReviewSubmissionSectionTransportV1 } from '@/modules/review/domain';
-import { WorkshopDataProvider } from '@/modules/client-data';
+import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
 
 import { useReviewSubmission, useReviewSubmissionSection } from './hooks';
 import { useReviewSectionPage } from './use-review-section-page';

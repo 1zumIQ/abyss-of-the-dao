@@ -5,7 +5,7 @@ import { messages } from '@/modules/review/ui/data/messages';
 
 import {
   shouldWithdrawWorkshopData,
-} from '@/modules/client-data';
+} from '@daoyuan/workshop-client/data';
 import { PublicationStatus } from '@/modules/review/ui/display/PublicationStatus';
 import { ReviewPage } from '@/modules/review/ui/review-page';
 import { PublicationRetry } from '@/modules/review/ui/client/publication-retry';

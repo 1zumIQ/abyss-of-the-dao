@@ -11,7 +11,7 @@ import {
   DraftEditorProvider,
   useDraftSection,
 } from '../state';
-import { WorkshopDataError } from '@/modules/client-data';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { DraftRevisionConflictError } from '../failures';
 import { WorkshopAuthoringApiError } from '../api/request';
 import { AutosaveStatus } from './AutosaveStatus';

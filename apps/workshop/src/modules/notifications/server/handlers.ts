@@ -14,7 +14,7 @@ import {
   type NotificationErrorCode,
 } from '@daoyuan/notifications/contracts';
 import { isAuthenticWorkshopIdentityError } from '@/modules/identity/domain/contracts';
-import { workshopBrowserJsonResponse, WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse, WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@daoyuan/workshop-client/server/browser-json';
 import {
   reportWorkshopHttpFailure,
   type SanitizedWorkshopError,

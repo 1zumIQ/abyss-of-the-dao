@@ -4,7 +4,7 @@ import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/review/ui/client/messages';
 
 
-import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { Button } from '@daoyuan/ui/button';
 import {
   Field,
@@ -18,7 +18,6 @@ import { useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
 
 import { reviewDecisionTransportCodec } from '@/modules/review/domain';
-import { workshopDataInvalidations } from '@/modules/client-data';
 
 import {
   buildApproveCommand,
@@ -31,16 +30,17 @@ import {
   sendWorkshopMutation,
   workshopMutationFailureDetails,
   WorkshopMutationError,
-} from '@/modules/shell/ui/client-http';
+} from '@daoyuan/workshop-client/shell/client-http';
 import {
   HighRiskConfirmDialog,
-} from '@/modules/shell/ui/HighRiskConfirmDialog';
+} from '@daoyuan/workshop-client/shell/HighRiskConfirmDialog';
 import {
   RefreshActionButton,
 } from '@daoyuan/ui/refresh-action-button';
 import { reviewDecisionConfirmationPolicy } from './high-risk-policy';
 import { ReviewFeedbackList } from './review-feedback-list';
 import { useReviewCommand } from './use-review-command';
+import { reviewDataInvalidations } from '@/modules/review/ui/data/keys';
 
 type ReviewDecisionFormProps = Readonly<{
   disabled?: boolean;
@@ -91,7 +91,7 @@ export function ReviewDecisionForm({
   const command = useReviewCommand<'approve' | 'reject'>({
     disabled,
     refreshProjections: () => Promise.all(
-      workshopDataInvalidations.reviewDecisionChanged(submissionId)
+      reviewDataInvalidations.decisionChanged(submissionId)
         .map((key) => mutate(key)),
     ),
   });

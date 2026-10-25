@@ -3,7 +3,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { WorkshopMutationError } from '@/modules/shell/ui/client-http';
+import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
 
 import { PackageModerationAction } from './package-moderation-action';
 
@@ -17,8 +17,8 @@ const mocks = vi.hoisted(() => {
 
 vi.mock('uuid', () => ({ v7: mocks.uuidV7 }));
 
-vi.mock('@/modules/shell/ui/client-http', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/modules/shell/ui/client-http')>()),
+vi.mock('@daoyuan/workshop-client/shell/client-http', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@daoyuan/workshop-client/shell/client-http')>()),
   sendWorkshopMutation: mocks.sendMutation,
 }));
 

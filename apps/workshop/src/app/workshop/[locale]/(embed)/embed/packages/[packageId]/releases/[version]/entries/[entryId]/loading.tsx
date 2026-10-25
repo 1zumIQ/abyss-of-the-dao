@@ -1,6 +1,6 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 import { EmbedStatus } from '@daoyuan/content/embed/ui/status';
 
 export default function WorkshopModalEntryEmbedLoading() {

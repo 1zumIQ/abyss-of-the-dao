@@ -30,7 +30,7 @@ import {
 } from '@/modules/identity/server/publisher-administration/service';
 import { withWorkshopDb } from '@/platform/database';
 import { publisherIdSchema } from '@daoyuan/domain/mod-content';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
   hasNoQueryParameters,

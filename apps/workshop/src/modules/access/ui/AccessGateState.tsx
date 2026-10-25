@@ -4,8 +4,8 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { messages } from '@/modules/access/ui/messages';
 import { StatePanel } from '@daoyuan/ui/state-panel';
-import { LoginAction } from '@/modules/shell/ui/LoginAction';
-import { normalizeWorkshopReturnTo } from '@/modules/shell/ui/useWorkshopBrowserAuth';
+import { LoginAction } from '@daoyuan/workshop-client/shell/LoginAction';
+import { normalizeWorkshopReturnTo } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 
 import { AccessGateRefreshBridge } from './AccessGateRefreshBridge';
 

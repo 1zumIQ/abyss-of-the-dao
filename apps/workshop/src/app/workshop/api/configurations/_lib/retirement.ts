@@ -7,7 +7,7 @@ import {
 import { z } from 'zod';
 
 import { WORKSHOP_API_NO_STORE_HEADERS } from '@/app/workshop/api/_lib/http';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 
 const WORKSHOP_CONFIGURATION_WRITE_RETIREMENT_SCHEMA_VERSION = 1 as const;
 const WORKSHOP_CONFIGURATION_READ_RETIREMENT_SCHEMA_VERSION = 1 as const;

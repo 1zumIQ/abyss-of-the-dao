@@ -12,10 +12,8 @@ import {
   registryPackageDownloadCountApiPath,
   registryPackageDownloadCountsApiUrl,
 } from '@/modules/registry/domain';
-import {
-  requestWorkshopData,
-  workshopDataKeys,
-} from '@/modules/client-data';
+import { requestWorkshopData } from '@daoyuan/workshop-client/data';
+import { registryDataKeys } from './data-keys';
 
 async function readPackageDownloadCounts(packageIds: readonly string[]) {
   const items = [];
@@ -59,7 +57,7 @@ export function usePackageDownloadCounts(
   const state = useSWR(
     canonicalPackageIds.length === 0
       ? null
-      : workshopDataKeys.registryDownloadCounts(canonicalPackageIds),
+      : registryDataKeys.downloadCounts(canonicalPackageIds),
     () => readPackageDownloadCounts(canonicalPackageIds),
   );
   const data = dataWithoutError(state);
@@ -73,7 +71,7 @@ export function usePackageDownloadCounts(
 
 export function usePackageDownloadCount(packageId: string): number | null {
   const state = useSWR(
-    workshopDataKeys.registryPackageDownloadCount(packageId),
+    registryDataKeys.packageDownloadCount(packageId),
     () => readPackageDownloadCount(packageId),
   );
   return dataWithoutError(state)?.downloadCount ?? null;

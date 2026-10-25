@@ -24,7 +24,7 @@ import {
 import {
   isAuthenticWorkshopIdentityKeyConfigurationError,
 } from '@/modules/identity/server/config';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   WORKSHOP_API_TRANSPORT_ERROR_STATUSES,
