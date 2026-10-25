@@ -7,11 +7,11 @@ import { ConsumerReleaseEntryButton } from '@/modules/registry/ui/client/release
 import { ConsumerReleaseInventoryPager } from '@/modules/registry/ui/client/release/ConsumerReleaseInventoryPager';
 
 import {
-  ShowcaseEmptyNote,
-  ShowcaseErrorNote,
-  ShowcaseSection,
-  ShowcaseSkeleton,
-} from '@/modules/review/ui/display/ShowcaseSection';
+  ReviewEmptyNote,
+  ReviewErrorNote,
+  ReviewSection,
+  ReviewSkeleton,
+} from '@/modules/review/ui/display/ReviewSection';
 import { Badge } from '@daoyuan/ui/badge';
 
 import { useReviewSectionPage } from './use-review-section-page';
@@ -29,17 +29,17 @@ export function OpeningPresetsSectionData({
   const items = section.page?.items ?? [];
 
   return (
-    <ShowcaseSection
+    <ReviewSection
       anchorId="review-section-presets"
       title={translateCopy("reviewopeningpresetssectiondata.openingPresets")}
     >
-      {section.isLoading ? <ShowcaseSkeleton /> : null}
+      {section.isLoading ? <ReviewSkeleton /> : null}
       {section.error && !section.page ? (
-        <ShowcaseErrorNote onRetry={section.reload} />
+        <ReviewErrorNote onRetry={section.reload} />
       ) : null}
       {section.page ? (
         items.length === 0 ? (
-          <ShowcaseEmptyNote note={translateCopy("reviewopeningpresetssectiondata.thisSubmissionHasNoOpeningPresets")} />
+          <ReviewEmptyNote note={translateCopy("reviewopeningpresetssectiondata.thisSubmissionHasNoOpeningPresets")} />
         ) : (
           <ol className="c-pub-entry-list">
             {items.map((preset) => (
@@ -72,6 +72,6 @@ export function OpeningPresetsSectionData({
           totalCount={section.page.total}
         />
       ) : null}
-    </ShowcaseSection>
+    </ReviewSection>
   );
 }

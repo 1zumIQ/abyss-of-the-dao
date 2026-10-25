@@ -14,6 +14,10 @@ import {
   WorkshopModalTitle,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
+  WorkshopSideDrawer,
+  WorkshopSideDrawerContent,
+  WorkshopSideDrawerDescription,
+  WorkshopSideDrawerTitle,
 } from './WorkshopOverlay';
 
 describe('WorkshopOverlay', () => {
@@ -53,6 +57,26 @@ describe('WorkshopOverlay', () => {
     expect(drawer).toHaveAccessibleName("Issue list");
     expect(drawer).toHaveAccessibleDescription("Current content has issues");
     expect(screen.getByRole('button', { name: "Close issue list" }))
+      .toBeInTheDocument();
+  });
+
+  it('uses the Base UI side drawer with the same overlay chrome', () => {
+    render(
+      <WorkshopSideDrawer open swipeDirection="right">
+        <WorkshopSideDrawerContent closeLabel="Close review workspace" size="wide">
+          <WorkshopOverlayHeader>
+            <WorkshopSideDrawerTitle>{"Review workspace"}</WorkshopSideDrawerTitle>
+            <WorkshopSideDrawerDescription>{"Decision and dependency checks"}</WorkshopSideDrawerDescription>
+          </WorkshopOverlayHeader>
+          <WorkshopOverlayBody>Checks</WorkshopOverlayBody>
+        </WorkshopSideDrawerContent>
+      </WorkshopSideDrawer>,
+    );
+
+    const drawer = screen.getByRole('dialog');
+    expect(drawer).toHaveAccessibleName("Review workspace");
+    expect(drawer).toHaveAccessibleDescription("Decision and dependency checks");
+    expect(screen.getByRole('button', { name: "Close review workspace" }))
       .toBeInTheDocument();
   });
 });

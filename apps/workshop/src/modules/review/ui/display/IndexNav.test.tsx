@@ -39,8 +39,8 @@ describe('IndexNav', () => {
     }
     expect(screen.getByRole('link', { name: /README/u }))
       .toHaveAttribute('href', '#review-section-readme');
-    expect(screen.getByRole('link', { name: /decision/i }))
-      .toHaveAttribute('href', '#review-section-decision');
+    expect(screen.queryByRole('link', { name: /decision/i }))
+      .not.toBeInTheDocument();
   });
 
   it('omits sections the submission does not contain', () => {

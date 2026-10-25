@@ -167,3 +167,156 @@ for (const { width, truncated } of [{ width: 360, truncated: 3 }, { width: 390, 
     await expectNoPageScroll(page);
   });
 }
+
+test('review submission aligns badges and keeps summary cards in the desktop aside', async ({ page }) => {
+  await open(page, 1280, '/review-submission');
+  const badges = page.locator('.c-review-hero__badges [data-slot="badge"]');
+  await expect(badges).toHaveCount(3);
+  const badgeMetrics = await badges.evaluateAll((elements) => elements.map((element) => {
+    const style = getComputedStyle(element);
+    const bounds = element.getBoundingClientRect();
+    return {
+      centerY: bounds.top + bounds.height / 2,
+      clientWidth: element.clientWidth,
+      fits: element.scrollWidth <= element.clientWidth,
+      fontSize: style.fontSize,
+      height: bounds.height,
+      scrollWidth: element.scrollWidth,
+      text: element.textContent,
+      textTrim: style.getPropertyValue('text-box-trim'),
+      width: bounds.width,
+    };
+  }));
+  expect(new Set(badgeMetrics.map((metric) => metric.height))).toEqual(new Set([24]));
+  const badgeCenters = badgeMetrics.map((metric) => metric.centerY);
+  expect(Math.max(...badgeCenters) - Math.min(...badgeCenters)).toBeLessThanOrEqual(0.5);
+  expect(new Set(badgeMetrics.map((metric) => metric.fontSize))).toEqual(new Set(['12px']));
+  expect(badgeMetrics.every((metric) => metric.textTrim === 'trim-both')).toBe(true);
+  expect(badgeMetrics.every((metric) => metric.fits), JSON.stringify(badgeMetrics)).toBe(true);
+
+  const identifiers = page.locator('.c-review-hero__identifiers > p');
+  const identifierLabels = page.locator('.c-review-hero__identifier-label');
+  await expect(identifiers).toHaveCount(2);
+  await expect(identifierLabels).toHaveCount(2);
+  expect(await identifiers.first().evaluate((element) => getComputedStyle(element).fontSize)).toBe('12px');
+  const packageLabel = await box(identifierLabels.nth(0));
+  const submissionLabel = await box(identifierLabels.nth(1));
+  expect(packageLabel.width).toBe(submissionLabel.width);
+  expect(packageLabel.x).toBe(submissionLabel.x);
+  const packageValue = await box(identifiers.nth(0).locator('code'));
+  const submissionValue = await box(identifiers.nth(1).locator('.c-review-identifier'));
+  expect(packageValue.x).toBe(submissionValue.x);
+  const packageRow = await box(identifiers.nth(0));
+  const submissionRow = await box(identifiers.nth(1));
+  expect(submissionRow.y).toBeGreaterThanOrEqual(packageRow.y + packageRow.height);
+  const metadata = await box(page.locator('.c-pub-hero__meta'));
+  expect(metadata.y).toBeGreaterThanOrEqual(submissionRow.y + submissionRow.height);
+
+  const main = page.locator('.c-review-main');
+  const aside = page.locator('.c-review-aside');
+  for (const title of ['Validation report', 'Change summary']) {
+    await expect(aside.getByRole('region', { name: title, exact: true })).toBeVisible();
+    await expect(main.getByRole('region', { name: title, exact: true })).toHaveCount(0);
+  }
+  for (const title of ['Image asset', 'Release description (README)']) {
+    await expect(main.getByRole('region', { name: title, exact: true })).toBeVisible();
+  }
+  await expect(aside.getByRole('region', { name: 'Publication status', exact: true })).toHaveCount(0);
+  const validationStats = aside.getByRole('region', { name: 'Validation report', exact: true })
+    .locator('.c-stat');
+  const countBox = await box(validationStats.nth(0));
+  const informationBox = await box(validationStats.nth(2));
+  const rulesetBox = await box(validationStats.nth(3));
+  expect(informationBox.y).toBe(countBox.y);
+  expect(rulesetBox.y).toBeGreaterThan(countBox.y + countBox.height);
+  expect(rulesetBox.width).toBeGreaterThan(2 * countBox.width);
+  const rulesetVersion = validationStats.nth(3).locator('code');
+  const rulesetLineHeight = await rulesetVersion.evaluate((element) => (
+    parseFloat(getComputedStyle(element).lineHeight)
+  ));
+  expect((await box(rulesetVersion)).height).toBeLessThanOrEqual(rulesetLineHeight + 1);
+  const mainBox = await box(main);
+  const asideBox = await box(aside);
+  expect(asideBox.x).toBeGreaterThanOrEqual(mainBox.x + mainBox.width);
+  await expectNoPageScroll(page);
+
+  await page.getByRole('region', { name: 'Release description (README)', exact: true })
+    .scrollIntoViewIfNeeded();
+  const trigger = page.getByRole('button', { name: 'Review workspace', exact: true });
+  await trigger.click();
+  const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
+  await expect(drawer).toBeVisible();
+  await expect(drawer.getByRole('region', { name: 'Review decision', exact: true })).toBeVisible();
+  await expect(drawer.getByRole('region', { name: 'Dependencies and conflicts', exact: true })).toBeVisible();
+  await expect(drawer.getByRole('region', { name: 'Dependency check details', exact: true })).toBeVisible();
+  await expect(drawer.getByRole('region', { name: 'Publication status', exact: true })).toHaveCount(0);
+
+  await expect(drawer.getByRole('tabpanel')).toHaveCount(1);
+  await expect(drawer.getByRole('tabpanel', { name: 'Approve and publish', exact: true })).toBeVisible();
+  await drawer.getByRole('tab', { name: 'Reject and request revisions', exact: true }).click();
+  await expect(drawer.getByRole('tabpanel', { name: 'Reject and request revisions', exact: true })).toBeVisible();
+  await expect(drawer.getByRole('tabpanel', { name: 'Approve and publish', exact: true })).toHaveCount(0);
+  const reason = drawer.getByRole('textbox', { name: 'Overall rejection reason', exact: true });
+  await reason.fill('Preserve this review draft');
+  await drawer.getByRole('button', { name: 'Close review workspace', exact: true }).click();
+  await expect(drawer).toHaveCount(0);
+  await trigger.click();
+  await expect(reason).toHaveValue('Preserve this review draft');
+
+  await drawer.getByRole('tab', { name: 'Approve and publish', exact: true }).click();
+  await drawer.getByRole('button', { name: 'Approve and publish', exact: true }).click();
+  const confirmation = page.getByRole('dialog', { name: 'Approve and start publication?', exact: true });
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(confirmation).toHaveCount(0);
+  await drawer.getByRole('tab', { name: 'Reject and request revisions', exact: true }).click();
+  await expect(reason).toHaveValue('Preserve this review draft');
+});
+
+test('approved review keeps exactly three ordered cards in the aside', async ({ page }) => {
+  await open(page, 1280, '/review-submission?state=approved');
+  const aside = page.locator('.c-review-aside');
+  await expect(aside.locator(':scope > .c-review-section')).toHaveCount(3);
+  expect(await aside.locator(':scope > .c-review-section').evaluateAll((sections) => (
+    sections.map((section) => section.id)
+  ))).toEqual([
+    'review-section-validation',
+    'review-section-diff',
+    'review-section-publication',
+  ]);
+  await expect(aside.getByRole('region', { name: 'Publication status', exact: true })).toBeVisible();
+  await expect(aside.getByRole('link', { name: 'View publication record', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Publication status', exact: true })).toHaveCount(1);
+  await expectNoPageScroll(page);
+});
+
+for (const width of [320, 390]) {
+  test(`review workspace and content stay within a ${width}px mobile viewport`, async ({ page }) => {
+    await open(page, width, '/review-submission');
+    await expectNoPageScroll(page);
+    const aside = page.locator('.c-review-aside');
+    await expectNoOverflow(aside);
+    for (const card of await aside.locator('.c-review-section').all()) {
+      await expectNoOverflow(card);
+    }
+    const trigger = page.getByRole('button', { name: 'Review workspace', exact: true });
+    await trigger.click();
+    const drawer = page.getByRole('dialog', { name: 'Review workspace', exact: true });
+    await expect(drawer).toBeVisible();
+    await expect.poll(async () => (await box(drawer)).x).toBeGreaterThanOrEqual(0);
+    await expect.poll(async () => {
+      const bounds = await box(drawer);
+      return bounds.x + bounds.width;
+    }).toBeLessThanOrEqual(width);
+    await expectNoPageScroll(page);
+    await drawer.getByRole('tab', { name: 'Reject and request revisions', exact: true }).click();
+    await expect(drawer.getByRole('tabpanel')).toHaveCount(1);
+    await drawer.getByRole('textbox', { name: 'Overall rejection reason', exact: true })
+      .fill('Mobile review draft');
+    await drawer.getByRole('button', { name: 'Close review workspace', exact: true }).click();
+    await expect(drawer).toHaveCount(0);
+    await trigger.click();
+    await expect(drawer.getByRole('textbox', { name: 'Overall rejection reason', exact: true }))
+      .toHaveValue('Mobile review draft');
+  });
+}

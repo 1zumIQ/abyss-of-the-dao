@@ -25,9 +25,14 @@ const badgeVariants = cva(
           "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
         link: "text-primary underline-offset-4 hover:underline",
       },
+      size: {
+        sm: "",
+        md: "h-6 px-2.5 py-0 [text-box:trim-both_cap_alphabetic]",
+      },
     },
     defaultVariants: {
       variant: "default",
+      size: "sm",
     },
   }
 )
@@ -35,6 +40,7 @@ const badgeVariants = cva(
 function Badge({
   className,
   variant = "default",
+  size = "sm",
   asChild = false,
   ...props
 }: React.ComponentProps<"span"> &
@@ -45,7 +51,7 @@ function Badge({
     <Comp
       data-slot="badge"
       data-variant={variant}
-      className={cn(badgeVariants({ variant }), className)}
+      className={cn(badgeVariants({ variant, size }), className)}
       {...props}
     />
   )
