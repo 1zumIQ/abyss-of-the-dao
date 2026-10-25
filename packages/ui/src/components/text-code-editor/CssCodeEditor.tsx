@@ -8,7 +8,7 @@ import {
 import {
   TextCodeEditor,
   type TextCodeEditorHandle,
-} from './TextCodeEditor';
+} from '@daoyuan/ui/text-code-editor';
 
 const CSS_SYNTAX_EXTENSIONS = [css()] as const;
 

@@ -56,6 +56,8 @@
     "./server/publication/service": "./src/server/publication/service.ts",
     "./server/publication/signer": "./src/server/publication/signer.ts",
     "./server/published-key-preflight": "./src/server/published-key-preflight.ts",
+    "./server/readiness": "./src/server/readiness/index.ts",
+    "./server/readiness/downloads": "./src/server/readiness/downloads.ts",
     "./testing/modal-asset-fixture": "./testing/modal-asset-fixture.ts",
     "./ui/DirectoryFilters": "./src/ui/DirectoryFilters.tsx",
     "./ui/OpeningPresetValues": "./src/ui/OpeningPresetValues.tsx",

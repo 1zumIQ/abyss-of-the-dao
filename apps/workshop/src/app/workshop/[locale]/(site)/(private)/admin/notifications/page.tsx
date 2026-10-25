@@ -3,7 +3,8 @@ import { createPrivateWorkshopPageRequest } from '@/app/workshop/_lib/private-pa
 import { requireNotificationAdministrationAccess } from '@daoyuan/workshop-governance/administration/server/access-policy';
 import { isAuthenticWorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain/contracts';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
-import { NotificationAdministrationPage } from '@/modules/notifications/ui/administration-page';
+
+import { WorkshopNotificationAdministration } from './_components/WorkshopNotificationAdministration';
 
 export default async function NotificationsPage() {
   requireWorkshopZone();
@@ -12,7 +13,7 @@ export default async function NotificationsPage() {
     await requireNotificationAdministrationAccess(request, workshopReadOnlyRequestIdentity);
   } catch (error) {
     if (!isAuthenticWorkshopIdentityError(error)) throw error;
-    return <NotificationAdministrationPage accessFailure={error.code === 'AUTHENTICATION_REQUIRED' ? 'loginRequired' : 'denied'} />;
+    return <WorkshopNotificationAdministration accessFailure={error.code === 'AUTHENTICATION_REQUIRED' ? 'loginRequired' : 'denied'} />;
   }
-  return <NotificationAdministrationPage />;
+  return <WorkshopNotificationAdministration />;
 }

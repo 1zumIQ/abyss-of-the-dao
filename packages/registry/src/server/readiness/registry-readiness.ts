@@ -2,14 +2,11 @@ import 'server-only';
 
 import { Buffer } from 'node:buffer';
 
-import { readDymodPublicKeyRegistry } from '@/platform/dymod-keys/public-key-registry';
+import type { DymodPublicKeyRegistryDataV1 } from '@daoyuan/domain/dymod/key-registry';
 import {
   publicationDownloadUrlMatchesObjectUrl,
   publicationObjectUrlSchema,
 } from '@daoyuan/publication/domain/shared';
-import {
-  resolveWorkshopPublicationRuntimeConfiguration,
-} from '@/platform/publication/runtime-config';
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
   registrySnapshotDescriptorWireSchemaV1,
@@ -30,24 +27,28 @@ import {
 import {
   isCanonicalWorkshopPrivateObjectUrl,
 } from '@daoyuan/domain/assets/object-url';
-import {
-  createWorkshopRegistryReadinessBlobPort,
-  resolveWorkshopBlobProviderConfig,
-} from '#workshop/provider/blob';
 
-import type { WorkshopMonitoringEnvironment } from './enablement';
-import {
-  createDrizzleRegistryReadinessDatabasePort,
-  type WorkshopRegistryReadinessDatabasePort,
-  type WorkshopRegistryReadinessDurableState,
-} from './registry-readiness-database';
+import type {
+  WorkshopRegistryReadinessDatabasePort,
+  WorkshopRegistryReadinessDurableState,
+} from './database';
 
 const REGISTRY_READINESS_DEADLINE_MILLISECONDS = 12_000;
 
-type WorkshopRegistryReadinessProbeOptions = Readonly<{
-  blob?: WorkshopRegistryReadinessBlobPort;
-  database?: WorkshopRegistryReadinessDatabasePort;
-  observedAtEpochMilliseconds?: number;
+type RegistryReadinessEnvironment = 'preview' | 'production';
+
+/** The deployment's resolved Registry trust boundary and provider ports. */
+export type WorkshopRegistryReadinessConfiguration = Readonly<{
+  publication: Readonly<{
+    environment: RegistryReadinessEnvironment;
+    trustDomain: RegistryReadinessEnvironment;
+    publicOrigin: string;
+  }>;
+  /** The environment of the Blob provider configuration the port was built from. */
+  blobEnvironment: RegistryReadinessEnvironment;
+  blob: WorkshopRegistryReadinessBlobPort;
+  database: WorkshopRegistryReadinessDatabasePort;
+  publicKeys: DymodPublicKeyRegistryDataV1;
 }>;
 
 class WorkshopRegistryReadinessError extends TypeError {}
@@ -313,8 +314,9 @@ function assertDurableRegistryStateMatchesPointer(
  * anonymous public URL participates in this readiness decision.
  */
 export async function probeWorkshopRegistryReadiness(
-  environment: WorkshopMonitoringEnvironment = process.env,
-  options?: WorkshopRegistryReadinessProbeOptions,
+  /** Resolved inside the probe, so configuration failures are readiness failures. */
+  resolveConfiguration: () => WorkshopRegistryReadinessConfiguration,
+  observedAtEpochMilliseconds: number = Date.now(),
 ): Promise<void> {
   const controller = new AbortController();
   const timeout = setTimeout(
@@ -322,19 +324,15 @@ export async function probeWorkshopRegistryReadiness(
     REGISTRY_READINESS_DEADLINE_MILLISECONDS,
   );
   try {
-    const publication = resolveWorkshopPublicationRuntimeConfiguration(
-      environment,
-    );
-    const blobConfig = resolveWorkshopBlobProviderConfig(environment);
-    const blobPort = options?.blob
-      ?? createWorkshopRegistryReadinessBlobPort(blobConfig);
-    const databasePort = options?.database
-      ?? createDrizzleRegistryReadinessDatabasePort(environment);
-    const observedAtEpochMilliseconds = options?.observedAtEpochMilliseconds
-      ?? Date.now();
-    const publicKeys = readDymodPublicKeyRegistry(environment).data;
+    const {
+      publication,
+      blobEnvironment,
+      blob: blobPort,
+      database: databasePort,
+      publicKeys,
+    } = resolveConfiguration();
     if (
-      blobConfig.environment !== publication.environment
+      blobEnvironment !== publication.environment
       || blobPort.environment !== publication.environment
       || databasePort.environment !== publication.environment
       || publicKeys.trustDomain !== publication.trustDomain

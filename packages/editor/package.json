@@ -70,9 +70,6 @@
     "./drafts/drizzle-draft-slices": "./src/drafts/drizzle-draft-slices.ts",
     "./ui/components/keyword-chips": "./src/ui/components/keyword-chips/KeywordChips.tsx",
     "./ui/components/sortable-list": "./src/ui/components/sortable-list/index.ts",
-    "./ui/components/text-code-editor": "./src/ui/components/text-code-editor/TextCodeEditor.tsx",
-    "./ui/components/text-code-editor/css": "./src/ui/components/text-code-editor/CssCodeEditor.tsx",
-    "./ui/components/text-code-editor/markdown": "./src/ui/components/text-code-editor/MarkdownCodeEditor.tsx",
     "./ui/local-validation": "./src/ui/local-validation.ts",
     "./ui/messages": "./src/ui/messages.ts"
   },
@@ -82,10 +79,6 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "@codemirror/lang-css": "catalog:",
-    "@codemirror/lang-markdown": "catalog:",
-    "@codemirror/state": "catalog:",
-    "@codemirror/view": "catalog:",
     "@daoyuan/assets": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/database": "workspace:*",
@@ -109,7 +102,6 @@
     "@dnd-kit/utilities": "catalog:",
     "@radix-ui/react-dropdown-menu": "catalog:",
     "@tanstack/react-virtual": "catalog:",
-    "@uiw/react-codemirror": "catalog:",
     "drizzle-orm": "catalog:",
     "lucide-react": "catalog:",
     "next": "catalog:",

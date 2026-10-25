@@ -210,6 +210,9 @@ Capability extraction status:
   runtime, preview access and the entry-preview, opening-directory and public-cache
   HTTP adapters. Package views render images through the
   `@daoyuan/ui/image/client` adapter context that the Workshop root layout binds.
+  Registry also owns its readiness verification (`/server/readiness`,
+  `/server/readiness/downloads`); `platform/monitoring` binds the configured
+  database, Blob, Redis, signer and trust inputs behind `api/readyz/*`.
 - Review is complete. `@daoyuan/review` owns the review contracts and feedback
   (`/domain/*`), the review diff and content-diff baseline reads
   (`/content-diff/*`), the queue and submission reads, asset previews, the atomic
@@ -228,8 +231,11 @@ Capability extraction status:
   (`/authoring/ui/*`). Editor queries receive the validation catalog that
   Workshop binds once in `platform/validation/catalog`; workbench images render
   through the UI image adapter context.
-- Existing `modules/*` directories are unfinished migrations. No App-local
-  exception is inferred from their presence.
+- Notification management is complete in `@daoyuan/notifications/administration/*`;
+  Workshop binds its route adapter and supplies the page host (administration
+  frame, sign-in, failure presentation, session and reporting).
+- Workshop has no `modules/*` directory: every business capability lives in its
+  package, and `src/platform` holds only configured bindings.
 
 Normal builds consume committed WASM without installing Rust. Package migration
 preserves SQL fencing, atomic admission, public Registry authority, database lineage,
