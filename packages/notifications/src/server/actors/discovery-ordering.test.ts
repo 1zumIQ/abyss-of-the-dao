@@ -12,13 +12,14 @@ import {
   unreadTargetsCodec,
   referenceLookupCodec,
   type NotificationDiscoveryMetadata,
-} from '@/modules/notifications/server/contracts';
+} from '../contracts';
 import { SharedFeedActor, InboxActor } from './discovery-actors';
+import type { NotificationActorEnvironment } from './environment';
 
 // Exercises the real discovery SQL against node:sqlite; the socket transport is mocked away.
 vi.mock('./socket-actor', () => ({
   NotificationSocketActor: class {
-    constructor(protected ctx: DurableObjectState, protected env: CloudflareEnv) {}
+    constructor(protected ctx: DurableObjectState, protected env: NotificationActorEnvironment) {}
     changed() {}
     protected notifyConnections() {}
   },
@@ -54,7 +55,7 @@ const tiedOpenVote = '5C177a1f-d03d-4398-860c-923803fcb4de';
 
 it('orders consumer pages by read state while retaining admin reminder order', async () => {
   using database = new DatabaseSync(':memory:');
-  const feed = new SharedFeedActor(state(database), {} as CloudflareEnv);
+  const feed = new SharedFeedActor(state(database), {} as NotificationActorEnvironment);
   const now = Date.now();
   const cutoff = now + 60_000;
   // Scrambled insertion and equal publication times exercise the SQL ordering before LIMIT.
@@ -83,7 +84,7 @@ it('orders consumer pages by read state while retaining admin reminder order', a
 
 it('ranks personal reminders by their local read stages before pagination', async () => {
   using database = new DatabaseSync(':memory:');
-  const inbox = new InboxActor(state(database), {} as CloudflareEnv);
+  const inbox = new InboxActor(state(database), {} as NotificationActorEnvironment);
   await inbox.upsert(notificationDiscoveryMetadataCodec.encode({
     id: freshNotice, title: 'Read notice', audience: 'personal', contentRevision: 1,
     publishedAt: 9_000, closesAt: null, pollCount: 0,
@@ -110,7 +111,7 @@ it('ranks personal reminders by their local read stages before pagination', asyn
   expect(inboxListViewCodec.decode(await inbox.listView(query)).data.items.map((item) => item.id)).toEqual([openVote]);
 });
 
-const environment = {} as CloudflareEnv;
+const environment = {} as NotificationActorEnvironment;
 const query = discoveryQueryCodec.encode({ now: 10_000, offset: 0, limit: 10 });
 async function listView(inbox: InboxActor) {
   return inboxListViewCodec.decode(await inbox.listView(query)).data;

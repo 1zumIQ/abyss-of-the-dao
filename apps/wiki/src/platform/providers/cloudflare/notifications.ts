@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { notificationInboxName, type NotificationBindings } from '@/modules/notifications/server/contracts';
+import { notificationInboxName, type NotificationBindings } from '@daoyuan/notifications/server';
 
 export async function getNotificationBindings(): Promise<NotificationBindings | null> {
   const { env } = await import('cloudflare:workers');

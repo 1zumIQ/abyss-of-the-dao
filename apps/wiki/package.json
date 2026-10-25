@@ -97,7 +97,6 @@
     }
   },
   "dependencies": {
-    "@cloudflare/actors": "catalog:",
     "@daoyuan/applause": "workspace:*",
     "@daoyuan/auth": "workspace:*",
     "@daoyuan/cloudflare-waf": "workspace:*",

@@ -2,7 +2,8 @@ import * as Sentry from '@sentry/cloudflare';
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import handler from 'vinext/server/fetch-handler';
 import { runObservedWikiRequest } from '@daoyuan/wiki-observability/server/request-lifecycle';
-import { handleNotificationSocket } from '@/platform/providers/cloudflare/notifications/socket';
+import { handleNotificationSocket } from '@daoyuan/notifications/server/actors';
+import { wikiNotificationFailures } from '@/platform/notifications/failures';
 
 export {
   SharedFeedActor,
@@ -46,7 +47,7 @@ export const WikiImageBinding = Sentry.withSentry(
 
 const wikiCloudflareHandler = {
   async fetch(request, environment, context) {
-    const notificationSocketResponse = await handleNotificationSocket(request, environment);
+    const notificationSocketResponse = await handleNotificationSocket(request, environment, wikiNotificationFailures);
     if (notificationSocketResponse) return notificationSocketResponse;
     const privateAssetResponse = rejectDirectCatalogSearchAssetRequest(request);
     if (privateAssetResponse) return privateAssetResponse;
