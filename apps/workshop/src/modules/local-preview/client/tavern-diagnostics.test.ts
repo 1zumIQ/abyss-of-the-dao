@@ -21,7 +21,7 @@ vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 import { loadWorkshopBrowserObservability } from '@/platform/observability/client/loader';
 import { writeErrorReportingPreference } from '@daoyuan/monitoring/error-reporting-preference';
-import { formatWorkshopFailureDetails } from '@/platform/observability/support';
+import { formatWorkshopFailureDetails } from '@daoyuan/workshop-observability/support';
 import { workshopTavernHostMessageCodec } from '@daoyuan/domain/tavern';
 import {
   describeWorkshopTavernClientFailure,

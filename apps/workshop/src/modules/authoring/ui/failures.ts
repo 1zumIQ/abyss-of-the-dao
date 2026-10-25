@@ -10,7 +10,7 @@ import {
   type WorkshopMutationFailureMessageKey,
   type WorkshopMutationFailureStage,
 } from '@/modules/shell/ui/client-http';
-import type { WorkshopFailureDetailsData } from '@/platform/observability/support';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
 export type DraftMutationObservationErrorCode =
   | 'CURRENT_SECTION_CHANGED'

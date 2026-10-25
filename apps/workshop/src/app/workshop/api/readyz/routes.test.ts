@@ -25,7 +25,7 @@ import {
   configureWorkshopServerObservability,
   installWorkshopFailureReporter,
   reportWorkshopServerFailure,
-} from '@/platform/observability/server';
+} from '@daoyuan/workshop-observability/server';
 
 import * as authoringRoute from './authoring/route';
 import * as downloadsRoute from './downloads/route';

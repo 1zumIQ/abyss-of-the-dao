@@ -7,9 +7,9 @@ import type {
   PublicationWorkflowOperationPhase,
 } from '@daoyuan/publication/domain';
 
-import type { SanitizedWorkshopFailure } from '@/platform/observability';
-import { reportWorkshopServerFailure } from '@/platform/observability/server';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import { executePublicationWorkflowOperation } from './step-execution';
 

@@ -7,7 +7,7 @@ import {
   type ValidationExecutionWorkflowResultEnvelopeV1,
 } from '@/modules/validation/domain';
 import { getWorkshopValidationWorkflowStepService } from './step-service';
-import { reportWorkshopFailure } from '@/platform/observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 import {
   ValidationWorkflowBoundaryError,
   ValidationWorkflowRetryError,

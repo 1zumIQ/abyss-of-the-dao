@@ -6,7 +6,7 @@ import {
   NotificationProvider,
   type NotificationFailureReporting,
 } from '@daoyuan/notifications/ui/notification-center';
-import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
+import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
 import { useWorkshopBrowserAuth } from './useWorkshopBrowserAuth';
 

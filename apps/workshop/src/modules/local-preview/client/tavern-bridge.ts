@@ -25,7 +25,7 @@ import {
   type TimeoutCanceller,
   type TimeoutScheduler,
 } from '@/platform/browser/timers';
-import { isWorkshopBrowserReportingAvailable } from '@/platform/observability';
+import { isWorkshopBrowserReportingAvailable } from '@daoyuan/workshop-observability/failure';
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,

@@ -1,7 +1,7 @@
 'use client';
-import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
+import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { z } from 'zod';
-import { readWorkshopFailureId } from '@/platform/observability/support';
+import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 
 import {
   parseRetryAfterMilliseconds,

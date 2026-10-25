@@ -1,4 +1,4 @@
-import { readWorkshopFailureId } from '@/platform/observability/support';
+import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,

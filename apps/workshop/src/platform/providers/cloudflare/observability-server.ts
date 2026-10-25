@@ -16,12 +16,12 @@ import {
   readWorkshopSentryDsn,
   sanitizeWorkshopSentryEvent,
   type WorkshopFailureContext,
-} from '@/platform/observability';
+} from '@daoyuan/workshop-observability/failure';
 import {
   configureWorkshopServerObservability,
   installWorkshopFailureReporter,
   reportWorkshopServerFailure,
-} from '@/platform/observability/server';
+} from '@daoyuan/workshop-observability/server';
 import { readWorkshopRequestHeader } from '@/platform/providers/request-identity';
 import { readWorkshopProviderRequestId } from './request-identity';
 

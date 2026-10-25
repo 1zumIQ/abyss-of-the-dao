@@ -15,10 +15,10 @@ import {
   WorkshopValidationAdmissionError,
 } from '@/modules/validation/server/admission-error';
 import { WORKSHOP_API_JSON_MAX_BYTES } from '@/app/workshop/api/_lib/http';
-import type { SanitizedWorkshopFailure } from '@/platform/observability';
-import { reportWorkshopServerFailure } from '@/platform/observability/server';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import type {
   WorkshopValidationRequestService,

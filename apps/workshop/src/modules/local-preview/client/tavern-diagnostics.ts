@@ -14,12 +14,12 @@ import {
   type WorkshopTavernApplyPlanFailureEvidenceV1,
   type WorkshopTavernApplyRegexObservationV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
-import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
-import type { WorkshopFailureOutcome } from '@/platform/observability';
+import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
+import type { WorkshopFailureOutcome } from '@daoyuan/workshop-observability/failure';
 import {
   formatWorkshopFailureDetails,
   type WorkshopFailureDetailsData,
-} from '@/platform/observability/support';
+} from '@daoyuan/workshop-observability/support';
 import {
   WorkshopTavernBridgeActionError,
   WorkshopTavernBridgeTransportError,

@@ -5,8 +5,8 @@ import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
 import { WorkshopIdentityError, type WorkshopActor } from '@/modules/identity/domain/contracts';
 import type { WorkshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-identity';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/server/client';
-import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { z } from 'zod';
 
 import {

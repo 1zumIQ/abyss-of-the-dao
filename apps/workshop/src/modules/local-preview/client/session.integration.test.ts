@@ -26,7 +26,7 @@ import {
   WorkshopPreviewSession,
   type WorkshopPreviewWorkerLike,
 } from './session';
-import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
+import { reportCaughtWorkshopBrowserFailure } from '@daoyuan/workshop-observability/failure';
 
 const contentBaseUrl = 'https://workshop-content.example/';
 const keyId = 'workshop-preview-session-integration-v1';

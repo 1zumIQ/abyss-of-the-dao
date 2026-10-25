@@ -30,7 +30,7 @@ import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import type {
   SanitizedWorkshopError,
   WorkshopHttpFailureOutcome,
-} from '@/platform/observability';
+} from '@daoyuan/workshop-observability/failure';
 
 export const WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION =
   WorkshopValidationProtocolSchemaVersion;

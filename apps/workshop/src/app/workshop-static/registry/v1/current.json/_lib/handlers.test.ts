@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createSanitizedWorkshopFailure,
   type SanitizedWorkshopFailure,
-} from '@/platform/observability';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+} from '@daoyuan/workshop-observability/failure';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import type {
   WorkshopBlobRead,

@@ -14,7 +14,7 @@ import {
   type WorkshopRequestIdentity,
 } from '@/modules/identity/server/request-actor';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import type { WorkshopValidationRequestOperations } from './service';
 

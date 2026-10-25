@@ -6,7 +6,7 @@ import {
   registryMetadataQueueMessageCodec,
   type RegistryMetadataQueueMessageDataV1,
 } from '@/modules/registry/domain/metadata-queue-message';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 export async function publishWorkshopRegistryMetadataQueueMessage(
   data: RegistryMetadataQueueMessageDataV1,

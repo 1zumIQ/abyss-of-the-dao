@@ -14,7 +14,7 @@ import {
 import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { publicPageRoute } from '@/platform/navigation/public-page-route';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { privateWorkshopPageLoader } from './private-page-loader';
 import { createPrivateWorkshopPageRequest } from './private-page-request';

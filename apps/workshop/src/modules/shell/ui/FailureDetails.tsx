@@ -3,7 +3,7 @@
 import { CopyDiagnosticsButton, DiagnosticsDisclosure } from '@daoyuan/ui/diagnostics';
 import type { ReactNode } from 'react';
 
-import { formatWorkshopFailureDetails, type WorkshopFailureDetailsData } from '@/platform/observability/support';
+import { formatWorkshopFailureDetails, type WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
 export function FailureDetails({ children, compact = false, ...failure }: WorkshopFailureDetailsData & Readonly<{
   children?: ReactNode;

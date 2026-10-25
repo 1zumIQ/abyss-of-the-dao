@@ -14,7 +14,7 @@ import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
 import {
   resolveWorkshopBlobProviderConfig,
 } from '#workshop/provider/blob-config';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   createWorkshopAssetAttachmentHttpHandlers,

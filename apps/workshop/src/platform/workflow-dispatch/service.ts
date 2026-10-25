@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import { withWorkshopDb } from '@/platform/database/server';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   WORKSHOP_WORKFLOW_PROVIDER_TIMEOUT_SECONDS,
 } from '@/platform/workflow-dispatch/policy';

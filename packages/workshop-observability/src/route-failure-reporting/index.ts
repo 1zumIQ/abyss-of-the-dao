@@ -7,8 +7,8 @@ import {
   isWorkshopBrowserReportingAvailable,
   reportCaughtWorkshopBrowserFailure,
   type WorkshopFailureSubsystem,
-} from '@/platform/observability';
-import { formatWorkshopFailureDetails } from '@/platform/observability/support';
+} from '@daoyuan/workshop-observability/failure';
+import { formatWorkshopFailureDetails } from '@daoyuan/workshop-observability/support';
 
 /**
  * Reporting for the route error screen of one Workshop boundary. Its
@@ -21,7 +21,7 @@ export function useWorkshopRouteFailureReporting(
   return useMemo(() => {
     const context = { subsystem, operation };
     // Keep the reporting SDK out of the error screen's initial render path.
-    const loadReporter = () => import('@/platform/observability/browser-reporter');
+    const loadReporter = () => import('@daoyuan/workshop-observability/browser-reporter');
     return {
       initialDiagnostics: formatWorkshopFailureDetails({ operation }),
       report: (error) => loadReporter()

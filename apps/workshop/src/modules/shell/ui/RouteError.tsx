@@ -1,8 +1,8 @@
 'use client';
 import { RouteErrorScreen } from '@daoyuan/ui/route-error';
 
-import type { WorkshopFailureSubsystem } from '@/platform/observability';
-import { useWorkshopRouteFailureReporting } from '@/platform/observability/route-failure-reporting';
+import type { WorkshopFailureSubsystem } from '@daoyuan/workshop-observability/failure';
+import { useWorkshopRouteFailureReporting } from '@daoyuan/workshop-observability/route-failure-reporting';
 
 export interface RouteErrorProps {
   title: string;

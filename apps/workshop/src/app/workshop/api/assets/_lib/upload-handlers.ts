@@ -8,7 +8,7 @@ import {
   createDrizzleWorkshopImageUploadPersistence,
 } from '@/modules/assets/server/drizzle-upload-persistence';
 import { createWorkshopImageUploadOperations } from '@/modules/assets/server/upload-operations';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { resolveWorkshopDeploymentEnvironment } from '#workshop/provider/runtime-environment';
 
 import {

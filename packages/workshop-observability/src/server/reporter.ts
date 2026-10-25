@@ -6,8 +6,8 @@ import {
   type WorkshopFailureContext,
   type WorkshopFailureSubsystem,
   type WorkshopHttpFailureOutcome,
-} from '@/platform/observability';
-import { WORKSHOP_FAILURE_ID_HEADER } from '@/platform/observability/support';
+} from '@daoyuan/workshop-observability/failure';
+import { WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/workshop-observability/support';
 
 export type WorkshopFailureReporter = (
   error: unknown,

@@ -8,7 +8,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import WorkshopGlobalError from './global-error';
 
 const reporter = vi.hoisted(() => ({ sendWorkshopClientFailure: vi.fn(async () => 'sent' as const) }));
-vi.mock('@/platform/observability/browser-reporter', () => ({
+vi.mock('@daoyuan/workshop-observability/browser-reporter', () => ({
   reportWorkshopClientFailure: () => null,
   sendWorkshopClientFailure: reporter.sendWorkshopClientFailure,
 }));

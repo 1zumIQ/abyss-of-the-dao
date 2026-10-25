@@ -1,7 +1,7 @@
 import {
   acceptWorkshopRegistrySnapshotBytesValue,
 } from '@/modules/registry/client';
-import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
+import { reportCaughtWorkshopBrowserFailure } from '@daoyuan/workshop-observability/failure';
 
 import {
   attachWorkshopPreviewWorker,

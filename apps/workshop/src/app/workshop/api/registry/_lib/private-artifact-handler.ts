@@ -18,7 +18,7 @@ import {
 import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   readWorkshopRouteParameters,

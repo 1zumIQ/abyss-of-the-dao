@@ -9,8 +9,8 @@ import type {
   WorkshopImageAssetMaintenanceOperations,
 } from '@/modules/assets/server/maintenance-operations';
 import type { WorkshopPublicationCleanupService } from '@/modules/publication/server';
-import type { WorkshopFailureContext } from '@/platform/observability';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+import type { WorkshopFailureContext } from '@daoyuan/workshop-observability/failure';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   handleAssetExpiryBatch,

@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
-import type { SanitizedWorkshopFailure } from '@/platform/observability';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 import type { WorkshopPreviewWorkerLike } from '@/modules/local-preview/client/session';
 import type { Envelope, ErrorEvent } from '@sentry/core';
 
@@ -27,7 +27,7 @@ async function createFixture(startPreview = true) {
     import('@/modules/local-preview/client/session'),
     import('@/modules/local-preview/client/errors'),
     import('./failure-policy'),
-    import('@/platform/observability/browser-reporter'),
+    import('@daoyuan/workshop-observability/browser-reporter'),
     import('@/modules/registry/client'),
   ]);
   let rejectLoad!: (error: unknown) => void;

@@ -11,7 +11,7 @@ import { isLocalSnapshotDecodeError } from '@daoyuan/previewer/domain/errors';
 import type {
   LocalPreviewClosureBudgetNameV1,
 } from '@daoyuan/previewer/domain';
-import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
+import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
 import {
   WorkshopRegistrySnapshotUnavailableError,

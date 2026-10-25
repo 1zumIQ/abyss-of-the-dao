@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@/modules/identity/domain';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
-import { createSanitizedWorkshopFailure } from '@/platform/observability';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 
 const mocks = vi.hoisted(() => ({
   readActor: vi.fn(),

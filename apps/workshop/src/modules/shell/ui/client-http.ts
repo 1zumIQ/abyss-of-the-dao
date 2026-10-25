@@ -1,8 +1,8 @@
 'use client';
 import { translate, type Locale } from '@daoyuan/i18n/core';
-import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
+import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { z } from 'zod';
-import { readWorkshopFailureId, type WorkshopFailureDetailsData } from '@/platform/observability/support';
+import { readWorkshopFailureId, type WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
 import { messages } from './messages';
 

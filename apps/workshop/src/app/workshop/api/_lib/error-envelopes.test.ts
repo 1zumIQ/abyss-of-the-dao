@@ -15,7 +15,7 @@ import { WorkshopReviewError } from '@/modules/review/domain';
 import { WorkshopValidationError } from '@/modules/validation/domain';
 import { WorkshopValidationAdmissionError } from '@/modules/validation/server/admission-error';
 import { WorkshopMutationOutcomeUnknownError } from '@/platform/mutation-outcome';
-import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
+import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 
 import {
   projectWorkshopCleanupAdministrationHttpError,
