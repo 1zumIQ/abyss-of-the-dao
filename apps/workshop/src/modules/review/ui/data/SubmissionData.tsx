@@ -229,16 +229,14 @@ export function SubmissionData({
     );
   }
 
-  const validationCount = detail.validation?.findingCount ?? 0;
-  const diffSummary = detail.diff?.summary;
-  const diffCount = diffSummary
-    ? diffSummary.packageFieldChanges
-      + diffSummary.relationChanges
-      + diffSummary.entryChanges
-      + diffSummary.assetChanges
-      + diffSummary.textFileChanges
-    : 0;
-  const entryLabels = detail.locatorOptions?.entries ?? [];
+  const validationCount = detail.validation.findingCount;
+  const diffSummary = detail.diff.summary;
+  const diffCount = diffSummary.packageFieldChanges
+    + diffSummary.relationChanges
+    + diffSummary.entryChanges
+    + diffSummary.assetChanges
+    + diffSummary.textFileChanges;
+  const entryLabels = detail.locatorOptions.entries;
   const modalTitle = modalTarget === null
     ? ''
     : modalTarget.kind === 'entry'
@@ -284,8 +282,7 @@ export function SubmissionData({
     />
   ) : null;
 
-  function renderWorkspace(decisionContent: ReactNode) {
-    if (!detail) return null;
+  const renderWorkspace = (decisionContent: ReactNode) => {
     return (
       <ReviewWorkspace
         checks={reviewChecks}
@@ -359,7 +356,7 @@ export function SubmissionData({
         </ReviewStaleData>
       </ReviewWorkspace>
     );
-  }
+  };
 
   return (
     <ReviewPage

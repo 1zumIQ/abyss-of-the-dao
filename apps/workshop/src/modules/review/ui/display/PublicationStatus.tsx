@@ -14,15 +14,14 @@ import {
   PublicationFailureNotice,
 } from './PublicationFailureNotice';
 import { formatWorkshopDate } from './format';
-import { ReviewSection, type ReviewSectionVariant } from './ReviewSection';
+import { ReviewSection } from './ReviewSection';
 
 export interface PublicationStatusProps {
   publication: WorkshopPublicationStatusDataV1;
   children?: ReactNode;
-  variant?: ReviewSectionVariant;
 }
 
-export function PublicationStatus({ publication, children, variant = 'panel' }: PublicationStatusProps) {
+export function PublicationStatus({ publication, children }: PublicationStatusProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const executionAttention = getPublicationExecutionAttention(publication);
@@ -41,7 +40,6 @@ export function PublicationStatus({ publication, children, variant = 'panel' }: 
       )}
       anchorId="review-section-publication"
       title={translateCopy("publicationstatus.publicationStatus")}
-      variant={variant}
     >
         <dl className="c-facts">
           <div className="c-facts__row">
