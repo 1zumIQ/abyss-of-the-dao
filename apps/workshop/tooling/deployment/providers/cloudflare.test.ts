@@ -155,12 +155,12 @@ async function writeBrowserBuildFixture(
             },
           }
         : {}),
-      preview: {
+      'src/platform/providers/client/cloudflare/preview-worker.ts': {
         assets: [
           'workshop-static/_next/static/workers/0a1b2c3d-fixture.js',
         ],
         file: 'workshop-static/_next/static/chunks/preview.js',
-        name: 'WorkshopPreviewProvider',
+        name: 'preview-worker',
       },
     }),
   );
