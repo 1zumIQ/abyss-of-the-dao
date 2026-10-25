@@ -82,6 +82,17 @@ export type SentryEventText = {
   contexts?: object;
 };
 
+/** These runtime messages can share a renderer stack but describe different failures. */
+export function sentryRuntimeFailureKind(
+  event: SentryEventText,
+): 'network-connection-lost' | 'render-aborted' | undefined {
+  switch (event.exception?.values?.at(-1)?.value) {
+    case 'Network connection lost.': return 'network-connection-lost';
+    case 'The render was aborted by the server without a reason.': return 'render-aborted';
+    default: return undefined;
+  }
+}
+
 const MAX_REDACTION_DEPTH = 16;
 const MAX_DIAGNOSTIC_TEXT_CHARS = 4_096;
 const MAX_DIAGNOSTIC_TOTAL_TEXT_CHARS = 28_672;

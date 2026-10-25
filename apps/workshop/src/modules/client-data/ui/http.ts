@@ -66,8 +66,22 @@ export function isRetryableWorkshopDataError(error: unknown): boolean {
 }
 
 async function readUnknownJson(response: Response): Promise<unknown> {
+  let source: string;
   try {
-    return await response.json() as unknown;
+    source = await response.text();
+  } catch (cause) {
+    throw new WorkshopDataError(
+      'network',
+      "Workshop data transfer was interrupted. Try again later.",
+      response.status,
+      null,
+      null,
+      readWorkshopFailureId(response.headers),
+      { cause },
+    );
+  }
+  try {
+    return JSON.parse(source) as unknown;
   } catch (cause) {
     throw new WorkshopDataError(
       'decode',

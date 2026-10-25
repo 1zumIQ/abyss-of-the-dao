@@ -170,13 +170,13 @@ export function createDownloadRankingService(options: Readonly<{
     const registry = await runFailurePhase('registry_read', () => options.loadRegistry());
     const registryIdentity = registry.descriptor.indexSha256;
     const key = runtimeCacheKey(options.environment, registryIdentity);
-    const nowMs = now();
     try {
       // This disposable cache has one shipped envelope version and no
       // migration. Its owning schema validates the entire projection once.
       const cached = downloadRankingSnapshotCodec.currentSchema.safeParse(
         await options.cache.get(key),
       );
+      const nowMs = now();
       if (
         cached.success
         && cacheFresh(cached.data.data, registryIdentity, nowMs)
