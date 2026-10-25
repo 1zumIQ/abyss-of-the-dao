@@ -2,14 +2,8 @@ import 'server-only';
 
 import { matchesIfNoneMatch } from '@/platform/http/if-none-match';
 
-import {
-  assertDymodPublicKeyRegistryCoversPublishedKeys,
-  type PublishedSigningKeyIdReader,
-} from '@/modules/dymod/server/published-key-preflight';
-import {
-  readDymodPublicKeyRegistryDocument,
-  type DymodPublicKeyRegistryDocument,
-} from '@/modules/dymod/server/public-key-registry';
+import { assertDymodPublicKeyRegistryCoversPublishedKeys, type PublishedSigningKeyIdReader } from '@/modules/registry/server/published-key-preflight';
+import { readDymodPublicKeyRegistryDocument, type DymodPublicKeyRegistryDocument } from '@/platform/dymod-keys/public-key-registry';
 import { assertWorkshopBrowserJsonByteLength } from '@/platform/browser-json';
 import {
   createWorkshopProviderCacheHeaders,

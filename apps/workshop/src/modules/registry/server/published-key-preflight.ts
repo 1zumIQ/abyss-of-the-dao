@@ -9,7 +9,7 @@ import {
   type DymodTrustDomain,
 } from '@daoyuan/domain/dymod/key-registry';
 
-import type { DymodPublicKeyRegistryEnvelope } from './public-key-registry';
+import type { DymodPublicKeyRegistryEnvelope } from '@/platform/dymod-keys/public-key-registry';
 
 const publishedSigningKeyIdsSchema = z.array(dymodKeyIdSchema).readonly();
 

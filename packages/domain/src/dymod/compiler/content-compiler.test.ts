@@ -27,7 +27,7 @@ import {
 import {
   DymodSignedOutputClosureError,
   requireSignedCompiledDymodContent,
-} from './signed-output-closure';
+} from './signed-output';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const worldbookEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ab1';

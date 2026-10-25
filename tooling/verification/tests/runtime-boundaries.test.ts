@@ -621,7 +621,7 @@ describe('Workshop public initial runtime graph', () => {
       'apps/workshop/src/modules/local-preview/worker/',
       'packages/previewer/src/worker/',
       'packages/domain/src/resource-references/css.ts',
-      'apps/workshop/src/modules/dymod/server/archive-reader.ts',
+      'packages/rules/src/dymod-archive/',
       'packages/rules/src/transport/',
     ] as const;
 
@@ -653,8 +653,8 @@ describe('Workshop public initial runtime graph', () => {
       ));
     const forbiddenFiles = [
       'apps/workshop/src/modules/assets/server/',
-      'apps/workshop/src/modules/dymod/server/archive-builder.ts',
-      'apps/workshop/src/modules/dymod/server/content-compiler.ts',
+      'packages/rules/src/dymod-archive/',
+      'packages/domain/src/dymod/compiler/',
       'apps/workshop/src/modules/monitoring/server/readiness.ts',
       'apps/workshop/src/modules/publication/workflow/',
       'apps/workshop/src/modules/registry/server/index.ts',

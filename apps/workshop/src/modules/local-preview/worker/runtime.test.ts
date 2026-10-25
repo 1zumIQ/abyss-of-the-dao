@@ -49,10 +49,7 @@ import {
   releaseDocumentWireSchemaV1,
   releaseDocumentWireSchemaV2,
 } from '@daoyuan/domain/registry/release-document';
-import {
-  identifyOpeningDirectory,
-  openingDirectoryLocator,
-} from '@/modules/registry/domain';
+import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 
 import {
   decodeWorkshopLocalPreviewDetailResponse,

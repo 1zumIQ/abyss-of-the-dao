@@ -19,10 +19,7 @@ import {
   authoringDraftCodec,
   authoringDraftDataSchemaV2,
 } from '@daoyuan/domain/mod-content';
-import {
-  createEd25519DymodManifestSigner,
-  createEd25519DymodManifestVerifier,
-} from '@/modules/dymod/server';
+import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
 } from '@/modules/authoring/server/drizzle-image-preview-persistence';

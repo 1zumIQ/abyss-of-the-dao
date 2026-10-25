@@ -5,9 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type * as NextEnv from '@next/env';
 import { z } from 'zod';
 
-import {
-  readDymodTrustedPublicKeyRegistry,
-} from '@/modules/dymod/server/signing-config';
+import { readDymodTrustedPublicKeyRegistry } from '@/platform/dymod-keys/signing-config';
 import {
   resolveWorkshopPublicationRuntimeConfiguration,
 } from '@/modules/publication/server/runtime-config';

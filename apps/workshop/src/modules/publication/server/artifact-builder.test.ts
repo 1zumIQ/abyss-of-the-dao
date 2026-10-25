@@ -5,7 +5,7 @@ import {
   requireWorkshopAuthoringReadmeSize,
   WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
 } from '@daoyuan/editor/domain/section-size';
-import { dymodTestSigningKeyId } from '#test/dymod-archive-fixtures';
+import { dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import { trustedCatalogSnapshotDataSchemaV1 } from '@daoyuan/domain/resolution';
 import { submissionContentCodec, submissionContentDataSchemaV1 } from '@daoyuan/domain/submission/content';
 import {

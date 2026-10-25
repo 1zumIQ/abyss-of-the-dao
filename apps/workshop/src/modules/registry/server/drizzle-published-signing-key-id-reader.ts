@@ -2,7 +2,7 @@ import 'server-only';
 
 import { asc } from 'drizzle-orm';
 
-import type { PublishedSigningKeyIdReader } from '@/modules/dymod/server';
+import type { PublishedSigningKeyIdReader } from '@/modules/registry/server/published-key-preflight';
 import { workshopPackageReleases } from '@/platform/database/schema';
 import { withWorkshopDb } from '@/platform/database/server';
 

@@ -18,7 +18,7 @@ import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { useMemo, useState } from 'react';
 
-import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
+import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
 
 import { OPENING_MODE_LABELS, openingModeLabel, openingValueLabel } from '@/modules/content/domain/opening-preset-fields';
 import { OpeningValuePreview } from '@/modules/registry/ui/OpeningPresetValues';

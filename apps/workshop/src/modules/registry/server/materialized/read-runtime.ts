@@ -5,9 +5,7 @@ import { Buffer } from 'node:buffer';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import { cache } from 'react';
 
-import {
-  readDymodPublicKeyRegistry,
-} from '@/modules/dymod/server/public-key-registry';
+import { readDymodPublicKeyRegistry } from '@/platform/dymod-keys/public-key-registry';
 import {
   OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
   registryOpeningDirectoryPathnameSchemaV1,
