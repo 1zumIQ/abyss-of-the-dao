@@ -10,7 +10,7 @@ import {
   encodeRegistryTargetsCursor,
   fingerprintPackageListQuery,
   fingerprintRegistryTargetsQuery,
-} from './index';
+} from './';
 import { packageListCursorCodec, registryTargetsCursorCodec } from './cursor';
 
 const position = {

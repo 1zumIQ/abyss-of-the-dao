@@ -8,13 +8,13 @@ import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
+  verifyRegistryIndexBytesAgainstDescriptorV1,
+  type VerifiedRegistryIndex,
   encodeRegistryCanonicalJson,
   registrySnapshotDescriptorWireSchemaV1,
-  verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   type RegistrySnapshotDescriptorWireV1,
-  type VerifiedRegistryIndex,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 import {
   readWorkshopBlobWithinLimit,
   type ServerOwnedBlobPathname,

@@ -7,7 +7,7 @@ import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 
 import { describe, expect, it } from 'vitest';
 
-import { decodeReleaseDocumentWire } from './release-document';
+import { decodeReleaseDocumentWire } from '@daoyuan/domain/registry/release-document';
 import {
   releaseDocumentMatchesEntryQuery,
   consumerReleaseContentSchemaV1,
@@ -21,8 +21,7 @@ import {
   projectConsumerReleaseStyleDetailPage,
   projectConsumerReleaseStylePage,
 } from './release-document-presentation';
-import { assertReleaseDocumentMatchesIndexReleaseV1 } from './snapshot-verification';
-import { registryAvailablePackageSchemaV1, registryAvailablePackageSchemaV2 } from './snapshot-index';
+import { assertReleaseDocumentMatchesIndexReleaseV1, registryAvailablePackageSchemaV1, registryAvailablePackageSchemaV2 } from '@daoyuan/domain/registry/snapshot';
 
 const packageId = 'dlc:daoyuan.presentation';
 const packageRecordId = '018f0000-0000-7000-8000-000000000001';

@@ -2,14 +2,16 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import {
   downloadRankingPageCodec,
-  decodeRegistryIndexWire,
   packageDownloadCountCodec,
   packageDownloadCountsCodec,
   registryDownloadRankingsApiPath,
   registryPackageDownloadCountApiPath,
   registryPackageDownloadCountsApiUrl,
-  registrySnapshotDescriptorWireSchemaV1,
 } from '@/modules/registry/domain';
+import {
+  decodeRegistryIndexWire,
+  registrySnapshotDescriptorWireSchemaV1,
+} from '@daoyuan/domain/registry/snapshot';
 import type {
   DownloadRankingService,
   DownloadRankingSnapshotRead,

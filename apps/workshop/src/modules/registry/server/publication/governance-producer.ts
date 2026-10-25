@@ -4,7 +4,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import type {
   RegistryAvailablePackageReleaseV2,
-} from '@/modules/registry/domain/snapshot-index';
+} from '@daoyuan/domain/registry/snapshot';
 import {
   registrySnapshotPublicationSourceCodec,
   type RegistryPackageRestoredMutationV3,

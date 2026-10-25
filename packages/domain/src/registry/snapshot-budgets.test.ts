@@ -4,9 +4,11 @@ import {
   REGISTRY_PREVIEW_MAX_ENTRIES,
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   REGISTRY_PREVIEW_MAX_RELEASES,
+} from './snapshot-common';
+import {
   RegistryClientProfileLimitExceededError,
   assertRegistryPreviewClosureBudgetUsageV1,
-} from './index';
+} from './snapshot-budgets';
 
 describe('RegistrySnapshot preview closure budgets v1', () => {
   it.each([

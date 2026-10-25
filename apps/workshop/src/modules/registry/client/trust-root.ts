@@ -3,7 +3,7 @@ import {
   registrySignatureSchemaV1,
   registryTrustDomainSchema,
   type RegistryTrustDomain,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 import {
   dymodPublicKeyRegistryCodec,
 } from '@/modules/dymod/domain';

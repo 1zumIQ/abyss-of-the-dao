@@ -18,12 +18,14 @@ import {
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
-  verifyOpeningDirectoryCanonicalBytes,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
-  registrySnapshotPublicationSourceCodec,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  verifyOpeningDirectoryCanonicalBytes,
+  registrySnapshotPublicationSourceCodec,
 } from '@/modules/registry/domain';
 import {
   buildRegistryCurrentBlobPathname,

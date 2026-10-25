@@ -3,7 +3,7 @@ import 'server-only';
 import {
   artifactDownloadCapabilityResponseDataSchemaV1,
   type ArtifactDownloadCapabilityResponseDataV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/artifact-download';
 
 import { runArtifactDownloadStep } from './artifact-download-diagnostics';
 

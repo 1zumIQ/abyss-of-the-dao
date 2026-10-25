@@ -7,10 +7,6 @@ import { z } from 'zod';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content';
 import {
   encodeRegistryIndexWire,
-  identifyOpeningDirectory,
-  openingDirectoryLocator,
-  type VerifiedOpeningDirectoryV1,
-  parseRegistryReleaseLocatorPathnameV1,
   registryCardManifestSchemaV1,
   identifyRegistryIndex,
   registryIndexWireSchemaV1,
@@ -18,19 +14,25 @@ import {
   registryPackageSchemaV1,
   normalizeRegistryPackageV1,
   projectRegistryWithdrawnPackageV1,
-  registrySnapshotPublicationSourceCodec,
-  verifyRegistryIndexCanonicalBytes,
   type RegistryAvailablePackageV3,
   type RegistryCardManifestV1,
   type RegistryIndex,
+  type RegistryPackageV3,
+  parseRegistryReleaseLocatorPathnameV1,
+  verifyRegistryIndexCanonicalBytes,
+  type VerifiedRegistryIndex,
   type RegistryCanonicalIdentity,
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  identifyOpeningDirectory,
+  openingDirectoryLocator,
+  type VerifiedOpeningDirectoryV1,
+  registrySnapshotPublicationSourceCodec,
   type RegistryPackageRestoredMutationV3,
   type RegistryPackageWithdrawnMutationV2,
-  type RegistryPackageV3,
   type RegistryPublisherProfileChangedMutationV2,
   type RegistryReleasePublishedMutationV3,
   type RegistrySnapshotPublicationSourceReadData,
-  type VerifiedRegistryIndex,
 } from '@/modules/registry/domain';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
 

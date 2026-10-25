@@ -4,11 +4,13 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   identifyReleaseDocument,
-  decodeRegistryIndexWire,
-  registrySnapshotDescriptorWireSchemaV1,
   releaseDocumentWireSchemaV1,
   type ReleaseDocumentWireV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/release-document';
+import {
+  decodeRegistryIndexWire,
+  registrySnapshotDescriptorWireSchemaV1,
+} from '@daoyuan/domain/registry/snapshot';
 
 import {
   MaterializedReleaseDocumentReadError,

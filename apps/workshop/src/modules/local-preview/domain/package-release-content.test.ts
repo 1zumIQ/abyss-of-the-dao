@@ -14,7 +14,7 @@ import {
 import {
   decodeReleaseDocumentWire,
   type ReleaseDocument,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/release-document';
 
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {

@@ -21,7 +21,7 @@ import {
   registryAvailablePackageSchemaV3,
   type RegistryAvailablePackageReleaseV2,
   type RegistryAvailablePackageV3,
-} from '@/modules/registry/domain/snapshot-index';
+} from '@daoyuan/domain/registry/snapshot';
 import {
   registryReleasePublishedPackageSchemaV2,
   registrySnapshotPublicationSourceCodec,

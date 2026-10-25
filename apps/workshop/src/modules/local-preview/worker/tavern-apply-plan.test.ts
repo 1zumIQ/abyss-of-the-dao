@@ -47,9 +47,11 @@ import {
 } from '@/modules/local-preview/domain';
 import {
   encodeRegistryCanonicalJson,
-  releaseDocumentWireSchemaV2,
   type RegistryIndex,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  releaseDocumentWireSchemaV2,
+} from '@daoyuan/domain/registry/release-document';
 import {
   createWorkshopTavernApplyPlanDraft,
   preflightWorkshopTavernApplySourceV1,

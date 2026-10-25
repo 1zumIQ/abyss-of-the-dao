@@ -12,14 +12,16 @@ import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+  parseRegistryReleaseLocatorPathnameV1,
   assertRegistrySnapshotDescriptorFreshAtV1,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
-  parseRegistryReleaseLocatorPathnameV1,
-  registrySnapshotPublicationSourceCodec,
-  verifyOpeningDirectoryCanonicalBytes,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   verifyRegistryIndexCanonicalBytes,
   type RegistryIndex,
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  registrySnapshotPublicationSourceCodec,
+  verifyOpeningDirectoryCanonicalBytes,
   type RegistryReleasePublishedMutationV3,
 } from '@/modules/registry/domain';
 import { composeRegistryIndexPublicationV1 } from './index-composer';

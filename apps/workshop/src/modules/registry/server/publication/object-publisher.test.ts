@@ -9,18 +9,22 @@ import { getDownloadUrl } from '@vercel/blob';
 import {
   identifyOpeningDirectory,
   openingDirectoryLocator,
+} from '@/modules/registry/domain';
+import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   decodeRegistryIndexWire,
-  encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
-  releaseDocumentWireSchemaV1,
-  verifyRegistryCanonicalWireBytes,
-  verifyRegistryIndexCanonicalBytes,
   type RegistryAvailablePackageV3,
-  type ReleaseDocumentWireV1,
+  encodeRegistryCanonicalJson,
+  verifyRegistryCanonicalWireBytes,
   type VerifiedRegistryCanonicalWireBytes,
+  verifyRegistryIndexCanonicalBytes,
   type VerifiedRegistryIndex,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  releaseDocumentWireSchemaV1,
+  type ReleaseDocumentWireV1,
+} from '@daoyuan/domain/registry/release-document';
 import type {
   PutWorkshopBlobInput,
   ServerOwnedBlobPathname,

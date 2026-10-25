@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { workshopTavernCapturedInstallationSummarySchemaV1 } from '@daoyuan/domain/tavern';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
-import { encodeRegistryCanonicalJson, releaseDocumentWireSchemaV2 } from '@/modules/registry/domain';
+import { encodeRegistryCanonicalJson } from '@daoyuan/domain/registry/snapshot';
+import { releaseDocumentWireSchemaV2 } from '@daoyuan/domain/registry/release-document';
 
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
 import type { InstalledPackageRecognitionV1 } from './installed-package-recognition';

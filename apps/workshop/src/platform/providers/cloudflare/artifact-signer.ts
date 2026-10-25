@@ -2,8 +2,10 @@ import 'server-only';
 
 import {
   artifactDownloadCapabilityUrlSchemaV1,
+} from '@daoyuan/domain/registry/artifact-download';
+import {
   registryArtifactPathnameSchemaV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 import {
   ARTIFACT_DOWNLOAD_CAPABILITY_TTL_MS,
   type PrivateArtifactSigner,

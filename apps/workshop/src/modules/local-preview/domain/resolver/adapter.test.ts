@@ -11,7 +11,7 @@ import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { deepFreezeLocalPreviewValue } from '../actual-state';
 import type { VerifiedPinnedRegistryIndexV1 } from '../pinned-registry';
 import type { LocalPreviewResolutionRequestV1 } from '../proposal';
-import type { RegistryCardManifestV1 } from '@/modules/registry/domain';
+import type { RegistryCardManifestV1 } from '@daoyuan/domain/registry/snapshot';
 import { createLocalPreviewResolverV1 } from './adapter';
 import {
   createJsonLocalPreviewSolverKernelV1,

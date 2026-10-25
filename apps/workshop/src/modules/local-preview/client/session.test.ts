@@ -9,7 +9,7 @@ import {
   createLocalPreviewProposalStateV1,
   type LocalPreviewActualStateV1,
 } from '@/modules/local-preview/domain';
-import { RegistrySnapshotFreshnessError } from '@/modules/registry/domain';
+import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
 import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@/modules/local-preview/domain/tavern-apply-rejection';
 import { WorkshopRegistrySnapshotUnavailableError } from '@/modules/registry/client';
 import {

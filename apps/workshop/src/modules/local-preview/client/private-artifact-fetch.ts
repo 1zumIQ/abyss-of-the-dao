@@ -21,6 +21,8 @@ import {
 } from '@/modules/dymod/domain';
 import {
   artifactDownloadCapabilityResponseCodec,
+} from '@daoyuan/domain/registry/artifact-download';
+import {
   registryArtifactDownloadApiPath,
 } from '@/modules/registry/domain';
 

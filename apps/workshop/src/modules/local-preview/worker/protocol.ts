@@ -29,7 +29,7 @@ import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 import {
   createEmptyLocalPreviewProjectionV1,
   localPreviewProfileViolationSchemaV1,

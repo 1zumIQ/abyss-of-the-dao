@@ -10,7 +10,7 @@ import type {
 import type {
   RegistryAvailablePackageV3,
   VerifiedRegistryIndex,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 import type { ServerOwnedBlobPathname } from '@/platform/blob';
 
 import { composeRegistryIndexPublicationV1 } from './index-composer';

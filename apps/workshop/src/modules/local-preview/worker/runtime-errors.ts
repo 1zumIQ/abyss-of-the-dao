@@ -7,7 +7,7 @@ import { LocalPreviewPackageContentInvariantError } from '@/modules/local-previe
 import { LocalPreviewProposalInvariantError } from '@/modules/local-preview/domain/proposal';
 import { ReleaseDocumentClosureHydrationError } from '@/modules/local-preview/domain/release-document-closure';
 import { LocalPreviewSolverFailureError } from '@/modules/local-preview/domain/resolver/kernel';
-import { RegistrySnapshotFreshnessError } from '@/modules/registry/domain';
+import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
 import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
 
 import {

@@ -27,7 +27,7 @@ import {
   type RegexEntryV1,
   type WorldbookEntryV1,
 } from '@daoyuan/domain/mod-content';
-import type { ReleaseDocumentEntryV1 } from '@/modules/registry/domain';
+import type { ReleaseDocumentEntryV1 } from '@daoyuan/domain/registry/release-document';
 
 import { deepFreezeLocalPreviewValue } from './actual-state';
 import type {

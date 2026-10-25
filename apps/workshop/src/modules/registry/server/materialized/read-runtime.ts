@@ -18,7 +18,7 @@ import {
   registryIndexPathnameSchemaV1,
   registryReleaseDocumentPathnameSchemaV1,
   type RegistryTrustDomain,
-} from '@/modules/registry/domain/snapshot-common';
+} from '@daoyuan/domain/registry/snapshot';
 import {
   buildRegistryCurrentBlobPathname,
   readWorkshopBlobWithinLimit,

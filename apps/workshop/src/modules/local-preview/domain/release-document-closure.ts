@@ -8,8 +8,10 @@ import {
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
   type RegistryAvailablePackageV3,
   type RegistryIndex,
+} from '@daoyuan/domain/registry/snapshot';
+import {
   type ReleaseDocument,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/release-document';
 
 import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 

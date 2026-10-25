@@ -3,15 +3,15 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
+  RegistrySnapshotFreshnessError,
+  registrySnapshotDescriptorWireSchemaV1,
+  type RegistrySnapshotDescriptorWireV1,
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
-  RegistrySnapshotFreshnessError,
   registryIndexWireSchemaV4,
-  registrySnapshotDescriptorWireSchemaV1,
-  type RegistrySnapshotDescriptorWireV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 import { dymodPublicKeyRegistryCodec } from '@/modules/dymod/domain';
 
 import {

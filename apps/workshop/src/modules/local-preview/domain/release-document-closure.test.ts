@@ -11,13 +11,15 @@ import {
   registryAvailablePackageSchemaV1,
   registryIndexWireSchemaV1,
   registryWithdrawnPackageSchemaV1,
-  releaseDocumentWireSchemaV1,
-  verifyRegistryIndexBytesAgainstDescriptorV1,
   type RegistryAvailablePackageReleaseV1,
   type RegistryAvailablePackageV1,
   type RegistryPackageV1,
+  verifyRegistryIndexBytesAgainstDescriptorV1,
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  releaseDocumentWireSchemaV1,
   type ReleaseDocumentWireV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/release-document';
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
 } from '@daoyuan/domain/tavern';

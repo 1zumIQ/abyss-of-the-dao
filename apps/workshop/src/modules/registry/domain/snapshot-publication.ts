@@ -20,8 +20,6 @@ import {
   registryPublisherSummarySchemaV1,
   registryPublisherSummarySchemaV2,
   registrySha256Schema,
-} from './snapshot-common';
-import {
   registryAvailablePackageReleaseSchemaV1,
   registryAvailablePackageReleaseSchemaV2,
   registryAvailablePackageSchemaV2,
@@ -33,7 +31,7 @@ import {
   registryAvailablePackageSchemaV1,
   registryCardManifestSchemaV1,
   registryWithdrawnPackageSchemaV1,
-} from './snapshot-index';
+} from '@daoyuan/domain/registry/snapshot';
 
 const RegistrySnapshotPublicationSourceSchemaVersion = 3 as const;
 export const REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES =

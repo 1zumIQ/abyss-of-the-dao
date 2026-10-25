@@ -8,11 +8,13 @@ import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   encodeRegistryCanonicalJson,
-  openingDirectoryLocator,
   registrySnapshotDescriptorWireSchemaV1,
-  verifyOpeningDirectoryCanonicalBytes,
-  type RegistryIndex,
   type RegistrySnapshotDescriptorWireV1,
+  type RegistryIndex,
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  openingDirectoryLocator,
+  verifyOpeningDirectoryCanonicalBytes,
   type VerifiedOpeningDirectoryV1,
 } from '@/modules/registry/domain';
 import {

@@ -10,7 +10,7 @@ import {
   registryReleaseHistoryApiPath,
   registryReleaseReadmeRawApiPath,
   registryReleaseReadmeRawPathSchemaV1,
-} from './index';
+} from './';
 
 const packageId = `mod:pub_v1_${'a'.repeat(32)}.snow`;
 

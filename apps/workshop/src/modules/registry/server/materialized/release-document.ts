@@ -9,17 +9,15 @@ import {
 } from '@/modules/registry/domain/errors';
 import type {
   ReleaseDocument,
-} from '@/modules/registry/domain/release-document';
+} from '@daoyuan/domain/registry/release-document';
 import {
   registryContentBaseUrlSchema,
-} from '@/modules/registry/domain/snapshot-common';
+  verifyReleaseDocumentBytesAgainstIndexReleaseV1,
+} from '@daoyuan/domain/registry/snapshot';
 import type {
   RegistryAvailablePackageReleaseV2,
   RegistryAvailablePackageV3,
-} from '@/modules/registry/domain/snapshot-index';
-import {
-  verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-} from '@/modules/registry/domain/snapshot-verification';
+} from '@daoyuan/domain/registry/snapshot';
 import type { MaterializedRegistrySnapshot } from './registry-reader';
 
 type MaterializedReleaseDocumentFetchOptions = Readonly<{

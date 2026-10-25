@@ -12,7 +12,7 @@ import type { z } from 'zod';
 
 import {
   registryAvailablePackageSchemaV3,
-} from '@/modules/registry/domain/snapshot-index';
+} from '@daoyuan/domain/registry/snapshot';
 import type {
   RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain/snapshot-publication';

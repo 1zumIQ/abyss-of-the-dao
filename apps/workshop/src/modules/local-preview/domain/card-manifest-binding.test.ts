@@ -16,7 +16,7 @@ import {
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 
 import {
   LOCAL_FILE_SNAPSHOT_COVERAGE_V1,

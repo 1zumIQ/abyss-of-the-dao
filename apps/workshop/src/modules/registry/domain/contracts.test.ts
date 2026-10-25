@@ -37,7 +37,7 @@ import {
   type PublicPackageListItemV1,
   type PublicPublisherSummaryV1,
   type PublicReleaseOverviewV2,
-} from './index';
+} from './';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.snow`;

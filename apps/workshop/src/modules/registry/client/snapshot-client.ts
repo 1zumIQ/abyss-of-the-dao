@@ -4,20 +4,16 @@ import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
   type RegistryTrustDomain,
-} from '@/modules/registry/domain';
-import {
   assertRegistrySnapshotDescriptorFreshAtV1,
   migrateRegistrySnapshotDescriptorWireToCurrent,
   RegistrySnapshotFreshnessError,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   type RegistrySnapshotDescriptor,
   type VerifiedRegistryIndex,
-} from '@/modules/registry/domain';
-import type { RegistryIndex } from '@/modules/registry/domain';
-import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
+import type { RegistryIndex } from '@daoyuan/domain/registry/snapshot';
 
 import {
   getBrowserWorkshopRegistryCacheStorage,

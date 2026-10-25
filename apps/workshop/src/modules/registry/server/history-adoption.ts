@@ -2,7 +2,7 @@ import 'server-only';
 
 import type {
   RegistrySnapshotDescriptorWireV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 
 export type HistoryAdoptionEnvironment =
   | 'preview'

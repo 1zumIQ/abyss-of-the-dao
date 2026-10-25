@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDiscordPublicAvatarUrl, discordPublicAvatarUrlSchema } from './index';
+import { createDiscordPublicAvatarUrl, discordPublicAvatarUrlSchema } from '@daoyuan/schema/discord-avatar';
 
 describe('public Discord avatar', () => {
   it('constructs static and animated-hash URLs and preserves absent avatars', () => {

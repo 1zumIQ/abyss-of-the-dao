@@ -13,7 +13,7 @@ import {
   compactRegistryCardManifest,
   expandRegistryCardManifest,
   registryCardManifestSchemaV4,
-} from './index-card-manifest';
+} from '@daoyuan/domain/registry/snapshot';
 
 describe('Registry Index V4 CardManifest projection', () => {
   it.each(publishedCardCoreVersions)(

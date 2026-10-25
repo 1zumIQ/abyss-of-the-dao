@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   decodeRegistryIndexWire,
   type RegistryIndex,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 
 import {
   RegistryCardManifestDriftError,

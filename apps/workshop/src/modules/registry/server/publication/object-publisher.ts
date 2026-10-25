@@ -4,24 +4,28 @@ import 'server-only';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
+  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+  registryIndexPathnameSchemaV1,
+  registryReleaseDocumentPathnameSchemaV1,
+  assertReleaseDocumentMatchesIndexReleaseV1,
+  verifyRegistryIndexCanonicalBytes,
+  verifyReleaseDocumentBytesAgainstIndexReleaseV1,
+  type VerifiedRegistryIndex,
+  encodeRegistryCanonicalJson,
+  type RegistryCanonicalIdentity,
+  type VerifiedRegistryCanonicalWireBytes,
+  type RegistryAvailablePackageV3,
+} from '@daoyuan/domain/registry/snapshot';
+import {
   verifyOpeningDirectoryCanonicalBytes,
   openingDirectoryLocator,
   type VerifiedOpeningDirectoryV1,
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  assertReleaseDocumentMatchesIndexReleaseV1,
-  encodeRegistryCanonicalJson,
-  registryIndexPathnameSchemaV1,
-  registryReleaseDocumentPathnameSchemaV1,
+} from '@/modules/registry/domain';
+import {
   releaseDocumentPersistedWireSchema,
-  verifyRegistryIndexCanonicalBytes,
-  verifyReleaseDocumentBytesAgainstIndexReleaseV1,
-  type RegistryCanonicalIdentity,
-  type RegistryAvailablePackageV3,
   type ReleaseDocument,
   type ReleaseDocumentPersistedWire,
-  type VerifiedRegistryCanonicalWireBytes,
-  type VerifiedRegistryIndex,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/release-document';
 import {
   isCanonicalWorkshopPublicUrlPair,
   readWorkshopBlobWithinLimit,

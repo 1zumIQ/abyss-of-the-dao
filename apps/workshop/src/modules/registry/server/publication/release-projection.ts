@@ -1,23 +1,27 @@
 import 'server-only';
 
 import type { PublicationFinalizationRead } from '@/modules/publication/server/persistence';
-import { releaseDocumentCounts } from '@/modules/registry/domain/release-document';
 import {
-  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+  releaseDocumentCounts,
   WORKSHOP_COVER_ASSET_PATH,
   decodeReleaseDocumentWire,
+  releaseDocumentPersistedWireSchema,
+  type ReleaseDocumentPersistedWire,
+} from '@daoyuan/domain/registry/release-document';
+import {
+  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   encodeRegistryCanonicalJson,
+  verifyRegistryCanonicalWireBytes,
+  type VerifiedRegistryCanonicalWireBytes,
   registryAvailablePackageReleaseSchemaV2,
   registryAvailablePackageSchemaV3,
-  registrySnapshotPublicationSourceCodec,
-  releaseDocumentPersistedWireSchema,
-  verifyRegistryCanonicalWireBytes,
   type RegistryAvailablePackageV3,
   type RegistryIndex,
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  registrySnapshotPublicationSourceCodec,
   type RegistryReleasePublishedMutationV3,
   type RegistrySnapshotPublicationSourceReadData,
-  type ReleaseDocumentPersistedWire,
-  type VerifiedRegistryCanonicalWireBytes,
 } from '@/modules/registry/domain';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
 import { buildRegistryReleaseDocumentBlobPathname } from '@/platform/blob';

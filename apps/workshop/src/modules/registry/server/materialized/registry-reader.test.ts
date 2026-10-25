@@ -3,11 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
-  identifyRegistryIndex,
   registrySnapshotDescriptorWireSchemaV1,
-  encodeRegistryCanonicalJson,
   type RegistrySnapshotDescriptorWireV1,
-} from '@/modules/registry/domain';
+  identifyRegistryIndex,
+  encodeRegistryCanonicalJson,
+} from '@daoyuan/domain/registry/snapshot';
 import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
 
 import {

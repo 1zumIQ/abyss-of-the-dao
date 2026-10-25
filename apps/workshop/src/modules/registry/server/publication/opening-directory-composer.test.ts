@@ -2,10 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@/modules/registry/domain/opening-directory';
-import { registryIndexWireSchemaV1, registryIndexWireSchemaV3, type RegistryIndex } from '@/modules/registry/domain/snapshot-index';
-import { releaseDocumentWireSchemaV1, releaseDocumentWireSchemaV2, identifyReleaseDocument } from '@/modules/registry/domain/release-document';
+import {
+  registryIndexWireSchemaV1,
+  registryIndexWireSchemaV3,
+  type RegistryIndex,
+  RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+} from '@daoyuan/domain/registry/snapshot';
+import { releaseDocumentWireSchemaV1, releaseDocumentWireSchemaV2, identifyReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { composeRegistryOpeningDirectory } from './opening-directory-composer';
-import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@/modules/registry/domain/snapshot-common';
 
 const packageId = 'dlc:daoyuan.opening_fixture';
 const packageRecordId = '018f0000-0000-7000-8000-000000000001';

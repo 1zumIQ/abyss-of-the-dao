@@ -18,13 +18,15 @@ import type {
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
   decodeRegistrySnapshotDescriptorWire,
+  registrySnapshotDescriptorWireSchemaV1,
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
   registryIndexWireSchemaV2,
+  verifyRegistryIndexCanonicalBytes,
+} from '@daoyuan/domain/registry/snapshot';
+import {
   identifyOpeningDirectory,
   openingDirectoryLocator,
-  registrySnapshotDescriptorWireSchemaV1,
-  verifyRegistryIndexCanonicalBytes,
 } from '@/modules/registry/domain';
 import {
   type WorkshopBlobMetadata,

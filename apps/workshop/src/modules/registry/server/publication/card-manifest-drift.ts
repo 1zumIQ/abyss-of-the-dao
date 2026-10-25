@@ -9,7 +9,7 @@ import semver from 'semver';
 import type {
   RegistryCardManifestV1,
   RegistryIndex,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 import {
   resolvePrePublicationCandidate,
   trustedCardManifestSchemaV1,
