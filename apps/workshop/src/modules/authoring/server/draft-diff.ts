@@ -16,9 +16,9 @@ import {
   projectSubmissionForReviewDiff,
   reviewDiffProjectionSchemaV1,
   type ReviewDiffProjectionV1,
-} from '@/modules/content-diff/server';
+} from '@daoyuan/review/content-diff';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import { createDrizzleWorkshopContentDiffBaselinePort } from '@/modules/content-diff/server/drizzle-baseline';
+import { createDrizzleWorkshopContentDiffBaselinePort } from '@daoyuan/review/content-diff/drizzle-baseline';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {

@@ -44,6 +44,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/workshop-governance` | Workshop identity/RBAC, access policy and gate views, moderation and administration; Workshop composes Registry, Assets and Publication operations |
 | `packages/validation`, `packages/workflow-dispatch` | Workshop validation snapshot admission, execution, recovery and trusted catalog acquisition, and the shared Workflow start lease shared with Publication |
 | `packages/registry` | Workshop Registry contracts and presentation, verified consumer client, materialized reads, private downloads, rankings, snapshot publication and browsing/release views; Workshop binds the configured origin and keys, Queue, CDN purge and HTTP adapters |
+| `packages/review` | Workshop review contracts, diff and baseline reads, queue and submission reads, the atomic decision and publication admission, and review views; Workshop binds the validation catalog and Publication starter |
 | `packages/assets`, `packages/blob` | Workshop upload/attachment/normalization/maintenance operations, and the object-storage layout, ports and R2 configuration; Workshop binds the R2 buckets |
 | `tooling/*` | Non-deployed verification, local development and operator tools |
 

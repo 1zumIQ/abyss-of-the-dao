@@ -12,21 +12,21 @@ import {
 import {
   WorkshopReviewProtocolSchemaVersion,
   getReviewAssetPreviewCommandSchemaV1,
-} from '@/modules/review/domain';
+} from '@daoyuan/review/domain';
 import {
   createWorkshopReviewAssetPreviewPort,
-} from '@/modules/review/server/asset-preview';
+} from '@daoyuan/review/server/asset-preview';
 import {
   createDrizzleWorkshopReviewAssetPersistence,
-} from '@/modules/review/server/drizzle-asset-persistence';
+} from '@daoyuan/review/server/drizzle-asset-persistence';
 import {
   createDrizzleWorkshopReviewReadPersistence,
-} from '@/modules/review/server/drizzle-read-persistence';
+} from '@daoyuan/review/server/drizzle-read-persistence';
 import {
   readReviewSubmission,
   requireVisibleReviewAccess,
   unwrapReviewPersistence,
-} from '@/modules/review/server/review-access';
+} from '@daoyuan/review/server/review-access';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   hasNoQueryParameters,

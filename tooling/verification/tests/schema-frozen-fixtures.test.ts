@@ -151,7 +151,7 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/domain/src/mod-content/draft-slices.ts':
     'draft slice v1/v2 envelope and basic/ordering slice value',
   'packages/domain/src/mod-content/draft.ts': 'authoring draft v1 to v2 migration + v2',
-  'apps/workshop/src/modules/content/domain/validation.ts': 'validation report v1 variants',
+  'packages/review/src/domain/feedback.ts': 'validation report v1 variants',
   'apps/workshop/src/platform/dymod-keys/signing-config.ts': 'signing keyring config v1',
   'packages/workshop-governance/src/identity/domain/administration.ts':
     'publisher administration audit v1',
@@ -178,8 +178,8 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/registry/src/domain/snapshot-publication.ts':
     'publication source v1/v2→v3 (zero preset count)',
   'packages/registry/src/server/publication/persistence.ts': 'publication failure v1',
-  'apps/workshop/src/modules/review/domain/contracts.ts': 'review feedback/decision v1',
-  'apps/workshop/src/modules/review/domain/transport.ts': 'review decision v1 to v2 English labels; detail v1/v2 to v3',
+  'packages/review/src/domain/contracts.ts': 'review feedback/decision v1',
+  'packages/review/src/domain/transport.ts': 'review decision v1 to v2 English labels; detail v1/v2 to v3',
   'packages/validation/src/domain/contracts.ts':
     'validation report v1 variants',
   'packages/domain/src/submission/validation-snapshot.ts':

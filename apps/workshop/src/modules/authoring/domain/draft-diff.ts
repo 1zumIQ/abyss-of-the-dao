@@ -6,7 +6,7 @@ import {
   WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS,
   projectReviewDiffDataTransport,
   reviewDiffDataTransportSchemaV1,
-} from '@/modules/review/domain';
+} from '@daoyuan/review/domain';
 
 import {
   WorkshopAuthoringCommandSchemaVersion,

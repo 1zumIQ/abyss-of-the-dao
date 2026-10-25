@@ -129,12 +129,12 @@ const fixtures: LintFixture[] = [
   },
   {
     name: 'design-system entry new to a Workshop UI module',
-    file: 'apps/workshop/src/modules/review/ui/display/Hero.tsx',
+    file: 'apps/workshop/src/modules/authoring/ui/dashboard/PackageRow.tsx',
     code: "import { DiagnosticsDisclosure } from '@daoyuan/ui/diagnostics';\nvoid DiagnosticsDisclosure;\n",
   },
   {
     name: 'i18n entry new to a Workshop UI module',
-    file: 'apps/workshop/src/modules/review/ui/display/Hero.tsx',
+    file: 'apps/workshop/src/modules/authoring/ui/dashboard/PackageRow.tsx',
     code: "import { localizedPathname } from '@daoyuan/i18n/routing';\nvoid localizedPathname;\n",
   },
   {
@@ -150,7 +150,7 @@ const fixtures: LintFixture[] = [
   {
     name: 'unregistered cross-module import inside an app',
     file: 'apps/workshop/src/modules/local-preview/ui/session/RegistryActionsProvider.tsx',
-    code: "import { ReviewPage } from '@/modules/review/ui/review-page';\nvoid ReviewPage;\n",
+    code: "import { AuthoringDashboard } from '@/modules/authoring/ui/dashboard/AuthoringDashboard';\nvoid AuthoringDashboard;\n",
   },
   {
     name: 'additional Workshop Registry public entry',

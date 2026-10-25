@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { authoringDraftCodec } from '@daoyuan/domain/mod-content';
 import { createDraftFromRejectedSubmission } from '@/modules/authoring/server/rejected-revision';
-import { createDrizzleWorkshopReviewReadPersistence } from '@/modules/review/server/drizzle-read-persistence';
+import { createDrizzleWorkshopReviewReadPersistence } from '@daoyuan/review/server/drizzle-read-persistence';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
 import {

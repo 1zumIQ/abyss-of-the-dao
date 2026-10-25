@@ -48,13 +48,13 @@ import {
 import {
   trustedCatalogSnapshotDataSchemaV1,
 } from '@daoyuan/domain/resolution';
-import { reviewDecisionDetailsCodec } from '@/modules/review/domain';
+import { reviewDecisionDetailsCodec } from '@daoyuan/review/domain';
 import {
   createDrizzleWorkshopReviewAssetPersistence,
-} from '@/modules/review/server/drizzle-asset-persistence';
+} from '@daoyuan/review/server/drizzle-asset-persistence';
 import {
   createDrizzleWorkshopReviewReadPersistence,
-} from '@/modules/review/server/drizzle-read-persistence';
+} from '@daoyuan/review/server/drizzle-read-persistence';
 import {
   projectValidationSnapshotToSubmissionContent,
   submissionContentCodec,

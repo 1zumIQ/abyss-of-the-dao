@@ -11,7 +11,7 @@ import {
   WorkshopModerationError,
   WorkshopReleaseModerationError,
 } from '@daoyuan/workshop-governance/moderation/domain';
-import { WorkshopReviewError } from '@/modules/review/domain';
+import { WorkshopReviewError } from '@daoyuan/review/domain';
 import { WorkshopValidationError } from '@daoyuan/validation/domain';
 import { WorkshopValidationAdmissionError } from '@daoyuan/validation/server/admission-error';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';

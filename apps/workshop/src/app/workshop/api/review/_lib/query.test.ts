@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { encodeCanonicalCursor } from '@/app/workshop/api/_lib/canonical-cursor';
-import { reviewQueueCursorSchemaV1 } from '@/modules/review/domain';
+import { reviewQueueCursorSchemaV1 } from '@daoyuan/review/domain';
 
 import { parseWorkshopReviewQueueQuery } from './query';
 

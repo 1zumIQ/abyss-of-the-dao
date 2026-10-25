@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import { WorkshopReviewError } from '@/modules/review/domain';
+import { WorkshopReviewError } from '@daoyuan/review/domain';
 
 const mocks = vi.hoisted(() => ({
   withMutationActor: vi.fn(),

@@ -27,7 +27,7 @@ import {
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { SectionHead } from '@daoyuan/ui/section-head';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
-import { ReviewDiffCompact } from '@/modules/review/ui/client/ReviewDiffCompact';
+import { ReviewDiffCompact } from '@daoyuan/review/ui/client/ReviewDiffCompact';
 
 import {
   createNextVersionDraft,
