@@ -6,6 +6,10 @@ source layout. [Project structure](./project-structure.md) records the current
 workspace inventory; the [capability-package ADR](../decisions/2026-10-24-capability-packages-and-domain-consolidation.md)
 records the decision and its rationale.
 
+**Script Review is not implemented.** `@daoyuan/script-review` is a target
+capability only. This specification does not create its workspace, runtime or
+configuration, and this documentation change includes no implementation.
+
 ## Package boundaries
 
 A package owns a cohesive business capability or infrastructure responsibility and
@@ -27,6 +31,7 @@ entries; a package does not require a generic API or a separate service layer.
 | `@daoyuan/sharing` | Share contracts and historical codecs, content normalization, link creation/read/expiry, collision handling, business storage/retention, feature UI and OG rendering, including fragment layout and expired-share presentation. Shared by Wiki and Workshop. | Subject lookup/access decisions, Workshop content models, environment credentials, deployment origins, route/navigation and platform image/cache bindings. |
 | `@daoyuan/publishing` | Public reading representations: metadata and canonical-link construction, character/lore Markdown, sitemap/LLM discovery, content negotiation and public discovery policies. Consumes Content definitions and Data readers. | OG renderer and share storage, Mod/DLC release lifecycle, application routes, environment lookup, deployment/feature flags and platform response/cache bindings. |
 | `@daoyuan/publication` | Mod/DLC release lifecycle and execution: state/attempt models, frozen plans, object inventories/ledger, stage ordering, fenced operation coordination, retry/recovery/cleanup policies and execution core. Coordinates Domain construction and Rules verification. | Duplicate content rules/builders, concrete database schema/Drizzle, atomic SQL fencing implementation, environment/private-key lookup, platform Workflow/Cron/Queue bindings, Review approval and Registry read/write authority. |
+| `@daoyuan/script-review` (not implemented) | Advisory script-analysis inputs, attempt/status and report contracts; source/derived-view provenance; scanning, deobfuscation, classification and Agent coordination; bypass/completeness/failure policies; analysis execution core and report presentation. | Human approve/reject authority, mutable Draft ownership, source rewriting, publication/installation lifecycle, concrete DB/R2/provider bindings, environment credentials and application review routes/actions. |
 
 Domain includes Mod Content; there is no separate `mod-content` package.
 CardManifest remains a Domain model describing component identities, membership,
@@ -99,6 +104,32 @@ publication and metadata queues also remain with Workshop's Registry write
 authority, whatever their source directory is named. Publication sees them only
 as a bound stage.
 
+Script Review and Publication are sibling capabilities composed by Workshop.
+Script Review analyzes frozen script-bearing Submissions before the human
+decision; Publication executes releases already approved by that decision.
+Script Review uses Domain content models and necessary Rules policies without
+depending on Publication, and Publication does not depend on Script Review.
+Analysis attempts and publication attempts have separate identities and lifecycles.
+
+Workshop owns the transaction that admits a frozen Submission and its associated
+analysis, post-commit dispatch/recovery binding, concrete report storage and the
+human decision transaction. Pending/running analysis prevents both approve and
+reject; completed/failed analysis restores human decision authority. Scriptless
+submissions do not start analysis or model calls. A decision records its exact
+analysis attempt/report and submission/hash identity. Later analysis retries do
+not rewrite that evidence or start publication, and publication retries do not
+rerun analysis. Derived analysis views never replace frozen or published source.
+
+Script entry support is also unimplemented. Its model/protocol/construction
+responsibilities belong to Domain; deterministic content and installability
+policies to Rules; editing/import interaction to Editor; local selection/planning
+to Previewer; host capture, writes and durable confirmation to Tavern Runtime;
+approved artifact publication to Publication. Native script execution remains
+Tavern Helper's responsibility. The [Script support specification](../compose/spec/workshop-package-scripts.md)
+and [Script Review specification](../compose/spec/workshop-script-security-review.md)
+own these future behavior contracts; no separate script runtime or tool-framework
+package is implied.
+
 ## Content, data and foundation responsibilities
 
 | Owner | Target responsibility |
@@ -141,7 +172,7 @@ Feature packages do not import application source.
 | App | Principal capability composition | Owned composition and infrastructure |
 | --- | --- | --- |
 | Wiki | Content, Data, Applause, Sharing and Publishing, with Redis-backed capabilities. | Auth issuance/Cookies; page/API routes; Gallery/Modal navigation; share subject lookup/access and landing-page composition; favorites/preference state, storage recovery and Cookie binding; origin/font/image/cache/data bindings; notification Actors and deployment wiring. |
-| Workshop | Editor, Previewer, Rules, Domain, Publication and Sharing, with Content/Data/Card Data providers and Redis-backed capabilities where needed. | Authorization and routes; one database schema/transaction owner, migrations and persistence adapters; atomic SQL fencing; Review approval and publication-start transactions; Registry consumer sessions, browsing and write authority; provider/signer/Workflow/Cron/Queue binding; share subject lookup/access and route composition. |
+| Workshop | Editor, Previewer, Rules, Domain, Publication and Sharing, plus the unimplemented Script Review target; Content/Data/Card Data providers and Redis-backed capabilities where needed. | Authorization and routes; one database schema/transaction owner, migrations and persistence adapters; atomic SQL fencing; submission/analysis admission and human decision/audit/publication-start transactions; Registry consumer sessions, browsing and write authority; provider/signer/Workflow/Cron/Queue/Agent/Sandbox bindings; share subject lookup/access and route composition. |
 | Scripts | Character Creator, Tavern Runtime and Terms Widget, with Card Data and Content/Data/Applause where needed. | Configured startup entrypoints and module/asset URLs; final script/creator artifact assembly, fixture delivery, release metadata and explicit CDN publication. |
 
 This table describes application composition, not a requirement to import every
@@ -190,6 +221,7 @@ flowchart TB
   T[tavern-runtime]
   TW[terms-widget]
   PUB[publication]
+  SR["script-review<br/>Not implemented"]
   A[applause]
   R[rules]
   D[domain]
@@ -211,6 +243,8 @@ flowchart TB
   TW --> D
   PUB --> R
   PUB --> D
+  SR --> R
+  SR --> D
   A --> C
 ```
 
@@ -246,6 +280,10 @@ entries without acquiring Content's presentation dependencies. Card Data's
 generation and validation dependencies do not make its ordinary loaders import
 authoring or installation rulesets.
 
+Script Review's report presentation may use UI through its own browser-safe entry.
+Its analysis runtime is separate from report reading and presentation; this does
+not introduce a dependency from Publication to analysis execution.
+
 Terms Widget consumes the public installed-entry API supplied by the Host and
 the message/event contracts in Domain. It does not import Tavern installation
 internals merely to observe an event or read installed entries. Content does not
@@ -255,12 +293,16 @@ own the Workshop-entry overlay.
   never import another app's source.
 - Content and Data do not depend on Domain, Rules or Card Data. Domain does not
   depend on Rules, Rule Engine, Data, Card Data, Applause, Previewer, Editor,
-  Tavern Runtime, Character Creator, Terms Widget, Sharing, Publishing or Publication.
+  Tavern Runtime, Character Creator, Terms Widget, Sharing, Publishing, Publication
+  or Script Review.
 - Wiki depends on neither Domain nor Rules, directly or through another package.
 - Sharing and Publishing do not depend on each other, Domain, Rules, Card Data or
   Publication. Workshop prepares their inputs without adding those dependencies.
 - Publication depends on Domain and Rules, not application source or Registry
   implementations. Redis depends on no business package or application source.
+- Script Review depends on Domain and necessary Rules entries, not application
+  source, Publication or Tavern Runtime. Script Review and Publication do not
+  depend on each other; Workshop supplies their distinct runtime bindings.
 - Rules depends on Domain and Rule Engine, not Data, Card Data, apps or feature
   packages. Rule Engine depends on neither Domain nor Rules nor other business packages.
 - UI does not depend on business packages. Pure Domain and Rules entries do not
@@ -278,7 +320,7 @@ own the Workshop-entry overlay.
 
 Task-cache boundaries follow workspace dependencies, even when consumers import
 narrow public entries. Wiki's dependencies through Content, Data, Applause, Sharing
-and Publishing stay outside the Domain/Rules/Card Data/Publication dependency graph.
+and Publishing stay outside the Domain/Rules/Card Data/Publication/Script Review dependency graph.
 Package boundaries account for independent change patterns as well as capability
 ownership; runtime entry isolation alone does not provide
 independent task-cache invalidation.
@@ -300,7 +342,7 @@ independent task-cache invalidation.
 ## Shared rule ownership
 
 Rules is the shared authority for base-card, Mod/DLC and Tavern interoperability
-judgments. Applause, sharing, authentication, notification and release-lifecycle
+judgments. Applause, sharing, authentication, notification, script-analysis and release-lifecycle
 policies retain their own capability owners. The [shared rule specification](../compose/spec/workshop-rule-engine.md)
 defines execution semantics and scenario-specific compatibility constraints.
 
@@ -344,6 +386,14 @@ rendering does not initialize share persistence. Redis provider clients and
 Publication execution are server capabilities and do not enter unrelated browser
 or read-only paths. Font/image loading and response/cache provider binding remain
 explicit inputs; packages do not infer deployment origins or read App secrets.
+
+Script Review's future analysis execution and tool/model integrations belong to
+its explicit server/runtime entries. Models, findings and report UI do not import
+Workflow, Agent or Sandbox execution. Long analysis stays outside deterministic
+Rules checks and Workshop's Validation runner; model calls do not expand that
+runner's per-binding budget. Workshop
+binds SDK resources, credentials and configured entrypoints; it does not retain
+a second analysis orchestrator. No analysis runtime is implemented by this document.
 
 Complete import closures define runtime boundaries. Root barrels must not combine
 unrelated capabilities or server/client implementations. A read/status operation

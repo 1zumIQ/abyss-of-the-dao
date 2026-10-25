@@ -5,7 +5,10 @@
 > Date: 2026-10-24
 >
 > Amended: 2026-10-25 to separate shared rules, card data, Widget runtimes,
-> sharing/public presentation, release publication and Redis infrastructure.
+> sharing/public presentation, release publication, script review and Redis infrastructure.
+>
+> Script Review status: Not implemented. This decision defines its target
+> ownership only; it does not implement the capability or create its workspace.
 >
 > Specification: [Capability package boundaries](../architecture/capability-package-boundaries.md).
 >
@@ -44,6 +47,11 @@ Workshop content models. Redis command and script execution is shared
 infrastructure; storage keys, retention and atomic business operations remain with
 their capability owners.
 
+Script analysis consumes a frozen Submission before human review. Release
+publication begins only after human approval. These are distinct lifecycles:
+analysis retries must not become publication retries or change a recorded human
+decision. Their common content models do not require one execution owner.
+
 ## Decision
 
 A package may serve a single application. Package boundaries follow cohesive
@@ -57,7 +65,7 @@ Split `@daoyuan/catalog-data` into `@daoyuan/data`, for original game inputs
 (including base-card source exports), content generators, artifacts and loaders,
 and `@daoyuan/card-data`, for the CardManifest, character-pool and opening data
 derived from those exports. Alongside Content, Data and Card Data, define
-eleven capability packages:
+twelve capability packages:
 
 - `@daoyuan/domain`
 - `@daoyuan/rules`
@@ -70,6 +78,7 @@ eleven capability packages:
 - `@daoyuan/sharing`
 - `@daoyuan/publishing`
 - `@daoyuan/publication`
+- `@daoyuan/script-review`
 
 Define `@daoyuan/redis` as a foundation package for Redis infrastructure.
 
@@ -140,6 +149,26 @@ Domain construction and Rules verification without duplicating them. Workshop
 owns concrete persistence, atomic database fencing, provider/Workflow bindings,
 review transactions and Registry read/write authority. Publication does not depend
 on Publishing or Sharing.
+
+Script Review is an independent target capability, not an implemented package.
+It owns analysis inputs, attempt/status and report contracts, source/derived-view
+provenance, scanning/deobfuscation/classification/Agent coordination, bypass and
+partial-failure policies, and the analysis execution core. It uses Domain's frozen
+content definitions and necessary deterministic Rules entries. It has no authority
+to approve, modify submitted content, publish or install it.
+
+Workshop composes Script Review and Publication as siblings; neither depends on
+the other. Workshop owns atomic submission/analysis admission, configured dispatch
+and storage bindings, the human decision gate and audit transaction, and creation
+of an approved Publication. Decisions retain their specific analysis attempt/report
+and frozen-content identity. Publication consumes approved frozen content without
+rerunning analysis; analysis retries cannot rewrite earlier decisions. Script
+models, deterministic policies, editing, preview and native installation retain
+their Domain, Rules, Editor, Previewer and Tavern Runtime owners. The
+[Script support specification](../compose/spec/workshop-package-scripts.md) and
+[Script Review specification](../compose/spec/workshop-script-security-review.md)
+define the target behavior; both features remain unimplemented and are outside
+this documentation change's implementation scope.
 
 Redis owns explicit configuration validation, provider clients, narrow command
 interfaces, script execution, cancellation/deadline mechanisms and readiness
