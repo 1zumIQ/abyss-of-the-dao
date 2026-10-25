@@ -15,6 +15,8 @@ import {
 import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   registrySnapshotDescriptorWireSchemaV1,
+} from '@daoyuan/domain/registry/snapshot';
+import {
   registrySnapshotPublicationSourceCodec,
   identifyOpeningDirectory,
   type RegistrySnapshotPublicationSourceDataV2,

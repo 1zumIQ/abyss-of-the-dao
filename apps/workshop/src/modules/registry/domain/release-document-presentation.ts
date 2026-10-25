@@ -28,15 +28,15 @@ import {
 import {
   releaseDocumentAssetEntries,
   type ReleaseDocument as ReleaseDocumentWire,
-} from './release-document';
+} from '@daoyuan/domain/registry/release-document';
 import {
   RELEASE_DOCUMENT_MAX_ENTRIES,
   registryContentBaseUrlSchema,
   registryReleaseAvailabilitySchemaV1,
-} from './snapshot-common';
+} from '@daoyuan/domain/registry/snapshot';
 import type {
   RegistryAvailablePackageReleaseV1,
-} from './snapshot-index';
+} from '@daoyuan/domain/registry/snapshot';
 
 import { createPublicReleaseReadmePreview } from './readme-preview';
 

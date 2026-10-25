@@ -6,8 +6,8 @@ import {
 import {
   releaseDocumentAssetEntries,
   type ReleaseDocument,
-} from './release-document';
-import { registryContentBaseUrlSchema } from './snapshot-common';
+} from '@daoyuan/domain/registry/release-document';
+import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/snapshot';
 
 class WorkshopModalEntryPresentationError extends Error {
   constructor(options?: ErrorOptions) {

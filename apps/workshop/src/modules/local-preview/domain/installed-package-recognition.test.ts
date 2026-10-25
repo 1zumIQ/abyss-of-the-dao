@@ -5,7 +5,7 @@ import {
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { decodeLocalSnapshotBytes, type LocalSnapshotV1 } from './local-snapshot';

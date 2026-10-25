@@ -4,14 +4,18 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   identifyReleaseDocument,
-  packageListQueryCodec,
-  decodeRegistryIndexWire,
-  registrySnapshotDescriptorWireSchemaV1,
   releaseDocumentWireSchemaV1,
   releaseDocumentWireSchemaV2,
-  type RegistryIndex,
   type ReleaseDocumentWireV1,
+} from '@daoyuan/domain/registry/release-document';
+import {
+  packageListQueryCodec,
 } from '@/modules/registry/domain';
+import {
+  decodeRegistryIndexWire,
+  type RegistryIndex,
+  registrySnapshotDescriptorWireSchemaV1,
+} from '@daoyuan/domain/registry/snapshot';
 
 import {
   createMaterializedRegistryPublicReader,

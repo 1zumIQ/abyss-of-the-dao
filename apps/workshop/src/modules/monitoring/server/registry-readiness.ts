@@ -17,15 +17,11 @@ import {
   registrySnapshotDescriptorWireSchemaV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   type RegistrySnapshotDescriptorWireV1,
-} from '@/modules/registry/domain/snapshot-descriptor';
-import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
-} from '@/modules/registry/domain/snapshot-verification';
-import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-} from '@/modules/registry/domain/snapshot-common';
+} from '@daoyuan/domain/registry/snapshot';
 import {
   buildRegistryCurrentBlobPathname,
   isCanonicalWorkshopPrivateObjectUrl,

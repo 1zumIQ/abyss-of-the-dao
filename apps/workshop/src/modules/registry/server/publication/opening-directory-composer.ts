@@ -3,9 +3,8 @@ import 'server-only';
 
 import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
 import { identifyOpeningDirectory, selectOpeningDirectoryReleases, type VerifiedOpeningDirectoryV1 } from '@/modules/registry/domain/opening-directory';
-import type { RegistryIndex } from '@/modules/registry/domain/snapshot-index';
-import { verifyReleaseDocumentBytesAgainstIndexReleaseV1 } from '@/modules/registry/domain/snapshot-verification';
-import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@/modules/registry/domain/snapshot-common';
+import type { RegistryIndex } from '@daoyuan/domain/registry/snapshot';
+import { verifyReleaseDocumentBytesAgainstIndexReleaseV1, RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot';
 
 /** Resolves only each package's currently visible release, under its pinned Index identity. */
 export async function composeRegistryOpeningDirectory(input: Readonly<{

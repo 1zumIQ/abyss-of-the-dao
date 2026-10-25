@@ -1,6 +1,6 @@
 import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 
 import {
   readWorkshopAuthenticatedExactResourceBytes,

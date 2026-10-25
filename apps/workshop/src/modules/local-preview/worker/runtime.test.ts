@@ -36,18 +36,22 @@ import {
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
   createRegistrySnapshotProtectedSignatureBytesV1,
+  registrySnapshotDescriptorWireSchemaV1,
+  verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
+  type RegistrySnapshotDescriptorWireV1,
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
+  verifyRegistryIndexBytesAgainstDescriptorV1,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
-  registrySnapshotDescriptorWireSchemaV1,
+  type RegistryIndex,
+} from '@daoyuan/domain/registry/snapshot';
+import {
   releaseDocumentWireSchemaV1,
   releaseDocumentWireSchemaV2,
+} from '@daoyuan/domain/registry/release-document';
+import {
   identifyOpeningDirectory,
   openingDirectoryLocator,
-  verifyRegistryIndexBytesAgainstDescriptorV1,
-  verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-  type RegistryIndex,
-  type RegistrySnapshotDescriptorWireV1,
 } from '@/modules/registry/domain';
 
 import {

@@ -6,7 +6,7 @@ import {
 import type { ManagedEntryDefinitionV1 } from '@daoyuan/domain/card-manifest';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
-import type { ReleaseDocumentEntryV1 } from '@/modules/registry/domain';
+import type { ReleaseDocumentEntryV1 } from '@daoyuan/domain/registry/release-document';
 
 import type {
   LocalCardManifestBindingDiagnostic,

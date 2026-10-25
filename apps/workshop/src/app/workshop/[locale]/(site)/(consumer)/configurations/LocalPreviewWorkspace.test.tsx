@@ -17,7 +17,7 @@ import {
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
   verifyRegistryIndexCanonicalBytes,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 import { createPreviewContextFixture } from '#test/local-preview-context';
 import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
 import {

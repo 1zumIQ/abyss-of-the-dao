@@ -1,9 +1,14 @@
 import { openingDirectorySchemaV1, type OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
 
-import type { RegistryIndex } from './snapshot-index';
+import type { RegistryIndex } from '@daoyuan/domain/registry/snapshot';
 
-import { OPENING_DIRECTORY_MAX_CANONICAL_BYTES, registryOpeningDirectoryLocatorSchemaV1 } from './snapshot-common';
-import { encodeRegistryCanonicalJson, verifyRegistryCanonicalWireBytes, type VerifiedRegistryCanonicalWireBytes } from './snapshot-codec';
+import {
+  OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
+  registryOpeningDirectoryLocatorSchemaV1,
+  encodeRegistryCanonicalJson,
+  verifyRegistryCanonicalWireBytes,
+  type VerifiedRegistryCanonicalWireBytes,
+} from '@daoyuan/domain/registry/snapshot';
 
 export type VerifiedOpeningDirectoryV1 = VerifiedRegistryCanonicalWireBytes<OpeningDirectoryV1>;
 

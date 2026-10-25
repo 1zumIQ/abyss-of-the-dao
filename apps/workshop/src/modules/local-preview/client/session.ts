@@ -12,7 +12,7 @@ import type {
   LocalPreviewClosureBudgetNameV1,
 } from '@/modules/local-preview/domain';
 import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
-import { RegistrySnapshotFreshnessError } from '@/modules/registry/domain';
+import { RegistrySnapshotFreshnessError } from '@daoyuan/domain/registry/snapshot';
 import {
   WorkshopRegistrySnapshotUnavailableError,
   type WorkshopRegistrySnapshotFailureReason,

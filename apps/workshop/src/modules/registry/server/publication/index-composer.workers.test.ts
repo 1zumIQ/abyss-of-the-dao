@@ -5,7 +5,7 @@ import { expect, it, vi } from 'vitest';
 import { reportWorkshopServerFailure } from '@/platform/observability/server';
 import { registerWorkshopObservability, workshopCloudflareSentryOptions } from '@/platform/providers/cloudflare/observability';
 import { recordWorkflowSentryEvents } from '../../../../../tooling/testing/workflow-sentry-transport';
-import { identifyRegistryCanonicalJson, registryIndexWireSchemaV1, verifyRegistryIndexCanonicalBytes } from '@/modules/registry/domain';
+import { identifyRegistryCanonicalJson, registryIndexWireSchemaV1, verifyRegistryIndexCanonicalBytes } from '@daoyuan/domain/registry/snapshot';
 import { composeRegistryIndexPublicationV1 } from './index-composer';
 
 // This suite uses Node with Cloudflare stubs; the Sentry SDK and wire encoding are real.

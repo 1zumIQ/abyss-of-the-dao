@@ -1,4 +1,4 @@
-import { discordPublicAvatarUrlSchema } from '@daoyuan/auth/contracts';
+import { discordPublicAvatarUrlSchema } from '@daoyuan/schema/discord-avatar';
 import {
   parseWorkshopDymodReleaseAssetPathnameV1,
   workshopDymodReleaseAssetPathnameSchemaV1,
@@ -23,7 +23,7 @@ import {
   publisherIdSchema,
   semverRangeSchema,
 } from '@daoyuan/domain/mod-content';
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@/modules/dymod/domain/artifact-media';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   resolutionNodeIdSchemaV1,
 } from '@daoyuan/domain/resolution/contracts';

@@ -14,11 +14,15 @@ import type {
 } from '@/modules/publication/server/persistence';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
+} from '@/modules/registry/domain';
+import {
   ReleaseDocumentSchemaVersion,
+} from '@daoyuan/domain/registry/snapshot';
+import {
   releaseDocumentWireSchemaV2,
   releaseDocumentWireSchemaV1,
   type ReleaseDocumentPersistedWire,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/release-document';
 import { cardComponentIdSchemaV1 } from '@daoyuan/domain/resolution';
 import type { SubmissionContentDataV2 } from '@daoyuan/domain/submission/content';
 

@@ -9,7 +9,7 @@ import {
   type LocalPreviewInteractionProjectionV1,
   type LocalPreviewProfileViolationV1,
 } from '@/modules/local-preview/view-model';
-import { RegistryClientProfileLimitExceededError } from '@/modules/registry/domain';
+import { RegistryClientProfileLimitExceededError } from '@daoyuan/domain/registry/snapshot';
 import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
 
 import type {

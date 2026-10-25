@@ -2,19 +2,15 @@ import 'server-only';
 
 import {
   UnsupportedRegistryWireSchemaVersionError,
-} from '@/modules/registry/domain/snapshot-codec';
+  registryContentBaseUrlSchema,
+  registryOpeningDirectoryLocatorSchemaV1,
+  assertRegistrySnapshotDescriptorFreshAtV1,
+} from '@daoyuan/domain/registry/snapshot';
 import {
   verifyOpeningDirectoryCanonicalBytes,
   selectOpeningDirectoryReleases,
   type VerifiedOpeningDirectoryV1,
 } from '@/modules/registry/domain/opening-directory';
-import {
-  registryContentBaseUrlSchema,
-  registryOpeningDirectoryLocatorSchemaV1,
-} from '@/modules/registry/domain/snapshot-common';
-import {
-  assertRegistrySnapshotDescriptorFreshAtV1,
-} from '@/modules/registry/domain/snapshot-descriptor';
 import type {
   MaterializedRegistryReader,
   MaterializedRegistrySnapshot,

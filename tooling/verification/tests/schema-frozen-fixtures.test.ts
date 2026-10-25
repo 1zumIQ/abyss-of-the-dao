@@ -131,6 +131,8 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/content/src/agent-knowledge/contracts.ts': 'agent knowledge search/read/error v1',
   'packages/content/src/character/registry/registry.ts': 'applause registry flat v1 + v2',
   'packages/content/src/embed/protocol/embed-messages.ts': 'embed message flat v1 + v2',
+  'packages/domain/src/registry/artifact-download-capability.ts':
+    'download capability v1',
   'packages/domain/src/tavern/contracts.ts':
     'Tavern raw snapshot v1 and envelope v2/v3/v4, host message v1 failure diagnostic',
   'packages/content/src/terms/index/term-index-codec.ts': 'term index flat v1/v2 + envelope v3',
@@ -168,8 +170,6 @@ const FIXTURE_FILES: Record<string, string> = {
   'apps/workshop/src/modules/publication/domain/shared.ts': 'publication failure v1',
   'apps/workshop/src/platform/workflow-dispatch/contract.ts': 'workflow dispatch failure v1',
   'apps/workshop/src/modules/registry/client/lkg-cache.ts': 'LKG pointer v1',
-  'apps/workshop/src/modules/registry/domain/artifact-download-capability.ts':
-    'download capability v1',
   'apps/workshop/src/modules/registry/domain/contracts.ts':
     'registry HTTP query and detail/entries v1 to v2 (zero preset count)',
   'apps/workshop/src/modules/registry/domain/cursor.ts': 'list/targets cursor v1 (bound fingerprint)',

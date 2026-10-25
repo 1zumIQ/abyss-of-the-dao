@@ -5,8 +5,10 @@ import { readWorkshopFailurePhase } from '@/platform/observability/server/failur
 
 import {
   decodeRegistryIndexWire,
-  downloadRankingSnapshotCodec,
   registrySnapshotDescriptorWireSchemaV1,
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  downloadRankingSnapshotCodec,
 } from '@/modules/registry/domain';
 
 import {

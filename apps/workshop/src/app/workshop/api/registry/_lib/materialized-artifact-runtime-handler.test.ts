@@ -4,9 +4,13 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   artifactDownloadCapabilityResponseCodec,
+} from '@daoyuan/domain/registry/artifact-download';
+import {
   decodeRegistryIndexWire,
-  registryArtifactDownloadApiPath,
   registrySnapshotDescriptorWireSchemaV1,
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  registryArtifactDownloadApiPath,
 } from '@/modules/registry/domain';
 import {
   MaterializedRegistryReadError,

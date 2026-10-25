@@ -57,7 +57,7 @@ import type {
 import type {
   RegistryIndex,
   RegistrySnapshotDescriptorWireV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 
 import type {
   LocalPreviewTavernApplyRejectionV1,

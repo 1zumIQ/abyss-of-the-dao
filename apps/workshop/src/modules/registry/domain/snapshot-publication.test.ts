@@ -13,7 +13,7 @@ import {
 import {
   registryAvailablePackageSchemaV2,
   registryWithdrawnPackageSchemaV2,
-} from './snapshot-index';
+} from '@daoyuan/domain/registry/snapshot';
 
 const sha = (character: string) => character.repeat(64);
 const publisherId = `pub_v1_${'a'.repeat(32)}`;

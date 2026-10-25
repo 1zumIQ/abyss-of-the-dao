@@ -17,12 +17,6 @@ import {
   packageSummarySchema,
   packageTitleSchema,
   sha256Schema,
-} from '@daoyuan/domain/mod-content';
-import {
-  workshopPackageTagIdSchema,
-  workshopPackageTagsSchema,
-} from '@daoyuan/domain/dymod/package-tags';
-import {
   assetPathSchemaV1,
   dlcPackageSchemaV1,
   modPackageSchemaV1,
@@ -30,6 +24,10 @@ import {
   publisherIdSchema,
   semverRangeSchema,
 } from '@daoyuan/domain/mod-content';
+import {
+  workshopPackageTagIdSchema,
+  workshopPackageTagsSchema,
+} from '@daoyuan/domain/dymod/package-tags';
 import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
   DYMOD_MAX_ARTIFACT_BYTES,
@@ -49,7 +47,7 @@ import {
   registryArtifactDownloadPathSchemaV1,
   registryReleaseReadmeRawPathSchemaV1,
 } from './routes';
-import { registryReleaseAvailabilitySchemaV1 } from './snapshot-common';
+import { registryReleaseAvailabilitySchemaV1 } from '@daoyuan/domain/registry/snapshot';
 
 export const WorkshopRegistryProtocolSchemaVersion = 1 as const;
 export const WorkshopRegistryPackageListResponseSchemaVersion = 1 as const;

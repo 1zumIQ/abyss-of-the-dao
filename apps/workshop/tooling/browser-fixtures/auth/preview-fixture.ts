@@ -11,8 +11,8 @@ import { loadWorkshopModalEntryWithDependencies } from '@/modules/registry/serve
 import { createMaterializedRegistryReader } from '@/modules/registry/server/materialized/registry-reader';
 import { loadVerifiedMaterializedReleaseDocument } from '@/modules/registry/server/materialized/release-document';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@/modules/registry/server/publication/signer';
-import { identifyRegistryIndex, registryIndexWireSchemaV3 } from '@/modules/registry/domain/snapshot-index';
-import { identifyReleaseDocument, releaseDocumentWireSchemaV2 } from '@/modules/registry/domain/release-document';
+import { identifyRegistryIndex, registryIndexWireSchemaV3 } from '@daoyuan/domain/registry/snapshot';
+import { identifyReleaseDocument, releaseDocumentWireSchemaV2 } from '@daoyuan/domain/registry/release-document';
 import { createWorkshopModalTestDocument, workshopModalTestIds } from '../../testing/workshop-modal-asset-fixture';
 
 export const previewFixtureEntry = workshopModalTestIds;

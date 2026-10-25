@@ -65,12 +65,12 @@ import {
   registryRelationMapSchemaV1,
   registryReleaseAvailabilitySchemaV1,
   registryReleaseDocumentLocatorSchemaV1,
-} from './snapshot-common';
+} from '@daoyuan/domain/registry/snapshot';
 import type {
   RegistryAvailablePackageReleaseV2,
   RegistryAvailablePackageV3,
   RegistryIndex,
-} from './snapshot-index';
+} from '@daoyuan/domain/registry/snapshot';
 
 const materializedReleaseContentCountsSchemaV1 = z.strictObject({
   worldbook: z.number().int().nonnegative().safe(),

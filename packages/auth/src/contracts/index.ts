@@ -183,13 +183,7 @@ export type AuthIdentitySnapshot = z.infer<typeof authIdentitySnapshotSchema>;
 export type DiscordPublicDisplayName = z.infer<typeof discordPublicDisplayNameSchema>;
 export type VerifiedAuthSession = z.infer<typeof verifiedAuthSessionSchema>;
 
-/** Public author avatars deliberately expose the Discord account ID in the URL. */
-export const discordPublicAvatarUrlSchema = z.string().regex(
-  /^https:\/\/cdn\.discordapp\.com\/avatars\/[0-9]{1,32}\/(?:a_)?[a-f0-9]{1,128}\.webp\?size=128$/u,
-);
-
-export function createDiscordPublicAvatarUrl(subject: string, avatarHash: string | null): string | null {
-  return avatarHash === null ? null : discordPublicAvatarUrlSchema.parse(
-    `https://cdn.discordapp.com/avatars/${subject}/${avatarHash}.webp?size=128`,
-  );
-}
+export {
+  createDiscordPublicAvatarUrl,
+  discordPublicAvatarUrlSchema,
+} from '@daoyuan/schema/discord-avatar';

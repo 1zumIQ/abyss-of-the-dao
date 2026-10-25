@@ -19,7 +19,7 @@ import {
 } from './contracts';
 import {
   decodeRegistryIndexWire,
-} from './snapshot-index';
+} from '@daoyuan/domain/registry/snapshot';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const featuredPackageId = 'dlc:daoyuan.featured';

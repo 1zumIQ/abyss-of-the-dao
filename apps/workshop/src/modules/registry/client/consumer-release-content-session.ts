@@ -3,12 +3,14 @@ import { reportWorkshopClientFailure } from '@/platform/observability/browser-re
 
 import {
   MAX_PUBLIC_RELEASE_ASSET_ITEMS,
+} from '@/modules/registry/domain';
+import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   RELEASE_DOCUMENT_MAX_ENTRIES,
   RegistryClientProfileLimitExceededError,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
   type RegistryAvailablePackageV3,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 import {
   releaseDocumentMatchesEntryQuery,
   consumerReleaseEntryIdSchemaV1,

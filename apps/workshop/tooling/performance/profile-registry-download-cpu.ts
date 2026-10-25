@@ -8,16 +8,18 @@ import { z } from 'zod';
 import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
   createRegistrySnapshotProtectedSignatureBytesV1,
+  registrySnapshotDescriptorWireSchemaV1,
+  verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   decodeRegistryIndexWire,
-  decodeRegistrySnapshotDescriptorCanonicalBytesV1,
-  downloadRankingSnapshotCodec,
-  encodeRegistryCanonicalJson,
   identifyRegistryIndex,
+  decodeRegistrySnapshotDescriptorCanonicalBytesV1,
+  verifyRegistryIndexBytesAgainstDescriptorV1,
+  encodeRegistryCanonicalJson,
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  downloadRankingSnapshotCodec,
   identifyOpeningDirectory,
   openingDirectoryLocator,
-  registrySnapshotDescriptorWireSchemaV1,
-  verifyRegistryIndexBytesAgainstDescriptorV1,
-  verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   type DownloadRankingSnapshotDataV1,
 } from '@/modules/registry/domain';
 import { createArtifactDownloadService } from '@/modules/registry/server/artifact-download-service';

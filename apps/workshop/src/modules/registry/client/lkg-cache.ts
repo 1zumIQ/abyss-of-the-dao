@@ -9,7 +9,7 @@ import {
   registrySha256Schema,
   registryTrustDomainSchema,
   type RegistryTrustDomain,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 
 import { readRegistryResponseBytesWithinLimit } from './bounded-response';
 

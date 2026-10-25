@@ -13,9 +13,11 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV1,
-  registrySnapshotPublicationSourceCodec,
   verifyRegistryIndexCanonicalBytes,
   type VerifiedRegistryIndex,
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  registrySnapshotPublicationSourceCodec,
 } from '@/modules/registry/domain';
 
 import { composeRegistryBootstrapBaseV1 } from './index-composer';
