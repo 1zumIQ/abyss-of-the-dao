@@ -157,7 +157,7 @@ export function FilterPanel(props: FilterPanelProps) {
     <>
       <section
         id="gallery-filter-panel"
-        className={cn('c-filter-panel', 'c-grid-reflow-sidebar', 'c-app-entrance__sidebar', 'c-app-entrance__cascade', isPinned && 'is-pinned', isCollapsed && 'is-collapsed')}
+        className={cn('c-filter-panel', 'c-grid-reflow-sidebar', 'c-app-entrance__sidebar', isPinned && 'is-pinned', isCollapsed && 'is-collapsed')}
         aria-label={t('characterFilters')}
       >
         <div className="c-filter-panel__toolbar">
@@ -352,7 +352,7 @@ export function GalleryFilterSheetFooter({
 const FilterGroups = memo(function FilterGroups(props: GalleryFilterControlsProps & { idPrefix: string }) {
   const t = useTranslations(messages);
   return (
-    <div className="c-filter-panel__groups c-app-entrance__cascade">
+    <div className="c-filter-panel__groups">
       <CheckboxGroup title={t('gender')} values={FILTER_GENDERS} allValues={GENDERS} selected={props.genders} onChange={props.onGendersChange} idPrefix={`${props.idPrefix}-gender`} />
       <CheckboxGroup title={t('world')} values={FILTER_WORLDS} allValues={WORLDS} selected={props.worlds} onChange={props.onWorldsChange} idPrefix={`${props.idPrefix}-world`} />
       <WorldGroupedCheckboxGroup title={t('realm')} groups={REALM_GROUPS} values={FILTER_REALM_TIERS} allValues={REALM_TIERS} className="c-filter-group--realm" selected={props.realms} onChange={props.onRealmsChange} worlds={props.worlds} idPrefix={`${props.idPrefix}-realm`} />

@@ -60,6 +60,11 @@
   visibility: hidden;
 }
 
+/* Keep hidden placeholders measurable without running their shimmer behind the overlay. */
+:root[data-app-entrance="pending"] .c-skeleton::after {
+  animation: none;
+}
+
 :root[data-app-entrance] .c-app-preloader {
   --app-preloader-shade: color-mix(in oklab, var(--bg) 35%, black);
   --app-preloader-gold-light: color-mix(in oklab, var(--gold-bright) 55%, white);
