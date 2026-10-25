@@ -230,7 +230,7 @@ describe('compiler, native and residual lint ownership', () => {
       const invalid = lint(directory);
       expect(invalid.status, invalid.output).toBe(1);
       expect(invalid.output).toContain('vue/valid-v-if');
-    }, 'apps/scripts/src/modules/character-creator');
+    }, 'packages/character-creator/src');
   }, lintChildTimeout);
 
   it('delegates TS unused bindings and JSX correctness to the compiler', () => {

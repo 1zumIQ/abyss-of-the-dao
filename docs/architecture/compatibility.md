@@ -68,7 +68,7 @@ Runtime pins and exact historical-reader ranges remain with their owners:
 [dependency-graph]: ../../apps/workshop/src/modules/local-preview/ui/components/dependency-graph/DependencyGraph.tsx
 [consumer-preview]: ../../apps/workshop/src/modules/registry/ui/client/WorkshopConsumerPreview.tsx
 [authoring-api]: ../../apps/workshop/src/modules/authoring/ui/api
-[term-runtime]: ../../apps/scripts/src/modules/catalog/terms/widget/entrypoint/runtime.ts
+[term-runtime]: ../../packages/terms-widget/src/entrypoint/runtime.ts
 [directory-styles]: ../../apps/workshop/src/modules/registry/ui/directory.css
 [ui-styles]: ../../packages/ui/src/styles
 [auth-adapters]: ../../packages/auth/src/browser/default-adapters.ts
@@ -79,13 +79,13 @@ Runtime pins and exact historical-reader ranges remain with their owners:
 [modal-styles]: ../../packages/content/src/modal/styles.css
 [portrait-styles]: ../../packages/content/src/modal/portrait-controls/styles.css
 [scroll-progress]: ../../packages/ui/src/components/page-scroll-progress.tsx
-[highlight-painter]: ../../apps/scripts/src/modules/catalog/terms/widget/highlighting/streaming-painter.ts
+[highlight-painter]: ../../packages/terms-widget/src/highlighting/streaming-painter.ts
 [tailwind-compat]: https://tailwindcss.com/docs/compatibility#browser-support
 [tavern-spec]: ./workshop-tavern-integration-v2.md
 [creator-release]: ../operations/character-creator-release.md
 [auth-spec]: ./discord-auth-spec.md
 [dpop-spec]: ./auth-dpop-v2.md
-[external-auth-host]: ../../apps/scripts/src/platform/embedded/external-auth-host.ts
+[external-auth-host]: ../../packages/auth/src/external-auth-host/index.ts
 [local-preview]: ./workshop-local-configuration-preview.md
 [webmcp]: ../../packages/webmcp/src/index.ts
 [locale-browser]: ../../packages/i18n/src/browser.ts

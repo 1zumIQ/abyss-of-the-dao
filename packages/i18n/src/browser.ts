@@ -13,6 +13,16 @@ function getBrowserLocale(): Locale {
   return DEFAULT_LOCALE;
 }
 
+/**
+ * The language of an embedding host page, such as a Tavern document, falling
+ * back to this page's own preference when the host declares none we support.
+ */
+export function getHostLocale(
+  hostDocument: Document | undefined = typeof document === 'undefined' ? undefined : document,
+): Locale {
+  return parseLocale(hostDocument?.documentElement.lang.toLowerCase().split('-')[0]) ?? getClientLocale();
+}
+
 /** Request-rendered pages reuse their server choice instead of detecting it again. */
 export function getClientLocale(initialLocale?: Locale): Locale {
   if (typeof window === 'undefined') return initialLocale ?? DEFAULT_LOCALE;

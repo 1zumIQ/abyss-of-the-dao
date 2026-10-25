@@ -30,11 +30,6 @@ const config: KnipConfig = {
     'apps/scripts': {
       entry: [
         'src/entrypoints/*.ts',
-        'src/modules/catalog/terms/widget/entrypoint/{loader,preview-loader}.ts',
-        'src/modules/character-creator/main.ts',
-        // Its own bundle, imported at runtime as an external module.
-        'src/modules/workshop/tavern/runtime/daoyuan-workshop-sentry.ts',
-        'src/modules/workshop/tavern/entrypoint/__fixtures__/*.ts',
         'tooling/zod-global-shim.ts',
         'e2e/**/*.{config,spec}.ts',
         'e2e/character-creator/{seed,serve}-fixture.ts',
@@ -83,6 +78,10 @@ const config: KnipConfig = {
       ],
     },
     'packages/*': {},
+    'packages/tavern-runtime': {
+      // Scripts' native-install browser spec bundles this fixture with esbuild.
+      entry: ['src/entrypoint/__fixtures__/*.ts'],
+    },
     'packages/data': {
       // Image maintenance tooling runs `pnpm exec wrangler` as a subprocess.
       ignoreDependencies: ['wrangler'],

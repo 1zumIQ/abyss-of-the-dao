@@ -1,8 +1,12 @@
 import {
   findAccessibleParentWindow,
+} from '@daoyuan/ui/embed/parent-window';
+import {
   injectWindowModule,
+} from '@daoyuan/ui/embed/window-module';
+import {
   normalizeHttpOrigin,
-} from '@/platform/embedded';
+} from '@daoyuan/auth/external-auth-host';
 import {
   configureDaoyuanApplauseVersionPolicy,
   findApplauseScriptAppOrigin,

@@ -1,10 +1,10 @@
-import { scriptText } from '@/platform/embed/locale';
+import { applauseWidgetText } from '../messages';
 import {
   type ApplauseEmbedAnchor,
   type ApplauseEmbedMessage,
 } from '@daoyuan/content/applause/protocol';
-import { createEmbedRandomId } from '@/platform/embed';
-import { normalizeHttpOrigin } from '@/platform/embedded';
+import { createEmbedRandomId } from '@daoyuan/ui/embed/random-id';
+import { normalizeHttpOrigin } from '@daoyuan/auth/external-auth-host';
 import {
   DEFAULT_APPLAUSE_APP_ORIGIN,
   getApplauseSurfaceRuntime,
@@ -135,7 +135,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
         }
       </style>
       <button class="c-daoyuan-applause__surface" part="surface" type="button">
-        <span class="c-daoyuan-applause__visual" part="visual"><slot>${scriptText("Applaud")}</slot></span>
+        <span class="c-daoyuan-applause__visual" part="visual"><slot>${applauseWidgetText("Applaud")}</slot></span>
       </button>`;
       const button = shadow.querySelector<HTMLButtonElement>('button');
       if (!button) throw new Error('Failed to create applause button.');
@@ -266,7 +266,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
       this.removeAttribute('data-busy');
       this.removeAttribute('data-disabled');
       this.button.disabled = this.hasAttribute('disabled');
-      this.button.setAttribute('aria-label', this.getAttribute('aria-label')?.trim() || scriptText("Applaud"));
+      this.button.setAttribute('aria-label', this.getAttribute('aria-label')?.trim() || applauseWidgetText("Applaud"));
       this.dataset.surface = 'closed';
       this.dataset.holdState = 'idle';
 
@@ -296,7 +296,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
       }
       this.config = {
         characterId: Number(characterId),
-        label: this.getAttribute('aria-label')?.trim() || scriptText("Applaud"),
+        label: this.getAttribute('aria-label')?.trim() || applauseWidgetText("Applaud"),
         version,
       };
       this.clearError();
@@ -336,7 +336,7 @@ export function registerDaoyuanApplauseElement(surfaceWindow: Window = window): 
     private eventConfig(): ApplauseElementConfig {
       return this.config ?? {
         characterId: Number(this.getAttribute('character-id')) || 0,
-        label: this.getAttribute('aria-label')?.trim() || scriptText("Applaud"),
+        label: this.getAttribute('aria-label')?.trim() || applauseWidgetText("Applaud"),
         version: versionPolicy.normalizeVersion(this.getAttribute('version') ?? '')
           ?? versionPolicy.defaultVersion,
       };

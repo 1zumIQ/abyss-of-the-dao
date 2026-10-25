@@ -22,13 +22,14 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | --- | --- |
 | `apps/wiki` | Character/lore Wiki, search, Markdown delivery and shared authentication |
 | `apps/workshop` | Content authoring, publication, package browsing and local configuration preview at `/workshop/**` |
-| `apps/scripts` | Tavern integration, Widgets, character creator and explicit CDN release tooling |
+| `apps/scripts` | Configured Widget entrypoints, the Applause Widget, artifact assembly and explicit CDN release tooling |
 | `apps/check-ip` | Independent IP/country badge service; no Multi-Zone rewrite |
 | `packages/content` | Game versions, characters, lore, terms, applause identity and Wiki-facing presentation contracts |
 | `packages/domain` | Mod/DLC, CardManifest, Registry, Tavern and opening-preset models, protocols and foundational operations |
 | `packages/rules` | Shared judgments, checked Tavern projection, transport verification, card-manifest integrity and opening policies |
 | `packages/data` | Game inputs, base-card source exports, content generators, committed generated data and server loaders |
 | `packages/card-data` | CardManifest data, character pools and opening data derived from the base-card exports |
+| `packages/tavern-runtime`, `packages/terms-widget`, `packages/character-creator` | Tavern host runtime, Term Widget and Vue character creator; Scripts binds and delivers them |
 | `packages/ui`, `packages/config` | Shared design tokens, UI primitives and engineering configuration; see the [design system](./docs/architecture/design-system.md) |
 | `packages/i18n` | Shared English/Chinese locale and message primitives |
 | `tooling/*` | Non-deployed verification, local development and operator tools |
