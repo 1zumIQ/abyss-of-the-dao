@@ -345,7 +345,7 @@ describe('caught HTTP diagnostics', () => {
       const events = outgoingEvents();
       expect(events).toHaveLength(2);
       for (const event of events) {
-        expect(event.fingerprint).toEqual(['{{ default }}', 'workshop', 'observability', 'request_data']);
+        expect(event.fingerprint).toEqual(['{{ default }}', 'workshop', 'browser', 'observability', 'request_data']);
       }
       expect(events[0]?.exception?.values).toContainEqual(expect.objectContaining({ type: 'TypeError', stacktrace: expect.any(Object) }));
       expect(events[1]?.exception?.values).toContainEqual(expect.objectContaining({ type: 'SyntaxError', stacktrace: expect.any(Object) }));
@@ -382,7 +382,7 @@ describe('caught HTTP diagnostics', () => {
       expect(outgoingEvents()[0]).toMatchObject({
         tags: { 'workshop.failure_id': serverFailure.failureId, 'daoyuan.runtime': 'browser' },
         contexts: { workshop: { runtime: 'browser', failureId: serverFailure.failureId } },
-        fingerprint: ['{{ default }}', 'workshop', 'observability', 'request_data'],
+        fingerprint: ['{{ default }}', 'workshop', 'browser', 'observability', 'request_data'],
       });
     } finally {
       vi.unstubAllGlobals();
@@ -410,7 +410,7 @@ describe('caught HTTP diagnostics', () => {
     fixture.reportWorkshopClientFailure(error, { subsystem: 'session', operation: 'render_failure' });
     await getClient()!.flush(1_000);
     expect(outgoingEvents()).toHaveLength(1);
-    expect(outgoingEvents()[0]?.fingerprint).toEqual(['{{ default }}', 'workshop', 'observability', 'request_data']);
+    expect(outgoingEvents()[0]?.fingerprint).toEqual(['{{ default }}', 'workshop', 'browser', 'observability', 'request_data']);
     expect(outgoingEvents()[0]?.exception?.values).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: 'TypeError', value: cause.message, stacktrace: expect.any(Object) }),
       expect.objectContaining({ type: 'WorkshopDataError' }),

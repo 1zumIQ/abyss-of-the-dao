@@ -135,7 +135,7 @@ function createFixture(options: Readonly<{
   cacheGetError?: Error;
   cacheSetError?: Error;
   deferCounts?: boolean;
-  nowMs?: number;
+  now?: () => number;
 }> = {}) {
   const snapshot = registrySnapshot();
   let resolveCounts: (() => void) | undefined;
@@ -179,7 +179,7 @@ function createFixture(options: Readonly<{
         backgroundTasks.push(task);
       },
     },
-    now: () => options.nowMs ?? authorityNow,
+    now: options.now ?? (() => authorityNow),
   });
   return {
     backgroundTasks,
@@ -319,14 +319,19 @@ describe('download ranking service', () => {
     ['at the four-second safety headroom', 11_000, true, 0],
     ['at the complete authority budget', 15_000, true, 0],
     ['future authority timestamp', -1, true, 11],
-  ] as const)('%s retains the authority freshness gate', async (_name, ageMs, misses, ttl) => {
+  ] as const)('%s evaluates freshness after the cache lookup', async (_name, ageMs, misses, ttl) => {
     const cached = downloadRankingSnapshotCodec.encode({
       asOf: new Date(authorityNow).toISOString(),
       registryIdentity: registrySnapshot().descriptor.indexSha256,
       rankedItems: [{ packageId: betaPackageId, downloadCount: 3 }],
       visiblePackageCounts: { [betaPackageId]: 3 },
     });
-    const fixture = createFixture({ cacheValue: cached, nowMs: authorityNow + ageMs });
+    let nowMs = authorityNow + ageMs - 1_000;
+    const fixture = createFixture({ now: () => nowMs });
+    fixture.cache.get.mockImplementationOnce(async () => {
+      nowMs += 1_000;
+      return cached;
+    });
     const page = await fixture.service.readPage({ pageNumber: 1, pageSize: 1 });
     expect(fixture.counts.readSnapshot).toHaveBeenCalledTimes(misses ? 1 : 0);
     expect(page.cache.sharedMaxAgeSeconds).toBe(ttl);

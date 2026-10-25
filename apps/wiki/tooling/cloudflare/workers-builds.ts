@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,10 +9,13 @@ import { formatCliFailure } from '@daoyuan/cli/failure';
 import {
   parseCloudflareDeployedVersion,
   prepareSentrySourceMaps,
+  readSentryBuildMetadata,
+  readSentrySourceRevision,
   readSentryUploadConfiguration,
   recordSentryRelease,
   SENTRY_SOURCE_MAPS_ENV,
   uploadSentrySourceMaps,
+  writeSentryBuildMetadata,
 } from '@daoyuan/cli/sentry';
 import { readEnabledSentryDsn } from '@daoyuan/monitoring/sentry';
 import { parse as parseJsonc } from 'jsonc-parser';
@@ -195,6 +197,7 @@ async function prepare(
 ): Promise<void> {
   const target = input.DAOYUAN_ENVIRONMENT;
   const sentryEnabled = wikiSentrySourceMapsEnabled(input);
+  const sourceRevision = sentryEnabled ? readSentrySourceRevision(monorepoRoot) : null;
   if (sentryEnabled) {
     await readSentryUploadConfiguration(monorepoRoot, target);
     await rm(sentryArtifactDirectory, { recursive: true, force: true });
@@ -220,6 +223,7 @@ async function prepare(
       { retainSourceMaps: true },
     );
   }
+  if (sentryEnabled) await writeSentryBuildMetadata(projectRoot, sourceRevision, wikiBrowserSentryEnabled(input));
 }
 
 export function wikiWorkersBuildCheckArguments(): readonly string[] {
@@ -278,32 +282,22 @@ export async function recordDeployedWikiRelease(
   }
 }
 
-function fetchFullHistory(): void {
-  // `sentry-cli releases set-commits --auto` needs the history a shallow clone omits.
-  const shallow = execFileSync('git', ['rev-parse', '--is-shallow-repository'], {
-    cwd: monorepoRoot,
-    encoding: 'utf8',
-  }).trim();
-  if (shallow === 'true') execFileSync('git', ['fetch', '--unshallow'], { cwd: monorepoRoot, stdio: 'inherit' });
-}
-
 type SentryConfiguration = Awaited<ReturnType<typeof readSentryUploadConfiguration>>;
 
 /** The external operations of one publication, in the order publication uses them. */
 type WikiPublicationSteps = Readonly<{
   readSentryConfiguration(): Promise<SentryConfiguration>;
   uploadSourceMaps(configuration: SentryConfiguration): Promise<void>;
-  fetchFullHistory(): void;
+  readBuildMetadata(): ReturnType<typeof readSentryBuildMetadata>;
   runWrangler(outputPath: string | undefined): Promise<void>;
   readWranglerOutput(path: string): Promise<string>;
-  recordRelease(configuration: SentryConfiguration, version: string): Promise<void>;
+  recordRelease(configuration: SentryConfiguration, version: string, commit: string | null): Promise<void>;
   removeWranglerOutput(path: string): Promise<void>;
 }>;
 
 /**
- * Uploads enabled source maps before Wrangler publishes. Only a deploy with the
- * server reporter enabled registers the deployed version afterwards; a version
- * upload never records a deployment.
+ * Uploads enabled source maps before Wrangler publishes, then registers each
+ * enabled producer's actual release. A version upload never records a deployment.
  */
 export async function publishWikiWorkersBuild(
   action: 'deploy' | 'upload',
@@ -311,23 +305,36 @@ export async function publishWikiWorkersBuild(
   steps: WikiPublicationSteps,
   outputFile: Readonly<{ path: string; temporary: boolean }> = wikiWranglerOutputFile(process.env),
 ): Promise<void> {
-  const sentryConfiguration = wikiSentrySourceMapsEnabled(input) ? await steps.readSentryConfiguration() : null;
-  if (sentryConfiguration) await steps.uploadSourceMaps(sentryConfiguration);
-  // Server events use the Worker version as their release.
-  const releaseConfiguration = action === 'deploy' && wikiServerSentryEnabled(input) ? sentryConfiguration : null;
-  if (!releaseConfiguration) {
+  if (!wikiSentrySourceMapsEnabled(input)) {
     await steps.runWrangler(undefined);
     return;
   }
-  steps.fetchFullHistory();
+  const sentryConfiguration = await steps.readSentryConfiguration();
+  const build = await steps.readBuildMetadata();
+  await steps.uploadSourceMaps(sentryConfiguration);
+  if (action === 'upload') {
+    await steps.runWrangler(undefined);
+    return;
+  }
+  const serverEnabled = wikiServerSentryEnabled(input);
   try {
-    await steps.runWrangler(outputFile.path);
-    await recordDeployedWikiRelease(
-      () => steps.readWranglerOutput(outputFile.path),
-      (version) => steps.recordRelease(releaseConfiguration, version),
-    );
+    await steps.runWrangler(serverEnabled ? outputFile.path : undefined);
+    if (serverEnabled) {
+      await recordDeployedWikiRelease(
+        () => steps.readWranglerOutput(outputFile.path),
+        (version) => steps.recordRelease(sentryConfiguration, version, build.commit),
+      );
+    }
+    if (build.browserEnabled) {
+      try {
+        await steps.recordRelease(sentryConfiguration, build.browserRelease, build.commit);
+      } catch (cause) {
+        throw new Error(`Wiki Worker was deployed, but browser release ${build.browserRelease} tracking failed; `
+          + 'reconcile that release with sentry:release:reconcile', { cause });
+      }
+    }
   } finally {
-    if (outputFile.temporary) await steps.removeWranglerOutput(outputFile.path);
+    if (serverEnabled && outputFile.temporary) await steps.removeWranglerOutput(outputFile.path);
   }
 }
 
@@ -340,7 +347,7 @@ async function publish(
   await publishWikiWorkersBuild(action, input, {
     readSentryConfiguration: () => readSentryUploadConfiguration(monorepoRoot, target),
     uploadSourceMaps: (configuration) => uploadSentrySourceMaps(sentryArtifactDirectory, configuration),
-    fetchFullHistory,
+    readBuildMetadata: () => readSentryBuildMetadata(projectRoot),
     runWrangler: (outputPath) => runCommand(
       resolve(projectRoot, 'node_modules/.bin/wrangler'),
       wikiWorkersDeployArguments(action),
@@ -356,7 +363,7 @@ async function publish(
       },
     ),
     readWranglerOutput: (path) => readFile(path, 'utf8'),
-    recordRelease: (configuration, version) => recordSentryRelease(configuration, version, target),
+    recordRelease: (configuration, version, commit) => recordSentryRelease(configuration, version, target, { commit }),
     removeWranglerOutput: (path) => rm(path, { force: true }),
   });
 }
