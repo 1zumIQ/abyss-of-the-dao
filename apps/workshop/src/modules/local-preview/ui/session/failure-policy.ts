@@ -522,6 +522,8 @@ export function classifyWorkshopPreviewFailure(
       Object.freeze({
         ...presentation,
         reason,
+        // An unexpected Worker failure keeps the ID of the Worker's own record.
+        ...(error.failureId === null ? {} : { failureId: error.failureId }),
         ...(error.subject === null
           ? {}
           : { packageId: error.subject.packageId, entryId: error.subject.entryId }),

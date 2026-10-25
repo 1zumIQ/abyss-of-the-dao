@@ -155,8 +155,8 @@ describe('ReviewDiffCompact', () => {
     expect(text.getByText('README.md')).toBeInTheDocument();
     expect(text.getByText('+2')).toBeInTheDocument();
     expect(text.getByText('−1')).toBeInTheDocument();
-    fireEvent.click(text.getByRole('button', { name: 'View help for Text diff' }));
-    expect(await screen.findByRole('dialog', { name: 'Help for Text diff' })).toBeInTheDocument();
+    fireEvent.focus(text.getByRole('button', { name: 'View help for Text diff' }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/file sizes/);
   });
 
   it('shows the empty state when a release has no changes at all', () => {

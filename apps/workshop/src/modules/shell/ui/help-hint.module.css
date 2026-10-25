@@ -18,7 +18,7 @@
 }
 
 .trigger:hover,
-.trigger[data-state="open"] {
+.trigger:is([data-state="delayed-open"], [data-state="instant-open"]) {
   border-color: var(--line-strong);
   color: var(--gold-bright);
   background: var(--gold-softer);
@@ -56,13 +56,13 @@
 }
 
 .trigger[data-size="compact"]:hover,
-.trigger[data-size="compact"][data-state="open"] {
+.trigger[data-size="compact"]:is([data-state="delayed-open"], [data-state="instant-open"]) {
   border-color: transparent;
   background: transparent;
 }
 
 .trigger[data-size="compact"]:hover > span,
-.trigger[data-size="compact"][data-state="open"] > span {
+.trigger[data-size="compact"]:is([data-state="delayed-open"], [data-state="instant-open"]) > span {
   border-color: var(--line-strong);
   color: var(--gold-bright);
   background: var(--gold-softer);
@@ -70,16 +70,30 @@
 
 .content {
   display: grid;
-  max-block-size: min(60dvh, 24rem, var(--radix-popover-content-available-height, 100dvh));
+  max-inline-size: min(20rem, calc(100vw - 2rem));
+  max-block-size: min(60dvh, 24rem, var(--radix-tooltip-content-available-height, 100dvh));
   overflow-y: auto;
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
   gap: var(--space-1);
   color: var(--text-muted);
-  font-size: var(--text-xs);
   line-height: 1.6;
+  text-align: start;
 }
 
 .content :where(p) {
   margin: 0;
+}
+
+@media (max-width: 40rem) {
+  .trigger {
+    position: relative;
+  }
+
+  .trigger::before,
+  .trigger[data-size="compact"]::before {
+    position: absolute;
+    inset: min(0rem, calc((100% - var(--touch-target-min-size)) / 2));
+    content: "";
+  }
 }

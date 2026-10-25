@@ -2,13 +2,13 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/shell/ui/messages';
 
-
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@daoyuan/ui/popover';
-import type { ReactNode } from 'react';
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@daoyuan/ui/tooltip';
+import { useRef, useState, type ReactNode } from 'react';
 
 import styles from './help-hint.module.css';
 
@@ -20,30 +20,44 @@ export interface HelpHintProps {
   size?: 'default' | 'compact';
 }
 
-/** Keep supporting information in an on-demand overlay with touch and keyboard support. */
+/** Present supporting information on hover, focus, or touch. */
 export function HelpHint({
   children,
   label,
   size = 'default',
 }: HelpHintProps) {
   const translateCopy = useTranslations(messages);
+  const [open, setOpen] = useState(false);
+  const touchOpenRef = useRef<boolean | null>(null);
+
   return (
-    <Popover>
-      <PopoverTrigger
-        aria-label={translateCopy("workshophelphint.viewHelpFor", { value1: String(label) })}
-        className={styles.trigger}
-        data-size={size}
-        type="button"
-      >
-        <span aria-hidden="true">?</span>
-      </PopoverTrigger>
-      <PopoverContent
-        aria-label={translateCopy("workshophelphint.helpFor", { value1: String(label) })}
-        className={styles.content}
-        sideOffset={8}
-      >
-        {children}
-      </PopoverContent>
-    </Popover>
+    <TooltipProvider delayDuration={250}>
+      <Tooltip open={open} onOpenChange={setOpen}>
+        <TooltipTrigger
+          aria-label={translateCopy("workshophelphint.viewHelpFor", { value1: String(label) })}
+          className={styles.trigger}
+          data-size={size}
+          type="button"
+          onPointerDown={(event) => {
+            touchOpenRef.current = event.pointerType === 'touch' ? !open : null;
+          }}
+          onPointerCancel={() => {
+            touchOpenRef.current = null;
+          }}
+          onClick={(event) => {
+            const touchOpen = touchOpenRef.current;
+            touchOpenRef.current = null;
+            if (touchOpen === null) return;
+            event.preventDefault();
+            setOpen(touchOpen);
+          }}
+        >
+          <span aria-hidden="true">?</span>
+        </TooltipTrigger>
+        <TooltipContent className={styles.content} side="bottom" sideOffset={8}>
+          {children}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }

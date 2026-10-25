@@ -17,6 +17,7 @@ import type {
   WorkshopLocalPreviewDetailRequest,
   WorkshopLocalPreviewDetailResponse,
 } from './detail-protocol';
+import { projectWorkshopWorkerException } from './worker-exception';
 
 /** The closure error speaks the registry protocol's budget names. */
 const closureBudgetNameByRegistryName = Object.freeze({
@@ -72,13 +73,15 @@ export function respondToLocalPreviewDetailRequest(
   const fail = (
     code: WorkshopLocalPreviewDetailErrorCodeV1,
     exception?: unknown,
+    failureId?: string | null,
   ): WorkshopLocalPreviewDetailResponse => ({
     channel: 'local-preview-detail',
     requestId: request.requestId,
     sessionRevision: request.sessionRevision,
     status: 'error',
     code,
-    ...(exception instanceof Error ? { exception } : {}),
+    ...(failureId ? { failureId } : {}),
+    ...(exception instanceof Error ? { exception: projectWorkshopWorkerException(exception) } : {}),
   });
   if (request.sessionRevision !== state.latestRevision) {
     return {
@@ -127,15 +130,12 @@ export function respondToLocalPreviewDetailRequest(
     };
   } catch (error) {
     const profileViolation = profileViolationForError(error);
-    if (profileViolation === null) {
-      reportCaughtWorkshopBrowserFailure(error, {
-        subsystem: 'local-preview',
-        operation: 'worker detail projection',
-      });
-    }
-    return fail(
-      profileViolation === null ? 'INTERNAL' : 'CLIENT_PROFILE_LIMIT_EXCEEDED',
-      error,
-    );
+    if (profileViolation !== null) return fail('CLIENT_PROFILE_LIMIT_EXCEEDED', error);
+    // The page reports this failure under the Worker record's ID.
+    const failureId = reportCaughtWorkshopBrowserFailure(error, {
+      subsystem: 'local-preview',
+      operation: 'worker detail projection',
+    });
+    return fail('INTERNAL', error, failureId);
   }
 }
