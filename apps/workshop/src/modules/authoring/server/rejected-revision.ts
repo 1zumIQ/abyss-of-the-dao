@@ -4,8 +4,10 @@ import { createHash } from 'node:crypto';
 
 import {
   projectSubmissionContentDataToAuthoringDraft,
-  requireWorkshopAuthoringDraftSectionSizes,
 } from '@/modules/authoring/domain';
+import {
+  requireWorkshopAuthoringDraftSectionSizes,
+} from '@daoyuan/editor/domain/section-size';
 import { encodeAuthoringDraftForStorage } from '@/modules/content/server';
 import {
   hasWorkshopPackageMutationCapability,

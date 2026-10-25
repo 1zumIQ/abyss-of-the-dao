@@ -2,7 +2,6 @@ import 'server-only';
 
 import {
   createdNextVersionDraftSchemaV1,
-  workshopDraftIdSchema,
   workshopPackageRecordIdSchema,
   workshopWorkItemIdSchema,
   type CreateNextVersionDraftCommandV1,
@@ -10,6 +9,9 @@ import {
   type DeleteUnpublishedPackageCommandV1,
   type DeletedUnpublishedPackage,
 } from '@/modules/authoring/domain/contracts';
+import {
+  workshopDraftIdSchema,
+} from '@daoyuan/editor/domain/contracts';
 import {
   requireWorkshopCapability,
   type WorkshopActor,

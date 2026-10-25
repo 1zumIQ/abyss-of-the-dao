@@ -1,6 +1,10 @@
 import {
   createBlankAuthoringDraft,
+} from '@daoyuan/editor/domain/blank-draft';
+import {
   createDraftEntry,
+} from '@daoyuan/editor/domain/entry-mutations';
+import {
   type WorkshopAuthoringEditorReadModelV1,
   type WorkshopAuthoringEntryListV1,
   type WorkshopAuthoringEntryReadModelV1,

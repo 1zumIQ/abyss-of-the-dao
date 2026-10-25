@@ -126,6 +126,7 @@
     "@daoyuan/content": "workspace:*",
     "@daoyuan/data": "workspace:*",
     "@daoyuan/domain": "workspace:*",
+    "@daoyuan/editor": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
     "@daoyuan/notifications": "workspace:*",

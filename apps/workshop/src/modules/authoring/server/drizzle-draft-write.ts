@@ -4,8 +4,8 @@ import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
 import type {
   SavedAuthoringDraft,
   WorkshopAuthoringCheck,
-} from '@/modules/authoring/domain/contracts';
-import { requireWorkshopAuthoringChangedSliceSizes } from '@/modules/authoring/domain/section-size';
+} from '@daoyuan/editor/domain/contracts';
+import { requireWorkshopAuthoringChangedSliceSizes } from '@daoyuan/editor/domain/section-size';
 import {
   assetIdSchema,
   entryIdSchema,

@@ -4,6 +4,8 @@ import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
   workshopDraftIdSchema,
+} from '@daoyuan/editor/domain/contracts';
+import {
   workshopDraftResolutionPreviewSchemaV1,
   workshopDraftResolutionPreviewVersionSchemaV1,
   type WorkshopDraftResolutionPreviewV1,

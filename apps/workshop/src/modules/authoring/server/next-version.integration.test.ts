@@ -4,8 +4,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
+} from '@daoyuan/editor/domain/section-size';
+import {
   WorkshopAuthoringError,
-} from '@/modules/authoring/domain';
+} from '@daoyuan/editor/domain/contracts';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import {

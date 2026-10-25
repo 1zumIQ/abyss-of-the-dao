@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { WorkshopCleanupAdministrationError } from '@/modules/administration/domain';
 import { WorkshopImageError } from '@daoyuan/domain/assets';
-import { WorkshopAuthoringError } from '@/modules/authoring/domain';
+import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import {
   WorkshopIdentityError,
   WorkshopPublisherAdministrationError,

@@ -1,7 +1,7 @@
 import { PGlite } from '@electric-sql/pglite';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createBlankAuthoringDraft } from '@/modules/authoring/domain';
+import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import {
   encodeAuthoringDraftSliceForStorage,
   encodeAuthoringDraftForStorage,

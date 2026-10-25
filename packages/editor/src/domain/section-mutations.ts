@@ -14,7 +14,7 @@ import {
   WorkshopAuthoringError,
   workshopDraftIdSchema,
 } from './contracts';
-import { workshopAuthoringBasicValueSchemaV1 } from './editor-read-model';
+import { workshopAuthoringBasicValueSchemaV1 } from './basic-value';
 
 const draftSectionMutationBodySchemaV1 = z.object({
   expectedRevision: z.number().int().nonnegative().safe(),

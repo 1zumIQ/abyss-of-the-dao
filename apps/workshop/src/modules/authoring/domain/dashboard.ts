@@ -8,11 +8,13 @@ import { z } from 'zod';
 
 import {
   workshopDraftAssetPreviewTargetSchemaV1,
-  workshopDraftIdSchema,
   workshopPackageRecordIdSchema,
   workshopPackageSlugSchema,
   workshopPackageTypeSchema,
 } from './contracts';
+import {
+  workshopDraftIdSchema,
+} from '@daoyuan/editor/domain/contracts';
 
 const timestampSchema = z.iso.datetime({ offset: true });
 const releaseIdSchema = z.uuidv7();

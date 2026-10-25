@@ -5,7 +5,7 @@ import {
   prePublicationCandidateResolutionAttemptSchemaV1,
 } from '@daoyuan/domain/resolution';
 
-import { workshopDraftIdSchema } from './contracts';
+import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
 
 const workshopDraftResolutionPreviewAttemptSchemaV1 =
   prePublicationCandidateResolutionAttemptSchemaV1;

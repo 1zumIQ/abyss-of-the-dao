@@ -8,8 +8,8 @@ import {
   type DeletedDraftAsset,
   type RenameDraftAssetCommandV1,
   type RenamedDraftAsset,
-} from '@/modules/authoring/domain/asset-mutations';
-import { WorkshopAuthoringError } from '@/modules/authoring/domain/contracts';
+} from '@daoyuan/editor/domain/asset-mutations';
+import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import { ResourceReferenceRewriteError } from '@daoyuan/domain/resource-references/contracts';
 import {
   rewriteDraftResourceReferences,

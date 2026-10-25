@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   workshopAuthoringBasicValueSchemaV1,
   type WorkshopAuthoringBasicValueV1,
+} from '@daoyuan/editor/domain/basic-value';
+import {
   type WorkshopAuthoringEditorReadModelV1,
 } from '@/modules/authoring/domain';
 import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';

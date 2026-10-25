@@ -2,10 +2,10 @@
 import {
   deletedDraftAssetSchemaV1,
   renamedDraftAssetSchemaV1,
-} from '@/modules/authoring/domain/asset-mutations';
+} from '@daoyuan/editor/domain/asset-mutations';
 import {
   savedAuthoringDraftSchemaV1,
-} from '@/modules/authoring/domain/contracts';
+} from '@daoyuan/editor/domain/contracts';
 import {
   workshopAuthoringAssetsReadModelSchemaV1,
   workshopAuthoringStyleListSchemaV1,

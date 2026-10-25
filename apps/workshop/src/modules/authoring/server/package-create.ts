@@ -1,8 +1,10 @@
 import 'server-only';
 
-import { createBlankAuthoringDraft } from '@/modules/authoring/domain/blank-draft';
+import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import {
   workshopDraftIdSchema,
+} from '@daoyuan/editor/domain/contracts';
+import {
   workshopPackageRecordIdSchema,
   workshopWorkItemIdSchema,
   type CreatePackageDraftCommandV1,

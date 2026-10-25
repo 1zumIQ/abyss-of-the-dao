@@ -18,7 +18,7 @@ import type {
   WorkshopAuthoringEntryReadModelV1,
   WorkshopAuthoringMode,
 } from '@/modules/authoring/domain';
-import { withDefaultCharacterNameKey, withEntryRecursionDisabled } from '@/modules/authoring/domain/entry-mutations';
+import { withDefaultCharacterNameKey, withEntryRecursionDisabled } from '@daoyuan/editor/domain/entry-mutations';
 import { WORKSHOP_IMAGE_NAME_MAX_LENGTH, type DraftEntryV1 } from '@daoyuan/domain/mod-content';
 import { ENTRY_RECURSION_ACTIVATION_FINDING_CODE } from '@daoyuan/rules/entry';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';

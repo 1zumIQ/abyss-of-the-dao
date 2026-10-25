@@ -1,0 +1,39 @@
+{
+  "name": "@daoyuan/editor",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./domain/asset-mutations": "./src/domain/asset-mutations.ts",
+    "./domain/basic-value": "./src/domain/basic-value.ts",
+    "./domain/blank-draft": "./src/domain/blank-draft.ts",
+    "./domain/contracts": "./src/domain/contracts.ts",
+    "./domain/entry-mutations": "./src/domain/entry-mutations.ts",
+    "./domain/quick-character": "./src/domain/quick-character.ts",
+    "./domain/quick-character-contracts": "./src/domain/quick-character-contracts.ts",
+    "./domain/section-mutations": "./src/domain/section-mutations.ts",
+    "./domain/section-size": "./src/domain/section-size.ts",
+    "./domain/tavern-json-import": "./src/domain/tavern-json-import.ts"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@daoyuan/domain": "workspace:*",
+    "@daoyuan/rule-engine": "workspace:*",
+    "@daoyuan/rules": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@daoyuan/content": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

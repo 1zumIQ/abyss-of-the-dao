@@ -2,12 +2,12 @@ import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 
-import { createBlankAuthoringDraft } from '@/modules/authoring/domain/blank-draft';
-import { createDraftEntry } from '@/modules/authoring/domain/entry-mutations';
+import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
+import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
 import {
   requireWorkshopAuthoringDraftSectionSizes,
   WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
-} from '@/modules/authoring/domain/section-size';
+} from '@daoyuan/editor/domain/section-size';
 import { readAuthoringDashboard } from '@/modules/authoring/server/dashboard-query';
 import {
   readAuthoringEditorPageBundle,

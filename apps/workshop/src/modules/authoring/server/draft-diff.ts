@@ -2,6 +2,8 @@ import 'server-only';
 
 import {
   workshopDraftIdSchema,
+} from '@daoyuan/editor/domain/contracts';
+import {
   type WorkshopAuthoringDraftDiffReadModelV1,
 } from '@/modules/authoring/domain';
 import {

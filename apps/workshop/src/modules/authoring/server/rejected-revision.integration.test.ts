@@ -7,11 +7,17 @@ import {
 } from '@daoyuan/domain/assets';
 import {
   createBlankAuthoringDraft,
+} from '@daoyuan/editor/domain/blank-draft';
+import {
   createDraftEntry,
+} from '@daoyuan/editor/domain/entry-mutations';
+import {
   projectSubmissionContentToAuthoringDraft,
-  WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
   type WorkshopAuthoringMode,
 } from '@/modules/authoring/domain';
+import {
+  WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
+} from '@daoyuan/editor/domain/section-size';
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   type WorkshopActor,

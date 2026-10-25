@@ -5,8 +5,8 @@ import {
   WORKSHOP_AUTHORING_OPENING_PRESETS_SOURCE_MAX_BYTES,
   WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
   WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
-} from '@/modules/authoring/domain/section-size';
-import { WORKSHOP_TAVERN_JSON_IMPORT_MAX_COMMAND_BYTES } from '@/modules/authoring/domain/tavern-json-import';
+} from '@daoyuan/editor/domain/section-size';
+import { WORKSHOP_TAVERN_JSON_IMPORT_MAX_COMMAND_BYTES } from '@daoyuan/editor/domain/tavern-json-import';
 import type { z } from 'zod';
 
 import { workshopAuthoringHttpError } from './http';
