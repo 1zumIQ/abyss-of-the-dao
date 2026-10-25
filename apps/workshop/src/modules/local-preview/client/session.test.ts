@@ -25,6 +25,7 @@ import {
 import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
+  projectWorkshopWorkerException,
   workshopPreviewWorkerCurrentViewStateSchema,
   type WorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerResponse,
@@ -34,7 +35,7 @@ import {
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
   type WorkshopTavernApplyWorkerRequestV1,
-  type WorkshopTavernApplyWorkerResponseV2,
+  type WorkshopTavernApplyWorkerResponseV3,
 } from '@/modules/local-preview/worker/tavern-apply-protocol';
 
 import {
@@ -232,7 +233,7 @@ function createFakeWorker() {
       });
       for (const listener of messages) listener(event);
     },
-    emitTavernApply(response: WorkshopTavernApplyWorkerResponseV2): void {
+    emitTavernApply(response: WorkshopTavernApplyWorkerResponseV3): void {
       const event = new MessageEvent('message', {
         data: workshopTavernApplyWorkerResponseCodec.encode(response),
       });
@@ -287,7 +288,7 @@ function responseFor(
 
 function tavernApplyResponseFor(
   request: WorkshopTavernApplyWorkerRequestV1,
-): WorkshopTavernApplyWorkerResponseV2 {
+): WorkshopTavernApplyWorkerResponseV3 {
   return {
     source: 'daoyuan-workshop-tavern-apply-worker',
     type: 'apply-plan',
@@ -381,11 +382,14 @@ describe('Workshop preview client session', () => {
       actionId: request.actionId,
       failure: expired
         ? { category: 'lifecycle', code: 'SNAPSHOT_EXPIRED', stage: null }
-        : { category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null, exception },
+        : {
+            category: 'action', code: 'PACKAGE_SELECTION_INVALID', stage: null,
+            exception: projectWorkshopWorkerException(exception),
+          },
     });
     await expect(action).rejects.toBeInstanceOf(WorkshopPreviewWorkerActionError);
     if (!expired) await expect(action).rejects.toMatchObject({
-      cause: exception,
+      cause: { name: 'Error', message: exception.message, stack: exception.stack },
       workload: {
         requestKind: 'set-package-intent',
         projectionAtFailure: {
