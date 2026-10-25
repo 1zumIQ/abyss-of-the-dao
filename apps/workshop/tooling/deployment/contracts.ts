@@ -1,7 +1,7 @@
-import { spawn } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { basename, dirname } from 'node:path';
+import { dirname } from 'node:path';
 
+import type { runCommand } from '@daoyuan/cli/command';
 import { z } from 'zod';
 
 /** Cloudflare is Workshop's only platform; the explicit argument stays fail-closed. */
@@ -34,22 +34,11 @@ export type WorkshopDeploymentRequest = Readonly<{
   target: WorkshopDeploymentTarget | null;
 }>;
 
-export type WorkshopCommandOptions = Readonly<{
-  cwd: string;
-  environment: NodeJS.ProcessEnv;
-}>;
-
-type WorkshopCommandRunner = (
-  command: string,
-  arguments_: readonly string[],
-  options: WorkshopCommandOptions,
-) => Promise<void>;
-
 export type WorkshopDeploymentContext = Readonly<{
   environment: Readonly<NodeJS.ProcessEnv>;
   projectRoot: string;
   monorepoRoot: string;
-  runCommand: WorkshopCommandRunner;
+  runCommand: typeof runCommand;
 }>;
 
 export type WorkshopDeploymentProvider = Readonly<{
@@ -115,34 +104,6 @@ export function resolveWorkshopDeploymentRequest(
     action: action.data,
     provider: provider.data,
     target: target === null ? null : target.data,
-  });
-}
-
-export async function runWorkshopCommand(
-  command: string,
-  arguments_: readonly string[],
-  options: WorkshopCommandOptions,
-): Promise<void> {
-  await new Promise<void>((resolvePromise, reject) => {
-    const child = spawn(command, [...arguments_], {
-      cwd: options.cwd,
-      env: options.environment,
-      stdio: 'inherit',
-    });
-    child.once('error', reject);
-    child.once('exit', (code, signal) => {
-      if (code === 0) {
-        resolvePromise();
-        return;
-      }
-      // Name the step; its own output was already inherited, and the environment holds credentials.
-      const step = [basename(command), arguments_[0]].filter(Boolean).join(' ');
-      reject(new Error(
-        signal
-          ? `Workshop command ${step} terminated by ${signal}`
-          : `Workshop command ${step} failed with exit code ${code ?? 'unknown'}`,
-      ));
-    });
   });
 }
 
