@@ -23,6 +23,10 @@ import {
   encodeWorkshopPreviewWorkerResponse,
   workshopPreviewWorkerCurrentViewStateSchema,
 } from './protocol';
+import {
+  projectWorkshopWorkerException,
+  restoreWorkshopWorkerException,
+} from './worker-exception';
 
 const emptyState = workshopPreviewWorkerCurrentViewStateSchema.parse({
   analysis: {
@@ -126,20 +130,32 @@ describe('Workshop preview Worker message protocol', () => {
     }
   });
 
-  it('preserves original errors and causes through the local structured-clone channel', () => {
+  it('carries the failure exception chain as text that structured clone cannot lose', () => {
     const cause = new SyntaxError('Invalid regular expression: /[/');
-    const exception = new Error('Preview check failed', { cause });
+    const exception = Object.assign(new Error('Preview check failed', { cause }), {
+      name: 'LocalPreviewProjectionError',
+    });
+    const failure = { category: 'internal', code: 'INTERNAL', stage: null } as const;
     const encoded = encodeWorkshopPreviewWorkerResponse({
       kind: 'error', sessionRevision: 1, actionId: 'worker_error',
-      failure: { category: 'internal', code: 'INTERNAL', stage: null, exception },
+      failure: { ...failure, exception: projectWorkshopWorkerException(exception) },
     });
     const decoded = decodeWorkshopPreviewWorkerResponse(structuredClone(encoded));
-    expect(decoded).toMatchObject({
-      kind: 'error', failure: { exception: {
-        message: exception.message, stack: exception.stack,
-        cause: { message: cause.message, stack: cause.stack },
-      } },
+    if (decoded.kind !== 'error' || decoded.failure.exception === undefined) {
+      throw new TypeError('Expected an error response with its exception');
+    }
+    const restored = restoreWorkshopWorkerException(decoded.failure.exception);
+    expect(restored).toMatchObject({
+      name: 'LocalPreviewProjectionError', message: exception.message, stack: exception.stack,
+      cause: { name: 'SyntaxError', message: cause.message, stack: cause.stack },
     });
+
+    // v3 carried a cloned Error, whose name and (in WebKit) cause did not survive.
+    const clonedErrorData = { ...encoded.data, failure: { ...failure, exception } };
+    expect(() => decodeWorkshopPreviewWorkerResponse({ schemaVersion: 3, data: clonedErrorData }))
+      .toThrow();
+    expect(() => decodeWorkshopPreviewWorkerResponse({ ...encoded, data: clonedErrorData }))
+      .toThrow();
   });
 
   it('accepts input failures with optional bounded resource diagnostics', () => {

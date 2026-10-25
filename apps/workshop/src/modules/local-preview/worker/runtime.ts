@@ -66,6 +66,7 @@ import {
   SnapshotReadOnlyError,
   StaleActionCommitError,
   UndoUnavailableError,
+  WorkshopPreviewWorkerMessageError,
   workshopPreviewWorkerActionFailure,
 } from './runtime-errors';
 import {
@@ -110,7 +111,7 @@ import {
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
   type WorkshopTavernApplyWorkerRequestV1,
-  type WorkshopTavernApplyWorkerResponseV2,
+  type WorkshopTavernApplyWorkerResponseV3,
 } from './tavern-apply-protocol';
 
 export type { WorkshopPreviewWorkerTimer } from './runtime-expiry';
@@ -227,21 +228,25 @@ export class WorkshopPreviewWorkerRuntime {
 
   async handleMessage(input: unknown): Promise<boolean> {
     let tavernApplyRequest: WorkshopTavernApplyWorkerRequestV1 | null = null;
+    let tavernApplyDecodeError: unknown;
     try {
       tavernApplyRequest =
         workshopTavernApplyWorkerRequestCodec.decode(input).data;
-    } catch {
+    } catch (error) {
       // Tavern application planning has an independent protocol lineage.
+      tavernApplyDecodeError = error;
     }
     if (tavernApplyRequest !== null) {
       return this.#handleTavernApplyRequest(tavernApplyRequest);
     }
 
     let detailRequest: WorkshopLocalPreviewDetailRequest | null = null;
+    let detailDecodeError: unknown;
     try {
       detailRequest = decodeWorkshopLocalPreviewDetailRequest(input);
-    } catch {
+    } catch (error) {
       // Selected preview details have their own bounded request lineage.
+      detailDecodeError = error;
     }
     if (detailRequest !== null) {
       return this.#handleLocalPreviewDetailRequest(detailRequest);
@@ -250,8 +255,16 @@ export class WorkshopPreviewWorkerRuntime {
     let request: WorkshopPreviewWorkerRequest;
     try {
       request = decodeWorkshopPreviewWorkerRequest(input);
-    } catch {
-      return false;
+    } catch (error) {
+      if (this.#disposed) return false;
+      // Only the owning page can post to this dedicated Worker, so a message
+      // of no protocol is a request the page is awaiting.
+      throw new WorkshopPreviewWorkerMessageError({
+        cause: new AggregateError(
+          [tavernApplyDecodeError, detailDecodeError, error],
+          'Tavern apply, selected-detail and Preview request decoding failed',
+        ),
+      });
     }
     if (this.#disposed) return false;
 
@@ -954,7 +967,7 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   #emitTavernApply(
-    response: WorkshopTavernApplyWorkerResponseV2,
+    response: WorkshopTavernApplyWorkerResponseV3,
     transfer: readonly Transferable[] = [],
   ): void {
     if (this.#disposed) return;
@@ -976,6 +989,8 @@ export type WorkshopPreviewWorkerHost = Readonly<{
     listener: (event: MessageEvent<unknown>) => void,
   ): void;
   postMessage(message: unknown, transfer?: readonly Transferable[]): void;
+  /** Raises an uncaught error, which the page observes as a Worker `error` event. */
+  reportError(error: unknown): void;
 }>;
 
 export function attachWorkshopPreviewWorker(
@@ -987,7 +1002,11 @@ export function attachWorkshopPreviewWorker(
     postMessage: (message, transfer) => host.postMessage(message, transfer),
   });
   const onMessage = (event: MessageEvent<unknown>): void => {
-    void runtime.handleMessage(event.data);
+    void runtime.handleMessage(event.data).catch((error: unknown) => {
+      // A message this Worker can neither decode nor answer ends the
+      // session through the page's Worker `error` listener, never silently.
+      host.reportError(error);
+    });
   };
   host.addEventListener('message', onMessage);
   return () => {

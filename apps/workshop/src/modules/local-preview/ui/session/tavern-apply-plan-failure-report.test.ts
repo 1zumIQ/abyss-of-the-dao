@@ -24,6 +24,10 @@ import { reportWorkshopClientFailure } from '@/platform/observability/browser-re
 import { WorkshopTavernApplyPlanError } from '@/modules/local-preview/client/errors';
 import { formatWorkshopLocalPreviewFailureDetails } from '@/modules/local-preview/client/tavern-diagnostics';
 import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@/modules/local-preview/domain/tavern-apply-rejection';
+import {
+  projectWorkshopWorkerException,
+  restoreWorkshopWorkerException,
+} from '@/modules/local-preview/worker/protocol';
 
 import { workshopPreviewUiFailureDetails } from './failure-details';
 import { classifyWorkshopPreviewFailure } from './failure-policy';
@@ -61,14 +65,15 @@ function outgoingEvents(): ErrorEvent[] {
     .map(([, event]) => event as ErrorEvent));
 }
 
-// The Worker's exception arrives as a structured clone: name, message,
-// stack and cause survive, its own subject field does not.
+// The Worker's exception arrives as bounded text rebuilt in this realm: its
+// name, message, stack and cause survive, its own subject field does not.
+// worker-failure-report.test.ts drives the same reply through the session.
 function workerRejection(): WorkshopTavernApplyPlanError {
   const exception = Object.assign(new Error('Workshop Tavern apply plan is invalid', {
     cause: new TypeError('Workshop Tavern preserved Regex ID does not match the Installation Ledger'),
   }), { subject });
   return new WorkshopTavernApplyPlanError('plan-invalid', 'preserved-regex-id-mismatch', {
-    cause: structuredClone(exception), subject, evidence,
+    cause: restoreWorkshopWorkerException(projectWorkshopWorkerException(exception)), subject, evidence,
   });
 }
 
