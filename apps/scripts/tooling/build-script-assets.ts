@@ -221,8 +221,8 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
   if (options.bundleWidget !== false) {
     const build = options.bundleBuilder ?? (await import('esbuild')).build;
     const loaderEntryPoint = channel === 'preview'
-      ? 'src/modules/catalog/terms/widget/entrypoint/preview-loader.ts'
-      : 'src/modules/catalog/terms/widget/entrypoint/loader.ts';
+      ? 'src/entrypoints/term-widget-preview-loader.ts'
+      : 'src/entrypoints/term-widget-loader.ts';
     const bundles = [
       ['src/entrypoints/term-widget-runtime.ts', paths.runtimeBundle, false, undefined],
       ['src/entrypoints/term-widget-runtime.ts', paths.runtimeMinBundle, true, undefined],
@@ -258,7 +258,7 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
         ['./daoyuan-workshop-sentry.js'], sourceMaps ? paths.sourceMapRoot : undefined);
     }
     await buildWidgetBundle(build,
-      'src/modules/workshop/tavern/runtime/daoyuan-workshop-sentry.ts',
+      'src/entrypoints/workshop-sentry.ts',
       paths.workshopSentryBundle, true, undefined, undefined,
       sourceMaps ? paths.sourceMapRoot : undefined);
     if (sourceMaps) await prepareSentrySourceMaps(paths.channelRoot, paths.sourceMapRoot);

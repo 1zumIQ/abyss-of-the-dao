@@ -20,7 +20,7 @@ type Harness = {
   staleCasProbe(): Promise<{ rejected: boolean }>;
 };
 type TestWindow = Window & { CreatorInstallHarness: { createInstallHarness(sourceWindow: () => Window, input: unknown, version: string): Harness }; __creatorInstallHarness: Harness };
-const bundle = await build({ absWorkingDir: path.join(repositoryRoot, 'apps/scripts'), entryPoints: ['src/modules/workshop/tavern/entrypoint/__fixtures__/install-native.ts'], bundle: true, write: false, platform: 'browser', format: 'iife', globalName: 'CreatorInstallHarness', target: 'es2022' });
+const bundle = await build({ absWorkingDir: path.join(repositoryRoot, 'apps/scripts'), entryPoints: [path.join(repositoryRoot, 'packages/tavern-runtime/src/entrypoint/__fixtures__/install-native.ts')], bundle: true, write: false, platform: 'browser', format: 'iife', globalName: 'CreatorInstallHarness', target: 'es2022' });
 const javascript = bundle.outputFiles[0]!.text;
 async function post(page: Page, endpoint: string, body: unknown) {
   const token = z.object({ token: z.string() }).parse(await (await page.request.get(`${fixture.url}/csrf-token`)).json()).token;

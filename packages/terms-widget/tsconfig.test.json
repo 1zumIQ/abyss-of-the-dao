@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../../node_modules/.tmp/terms-widget-tsconfig.test.tsbuildinfo",
+    "types": [
+      "node",
+      "@testing-library/jest-dom/vitest"
+    ]
+  },
+  "include": [
+    "vitest.config.ts",
+    "src/**/*.test.ts",
+    "src/**/__fixtures__/**/*.ts"
+  ],
+  "exclude": []
+}

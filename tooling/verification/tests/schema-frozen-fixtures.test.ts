@@ -119,7 +119,7 @@ const FIXTURE_FILES: Record<string, string> = {
   'packages/auth/src/contracts/external-embed-auth.ts': 'external embed 6 codec v2',
   'packages/auth/src/contracts/workshop-auth-recovery.ts': 'workshop recovery v1 variants',
   'apps/scripts/tooling/script-release-manifest.ts': 'manifest flat v1 and envelope v2-v5 all variants',
-  'apps/scripts/src/modules/workshop/tavern/domain/durable-state.ts':
+  'packages/tavern-runtime/src/domain/durable-state.ts':
     'Tavern ledger v1/v2 and component selection v1',
   // packages/content, domain, data and card-data
   'packages/content/src/agent-knowledge/contracts.ts': 'agent knowledge search/read/error v1',
@@ -189,7 +189,7 @@ const FIXTURE_FILES: Record<string, string> = {
   'apps/workshop/src/modules/validation/domain/workflow.ts': 'workflow input/result v1',
   'apps/workshop/tooling/http/public-route-registry-fixture-file.ts':
     'route registry fixture v1 (through public readers)',
-  'apps/scripts/src/modules/character-creator/persistence/contracts.ts':
+  'packages/character-creator/src/persistence/contracts.ts':
     'shipped opening ownership v1 and chat draft v1/v2',
 };
 

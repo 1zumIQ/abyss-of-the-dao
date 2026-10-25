@@ -19,7 +19,7 @@ const typeCheckedFiles = [
   'e2e/**/*.{ts,mts,cts}',
   'playwright.config.ts',
 ];
-const vueFiles = ['apps/scripts/src/modules/character-creator/**/*.vue'];
+const vueFiles = ['packages/character-creator/src/**/*.vue'];
 
 export default [
   {

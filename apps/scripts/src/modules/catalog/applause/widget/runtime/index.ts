@@ -1,4 +1,4 @@
-import { scriptText } from '@/platform/embed/locale';
+import { applauseWidgetText } from '../messages';
 import type {
   ApplauseVersionKey as VersionKey,
 } from '@daoyuan/content/applause/domain';
@@ -19,9 +19,10 @@ import {
   createExternalAuthHostBridge,
   normalizeHttpOrigin,
   type ExternalAuthHostBridge,
-} from '@/platform/embedded';
+} from '@daoyuan/auth/external-auth-host';
 import { withEmbedThemeQuery } from '@daoyuan/content/embed/protocol/theme';
-import { createEmbedRandomId, getHostThemeObserver } from '@/platform/embed';
+import { createEmbedRandomId } from '@daoyuan/ui/embed/random-id';
+import { getHostThemeObserver } from '@daoyuan/content/embed/protocol/host-theme';
 
 export const DAOYUAN_APPLAUSE_READY_TIMEOUT_MS = 12_000;
 export const DEFAULT_APPLAUSE_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
@@ -300,7 +301,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
     const host = this.surfaceDocument.createElement('div') as PopoverHost;
     host.dataset.daoyuanApplauseRuntime = '';
     host.popover = 'manual';
-    host.setAttribute('aria-label', scriptText("DaoYuan applause window"));
+    host.setAttribute('aria-label', applauseWidgetText("DaoYuan applause window"));
     const shadow = host.attachShadow({ mode: 'open' });
     shadow.innerHTML = `<style>
       :host {
@@ -326,7 +327,7 @@ class ApplauseSurfaceRuntime implements ApplauseSurfaceRuntimePort {
       }
     </style>`;
     const iframe = this.surfaceDocument.createElement('iframe');
-    iframe.title = scriptText("DaoYuan applause");
+    iframe.title = applauseWidgetText("DaoYuan applause");
     iframe.src = withEmbedThemeQuery(
       `${this.appOrigin}/embed/applause#channel=${encodeURIComponent(this.channelId)}`,
       getHostThemeObserver(this.surfaceDocument).getTheme(),

@@ -12,7 +12,7 @@ Workshop shipped on 2026-08-30. Production migrations, Registry/R2 artifacts, pu
 - Cross-workspace imports use explicit `@daoyuan/*` exports. Apps never import another app's source; packages never depend on apps. Broad root barrels and filesystem deep imports are prohibited.
 - Pure domain, contract, route, and protocol entries remain independent of React, Next.js, app source, and data implementations. A capability package may also contain explicitly separated UI or server entries; their complete import closures must respect the declared runtime. Business UI follows its owning capability; generic primitives belong to `packages/ui`.
 - Data adapters and generators depend on domain definitions, never the reverse. Data depends on Content; Card Data depends on Content, Domain, Rules and Data. Content, Domain and Rules never depend on generated artifacts or data adapters, and Data depends on neither Domain nor Rules.
-- Scripts owns configured Widget entrypoints, artifact assembly, and CDN release tooling. Capability packages may own runtime implementations. Current Widget implementations remain in Scripts and current Term/Applause contracts remain in Content; target ownership is defined in the capability-package specification.
+- Scripts owns configured Widget entrypoints, artifact assembly, and CDN release tooling. Capability packages own the Tavern runtime, Term Widget and character creator; the Applause Widget remains in Scripts and Term/Applause contracts remain in Content; target ownership is defined in the capability-package specification.
 - Wiki alone issues authentication sessions. Shared Auth primitives verify principals and registered DPoP consumer policies; Workshop alone owns its profiles, RBAC, penalties, Registry, download capabilities, and resource limits.
 - Configuration and graph validation enforce route, task, environment, runtime, and publication ownership.
 
@@ -28,8 +28,9 @@ Internal workspace locations, import paths, module/chunk identities, build hashe
 
 ```text
 apps/        wiki, workshop, scripts, check-ip
-packages/    auth, card-data, cloudflare-waf, config, content, data, domain, i18n,
-             monitoring, notifications, rule-engine, rules, schema, search, ui, webmcp
+packages/    auth, card-data, character-creator, cloudflare-waf, config, content, data,
+             domain, i18n, monitoring, notifications, rule-engine, rules, schema, search,
+             tavern-runtime, terms-widget, ui, webmcp
 tooling/     cli, dev, response-store, verification; codex contains non-workspace worktree setup scripts (Codex and Claude)
 e2e/         non-deployed browser acceptance, android, auth, cross-zone, fixtures
 artifacts/   ignored local build artifacts
@@ -82,7 +83,7 @@ Rust/PubGrub source belongs to `apps/workshop/solver`; reproducible browser arti
 
 ### 4.3 Scripts
 
-`apps/scripts` owns `/scripts/**`, `/scripts/api/**`, `/scripts-static/**`, `assetPrefix=/scripts-static`, Widget runtime, custom elements, Tavern host/controller and character creator, public `DaoyuanWorkshopAPI` (`open`, `getEntry`, `getImages`), constrained external Auth host navigation, build entrypoints, esbuild, fixtures/performance/browser tests, and R2/CDN release/promotion/purge.
+`apps/scripts` owns `/scripts/**`, `/scripts/api/**`, `/scripts-static/**`, `assetPrefix=/scripts-static`, the Applause Widget, configured build entrypoints (`src/entrypoints`, which bind build-time origins, release and build identity), esbuild/Vite assembly, fixtures/performance/browser tests, and R2/CDN release/promotion/purge. `@daoyuan/tavern-runtime` owns the Tavern host/controller, bootstrap and the public `DaoyuanWorkshopAPI` (`open`, `getEntry`, `getImages`); `@daoyuan/terms-widget` owns the Term Widget; `@daoyuan/character-creator` owns the Vue character creator. Each package owns its own message catalog. Host locale detection belongs to `@daoyuan/i18n/browser`, neutral host-embedding mechanisms to `@daoyuan/ui/embed/*`, the host-theme observer to `@daoyuan/content/embed/protocol/host-theme`, and the constrained external Auth host bridge to `@daoyuan/auth/external-auth-host`.
 
 `DAOYUAN_SCRIPTS_ZONE_ENABLED` must equal `true`; disabled business/static/function paths return 404. Enabled fixture assets are anonymous, read-only, no-store, and noindex. Builds/deployments never publish CDN assets.
 
@@ -137,7 +138,7 @@ Packages may serve a single app under the capability rule above. This table reco
 | --- | --- | --- |
 | schema | Unicode text boundaries, RFC 8785 canonical JSON, versioned Envelope primitives | `/text`, `/canonical-json`, `/versioned-envelope` |
 | config | shared TypeScript/PostCSS and test primitives | `/postcss`, `/tsconfig/*`, `/testing/*` |
-| ui | Radix/shadcn, cn, semantic tokens, neutral topbar/shell/account settings/legal consent/Markdown/Image/Modal/window virtualizer and full-site preloader primitives | per-component paths, `/cn`, `/tokens.css`, `/window-virtualizer`, `/stable-random`, `/app-entrance` |
+| ui | Radix/shadcn, cn, semantic tokens, neutral topbar/shell/account settings/legal consent/Markdown/Image/Modal/window virtualizer and full-site preloader primitives; business-free host-embedding mechanisms (capability detection, random IDs, parent-window lookup, window-module injection, iframe permissions, embed frame copy/diagnostics) | per-component paths, `/cn`, `/tokens.css`, `/window-virtualizer`, `/stable-random`, `/app-entrance`, `/embed/*` |
 | i18n | supported `en`/`zh` locales, request negotiation, internal locale paths, translation/interpolation, durable browser preference and React context | `/core`, `/middleware`, `/routing`, `/browser`, `/react` |
 | search | provider-neutral contracts, ranking, query/pinyin, substring/Orama adapters | `/provider`, `/ranking`, `/query`, `/query/pinyin`, `/orama`, `/substring` |
 | content | game-version authority and card identity, character/lore/fortune/terms/applause identity, shared image, Wiki Modal, non-Workshop embed, search and agent-knowledge contracts | exact capability subpaths |
@@ -145,7 +146,10 @@ Packages may serve a single app under the capability rule above. This table reco
 | rules | checked Tavern projection and installability, Tavern apply policies, Registry/artifact transport verification, card-manifest catalog integrity, opening apply/mode policies; authoring entry rules, `.dymod` manifest semantics, validation findings/locators and the active submission ruleset (server) | `/tavern-projection`, `/tavern-apply`, `/transport/verifier`, `/card-manifest-integrity`, `/opening`, `/entry`, `/manifest-semantics`, `/findings/*`, `/submission/*` |
 | data | original inputs including base-card source exports, deterministic content generators, committed artifacts, image/version projections and read adapters | `/server`, `/artifacts`, `/paths`, `/image-normalizer`, `/source-json`, `/version-definitions` |
 | card-data | CardManifest data, character pools and opening data derived from Data's base-card exports, with their generators and loaders | `/manifests`, `/character-pools`, `/opening`, `/opening/build` |
-| auth | browser-safe contracts/coordinator and server session/principal/DPoP verifier primitives | `/contracts`, `/browser`, `/session/config`, `/session/server`, `/server/principal`, `/server/dpop-consumer` |
+| tavern-runtime | Tavern host/controller, installation, persistence, recovery, bootstrap coordination, entry-index state and the public Host API | `/entrypoint`, `/runtime`, `/shared/persistence-http`, `/sentry` |
+| terms-widget | Term Widget installation, scanning, streaming highlights, popover/embed lifecycle and installed Workshop-entry overlays | `/widget`, `/loader`, `/loader/*`, `/scan-rules` |
+| character-creator | Vue character creator: preset selection, Draft state/persistence, draws and creation-specific Host orchestration | `/app` |
+| auth | browser-safe contracts/coordinator, the external-auth host bridge, and server session/principal/DPoP verifier primitives | `/contracts`, `/browser`, `/external-auth-host`, `/session/config`, `/session/server`, `/server/principal`, `/server/dpop-consumer` |
 | monitoring | neutral server health/readiness responses and Bearer semantics; browser-safe Sentry destination policy and request-lifetime facts; shared operation tracing and failure-phase diagnostics, with platform providers inside the package | `/server`, `/sentry`, `/tracing`, `/failure-phase` |
 | notifications | cross-app notification/poll commands, public views, errors/signals and shared notification UI; Wiki owns server storage/RPC and voting rules | `/contracts`, `/ui/notification-center`, `/notification-center.css` |
 | webmcp | progressive browser tool registration/cleanup and owning Zod input decoding | `/registration` |
