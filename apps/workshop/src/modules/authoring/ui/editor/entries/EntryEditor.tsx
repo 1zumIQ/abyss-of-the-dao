@@ -21,9 +21,9 @@ import type {
 import { withDefaultCharacterNameKey, withEntryRecursionDisabled } from '@/modules/authoring/domain/entry-mutations';
 import { WORKSHOP_IMAGE_NAME_MAX_LENGTH, type DraftEntryV1 } from '@daoyuan/domain/mod-content';
 import { ENTRY_RECURSION_ACTIVATION_FINDING_CODE } from '@daoyuan/rules/entry';
-import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
-import { HelpHint } from '@/modules/shell/ui/HelpHint';
-import { Notice } from '@/modules/shell/ui/Notice';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
+import { HelpHint } from '@daoyuan/ui/help-hint';
+import { Notice } from '@daoyuan/ui/notice';
 
 import { convertEntry, deleteEntry, getEntry, updateEntry } from '../../api/entries';
 import { presentDraftSaveMessage } from '../../failures';

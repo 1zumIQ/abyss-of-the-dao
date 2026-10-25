@@ -31,8 +31,8 @@ import type {
 import {
   type RegistryTargetV1,
 } from '@/modules/registry/domain';
-import { HelpHint } from '@/modules/shell/ui/HelpHint';
-import { SectionHead } from '@/modules/shell/ui/SectionHead';
+import { HelpHint } from '@daoyuan/ui/help-hint';
+import { SectionHead } from '@daoyuan/ui/section-head';
 
 import {
   getRelationsSection,

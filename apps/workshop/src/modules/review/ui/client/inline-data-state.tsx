@@ -5,7 +5,7 @@ import { messages } from '@/modules/review/ui/client/messages';
 
 import {
   RefreshActionButton,
-} from '@/modules/shell/ui/RefreshActionButton';
+} from '@daoyuan/ui/refresh-action-button';
 
 export function ReviewInlineDataState({
   error,

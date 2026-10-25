@@ -5,7 +5,7 @@ import { Button } from '@daoyuan/ui/button';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
 import dynamic from 'next/dynamic';
-import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { ChevronDown } from 'lucide-react';
 
 import {

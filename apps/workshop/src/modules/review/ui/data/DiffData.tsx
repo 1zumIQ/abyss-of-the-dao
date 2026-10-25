@@ -4,7 +4,7 @@ import { messages } from '@/modules/review/ui/data/messages';
 
 
 import { Button } from '@daoyuan/ui/button';
-import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Maximize2 } from 'lucide-react';
 import { useState } from 'react';
 

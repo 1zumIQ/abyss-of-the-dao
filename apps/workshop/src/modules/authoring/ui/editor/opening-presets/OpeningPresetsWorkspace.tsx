@@ -14,8 +14,8 @@ import { v7 as uuidV7 } from 'uuid';
 
 import type { WorkshopAuthoringOpeningPresetsReadModelV1 } from '@/modules/authoring/domain/editor-read-model';
 import { WORKSHOP_IMAGE_NAME_MAX_LENGTH } from '@daoyuan/domain/mod-content';
-import { HelpHint } from '@/modules/shell/ui/HelpHint';
-import { SectionHead } from '@/modules/shell/ui/SectionHead';
+import { HelpHint } from '@daoyuan/ui/help-hint';
+import { SectionHead } from '@daoyuan/ui/section-head';
 
 import { getOpeningPresets, saveOpeningPresets, type OpeningPresetsValue } from '../../api/opening-presets';
 import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';

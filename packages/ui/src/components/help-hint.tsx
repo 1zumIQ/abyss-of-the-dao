@@ -1,6 +1,6 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/shell/ui/messages';
+import { uiMessages } from '@daoyuan/ui/messages';
 
 import {
   Tooltip,
@@ -26,7 +26,7 @@ export function HelpHint({
   label,
   size = 'default',
 }: HelpHintProps) {
-  const translateCopy = useTranslations(messages);
+  const translateCopy = useTranslations(uiMessages);
   const [open, setOpen] = useState(false);
   const touchOpenRef = useRef<boolean | null>(null);
 
@@ -34,7 +34,7 @@ export function HelpHint({
     <TooltipProvider delayDuration={250}>
       <Tooltip open={open} onOpenChange={setOpen}>
         <TooltipTrigger
-          aria-label={translateCopy("workshophelphint.viewHelpFor", { value1: String(label) })}
+          aria-label={translateCopy('viewHelpFor', { label: String(label) })}
           className={styles.trigger}
           data-size={size}
           type="button"

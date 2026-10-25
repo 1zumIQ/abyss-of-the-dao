@@ -22,7 +22,7 @@ import type {
   ConsumerExactReleaseV1,
   ConsumerPackagePageV1,
 } from '@/modules/registry/domain/public-index-query';
-import { Notice } from '@/modules/shell/ui/Notice';
+import { Notice } from '@daoyuan/ui/notice';
 import { PackageTypeBadge } from '@/modules/registry/ui/PackageTypeBadge';
 import { PackageDownloadCount } from '@/modules/registry/ui/PackageDownloadCount';
 import { PackageTags } from '@/modules/registry/ui/PackageTags';

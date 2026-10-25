@@ -5,7 +5,7 @@ import { registryMessages } from '@/modules/registry/ui/messages';
 
 import { SearchCheck } from 'lucide-react';
 import { Button } from '@daoyuan/ui/button';
-import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import type { useDirectoryEntrySearch } from './use-directory-entry-search';
 
 export function DirectoryEntrySearchStatus({ search }: {

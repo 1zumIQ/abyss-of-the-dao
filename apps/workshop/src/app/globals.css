@@ -23,6 +23,8 @@
 @import "@daoyuan/content/embed/ui/status.css";
 @import "@daoyuan/ui/mobile-shell.css";
 @import "../modules/shell/ui/workshop-overlay.css";
+@import "@daoyuan/ui/notice.css";
+@import "@daoyuan/ui/section-head.css";
 @import "../modules/shell/ui/primitives.css";
 @import "../modules/shell/ui/shell.css";
 @import "../modules/registry/ui/workshop-embed.css";

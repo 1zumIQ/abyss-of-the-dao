@@ -8,7 +8,7 @@ import Link from 'next/link';
 import { createContext, useContext, useTransition, type ReactNode, type ComponentPropsWithoutRef } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Route } from 'next';
-import { LoadingIcon } from './LoadingIcon';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 
 type NavigationLinkProps = Omit<
   ComponentPropsWithoutRef<typeof IntentPrefetchLink>,

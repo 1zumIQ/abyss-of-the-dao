@@ -7,7 +7,7 @@ import { useId, type ReactNode } from 'react';
 
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 
-import { RefreshActionButton } from './RefreshActionButton';
+import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 import { FailureDetails } from './FailureDetails';
 import { WorkshopDataError } from '@/modules/client-data';
 

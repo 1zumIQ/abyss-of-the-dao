@@ -35,7 +35,7 @@ import type {
   WorkshopAuthoringAssetDescriptorV1,
   WorkshopAuthoringMode,
 } from '@/modules/authoring/domain';
-import { HelpHint } from '@/modules/shell/ui/HelpHint';
+import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import {
   WORKSHOP_ENTRY_TEXT_MAX_LENGTH,

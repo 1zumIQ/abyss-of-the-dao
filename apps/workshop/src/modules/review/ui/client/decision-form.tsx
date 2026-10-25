@@ -12,7 +12,7 @@ import {
 } from '@daoyuan/ui/field';
 import { Separator } from '@daoyuan/ui/separator';
 import { Textarea } from '@daoyuan/ui/textarea';
-import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Check, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
@@ -37,7 +37,7 @@ import {
 } from '@/modules/shell/ui/HighRiskConfirmDialog';
 import {
   RefreshActionButton,
-} from '@/modules/shell/ui/RefreshActionButton';
+} from '@daoyuan/ui/refresh-action-button';
 import { reviewDecisionConfirmationPolicy } from './high-risk-policy';
 import { ReviewFeedbackList } from './review-feedback-list';
 import { useReviewCommand } from './use-review-command';

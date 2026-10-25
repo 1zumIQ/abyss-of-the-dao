@@ -3,7 +3,7 @@ import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/authoring/ui/dashboard/messages';
 
 
-import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
+import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Button } from '@daoyuan/ui/button';
 import type { Route } from 'next';
 import { useState } from 'react';

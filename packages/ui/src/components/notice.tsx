@@ -1,6 +1,6 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/shell/ui/messages';
+import { uiMessages } from '@daoyuan/ui/messages';
 
 
 import {
@@ -45,8 +45,8 @@ export function Notice({
   title,
   tone = 'info',
 }: NoticeProps) {
-  const translateCopy = useTranslations(messages);
-  dismissLabel ??= translateCopy("workshopnotice.dismissNotice");
+  const translateCopy = useTranslations(uiMessages);
+  dismissLabel ??= translateCopy('dismissNotice');
   const Icon = NOTICE_ICONS[tone];
 
   return (
