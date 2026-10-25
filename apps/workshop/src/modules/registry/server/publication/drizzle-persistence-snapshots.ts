@@ -6,11 +6,9 @@ import { and, eq, sql } from 'drizzle-orm';
 
 import {
   encodeRegistryCanonicalJson,
-} from '@/modules/registry/domain/snapshot-codec';
-import {
   decodeRegistrySnapshotDescriptorWire,
   registrySnapshotDescriptorWireSchemaV1,
-} from '@/modules/registry/domain/snapshot-descriptor';
+} from '@daoyuan/domain/registry/snapshot';
 import {
   workshopRegistryHeads,
   workshopRegistryObjects,

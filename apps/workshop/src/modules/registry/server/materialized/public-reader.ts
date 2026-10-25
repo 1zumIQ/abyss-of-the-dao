@@ -16,7 +16,6 @@ import {
   registryArtifactDownloadApiPath,
   registryReleaseReadmeRawApiPath,
   registryTargetsResponseDataSchemaV1,
-  releaseDocumentAssetEntries,
   type PackageListQueryV1,
   type PackageListResponseDataV1,
   type PublisherPackageListQueryV1,
@@ -31,8 +30,11 @@ import {
   type PublicReleaseRelationsV1,
   type RegistryTargetsQueryV1,
   type RegistryTargetsResponseDataV1,
-  type ReleaseDocument,
 } from '@/modules/registry/domain';
+import {
+  releaseDocumentAssetEntries,
+  type ReleaseDocument,
+} from '@daoyuan/domain/registry/release-document';
 import { createPublicReleaseReadmePreview } from '@/modules/registry/domain/readme-preview';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 

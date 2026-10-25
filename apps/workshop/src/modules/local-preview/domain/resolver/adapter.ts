@@ -31,7 +31,7 @@ import type {
   RegistryAvailablePackageV3,
   RegistryCardManifestV1,
   RegistryIndex,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 
 import {
   asLocalPreviewSolverFailureError,

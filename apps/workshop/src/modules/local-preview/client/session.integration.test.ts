@@ -13,11 +13,11 @@ import {
 } from '@/modules/registry/client';
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
-  encodeRegistryCanonicalJson,
-  identifyRegistryIndex,
   registrySnapshotDescriptorWireSchemaV1,
   type RegistrySnapshotDescriptorWireV1,
-} from '@/modules/registry/domain';
+  encodeRegistryCanonicalJson,
+  identifyRegistryIndex,
+} from '@daoyuan/domain/registry/snapshot';
 
 import {
   WorkshopPreviewBootstrapError,

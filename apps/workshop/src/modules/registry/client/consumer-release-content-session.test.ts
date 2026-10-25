@@ -6,13 +6,15 @@ import { reportWorkshopClientFailure } from '@/platform/observability/browser-re
 import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   decodeRegistryIndexWire,
-  decodeReleaseDocumentWire,
-  identifyReleaseDocument,
+  type RegistryIndex,
   migrateRegistrySnapshotDescriptorWireToCurrent,
   registrySnapshotDescriptorWireSchemaV1,
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  decodeReleaseDocumentWire,
+  identifyReleaseDocument,
   releaseDocumentWireSchemaV1,
-  type RegistryIndex,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/release-document';
 
 import {
   WorkshopConsumerReleaseContentCancelledError,

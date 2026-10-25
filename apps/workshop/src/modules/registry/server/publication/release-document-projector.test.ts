@@ -45,14 +45,18 @@ import {
 } from '@/modules/publication/server';
 import {
   createRegistrySnapshotPayloadSignatureBytesV1,
+  registrySnapshotDescriptorWireSchemaV1,
   encodeRegistryCanonicalJson,
   registryIndexWireSchemaV2,
+} from '@daoyuan/domain/registry/snapshot';
+import {
   identifyOpeningDirectory,
   openingDirectoryLocator,
-  registrySnapshotDescriptorWireSchemaV1,
+} from '@/modules/registry/domain';
+import {
   releaseDocumentWireSchemaV2,
   releaseDocumentWireSchemaV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/release-document';
 
 import {
   RegistryReleaseDocumentProjectionError,

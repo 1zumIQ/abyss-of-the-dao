@@ -5,7 +5,7 @@ import {
   createRegistrySnapshotProtectedSignatureBytesV1,
   registrySnapshotDescriptorWireSchemaV1,
   type RegistrySnapshotDescriptorWireV1,
-} from '@/modules/registry/domain/snapshot-descriptor';
+} from '@daoyuan/domain/registry/snapshot';
 import type {
   WorkshopBlobMetadata,
   WorkshopBlobRead,

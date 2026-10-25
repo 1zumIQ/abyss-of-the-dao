@@ -13,7 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { runCdnRoute } from '#test/vinext-cdn-admission';
 import { createWorkshopAccessPolicy, createWorkshopAccessProxy } from '@/modules/access/server';
-import { artifactDownloadCapabilityResponseCodec, registryArtifactDownloadApiPath } from '@/modules/registry/domain';
+import { artifactDownloadCapabilityResponseCodec } from '@daoyuan/domain/registry/artifact-download';
+import { registryArtifactDownloadApiPath } from '@/modules/registry/domain';
 import {
   createArtifactConsumerAuthenticator, createArtifactConsumerDpopVerifier, type ArtifactDownloadService,
 } from '@/modules/registry/server/artifact-download-runtime';

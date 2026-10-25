@@ -13,20 +13,20 @@ import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
   REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
   RegistrySnapshotDescriptorSchemaVersion,
-  createRegistrySnapshotPayloadSignatureBytesV1,
-  decodeRegistrySnapshotDescriptorWire,
-  encodeRegistryCanonicalJson,
   registryByteLengthSchema,
   registryContentBaseUrlSchema,
   registryGenerationSchema,
   registrySha256Schema,
   registrySignatureSchemaV1,
-  registrySnapshotDescriptorWireSchemaV1,
   registryTrustDomainSchema,
-  type RegistryCanonicalIdentity,
-  type RegistrySnapshotDescriptorWireV1,
   type RegistryTrustDomain,
-} from '@/modules/registry/domain';
+  createRegistrySnapshotPayloadSignatureBytesV1,
+  decodeRegistrySnapshotDescriptorWire,
+  registrySnapshotDescriptorWireSchemaV1,
+  type RegistrySnapshotDescriptorWireV1,
+  encodeRegistryCanonicalJson,
+  type RegistryCanonicalIdentity,
+} from '@daoyuan/domain/registry/snapshot';
 
 const registrySnapshotDescriptorSigningInputSchemaV1 = z.strictObject({
   trustDomain: registryTrustDomainSchema,

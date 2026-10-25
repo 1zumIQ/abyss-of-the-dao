@@ -8,6 +8,8 @@ import { z } from 'zod';
 import type {
   RegistryAvailablePackageReleaseV2,
   RegistrySnapshotDescriptorWireV1,
+} from '@daoyuan/domain/registry/snapshot';
+import type {
   RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain';
 

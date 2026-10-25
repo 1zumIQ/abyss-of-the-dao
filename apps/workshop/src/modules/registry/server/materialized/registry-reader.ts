@@ -6,20 +6,16 @@ import {
   registrySignatureSchemaV1,
   registryTrustDomainSchema,
   type RegistryTrustDomain,
-} from '@/modules/registry/domain/snapshot-common';
-import {
   RegistrySnapshotFreshnessError,
   RegistrySnapshotSignatureVerificationError,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
   type RegistrySnapshotDescriptorWireV1,
-} from '@/modules/registry/domain/snapshot-descriptor';
-import type {
-  RegistryIndex,
-} from '@/modules/registry/domain/snapshot-index';
-import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
-} from '@/modules/registry/domain/snapshot-verification';
+} from '@daoyuan/domain/registry/snapshot';
+import type {
+  RegistryIndex,
+} from '@daoyuan/domain/registry/snapshot';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 type MaterializedRegistryFetchOptions = Readonly<{

@@ -17,7 +17,7 @@ import { createWorkshopAccessPolicy, type WorkshopAccessResult } from '@/modules
 import { createWorkshopAccessProxy } from '@/modules/access/server';
 import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@/modules/registry/domain/opening-directory';
-import { identifyRegistryIndex, registryIndexWireSchemaV3 } from '@/modules/registry/domain/snapshot-index';
+import { identifyRegistryIndex, registryIndexWireSchemaV3 } from '@daoyuan/domain/registry/snapshot';
 import { createMaterializedRegistryReader } from '@/modules/registry/server/materialized/registry-reader';
 import { createMaterializedOpeningDirectoryReader } from '@/modules/registry/server/materialized/opening-directory';
 import { createWorkshopOpeningDirectoryHttpHandler } from '@/modules/registry/server/opening-directory-http';

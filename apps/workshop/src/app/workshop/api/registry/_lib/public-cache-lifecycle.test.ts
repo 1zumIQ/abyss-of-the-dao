@@ -11,8 +11,15 @@ import { runCdnRoute } from '#test/vinext-cdn-admission';
 import { installResponseStorePurge } from '#test/response-store';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
-  decodeRegistryIndexWire, identifyRegistryIndex, identifyReleaseDocument,
-  registrySnapshotDescriptorWireSchemaV1, releaseDocumentWireSchemaV1,
+  decodeRegistryIndexWire,
+  identifyRegistryIndex,
+  registrySnapshotDescriptorWireSchemaV1,
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  identifyReleaseDocument,
+  releaseDocumentWireSchemaV1,
+} from '@daoyuan/domain/registry/release-document';
+import {
   registryMetadataQueueMessageCodec,
 } from '@/modules/registry/domain';
 import { createMaterializedRegistryPublicReader } from '@/modules/registry/server/materialized/public-reader';

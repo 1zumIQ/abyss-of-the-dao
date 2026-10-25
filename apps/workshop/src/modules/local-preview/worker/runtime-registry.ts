@@ -18,7 +18,7 @@ import type { LocalPreviewSolverKernelV1 } from '@/modules/local-preview/domain/
 import {
   RegistrySnapshotFreshnessError,
   type RegistrySnapshotDescriptorWireV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
 
 import { RegistryAcceptanceError, RegistryNotReadyError } from './runtime-errors';

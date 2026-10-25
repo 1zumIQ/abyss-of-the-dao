@@ -4,6 +4,8 @@ import { z } from 'zod';
 
 import {
   artifactDownloadCapabilityResponseEnvelopeSchemaV1,
+} from '@daoyuan/domain/registry/artifact-download';
+import {
   registryArtifactDownloadApiPath,
 } from '@/modules/registry/domain';
 import {

@@ -17,13 +17,15 @@ import semver from 'semver';
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
   RegistrySnapshotFreshnessError,
+  type RegistrySnapshotDescriptorWireV1,
   registryCardManifestSchemaV1,
-  registrySnapshotPublicationSourceCodec,
-  verifyRegistryIndexBytesAgainstDescriptorV1,
   type RegistryCardManifestV1,
   type RegistryIndex,
-  type RegistrySnapshotDescriptorWireV1,
+  verifyRegistryIndexBytesAgainstDescriptorV1,
   type VerifiedRegistryIndex,
+} from '@daoyuan/domain/registry/snapshot';
+import {
+  registrySnapshotPublicationSourceCodec,
 } from '@/modules/registry/domain';
 
 import type {

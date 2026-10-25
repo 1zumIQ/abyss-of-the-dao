@@ -3,10 +3,10 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
   createRegistrySnapshotProtectedSignatureBytesV1,
+  registrySnapshotDescriptorWireSchemaV1,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
-  registrySnapshotDescriptorWireSchemaV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 
 const PUBLIC_BLOB_ORIGIN = 'https://workshop-http-semantics.invalid';
 const CONTENT_BASE_URL = `${PUBLIC_BLOB_ORIGIN}/`;

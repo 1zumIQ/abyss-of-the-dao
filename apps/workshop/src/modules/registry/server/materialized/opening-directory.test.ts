@@ -3,12 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@/modules/registry/domain/opening-directory';
-import { identifyRegistryIndex, registryIndexWireSchemaV2 } from '@/modules/registry/domain/snapshot-index';
 import {
+  identifyRegistryIndex,
+  registryIndexWireSchemaV2,
   createRegistrySnapshotProtectedSignatureBytesV1,
   registrySnapshotDescriptorWireSchemaV1,
-} from '@/modules/registry/domain/snapshot-descriptor';
-import { encodeRegistryCanonicalJson } from '@/modules/registry/domain/snapshot-codec';
+  encodeRegistryCanonicalJson,
+} from '@daoyuan/domain/registry/snapshot';
 import { createWorkshopMaterializedRegistryRuntime } from './read-runtime';
 import { createMaterializedOpeningDirectoryReader } from './opening-directory';
 import type { WorkshopBlobReadStorePort } from '@/platform/blob';

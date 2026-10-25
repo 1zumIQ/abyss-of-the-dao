@@ -7,11 +7,13 @@ import {
   WorkshopRegistryError,
   packageListQueryCodec,
   publisherPackageListQueryCodec,
+  registryTargetsQueryCodec,
+} from '@/modules/registry/domain';
+import {
   decodeRegistryIndexWire,
   type RegistryIndex,
   registrySnapshotDescriptorWireSchemaV1,
-  registryTargetsQueryCodec,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 
 import {
   createMaterializedRegistryQuery,

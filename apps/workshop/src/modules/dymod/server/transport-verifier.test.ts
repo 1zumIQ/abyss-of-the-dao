@@ -32,12 +32,12 @@ import {
 } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
+  registrySnapshotDescriptorWireSchemaV1,
   encodeRegistryCanonicalJson,
   encodeRegistryIndexWire,
   decodeRegistryIndexWire,
   registryIndexWireSchemaV2,
-  registrySnapshotDescriptorWireSchemaV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 
 import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@/modules/registry/domain/opening-directory';

@@ -2,10 +2,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
+  registrySnapshotDescriptorWireSchemaV1,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
-  registrySnapshotDescriptorWireSchemaV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 import {
   buildRegistryCurrentBlobPathname,
   type WorkshopBlobReadStorePort,

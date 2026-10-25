@@ -5,9 +5,11 @@ import { z } from 'zod';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content';
 import {
   WorkshopRegistryError,
+} from '@/modules/registry/domain';
+import {
   assertRegistrySnapshotDescriptorFreshAtV1,
   registryArtifactIdentitySchemaV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 import { packageIdSchemaV1 } from '@daoyuan/domain/resolution/contracts';
 
 import { createMaterializedRegistryQuery } from './query';

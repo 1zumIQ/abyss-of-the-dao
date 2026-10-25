@@ -15,7 +15,7 @@ import {
   REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT,
   createRegistrySnapshotProtectedSignatureBytesV1,
   verifyRegistrySnapshotDescriptorSignaturePrimitiveV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 
 import {
   createEd25519RegistrySnapshotDescriptorSignerV1,

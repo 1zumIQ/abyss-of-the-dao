@@ -1,20 +1,18 @@
-import { registryOpeningDirectoryLocatorSchemaV1 } from '@/modules/registry/domain/snapshot-common';
+import {
+  registryOpeningDirectoryLocatorSchemaV1,
+  registryByteLengthSchema,
+  registryGenerationSchema,
+  registryIndexPathnameSchemaV1,
+  registrySha256Schema,
+  registryTrustDomainSchema,
+  decodeRegistrySnapshotDescriptorWire,
+} from '@daoyuan/domain/registry/snapshot';
 import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
-import {
-  registryByteLengthSchema,
-  registryGenerationSchema,
-  registryIndexPathnameSchemaV1,
-  registrySha256Schema,
-  registryTrustDomainSchema,
-} from '@/modules/registry/domain/snapshot-common';
-import {
-  decodeRegistrySnapshotDescriptorWire,
-} from '@/modules/registry/domain/snapshot-descriptor';
 import {
   registrySnapshotPublicationSourceCodec,
   type RegistrySnapshotPublicationSourceDataV3,

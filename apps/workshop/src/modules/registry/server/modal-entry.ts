@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { projectMaterializedArtifactAdmission } from './materialized/artifact';
-import { assertRegistrySnapshotDescriptorFreshAtV1 } from '@/modules/registry/domain/snapshot-descriptor';
+import { assertRegistrySnapshotDescriptorFreshAtV1 } from '@daoyuan/domain/registry/snapshot';
 
 import { decodeWorkshopPreviewRouteParams, type WorkshopModalEntryRouteParams } from '@/modules/registry/domain/preview-route';
 import {

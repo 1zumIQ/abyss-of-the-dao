@@ -1,4 +1,14 @@
-import { registryIndexWireSchemaV2 } from '@/modules/registry/domain/snapshot-index';
+import {
+  registryIndexWireSchemaV2,
+  decodeRegistryIndexWire,
+  encodeRegistryIndexWire,
+  registryIndexWireSchemaV1,
+  registryIndexWireSchemaV4,
+  type RegistryAvailablePackageV2,
+  encodeRegistryCanonicalJson,
+  identifyRegistryCanonicalJson,
+  verifyRegistryIndexCanonicalBytes,
+} from '@daoyuan/domain/registry/snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
@@ -6,15 +16,7 @@ import semver from 'semver';
 import { describe, expect, it } from 'vitest';
 
 import {
-  decodeRegistryIndexWire,
-  encodeRegistryCanonicalJson,
-  encodeRegistryIndexWire,
-  identifyRegistryCanonicalJson,
-  registryIndexWireSchemaV1,
-  registryIndexWireSchemaV4,
   registrySnapshotPublicationSourceCodec,
-  verifyRegistryIndexCanonicalBytes,
-  type RegistryAvailablePackageV2,
 } from '@/modules/registry/domain';
 import {
   composeRegistryBootstrapBaseV1,

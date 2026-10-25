@@ -5,7 +5,7 @@ import {
   decodeRegistryIndexWire,
   migrateRegistrySnapshotDescriptorWireToCurrent,
   registrySnapshotDescriptorWireSchemaV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 
 import {
   WorkshopConsumerReleaseContentError,

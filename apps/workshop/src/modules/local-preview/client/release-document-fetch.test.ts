@@ -4,7 +4,7 @@ import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   REGISTRY_PREVIEW_MAX_RELEASES,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 
 import {
   RELEASE_DOCUMENT_FETCH_CONCURRENCY,

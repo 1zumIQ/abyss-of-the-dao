@@ -14,10 +14,12 @@ import { dymodKeyIdSchema, packageVersionSchema } from '@daoyuan/domain/mod-cont
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
+} from '@/modules/registry/domain';
+import {
   registryArtifactIdentitySchemaV1,
   registryArtifactPathnameSchemaV1,
   type RegistryArtifactIdentityV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/domain/registry/snapshot';
 
 const privatePublicationStoreIdentitySchema = z.enum([
   'workshop-blob-private',
