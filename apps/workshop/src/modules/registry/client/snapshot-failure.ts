@@ -34,6 +34,11 @@ export class WorkshopRegistrySnapshotUnavailableError extends Error {
     httpStatus?: number;
     deadlineMs?: number;
   };
+  /** Consumer that requested the same pending load, without implying its final outcome. */
+  previewConsumer?: Readonly<{
+    operation: 'local_preview_start';
+    stage: 'registry-load';
+  }>;
 
   constructor(
     readonly reason: WorkshopRegistrySnapshotFailureReason = 'UNKNOWN',

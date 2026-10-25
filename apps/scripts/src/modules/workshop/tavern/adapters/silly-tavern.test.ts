@@ -123,9 +123,10 @@ function createHost(
 
 describe('SillyTavern Workshop adapter', () => {
   it.each([
-    ['character-bindings-unsynchronized', undefined],
-    ['host-http-error', 403],
-  ] as const)('retains %s from an independently evaluated owner error', async (reason, providerStatus) => {
+    ['character-bindings-unsynchronized', undefined, 'data is incompatible'],
+    ['host-request-failed', undefined, 'request failed'],
+    ['host-http-error', 403, 'request was rejected'],
+  ] as const)('retains %s from an independently evaluated owner error', async (reason, providerStatus, message) => {
     const foreignError: unknown = runInNewContext(`Object.assign(new TypeError('private host detail'), {
       code: 'DAOYUAN_WORKSHOP_HOST_FAILURE', owner: 'daoyuan-workshop-tavern-owner', reason, providerStatus,
     })`, { reason, providerStatus });
@@ -134,7 +135,7 @@ describe('SillyTavern Workshop adapter', () => {
       getCharWorldbookNames: () => { throw foreignError; },
     });
     const error = await adapter.scanOwnership().catch((error: unknown) => error);
-    expect(error).toMatchObject({ diagnostic: {
+    expect(error).toMatchObject({ message: expect.stringContaining(message), cause: foreignError, diagnostic: {
       stage: 'ownership-scan', field: 'worldbook-bindings', reason,
       ...(providerStatus === undefined ? {} : { providerStatus }),
     } });
@@ -166,6 +167,7 @@ describe('SillyTavern Workshop adapter', () => {
     });
     await expect(adapter.scanOwnership()).rejects.toMatchObject({
       code: 'WORKSHOP_TAVERN_ADAPTER_INCOMPATIBLE',
+      message: expect.stringContaining('operation failed'),
       diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'unexpected-error' },
     });
   });
@@ -401,6 +403,8 @@ describe('SillyTavern Workshop adapter', () => {
 
       expect(await outcome).toEqual([{
         status: 'rejected', reason: expect.objectContaining({
+          code: 'WORKSHOP_TAVERN_ADAPTER_INCOMPATIBLE',
+          message: expect.stringContaining('operation timed out'),
           diagnostic: { stage: 'ownership-scan', field, reason: 'host-operation-timeout' },
           cause: expect.objectContaining({
             hostOperation, timeoutMs: 30_000, elapsedMs: 30_000,
