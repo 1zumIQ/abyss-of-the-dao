@@ -4,8 +4,9 @@ import {
   WorkshopTavernApplyWorkerSchemaVersion,
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
-  workshopTavernApplyWorkerErrorResponseSchemaV2,
+  workshopTavernApplyWorkerErrorResponseSchemaV3,
 } from './tavern-apply-protocol';
+import { projectWorkshopWorkerException } from './worker-exception';
 
 describe('Workshop Tavern apply Worker error contract', () => {
   const base = {
@@ -37,16 +38,16 @@ describe('Workshop Tavern apply Worker error contract', () => {
   });
 
   it('requires one stable reason exactly for plan-invalid responses', () => {
-    expect(workshopTavernApplyWorkerErrorResponseSchemaV2.safeParse({
+    expect(workshopTavernApplyWorkerErrorResponseSchemaV3.safeParse({
       ...base,
       code: 'plan-invalid',
       reason: 'builtin-regex-change-invalid',
     }).success).toBe(true);
-    expect(workshopTavernApplyWorkerErrorResponseSchemaV2.safeParse({
+    expect(workshopTavernApplyWorkerErrorResponseSchemaV3.safeParse({
       ...base,
       code: 'plan-invalid',
     }).success).toBe(false);
-    expect(workshopTavernApplyWorkerErrorResponseSchemaV2.safeParse({
+    expect(workshopTavernApplyWorkerErrorResponseSchemaV3.safeParse({
       ...base,
       code: 'not-ready',
       reason: 'proposal-plan-invalid',
@@ -55,20 +56,29 @@ describe('Workshop Tavern apply Worker error contract', () => {
 });
 
 
-it('preserves cloned diagnostic causes in current v2 replies and rejects other builds', () => {
+it('carries the failure ID and exception chain in current v3 replies and rejects other builds', () => {
   const exception = new Error('Plan projection failed', { cause: new TypeError('Invalid entry shape') });
+  const failureId = '01890d57-02d8-4cc1-98a1-1234567890ab';
   const current = workshopTavernApplyWorkerResponseCodec.encode({
     source: 'daoyuan-workshop-tavern-apply-worker', type: 'error',
     requestId: 'request_0123456789', sessionRevision: 1,
-    code: 'plan-invalid', reason: 'plan-contract-invalid', exception,
+    code: 'plan-invalid', reason: 'plan-contract-invalid', failureId,
+    exception: projectWorkshopWorkerException(exception),
   });
   const decoded = workshopTavernApplyWorkerResponseCodec.decode(structuredClone(current));
-  expect(current.schemaVersion).toBe(2);
+  expect(current.schemaVersion).toBe(3);
   expect(decoded.data).toMatchObject({
-    type: 'error', code: 'plan-invalid',
-    exception: { message: exception.message, cause: { message: 'Invalid entry shape' } },
+    type: 'error', code: 'plan-invalid', failureId,
+    exception: {
+      name: 'Error', message: exception.message,
+      causes: [{ name: 'TypeError', message: 'Invalid entry shape' }], omittedCauseCount: 0,
+    },
   });
-  for (const schemaVersion of [1, 99]) {
+  for (const schemaVersion of [2, 99]) {
     expect(workshopTavernApplyWorkerResponseCodec.safeDecode({ ...current, schemaVersion }).success).toBe(false);
   }
+  // A v2 reply's cloned Error is not this version's exception.
+  expect(workshopTavernApplyWorkerResponseCodec.safeDecode({
+    ...current, data: { ...current.data, exception },
+  }).success).toBe(false);
 });

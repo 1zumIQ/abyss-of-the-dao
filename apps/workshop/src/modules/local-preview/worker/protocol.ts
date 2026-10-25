@@ -40,7 +40,10 @@ import {
   type LocalPreviewNoVerdictReason,
 } from '@/modules/local-preview/domain/verdict';
 
-export const WorkshopPreviewWorkerMessageSchemaVersion = 3 as const;
+import { workshopWorkerExceptionSchemaV1 } from './worker-exception';
+
+/** v4 carries a failure's exception as bounded text instead of a cloned Error. */
+export const WorkshopPreviewWorkerMessageSchemaVersion = 4 as const;
 
 export function createEmptyWorkshopPreviewWorkerProjection(
   reason: LocalPreviewNoVerdictReason = 'pending-card-context',
@@ -316,8 +319,8 @@ const workshopPreviewFailureDiagnosticSchema = z.object({
 const failureCorrelationShape = {
   failureId: z.uuid().nullable().optional(),
   diagnostic: workshopPreviewFailureDiagnosticSchema.optional(),
-  // This local Worker channel uses structured clone; Error preserves stack and cause.
-  exception: z.instanceof(Error).optional(),
+  // Structured clone keeps neither an Error's name nor, in WebKit, its cause.
+  exception: workshopWorkerExceptionSchemaV1.optional(),
 };
 
 const workshopPreviewWorkerCurrentFailureSchema = z.discriminatedUnion(
@@ -490,3 +493,10 @@ export function decodeWorkshopPreviewWorkerResponse(
 }
 export * from './detail-protocol';
 export * from './tavern-apply-protocol';
+export {
+  projectWorkshopWorkerException,
+  readWorkshopWorkerErrorEvent,
+  restoreWorkshopWorkerException,
+  WorkshopWorkerUncaughtError,
+  type WorkshopWorkerExceptionV1,
+} from './worker-exception';

@@ -62,7 +62,7 @@ import {
 import {
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
-  type WorkshopTavernApplyWorkerResponseV2,
+  type WorkshopTavernApplyWorkerResponseV3,
 } from './tavern-apply-protocol';
 import {
   WorkshopPreviewWorkerRuntime,
@@ -1004,7 +1004,7 @@ function createHarness(options: Readonly<{
 }>) {
   const responses: WorkshopPreviewWorkerResponse[] = [];
   const detailResponses: WorkshopLocalPreviewDetailResponse[] = [];
-  const tavernApplyResponses: WorkshopTavernApplyWorkerResponseV2[] = [];
+  const tavernApplyResponses: WorkshopTavernApplyWorkerResponseV3[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
     postMessage(message, transfer = []) {
       const delivered = structuredClone(message, { transfer: [...transfer] });
@@ -1072,7 +1072,7 @@ function createHarness(options: Readonly<{
     currentRevision: () => revision,
     async createTavernApplyPlan(
       snapshotId: string,
-    ): Promise<readonly WorkshopTavernApplyWorkerResponseV2[]> {
+    ): Promise<readonly WorkshopTavernApplyWorkerResponseV3[]> {
       tavernApplyResponses.length = 0;
       await runtime.handleMessage(workshopTavernApplyWorkerRequestCodec.encode({
         source: 'daoyuan-workshop-tavern-apply-worker',
@@ -1107,6 +1107,19 @@ type WorkerRequestPayload =
       ? Omit<Request, 'sessionRevision' | 'actionId'>
       : never
     : never;
+
+/**
+ * The responses as the page's projection reads them. A failure's exception
+ * is local diagnostic text for the page's consented reporter; it is the only
+ * field that may carry raw exception text.
+ */
+function withoutExceptions(responses: readonly WorkshopPreviewWorkerResponse[]) {
+  return responses.map((response) => {
+    if (response.kind !== 'error') return response;
+    const { exception: _exception, ...failure } = response.failure;
+    return { ...response, failure };
+  });
+}
 
 function finalState(responses: readonly WorkshopPreviewWorkerResponse[]) {
   const response = [...responses].reverse().find(({ kind }) => kind === 'state');
@@ -1333,7 +1346,8 @@ describe('Workshop preview Worker runtime', () => {
       expect.stringContaining(terminal.failure.failureId!),
       expect.objectContaining({ code: reason }),
     );
-    expect(JSON.stringify(responses)).not.toMatch(/private-content|cause|stack/u);
+    expect(terminal.failure.exception).toMatchObject({ name: 'LocalSnapshotDecodeError' });
+    expect(JSON.stringify(withoutExceptions(responses))).not.toMatch(/private-content|cause|stack/u);
   });
 
   it('keeps an explicit removal of a never-installed package in the install list', async () => {
@@ -2129,7 +2143,14 @@ describe('Workshop preview Worker runtime', () => {
         const failure = responses.at(-1);
         expect(failure?.kind === 'error' && failure.failure.diagnostic).toBeUndefined();
       }
-      expect(JSON.stringify(responses)).not.toContain(privateError.message);
+      const terminal = responses.at(-1);
+      // Only the exception channel carries the thrown text, for local diagnostics.
+      expect(terminal?.kind === 'error' && terminal.failure.exception).toMatchObject({
+        message: stage === 'snapshot-decode'
+          ? 'Workshop Tavern snapshot bytes are invalid'
+          : privateError.message,
+      });
+      expect(JSON.stringify(withoutExceptions(responses))).not.toContain(privateError.message);
     } finally {
       harness.runtime.dispose();
       consoleError.mockRestore();
@@ -2586,6 +2607,40 @@ describe('Workshop preview Worker runtime', () => {
     ]);
   });
 
+  it('keeps a solver rejection incomplete and records its reason in the Worker', async () => {
+    const card = await customRegexCardFixture();
+    const fixture = await createSignedFixture(1, '', false, card.manifest);
+    const solve = vi.fn(async () => ({ schemaVersion: 1, status: 'rejected', reason: 'unsupported-schema' }));
+    // The solver refuses input the adapter's schema accepted.
+    const harness = createHarness({ fixture, resolverKernel: { solve, memoryByteLength: () => null } });
+    await harness.bootstrap();
+    const snapshotId = 'snapshot_solver_rejection';
+    await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId,
+      snapshotBytes: customRegexSnapshotBytes(card, snapshotId),
+    });
+    const responses = await harness.send({
+      kind: 'set-package-intent',
+      packageId,
+      intent: { operation: 'add-unlocked' },
+    });
+
+    expect(solve).toHaveBeenCalled();
+    // The outcome is unchanged: no action failure, only an incomplete check.
+    expect(responses.at(-1)?.kind).toBe('state');
+    expect(finalState(responses).projection.graph.verdict.diagnosticCodes)
+      .toContain('RESOLUTION_RESULT_INVALID');
+    expect(console.error).toHaveBeenCalledWith(
+      expect.stringMatching(/^\[DaoYuan Workshop\] local-preview\.resolver input rejected failed \([0-9a-f-]{36}\)$/u),
+      expect.objectContaining({
+        name: 'LocalPreviewSolverRejectionError',
+        reason: 'unsupported-schema',
+      }),
+    );
+    harness.runtime.dispose();
+  });
+
   it('keeps generic local preview available when Registry acceptance fails', async () => {
     const fixture = await createSignedFixture();
     const original = new SyntaxError('Registry descriptor JSON is invalid');
@@ -2601,10 +2656,14 @@ describe('Workshop preview Worker runtime', () => {
       failure: expect.objectContaining({
         code: 'REGISTRY_INVALID',
         exception: expect.objectContaining({
-          cause: expect.objectContaining({
-            message: expect.stringContaining('DESCRIPTOR_RESPONSE_INVALID'),
-            cause: expect.objectContaining({ message: original.message }),
-          }),
+          name: 'RegistryAcceptanceError',
+          causes: [
+            expect.objectContaining({
+              name: 'WorkshopRegistrySnapshotUnavailableError',
+              message: expect.stringContaining('DESCRIPTOR_RESPONSE_INVALID'),
+            }),
+            expect.objectContaining({ name: 'SyntaxError', message: original.message }),
+          ],
         }),
       }),
     }));

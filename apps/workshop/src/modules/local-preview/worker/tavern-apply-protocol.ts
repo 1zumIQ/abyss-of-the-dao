@@ -19,8 +19,11 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@/modules/registry/domain';
 
+import { workshopWorkerExceptionSchemaV1 } from './worker-exception';
+
 export const WorkshopTavernApplyWorkerSchemaVersion = 1 as const;
-const WorkshopTavernApplyWorkerResponseSchemaVersion = 2 as const;
+/** Reply v3 adds the Worker's failure ID and carries the exception as bounded text. */
+const WorkshopTavernApplyWorkerResponseSchemaVersion = 3 as const;
 const WORKSHOP_TAVERN_APPLY_WORKER_SOURCE =
   'daoyuan-workshop-tavern-apply-worker' as const;
 
@@ -87,7 +90,7 @@ export const workshopTavernApplyPlanWorkerResponseSchemaV1 =
     releaseDocuments: releaseDocumentTransfersSchemaV1,
   });
 
-export const workshopTavernApplyWorkerErrorResponseSchemaV2 = z.strictObject({
+export const workshopTavernApplyWorkerErrorResponseSchemaV3 = z.strictObject({
   source: z.literal(WORKSHOP_TAVERN_APPLY_WORKER_SOURCE),
   type: z.literal('error'),
   requestId: requestIdSchema,
@@ -99,9 +102,14 @@ export const workshopTavernApplyWorkerErrorResponseSchemaV2 = z.strictObject({
     'plan-invalid',
   ]),
   reason: z.enum(workshopTavernApplyPlanFailureReasonsV1).optional(),
+  /**
+   * The ID of the Worker's own Console record of an unexpected failure, which
+   * the page reuses for its report so both records correlate.
+   */
+  failureId: z.uuid().optional(),
   // Diagnostic only: never part of the Tavern apply plan. Structured clone
   // drops the Error's own fields, so its subject and evidence travel below.
-  exception: z.instanceof(Error).optional(),
+  exception: workshopWorkerExceptionSchemaV1.optional(),
   // Optional additions to v2: an absent value means the rejection named none.
   subject: workshopTavernApplyPlanFailureSubjectSchemaV1.optional(),
   evidence: workshopTavernApplyPlanFailureEvidenceSchemaV1.optional(),
@@ -131,9 +139,9 @@ export const workshopTavernApplyWorkerErrorResponseSchemaV2 = z.strictObject({
   }
 });
 
-export const workshopTavernApplyWorkerResponseDataSchemaV2 = z.union([
+export const workshopTavernApplyWorkerResponseDataSchemaV3 = z.union([
   workshopTavernApplyPlanWorkerResponseSchemaV1,
-  workshopTavernApplyWorkerErrorResponseSchemaV2,
+  workshopTavernApplyWorkerErrorResponseSchemaV3,
 ]);
 
 export const workshopTavernApplyWorkerRequestCodec =
@@ -145,16 +153,16 @@ export const workshopTavernApplyWorkerRequestCodec =
 // Page and dedicated Worker share the same build-owned session; no reply is persisted.
 export const workshopTavernApplyWorkerResponseCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopTavernApplyWorkerResponseSchemaVersion,
-  dataSchema: workshopTavernApplyWorkerResponseDataSchemaV2,
+  dataSchema: workshopTavernApplyWorkerResponseDataSchemaV3,
 });
 
 export type WorkshopTavernApplyWorkerRequestV1 = z.infer<
   typeof workshopTavernApplyWorkerRequestDataSchemaV1
 >;
-export type WorkshopTavernApplyWorkerResponseV2 = z.infer<
-  typeof workshopTavernApplyWorkerResponseDataSchemaV2
+export type WorkshopTavernApplyWorkerResponseV3 = z.infer<
+  typeof workshopTavernApplyWorkerResponseDataSchemaV3
 >;
 export type WorkshopTavernApplyPlanWorkerResponseV1 = Extract<
-  WorkshopTavernApplyWorkerResponseV2,
+  WorkshopTavernApplyWorkerResponseV3,
   { type: 'apply-plan' }
 >;

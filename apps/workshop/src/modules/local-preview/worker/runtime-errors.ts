@@ -15,6 +15,7 @@ import {
   type WorkshopPreviewWorkerFailure,
 } from './protocol';
 import { profileViolationForError } from './runtime-detail';
+import { projectWorkshopWorkerException } from './worker-exception';
 
 export class RegistryNotReadyError extends Error {}
 export class RegistryAcceptanceError extends Error {
@@ -29,6 +30,14 @@ export class PackageSelectionError extends Error {}
 export class PresetOnlyPackageSelectionError extends PackageSelectionError {}
 export class UndoUnavailableError extends Error {}
 export class StaleActionCommitError extends Error {}
+
+/** A message from the owning page that matches none of this Worker's protocols. */
+export class WorkshopPreviewWorkerMessageError extends Error {
+  constructor(options?: ErrorOptions) {
+    super('Workshop preview Worker received a message that matches none of its protocols', options);
+    this.name = 'WorkshopPreviewWorkerMessageError';
+  }
+}
 
 /**
  * Builds the failure a Worker action reports for the error it threw, and
@@ -72,10 +81,10 @@ export function workshopPreviewWorkerActionFailure(
     failure = {
       ...failure,
       ...(failureId ? { failureId } : {}),
-      ...(error instanceof Error ? { exception: error } : {}),
+      ...(error instanceof Error ? { exception: projectWorkshopWorkerException(error) } : {}),
     };
   } else if (failure.code === 'REGISTRY_INVALID' && error instanceof Error) {
-    failure = { ...failure, exception: error };
+    failure = { ...failure, exception: projectWorkshopWorkerException(error) };
   }
   return failure;
 }
