@@ -44,10 +44,10 @@ export interface LocalPreviewDiagnosticOverlayProps {
   nodes: readonly Pick<LocalPreviewGraphNodeViewModelV1, 'nodeId' | 'label'>[];
   className?: string;
   /**
-   * `card` keeps the verdict in document flow. `floating` collapses to a notice trigger and opens the findings
+   * `card` frames a standalone report; `inline` fits an existing task surface. `floating` opens the findings
    * as a popover above the dependency canvas, so fixed-height containers never grow or scroll.
    */
-  variant?: 'card' | 'floating';
+  variant?: 'card' | 'inline' | 'floating';
 }
 
 type DiagnosticState = LocalPreviewDiagnosticOverlayViewModelV1['state'];
@@ -303,7 +303,7 @@ export function LocalPreviewDiagnosticOverlay({
       className={cn(styles.diagnosticOverlay, className)}
       data-state={overlay.state}
       data-expanded={expanded || undefined}
-      data-variant="card"
+      data-variant={variant}
       role="status"
     >
       <div className={styles.diagnosticOverlay__head}>

@@ -5,7 +5,8 @@ import { messages } from '@/modules/review/ui/display/messages';
 
 import { PackageTypeBadge } from '@/modules/registry/ui/PackageTypeBadge';
 import { PackageTags } from '@/modules/registry/ui/PackageTags';
-import { RegistryBadge } from '@/modules/registry/ui/RegistryBadge';
+import { Badge } from '@daoyuan/ui/badge';
+import { Button } from '@daoyuan/ui/button';
 import type { ReviewSubmissionDetailTransportV3 } from '@/modules/review/domain';
 import { formatWorkshopDate } from './format';
 import { ExpandableIdentifier } from './ExpandableIdentifier';
@@ -27,11 +28,11 @@ export function Hero({
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const statusBadge = decision === null ? (
-    <RegistryBadge tone="default">{translateCopy("reviewhero.awaitingReview")}</RegistryBadge>
+    <Badge variant="default">{translateCopy("reviewhero.awaitingReview")}</Badge>
   ) : decision.outcome === 'approved' ? (
-    <RegistryBadge tone="secondary">{translateCopy("reviewhero.passed")}</RegistryBadge>
+    <Badge variant="secondary">{translateCopy("reviewhero.passed")}</Badge>
   ) : (
-    <RegistryBadge tone="secondary">{translateCopy("reviewdecision.rejected")}</RegistryBadge>
+    <Badge variant="secondary">{translateCopy("reviewdecision.rejected")}</Badge>
   );
 
   return (
@@ -44,7 +45,7 @@ export function Hero({
           <div className="c-pub-hero__badges">
             <PackageTypeBadge type={submission.packageType ?? 'mod'} />
             <span id="review-version">
-              <RegistryBadge tone="outline">v{submission.version}</RegistryBadge>
+              <Badge variant="outline">v{submission.version}</Badge>
             </span>
             {statusBadge}
           </div>
@@ -65,8 +66,10 @@ export function Hero({
       </div>
 
       <div className="c-pub-hero__actions">
-        <a className="c-button c-button--primary" href="#review-section-decision">
-          {translateCopy("reviewhero.goToReviewDecision")}</a>
+        <Button asChild size="lg">
+          <a href="#review-section-decision">
+            {translateCopy("reviewhero.goToReviewDecision")}</a>
+        </Button>
       </div>
 
       <div className="c-pub-hero__meta">

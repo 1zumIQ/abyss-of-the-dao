@@ -101,10 +101,8 @@
 }
 
 /* Source and preview. */
-::view-transition-group(.readme-view),
-::view-transition-old(.readme-view),
-::view-transition-new(.readme-view) {
-  animation-duration: 180ms;
+.c-readme__content {
+  min-width: 0;
 }
 
 .c-readme__source {

@@ -357,12 +357,13 @@
 /* Inline entry content diff. */
 
 .entryDetail {
+  container: entry-detail / inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border: 0.0625rem solid var(--line);
-  border-radius: 0.875rem;
-  background: var(--panel-soft);
+  padding-block-start: var(--space-3);
+  border-block-start: 0.0625rem solid var(--line);
 }
 
 .entryDetail__head {
@@ -468,7 +469,7 @@
   font-weight: 650;
 }
 
-/* Equal-width version panes sit side by side and stack on narrow screens. */
+/* Equal-width version panes stack when the entry itself is narrow, including dock sidebars. */
 .entryField__panes {
   display: flex;
   align-items: stretch;
@@ -548,6 +549,12 @@
   font-style: italic;
 }
 
+@container entry-detail (max-width: 32rem) {
+  .entryField__panes {
+    flex-direction: column;
+  }
+}
+
 @media (max-width: 48rem) {
   .nodeInspector {
     gap: var(--space-3);
@@ -561,9 +568,5 @@
   .nodeInspectorEntry__headActions {
     flex-wrap: nowrap;
     justify-content: flex-end;
-  }
-
-  .entryField__panes {
-    flex-direction: column;
   }
 }

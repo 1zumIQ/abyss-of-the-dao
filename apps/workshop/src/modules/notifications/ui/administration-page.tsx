@@ -42,7 +42,7 @@ function NotificationAccessState({ failure }: Readonly<{ failure: AccessFailure 
     title={copy('accessHeading')}
     description={<span role="alert">{copy(failure)}</span>}
     action={<div className="c-workshop-access-actions">
-      {failure === 'loginRequired' ? <LoginAction className="c-button c-button--outline" returnTo="/workshop/admin/notifications" /> : null}
+      {failure === 'loginRequired' ? <LoginAction returnTo="/workshop/admin/notifications" variant="outline" /> : null}
       <AdministrationReturnActions />
     </div>}
     details={<FailureDetails code={failure === 'loginRequired' ? 'UNAUTHENTICATED' : 'FORBIDDEN'} />}

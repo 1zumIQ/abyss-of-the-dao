@@ -12,7 +12,8 @@ import { reviewPublicationPagePath } from '@/modules/review/ui/routes';
 import { ListPager } from '@/modules/shell/ui/ListPager';
 import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
 
-import { ReviewBadge as Badge } from './display/ReviewBadge';
+import { Badge } from '@daoyuan/ui/badge';
+import { Button } from '@daoyuan/ui/button';
 import {
   getPublicationExecutionAttention,
   getPublicationStatusPresentation,
@@ -82,11 +83,10 @@ export function PublicationOperations({
                     ) : null}
                   </div>
                   <div className="c-rowlist__actions">
-                    <NavigationLink
-                      className="c-button c-button--outline"
-                      href={reviewPublicationPagePath(operation.releasePublicationId)}
-                    >
-                      {translateCopy("publicationoperations.viewDetails")}</NavigationLink>
+                    <Button asChild variant="outline">
+                      <NavigationLink href={reviewPublicationPagePath(operation.releasePublicationId)}>
+                        {translateCopy("publicationoperations.viewDetails")}</NavigationLink>
+                    </Button>
                     {renderRetry(operation)}
                   </div>
                 </li>

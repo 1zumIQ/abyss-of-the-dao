@@ -204,12 +204,36 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
   useEffect(() => {
     const running = motions.current;
     const departing = exits.current;
-    return () => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const stopMotion = () => {
+      const elements = Array.from(previousFrames.current?.keys() ?? [])
+        .filter((element): element is HTMLElement => typeof element !== 'string');
+      // Entry fades are owned by the same rows but are not stored in the FLIP map.
+      for (const element of elements) {
+        for (const animation of element.getAnimations?.() ?? []) {
+          if (!(animation instanceof CSSAnimation) && !(animation instanceof CSSTransition)) animation.cancel();
+        }
+      }
       for (const motion of running.values()) motion.animation.cancel();
       running.clear();
       for (const animation of departing) animation.cancel();
       departing.clear();
       tableMotion.current?.cancel();
+      tableMotion.current = null;
+      exitLayerRef.current?.replaceChildren();
+      const table = tableRef.current;
+      previousFrames.current = table
+        ? captureSettledFrames(table, elements.filter((element) => element.offsetHeight > 0), running)
+        : null;
+    };
+    const onPreferenceChange = () => {
+      if (preference.matches) stopMotion();
+    };
+    preference.addEventListener('change', onPreferenceChange);
+    onPreferenceChange();
+    return () => {
+      preference.removeEventListener('change', onPreferenceChange);
+      stopMotion();
     };
   }, []);
 

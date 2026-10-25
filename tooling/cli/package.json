@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./command": "./src/command.ts",
     "./parse": "./src/parse.ts",
     "./sentry": "./src/sentry.ts",
     "./failure": "./src/failure.ts"
