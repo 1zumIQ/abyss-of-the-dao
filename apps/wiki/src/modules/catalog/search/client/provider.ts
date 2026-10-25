@@ -30,7 +30,7 @@ function createBrowserResourceReader(
   revision: `sha256:${string}`,
 ): WikiCatalogSearchResourceReader {
   return async (target) => {
-    const response = await fetch(locator(target, revision));
+    const response = await fetch(locator(target, revision), { credentials: 'omit' });
     if (response.status === 410) {
       throw new SearchResourceUnavailableError(
         'stale-resource',
