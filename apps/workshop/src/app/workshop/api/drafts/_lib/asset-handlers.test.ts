@@ -2,9 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   WorkshopAuthoringError,
+} from '@daoyuan/editor/domain/contracts';
+import {
   type DeletedDraftAsset,
   type RenamedDraftAsset,
-} from '@/modules/authoring/domain';
+} from '@daoyuan/editor/domain/asset-mutations';
 import { WorkshopIdentityError, type WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';

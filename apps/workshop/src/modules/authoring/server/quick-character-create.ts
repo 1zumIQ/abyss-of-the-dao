@@ -3,11 +3,13 @@ import 'server-only';
 import semver from 'semver';
 import { v4 as uuidV4, v7 as uuidV7 } from 'uuid';
 
-import { createQuickCharacterDraft, QUICK_CHARACTER_POOL_COMPONENT_ID } from '@/modules/authoring/domain/quick-character';
-import type { CreateQuickCharacterCommandV1 } from '@/modules/authoring/domain/quick-character-contracts';
+import { createQuickCharacterDraft, QUICK_CHARACTER_POOL_COMPONENT_ID } from '@daoyuan/editor/domain/quick-character';
+import type { CreateQuickCharacterCommandV1 } from '@daoyuan/editor/domain/quick-character-contracts';
 import {
   WorkshopAuthoringError,
   workshopDraftIdSchema,
+} from '@daoyuan/editor/domain/contracts';
+import {
   workshopPackageRecordIdSchema,
   workshopWorkItemIdSchema,
   type CreatedPackageDraft,

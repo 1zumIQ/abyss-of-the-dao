@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 
-import { createBlankAuthoringDraft, createDraftEntry } from '@/modules/authoring/domain';
+import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
+import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
 import { applyAuthoringDraftSlice, applyAuthoringDraftSlices, type AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 import { materializeAuthoringDraftFromStorage, encodeAuthoringDraftSliceForStorage } from '@/modules/content/server/draft-slice-storage';
 import { encodeValidatedAuthoringDraftForStorage } from '@/modules/content/server/draft-storage';

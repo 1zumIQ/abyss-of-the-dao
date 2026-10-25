@@ -4,7 +4,7 @@ import { WORKSHOP_COVER_ASSET_PATH } from '@daoyuan/domain/assets';
 import {
   requireWorkshopAuthoringReadmeSize,
   WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
-} from '@/modules/authoring/domain';
+} from '@daoyuan/editor/domain/section-size';
 import { dymodTestSigningKeyId } from '#test/dymod-archive-fixtures';
 import { trustedCatalogSnapshotDataSchemaV1 } from '@daoyuan/domain/resolution';
 import { submissionContentCodec, submissionContentDataSchemaV1 } from '@daoyuan/domain/submission/content';

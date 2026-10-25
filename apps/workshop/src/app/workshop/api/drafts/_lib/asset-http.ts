@@ -8,8 +8,10 @@ import {
 import {
   deletedDraftAssetSchemaV1,
   renamedDraftAssetSchemaV1,
+} from '@daoyuan/editor/domain/asset-mutations';
+import {
   workshopAuthoringErrorCodeSchema,
-} from '@/modules/authoring/domain';
+} from '@daoyuan/editor/domain/contracts';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,

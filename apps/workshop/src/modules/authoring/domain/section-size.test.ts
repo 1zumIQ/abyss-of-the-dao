@@ -3,8 +3,8 @@ import { encodeOpeningPreset, OPENING_PARAGRAPH_MAX_LENGTH, OPENING_PRESET_MAX_B
 import { getOpeningDirectoryPreset } from '@daoyuan/domain/opening/directory';
 import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
 
-import { createBlankAuthoringDraft } from './blank-draft';
-import { createDraftEntry } from './entry-mutations';
+import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
+import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
 import {
   requireWorkshopAuthoringEntrySize,
   requireWorkshopAuthoringChangedSliceSizes,
@@ -17,7 +17,7 @@ import {
   WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
   workshopAuthoringCanonicalDocumentByteLength,
   workshopAuthoringTextByteLength,
-} from './section-size';
+} from '@daoyuan/editor/domain/section-size';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 

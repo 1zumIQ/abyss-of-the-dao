@@ -17,6 +17,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 
 import type {
   WorkshopAuthoringBasicValueV1,
+} from '@daoyuan/editor/domain/basic-value';
+import type {
   WorkshopAuthoringEditorReadModelV1,
 } from '@/modules/authoring/domain';
 

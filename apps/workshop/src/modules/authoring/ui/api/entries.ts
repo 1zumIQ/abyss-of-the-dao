@@ -1,12 +1,14 @@
 'use client';
 import {
   savedAuthoringDraftSchemaV1,
-} from '@/modules/authoring/domain/contracts';
+} from '@daoyuan/editor/domain/contracts';
 import {
   createdDraftEntrySchemaV1,
+} from '@daoyuan/editor/domain/entry-mutations';
+import {
   type TavernJsonImportEntryCandidateV1,
   type TavernJsonImportModeV1,
-} from '@/modules/authoring/domain';
+} from '@daoyuan/editor/domain/tavern-json-import';
 import {
   workshopAuthoringEntryListSchemaV1,
   workshopAuthoringEntryReadModelSchemaV1,

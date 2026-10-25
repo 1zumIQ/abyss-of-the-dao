@@ -3,13 +3,15 @@ import 'server-only';
 import type {
   DeletedDraftAsset,
   RenamedDraftAsset,
-} from '@/modules/authoring/domain/asset-mutations';
+} from '@daoyuan/editor/domain/asset-mutations';
 import {
   WorkshopAuthoringError,
-  type DeletedUnpublishedPackage,
   type SavedAuthoringDraft,
   type WorkshopAuthoringCheck,
   type WorkshopAuthoringErrorCode,
+} from '@daoyuan/editor/domain/contracts';
+import {
+  type DeletedUnpublishedPackage,
 } from '@/modules/authoring/domain/contracts';
 import type { ReadonlyAuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
 import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';

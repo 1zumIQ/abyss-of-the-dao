@@ -10,11 +10,13 @@ import { useEffect, useMemo, useState } from 'react';
 
 import {
   WORKSHOP_EDITOR_BASIC_MAX_BYTES,
-  type WorkshopAuthoringBasicValueV1,
   type WorkshopAuthoringAssetsReadModelV1,
   type WorkshopAuthoringEditorBasicV1,
   type WorkshopAuthoringMode,
 } from '@/modules/authoring/domain';
+import {
+  type WorkshopAuthoringBasicValueV1,
+} from '@daoyuan/editor/domain/basic-value';
 import {
   WORKSHOP_PACKAGE_TAG_MAX_COUNT,
   workshopPackageTagsSchema,

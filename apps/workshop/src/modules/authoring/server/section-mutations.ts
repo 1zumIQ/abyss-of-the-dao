@@ -18,7 +18,7 @@ import {
   type ImportDraftEntriesCommandV1,
   type ReorderDraftEntriesCommandV1,
   type UpdateDraftEntryCommandV1,
-} from '@/modules/authoring/domain/entry-mutations';
+} from '@daoyuan/editor/domain/entry-mutations';
 import {
   updateDraftOpeningPresets,
   type UpdateDraftOpeningPresetsCommandV2,
@@ -34,17 +34,17 @@ import {
   type UpdateDraftBasicCommandV1,
   type UpdateDraftReadmeCommandV1,
   type UpdateDraftStyleCommandV1,
-} from '@/modules/authoring/domain/section-mutations';
+} from '@daoyuan/editor/domain/section-mutations';
 import {
   WorkshopAuthoringError,
   type SavedAuthoringDraft,
-} from '@/modules/authoring/domain/contracts';
+} from '@daoyuan/editor/domain/contracts';
 import {
   requireWorkshopAuthoringOpeningPresetsWriteSize,
   requireWorkshopAuthoringEntrySize,
   requireWorkshopAuthoringReadmeSize,
   requireWorkshopAuthoringStyleSize,
-} from '@/modules/authoring/domain/section-size';
+} from '@daoyuan/editor/domain/section-size';
 import type { ReadonlyAuthoringDraftDataV2 } from '@daoyuan/domain/mod-content';
 import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 import {

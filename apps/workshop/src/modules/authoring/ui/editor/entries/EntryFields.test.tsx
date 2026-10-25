@@ -6,8 +6,10 @@ import { createRef, useState } from 'react';
 
 import {
   createBlankAuthoringDraft,
+} from '@daoyuan/editor/domain/blank-draft';
+import {
   createDraftEntry,
-} from '@/modules/authoring/domain';
+} from '@daoyuan/editor/domain/entry-mutations';
 
 import {
   draftNumberInputError,

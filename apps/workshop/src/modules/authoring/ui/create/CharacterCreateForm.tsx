@@ -10,7 +10,7 @@ import { InputGroupInput } from '@daoyuan/ui/input-group';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { useState, type FormEvent } from 'react';
 
-import { QUICK_CHARACTER_NAME_MAX_LENGTH, quickCharacterNameSchema, quickCharacterTitle } from '@/modules/authoring/domain/quick-character-contracts';
+import { QUICK_CHARACTER_NAME_MAX_LENGTH, quickCharacterNameSchema, quickCharacterTitle } from '@daoyuan/editor/domain/quick-character-contracts';
 import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 
 import { createWorkshopCharacter } from '../api/create-character';

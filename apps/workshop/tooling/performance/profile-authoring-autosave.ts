@@ -1,10 +1,14 @@
 import {
   createBlankAuthoringDraft,
+} from '@daoyuan/editor/domain/blank-draft';
+import {
   createDraftEntry,
+} from '@daoyuan/editor/domain/entry-mutations';
+import {
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
   WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
   WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
-} from '@/modules/authoring/domain';
+} from '@daoyuan/editor/domain/section-size';
 import {
   type DraftUpdateProfilePhase,
 } from '@/modules/authoring/server/drizzle-draft-write';

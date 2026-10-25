@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { workshopDraftIdSchema } from '@/modules/authoring/domain/contracts';
+import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
 import { workshopAuthoringValidationFindingsPageSchemaV1 } from '@/modules/authoring/domain/editor-read-model';
 import { readAuthoringValidationFindings } from '@/modules/authoring/server/editor-query';
 import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';

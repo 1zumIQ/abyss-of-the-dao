@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
-import { workshopDraftIdSchema } from '@/modules/authoring/domain';
+import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
 import {
   submitDraftCommandSchemaV1,
   validateDraftCommandSchemaV1,

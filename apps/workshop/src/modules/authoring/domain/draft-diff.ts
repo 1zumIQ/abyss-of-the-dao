@@ -11,7 +11,7 @@ import {
 import {
   WorkshopAuthoringCommandSchemaVersion,
   workshopDraftIdSchema,
-} from './contracts';
+} from '@daoyuan/editor/domain/contracts';
 
 /** Authoring and Review share the same bounded browser projection. */
 export const WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS =

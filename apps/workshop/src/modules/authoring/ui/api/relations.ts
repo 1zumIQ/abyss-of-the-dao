@@ -1,7 +1,7 @@
 'use client';
 import {
   savedAuthoringDraftSchemaV1,
-} from '@/modules/authoring/domain/contracts';
+} from '@daoyuan/editor/domain/contracts';
 import {
   workshopAuthoringEditorRelationsSchemaV1,
   type WorkshopAuthoringEditorRelationsV1,

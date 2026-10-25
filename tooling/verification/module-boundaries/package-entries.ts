@@ -187,6 +187,16 @@ const sources: ExportSource[] = [
     grouping: 'directory',
   },
   {
+    name: 'editor',
+    packageJsonPath: 'packages/editor/package.json',
+    idPrefix: 'editor',
+    importPrefix: '@daoyuan/editor',
+    // The draft change model and its command contracts are one browser-safe capability.
+    runtimeKind: 'browser-safe',
+    toId: capabilityDirectoryId('editor'),
+    grouping: 'directory',
+  },
+  {
     name: 'sharing',
     packageJsonPath: 'packages/sharing/package.json',
     idPrefix: 'sharing',

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { workshopAuthoringBasicValueSchemaV1 } from '@/modules/authoring/domain/editor-read-model';
+import { workshopAuthoringBasicValueSchemaV1 } from '@daoyuan/editor/domain/basic-value';
 import { draftEntrySchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import {
   labelSchema,

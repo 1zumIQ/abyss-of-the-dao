@@ -3,11 +3,11 @@ import 'server-only';
 import {
   WorkshopAuthoringError,
   type SavedAuthoringDraft,
-} from '@/modules/authoring/domain/contracts';
+} from '@daoyuan/editor/domain/contracts';
 import {
   updateDraftRelations,
   type UpdateDraftRelationsCommandV1,
-} from '@/modules/authoring/domain/section-mutations';
+} from '@daoyuan/editor/domain/section-mutations';
 import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 import {
   requireWorkshopCapability,

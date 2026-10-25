@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { WorkshopAuthoringError } from '@/modules/authoring/domain/contracts';
+import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 

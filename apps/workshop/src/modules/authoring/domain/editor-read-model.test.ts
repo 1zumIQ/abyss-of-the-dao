@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { authoringDraftDataSchemaV2 } from '@daoyuan/domain/mod-content';
 
-import { createDraftEntry } from './entry-mutations';
+import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
 import {
   workshopAuthoringAssetsReadModelSchemaV1,
   workshopAuthoringEditorBasicSchemaV1,

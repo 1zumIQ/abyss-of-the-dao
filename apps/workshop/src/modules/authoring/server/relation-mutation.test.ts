@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createBlankAuthoringDraft } from '@/modules/authoring/domain';
+import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 

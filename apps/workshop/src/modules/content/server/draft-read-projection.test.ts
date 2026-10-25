@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { createWorkshopPGliteTestDatabase, withReplicaFixtureWrites, type WorkshopPGliteTestDatabase } from '#test/pglite-database';
 import { inLoggedTransaction, type QueryLogEntry } from '#test/query-log';
-import { createBlankAuthoringDraft } from '@/modules/authoring/domain/blank-draft';
-import { createDraftEntry } from '@/modules/authoring/domain/entry-mutations';
+import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
+import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
 import type { AuthoringDraftDataV2 } from '@daoyuan/domain/mod-content/draft';
 import { workshopAuthoringDrafts } from '@/platform/database/schema/authoring';
 import { eq } from 'drizzle-orm';

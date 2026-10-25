@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 
 import {
   createBlankAuthoringDraft,
+} from './blank-draft';
+import {
   createDraftEntry,
-} from '@/modules/authoring/domain';
+} from './entry-mutations';
 
 import { rewriteDraftResourceReferences } from '@daoyuan/domain/resource-references/draft';
 

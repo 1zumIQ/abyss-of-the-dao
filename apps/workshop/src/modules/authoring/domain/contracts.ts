@@ -4,13 +4,15 @@ import {
   packageTitleSchema,
   packageVersionSchema,
 } from '@daoyuan/domain/mod-content';
+import {
+  WorkshopAuthoringCommandSchemaVersion,
+  workshopDraftIdSchema,
+} from '@daoyuan/editor/domain/contracts';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 export const WORKSHOP_PACKAGE_SLUG_MAX_LENGTH = 64;
-export const WorkshopAuthoringCommandSchemaVersion = 1 as const;
 
-export const workshopDraftIdSchema = z.uuidv7();
 export const workshopPackageRecordIdSchema = z.uuidv7();
 export const workshopWorkItemIdSchema = z.uuidv7();
 
@@ -78,13 +80,6 @@ export const createdNextVersionDraftSchemaV1 = createdPackageDraftSchemaV1.exten
   baseVersion: packageVersionSchema,
 });
 
-export const savedAuthoringDraftSchemaV1 = z.object({
-  draftId: workshopDraftIdSchema,
-  revision: z.number().int().nonnegative().safe(),
-  changed: z.boolean(),
-  payloadBytes: z.number().int().nonnegative().safe(),
-});
-
 export const deletedUnpublishedPackageSchemaV1 = z.object({
   packageRecordId: workshopPackageRecordIdSchema,
   releasedSlug: z.boolean(),
@@ -103,65 +98,8 @@ export type CreateNextVersionDraftCommandV1 = z.infer<
 >;
 export type CreatedPackageDraft = z.infer<typeof createdPackageDraftSchemaV1>;
 export type CreatedNextVersionDraft = z.infer<typeof createdNextVersionDraftSchemaV1>;
-export type SavedAuthoringDraft = z.infer<typeof savedAuthoringDraftSchemaV1>;
 export type DeletedUnpublishedPackage = z.infer<typeof deletedUnpublishedPackageSchemaV1>;
 export type WorkshopDraftAssetPreviewTargetV1 = z.infer<
   typeof workshopDraftAssetPreviewTargetSchemaV1
 >;
 
-export const workshopAuthoringErrorCodeSchema = z.enum([
-  'DRAFT_NOT_FOUND',
-  'DRAFT_NOT_EDITABLE',
-  'DRAFT_REVISION_CONFLICT',
-  'DRAFT_DATA_INVALID',
-  'ENTRY_NOT_FOUND',
-  'ENTRY_IDENTITY_CHANGED',
-  'ENTRY_CONVERSION_INVALID',
-  'ENTRY_ORDER_INVALID',
-  'RELATION_TARGET_UNAVAILABLE',
-  'STYLE_NOT_FOUND',
-  'STYLE_PATH_CONFLICT',
-  'STYLE_ORDER_INVALID',
-  'ASSET_NOT_FOUND',
-  'ASSET_PATH_CONFLICT',
-  'ASSET_REFERENCE_PARSE_FAILED',
-  'AUTHORING_SECTION_TOO_LARGE',
-  'MUTABLE_DRAFT_QUOTA_EXCEEDED',
-  'PACKAGE_NOT_FOUND',
-  'PACKAGE_RELEASE_NOT_FOUND',
-  'PACKAGE_RELEASE_DATA_INVALID',
-  'PACKAGE_WORKFLOW_ACTIVE',
-  'PACKAGE_ALREADY_PUBLISHED',
-  'PACKAGE_SLUG_CONFLICT',
-  'CREATE_REQUEST_CONFLICT',
-  'PROFILE_USAGE_NOT_FOUND',
-]);
-
-export type WorkshopAuthoringErrorCode = z.infer<typeof workshopAuthoringErrorCodeSchema>;
-
-/** A comparison operand: revisions, byte counts, item counts or content hashes, never content. */
-type WorkshopAuthoringCheckOperand = string | number | null;
-
-/**
- * The failed comparison behind a rejection: a fixed reason plus the operands it
- * compared. An operand the check did not read is absent rather than `null`.
- */
-export type WorkshopAuthoringCheck = Readonly<{
-  reason: string;
-  expected: Readonly<Record<string, WorkshopAuthoringCheckOperand>>;
-  observed: Readonly<Record<string, WorkshopAuthoringCheckOperand>>;
-}>;
-
-export class WorkshopAuthoringError extends Error {
-  readonly check: WorkshopAuthoringCheck | undefined;
-
-  constructor(
-    readonly code: WorkshopAuthoringErrorCode,
-    message: string,
-    options?: ErrorOptions & Readonly<{ check?: WorkshopAuthoringCheck }>,
-  ) {
-    super(message, options);
-    this.name = 'WorkshopAuthoringError';
-    this.check = options?.check;
-  }
-}

@@ -3,7 +3,7 @@ import 'server-only';
 import {
   workshopDraftIdSchema,
   type SavedAuthoringDraft,
-} from '@/modules/authoring/domain/contracts';
+} from '@daoyuan/editor/domain/contracts';
 import type { WorkshopActor } from '@/modules/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import {

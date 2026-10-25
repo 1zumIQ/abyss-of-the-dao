@@ -4,8 +4,6 @@ import {
   assetIdSchema,
   displayTextSchema,
   entryIdSchema,
-  normalizedTextSchema,
-  packageSummaryInputSchema,
   packageTitleInputSchema,
 } from '@daoyuan/domain/mod-content/primitives';
 import {
@@ -15,7 +13,13 @@ import {
   draftWorldbookEntrySchemaV1,
 } from '@daoyuan/domain/mod-content/draft';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
-import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
+import { workshopAuthoringBasicValueSchemaV1 } from '@daoyuan/editor/domain/basic-value';
+import { workshopDraftIdSchema } from '@daoyuan/editor/domain/contracts';
+import {
+  WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
+  WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
+  WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
+} from '@daoyuan/editor/domain/section-size';
 import {
   reviewFeedbackSchemaV1,
 } from '@/modules/content/domain/validation';
@@ -30,16 +34,9 @@ import {
 } from '@/modules/validation/domain/contracts';
 import { z } from 'zod';
 
-import { workshopAuthoringReleaseDescriptorSchemaV1 } from './dashboard';
-import { workshopAuthoringDashboardStageSchemaV1 } from './dashboard';
-import {
-  WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
-  WORKSHOP_AUTHORING_README_SOURCE_MAX_BYTES,
-  WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
-} from './section-size';
+import { workshopAuthoringReleaseDescriptorSchemaV1, workshopAuthoringDashboardStageSchemaV1 } from './dashboard';
 import {
   workshopDraftAssetPreviewTargetSchemaV1,
-  workshopDraftIdSchema,
   workshopPackageRecordIdSchema,
   workshopPackageSlugSchema,
   workshopPackageTypeSchema,
@@ -213,13 +210,6 @@ const workshopAuthoringEditorPermissionsSchemaV1 = z.strictObject({
   canViewPrivateAssets: z.boolean(),
 });
 
-export const workshopAuthoringBasicValueSchemaV1 = z.strictObject({
-  version: normalizedTextSchema,
-  displayName: packageTitleInputSchema,
-  summary: packageSummaryInputSchema,
-  tags: workshopPackageTagsSchema,
-});
-
 export const workshopAuthoringEditorBasicSchemaV1 = z.object({
   draftId: workshopDraftIdSchema,
   revision: z.number().int().nonnegative().safe(),
@@ -342,9 +332,6 @@ export type WorkshopAuthoringValidationFindingsPageV1 = z.infer<
 >;
 export type WorkshopAuthoringEditorReadModelV1 = z.infer<
   typeof workshopAuthoringEditorReadModelSchemaV1
->;
-export type WorkshopAuthoringBasicValueV1 = z.infer<
-  typeof workshopAuthoringBasicValueSchemaV1
 >;
 export type WorkshopAuthoringEditorBasicV1 = z.infer<
   typeof workshopAuthoringEditorBasicSchemaV1

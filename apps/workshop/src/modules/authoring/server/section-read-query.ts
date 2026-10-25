@@ -22,7 +22,7 @@ import {
   requireWorkshopAuthoringOpeningPresetsSize,
   workshopAuthoringCanonicalDocumentByteLength,
   workshopAuthoringTextByteLength,
-} from '@/modules/authoring/domain/section-size';
+} from '@daoyuan/editor/domain/section-size';
 import {
   draftStylePathSchemaV1,
   type AuthoringDraftDataV2,
