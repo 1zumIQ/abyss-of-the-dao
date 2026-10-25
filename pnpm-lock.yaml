@@ -1262,6 +1262,9 @@ importers:
       tsx:
         specifier: 'catalog:'
         version: 4.22.4
+      tw-animate-css:
+        specifier: 'catalog:'
+        version: 1.4.0
       typescript:
         specifier: 'catalog:'
         version: 5.9.3

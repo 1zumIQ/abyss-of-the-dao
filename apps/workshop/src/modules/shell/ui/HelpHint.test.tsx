@@ -1,9 +1,27 @@
 /** @vitest-environment jsdom */
 
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { HelpHint } from './HelpHint';
+
+const HELP_TEXT = 'Use a three-part version number without a prefix.';
+
+function renderHelpHint() {
+  render(
+    <>
+      <HelpHint label="Version">{HELP_TEXT}</HelpHint>
+      <button type="button">Outside action</button>
+    </>,
+  );
+  return screen.getByRole('button', { name: 'View help for Version' });
+}
+
+function touchTap(trigger: HTMLElement) {
+  fireEvent.pointerDown(trigger, { button: 0, pointerType: 'touch' });
+  fireEvent.pointerUp(trigger, { button: 0, pointerType: 'touch' });
+  fireEvent.click(trigger);
+}
 
 describe('HelpHint', () => {
   beforeAll(() => {
@@ -16,25 +34,48 @@ describe('HelpHint', () => {
 
   afterAll(() => vi.unstubAllGlobals());
 
-  it('keeps help on demand and supports keyboard dismissal', async () => {
-    render(
-      <HelpHint label="Version">
-        Use a three-part version number without a prefix.
-      </HelpHint>,
-    );
+  it('opens on hover and describes the trigger with the complete help', async () => {
+    const trigger = renderHelpHint();
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
 
-    const trigger = screen.getByRole('button', { name: 'View help for Version' });
-    expect(screen.queryByText('Use a three-part version number without a prefix.'))
-      .not.toBeInTheDocument();
+    fireEvent.pointerMove(trigger, { pointerType: 'mouse' });
 
-    fireEvent.click(trigger);
-    expect(await screen.findByRole('dialog', { name: 'Help for Version' }))
-      .toHaveTextContent('Use a three-part version number without a prefix.');
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent(HELP_TEXT);
+    expect(trigger).toHaveAttribute('aria-describedby', tooltip.id);
+  });
+
+  it('opens on keyboard focus and supports Escape dismissal', async () => {
+    const trigger = renderHelpHint();
+
+    act(() => {
+      trigger.focus();
+    });
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(HELP_TEXT);
 
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => {
-      expect(screen.queryByText('Use a three-part version number without a prefix.'))
-        .not.toBeInTheDocument();
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+    expect(trigger).not.toHaveAttribute('aria-describedby');
+  });
+
+  it('supports touch taps and outside dismissal', async () => {
+    const trigger = renderHelpHint();
+
+    touchTap(trigger);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(HELP_TEXT);
+
+    touchTap(trigger);
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
+    });
+
+    touchTap(trigger);
+    expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+    touchTap(screen.getByRole('button', { name: 'Outside action' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
     });
   });
 });
