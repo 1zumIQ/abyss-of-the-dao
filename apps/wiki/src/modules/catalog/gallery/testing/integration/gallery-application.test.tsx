@@ -8,7 +8,7 @@ import { GalleryClient } from '@/modules/catalog/gallery/client/GalleryClient';
 import { GalleryClientProvider } from '@/modules/catalog/gallery/client/gallery-client-context';
 import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
-import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import type {
   GalleryCharacter,
@@ -19,7 +19,7 @@ import {
   encodeVersionPreference,
   FAVORITES_STORAGE_KEY,
   VERSION_STORAGE_KEY,
-} from '@/modules/catalog/preferences/domain';
+} from '@daoyuan/catalog-preferences/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import {
   consumeShareModalPendingTarget,

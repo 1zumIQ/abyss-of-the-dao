@@ -4,7 +4,7 @@ import { messages } from './messages';
 import { createContext, useCallback, useContext, useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import type { VersionKey } from '@daoyuan/content/versioning/policy';
-import { mergeImportedFavoriteLists } from '@/modules/catalog/preferences/migration';
+import { mergeImportedFavoriteLists } from '@daoyuan/catalog-preferences/migration';
 import {
   DEFAULT_IMAGE_PREFERENCES,
   DEFAULT_PORTRAIT_PREFERENCES,
@@ -27,7 +27,7 @@ import {
   type ImagePreferences,
   type PortraitPreferences,
   versionStorageCodec,
-} from '@/modules/catalog/preferences/domain';
+} from '@daoyuan/catalog-preferences/domain';
 import { unreadableStoredValue, useLocalStorageState, type LocalStorageStatus } from './useLocalStorage';
 
 type ImportedPreferences = {

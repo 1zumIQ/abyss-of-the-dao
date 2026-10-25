@@ -3,11 +3,11 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '@daoyuan/ui/toast';
 
-import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client';
 import {
   FAVORITES_STORAGE_KEY,
   encodeFavoriteListPreference,
-} from '@/modules/catalog/preferences/domain';
+} from '@daoyuan/catalog-preferences/domain';
 
 import { FavoriteStorageNotice } from './FavoriteStorageNotice';
 

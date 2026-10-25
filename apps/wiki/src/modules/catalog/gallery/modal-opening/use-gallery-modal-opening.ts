@@ -15,7 +15,7 @@ import {
   galleryPortraitFor,
   type GalleryCharacter,
 } from '@/modules/catalog/gallery/contracts';
-import type { PortraitPreferences } from '@/modules/catalog/preferences/domain';
+import type { PortraitPreferences } from '@daoyuan/catalog-preferences/domain';
 import type { DecodedImageHandoff } from '@daoyuan/catalog-data/domain/character';
 import {
   resolveGalleryModalRoute,

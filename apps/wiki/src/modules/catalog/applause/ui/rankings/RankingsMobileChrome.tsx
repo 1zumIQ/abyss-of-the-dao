@@ -13,7 +13,7 @@ import {
   type MobileShellMenuItem,
 } from '@daoyuan/ui/mobile-shell';
 
-import { useUserPreferences } from '@/modules/catalog/preferences/client/UserPreferencesProvider';
+import { useUserPreferences } from '@daoyuan/catalog-preferences/client/UserPreferencesProvider';
 
 import type { RankingsPeriodLatest } from './RankingsPeriodNav';
 

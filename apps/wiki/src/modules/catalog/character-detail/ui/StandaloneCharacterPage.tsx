@@ -31,11 +31,11 @@ import {
 } from '@daoyuan/wiki-ui/character';
 import { MarkdownSection } from '@daoyuan/wiki-ui/terms';
 import { ShareButton } from '@daoyuan/sharing/ui';
-import { useUserPreferencesContext } from '@/modules/catalog/preferences/client';
+import { useUserPreferencesContext } from '@daoyuan/catalog-preferences/client';
 import {
   DEFAULT_PORTRAIT_PREFERENCES,
   resolvePreferredPortraitVariant,
-} from '@/modules/catalog/preferences/domain';
+} from '@daoyuan/catalog-preferences/domain';
 import { ApplauseButton, ApplauseStatsPopover } from '@daoyuan/applause/ui';
 import { useApplauseCharacterConsumer } from '@daoyuan/applause/client/provider';
 import { ApplauseCoreBoundary } from '@daoyuan/applause/client/core-boundary';

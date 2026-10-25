@@ -13,7 +13,7 @@ import {
   VERSION_STORAGE_KEY,
   encodeFavoriteListPreference,
   encodeVersionPreference,
-} from '@/modules/catalog/preferences/domain';
+} from '@daoyuan/catalog-preferences/domain';
 
 function Probe() {
   const {

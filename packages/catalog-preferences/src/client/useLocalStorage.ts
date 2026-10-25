@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import type { PreferenceStorageCodec } from '@/modules/catalog/preferences/domain';
+import type { PreferenceStorageCodec } from '@daoyuan/catalog-preferences/domain';
 
 /**
  * Why a stored value is not the one in memory. `unreadable` and a failed read

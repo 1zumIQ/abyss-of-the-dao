@@ -11,11 +11,11 @@ const clientReferenceManifestSchema = z.object({
 }).passthrough();
 
 const PREFERENCES_UI_BARREL_CLIENT_MODULE =
-  '[project]/apps/wiki/src/modules/catalog/preferences/ui/index.ts';
+  '[project]/packages/catalog-preferences/src/ui/index.ts';
 const RUNTIME_CHROME_CLIENT_MODULE =
-  '[project]/apps/wiki/src/modules/catalog/preferences/ui/RuntimeChrome.tsx';
+  '[project]/packages/catalog-preferences/src/ui/RuntimeChrome.tsx';
 const DOMAIN_MIGRATION_IMPORT_CLIENT_MODULE =
-  '[project]/apps/wiki/src/modules/catalog/preferences/ui/DomainMigrationImport.tsx';
+  '[project]/packages/catalog-preferences/src/ui/DomainMigrationImport.tsx';
 const ROOT_LAYOUT_ENTRY = '[project]/apps/wiki/src/app/[locale]/layout';
 const rootLayoutForbiddenMarkers = [
   {

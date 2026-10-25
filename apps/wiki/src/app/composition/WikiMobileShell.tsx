@@ -27,7 +27,7 @@ import {
 
 import { useAuth } from '@/modules/auth/client/AuthProvider';
 import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
-import { useUserPreferences } from '@/modules/catalog/preferences/client/UserPreferencesProvider';
+import { useUserPreferences } from '@daoyuan/catalog-preferences/client/UserPreferencesProvider';
 import { WikiMainNavigationLink } from '@daoyuan/wiki-ui/shell/WikiMainNavigationLink';
 
 function WikiMobileShellLink({ href, ...props }: MobileShellLinkComponentProps) {

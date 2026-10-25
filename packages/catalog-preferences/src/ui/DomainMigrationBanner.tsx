@@ -6,10 +6,10 @@ import { Textarea } from '@daoyuan/ui/textarea';
 import { ArrowRight, CheckCircle2, Copy, RotateCcw, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
-  MIGRATION_DISMISS_SESSION_KEY, MIGRATION_STARTED_STORAGE_KEY, buildMigrationCode, buildMigrationImportUrl, decodeMigrationDismissedMarker, decodeMigrationTimestampMarker, encodeMigrationDismissedMarker, encodeMigrationTimestampMarker, isConfiguredLegacyOrigin, sanitizeReturnToPath, } from '@/modules/catalog/preferences/migration';
+  MIGRATION_DISMISS_SESSION_KEY, MIGRATION_STARTED_STORAGE_KEY, buildMigrationCode, buildMigrationImportUrl, decodeMigrationDismissedMarker, decodeMigrationTimestampMarker, encodeMigrationDismissedMarker, encodeMigrationTimestampMarker, isConfiguredLegacyOrigin, sanitizeReturnToPath, } from '@daoyuan/catalog-preferences/migration';
 import { normalizeOrigin } from '@daoyuan/http/origins';
 import { Button } from '@daoyuan/ui/button';
-import { useUserPreferences } from '@/modules/catalog/preferences/client';
+import { useUserPreferences } from '@daoyuan/catalog-preferences/client';
 
 type DomainMigrationRuntime = {
   canonicalOrigin: string | undefined;

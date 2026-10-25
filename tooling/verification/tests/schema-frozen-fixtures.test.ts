@@ -94,11 +94,11 @@ const FIXTURE_FILES: Record<string, string> = {
     'legacy scalar, session v1/v2 and scalar storage legacy/v1',
   'apps/wiki/src/modules/catalog/modal/contracts/route-path.ts':
     'route path legacy + v1',
-  'apps/wiki/src/modules/catalog/preferences/domain/preference-storage-codecs.ts':
+  'packages/catalog-preferences/src/domain/preference-storage-codecs.ts':
     'favorites/version/portrait (legacy v1-v3)/image',
-  'apps/wiki/src/modules/catalog/preferences/migration/preference-migration.ts':
+  'packages/catalog-preferences/src/migration/preference-migration.ts':
     'migration payload v1 (frozen base64url bytes)',
-  'apps/wiki/src/modules/catalog/preferences/migration/storage-codecs.ts':
+  'packages/catalog-preferences/src/migration/storage-codecs.ts':
     'migration timestamp/dismissed legacy + v1',
   // packages/applause
   'packages/applause/src/protocol/applause-embed-messages.ts':

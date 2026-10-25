@@ -8,13 +8,13 @@ import { WikiCatalogDataProvider } from '@daoyuan/catalog-data/client';
 import {
   PORTRAIT_STORAGE_KEY,
   portraitStorageCodec,
-} from '@/modules/catalog/preferences/domain';
+} from '@daoyuan/catalog-preferences/domain';
 import { GalleryClient } from './GalleryClient';
 import type { CatalogSearchState } from '@daoyuan/catalog-data/client/use-catalog-search';
 import { GalleryClientProvider } from './gallery-client-context';
 import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
-import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
 import { ApplauseStore } from '@daoyuan/applause/client/store';
 import { ApplauseProvider } from '@daoyuan/applause/client/provider';
@@ -31,7 +31,7 @@ import type {
 import type {
   AlternatePortraitVariant,
   PortraitPreferences,
-} from '@/modules/catalog/preferences/domain';
+} from '@daoyuan/catalog-preferences/domain';
 import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
 

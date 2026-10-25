@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { LoreModalShell } from './LoreModalShell';
-import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import { SearchHighlightProvider } from '@daoyuan/wiki-ui/search/SearchHighlight';
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
@@ -10,7 +10,7 @@ import {
   encodeVersionPreference,
   FAVORITES_STORAGE_KEY,
   VERSION_STORAGE_KEY,
-} from '@/modules/catalog/preferences/domain';
+} from '@daoyuan/catalog-preferences/domain';
 import type { ModalSurfaceName } from '../ui/modal-surface';
 
 const backMock = vi.hoisted(() => vi.fn());

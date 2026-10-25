@@ -3,7 +3,7 @@ import { provider } from '@/tooling/testing/render-with-providers';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
-import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { renderWithProviders } from '@/tooling/testing/render-with-providers';
 import ShareModalPage from './page';
@@ -13,7 +13,7 @@ import {
   encodeVersionPreference,
   FAVORITES_STORAGE_KEY,
   VERSION_STORAGE_KEY,
-} from '@/modules/catalog/preferences/domain';
+} from '@daoyuan/catalog-preferences/domain';
 
 const replaceMock = vi.hoisted(() => vi.fn());
 const backMock = vi.hoisted(() => vi.fn());
