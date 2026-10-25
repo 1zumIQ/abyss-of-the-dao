@@ -41,7 +41,7 @@ import {
   publicationBuildCodec,
   publicationBuildPlanCodec,
 } from '@daoyuan/publication/domain';
-import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
+import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain';
 import { createDrizzleWorkshopPublicationCleanupPersistence } from '@daoyuan/publication/server';
 import * as workshopSchema from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';

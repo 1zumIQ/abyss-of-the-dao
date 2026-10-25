@@ -15,10 +15,10 @@ import { runCdnRoute } from '#test/vinext-cdn-admission';
 import { createWorkshopAccessPolicy } from '@daoyuan/workshop-governance/access/server';
 import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import { artifactDownloadCapabilityResponseCodec } from '@daoyuan/domain/registry/artifact-download';
-import { registryArtifactDownloadApiPath } from '@/modules/registry/domain';
+import { registryArtifactDownloadApiPath } from '@daoyuan/registry/domain';
 import {
   createArtifactConsumerAuthenticator, createArtifactConsumerDpopVerifier, type ArtifactDownloadService,
-} from '@/modules/registry/server/artifact-download-runtime';
+} from '@daoyuan/registry/server/artifact-download-runtime';
 import { ENVIRONMENT, MemoryReplayPort, NOW, createRequest } from '@daoyuan/auth/testing/dpop-consumer-request';
 
 import { createWorkshopPrivateArtifactHttpHandlers } from './private-artifact-handler';

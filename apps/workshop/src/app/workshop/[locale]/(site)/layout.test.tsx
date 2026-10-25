@@ -80,7 +80,7 @@ vi.mock('@/modules/local-preview/ui/session/RegistryActionsProvider', () => ({
 }));
 
 vi.mock(
-  '@/modules/registry/ui/client/session/WorkshopConsumerRegistryProvider',
+  '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryProvider',
   () => ({
     WorkshopConsumerRegistryProvider: ({
       children,

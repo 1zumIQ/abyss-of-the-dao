@@ -7,7 +7,7 @@ import {
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   deferWorkshopRegistryMetadataRequest,
-} from '@/modules/registry/server/metadata-queue-publisher';
+} from '@/platform/registry/metadata-queue-publisher';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;

@@ -7,7 +7,7 @@ import {
   registryDownloadRankingsApiPath,
   registryPackageDownloadCountApiPath,
   registryPackageDownloadCountsApiUrl,
-} from '@/modules/registry/domain';
+} from '@daoyuan/registry/domain';
 import {
   decodeRegistryIndexWire,
   registrySnapshotDescriptorWireSchemaV1,
@@ -15,10 +15,10 @@ import {
 import type {
   DownloadRankingService,
   DownloadRankingSnapshotRead,
-} from '@/modules/registry/server';
-import { createRedisArtifactDownloadAuthority } from '@/modules/registry/server/artifact-download-metrics';
-import { createDownloadRankingService } from '@/modules/registry/server/download-rankings';
-import type { MaterializedRegistryReader } from '@/modules/registry/server/materialized/registry-reader';
+} from '@daoyuan/registry/server';
+import { createRedisArtifactDownloadAuthority } from '@daoyuan/registry/server/artifact-download-metrics';
+import { createDownloadRankingService } from '@daoyuan/registry/server/download-rankings';
+import type { MaterializedRegistryReader } from '@daoyuan/registry/server/materialized/registry-reader';
 import { sanitizedWorkshopFailureSchema } from '@daoyuan/workshop-observability/failure';
 import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 import {

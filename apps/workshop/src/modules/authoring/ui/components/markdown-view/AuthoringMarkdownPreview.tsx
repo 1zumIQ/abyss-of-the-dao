@@ -20,7 +20,7 @@ import {
 } from '@daoyuan/domain/mod-content';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
-import { prepareTemplateMarkdown, TemplateCodeBlock } from '@/modules/registry/ui/template-markdown';
+import { prepareTemplateMarkdown, TemplateCodeBlock } from '@daoyuan/registry/ui/template-markdown';
 
 function SafeLink({ href, children, ...props }: ComponentProps<'a'>) {
   const opensNewContext = href?.startsWith('https://') || href?.startsWith('http://');

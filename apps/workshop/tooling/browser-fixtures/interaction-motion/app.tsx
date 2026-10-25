@@ -9,8 +9,7 @@ import { createUnprovisionedAuthoringDashboard, type WorkshopAuthoringDashboardP
 import { AuthoringDashboard } from '@/modules/authoring/ui/dashboard/AuthoringDashboard';
 import { DraftEditorShell } from '@/modules/authoring/ui/editor/DraftEditorShell';
 import { ReadmeEditor } from '@/modules/authoring/ui/editor/readme/ReadmeEditor';
-// oxlint-disable-next-line daoyuan-boundaries/path-imports -- Exercise uncached lightbox media without the gallery preloading its thumbnails.
-import { ImageLightbox } from '@/modules/registry/ui/client/ImageLightbox';
+import { ImageLightbox } from '@daoyuan/registry/ui/client/ImageLightbox';
 
 import { createEntryLayoutReadModels } from '../entry-layout/read-models';
 import { createFixtureAppRouter } from '../fixture-app-router';
@@ -18,7 +17,7 @@ import { createFixtureAppRouter } from '../fixture-app-router';
 import '@/modules/authoring/ui/dashboard/dashboard.css';
 import '@/modules/authoring/ui/editor/editor.css';
 import '@/modules/authoring/ui/editor/readme/readme.css';
-import '@/modules/registry/ui/registry.css';
+import '@daoyuan/registry/ui/registry.css';
 
 const parameters = new URLSearchParams(window.location.search);
 const { draftId, editor } = createEntryLayoutReadModels();

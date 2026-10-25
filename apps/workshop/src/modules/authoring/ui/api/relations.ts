@@ -14,7 +14,7 @@ import {
   registryTargetsApiPath,
   registryTargetsResponseEnvelopeSchemaV1,
   type RegistryTargetV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/registry/domain';
 
 import type { DraftSectionSaveResult } from '../state/draft-mutation-coordinator';
 import {

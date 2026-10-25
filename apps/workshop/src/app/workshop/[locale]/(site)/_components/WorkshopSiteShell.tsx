@@ -5,7 +5,7 @@ import {
   useNotificationMenuItem,
   useNotificationUnreadCount,
 } from '@daoyuan/notifications/ui/notification-center';
-import { HeaderSearch } from '@/modules/registry/ui/client/directory/HeaderSearch';
+import { HeaderSearch } from '@daoyuan/registry/ui/client/directory/HeaderSearch';
 import { WorkshopShell } from '@daoyuan/workshop-client/shell/WorkshopShell';
 import type { Route } from 'next';
 import { useMemo, type ReactNode } from 'react';

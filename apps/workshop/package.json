@@ -42,8 +42,7 @@
     "#workshop/provider/workflow-dispatch-provider": "./src/platform/providers/cloudflare/workflow-dispatch-provider.ts",
     "#test/vinext-cdn-admission": "./tooling/testing/vinext-cdn-admission.ts",
     "#test/response-store": "./tooling/testing/response-store.ts",
-    "#test/local-preview-context": "./tooling/testing/local-preview-context.ts",
-    "#test/workshop-modal-asset-fixture": "./tooling/testing/workshop-modal-asset-fixture.ts"
+    "#test/local-preview-context": "./tooling/testing/local-preview-context.ts"
   },
   "scripts": {
     "dev:cloudflare": "node --import tsx tooling/environment/run-cloudflare-development.ts",
@@ -119,9 +118,9 @@
     "@daoyuan/notifications": "workspace:*",
     "@daoyuan/previewer": "workspace:*",
     "@daoyuan/publication": "workspace:*",
+    "@daoyuan/registry": "workspace:*",
     "@daoyuan/rules": "workspace:*",
     "@daoyuan/schema": "workspace:*",
-    "@daoyuan/search": "workspace:*",
     "@daoyuan/ui": "workspace:*",
     "@daoyuan/validation": "workspace:*",
     "@daoyuan/webmcp": "workspace:*",
@@ -156,14 +155,10 @@
     "react": "catalog:",
     "react-dom": "catalog:",
     "react-server-dom-webpack": "catalog:",
-    "remark-gfm": "catalog:",
-    "remark-parse": "catalog:",
     "semver": "catalog:",
     "server-only": "catalog:",
     "sharp": "catalog:",
     "swr": "catalog:",
-    "unified": "catalog:",
-    "unist-util-visit": "catalog:",
     "uuid": "catalog:",
     "ws": "catalog:",
     "zod": "catalog:"
@@ -180,7 +175,6 @@
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
     "@testing-library/user-event": "catalog:",
-    "@types/mdast": "catalog:",
     "@types/node": "catalog:",
     "@types/pg": "catalog:",
     "@types/react": "catalog:",

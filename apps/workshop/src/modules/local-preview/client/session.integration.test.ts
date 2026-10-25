@@ -10,7 +10,7 @@ import {
   WORKSHOP_REGISTRY_BUILD_TRUST_ENVIRONMENT_VARIABLES,
   acceptWorkshopRegistrySnapshotBytes,
   acceptWorkshopRegistrySnapshotBytesValue,
-} from '@/modules/registry/client';
+} from '@daoyuan/registry/client';
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
   registrySnapshotDescriptorWireSchemaV1,

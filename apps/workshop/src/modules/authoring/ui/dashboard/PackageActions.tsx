@@ -13,7 +13,7 @@ import type {
   WorkshopAuthoringDashboardActionV1,
   WorkshopAuthoringDashboardPackageV1,
 } from '@/modules/authoring/domain/dashboard';
-import { packagePageRoute } from '@/modules/registry/domain/presentation';
+import { packagePageRoute } from '@daoyuan/registry/domain/presentation';
 import { refreshWorkshopProjection } from '@daoyuan/workshop-client/shell/client-http';
 import {
   NavigationLink,

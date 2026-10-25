@@ -3,7 +3,7 @@ import 'server-only';
 import {
   createWorkshopRegistryPublicationRuntime,
   type WorkshopRegistryPublicationRuntime,
-} from '@/modules/registry/server/publication/runtime';
+} from '@/platform/registry/publication-runtime';
 
 import { createDrizzleWorkshopPublicationPersistence } from '@daoyuan/publication/server/drizzle-persistence';
 import { workshopRegistryPublicationBusinessPort } from '@daoyuan/publication/server/registry-publication-business-port';

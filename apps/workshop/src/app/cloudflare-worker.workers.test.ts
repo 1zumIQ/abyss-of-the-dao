@@ -61,12 +61,12 @@ import worker, {
   WorkshopReleasePublicationWorkflow,
   WorkshopValidationWorkflow,
 } from '@/app/cloudflare-worker';
-import { registryMetadataQueueMessageCodec } from '@/modules/registry/domain';
-import { revalidateWorkshopConsumerCache } from '@/modules/registry/server/consumer-cache';
+import { registryMetadataQueueMessageCodec } from '@daoyuan/registry/domain';
+import { revalidateWorkshopConsumerCache } from '@/platform/registry/consumer-cache';
 import { createWorkshopAccessPolicy } from '@daoyuan/workshop-governance/access/server';
 import { createWorkshopAccessProxy } from '@/platform/access/proxy';
 import { workshopAccessFlagProvider } from '#workshop/provider/production-access';
-import { publicRegistryReadHeaders } from '@/modules/registry/server/public-cache-policy';
+import { publicRegistryReadHeaders } from '@/platform/registry/public-cache-policy';
 import { createWorkshopConsumerCacheRefreshHandler } from '@/app/workshop/api/internal/maintenance/consumer-cache/_lib/handler';
 import { WorkshopReleasePublicationWorkflow as PublicationWorkflowClass } from '@/platform/providers/cloudflare/workflows/publication';
 import { WorkshopValidationWorkflow as ValidationWorkflowClass } from '@/platform/providers/cloudflare/workflows/validation';

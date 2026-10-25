@@ -4,7 +4,7 @@ import { createWorkshopPackageModerationCommands } from '@daoyuan/workshop-gover
 import { createWorkshopReleaseModerationCommands } from '@daoyuan/workshop-governance/moderation/server/release-moderation';
 import {
   createWorkshopRegistryAvailabilityGovernanceProducer,
-} from '@/modules/registry/server/governance';
+} from '@daoyuan/registry/server/governance';
 
 // Side-effect free: each Registry producer resolves its database on first use.
 export const {

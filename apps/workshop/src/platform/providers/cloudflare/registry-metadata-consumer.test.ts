@@ -9,13 +9,13 @@ vi.mock('@daoyuan/workshop-observability/server/reporter', () => ({
   reportWorkshopFailure: mocks.report,
 }));
 
-import { registryMetadataQueueMessageCodec } from '@/modules/registry/domain';
+import { registryMetadataQueueMessageCodec } from '@daoyuan/registry/domain';
 import type {
   RegistryMaintenanceExecutionV1,
-} from '@/modules/registry/server/publication/maintenance';
+} from '@daoyuan/registry/server/publication/maintenance';
 import type {
   RegistryMetadataQueueDrainResult,
-} from '@/modules/registry/server/publication/metadata-queue';
+} from '@daoyuan/registry/server/publication/metadata-queue';
 
 import {
   routeWorkshopRegistryMetadataQueueBatch,

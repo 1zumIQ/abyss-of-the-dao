@@ -6,9 +6,9 @@ import {
   workshopPackagePagePath,
 } from '@daoyuan/domain/entry-index';
 
-import { consumerPackagePageCodec } from '@/modules/registry/domain/public-index-query';
+import { consumerPackagePageCodec } from '@daoyuan/registry/domain/public-index-query';
 import { messages } from '@/app/workshop/_lib/application-messages';
-import { ConsumerPackagePage } from '@/modules/registry/ui/client/ConsumerPackagePage';
+import { ConsumerPackagePage } from '@daoyuan/registry/ui/client/ConsumerPackagePage';
 import {
   readWorkshopRuntimeEnvironment,
 } from '#workshop/provider/runtime-environment';

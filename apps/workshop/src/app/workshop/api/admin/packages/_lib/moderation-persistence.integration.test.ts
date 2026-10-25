@@ -10,12 +10,12 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/i
 import { workshopModerationAuditCodec } from '@daoyuan/workshop-governance/moderation/domain';
 import {
   registrySnapshotPublicationSourceCodec,
-} from '@/modules/registry/domain';
+} from '@daoyuan/registry/domain';
 import {
   createDrizzleRegistryPublicationPersistence,
   registryPublicationFailureCodec,
   type RegistryAvailabilityGovernanceProducer,
-} from '@/modules/registry/server';
+} from '@daoyuan/registry/server';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,

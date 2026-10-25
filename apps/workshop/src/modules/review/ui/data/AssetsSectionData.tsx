@@ -3,8 +3,8 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/review/ui/data/messages';
 
 
-import { ReleaseImageGallery } from '@/modules/registry/ui/client/ReleaseImageGallery';
-import { ConsumerReleaseInventoryPager } from '@/modules/registry/ui/client/release/ConsumerReleaseInventoryPager';
+import { ReleaseImageGallery } from '@daoyuan/registry/ui/client/ReleaseImageGallery';
+import { ConsumerReleaseInventoryPager } from '@daoyuan/registry/ui/client/release/ConsumerReleaseInventoryPager';
 
 import {
   ShowcaseEmptyNote,

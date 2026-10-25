@@ -3,12 +3,12 @@ import { createRoot } from 'react-dom/client';
 import { Menu } from 'lucide-react';
 import { Topbar } from '@daoyuan/ui/topbar';
 import { useSidebarState } from '@daoyuan/ui/sidebar-state';
-import { DirectoryFilters } from '@/modules/registry/ui/DirectoryFilters';
-import { VirtualizedPackageMasonry } from '@/modules/registry/ui/client/directory/VirtualizedPackageMasonry';
-import type { PublicPackageListItemV1 } from '@/modules/registry/domain/contracts';
-import type { PublicDirectoryQuery } from '@/modules/registry/domain/presentation';
+import { DirectoryFilters } from '@daoyuan/registry/ui/DirectoryFilters';
+import { VirtualizedPackageMasonry } from '@daoyuan/registry/ui/client/directory/VirtualizedPackageMasonry';
+import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
+import type { PublicDirectoryQuery } from '@daoyuan/registry/domain/presentation';
 import 'tailwindcss/preflight.css';
-import '@/modules/registry/ui/registry.css';
+import '@daoyuan/registry/ui/registry.css';
 import './fixture.css';
 
 const items: PublicPackageListItemV1[] = Array.from({ length: 120 }, (_, index) => {

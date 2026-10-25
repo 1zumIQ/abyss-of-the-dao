@@ -26,7 +26,7 @@ import {
 } from '@daoyuan/domain/registry/artifact-download';
 import {
   registryArtifactDownloadApiPath,
-} from '@/modules/registry/domain';
+} from '@daoyuan/registry/domain';
 
 import {
   isReportableWorkshopPrivateArtifactFailure,

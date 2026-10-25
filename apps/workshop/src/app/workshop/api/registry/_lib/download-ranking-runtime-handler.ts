@@ -4,9 +4,9 @@ import {
   createDownloadRankingService,
   createRedisArtifactDownloadAuthority,
   createUpstashArtifactRedisBoundary,
-  getWorkshopMaterializedRegistryRuntime,
   readArtifactRedisConfig,
-} from '@/modules/registry/server/download-ranking-runtime';
+} from '@daoyuan/registry/server/download-ranking-runtime';
+import { getWorkshopMaterializedRegistryRuntime } from '@/platform/registry/materialized-runtime';
 import {
   createWorkshopDownloadRankingRuntimeCache,
 } from '#workshop/provider/download-ranking-runtime';

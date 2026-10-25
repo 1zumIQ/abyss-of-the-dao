@@ -10,16 +10,16 @@ import { sql } from 'drizzle-orm';
 import {
   probeUpstashArtifactRedisReadiness,
   readArtifactRedisConfig,
-} from '@/modules/registry/server/artifact-download-metrics';
+} from '@daoyuan/registry/server/artifact-download-metrics';
 import {
   createArtifactConsumerDpopVerifier,
   createArtifactDpopReplayPort,
   createUpstashArtifactDpopReplayStore,
-  getWorkshopMaterializedRegistryRuntime,
   readDrizzlePrivateArtifactFact,
   type MaterializedRegistrySnapshot,
   type PrivateArtifactFactV1,
-} from '@/modules/registry/server/artifact-download-runtime';
+} from '@daoyuan/registry/server/artifact-download-runtime';
+import { getWorkshopMaterializedRegistryRuntime } from '@/platform/registry/materialized-runtime';
 import {
   createWorkshopPrivateArtifactSigner,
 } from '#workshop/provider/artifact-signer';

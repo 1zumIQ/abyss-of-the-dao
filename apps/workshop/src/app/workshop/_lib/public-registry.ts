@@ -16,10 +16,10 @@ import {
   packageListQueryCodec,
   publisherPackageListQueryCodec,
   type PackageListQueryScopeV1,
-} from '@/modules/registry/domain';
+} from '@daoyuan/registry/domain';
 import {
   loadWorkshopMaterializedRegistryContext,
-} from '@/modules/registry/server/materialized/runtime';
+} from '@/platform/registry/materialized-runtime';
 import { parseWorkshopBrowserJsonForRsc } from '@daoyuan/workshop-client/server/browser-json';
 
 function registryContext() {

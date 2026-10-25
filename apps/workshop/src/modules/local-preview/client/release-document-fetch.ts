@@ -11,7 +11,7 @@ import {
   readWorkshopAuthenticatedExactResourceBytes,
   type WorkshopAuthenticatedExactResource,
   type WorkshopAuthenticatedResourceFetch,
-} from '@/modules/registry/client/authenticated-resource-reader';
+} from '@daoyuan/registry/client/authenticated-resource-reader';
 
 import {
   WorkshopPreviewReleaseDocumentReadError,
