@@ -26,8 +26,10 @@ type ExportSource = {
    * 'directory' groups a main export with sibling files under the same
    * directory as additional entries, so one directory exposes one boundary
    * entry with multiple import paths.
+   * 'package' makes the whole `src` tree of a single-capability package one
+   * area whose exports are its public entries.
    */
-  grouping: 'file' | 'directory';
+  grouping: 'file' | 'directory' | 'package';
 };
 
 const defaultToId = (prefix: string) => (key: string) =>
@@ -117,6 +119,14 @@ const sources: ExportSource[] = [
     runtimeKind: (key) => cardDataKinds[key] ?? 'browser-safe',
     grouping: 'file',
   },
+  ...['tavern-runtime', 'terms-widget', 'character-creator'].map((name): ExportSource => ({
+    name,
+    packageJsonPath: `packages/${name}/package.json`,
+    idPrefix: name,
+    importPrefix: `@daoyuan/${name}`,
+    runtimeKind: 'widget',
+    grouping: 'package',
+  })),
   {
     name: 'ui',
     packageJsonPath: 'packages/ui/package.json',
@@ -280,6 +290,25 @@ function deriveFromSource(source: ExportSource): PublicEntryDefinition[] {
   const exports = loadExports(source);
   if (exports.length === 0) return [];
 
+  if (source.grouping === 'package') {
+    const [main, ...rest] = exports;
+    return [{
+      id: source.idPrefix,
+      sourceRoot: path.posix.join(path.posix.dirname(source.packageJsonPath), 'src'),
+      entryFile: main.target,
+      importPath: `${source.importPrefix}/${main.key.slice(2)}`,
+      ...(rest.length > 0 ? {
+        additionalEntries: rest.map(({ key, target }) => ({
+          entryFile: target,
+          importPath: `${source.importPrefix}/${key.slice(2)}`,
+        })),
+      } : {}),
+      runtimeKind: typeof source.runtimeKind === 'function'
+        ? source.runtimeKind(main.key, main.target)
+        : source.runtimeKind,
+    }];
+  }
+
   if (source.grouping === 'file') {
     return exports.map(({ key, target }) => ({
       id: entryId(source, key, target),
@@ -322,7 +351,9 @@ function deriveFromSource(source: ExportSource): PublicEntryDefinition[] {
   for (const [dir, members] of byDir) {
     const open = members.filter((member) => !consumed.has(member.key));
     if (open.length === 0) continue;
-    const [main, ...sameDir] = open;
+    // An explicitly mapped member names the group, whatever the export order.
+    const main = open.find(({ key }) => source.idMap?.[key] !== undefined) ?? open[0];
+    const sameDir = open.filter((member) => member !== main);
     const sameDirKeys = new Set(sameDir.map(({ key }) => key));
     const nested = exports.filter(
       (entry) =>

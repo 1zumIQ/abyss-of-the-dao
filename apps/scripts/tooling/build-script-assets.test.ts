@@ -47,7 +47,7 @@ const productionPublicKeyRegistry = {
 const controllerInstallPort: Plugin = {
   name: 'controller-install-port',
   setup(builder) {
-    builder.onResolve({ filter: /^@\/modules\/workshop\/tavern\/runtime$/ }, ({ path: modulePath }) => (
+    builder.onResolve({ filter: /^@daoyuan\/tavern-runtime\/runtime$/ }, ({ path: modulePath }) => (
       { path: modulePath, namespace: 'controller-install-port' }
     ));
     builder.onLoad({ filter: /.*/, namespace: 'controller-install-port' }, () => ({

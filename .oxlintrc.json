@@ -205,7 +205,7 @@
     },
     {
       "files": [
-        "apps/scripts/src/modules/character-creator/**/*.{ts,vue}"
+        "packages/character-creator/src/**/*.{ts,vue}"
       ],
       "rules": {
         "react/rules-of-hooks": "off"

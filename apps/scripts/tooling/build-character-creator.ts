@@ -192,7 +192,7 @@ export async function buildCharacterCreator(options: BuildCharacterCreatorOption
     build: {
       write: false, emptyOutDir: false, copyPublicDir: false, target: 'es2022', minify: true,
       cssCodeSplit: false, sourcemap: false,
-      lib: { entry: path.join(scriptsRoot, 'src/modules/character-creator/main.ts'), name: CHARACTER_CREATOR_GLOBAL, formats: ['iife'], fileName: 'character-creator' },
+      lib: { entry: path.join(scriptsRoot, 'src/entrypoints/character-creator.ts'), name: CHARACTER_CREATOR_GLOBAL, formats: ['iife'], fileName: 'character-creator' },
       rolldownOptions: { external: ['vue', 'zod'], output: { globals: { vue: 'Vue', zod: 'z' } } },
     },
   });

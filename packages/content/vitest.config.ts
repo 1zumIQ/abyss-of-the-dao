@@ -8,6 +8,7 @@ const browserTests = [
   'src/character/routes/portrait-route-state.test.ts',
   'src/terms/popover/term-popover-element.test.ts',
   'src/terms/popover/term-popover-host.test.ts',
+  'src/embed/protocol/host-theme.test.ts',
 ];
 
 export default defineDaoyuanVitestConfig({

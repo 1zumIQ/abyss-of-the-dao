@@ -1,0 +1,133 @@
+import { tavernText } from '../messages';
+import {
+  readWorkshopTavernFailureReason,
+  type WorkshopRuntimeAdmissionReason,
+} from '../runtime/contracts';
+import type { WorkshopBootstrapFailureReason } from './bootstrap-error';
+
+/** JS-Slash-Runner exposes the host's Toastr in its script iframe. */
+export function showWorkshopBootstrapFailure(source: Window, failure: unknown): void {
+  try {
+    const toastr: unknown = Reflect.get(source, 'toastr');
+    if (typeof toastr !== 'object' || toastr === null) return;
+    const error: unknown = Reflect.get(toastr, 'error');
+    if (typeof error !== 'function') return;
+    const { title, message } = describeWorkshopBootstrapFailure(failure);
+    error.call(toastr, `${message} ${tavernText("If Workshop still does not open, report this notice and the [DaoYuan Workshop] error details from the console.")}`, title, {
+      timeOut: 0,
+      extendedTimeOut: 0,
+      closeButton: true,
+      escapeHtml: true,
+      preventDuplicates: true,
+    });
+  } catch {
+    // Host presentation is best effort; the entrypoint reports the original error.
+  }
+}
+
+type FailureNotice = Readonly<{ title: string; message: string }>;
+type ScriptMessageKey = Parameters<typeof tavernText>[0];
+
+// Keys are translated when a failure is shown, so the notice follows the current locale.
+const notices: Record<
+  WorkshopRuntimeAdmissionReason | WorkshopBootstrapFailureReason | 'unknown',
+  Readonly<{ title: ScriptMessageKey; message: ScriptMessageKey }>
+> = {
+  legacy: {
+    title: "Workshop needs a page refresh",
+    message: "This page is running an older Workshop version. Save your edits and refresh the Tavern page. If this notice returns, check for enabled older scripts.",
+  },
+  'different-release': {
+    title: "Workshop version conflict",
+    message: "The startup script and loaded Workshop have different versions. Check global and character scripts, keep the intended version and channel, save your work, and refresh the Tavern page.",
+  },
+  foreign: {
+    title: "Workshop API is occupied",
+    message: "Another object owns the Workshop API on this page. Check for duplicate or older Workshop scripts, save your work, and refresh the Tavern page.",
+  },
+  incompatible: {
+    title: "Incompatible Workshop runtime",
+    message: "The Workshop runtime on this page does not meet this version’s requirements. Check the script version, save your work, and refresh the Tavern page.",
+  },
+  disposing: {
+    title: "Workshop is closing",
+    message: "Workshop has not finished cleaning up. Save your edits, refresh the Tavern page, and reopen Workshop.",
+  },
+  disposed: {
+    title: "Workshop stopped",
+    message: "Workshop has stopped or was removed from this page. Confirm the script is enabled, save your work, and refresh the Tavern page.",
+  },
+  incomplete: {
+    title: "Workshop initialization is incomplete",
+    message: "This page has an incomplete startup state. Save your work and refresh the Tavern page. If startup fails again, use the error details to investigate.",
+  },
+  'helper-api-missing': {
+    title: "Tavern Helper API unavailable",
+    message: "Tavern Helper does not provide the shared API required by Workshop. Confirm it is enabled and supports this Workshop version, then run this script through Tavern Helper.",
+  },
+  'host-api-missing': {
+    title: "Incomplete Tavern API",
+    message: "Tavern is missing the “{capability}” API required by Workshop. Update Tavern Helper to a supported version. If this continues, check Tavern compatibility. Save your work and refresh the Tavern page to retry.",
+  },
+  'host-unavailable': {
+    title: "Cannot connect to Tavern",
+    message: "Workshop cannot access its Tavern page. Run the script in Tavern Helper and confirm the main Tavern page has finished loading.",
+  },
+  'context-unavailable': {
+    title: "Cannot read the Tavern environment",
+    message: "Tavern did not provide a usable runtime context. Confirm Tavern and Tavern Helper have finished loading and check version compatibility.",
+  },
+  'character-refresh-unavailable': {
+    title: "Tavern character refresh unavailable",
+    message: "Workshop cannot access character refresh. Check Tavern version compatibility and whether its scripts loaded successfully.",
+  },
+  'character-refresh-timeout': {
+    title: "Tavern connection timed out",
+    message: "Character refresh did not become available within 20 seconds. Check Tavern script loading, save your work, and refresh the Tavern page to retry.",
+  },
+  'controller-timeout': {
+    title: "Workshop startup timed out",
+    message: "The Workshop controller did not become ready within 20 seconds. Check your network and script loading, save your work, and refresh the Tavern page to retry.",
+  },
+  'public-api-conflict': {
+    title: "Workshop shared API conflict",
+    message: "Another object owns the Workshop shared API. Check for duplicate or older scripts, save your work, and refresh the Tavern page.",
+  },
+  'public-api-publication-failed': {
+    title: "Workshop API registration failed",
+    message: "Tavern Helper could not register the Workshop shared API. Check Tavern Helper status and version compatibility.",
+  },
+  'button-api-missing': {
+    title: "Workshop button unavailable",
+    message: "Tavern Helper does not provide the button event API. Check its status and version compatibility. If the command registered successfully, try /dymod.",
+  },
+  'slash-command-unavailable': {
+    title: "Workshop command API unavailable",
+    message: "Tavern does not provide the API required to register /dymod. Check version compatibility. If the button registered successfully, try the Workshop button.",
+  },
+  'slash-command-registration-failed': {
+    title: "Workshop command registration failed",
+    message: "The /dymod command could not register. Check whether another script registered that name. If the button registered successfully, try the Workshop button.",
+  },
+  unknown: {
+    title: "Workshop startup error",
+    message: "An unexpected error occurred while starting or opening Workshop. Save your work and try refreshing the Tavern page. If it continues, provide the error details.",
+  },
+};
+
+const noticesByReason = new Map(Object.entries(notices));
+
+function describeWorkshopBootstrapFailure(failure: unknown): FailureNotice {
+  const reason = readWorkshopTavernFailureReason(failure);
+  const notice = (typeof reason === 'string' ? noticesByReason.get(reason) : undefined)
+    ?? notices.unknown;
+  const capability = typeof failure === 'object' && failure !== null
+    ? (failure as { capability?: unknown }).capability
+    : undefined;
+  return {
+    title: tavernText(notice.title),
+    message: tavernText(notice.message, {
+      capability: typeof capability === 'string' && capability !== '' ? capability : tavernText("Unknown"),
+    }),
+  };
+}
