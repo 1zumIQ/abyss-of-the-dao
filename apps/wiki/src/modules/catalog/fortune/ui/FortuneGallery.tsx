@@ -17,13 +17,13 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from '@daoyuan/ui/drawer';
-import { CatalogResultsState } from '@/shared/ui/CatalogResultsState';
+import { CatalogResultsState } from '@daoyuan/wiki-ui/shell/CatalogResultsState';
 import {
   CatalogSearchProgressStatus,
   CatalogStickyPanel,
-} from '@/shared/ui/CatalogSearchControls';
-import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
-import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
+} from '@daoyuan/wiki-ui/search/CatalogSearchControls';
+import { LoadingSkeleton } from '@daoyuan/wiki-ui/shell/LoadingSkeleton';
+import { SearchHighlightedText } from '@daoyuan/wiki-ui/search/SearchHighlight';
 import { useFortunePage } from './FortunePageProvider';
 import { FortuneDirectoryList } from './FortuneDirectory';
 import { VirtualizedFortuneGrid } from './VirtualizedFortuneGrid';

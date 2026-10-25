@@ -9,9 +9,9 @@ import { buildCharacterTermLinks, buildLoreTermLinks } from '@daoyuan/content/te
 import type { VersionKey } from '@daoyuan/content/versioning';
 import { VERSION_LABELS } from '@daoyuan/content/versioning';
 import { LoreEntryBottomNavigation } from '@/modules/catalog/lore/ui/LoreSearchNavigation';
-import { MarkdownSection } from '@/modules/catalog/terms/ui';
+import { MarkdownSection } from '@daoyuan/wiki-ui/terms';
 import { LorePageSeparator } from './LorePageSeparator';
-import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
+import { SearchHighlightedText } from '@daoyuan/wiki-ui/search/SearchHighlight';
 
 type LoreEntryPageProps = {
   version: VersionKey;

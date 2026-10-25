@@ -5,7 +5,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { useFortunePage } from './FortunePageProvider';
 import type { FortuneCategorySummary } from '@daoyuan/content/fortune/domain';
 import type { FortuneSummaryData } from '@/modules/catalog/fortune/contracts';
-import { CatalogSearchField } from '@/shared/ui/CatalogSearchControls';
+import { CatalogSearchField } from '@daoyuan/wiki-ui/search/CatalogSearchControls';
 import { getCatalogSearchProgress } from '@/modules/catalog/search/client/use-catalog-search';
 
 export function FortuneDirectory() {

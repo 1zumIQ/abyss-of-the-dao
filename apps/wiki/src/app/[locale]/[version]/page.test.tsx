@@ -46,7 +46,7 @@ async function expectRootRedirect(props: RootPageProps | undefined, path: string
   expect(redirectMock).toHaveBeenCalledWith(path);
 }
 
-vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   redirect: (path: string) => redirectMock(path),
   notFound: () => notFoundMock(),
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),

@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 
 import { useModalInteractionContext } from '@/modules/catalog/modal/client/ModalInteractionProvider';
-import { SearchHighlightLocationProvider } from '@/shared/ui/SearchHighlight';
+import { SearchHighlightLocationProvider } from '@daoyuan/wiki-ui/search/SearchHighlight';
 
 export function ModalSearchHighlightProvider({ children }: { children: ReactNode }) {
   const modalInteraction = useModalInteractionContext();

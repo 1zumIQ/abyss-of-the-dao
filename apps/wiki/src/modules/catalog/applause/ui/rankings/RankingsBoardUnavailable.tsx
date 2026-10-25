@@ -5,7 +5,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { CircleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { CatalogResultsState } from '@/shared/ui/CatalogResultsState';
+import { CatalogResultsState } from '@daoyuan/wiki-ui/shell/CatalogResultsState';
 
 export function RankingsBoardUnavailable({
   titleId,

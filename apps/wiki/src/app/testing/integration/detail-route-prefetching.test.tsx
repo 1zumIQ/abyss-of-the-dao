@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { renderWithNotificationOwner as render } from '@/tooling/testing/notification-provider';
 import { act } from 'react';
 import type { ReactNode } from 'react';
-import { MarkdownSection } from '@/modules/catalog/terms/ui';
+import { MarkdownSection } from '@daoyuan/wiki-ui/terms';
 import { LoreCatalogShell } from '@/app/composition/lore/LoreCatalogShell';
 import { LoreDirectory } from '@/app/composition/lore/LoreDirectory';
 import { groupRankedLoreEntries } from '@/app/composition/lore/lore-filtering';
@@ -90,7 +90,7 @@ vi.mock('@/modules/catalog/search/client/provider', async () => {
   };
 });
 
-vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   usePathname: () => mockUsePathname(),
   useRouter: () => ({ replace: mockRouterReplace }),
   useSearchParams: () => mockUseSearchParams(),

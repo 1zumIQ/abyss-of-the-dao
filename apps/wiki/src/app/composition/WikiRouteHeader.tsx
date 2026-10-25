@@ -23,7 +23,7 @@ import { decodeLorePathSegment, loreIndexPath } from '@daoyuan/content/lore/rout
 import { Breadcrumb } from '@daoyuan/ui/breadcrumb';
 import { ThemeToggle } from '@daoyuan/ui/theme';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
-import { WikiMainNavigationLink } from '@/shared/ui/WikiMainNavigationLink';
+import { WikiMainNavigationLink } from '@daoyuan/wiki-ui/shell/WikiMainNavigationLink';
 import { useAuth } from '@/modules/auth/client/AuthProvider';
 
 type WikiRouteHeaderProps = {

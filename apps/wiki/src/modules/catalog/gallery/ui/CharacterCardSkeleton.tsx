@@ -1,4 +1,4 @@
-import { LoadingSkeleton } from '@/shared/ui/LoadingSkeleton';
+import { LoadingSkeleton } from '@daoyuan/wiki-ui/shell/LoadingSkeleton';
 
 interface CharacterCardSkeletonProps {
   index?: number;

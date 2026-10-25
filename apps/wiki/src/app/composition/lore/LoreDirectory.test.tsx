@@ -13,7 +13,7 @@ const pathname = vi.hoisted(() => vi.fn(
   () => '/v52/lore/%E5%A2%83%E7%95%8C%E4%BD%93%E7%B3%BB',
 ));
 
-vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   usePathname: () => pathname(),
   useRouter: () => ({ replace }),
 }); });

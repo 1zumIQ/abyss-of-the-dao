@@ -3,7 +3,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 import { type CSSProperties, useId, useLayoutEffect, useRef, useState } from 'react';
-import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
+import { SearchHighlightedText } from '@daoyuan/wiki-ui/search/SearchHighlight';
 
 const OVERFLOW_TOLERANCE_PX = 1;
 

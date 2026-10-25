@@ -7,7 +7,7 @@ import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updat
 
 vi.mock('@/modules/catalog/changelog/ui', () => ({ ChangelogTimeline: () => null }));
 
-vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation'); return createNextNavigationMock({
+vi.mock('next/navigation', async () => { const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation'); return createNextNavigationMock({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => '/changelog',
 }); });

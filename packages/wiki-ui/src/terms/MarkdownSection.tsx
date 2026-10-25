@@ -4,7 +4,7 @@ import { memo } from 'react';
 import type { Route } from 'next';
 import { MarkdownSection as CatalogMarkdownSection, type MarkdownLinkComponentProps, type MarkdownSectionProps, } from '@daoyuan/content/terms/popover/markdown';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
-import { useSearchHighlightQuery } from '@/shared/ui/SearchHighlight';
+import { useSearchHighlightQuery } from '@daoyuan/wiki-ui/search/SearchHighlight';
 
 function WikiIntentPrefetchLink({ href, ...props }: MarkdownLinkComponentProps) {
   return <IntentPrefetchLink {...props} href={href as Route} />;

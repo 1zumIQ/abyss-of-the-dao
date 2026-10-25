@@ -36,7 +36,7 @@ vi.mock('next/link', async () => {
 });
 
 vi.mock('next/navigation', async () => {
-  const { createNextNavigationMock } = await import('@/tooling/testing/mock-next-navigation');
+  const { createNextNavigationMock } = await import('@daoyuan/config/testing/next-navigation');
   return createNextNavigationMock({
     useSelectedLayoutSegments: selectedSegmentsMock,
     useRouter: () => ({ push: pushMock, replace: vi.fn(), back: vi.fn(), prefetch: vi.fn() }),

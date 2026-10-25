@@ -2,7 +2,7 @@ import { render } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client/ModalInteractionProvider';
-import { SearchHighlightedText } from '@/shared/ui/SearchHighlight';
+import { SearchHighlightedText } from '@daoyuan/wiki-ui/search/SearchHighlight';
 import { ModalSearchHighlightProvider } from './ModalSearchHighlightProvider';
 
 function renderHighlight({
