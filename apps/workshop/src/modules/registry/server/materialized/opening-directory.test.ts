@@ -12,7 +12,7 @@ import {
 } from '@daoyuan/domain/registry/snapshot';
 import { createWorkshopMaterializedRegistryRuntime } from './read-runtime';
 import { createMaterializedOpeningDirectoryReader } from './opening-directory';
-import type { WorkshopBlobReadStorePort } from '@/platform/blob';
+import type { WorkshopBlobReadStorePort } from '@daoyuan/blob/workshop';
 
 const origin = 'https://opening-content.example';
 const keyId = 'opening-preview';

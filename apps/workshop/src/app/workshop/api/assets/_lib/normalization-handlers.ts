@@ -6,10 +6,10 @@ import {
 import { deferWorkshopCleanupOutbox } from '@/platform/cleanup/publisher';
 import {
   createDrizzleWorkshopImageNormalizationPersistence,
-} from '@/modules/assets/server/drizzle-normalization-persistence';
+} from '@daoyuan/assets/server/drizzle-normalization-persistence';
 import {
   createWorkshopImageNormalizationOperations,
-} from '@/modules/assets/server/normalization-operations';
+} from '@daoyuan/assets/server/normalization-operations';
 import { normalizeWorkshopImage } from '#workshop/provider/image-normalizer';
 import {
   createWorkshopBlobPlatform,

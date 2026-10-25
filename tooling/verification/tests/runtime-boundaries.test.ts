@@ -112,9 +112,9 @@ const oldReviewOperationalFiles = [
 ] as const;
 
 const oldFullAssetFiles = [
-  'apps/workshop/src/modules/assets/server/request-service.ts',
-  'apps/workshop/src/modules/assets/server/runtime.ts',
-  'apps/workshop/src/modules/assets/server/service.ts',
+  'packages/assets/src/server/request-service.ts',
+  'packages/assets/src/server/runtime.ts',
+  'packages/assets/src/server/service.ts',
 ] as const;
 
 const privateWorkshopLayouts = [
@@ -136,7 +136,7 @@ const draftEditorLayouts = [
 ] as const;
 
 const assetMaintenanceFiles = [
-  'apps/workshop/src/modules/assets/server/maintenance-operations.ts',
+  'packages/assets/src/server/maintenance-operations.ts',
   ...oldFullAssetFiles,
 ] as const;
 
@@ -332,7 +332,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       ...validationExecutionFiles,
       'apps/workshop/src/modules/validation/server/drizzle-persistence.ts',
       'apps/workshop/src/modules/validation/workflow/',
-      'apps/workshop/src/platform/blob/bounded-read.ts',
+      'packages/blob/src/workshop/bounded-read.ts',
       'apps/workshop/src/platform/blob/server/',
       'apps/workshop/src/platform/providers/cloudflare/blob-read.ts',
     ],
@@ -345,7 +345,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/workshop/api/review/submissions/[submissionId]/assets/[assetId]/preview/route.ts',
     ],
     forbiddenFiles: [
-      'apps/workshop/src/modules/assets/server/image-normalizer.ts',
+      'packages/assets/src/server/image-normalizer.ts',
       ...assetMaintenanceFiles,
       ...publicationExecutionFiles,
       'apps/workshop/src/modules/registry/server/publication/',
@@ -408,9 +408,9 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/workshop/api/drafts/[draftId]/assets/[assetId]/preview/[contentVersion]/route.ts',
     ],
     forbiddenFiles: [
-      'apps/workshop/src/modules/assets/server/image-normalizer.ts',
+      'packages/assets/src/server/image-normalizer.ts',
       ...assetMaintenanceFiles,
-      'apps/workshop/src/modules/assets/server/normalization-operations.ts',
+      'packages/assets/src/server/normalization-operations.ts',
       'apps/workshop/src/platform/cleanup/reconciliation.ts',
       'apps/workshop/src/platform/maintenance/',
       'apps/workshop/src/platform/providers/cloudflare/image-normalizer.ts',
@@ -434,11 +434,11 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/app/cloudflare-worker.ts',
     ],
     forbiddenFiles: [
-      'apps/workshop/src/modules/assets/server/attachment-operations.ts',
-      'apps/workshop/src/modules/assets/server/normalization-operations.ts',
-      'apps/workshop/src/modules/assets/server/preview-operations.ts',
+      'packages/assets/src/server/attachment-operations.ts',
+      'packages/assets/src/server/normalization-operations.ts',
+      'packages/assets/src/server/preview-operations.ts',
       ...oldFullAssetFiles,
-      'apps/workshop/src/modules/assets/server/upload-operations.ts',
+      'packages/assets/src/server/upload-operations.ts',
     ],
   },
   {
@@ -459,7 +459,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       'apps/workshop/src/modules/registry/server/publication/',
       'apps/workshop/src/modules/review/',
       'apps/workshop/src/modules/validation/',
-      'apps/workshop/src/platform/blob/server/r2-blob-adapter.ts',
+      'apps/workshop/src/platform/providers/cloudflare/r2-blob-adapter.ts',
       'apps/workshop/src/platform/database/',
       'packages/database/',
       'apps/workshop/src/platform/providers/cloudflare/blob.ts',
@@ -528,7 +528,7 @@ const capabilityBoundaryCases: readonly CapabilityBoundaryCase[] = [
       ...publicationExecutionFiles,
       ...validationExecutionFiles,
       'apps/workshop/src/modules/registry/server/publication/',
-      'apps/workshop/src/modules/assets/server/image-normalizer.ts',
+      'packages/assets/src/server/image-normalizer.ts',
       'apps/workshop/src/modules/authoring/ui/',
       'apps/workshop/src/modules/local-preview/',
       'apps/workshop/src/platform/maintenance/',

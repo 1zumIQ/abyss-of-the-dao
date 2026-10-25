@@ -24,7 +24,7 @@ import {
   type RegistrySnapshotPublicationSourceReadData,
 } from '@/modules/registry/domain';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
-import { buildRegistryReleaseDocumentBlobPathname } from '@/platform/blob';
+import { buildRegistryReleaseDocumentBlobPathname } from '@daoyuan/blob/workshop';
 
 import type {
   RegistryPublicationRequestRead,

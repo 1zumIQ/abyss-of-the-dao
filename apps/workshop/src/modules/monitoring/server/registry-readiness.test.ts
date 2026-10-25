@@ -10,7 +10,7 @@ import type {
   WorkshopBlobMetadata,
   WorkshopBlobRead,
   WorkshopRegistryReadinessBlobPort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 import {
   probeWorkshopRegistryReadiness,

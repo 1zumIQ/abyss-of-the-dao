@@ -4,7 +4,7 @@ import { normalizedPrivateImageMetadataSchemaV1 } from '@daoyuan/domain/assets';
 import {
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 import {
   type PublicationArtifactIdentityV1,

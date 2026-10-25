@@ -8,7 +8,7 @@ import {
   readWorkshopBlobWithinLimit,
   sameWorkshopBlobEtag,
   type WorkshopBlobReadPlatformPort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 import type { ReviewAssetPreviewPort } from './persistence';
 

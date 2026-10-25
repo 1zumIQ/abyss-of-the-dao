@@ -13,7 +13,7 @@ import {
 import type {
   WorkshopImageAssetMaintenanceOperations,
   WorkshopImageCleanupResult,
-} from '@/modules/assets/server/maintenance-operations';
+} from '@daoyuan/assets/server/maintenance-operations';
 import type {
   WorkshopPublicationCleanupService,
 } from '@/modules/publication/server';

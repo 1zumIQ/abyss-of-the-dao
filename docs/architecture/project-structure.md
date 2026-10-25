@@ -28,10 +28,11 @@ Internal workspace locations, import paths, module/chunk identities, build hashe
 
 ```text
 apps/        wiki, workshop, scripts, check-ip
-packages/    applause, auth, card-data, character-creator, cloudflare-waf, config,
-             content, data, database, domain, editor, i18n, ip-badge, monitoring, notifications, previewer,
-             publication, publishing, redis, rule-engine, rules, schema, search,
-             sharing, tavern-runtime, terms-widget, ui, webmcp, workshop-client,
+packages/    applause, assets, auth, blob, card-data, character-creator,
+             cloudflare-waf, config, content, data, database, domain, editor, i18n,
+             ip-badge, monitoring, notifications, previewer, publication, publishing,
+             redis, rule-engine, rules, schema, search, sharing, tavern-runtime,
+             terms-widget, ui, webmcp, workshop-client, workshop-governance,
              workshop-observability
 tooling/     cli, dev, response-store, verification; codex contains non-workspace worktree setup scripts (Codex and Claude)
 e2e/         non-deployed browser acceptance, android, auth, cross-zone, fixtures
@@ -170,7 +171,16 @@ The current capability extraction is partial:
   access flag provider and keeps the proxy route classification in
   `platform/access`. Integration suites that need Registry, Assets or Publication
   run in the App until those capabilities are packages.
-- Registry, Assets, Review and Validation are complete
+- Assets is complete. `@daoyuan/assets/server/*` owns upload, attachment,
+  normalization, preview and maintenance operations with their repositories and
+  the private-image GC transition, and runs the image-normalizer resource check
+  (`verify:image-normalizer-resources`). `@daoyuan/blob` owns Workshop's object
+  storage layout and server-owned pathnames, Blob ports, bounded and ETag-checked
+  reads, provider errors, the R2 presigner and R2 configuration validation.
+  Workshop keeps the R2 binding adapters, which use the Workers runtime types,
+  with its Cloudflare providers. Integration suites that create drafts through
+  Authoring run in the App until Editor is a package.
+- Registry, Review and Validation are complete
   target capabilities, not created workspaces. Existing `modules/*` directories are
   unfinished migrations. No App-local exception is inferred from their presence.
 

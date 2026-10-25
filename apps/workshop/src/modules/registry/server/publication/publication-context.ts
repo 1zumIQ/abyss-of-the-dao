@@ -18,7 +18,7 @@ import type {
 import type {
   WorkshopBlobPlatformPort,
   WorkshopRegistryCurrentPointerStorePort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 import type { RegistryPublicationPersistence } from './persistence';
 import type { RegistryReleaseDocumentPublicationPort } from './release-document-projector';

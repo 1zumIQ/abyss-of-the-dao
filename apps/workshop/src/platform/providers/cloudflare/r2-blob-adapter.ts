@@ -15,18 +15,18 @@ import {
   type WorkshopBlobWriteResult,
   type WorkshopRegistryCurrentPointerStorePort,
   type WorkshopRegistryReadinessBlobPort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 import {
   WorkshopBlobPreconditionFailedError,
   WorkshopBlobProtocolError,
-} from './errors';
+} from '@daoyuan/blob/workshop/server/errors';
 import {
   createWorkshopR2ReadStore,
   mapWorkshopR2Metadata,
   runWorkshopR2Bounded,
   type WorkshopR2Buckets,
 } from './r2-blob-read';
-import type { WorkshopR2RuntimeConfig } from './r2-runtime-config';
+import type { WorkshopR2RuntimeConfig } from '@daoyuan/blob/workshop/server/r2-runtime-config';
 
 function bodySize(body: WorkshopBlobBody): number {
   if (typeof body === 'string') return new TextEncoder().encode(body).byteLength;

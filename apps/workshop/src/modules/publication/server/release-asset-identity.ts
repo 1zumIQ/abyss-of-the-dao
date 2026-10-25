@@ -19,7 +19,7 @@ import {
   workshopPackageReleases,
   workshopReleasePublications,
 } from '@daoyuan/database/workshop/schema';
-import { buildReleaseImageBlobPathname } from '@/platform/blob';
+import { buildReleaseImageBlobPathname } from '@daoyuan/blob/workshop';
 import { and, eq } from 'drizzle-orm';
 
 import { decodePersistedPublicationBuildPlan } from './canonical';

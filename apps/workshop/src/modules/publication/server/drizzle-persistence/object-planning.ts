@@ -28,7 +28,7 @@ import {
   type ValidationAssetSourceV1,
 } from '@daoyuan/domain/submission/validation-snapshot';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/identity/server';
-import type { ServerOwnedBlobPathname } from '@/platform/blob';
+import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 import {
   workshopPackageReleaseAssetLineage,
   workshopPackageReleases,

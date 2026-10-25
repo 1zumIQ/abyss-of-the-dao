@@ -29,7 +29,7 @@ import {
   type ServerOwnedBlobPathname,
   type WorkshopBlobRead,
   type WorkshopRegistryReadinessBlobPort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 
 import {
   WorkshopRegistryHistoryAdoptionError,

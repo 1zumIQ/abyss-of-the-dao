@@ -27,7 +27,7 @@ import {
   type WorkshopBlobMetadata,
   type WorkshopBlobRead,
   type WorkshopRegistryReadinessBlobPort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   withReplicaFixtureWrites,

@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import {
   readWorkshopBlobWithinLimit,
   type WorkshopRegistryCurrentPointerStorePort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';

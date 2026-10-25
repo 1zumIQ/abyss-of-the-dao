@@ -29,7 +29,7 @@ import {
   buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
   type WorkshopBlobPlatformPort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 import { buildPublicationArtifact } from './artifact-builder';
 import { unwrapPublicationPersistenceResult } from './publication-error';
 import {

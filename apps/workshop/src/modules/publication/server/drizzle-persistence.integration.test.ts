@@ -76,7 +76,7 @@ import {
   type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
   type WorkshopBlobStorePort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 import {
   withReplicaFixtureWrites,
   createWorkshopPGliteTestDatabase,

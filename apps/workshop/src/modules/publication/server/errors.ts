@@ -9,7 +9,7 @@ import {
   WorkshopBlobOperationTimeoutError,
   WorkshopBlobProviderConfigurationError,
   WorkshopBlobRateLimitedError,
-} from '@/platform/blob/server';
+} from '@daoyuan/blob/workshop/server';
 import { WorkshopDatabaseConfigurationError } from '@daoyuan/database/workshop/contract';
 
 import {

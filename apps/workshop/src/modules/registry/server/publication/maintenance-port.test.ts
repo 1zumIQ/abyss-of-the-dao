@@ -10,7 +10,7 @@ import {
   workshopRegistryPublicationBusinessPort,
 } from '@/modules/publication/server';
 import { registrySnapshotPublicationSourceCodec } from '@/modules/registry/domain';
-import type { WorkshopBlobPlatformPort, WorkshopRegistryCurrentPointerStorePort } from '@/platform/blob';
+import type { WorkshopBlobPlatformPort, WorkshopRegistryCurrentPointerStorePort } from '@daoyuan/blob/workshop';
 
 import {
   registryPublicationFailureCodec,

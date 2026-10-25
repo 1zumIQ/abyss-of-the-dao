@@ -22,7 +22,7 @@ import {
   buildRegistryReleaseDocumentBlobPathname,
   type WorkshopBlobMetadata,
   type WorkshopBlobPlatformPort,
-} from '@/platform/blob';
+} from '@daoyuan/blob/workshop';
 import {
   workshopPublicDownloadUrl,
 } from '@daoyuan/domain/assets/object-url';
