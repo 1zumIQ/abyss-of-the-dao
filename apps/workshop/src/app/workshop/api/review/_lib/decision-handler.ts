@@ -15,10 +15,10 @@ import {
   reviewDecisionTransportCommandSchemaV1,
   reviewDecisionTransportResponseSchemaV2,
   getReviewSubmissionCommandSchemaV1,
-} from '@/modules/review/domain';
+} from '@daoyuan/review/domain';
 import {
   submitWorkshopReviewDecision,
-} from '@/modules/review/server/decision-operation';
+} from '@/platform/review/decision-runtime';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';

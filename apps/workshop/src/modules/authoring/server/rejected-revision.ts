@@ -17,18 +17,18 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/workshop-governance/i
 import {
   rejectedRevisionReadModelSchemaV1,
   type CreateAuthorRejectedRevisionRequestCommandV1,
-} from '@/modules/review/domain';
+} from '@daoyuan/review/domain';
 import {
   createDrizzleWorkshopReviewReadPersistence,
-} from '@/modules/review/server/drizzle-read-persistence';
+} from '@daoyuan/review/server/drizzle-read-persistence';
 import {
   readReviewSubmissionRejection,
   reviewFailure,
-} from '@/modules/review/server/review-access';
+} from '@daoyuan/review/server/review-access';
 import {
   authorRejectionCasTokenMatches,
   projectAuthorRejectedRevisionTransport,
-} from '@/modules/review/server/transport';
+} from '@daoyuan/review/server/transport';
 import {
   submissionContentCodec,
   type SubmissionContentDataV2,

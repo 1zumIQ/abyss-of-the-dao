@@ -9,6 +9,7 @@ import { createUnprovisionedAuthoringDashboard, type WorkshopAuthoringDashboardP
 import { AuthoringDashboard } from '@/modules/authoring/ui/dashboard/AuthoringDashboard';
 import { DraftEditorShell } from '@/modules/authoring/ui/editor/DraftEditorShell';
 import { ReadmeEditor } from '@/modules/authoring/ui/editor/readme/ReadmeEditor';
+// Exercise uncached lightbox media without the gallery preloading its thumbnails.
 import { ImageLightbox } from '@daoyuan/registry/ui/client/ImageLightbox';
 
 import { createEntryLayoutReadModels } from '../entry-layout/read-models';

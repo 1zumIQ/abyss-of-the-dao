@@ -22,8 +22,8 @@ import WorkshopNotFound from '@/app/workshop/_components/WorkshopNotFound';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { ConsumerMissingContent } from '@daoyuan/registry/ui/client/ConsumerMissingContent';
 import type { WorkshopRegistrySnapshotFailureReason } from '@daoyuan/registry/client';
-import { ReviewDataFailure } from '@/modules/review/ui/client/review-data-failure';
-import { ReviewInlineDataState } from '@/modules/review/ui/client/inline-data-state';
+import { ReviewDataFailure } from '@daoyuan/review/ui/client/review-data-failure';
+import { ReviewInlineDataState } from '@daoyuan/review/ui/client/inline-data-state';
 import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
 import { WorkshopBrowserAuthProvider } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 

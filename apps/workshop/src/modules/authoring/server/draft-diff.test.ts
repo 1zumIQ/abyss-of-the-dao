@@ -9,7 +9,7 @@ import {
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { submissionContentDataSchemaV2 } from '@daoyuan/domain/submission/content';
 
-import type { ContentDiffBaselinePort } from '@/modules/content-diff/server';
+import type { ContentDiffBaselinePort } from '@daoyuan/review/content-diff';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import type { CurrentDraftSource } from './current-draft-source';
@@ -24,7 +24,7 @@ vi.mock('./current-draft-source', async (importOriginal) => ({
   ...await importOriginal<typeof import('./current-draft-source')>(),
   readCurrentDraftSource: mocks.readCurrentDraftSource,
 }));
-vi.mock('@/modules/content-diff/server/drizzle-baseline', () => ({
+vi.mock('@daoyuan/review/content-diff/drizzle-baseline', () => ({
   createDrizzleWorkshopContentDiffBaselinePort: () => ({ readBaseline: mocks.readBaseline }),
 }));
 

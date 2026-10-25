@@ -33,6 +33,7 @@
 @source "../../../../packages/ui/src/**/*.{ts,tsx}";
 @source "../../../../packages/workshop-client/src/**/*.{ts,tsx}";
 @source "../../../../packages/registry/src/**/*.{ts,tsx}";
+@source "../../../../packages/review/src/**/*.{ts,tsx}";
 
 /* Workshop consumes the shared design tokens from @daoyuan/ui/tokens.css and adds only its
    layout widths and font aliases. The site uses two breakpoints:

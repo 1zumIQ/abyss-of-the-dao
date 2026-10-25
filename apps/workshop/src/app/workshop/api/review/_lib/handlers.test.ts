@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import { WorkshopReviewError, type ReviewQueueTransportV1 } from '@/modules/review/domain';
+import { WorkshopReviewError, type ReviewQueueTransportV1 } from '@daoyuan/review/domain';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 
 const mocks = vi.hoisted(() => ({
@@ -38,7 +38,11 @@ vi.mock('@/app/workshop/_lib/request-identity-runtime', () => ({
   }),
 }));
 
-vi.mock('@/modules/review/server/read-operations', () => ({
+vi.mock('@/platform/review/decision-runtime', () => ({
+  submitWorkshopReviewDecision: mocks.submitDecision,
+}));
+
+vi.mock('@/platform/review/read-runtime', () => ({
   workshopReviewReadOperations: {
     listQueue: mocks.listQueue,
     getSubmission: mocks.getSubmission,
@@ -51,23 +55,19 @@ vi.mock('@/modules/review/server/read-operations', () => ({
   },
 }));
 
-vi.mock('@/modules/review/server/decision-operation', () => ({
-  submitWorkshopReviewDecision: mocks.submitDecision,
-}));
-
-vi.mock('@/modules/review/server/drizzle-read-persistence', () => ({
+vi.mock('@daoyuan/review/server/drizzle-read-persistence', () => ({
   createDrizzleWorkshopReviewReadPersistence: () => ({
     readSubmission: mocks.readSubmission,
   }),
 }));
 
-vi.mock('@/modules/review/server/drizzle-asset-persistence', () => ({
+vi.mock('@daoyuan/review/server/drizzle-asset-persistence', () => ({
   createDrizzleWorkshopReviewAssetPersistence: () => ({
     readSubmissionAsset: mocks.readSubmissionAsset,
   }),
 }));
 
-vi.mock('@/modules/review/server/asset-preview', () => ({
+vi.mock('@daoyuan/review/server/asset-preview', () => ({
   createWorkshopReviewAssetPreviewPort: () => ({ open: mocks.openPreview }),
 }));
 

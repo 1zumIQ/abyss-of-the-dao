@@ -8,7 +8,7 @@ import {
   authorSubmissionRejectionTransportResponseSchemaV1,
   type AuthorRejectedRevisionTransportV1,
   type AuthorSubmissionRejectionTransportV1,
-} from '@/modules/review/domain';
+} from '@daoyuan/review/domain';
 
 import {
   encoded,

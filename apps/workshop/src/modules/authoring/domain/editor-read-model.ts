@@ -22,7 +22,7 @@ import {
 } from '@daoyuan/editor/domain/section-size';
 import {
   reviewFeedbackSchemaV1,
-} from '@/modules/content/domain/validation';
+} from '@daoyuan/review/domain/feedback';
 import {
   validationFindingSchemaV1,
 } from '@daoyuan/rules/findings';
