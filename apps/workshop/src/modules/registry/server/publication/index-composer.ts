@@ -23,17 +23,8 @@ import {
   type VerifiedRegistryIndex,
   type RegistryCanonicalIdentity,
 } from '@daoyuan/domain/registry/snapshot';
-import {
-  identifyOpeningDirectory,
-  openingDirectoryLocator,
-  type VerifiedOpeningDirectoryV1,
-  registrySnapshotPublicationSourceCodec,
-  type RegistryPackageRestoredMutationV3,
-  type RegistryPackageWithdrawnMutationV2,
-  type RegistryPublisherProfileChangedMutationV2,
-  type RegistryReleasePublishedMutationV3,
-  type RegistrySnapshotPublicationSourceReadData,
-} from '@/modules/registry/domain';
+import { identifyOpeningDirectory, openingDirectoryLocator, type VerifiedOpeningDirectoryV1 } from '@daoyuan/domain/registry/opening-directory';
+import { registrySnapshotPublicationSourceCodec, type RegistryPackageRestoredMutationV3, type RegistryPackageWithdrawnMutationV2, type RegistryPublisherProfileChangedMutationV2, type RegistryReleasePublishedMutationV3, type RegistrySnapshotPublicationSourceReadData } from '@/modules/registry/domain';
 import { compareBinaryText } from '@daoyuan/domain/resolution';
 
 const registryReleaseExecutionIdentitySchemaV1 = z.strictObject({

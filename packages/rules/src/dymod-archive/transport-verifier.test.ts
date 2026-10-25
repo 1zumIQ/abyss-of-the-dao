@@ -20,13 +20,13 @@ import {
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { buildDymodArchive } from './archive-builder';
+import { buildDymodArchive } from './builder';
 import {
   createDymodTestBuild,
   dymodTestEntryId,
   dymodTestPackageRecordId,
   dymodTestSigningKeyId,
-} from '#test/dymod-archive-fixtures';
+} from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import {
   createDymodTestWorldbook,
 } from '@daoyuan/domain/mod-content/testing/fixtures';
@@ -39,8 +39,8 @@ import {
   registryIndexWireSchemaV2,
 } from '@daoyuan/domain/registry/snapshot';
 
-import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
-import { identifyOpeningDirectory, openingDirectoryLocator } from '@/modules/registry/domain/opening-directory';
+import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
+import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 
 const rawPublicKey =
   '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo';

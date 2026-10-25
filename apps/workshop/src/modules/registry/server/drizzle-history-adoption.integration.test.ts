@@ -1,5 +1,5 @@
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { buildOpeningDirectory } from '@/modules/registry/domain/opening-directory-projection';
+import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
 import {
   Buffer,
 } from 'node:buffer';
@@ -12,9 +12,7 @@ import {
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type {
-  DymodTrustedPublicKeyRegistry,
-} from '@/modules/dymod/server/signing-config';
+import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
 import {
   createRegistrySnapshotProtectedSignatureBytesV1,
   decodeRegistrySnapshotDescriptorWire,
@@ -24,10 +22,7 @@ import {
   registryIndexWireSchemaV2,
   verifyRegistryIndexCanonicalBytes,
 } from '@daoyuan/domain/registry/snapshot';
-import {
-  identifyOpeningDirectory,
-  openingDirectoryLocator,
-} from '@/modules/registry/domain';
+import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import {
   type WorkshopBlobMetadata,
   type WorkshopBlobRead,

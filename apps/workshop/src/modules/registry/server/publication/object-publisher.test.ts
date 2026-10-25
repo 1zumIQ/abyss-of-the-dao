@@ -6,10 +6,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 
-import {
-  identifyOpeningDirectory,
-  openingDirectoryLocator,
-} from '@/modules/registry/domain';
+import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
   decodeRegistryIndexWire,

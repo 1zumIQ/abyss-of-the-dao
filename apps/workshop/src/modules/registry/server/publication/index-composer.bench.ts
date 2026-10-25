@@ -19,11 +19,8 @@ import {
   verifyRegistryIndexCanonicalBytes,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
-import {
-  registrySnapshotPublicationSourceCodec,
-  verifyOpeningDirectoryCanonicalBytes,
-  type RegistryReleasePublishedMutationV3,
-} from '@/modules/registry/domain';
+import { registrySnapshotPublicationSourceCodec, type RegistryReleasePublishedMutationV3 } from '@/modules/registry/domain';
+import { verifyOpeningDirectoryCanonicalBytes } from '@daoyuan/domain/registry/opening-directory';
 import { composeRegistryIndexPublicationV1 } from './index-composer';
 
 const CURRENT_URL = 'https://daoyuan.mayuworld.com/workshop-static/registry/v1/current.json';

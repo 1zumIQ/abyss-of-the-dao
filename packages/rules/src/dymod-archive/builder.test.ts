@@ -10,14 +10,14 @@ import { DYMOD_MAX_ENTRY_DOCUMENT_BYTES } from '@daoyuan/domain/dymod/build-prof
 import { dymodManifestPayloadSourceSchemaV2 } from '@daoyuan/domain/dymod/manifest-wire';
 import type { TrustedCatalogSnapshotDataV1 } from '@daoyuan/domain/resolution';
 
-import { buildDymodArchive, rebuildSignedDymodArchive } from './archive-builder';
-import { DymodArchiveError } from './archive-errors';
-import { inspectDymodRawZipProfile } from './archive-profile';
-import { readDymodArchive } from './archive-reader';
+import { DymodArchiveError, inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive';
+
+import { buildDymodArchive, rebuildSignedDymodArchive } from './builder';
+import { readDymodArchive } from './reader';
 import {
   createDymodTestBuild,
   dymodTestEntryId,
-} from '#test/dymod-archive-fixtures';
+} from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import {
   createDymodTestWorldbook,
 } from '@daoyuan/domain/mod-content/testing/fixtures';

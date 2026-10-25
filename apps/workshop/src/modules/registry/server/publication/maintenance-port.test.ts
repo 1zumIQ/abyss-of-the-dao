@@ -3,10 +3,8 @@ import { createHash, generateKeyPairSync } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it, vi } from 'vitest';
 
-import type {
-  DymodSigningKeyring,
-  DymodTrustedPublicKeyRegistry,
-} from '@/modules/dymod/server';
+import type { DymodSigningKeyring } from '@/platform/dymod-keys';
+import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
 import type { WorkshopPublicationPersistence } from '@/modules/publication/server';
 import {
   workshopRegistryPublicationBusinessPort,

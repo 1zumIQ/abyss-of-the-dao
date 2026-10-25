@@ -4,10 +4,8 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { describe, expect, it, vi } from 'vitest';
 
-import type {
-  DymodSigningKeyring,
-  DymodTrustedPublicKeyRegistry,
-} from '@/modules/dymod/server';
+import type { DymodSigningKeyring } from '@/platform/dymod-keys';
+import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
 import type { WorkshopPublicationPersistence } from '@/modules/publication/server';
 import {
   workshopRegistryPublicationBusinessPort,
@@ -16,11 +14,8 @@ import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/snapshot';
-import {
-  registrySnapshotPublicationSourceCodec,
-  identifyOpeningDirectory,
-  type RegistrySnapshotPublicationSourceDataV2,
-} from '@/modules/registry/domain';
+import { registrySnapshotPublicationSourceCodec, type RegistrySnapshotPublicationSourceDataV2 } from '@/modules/registry/domain';
+import { identifyOpeningDirectory } from '@daoyuan/domain/registry/opening-directory';
 import type {
   PutWorkshopBlobInput,
   ServerOwnedBlobPathname,

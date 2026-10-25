@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { createDymodProtectedSignatureBytesV1, createEd25519DymodManifestVerifier } from './signing';
+import { createDymodProtectedSignatureBytesV1, createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 
 import { beforeAll, describe, expect, it } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -31,13 +31,13 @@ import {
 import {
   buildDymodArchive,
   type BuiltDymodArchive,
-} from './archive-builder';
-import { inspectDymodRawZipProfile } from './archive-profile';
-import { readDymodArchive, type ReadDymodArchiveOptions } from './archive-reader';
+} from './builder';
+import { inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive';
+import { readDymodArchive, type ReadDymodArchiveOptions } from './reader';
 import {
   createDymodTestBuild,
   dymodTestEntryId,
-} from '#test/dymod-archive-fixtures';
+} from '@daoyuan/rules/testing/dymod-archive-fixtures';
 
 const encoder = new TextEncoder();
 

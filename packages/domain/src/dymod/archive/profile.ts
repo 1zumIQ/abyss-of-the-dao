@@ -5,7 +5,7 @@ import {
   getDymodEntryByteLimit,
 } from '@daoyuan/domain/dymod/build-profile';
 
-import { DymodArchiveError } from './archive-errors';
+import { DymodArchiveError } from './errors';
 
 const END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x06054b50;
 const CENTRAL_FILE_HEADER_SIGNATURE = 0x02014b50;

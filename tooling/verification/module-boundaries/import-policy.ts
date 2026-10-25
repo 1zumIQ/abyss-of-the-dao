@@ -309,8 +309,9 @@ export function isTestPath(file: string): boolean {
     || file.includes('/__tests__/')
     // The production import graph skips fixtures like tests, so they follow test rules.
     || file.includes('/__fixtures__/')
-    // App test harnesses and fixtures shared by unit tests.
+    // App and package test harnesses and fixtures shared by unit tests.
     || /^apps\/[^/]+\/tooling\/testing\//u.test(file)
+    || /^packages\/[^/]+\/testing\//u.test(file)
     || /\.(?:test|spec)\.[cm]?[jt]sx?$/u.test(file);
 }
 

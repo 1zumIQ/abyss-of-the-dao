@@ -2,11 +2,23 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 
 export default {
   packageEntries: {
-    // Submission rulesets analyze frozen snapshots on the server only.
-    runtimeKind: (key) => key === './submission' || key.startsWith('./submission/') ? 'server' : 'browser-safe',
+    // Submission rulesets analyze frozen snapshots on the server only, as do
+    // the verified .dymod archive build and read operations.
+    runtimeKind: (key) => key === './submission' || key.startsWith('./submission/') || key === './dymod-archive'
+      ? 'server'
+      : 'browser-safe',
     toId: 'capability-directory',
+    // Test fixtures are test-support entries, which only unit tests may import.
+    skip: (key) => key.startsWith('./testing/'),
     grouping: 'directory',
   },
+  testSupportEntries: [
+    {
+      id: 'rules.test.dymod-archive-fixtures',
+      entryFile: 'packages/rules/testing/dymod-archive-fixtures.ts',
+      importPath: '@daoyuan/rules/testing/dymod-archive-fixtures',
+    },
+  ],
   allowedEdges: {
     'rules.entry': ['domain.mod-content', 'rule-engine.engine', 'rules.tavern-projection'],
     'rules.findings': ['domain.mod-content'],
@@ -34,6 +46,17 @@ export default {
       'domain.registry',
       'domain.tavern',
       'rule-engine.engine',
+      'schema.canonical-json',
+    ],
+    'rules.dymod-archive': [
+      'domain.assets',
+      'domain.dymod',
+      'domain.dymod.archive',
+      'domain.dymod.signing',
+      'domain.mod-content',
+      'domain.resolution',
+      'domain.resource-references',
+      'rules.manifest-semantics',
       'schema.canonical-json',
     ],
   },

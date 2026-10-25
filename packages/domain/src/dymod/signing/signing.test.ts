@@ -12,16 +12,14 @@ import {
   type DymodManifestWire,
 } from '@daoyuan/domain/dymod/manifest-wire';
 
-import type {
-  DymodActiveSigningKey,
-  DymodTrustedPublicKeyRegistry,
-} from './signing-config';
 import {
   createDymodProtectedSignatureBytesV1,
   createEd25519DymodManifestSigner,
   createEd25519DymodManifestVerifier,
+  type DymodActiveSigningKey,
   type DymodManifestSigningInputV2,
-} from './signing';
+  type DymodTrustedPublicKeyRegistry,
+} from './index';
 
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 

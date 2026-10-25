@@ -25,10 +25,22 @@ import {
   type DymodManifestV2,
 } from '@daoyuan/domain/dymod/manifest-wire';
 
-import type {
-  DymodActiveSigningKey,
-  DymodTrustedPublicKeyRegistry,
-} from './signing-config';
+import type { DymodTrustDomain } from '@daoyuan/domain/dymod/key-registry';
+
+/** Public keys a deployment trusts, materialized by its configured key binding. */
+export type DymodTrustedPublicKeyRegistry = Readonly<{
+  trustDomain: DymodTrustDomain;
+  keyIds: readonly string[];
+  getPublicKey(keyId: string): KeyObject | undefined;
+}>;
+
+export type DymodSigningKey = Readonly<{
+  trustDomain: DymodTrustDomain;
+  keyId: string;
+  privateKey: KeyObject;
+}>;
+
+export type DymodActiveSigningKey = DymodSigningKey;
 
 const dymodManifestSigningInputSchemaV2 = withDymodCryptographicJsonPrecondition(
   z.strictObject({

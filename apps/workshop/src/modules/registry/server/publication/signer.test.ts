@@ -9,7 +9,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
 
 import { DYMOD_SIGNATURE_CONTEXT } from '@daoyuan/domain/dymod/manifest-wire';
-import type { DymodSigningKey } from '@/modules/dymod/server';
+import type { DymodSigningKey } from '@daoyuan/domain/dymod/signing';
 import {
   REGISTRY_SNAPSHOT_DESCRIPTOR_VALIDITY_MILLISECONDS,
   REGISTRY_SNAPSHOT_SIGNATURE_CONTEXT,

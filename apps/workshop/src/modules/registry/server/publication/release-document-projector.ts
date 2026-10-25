@@ -2,7 +2,7 @@ import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
-import { requireSignedCompiledDymodContent } from '@/modules/dymod/server';
+import { requireSignedCompiledDymodContent } from '@daoyuan/domain/dymod/compiler';
 import type {
   PackageReleasePrivateData,
   PublicationBuildData,

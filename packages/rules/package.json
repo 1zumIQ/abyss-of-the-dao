@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     "./card-manifest-integrity": "./src/card-manifest-integrity/index.ts",
+    "./dymod-archive": "./src/dymod-archive/index.ts",
     "./entry": "./src/entry/index.ts",
     "./findings": "./src/findings/index.ts",
     "./findings/locators": "./src/findings/locators.ts",
@@ -17,11 +18,12 @@
     "./tavern-apply": "./src/tavern-apply/index.ts",
     "./tavern-apply/vectors": "./src/tavern-apply/vectors.ts",
     "./tavern-projection": "./src/tavern-projection/index.ts",
-    "./transport/verifier": "./src/transport/verifier.ts"
+    "./transport/verifier": "./src/transport/verifier.ts",
+    "./testing/dymod-archive-fixtures": "./testing/dymod-archive-fixtures.ts"
   },
   "scripts": {
     "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
-    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "lint": "node ../../tooling/verification/lint.mjs src testing vitest.config.ts --max-warnings=0",
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {

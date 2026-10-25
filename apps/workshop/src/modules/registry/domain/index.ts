@@ -15,4 +15,3 @@ export * from './public-index-query';
 export * from './routes';
 export * from './snapshot-publication';
 
-export * from './opening-directory';

@@ -1,9 +1,7 @@
 import 'server-only';
 
-import type {
-  DymodSigningKeyring,
-  DymodTrustedPublicKeyRegistry,
-} from '@/modules/dymod/server';
+import type { DymodSigningKeyring } from '@/platform/dymod-keys';
+import type { DymodTrustedPublicKeyRegistry } from '@daoyuan/domain/dymod/signing';
 import type {
   ClassifiedPublicationWorkflowFailure,
   PackageReleasePrivateData,

@@ -1,9 +1,6 @@
 import 'server-only';
 
-import {
-  readWorkshopDymodSigningConfiguration,
-  type WorkshopDymodSigningConfiguration,
-} from '@/modules/dymod/server/signing-config';
+import { readWorkshopDymodSigningConfiguration, type WorkshopDymodSigningConfiguration } from '@/platform/dymod-keys/signing-config';
 import {
   PUBLICATION_BUILD_PROFILE_V2,
   type PublicationBuildProfile,

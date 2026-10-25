@@ -31,6 +31,10 @@ import {
   WorkshopDymodKeyConfigurationError,
 } from './key-environment';
 import { readDymodPublicKeyRegistry } from './public-key-registry';
+import type {
+  DymodSigningKey,
+  DymodTrustedPublicKeyRegistry,
+} from '@daoyuan/domain/dymod/signing';
 
 export {
   WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES,
@@ -91,20 +95,6 @@ export const dymodSigningKeyringConfigCodec = createVersionedEnvelopeCodec({
   persistedSchema: dymodSigningKeyringConfigSchemaV1,
   migrate: (persisted) => persisted.data,
 });
-
-export type DymodTrustedPublicKeyRegistry = Readonly<{
-  trustDomain: DymodTrustDomain;
-  keyIds: readonly string[];
-  getPublicKey(keyId: string): KeyObject | undefined;
-}>;
-
-export type DymodSigningKey = Readonly<{
-  trustDomain: DymodTrustDomain;
-  keyId: string;
-  privateKey: KeyObject;
-}>;
-
-export type DymodActiveSigningKey = DymodSigningKey;
 
 export type DymodSigningKeyring = Readonly<{
   trustDomain: DymodTrustDomain;

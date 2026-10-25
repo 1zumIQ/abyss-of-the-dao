@@ -23,19 +23,18 @@ import {
 } from '@daoyuan/domain/dymod/manifest-codec';
 
 import {
+  DymodArchiveError,
+  inspectDymodRawZipProfile,
+  isDymodArchiveError,
+  type DymodRawZipEntry,
+} from '@daoyuan/domain/dymod/archive';
+import type { DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
+
+import {
   assertDymodArchiveClosure,
   type DymodArchiveContentFile,
   type DymodArchiveVerificationContextV1,
-} from './archive-closure';
-import {
-  DymodArchiveError,
-  isDymodArchiveError,
-} from './archive-errors';
-import {
-  inspectDymodRawZipProfile,
-  type DymodRawZipEntry,
-} from './archive-profile';
-import type { DymodManifestVerifier } from './signing';
+} from './closure';
 
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
