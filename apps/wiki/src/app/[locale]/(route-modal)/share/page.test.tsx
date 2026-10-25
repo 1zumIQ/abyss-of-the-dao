@@ -3,7 +3,7 @@ import { provider } from '@/tooling/testing/render-with-providers';
 import { screen } from '@testing-library/react';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client';
 import { GalleryClientProvider } from '@/modules/catalog/gallery/client/gallery-client-context';
-import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client';
 import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
 import { ToastProvider } from '@daoyuan/ui/toast';

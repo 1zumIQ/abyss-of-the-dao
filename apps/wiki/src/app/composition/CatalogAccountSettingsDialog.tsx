@@ -23,7 +23,7 @@ import {
 import {
   ImageSettingsSection,
   useImageSettingsSectionMetadata,
-} from '@/modules/catalog/preferences/ui/ImageSettingsSection';
+} from '@daoyuan/catalog-preferences/ui/ImageSettingsSection';
 import { isWikiBrowserReportingAvailable } from '@daoyuan/wiki-observability/client/browser-reporting';
 
 function ApplauseSettingsQuota({ enabled }: { enabled: boolean }) {

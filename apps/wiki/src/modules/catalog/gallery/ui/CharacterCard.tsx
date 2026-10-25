@@ -9,7 +9,7 @@ import {
 } from '@daoyuan/content/character/domain';
 import { characterPath } from '@daoyuan/content/character/routes';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
+import { FavoriteButton } from '@daoyuan/catalog-preferences/ui/FavoriteButton';
 import {
   CharacterGenderSymbol,
   TextAvatar,
@@ -29,7 +29,7 @@ import {
 import {
   DEFAULT_PORTRAIT_PREFERENCES,
   type PortraitPreferences,
-} from '@/modules/catalog/preferences/domain';
+} from '@daoyuan/catalog-preferences/domain';
 import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';
 
 export type CharacterCardRouteTarget = {

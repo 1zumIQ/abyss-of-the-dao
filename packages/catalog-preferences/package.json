@@ -1,0 +1,51 @@
+{
+  "name": "@daoyuan/catalog-preferences",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./client": "./src/client/index.ts",
+    "./client/UserPreferencesProvider": "./src/client/UserPreferencesProvider.tsx",
+    "./domain": "./src/domain/index.ts",
+    "./migration": "./src/migration/index.ts",
+    "./ui/CharacterActionButton": "./src/ui/CharacterActionButton.tsx",
+    "./ui/DomainMigrationImport": "./src/ui/DomainMigrationImport.tsx",
+    "./ui/FavoriteButton": "./src/ui/FavoriteButton.tsx",
+    "./ui/ImageSettingsSection": "./src/ui/ImageSettingsSection.tsx",
+    "./ui/RuntimeChrome": "./src/ui/RuntimeChrome.tsx",
+    "./ui/favorites.css": "./src/ui/favorites.css",
+    "./ui/migration.css": "./src/ui/migration.css"
+  },
+  "scripts": {
+    "typecheck": "tsrs -p tsconfig.json --noEmit && tsrs -p tsconfig.test.json --noEmit",
+    "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0",
+    "test:unit": "vitest run"
+  },
+  "dependencies": {
+    "@daoyuan/content": "workspace:*",
+    "@daoyuan/http": "workspace:*",
+    "@daoyuan/i18n": "workspace:*",
+    "@daoyuan/schema": "workspace:*",
+    "@daoyuan/ui": "workspace:*",
+    "lucide-react": "catalog:",
+    "next": "catalog:",
+    "react": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@daoyuan/config": "workspace:*",
+    "@testing-library/jest-dom": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "eslint": "catalog:",
+    "jsdom": "catalog:",
+    "react-dom": "catalog:",
+    "tsrs": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

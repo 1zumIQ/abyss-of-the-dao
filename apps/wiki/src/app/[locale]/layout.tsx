@@ -8,8 +8,8 @@ import { ScrollToTopOnNavigation } from '@daoyuan/ui/scroll-to-top-on-navigation
 import { ThemeProvider } from '@daoyuan/ui/theme';
 import { ModalInteractionProvider } from '@/modules/catalog/modal/client/ModalInteractionProvider';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
-import { RuntimeChrome } from '@/modules/catalog/preferences/ui/RuntimeChrome';
-import { UserPreferencesProvider } from '@/modules/catalog/preferences/client/UserPreferencesProvider';
+import { RuntimeChrome } from '@daoyuan/catalog-preferences/ui/RuntimeChrome';
+import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client/UserPreferencesProvider';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { CatalogClientComposition } from '../composition/CatalogClientComposition';
 import { WikiLocaleProvider } from '../composition/WikiLocaleProvider';

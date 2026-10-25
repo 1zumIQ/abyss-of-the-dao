@@ -8,7 +8,7 @@ import {
 import {
   DEFAULT_PORTRAIT_PREFERENCES,
   type PortraitPreferences,
-} from '@/modules/catalog/preferences/domain';
+} from '@daoyuan/catalog-preferences/domain';
 import type { GalleryCharacter } from '@/modules/catalog/gallery/contracts';
 import { useGalleryModalOpening } from './use-gallery-modal-opening';
 

@@ -43,7 +43,7 @@ import {
 import type {
   AlternatePortraitVariant,
   PortraitPreferences,
-} from '@/modules/catalog/preferences/domain';
+} from '@daoyuan/catalog-preferences/domain';
 import {
   FavoritesOnlyButton,
   PortraitVariantButton,

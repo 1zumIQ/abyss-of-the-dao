@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react';
 import {
   useUserPreferences,
   type LocalStorageIssue,
-} from '@/modules/catalog/preferences/client';
+} from '@daoyuan/catalog-preferences/client';
 
 import { favoriteStorageMessages } from './messages';
 

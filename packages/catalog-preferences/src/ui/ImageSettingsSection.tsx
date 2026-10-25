@@ -2,7 +2,7 @@
 import { messages } from './messages';
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { useUserPreferences } from '@/modules/catalog/preferences/client';
+import { useUserPreferences } from '@daoyuan/catalog-preferences/client';
 import { SettingsToggleRow } from '@daoyuan/ui/account-settings-dialog';
 
 const IMAGE_SETTINGS = [

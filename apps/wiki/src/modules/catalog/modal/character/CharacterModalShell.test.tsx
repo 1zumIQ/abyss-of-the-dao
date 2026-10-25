@@ -11,12 +11,12 @@ import {
   VERSION_STORAGE_KEY,
   encodeFavoriteListPreference,
   encodeVersionPreference,
-} from '@/modules/catalog/preferences/domain';
+} from '@daoyuan/catalog-preferences/domain';
 import type { ShareLandingPayload } from '@daoyuan/sharing/domain';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { CharacterModalShell, MissingCharacterModalShell, cleanModalRoutePath } from './CharacterModalShell';
 import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
-import { UserPreferencesProvider } from '@/modules/catalog/preferences/client';
+import { UserPreferencesProvider } from '@daoyuan/catalog-preferences/client';
 import {
   consumeShareModalPendingTarget,
   ShareLandingInteractionInitializer,

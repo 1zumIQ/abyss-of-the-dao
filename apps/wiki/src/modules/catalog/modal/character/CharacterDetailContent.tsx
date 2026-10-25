@@ -16,7 +16,7 @@ import {
 } from '@daoyuan/content/character/domain';
 import { VERSION_LABELS, type VersionKey } from '@daoyuan/content/versioning';
 import { getShareMessageDisplayText, type ShareLandingPayload } from '@daoyuan/sharing/domain';
-import { FavoriteButton } from '@/modules/catalog/preferences/ui/FavoriteButton';
+import { FavoriteButton } from '@daoyuan/catalog-preferences/ui/FavoriteButton';
 import {
   CharacterGenderSymbol,
   InfoGrid,

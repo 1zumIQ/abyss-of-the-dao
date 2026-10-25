@@ -33,7 +33,7 @@ import { chunkRows, readCssLength } from '@daoyuan/wiki-ui/shell/grid-metrics';
 import {
   DEFAULT_PORTRAIT_PREFERENCES,
   type PortraitPreferences,
-} from '@/modules/catalog/preferences/domain';
+} from '@daoyuan/catalog-preferences/domain';
 import type {
   GalleryCharacter,
   GalleryFeaturedRow,
