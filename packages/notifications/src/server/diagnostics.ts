@@ -8,9 +8,13 @@ import {
 } from '@daoyuan/monitoring/failure-phase';
 import type { NotificationErrorCode } from '@daoyuan/notifications/contracts';
 
-import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
-
-export { WIKI_FAILURE_ID_HEADER } from '@daoyuan/wiki-observability/server';
+/** How the deployment that runs the notification backend records failures. */
+export type NotificationFailureRecorder = Readonly<{
+  /** Writes one error record with its original exception and returns its failure ID. */
+  write(record: Readonly<Record<string, unknown> & { event: string }>, error?: unknown): string;
+  /** The response header that carries a failure ID to the browser. */
+  failureIdHeader: string;
+}>;
 
 export type NotificationFailureSurface = 'api' | 'socket' | 'actor';
 
@@ -43,6 +47,7 @@ type NotificationFailureLog = Partial<FailurePhase> & Partial<RuntimeFailureFact
  * Returns the failure ID of an error record, which a 503 response can carry.
  */
 export function logNotificationFailure(
+  recorder: NotificationFailureRecorder,
   record: NotificationFailureTarget & Readonly<{
     surface: NotificationFailureSurface;
     operation: string;
@@ -76,7 +81,7 @@ export function logNotificationFailure(
       console.warn(JSON.stringify(log));
       return undefined;
     }
-    return logWikiServerFailure(log, error);
+    return recorder.write(log, error);
   } catch {
     // Diagnostics never replace the notification response.
     return undefined;

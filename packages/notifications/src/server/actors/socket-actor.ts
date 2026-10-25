@@ -2,10 +2,14 @@ import 'server-only';
 
 import { Actor } from '@cloudflare/actors';
 import { notificationChangedSignalCodec } from '@daoyuan/notifications/contracts';
-import { connectionAttachmentCodec, notificationInboxName } from '@/modules/notifications/server/contracts';
-import { hasNotificationOrigin, readNotificationSession } from '@/modules/notifications/server/security';
+import { connectionAttachmentCodec, notificationInboxName } from '../contracts';
+import { hasNotificationOrigin, readNotificationSession } from '../security';
 
-export abstract class NotificationSocketActor extends Actor<CloudflareEnv> {
+import type { NotificationActorEnvironment } from './environment';
+
+export abstract class NotificationSocketActor<
+  Env extends NotificationActorEnvironment = NotificationActorEnvironment,
+> extends Actor<Env> {
   protected socketAuthorizer(): (accountKey: string) => boolean { return () => true; }
 
   override async fetch(request: Request): Promise<Response> {

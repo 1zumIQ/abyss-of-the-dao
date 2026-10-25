@@ -28,7 +28,7 @@ import {
   isSameNotificationContent,
   NotificationDomainError,
   validateNotificationVote,
-} from '@/modules/notifications/server/rules';
+} from '../rules';
 import {
   accountRequestCodec,
   acknowledgeCodec,
@@ -42,9 +42,10 @@ import {
   storedNotificationBallotCodec,
   type StoredNotification,
   type StoredNotificationBallot,
-} from '@/modules/notifications/server/contracts';
-import { logNotificationFailure } from '@/modules/notifications/server/diagnostics';
+} from '../contracts';
+import { logNotificationFailure, type NotificationFailureRecorder } from '../diagnostics';
 import { NotificationSocketActor } from './socket-actor';
+import type { NotificationActorEnvironment } from './environment';
 
 const DISCOVERY_RETRY_DELAY_MS = 30_000;
 const BALLOT_SIGNAL_INTERVAL_MS = 1_000;
@@ -64,13 +65,20 @@ function audienceAuthorizer(audience: StoredNotification['audience']): (accountK
     : (accountKey) => audience.recipientAccountKey === accountKey;
 }
 
-export class NotificationActor extends NotificationSocketActor {
+/**
+ * The owner of one notification, its ballots and deletion. The deploying
+ * Worker registers a subclass that supplies its failure recorder.
+ */
+export abstract class NotificationActor<
+  Env extends NotificationActorEnvironment = NotificationActorEnvironment,
+> extends NotificationSocketActor<Env> {
+  protected abstract readonly failures: NotificationFailureRecorder;
   // Ballots change only through this single-threaded instance; writes clear it.
   private decodedBallots: StoredNotificationBallot[] | null = null;
   private ballotSignalAt = Number.NEGATIVE_INFINITY;
   private ballotSignal: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(ctx: DurableObjectState, env: CloudflareEnv) {
+  constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS notification_owner (
       singleton INTEGER PRIMARY KEY CHECK (singleton = 1), document TEXT NOT NULL
@@ -85,7 +93,7 @@ export class NotificationActor extends NotificationSocketActor {
   private errorResult(operation: string, error: unknown) {
     if (error instanceof NotificationDomainError) return notificationErrorCodec.encode({ code: error.code });
     // Record the original exception before RPC crosses the process boundary.
-    logNotificationFailure({
+    logNotificationFailure(this.failures, {
       surface: 'actor', operation, notificationId: this.ctx.id.name, actorId: this.ctx.id.toString(),
     }, error);
     throw error;
@@ -259,7 +267,7 @@ export class NotificationActor extends NotificationSocketActor {
         await this.scheduleDeadline(revision);
       } catch (error) {
         // The scheduled Alarm retries discovery; the caller sees a retryable code.
-        logNotificationFailure({
+        logNotificationFailure(this.failures, {
           surface: 'actor', operation: 'create_discovery', recovered: true, notificationId: command.notificationId,
         }, error);
         return notificationErrorCodec.encode({ code: 'DISCOVERY_UPDATE_FAILED' });
@@ -292,7 +300,7 @@ export class NotificationActor extends NotificationSocketActor {
         const revision = await this.reconcileDiscovery();
         await this.scheduleDeadline(revision);
       } catch (error) {
-        logNotificationFailure({ surface: 'actor', operation: 'edit_discovery', recovered: true, notificationId }, error);
+        logNotificationFailure(this.failures, { surface: 'actor', operation: 'edit_discovery', recovered: true, notificationId }, error);
         return notificationErrorCodec.encode({ code: outcome ?? 'DISCOVERY_UPDATE_FAILED' });
       }
       await this.advisorySignals();
@@ -336,7 +344,7 @@ export class NotificationActor extends NotificationSocketActor {
       if (deleted.audience.type === 'personal') await this.inbox(deleted.audience.recipientAccountKey).remove(lookup);
     } catch (error) {
       // The durable deletion Alarm retries cross-Actor cleanup.
-      logNotificationFailure({
+      logNotificationFailure(this.failures, {
         surface: 'actor', operation: 'remove_discovery', recovered: true, notificationId: deleted.id,
       }, error);
       return false;
@@ -445,7 +453,7 @@ export class NotificationActor extends NotificationSocketActor {
             { cause: scheduleError },
           );
         }
-        logNotificationFailure({
+        logNotificationFailure(this.failures, {
           surface: 'actor', operation: 'reconcile_discovery', recovered: true, notificationId,
         }, error);
         return;
@@ -463,7 +471,7 @@ export class NotificationActor extends NotificationSocketActor {
       // Only this record survives the last platform retry; the rethrow keeps
       // the retry itself and the failed invocation.
       const retryCount = alarmInfo?.retryCount;
-      logNotificationFailure({
+      logNotificationFailure(this.failures, {
         surface: 'actor',
         operation: `alarm_${phase}`,
         notificationId,

@@ -1,8 +1,8 @@
-import { getNotification } from '@/modules/notifications/server/consumer';
+import { wikiNotificationConsumer } from '@/platform/notifications/consumer';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 
 export async function GET(request: Request, context: { params: Promise<{ notificationId: string }> }) {
-  return getNotification(request, (await context.params).notificationId);
+  return wikiNotificationConsumer.getNotification(request, (await context.params).notificationId);
 }

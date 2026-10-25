@@ -20,7 +20,7 @@ import type {
   NotificationLastReadStage,
   StoredNotification,
   StoredNotificationBallot,
-} from '@/modules/notifications/server/contracts';
+} from './contracts';
 
 export class NotificationDomainError extends Error {
   constructor(readonly code: NotificationErrorCode, options?: ErrorOptions) {

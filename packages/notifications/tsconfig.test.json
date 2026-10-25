@@ -8,5 +8,5 @@
     "tsBuildInfoFile": "../../node_modules/.tmp/notifications-tsconfig.test.tsbuildinfo"
   },
   "include": ["vitest.config.ts", "src/**/*.d.ts", "src/**/*.test.ts", "src/**/*.test.tsx", "testing/**/*.ts", "testing/**/*.tsx"],
-  "exclude": []
+  "exclude": ["src/server/actors"]
 }
