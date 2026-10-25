@@ -126,6 +126,17 @@ export const unreadCountCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 1,
   dataSchema: z.number().int().nonnegative(),
 });
+/** Current global reminder stages, relayed unchanged to the account Inbox. */
+export const unreadTargetsCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.object({
+    now: notificationTimestampSchema,
+    notifications: z.array(z.object({
+      notificationId: notificationIdSchema,
+      stage: notificationReadStageSchema,
+    })),
+  }),
+});
 export const referenceLookupCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 1,
   dataSchema: z.object({ id: notificationIdSchema }),
@@ -137,12 +148,12 @@ export const referenceExistsCodec = createCurrentVersionedEnvelopeCodec({
 
 export interface FeedRpc {
   discovery(input: unknown): Promise<unknown>;
-  unreadCount(input: unknown): Promise<unknown>;
+  unreadTargets(now: number): Promise<unknown>;
   contains(input: unknown): Promise<unknown>;
 }
 export interface InboxRpc {
   listView(input: unknown): Promise<unknown>;
-  unreadState(now: number): Promise<unknown>;
+  countUnread(input: unknown): Promise<unknown>;
   contains(input: unknown): Promise<unknown>;
   clearDismissed(notificationId: string): Promise<void>;
 }

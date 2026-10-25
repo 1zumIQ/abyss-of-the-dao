@@ -3193,6 +3193,7 @@ const schemaAllowedEdges: AllowedEntryEdge[] = [
   { from: 'schema.canonical-json', to: 'schema.text' },
   { from: 'i18n.browser', to: 'i18n.internal' },
   { from: 'i18n.middleware', to: 'i18n.internal' },
+  { from: 'i18n.middleware', to: 'i18n.routing' },
 ];
 
 const notificationAllowedEdges: AllowedEntryEdge[] = [
