@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { adminNotificationCodec, createNotificationCommandCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
 import { WorkshopIdentityError } from '@/modules/identity/domain/contracts';
-import type { SanitizedWorkshopFailure } from '@/platform/observability';
-import { configureWorkshopServerObservability, reportWorkshopServerFailure } from '@/platform/observability/server';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import { configureWorkshopServerObservability, reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { createNotificationAdministrationHandlers } from './handlers';
 
 afterEach(() => {

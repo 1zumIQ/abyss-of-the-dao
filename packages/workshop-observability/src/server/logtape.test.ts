@@ -1,7 +1,7 @@
 import type { LogRecord } from '@logtape/logtape';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createSanitizedWorkshopFailure } from '@/platform/observability';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 import { recordFailurePhase } from '@daoyuan/monitoring/failure-phase';
 import {
   installWorkshopFailureReporter,

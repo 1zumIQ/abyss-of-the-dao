@@ -31,7 +31,7 @@ apps/        wiki, workshop, scripts, check-ip
 packages/    applause, auth, card-data, character-creator, cloudflare-waf, config,
              content, data, domain, editor, i18n, ip-badge, monitoring, notifications, previewer,
              publication, publishing, redis, rule-engine, rules, schema, search,
-             sharing, tavern-runtime, terms-widget, ui, webmcp
+             sharing, tavern-runtime, terms-widget, ui, webmcp, workshop-observability
 tooling/     cli, dev, response-store, verification; codex contains non-workspace worktree setup scripts (Codex and Claude)
 e2e/         non-deployed browser acceptance, android, auth, cross-zone, fixtures
 artifacts/   ignored local build artifacts
@@ -226,6 +226,7 @@ Packages may serve a single app under the capability rule above. This table reco
 | rule-engine | code-owned ordered rulesets, scoped bindings, sync/async execution, severity counts | `/engine` |
 | cloudflare-waf | shared fingerprint/rule planning/client/phase synchronization | exact planning/client/sync paths |
 | ip-badge | Check IP request interpretation, address normalization, badge SVG construction and failure diagnostics | `/server` |
+| workshop-observability | Workshop failure contract and subsystems, sanitization and fingerprints, failure IDs and copyable details, the consented browser failure channel and route-error reporting, HTTP failure correlation, server failure classification, LogTape reporting and the request reporter; Workshop keeps the Sentry SDK bootstrap and loader | `/failure`, `/support`, `/browser-reporter`, `/route-failure-reporting`, `/server`, `/server/reporter`, `/server/failure-phase` |
 
 This table records implemented exports, not a completion checklist. `packages/*/package.json` and boundary policy own the complete current export lists. No root barrel substitutes for those explicit entries.
 

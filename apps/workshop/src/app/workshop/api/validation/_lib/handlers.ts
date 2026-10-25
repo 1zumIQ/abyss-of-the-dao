@@ -18,7 +18,7 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import {
   createWorkshopValidationRuntime,

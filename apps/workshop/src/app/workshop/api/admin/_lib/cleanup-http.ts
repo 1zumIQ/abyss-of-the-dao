@@ -21,7 +21,7 @@ import {
   type WorkshopApiTransportErrorCode,
 } from '@/app/workshop/api/_lib/http';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import type { WorkshopHttpFailureOutcome } from '@/platform/observability';
+import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 
 const cleanupPublicErrorCodeSchema = z.union([
   workshopApiTransportErrorCodeSchema,

@@ -10,7 +10,7 @@ import {
 import {
   createWorkshopBlobReadPlatform,
 } from '#workshop/provider/blob-read';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   createWorkshopAssetPreviewHttpHandlers,

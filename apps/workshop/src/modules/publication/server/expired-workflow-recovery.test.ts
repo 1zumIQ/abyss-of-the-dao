@@ -6,7 +6,7 @@ import * as schema from '@/platform/database/schema';
 import {
   configureWorkshopServerObservability,
   reportWorkshopServerFailure,
-} from '@/platform/observability/server';
+} from '@daoyuan/workshop-observability/server';
 
 import { createWorkshopPublicationRecoveryService } from './expired-workflow-recovery';
 

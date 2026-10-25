@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
+import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
 import {
   MAX_PUBLIC_RELEASE_ASSET_ITEMS,

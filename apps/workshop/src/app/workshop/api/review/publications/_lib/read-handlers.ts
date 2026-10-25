@@ -22,7 +22,7 @@ import {
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { parseWorkshopPublicationOperationsQuery } from './query';
 import {

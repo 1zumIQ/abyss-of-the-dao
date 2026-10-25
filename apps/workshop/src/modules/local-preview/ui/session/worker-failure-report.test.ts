@@ -20,7 +20,7 @@ vi.mock('@sentry/browser', async () => {
 vi.mock('@sentry/nextjs', async () => import('@sentry/browser'));
 
 import { loadWorkshopBrowserObservability } from '@/platform/observability/client/loader';
-import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
+import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import {
   WorkshopLocalPreviewDetailError,
   WorkshopTavernApplyPlanError,
@@ -56,7 +56,7 @@ import { WorkshopTavernApplyPlanFailure } from '@daoyuan/previewer/worker/tavern
 
 import { workshopPreviewUiFailureDetails } from './failure-details';
 import { classifyWorkshopPreviewFailure } from './failure-policy';
-import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
+import { reportCaughtWorkshopBrowserFailure } from '@daoyuan/workshop-observability/failure';
 
 const LEDGER_ID = '01890d57-02d8-4cc1-98a1-123456789361';
 const OBSERVED_ID = '01890d57-02d8-4cc1-98a1-123456789302';

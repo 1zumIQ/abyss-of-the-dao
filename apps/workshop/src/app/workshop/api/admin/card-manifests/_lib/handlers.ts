@@ -5,7 +5,7 @@ import {
   type CardManifestAdministrationViewV1,
 } from '@/modules/administration/domain';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   readCardManifestAdministrationView,
 } from '@/modules/administration/server/card-manifest';

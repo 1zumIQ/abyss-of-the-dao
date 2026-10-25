@@ -38,6 +38,7 @@ verified against Cloudflare. Workshop runs only on Cloudflare.
 | `packages/ui`, `packages/config` | Shared design tokens, UI primitives and engineering configuration; see the [design system](./docs/architecture/design-system.md) |
 | `packages/i18n` | Shared English/Chinese locale and message primitives |
 | `packages/ip-badge` | IP badge request interpretation, address normalization, SVG construction and failure diagnostics; Check IP binds its route |
+| `packages/workshop-observability` | Workshop failure contract, sanitization, consented browser failure channel, route failure reporting and server failure logging; Workshop binds the Sentry SDK |
 | `tooling/*` | Non-deployed verification, local development and operator tools |
 
 Important data paths:

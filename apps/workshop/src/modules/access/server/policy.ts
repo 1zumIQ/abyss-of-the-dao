@@ -13,7 +13,7 @@ import {
 import type {
   WorkshopAccessFlagProvider,
 } from './provider';
-import { reportWorkshopFailureId } from '@/platform/observability/server/reporter';
+import { reportWorkshopFailureId } from '@daoyuan/workshop-observability/server/reporter';
 
 export type WorkshopAccessResult =
   | Readonly<{

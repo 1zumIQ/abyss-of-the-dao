@@ -1,5 +1,5 @@
 import type { WorkshopActor } from '@/modules/identity/domain';
-import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
+import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import {
   createDiscordSessionToken,
 } from '@daoyuan/auth/session/server';

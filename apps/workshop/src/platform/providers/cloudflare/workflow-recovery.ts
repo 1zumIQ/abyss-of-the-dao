@@ -6,7 +6,7 @@ import {
 import {
   createWorkshopValidationRecoveryService,
 } from '@/modules/validation/server/recovery';
-import { reportWorkshopFailure } from '@/platform/observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 import {

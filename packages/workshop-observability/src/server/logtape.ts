@@ -17,7 +17,7 @@ import {
   type WorkshopFailureContext,
   type WorkshopFailureEnvironment,
   type WorkshopFailureRuntime,
-} from '@/platform/observability';
+} from '@daoyuan/workshop-observability/failure';
 import { enrichWorkshopFailureContext } from './failure-phase';
 
 const FAILURE_CATEGORY = ['daoyuan', 'workshop', 'failure'];

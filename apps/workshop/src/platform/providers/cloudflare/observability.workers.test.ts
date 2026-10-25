@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
-import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
+import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 import { registerWorkshopObservability } from './observability-server';
 

@@ -16,7 +16,7 @@ import type { WorkshopDatabaseTransaction } from '@/platform/database/contract';
 import { workshopBrowserJsonResponse } from '@/platform/browser-json';
 import { findPostgresError } from '@/platform/database/server/postgres-errors';
 import { transferFailurePhase } from '@daoyuan/monitoring/failure-phase';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   WORKSHOP_AUTHORING_HTTP_SCHEMA_VERSION,

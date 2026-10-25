@@ -41,7 +41,7 @@ import type {
   WorkshopBrowserMutationGuardResult,
 } from '@/app/workshop/api/_lib/browser-mutation';
 import { z } from 'zod';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import {
   requirePrimaryAdministrationSession,

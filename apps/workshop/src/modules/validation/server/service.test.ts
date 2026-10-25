@@ -31,10 +31,10 @@ import {
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution';
-import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
-import type { SanitizedWorkshopFailure } from '@/platform/observability';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
-import { reportWorkshopServerFailure } from '@/platform/observability/server';
+import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
+import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 
 const actor: WorkshopActor = {
   profileId: '01890d57-02d8-7cc1-98a1-123456789aa0',

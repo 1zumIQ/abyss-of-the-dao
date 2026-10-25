@@ -5,7 +5,7 @@ import { openingDirectoryHttpErrorCodec, type OpeningDirectoryErrorCode } from '
 import { authorizeConsumerPreview, type ConsumerPreviewAuthorizer } from './consumer-preview-access';
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
 import { readWorkshopRuntimeEnvironment } from '#workshop/provider/runtime-environment';
-import { mapAndReportWorkshopHttpFailure, withWorkshopFailureId } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure, withWorkshopFailureId } from '@daoyuan/workshop-observability/server/reporter';
 import { publicRegistryReadHeaders } from './public-cache-policy';
 import { getWorkshopMaterializedRegistryRuntime } from './materialized/read-runtime';
 import {

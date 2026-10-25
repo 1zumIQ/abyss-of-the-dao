@@ -48,10 +48,12 @@ const publishedCardManifestPayloadRoot = fileURLToPath(new URL(
   '../../packages/card-data/src/manifests/published-manifests',
   import.meta.url,
 ));
-const workshopObservabilityRoot = fileURLToPath(new URL(
-  './src/platform/observability',
-  import.meta.url,
-));
+// Workshop failure reporting and the App's consented Sentry binding stay out
+// of the browser entry; only the loader that defers them may be static.
+const workshopObservabilityRoots = [
+  fileURLToPath(new URL('../../packages/workshop-observability/src', import.meta.url)),
+  fileURLToPath(new URL('./src/platform/observability', import.meta.url)),
+];
 const workshopObservabilityLoader = fileURLToPath(new URL(
   './src/platform/observability/client/loader.ts',
   import.meta.url,
@@ -64,8 +66,9 @@ const localPreviewGraphModule = fileURLToPath(new URL(
 function isOptionalBrowserObservabilityModule(moduleId: string): boolean {
   const cleanModuleId = moduleId.split('?', 1)[0]!;
   return cleanModuleId !== workshopObservabilityLoader
-    && (cleanModuleId === workshopObservabilityRoot
-      || cleanModuleId.startsWith(`${workshopObservabilityRoot}/`)
+    && (workshopObservabilityRoots.some((root) => (
+      cleanModuleId === root || cleanModuleId.startsWith(`${root}/`)
+    ))
       || cleanModuleId.includes('/node_modules/.pnpm/@sentry+')
       || cleanModuleId.includes('/node_modules/@sentry/')
       || cleanModuleId.includes('/node_modules/.pnpm/zod@')

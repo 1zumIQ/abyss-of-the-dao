@@ -39,7 +39,7 @@ import {
 import { presentWorkshopAuthoringFailure } from '../api/request';
 import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
 import { workshopAuthoringFailureDetails } from '../failures';
-import type { WorkshopFailureDetailsData } from '@/platform/observability/support';
+import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { useOpenCreatedDraft } from '../open-created-draft';
 import { draftEditorPath } from '../routes';
 import {

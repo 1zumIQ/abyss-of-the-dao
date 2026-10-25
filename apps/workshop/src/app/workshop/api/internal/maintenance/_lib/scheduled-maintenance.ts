@@ -17,7 +17,7 @@ import {
   withWorkshopDb,
   type WorkshopDatabaseTransaction,
 } from '@/platform/database/server/client';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 type DeployedWorkshopEnvironment = 'preview' | 'production';

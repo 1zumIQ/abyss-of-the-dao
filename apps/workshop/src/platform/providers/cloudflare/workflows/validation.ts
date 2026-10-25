@@ -26,7 +26,7 @@ import {
   registerWorkshopObservability,
   workshopCloudflareWorkflowSentryOptions,
 } from '@/platform/providers/cloudflare/observability';
-import { reportWorkshopFailure } from '@/platform/observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 import { createReportedStepFailures } from './step-failures';
 
 const RETRIES = Object.freeze({

@@ -10,7 +10,7 @@ import {
   buildRegistryCurrentBlobPathname,
   type WorkshopBlobReadStorePort,
 } from '@/platform/blob';
-import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
+import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
 
 import {
   createWorkshopMaterializedRegistryRuntime,

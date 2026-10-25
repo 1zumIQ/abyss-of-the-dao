@@ -50,7 +50,7 @@ import {
 import {
   reportWorkshopClientFailure,
   reportWorkshopClientWatermark,
-} from '@/platform/observability/browser-reporter';
+} from '@daoyuan/workshop-observability/browser-reporter';
 import {
   loadBrowserWorkshopPreviewSession,
 } from './load-session';

@@ -66,7 +66,7 @@ vi.mock('./step-service', () => ({
   getWorkshopValidationWorkflowStepService: () => stepService,
 }));
 
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import {
   executeValidationRunOperation,
   settleValidationRunOperation,

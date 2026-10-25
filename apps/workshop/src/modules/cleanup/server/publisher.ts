@@ -6,7 +6,7 @@ import {
 } from '#workshop/provider/cleanup-queues';
 import { deferWorkshopTask } from '#workshop/provider/request-lifecycle';
 import { withWorkshopDb } from '@/platform/database/server/client';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   decodeWorkshopCleanupOutboxPayload,

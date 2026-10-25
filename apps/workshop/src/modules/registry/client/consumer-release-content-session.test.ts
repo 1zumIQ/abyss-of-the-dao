@@ -1,7 +1,7 @@
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
+import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
 import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
@@ -30,7 +30,7 @@ import type {
   WorkshopRegistrySnapshotHandle,
 } from './snapshot-client';
 
-vi.mock('@/platform/observability/browser-reporter', () => ({
+vi.mock('@daoyuan/workshop-observability/browser-reporter', () => ({
   reportWorkshopClientFailure: vi.fn(),
 }));
 

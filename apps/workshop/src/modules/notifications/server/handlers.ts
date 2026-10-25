@@ -19,9 +19,9 @@ import {
   reportWorkshopHttpFailure,
   type SanitizedWorkshopError,
   type WorkshopFailureOutcome,
-} from '@/platform/observability';
-import { readWorkshopFailurePhase } from '@/platform/observability/server/failure-phase';
-import { reportWorkshopFailure } from '@/platform/observability/server/reporter';
+} from '@daoyuan/workshop-observability/failure';
+import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import type { z } from 'zod';
 
 type Environment = Readonly<Record<string, string | undefined>>;

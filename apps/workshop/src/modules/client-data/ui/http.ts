@@ -1,8 +1,8 @@
 'use client';
-import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
+import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { observeRequestLifetime, type RequestLifetimeFacts } from '@daoyuan/monitoring/request-lifetime';
 import { z } from 'zod';
-import { readWorkshopFailureId } from '@/platform/observability/support';
+import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 
 const errorEnvelopeSchema = z.object({
   schemaVersion: z.literal(1),

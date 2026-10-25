@@ -2,7 +2,7 @@
 
 import { CopyDiagnosticsButton } from '@daoyuan/ui/diagnostics';
 
-import { formatWorkshopFailureDetails, type WorkshopFailureDetailsData } from '@/platform/observability/support';
+import { formatWorkshopFailureDetails, type WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 
 export function CopyErrorButton({ failure }: Readonly<{
   failure: WorkshopFailureDetailsData | readonly WorkshopFailureDetailsData[];

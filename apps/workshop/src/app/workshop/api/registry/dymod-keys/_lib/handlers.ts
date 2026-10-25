@@ -8,7 +8,7 @@ import { assertWorkshopBrowserJsonByteLength } from '@/platform/browser-json';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
-import { mapAndReportWorkshopHttpFailure } from '@/platform/observability/server/reporter';
+import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { hasNoQueryParameters } from '@/app/workshop/api/_lib/http';
 import {
   createDrizzlePublishedSigningKeyIdReader,

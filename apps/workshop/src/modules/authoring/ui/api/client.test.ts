@@ -7,7 +7,7 @@ import {
 import { createWorkshopPackage } from './create-package';
 import { uploadAndAttachImage } from './image-upload';
 import { createNextVersionDraft } from './packages';
-import { WORKSHOP_FAILURE_ID_HEADER } from '@/platform/observability/support';
+import { WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/workshop-observability/support';
 import { submitDraft } from './release';
 import {
   presentWorkshopAuthoringFailure,

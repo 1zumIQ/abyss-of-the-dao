@@ -20,12 +20,12 @@ import type {
 import type {
   WorkshopImageUploadOperations,
 } from '@/modules/assets/server/upload-operations';
-import type { SanitizedWorkshopFailure, WorkshopHttpFailureReporter } from '@/platform/observability';
-import { reportWorkshopServerFailure } from '@/platform/observability/server';
+import type { SanitizedWorkshopFailure, WorkshopHttpFailureReporter } from '@daoyuan/workshop-observability/failure';
+import { reportWorkshopServerFailure } from '@daoyuan/workshop-observability/server';
 import {
   installWorkshopFailureReporter,
   reportWorkshopFailure,
-} from '@/platform/observability/server/reporter';
+} from '@daoyuan/workshop-observability/server/reporter';
 
 import {
   createWorkshopAssetAttachmentHttpHandlers,

@@ -4,9 +4,9 @@ import { serializeFailure } from '@daoyuan/monitoring/failure-phase';
 
 import { createWorkshopPrivateArtifactHttpHandlers } from './private-artifact-handler';
 import { registryArtifactDownloadApiPath, WorkshopRegistryError } from '@/modules/registry/domain';
-import { createSanitizedWorkshopFailure } from '@/platform/observability';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
-import { sanitizeWorkshopSentryEvent } from '@/platform/observability';
+import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
+import { sanitizeWorkshopSentryEvent } from '@daoyuan/workshop-observability/failure';
 
 import { createArtifactDownloadService, createRedisArtifactDownloadAuthority } from '@/modules/registry/server/artifact-download-runtime';
 

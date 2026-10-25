@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBrowserFailureReporter } from '@daoyuan/monitoring/testing/browser-failure-reporter';
 import { notificationErrorCodec } from '@daoyuan/notifications/contracts';
-import type { SanitizedWorkshopFailure } from '@/platform/observability';
+import type { SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -10,7 +10,7 @@ describe('notification failure correlation', () => {
 
   it.each(['server', 'decode', 'invalid-id'] as const)('retains the %s failure boundary', async (scenario) => {
     vi.resetModules();
-    const { setWorkshopClientRemoteReporter } = await import('@/platform/observability/browser-reporter');
+    const { setWorkshopClientRemoteReporter } = await import('@daoyuan/workshop-observability/browser-reporter');
     const { loadNotifications } = await import('./client');
     const reporter = createFakeBrowserFailureReporter<SanitizedWorkshopFailure>();
     setWorkshopClientRemoteReporter(reporter);

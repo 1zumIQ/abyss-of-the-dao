@@ -3,8 +3,8 @@ import { encodeCloudflareCacheTag } from '@vinext/cloudflare/cache/cdn-adapter.r
 import type { WorkshopAccessResult } from '@/modules/access/server/policy';
 import { createWorkshopOpeningDirectoryHttpHandler } from './opening-directory-http';
 import { MaterializedOpeningDirectoryReadError } from './materialized/opening-directory';
-import { createSanitizedWorkshopFailure, type SanitizedWorkshopFailure } from '@/platform/observability';
-import { installWorkshopFailureReporter } from '@/platform/observability/server/reporter';
+import { createSanitizedWorkshopFailure, type SanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 const request = () => new Request('https://workshop.example/workshop/api/registry/opening-directory');
 const directory = '{"data":{"atoms":{},"presets":[],"sources":[]},"schemaVersion":1}';

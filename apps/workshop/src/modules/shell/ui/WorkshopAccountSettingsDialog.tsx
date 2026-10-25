@@ -22,7 +22,7 @@ import {
   useState,
 } from 'react';
 
-import { isWorkshopBrowserReportingAvailable } from '@/platform/observability';
+import { isWorkshopBrowserReportingAvailable } from '@daoyuan/workshop-observability/failure';
 import {
   normalizeWorkshopReturnTo,
   useWorkshopBrowserAuth,

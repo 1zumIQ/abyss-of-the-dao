@@ -12,7 +12,7 @@ import { DiagnosticsDisclosure } from '@daoyuan/ui/diagnostics';
 import { useRouteFailureDiagnostics } from '@daoyuan/ui/route-error';
 import { CircleAlert } from 'lucide-react';
 
-import { useWorkshopRouteFailureReporting } from '@/platform/observability/route-failure-reporting';
+import { useWorkshopRouteFailureReporting } from '@daoyuan/workshop-observability/route-failure-reporting';
 
 export default function WorkshopModalEntryEmbedError({
   error,

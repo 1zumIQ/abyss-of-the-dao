@@ -8,7 +8,7 @@ import {
   type PublicationWorkflowOperationPhase,
   type PublicationWorkflowStepExecution,
 } from '@daoyuan/publication/domain';
-import { reportWorkshopFailure } from '@/platform/observability/server';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server';
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 type PublicationWorkflowFailureClassifier<Phase> = Readonly<{

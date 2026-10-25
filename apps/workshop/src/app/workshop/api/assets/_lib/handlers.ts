@@ -45,8 +45,8 @@ import {
   readWorkshopRouteParameters,
 } from '@/app/workshop/api/_lib/http';
 import { z } from 'zod';
-import type { WorkshopHttpFailureReporter } from '@/platform/observability';
-import { reportWorkshopHttpFailure } from '@/platform/observability';
+import type { WorkshopHttpFailureReporter } from '@daoyuan/workshop-observability/failure';
+import { reportWorkshopHttpFailure } from '@daoyuan/workshop-observability/failure';
 import { runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 
 import {

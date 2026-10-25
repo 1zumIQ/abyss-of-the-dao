@@ -30,7 +30,7 @@ async function createFixture() {
   vi.resetModules();
   const preference = await import('@daoyuan/monitoring/error-reporting-preference');
   const { loadWorkshopBrowserObservability } = await import('./loader');
-  const reporter = await import('@/platform/observability/browser-reporter');
+  const reporter = await import('@daoyuan/workshop-observability/browser-reporter');
   return { ...preference, ...reporter, loadWorkshopBrowserObservability };
 }
 
@@ -360,7 +360,7 @@ describe('caught HTTP diagnostics', () => {
     fixture.loadWorkshopBrowserObservability('true', dsn, 'preview');
     await vi.dynamicImportSettled();
     const { requestWorkshopData } = await import('@/modules/client-data');
-    const { createSanitizedWorkshopFailure, reportWorkshopHttpFailure } = await import('@/platform/observability');
+    const { createSanitizedWorkshopFailure, reportWorkshopHttpFailure } = await import('@daoyuan/workshop-observability/failure');
     const { z } = await import('zod');
     const serverError = new Error('Database read failed');
     const serverFailure = createSanitizedWorkshopFailure(serverError, 'cloudflare-worker', {
