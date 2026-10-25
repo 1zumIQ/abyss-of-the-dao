@@ -10,9 +10,9 @@ import {
   FortuneGallery,
   FortunePageProvider,
 } from '@/modules/catalog/fortune/ui';
-import { getFortuneSummaryData } from '@/modules/catalog/fortune/query';
+import { getFortuneSummaryData } from '@daoyuan/catalog-data/server/fortune';
 import { PUBLISHED_VERSION_KEYS, normalizeVersionKey, VERSION_LABELS } from '@daoyuan/content/versioning';
-import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
+import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
 import { formatWikiTitle } from '@/modules/catalog/publishing/metadata';
 
 type FortunePageParams = {

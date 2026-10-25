@@ -10,7 +10,7 @@ import {
 } from 'react';
 import type { FortuneCategoryId } from '@daoyuan/content/fortune/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
-import type { FortuneSummaryData } from '@/modules/catalog/fortune/contracts';
+import type { FortuneSummaryData } from '@daoyuan/catalog-data/domain/fortune';
 import {
   useFortuneDescriptions,
   type FortuneDescriptionsState,
@@ -18,7 +18,7 @@ import {
 import {
   useCatalogSearch,
   type CatalogSearchState,
-} from '@/modules/catalog/search/client/use-catalog-search';
+} from '@daoyuan/catalog-data/client/use-catalog-search';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
 import {
   replaceCatalogSearchQuery,

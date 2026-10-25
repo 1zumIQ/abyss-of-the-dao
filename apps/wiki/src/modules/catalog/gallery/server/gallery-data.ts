@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { getVersionDataset } from '@/modules/catalog/character/query';
 import {
   characterCardSummary,
   characterPrimaryPortraitFor,
@@ -25,8 +24,9 @@ import type {
   GalleryCharacter,
   GalleryData,
 } from '@/modules/catalog/gallery/contracts';
-import { toWikiPortraitSource } from '@/modules/catalog/character/contracts';
-import { requireWikiCatalogVersion } from '@/modules/catalog/version/server';
+import { toWikiPortraitSource } from '@daoyuan/catalog-data/domain/character';
+import { requireWikiCatalogVersion } from '@daoyuan/catalog-data/server/version';
+import { wikiCatalog } from '@/platform/catalog';
 
 const galleryDatasets = new Map<VersionKey, Promise<CharacterData>>();
 
@@ -90,7 +90,7 @@ function getGalleryDataset(version: VersionKey): Promise<CharacterData> {
   const cached = galleryDatasets.get(version);
   if (cached) return cached;
 
-  const dataset = getVersionDataset(version);
+  const dataset = wikiCatalog.getVersionDataset(version);
   galleryDatasets.set(version, dataset);
   void dataset.catch(() => {
     if (galleryDatasets.get(version) === dataset) {

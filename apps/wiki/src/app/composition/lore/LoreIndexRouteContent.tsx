@@ -1,14 +1,14 @@
 import type { VersionKey } from '@daoyuan/content/versioning';
-import { getLoreIndexData } from '@/modules/catalog/lore/query';
 import { LoreCatalogShell } from './LoreCatalogShell';
 import { LoreIndexPage } from './LoreDirectoryPages';
+import { wikiCatalog } from '@/platform/catalog';
 
 export async function LoreIndexRouteContent({
   version,
 }: {
   version: VersionKey;
 }) {
-  const data = await getLoreIndexData(version);
+  const data = await wikiCatalog.getLoreIndexData(version);
 
   return (
     <LoreCatalogShell version={version} generatedAt={data.generatedAt} groups={data.groups}>

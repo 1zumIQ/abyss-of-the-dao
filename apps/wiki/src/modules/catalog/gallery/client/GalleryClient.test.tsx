@@ -4,13 +4,13 @@ import { renderWithNotificationOwner as render } from '@/tooling/testing/notific
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
-import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
+import { WikiCatalogDataProvider } from '@daoyuan/catalog-data/client';
 import {
   PORTRAIT_STORAGE_KEY,
   portraitStorageCodec,
 } from '@/modules/catalog/preferences/domain';
 import { GalleryClient } from './GalleryClient';
-import type { CatalogSearchState } from '@/modules/catalog/search/client/use-catalog-search';
+import type { CatalogSearchState } from '@daoyuan/catalog-data/client/use-catalog-search';
 import { GalleryClientProvider } from './gallery-client-context';
 import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
 import { RouteModalCoordinatorProvider } from '@/modules/catalog/modal/ui/RouteModalCoordinatorProvider';
@@ -32,7 +32,7 @@ import type {
   AlternatePortraitVariant,
   PortraitPreferences,
 } from '@/modules/catalog/preferences/domain';
-import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
+import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
 
 const STAGES = { resources: 'Loading resources', startup: 'Starting up', content: 'Preparing content' } as const;

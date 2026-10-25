@@ -3,7 +3,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { renderWithNotificationOwner as render } from '@/tooling/testing/notification-provider';
 import userEvent from '@testing-library/user-event';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
-import { WikiCatalogDataProvider } from '@/modules/catalog/client-data/client';
+import { WikiCatalogDataProvider } from '@daoyuan/catalog-data/client';
 import { GalleryClient } from '@/modules/catalog/gallery/client/GalleryClient';
 import { GalleryClientProvider } from '@/modules/catalog/gallery/client/gallery-client-context';
 import { ModalInteractionProvider, useModalInteraction } from '@/modules/catalog/modal/client';
@@ -26,7 +26,7 @@ import {
   writeShareModalPendingTarget,
 } from '@/modules/catalog/sharing/modal-opening';
 import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
-import { fortuneIndexPath } from '@/modules/catalog/fortune/routes';
+import { fortuneIndexPath } from '@daoyuan/catalog-data/domain/fortune-routes';
 import { loreIndexPath } from '@daoyuan/content/lore/routes';
 import type { LocalizedText } from '@daoyuan/i18n/core';
 import { setClientLocale } from '@daoyuan/i18n/browser';
@@ -40,7 +40,7 @@ const MODAL_NAVIGATION_OPTIONS = { scroll: false };
 const GALLERY_GENERATED_AT = '2026-07-27T00:00:00.000Z';
 
 // Keep the gallery adapter and useCatalogSearch real; control only provider outcomes.
-vi.mock('@/modules/catalog/search/client/provider', () => ({
+vi.mock('@daoyuan/catalog-data/client/search-provider', () => ({
   getWikiCatalogSearchProvider: searchMocks.get,
   resetWikiCatalogSearchProvider: searchMocks.reset,
 }));

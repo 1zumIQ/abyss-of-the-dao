@@ -16,7 +16,7 @@ import {
   type GalleryCharacter,
 } from '@/modules/catalog/gallery/contracts';
 import type { PortraitPreferences } from '@/modules/catalog/preferences/domain';
-import type { DecodedImageHandoff } from '@/modules/catalog/character/contracts';
+import type { DecodedImageHandoff } from '@daoyuan/catalog-data/domain/character';
 import {
   resolveGalleryModalRoute,
   type GalleryModalRouteScope,

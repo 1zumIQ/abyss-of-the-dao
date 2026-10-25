@@ -15,8 +15,8 @@ import type {
 } from '@/modules/catalog/applause/rankings-presentation';
 import {
   toWikiPortraitSource,
-} from '@/modules/catalog/character/contracts';
-import { getVersionDataset } from '@/modules/catalog/character/query';
+} from '@daoyuan/catalog-data/domain/character';
+import { wikiCatalog } from '@/platform/catalog';
 
 const countFormatter = new Intl.NumberFormat('zh-CN');
 
@@ -30,7 +30,7 @@ let presentationCharacters: Promise<Map<number, CharacterRecord>> | undefined;
 function loadPresentationCharacters(): Promise<Map<number, CharacterRecord>> {
   if (presentationCharacters) return presentationCharacters;
 
-  const dataset = getVersionDataset(DEFAULT_VERSION_KEY).then(
+  const dataset = wikiCatalog.getVersionDataset(DEFAULT_VERSION_KEY).then(
     (data) => new Map(data.characters.map((character) => [character.id, character])),
   );
   presentationCharacters = dataset;

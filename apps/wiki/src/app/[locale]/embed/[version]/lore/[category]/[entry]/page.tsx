@@ -3,8 +3,8 @@ import { EmbedModalBridge } from '@daoyuan/content/embed/ui/modal-bridge';
 import { LoreModalShell } from '@/modules/catalog/modal/lore/LoreModalShell';
 import { normalizeVersionKey } from '@daoyuan/content/versioning';
 import { isCanonicalLoreCategory, isCanonicalLoreEntrySlug, loreEntryPath } from '@daoyuan/content/lore/routes';
-import { getAllLoreEntryRouteParams } from '@/modules/catalog/lore/query';
 import { getModalLoreRouteData } from '@/modules/catalog/modal/server';
+import { wikiCatalog } from '@/platform/catalog';
 
 type LoreEmbedPageParams = {
   version: string;
@@ -20,7 +20,7 @@ export const dynamic = 'force-static';
 export const revalidate = false;
 
 export async function generateStaticParams() {
-  return getAllLoreEntryRouteParams();
+  return wikiCatalog.getAllLoreEntryRouteParams();
 }
 
 export default async function LoreEmbedPage({ params }: LoreEmbedPageProps) {

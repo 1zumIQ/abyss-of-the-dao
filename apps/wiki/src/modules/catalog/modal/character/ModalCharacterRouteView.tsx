@@ -15,13 +15,13 @@ import {
   modalCharacterAssetCodec,
   modalLinksAssetCodec,
   type WikiCatalogAssetReference,
-} from '@/modules/catalog/client-data/domain';
+} from '@daoyuan/catalog-data/domain';
 import {
   formatWikiCatalogAssetFailure,
   useWikiCatalogAssetData,
   useWikiCatalogAssetFailureDiagnostic,
   type WikiCatalogDataError,
-} from '@/modules/catalog/client-data/client';
+} from '@daoyuan/catalog-data/client';
 import {
   CharacterModalLoadingState,
 } from '@/modules/catalog/modal/loading';

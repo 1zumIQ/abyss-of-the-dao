@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { findDatasetCharacterByName } from '@/modules/catalog/character/query';
 import { WIKI_SITE_NAME } from '@/modules/catalog/publishing/metadata';
 import {
   createShareOgHandler,
@@ -13,6 +12,7 @@ import { getRequestOrigin } from '@/platform/http/server';
 import { createWikiProviderCacheHeaders } from '#wiki/provider/cache-headers';
 import { parseWikiProviderFontOriginConfig } from '#wiki/provider/fonts';
 import { defaultShareStore } from './share-store';
+import { wikiCatalog } from '@/platform/catalog';
 
 const OG_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
 const OG_CDN_CACHE_CONTROL = 'public, s-maxage=3600';
@@ -80,7 +80,7 @@ export function createOgHandler({
     ImageResponse,
     loadFonts,
     store,
-    findCharacter: findDatasetCharacterByName,
+    findCharacter: wikiCatalog.findDatasetCharacterByName,
     resolveOrigin: getRequestOrigin,
     siteName: WIKI_SITE_NAME,
     siteAvatarUrl: wikiAvatarUrl,

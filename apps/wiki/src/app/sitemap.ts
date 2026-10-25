@@ -4,7 +4,6 @@ import {
   DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE,
 } from '@daoyuan/auth/contracts';
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
-import { getAllCharacterRouteParams } from '@/modules/catalog/character/query';
 import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
 import { loreCategoryPath, loreEntryPath, loreIndexPath } from '@daoyuan/content/lore/routes';
 import {
@@ -12,6 +11,7 @@ import {
   loadLoreIndex,
 } from '@daoyuan/data/server';
 import { resolveMetadataBaseUrl } from '@/modules/catalog/publishing/server/site-url';
+import { wikiCatalog } from '@/platform/catalog';
 
 const LEGAL_DOCUMENT_LAST_MODIFIED = new Date(
   `${DAOYUAN_WIKI_LEGAL_EFFECTIVE_DATE}T00:00:00+08:00`,
@@ -97,7 +97,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   // 5. Add dynamic character pages
-  const characterParams = await getAllCharacterRouteParams();
+  const characterParams = await wikiCatalog.getAllCharacterRouteParams();
   for (const p of characterParams) {
     const versionDt = versionInfo.find((v) => v.version === p.version);
     entries.push({

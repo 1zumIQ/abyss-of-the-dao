@@ -1,7 +1,7 @@
 import { PUBLISHED_VERSION_KEYS } from '@daoyuan/content/versioning';
 
-import { createWikiCatalogProjectionResponse } from '@/modules/catalog/client-data/server';
-import { getFortuneDescriptionsResource } from '@/modules/catalog/fortune/query';
+import { createWikiCatalogProjectionResponse } from '@daoyuan/catalog-data/server/projection';
+import { getFortuneDescriptionsResource } from '@daoyuan/catalog-data/server/fortune';
 
 export const dynamic = 'force-static';
 export const dynamicParams = false;

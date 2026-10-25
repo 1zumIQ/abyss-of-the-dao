@@ -81,10 +81,13 @@ Wiki/Workshop topbars and external DO bindings continue to use the same deployed
 API and scoped WebSocket signals. See [site notifications and polls](./site-notifications-and-polls.md).
 A source migration does not establish deployment status.
 
-Catalog client data currently uses Wiki-local SWR and fetchers; Catalog Browser
-owns their target lifecycle with content revisions as cache keys. The configured
-`#wiki/provider/catalog-search` binding selects Node data loading or Cloudflare
-private ASSETS; verification and search execution belong to packages. The
+Catalog client data, SWR transport and search are in `@daoyuan/catalog-data`, with
+content revisions as cache keys; its server reads, Modal asset projections and
+manifest receive the configured asset origin from `platform/catalog`
+(`wikiCatalog`), and Wiki tooling regenerates the manifest with that origin. The
+configured `#wiki/provider/catalog-search` binding selects Node data loading or
+Cloudflare private ASSETS, which `platform/catalog` passes to the package as
+search assets; verification and search execution belong to packages. The
 `/api/v1/catalog/agent/search` route retains V2 pagination and canonical Markdown
 URLs. Workshop consumes that public API without a second index, proxy or renderer.
 
@@ -331,7 +334,11 @@ Packages may serve a single app under the capability rule above. This table reco
 | character-creator | Vue character creator: preset selection, Draft state/persistence, draws and creation-specific Host orchestration | `/app` |
 | auth | browser-safe contracts/coordinator, the external-auth host bridge, the shared pseudonymous consumer-subject key, and server session/principal/DPoP verifier primitives | `/contracts`, `/browser`, `/external-auth-host`, `/consumer-subject/config`, `/session/config`, `/session/server`, `/server/principal`, `/server/dpop-consumer` |
 | monitoring | neutral server health/readiness responses and Bearer semantics; browser-safe Sentry destination policy and request-lifetime facts; shared operation tracing and failure-phase diagnostics, with platform providers inside the package | `/server`, `/sentry`, `/tracing`, `/failure-phase` |
-| notifications | current cross-app commands/views/signals/UI; server storage/RPC/voting remain in Wiki today and are unfinished extraction into this same package | `/contracts`, `/ui/notification-center`, `/notification-center.css` |
+| notifications | cross-app commands/views/signals and the notification center; server rules, projections, voting, persistence, consumer API, socket upgrade and SQLite Actor core; the management HTTP adapter, page, form and client behind an injected host | `/contracts`, `/ui/notification-center`, `/notification-center.css`, `/server`, `/server/actors`, `/administration/server`, `/administration/ui` |
+| http | delivery-neutral bounded and strict-JSON request bodies, origin parsing and browser-write attestation over supplied origins | `/request-body`, `/origins`, `/browser-write` |
+| wiki-observability | Wiki server failure logging and request-error records, the request lifecycle, consented browser failure channel, route failure reporting and the Sentry event sanitizer | `/server`, `/server/request-lifecycle`, `/client`, `/client/browser-reporting`, `/client/route-failure`, `/sentry-event` |
+| wiki-ui | Wiki presentation atoms and shared views: search highlighting and controls, results/loading states, action drawer, navigation links, character atoms and term-aware Markdown sections | `/search/*`, `/shell/*`, `/character`, `/terms` |
+| catalog-data | Wiki catalog client-data contracts and SWR transport, catalog search providers, ranking and resource responses, character/lore/fortune reads and image projection, Modal asset projections, build and generated manifest | `/domain`, `/domain/*`, `/client`, `/client/*`, `/search/*`, `/server/catalog`, `/server/search`, `/server/modal-assets`, `/server/modal-assets-build` |
 | webmcp | progressive browser tool registration/cleanup and owning Zod input decoding | `/registration` |
 | rule-engine | code-owned ordered rulesets, scoped bindings, sync/async execution, severity counts | `/engine` |
 | cloudflare-waf | shared fingerprint/rule planning/client/phase synchronization | exact planning/client/sync paths |

@@ -15,7 +15,7 @@ import * as searchRoute from '@/app/api/v1/catalog/[version]/search/[resource]/r
 import * as rankingsRoute from '@/app/api/v1/characters/applause/rankings/route';
 import * as weeklyRoute from '@/app/api/v1/characters/applause/rankings/weekly/route';
 import { createApplauseHandlers, applauseMethodNotAllowed, type ApplauseRuntimeServices } from '@/modules/catalog/applause/server';
-import { getWikiCatalogSearchProvider, resetWikiCatalogSearchProvider } from '@/modules/catalog/search/client/provider';
+import { getWikiCatalogSearchProvider, resetWikiCatalogSearchProvider } from '@daoyuan/catalog-data/client/search-provider';
 import {
   createAppRscRequestHandler,
   type AppRscRouteMatch,

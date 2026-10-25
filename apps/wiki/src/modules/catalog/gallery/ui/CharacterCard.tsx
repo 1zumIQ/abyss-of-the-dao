@@ -19,7 +19,7 @@ import { ThumbnailImage } from '@/platform/image/client';
 import {
   decodedImageHandoffFrom,
   type DecodedImageHandoff,
-} from '@/modules/catalog/character/contracts';
+} from '@daoyuan/catalog-data/domain/character';
 import {
   galleryHasFemalePortrait,
   galleryPreferredPortraitVariant,
