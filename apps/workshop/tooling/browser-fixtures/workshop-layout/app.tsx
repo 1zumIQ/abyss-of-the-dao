@@ -3,6 +3,7 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import type { ReactNode } from 'react';
 
+import { setClientLocale } from '@daoyuan/i18n/browser';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import { LocaleProvider } from '@daoyuan/i18n/react';
 import { AdministrationPage } from '@/modules/administration/ui/admin-page';
@@ -12,8 +13,10 @@ import { workshopPreviewHeaderStats } from '@/modules/local-preview/ui/panel/pre
 import { ReviewDiffCompact, type ReviewDiffCompactProps } from '@/modules/review/ui/client/ReviewDiffCompact';
 import { ReviewStaleData } from '@/modules/review/ui/client/review-data-failure';
 import { PublicationOperations } from '@/modules/review/ui/publication-operations';
+import { messages as reviewDataMessages } from '@/modules/review/ui/data/messages';
 import { ReviewPage } from '@/modules/review/ui/review-page';
 import { StaleData } from '@/modules/shell/ui/StaleData';
+import { ReviewSubmissionFixture } from './review-submission';
 
 import { createFixtureAppRouter } from '../fixture-app-router';
 
@@ -22,6 +25,7 @@ import './fixture.css';
 
 const parameters = new URLSearchParams(window.location.search);
 const locale: Locale = parameters.get('locale') === 'zh' ? 'zh' : 'en';
+setClientLocale(locale);
 document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
 const view = window.location.pathname.slice(1);
 const longPackageId = 'mod:pub_v1_0c5522ff738afa3499f16d8a1daafe79';
@@ -222,6 +226,18 @@ const views: Readonly<Record<string, () => ReactNode>> = {
   diffs: Diffs,
   ledger: Ledger,
   'review-desk': ManagementPages,
+  'review-submission': () => (
+    <Shell>
+      <ReviewPage
+        lead={translate(reviewDataMessages, locale, "reviewsubmissiondata.reviewThisSubmissionSContentValidationReportAndVersion")}
+        title="Snow v5.2.2"
+      >
+        <div className="c-review-detail l-stack l-stack--lg">
+          <ReviewSubmissionFixture />
+        </div>
+      </ReviewPage>
+    </Shell>
+  ),
   'content-management': ManagementPages,
 };
 const View = views[view] ?? Publications;

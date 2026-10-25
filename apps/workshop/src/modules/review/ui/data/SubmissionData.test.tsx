@@ -41,7 +41,7 @@ vi.mock('next/link', () => ({
 }));
 vi.mock('next/navigation', () => ({ notFound: mocks.notFound }));
 vi.mock('@/modules/review/ui/display/PublicationStatus', () => ({
-  PublicationStatus: ({ children }: { children?: ReactNode }) => <>{children}</>,
+  PublicationStatus: ({ children }: { children?: ReactNode }) => <section>publication{children}</section>,
 }));
 vi.mock('@/modules/review/ui/display/RelationsPanel', () => ({
   RelationsPanel: () => <div>relations</div>,
@@ -190,7 +190,7 @@ describe('SubmissionData', () => {
     expect(mocks.sectionState.mutate).not.toHaveBeenCalled();
   });
 
-  it('renders the flat sections and the decision form together, keeping the draft across busy re-renders', () => {
+  it('keeps content flat and preserves the decision draft across drawer close and busy re-renders', () => {
     const view = render(
       <SubmissionData
         initialSectionQuery={null}
@@ -205,9 +205,24 @@ describe('SubmissionData', () => {
     expect(screen.getByText('styles')).toBeInTheDocument();
     expect(screen.getByText('presets')).toBeInTheDocument();
     expect(screen.getByText('modal:null')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: "Overall rejection reason" }))
+      .not.toBeInTheDocument();
 
-    const reason = screen.getByRole('textbox', { name: "Overall rejection reason" });
-    fireEvent.change(reason, { target: { value: '保留这份未提交原因' } });
+    fireEvent.click(screen.getByRole('button', { name: "Review workspace" }));
+    expect(screen.getByRole('dialog', { name: "Review workspace" })).toBeInTheDocument();
+    expect(screen.getByText('relations')).toBeInTheDocument();
+    expect(screen.getByText('resolution')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Reject and request revisions' }));
+    fireEvent.change(screen.getByRole('textbox', { name: "Overall rejection reason" }), {
+      target: { value: '保留这份未提交原因' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: "Close review workspace" }));
+    expect(screen.queryByRole('textbox', { name: "Overall rejection reason" }))
+      .not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "Review workspace" }));
+    expect(screen.getByRole('textbox', { name: "Overall rejection reason" }))
+      .toHaveValue('保留这份未提交原因');
 
     mocks.detailState.isLoading = true;
     view.rerender(
@@ -242,6 +257,11 @@ describe('SubmissionData', () => {
     expect(screen.getByText('modal:null')).toBeInTheDocument();
     expect(screen.getByText('readme')).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole('button', { name: "Review workspace" }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Reject and request revisions' }));
+    fireEvent.change(screen.getByRole('textbox', { name: "Overall rejection reason" }), {
+      target: { value: '下一份提交不应保留' },
+    });
     mocks.detailState.data = detail(nextSubmissionId);
     view.rerender(
       <SubmissionData
@@ -249,7 +269,79 @@ describe('SubmissionData', () => {
         submissionId={nextSubmissionId}
       />,
     );
+    expect(screen.queryByRole('textbox', { name: "Overall rejection reason" }))
+      .not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: "Review workspace" }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Reject and request revisions' }));
     expect(screen.getByRole('textbox', { name: "Overall rejection reason" }))
       .toHaveValue('');
+  });
+
+  it('places validation, changes and approved publication in the aside without duplicating publication in the drawer', () => {
+    const submissionDetail = detail();
+    mocks.detailState.data = {
+      ...submissionDetail,
+      decision: {
+        outcome: 'approved',
+        releasePublication: { releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789a03' },
+      },
+    };
+    mocks.publicationState.data = {
+      releasePublicationId: '01890d57-02d8-7cc1-98a1-123456789a03',
+      packageId: submissionDetail.submission.packageId,
+      version: submissionDetail.submission.version,
+      canRetry: false,
+      attempts: [],
+    };
+
+    const { container } = render(
+      <SubmissionData
+        initialSectionQuery={null}
+        submissionId={submissionId}
+      />,
+    );
+
+    const aside = container.querySelector('aside.c-review-aside');
+    expect(aside).not.toBeNull();
+    expect([...aside!.children].map((child) => child.textContent)).toEqual([
+      'validation',
+      'diff',
+      expect.stringContaining('publication'),
+    ]);
+    expect(container.querySelector('.c-review-main')?.textContent)
+      .toBe('assetsreadmeentriesstylespresets');
+    expect(screen.getByText('View publication record').closest('aside')).toBe(aside);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Review workspace' }));
+    const drawer = screen.getByRole('dialog', { name: 'Review workspace' });
+    expect(drawer.textContent).toContain('relations');
+    expect(drawer.textContent).toContain('resolution');
+    expect(drawer.textContent).not.toContain('publication');
+  });
+
+  it('opens the workspace for relations and feedback deep links', async () => {
+    const relationsView = render(
+      <SubmissionData
+        initialSectionQuery={{ kind: 'relations', offset: 0 }}
+        submissionId={submissionId}
+      />,
+    );
+    expect(await screen.findByRole('dialog', { name: "Review workspace" }))
+      .toBeInTheDocument();
+    expect(screen.getByText('relations')).toBeInTheDocument();
+    relationsView.unmount();
+
+    render(
+      <SubmissionData
+        initialSectionQuery={{ kind: 'feedback', offset: 0 }}
+        submissionId={submissionId}
+      />,
+    );
+    expect(await screen.findByRole('dialog', { name: "Review workspace" }))
+      .toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Reject and request revisions' }))
+      .toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('textbox', { name: "Overall rejection reason" }))
+      .toBeInTheDocument();
   });
 });

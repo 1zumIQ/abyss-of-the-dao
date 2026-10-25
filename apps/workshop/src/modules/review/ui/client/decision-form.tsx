@@ -13,8 +13,9 @@ import {
 import { Separator } from '@daoyuan/ui/separator';
 import { Textarea } from '@daoyuan/ui/textarea';
 import { LoadingIcon } from '@/modules/shell/ui/LoadingIcon';
+import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
 import { Check, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { type KeyboardEvent, useRef, useState } from 'react';
 import { useSWRConfig } from 'swr';
 
 import { reviewDecisionTransportCodec } from '@/modules/review/domain';
@@ -40,14 +41,21 @@ import {
 } from '@/modules/shell/ui/RefreshActionButton';
 import { reviewDecisionConfirmationPolicy } from './high-risk-policy';
 import { ReviewFeedbackList } from './review-feedback-list';
+import {
+  ReviewSection,
+  type ReviewSectionVariant,
+} from '@/modules/review/ui/display/ReviewSection';
 import { useReviewCommand } from './use-review-command';
 
 type ReviewDecisionFormProps = Readonly<{
+  children?(section: React.ReactNode): React.ReactNode;
   disabled?: boolean;
   submissionId: string;
   mutationToken: string;
+  requestedAction?: 'approve' | 'reject';
   locatorOptions: ReviewLocatorOptions;
   targetLabel: string;
+  variant?: ReviewSectionVariant;
 }>;
 
 type PreparedReviewDecision = Readonly<{
@@ -70,17 +78,21 @@ function presentReviewDecisionFailure(error: unknown, locale: Locale = DEFAULT_L
 }
 
 export function ReviewDecisionForm({
+  children,
   disabled = false,
   submissionId,
   mutationToken,
+  requestedAction,
   locatorOptions,
   targetLabel,
+  variant = 'panel',
 }: ReviewDecisionFormProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const { mutate } = useSWRConfig();
   const approveTrigger = useRef<HTMLButtonElement>(null);
   const rejectTrigger = useRef<HTMLButtonElement>(null);
+  const decisionTabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const confirmationAction = useRef<'approve' | 'reject'>('approve');
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
@@ -88,6 +100,8 @@ export function ReviewDecisionForm({
   const [preparationMessage, setPreparationMessage] = useState<string | null>(null);
   const [prepared, setPrepared] = useState<PreparedReviewDecision | null>(null);
   const [previousDisabled, setPreviousDisabled] = useState(disabled);
+  const [previousRequestedAction, setPreviousRequestedAction] = useState(requestedAction);
+  const [activeDecision, setActiveDecision] = useState<'approve' | 'reject'>(requestedAction ?? 'approve');
   const command = useReviewCommand<'approve' | 'reject'>({
     disabled,
     refreshProjections: () => Promise.all(
@@ -96,6 +110,33 @@ export function ReviewDecisionForm({
     ),
   });
   const { state } = command;
+  const decisionTabs = [
+    { id: 'approve', label: translateCopy("reviewdecisionform.approveAndPublish") },
+    { id: 'reject', label: translateCopy("reviewdecisionform.rejectAndRequestRevisions") },
+  ] as const;
+
+  if (requestedAction !== previousRequestedAction) {
+    setPreviousRequestedAction(requestedAction);
+    if (requestedAction) setActiveDecision(requestedAction);
+  }
+
+  function handleDecisionTabKeyDown(
+    event: KeyboardEvent<HTMLButtonElement>,
+    currentIndex: number,
+  ): void {
+    const nextIndex = resolveRovingFocusIndex(
+      event.key,
+      currentIndex,
+      decisionTabs.length,
+      'horizontal',
+    );
+    if (nextIndex === null) return;
+    const nextTab = decisionTabs[nextIndex];
+    if (!nextTab) return;
+    event.preventDefault();
+    setActiveDecision(nextTab.id);
+    decisionTabRefs.current[nextIndex]?.focus({ preventScroll: true });
+  }
 
   if (disabled !== previousDisabled) {
     setPreviousDisabled(disabled);
@@ -181,23 +222,49 @@ export function ReviewDecisionForm({
     ? state.error
     : null;
 
-  return (
-    <section
-      aria-labelledby="review-decision-title"
-      className="c-panel c-review-section"
-      id="review-section-decision"
+  const section = (
+    <ReviewSection
+      anchorId="review-section-decision"
+      title={translateCopy("reviewdecisionform.reviewDecision")}
+      variant={variant}
     >
-      <div className="c-panel__head c-review-section__head">
-        <h2 className="c-panel__title" id="review-decision-title">{translateCopy("reviewdecisionform.reviewDecision")}</h2>
-      </div>
-
-      <div className="c-panel__body c-review-section__body">
         <div className="c-review-decision-grid">
-          <form
-            className="c-review-decision-panel"
-            onSubmit={prepareApprove}
+          <div
+            aria-label={translateCopy("reviewdecisionform.reviewDecision")}
+            aria-orientation="horizontal"
+            className="c-segmented c-review-decision-tabs"
+            role="tablist"
           >
-            <h3 className="c-review-decision-panel__title">{translateCopy("reviewdecisionform.approveAndPublish")}</h3>
+            {decisionTabs.map((tab, index) => (
+              <button
+                aria-controls={`review-decision-panel-${tab.id}`}
+                aria-selected={activeDecision === tab.id}
+                className="c-segmented__item"
+                id={`review-decision-tab-${tab.id}`}
+                key={tab.id}
+                onClick={() => setActiveDecision(tab.id)}
+                onKeyDown={(event) => handleDecisionTabKeyDown(event, index)}
+                ref={(node) => {
+                  decisionTabRefs.current[index] = node;
+                }}
+                role="tab"
+                tabIndex={activeDecision === tab.id ? 0 : -1}
+                type="button"
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <form
+            aria-labelledby="review-decision-tab-approve"
+            className="c-review-decision-panel"
+            hidden={activeDecision !== 'approve'}
+            id="review-decision-panel-approve"
+            onSubmit={prepareApprove}
+            role="tabpanel"
+            tabIndex={0}
+          >
             <Field>
               <FieldLabel htmlFor="review-approval-note">{translateCopy("reviewdecisionform.reviewNotesOptional")}</FieldLabel>
               <Textarea
@@ -229,10 +296,14 @@ export function ReviewDecisionForm({
           </form>
 
           <form
+            aria-labelledby="review-decision-tab-reject"
             className="c-review-decision-panel"
+            hidden={activeDecision !== 'reject'}
+            id="review-decision-panel-reject"
             onSubmit={prepareReject}
+            role="tabpanel"
+            tabIndex={0}
           >
-            <h3 className="c-review-decision-panel__title">{translateCopy("reviewdecisionform.rejectAndRequestRevisions")}</h3>
             <Field>
               <FieldLabel htmlFor="review-rejection-reason">{translateCopy("reviewdecisionform.overallRejectionReason")}</FieldLabel>
               <Textarea
@@ -292,7 +363,6 @@ export function ReviewDecisionForm({
             />
           </div>
         ) : null}
-      </div>
       <HighRiskConfirmDialog
         busy={pending}
         onCloseAutoFocus={(event) => {
@@ -321,6 +391,8 @@ export function ReviewDecisionForm({
           targetLabel, locale,
         )}
       />
-    </section>
+    </ReviewSection>
   );
+
+  return children ? children(section) : section;
 }

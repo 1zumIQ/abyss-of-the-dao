@@ -14,13 +14,15 @@ import {
   PublicationFailureNotice,
 } from './PublicationFailureNotice';
 import { formatWorkshopDate } from './format';
+import { ReviewSection, type ReviewSectionVariant } from './ReviewSection';
 
 export interface PublicationStatusProps {
   publication: WorkshopPublicationStatusDataV1;
   children?: ReactNode;
+  variant?: ReviewSectionVariant;
 }
 
-export function PublicationStatus({ publication, children }: PublicationStatusProps) {
+export function PublicationStatus({ publication, children, variant = 'panel' }: PublicationStatusProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const executionAttention = getPublicationExecutionAttention(publication);
@@ -30,20 +32,17 @@ export function PublicationStatus({ publication, children }: PublicationStatusPr
   );
 
   return (
-    <section
-      aria-labelledby="review-publication-title"
-      className="c-panel c-review-section"
-      id="review-section-publication"
-    >
-      <div className="c-panel__head c-review-section__head">
-        <h2 className="c-panel__title" id="review-publication-title">{translateCopy("publicationstatus.publicationStatus")}</h2>
-        <div className="c-review-section__badges">
+    <ReviewSection
+      actions={(
+        <>
           <Badge variant={presentation.variant}>{presentation.label}</Badge>
           {publication.canRetry ? <Badge variant="outline">{translateCopy("publicationstatus.retryAllowed")}</Badge> : null}
-        </div>
-      </div>
-
-      <div className="c-panel__body c-review-section__body">
+        </>
+      )}
+      anchorId="review-section-publication"
+      title={translateCopy("publicationstatus.publicationStatus")}
+      variant={variant}
+    >
         <dl className="c-facts">
           <div className="c-facts__row">
             <dt>{translateCopy("publicationstatus.targetPackage")}</dt>
@@ -174,7 +173,6 @@ export function PublicationStatus({ publication, children }: PublicationStatusPr
             </>
           )}
         </div>
-      </div>
-    </section>
+    </ReviewSection>
   );
 }
