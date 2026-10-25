@@ -29,6 +29,9 @@ type WorkshopClientFailureUpload = BrowserFailureUpload;
 const failureChannel = createBrowserFailureChannel<SanitizedWorkshopFailure>({
   isRecordedElsewhere: (error) => error instanceof Error && hasServerDigest(error),
 });
+// Explicit capture projections share delivery with their local wrapper, including
+// a later send-now action. Causes alone do not establish this relationship.
+const capturedErrors = new WeakMap<object, Error>();
 let watermarkReporter: WorkshopClientWatermarkReporter | undefined;
 
 export function setWorkshopClientRemoteReporter(
@@ -42,6 +45,7 @@ export function setWorkshopClientWatermarkReporter(reporter: WorkshopClientWater
 }
 
 type WorkshopClientFailureReportOptions = Readonly<{
+  /** Canonical remote error; explicit uploads reuse this capture's delivery. */
   capture?: Error;
   /** HTTP adapters leave local failure presentation to their UI owner. */
   logToConsole?: boolean;
@@ -64,23 +68,28 @@ function hasServerDigest(error: Error): boolean {
 
 type WorkshopClientFailureContext = Omit<WorkshopFailureContext, 'boundary' | 'level'>;
 
+function capturedErrorFor(error: unknown): unknown {
+  return typeof error === 'object' && error !== null ? capturedErrors.get(error) ?? error : error;
+}
+
 /**
- * Reports locally, then remotely once per error while consent allows it;
- * `delivery` is absent when nothing was captured, so a later send can still
- * capture the failure.
+ * Reports locally, then remotely once per error while consent allows it.
  */
-function captureWorkshopClientFailure(
+export function reportWorkshopClientFailure(
   error: unknown,
   context: WorkshopClientFailureContext,
-  options: WorkshopClientFailureReportOptions,
-): Readonly<{ failureId: string | null; delivery?: Promise<boolean> }> {
+  options: WorkshopClientFailureReportOptions = {},
+): string | null {
   const localFailureId = reportCaughtWorkshopBrowserFailure(error, context, options.logToConsole !== false);
-  const capturedError = options.capture ?? error;
-  const delivery = failureChannel.capture(
+  const capturedError = capturedErrorFor(options.capture ?? error);
+  if (typeof error === 'object' && error !== null && capturedError instanceof Error && capturedError !== error) {
+    capturedErrors.set(error, capturedError);
+  }
+  void failureChannel.capture(
     capturedError,
     () => createBrowserFailure(capturedError, context, localFailureId),
   );
-  return delivery === undefined ? { failureId: localFailureId } : { failureId: localFailureId, delivery };
+  return localFailureId;
 }
 
 function createBrowserFailure(
@@ -96,14 +105,6 @@ function createBrowserFailure(
   });
 }
 
-export function reportWorkshopClientFailure(
-  error: unknown,
-  context: WorkshopClientFailureContext,
-  options: WorkshopClientFailureReportOptions = {},
-): string | null {
-  return captureWorkshopClientFailure(error, context, options).failureId;
-}
-
 /**
  * Sends a failure an error screen already shows, under the same diagnostic ID,
  * once user consent has installed the remote reporter. A failure captured
@@ -113,8 +114,9 @@ export function sendWorkshopClientFailure(
   error: unknown,
   context: WorkshopClientFailureContext,
 ): Promise<WorkshopClientFailureUpload> {
-  return failureChannel.send(error, () => (
-    createBrowserFailure(error, context, reportCaughtWorkshopBrowserFailure(error, context, false))
+  const capturedError = capturedErrorFor(error);
+  return failureChannel.send(capturedError, () => (
+    createBrowserFailure(capturedError, context, reportCaughtWorkshopBrowserFailure(error, context, false))
   ));
 }
 

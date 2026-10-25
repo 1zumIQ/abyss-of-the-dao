@@ -5,6 +5,7 @@ import {
   decodeCatalogSearchArtifactResource,
   decodeCatalogSearchManifestResource,
   type CatalogSearchArtifactKind,
+  type CatalogSearchManifest,
   type CatalogSearchResource,
   type CatalogSearchScope,
 } from '@daoyuan/catalog/search';
@@ -55,9 +56,10 @@ export async function loadCatalogSearchArtifact(
   scope: CatalogSearchScope,
   kind: CatalogSearchArtifactKind,
   request?: Request,
+  manifest?: CatalogSearchManifest,
 ): Promise<CatalogSearchResource> {
-  const [{ manifest }, bytes] = await Promise.all([
-    loadCatalogSearchManifest(version, request),
+  const [loadedManifest, bytes] = await Promise.all([
+    manifest ?? loadCatalogSearchManifest(version, request).then((loaded) => loaded.manifest),
     readCatalogSearchAsset(catalogSearchAssetPath(
       version,
       `${scope}.${kind}.json`,
@@ -68,6 +70,6 @@ export async function loadCatalogSearchArtifact(
     scope,
     kind,
     bytes,
-    manifest,
+    loadedManifest,
   );
 }

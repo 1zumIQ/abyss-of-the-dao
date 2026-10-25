@@ -118,6 +118,8 @@ describe('Wiki Workers Builds boundary', () => {
   });
 });
 
+const COMMIT = 'a'.repeat(40);
+const BROWSER_RELEASE = '60f4b33e-0101-4173-ac05-dde01d6587d1';
 const VERSION = 'e5f34595-f76f-4ae1-ae37-e53a217d23f4';
 const SENTRY = Object.freeze({ org: 'mayuworld', project: 'daoyuan-workshop', authToken: 'sentry-test-token' });
 const DEPLOY_OUTPUT = [
@@ -125,15 +127,15 @@ const DEPLOY_OUTPUT = [
   JSON.stringify({ type: 'deploy', version: 1, version_id: VERSION }),
 ].join('\n');
 
-function recordPublication(output = DEPLOY_OUTPUT) {
+function recordPublication(output = DEPLOY_OUTPUT, browserEnabled = false) {
   const calls: unknown[][] = [];
   const steps = {
     readSentryConfiguration: async () => SENTRY,
     uploadSourceMaps: async () => { calls.push(['upload source maps']); },
-    fetchFullHistory: () => { calls.push(['fetch full history']); },
+    readBuildMetadata: async () => ({ browserRelease: BROWSER_RELEASE, browserEnabled, commit: COMMIT }),
     runWrangler: async (outputPath: string | undefined) => { calls.push(['wrangler', outputPath]); },
     readWranglerOutput: async () => output,
-    recordRelease: async (_configuration: unknown, version: string) => { calls.push(['record release', version]); },
+    recordRelease: async (_configuration: unknown, version: string, commit: string | null) => { calls.push(['record release', version, commit]); },
     removeWranglerOutput: async (path: string) => { calls.push(['remove output', path]); },
   };
   return { calls, steps };
@@ -143,36 +145,50 @@ describe('Wiki Sentry release registration', () => {
   const server = parseWikiWorkersBuildInput({ ...BUILD_INPUT, DAOYUAN_ENVIRONMENT: 'production', DAOYUAN_WIKI_SENTRY_ENABLED: 'true' });
   const output = { path: '/tmp/wrangler-output.json', temporary: true };
 
-  it('uploads source maps before deploying, then registers the exact deployed version', async () => {
-    const { calls, steps } = recordPublication();
+  it('uploads source maps before deploying, then registers both exact producer versions', async () => {
+    const { calls, steps } = recordPublication(DEPLOY_OUTPUT, true);
 
     await publishWikiWorkersBuild('deploy', server, steps, output);
 
     expect(calls).toEqual([
       ['upload source maps'],
-      ['fetch full history'],
       ['wrangler', output.path],
-      ['record release', VERSION],
+      ['record release', VERSION, COMMIT],
+      ['record release', BROWSER_RELEASE, COMMIT],
       ['remove output', output.path],
     ]);
   });
 
-  it('never records a deployment for a version upload or a disabled server reporter', async () => {
+  it('records a browser-only deployment, but not uploads or disabled reporters', async () => {
     const upload = recordPublication();
     await publishWikiWorkersBuild('upload', server, upload.steps, output);
     expect(upload.calls).toEqual([['upload source maps'], ['wrangler', undefined]]);
 
-    const browserOnly = recordPublication();
+    const browserOnly = recordPublication(DEPLOY_OUTPUT, true);
     await publishWikiWorkersBuild('deploy', parseWikiWorkersBuildInput({
       ...BUILD_INPUT,
       NEXT_PUBLIC_DAOYUAN_WIKI_SENTRY_ENABLED: 'true',
       NEXT_PUBLIC_SENTRY_DSN: 'https://public_key@sentry.example/42',
     }), browserOnly.steps, output);
-    expect(browserOnly.calls).toEqual([['upload source maps'], ['wrangler', undefined]]);
+    expect(browserOnly.calls).toEqual([['upload source maps'], ['wrangler', undefined], ['record release', BROWSER_RELEASE, COMMIT]]);
 
     const disabled = recordPublication();
     await publishWikiWorkersBuild('deploy', parseWikiWorkersBuildInput(BUILD_INPUT), disabled.steps, output);
     expect(disabled.calls).toEqual([['wrangler', undefined]]);
+  });
+
+  it('never records releases after a failed publication and identifies post-publication browser tracking failures', async () => {
+    const failedDeploy = recordPublication(DEPLOY_OUTPUT, true);
+    failedDeploy.steps.runWrangler = async () => { throw new Error('deployment rejected'); };
+    await expect(publishWikiWorkersBuild('deploy', server, failedDeploy.steps, output)).rejects.toThrow('deployment rejected');
+    expect(failedDeploy.calls.some(([operation]) => operation === 'record release')).toBe(false);
+
+    const failedTracking = recordPublication(DEPLOY_OUTPUT, true);
+    failedTracking.steps.recordRelease = async (_configuration, version) => {
+      if (version === BROWSER_RELEASE) throw new Error('Sentry unavailable');
+    };
+    await expect(publishWikiWorkersBuild('deploy', server, failedTracking.steps, output))
+      .rejects.toThrow(`Wiki Worker was deployed, but browser release ${BROWSER_RELEASE} tracking failed`);
   });
 
   it('keeps an output destination supplied by Workers Builds', async () => {

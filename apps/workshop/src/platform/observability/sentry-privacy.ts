@@ -1,5 +1,5 @@
 import type { ErrorEvent, EventHint } from '@sentry/core';
-import { redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
+import { redactSentryEventUrlQueries, sentryRuntimeFailureKind } from '@daoyuan/monitoring/sentry';
 
 import { sanitizedWorkshopFailureSchema } from './contract';
 import { wasWorkshopErrorReported, workshopFailureFingerprint } from './sanitizer';
@@ -21,6 +21,8 @@ export function sanitizeWorkshopSentryEvent(
   }
   const failure = parsed.data;
   const projected = failure.error;
+  const fingerprint = workshopFailureFingerprint(failure);
+  const runtimeFailure = failure.runtime === 'browser' ? undefined : sentryRuntimeFailureKind(event);
   const extra = { ...event.extra };
   // LogTape supplies this record in extra; the canonical context below owns it.
   delete extra.failure;
@@ -31,7 +33,7 @@ export function sanitizeWorkshopSentryEvent(
     ...(event.extra === undefined ? {} : { extra }),
     level: failure.level,
     environment: failure.environment === 'unknown' ? event.environment : failure.environment,
-    fingerprint: workshopFailureFingerprint(failure),
+    fingerprint: runtimeFailure === undefined ? fingerprint : [...fingerprint, runtimeFailure],
     tags: {
       ...identified.tags,
       'workshop.failure_id': failure.failureId,
