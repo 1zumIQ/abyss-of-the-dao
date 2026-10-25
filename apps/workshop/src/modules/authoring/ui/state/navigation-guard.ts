@@ -4,7 +4,7 @@ import {
   sessionHistoryMarker,
   withSessionHistoryMarker,
   type SessionHistoryMarker,
-} from '@/platform/browser/session-history';
+} from '@daoyuan/workshop-client/browser/session-history';
 
 import type { DraftCoordinatorSnapshot } from './draft-mutation-coordinator';
 

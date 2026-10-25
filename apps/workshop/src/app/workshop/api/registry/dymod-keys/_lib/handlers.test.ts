@@ -7,7 +7,7 @@ import {
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 
 import { readDymodPublicKeyRegistryDocument, WORKSHOP_DYMOD_KEY_ENVIRONMENT_VARIABLES } from '@/platform/dymod-keys';
-import { MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES } from '@/platform/browser-json';
+import { MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES } from '@daoyuan/workshop-client/server/browser-json';
 
 import { createWorkshopDymodKeyRegistryHttpHandlers } from './handlers';
 

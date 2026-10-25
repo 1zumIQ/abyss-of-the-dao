@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { WorkshopDataError } from '@/modules/client-data';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 
 import {
   AdministrationDataFailure,
@@ -23,10 +23,10 @@ vi.mock('next/link', () => ({
   ),
 }));
 vi.mock('next/navigation', () => ({ notFound: mocks.notFound }));
-vi.mock('@/modules/shell/ui/useWorkshopBrowserAuth', () => ({
+vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({
   useWorkshopBrowserAuth: () => ({ snapshot: { status: 'unauthenticated' } }),
 }));
-vi.mock('@/modules/shell/ui/LoginAction', () => ({
+vi.mock('@daoyuan/workshop-client/shell/LoginAction', () => ({
   LoginAction: () => <button type="button">Sign in</button>,
 }));
 

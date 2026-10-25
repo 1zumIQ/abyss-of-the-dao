@@ -4,7 +4,7 @@ import {
   cardManifestAdministrationResponseCodec,
   type CardManifestAdministrationViewV1,
 } from '@/modules/administration/domain';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   readCardManifestAdministrationView,

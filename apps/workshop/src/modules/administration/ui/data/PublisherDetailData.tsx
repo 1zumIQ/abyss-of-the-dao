@@ -8,8 +8,7 @@ import { useSWRConfig } from 'swr';
 import {
   publisherAdministrationDetailRoute,
 } from '@/modules/administration/routes';
-import { workshopDataInvalidations } from '@/modules/client-data';
-import { useCursorPages } from '@/modules/shell/ui/use-cursor-pages';
+import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
 import { PublisherDetail } from '../publisher-detail';
@@ -18,6 +17,7 @@ import type {
   PublisherAdministrationDetailQueries,
 } from './client';
 import { useAdministrationPublisherDetail } from './hooks';
+import { administrationDataInvalidations } from './keys';
 
 function detailRouteQuery(cursors: Readonly<{
   punishments: PublisherAdministrationDetailQueries['punishments']['cursor'];
@@ -84,7 +84,7 @@ export function PublisherDetailData({
             {...data}
             actionsDisabled={actionsDisabled}
             onReadModelChanged={() => Promise.all(
-              workshopDataInvalidations.administrationPublisherChanged(
+              administrationDataInvalidations.publisherChanged(
                 publisherId,
                 currentQueries,
               ).map((key) => mutate(key)),

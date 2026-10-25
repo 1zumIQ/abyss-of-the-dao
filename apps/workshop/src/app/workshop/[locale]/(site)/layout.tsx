@@ -6,23 +6,24 @@ import {
 import {
   WorkshopTavernConnectionBadgeSlot,
 } from '@/modules/local-preview/ui/session/WorkshopTavernConnectionBadgeSlot';
-import { WorkshopShell } from '@/modules/shell/ui/WorkshopShell';
-import { WorkshopNotificationProvider } from '@/modules/shell/ui/WorkshopNotificationProvider';
 import {
   WorkshopBrowserAuthProvider,
-} from '@/modules/shell/ui/useWorkshopBrowserAuth';
+} from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
+
+import { WorkshopSiteNotifications } from './_components/WorkshopSiteNotifications';
+import { WorkshopSiteShell } from './_components/WorkshopSiteShell';
 
 export default function WorkshopLayout({ children }: { children: ReactNode }) {
   return (
     <WorkshopBrowserAuthProvider>
-      <WorkshopNotificationProvider>
+      <WorkshopSiteNotifications>
         <WorkshopHistoryTracker />
-        <WorkshopShell
+        <WorkshopSiteShell
           headerAccessory={<WorkshopTavernConnectionBadgeSlot />}
         >
           {children}
-        </WorkshopShell>
-      </WorkshopNotificationProvider>
+        </WorkshopSiteShell>
+      </WorkshopSiteNotifications>
     </WorkshopBrowserAuthProvider>
   );
 }

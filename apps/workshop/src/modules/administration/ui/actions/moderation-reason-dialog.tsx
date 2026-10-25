@@ -16,9 +16,9 @@ import {
   WorkshopOverlayBody,
   WorkshopOverlayFooter,
   WorkshopOverlayHeader,
-} from '@/modules/shell/ui/WorkshopOverlay';
-import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
-import type { WorkshopMutationFailureDetails } from '@/modules/shell/ui/client-http';
+} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
+import type { WorkshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
 
 export function ModerationReasonDialog({
   confirmLabel,

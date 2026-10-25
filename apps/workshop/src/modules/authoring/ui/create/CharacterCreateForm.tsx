@@ -11,7 +11,7 @@ import { HelpHint } from '@daoyuan/ui/help-hint';
 import { useState, type FormEvent } from 'react';
 
 import { QUICK_CHARACTER_NAME_MAX_LENGTH, quickCharacterNameSchema, quickCharacterTitle } from '@daoyuan/editor/domain/quick-character-contracts';
-import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 
 import { createWorkshopCharacter } from '../api/create-character';
 import { presentWorkshopAuthoringFailure } from '../api/request';

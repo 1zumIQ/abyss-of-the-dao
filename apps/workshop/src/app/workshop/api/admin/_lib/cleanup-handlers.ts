@@ -31,7 +31,7 @@ import {
 import {
   createDrizzleCleanupAdministrationPersistence,
 } from '@/modules/administration/server/cleanup/drizzle-persistence';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import { evaluateWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';

@@ -13,12 +13,11 @@ import type {
   WorkshopAuthoringDashboardActionV1,
   WorkshopAuthoringDashboardPackageV1,
 } from '@/modules/authoring/domain/dashboard';
-import { workshopDataInvalidations } from '@/modules/client-data';
 import { packagePageRoute } from '@/modules/registry/domain/presentation';
-import { refreshWorkshopProjection } from '@/modules/shell/ui/client-http';
+import { refreshWorkshopProjection } from '@daoyuan/workshop-client/shell/client-http';
 import {
   NavigationLink,
-} from '@/modules/shell/ui/NavigationLink';
+} from '@daoyuan/workshop-client/shell/NavigationLink';
 import {
   WorkshopModal,
   WorkshopModalClose,
@@ -28,7 +27,7 @@ import {
   WorkshopOverlayBody,
   WorkshopOverlayFooter,
   WorkshopOverlayHeader,
-} from '@/modules/shell/ui/WorkshopOverlay';
+} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
 
 import {
   createNextVersionDraft,
@@ -37,7 +36,7 @@ import {
   getSubmissionRejection,
 } from '../api/packages';
 import { presentWorkshopAuthoringFailure } from '../api/request';
-import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { workshopAuthoringFailureDetails } from '../failures';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { useOpenCreatedDraft } from '../open-created-draft';
@@ -48,6 +47,7 @@ import {
   ActionMenuSeparator,
 } from './ActionMenu';
 import { formatAbsoluteTime, formatRelativeTime } from './format';
+import { authoringDataInvalidations } from '../data-keys';
 
 type FailureMessage = Readonly<{ error: unknown; fallbackKey: keyof typeof messages.en; operation: string }>
   | Readonly<{ messageKey: keyof typeof messages.en; details?: WorkshopFailureDetailsData }>;
@@ -174,7 +174,7 @@ export function PackageActions({ item, disabled = false }: PackageActionsProps) 
       await deleteUnpublishedPackage(item.packageRecordId);
       setDeleteOpen(false);
       const refreshed = await refreshWorkshopProjection(() => Promise.all(
-        workshopDataInvalidations.authoringPackageChanged()
+        authoringDataInvalidations.packageChanged()
           .map((key) => mutate(key)),
       ));
       if (!refreshed) {

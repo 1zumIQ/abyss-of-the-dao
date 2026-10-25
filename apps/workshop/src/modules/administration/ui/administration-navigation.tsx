@@ -20,14 +20,14 @@ import {
   packageGovernanceRoute,
   publisherAdministrationListRoute,
 } from '@/modules/administration/routes';
-import { LandingPageIntro } from '@/modules/shell/ui/LandingPageIntro';
+import { LandingPageIntro } from '@daoyuan/workshop-client/shell/LandingPageIntro';
 import {
   NavigationLink,
-} from '@/modules/shell/ui/NavigationLink';
+} from '@daoyuan/workshop-client/shell/NavigationLink';
 import {
   useEmbedMode,
   type EmbedMode,
-} from '@/modules/shell/ui/use-embed-mode';
+} from '@daoyuan/workshop-client/shell/use-embed-mode';
 
 export type AdministrationSection =
   | 'card-manifests'

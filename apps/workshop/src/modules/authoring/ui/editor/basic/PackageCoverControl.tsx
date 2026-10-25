@@ -12,7 +12,7 @@ import type { WorkshopAuthoringAssetsReadModelV1 } from '@/modules/authoring/dom
 import { ThumbnailImage } from '#workshop/image-components';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 
-import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
+import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { ImageQuickUpload } from '../../components/image-quick-upload';
 import {
   deleteCover,

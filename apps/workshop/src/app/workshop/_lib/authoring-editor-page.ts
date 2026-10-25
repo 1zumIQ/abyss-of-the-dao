@@ -13,7 +13,7 @@ import {
 } from '@/modules/authoring/server/read-model';
 import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
 import { runFailurePhase } from '@daoyuan/monitoring/failure-phase';
-import { publicPageRoute } from '@/platform/navigation/public-page-route';
+import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { privateWorkshopPageLoader } from './private-page-loader';

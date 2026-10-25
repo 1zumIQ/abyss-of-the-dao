@@ -3,7 +3,7 @@ import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
 import { Suspense } from 'react';
 
 import { ConsumerDirectoryPageFallback } from '@/modules/registry/ui/client/directory/ConsumerDirectoryPage';
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 
 import {
   readWorkshopRuntimeEnvironment,

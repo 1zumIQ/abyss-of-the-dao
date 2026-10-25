@@ -1,6 +1,6 @@
 'use client';
 
-import { publicPageRoute } from '@/platform/navigation/public-page-route';
+import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
@@ -15,7 +15,7 @@ import { CircleAlert, FileQuestion } from 'lucide-react';
 import type {
   WorkshopRegistrySnapshotFailureReason,
 } from '@/modules/registry/client';
-import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 
 import { presentWorkshopRegistryFailure } from './registry-failure-presentation';

@@ -16,7 +16,7 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import {
   MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES,
   encodeWorkshopBrowserJson,
-} from '@/platform/browser-json';
+} from '@daoyuan/workshop-client/server/browser-json';
 
 import { createWorkshopAuthoringDiffHttpHandlers } from './diff-handlers';
 

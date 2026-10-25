@@ -12,7 +12,7 @@ import {
 import {
   workshopAuthoringErrorCodeSchema,
 } from '@daoyuan/editor/domain/contracts';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
   workshopApiErrorMapping,

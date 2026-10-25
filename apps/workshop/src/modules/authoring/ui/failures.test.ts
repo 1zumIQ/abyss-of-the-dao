@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { WorkshopDataError } from '@/modules/client-data';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 
 import {
   DraftMutationObservationError,

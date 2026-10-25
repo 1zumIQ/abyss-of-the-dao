@@ -7,7 +7,7 @@ import {
 
 import '@/modules/authoring/ui/editor/editor.css';
 
-import { assertWorkshopBrowserJsonSize } from '@/platform/browser-json';
+import { assertWorkshopBrowserJsonSize } from '@daoyuan/workshop-client/server/browser-json';
 import {
   loadEditorPageBundle,
 } from '../../../../../_lib/authoring-editor-page';

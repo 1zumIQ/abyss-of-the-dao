@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { sessionHistoryMarker } from '@/platform/browser/session-history';
+import { sessionHistoryMarker } from '@daoyuan/workshop-client/browser/session-history';
 
 import { installWorkshopHistoryTracker } from './navigation-guard';
 

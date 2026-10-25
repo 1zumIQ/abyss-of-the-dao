@@ -48,7 +48,7 @@ Use the existing desktop topbar composition and the mobile collapse ("...") menu
 - Notification management and Editor reuse neutral text/Markdown/code-input controls owned by `@daoyuan/ui`. The controls currently exported by Editor are a remaining ownership migration; Notifications must not depend on Editor, because Wiki consumes Notifications and must stay outside the Editor/Domain/Rules workspace closure. Notifications owns the complete management form, state, services and tests. The form loads when an administrator opens the editor. Preview uses the same safe Markdown renderer and includes a read-only poll preview.
 - Use authenticated, account-scoped SWR reads with periodic refresh disabled. Wiki's immutable public catalog fetcher omits credentials, and Workshop's private-page provider does not wrap its topbar; neither is the notification cache boundary.
 
-Relevant source: `packages/ui/src/components/{dialog,drawer,markdown,popover,textarea,toast,mobile-shell}.tsx`, `apps/workshop/src/modules/client-data/ui/provider.tsx` and `apps/workshop/src/modules/shell/ui/DataScopeBridge.tsx`.
+Relevant source: `packages/ui/src/components/{dialog,drawer,markdown,popover,textarea,toast,mobile-shell}.tsx`, `packages/workshop-client/src/data/provider.tsx`, `packages/workshop-client/src/shell/DataScopeBridge.tsx` and Workshop's configured binding in `apps/workshop/src/app/workshop/[locale]/(site)/_components/WorkshopSiteNotifications.tsx`.
 
 Keep UI strings in typed English/Chinese resources, with English as default. Authored notification text is content, distinct from interface translations.
 

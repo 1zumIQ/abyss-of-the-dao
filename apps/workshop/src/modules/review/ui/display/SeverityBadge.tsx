@@ -3,7 +3,7 @@ import { useLocale } from '@daoyuan/i18n/react';
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 import { messages } from '@/modules/review/ui/display/messages';
 
-import { severityBadgeVariant } from '@/modules/shell/static-ui';
+import { severityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 
 import { Badge } from '@daoyuan/ui/badge';
 

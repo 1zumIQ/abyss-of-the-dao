@@ -6,10 +6,10 @@ import { messages } from '@/modules/authoring/ui/editor/release/messages';
 
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 
-import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { getWorkshopAuthoringFailureDetails, type WorkshopAuthoringFailureDetails } from '../../failures';
 import { Badge } from '@daoyuan/ui/badge';
-import { severityBadgeVariant, workflowStageBadgeVariant } from '@/modules/shell/static-ui';
+import { severityBadgeVariant, workflowStageBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Button } from '@daoyuan/ui/button';
 import { Trash2 } from 'lucide-react';
@@ -23,13 +23,10 @@ import type {
 } from '@/modules/authoring/domain';
 import {
   NavigationLink,
-} from '@/modules/shell/ui/NavigationLink';
+} from '@daoyuan/workshop-client/shell/NavigationLink';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { SectionHead } from '@daoyuan/ui/section-head';
-import {
-  workshopDataInvalidations,
-  WorkshopDataError,
-} from '@/modules/client-data';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { ReviewDiffCompact } from '@/modules/review/ui/client/ReviewDiffCompact';
 
 import {
@@ -50,7 +47,7 @@ import {
   type DraftDiagnosticOperation,
 } from '../../state';
 import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
-import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
+import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 import { StatusProgress } from '../../dashboard/StatusProgress';
 import { formatAbsoluteTime, formatRelativeTime } from '../../dashboard/format';
 import { useAuthoringValidation } from '../AuthoringIssues';
@@ -68,6 +65,7 @@ import {
   type AuthoringValidationView,
 } from '../authoring-validation-state';
 import { locatorLinkLabel, validationFindingMessage } from '../issue-presentation';
+import { authoringDataInvalidations } from '../../data-keys';
 
 
 
@@ -423,7 +421,7 @@ export function VersionSubmissionWorkspace({
   const pollFailure = validationState.pollFailure;
 
   function revalidateAuthoringDashboard() {
-    for (const key of workshopDataInvalidations.authoringPackageChanged()) {
+    for (const key of authoringDataInvalidations.packageChanged()) {
       void mutate(key);
     }
   }

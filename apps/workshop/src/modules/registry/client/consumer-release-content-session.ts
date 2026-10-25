@@ -29,7 +29,7 @@ import {
   scheduleGlobalTimeout,
   type TimeoutCanceller,
   type TimeoutScheduler,
-} from '@/platform/browser/timers';
+} from '@daoyuan/workshop-client/browser/timers';
 
 import {
   WorkshopConsumerReleaseContentCancelledError,

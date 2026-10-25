@@ -4,7 +4,7 @@ import { matchesIfNoneMatch } from '@/platform/http/if-none-match';
 
 import { assertDymodPublicKeyRegistryCoversPublishedKeys, type PublishedSigningKeyIdReader } from '@/modules/registry/server/published-key-preflight';
 import { readDymodPublicKeyRegistryDocument, type DymodPublicKeyRegistryDocument } from '@/platform/dymod-keys/public-key-registry';
-import { assertWorkshopBrowserJsonByteLength } from '@/platform/browser-json';
+import { assertWorkshopBrowserJsonByteLength } from '@daoyuan/workshop-client/server/browser-json';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';

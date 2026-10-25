@@ -1,7 +1,7 @@
 import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
 import type { Metadata } from 'next';
 
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 import { notFound } from 'next/navigation';
 
 import {
@@ -15,7 +15,7 @@ import { QuickCharacterWorkspace } from '@/modules/authoring/ui/editor/QuickChar
 import '@/modules/authoring/ui/editor/entries/entries.css';
 import '@/modules/authoring/ui/editor/basic/basic.css';
 
-import { assertWorkshopBrowserJsonSize } from '@/platform/browser-json';
+import { assertWorkshopBrowserJsonSize } from '@daoyuan/workshop-client/server/browser-json';
 import {
   loadEditorPageBundle,
 } from '../../../../../../_lib/authoring-editor-page';

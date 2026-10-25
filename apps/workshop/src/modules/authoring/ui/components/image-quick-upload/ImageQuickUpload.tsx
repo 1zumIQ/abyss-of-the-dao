@@ -21,7 +21,7 @@ import {
 import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { imageUploadFailureStep } from '../../api/image-upload-step';
 import { workshopAuthoringFailureDetails } from '../../failures';
-import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 
 import './image-quick-upload.css';
 

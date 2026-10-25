@@ -10,7 +10,7 @@ import { useMemo, type ReactNode } from 'react';
 
 import {
   NavigationLink,
-} from '@/modules/shell/ui/NavigationLink';
+} from '@daoyuan/workshop-client/shell/NavigationLink';
 
 import {
   EDITOR_SECTIONS,

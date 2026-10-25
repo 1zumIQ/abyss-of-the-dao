@@ -15,7 +15,7 @@ import type {
   WorkshopAuthoringStyleReadModelV1,
 } from '@/modules/authoring/domain/editor-read-model';
 import type { WorkshopAuthoringMode } from '@/modules/authoring/domain';
-import { MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES } from '@/platform/browser-json';
+import { MAX_WORKSHOP_BROWSER_JSON_RESPONSE_BYTES } from '@daoyuan/workshop-client/server/browser-json';
 
 // Every authoring read projection shares the browser/RSC response ceiling.
 export const WORKSHOP_AUTHORING_READ_RESPONSE_MAX_BYTES =

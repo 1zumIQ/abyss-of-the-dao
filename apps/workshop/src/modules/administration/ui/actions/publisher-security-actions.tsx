@@ -17,10 +17,10 @@ import {
   workshopPublisherAdminMutationResponseSchemaV1,
   type WorkshopPublisherDetailReadModelV1,
 } from '@/modules/identity/domain';
-import { HighRiskConfirmDialog } from '@/modules/shell/ui/HighRiskConfirmDialog';
-import { presentWorkshopMutationFailure, sendWorkshopMutation, workshopMutationFailureDetails } from '@/modules/shell/ui/client-http';
-import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
-import type { WorkshopMutationFailureDetails } from '@/modules/shell/ui/client-http';
+import { HighRiskConfirmDialog } from '@daoyuan/workshop-client/shell/HighRiskConfirmDialog';
+import { presentWorkshopMutationFailure, sendWorkshopMutation, workshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
+import type { WorkshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
 
 import {
   buildPublisherAdministrationMutation,

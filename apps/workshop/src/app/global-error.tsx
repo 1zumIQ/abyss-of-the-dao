@@ -1,8 +1,8 @@
 'use client';
 import { LocaleProvider, useLocale, useTranslations } from '@daoyuan/i18n/react';
 
-import { messages } from '@/modules/shell/application-messages';
-import { RouteError } from '@/modules/shell/ui/RouteError';
+import { messages } from '@/app/workshop/_lib/application-messages';
+import { RouteError } from '@daoyuan/workshop-client/shell/RouteError';
 
 import './globals.css';
 

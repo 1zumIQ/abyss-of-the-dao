@@ -1,5 +1,5 @@
-import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
-import type { WorkshopMutationFailureDetails } from '@/modules/shell/ui/client-http';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
+import type { WorkshopMutationFailureDetails } from '@daoyuan/workshop-client/shell/client-http';
 
 export type ModerationActionNoticeState = Readonly<{
   message: string;

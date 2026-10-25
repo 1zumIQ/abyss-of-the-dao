@@ -51,7 +51,7 @@ import { MarkdownCodeEditor } from '@daoyuan/editor/ui/components/text-code-edit
 import {
   MarkdownViewTabs,
   type MarkdownView,
-} from '@/modules/shell/ui/MarkdownViewTabs';
+} from '@daoyuan/workshop-client/shell/MarkdownViewTabs';
 import {
   getWorldbookAdvancedFieldMetadata,
   worldbookAdvancedControlId,

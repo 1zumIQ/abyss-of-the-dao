@@ -11,11 +11,11 @@ import {
 } from '@/modules/access/ui';
 import {
   LoginAction,
-} from '@/modules/shell/ui/LoginAction';
+} from '@daoyuan/workshop-client/shell/LoginAction';
 import {
   normalizeWorkshopReturnTo,
   WorkshopBrowserAuthProvider,
-} from '@/modules/shell/ui/useWorkshopBrowserAuth';
+} from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 
 export type EmbedAccessGateProps = Readonly<{
   state: 'unauthenticated' | 'denied' | 'unavailable';

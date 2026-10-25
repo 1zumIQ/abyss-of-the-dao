@@ -17,7 +17,7 @@ import {
 import { ArrowUpCircle, Boxes, CircleCheck, List, Star, type LucideIcon } from 'lucide-react';
 
 import type { IsPackageUpdatable } from '@/modules/registry/ui/ConsumerRegistryActionSlots';
-import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
+import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-focus';
 
 type MessageTranslator = (key: keyof typeof registryMessages.en, params?: MessageParameters) => string;
 const englishTranslation: MessageTranslator = (key, params) => translate(registryMessages, DEFAULT_LOCALE, key, params);

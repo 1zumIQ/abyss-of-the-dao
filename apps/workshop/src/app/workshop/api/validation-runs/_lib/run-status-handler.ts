@@ -25,7 +25,7 @@ import {
   projectWorkshopValidationHttpError,
   workshopValidationHttpError,
 } from '@/app/workshop/api/validation/_lib/http';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import { z } from 'zod';
 

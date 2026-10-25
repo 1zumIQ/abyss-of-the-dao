@@ -4,7 +4,7 @@ import { useLocale } from '@daoyuan/i18n/react';
 import { useRef, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
 
-import { refreshWorkshopProjection, WorkshopMutationError } from '@/modules/shell/ui/client-http';
+import { refreshWorkshopProjection, WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
 
 import { administrationConflictPresentation } from './administration-conflict-presentation';
 import { WORKSHOP_MUTATION_OUTCOME_MISMATCH } from './moderation-mutation-outcome';

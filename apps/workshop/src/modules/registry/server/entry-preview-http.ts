@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { workshopModalAssetCodecV4 } from '@daoyuan/domain/modal-asset';
 import { createWorkshopProviderCacheHeaders } from '#workshop/provider/cache-headers';
 import { decodeWorkshopPreviewRouteParams, workshopEntryPreviewApiPath, type WorkshopModalEntryRouteParams } from '@/modules/registry/domain/preview-route';

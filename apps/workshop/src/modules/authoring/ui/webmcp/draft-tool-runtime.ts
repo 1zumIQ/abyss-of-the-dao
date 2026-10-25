@@ -12,7 +12,7 @@ import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import {
   entryIdSchema,
 } from '@daoyuan/domain/mod-content/primitives';
-import { WorkshopDataError } from '@/modules/client-data';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 
 import type { getAssets, getStyle, getStyleList } from '../api/assets';
 import type { getBasicSection } from '../api/basic';

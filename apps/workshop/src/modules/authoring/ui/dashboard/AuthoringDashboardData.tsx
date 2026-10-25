@@ -5,17 +5,13 @@ import { messages } from '@/modules/authoring/ui/dashboard/messages';
 
 import useSWR from 'swr';
 
-import {
-  shouldWithdrawWorkshopData,
-  workshopDataKeys,
-  WorkshopDataError,
-} from '@/modules/client-data';
+import { shouldWithdrawWorkshopData, WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { StatePanel } from '@daoyuan/ui/state-panel';
-import { DataFailure } from '@/modules/shell/ui/DataFailure';
-import { StaleData } from '@/modules/shell/ui/StaleData';
+import { DataFailure } from '@daoyuan/workshop-client/shell/DataFailure';
+import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
 import {
   useWorkshopBrowserAuth,
-} from '@/modules/shell/ui/useWorkshopBrowserAuth';
+} from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 
 import { getAuthoringDashboard } from '../api/dashboard';
 import {
@@ -25,8 +21,9 @@ import {
 import type {
   AuthoringDashboardInitialState,
 } from '@/modules/authoring/domain/dashboard-initial-state';
+import { authoringDataKeys } from '../data-keys';
 
-const dashboardKey = workshopDataKeys.authoringDashboard();
+const dashboardKey = authoringDataKeys.dashboard();
 
 function initialStateMatchesAuthority(
   initial: AuthoringDashboardInitialState,

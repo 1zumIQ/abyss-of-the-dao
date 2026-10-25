@@ -6,16 +6,16 @@ import { messages } from '@/modules/administration/ui/data/messages';
 import { useSWRConfig } from 'swr';
 
 import { packageGovernanceRoute } from '@/modules/administration/routes';
-import { workshopDataInvalidations } from '@/modules/client-data';
 import type {
   ListWorkshopPackageGovernanceQueryV1,
 } from '@/modules/moderation/domain';
-import { useCursorPages } from '@/modules/shell/ui/use-cursor-pages';
+import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
 import { PackageGovernance } from '../package-governance';
 import { AdministrationDataState } from './AdministrationDataState';
 import { useAdministrationPackages } from './hooks';
+import { administrationDataInvalidations } from './keys';
 
 export function PackagesData({
   query,
@@ -54,7 +54,7 @@ export function PackagesData({
             actionsDisabled={actionsDisabled}
             deletion={query.deletion}
             onReadModelChanged={() => Promise.all(
-              workshopDataInvalidations.administrationPackageChanged({
+              administrationDataInvalidations.packageChanged({
                 ...query,
                 cursor: pages.cursors.packages,
               }).map((key) => mutate(key)),

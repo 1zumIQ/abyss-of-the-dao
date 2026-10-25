@@ -12,7 +12,7 @@ import type { ReactNode } from 'react';
 import type {
   WorkshopPublisherListReadModelV1,
 } from '@/modules/identity/domain';
-import { NavigationLink } from '@/modules/shell/ui/NavigationLink';
+import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 
 import {
   formatAdministrationDateTime,

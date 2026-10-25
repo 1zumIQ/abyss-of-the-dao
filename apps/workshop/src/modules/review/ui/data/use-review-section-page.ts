@@ -2,14 +2,14 @@
 import { useState } from 'react';
 import useSWRImmutable from 'swr/immutable';
 
-import type { WorkshopDataError } from '@/modules/client-data';
-import { workshopDataKeys } from '@/modules/client-data';
+import type { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import type {
   ReviewSubmissionSectionQueryV2,
   ReviewSubmissionSectionTransportV2,
 } from '@/modules/review/domain';
 
 import { getReviewSubmissionSection } from './client';
+import { reviewDataKeys } from './keys';
 
 /** List sections each maintain an independent pagination stack. */
 export type ReviewListSectionKind =
@@ -38,7 +38,7 @@ export function useReviewSectionPage<K extends ReviewListSectionKind>(
     WorkshopDataError
   >(
     enabled
-      ? workshopDataKeys.reviewSubmissionSection(submissionId, query)
+      ? reviewDataKeys.submissionSection(submissionId, query)
       : null,
     () => getReviewSubmissionSection(submissionId, query) as Promise<
       ReviewListSectionPage<K>

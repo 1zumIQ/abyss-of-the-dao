@@ -30,13 +30,13 @@ import {
   WorkshopDrawerTitle,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
-} from '@/modules/shell/ui/WorkshopOverlay';
+} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
 
-import { resolveRovingFocusIndex } from '@/modules/shell/ui/roving-focus';
+import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-focus';
 import { useDirectorySortMenuTarget } from './DirectorySortMenuSlot';
 import { useDirectoryQueryState } from './use-directory-query-state';
 import { DirectoryScopeFilters, type DirectoryScopeControls } from './DirectoryScopeFilters';
-import { DIRECTORY_SEARCH_MODES, useDirectorySearchMode } from '@/modules/shell/ui/use-directory-search-mode';
+import { DIRECTORY_SEARCH_MODES, useDirectorySearchMode } from './use-directory-search-mode';
 
 const DIRECTORY_TYPE_OPTIONS = [
   { value: 'all', label: "all_types" },

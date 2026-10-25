@@ -28,12 +28,12 @@ import {
   WorkshopOverlayBody,
   WorkshopOverlayFooter,
   WorkshopOverlayHeader,
-} from '@/modules/shell/ui/WorkshopOverlay';
+} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
 
 import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { workshopAuthoringFailureDetails } from '../../failures';
-import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
-import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
+import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
 
 
 

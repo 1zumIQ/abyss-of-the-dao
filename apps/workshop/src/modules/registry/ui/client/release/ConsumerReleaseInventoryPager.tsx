@@ -3,7 +3,7 @@
 import { useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@/modules/registry/ui/messages';
 
-import { ListPager } from '@/modules/shell/ui/ListPager';
+import { ListPager } from '@daoyuan/workshop-client/shell/ListPager';
 
 export function ConsumerReleaseInventoryPager({
   currentEnd,

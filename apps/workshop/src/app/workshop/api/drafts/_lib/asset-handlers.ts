@@ -23,7 +23,7 @@ import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
 import { assetIdSchema } from '@daoyuan/domain/mod-content';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { rejectWorkshopBrowserMutation } from '@/app/workshop/api/_lib/browser-mutation';
 import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
 import {

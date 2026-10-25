@@ -17,7 +17,7 @@ import {
   WorkshopOverlayBody,
   WorkshopOverlayFooter,
   WorkshopOverlayHeader,
-} from '@/modules/shell/ui/WorkshopOverlay';
+} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
 
 export interface PromptDialogProps {
   open: boolean;

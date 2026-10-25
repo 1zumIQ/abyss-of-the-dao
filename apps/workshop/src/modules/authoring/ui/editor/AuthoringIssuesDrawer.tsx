@@ -5,13 +5,13 @@ import { messages } from '@/modules/authoring/ui/editor/messages';
 
 
 import { Badge } from '@daoyuan/ui/badge';
-import { severityBadgeVariant } from '@/modules/shell/static-ui';
+import { severityBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { Button } from '@daoyuan/ui/button';
 import { useMemo, useState } from 'react';
 
 import {
   NavigationLink,
-} from '@/modules/shell/ui/NavigationLink';
+} from '@daoyuan/workshop-client/shell/NavigationLink';
 import {
   WorkshopDrawer,
   WorkshopDrawerClose,
@@ -21,7 +21,7 @@ import {
   WorkshopDrawerTrigger,
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
-} from '@/modules/shell/ui/WorkshopOverlay';
+} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
 
 import { getEditorSections, editorSectionForLocator, validationLocatorPath } from '../routes';
 import { useDraftCoordinatorSelector } from '../state';

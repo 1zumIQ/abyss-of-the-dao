@@ -14,9 +14,8 @@ import {
   isRetryableWorkshopDataError,
   isWorkshopDataPaused,
   shouldWithdrawWorkshopData,
-  workshopDataKeys,
   WorkshopDataError,
-} from '@/modules/client-data';
+} from '@daoyuan/workshop-client/data';
 
 import {
   getDraftDiff,
@@ -26,6 +25,7 @@ import {
   VALIDATION_POLL_MAX_ERRORS,
   validationPollDelay,
 } from './validation-polling';
+import { authoringDataKeys } from '../../data-keys';
 
 export function useDraftDiffProjection(
   draftId: string,
@@ -33,7 +33,7 @@ export function useDraftDiffProjection(
 ) {
 
   const state = useSWR(
-    revision === null ? null : workshopDataKeys.draftDiff(draftId, revision),
+    revision === null ? null : authoringDataKeys.draftDiff(draftId, revision),
     async () => {
       const diff = await getDraftDiff(draftId);
       if (diff.revision !== revision) {
@@ -83,7 +83,7 @@ export function useValidationRunPolling(
 
   const state = useSWR(
     validationRunId
-      ? workshopDataKeys.validationRun(draftId, validationRunId)
+      ? authoringDataKeys.validationRun(draftId, validationRunId)
       : null,
     () => getValidationRun(validationRunId!),
     {

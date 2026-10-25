@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   createPackageGovernanceHandlers,
 } from '@/app/workshop/api/admin/packages/_lib/governance-handlers';
-import { WorkshopDataError } from '@/modules/client-data';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { WorkshopIdentityError } from '@/modules/identity/domain';
 
 import { AdministrationDataFailure } from '@/modules/administration/ui/data/AdministrationDataState';

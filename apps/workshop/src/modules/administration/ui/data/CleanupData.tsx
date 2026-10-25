@@ -11,11 +11,8 @@ import type {
   ListWorkshopUploadCleanupQueryV1,
 } from '@/modules/administration/domain';
 import { cleanupAdministrationRoute } from '@/modules/administration/routes';
-import {
-  shouldWithdrawWorkshopData,
-  workshopDataInvalidations,
-} from '@/modules/client-data';
-import { useCursorPages } from '@/modules/shell/ui/use-cursor-pages';
+import { shouldWithdrawWorkshopData } from '@daoyuan/workshop-client/data';
+import { useCursorPages } from '@daoyuan/workshop-client/shell/use-cursor-pages';
 
 import { AdministrationPage } from '../admin-page';
 import {
@@ -32,6 +29,7 @@ import {
   useAdministrationPublicationCleanup,
   useAdministrationUploadCleanup,
 } from './hooks';
+import { administrationDataInvalidations } from './keys';
 
 export type CleanupAdministrationQueries = Readonly<{
   uploads: ListWorkshopUploadCleanupQueryV1;
@@ -116,7 +114,7 @@ export function CleanupData({
                 actionsDisabled={actionsDisabled}
                 items={data.items}
                 onReadModelChanged={() => Promise.all(
-                  workshopDataInvalidations.administrationUploadCleanupChanged(
+                  administrationDataInvalidations.uploadCleanupChanged(
                     currentQueries.uploads,
                   ).map((key) => mutate(key)),
                 )}
@@ -139,7 +137,7 @@ export function CleanupData({
                 actionsDisabled={actionsDisabled}
                 items={data.items}
                 onReadModelChanged={() => Promise.all(
-                  workshopDataInvalidations.administrationPrivateObjectCleanupChanged(
+                  administrationDataInvalidations.privateObjectCleanupChanged(
                     currentQueries.privateObjects,
                   ).map((key) => mutate(key)),
                 )}
@@ -162,7 +160,7 @@ export function CleanupData({
                 actionsDisabled={actionsDisabled}
                 items={data.items}
                 onReadModelChanged={() => Promise.all(
-                  workshopDataInvalidations.administrationPublicationCleanupChanged(
+                  administrationDataInvalidations.publicationCleanupChanged(
                     currentQueries.publications,
                   ).map((key) => mutate(key)),
                 )}

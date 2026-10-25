@@ -1,6 +1,6 @@
 'use client';
 
-import { publicPageRoute } from '@/platform/navigation/public-page-route';
+import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
@@ -18,10 +18,10 @@ import type {
   WorkshopAuthoringDashboardStageV1,
   WorkshopAuthoringDashboardV1,
 } from '@/modules/authoring/domain';
-import { PageIntro } from '@/modules/shell/static-ui';
+import { PageIntro } from '@daoyuan/workshop-client/static-ui';
 import {
   NavigationLink,
-} from '@/modules/shell/ui/NavigationLink';
+} from '@daoyuan/workshop-client/shell/NavigationLink';
 
 import {
   CreateAction,

@@ -1,6 +1,6 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 import { localPreviewGraphMessages } from '@daoyuan/previewer/ui/graph-messages';
 import { getLocalPreviewDiagnosticOverlayCopy } from '@daoyuan/previewer/ui/components/LocalPreviewDiagnosticOverlay';
 
@@ -29,7 +29,7 @@ import {
 import { WorkshopPreviewFailureNotices } from '@/modules/local-preview/ui/session/WorkshopPreviewFailureNotices';
 import {
   useEmbedMode,
-} from '@/modules/shell/ui/use-embed-mode';
+} from '@daoyuan/workshop-client/shell/use-embed-mode';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import { LocalPreviewInspectionDrawer } from './LocalPreviewInspectionDrawer';

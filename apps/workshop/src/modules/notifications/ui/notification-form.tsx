@@ -6,7 +6,7 @@ import { Button } from '@daoyuan/ui/button';
 import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
 import { MarkdownCodeEditor } from '@daoyuan/editor/ui/components/text-code-editor/markdown';
-import { MarkdownViewTabs, type MarkdownView } from '@/modules/shell/ui/MarkdownViewTabs';
+import { MarkdownViewTabs, type MarkdownView } from '@daoyuan/workshop-client/shell/MarkdownViewTabs';
 import { NotificationPreview } from './notification-preview';
 import './notification-form.css';
 import {
@@ -20,7 +20,7 @@ import {
 } from '@daoyuan/notifications/contracts';
 import { messages } from './messages';
 import { editNotification, loadNotification, NotificationAdministrationClientError, notificationFailureDetails, publishNotification } from './client';
-import { FailureDetails } from '@/modules/shell/ui/FailureDetails';
+import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 
 function localDateTime(value: number | null): string {
   if (value === null) return '';

@@ -21,7 +21,7 @@ import {
 } from '@daoyuan/editor/domain/contracts';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import type {
   SanitizedWorkshopError,
   WorkshopHttpFailureOutcome,

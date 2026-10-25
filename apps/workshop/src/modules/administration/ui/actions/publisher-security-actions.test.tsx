@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopPublisherDetailReadModelV1 } from '@/modules/identity/domain';
-import { WorkshopMutationError } from '@/modules/shell/ui/client-http';
+import { WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
 
 import { PublisherSecurityActions } from './publisher-security-actions';
 
@@ -13,8 +13,8 @@ const shell = vi.hoisted(() => ({
   sendWorkshopMutation: vi.fn(),
 }));
 
-vi.mock('@/modules/shell/ui/client-http', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/shell/ui/client-http')>(),
+vi.mock('@daoyuan/workshop-client/shell/client-http', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/workshop-client/shell/client-http')>(),
   sendWorkshopMutation: shell.sendWorkshopMutation,
 }));
 

@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 
 import {
   useEmbedMode,
-} from '@/modules/shell/ui/use-embed-mode';
+} from '@daoyuan/workshop-client/shell/use-embed-mode';
 
 const LazyTavernConnectionStatusSubscriber = dynamic(
   () => import('./TavernConnectionStatusSubscriber').then(

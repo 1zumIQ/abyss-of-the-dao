@@ -6,10 +6,10 @@ import { messages } from '@/modules/administration/ui/data/messages';
 
 import type { ReactNode } from 'react';
 
-import { shouldWithdrawWorkshopData } from '@/modules/client-data';
+import { shouldWithdrawWorkshopData } from '@daoyuan/workshop-client/data';
 import { StatePanel } from '@daoyuan/ui/state-panel';
-import { DataFailure } from '@/modules/shell/ui/DataFailure';
-import { StaleData } from '@/modules/shell/ui/StaleData';
+import { DataFailure } from '@daoyuan/workshop-client/shell/DataFailure';
+import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
 import { AdministrationReturnActions } from '../admin-page';
 
 /**

@@ -13,7 +13,7 @@ import { EmbedThemeBootstrap } from '@daoyuan/content/embed/ui/theme-bootstrap';
 
 import { createWorkshopRootMetadata } from '@/app/workshop/_lib/workshop-metadata';
 import { WorkshopLocaleProvider } from '@/app/workshop/_components/WorkshopLocaleProvider';
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 import {
   readWorkshopRuntimeEnvironment,
 } from '#workshop/provider/runtime-environment';

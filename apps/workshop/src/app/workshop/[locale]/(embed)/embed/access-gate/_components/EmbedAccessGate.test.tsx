@@ -13,8 +13,8 @@ import {
 import { EmbedAccessGate } from './EmbedAccessGate';
 import WorkshopEmbedAccessGatePage from '../[state]/page';
 
-vi.mock('@/modules/shell/ui/useWorkshopBrowserAuth', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@/modules/shell/ui/useWorkshopBrowserAuth')>(),
+vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth')>(),
   WorkshopBrowserAuthProvider: ({ children }: { children: ReactNode }) => children,
 }));
 
@@ -23,7 +23,7 @@ vi.mock('@/modules/access/ui', async (importOriginal) => ({
   AccessGateRefreshBridge: () => null,
 }));
 
-vi.mock('@/modules/shell/ui/LoginAction', () => ({
+vi.mock('@daoyuan/workshop-client/shell/LoginAction', () => ({
   LoginAction: ({ children }: { children: ReactNode }) => (
     <button type="button">{children}</button>
   ),

@@ -23,7 +23,7 @@ import {
 import { useToast } from '@daoyuan/ui/toast';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Notice } from '@daoyuan/ui/notice';
-import { CopyErrorButton } from '@/modules/shell/ui/CopyErrorButton';
+import { CopyErrorButton } from '@daoyuan/workshop-client/shell/CopyErrorButton';
 import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 
 import {

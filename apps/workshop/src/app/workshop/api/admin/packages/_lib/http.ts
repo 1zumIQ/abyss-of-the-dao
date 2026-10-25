@@ -29,7 +29,7 @@ import type {
 } from '@/app/workshop/api/_lib/browser-mutation';
 import type { WorkshopRequestIdentity } from '@/modules/identity/server/request-actor';
 import { z } from 'zod';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 import { mapAndReportWorkshopHttpFailure } from '@daoyuan/workshop-observability/server/reporter';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';

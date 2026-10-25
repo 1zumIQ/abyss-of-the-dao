@@ -10,7 +10,7 @@ import type { AuthoringDashboardInitialState } from '@/modules/authoring/domain/
 import { readAuthoringDashboard } from '@/modules/authoring/server/dashboard-query';
 import { workshopReadOnlyRequestIdentity } from '@/modules/identity/server/read-only-request-identity';
 import { readWorkshopSessionKey } from '@/modules/identity/server/request-actor';
-import { parseWorkshopBrowserJsonForRsc } from '@/platform/browser-json';
+import { parseWorkshopBrowserJsonForRsc } from '@daoyuan/workshop-client/server/browser-json';
 
 import { privateWorkshopPageLoader } from './private-page-loader';
 import { createPrivateWorkshopPageRequest } from './private-page-request';

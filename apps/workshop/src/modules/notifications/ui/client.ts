@@ -6,7 +6,7 @@ import {
   WorkshopMutationError,
   type WorkshopMutationFailureDetails,
   type WorkshopMutationFailureStage,
-} from '@/modules/shell/ui/client-http';
+} from '@daoyuan/workshop-client/shell/client-http';
 
 import {
   adminNotificationCodec,

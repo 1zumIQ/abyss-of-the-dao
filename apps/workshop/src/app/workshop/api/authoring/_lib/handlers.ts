@@ -13,7 +13,7 @@ import {
   deleteWorkshopUnpublishedPackage,
 } from '@/modules/authoring/server/package-mutations';
 import { deferWorkshopCleanupOutbox } from '@/modules/cleanup/server/publisher';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { z } from 'zod';
 
 import {

@@ -3,10 +3,7 @@ import { useRef } from 'react';
 import useSWR, { useSWRConfig } from 'swr';
 import useSWRImmutable from 'swr/immutable';
 
-import {
-  workshopDataKeys,
-  WorkshopDataError,
-} from '@/modules/client-data';
+import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import {
   type ListReviewQueueQueryV1,
   type ReviewSubmissionSectionQueryV2,
@@ -25,6 +22,7 @@ import {
   getReviewSubmissionEntry,
   getReviewSubmissionSection,
 } from './client';
+import { reviewDataKeys } from './keys';
 
 export function reviewPublicationRefreshInterval(
   status: 'pending' | 'running' | 'failed' | 'succeeded' | undefined,
@@ -53,7 +51,7 @@ export function useReviewPublicationOperations(
     Awaited<ReturnType<typeof getReviewPublicationOperations>>,
     WorkshopDataError
   >(
-    workshopDataKeys.reviewPublicationOperations(query),
+    reviewDataKeys.publicationOperations(query),
     () => getReviewPublicationOperations(query),
     listOptions,
   );
@@ -64,7 +62,7 @@ export function useReviewQueue(query: ListReviewQueueQueryV1) {
     Awaited<ReturnType<typeof getReviewQueue>>,
     WorkshopDataError
   >(
-    workshopDataKeys.reviewQueue(query),
+    reviewDataKeys.queue(query),
     () => getReviewQueue(query),
     { keepPreviousData: true },
   );
@@ -79,7 +77,7 @@ export function useReviewSubmission(submissionId: string) {
     Awaited<ReturnType<typeof getReviewSubmission>>,
     WorkshopDataError
   >(
-    workshopDataKeys.reviewSubmission(submissionId),
+    reviewDataKeys.submission(submissionId),
     async () => {
       const includeInitialSections = bootstrapped.current?.submissionId !== submissionId
         || bootstrapped.current.mutate !== mutate;
@@ -90,7 +88,7 @@ export function useReviewSubmission(submissionId: string) {
         const query = reviewSubmissionSectionQuerySchemaV2.parse(
           section.kind === 'readme' ? { kind: section.kind } : { kind: section.kind, offset: 0 },
         );
-        await mutate(workshopDataKeys.reviewSubmissionSection(submissionId, query), section, false);
+        await mutate(reviewDataKeys.submissionSection(submissionId, query), section, false);
       }
       bootstrapped.current = { submissionId, mutate };
       // The sections live in their existing cache entries. Metadata refreshes
@@ -110,7 +108,7 @@ export function useReviewSubmissionDiff(
     Awaited<ReturnType<typeof getReviewSubmissionDiff>>,
     WorkshopDataError
   >(
-    enabled ? workshopDataKeys.reviewSubmissionDiff(submissionId) : null,
+    enabled ? reviewDataKeys.submissionDiff(submissionId) : null,
     () => getReviewSubmissionDiff(submissionId),
   );
 }
@@ -125,7 +123,7 @@ export function useReviewSubmissionSection(
   >(
     section === null
       ? null
-      : workshopDataKeys.reviewSubmissionSection(submissionId, section),
+      : reviewDataKeys.submissionSection(submissionId, section),
     () => getReviewSubmissionSection(submissionId, section!),
   );
 }
@@ -140,7 +138,7 @@ export function useReviewSubmissionEntry(
   >(
     entryId === null
       ? null
-      : workshopDataKeys.reviewSubmissionEntry(submissionId, entryId),
+      : reviewDataKeys.submissionEntry(submissionId, entryId),
     () => getReviewSubmissionEntry(submissionId, entryId!),
   );
 }
@@ -154,7 +152,7 @@ export function useReviewPublication(
   >(
     releasePublicationId === null
       ? null
-      : workshopDataKeys.reviewPublication(releasePublicationId),
+      : reviewDataKeys.publication(releasePublicationId),
     () => getReviewPublication(releasePublicationId!),
     {
       refreshInterval: (publication) => (

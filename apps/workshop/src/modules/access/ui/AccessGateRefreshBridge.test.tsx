@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => mocks.router,
 }));
 
-vi.mock('@/modules/shell/ui/useWorkshopBrowserAuth', () => ({
+vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({
   useWorkshopBrowserAuth: mocks.useWorkshopBrowserAuth,
 }));
 

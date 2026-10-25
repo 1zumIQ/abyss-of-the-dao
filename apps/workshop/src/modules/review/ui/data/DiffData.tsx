@@ -14,7 +14,7 @@ import type {
 import {
   shouldWithdrawWorkshopData,
   WorkshopDataError,
-} from '@/modules/client-data';
+} from '@daoyuan/workshop-client/data';
 import {
   ReviewDiffCompact,
 } from '@/modules/review/ui/client/ReviewDiffCompact';
@@ -24,7 +24,7 @@ import {
 import {
   ReviewDataFailure,
 } from '@/modules/review/ui/client/review-data-failure';
-import { StaleData } from '@/modules/shell/ui/StaleData';
+import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
 
 import { useReviewSubmissionDiff } from './hooks';
 

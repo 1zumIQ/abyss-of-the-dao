@@ -1,11 +1,11 @@
 
 import { DEFAULT_LOCALE, parseLocale, selectMessage, translate } from '@daoyuan/i18n/core';
 import { LocalizedMessage } from '@daoyuan/i18n/react';
-import { messages } from '@/modules/shell/application-messages';
+import { messages } from '@/app/workshop/_lib/application-messages';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
-import { PageIntro } from '@/modules/shell/static-ui';
+import { PageIntro } from '@daoyuan/workshop-client/static-ui';
 
 import { CharacterCreateForm } from '@/modules/authoring/ui/create/CharacterCreateForm';
 

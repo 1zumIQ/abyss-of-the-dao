@@ -8,7 +8,7 @@ import {
   WorkshopRegistryProtocolSchemaVersion,
   workshopRegistryErrorCodeSchema,
 } from '@/modules/registry/domain';
-import { workshopBrowserJsonResponse } from '@/platform/browser-json';
+import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 
 const workshopRegistryTransportErrorCodeSchema = z.enum([

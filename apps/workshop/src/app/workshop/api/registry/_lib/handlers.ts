@@ -43,7 +43,7 @@ import {
   encodeWorkshopBrowserJson,
   workshopEncodedBrowserJsonResponse,
   type EncodedWorkshopBrowserJson,
-} from '@/platform/browser-json';
+} from '@daoyuan/workshop-client/server/browser-json';
 
 import { publicRegistryReadHeaders } from '@/modules/registry/server/public-cache-policy';
 

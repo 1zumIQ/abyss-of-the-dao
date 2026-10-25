@@ -4,9 +4,9 @@ import { useCallback, useRef } from 'react';
 import { useSWRConfig } from 'swr';
 import { v7 as uuidV7 } from 'uuid';
 
-import { workshopDataInvalidations } from '@/modules/client-data';
 
 import { draftEditorPath } from './routes';
+import { authoringDataInvalidations } from './data-keys';
 
 type CreatedDraft = Readonly<{ draftId: string }>;
 
@@ -23,7 +23,7 @@ export function useOpenCreatedDraft() {
     createDraft: () => Promise<CreatedDraft>,
   ): Promise<void> => {
     const created = await createDraft();
-    for (const key of workshopDataInvalidations.authoringPackageChanged()) {
+    for (const key of authoringDataInvalidations.packageChanged()) {
       void mutate(key);
     }
     router.push(draftEditorPath(created.draftId, 'basic'));
