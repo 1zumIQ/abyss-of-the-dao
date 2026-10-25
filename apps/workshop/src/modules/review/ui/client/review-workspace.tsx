@@ -3,8 +3,9 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@/modules/review/ui/client/messages';
 
 import { useEffect, type ReactNode, type RefObject } from 'react';
+import { PanelRightOpen } from 'lucide-react';
 
-import { ReviewWorkspaceTrigger } from '@/modules/review/ui/display/ReviewWorkspaceTrigger';
+import { Button } from '@daoyuan/ui/button';
 import {
   WorkshopOverlayBody,
   WorkshopOverlayHeader,
@@ -12,6 +13,7 @@ import {
   WorkshopSideDrawerContent,
   WorkshopSideDrawerDescription,
   WorkshopSideDrawerTitle,
+  WorkshopSideDrawerTrigger,
 } from '@/modules/shell/ui/WorkshopOverlay';
 
 export function ReviewWorkspace({
@@ -46,9 +48,19 @@ export function ReviewWorkspace({
   return (
     <WorkshopSideDrawer open={open} onOpenChange={onOpenChange} swipeDirection="right">
       {children}
-      <ReviewWorkspaceTrigger
-        label={translateCopy("reviewworkspace.reviewWorkspace")}
-        onOpen={onOpen}
+      <WorkshopSideDrawerTrigger
+        render={(
+          <Button
+            aria-label={translateCopy("reviewworkspace.reviewWorkspace")}
+            className="c-review-workspace__trigger c-review-workspace__trigger--dock"
+            onClick={onOpen}
+            size="lg"
+            type="button"
+          >
+            <PanelRightOpen aria-hidden="true" data-icon="inline-start" />
+            <span className="c-review-workspace__trigger-label">{translateCopy("reviewworkspace.reviewWorkspace")}</span>
+          </Button>
+        )}
       />
       <WorkshopSideDrawerContent
         className="c-review-workspace"
