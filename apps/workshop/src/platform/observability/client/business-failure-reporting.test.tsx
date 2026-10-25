@@ -28,20 +28,20 @@ import {
   createWorkshopRegistrySnapshotClient,
   WORKSHOP_REGISTRY_BUILD_TRUST_ENVIRONMENT_VARIABLES,
 } from '@daoyuan/registry/client';
-import { createWorkshopPrivateArtifactClient, WorkshopPrivateArtifactReadError } from '@/modules/local-preview/client/private-artifact-fetch';
-import { createWorkshopPreviewRegistryResourceBytesPort } from '@/modules/local-preview/client/session-runtime';
+import { createWorkshopPrivateArtifactClient, WorkshopPrivateArtifactReadError } from '@daoyuan/previewer/workshop/client/private-artifact-fetch';
+import { createWorkshopPreviewRegistryResourceBytesPort } from '@daoyuan/previewer/workshop/client/session-runtime';
 import {
   WorkshopPreviewSession,
   type WorkshopPreviewRegistryResourceBytesPort,
   type WorkshopPreviewWorkerLike,
-} from '@/modules/local-preview/client/session';
+} from '@daoyuan/previewer/workshop/client/session';
 import {
   createEmptyWorkshopPreviewWorkerProjection,
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerResponse,
 } from '@daoyuan/previewer/worker/protocol';
-import { WorkshopPreviewSessionBoundary, useWorkshopPreview } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
+import { WorkshopPreviewSessionBoundary, useWorkshopPreview } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
 
 const serverFailureId = 'f127cdbc-8304-48da-b42c-56a5a83b051f';
 

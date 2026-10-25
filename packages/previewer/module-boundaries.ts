@@ -3,17 +3,37 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 export default {
   packageEntries: {
     // Message catalogs in `src/ui` stay browser-safe; components are client code.
+    // The Workshop preview session, panel and Tavern client are client code;
+    // its Worker entry seam runs in the browser Worker.
     runtimeKind: (key) => (
-      key === './ui/components' || key.startsWith('./ui/components/') ? 'client' : 'browser-safe'
+      key === './ui/components' || key.startsWith('./ui/components/')
+        || (key.startsWith('./workshop/') && !key.startsWith('./workshop/worker/'))
+        ? 'client'
+        : 'browser-safe'
     ),
     toId: 'capability-directory',
+    // The Workshop preview context fixture is test support, which only unit tests may import.
+    skip: (key) => key.startsWith('./testing/'),
     // The wasm-bindgen output lives outside src; its loader and URL form one entry.
     idMap: {
       './resolver-wasm': 'previewer.resolver-wasm',
       './resolver-wasm-url': 'previewer.resolver-wasm',
     },
     grouping: 'directory',
+    areaRoots: [
+      'packages/previewer/src/workshop/client',
+      'packages/previewer/src/workshop/panel',
+      'packages/previewer/src/workshop/session',
+      'packages/previewer/src/workshop/worker',
+    ],
   },
+  testSupportEntries: [
+    {
+      id: 'previewer.test.workshop-preview-context',
+      entryFile: 'packages/previewer/testing/workshop-preview-context.ts',
+      importPath: '@daoyuan/previewer/testing/workshop-preview-context',
+    },
+  ],
   allowedEdges: {
     'previewer.domain': [
       'previewer.domain.resolver',
@@ -55,6 +75,74 @@ export default {
       'schema.versioned-envelope',
     ],
     'previewer.view-model': ['domain.dymod', 'previewer.domain'],
+    'previewer.workshop.panel': [
+      'i18n.core',
+      'i18n.react',
+      'i18n.routing',
+      'previewer.ui',
+      'previewer.ui.components',
+      'previewer.view-model',
+      'previewer.workshop.client',
+      'previewer.workshop.session',
+      'ui.badge',
+      'ui.button',
+      'ui.grid-reflow',
+      'ui.help-hint',
+      'ui.loading-icon',
+      'ui.mobile-shell',
+      'ui.section-head',
+      'ui.toast',
+      'workshop-client.navigation',
+      'workshop-client.shell',
+    ],
+    'previewer.workshop.client': [
+      'content.embed.protocol',
+      'domain.crypto',
+      'domain.dymod',
+      'domain.registry',
+      'domain.tavern',
+      'i18n.core',
+      'monitoring.error-reporting-preference',
+      'previewer.domain',
+      'previewer.worker',
+      'registry.client',
+      'registry.domain',
+      'workshop-client.browser',
+      'workshop-client.data',
+      'workshop-observability.failure',
+    ],
+    'previewer.workshop.session': [
+      'domain.crypto',
+      'domain.tavern',
+      'i18n.core',
+      'i18n.react',
+      'previewer.domain',
+      'previewer.ui',
+      'previewer.view-model',
+      'previewer.worker',
+      'previewer.workshop.client',
+      'registry.action-slots',
+      'registry.client',
+      'registry.domain',
+      'registry.ui.client',
+      'shared-auth.browser',
+      'shared-auth.contracts',
+      'ui.button',
+      'ui.diagnostics',
+      'ui.loading-icon',
+      'ui.notice',
+      'ui.popover',
+      'ui.refresh-action-button',
+      'ui.theme',
+      'ui.toast',
+      'workshop-client.shell',
+      'workshop-observability.failure',
+    ],
+    'previewer.workshop.worker': [
+      'previewer.worker',
+      'registry.client',
+      'workshop-observability.failure',
+    ],
   },
   entryFamilies: {
     'schema-entry-family': [

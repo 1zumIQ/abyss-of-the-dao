@@ -11,7 +11,7 @@ import { ToastProvider } from '@daoyuan/ui/toast';
 import {
   PreviewPanelContent,
   type PreviewPanelContentProps,
-} from '@/modules/local-preview/ui/panel/PreviewPanelContent';
+} from '@daoyuan/previewer/workshop/panel/PreviewPanelContent';
 import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
 import { ConsumerExactReleasePage } from '@daoyuan/registry/ui/client/ConsumerExactReleasePage';
 import { ConsumerRegistryActionsContext } from '@daoyuan/registry/ui/client/ConsumerRegistryActionsContext';

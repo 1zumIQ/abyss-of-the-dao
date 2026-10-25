@@ -5,8 +5,10 @@ import { defineDaoyuanVitestConfig } from '@daoyuan/config/testing/vitest-config
 // suites opt into jsdom per file.
 export default defineDaoyuanVitestConfig({
   plugins: [react()],
+  ssr: { noExternal: ['nuqs'] },
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    setupFiles: ['./vitest.setup.ts'],
   },
 }, { heavy: true });

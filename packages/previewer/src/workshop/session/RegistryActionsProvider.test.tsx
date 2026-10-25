@@ -1,0 +1,420 @@
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+
+/** @vitest-environment jsdom */
+
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { ToastProvider } from '@daoyuan/ui/toast';
+import { NuqsTestingAdapter } from 'nuqs/adapters/testing';
+import type { ComponentProps, ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { flushPendingUpdates } from '@daoyuan/config/testing/flush-pending-updates';
+
+import {
+  consumerDirectoryPageCodec,
+  consumerExactReleasePageCodec,
+  type ConsumerDirectoryPageV1,
+} from '@daoyuan/registry/domain';
+import type {
+  ConsumerReleaseContentV1,
+} from '@daoyuan/registry/domain/release-document-presentation';
+import {
+  RegistryActionsProvider,
+} from './RegistryActionsProvider';
+import type { WorkshopPreviewPackageSelection } from './WorkshopPreviewSession';
+
+import {
+  ConsumerDirectoryPage as DirectoryPage,
+} from '@daoyuan/registry/ui/client/directory/ConsumerDirectoryPage';
+import { ConsumerExactReleasePage as ExactReleasePage } from '@daoyuan/registry/ui/client/ConsumerExactReleasePage';
+
+/** Renders a Registry page bound to the preview's actions, as the consumer layout does. */
+function withPreviewActions<Props extends object>(Page: (props: Props) => ReactNode) {
+  return function PreviewBoundPage(props: Props) {
+    return <RegistryActionsProvider><Page {...props} /></RegistryActionsProvider>;
+  };
+}
+
+const ConsumerDirectoryPage = withPreviewActions(DirectoryPage);
+const ConsumerExactReleasePage = withPreviewActions(ExactReleasePage);
+
+const mockedPreview = vi.hoisted(() => ({
+  packages: [] as { packageId: string; actual: boolean; proposed: boolean }[],
+  query: vi.fn(),
+  setPackageIntent: vi.fn(),
+  value: {} as Record<string, unknown>,
+}));
+const mockedRegistry = vi.hoisted(() => ({
+  query: vi.fn(),
+  releaseContent: {
+    open: vi.fn(),
+    query: vi.fn(),
+  },
+  retry: vi.fn(),
+  value: {} as Record<string, unknown>,
+}));
+const mockedNavigation = vi.hoisted(() => ({
+  pathname: '/workshop',
+  searchParams: new URLSearchParams(),
+  router: {
+    replace: () => undefined,
+    push: () => undefined,
+  },
+}));
+
+vi.mock('./WorkshopPreviewSession', () => ({
+  useWorkshopPreview: () => ({ state: { projection: { packages: mockedPreview.packages } } }),
+  useWorkshopPreviewPackage: (packageId: string) => ({
+    command: {
+      execute: (intent: unknown) => (
+        (mockedPreview.value as {
+          actions: { setPackageIntent(id: string, value: unknown): unknown };
+        }).actions.setPackageIntent(packageId, intent)
+      ),
+      retry: () => Promise.resolve(false),
+      state: {
+        lastIntent: null,
+        status: 'idle',
+        successToken: 0,
+      },
+    },
+    selection: (mockedPreview.value as {
+      selection: WorkshopPreviewPackageSelection;
+    }).selection,
+  }),
+}));
+
+vi.mock(
+  '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext',
+  () => ({
+    useWorkshopConsumerRegistry: () => mockedRegistry.value,
+  }),
+);
+
+// Download counts load through the public data plane; preview cases leave them pending.
+vi.mock('@daoyuan/workshop-client/data', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/workshop-client/data')>(),
+  requestWorkshopData: () => new Promise(() => undefined),
+}));
+
+vi.mock('next/navigation', () => ({
+  usePathname: () => mockedNavigation.pathname,
+  useSearchParams: () => mockedNavigation.searchParams,
+  useRouter: () => mockedNavigation.router,
+}));
+
+vi.mock('next/form', () => ({
+  default: ({ children, ...props }: ComponentProps<'form'>) => (
+    <form {...props}>{children}</form>
+  ),
+}));
+
+vi.mock('next/link', () => ({
+  default: ({ children, href, prefetch: _prefetch, ...props }: Readonly<{
+    children: ReactNode;
+    href: string;
+    prefetch?: boolean;
+  }>) => <a {...props} href={href}>{children}</a>,
+}));
+
+vi.mock('@daoyuan/ui/badge', () => ({
+  Badge: ({ children }: Readonly<{ children: ReactNode }>) => <span>{children}</span>,
+}));
+
+function directoryPage(
+  packageId: string,
+  displayName: string,
+  version: string,
+): ConsumerDirectoryPageV1 {
+  return {
+    items: [{
+      packageId,
+      type: 'dlc',
+      publisher: null,
+      thumbnail: null,
+      latestRelease: {
+        version,
+        displayName,
+        summary: `${displayName} summary`,
+        tags: ['story'],
+        publishedAt: '2026-07-20T00:00:00.000Z',
+      },
+      recentAvailableVersions: [version],
+    }],
+    nextCursor: null,
+  };
+}
+
+function previewSelection(
+  overrides: Partial<WorkshopPreviewPackageSelection> = {},
+): WorkshopPreviewPackageSelection {
+  return Object.freeze({
+    actualVersion: null,
+    proposedVersion: null,
+    actual: false,
+    proposed: false,
+    hardPinned: false,
+    intent: null,
+    unsupportedCard: false,
+    ...overrides,
+  });
+}
+
+function renderPage(element: ReactNode) {
+  return render(<NuqsTestingAdapter>{element}</NuqsTestingAdapter>, { wrapper: ToastProvider });
+}
+
+const detailPackageId = 'dlc:daoyuan.recovery';
+const releaseSummary = {
+  version: '2.0.0',
+  displayName: 'Recovered Release',
+  summary: 'Recovered release summary',
+  tags: ['story', 'visual'] as ['story', 'visual'],
+  publishedAt: '2026-07-20T00:00:00.000Z',
+} as const;
+const exactRelease = {
+  ...releaseSummary,
+  packageId: detailPackageId,
+  type: 'dlc' as const,
+  publisher: null,
+  availability: 'available' as const,
+  contentCounts: {
+    openingPresets: 0,
+    worldbook: 1,
+    character: 0,
+    regex: 0,
+    styles: 0,
+    assets: 0,
+  },
+  relationCounts: { dependencies: 1, conflicts: 0 },
+  relations: {
+    dependencies: [{ targetId: 'daoyuan.core', range: '>=5.2.0 <6.0.0' }],
+    conflicts: [],
+    totalCount: 1,
+    truncated: false,
+  },
+  artifact: {
+    sha256: 'a'.repeat(64),
+    byteLength: 2_048,
+    mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
+  },
+};
+const releaseHistory = {
+  packageId: detailPackageId,
+  type: 'dlc' as const,
+  releases: [{ ...releaseSummary, availability: 'available' as const }],
+};
+const yankedExactProjection = consumerExactReleasePageCodec.encode({
+  package: {
+    packageId: detailPackageId,
+    type: 'dlc',
+    publisher: null,
+    latestRelease: null,
+  },
+  release: {
+    ...exactRelease,
+    availability: 'yanked',
+  },
+  history: {
+    ...releaseHistory,
+    releases: [{ ...releaseSummary, availability: 'yanked' }],
+  },
+});
+
+// Release detail content reads the overview after mounting. Empty README and
+// zero content counts render no sections that would interfere with page assertions.
+const emptyReleaseContent: ConsumerReleaseContentV1 = {
+  packageId: detailPackageId,
+  version: '2.0.0',
+  availability: 'available',
+  readme: {
+    preview: null,
+    totalByteLength: 0,
+    truncated: false,
+    allowedImageUrls: [],
+  },
+  entries: { items: [], totalCount: 0, truncated: false },
+  assets: { items: [], totalCount: 0, truncated: false },
+  styles: { items: [], totalCount: 0, truncated: false },
+  relations: { dependencies: [], conflicts: [], totalCount: 0, truncated: false },
+};
+
+describe('consumer Registry pages bound to preview actions', () => {
+  afterEach(() => flushPendingUpdates());
+  beforeEach(() => {
+    mockedNavigation.pathname = '/workshop';
+    mockedRegistry.query.mockReset();
+    mockedPreview.setPackageIntent.mockReset();
+    mockedPreview.setPackageIntent.mockResolvedValue(true);
+    mockedRegistry.retry.mockReset();
+    mockedRegistry.retry.mockResolvedValue(true);
+    mockedRegistry.releaseContent.open.mockReset();
+    mockedRegistry.releaseContent.open.mockResolvedValue(emptyReleaseContent);
+    mockedRegistry.releaseContent.query.mockReset();
+    mockedRegistry.value = {
+      consumerRegistry: { query: mockedRegistry.query },
+      failureReason: null,
+      readOnly: false,
+      releaseContent: mockedRegistry.releaseContent,
+      retry: mockedRegistry.retry,
+      status: 'ready',
+    };
+    mockedPreview.value = {
+      actions: { setPackageIntent: mockedPreview.setPackageIntent },
+      selection: previewSelection(),
+    };
+    mockedPreview.packages = [];
+  });
+
+  it('filters actual installations while excluding pending installs and keeping favorites unavailable', async () => {
+    const installed = directoryPage('dlc:daoyuan.installed', 'Installed item', '1.0.0');
+    const pending = directoryPage('dlc:daoyuan.pending', 'Pending item', '1.0.0');
+    mockedPreview.packages = [
+      { packageId: installed.items[0]!.packageId, actual: true, proposed: false },
+      { packageId: pending.items[0]!.packageId, actual: false, proposed: true },
+    ];
+    mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
+    renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode({
+      items: [...installed.items, ...pending.items], nextCursor: null,
+    })} />);
+
+    const scope = screen.getByRole('radiogroup', { name: "Directory scope" });
+    expect(within(scope).getByRole('radio', { name: "Favorited" })).toBeDisabled();
+    fireEvent.click(within(scope).getByRole('radio', { name: "Installed" }));
+    expect(screen.getByRole('heading', { name: 'Installed item' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Pending item' })).not.toBeInTheDocument();
+    fireEvent.click(within(scope).getByRole('radio', { name: "All works" }));
+    expect(screen.getByRole('heading', { name: 'Pending item' })).toBeInTheDocument();
+    await flushPendingUpdates();
+  });
+
+  it('keeps candidate actions disabled for an unsupported imported card', async () => {
+    const serverPage = directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0');
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      selection: previewSelection({ unsupportedCard: true }),
+    };
+    mockedRegistry.query.mockResolvedValue({
+      kind: 'directory',
+      projection: consumerDirectoryPageCodec.encode(serverPage),
+    });
+    renderPage(
+      <ConsumerDirectoryPage
+        initialProjection={consumerDirectoryPageCodec.encode(serverPage)}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('status', { name: /This character card version does not support installing extensions/ }))
+        .toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: "Install" })).toBeDisabled();
+  });
+
+  it('keeps removal available for an unsupported card with an installed yanked release', async () => {
+    mockedPreview.value = {
+      ...mockedPreview.value,
+      selection: previewSelection({
+        actualVersion: '2.0.0',
+        proposedVersion: '2.0.0',
+        actual: true,
+        proposed: true,
+        unsupportedCard: true,
+      }),
+    };
+    mockedRegistry.query.mockResolvedValue({
+      kind: 'exact-release',
+      projection: yankedExactProjection,
+    });
+    renderPage(
+      <ConsumerExactReleasePage
+        initialProjection={yankedExactProjection}
+        packageId={detailPackageId}
+        version="2.0.0"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/This character card version does not support installing extensions/))
+        .toBeInTheDocument();
+    });
+    const remove = screen.getByRole('button', { name: "Uninstall" });
+    expect(remove).toBeEnabled();
+    expect(screen.queryByRole('button', { name: /Install|Switch|Pin/ }))
+      .not.toBeInTheDocument();
+
+    fireEvent.click(remove);
+    await waitFor(() => {
+      expect(mockedPreview.setPackageIntent).toHaveBeenCalledWith(
+        detailPackageId,
+        { operation: 'remove' },
+      );
+    });
+  });
+
+
+  it('atomically replaces the complete SSR A page with Registry B', async () => {
+    const serverPage = directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0');
+    const registryPage = directoryPage('dlc:daoyuan.beta', 'Beta', '2.0.0');
+    let resolveQuery!: (value: unknown) => void;
+    mockedRegistry.query.mockReturnValue(new Promise((resolve) => {
+      resolveQuery = resolve;
+    }));
+    renderPage(
+      <ConsumerDirectoryPage
+        initialProjection={consumerDirectoryPageCodec.encode(serverPage)}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: /^Alpha/ })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /^Beta/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Publication guarantees")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ed25519 signatures")).not.toBeInTheDocument();
+
+    await act(async () => {
+      resolveQuery({
+        kind: 'directory',
+        projection: consumerDirectoryPageCodec.encode(registryPage),
+      });
+    });
+
+    expect(screen.getByRole('heading', { name: /^Beta/ })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /^Alpha/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'v2.0.0' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'v1.0.0' })).not.toBeInTheDocument();
+  });
+
+  it('retains the complete SSR projection read-only when Registry takeover fails', async () => {
+    const alpha = directoryPage('dlc:daoyuan.alpha', 'Alpha', '1.0.0');
+    const beta = directoryPage('dlc:daoyuan.beta', 'Beta', '2.0.0');
+    const serverPage = {
+      items: [...alpha.items, ...beta.items],
+      nextCursor: null,
+    };
+    mockedRegistry.query.mockRejectedValue(new Error('registry unavailable'));
+    renderPage(
+      <ConsumerDirectoryPage
+        initialProjection={consumerDirectoryPageCodec.encode(serverPage)}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: "Retry public directory", hidden: true }))
+        .toBeEnabled();
+    });
+    expect(screen.getByRole('heading', { name: /^Alpha/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /^Beta/ })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: "Install" }))
+      .toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: "Install" })[0])
+      .toBeDisabled();
+    expect(screen.getAllByRole('button', { name: "Retry public directory", hidden: true }))
+      .toHaveLength(1);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: "Retry public directory", hidden: true }));
+      await Promise.resolve();
+    });
+    expect(mockedRegistry.retry).toHaveBeenCalledTimes(1);
+  });
+});
