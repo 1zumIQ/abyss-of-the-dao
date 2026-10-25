@@ -19,7 +19,7 @@ import { SectionHead } from '@daoyuan/ui/section-head';
 
 import { getOpeningPresets, saveOpeningPresets, type OpeningPresetsValue } from '../../api/opening-presets';
 import { ConfirmDialog } from '@/modules/shell/ui/ConfirmDialog';
-import { moveByOffset } from '../../components/sortable-list';
+import { moveByOffset } from '@daoyuan/editor/ui/components/sortable-list';
 import { presentDraftSaveMessage } from '../../failures';
 import { useAutosave, useDraftSection } from '../../state';
 import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';

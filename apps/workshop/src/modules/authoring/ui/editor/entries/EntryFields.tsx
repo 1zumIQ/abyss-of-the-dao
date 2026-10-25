@@ -46,8 +46,8 @@ import {
 import {
   TextCodeEditor,
   type TextCodeEditorHandle,
-} from '@/modules/shell/ui/text-code-editor/TextCodeEditor';
-import { MarkdownCodeEditor } from '@/modules/shell/ui/text-code-editor/MarkdownCodeEditor';
+} from '@daoyuan/editor/ui/components/text-code-editor';
+import { MarkdownCodeEditor } from '@daoyuan/editor/ui/components/text-code-editor/markdown';
 import {
   MarkdownViewTabs,
   type MarkdownView,
@@ -57,7 +57,7 @@ import {
   worldbookAdvancedControlId,
   type WorldbookAdvancedFieldKey,
 } from './advanced-field-metadata';
-import { KeywordChips } from './KeywordChips';
+import { KeywordChips } from '@daoyuan/editor/ui/components/keyword-chips';
 
 
 type WorldbookDraft = Extract<

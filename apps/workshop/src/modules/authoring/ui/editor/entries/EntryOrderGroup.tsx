@@ -12,9 +12,9 @@ import { useCallback, useMemo } from 'react';
 import type { WorkshopAuthoringEntryListV1 } from '@/modules/authoring/domain';
 import type { DraftEntryV1 } from '@daoyuan/domain/mod-content';
 
-import { AccessibleSortableItem, AccessibleSortableList } from '../../components/sortable-list';
+import { AccessibleSortableItem, AccessibleSortableList } from '@daoyuan/editor/ui/components/sortable-list';
 import { useDraftSectionSnapshot } from '../../state';
-import { localEntryIssues } from '../local-validation';
+import { localEntryIssues } from '@daoyuan/editor/ui/local-validation';
 
 export type EntryListItem = WorkshopAuthoringEntryListV1['entries'][number];
 export function getEntryTypeCopy(locale: Locale = DEFAULT_LOCALE): Readonly<Record<DraftEntryV1['type'], string>> {

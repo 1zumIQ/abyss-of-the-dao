@@ -929,9 +929,6 @@ const workshopEntries = deriveAppEntries([
     additionalEntryFiles: [
       'apps/workshop/src/modules/shell/ui/LandingPageIntro.tsx',
       'apps/workshop/src/modules/shell/ui/TavernSessionControls.tsx',
-      'apps/workshop/src/modules/shell/ui/text-code-editor/TextCodeEditor.tsx',
-      'apps/workshop/src/modules/shell/ui/text-code-editor/MarkdownCodeEditor.tsx',
-      'apps/workshop/src/modules/shell/ui/text-code-editor/CssCodeEditor.tsx',
       'apps/workshop/src/modules/shell/ui/MarkdownViewTabs.tsx',
       'apps/workshop/src/modules/shell/ui/FailureDetails.tsx',
       'apps/workshop/src/modules/shell/ui/CopyErrorButton.tsx',
@@ -2921,6 +2918,23 @@ const notificationAllowedEdges: AllowedEntryEdge[] = [
 
 // Capability packages and their consumers; see docs/architecture/capability-package-boundaries.md.
 const capabilityPackageAllowedEdges: AllowedEntryEdge[] = [
+  { from: 'editor.ui', to: 'domain.mod-content' },
+  { from: 'editor.ui', to: 'i18n.core' },
+  { from: 'editor.ui', to: 'rule-engine.engine' },
+  { from: 'editor.ui', to: 'rules.entry' },
+  { from: 'editor.ui', to: 'rules.findings' },
+  { from: 'editor.ui.components.keyword-chips', to: 'domain.mod-content' },
+  { from: 'editor.ui.components.keyword-chips', to: 'editor.ui' },
+  { from: 'editor.ui.components.keyword-chips', to: 'i18n.react' },
+  { from: 'editor.ui.components.sortable-list', to: 'editor.ui' },
+  { from: 'editor.ui.components.sortable-list', to: 'i18n.react' },
+  { from: 'editor.ui.components.text-code-editor', to: 'i18n.core' },
+  { from: 'editor.ui.components.text-code-editor', to: 'i18n.react' },
+  { from: 'workshop.authoring.ui', to: 'editor.ui' },
+  { from: 'workshop.authoring.ui', to: 'editor.ui.components.keyword-chips' },
+  { from: 'workshop.authoring.ui', to: 'editor.ui.components.sortable-list' },
+  { from: 'workshop.authoring.ui', to: 'editor.ui.components.text-code-editor' },
+  { from: 'workshop.notifications.ui', to: 'editor.ui.components.text-code-editor' },
   { from: 'editor.domain', to: 'domain.assets' },
   { from: 'editor.domain', to: 'domain.dymod' },
   { from: 'editor.domain', to: 'domain.mod-content' },
@@ -3374,7 +3388,6 @@ export const moduleBoundaryConfig: ModuleBoundaryConfig = {
   allowedEntryFamilies,
   allowedEntryEdges: [
     ...capabilityPackageAllowedEdges,
-    { from: 'workshop.authoring.ui', to: 'rule-engine.engine' },
     { from: 'workshop.validation.server', to: 'rule-engine.engine' },
     ...legacyAllowedEntryEdges,
     ...monitoringAllowedEdges,

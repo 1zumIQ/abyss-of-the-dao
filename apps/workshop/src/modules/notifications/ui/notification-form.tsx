@@ -5,7 +5,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
-import { MarkdownCodeEditor } from '@/modules/shell/ui/text-code-editor/MarkdownCodeEditor';
+import { MarkdownCodeEditor } from '@daoyuan/editor/ui/components/text-code-editor/markdown';
 import { MarkdownViewTabs, type MarkdownView } from '@/modules/shell/ui/MarkdownViewTabs';
 import { NotificationPreview } from './notification-preview';
 import './notification-form.css';
