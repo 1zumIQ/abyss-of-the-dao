@@ -159,12 +159,20 @@ vi.mock('@xyflow/react', () => {
 import { HEADER_STAT_ICONS, LocalPreviewGraph } from './LocalPreviewGraph';
 
 beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  });
   mocks.nodesInitialized = true;
   mocks.viewportInitialized = true;
   mocks.viewportMeasured = true;
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 function node(
   nodeId: string,
@@ -514,12 +522,14 @@ describe('LocalPreviewGraph', () => {
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
-    fireEvent.click(within(canvas).getByRole('button', {
+    const help = within(canvas).getByRole('button', {
       name: "View help for Dependency legend",
-    }));
+    });
+    act(() => {
+      help.focus();
+    });
 
-    expect(await screen.findByRole('dialog', { name: 'Help for Dependency legend' }))
-      .toBeVisible();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/related content/);
   });
 
   it('waits for nodes and a measured viewport, then refits only for structure changes', async () => {

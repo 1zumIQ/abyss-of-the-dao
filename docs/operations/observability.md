@@ -136,10 +136,43 @@ as errors using the service's existing retry decision. Normal cache fallback,
 expected unavailability, user cancellation and successful work do not gain new
 error events merely to collect workload information.
 
-The local Preview and nested resolver Worker channels preserve `Error` objects
-through structured clone, so the browser can report the original Worker stack
-and cause. They do not publish those exceptions through the Tavern wire protocol
-or persist them in exported configurations.
+The local Preview and nested resolver Worker channels do not rely on cloning
+`Error` objects. Browser structured clone keeps an Error's message and stack but
+replaces its class name with `Error`; WebKit also drops its `cause`, and Chromium
+refuses the whole message when any cause cannot be cloned (verified in
+Chromium and WebKit). A failure reply therefore carries its `exception` as
+bounded text (`worker/worker-exception.ts`): the name, message and stack of the
+error and of up to five causes, each truncated at 16 KiB with its original
+length stated, plus `omittedCauseCount`. Forwarding a restored exception keeps
+the earlier omission count and adds any newly omitted causes, up to the existing
+counting limit. Known Worker error source locations travel in the exception's
+stack instead of the owner's error-handler frames. A non-Error object
+cause keeps only the fact that it was an object, never its content. The receiving
+realm rebuilds the chain as `Error` objects, so LinkedErrors and the Console show
+the Worker's own names, messages and stacks. Own properties are not carried:
+other facts a reader needs travel as explicit reply fields. These exceptions never enter the Tavern wire
+protocol or exported configurations.
+
+A Worker script error reaches its owner as an `ErrorEvent` whose `error`
+is null in both engines: only its message and source location cross. This includes
+syntax errors during parsing, errors during evaluation and later runtime errors;
+an `ErrorEvent` does not prove the script ran. The session and the resolver parent
+read it as `worker-runtime`, with a `WorkshopWorkerUncaughtError` cause holding the
+message, file, line and column. A plain `error` Event remains `worker-load`, with
+no detailed script error available. A dedicated Worker hears only its owner, so a
+message it cannot decode is part of a request the owner is waiting for. The
+resolver answers such a request, when its ID is readable, with a
+`worker-communication` failure whose cause holds the decoder issues. Otherwise it raises the failure with
+`reportError`. The preview Worker does the same for a message that matches none of
+its three protocols, and both Workers do so for a reply they cannot send. The owner's
+`error` listener then ends the session explicitly instead of leaving the request
+pending. Decoder failures on the receiving side keep their Zod issues as the
+protocol error's cause. A solver that rejects input the adapter's own schema
+accepted (`invalid-input`, `unsupported-schema`) still leaves the check
+`incomplete` with `RESOLUTION_RESULT_INVALID`. The Worker records a
+`LocalPreviewSolverRejectionError` naming the reason in its Console
+(`local-preview.resolver input rejected`). No remote event is sent, because no
+action failed.
 
 Signed URLs carry credentials in their query string. Before delivery, the
 Workshop and Wiki server/browser and Tavern `beforeSend` hooks replace the query of every `http(s)`
@@ -304,11 +337,17 @@ which environment values were not read; an empty list or `null` must not be trea
 as proof that the host has no extensions or runtime. Both events keep the same
 `workshop.action_id` and their own exception stacks.
 
-Selected-detail Worker replies preserve the originating Error through structured
-clone. Tavern apply-planning replies use current-only v2 within the same build/session;
-the Error stays in the private Worker reply and is never sent in a Tavern apply
-plan. The browser maps it to the displayed failure through `cause`. Structured
-clone keeps only an Error's name, message, stack and cause, so a plan-invalid
+Selected-detail and Tavern apply-planning Worker replies carry the originating
+exception as that bounded text, within the same build/session; it stays in the
+private Worker reply and is never sent in a Tavern apply plan. The browser maps
+it to the displayed failure through `cause`. An unexpected failure is recorded
+once in the Worker's Console (`local-preview.worker detail projection` or
+`tavern.worker apply planning`), and its reply carries that record's
+`failureId`. The page reuses it for its own Console record and the Sentry
+`workshop.failure_id` tag, and an apply action's copied report states it, so the
+two runtimes' records share one ID. The selected-detail failure panel offers no
+copied report. An expected plan rejection is recorded only by the page. Structured
+clone keeps none of an Error's own fields, so a plan-invalid
 reply also carries the rejected package/entry `subject` and bounded `evidence` as
 explicit fields. `WorkshopTavernApplyPlanError` holds them as its own properties,
 so the event's error context, the action notice and the copied report show the

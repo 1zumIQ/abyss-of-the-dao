@@ -15,9 +15,10 @@ import {
   type WorkshopTavernApplySourceInputV1,
 } from './tavern-apply-plan';
 import { workshopTavernUnavailableInputEvidence } from './tavern-apply-evidence';
+import { projectWorkshopWorkerException } from './worker-exception';
 import type {
   WorkshopTavernApplyWorkerRequestV1,
-  WorkshopTavernApplyWorkerResponseV2,
+  WorkshopTavernApplyWorkerResponseV3,
 } from './tavern-apply-protocol';
 
 type PlanInput = Parameters<typeof createWorkshopTavernApplyPlanDraft>[0];
@@ -42,7 +43,7 @@ type WorkshopTavernApplyRequestState = Readonly<{
 }>;
 
 type WorkshopTavernApplyRequestOutcome = Readonly<{
-  response: WorkshopTavernApplyWorkerResponseV2;
+  response: WorkshopTavernApplyWorkerResponseV3;
   transfer: readonly Transferable[];
 }>;
 
@@ -88,7 +89,7 @@ export function respondToTavernApplyRequest(
     if (capability === null) return reject('not-valid');
     const recognition = state.recognition;
     if (recognition === null) return reject('not-ready');
-    let response: WorkshopTavernApplyWorkerResponseV2;
+    let response: WorkshopTavernApplyWorkerResponseV3;
     if (capability.mode === 'package-removal') {
       response = createWorkshopTavernApplyPlanDraft({
         mode: 'remove-packages',
@@ -128,14 +129,16 @@ export function respondToTavernApplyRequest(
         .filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer),
     });
   } catch (error) {
-    if (!(error instanceof WorkshopTavernApplyPlanFailure)) {
-      reportCaughtWorkshopBrowserFailure(error, {
-        subsystem: 'tavern',
-        operation: 'worker apply planning',
-      });
-    }
+    // An expected rejection is reported once, by the page; an unexpected
+    // failure is also recorded here, and the page reuses this record's ID.
+    const failureId = error instanceof WorkshopTavernApplyPlanFailure
+      ? null
+      : reportCaughtWorkshopBrowserFailure(error, {
+          subsystem: 'tavern',
+          operation: 'worker apply planning',
+        });
     return Object.freeze({
-      response: workshopTavernApplyPlanErrorResponse(request, error),
+      response: workshopTavernApplyPlanErrorResponse(request, error, failureId),
       transfer: [],
     });
   }
@@ -143,13 +146,14 @@ export function respondToTavernApplyRequest(
 
 /**
  * The plan-invalid reply for one rejected request. The rejected subject and
- * evidence are explicit fields: structured clone keeps only the exception's
- * name, message, stack and cause.
+ * evidence are explicit fields: structured clone keeps neither an Error's own
+ * fields nor its class name, and WebKit also drops its cause.
  */
 export function workshopTavernApplyPlanErrorResponse(
   request: WorkshopTavernApplyWorkerRequestV1,
   error: unknown,
-): Extract<WorkshopTavernApplyWorkerResponseV2, { type: 'error' }> {
+  failureId: string | null = null,
+): Extract<WorkshopTavernApplyWorkerResponseV3, { type: 'error' }> {
   const rejection = workshopTavernApplyPlanRejectionV1(error);
   const evidence = workshopTavernApplyPlanFailureEvidenceSchemaV1.safeParse(
     rejection.evidence,
@@ -160,7 +164,8 @@ export function workshopTavernApplyPlanErrorResponse(
     requestId: request.requestId,
     sessionRevision: request.sessionRevision,
     code: 'plan-invalid',
-    ...(error instanceof Error ? { exception: error } : {}),
+    ...(failureId ? { failureId } : {}),
+    ...(error instanceof Error ? { exception: projectWorkshopWorkerException(error) } : {}),
     reason: rejection.reason,
     ...(rejection.packageId === null
       ? {}
