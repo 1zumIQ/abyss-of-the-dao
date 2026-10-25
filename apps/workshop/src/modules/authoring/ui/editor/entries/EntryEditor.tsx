@@ -10,7 +10,7 @@ import { Button } from '@daoyuan/ui/button';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { BookOpen } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 
 import type {
   EditorTextPosition,
@@ -45,7 +45,7 @@ export interface EntryEditorProps {
   editable: boolean;
   focusPointer: string | null;
   initial: WorkshopAuthoringEntryReadModelV1;
-  onCloseAllRecursion?: () => void;
+  onCloseAllRecursion?: () => void | Promise<void>;
   onDeleted?: (entryId: string) => void;
   onEntryCollectionMutationPendingChange?: (pending: boolean) => void;
   onUploadImage: (
@@ -56,7 +56,7 @@ export interface EntryEditorProps {
   variant?: WorkshopAuthoringMode;
 }
 
-export function EntryEditor({
+export const EntryEditor = memo(function EntryEditor({
   assets,
   closeAllRecursionPending = false,
   editable,
@@ -121,7 +121,8 @@ export function EntryEditor({
     pointer: 'pointer' in issue.locator ? issue.locator.pointer ?? '' : '',
     severity: issue.severity,
   }));
-  const localIssues = localEntryIssues(entry, locale)
+  const rawLocalIssues = useMemo(() => localEntryIssues(entry, locale), [entry, locale]);
+  const localIssues = rawLocalIssues
     .map((issue) => ({
       ...issue,
       fieldId: entryFieldIdForPointer(entry, idPrefix, issue.pointer),
@@ -287,7 +288,7 @@ export function EntryEditor({
               type="button"
               size="sm"
               disabled={!editable || closeAllRecursionPending}
-              onClick={onCloseAllRecursion}
+              onClick={() => void onCloseAllRecursion()}
             >
               {closeAllRecursionPending ? translateCopy("entryeditor.closing") : translateCopy("entryeditor.disableRecursionForAllEntries")}
             </Button>
@@ -354,7 +355,9 @@ export function EntryEditor({
               maxLength={WORKSHOP_IMAGE_NAME_MAX_LENGTH}
               disabled={!editable}
               onBlur={() => {
-                if (editable) controller.update(withDefaultCharacterNameKey(entry));
+                if (!editable) return;
+                const next = withDefaultCharacterNameKey(entry);
+                if (next !== entry) controller.update(next);
               }}
               onChange={(event) => controller.update({ ...entry, content: { ...entry.content, displayName: event.currentTarget.value } })}
             />
@@ -416,5 +419,5 @@ export function EntryEditor({
       /> : null}
     </article>
   );
-}
+});
 

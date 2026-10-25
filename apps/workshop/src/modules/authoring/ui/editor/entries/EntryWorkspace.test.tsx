@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { WebMcpRegisterToolOptions, WebMcpTool } from '@daoyuan/webmcp/registration';
 
 import {
   createBlankAuthoringDraft,
@@ -11,6 +12,7 @@ import {
   type WorkshopAuthoringEntryListV1,
   type WorkshopAuthoringEntryReadModelV1,
   type WorkshopAuthoringEditorRelationsV1,
+  type WorkshopAuthoringEditorReadModelV1,
 } from '@/modules/authoring/domain';
 
 import {
@@ -57,8 +59,12 @@ const api = vi.hoisted(() => ({
 }));
 
 vi.mock('../../api/entries', () => api);
-vi.mock('../../api/relations', () => ({ getRelationsSection: api.getRelationsSection }));
-vi.mock('../../api/assets', () => ({
+vi.mock('../../api/relations', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../api/relations')>(),
+  getRelationsSection: api.getRelationsSection,
+}));
+vi.mock('../../api/assets', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../api/assets')>(),
   getAssets: api.getAssets,
 }));
 vi.mock('../../api/asset-preview', () => ({
@@ -224,6 +230,7 @@ function CoordinatorProbe() {
 
 function renderWorkspace(options: Readonly<{
   editable?: boolean;
+  editor?: WorkshopAuthoringEditorReadModelV1;
   initialEntry?: WorkshopAuthoringEntryReadModelV1 | null;
   initialList?: WorkshopAuthoringEntryListV1;
   onNavigate?: (event: React.MouseEvent<HTMLAnchorElement>) => void;
@@ -231,7 +238,7 @@ function renderWorkspace(options: Readonly<{
   const initialList = options.initialList ?? entryList();
   return render(
     <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
-      <DraftEditorProvider draftId={draftId} revision={initialList.revision}>
+      <DraftEditorProvider draftId={draftId} revision={initialList.revision} editor={options.editor}>
         <EntryWorkspace
           assets={{ draftId, revision: initialList.revision, assets: [] }}
           editable={options.editable ?? true}
@@ -280,6 +287,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  Reflect.deleteProperty(document, 'modelContext');
 });
 
 describe('EntryWorkspace bulk deletion', () => {
@@ -519,6 +527,42 @@ describe('EntryWorkspace ordering coordination', () => {
     await user.tab();
 
     expect(within(editor).getByRole('status')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Worldbook name', () => entryReadModel(entryA, 'A', 1)],
+    ['Character name', () => characterEntryReadModel(entryB, 'B', 1)],
+  ] as const)('leaves an unchanged %s saved after blur', async (label, fixture) => {
+    vi.useFakeTimers();
+    renderWorkspace({ initialEntry: fixture() });
+
+    const name = screen.getByRole('textbox', { name: label });
+    fireEvent.focus(name);
+    fireEvent.blur(name);
+
+    expect(screen.queryByRole('button', { name: 'Save changes now' })).not.toBeInTheDocument();
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(api.updateEntry).not.toHaveBeenCalled();
+  });
+
+  it('keeps unsaved selected content while searching and filtering the entry browser', async () => {
+    const user = userEvent.setup();
+    renderWorkspace({ initialEntry: entryReadModel(entryA, 'A', 1) });
+    const name = screen.getByRole('textbox', { name: 'Worldbook name' });
+    await user.type(name, ' edited');
+
+    const search = screen.getByRole('textbox', { name: 'Search entries' });
+    await user.type(search, 'Regex A');
+    expect(search).toHaveFocus();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Filter entry types' }), 'regex');
+    expect(name).toHaveValue('A edited');
+    expect(screen.getByRole('article', { name: 'A edited' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Save changes now' }));
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
+      entryId: entryA,
+      entry: expect.objectContaining({ content: expect.objectContaining({ displayName: 'A edited' }) }),
+    })));
   });
 
   it('updates the selected row issue indicator when the current entry changes', async () => {
@@ -1217,6 +1261,52 @@ describe('EntryWorkspace ordering coordination', () => {
     await waitFor(() => expect(api.getEntryList).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.queryByText("Delete entry?")).not.toBeInTheDocument());
     // A was moved between B and C before deletion, so focus advances to C.
+    await waitFor(() => expect(entrySelectionButton('C')).toHaveFocus());
+  });
+
+  it('uses the current filtered list for focus after WebMCP removes the selected entry', async () => {
+    const tools = new Map<string, WebMcpTool>();
+    Object.defineProperty(document, 'modelContext', {
+      configurable: true,
+      value: {
+        async registerTool(tool: WebMcpTool, { signal }: WebMcpRegisterToolOptions) {
+          tools.set(tool.name, tool);
+          signal.addEventListener('abort', () => {
+            if (tools.get(tool.name) === tool) tools.delete(tool.name);
+          }, { once: true });
+        },
+      },
+    });
+    api.deleteEntry.mockResolvedValue({ revision: 2, changed: true });
+    api.getEntryList.mockResolvedValue(entryList(2, initialEntries.filter(({ entryId }) => entryId !== entryA)));
+    renderWorkspace({
+      initialEntry: entryReadModel(entryA, 'A', 1),
+      editor: {
+        package: { packageRecordId: draftId, packageId: 'mod:test', packageType: 'mod', slug: 'test', removedAt: null },
+        stage: 'draft',
+        draft: { draftId, revision: 1, displayName: 'Entry workspace test', frozen: false, updatedAt: '2026-10-25T00:00:00Z' },
+        contentSummary: { dependencyCount: 0, conflictCount: 0, entryCount: initialEntries.length, assetCount: 0, styleCount: 0, hasReadme: false },
+        baseRelease: null,
+        latestRelease: null,
+        validation: null,
+        submission: null,
+        rejection: null,
+        publication: null,
+        permissions: {
+          canEdit: true, canValidate: true, canSubmit: false, canDeletePackage: true,
+          canCreateRejectedRevision: false, canCreateNextVersion: false, canViewPrivateAssets: true,
+        },
+      },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search entries' }), { target: { value: 'C' } });
+    await waitFor(() => expect(tools.has('daoyuan.workshop.manage_entries')).toBe(true));
+    await act(async () => {
+      await expect(tools.get('daoyuan.workshop.manage_entries')!.execute({
+        action: 'delete', expectedRevision: 1, entryId: entryA,
+      }, { signal: new AbortController().signal })).resolves.toMatchObject({ ok: true });
+    });
+
+    expect(screen.queryByRole('article', { name: 'A' })).not.toBeInTheDocument();
     await waitFor(() => expect(entrySelectionButton('C')).toHaveFocus());
   });
 

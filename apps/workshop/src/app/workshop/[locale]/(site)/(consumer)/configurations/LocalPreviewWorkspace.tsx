@@ -6,7 +6,7 @@ import { getLocalPreviewDiagnosticOverlayCopy } from '@/modules/local-preview/ui
 
 
 import { Waypoints } from 'lucide-react';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { MobileShellChrome } from '@daoyuan/ui/mobile-shell';
 import {
@@ -93,7 +93,11 @@ function LocalPreviewWorkspaceLayout({
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const busy = selection.importing;
   const repairFeedback = useRepairFeedback();
-  const { projection } = preview.state;
+  const { card, projection } = preview.state;
+  const headerStats = useMemo(
+    () => workshopPreviewHeaderStats(card, projection.packages, translatePreview),
+    [card, projection.packages, translatePreview],
+  );
   const previewFeedback = preview.actionError !== null || preview.registry.status === 'unavailable' ? (
     <WorkshopPreviewFailureNotices
       actionError={preview.actionError}
@@ -155,7 +159,7 @@ function LocalPreviewWorkspaceLayout({
             <GraphSurface
               active
               conflictActions={preview.actions}
-              headerStats={workshopPreviewHeaderStats(preview.state, translatePreview)}
+              headerStats={headerStats}
               selectComponent={preview.actions.selectComponent}
               onSelectedNodeIdChange={setSelectedNodeId}
               projection={projection}

@@ -12,7 +12,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@daoyuan/ui/input-
 import { MobileShellChrome, type MobileShellMenuItem } from '@daoyuan/ui/mobile-shell';
 import { animateGridFrames, captureSettledFrames, GRID_REFLOW_DURATION, type GridFrame, type GridMotion } from '@daoyuan/ui/live-grid-reflow';
 import { Check, RotateCcw } from 'lucide-react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type {
   WorkshopAuthoringDashboardStageV1,
@@ -32,6 +32,7 @@ import { getDashboardStatItems, Overview, type DashboardStatFilter } from './Ove
 import { getSortCopy, getTypeCopy, FilterMenu, type DashboardSort, type DashboardStageFilter, type DashboardTypeFilter } from './FilterMenu';
 import { getDashboardStageCopy, DASHBOARD_STAGE_OPTIONS } from './StatusProgress';
 import { PackageRow } from './PackageRow';
+import { formatRelativeTime } from './format';
 import { createModPath } from '../routes';
 
 // Poll only transient validation, submission persistence, approval handoff, and publication stages, matching the read model.
@@ -250,36 +251,44 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
   }
 
   const hasPackages = dashboard.packages.length > 0;
+  const { canCreateDlc, canCreateMod } = dashboard.permissions;
+  const clearMenuFilters = useCallback(() => {
+    setStageFilter('all');
+    setTypeFilter('all');
+  }, []);
+  const toggleStat = useCallback((stat: DashboardStatFilter) => {
+    setActiveStat((current) => current === stat ? null : stat);
+  }, []);
+  const mobileLeadingActions = useMemo(() => (
+    <CreateTopbarAction canCreateDlc={canCreateDlc} canCreateMod={canCreateMod} disabled={actionsDisabled} />
+  ), [actionsDisabled, canCreateDlc, canCreateMod]);
+  const mobileSearch = useMemo(() => hasPackages ? {
+    label: translateCopy("authoringdashboard.searchWorks"),
+    value: search,
+    onValueChange: setSearch,
+    placeholder: translateCopy("authoringdashboard.searchWorkNamesPackageIdsOrPackageIdentifiers"),
+  } : undefined, [hasPackages, search, translateCopy]);
+  const mobileMenu = useMemo(() => hasPackages ? {
+    label: translateCopy("authoringdashboard.workFiltersSortingAndSettings"),
+    badgeCount: Number(stageFilter !== 'all') + Number(typeFilter !== 'all'),
+    items: buildDashboardMenuItems({
+      onClearFilters: clearMenuFilters,
+      onSortChange: setSort,
+      onStageChange: setStageFilter,
+      onTypeChange: setTypeFilter,
+      sort,
+      stage: stageFilter,
+      type: typeFilter,
+    }, locale),
+  } : undefined, [clearMenuFilters, hasPackages, locale, sort, stageFilter, translateCopy, typeFilter]);
 
   return (
     <div className="c-dashboard l-container l-page" data-workshop-surface="workspace">
       <MobileShellChrome
         title={translateCopy("authoringdashboard.creationCenter")}
-        leadingActions={(
-          <CreateTopbarAction {...dashboard.permissions} disabled={actionsDisabled} />
-        )}
-        search={hasPackages ? {
-          label: translateCopy("authoringdashboard.searchWorks"),
-          value: search,
-          onValueChange: setSearch,
-          placeholder: translateCopy("authoringdashboard.searchWorkNamesPackageIdsOrPackageIdentifiers"),
-        } : undefined}
-        menu={hasPackages ? {
-          label: translateCopy("authoringdashboard.workFiltersSortingAndSettings"),
-          badgeCount: Number(stageFilter !== 'all') + Number(typeFilter !== 'all'),
-          items: buildDashboardMenuItems({
-            onClearFilters: () => {
-              setStageFilter('all');
-              setTypeFilter('all');
-            },
-            onSortChange: setSort,
-            onStageChange: setStageFilter,
-            onTypeChange: setTypeFilter,
-            sort,
-            stage: stageFilter,
-            type: typeFilter,
-          }, locale),
-        } : undefined}
+        leadingActions={mobileLeadingActions}
+        search={mobileSearch}
+        menu={mobileMenu}
       />
       <PageIntro
         landing
@@ -292,7 +301,7 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
       <Overview
         activeStat={activeStat}
         dashboard={dashboard}
-        onToggleStat={(stat) => setActiveStat((current) => (current === stat ? null : stat))}
+        onToggleStat={toggleStat}
       />
 
       {!hasPackages ? (
@@ -329,10 +338,7 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
               />
               <InputGroupAddon align="inline-end">
                 <FilterMenu
-                  onClearFilters={() => {
-                    setStageFilter('all');
-                    setTypeFilter('all');
-                  }}
+                  onClearFilters={clearMenuFilters}
                   onSortChange={setSort}
                   onStageChange={setStageFilter}
                   onTypeChange={setTypeFilter}
@@ -374,7 +380,12 @@ export function AuthoringDashboard({ dashboard, actionsDisabled = false }: Autho
               </div>
             )}
             {visiblePackages.map((item) => (
-              <PackageRow actionsDisabled={actionsDisabled} item={item} key={item.packageRecordId} />
+              <PackageRow
+                actionsDisabled={actionsDisabled}
+                item={item}
+                key={item.packageRecordId}
+                relativeTime={formatRelativeTime(item.lastChangedAt, undefined, locale)}
+              />
             ))}
             <div className="c-dashboard-table__exits" ref={exitLayerRef} aria-hidden="true" inert />
           </div>

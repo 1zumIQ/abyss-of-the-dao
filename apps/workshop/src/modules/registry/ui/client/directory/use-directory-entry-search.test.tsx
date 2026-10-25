@@ -36,6 +36,33 @@ describe('directory entry search', () => {
 
   beforeEach(() => { matchesEntries.mockReset(); });
 
+  it('retains visible results while only progress or failures change', async () => {
+    const pending = new Map<string, {
+      resolve: (matched: boolean) => void;
+      reject: (error: Error) => void;
+    }>();
+    matchesEntries.mockImplementation((id: string) => new Promise<boolean>((resolve, reject) => {
+      pending.set(id, { resolve, reject });
+    }));
+    const view = renderHook(() => useDirectoryEntrySearch(items, 'needle'));
+    const initialResults = view.result.current.items;
+    expect(initialResults).toEqual([items[9]]);
+
+    await act(async () => { pending.get(items[0].packageId)!.resolve(false); });
+    expect(view.result.current.checked).toBe(1);
+    expect(view.result.current.items).toBe(initialResults);
+
+    await act(async () => { pending.get(items[1].packageId)!.reject(new Error('Unavailable')); });
+    expect(view.result.current.checked).toBe(2);
+    expect(view.result.current.failed).toBe(1);
+    expect(view.result.current.items).toBe(initialResults);
+
+    await act(async () => { pending.get(items[2].packageId)!.resolve(true); });
+    expect(view.result.current.items).toEqual([items[2], items[9]]);
+    expect(initialResults).toEqual([items[9]]);
+    view.unmount();
+  });
+
   it('automatically searches the entire scope and retries all failures once without dropping matches', async () => {
     const failing = new Set([1, 2, 3, 4, 6].map(index => items[index].packageId));
     matchesEntries.mockImplementation(async (id: string) => {
@@ -53,10 +80,11 @@ describe('directory entry search', () => {
     failing.clear();
     failing.add(items[1].packageId);
     act(() => view.result.current.retry());
-    expect(view.result.current.items).toEqual(previousMatches);
+    expect(view.result.current.items).toBe(previousMatches);
     await waitFor(() => expect(view.result.current.loading).toBe(false));
     expect(view.result.current.failed).toBe(1);
     expect(view.result.current.checked).toBe(9);
+    expect(view.result.current.items).toBe(previousMatches);
 
     failing.clear();
     act(() => view.result.current.retry());

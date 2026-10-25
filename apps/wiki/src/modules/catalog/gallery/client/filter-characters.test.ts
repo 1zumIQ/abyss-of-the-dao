@@ -65,7 +65,6 @@ const characters: GalleryCharacter[] = [
 
 function filters(overrides: Partial<CharacterFilters> = {}): CharacterFilters {
   return {
-    query: '',
     genders: new Set(['男', '女', '未知']),
     worlds: new Set(['玄天界', '仙界', '未知']),
     realms: new Set(['大乘期', '金丹期', '合体期', '玄仙境', '未知']),

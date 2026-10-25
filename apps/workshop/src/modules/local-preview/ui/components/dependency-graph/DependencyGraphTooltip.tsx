@@ -1,5 +1,6 @@
 import { DEFAULT_LOCALE, translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { localPreviewGraphMessages } from '@/modules/local-preview/ui/components/graph-messages';
+import type { Ref } from 'react';
 
 import { localPreviewGraphEdgeStatusText } from '../graph-text';
 import { localPreviewNodeLabelText } from '../node-label-text';
@@ -58,22 +59,17 @@ export function dependencyGraphEdgeTooltip(
 }
 
 export function DependencyGraphTooltip({
+  ref,
   tooltip,
-  x,
-  y,
-  below,
 }: Readonly<{
+  ref?: Ref<HTMLDivElement>;
   tooltip: DependencyGraphEdgeTooltip;
-  x: number;
-  y: number;
-  below: boolean;
 }>) {
   return (
     <div
       className={styles.dependencyGraphTooltip}
-      data-below={below || undefined}
+      ref={ref}
       role="tooltip"
-      style={{ left: x, top: y }}
     >
       <p className={styles.dependencyGraphTooltip__title}>{tooltip.title}</p>
       <ul className={styles.dependencyGraphTooltip__lines}>
