@@ -16,6 +16,7 @@
     "./failure-phase": "./src/failure-phase.ts",
     "./response-lifecycle": "./src/response-lifecycle.ts",
     "./redaction": "./src/redaction.ts",
+    "./request-lifetime": "./src/request-lifetime.ts",
     "./testing/browser-failure-reporter": "./testing/browser-failure-reporter.ts"
   },
   "scripts": {

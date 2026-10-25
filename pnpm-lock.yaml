@@ -1352,6 +1352,9 @@ importers:
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../i18n
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../monitoring
       '@daoyuan/schema':
         specifier: workspace:*
         version: link:../schema
