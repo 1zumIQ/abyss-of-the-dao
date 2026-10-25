@@ -2,7 +2,7 @@
 
 import { selectMessage } from '@daoyuan/i18n/core';
 import { LocalizedMessage } from '@daoyuan/i18n/react';
-import { localPreviewExplorerMessages } from '@/modules/local-preview/ui/components/explorer-messages';
+import { localPreviewExplorerMessages } from '@daoyuan/previewer/ui/explorer-messages';
 
 import dynamic from 'next/dynamic';
 import { useCallback } from 'react';
@@ -11,16 +11,16 @@ import type {
   LocalPreviewGraphConflictAction,
   LocalPreviewGraphHeaderStat,
   LocalPreviewGraphProps,
-} from '@/modules/local-preview/ui/components/LocalPreviewGraph';
+} from '@daoyuan/previewer/ui/components/LocalPreviewGraph';
 import type {
   WorkshopPreviewActions,
 } from '@/modules/local-preview/ui/session/WorkshopPreviewProvider';
-import type { LocalPreviewProjectionV1 } from '@/modules/local-preview/view-model';
+import type { LocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 
 import styles from './workshop-preview-panel.module.css';
 
 const LazyLocalPreviewGraph = dynamic<LocalPreviewGraphProps>(
-  () => import('@/modules/local-preview/ui/components/LocalPreviewGraph')
+  () => import('@daoyuan/previewer/ui/components/LocalPreviewGraph')
     .then(({ LocalPreviewGraph }) => LocalPreviewGraph),
   {
     loading: () => (

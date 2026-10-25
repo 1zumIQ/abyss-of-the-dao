@@ -3,7 +3,7 @@
 import { act, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createEmptyLocalPreviewProjectionV1 } from '@/modules/local-preview/view-model';
+import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model';
 
 import { GraphSurface } from './GraphSurface';
 
@@ -13,7 +13,7 @@ const graphProps = vi.hoisted(() => ({
   }>,
 }));
 
-vi.mock('@/modules/local-preview/ui/components/LocalPreviewGraph', () => {
+vi.mock('@daoyuan/previewer/ui/components/LocalPreviewGraph', () => {
   return {
     LocalPreviewGraph: (props: Readonly<{
       onConflictAction?(action: Readonly<Record<string, string>>): Promise<boolean>;

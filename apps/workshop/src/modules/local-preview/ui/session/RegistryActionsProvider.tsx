@@ -2,7 +2,7 @@
 
 import { useMemo, type ReactNode } from 'react';
 
-import { availablePackageUpdateVersion } from '@/modules/local-preview/view-model/package-update';
+import { availablePackageUpdateVersion } from '@daoyuan/previewer/view-model/package-update';
 import type {
   ConsumerRegistryActions,
 } from '@/modules/registry/ui/ConsumerRegistryActionSlots';

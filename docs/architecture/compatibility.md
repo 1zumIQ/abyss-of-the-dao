@@ -65,7 +65,7 @@ Runtime pins and exact historical-reader ranges remain with their owners:
 
 [bcd-release]: https://github.com/mdn/browser-compat-data/releases/tag/v8.1.6
 [workshop-crypto]: ../../packages/domain/src/crypto/index.ts
-[dependency-graph]: ../../apps/workshop/src/modules/local-preview/ui/components/dependency-graph/DependencyGraph.tsx
+[dependency-graph]: ../../packages/previewer/src/ui/components/dependency-graph/DependencyGraph.tsx
 [consumer-preview]: ../../apps/workshop/src/modules/registry/ui/client/WorkshopConsumerPreview.tsx
 [authoring-api]: ../../apps/workshop/src/modules/authoring/ui/api
 [term-runtime]: ../../packages/terms-widget/src/entrypoint/runtime.ts

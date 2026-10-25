@@ -345,6 +345,33 @@ describe('module boundary verification', () => {
     });
   });
 
+  it('resolves a workspace export of generated JavaScript to its runtime file', () => {
+    usingProject({
+      'packages/generated/package.json': `${JSON.stringify({
+        name: '@daoyuan/generated-fixture',
+        type: 'module',
+        exports: { './loader': './generated/loader.js' },
+      }, null, 2)}\n`,
+      'packages/generated/generated/loader.js': 'export const solve = () => null;\n',
+      'packages/generated/generated/loader.d.ts': 'export declare const solve: () => null;\n',
+      'src/app/page.ts': "import { solve } from '@daoyuan/generated-fixture/loader';\nvoid solve;\n",
+    }, (projectRoot) => {
+      fs.mkdirSync(path.join(projectRoot, 'node_modules/@daoyuan'), { recursive: true });
+      fs.symlinkSync(
+        path.join(projectRoot, 'packages/generated'),
+        path.join(projectRoot, 'node_modules/@daoyuan/generated-fixture'),
+        'dir',
+      );
+      const page = buildGraph(projectRoot).nodes.get(path.join(projectRoot, 'src/app/page.ts'));
+      expect(page?.imports).toEqual([
+        expect.objectContaining({
+          specifier: '@daoyuan/generated-fixture/loader',
+          to: path.join(projectRoot, 'packages/generated/generated/loader.js'),
+        }),
+      ]);
+    });
+  });
+
   it('preserves resource query resolution', () => {
     usingProject({
       'src/app/consumer.ts': "import icon from './icon.png?inline';\nvoid icon;\n",

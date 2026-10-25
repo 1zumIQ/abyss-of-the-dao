@@ -13,7 +13,7 @@ import {
   type WorkshopTavernApplyEvidenceOmissionV1,
   type WorkshopTavernApplyPlanFailureEvidenceV1,
   type WorkshopTavernApplyRegexObservationV1,
-} from '@/modules/local-preview/domain/tavern-apply-rejection';
+} from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
 import type { WorkshopFailureOutcome } from '@/platform/observability';
 import {

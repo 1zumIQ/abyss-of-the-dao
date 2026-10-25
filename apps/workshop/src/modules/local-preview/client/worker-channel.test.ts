@@ -8,8 +8,8 @@ import { setWorkshopClientRemoteReporter } from '@/platform/observability/browse
 import {
   attachWorkshopPreviewWorker,
   type WorkshopPreviewWorkerHost,
-} from '@/modules/local-preview/worker/runtime';
-import { WorkshopWorkerUncaughtError } from '@/modules/local-preview/worker/protocol';
+} from '@daoyuan/previewer/worker/runtime';
+import { WorkshopWorkerUncaughtError } from '@daoyuan/previewer/worker/protocol';
 
 import {
   WorkshopPreviewBootstrapError,
@@ -19,6 +19,7 @@ import {
   WorkshopPreviewSession,
   type WorkshopPreviewWorkerLike,
 } from './session';
+import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
 
 type Listener = (event: Event) => void;
 
@@ -53,6 +54,7 @@ function createPreviewWorker(alterRequest: (message: unknown) => unknown): Works
   const detach = attachWorkshopPreviewWorker(host, {
     acceptRegistrySnapshotBytes: async () => { throw new TypeError('Registry acceptance is not reached'); },
     resolverKernel: { solve: async () => ({}), memoryByteLength: () => null },
+    reportFailure: reportCaughtWorkshopBrowserFailure,
   });
   return {
     addEventListener(type: string, listener: Listener) {

@@ -67,6 +67,11 @@ const applauseKind = (key: string): ModuleRuntimeKind => {
 /** Client-store implementations that App tests drive directly; they are test-support entries. */
 const applauseTestSupportKeys = new Set(['./client/inert-store', './client/store']);
 
+// Message catalogs in `src/ui` stay browser-safe; components are client code.
+const previewerKind = (key: string): ModuleRuntimeKind => (
+  key === './ui/components' || key.startsWith('./ui/components/') ? 'client' : 'browser-safe'
+);
+
 // Share storage, link creation and OG rendering are server capabilities.
 const sharingKind = (key: string): ModuleRuntimeKind => {
   if (key === './server' || key === './og') return 'server';
@@ -156,6 +161,20 @@ const sources: ExportSource[] = [
     // The provider contract harness is a test-support entry.
     skip: (key) => key === './testing',
     grouping: 'file',
+  },
+  {
+    name: 'previewer',
+    packageJsonPath: 'packages/previewer/package.json',
+    idPrefix: 'previewer',
+    importPrefix: '@daoyuan/previewer',
+    runtimeKind: previewerKind,
+    toId: capabilityDirectoryId('previewer'),
+    // The wasm-bindgen output lives outside src; its loader and URL form one entry.
+    idMap: {
+      './resolver-wasm': 'previewer.resolver-wasm',
+      './resolver-wasm-url': 'previewer.resolver-wasm',
+    },
+    grouping: 'directory',
   },
   {
     name: 'sharing',

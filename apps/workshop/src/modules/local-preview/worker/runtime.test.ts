@@ -7,7 +7,7 @@ import semver from 'semver';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WorkshopRegistrySnapshotUnavailableError } from '@/modules/registry/client';
 
-import { initSync, solve_json as solveJson } from '#resolver-wasm';
+import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -28,10 +28,10 @@ import {
   createJsonLocalPreviewSolverKernelV1,
   LocalPreviewSolverFailureError,
   type LocalPreviewSolverKernelV1,
-} from '@/modules/local-preview/domain';
+} from '@daoyuan/previewer/domain';
 import {
   localPreviewViewModelProfileV1,
-} from '@/modules/local-preview/view-model';
+} from '@daoyuan/previewer/view-model';
 
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
@@ -58,23 +58,24 @@ import {
   decodeWorkshopLocalPreviewDetailResponse,
   encodeWorkshopLocalPreviewDetailRequest,
   type WorkshopLocalPreviewDetailResponse,
-} from './detail-protocol';
+} from '@daoyuan/previewer/worker/detail-protocol';
 import {
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerRequest,
   type WorkshopPreviewWorkerResponse,
-} from './protocol';
+} from '@daoyuan/previewer/worker/protocol';
 import {
   workshopTavernApplyWorkerRequestCodec,
   workshopTavernApplyWorkerResponseCodec,
   type WorkshopTavernApplyWorkerResponseV3,
-} from './tavern-apply-protocol';
+} from '@daoyuan/previewer/worker/tavern-apply-protocol';
 import {
   WorkshopPreviewWorkerRuntime,
   type WorkshopPreviewWorkerRegistryAcceptancePort,
   type WorkshopPreviewWorkerTimer,
-} from './runtime';
+} from '@daoyuan/previewer/worker/runtime';
+import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
 
 const contentBaseUrl = 'https://workshop-content.example/';
 const packageId = 'dlc:daoyuan.worker_fixture';
@@ -111,7 +112,7 @@ const incompleteResolverKernel: LocalPreviewSolverKernelV1 = Object.freeze({
 
 beforeAll(() => {
   const wasmBytes = readFileSync(fileURLToPath(new URL(
-    '../../../../generated/resolver/workshop_resolver_bg.wasm',
+    '../../../../../../packages/previewer/generated/resolver/workshop_resolver_bg.wasm',
     import.meta.url,
   )));
   const memory = initSync({ module: wasmBytes }).memory;
@@ -1012,6 +1013,7 @@ function createHarness(options: Readonly<{
   const detailResponses: WorkshopLocalPreviewDetailResponse[] = [];
   const tavernApplyResponses: WorkshopTavernApplyWorkerResponseV3[] = [];
   const runtime = new WorkshopPreviewWorkerRuntime({
+    reportFailure: reportCaughtWorkshopBrowserFailure,
     postMessage(message, transfer = []) {
       const delivered = structuredClone(message, { transfer: [...transfer] });
       try {

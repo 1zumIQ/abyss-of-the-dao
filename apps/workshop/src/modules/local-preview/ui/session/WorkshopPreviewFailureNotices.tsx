@@ -1,7 +1,7 @@
 'use client';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { localPreviewMessages } from '@/modules/local-preview/ui/messages';
+import { localPreviewMessages } from '@daoyuan/previewer/ui/messages';
 
 import { useEffect, useState } from 'react';
 import { useToast } from '@daoyuan/ui/toast';

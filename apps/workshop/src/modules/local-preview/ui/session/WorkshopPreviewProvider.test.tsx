@@ -121,18 +121,18 @@ import {
   createLocalPreviewProposalStateV1,
   deepFreezeLocalPreviewValue,
   type LocalPreviewActualStateV1,
-} from '@/modules/local-preview/domain';
+} from '@daoyuan/previewer/domain';
 import {
   decodeWorkshopPreviewWorkerRequest,
   encodeWorkshopPreviewWorkerResponse,
   workshopPreviewWorkerCurrentViewStateSchema,
   type WorkshopPreviewWorkerResponse,
   type WorkshopPreviewWorkerViewState,
-} from '@/modules/local-preview/worker/protocol';
+} from '@daoyuan/previewer/worker/protocol';
 import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewProjectionV1,
-} from '@/modules/local-preview/view-model';
+} from '@daoyuan/previewer/view-model';
 import type { ConsumerDirectoryItemV1 } from '@/modules/registry/domain';
 import {
   DirectoryPackageIntentAction,

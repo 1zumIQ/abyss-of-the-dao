@@ -4,19 +4,19 @@ import {
   type LocalSnapshotDecodeErrorCode,
   type LocalSnapshotResourceViolation,
   type WorkshopPreviewImportStage,
-} from '@/modules/local-preview/domain/errors';
+} from '@daoyuan/previewer/domain/errors';
 import {
   workshopTavernApplyPlanErrorCodeV1,
   workshopTavernApplyPlanRecoveryV1,
   type WorkshopTavernApplyEvidenceOmissionV1,
   type WorkshopTavernApplyPlanFailureEvidenceV1,
-} from '@/modules/local-preview/domain/tavern-apply-rejection';
+} from '@daoyuan/previewer/domain/tavern-apply-rejection';
 
 import { WorkshopCryptoError } from '@daoyuan/domain/crypto';
 
 import type {
   WorkshopPreviewWorkerFailure,
-} from '@/modules/local-preview/worker/protocol';
+} from '@daoyuan/previewer/worker/protocol';
 import {
   WorkshopPreviewActionSupersededError,
   WorkshopPreviewBootstrapError,
@@ -33,7 +33,7 @@ import {
   type WorkshopPreviewBootstrapStage,
   type WorkshopPreviewWorkerRuntimeStage,
 } from '@/modules/local-preview/client/errors';
-import type { LocalPreviewProfileViolationV1 } from '@/modules/local-preview/view-model';
+import type { LocalPreviewProfileViolationV1 } from '@daoyuan/previewer/view-model';
 import type { WorkshopFailureOutcome } from '@/platform/observability';
 import {
   WorkshopRegistrySnapshotUnavailableError,

@@ -30,7 +30,7 @@ import {
   type WorkshopPreviewWorkerLike,
 } from '@/modules/local-preview/client/session';
 import { formatWorkshopLocalPreviewFailureDetails } from '@/modules/local-preview/client/tavern-diagnostics';
-import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@/modules/local-preview/domain/tavern-apply-rejection';
+import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import {
   createEmptyWorkshopPreviewWorkerProjection,
   decodeWorkshopLocalPreviewDetailRequest,
@@ -46,16 +46,17 @@ import {
   type WorkshopPreviewWorkerFailure,
   type WorkshopTavernApplyWorkerRequestV1,
   type WorkshopTavernApplyWorkerResponseV3,
-} from '@/modules/local-preview/worker/protocol';
-import { respondToLocalPreviewDetailRequest } from '@/modules/local-preview/worker/runtime-detail';
+} from '@daoyuan/previewer/worker/protocol';
+import { respondToLocalPreviewDetailRequest } from '@daoyuan/previewer/worker/runtime-detail';
 import {
   respondToTavernApplyRequest,
   workshopTavernApplyPlanErrorResponse,
-} from '@/modules/local-preview/worker/runtime-tavern-apply';
-import { WorkshopTavernApplyPlanFailure } from '@/modules/local-preview/worker/tavern-apply-plan';
+} from '@daoyuan/previewer/worker/runtime-tavern-apply';
+import { WorkshopTavernApplyPlanFailure } from '@daoyuan/previewer/worker/tavern-apply-plan';
 
 import { workshopPreviewUiFailureDetails } from './failure-details';
 import { classifyWorkshopPreviewFailure } from './failure-policy';
+import { reportCaughtWorkshopBrowserFailure } from '@/platform/observability';
 
 const LEDGER_ID = '01890d57-02d8-4cc1-98a1-123456789361';
 const OBSERVED_ID = '01890d57-02d8-4cc1-98a1-123456789302';
@@ -307,6 +308,7 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
     });
     const session = createSession({
       apply: (request) => respondToTavernApplyRequest(request, {
+        reportFailure: reportCaughtWorkshopBrowserFailure,
         readOnly: false,
         latestRevision: request.sessionRevision,
         registry: { descriptor: {}, index: { current: {} } },
@@ -345,6 +347,7 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
     });
     const session = createSession({
       detail: (request) => respondToLocalPreviewDetailRequest(request, {
+        reportFailure: reportCaughtWorkshopBrowserFailure,
         latestRevision: request.sessionRevision,
         createInteractionProjection: () => { throw projectionFailure; },
         readPackageContent: () => undefined,
@@ -380,6 +383,7 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
     writeErrorReportingPreference(false);
     const session = createSession({
       detail: (request) => respondToLocalPreviewDetailRequest(request, {
+        reportFailure: reportCaughtWorkshopBrowserFailure,
         latestRevision: request.sessionRevision,
         createInteractionProjection: () => { throw new TypeError('Graph node owner is missing'); },
         readPackageContent: () => undefined,

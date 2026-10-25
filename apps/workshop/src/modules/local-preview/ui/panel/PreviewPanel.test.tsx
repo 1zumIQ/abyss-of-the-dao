@@ -23,10 +23,10 @@ import type { WorkshopPreviewContextValue } from '@/modules/local-preview/ui/ses
 import {
   createEmptyLocalPreviewProjectionV1,
   type LocalPreviewProjectionV1,
-} from '@/modules/local-preview/view-model';
+} from '@daoyuan/previewer/view-model';
 import {
   workshopPreviewWorkerCurrentViewStateSchema,
-} from '@/modules/local-preview/worker/protocol';
+} from '@daoyuan/previewer/worker/protocol';
 
 import { createPreviewContextFixture } from '#test/local-preview-context';
 
@@ -84,7 +84,7 @@ vi.mock('./GraphSurface', () => ({
   },
 }));
 
-vi.mock('@/modules/local-preview/ui/components/LocalPreviewSelectedNodeInspector', () => ({
+vi.mock('@daoyuan/previewer/ui/components/LocalPreviewSelectedNodeInspector', () => ({
   LocalPreviewSelectedNodeInspector: ({
     selectedNodeId,
   }: Readonly<{ selectedNodeId: string | null }>) => (

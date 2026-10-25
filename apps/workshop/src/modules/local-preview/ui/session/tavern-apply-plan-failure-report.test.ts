@@ -23,11 +23,11 @@ import { loadWorkshopBrowserObservability } from '@/platform/observability/clien
 import { reportWorkshopClientFailure } from '@/platform/observability/browser-reporter';
 import { WorkshopTavernApplyPlanError } from '@/modules/local-preview/client/errors';
 import { formatWorkshopLocalPreviewFailureDetails } from '@/modules/local-preview/client/tavern-diagnostics';
-import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@/modules/local-preview/domain/tavern-apply-rejection';
+import type { WorkshopTavernApplyPlanFailureEvidenceV1 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import {
   projectWorkshopWorkerException,
   restoreWorkshopWorkerException,
-} from '@/modules/local-preview/worker/protocol';
+} from '@daoyuan/previewer/worker/protocol';
 
 import { workshopPreviewUiFailureDetails } from './failure-details';
 import { classifyWorkshopPreviewFailure } from './failure-policy';
