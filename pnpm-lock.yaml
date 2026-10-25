@@ -523,21 +523,9 @@ importers:
 
   apps/check-ip:
     dependencies:
-      '@daoyuan/i18n':
+      '@daoyuan/ip-badge':
         specifier: workspace:*
-        version: link:../../packages/i18n
-      '@daoyuan/monitoring':
-        specifier: workspace:*
-        version: link:../../packages/monitoring
-      '@vercel/functions':
-        specifier: 'catalog:'
-        version: 3.7.5(@aws-sdk/credential-provider-web-identity@3.972.49)(ws@8.21.1)
-      badge-maker:
-        specifier: 'catalog:'
-        version: 6.0.0
-      ipaddr.js:
-        specifier: 'catalog:'
-        version: 2.4.0
+        version: link:../../packages/ip-badge
       next:
         specifier: 'catalog:'
         version: 16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -547,9 +535,6 @@ importers:
       react-dom:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
-      server-only:
-        specifier: 'catalog:'
-        version: 0.0.1
       vinext:
         specifier: 'catalog:'
         version: 1.3.0(patch_hash=2dc1783b8a35058ed9cc59e148773f29d79e8d3c7dfc2a3391c87b0ea273aea8)(@types/node@22.19.20)(@vitejs/plugin-react@6.0.3(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(@vitejs/plugin-rsc@0.5.38(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1)))(next@16.4.2(@opentelemetry/api@1.9.1)(@playwright/test@1.61.1)(@types/node@22.19.20)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react-dom@19.3.1(react@19.3.1))(react-server-dom-webpack@19.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(webpack@5.109.1(esbuild@0.28.2)))(react@19.3.1)(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
@@ -2023,6 +2008,46 @@ importers:
       react-dom:
         specifier: 'catalog:'
         version: 19.3.1(react@19.3.1)
+      tsrs:
+        specifier: 'catalog:'
+        version: 0.18.0-ts7.1.0-dev.20260929
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.0.5(@edge-runtime/vm@3.2.0)(@opentelemetry/api@1.9.1)(@types/node@22.19.20)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.3.4(@types/node@22.19.20)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.49.0)(tsx@4.22.4)(yaml@2.9.1))
+
+  packages/ip-badge:
+    dependencies:
+      '@daoyuan/i18n':
+        specifier: workspace:*
+        version: link:../i18n
+      '@daoyuan/monitoring':
+        specifier: workspace:*
+        version: link:../monitoring
+      '@vercel/functions':
+        specifier: 'catalog:'
+        version: 3.7.5(@aws-sdk/credential-provider-web-identity@3.972.49)(ws@8.21.1)
+      badge-maker:
+        specifier: 'catalog:'
+        version: 6.0.0
+      ipaddr.js:
+        specifier: 'catalog:'
+        version: 2.4.0
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
+    devDependencies:
+      '@daoyuan/config':
+        specifier: workspace:*
+        version: link:../config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 22.19.20
+      eslint:
+        specifier: 'catalog:'
+        version: 9.39.5(jiti@2.7.0)
       tsrs:
         specifier: 'catalog:'
         version: 0.18.0-ts7.1.0-dev.20260929
