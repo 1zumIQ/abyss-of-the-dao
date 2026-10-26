@@ -1,8 +1,19 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "types": ["node", "vitest/globals", "@testing-library/jest-dom/vitest"]
+    "types": [
+      "node",
+      "vitest/globals",
+      "@testing-library/jest-dom/vitest"
+    ]
   },
-  "include": ["src/css-modules.d.ts", "src/**/*.test.ts", "src/**/*.test.tsx", "vitest.config.ts"],
+  "include": [
+    "src/css-modules.d.ts",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "vitest.config.ts",
+    "e2e/**/*.ts",
+    "e2e/**/*.tsx"
+  ],
   "exclude": []
 }

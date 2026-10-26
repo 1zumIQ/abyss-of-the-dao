@@ -139,8 +139,10 @@ CHARACTER_CREATOR_ARTIFACT_DIR="$PWD/artifacts/character-creator/acceptance" \
 
 Behavior E2E lives in `packages/character-creator/e2e` and consumes the existing
 Scripts build outputs; [the suite README](../../packages/character-creator/e2e/README.md)
-documents native, auth, visual and HTTP acceptance. Scripts retains fixture
-assembly/startup/seeding. Tavern Runtime owns native installation/restore tests.
+documents opening, visual and HTTP acceptance. Scripts retains fixture
+assembly/startup/seeding and the [authentication-return composition suite](../../apps/scripts/e2e/character-creator/README.md),
+run with `pnpm --filter @daoyuan/scripts test:e2e:character-creator:auth`.
+Tavern Runtime owns native installation/restore tests.
 Host-boundary tests prove opening persistence. Installed Regex/MODs require the
 normal build, release and import workflow to receive changes.
 

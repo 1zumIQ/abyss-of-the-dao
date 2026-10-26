@@ -71,8 +71,9 @@ const config: KnipConfig = {
         // Type declaration for the build-time MJS helper imported by Vite.
         'registry-build-trust-root.d.mts',
       ],
-      // Typecheck passes these through run-parallel, which Knip cannot read.
-      ignoreDependencies: ['tsrs'],
+      // tsrs runs through run-parallel; shared PostCSS configuration resolves
+      // its plugin by name from the consuming App, as in Wiki.
+      ignoreDependencies: ['tsrs', '@tailwindcss/postcss', 'postcss'],
       typescript: { config: ['tsconfig*.json'] },
     },
     'e2e': {
@@ -86,6 +87,30 @@ const config: KnipConfig = {
     },
     'packages/*': {
       entry: ['module-boundaries.ts'],
+    },
+    'packages/ui': {
+      // Browser entrypoints are bundled from fixture URLs rather than static imports.
+      entry: ['module-boundaries.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css', 'e2e/**/playwright.config.ts'],
+    },
+    'packages/editor': {
+      // Browser entrypoints and the manual layout preview are loaded by URL.
+      entry: ['module-boundaries.ts', 'e2e/fixtures/entry-layout/preview.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css', 'e2e/**/playwright.config.ts'],
+    },
+    'packages/registry': {
+      // Browser entrypoints are bundled from fixture URLs rather than static imports.
+      entry: ['module-boundaries.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css'],
+    },
+    'packages/previewer': {
+      // Browser entrypoints are bundled from fixture URLs rather than static imports.
+      entry: ['module-boundaries.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css'],
+    },
+    'packages/notifications': {
+      // Browser entrypoints are bundled from fixture URLs rather than static imports.
+      entry: ['module-boundaries.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css', 'e2e/**/playwright.config.ts'],
+    },
+    'packages/workshop-client': {
+      // Browser entrypoints are bundled from fixture URLs rather than static imports.
+      entry: ['module-boundaries.ts', 'e2e/**/*.spec.ts', 'e2e/**/app.tsx', 'e2e/**/*.css', 'e2e/**/playwright.config.ts'],
     },
     'packages/character-creator': {
       entry: ['module-boundaries.ts', 'e2e/**/*.{config,spec}.ts'],

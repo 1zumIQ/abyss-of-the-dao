@@ -30,6 +30,7 @@
     "./server/workflow-dispatch-persistence": "./src/server/workflow-dispatch-persistence.ts",
     "./server/workflow-start": "./src/server/workflow-start.ts",
     "./testing/artifact-fixtures": "./testing/artifact-fixtures.ts",
+    "./testing/persistence-fixture": "./testing/persistence-fixture.ts",
     "./workflow/operations": "./src/workflow/operations.ts",
     "./workflow/orchestration": "./src/workflow/orchestration.ts",
     "./workflow/terminal-error": "./src/workflow/terminal-error.ts"

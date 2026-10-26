@@ -295,7 +295,8 @@ function createImageService(attachedAt: Date) {
   });
 }
 
-describe('DLC private image reference lock order', () => {
+// Real Editor mutations and Assets references share the transaction and lock order.
+describe('Editor and Assets private image attachment transactions', () => {
   it('preserves opening presets and their ordering while attaching a private image', async () => {
     const presetId = 'entry_019b1022-8a8e-7a86-96e8-3d458ac37201';
     const preset = { displayName: '青丘', scope: 'partial' as const, values: { protagonist: { race: '狐族' } } };

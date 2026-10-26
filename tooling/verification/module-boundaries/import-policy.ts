@@ -131,9 +131,12 @@ export function checkImportPolicy(
     if (targetPath !== testSupportEntry.entryFile) {
       return denied('test-support', `Test support import ${specifier} must resolve to ${testSupportEntry.entryFile}.`);
     }
-    return sourceIsTest && !sourceIsE2e
+    const packageOwner = testSupportEntry.entryFile.match(/^(packages\/[^/]+)\//u)?.[1];
+    const owningBrowserTest = packageOwner !== undefined
+      && sourcePath.startsWith(`${packageOwner}/e2e/`);
+    return sourceIsTest && (!sourceIsE2e || owningBrowserTest)
       ? { allowed: true }
-      : denied('test-support', `Only unit tests may import test support ${specifier}.`);
+      : denied('test-support', `Only unit tests or owning package browser tests may import test support ${specifier}.`);
   }
 
   if (targetAppRoot) {
@@ -163,6 +166,12 @@ export function checkImportPolicy(
   }
 
   if (sourceIsTest) {
+    // Package-owned browser fixtures and test harnesses exercise their owner's
+    // implementation without turning private components into public exports.
+    const packageTestOwner = sourcePath.match(/^(packages\/[^/]+)\/(?:e2e|testing)\//u)?.[1];
+    if (packageTestOwner && targetPath.startsWith(`${packageTestOwner}/src/`)) {
+      return { allowed: true };
+    }
     const sourceScope = logicalModuleScope(sourcePath);
     const targetScope = logicalModuleScope(targetPath);
     if (!sourceIsE2e && sourceArea && sourceArea.id === targetArea?.id) return { allowed: true };
@@ -324,7 +333,7 @@ export function isTestPath(file: string): boolean {
 }
 
 export function isE2ePath(file: string): boolean {
-  return file.startsWith('e2e/') || /^apps\/[^/]+\/e2e\//u.test(file);
+  return file.startsWith('e2e/') || /^(?:apps|packages)\/[^/]+\/e2e\//u.test(file);
 }
 
 export function normalizeProjectPath(file: string): string {

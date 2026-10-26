@@ -1,0 +1,47 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": [
+    "//"
+  ],
+  "tasks": {
+    "test:e2e": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts"
+      ]
+    },
+    "test:e2e:navigation": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "e2e/playwright.config.ts",
+        "e2e/navigation/**",
+        "e2e/interaction-motion.spec.ts",
+        "e2e/fixtures/interaction-motion/**",
+        "e2e/fixtures/entry-layout/read-models.ts",
+        "e2e/fixtures/styles.css",
+        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts"
+      ]
+    },
+    "typecheck": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts"
+      ]
+    },
+    "lint": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts"
+      ]
+    },
+    "test:unit": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!e2e/**",
+        "!playwright*.config.*"
+      ]
+    }
+  }
+}
